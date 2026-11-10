@@ -76,3 +76,8 @@ export function lines(text) {
 export function entryByKey(document, key) {
   return document.entries.find(entry => entry.key === key) ?? null;
 }
+
+/** Construct a target EOL without duplicating CR in an existing CRLF pair. */
+export function withEol(text, eol) {
+  return text.replace(/\r\n|\r|\n/g, eol);
+}

@@ -139,7 +139,8 @@ function currentText(document) {
 
 /** @param {BibDocument} document */
 function separatorPrefix(document) {
-  const text = currentText(document);
+  // A BOM is an encoding marker, not content preceding the first entry.
+  const text = currentText(document).replace(/^\ufeff/, '');
   const eol = document.source.eol;
   if (!text) return '';
   if (/\r\n\r\n$|\n\n$|\r\r$/.test(text)) return '';
