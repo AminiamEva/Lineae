@@ -669,10 +669,12 @@ async function testDesktopDocument(browser, origin, initial) {
     const beforeErase=revision;
     await page.keyboard.press('Backspace');
     await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $ $');
+    assert.deepEqual(await doc.locator('.math-inline math-field').evaluate(field=>[field.value,field.lastOffset]),['',0]);
     await page.keyboard.type('\\sqrt');
     await page.keyboard.press('Enter');
     await page.keyboard.type('z');
     assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\sqrt{z}');
+    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $\\sqrt{z}$');
     assert.deepEqual(errors,[]);
     console.log('PASS: shipped Lua document, repeated Enter, caret X/Y, CJK preedit/commit, and split-prefix ink through a delayed native frame');
   }catch(error){

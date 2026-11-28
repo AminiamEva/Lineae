@@ -399,7 +399,11 @@ function editedFieldValue(field, previous) {
   // Deleting the final glyph can leave an empty group around the default
   // style that we added. Restore the new-field caret for the next command.
   if (defaultStyle==='applied' && emptyMath(value)) {
-    if(value)field.setValue('',{silenceNotifications:true});
+    // MathLive's replaceAll omits an empty group when collecting atoms.
+    // Remove it from the tree in the current input transaction, preserving
+    // the root's initial caret atom and the existing undo boundary.
+    for(const atom of oldModel.root.body.slice(1))oldModel.root.removeChild(atom);
+    field.position=0;
     field.setAttribute('data-lineae-default-displaystyle','');
     return '';
   }
