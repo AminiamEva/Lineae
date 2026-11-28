@@ -3,12 +3,14 @@ import {containerParagraphRanges,plainContainerParagraphs,plainParagraphText} fr
 import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mjs';
 import {includeEmptyParagraphs,ownsEditedRange,blockWhitespace,splitEditableBoundaries} from './source-boundaries.mjs';
 import { parseDocument } from '../../latex/document.mjs';
+import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
+import {parseTableFloat} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
 
 // This is a projection of the authoritative source, not a second document.
@@ -54,10 +56,10 @@ export function sourceProjection(text, doc, options) {
   for(let index=doc.content.length-1;index>=0;index--){
     if(!typingGap(doc.content[index])){next=starts.get(index);continue;}
     if(next===undefined)return null;
-    const spacing=parsed.eol+parsed.eol;
+    const spacing=eolAt(text,next)+eolAt(text,next);
     const emptyPrefix=/(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(text.slice(0,next))?'':spacing;
     const emptySuffix=/^[ \t]*(?:\r?\n)[ \t]*(?:\r?\n)/.test(text.slice(next))?'':spacing;
-    blocks.push({emptyPrefix,emptySuffix,index,count:1,raw:'',from:next,to:next,editable:true,typingGap:true,
+    blocks.push({emptyPrefix,emptySuffix,index,count:1,raw:'',from:next,to:next,editable:true,typingGap:true,text,
       snapshot:JSON.stringify([doc.content[index]])});
   }
   blocks.sort((a,b)=>a.from-b.from || a.index-b.index || a.to-b.to);
@@ -74,7 +76,7 @@ function projectBlocks(text, doc, options) {
     const canonical = nodes.map(serialize).join('').trim();
     const spelling=mathSpelling(raw,nodes)??paragraphSpelling(raw,canonical,nodes)??
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
-    const block = { spelling, from: offset, to: offset + raw.length, index, count, raw,
+    const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text,
       editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
@@ -147,7 +149,8 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index) {
     const parsed=parseDocument(text);
     if(!parsed || parsed.blocks.flatMap(importBlocks).length!==sourceIndex)return null;
     const at=text.length-parsed.end.length;
-    return [{from:at,to:at,insert:parsed.eol+serialize(next).slice(0,-2)+parsed.eol}];
+    const eol=eolAt(text,at);
+    return [{from:at,to:at,insert:eol+serialize(next).slice(0,-2)+eol}];
   }
   const base=nodes.length===before.content.length && projection?.text===text ? projection :
     sourceProjection(text,{...before,content:nodes});
@@ -207,7 +210,7 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     if(oldEnd===first && before[first]?.type==='paragraph' && doc.content.slice(first,newEnd).every(typingGap)){
       const next=projection.blocks.find(b=>b.index===first && b.count===1);
       if(next){
-        const eol=projection.text.match(/\r?\n/)?.[0]??'\n';
+        const eol=eolAt(projection.text,next.from);
         return [{from:next.from,to:next.from,insert:(eol+eol).repeat(newEnd-first)}];
       }
     }
@@ -229,12 +232,81 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     const typed=editProse && !block.editable && nodes.length===1
       ?typedProseChange(block,JSON.parse(block.snapshot)[0],nodes[0]):null;
     const patch = typed ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
-      inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tikzFigureChanges(block,nodes)??
+      commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
     changes.push(...patch);
   }
   return changes;
+}
+
+// Comments are invisible to the AST but must survive edits of the visible
+// text. Patch the comment-stripped source and re-map offsets; the final
+// re-import check refuses anything that does not round-trip exactly.
+function commentProseChanges(block,nodes){
+  const [before]=JSON.parse(block.snapshot),[after]=nodes;
+  if(block.count!==1||nodes.length!==1||before?.type!=='paragraph'||after?.type!=='paragraph'||
+     JSON.stringify(before.attrs)!==JSON.stringify(after.attrs)||
+     before.content?.length!==after.content?.length||!before.content?.length||
+     !block.raw.includes('%'))return null;
+  let index=-1;
+  for(let i=0;i<before.content.length;i++){
+    if(JSON.stringify(before.content[i])===JSON.stringify(after.content[i]))continue;
+    if(index>=0||before.content[i].type!=='text'||after.content[i].type!=='text'||
+       JSON.stringify(before.content[i].marks??[])!==JSON.stringify(after.content[i].marks??[]))return null;
+    index=i;
+  }
+  if(index<0)return null;
+  const oldText=before.content[index].text,nextText=after.content[index].text;
+  let prefix=0,suffix=0;
+  while(prefix<oldText.length&&prefix<nextText.length&&oldText[prefix]===nextText[prefix])prefix++;
+  while(suffix<oldText.length-prefix&&suffix<nextText.length-prefix&&
+        oldText[oldText.length-1-suffix]===nextText[nextText.length-1-suffix])suffix++;
+  const oldSeg=oldText.slice(prefix,oldText.length-suffix);
+  const newSeg=nextText.slice(prefix,nextText.length-suffix);
+  // Trailing spaces before a comment are separators, not content: keep the
+  // original run in place and diff only the core. A pure insertion (empty
+  // oldSeg) is a valid typing edit at the anchored position.
+  const core=oldSeg.replace(/[ \t]+$/,'');
+  const replace=newSeg.replace(/[ \t]+$/,'');
+  if(!core && !replace)return null;
+  // The unchanged prefix anchors the (possibly single-character) core so a
+  // word edit cannot match the wrong occurrence.
+  const needle=oldText.slice(0,oldText.length-suffix);
+  const leading=block.raw.length-block.raw.trimStart().length;
+  const trimmed=block.raw.trim();
+  const commentPattern=/%[^\r\n]*(?:\r\n|\r|\n)?[ \t]*/g;
+  const stripped=trimmed.replace(commentPattern,'');
+  const [restoredBefore]=importBlocks(stripped);
+  if(!restoredBefore||serialize(restoredBefore).trim()!==serialize(before).trim())return null;
+  let at=-1,count=0,pos=stripped.indexOf(needle);
+  while(pos>=0){count++;at=pos;pos=stripped.indexOf(needle,pos+1);}
+  if(count!==1)return null;
+  const coreAt=at+prefix;
+  const comments=[],commentRe=/%[^\r\n]*(?:\r\n|\r|\n)?[ \t]*/g;
+  let comment;
+  while((comment=commentRe.exec(trimmed)))comments.push([comment.index,comment.index+comment[0].length]);
+  const map=new Array(stripped.length+1);
+  { let si=0,ci=0;
+    for(let ti=0;ti<trimmed.length&&si<stripped.length;){
+      if(ci<comments.length&&ti===comments[ci][0]){ti=comments[ci][1];ci++;}
+      else map[si++]=ti++;
+    }
+    // The tail of trimmed may be pure comments: the boundary right after the
+    // last visible character must map to the comment start, not its end.
+    map.fill(si>0?map[si-1]+1:0,si);
+  }
+  const rawChanges=minimalChange(core,replace,coreAt).map(change=>({
+    from:leading+map[change.from],to:leading+map[change.to],insert:change.insert}));
+  // A deletion spanning comment bytes would silently erase them: the AST
+  // cannot see the loss, so refuse before applying.
+  if(rawChanges.some(change=>change.from<change.to &&
+      comments.some(([c0,c1])=>change.from<c1+leading && change.to>c0+leading)))return null;
+  const draft=rawChanges.toReversed().reduce((text,change)=>
+    text.slice(0,change.from)+change.insert+text.slice(change.to),block.raw);
+  const [restoredAfter]=importBlocks(draft);
+  return restoredAfter&&serialize(restoredAfter).trim()===serialize(after).trim()
+    ? rawChanges.map(change=>({...change,from:change.from+block.from,to:change.to+block.from})) : null;
 }
 
 function typedProseChange(block,before,after) {
@@ -269,8 +341,7 @@ function paragraphSplitChange(projection,block,original,parts) {
   if(JSON.stringify(original.content??[])!==JSON.stringify(joined))return null;
   let previous=serialize(original).slice(0,-2);
   if(!previous.trim())return null;
-  const eol=block.raw.match(/\r?\n/)?.[0]??projection.text.slice(block.to).match(/\r?\n/)?.[0]??
-    projection.text.match(/\r?\n/)?.[0]??'\n';
+  const eol=eolAt(projection.text,block.from);
   let replacement=parts.map(node=>serialize(node).slice(0,-2)).join(eol+eol);
   const spelling=block.spelling;
   if(spelling?.unicode && spelling.canonicalBody===previous)return patchSpelling(block,replacement,spelling);
@@ -312,12 +383,12 @@ function patchPlainTabular(block, nodes) {
   }
   const from = offsets[change.from], to = offsets[change.to];
   if (i !== oldBody.length || from === undefined || to === undefined) return null;
-  const eol = raw.slice(from).match(/\r?\n/)?.[0] ?? raw.match(/\r?\n/)?.[0] ?? '\n';
+  const start = block.from + block.raw.indexOf(raw);
+  const eol = eolAt(block.text ?? raw, start + from);
   const insert = change.insert.replaceAll('\n', eol);
   const updated = raw.slice(0, from) + insert + raw.slice(to);
   const imported = importBlocks(updated);
   if (imported.length !== 1 || serialize(imported[0]).trim() !== newBody) return null;
-  const start = block.from + block.raw.indexOf(raw);
   return [{from:start+from, to:start+to, insert}];
 }
 
@@ -355,7 +426,7 @@ export function standaloneMathChanges(projection,doc) {
   for(const block of projection.blocks){
     const nodes=doc.content.slice(block.index,block.index+block.count);
     if(JSON.stringify(nodes)===block.snapshot)continue;
-    const patch=mathBodyChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??
+    const patch=mathBodyChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??
       tikzFigureChanges(block,nodes)??containerProseChanges(block,nodes);
     if(!patch)return null;
     changes.push(...patch);
@@ -428,6 +499,88 @@ function plainTableChanges(block,nodes) {
   return patches;
 }
 
+// Wrapper attribute edits (caption, label, placement, centering, stretch) on a
+// float table patch only the wrapper command spans. Regenerating the float from
+// the canonical serializer would also reorder wrapper commands and rewrite
+// their spelling; and a float whose wrapper cannot be proven safe is refused.
+const floatAttrKeys = ['caption','shortCaption','captionStarred','label','placement','centered','arrayStretch'];
+function floatCaptionSource(attrs, eol) {
+  if (attrs.captionStarred || attrs.caption != null || attrs.shortCaption != null) {
+    const star = attrs.captionStarred ? '*' : '';
+    const short = attrs.shortCaption != null ? '[' + attrs.shortCaption + ']' : '';
+    return '\\caption' + star + short + '{' + (attrs.caption ?? '') + '}' + eol;
+  }
+  return null;
+}
+function tableFloatAttrChanges(block,nodes) {
+  const [before]=JSON.parse(block.snapshot),[after]=nodes;
+  if(nodes.length!==1||before?.type!=='table'||after?.type!=='table'||
+    JSON.stringify(before.content)!==JSON.stringify(after.content))return null;
+  const float=parseTableFloat(block.raw);
+  if(!float||float.other)return null;
+  const changed=floatAttrKeys.filter(key=>before.attrs[key]!==after.attrs[key]);
+  if(!changed.length)return null;
+  for(const key of Object.keys(before.attrs)) {
+    if(floatAttrKeys.includes(key))continue;
+    if(JSON.stringify(before.attrs[key])!==JSON.stringify(after.attrs[key]))return null;
+  }
+  const base=block.from;
+  const spans=new Map(float.commands.map(entry=>[entry.command,entry]));
+  const edits=[];
+  const bodyStart=float.open.length;
+  const eolAtHere=offset=>eolAt(block.text??block.raw,base+offset);
+  const caption=floatCaptionSource(after.attrs,eolAtHere(Math.max(bodyStart-1,0)));
+  const label=after.attrs.label!=null?'\\label{'+after.attrs.label+'}'+eolAtHere(Math.max(bodyStart-1,0)):null;
+  const centering=after.attrs.centered?'\\centering'+eolAtHere(Math.max(bodyStart-1,0)):null;
+  const stretch=Number.isFinite(after.attrs.arrayStretch)
+    ?'\\renewcommand{\\arraystretch}{'+after.attrs.arrayStretch+'}'+eolAtHere(Math.max(bodyStart-1,0)):null;
+  const bodyLead=/^[\r\n][ \t]*/.exec(float.body)?.[0].length??0;
+  const anchor=()=>bodyStart+(spans.get('centering')?.to??bodyLead);
+  const inserts=new Map();
+  const replace=(command,next)=>{
+    const span=spans.get(command);
+    if(span){
+      const existing=block.raw.slice(bodyStart+span.from,bodyStart+span.to);
+      if(existing!==(next??''))edits.push({from:bodyStart+span.from,to:bodyStart+span.to,insert:next??''});
+    }else if(next){
+      const at=anchor();
+      inserts.set(at,[...(inserts.get(at)??[]),next]);
+    }
+  };
+  // Canonical wrapper order: \centering, stretch, \caption, \label.
+  replace('centering',centering);
+  replace('arraystretch',stretch);
+  replace('caption',caption);
+  replace('label',label);
+  for(const [at,list] of inserts)edits.push({from:at,to:at,insert:list.join('')});
+  if(float.placementFrom!=null){
+    if(after.attrs.placement!=null){
+      if(after.attrs.placement!==float.placement)edits.push({from:float.placementFrom,to:float.placementTo,insert:'['+after.attrs.placement+']'});
+    }else edits.push({from:float.placementFrom,to:float.placementTo,insert:''});
+  }else if(after.attrs.placement!=null){
+    const at=float.open.indexOf('}')+1;
+    edits.push({from:at,to:at,insert:'['+after.attrs.placement+']'});
+  }
+  if(!edits.length)return null;
+  edits.sort((a,b)=>a.from-b.from);
+  if(edits.some((edit,i)=>i&&edit.from<edits[i-1].to))return null;
+  const draft=[...edits].sort((a,b)=>b.from-a.from)
+    .reduce((value,edit)=>value.slice(0,edit.from)+edit.insert+value.slice(edit.to),block.raw);
+  const imported=importBlocks(draft);
+  // Import reads an empty caption argument as '' while the editor may spell
+  // the same state as null; compare against the spelling the draft produces.
+  const emitCaption=after.attrs.captionStarred||after.attrs.caption!=null||after.attrs.shortCaption!=null;
+  const afterNorm=emitCaption&&after.attrs.caption==null
+    ?{...after,attrs:{...after.attrs,caption:''}}:after;
+  // Serialization preserves the saved wrapper's command order, so an
+  // insertion (e.g. \centering) makes the draft serialize differently from
+  // the edited node. Compare both under the draft's own wrapper instead.
+  if(imported.length!==1||imported[0].type!=='table'||!imported[0].attrs?.floatSource)return null;
+  const reparented={...afterNorm,attrs:{...afterNorm.attrs,floatSource:imported[0].attrs.floatSource}};
+  if(serialize(imported[0])!==serialize(reparented))return null;
+  return edits.map(edit=>({from:base+edit.from,to:base+edit.to,insert:edit.insert}));
+}
+
 function containerProseChanges(block,nodes) {
   const [previous]=JSON.parse(block.snapshot);
   const [current]=nodes;
@@ -460,7 +613,6 @@ function theoremParagraphChanges(block,nodes) {
   if(Math.abs(delta)!==1)return null;
   const removed=delta>0?1:2,added=delta>0?2:1;
   const paragraphs=plainContainerParagraphs(block.raw).filter(({path})=>path.length===1);
-  const eol=block.raw.includes('\r\n')?'\r\n':'\n';
   for(const {from,text,container,path:[index]} of paragraphs){
     if(container!=='theoremBlock')continue;
     const last=paragraphs.find(part=>part.path[0]===index+removed-1);
@@ -475,6 +627,7 @@ function theoremParagraphChanges(block,nodes) {
     restored.content.splice(index,added,...before.content.slice(index,index+removed));
     if(JSON.stringify(restored)!==JSON.stringify(before))continue;
     if(delta<0&&!/^[ \t]*\r?\n[ \t]*\r?\n\s*$/.test(block.raw.slice(from+text.length,last.from)))return null;
+    const eol=eolAt(block.text??block.raw,block.from+from);
     const replacement=replacementNodes.map(node=>serialize(node).slice(0,-2)).join(eol+eol);
     const draft=block.raw.slice(0,from)+replacement+block.raw.slice(end);
     if(importBlocks(draft).map(serialize).join('')!==serialize(after))return null;
@@ -613,7 +766,7 @@ function patchSpelling(block,body,spelling,split=false){
 }
 
 function patchBlock(block,nodes) {
-    const math=mathBodyChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??
+    const math=mathBodyChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??
       tikzFigureChanges(block,nodes)??theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes);
     if(math)return math;
     if (nodes.some(node => node.type === 'raw')) return null;

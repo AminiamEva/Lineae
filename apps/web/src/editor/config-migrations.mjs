@@ -24,7 +24,7 @@ export function migrateStoredPreferences(profile, storage) {
   const legacy = [
     {key:'lineae.theme',group:'interface',field:'theme',parse:value => ['light','dark','system'].includes(value) ? value : undefined},
     {key:'lineae.sourceFontSize',group:'interface',field:'sourceFontSize',parse:value => Math.max(11,Math.min(32,Number(value) || 16))},
-    {key:'lineae.indentOnSave',group:'editing',field:'indentOnSave',parse:value => value !== 'false'},
+    {key:'lineae.indentOnSave',group:'editing',field:'indentOnSave',parse:value => value === 'true'},
   ];
   for (const item of legacy) {
     const value = storage?.getItem(item.key);

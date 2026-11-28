@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createConfigStore, parseYaml, toYaml, mergeConfig } from '../apps/web/src/editor/config.mjs';
+import { migrateStoredPreferences } from '../apps/web/src/editor/config-migrations.mjs';
 
 const defaults = readFileSync('apps/web/config.yaml', 'utf8');
 
@@ -46,6 +47,15 @@ test('merges preference overrides deeply', () => {
   assert.equal(merged.keybindings.math.a, 'b');
 });
 
+test('legacy indentOnSave migrates as opt-in only and defaults stay lossless', () => {
+  const migrate = value => migrateStoredPreferences({version:2,interface:{}},
+    {getItem:key => key==='lineae.indentOnSave'?value:null,setItem:()=>{},removeItem:()=>{}}).profile;
+  assert.equal(migrate('true').editing.indentOnSave,true);
+  assert.equal(migrate('false').editing.indentOnSave,false);
+  assert.equal(migrate(null).editing,undefined);
+  assert.equal(parseYaml(defaults).editing.indentOnSave,false);
+});
+
 test('migrates saved preferences and the old theme into one YAML file', () => {
   const values = new Map([
     ['lineae.config', 'version: 1\ninterface:\n  zoom: 130\nkeybindings:\n  math:\n    ctrl+7: moveToSuperscript\n'],
@@ -86,7 +96,7 @@ test('mode-specific toolbar defaults and YAML source preferences', () => {
  const store=createConfigStore(defaults);
  assert.equal(store.value.interface.toolbarAutoHide,false);
  assert.equal(store.value.interface.sourceToolbarAutoHide,true);
- assert.equal(store.value.editing.indentOnSave,true);
+ assert.equal(store.value.editing.indentOnSave,false);
  store.importYaml('interface:\n  sourceFontSize: 21\n  sidebar:\n    includes: false\nediting:\n  indentOnSave: false\n');
  assert.equal(store.value.interface.sourceFontSize,21);
  assert.equal(store.value.interface.sidebar.files,true);

@@ -53,8 +53,8 @@ export function markedRuns(text,offset=0,marks=[],inline,styles=[]) {
     }
     const footnote=!marks.length&&text[cursor]==='\\'&&footnoteAt(text.slice(cursor));
     if(footnote){
-      runs.push({kind:'atom',type:'footnote',source:footnote[0],from16:start,to16:start+footnote[0].length});
-      cursor+=footnote[0].length;
+      runs.push({kind:'atom',type:'footnote',source:footnote.source,from16:start,to16:start+footnote.end});
+      cursor+=footnote.end;
       continue;
     }
     const generated=!marks.length&&text[cursor]==='\\'&&lipsumAt(text.slice(cursor));

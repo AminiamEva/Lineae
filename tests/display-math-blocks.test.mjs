@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {importBlocks,serialize} from '../apps/web/src/editor/latex-codec.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
-import {sourceProjection,richSourceChanges,standaloneMathChanges} from '../apps/web/src/editor/source-sync.js';
+import {sourceProjection,richSourceChanges,standaloneMathChanges,standaloneParagraphDraft} from '../apps/web/src/editor/source-sync.js';
 import {documentMetadata,writeDocumentMetadata} from '../apps/web/latex/document-metadata.mjs';
 const text=n=>(n.content??[]).map(c=>c.text??'').join('');
 const wrap=s=>'\\begin{document}\r\n'+s+'\n\\end{document}\r\n';
@@ -28,10 +28,14 @@ test('a terminal labelled equation has a separate, source-free typing paragraph'
   const doc={type:'doc',content};
   const projection=sourceProjection(source,doc);
   assert.equal(projection.count,2);
-  assert.equal(projection.blocks[0].editable,false);
-  const {from,to,raw,index}=projection.blocks.at(-1);
-  assert.deepEqual({from,to,raw,index},{from:source.indexOf('\\end{document}'),to:from,raw:'',index:1});
+  assert.deepEqual(projection.blocks.map(block=>[block.index,block.count]),[[0,2]]);
+  assert.equal(projection.blocks[0].editable,true);
   assert.deepEqual(richSourceChanges(projection,doc),[]);
+  const typed={...doc,content:[doc.content[0],{type:'paragraph',content:[{type:'text',text:'More.'}]}]};
+  const result=standaloneParagraphDraft(source,projection,JSON.stringify(doc),doc,typed,1);
+  assert.ok(result,'typing after the equation still inserts at the document end');
+  const at=source.indexOf('\\end{document}');
+  assert.equal(result.draft,source.slice(0,at)+'\r\nMore.\r\n'+source.slice(at));
 });
 
 test('title edits preserve preamble trivia and generate a single real maketitle',()=>{

@@ -130,15 +130,20 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     const file = project.file(project.activeFileId);
     project.edit(file.id,snapshot.original);
     const saveIds=sessions.saveFileIds?.()??[file.id];
+    if(file.dirty || snapshot.text!==file.saved)await project.save(file.id,snapshot.text);
+    sessions.saved(file.saved);
+    snapshot.commit();
+    capture();
+    const failures=[];
     for(const id of saveIds){
-      if(id===file.id){
-        if(file.dirty || snapshot.text!==file.saved)await project.save(id,snapshot.text);
-        sessions.saved(file.saved);
-        snapshot.commit();
-        capture();
-      }else if(project.file(id).dirty)await project.save(id);
+      if(id===file.id || !project.file(id).dirty)continue;
+      try {await project.save(id);}
+      catch(error){failures.push(error.message);}
     }
-    message.textContent = t('已保存','Saved'); render();
+    message.textContent=failures.length
+      ? t('已保存；部分草稿仍未写入','Saved; some drafts were retained')+' · '+failures.join(' · ')
+      : t('已保存','Saved');
+    render();
   }
   function close() {
     sessions.ensureIdle();
