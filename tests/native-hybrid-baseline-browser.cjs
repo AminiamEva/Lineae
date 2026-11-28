@@ -665,7 +665,7 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.press('Escape');
     const beforeGlyph=revision;
     await page.keyboard.type('x');
-    await expect.poll(()=>paintedSourceAfter(beforeGlyph),{timeout:60000}).toContain('Pause $x$');
+    await expect.poll(()=>paintedSourceAfter(beforeGlyph),{timeout:60000}).toContain('Pause $\\displaystyle x$');
     const beforeErase=revision;
     await page.keyboard.press('Backspace');
     await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $ $');

@@ -395,7 +395,15 @@ function editedFieldValue(field, previous) {
   const oldModel = field._mathfield?.model;
   const value = field.value;
   if (!oldModel) return value;
-  if (!field.hasAttribute('data-lineae-default-displaystyle')) {
+  const defaultStyle=field.getAttribute('data-lineae-default-displaystyle');
+  // Deleting the final glyph can leave an empty group around the default
+  // style that we added. Restore the new-field caret for the next command.
+  if (defaultStyle==='applied' && emptyMath(value)) {
+    if(value)field.setValue('',{silenceNotifications:true});
+    field.setAttribute('data-lineae-default-displaystyle','');
+    return '';
+  }
+  if (defaultStyle!=='') {
     // After an edit MathLive reserializes a style as a braced group. Preserve
     // the author's original whole-field declaration. The root's source cache
     // is invalidated by the next model change, including inserting a sibling.
@@ -410,7 +418,7 @@ function editedFieldValue(field, previous) {
   if (!value.trim() || value.includes('\\')) return value;
   const selection = field.selection;
   const paths = selection.ranges.map(range => range.map(offset => mathPositionPath(oldModel, offset)));
-  field.removeAttribute('data-lineae-default-displaystyle');
+  field.setAttribute('data-lineae-default-displaystyle','applied');
   // MathLive may deliver one input notification after multiple typed letters.
   // The style creates an extra outer atom. Keep the same editable positions
   // inside it so the next Backspace deletes the letter beside the caret.
@@ -500,7 +508,7 @@ const arrowTurns = {
   '\\Updownarrow':'\\Leftrightarrow',
 };
 const caretCollapsed = field => field.selection.ranges.every(([start,end]) => start === end);
-const emptyMath = value => !value || /^\\displaystyle\{\s*\}$/.test(value) || /^\\displaystyle\s*$/.test(value);
+const emptyMath = value => !value || /^[\s{]*\\displaystyle[\s{}]*$/.test(value);
 
 function addDisplayLine(field) {
   const model = field._mathfield?.model;
