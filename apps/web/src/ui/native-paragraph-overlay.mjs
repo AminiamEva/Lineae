@@ -661,9 +661,23 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     clickedBoundary=null;
     clearExact();mask(paragraphFor(block)??null);
   }
-  page.addEventListener('beforeinput',beginDraft,true);
+  let browserMovedCaret=false;
+  function readBrowserCaret(){
+    if(!browserMovedCaret)return;
+    browserMovedCaret=false;
+    const view=editor.editor?.view,dom=editor.ownerDocument.getSelection();
+    if(!selectOffset||!dom?.rangeCount||!view||composing||view.composing||document.activeElement!==editor||
+       !editor.contains(dom.anchorNode)||!editor.contains(dom.focusNode))return;
+    const anchor=view.posAtDOM(dom.anchorNode,dom.anchorOffset),head=view.posAtDOM(dom.focusNode,dom.focusOffset);
+    const previous=view.state.selection;
+    if(head<0||anchor<0||(previous.head===head&&previous.anchor===anchor)||(!dom.isCollapsed&&previous.anchor!==anchor))return;
+    const at=view.state.doc.resolve(head);
+    if(at.depth&&at.parent.isTextblock)selectOffset(view.nodeDOM(at.before()),at.parentOffset,!dom.isCollapsed);
+  }
+  page.addEventListener('beforeinput',()=>{readBrowserCaret();beginDraft();},true);
   page.addEventListener('keydown',event=>{
     if(event.isComposing || composing || event.keyCode===229)return;
+    readBrowserCaret();
     if(['Enter','Backspace','Delete'].includes(event.key))beginDraft();
     // Empty TeX paragraphs have no native line. Moving across their model
     // boundary must work even when Chromium sees both as one painted line.
@@ -684,6 +698,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
           }
         }
       }
+      // The browser handles visual movement inside shaped/bidi text. Its
+      // DOM selection is updated before keyup, but selectionchange can land
+      // after the next native frame or key. Publish the actual DOM endpoint.
+      browserMovedCaret=true;
     }
     if((event.key!=='Home' && event.key!=='End') || event.defaultPrevented || event.ctrlKey || event.altKey ||
         event.metaKey || event.target!==editor || !selectOffset || !document.body.classList.contains('native-tex-rich-edit'))return;
@@ -721,6 +739,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   });
   let followFrame=0;
   page.addEventListener('keyup',()=>{
+    readBrowserCaret();
     if(!followFrame)followFrame=requestAnimationFrame(()=>{followFrame=0;followCaret();});
   });
   main.addEventListener('pointerdown',event=>{
@@ -767,6 +786,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     },
     update:schedule,measureTypographyChange,
     clear(retain=false){
+      browserMovedCaret=false;
       if(retain)retainText(block);
       else for(const element of pendingRows.keys())discard(element);
       cancelAnimationFrame(followFrame);followFrame=0;

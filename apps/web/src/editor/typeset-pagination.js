@@ -791,10 +791,18 @@ if (engineProfile.engine === 'pdflatex') {
   function schedule() {
     // The mounted paragraph can paint immediately. Measure the underlying
     // whole-document flow once the browser has time after that paint.
-    if(document.body.classList.contains('native-tex-rich-edit')&&window.requestIdleCallback){
-      if(!frame&&idleLayout===null)idleLayout=window.requestIdleCallback(()=>{
-        idleLayout=null;
-        layout();
+    if(document.body.classList.contains('native-tex-rich-edit')){
+      // Idle time may occur between every keystroke. Wait for a paint
+      // without another edit before spending idle time on hidden sheets.
+      cancelAnimationFrame(frame);
+      if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
+      frame=requestAnimationFrame(()=>{
+        frame=0;
+        if(window.requestIdleCallback)idleLayout=window.requestIdleCallback(()=>{
+          idleLayout=null;
+          layout();
+        });
+        else frame=requestAnimationFrame(layout);
       });
       return;
     }

@@ -267,10 +267,36 @@ async function testDesktopDocument(browser, origin, initial) {
         return {x:box.left+x*box.width,y:box.top+y*box.height};
       },{x:(glyph[4]+.8*glyph[6])/dl.page_width,y:(glyph[5]-row.h/2)/dl.page_height});
     }
-    const coords=await paperPoint('rj',1);
+    let coords=await paperPoint('rj',1);
     await page.mouse.click(coords.x,coords.y);
     await page.locator('main.native-ink-confirmed').waitFor({state:'attached',timeout:15000});
     assert.equal(await doc.evaluate(el=>el===document.activeElement&&el.editor.state.selection.$from.parent.textContent),'rj');
+    // The native painter only retains nearby sheets. Keep the same logical
+    // selection while a second sheet is scrolled into view and painted.
+    const originalTree=await doc.evaluate(el=>el.editor.state.doc.toJSON());
+    await page.keyboard.press('ControlOrMeta+a');
+    const selected=await doc.evaluate(el=>el.editor.state.selection.toJSON());
+    await expect.poll(()=>page.locator('[data-native-page="1"] .native-rich-range').count()).toBeGreaterThan(0);
+    const secondSheet=page.locator('[data-native-page="2"]');
+    await secondSheet.scrollIntoViewIfNeeded();
+    await expect.poll(()=>secondSheet.locator('.native-rich-range').count()).toBeGreaterThan(0);
+    assert.deepEqual(await doc.evaluate(el=>el.editor.state.selection.toJSON()),selected);
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await page.keyboard.press('ControlOrMeta+x');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toBe('');
+    const copied=await page.evaluate(()=>navigator.clipboard.readText());
+    assert.ok(copied.includes('Caption') && copied.includes('Office first') && copied.trimEnd().endsWith('rj'));
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toContain('Office first');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toBe('');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.toJSON())).toEqual(originalTree);
+    await sheet.scrollIntoViewIfNeeded();
+    await expect.poll(()=>paintedSourceAfter(0),{timeout:60000}).toContain('Caption');
+    coords=await paperPoint('rj',1);
+    await page.mouse.click(coords.x,coords.y);
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.selection.$head.parent.textContent)).toBe('rj');
     // ProseMirror can redraw a view without changing the document or sending
     // new TeX. Keep the caret at this occurrence of the repeated paragraph.
     const location=await doc.evaluate(el=>{

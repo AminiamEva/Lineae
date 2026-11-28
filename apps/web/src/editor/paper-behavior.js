@@ -3,6 +3,7 @@ import {headingOutline} from '../../latex/heading-numbering.mjs';
 import { Extension } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
+import { closeHistory } from '@tiptap/pm/history';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { listMarkerCSS } from '../../latex/list-numbering.mjs';
 import { t } from '../ui/i18n.mjs';
@@ -1031,6 +1032,16 @@ export const PaperBehavior = Extension.create({
         },
       }),
       new Plugin({
+        // A cut and an immediately adjacent paste are separate user actions.
+        // Tag their transactions before the history plugin groups steps.
+        filterTransaction(transaction) {
+          if (['paste','cut'].includes(transaction.getMeta('uiEvent'))) closeHistory(transaction);
+          return true;
+        },
+        appendTransaction(transactions, _oldState, state) {
+          return transactions.some(tr => ['paste','cut'].includes(tr.getMeta('uiEvent')))
+            ? closeHistory(state.tr) : null;
+        },
         props: {
           // Turn a whole copied formula (MathLive writes "$$ … $$") into a
           // real node. Mixed clipboard text is left untouched so source
@@ -1048,6 +1059,7 @@ export const PaperBehavior = Extension.create({
             if (!type) return false;
             view.dispatch(view.state.tr
               .replaceSelection(new Slice(Fragment.from(type.create({ latex, display })), 0, 0))
+              .setMeta('uiEvent','paste')
               .scrollIntoView());
             return true;
           },

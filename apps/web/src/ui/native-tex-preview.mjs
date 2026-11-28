@@ -676,7 +676,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         commitComposition(composition);
         // Some text services emit both a labelled completion and one plain
         // echo. A fresh key, paste or composition is a new editing intention.
-        if(event.inputType!=='insertFromComposition')inputComposition=null;
+        // Chromium exposes some IME completion types as the empty string.
+        // Only a plain insertion consumes the optional plain-text echo.
+        if(event.inputType==='insertText')inputComposition=null;
         return;
       }
       commitComposition(composition);
