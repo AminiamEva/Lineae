@@ -1,10 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nativeAttachedSnapshot,nativeProjectSnapshot} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
+import {nativeAttachedSnapshot,nativeProjectSnapshot,withEmptyWritingPaper} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 import {matchingRasterHit,rasterContains,registeredRasterHits,stagedRaster,stagedRasterPath} from '../apps/web/src/typesetting/rtex/raster-assets.mjs';
 import {nativeFontFace} from '../apps/web/src/typesetting/rtex/font-collection.mjs';
 import {matchObservedDrawingFonts,sameCachedDrawingItems} from '../apps/web/src/typesetting/rtex/cached-drawings.mjs';
 import {projectMixedSnapshot,textEdit} from '../apps/web/src/editor/native-text/projection.mjs';
+
+test('empty writing paper preserves authored preamble, dependencies and source bytes',()=>{
+  const source=['\\documentclass{book}','\\usepackage[margin=2cm]{geometry}','\\begin{document}',
+    '% 只保留注释','','\\end{document} % keep',''].join('\r\n');
+  const mainFile='chapters/book.tex',bytes=Array.from(new TextEncoder().encode(source));
+  const asset={path:'book.sty',bytes:[32]};
+  const snapshot={mainFile,source,signature:'project digest',files:[{path:mainFile,bytes},asset]};
+  const paper=withEmptyWritingPaper(snapshot);
+  assert.equal(paper.signature,snapshot.signature);
+  assert.ok(paper.source.startsWith(source.slice(0,source.lastIndexOf('\\end{document}'))));
+  assert.ok(paper.source.includes('\\thispagestyle{empty}\\null'));
+  assert.ok(paper.source.endsWith('\r\n\\end{document} % keep\r\n'));
+  assert.equal(new TextDecoder().decode(Uint8Array.from(paper.files[0].bytes)),paper.source);
+  assert.equal(paper.files[1],asset);
+  assert.equal(new TextDecoder().decode(Uint8Array.from(snapshot.files[0].bytes)),source);
+  for(const body of ['text','\\input{child}','\\%','\\maketitle']){
+    const nonempty={...snapshot,source:source.replace('% 只保留注释',body)};
+    assert.equal(withEmptyWritingPaper(nonempty),nonempty);
+  }
+});
 
 test('native raster commands can only resolve staged PNG and JPEG assets',()=>{
   const path='figures/plot.png';

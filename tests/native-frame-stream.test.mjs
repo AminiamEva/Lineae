@@ -45,6 +45,41 @@ test('late warm completion, errors and resource resolution cannot publish into a
   assert.deepEqual(commits,[1,1]);assert.deepEqual(errors,[]);
 });
 
+test('a replacement which no longer uses an outstanding font paints before that obsolete font resolves',async()=>{
+  let release;
+  const withheld=new Promise(resolve=>{release=resolve;});
+  const ink=[];
+  const stream=nativeFrameStream({onError:assert.fail,async layout(frame,_pages,current){
+    const revision=frame.versions.source_revision;
+    if(revision===1)await withheld;
+    if(current())ink.push(revision);
+  }});
+  stream.accept(layout(1,1,[1]));await turn();
+  try{
+    stream.accept(layout(2,1,[1]));await turn();
+    assert.deepEqual(ink,[2]);
+  }finally{release();await turn();}
+  assert.deepEqual(ink,[2]);
+});
+
+test('a pending warm row is rechecked against its arriving base without replaying stale ink',async()=>{
+  let release,calls=0;
+  const first=new Promise(resolve=>{release=resolve;});
+  const committed=[];
+  const stream=nativeFrameStream({onError:assert.fail,
+    async layout(message,_pages,current){if(current())committed.push(message.versions.source_revision);},
+    async paragraph(message,current){
+      if(++calls===1)await first;
+      if(current())committed.push(message.versions.source_revision);
+    }});
+  stream.accept({event:'ParagraphUpdate',versions:{source_revision:4}});await turn();
+  try{
+    stream.accept(layout(3,1,[1]));await turn();
+    assert.deepEqual(committed,[3,4]);
+  }finally{release();await turn();}
+  assert.deepEqual(committed,[3,4]);
+});
+
 test('shuffled and duplicated poll/live handoffs preserve causal order for every seed',()=>{
   for(let seed=1;seed<=64;seed++){
     let state=seed;

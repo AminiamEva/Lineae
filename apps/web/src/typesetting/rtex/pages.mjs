@@ -359,9 +359,9 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
     const hits=entry.rasterHits?.filter(hit=>rasterContains(hit,x,y));
     if(hits?.length===1)onImageHit?.(hits[0].path,revision);
   });
-  async function prepare(dl,attempt) {
+  async function prepare(dl,attempt,current) {
     for(const info of Object.values(dl.images_info??{})){
-      if(attempt!==generation)return;
+      if(!current())return;
       if(info.cached_picture||info.page>1||info.pages>1)throw new Error('Native image requires PDF rendering');
       if(!imageLoads.has(info.file)){
         const resource=getRaster?.(info.file);
@@ -373,11 +373,16 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       }
       await imageLoads.get(info.file);
     }
-    for(const item of [...(dl.other??[]),...(dl.lines??[]).flatMap(line=>line.items)]) {
-      if(!['g','r','c','m','M','i'].includes(item[0]))throw new Error('Unsupported native drawing operation: '+item[0]);
+    if(!current())return;
+    const checkItems=items=>{
+      for(const item of items)if(!['g','r','c','m','M','i'].includes(item[0]))throw new Error('Unsupported native drawing operation: '+item[0]);
+    };
+    checkItems(dl.other??[]);
+    for(const line of dl.lines??[]){
+      checkItems(line.items);
     }
     for(const desc of Object.values(dl.fonts??{})) {
-      if(attempt!==generation)return;
+      if(!current())return;
       if(desc.squeeze&&desc.squeeze!==1000)throw new Error('Unsupported native font squeeze');
       const key=fontKey(desc);
       if(!loaded.has(key))loaded.set(key,(async()=>{
@@ -398,6 +403,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       })());
       await loaded.get(key);
     }
+    if(!current())return;
     const reason=inexactReason(dl,fonts,images);
     if(reason)throw new Error('Inexact native display list: '+reason);
   }
@@ -427,18 +433,22 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
     path.setAttribute('vector-effect','non-scaling-stroke');path.setAttribute('d',commands.join(' '));
     svg.append(path);entry.dom.prepend(svg);
   }
-  function draw(entry) {
-    const {canvas,dl}=entry;
+  function pageSize(dl) {
     const width=dl.page_width*CSS_PER_SP*zoom,height=dl.page_height*CSS_PER_SP*zoom;
     const dpr=window.devicePixelRatio||1;
+    if(!Number.isFinite(width) || !Number.isFinite(height) || width<=0 || height<=0 ||
+        width*dpr>16384 || height*dpr>16384)throw new Error('Unsupported native page dimensions or zoom');
+    return {width,height,dpr};
+  }
+  function draw(entry) {
+    const {canvas,dl}=entry;
+    const {width,height,dpr}=pageSize(dl);
     const rows=warm?.pages.get(Number(entry.dom.dataset.nativePage));
     const previous=entry.painted;
     if(previous?.dl===dl&&previous.rows===rows&&previous.zoom===zoom&&previous.dpr===dpr){
       entry.dom.dataset.paintRevision=String(warm?.revision??revision);
       return;
     }
-    if(!Number.isFinite(width) || !Number.isFinite(height) || width<=0 || height<=0 ||
-        width*dpr>16384 || height*dpr>16384)throw new Error('Unsupported native page dimensions or zoom');
     entry.dom.style.width=width+'px';entry.dom.style.height=height+'px';
     sizePageCanvas(canvas,width,height,dpr);
     const ctx=canvas.getContext('2d');
@@ -498,9 +508,12 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
     for(const page of next.values()){
         if(pages.get(page.page)?.dl===page.dl)continue;
         if(page.exact!==true)throw new Error('LuaLaTeX reported a page that requires PDF rendering');
-        await prepare(page.dl,generation);
+        await prepare(page.dl,generation,current);
         if(!current())return;
     }
+    // Font loading can span zoom changes. Validate the whole candidate at
+    // the current scale before changing the mounted sheets or their owners.
+    for(const page of next.values())pageSize(page.dl);
     present(message,next);
   }
   function present(message,next){
@@ -548,7 +561,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       const overlay=warmRows(message,complete,pages);
       if(!overlay)return;
       try {
-        await prepare(message.dl,generation);
+        await prepare(message.dl,generation,current);
         if(!current())return;
         warm={pages:overlay,dl:message.dl,revision:message.versions.source_revision,update:message};
         host.dataset.warmRevision=String(warm.revision);

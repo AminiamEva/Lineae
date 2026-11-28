@@ -5,20 +5,27 @@ import {completePageDeltas} from './page-deltas.mjs';
 // image. Preparing fonts or a bitmap never grants permission to publish it.
 export function nativeFrameStream({layout,paragraph,onError}) {
   const deltas=completePageDeltas();
-  let full=null,warm=null,epoch=0,running=false;
-
-  async function drain(lifetime) {
-    while(lifetime===epoch && (full||warm)){
-      const item=full??warm;
-      const isLayout=item===full;
-      if(isLayout)full=null;else warm=null;
-      const current=()=>lifetime===epoch && !full && (isLayout || !warm);
-      try{
-        if(isLayout)await layout(item.message,item.pages,current);
-        else await paragraph(item.message,current);
-      }catch(error){if(current())onError(error,item.message.versions.source_revision);}
+  let full=null,warm=null,active=null,scheduled=false;
+  function schedule(){
+    if(scheduled||active||(!full&&!warm))return;
+    scheduled=true;
+    queueMicrotask(paint);
+  }
+  async function paint(){
+    scheduled=false;
+    const item=full??warm;
+    if(!item||active)return;
+    if(item===full)full=null;else warm=null;
+    const job={item};
+    active=job;
+    const current=()=>active===job;
+    try{
+      if(item.pages)await layout(item.message,item.pages,current);
+      else await paragraph(item.message,current);
+    }catch(error){if(current())onError(error,item.message.versions.source_revision);}
+    finally{
+      if(current()){active=null;schedule();}
     }
-    if(lifetime===epoch)running=false;
   }
   return {
     accept(message){
@@ -27,19 +34,22 @@ export function nativeFrameStream({layout,paragraph,onError}) {
         try{pages=deltas.apply(message,-1);}
         catch(error){onError(error,message.versions.source_revision);return;}
         if(!pages)return;
+        // A full layout can be the base for a later warm paragraph. Recheck
+        // that paragraph after publishing the base, even if its font load
+        // was already in flight when this delta arrived.
+        if(active&&!active.item.pages&&!warm)warm=active.item;
+        active=null;
         full={message,pages};
         if(warm && warm.message.versions.source_revision<=message.versions.source_revision)warm=null;
       }else if(message.event==='ParagraphUpdate'){
-        if(warm && warm.message.versions.source_revision>message.versions.source_revision)return;
+        const prior=warm??(active&&!active.item.pages?active.item:null);
+        if(prior && prior.message.versions.source_revision>message.versions.source_revision)return;
+        if(active&&!active.item.pages)active=null;
         warm={message};
       }else return;
-      if(!running){
-        running=true;
-        const lifetime=epoch;
-        queueMicrotask(()=>void drain(lifetime));
-      }
+      schedule();
     },
-    reset(){epoch++;running=false;full=null;warm=null;deltas.reset();}
+    reset(){active=null;full=null;warm=null;deltas.reset();}
   };
 }
 

@@ -12,6 +12,25 @@ const cachedAttachments=new WeakMap();
 const hex=buffer=>Array.from(new Uint8Array(buffer),byte=>byte.toString(16).padStart(2,'0')).join('');
 const digestHex=async buffer=>hex(await crypto.subtle.digest('SHA-256',buffer));
 
+// An empty body can produce no TeX shipout. Supply writing paper only to
+// the renderer. Keep the signature, source bindings and saved bytes keyed
+// to the authored document, including when a project stages its main file.
+export function withEmptyWritingPaper(snapshot) {
+  const {source}=snapshot;
+  const empty=/^\\begin\{document\}(?:\s|%[^\r\n]*)*(?=^\\end\{document\})/m.exec(source);
+  if(!empty)return snapshot;
+  const document=parseDocument(source);
+  const end=empty.index+empty[0].length;
+  if(!document?.end || source.length-document.end.length!==end ||
+      !document.blocks.every(block=>block.replace(/%[^\r\n]*/g,'').trim()===''))return snapshot;
+  const paper=source.slice(0,end)+'\\ifnum\\ReadonlyShipoutCounter=0\\relax\\ifdim\\pagetotal=0pt\\relax'+
+    '\\ifvmode\\thispagestyle{empty}\\null\\fi\\fi\\fi'+document.eol+source.slice(end);
+  const files=snapshot.files?.some(file=>file.path===snapshot.mainFile)
+    ?snapshot.files.map(file=>file.path===snapshot.mainFile?{...file,bytes:Array.from(encoder.encode(paper))}:file)
+    :snapshot.files;
+  return {...snapshot,source:paper,files};
+}
+
 // A standalone document may reference files from the user's attached folder.
 // Stage only dependencies already present as immutable, selected File objects.
 export async function nativeAttachedSnapshot(source,attachments) {

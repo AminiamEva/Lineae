@@ -6,7 +6,7 @@ import {nativeParagraphOverlay} from './native-paragraph-overlay.mjs';
 import {ctexEditStyle} from '../typesetting/rtex/ctex-edit-style.mjs';
 import {stagedRaster} from '../typesetting/rtex/raster-assets.mjs';
 import {desktopEngineToggle,nativeWorkspaceRequested,selectDesktopEngine} from '../editor/native-surface/acceptance-mode.mjs';
-import {DEFAULT_DOCUMENT_SOURCE} from '../editor/default-document.mjs';
+import {withEmptyWritingPaper} from '../typesetting/rtex/project-snapshot.mjs';
 import {t} from './i18n.mjs';
 import {installNativePages} from '../typesetting/rtex/pages.mjs';
 import {installNativePdf} from '../typesetting/rtex/pdf.mjs';
@@ -1145,15 +1145,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   async function readSnapshot() {
     if(getSnapshot){
       const snapshot=await getSnapshot();
-      // A blank LaTeX document otherwise ships no page. Keep the synthetic
-      // page out of the editor's source, history, and files on disk.
-      if(engineToggle&&snapshot.mainFile==='main.tex'&&!snapshot.files?.length&&
-        snapshot.source.replace(/\s*\\end\{document\}\s*$/,'\\end{document}')===
-          DEFAULT_DOCUMENT_SOURCE.replace(/\s*\\end\{document\}\s*$/,'\\end{document}')){
-        const source=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','\\thispagestyle{empty}\\null\n\\end{document}');
-        return {...snapshot,source,signature:source};
-      }
-      return snapshot;
+      return engineToggle?withEmptyWritingPaper(snapshot):snapshot;
     }
     const source=getSource();
     return {source,mainFile:'main.tex',signature:source};
