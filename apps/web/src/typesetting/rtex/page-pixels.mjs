@@ -24,4 +24,3 @@ export function alignPageCanvas(canvas, box, dpr) {
 // Source geometry is TeX scaled points. A PDF point is a big point (bp).
 export const SP_PER_BP=65536*72.27/72;
 export const CSS_PER_SP=96/72.27/65536;
-
