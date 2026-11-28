@@ -1,4 +1,5 @@
 import {scanDependencies,dependencyMatchesPath} from './dependencies.mjs';
+import {referenceFilePath} from './reference-paths.mjs';
 import {parseDocument} from '../../latex/document.mjs';
 
 const referenceKinds = new Set(['input','include']);
@@ -8,8 +9,17 @@ export const includeEdges = text => scanDependencies(text).dependencies.filter(e
   while(end<text.length && /\s/.test(text[end]))end++;
   return {...edge,end:text[end]==='}'?end+1:edge.to+1};
 });
-export function referenceTarget(project, reference) {
+export function referenceTarget(project, reference, ownerPath) {
   if (!project) return undefined;
+  // Nested files resolve relative to their own directory first, then the root.
+  const paths = ownerPath
+    ? [referenceFilePath(ownerPath, reference.path, reference.command), referenceFilePath(null, reference.path, reference.command)]
+    : [referenceFilePath(null, reference.path, reference.command)];
+  for (const path of paths) {
+    if (!path) continue;
+    const file = project.files.get(path);
+    if (file && file.kind === 'tex' && !file.missing) return file;
+  }
   return Array.from(project.files.values()).find(file => file.kind === 'tex' && dependencyMatchesPath(reference.command, reference.path, file.path));
 }
 export function wouldCycle(project, owner, target) {
@@ -22,7 +32,7 @@ export function wouldCycle(project, owner, target) {
     visited.add(id);
     for (const reference of includeEdges(project.file(id).draft ?? '')) {
       if (reference.status !== 'literal') continue;
-      const file = referenceTarget(project, reference);
+      const file = referenceTarget(project, reference, project.file(id)?.path);
       if (file && !file.missing) pending.push(file.id);
     }
   }

@@ -1,7 +1,7 @@
 import {sourceStructure} from './source-structure.mjs';
 
 function skipTrivia(source,index) {
-  const trivia=/(?:\s+|%[^\r\n]*(?:\r?\n|$))*/y;
+  const trivia=/(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
   trivia.lastIndex=index;trivia.exec(source);return trivia.lastIndex;
 }
 
@@ -43,22 +43,80 @@ export function parseTableFloat(source) {
     }
   }
   if(!closing || source.slice(closing.end).trim())return null;
-  let bodyStart=opening[0].length,placement=null;
+  let bodyStart=opening[0].length,placement=null,placementFrom=null,placementTo=null;
   const optionStart=skipTrivia(source,bodyStart);
   if(source[optionStart]==='[') {
     const option=argument(source,optionStart,'[',']');
     if(!option || option.end>closing.index)return null;
-    placement=option.value;bodyStart=option.end;
+    placement=option.value;placementFrom=optionStart;placementTo=option.end;bodyStart=option.end;
   }
   const body=source.slice(bodyStart,closing.index);
   const result={source,environment:opening[1],open:source.slice(0,bodyStart),body,
     close:source.slice(closing.index),placement,caption:null,shortCaption:null,
-    captionStarred:false,label:null,centered:false};
-  let cursor=0;
+    captionStarred:false,label:null,centered:false,
+    placementFrom,placementTo,commands:[],other:0};
+  let cursor=0,inTabular=false;
   for(const token of sourceStructure(body)) {
-    if(!token.topLevel || token.kind!=='command' || token.index<cursor)continue;
-    if(token.value==='\\centering'){result.centered=true;continue;}
-    if(token.value!=='\\caption' && token.value!=='\\label')continue;
+    if(!token.topLevel)continue;
+    if(/^\\begin\{(?:tabular|tabularx|tblr)\}$/.test(token.value)){inTabular=true;continue;}
+    if(/^\\end\{(?:tabular|tabularx|tblr)\}$/.test(token.value)){inTabular=false;continue;}
+    if(inTabular)continue;
+    if(token.index<cursor)continue;
+    // Only the wrapper commands above are understood; any other top-level
+    // structure (stray groups, math, definitions, foreign environments)
+    // keeps the float opaque so its bytes can never be normalized.
+    if(token.value==='\\centering'&&token.kind==='command'){
+      result.centered=true;
+      const tail=/[\r\n][ \t]*/.exec(body.slice(token.end))?.[0]??'';
+      result.commands.push({command:'centering',from:token.index,to:token.end+tail.length});
+      continue;
+    }
+    if(token.value==='\\renewcommand'||token.value==='\\setlength') {
+      // \renewcommand and \setlength tokenize as 'definition' spanning their
+      // arguments; plain commands (no braces) still come through as 'command'.
+      const nameEnd=token.kind==='definition'?token.index+token.value.length:token.end;
+      const first=argument(body,skipTrivia(body,nameEnd));
+      const second=first&&argument(body,skipTrivia(body,first.end));
+      if(second && first.value.trim()==='\\arraystretch') {
+        const tail=/[\r\n][ \t]*/.exec(body.slice(second.end))?.[0];
+        result.commands.push({command:'arraystretch',from:token.index,to:second.end+(tail?.length??0)});
+        cursor=second.end;
+        continue;
+      }
+      result.other++;
+      continue;
+    }
+    if(token.kind!=='command') {
+      if(token.kind==='group'&&token.value==='{') {
+        // A group wrapping the tabular (the canonical serializeTableStyle
+        // form) is transparent when it holds nothing but the tabular and an
+        // arraystretch command; anything else keeps the float opaque.
+        const group=argument(body,token.index,'{','}');
+        if(group) {
+          const inner=body.slice(token.index+1,group.end-1);
+          const leftover=inner
+            .replace(/\\begin\{(?:tabular|tabularx|tblr)\}[\s\S]*\\end\{(?:tabular|tabularx|tblr)\}/,'')
+            .replace(/\\renewcommand\s*\{\\arraystretch\}\s*\{[^{}]*\}|\\setlength\s*\{\\arraystretch\}\s*\{[^{}]*\}/g,'')
+            .replace(/[{}]/g,'').trim();
+          if(!leftover) {
+            // An arraystretch command inside the group is the canonical
+            // serializeTableStyle spelling; record it so attr edits patch
+            // it in place instead of inserting a duplicate.
+            const stretchMatch=/\\(?:renewcommand|setlength)\s*\{\\arraystretch\}\s*\{[^{}]*\}/.exec(inner);
+            if(stretchMatch) {
+              const tail=/[\r\n][ \t]*/.exec(inner.slice(stretchMatch.index+stretchMatch[0].length))?.[0]??'';
+              result.commands.push({command:'arraystretch',
+                from:token.index+1+stretchMatch.index,
+                to:token.index+1+stretchMatch.index+stretchMatch[0].length+tail.length});
+            }
+            cursor=group.end;continue;
+          }
+        }
+      }
+      if(token.kind!=='blank')result.other++;
+      continue;
+    }
+    if(token.value!=='\\caption' && token.value!=='\\label'){result.other++;continue;}
     const caption=token.value==='\\caption';
     const starred=caption && body[token.end]==='*';
     let start=skipTrivia(body,token.end+(starred?1:0)),short=null;
@@ -69,10 +127,70 @@ export function parseTableFloat(source) {
     }
     const value=argument(body,start);
     if(!value)return null;
+    const tail=/[\r\n][ \t]*/.exec(body.slice(value.end))?.[0]??'';
+    result.commands.push({command:caption?'caption':'label',from:token.index,to:value.end+tail.length});
     cursor=value.end;
     if(caption && result.caption===null) {
       result.caption=value.value;result.shortCaption=short;result.captionStarred=starred;
     } else if(!caption && result.label===null)result.label=value.value;
   }
   return result;
+}
+
+function captionCommand(attrs) {
+  const caption = attrs.caption ?? null;
+  const short = attrs.shortCaption || null;
+  if (caption === null && !short) return null;
+  return '\\caption' + (attrs.captionStarred ? '*' : '') + (short ? '[' + short + ']' : '') +
+    '{' + (caption ?? '') + '}';
+}
+
+// Rebuild the float from the wrapper bytes recorded at import, replacing only
+// the command spans driven by attrs; the caller supplies the canonical
+// tabular serialization. Wrapper bytes never normalize.
+export function serializeSourceFloat(attrs, tabular) {
+  const saved = attrs.floatSource;
+  if (!saved) return null;
+  const edits = [];
+  const caption = captionCommand(attrs);
+  const has = command => saved.commands.some(entry => entry.command === command);
+  for (const command of saved.commands) {
+    const raw = saved.body.slice(command.from, command.to);
+    const tail = /[\r\n][ \t]*$/.exec(raw)?.[0] ?? '';
+    let text = null;
+    if (command.command === 'caption') text = caption === null ? '' : caption + tail;
+    else if (command.command === 'label') text = attrs.label ? '\\label{' + attrs.label + '}' + tail : '';
+    else if (command.command === 'centering') text = attrs.centered ? '\\centering' + tail : '';
+    else if (command.command === 'arraystretch')
+      text = attrs.arrayStretch == null || Number(attrs.arrayStretch) === 1
+        ? '' : '\\renewcommand{\\arraystretch}{' + attrs.arrayStretch + '}' + tail;
+    if (text !== null && text !== raw) edits.push({from: command.from, to: command.to, text});
+  }
+  const additions = [];
+  if (attrs.arrayStretch != null && Number(attrs.arrayStretch) !== 1 && !has('arraystretch'))
+    additions.push('\\renewcommand{\\arraystretch}{' + attrs.arrayStretch + '}\n');
+  if (attrs.centered && !has('centering')) additions.push('\\centering\n');
+  if (caption !== null && !has('caption')) additions.push(caption + '\n');
+  if (attrs.label && !has('label')) additions.push('\\label{' + attrs.label + '}\n');
+  let open = saved.open;
+  if (saved.placementFrom != null) {
+    open = attrs.placement == null
+      ? open.slice(0, saved.placementFrom) + open.slice(saved.placementTo)
+      : open.slice(0, saved.placementFrom) + '[' + attrs.placement + ']' + open.slice(saved.placementTo);
+  } else if (attrs.placement != null) {
+    open = open.replace(/^(\\begin\{table\*?\})/, '$1[' + attrs.placement + ']');
+  }
+  let body = saved.body;
+  let prefixEnd = saved.prefix.length;
+  for (const edit of edits.reverse()) {
+    body = body.slice(0, edit.from) + edit.text + body.slice(edit.to);
+    if (edit.to <= prefixEnd) prefixEnd += edit.text.length - (edit.to - edit.from);
+  }
+  const insertion = additions.join('');
+  if (insertion) {
+    body = body.slice(0, prefixEnd) + insertion + body.slice(prefixEnd);
+    prefixEnd += insertion.length;
+  }
+  body = body.slice(0, prefixEnd) + tabular + body.slice(prefixEnd + saved.tabularLength);
+  return open + body + saved.close;
 }

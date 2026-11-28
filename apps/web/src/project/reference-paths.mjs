@@ -1,5 +1,28 @@
 const relative = value => value.startsWith('./') ? value.slice(2) : value;
 const hasSuffix = value => /\.[^/]+$/.test(value);
+// Normalized project-relative path for a literal reference. With ownerPath the
+// reference resolves against the owning file's directory; without it, the
+// project root. Returns null for absolute paths and .. escapes above the root.
+export function referenceFilePath(ownerPath, value, command) {
+  let path = relative(value);
+  if (!hasSuffix(path)) {
+    if (command === 'input' || command === 'include') path += '.tex';
+    if (command === 'bibliography') path += '.bib';
+  }
+  if (!path || path.startsWith('/')) return null;
+  if (ownerPath) {
+    const dir = ownerPath.includes('/') ? ownerPath.slice(0, ownerPath.lastIndexOf('/') + 1) : '';
+    path = dir + path;
+  }
+  const parts = [];
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') { if (!parts.length) return null; parts.pop(); }
+    else parts.push(part);
+  }
+  path = parts.join('/');
+  return path || null;
+}
 export function dependencyMatchesPath(command,value,path) {
   const candidate = relative(value);
   if (!hasSuffix(candidate)) {

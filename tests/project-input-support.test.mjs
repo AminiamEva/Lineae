@@ -6,7 +6,7 @@ function project(draft){const files=new Map([['main.tex',{id:'main',path:'main.t
 test('complete child templates add a real source package once while preserving child bytes',()=>{
  const child='\\documentclass{article}\n\\begin{document}\nChild.\n\\end{document}\n',p=project(child);
  const next=projectInputSource(p,'main',root);
- assert.equal(next,root.replace('\\begin{document}','\\usepackage{docmute}\n\\begin{document}'));
+ assert.equal(next,root.replace('\\begin{document}','\\usepackage{docmute}% lineae-docmute\n\\begin{document}'));
  assert.equal(projectInputSource(p,'main',next),next);assert.equal(p.file('child').draft,child);
 });
 test('fragment children and unresolved paths do not alter the root preamble',()=>{

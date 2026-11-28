@@ -8,7 +8,7 @@ export class RecoveryStore {
     return data;
   }
   checkpoint(files) {
-    const drafts=[...files].filter(file=>file.dirty).map(({path,saved,draft})=>({path,saved,draft}));
+    const drafts=[...files].filter(file=>file.dirty).map(({path,saved,draft,hadBom})=>({path,saved,draft,hadBom:hadBom??false}));
     if(drafts.length)this.storage.setItem(this.key,JSON.stringify(drafts));else this.storage.removeItem(this.key);
   }
 }

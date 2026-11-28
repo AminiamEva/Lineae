@@ -98,6 +98,8 @@ module.exports = async (context,url) => {
     await page.evaluate(()=>{window.v21Writes=[];window.showSaveFilePicker=async()=>({name:'v21.tex',createWritable:async()=>({write:async text=>window.v21Writes.push(text),close:async()=>{}})});});
     const save=async()=>{const n=await page.evaluate(()=>window.v21Writes.length);await content.focus();await page.keyboard.press('Control+s');await page.waitForFunction(n=>window.v21Writes.length>n,n);return page.evaluate(()=>window.v21Writes.at(-1));};
     const before=await read(), expected=indentLatex(before).text;
+    equal(await save(),before,'ordinary save preserves source bytes by default');
+    await setIndentOnSave(page,true);
     await page.evaluate(()=>{const v=v21Fixture.EditorView.findFromDOM(document.querySelector('.cm-editor'));const p=v.state.doc.toString().indexOf('Hello');v.dispatch({selection:{anchor:p,head:p+5}});v.focus();});
     equal(await save(),expected,'real save writes formatted text');
     equal(await read(),expected,'save syncs actual editor');
@@ -203,7 +205,7 @@ module.exports = async (context,url) => {
     // the browser filesystem and assert the same mixed separators on both sides.
     await page.setViewportSize({width:1440,height:1000});
     const rootSource='\\documentclass{article}\r\n\\begin{document}\nBefore\r\n\\input{part}\n\\end{document}';
-    const rootFormatted=indentLatex(rootSource.replace('\\begin{document}','\\usepackage{docmute}\r\n\\begin{document}')).text;
+    const rootFormatted=indentLatex(rootSource.replace('\\begin{document}','\\usepackage{docmute}% lineae-docmute\n\\begin{document}')).text;
     await page.evaluate(async rootSource=>{
       const root=await (await navigator.storage.getDirectory()).getDirectoryHandle(crypto.randomUUID(),{create:true});
       for(const [name,text] of [['main.tex',rootSource],['part.tex','\\begin{document}\npart\n\\end{document}']]){

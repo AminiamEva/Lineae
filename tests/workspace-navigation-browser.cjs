@@ -20,7 +20,7 @@ const server=createServer(async(req,res)=>{
   assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),true,'Document toolbar stays open while typing');
   await page.locator('#toolbar-collapse').click();assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),false,'Document allows manual folding');await revealToolbar(page);
   await page.locator('#settings-open').click();
-  assert.equal(await page.locator('[data-setting="editing.indentOnSave"]').isChecked(),true);
+  assert.equal(await page.locator('[data-setting="editing.indentOnSave"]').isChecked(),false);
   assert.equal(await page.locator('[data-setting="interface.toolbarAutoHide"]').isChecked(),false);
   assert.equal(await page.locator('[data-setting="interface.sourceToolbarAutoHide"]').isChecked(),true);
   assert.equal(await page.locator('.document-status .tex-indent-setting').count(),0);

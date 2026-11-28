@@ -7,6 +7,7 @@ import {serializeReference,serializeHeadingLabel} from '../../latex/reference-co
 import { alignmentLabel, displayEnvironment } from '../../latex/math-environments.mjs';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 export { importBlock, importBlocks };
+import {serializeSourceFloat} from '../../latex/table-floats.mjs';
 export {parseTableFloat} from '../../latex/table-floats.mjs';
 import {serializeTblr,serializeSourceTable} from '../../latex/tblr.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
@@ -17,14 +18,22 @@ const withoutPlaceholders = latex => latex.replace(/\\placeholder\{[^{}]*\}/g, '
 
 let serializationClass = 'article';
 export function setSerializationClass(name) { serializationClass = (name || 'article').toLowerCase(); }
+// Containers whose children are blocks: a block's own serialization ends with
+// the blank line before the next block (or the environment's trailer), but
+// source-backed spans exclude it, so the parent restores it when missing.
+const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','bulletList','orderedList','descriptionList','listItem']);
 export function serialize(node) {
   const content = (node.content ?? []).map((child,index,children) => {
     const value = serialize(child);
-    // Raw owns its exact bytes. A parent owns any new block separator needed
-    // when composing nodes, so serializing Raw alone never normalizes its EOLs.
-    if (child.type !== 'raw' || index === children.length-1 || /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value)) return value;
-    const ending = value.match(/\r?\n[ \t]*$/)?.[0];
-    return value + (ending ? (ending.startsWith('\r\n') ? '\r\n' : '\n') : '\n\n');
+    const blank = /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value);
+    // Raw owns its exact bytes, but a parent owns the separator after a raw
+    // block when composing nodes, so Raw alone never normalizes its EOLs.
+    if (!blank && ((BLOCK_PARENTS.has(node.type) && child.type !== 'raw') ||
+        (child.type === 'raw' && index < children.length-1))) {
+      const ending = value.match(/\r?\n[ \t]*$/)?.[0];
+      return value + (ending ? (ending.startsWith('\r\n') ? '\r\n' : '\n') : '\n\n');
+    }
+    return value;
   }).join('');
   if (node.type === 'text') {
     const command = node.marks?.find(mark => mark.type === 'textCommand')?.attrs?.name;
@@ -134,8 +143,8 @@ export function serialize(node) {
       const delimiter = node.attrs.delimiter;
       if (delimiter === '$$') return '$$' + latex + '$$\n\n';
       if (delimiter === 'equation' || delimiter === 'equation*') {
-        const label = node.attrs.label ? '\\label{'+node.attrs.label+'}' : '';
-        const body=label ? latex.trimEnd()+label+latex.slice(latex.trimEnd().length) : latex;
+        const labelRun = node.attrs.label ? serializeHeadingLabel(node.attrs) : '';
+        const body = labelRun ? (node.attrs.labelBefore ? labelRun + latex : latex + labelRun) : latex;
         return '\\begin{' + delimiter + '}' + body + '\\end{' + delimiter + '}\n\n';
       }
       return !delimiter && displayEnvironment(latex)
@@ -181,7 +190,12 @@ export function serialize(node) {
       if (border && border!=='none') body += '\\hline\n';
       if (!border && !customRules && node.attrs.booktabs) body += '\\bottomrule\n';
       if (customRules && node.attrs.bottomRule) body += '\\bottomrule\n';
-      const tabular=serializeTableStyle('\\begin{tabular}{'+columns+'}\n'+body+'\\end{tabular}',node.attrs);
+      const bare='\\begin{tabular}{'+columns+'}\n'+body+'\\end{tabular}';
+      if (node.attrs.floatSource) {
+        const float=serializeSourceFloat(node.attrs,bare);
+        if (float) return float;
+      }
+      const tabular=serializeTableStyle(bare,node.attrs);
       const hasCaption = node.attrs.captionEnabled || node.attrs.caption!=null;
       if (hasCaption || node.attrs.label || node.attrs.centered || node.attrs.placement)
         return '\\begin{table}'+(node.attrs.placement?'['+node.attrs.placement+']':'')+'\n'
