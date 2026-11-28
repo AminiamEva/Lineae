@@ -79,7 +79,7 @@ export function parseInline(source, depth = 0, options = {}) {
     }
 
     const text = rest.match(/^[^\\{}%$&#_^~\r\n]+/);
-    const math = rest.match(/^\$([^$\r\n]+)\$/) ?? rest.match(/^\\\(([^\r\n]+?)\\\)/);
+    const math = rest.match(/^\$([^$\r\n]+)\$/) ?? rest.match(/^\\\(([^\r\n]*?)\\\)/);
     if (text || math) {
       nodes.push(text ? text[0] : { math: math[1], delimiters: math[0].startsWith('$') ? ['$', '$'] : ['\\(', '\\)'] });
       cursor += (text ?? math)[0].length;

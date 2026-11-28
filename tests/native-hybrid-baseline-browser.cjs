@@ -655,6 +655,24 @@ async function testDesktopDocument(browser, origin, initial) {
     finally{holdUpdate=null;proceed();}
     await expect.poll(()=>paintedSourceAfter(beforeBoundaries),{timeout:60000}).toContain('End');
     assert.ok(liveSource.includes('\\newpage') && liveSource.includes('\\textbackslash') && liveSource.includes('\\frac{q}{d}'),liveSource);
+    await freshPage();
+    const beforeInline=revision;
+    await page.keyboard.type('Pause $\\');
+    const completion=page.locator('.command-menu').getByRole('combobox');
+    await expect(completion).toBeFocused();
+    await expect.poll(()=>paintedSourceAfter(beforeInline),{timeout:60000}).toContain('Pause $ $');
+    await expect(completion).toBeFocused();
+    await page.keyboard.press('Escape');
+    const beforeGlyph=revision;
+    await page.keyboard.type('x');
+    await expect.poll(()=>paintedSourceAfter(beforeGlyph),{timeout:60000}).toContain('Pause $x$');
+    const beforeErase=revision;
+    await page.keyboard.press('Backspace');
+    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $ $');
+    await page.keyboard.type('\\sqrt');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('z');
+    assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\sqrt{z}');
     assert.deepEqual(errors,[]);
     console.log('PASS: shipped Lua document, repeated Enter, caret X/Y, CJK preedit/commit, and split-prefix ink through a delayed native frame');
   }catch(error){

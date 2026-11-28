@@ -1,3 +1,9 @@
+// TeX reads two adjacent dollar signs as a display opener. A space inside
+// empty inline dollar math produces no ink and keeps both delimiters editable.
+export function inlineMathBody(latex,delimiter) {
+  return latex==='' && (!delimiter || delimiter==='$') ? ' ' : latex;
+}
+
 // The caller supplies a lexically unescaped opener. Consume a whole math span
 // so comments, commands and blank lines inside it cannot become block syntax.
 export function mathSpan(source,index,opener) {
