@@ -1758,7 +1758,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     statusPages(){
       if(!primary||panel.hidden)return null;
       const paginated=panel.dataset.pagePresentation==='pages';
-      return {viewport:mountedSplit??panel,sheets:paginated?[...pages.children]:[],trimBottom:nativePageTrim('bottom')};
+      return {viewport:mountedSplit??panel,sheets:paginated?pages.children:[],trimBottom:nativePageTrim('bottom'),hasFolds:Boolean(pages.dataset.skippedPages)};
     },
     statusSelection(){
       if(!nativeEditing||richEditing||!active||!isDocumentMode?.())return undefined;

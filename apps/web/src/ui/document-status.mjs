@@ -1,5 +1,6 @@
 import {getTextBetween,getTextSerializersFromSchema} from '@tiptap/core';
 import {getLanguage,t} from './i18n.mjs';
+import {readingPageNumber} from '../typesetting/rtex/page-window.mjs';
 
 function statistics(text,words,graphemes) {
   let wordCount=0;
@@ -14,7 +15,7 @@ function statistics(text,words,graphemes) {
   return {wordCount,characterCount};
 }
 
-function visiblePage({viewport,sheets,trimBottom=0}) {
+function visiblePage({viewport,sheets,trimBottom=0,hasFolds=false}) {
   const bounds=viewport.getBoundingClientRect();
   if(!bounds.height||!sheets.length)return null;
   const padding=parseFloat(getComputedStyle(viewport).scrollPaddingTop)||0;
@@ -22,8 +23,8 @@ function visiblePage({viewport,sheets,trimBottom=0}) {
   // a selection elsewhere in the document.
   const top=Math.max(0,bounds.top)+padding;
   const readingLine=Math.min(bounds.bottom-1,top+48);
-  const index=sheets.findIndex(sheet=>!sheet.hidden&&sheet.getBoundingClientRect().bottom-trimBottom>readingLine);
-  return {number:index===-1?sheets.length:index+1,total:sheets.length};
+  const number=readingPageNumber(sheets,readingLine,trimBottom,hasFolds);
+  return number===null?null:{number,total:sheets.length};
 }
 
 export function installDocumentStatus({editor,sourceView,paper,main,getNative}) {
@@ -139,7 +140,7 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
 
     const nativePages=native?.statusPages?.();
     const surface=nativePages??(!paper.hidden&&(!code||sourceView.split)&&paper.dataset.pagination==='pages'?
-      {viewport:code?sourceView.previewHost:main,sheets:[...paper.querySelectorAll('.document-sheets > .document-sheet')]}:null);
+      {viewport:code?sourceView.previewHost:main,sheets:paper.querySelector('.document-sheets')?.children??[],hasFolds:Boolean(paper.dataset.skippedPages)}:null);
     const current=surface&&visiblePage(surface);
     page.hidden=!current;
     if(current){

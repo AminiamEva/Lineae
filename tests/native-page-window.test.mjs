@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {visiblePageWindow} from '../apps/web/src/typesetting/rtex/page-window.mjs';
+import {readingPageNumber,visiblePageWindow} from '../apps/web/src/typesetting/rtex/page-window.mjs';
 import {placedRow,placedRowIndex} from '../apps/web/src/typesetting/rtex/placed-rows.mjs';
 import {editingCluster} from '../apps/web/src/ui/native-edit-metrics.mjs';
 
@@ -37,4 +37,19 @@ test('warm row lookup and semantic hit mapping share rounding and reject ambiguo
   const replaced=new Map([[2,{line:{x:0,y:300},dx:10,dy:100}]]);
   assert.equal(placedRow(placedRowIndex(dl,replaced),10,400).index,2);
   assert.equal(placedRow(rows,10,400),null);
+});
+
+test('status follows the trimmed bottoms and physical page numbers without measuring every page',()=>{
+  let reads=0;
+  const sheets=Array.from({length:300},(_,n)=>({hidden:false,style:{},getBoundingClientRect(){
+    reads++;return {bottom:n*100+90};
+  }}));
+  assert.equal(readingPageNumber(sheets,23980,10,false),241);
+  assert.ok(reads<=9);
+  sheets[240].hidden=true;
+  sheets[241].style.display='none';
+  assert.equal(readingPageNumber(sheets,23980,10,true),243);
+  sheets[299].hidden=true;
+  assert.equal(readingPageNumber(sheets,40000,10,true),299);
+  assert.equal(readingPageNumber([],0,0,false),null);
 });
