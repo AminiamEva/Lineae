@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {visiblePageWindow} from '../apps/web/src/typesetting/rtex/page-window.mjs';
+import {placedRow,placedRowIndex} from '../apps/web/src/typesetting/rtex/placed-rows.mjs';
+
+test('scroll across 300 sheets measures only the search path and visible sheets, including a folded jump',()=>{
+  const window=visiblePageWindow();
+  let reads=0;
+  const sheets=Array.from({length:300},(_,n)=>({n,dom:{hidden:false,getBoundingClientRect(){
+    reads++;return {top:n*100,bottom:n*100+90};
+  }}}));
+  assert.deepEqual(window(sheets,'',23988,24295).map(v=>v.entry.n),[239,240,241,242]);
+  assert.ok(reads<17);
+  sheets[240].dom.hidden=true;
+  assert.deepEqual(window(sheets,'241',23988,24295).map(v=>v.entry.n),[239,241,242]);
+  assert.deepEqual(window(sheets,'241',40000,40200),[]);
+});
+
+test('warm row lookup and semantic hit mapping share rounding and reject ambiguous placement',()=>{
+  const dl={lines:[{x:10,y:170},{x:10,y:750},{x:10,y:200}]};
+  const rows=placedRowIndex(dl);
+  assert.equal(placedRow(rows,10,191),null);
+  assert.equal(placedRow(rows,74,814).index,1);
+  assert.equal(placedRow(rows,75,814),null);
+  assert.equal(placedRowIndex(dl),rows);
+  const replaced=new Map([[2,{line:{x:0,y:300},dx:10,dy:100}]]);
+  assert.equal(placedRow(placedRowIndex(dl,replaced),10,400).index,2);
+  assert.equal(placedRow(rows,10,400),null);
+});

@@ -682,6 +682,8 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.type('z');
     assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\sqrt{z}');
     await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $\\sqrt{z}$');
+    await freshPage();
+    console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
     assert.deepEqual(errors,[]);
     console.log('PASS: shipped Lua document, repeated Enter, caret X/Y, CJK preedit/commit, and split-prefix ink through a delayed native frame');
   }catch(error){

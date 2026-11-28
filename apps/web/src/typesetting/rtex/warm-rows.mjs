@@ -22,16 +22,16 @@ export function warmRows(update, layout, pages) {
       previous.xs?.length!==n||next.xs?.length!==n)return null;
     if(!byPage.has(next.page)){byPage.set(next.page,new Map());units.set(next.page,new Set());}
     const rows=byPage.get(next.page);
+    const placed=placedRowIndex(page);
     for(let k=0;k<n;k++){
       const [oldX,oldY,x,y]=[previous.xs[k],previous.baselines[k],next.xs[k],next.baselines[k]];
       if(![oldX,oldY,x,y].every(Number.isSafeInteger))return null;
-      const indices=page.lines.flatMap((line,index)=>
-        Math.abs(line.x-oldX)<=64&&Math.abs(line.y-oldY)<=64?[index]:[]);
+      const match=placedRow(placed,oldX,oldY);
       const row=next.first_line-1+k,line=update.dl.lines[row];
-      if(indices.length!==1||rows.has(indices[0])||newRows.has(row)||!line||
-        !simple(line.items)||!simple(page.lines[indices[0]].items))return null;
-      const oldLine=page.lines[indices[0]];
-      rows.set(indices[0],{line,dx:x-line.x,dy:y-line.y});
+      if(!match||rows.has(match.index)||newRows.has(row)||!line||
+        !simple(line.items)||!simple(match.line.items))return null;
+      const oldLine=match.line;
+      rows.set(match.index,{line,dx:x-line.x,dy:y-line.y});
       if(oldLine.unit)units.get(next.page).add(oldLine.unit);
       newRows.add(row);
     }
@@ -43,3 +43,4 @@ export function warmRows(update, layout, pages) {
   }
   return byPage;
 }
+import {placedRowIndex,placedRow} from './placed-rows.mjs';

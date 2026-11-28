@@ -78,7 +78,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   let timer=null,pollTimer=null,updating=null,exporting=null,opening=false;
   let sentSnapshot=null,wantedSnapshot=null,captureAgain=false,capturing=null,pdfRendered=-1;
   let renderedRevision=-1,error='',active=false,terminal=false;
-  let mode='canvas',pdfWanted=-1,pdfAttempt=null,pdfLayout=null;
+  let mode='canvas',pdfWanted=null,pdfAttempt=null,pdfLayout=null;
   let pdfGeometryAvailable=false,recordedVersions=null;
   const recordedPages=new Map();
   const hasGeometry=()=>mode==='canvas'||pdfGeometryAvailable;
@@ -626,6 +626,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   input.addEventListener('paste',event=>{
     if(!nativeEditing||!event.clipboardData)return;
+    if(inputComposition?.ended)finishComposition();
     event.preventDefault();
     const text=event.clipboardData.getData('text/plain'),html=event.clipboardData.getData('text/html');
     if(text||html)submitInput({insert:text,html,paste:true,started:performance.now()});
@@ -635,7 +636,12 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(composition.committed||!composition.text)return;
     composition.committed=Boolean(submitInput({insert:composition.text,started:performance.now()}));
   }
+  function finishComposition(){
+    if(inputComposition?.ended)commitComposition(inputComposition);
+    inputComposition=null;
+  }
   input.addEventListener('compositionstart', () => {
+    finishComposition();
     inputStart=0;
     input.scrollLeft=0;
     inputComposition={text:'',ended:false,committed:false};
@@ -648,16 +654,15 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const composition=inputComposition??{committed:false};
     composition.text=event.data||'';
     composition.ended=true;
-    composition.acceptPlainReplay=true;
     inputComposition=composition;
     delete input.dataset.composing;
     input.value='';
     if(!composition.text)paintSurfaceSelection();
-    queueMicrotask(()=>{if(inputComposition===composition)commitComposition(composition);});
-    setTimeout(()=>{
-      composition.acceptPlainReplay=false;
-      refresh();
-    },0);
+    queueMicrotask(()=>{
+      if(inputComposition!==composition)return;
+      commitComposition(composition);
+      void refresh();
+    });
   });
   input.addEventListener('input', event => {
     const composition=inputComposition;
@@ -665,10 +670,13 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const insert=event.data??input.value;
     input.value='';
     if(composition){
-      const replay=event.inputType==='insertFromComposition'||composition.acceptPlainReplay&&insert===composition.text;
+      const replay=event.inputType==='insertFromComposition'||insert===composition.text;
       if(replay){
         composition.text||=insert;
         commitComposition(composition);
+        // Some text services emit both a labelled completion and one plain
+        // echo. A fresh key, paste or composition is a new editing intention.
+        if(event.inputType!=='insertFromComposition')inputComposition=null;
         return;
       }
       commitComposition(composition);
@@ -680,9 +688,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if (event.isComposing || event.keyCode === 229 || (inputComposition&&!inputComposition.ended))return;
     if (!nativeEditing || !acceptsInput()) return;
     const {surface}=nativeDocument;
+    if(inputComposition?.ended&&!['Shift','Control','Meta','Alt','AltGraph'].includes(event.key))finishComposition();
     if (!event.metaKey && !event.ctrlKey && !event.altKey && [...event.key].length===1){
-      if(inputComposition?.ended)commitComposition(inputComposition);
-      inputComposition=null;
       inputStart=performance.now();
     }
     const mod = event.metaKey || event.ctrlKey;
@@ -1022,7 +1029,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     richComposition=null;
     mirror?.lifetime.abort();mirror=null;
     targetArmed=false;lastTarget=null;clearTimeout(targetTimer);targetTimer=null;
-    renderer.reset();pdf.reset();mode='canvas';pdfWanted=-1;pdfLayout=null;pdfRendered=-1;renderedRevision=-1;renderStatus();
+    renderer.reset();pdf.reset();mode='canvas';pdfWanted=null;pdfLayout=null;pdfRendered=-1;renderedRevision=-1;renderStatus();
     pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
     delete panel.dataset.fallbackReason;
     if(previous!==null) {
@@ -1039,53 +1046,56 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   async function fallback(failure,revision) {
     if(mode==='canvas'){
-      clearQueuedInput();
       panel.dataset.fallbackReason=String(failure?.message??failure).slice(0,300);
       mode='pdf';renderer.reset({clear:false});
     }
     if(!Number.isSafeInteger(revision)||revision<0){fail(failure);return;}
-    if(pdfRendered===revision)return;
-    pdfWanted=Math.max(pdfWanted,revision);
+    if(pdfWanted&&revision<pdfWanted.revision)return;
+    const layout=pdfLayout?.versions.source_revision===revision?pdfLayout:null;
+    if(!pdfWanted||revision!==pdfWanted.revision||
+      (layout&&layout.versions.layout_version!==pdfWanted.layout?.versions.layout_version)){
+      pdfWanted={revision,layout,done:false};
+    }
+    if(pdfWanted.done)return;
     if(pdfAttempt?.generation===generation&&pdfAttempt?.sessionId===session)return;
     const attempt=generation;
     const flight={generation:attempt,sessionId:session};
     pdfAttempt=flight;renderStatus();
     try {
-      let finished=-1;
-      while(active&&attempt===generation&&flight.sessionId===session&&pdfWanted>finished) {
+      const live=()=>active&&attempt===generation&&flight.sessionId===session;
+      while(live()&&pdfWanted&&!pdfWanted.done) {
         const target=pdfWanted;
+        const current=()=>live()&&target===pdfWanted;
         try {
-          const args={sessionId:flight.sessionId,sourceRevision:target};
+          const args={sessionId:flight.sessionId,sourceRevision:target.revision};
           let bytes,registeredLayout;
-          if(pdfLayout?.versions.source_revision===target){
+          if(target.layout){
             // The host checks both revisions and retains the only permitted
             // path. Frontend never requests a file by name.
-            const layout=pdfLayout,geometry=new Map(recordedPages);
+            const layout=target.layout,geometry=new Map(recordedPages);
             try {
               bytes=await invoke('native_tex_pdf',{...args,layoutVersion:layout.versions.layout_version});
               registeredLayout={layout,geometry};
             }
             catch {/* The captured PDF may have expired; compile a clean copy. */}
           }
-          if(attempt!==generation||flight.sessionId!==session)return;
+          if(!current())continue;
           bytes??=await invoke('native_tex_render_pdf',args);
-          if(attempt!==generation||flight.sessionId!==session)return;
-          if(target===pdfWanted){
-            pdfGeometryAvailable=false;
+          if(!current())continue;
+          const views=await pdf.show(bytes,target.revision,current);
+          if(current()&&views){
             observation=null;
-            const views=await pdf.show(bytes,target);
-            if(attempt!==generation||flight.sessionId!==session)return;
-            if(target===pdfWanted&&registeredLayout&&registeredLayout.layout===pdfLayout&&views){
-              pdfGeometryAvailable=renderer.bindPdfLayout(pdfLayout,registeredLayout.geometry,views);
-              syncParagraphFrame();
-            }
+            pdfGeometryAvailable=Boolean(registeredLayout&&
+              renderer.bindPdfLayout(registeredLayout.layout,registeredLayout.geometry,views));
+            if(!pdfGeometryAvailable)renderer.reset({clear:false});
+            syncParagraphFrame();
             renderStatus();
           }
         }catch(problem){
           if(attempt!==generation||flight.sessionId!==session)return;
           if(problem?.code!=='revision_mismatch'&&target===pdfWanted){fail(problem);return;}
         }
-        finished=target;
+        target.done=true;
       }
     }finally{if(pdfAttempt===flight)pdfAttempt=null;}
   }
@@ -1113,7 +1123,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           sample.route=restarted?'restart':files?'project':result.routed??'unknown';
         }
         if(restarted){
-          session=result.sessionId;pollEpoch++;eventOrder.reset();renderedRevision=-1;pdfRendered=-1;pdfWanted=-1;pdfLayout=null;
+          session=result.sessionId;pollEpoch++;eventOrder.reset();renderedRevision=-1;pdfRendered=-1;pdfWanted=null;pdfLayout=null;
+          mode='canvas';delete panel.dataset.fallbackReason;
           pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
           renderer.reset({clear:false});pdf.reset({clear:false});resetParagraphFrames(true);
           void poll(attempt,pollEpoch);
@@ -1258,8 +1269,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         const detail=event.compile?.message??event.diagnostics?.map(item=>item.message).filter(Boolean).join('\n');
         error=detail||error||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
       } else {
-        if(mode==='pdf'&&event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);
-        else renderer.accept(event);
+        if(mode==='canvas')renderer.accept(event);
+        else if(event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);
       }
     } else if(event.event==='Diagnostics' && event.items?.length) {
       error=event.items.map(item=>item.message??String(item)).join('\n').slice(0,2400);
@@ -1268,7 +1279,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   async function start() {
     if(active)return;
     const attempt=++generation;
-    active=true;opening=true;error='';terminal=false;renderedRevision=-1;mode='canvas';pdfWanted=-1;pdfRendered=-1;
+    active=true;opening=true;error='';terminal=false;renderedRevision=-1;mode='canvas';pdfWanted=null;pdfRendered=-1;
     if(primary){nativeEditing=true;targetArmed=true;}
     syncPresentation();renderStatus();
     try {

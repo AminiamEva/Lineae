@@ -2,38 +2,8 @@
 // belong to the output routine and are deliberately never treated as source IDs.
 const ligatures = new Map([...'\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06'].map((c,i) => [c,['ff','fi','fl','ffi','ffl','st','st'][i]]));
 const space = c => Boolean(c && /\s/u.test(c));
-const tolerance = 64; // SP rounding of independently recorded fragment positions
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
-const rowIndices=new WeakMap();
-function pageIndex(entry, replacements) {
-  const dl=entry.dl, cacheKey=replacements??dl;
-  if(rowIndices.has(cacheKey))return rowIndices.get(cacheKey);
-  const rows=dl.lines.map((original,index) => {
-    const replacement=replacements?.get(index);
-    const line=replacement?.line ?? original;
-    const dx=replacement?.dx ?? 0, dy=replacement?.dy ?? 0;
-    return {x:line.x+dx,y:line.y+dy,line,dx,dy,dl};
-  });
-  rows.sort((a,b)=>a.y-b.y);
-  rowIndices.set(cacheKey,rows);
-  return rows;
-}
-
-function placedRow(rows,x,y) {
-  let a=0,b=rows.length;
-  while (a<b) {
-    const middle=(a+b)>>>1;
-    if (rows[middle].y<y-tolerance) a=middle+1; else b=middle;
-  }
-  let found=null;
-  for (; a<rows.length && rows[a].y<=y+tolerance; a++) {
-    if (Math.abs(rows[a].x-x)>tolerance) continue;
-    if (found) return null;
-    found=rows[a];
-  }
-  return found;
-}
 
 function rowGeometry(record, page) {
   if(record.geometry?.page===page)return record.geometry;
@@ -142,7 +112,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
       const page=pages.get(frag.page);
       const count=frag.last_line-frag.first_line+1;
       if (!page || frag.approximate || !(count>0) || frag.xs?.length!==count || frag.baselines?.length!==count) {valid=false;break;}
-      if (!indices.has(frag.page)) indices.set(frag.page,pageIndex(page,warm?.pages.get(frag.page)));
+      if (!indices.has(frag.page)) indices.set(frag.page,placedRowIndex(page.dl,warm?.pages.get(frag.page)));
       for(let i=0;i<count;i++) {
         const row=placedRow(indices.get(frag.page),frag.xs[i],frag.baselines[i]);
         // A display entered in vertical mode is preceded by TeX's empty
@@ -200,3 +170,4 @@ export function paragraphLineEdge(stops,row,end) {
   }
   return edge;
 }
+import {placedRowIndex,placedRow} from './placed-rows.mjs';

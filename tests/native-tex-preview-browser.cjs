@@ -102,6 +102,7 @@ const server=createServer(async(req,res)=>{
         await preview.locator('[data-native-page="1"] canvas').waitFor();
         assert.equal(await engine.textContent(),'LuaLaTeX');
         assert.equal(await engine.getAttribute('data-engine'),'lua');
+        await desktopPage.waitForFunction(()=>document.querySelector('.document-page')?.dataset.engine==='lualatex');
         assert.equal(await desktopPage.locator('html').evaluate(el=>getComputedStyle(el).overflow),'hidden');
         assert.equal(await desktopPage.locator('body').evaluate(body=>body.classList.contains('native-tex-primary-open')),true);
         const source=await desktopPage.evaluate(()=>nativeProbe.source);
@@ -112,6 +113,7 @@ const server=createServer(async(req,res)=>{
         await preview.waitFor({state:'hidden'});
         assert.equal(await engine.textContent(),'XeLaTeX');
         assert.equal(await engine.getAttribute('data-engine'),'xe');
+        await desktopPage.waitForFunction(()=>document.querySelector('.document-page')?.dataset.engine==='xelatex');
         await desktopPage.reload();
         await desktopPage.waitForFunction(()=>document.querySelector('#native-tex-toggle')?.textContent==='XeLaTeX');
         assert.equal(await preview.isVisible(),false);
@@ -1065,7 +1067,7 @@ const server=createServer(async(req,res)=>{
       });
       assert.equal(await page.evaluate(()=>nativeProbe.source),typedHeading);
       const beforeComposition=await page.evaluate(()=>nativeProbe.calls.filter(call=>call.command==='native_tex_observe_formula').length);
-      await page.locator('#native-tex-input').evaluate(input=>{
+      await page.locator('#native-tex-input').evaluate(async input=>{
         nativeProbe.compositionEvents=[];
         for(const type of ['compositionstart','compositionend','input','keydown'])
           input.addEventListener(type,event=>nativeProbe.compositionEvents.push({
@@ -1077,6 +1079,7 @@ const server=createServer(async(req,res)=>{
         input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'文'}));
         input.value='文';
         input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromComposition',data:'文'}));
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
         input.value='文';
         input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'文'}));
       });
@@ -2318,6 +2321,29 @@ const server=createServer(async(req,res)=>{
     assert.ok(await page.evaluate(()=>nativeProbe.calls.some(call=>call.command==='native_tex_pdf')&&
       !nativeProbe.calls.some(call=>call.command==='native_tex_render_pdf')),
     'A registered current-layout PDF avoids an extra clean build');
+    const retainedPdf=await page.evaluate(async()=>{
+      const {installNativePdf}=await import('/src/typesetting/rtex/pdf.mjs');
+      const container=document.createElement('div');
+      Object.assign(container.style,{position:'fixed',inset:'0',overflow:'auto'});
+      document.body.append(container);
+      let painted,wait;
+      const nextPaint=()=>new Promise(resolve=>{wait=resolve;});
+      const renderer=installNativePdf({host:container,onPaint:r=>{painted=r;wait?.();},onError:e=>{throw e;}});
+      try{
+        const first=nextPaint();
+        await renderer.show(nativeProbe.pdf(),17);await first;
+        const canvas=container.querySelector('canvas'),width=canvas.width;
+        let failed=false;
+        try{await renderer.show([0,1,2],18);}catch{failed=true;}
+        let wanted=true;
+        const canceled=renderer.show(nativeProbe.pdf(),19,()=>wanted);
+        wanted=false;await canceled;
+        const zoomed=nextPaint();
+        renderer.setZoom(1.25);await zoomed;
+        return [failed,painted,canvas===container.querySelector('canvas'),canvas.width>width];
+      }finally{renderer.reset();container.remove();}
+    });
+    assert.deepEqual(retainedPdf,[true,17,true,true],'A bad or superseded PDF preserves the scrollable, repaintable last document');
     await page.locator('#native-tex-close').click();
     await page.evaluate(()=>{nativeProbe.failPdf=true;nativeProbe.registeredPdf=false;});
     await button.click();

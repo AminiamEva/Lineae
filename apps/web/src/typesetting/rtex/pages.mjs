@@ -7,6 +7,7 @@ import {parseMapFile,parseEncFile,type1Outlines} from './upstream/src/type1.ts';
 import {hitMathField,hitMathGlyph} from '../../editor/native-math/hit.mjs';
 import {warmRows} from './warm-rows.mjs';
 import {nativeFrameStream} from './frame-stream.mjs';
+import {visiblePageWindow} from './page-window.mjs';
 import {cachedDrawingBox,matchObservedDrawingFonts,sameCachedDrawingItems} from './cached-drawings.mjs';
 import {indentStroke,markCenter} from '../../editor/paragraph-marks.mjs';
 
@@ -18,6 +19,8 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   const imageResources=new Map(),imageLoads=new Map();
   const images={get:file=>imageResources.get(file)};
   const pages=new Map(),loaded=new Map();
+  const pageWindow=visiblePageWindow();
+  let orderedPages=[],resident=new Set();
   let frame=0;
   let ownership=null;
   let boundaries=[],boundaryMarks=[];
@@ -142,7 +145,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
     return true;
   }
   function locate(canvas,event) {
-    if(!canvas||!ownership)return null;
+    if(!canvas||!ownership||canvas.parentElement.dataset.paintRevision!==String(revision))return null;
     const page=Number(canvas.parentElement.dataset.nativePage);
     const args=[canvas.getBoundingClientRect(),{x:event.clientX,y:event.clientY},zoom,ownership.stamp,
       {...ownership.stamp,sourceRevision:revision,layoutVersion}];
@@ -334,7 +337,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
     if(!canvas)return;
     const pageNumber=Number(canvas.parentElement.dataset.nativePage);
     const entry=pages.get(pageNumber);
-    if(entry?.canvas!==canvas)return;
+    if(entry?.canvas!==canvas||entry.dom.dataset.paintRevision!==String(revision))return;
     const rect=canvas.getBoundingClientRect(),scale=CSS_PER_SP*zoom;
     const x=(event.clientX-rect.left)/scale,y=(event.clientY-rect.top)/scale;
     if(ownership?.stamp.sourceRevision===revision&&ownership?.stamp.layoutVersion===layoutVersion){
@@ -469,17 +472,18 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
           const scrollBox=host.parentElement?.getBoundingClientRect()??viewport;
           const top=Math.max(0,viewport.top,scrollBox.top)-1000;
           const bottom=Math.min(viewport.bottom,scrollBox.bottom,window.innerHeight)+1000;
-          for(const entry of pages.values()) {
-            if(entry.dom.hidden)continue;
-            const box=entry.dom.getBoundingClientRect();
-            if(box.bottom>=top&&box.top<=bottom){
-              alignPageCanvas(entry.canvas,box,window.devicePixelRatio||1);
-              draw(entry);
-            }
-            else if(entry.painted){
+          const windowPages=pageWindow(orderedPages,host.dataset.skippedPages,top,bottom);
+          const next=new Set(windowPages.map(({entry})=>entry));
+          for(const entry of resident){
+            if(!next.has(entry)){
               entry.canvas.width=1;entry.canvas.height=1;
               entry.painted=null;entry.rasterHits=[];delete entry.dom.dataset.paintRevision;
             }
+          }
+          resident=next;
+          for(const {entry,box} of windowPages){
+            alignPageCanvas(entry.canvas,box,window.devicePixelRatio||1);
+            draw(entry);
           }
         }
         if(revision>=0&&!warm)onPaint(revision);
@@ -519,7 +523,8 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         if(number>message.pages_total){entry.dom.remove();pages.delete(number);}
       }
       if(pages.size!==message.pages_total)throw new Error('Native layout is missing page geometry');
-      const ordered=[...pages].sort(([a],[b])=>a-b).map(([,entry])=>entry.dom);
+      orderedPages=Array.from({length:message.pages_total},(_,i)=>pages.get(i+1));
+      const ordered=orderedPages.map(entry=>entry.dom);
       if(host.childElementCount!==ordered.length || ordered.some((dom,i)=>host.children[i]!==dom))
         host.replaceChildren(...ordered);
       revision=stamp.source_revision;layoutVersion=stamp.layout_version;
@@ -553,7 +558,8 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   });
   function reset({clear=true}={}) {
     stream.reset();generation++;revision=-1;layoutVersion=-1;ownership=null;drag=null;
-    complete=null;warm=null;pdfBacked=false;
+    complete=null;warm=null;pdfBacked=false;orderedPages=[];resident.clear();
+    pageWindow(orderedPages,undefined,0,0);
     delete host.dataset.warmRevision;
     clearCaret();showFileBoundaries([]);showFoldedFiles([],false);cancelAnimationFrame(frame);frame=0;previousCaret=null;pages.clear();loaded.clear();fonts=new FontStore();
     for(const resource of imageResources.values())resource.image.close();
@@ -607,7 +613,8 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   function paragraphLayout(){
     return complete && {layout:complete,pages,warm,revision:warm?.revision??revision};
   }
-  return {paragraphLayout,blockAnchor,accept:stream.accept,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+  return {paragraphLayout,blockAnchor,accept:stream.accept,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+    delete entry.dom.dataset.paintRevision;
     entry.dom.style.width=entry.dl.page_width*CSS_PER_SP*zoom+'px';
     entry.dom.style.height=entry.dl.page_height*CSS_PER_SP*zoom+'px';
   }redraw();}};

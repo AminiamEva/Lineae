@@ -1,6 +1,7 @@
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {counterProfile} from '../../latex/counter-profile.mjs';
 import {installParagraphLayout} from '../typesetting/paragraph-layout.js';
+import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
 import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
 import { planPagination, planTableRows } from '../../latex/typeset-layout.mjs';
@@ -165,7 +166,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   document.head.append(paginationStyle);
 
   let frame = 0;
-let profile = engineProfile.documentStyle();
+  let profile = engineProfile.documentStyle();
   let furniture = readPageFurniture();
   let maketitle = false;
   let lineBreaks = [];
@@ -439,11 +440,7 @@ if (engineProfile.engine === 'pdflatex') {
 
   let deferredLayout = false;
   let composingText = false;
-  let editQuietUntil=0,quietTimer=0;
-  function noteHybridChange(){
-    if(document.body.classList.contains('native-tex-rich-edit'))editQuietUntil=performance.now()+180;
-  }
-  editor.on('transaction',({transaction})=>{if(transaction.docChanged)noteHybridChange();});
+  let idleLayout=null;
   editable.addEventListener('compositionstart', () => { composingText = true; }, true);
   editable.addEventListener('compositionend', () => {
     composingText = false;
@@ -459,13 +456,6 @@ if (engineProfile.engine === 'pdflatex') {
     frame = 0;
     if (composingText || editor.view.composing || !editable.isConnected || !page.getClientRects().length) {
       deferredLayout = true;
-      return;
-    }
-    // Native pages already present the rest of the document. Keep the last
-    // pagination while the editable paragraph is changing. Flush the latest
-    // model on the first quiet frame, or immediately after leaving hybrid edit.
-    if(document.body.classList.contains('native-tex-rich-edit')&&performance.now()<editQuietUntil){
-      schedule();
       return;
     }
     deferredLayout = false;
@@ -799,12 +789,16 @@ if (engineProfile.engine === 'pdflatex') {
   }
 
   function schedule() {
-    const delay=editQuietUntil-performance.now();
-    if(delay>0&&document.body.classList.contains('native-tex-rich-edit')){
-      if(!quietTimer)quietTimer=setTimeout(()=>{quietTimer=0;schedule();},Math.ceil(delay));
+    // The mounted paragraph can paint immediately. Measure the underlying
+    // whole-document flow once the browser has time after that paint.
+    if(document.body.classList.contains('native-tex-rich-edit')&&window.requestIdleCallback){
+      if(!frame&&idleLayout===null)idleLayout=window.requestIdleCallback(()=>{
+        idleLayout=null;
+        layout();
+      });
       return;
     }
-    clearTimeout(quietTimer);quietTimer=0;
+    if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
     if (!frame) frame = requestAnimationFrame(layout);
   }
   function repaginate() {
@@ -887,12 +881,13 @@ if (engineProfile.engine === 'pdflatex') {
 
   return {
     setEngine(next) {
+      if(typeof next==='string')next=getTypesettingProfile(next);
       paragraphLayout.setProfile(next);
       if (next) {
         engineProfile=next;
         applyProfile(paragraphPreamble);
       } else reportCjkPrecision?.(null);
-      schedule();
+      repaginate();
     },
     update(preamble) {
       applyProfile(preamble);
@@ -922,13 +917,6 @@ if (engineProfile.engine === 'pdflatex') {
     toggle() {
       return this.setMode(mode === 'pages' ? 'flow' : 'pages');
     },
-    getEngine: () => engine,
-    setEngine(nextEngine) {
-      if (nextEngine === 'pdflatex' || nextEngine === 'xelatex') {
-        engine = nextEngine;
-        applyProfile(paragraphPreamble || '');
-        repaginate();
-      }
-    },
+    getEngine: () => engineProfile.engine,
   };
 }

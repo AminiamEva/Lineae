@@ -59,7 +59,12 @@ async function run(exe){
     await page.waitForLoadState('domcontentloaded');
     const session=await context.newCDPSession(page);
     await page.exposeFunction('lineaeTestInput',(method,params)=>session.send(method,params));
-    console.log('WebView displacement in CSS pixels',JSON.stringify(await page.evaluate(measureHybridTyping)));
+    if(process.argv.includes('--stress')){
+      await page.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current');
+      await page.locator('#native-tex-preview canvas').first().click();
+      const options=process.argv.includes('--soak')?{steps:1000}:{};
+      console.log('Packaged WebView seeded editing',JSON.stringify(await require('./native-hybrid-stress.cjs')(page,options)));
+    }else console.log('WebView displacement in CSS pixels',JSON.stringify(await page.evaluate(measureHybridTyping)));
   }finally{
     await browser?.close().catch(()=>{});
     if(child.exitCode===null)child.kill();
