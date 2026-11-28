@@ -5,6 +5,21 @@ import {matchingRasterHit,rasterContains,registeredRasterHits,stagedRaster,stage
 import {nativeFontFace} from '../apps/web/src/typesetting/rtex/font-collection.mjs';
 import {matchObservedDrawingFonts,sameCachedDrawingItems} from '../apps/web/src/typesetting/rtex/cached-drawings.mjs';
 import {projectMixedSnapshot,textEdit} from '../apps/web/src/editor/native-text/projection.mjs';
+import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
+
+test('opening the built-in document sends the native host its exact startup sheet',()=>{
+  const expected=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','\\thispagestyle{empty}\\null\n\\end{document}');
+  for(const source of [DEFAULT_DOCUMENT_SOURCE,DEFAULT_DOCUMENT_SOURCE.replace('\n\n\\end','\n\n\n\\end')]){
+    const snapshot={source,mainFile:'main.tex',signature:source,files:[]};
+    const staged=withEmptyWritingPaper(snapshot);
+    assert.equal(staged.source,expected);
+    assert.equal(staged.signature,source);
+    assert.equal(snapshot.source,source);
+  }
+  const custom=DEFAULT_DOCUMENT_SOURCE.replace('\\usepackage{amsmath}','\\usepackage{amsmath}\n\\AtBeginDocument{Hello}');
+  const guarded=withEmptyWritingPaper({source:custom,mainFile:'main.tex',files:[]});
+  assert.ok(guarded.source.includes('\\ReadonlyShipoutCounter'));
+});
 
 test('empty writing paper preserves authored preamble, dependencies and source bytes',()=>{
   const source=['\\documentclass{book}','\\usepackage[margin=2cm]{geometry}','\\begin{document}',
