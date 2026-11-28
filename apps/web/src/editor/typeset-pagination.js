@@ -3,6 +3,7 @@ import {counterProfile} from '../../latex/counter-profile.mjs';
 import {installParagraphLayout} from '../typesetting/paragraph-layout.js';
 import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
+import {appendPageRegionGuides} from '../ui/page-region-guides.mjs';
 import { planPagination, planTableRows } from '../../latex/typeset-layout.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { setHeadingBase } from '../../latex/blocks.mjs';
@@ -16,15 +17,21 @@ let chapterPages = new Set();
 const graphemeSegmenter = typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter(undefined, { granularity:'grapheme' }) : null;
 
+// Project the physical page plan into screen coordinates. Print and layout
+// measurements still use the full geometry.
+const displayLength = (full, compact) =>
+  Math.abs(full - compact) < .01 ? `${full.toFixed(3)}px` :
+    `calc(${full.toFixed(3)}px + var(--compact-page-space, 0) * ${(compact-full).toFixed(3)}px)`;
+
 function lineBreakDecorations(doc, entries) {
-  return DecorationSet.create(doc, entries.map(({ position, height }) => Decoration.widget(position, () => {
+  return DecorationSet.create(doc, entries.map(({ position, height, compactHeight }) => Decoration.widget(position, () => {
     const gap = document.createElement('span');
     gap.className = 'pagination-line-break';
     gap.contentEditable = 'false';
     gap.setAttribute('aria-hidden', 'true');
-    gap.style.height = `${height.toFixed(3)}px`;
+    gap.style.height = displayLength(height, compactHeight);
     return gap;
-  }, { side:-1, key:`lineae-page-${position}`, ignoreSelection:true })));
+  }, { side:-1, key:`lineae-page-${position}-${height.toFixed(2)}-${compactHeight.toFixed(2)}`, ignoreSelection:true })));
 }
 
 function installLineBreaks(editor) {
@@ -157,7 +164,6 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let paragraphPreamble='';
   const sheets = document.createElement('div');
   sheets.className = 'document-sheets';
-  sheets.setAttribute('aria-hidden', 'true');
   page.prepend(sheets);
 
   const paginationStyle = document.createElement('style');
@@ -177,7 +183,8 @@ let profile = engineProfile.documentStyle();
 
   function setLineBreaks(entries) {
     const same = lineBreaksDoc === editor.state.doc && entries.length === lineBreaks.length && entries.every((entry, index) =>
-      entry.position === lineBreaks[index].position && Math.abs(entry.height - lineBreaks[index].height) < .01);
+      entry.position === lineBreaks[index].position && Math.abs(entry.height - lineBreaks[index].height) < .01 &&
+      Math.abs(entry.compactHeight - lineBreaks[index].compactHeight) < .01);
     if (same) return;
     lineBreaks = entries;
     lineBreaksDoc = editor.state.doc;
@@ -187,7 +194,32 @@ let profile = engineProfile.documentStyle();
   let sheetCount = 0;
   let mode = 'pages';
   let continuedTables = true;
+  let compactPageSpace = false;
   let headerClones = [];
+
+  function labelPageGap(gap) {
+    const name = compactPageSpace ? t('显示页边距','Show page margins') : t('隐藏页边距','Hide page margins');
+    gap.setAttribute('aria-label',name);
+    gap.title = compactPageSpace ? t('双击显示页边距','Double-click to show page margins') :
+      t('双击隐藏页边距','Double-click to hide page margins');
+  }
+
+  function togglePageSpace(event) {
+    const gap = event.target.closest('.document-page-gap');
+    if (!gap || mode !== 'pages' || event.type === 'click' && event.detail !== 0) return;
+    const viewport = page.closest('.tex-preview,main') ?? document.scrollingElement;
+    const top = gap.getBoundingClientRect().top;
+    compactPageSpace = !compactPageSpace;
+    page.toggleAttribute('data-compact-page-space',compactPageSpace);
+    for (const button of sheets.querySelectorAll('.document-page-gap')) labelPageGap(button);
+    viewport.scrollTop += gap.getBoundingClientRect().top - top;
+  }
+
+  sheets.addEventListener('click',togglePageSpace);
+  sheets.addEventListener('dblclick',togglePageSpace);
+  sheets.addEventListener('mousedown',event=>{
+    if (event.target.closest('.document-page-gap')) event.preventDefault();
+  });
 
   function clearHeaderClones() {
     for (const clone of headerClones) clone.remove();
@@ -224,7 +256,7 @@ let profile = engineProfile.documentStyle();
     };
   }
 
-  function renderTableHeaders(plans, blocks) {
+  function renderTableHeaders(plans, blocks, compactOffset) {
     clearHeaderClones();
     for (const [index, plan] of plans) {
       const block = blocks[index];
@@ -234,7 +266,9 @@ let profile = engineProfile.documentStyle();
         layer.className='table-continuation-header longtable-section';
         layer.dataset.section=copy.section;
         layer.setAttribute('aria-hidden','true');
-        layer.style.cssText='left:'+block.table.left+'px;top:'+copy.top+'px;width:'+block.table.width+'px';
+        layer.style.left = block.table.left + 'px';
+        layer.style.top = displayLength(copy.top,copy.top-compactOffset(copy.top));
+        layer.style.width = block.table.width + 'px';
         const table=document.createElement('table'),body=document.createElement('tbody');
         layer.style.setProperty('--section-baseline-adjust',section.baselineAdjust+'px');
         for(const [index,row] of section.rows.entries()){
@@ -250,7 +284,7 @@ let profile = engineProfile.documentStyle();
         clone.className = 'table-continuation-header';
         clone.setAttribute('aria-hidden', 'true');
         clone.style.left = block.table.left + 'px';
-        clone.style.top = entry.headerTop + 'px';
+        clone.style.top = displayLength(entry.headerTop,entry.headerTop-compactOffset(entry.headerTop));
         clone.style.width = block.table.width + 'px';
         const table = document.createElement('table');
         table.style.width = '100%';
@@ -277,6 +311,7 @@ let profile = engineProfile.documentStyle();
     if (!force && (!slots || !Object.values(slots).some(Boolean))) return null;
     const container = document.createElement('div');
     container.className = `document-page-${kind}`;
+    container.setAttribute('aria-hidden','true');
     for (const slot of ['left', 'center', 'right']) {
       const item = document.createElement('span');
       item.className = `document-page-${kind}-${slot}`;
@@ -331,8 +366,17 @@ let profile = engineProfile.documentStyle();
       } else {
         const number = document.createElement('span');
         number.className = 'document-page-number';
+        number.setAttribute('aria-hidden','true');
         number.textContent = display.text;
         sheet.append(number);
+      }
+      appendPageRegionGuides(sheet);
+      if (index + 1 < count) {
+        const gap = document.createElement('button');
+        gap.type = 'button';
+        gap.className = 'document-page-gap';
+        labelPageGap(gap);
+        sheet.append(gap);
       }
       return sheet;
     }));
@@ -696,39 +740,59 @@ if (engineProfile.engine === 'pdflatex') {
       if (!changed) break;
     }
 
+    const pitch = pageHeight + pageGap;
+    const trimTop = Math.max(0,marginTop-8);
+    const trimBottom = Math.max(0,marginBottom-8);
+    const trimGap = Math.max(0,pageGap-10);
+    const trimPitch = trimTop + trimBottom + trimGap;
+    const sheetIndex = top => Math.min(plan.pageCount-1,Math.max(0,Math.floor((top+.01)/pitch)));
+    const compactOffset = top => trimTop + sheetIndex(top)*trimPitch;
     const pageBreaks = [];
+    const rules = [...baseRules];
     translations = Array(blocks.length).fill(0);
     let naturalGap = 0;
+    let compactReduction = 0;
+    let tableExtra = 0;
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
       const items = blockItems[blockIndex];
-      translations[blockIndex] = plan.translations[items[0]] - naturalGap;
-      if (!blocks[blockIndex].lines) continue;
       let previous = plan.translations[items[0]];
+      let previousPage = sheetIndex(virtual[items[0]].top + tableExtra + previous);
+      const distance = previous - naturalGap;
+      const fullDistance = Math.max(0,distance);
+      const compactDistance = fullDistance + compactReduction - previousPage*trimPitch;
+      translations[blockIndex] = distance;
+      if (fullDistance > .01 || Math.abs(compactDistance) > .01) {
+        rules.push(`.document-page .ProseMirror > ${blockSelectors[blockIndex]}{translate:0 ${displayLength(fullDistance,compactDistance)}}`);
+      }
       for (const itemIndex of items.slice(1)) {
         const desired = plan.translations[itemIndex];
+        const nextPage = sheetIndex(virtual[itemIndex].top + tableExtra + desired);
         const gap = desired - previous;
         if (gap > .01) {
-          pageBreaks.push({ position:virtual[itemIndex].position, height:gap });
+          const compactHeight = Math.max(0,gap - (nextPage-previousPage)*trimPitch);
+          pageBreaks.push({position:virtual[itemIndex].position,height:gap,compactHeight});
           naturalGap += gap;
+          compactReduction += gap - compactHeight;
         }
         previous = desired;
+        previousPage = nextPage;
+      }
+      const tablePlan = tablePlans.get(blockIndex);
+      if (!tablePlan) continue;
+      tableExtra += tablePlan.extra;
+      const table = blocks[blockIndex].table;
+      const selector = '.document-page .ProseMirror > ' + blockSelectors[blockIndex];
+      const finalFoot = table.sections?.lastfoot ?? table.sections?.foot;
+      if (finalFoot?.height) rules.push(selector + '{padding-bottom:' + finalFoot.height + 'px}');
+      for (const entry of tablePlan.breaks) {
+        const compact = entry.headerTop ? Math.max(0,entry.padding-trimPitch) : entry.padding;
+        compactReduction += entry.padding - compact;
+        rules.push(`${selector} > table > tbody > tr:nth-child(${entry.row + table.dataStart + 1}) > :is(td,th){padding-top:${displayLength(entry.padding,compact)}}`);
       }
     }
     setLineBreaks(pageBreaks);
-    const rules = baseRules.concat(translations.map((distance, index) => distance > .01
-      ? `.document-page .ProseMirror > ${blockSelectors[index]}{translate:0 ${distance.toFixed(3)}px}`
-      : '').filter(Boolean));
-    for (const [index, tablePlan] of tablePlans) {
-      const table=blocks[index].table;
-      const finalFoot=table.sections?.lastfoot ?? table.sections?.foot;
-      if(finalFoot?.height)rules.push('.document-page .ProseMirror > '+blockSelectors[index]+'{padding-bottom:'+finalFoot.height+'px}');
-      for (const entry of tablePlan.breaks) {
-        rules.push(`.document-page .ProseMirror > ${blockSelectors[index]} > table > tbody > tr:nth-child(${entry.row + table.dataStart + 1}) > :is(td,th){padding-top:${entry.padding.toFixed(3)}px}`);
-      }
-    }
     paginationStyle.textContent = rules.join('\n');
 
-    const pitch = pageHeight + pageGap;
     let mainStartPage = null;
     let backStartPage = null;
     let hasFrontmatterMarker = false;
@@ -786,11 +850,12 @@ if (engineProfile.engine === 'pdflatex') {
     const stackHeight = plan.pageCount * pageHeight + (plan.pageCount - 1) * pageGap;
     const editorTop = unscaledRect(editable, pageRect, zoom).top;
     const lastBodyBottom = (plan.pageCount - 1) * pitch + pageHeight - marginBottom;
-    page.style.setProperty('--page-stack-height', `${stackHeight}px`);
-    page.style.setProperty('--editor-min-height', `${Math.max(0, lastBodyBottom - editorTop)}px`);
+    page.style.setProperty('--page-stack-height', displayLength(stackHeight,stackHeight-(plan.pageCount-1)*trimPitch-trimTop-trimBottom));
+    const editorHeight = Math.max(0,lastBodyBottom-editorTop);
+    page.style.setProperty('--editor-min-height', displayLength(editorHeight,Math.max(0,editorHeight-(plan.pageCount-1)*trimPitch)));
     page.dataset.pageCount = String(plan.pageCount);
     renderSheets(plan.pageCount);
-    renderTableHeaders(tablePlans, blocks);
+    renderTableHeaders(tablePlans, blocks, compactOffset);
     delete page.dataset.paginationMeasuring;
     if (layoutPass >= 2) settleLayout();
     restoreScroll();
