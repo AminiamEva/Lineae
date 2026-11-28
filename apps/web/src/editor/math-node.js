@@ -232,8 +232,8 @@ function eraseMathObject(field, backward) {
 export function focusMathKeyboard(field) {
   field.focus();
   // MathLive marks itself focused before its keyboard sink accepts input.
-  if (!field.matches(':focus-within'))
-    field.shadowRoot?.querySelector('[part~="keyboard-sink"]')?.focus({preventScroll:true});
+  const root=field.shadowRoot,sink=root?.querySelector('[part~="keyboard-sink"]');
+  if (sink && root.activeElement!==sink) sink.focus({preventScroll:true});
 }
 
 export function focusFormula(editor, id, onFocus) {
@@ -1034,21 +1034,22 @@ export const MathNode = Node.create({
         // next keystroke or interrupt composition in the newly focused editor.
         const mathfield = field._mathfield;
         const keyboard = mathfield?.keyboardDelegate;
-        if (!keyboard) return;
-        const focusKeyboard = keyboard.focus;
-        keyboard.focus = (...args) => {
-          if (!leftDuringFocus || field.matches(':focus-within')) return focusKeyboard.apply(keyboard, args);
-          leftDuringFocus = false;
-          // Finish the ignored blur after MathLive has finished its focus callback.
-          queueMicrotask(() => {
-            if (field._mathfield === mathfield && !field.matches(':focus-within'))
-              mathfield.onBlur({dispatchEvents:false});
-          });
-        };
-        field.addEventListener('unmount', () => {
-          keyboard.focus = focusKeyboard;
-          leftDuringFocus = false;
-        }, {once:true});
+        if (keyboard) {
+          const focusKeyboard = keyboard.focus;
+          keyboard.focus = (...args) => {
+            if (!leftDuringFocus || field.matches(':focus-within')) return focusKeyboard.apply(keyboard, args);
+            leftDuringFocus = false;
+            // Finish the ignored blur after MathLive has finished its focus callback.
+            queueMicrotask(() => {
+              if (field._mathfield === mathfield && !field.matches(':focus-within'))
+                mathfield.onBlur({dispatchEvents:false});
+            });
+          };
+          field.addEventListener('unmount', () => {
+            keyboard.focus = focusKeyboard;
+            leftDuringFocus = false;
+          }, {once:true});
+        }
         const root=field.shadowRoot;
         if (!root) return;
         const markIntegrands=()=>{

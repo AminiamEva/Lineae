@@ -567,34 +567,36 @@ async function testDesktopDocument(browser, origin, initial) {
     const beforeMath=revision;
     let proceed,activeMath,retainedMath,firstMath;
     holdUpdate=new Promise(resolve=>{proceed=resolve;});
-    const mathPoint=(selector,firstPaint=false)=>page.evaluate(({selector,firstPaint})=>{
+    const sampleMath=({selector,firstPaint})=>{
+      const root=document.querySelector(selector)?.shadowRoot;
       const read=()=>{
-        const root=document.querySelector(selector)?.shadowRoot;
         const strut=root?.querySelector('.ML__latex > .ML__strut'),ink=root?.querySelector('.ML__mathit');
         if(!strut||!ink||firstPaint&&!root.querySelector('.ML__latex').textContent.includes('1'))return null;
         const rect=document.querySelector('[data-native-page] canvas').getBoundingClientRect();
         return {x:ink.getBoundingClientRect().left-rect.left,y:strut.getBoundingClientRect().bottom-rect.top};
       };
       if(!firstPaint)return read();
-      return new Promise((resolve,reject)=>{
-        const sample=()=>{
-          const point=read();
-          if(!point)return;
-          document.removeEventListener('lineae-math-position',sample);
-          clearTimeout(timer);resolve(point);
-        };
-        const timer=setTimeout(()=>{
-          document.removeEventListener('lineae-math-position',sample);
-          reject(Error('The first shaped equation did not report its position'));
-        },10000);
-        document.addEventListener('lineae-math-position',sample);
-      });
-    },{selector,firstPaint});
+      // Observe the actual shaped ink independently of Lineae's notification.
+      // Arm the observer before dispatching the first key. Read after the DOM
+      // observers, while still in the same rendering opportunity.
+      const result={};
+      const observer=new MutationObserver(()=>queueMicrotask(()=>{
+        const point=read();
+        if(!point)return;
+        observer.disconnect();Object.assign(result,point);
+      }));
+      observer.observe(root,{childList:true,subtree:true});
+      return result;
+    };
+    const mathPoint=selector=>page.evaluate(sampleMath,{selector});
     try{
       await page.keyboard.type('$$');
       await page.waitForFunction(()=>document.activeElement.matches('math-field'));
-      [firstMath]=await Promise.all([mathPoint('.math-display math-field',true),page.keyboard.type('x+1')]);
+      const firstInk=await page.evaluateHandle(sampleMath,{selector:'.math-display math-field',firstPaint:true});
+      await page.keyboard.type('x+1');
       await page.waitForFunction(()=>document.querySelector('.math-display math-field')?.shadowRoot?.querySelector('.ML__latex')?.textContent.includes('1'));
+      firstMath=await firstInk.jsonValue();await firstInk.dispose();
+      assert.ok(Number.isFinite(firstMath.y),'The observer recorded the first shaped equation');
       activeMath=await mathPoint('.math-display math-field');
       await page.keyboard.press('Control+Shift+j');
       assert.equal(await doc.evaluate(el=>el.editor.state.doc.firstChild.attrs.latex),'x+1',
@@ -662,7 +664,9 @@ async function testDesktopDocument(browser, origin, initial) {
         const el=document.querySelector('.document-page .ProseMirror'),preview=document.querySelector('#native-tex-preview');
         return {selection:el?.editor?.state.selection.toJSON(),confirmed:Boolean(document.querySelector('main.native-ink-confirmed')),
           pending:[...document.querySelectorAll('.native-pending-prose')].map(row=>row.textContent.slice(0,24)),paragraphs:[...el?.querySelectorAll('h1,p')??[]].slice(0,16).map(p=>p.textContent.slice(0,22)),
-          focus:document.activeElement?.className,composing:el?.editor?.view.composing,ctex:el?.hasAttribute('data-native-ctex'),
+          focus:document.activeElement?.tagName,composing:el?.editor?.view.composing,ctex:el?.hasAttribute('data-native-ctex'),
+          fields:[...el?.querySelectorAll('math-field')??[]].map(f=>({value:f.value,ink:f.shadowRoot?.querySelector('.ML__latex')?.textContent,
+            focus:f.shadowRoot?.activeElement?.getAttribute('part')})),
           state:preview?.dataset.state,fallback:preview?.dataset.fallbackReason,message:preview?.querySelector('[role=status]')?.textContent,
           paints:[...preview?.querySelectorAll('[data-native-page]')??[]].map(p=>p.dataset.paintRevision)};
       }).catch(()=>null),errors}));
