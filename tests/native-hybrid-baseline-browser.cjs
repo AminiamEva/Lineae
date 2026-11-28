@@ -683,6 +683,12 @@ async function testDesktopDocument(browser, origin, initial) {
     assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\sqrt{z}');
     await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $\\sqrt{z}$');
     await freshPage();
+    await page.keyboard.type('rj');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Delete');
+    assert.deepEqual(await doc.evaluate(el=>[el.editor.state.doc.childCount,el.editor.state.selection.$head.index(0)]),[2,1],
+      'Forward Delete at the end of the document leaves the empty input line under the caret');
+    await freshPage();
     console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
     assert.deepEqual(errors,[]);
     console.log('PASS: shipped Lua document, repeated Enter, caret X/Y, CJK preedit/commit, and split-prefix ink through a delayed native frame');

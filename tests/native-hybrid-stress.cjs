@@ -134,6 +134,11 @@ module.exports=async function stressHybrid(page,{seed=0x5e1ec7,steps=160}={}){
       layoutMs:Math.round(1000*(after.LayoutDuration-before.LayoutDuration)),mainThreadMs:Math.round(1000*(after.TaskDuration-before.TaskDuration)),
       heapChangeBytes:after.JSHeapUsedSize-before.JSHeapUsedSize,
       retainedHeapChangeBytes:heapAtEnd-heapAtStart,...measurements,renderer:await panel.getAttribute('data-renderer')};
-  }catch(error){error.message+='\nseed='+seed+' shortest failing prefix='+JSON.stringify(trace);throw error;}
+  }catch(error){
+    console.error('Hybrid stress reproduction',JSON.stringify({seed,step:trace.length,operations:trace.slice(-15),
+      selection:await editor.evaluate(el=>({model:el.editor.state.selection.toJSON(),
+        focus:document.activeElement?.tagName,dom:document.getSelection()?.focusNode?.parentElement?.outerHTML.slice(0,240)}))}));
+    throw error;
+  }
   finally{await probe.dispose();await cdp.detach();}
 };

@@ -2335,17 +2335,32 @@ const server=createServer(async(req,res)=>{
         const canvas=container.querySelector('canvas'),width=canvas.width;
         let failed=false;
         try{await renderer.show([0,1,2],18);}catch{failed=true;}
+        let failedPaint=false;
+        const huge=new TextDecoder().decode(new Uint8Array(nativeProbe.pdf())).replace('612 792','27000 7');
+        try{await renderer.show(new TextEncoder().encode(huge),18);}catch{failedPaint=true;}
         let wanted=true;
         const canceled=renderer.show(nativeProbe.pdf(),19,()=>wanted);
         wanted=false;await canceled;
         const zoomed=nextPaint();
         renderer.setZoom(1.25);await zoomed;
-        return [failed,painted,canvas===container.querySelector('canvas'),canvas.width>width];
+        return [failed,failedPaint,painted,canvas===container.querySelector('canvas'),canvas.width>width];
       }finally{renderer.reset();container.remove();}
     });
-    assert.deepEqual(retainedPdf,[true,17,true,true],'A bad or superseded PDF preserves the scrollable, repaintable last document');
+    assert.deepEqual(retainedPdf,[true,true,17,true,true],'A decode, paint or supersession failure preserves the scrollable, repaintable last document');
     await page.locator('#native-tex-close').click();
-    await page.evaluate(()=>{nativeProbe.failPdf=true;nativeProbe.registeredPdf=false;});
+    await page.evaluate(()=>{nativeProbe.registeredPdf=false;nativeProbe.semanticPdf=true;});
+    await button.click();
+    await page.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current'&&
+      document.querySelector('[data-pdf-page]:not([data-native-page]) canvas'));
+    await page.evaluate(()=>{
+      const p=nativeProbe;p.registeredPdf=true;
+      const event=p.layout();
+      p.events.push(event);
+      for(const listener of p.listeners)listener({payload:{sessionId:String(p.session),event}});
+    });
+    await panel.locator('[data-pdf-page="1"][data-native-page="1"]').waitFor();
+    await page.locator('#native-tex-close').click();
+    await page.evaluate(()=>{nativeProbe.failPdf=true;nativeProbe.registeredPdf=false;nativeProbe.semanticPdf=false;});
     await button.click();
     await page.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='error');
     assert.equal(await page.locator('#native-tex-export').isDisabled(),true,'Missing resources cannot be presented as exact rendering');

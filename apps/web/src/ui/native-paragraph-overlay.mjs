@@ -665,6 +665,26 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   page.addEventListener('keydown',event=>{
     if(event.isComposing || composing || event.keyCode===229)return;
     if(['Enter','Backspace','Delete'].includes(event.key))beginDraft();
+    // Empty TeX paragraphs have no native line. Moving across their model
+    // boundary must work even when Chromium sees both as one painted line.
+    if((event.key==='ArrowLeft'||event.key==='ArrowRight')&&!event.defaultPrevented&&!event.ctrlKey&&
+        !event.altKey&&!event.metaKey&&event.target===editor&&selectOffset&&document.body.classList.contains('native-tex-rich-edit')){
+      const view=editor.editor.view,{selection,doc}=view.state,head=selection.$head;
+      if(!view.composing&&head.depth===1&&head.parent.isTextblock&&(selection.empty||event.shiftKey)){
+        const element=view.nodeDOM(head.before());
+        const forward=(event.key==='ArrowRight')!==(element?.nodeType===1&&getComputedStyle(element).direction==='rtl');
+        if(head.parentOffset===(forward?head.parent.content.size:0)){
+          const i=head.index(0)+(forward?1:-1);
+          const node=doc.maybeChild(i);
+          if(node&&['paragraph','heading'].includes(node.type.name)){
+            const target=forward?head.after():head.before()-node.nodeSize;
+            if(selectOffset(view.nodeDOM(target),forward?0:node.content.size,event.shiftKey)){
+              event.preventDefault();event.stopPropagation();update();return;
+            }
+          }
+        }
+      }
+    }
     if((event.key!=='Home' && event.key!=='End') || event.defaultPrevented || event.ctrlKey || event.altKey ||
         event.metaKey || event.target!==editor || !selectOffset || !document.body.classList.contains('native-tex-rich-edit'))return;
     const view=editor.editor.view, head=view.state.selection.$head;
@@ -684,6 +704,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   },true);
   page.addEventListener('compositionstart',()=>{composing=true;beginDraft();},true);
   page.addEventListener('compositionend',()=>{composing=false;schedule();},true);
+  page.addEventListener('focusout',event=>{
+    if(composing&&event.relatedTarget&&!page.contains(event.relatedTarget)){composing=false;schedule();}
+  });
   page.addEventListener('input',schedule);
   editor.editor?.on('transaction',({transaction})=>{
     if(!transaction.docChanged || !document.body.classList.contains('native-tex-rich-edit'))return;

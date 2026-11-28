@@ -1,5 +1,15 @@
 // Range rectangles describe a font box, not an alphabetic baseline. Measure
 // the browser's actual font fallback and half-leading outside the editable DOM.
+const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+const fontProperties=['fontStretch','fontVariant','fontVariationSettings','fontFeatureSettings','fontOpticalSizing','fontKerning'];
+export function editingCluster(text,index){
+  if(index<0||index>=text.length)return null;
+  const unit=text.charCodeAt(index);
+  if(unit>=32&&unit<127&&(index===0||text.charCodeAt(index-1)<128)&&
+    (index===text.length-1||text.charCodeAt(index+1)<128))return {segment:text[index],index};
+  return graphemes.segment(text).containing(index);
+}
+
 export function nativeEditMetrics(doc) {
   const cache=new Map();
   const line=doc.createElement('span'),baseline=doc.createElement('i');
@@ -14,18 +24,26 @@ export function nativeEditMetrics(doc) {
   return (element,character='M')=>{
     const style=getComputedStyle(element);
     const font=[style.fontStyle,style.fontWeight,style.fontSize+'/'+style.lineHeight,style.fontFamily].join(' ');
-    const key=font+'|'+character;
-    if(cache.has(key))return cache.get(key);
+    const lang=element.closest('[lang]')?.lang??doc.documentElement.lang;
+    const key=[font,...fontProperties.map(p=>style[p]),lang,character].join('|');
+    if(cache.has(key)){
+      const result=cache.get(key);cache.delete(key);cache.set(key,result);
+      return result;
+    }
     line.style.font=font;
+    for(const property of fontProperties)line.style[property]=style[property];
+    line.lang=lang;
     sample.data=character||'M';
     doc.body.append(line);
     range.selectNodeContents(sample);
     const {top:y,width:ex}=baseline.getBoundingClientRect();
     context.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+    context.fontStretch=style.fontStretch;
+    context.fontKerning=style.fontKerning;
     const result={aboveRange:y-range.getBoundingClientRect().top,aboveLine:y-line.getBoundingClientRect().top,ex,
       inkAscent:context.measureText(character||'M').actualBoundingBoxAscent};
     line.remove();
-    if(cache.size>=256)cache.clear();
+    if(cache.size>=256)cache.delete(cache.keys().next().value);
     cache.set(key,result);
     return result;
   };
@@ -62,11 +80,14 @@ export function textBoundary(element,offset) {
     if(node.nodeName==='BR'){if(left===0)return last;left--;last=null;continue;}
     if(!node.length)continue;
     if(left>node.length){left-=node.length;continue;}
-    const end=left===node.length, char=end?Array.from(node.data.slice(-2)).at(-1):String.fromCodePoint(node.data.codePointAt(left));
-    range.setStart(node,end?left-char.length:left);
-    range.setEnd(node,end?left:left+char.length);
+    const end=left===node.length,cluster=editingCluster(node.data,end?left-1:left);
+    range.setStart(node,cluster.index);
+    range.setEnd(node,cluster.index+cluster.segment.length);
     const rect=range.getBoundingClientRect();
-    const point=rect.height?{x:end?rect.right:rect.left,top:rect.top,element:node.parentElement,char}:null;
+    range.collapse(!end);
+    const caret=range.getBoundingClientRect();
+    const point=rect.height?{x:caret.height?caret.left:end?rect.right:rect.left,top:rect.top,
+      element:node.parentElement,char:cluster.segment}:null;
     if(!end)return point??last;
     last=point;left=0;
   }

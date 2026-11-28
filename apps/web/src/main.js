@@ -677,6 +677,15 @@ const Shortcuts = Extension.create({
     return {
       ArrowRight:()=>enterFormula(true),
       ArrowLeft:()=>enterFormula(false),
+      Delete:()=>{
+        const {selection,doc}=this.editor.state;
+        const {$head}=selection;
+        // Forward deletion has no following boundary at the end of a paper.
+        // Tiptap's default deleteCurrentNode also deletes an empty last
+        // paragraph backwards, moving subsequent typing to the previous line.
+        return selection.empty && $head.depth===1 && $head.parent.type.name==='paragraph' &&
+          $head.parent.content.size===0 && $head.after()===doc.content.size;
+      },
       Backspace:()=>{
         const { selection, doc }=this.editor.state;
         if (selection instanceof NodeSelection && selection.node.type.name === 'mathBlock') {
@@ -1856,7 +1865,7 @@ let activeEngine=pinnedEngine ?? config.value.typesetting.defaultEngine;
 function engineSettingsState(draft,globalDefault=config.value.typesetting.defaultEngine) {
   const project=projectExplorer?.model;
   const choice=project?.engineChoice ?? standaloneChoice;
-  const desktopChoice=desktopEngineToggle() && nativeWorkspaceRequested() ? 'lualatex' : null;
+  const desktopChoice=desktopEngineToggle() ? (nativeWorkspaceRequested()?'lualatex':'xelatex') : null;
   const requested=desktopChoice ?? pinnedEngine ?? draft ?? choice;
   const text=sourceView.hidden?source():sourceView.value;
   const liveId=sourceView.hidden && projectDocument.composition ? projectDocument.composition.rootId : project?.activeFileId;
@@ -1872,7 +1881,7 @@ function refreshEngine() {
   // A pinned desktop renderer cannot change in response to typing. Computing
   // its diagnostics here serializes and scans the whole document per key.
   // The settings panel requests diagnostics itself when it is open.
-  const forced=desktopEngineToggle()&&nativeWorkspaceRequested()?'lualatex':pinnedEngine;
+  const forced=desktopEngineToggle()?(nativeWorkspaceRequested()?'lualatex':'xelatex'):pinnedEngine;
   const resolved=forced??engineSettingsState().result.resolvedEngine;
   if (activeEngine!==resolved) {
     activeEngine=resolved;

@@ -1047,13 +1047,14 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   async function fallback(failure,revision) {
     if(mode==='canvas'){
       panel.dataset.fallbackReason=String(failure?.message??failure).slice(0,300);
-      mode='pdf';renderer.reset({clear:false});
+      mode='pdf';renderer.suspend();
     }
     if(!Number.isSafeInteger(revision)||revision<0){fail(failure);return;}
     if(pdfWanted&&revision<pdfWanted.revision)return;
     const layout=pdfLayout?.versions.source_revision===revision?pdfLayout:null;
     if(!pdfWanted||revision!==pdfWanted.revision||
       (layout&&layout.versions.layout_version!==pdfWanted.layout?.versions.layout_version)){
+      pdf.cancelPending();
       pdfWanted={revision,layout,done:false};
     }
     if(pdfWanted.done)return;
@@ -1085,9 +1086,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           const views=await pdf.show(bytes,target.revision,current);
           if(current()&&views){
             observation=null;
+            renderer.reset({clear:false});
             pdfGeometryAvailable=Boolean(registeredLayout&&
               renderer.bindPdfLayout(registeredLayout.layout,registeredLayout.geometry,views));
-            if(!pdfGeometryAvailable)renderer.reset({clear:false});
             syncParagraphFrame();
             renderStatus();
           }

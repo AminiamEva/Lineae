@@ -1,9 +1,10 @@
 import {markCenter,paragraphEndMarker} from '../editor/paragraph-marks.mjs';
+import {editingCluster} from './native-edit-metrics.mjs';
 
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 const eastAsian=/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u3000-\u303f\uff00-\uffef]/u;
 const fontProperties=['fontFamily','fontSize','fontStyle','fontWeight','fontStretch','fontVariant','fontFeatureSettings','fontKerning',
-  'lineHeight','letterSpacing','wordSpacing','color','textDecoration','direction','textTransform'];
+  'fontVariationSettings','fontOpticalSizing','lineHeight','letterSpacing','wordSpacing','color','textDecoration','direction','textTransform'];
 
 function copyTypography(ink,style){
   // CSSOM can return an empty font shorthand for a fully resolved math font.
@@ -46,7 +47,7 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
   function paintText(text,rect,parent,wholeJustifiedLine=false) {
     if(!text || !rect.height || !rect.width)return;
     const style=getComputedStyle(parent);
-    const fontBox=measure(parent,String.fromCodePoint(text.codePointAt(0)));
+    const fontBox=measure(parent,editingCluster(text,0).segment);
     const baseline=rect.top+fontBox.aboveRange*scale;
     firstBaseline??=baseline;
     lastEnd={x:rect.right,y:baseline};
@@ -119,7 +120,9 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
           if(oneLine(range.getClientRects()))lo=mid;else hi=mid-1;
         }
         to=lo;
-        if(to<node.length && /[\uDC00-\uDFFF]/.test(node.data[to]))to++;
+        const cluster=editingCluster(node.data,to-1);
+        if(cluster.index+cluster.segment.length>to)
+          to=cluster.index>from?cluster.index:cluster.index+cluster.segment.length;
         range.setEnd(node,to);
       }
       paintLine(node,from,to);

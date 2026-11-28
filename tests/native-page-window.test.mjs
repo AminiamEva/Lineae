@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {visiblePageWindow} from '../apps/web/src/typesetting/rtex/page-window.mjs';
 import {placedRow,placedRowIndex} from '../apps/web/src/typesetting/rtex/placed-rows.mjs';
+import {editingCluster} from '../apps/web/src/ui/native-edit-metrics.mjs';
+
+test('both ends of an editing or draft measurement use the complete shaping cluster',()=>{
+  for(const text of ['e\u0301','👩‍🔬','🇨🇳','葛\u{E0100}']){
+    for(let offset=0;offset<text.length;offset++){
+      const cluster=editingCluster('a'+text+'z',1+offset);
+      assert.equal(cluster.segment,text);
+      assert.equal(cluster.index,1);
+    }
+  }
+});
 
 test('scroll across 300 sheets measures only the search path and visible sheets, including a folded jump',()=>{
   const window=visiblePageWindow();
