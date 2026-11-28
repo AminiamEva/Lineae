@@ -1409,7 +1409,7 @@ editor.registerPlugin(new Plugin({
         // regeneration that rewrites the preamble and unrelated blocks.
         if(importedSource===null || syncPending)return true;
         const [step]=transaction.steps;
-        if(transaction.steps.length!==1 || step.attr===undefined)return true;
+        if(transaction.steps.length!==1 || step.attr===undefined || !Number.isInteger(step.pos))return true;
         const target=transaction.doc.nodeAt(step.pos);
         if(target?.type.name==='math'||target?.type.name==='mathBlock'||nativeTexPreview?.hasNativeMathFocus?.())return true;
         const base=projection?.text===importedSource?projection:
