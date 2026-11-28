@@ -144,6 +144,41 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     await standalone.keyboard.insertText('First sheet');
     assert.equal(await readSource(),latex('First sheet\n\n\\newpage\n\nSecond sheet'));
 
+    const statusBar = standalone.locator('.document-status');
+    const pageLabel = statusBar.locator('.document-status-page');
+    const wordLabel = statusBar.locator('.document-status-words');
+    const characterLabel = statusBar.locator('.document-status-characters');
+    const waitForStatus = (selector,text) => standalone.waitForFunction(({selector,text})=>
+      document.querySelector(selector)?.textContent===text,{selector,text});
+    await waitForStatus('.document-status-words','4 words');
+    assert.equal(await characterLabel.textContent(),'23 characters');
+    await standalone.locator('main').evaluate(main=>{main.scrollTop=0;});
+    await waitForStatus('.document-status-page','Page 1 of 2');
+    await standalone.locator('main').evaluate(main=>{main.scrollTop=main.scrollHeight;});
+    await waitForStatus('.document-status-page','Page 2 of 2');
+    await editable.locator('p').first().click();
+    await standalone.keyboard.press('Home');
+    await standalone.keyboard.press('Shift+End');
+    await waitForStatus('.document-status-words','2 words selected');
+    assert.equal(await characterLabel.textContent(),'11 characters');
+    await statusBar.getByRole('button',{name:'Zoom in',exact:true}).click();
+    assert.equal(await statusBar.locator('input[type=range]').inputValue(),'105');
+    assert.equal(await wordLabel.textContent(),'2 words selected','Zoom buttons retain the document selection');
+    await statusBar.getByRole('button',{name:'Zoom out',exact:true}).click();
+    assert.equal(await statusBar.locator('input[type=range]').inputValue(),'100');
+    await standalone.keyboard.press('ArrowLeft');
+    await waitForStatus('.document-status-words','4 words');
+    await standalone.setViewportSize({width:375,height:800});
+    const compactStats = await statusBar.evaluate(footer=>{
+      const word=footer.querySelector('.document-status-words').getBoundingClientRect();
+      const characters=footer.querySelector('.document-status-characters').getBoundingClientRect();
+      const actions=footer.querySelector('.document-status-actions').getBoundingClientRect();
+      const zoom=footer.querySelector('.document-zoom').getBoundingClientRect();
+      return [word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1];
+    });
+    assert.deepEqual(compactStats,[true,true,true],'The two counts stay side by side on narrow displays');
+    await standalone.setViewportSize({width:1440,height:950});
+
     await standalone.waitForTimeout(400);
     const headerFooter = await standalone.evaluate(async()=>{
       const geometry=()=>[...document.querySelectorAll('.document-sheet,#editor,.header-footer-tools > section')].map(el=>{
@@ -208,10 +243,40 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     });
     assert.equal(await sheets.count(),longCount);
     assert.equal(textFits,true,'Automatically wrapped text stays within the compact pages');
+    await load(latex('你好世界'));
+    await waitForStatus('.document-status-words','2 words');
+    assert.equal(await characterLabel.textContent(),'4 characters');
+    await load(latex('Hi 👩🏽‍💻'));
+    await waitForStatus('.document-status-characters','4 characters');
+    assert.equal(await wordLabel.textContent(),'1 word');
+    await standalone.locator('[data-source-mode=source]').click();
+    await pageLabel.waitFor({state:'hidden'});
+    await waitForStatus('.document-status-words','7 words');
+    assert.equal(await wordLabel.evaluate(node=>node.parentElement.title),'LaTeX source statistics');
+    await standalone.locator('[data-source-mode=body]').click();
+    await waitForStatus('.document-status-words','1 word');
+
+    await standalone.evaluate(()=>{
+      window.showSaveFilePicker=async()=>({
+        name:'page-break.tex',
+        async createWritable(){
+          return {write:()=>new Promise(resolve=>{window.finishSave=resolve;}),close:async()=>{}};
+        },
+      });
+    });
+    await standalone.locator('[data-group=files]').click();
+    await standalone.locator('.ribbon').getByRole('button',{name:/Save as/i}).click();
+    const saving = statusBar.locator('.document-status-save');
+    await saving.waitFor();
+    await standalone.waitForFunction(()=>typeof window.finishSave==='function');
+    await standalone.evaluate(()=>window.finishSave());
+    await saving.waitFor({state:'hidden'});
+    await waitForStatus('#status','Saved');
+    await statusBar.locator('#status').waitFor({state:'hidden'});
     await standalone.close();
 
     assert.deepEqual(errors, []);
-    console.log('PASS pagination stability, header/footer mode, and editable and compact page breaks');
+    console.log('PASS pagination stability, page breaks, and document status');
   } finally {
     await browser.close();
     server.close();

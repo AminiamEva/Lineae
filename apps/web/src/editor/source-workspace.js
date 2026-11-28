@@ -37,7 +37,7 @@ function element(tag, className) {
   return node;
 }
 
-export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, configurableKeys = false }) {
+export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, configurableKeys = false }) {
   const lifecycle = new AbortController();
   const panel = element('section', 'tex-workspace');
   panel.hidden = true;
@@ -195,6 +195,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     const cursor = view.state.selection.main.head;
     const line = view.state.doc.lineAt(cursor);
     position.textContent = t('行','Ln') + ' ' + line.number + '   ' + t('列','Col') + ' ' + (cursor - line.from + 1);
+    onStatusChange();
     for (const [button, label] of buttons) {
       button.title = label();
       button.setAttribute('aria-label', button.title);
@@ -216,6 +217,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   }
   function layout() {
     foot.hidden=panel.hidden;
+    message.hidden=panel.hidden;
     richActions.hidden=!expanded;
     document.body.classList.toggle('source-workspace-visible',!panel.hidden);
     panel.classList.toggle('is-expanded', expanded);
@@ -358,7 +360,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       refresh();
       updatePreview();
     },
-    mountStatus(footer){footer.prepend(foot);},
+    mountStatus(metrics,notices){metrics.append(foot);notices.append(message);},
     setPreviewZoom,
     get hidden() { return panel.hidden; },
     get split() { return expanded; },

@@ -71,7 +71,6 @@ body:has(.tex-workspace.is-expanded) {overflow:hidden}
 @media(prefers-reduced-motion:reduce){.tex-workspace.is-expanded{animation:none}.tex-modes button{transition:none}}
 @media(max-width:540px){
   .document-status:has(.tex-modes) {gap:4px;padding-inline:6px}
-  .document-status:has(.tex-modes) input[type=range] {width:clamp(34px,12vw,64px);min-width:0}
   .document-status:has(.tex-modes) #status {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 
@@ -115,9 +114,8 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
   .tex-actions {gap:2px;flex:none}
   .tex-foot {gap:6px;padding-inline:8px}
   .tex-foot .tex-format {display:none}
-  .tex-modes {width:174px}
-  .document-status:has([data-source-mode=body][aria-pressed=false]) .document-status-items > :is(input[type=range],output) {display:none}
-  .document-status:has(.tex-modes) > span:first-child {white-space:nowrap}
+  .tex-modes {width:150px}
+  .document-status .tex-modes button {padding-inline:2px}
 }
 @media(max-width:899px) {
   .tex-workspace.is-expanded {inset:var(--tex-toolbar-bottom,110px) 0 36px}
@@ -134,15 +132,14 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
 .tex-workspace .tex-preview .document-page::before {cursor:default;}
 .tex-workspace .tex-preview {padding:16px;overflow:auto;}
 .tex-foot[hidden],.tex-rich-actions[hidden] {display:none!important;}
-.source-workspace-visible .document-status-items>span:first-of-type {display:none;}
 .tex-head {min-height:38px;padding-inline:12px;gap:8px;flex-wrap:wrap;}
 .tex-head>.tex-filename {max-width:160px;}
 .tex-head>.tex-actions {margin-left:auto;gap:2px;}
 .tex-head .tex-actions button,.tex-head .tex-rich-actions button {height:26px;min-width:26px;}
 .tex-head .tex-rich-actions {position:static;margin:0;padding:0 6px;border-left:1px solid var(--tex-border);border-radius:0;gap:2px;}
 .tex-head .tex-rich-title {font-size:11px;margin:0 4px 0 0;}
-.document-status .tex-foot {padding:0;gap:6px;background:transparent;border:0;min-width:0;min-height:0;flex:1;font:inherit;}
-.document-status .tex-position {white-space:nowrap;}
+.document-status .tex-foot {padding:0;background:transparent;border:0;min-width:0;min-height:0;flex:0 1 auto;font:inherit;}
+.document-status .tex-position {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .document-status .tex-message {max-width:min(420px,30vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .document-status button[aria-pressed] {transition:color .14s ease,border-color .14s ease;}
 body:is(.source-workspace-visible,.native-tex-primary-open) header {z-index:13;}

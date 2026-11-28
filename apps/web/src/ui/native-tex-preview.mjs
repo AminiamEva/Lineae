@@ -22,7 +22,7 @@ import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.m
 // Native LaTeX output is the primary page. The opt-in native input mode sends
 // supported keys, caret and IME through this surface into ProseMirror; the old
 // JS-formatted page and MathLive inputs stay available as the migration fallback.
-export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,focusRichPage,focusRichOffset,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,showTextCommands,history}) {
+export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,focusRichPage,focusRichOffset,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
   const button=document.createElement('button');
@@ -850,7 +850,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   const pdf=installNativePdf({host:pages,onPaint:revision=>{
     if(!active||mode!=='pdf')return;
     renderedRevision=revision;pdfRendered=revision;if(!terminal&&revision>=sourceRevision)error='';
-    renderStatus();syncParagraphFrame();syncPageGuides();
+    renderStatus();syncParagraphFrame();syncPageGuides();onPageFrame?.();
   },onError:failure=>{if(active&&mode==='pdf')fail(failure);}});
   const renderer=installNativePages({host:pages,
     paragraphIndent:()=>{
@@ -866,7 +866,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     getTypeOneFont:key=>invoke('native_tex_type_one_font',{sessionId:session,key}),
     getRaster:file=>sentSnapshot?.dependencySignature===wantedSnapshot?.dependencySignature
       ? stagedRaster(sentSnapshot,file) : null,
-    onFrame:()=>{syncParagraphFrame();syncPageGuides();},
+    onFrame:()=>{syncParagraphFrame();syncPageGuides();onPageFrame?.();},
     onPaint:revision=>{
       if(!active||mode!=='canvas')return;
       renderedRevision=revision;if(!terminal&&revision>=sourceRevision)error='';renderStatus();
@@ -1025,7 +1025,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       button.setAttribute('aria-label',primaryRequested?t('切换到 XeLaTeX','Switch to XeLaTeX'):t('切换到 LuaLaTeX','Switch to LuaLaTeX'));
     }else if(primary)button.textContent=active?t('退出原生文档','Leave native document'):t('原生文档','Native document');
     else button.textContent=active?t('关闭 LuaLaTeX 预览','Close LuaLaTeX preview'):t('LuaLaTeX 预览（实验）','LuaLaTeX preview (experimental)');
-    panel.dataset.state=error?'error':current()?'current':active?'stale':'off';
+    panel.dataset.state=error?'error':ready?'current':active?'stale':'off';
+    onStatusChange?.(active?error:'',active&&!error&&!ready&&exporting!==generation);
     panel.dataset.renderer=mode;
     panel.dataset.editing=String(nativeEditing&&acceptsInput());
     status.textContent=error?t('原生预览不可用：','Native preview unavailable: ')+error:
@@ -1744,6 +1745,15 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       targetArmed=true;
       renderStatus();
       return true;
+    },
+    statusPages(){
+      if(!primary||panel.hidden)return null;
+      const paginated=panel.dataset.pagePresentation==='pages';
+      return {viewport:mountedSplit??panel,sheets:paginated?[...pages.children]:[],trimBottom:nativePageTrim('bottom')};
+    },
+    statusSelection(){
+      if(!nativeEditing||richEditing||!active||!isDocumentMode?.())return undefined;
+      return current()&&observation&&!pendingEdit?selectedSource():null;
     },
     pagePresentation:()=>panel.dataset.pagePresentation,
     togglePagePresentation(){
