@@ -10,7 +10,8 @@ async function measureHybridTyping() {
       if(read())return;
       await new Promise(done=>setTimeout(done,25));
     }
-    throw Error(description+'; native state='+document.querySelector('#native-tex-preview')?.dataset.state);
+    const panel=document.querySelector('#native-tex-preview');
+    throw Error(description+'; native state='+panel?.dataset.state+'; '+(panel?.querySelector('[role=status]')?.textContent??''));
   };
   const send=window.lineaeTestInput;
   async function type(keys){

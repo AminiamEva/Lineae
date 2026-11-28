@@ -141,6 +141,22 @@ fn installed_tex_bin() -> Option<PathBuf> {
     None
 }
 
+#[cfg(any(windows, test))]
+fn windows_font_cache_roots(config: &str, private: &str) -> String {
+    let mut configured = config.trim().split('|')
+        .filter(|value| !value.is_empty() && !value.starts_with('$'));
+    let mut paths = Vec::new();
+    // luaotfload writes to the first usable root and reads from all roots.
+    // Preserve its configured preference. If it is locked, only the disposable
+    // session cache receives writes; installed fonts can still be read below it.
+    for group in configured.next().into_iter().chain(std::iter::once(private)).chain(configured) {
+        for path in group.split(';').filter(|p| !p.is_empty()) {
+            if !paths.contains(&path) { paths.push(path); }
+        }
+    }
+    paths.join(";")
+}
+
 static BUNDLED_RTEX: OnceLock<PathBuf> = OnceLock::new();
 
 pub(crate) fn set_bundled_rtex(root: PathBuf) {
@@ -844,6 +860,41 @@ impl Session {
         self.start_with_owners(false)
     }
 
+    fn kpsewhich(&self) -> PathBuf {
+        let name = if cfg!(windows) { "kpsewhich.exe" } else { "kpsewhich" };
+        self.tex_bin.as_ref().map(|bin| bin.join(name)).unwrap_or_else(|| PathBuf::from(name))
+    }
+
+    #[cfg(windows)]
+    fn windows_font_cache(self: &Arc<Self>) -> Result<Option<String>, NativeTexError> {
+        let mut kpse = self.kpsewhich();
+        if !kpse.is_absolute() {
+            let Some(paths) = std::env::var_os("PATH") else { return Ok(None) };
+            let Some(found) = std::env::split_paths(&paths).filter(|dir| dir.is_absolute())
+                .map(|dir| dir.join(&kpse)).find(|file| file.is_file()) else { return Ok(None) };
+            kpse = found;
+        }
+        if !kpse.is_file() || (!kpse.with_file_name("initexmf.exe").is_file() && std::env::var_os("TEXMFCACHE").is_none()) {
+            return Ok(None);
+        }
+        let private = self.root.join("build").join("font-cache");
+        let Some(private_path) = private.to_str().filter(|path| !path.contains(';')) else { return Ok(None) };
+        // MiKTeX leaves an unknown variable as its literal name. Ask the same
+        // distribution as the compiler; nesting $TEXMFVAR inside an environment
+        // override does not expand it on MiKTeX.
+        let config = match self.tool(Command::new(kpse).arg("--progname=lualatex")
+            .arg("--expand-var=$TEXMFCACHE|$TEXMFVAR|$VARTEXMF")) {
+            Ok(value) if value.split('|').count() == 3 => value,
+            _ => match std::env::var("TEXMFCACHE") {
+                Ok(value) if !value.is_empty() => value,
+                _ => return Ok(None),
+            },
+        };
+        std::fs::create_dir_all(&private)
+            .map_err(|e| error("font_cache", format!("Cannot create session font cache: {e}")))?;
+        Ok(Some(windows_font_cache_roots(&config, private_path)))
+    }
+
     fn start_with_owners(self: &Arc<Self>, owners: bool) -> Result<NativeTexInfo, NativeTexError> {
         Self::watchdog(self)?;
         let executable = installed_rtex();
@@ -864,6 +915,10 @@ impl Session {
         // Uses rtex's own support-file and TeX Live discovery, not a guessed layout.
         self.tool(new_command().arg("doctor"))?;
         let mut command = new_command();
+        #[cfg(windows)]
+        if let Some(cache) = self.windows_font_cache()? {
+            command.env("TEXMFCACHE", cache);
+        }
         let main_file = lock(&self.snapshot).main_file.clone();
         command.args(["serve", "--project"]).arg(&self.root)
             .arg(format!("--main={main_file}")).arg("--build").arg(self.root.join("build"))
@@ -1039,10 +1094,7 @@ impl Session {
         } else if self.root.join(&path).is_file() {
             self.root.join(path)
         } else {
-            let kpsewhich = self.tex_bin.as_ref()
-                .map(|bin| bin.join(if cfg!(windows) { "kpsewhich.exe" } else { "kpsewhich" }))
-                .unwrap_or_else(|| PathBuf::from("kpsewhich"));
-            let found = self.tool(Command::new(kpsewhich).arg("--").arg(&filename))
+            let found = self.tool(Command::new(self.kpsewhich()).arg("--").arg(&filename))
                 .map_err(|problem| error("font_missing", format!("Cannot locate captured font '{filename}': {}", problem.message)))?;
             if found.is_empty() || found.lines().count() != 1 {
                 return Err(error("font_missing", format!("Captured font '{filename}' was not found by kpsewhich.")));
@@ -1065,10 +1117,7 @@ impl Session {
     }
 
     fn tex_font_file(self: &Arc<Self>, name: &str, limit: u64) -> Result<Vec<u8>, NativeTexError> {
-        let kpsewhich = self.tex_bin.as_ref()
-            .map(|bin| bin.join(if cfg!(windows) { "kpsewhich.exe" } else { "kpsewhich" }))
-            .unwrap_or_else(|| PathBuf::from("kpsewhich"));
-        let found = self.tool(Command::new(kpsewhich).arg("--").arg(name))?;
+        let found = self.tool(Command::new(self.kpsewhich()).arg("--").arg(name))?;
         if found.is_empty() || found.lines().count() != 1 {
             return Err(error("font_missing", format!("Cannot locate the TeX font resource '{name}'.")));
         }
@@ -1611,6 +1660,15 @@ pub async fn native_tex_close(state: State<'_, NativeTexSessions>, session_id: S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn font_cache_preserves_configured_writes_and_shared_reads() {
+        assert_eq!(windows_font_cache_roots("$TEXMFCACHE|C:/MiKTeX|$VARTEXMF", "D:/stage"),
+            "C:/MiKTeX;D:/stage");
+        assert_eq!(windows_font_cache_roots("D:/configured;D:/extra|C:/MiKTeX|D:/extra", "D:/stage"),
+            "D:/configured;D:/extra;D:/stage;C:/MiKTeX");
+        assert_eq!(windows_font_cache_roots("||$VARTEXMF", "D:/stage"), "D:/stage");
+    }
 
     #[test]
     fn type_one_font_names_and_map_resources_are_bounded() {

@@ -317,7 +317,9 @@ jobs:
           TEXMFVAR: ${{ github.workspace }}/.native-tex/texlive/texmf-var
           TEXMFCONFIG: ${{ github.workspace }}/.native-tex/texlive/texmf-config
           TEXMFHOME: ${{ github.workspace }}/.native-tex/texlive/texmf-home
-        run: node tests/native-hybrid-typing-webview.cjs --embedded
+        run: |
+          node tests/native-hybrid-typing-webview.cjs --embedded
+          node tests/native-hybrid-typing-webview.cjs --embedded --unwritable-font-cache
       - name: Measure the legacy browser on the same source and edits
         if: ${{ !inputs.browser_only && inputs.large_documents }}
         env:
