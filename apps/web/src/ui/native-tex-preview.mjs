@@ -1,4 +1,6 @@
 import {paragraphFrame} from '../typesetting/rtex/paragraph-geometry.mjs';
+import {nativeEventOrder} from '../typesetting/rtex/frame-stream.mjs';
+import {CSS_PER_SP} from '../typesetting/rtex/page-pixels.mjs';
 import {bindRichSpans} from '../typesetting/rtex/rich-source-map.mjs';
 import {nativeParagraphOverlay} from './native-paragraph-overlay.mjs';
 import {ctexEditStyle} from '../typesetting/rtex/ctex-edit-style.mjs';
@@ -180,7 +182,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     awaitingReplacement=retain;
     if(!retain)overlay?.present(null,-1);
   }
-  let richEditing=false,richRefreshTimer=null;
+  let richEditing=false,richRefreshFrame=null;
   function showRichEditor(number){
     if(!richEditing || number)overlay?.begin(number);
     richEditing=true;
@@ -188,8 +190,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   function leaveRichEditor(bridge=false){
     const retain=bridge&&richEditing&&!current();
-    clearTimeout(richRefreshTimer);
-    richRefreshTimer=null;
+    cancelAnimationFrame(richRefreshFrame);
+    richRefreshFrame=null;
     richEditing=false;
     overlay?.clear(retain);
   }
@@ -256,7 +258,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const canvas = pages.querySelector(`[data-native-page="${stop.page}"] canvas`);
     if (!canvas) return;
     let box=canvas.getBoundingClientRect();
-    const scale = zoomPercent / 100 * (96 / 72) / 65781.76;
+    const scale = zoomPercent / 100 * CSS_PER_SP;
     let rect=surfaceCaretRect(stop,scale,box.left,box.top);
     if (!rect) return;
     if(reveal){
@@ -737,7 +739,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(['ArrowUp','ArrowDown','PageUp','PageDown'].includes(event.key)){
       event.preventDefault();
       const jumpPage=event.key.startsWith('Page'),pageTops=new Map();
-      const scale=zoomPercent/100*(96/72)/65781.76;
+      const scale=zoomPercent/100*CSS_PER_SP;
       const positions=jumpPage?{height:Math.max(1,panel.clientHeight-24),position:stop=>{
         if(!pageTops.has(stop.page))pageTops.set(stop.page,
           pages.querySelector(`[data-native-page="${stop.page}"] canvas`)?.getBoundingClientRect().top);
@@ -778,14 +780,15 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   });
   let unlisten=null;
   let eventsLive=false;
-  let initialEvents=null,liveSession=null,lastEventSequence=0;
+  let initialEvents=null,liveSession=null;
+  const eventOrder=nativeEventOrder(receiveEvent,()=>fail({code:'event_overflow',message:'Missing native layout events'}));
   if(eventApi?.listen){
     eventApi.listen('lineae-native-tex',({payload})=>{
       if(!active||!payload||payload.sessionId!==session)return;
       if(initialEvents){initialEvents.push(payload.event);return;}
       // Before the handoff, the host retains the complete ordered queue.
       if(liveSession!==session)return;
-      handleEvent(payload.event);
+      eventOrder.accept(payload.event);
       renderStatus();
     }).then(fn=>{unlisten=fn;eventsLive=true;}).catch(()=>{});
   }
@@ -898,7 +901,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     field.addEventListener('selection-change',()=>requestAnimationFrame(syncCaret),{signal:lifetime.signal});
   }
   function current() {
-    return richRefreshTimer===null && active && session!==null && !opening && !composing() && updating!==generation && exporting!==generation &&
+    return richRefreshFrame===null && active && session!==null && !opening && !composing() && updating!==generation && exporting!==generation &&
       capturing!==generation && !terminal && !error && wantedSnapshot?.signature===sentSnapshot?.signature &&
       wantedSource===sentSource && renderedRevision===sourceRevision;
   }
@@ -994,7 +997,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   async function stop() {
     leaveRichEditor();
-    generation++;captureAgain=false;pollEpoch++;lastEventSequence=0;liveSession=null;active=false;opening=false;error='';capturing=null;terminal=false;
+    generation++;captureAgain=false;pollEpoch++;eventOrder.reset();liveSession=null;active=false;opening=false;error='';capturing=null;terminal=false;
     clearTimeout(timer);clearTimeout(pollTimer);
     syncPresentation();
     const previous=session;session=null;
@@ -1110,7 +1113,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           sample.route=restarted?'restart':files?'project':result.routed??'unknown';
         }
         if(restarted){
-          session=result.sessionId;pollEpoch++;lastEventSequence=0;renderedRevision=-1;pdfRendered=-1;pdfWanted=-1;pdfLayout=null;
+          session=result.sessionId;pollEpoch++;eventOrder.reset();renderedRevision=-1;pdfRendered=-1;pdfWanted=-1;pdfLayout=null;
           pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
           renderer.reset({clear:false});pdf.reset({clear:false});resetParagraphFrames(true);
           void poll(attempt,pollEpoch);
@@ -1157,8 +1160,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     }))syncEditMetrics(getSource());
     if(richEditing){
       exportButton.disabled=true;
-      if(richRefreshTimer===null)
-        richRefreshTimer=setTimeout(()=>{richRefreshTimer=null;void captureRichFrame();},32);
+      if(richRefreshFrame===null)
+        richRefreshFrame=requestAnimationFrame(()=>{richRefreshFrame=null;void captureRichFrame();});
       return;
     }
     return captureRichFrame();
@@ -1207,9 +1210,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     try {
       const events=await invoke('native_tex_poll',{sessionId:session,liveEvents});
       if(attempt!==generation||epoch!==pollEpoch)return;
-      for(const event of events)handleEvent(event);
+      for(const event of events)eventOrder.accept(event);
       if(buffered){
-        for(const event of buffered)handleEvent(event);
+        for(const event of buffered)eventOrder.accept(event);
         liveSession=session;
       }
       renderStatus();
@@ -1224,12 +1227,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   // Protocol events are pushed from the Rust reader. Polling is only a
   // compatibility fallback for hosts without a Tauri event bridge.
-  function handleEvent(event) {
-    if(!event)return;
-    if(Number.isSafeInteger(event.lineaeSequence)){
-      if(event.lineaeSequence<=lastEventSequence)return;
-      lastEventSequence=event.lineaeSequence;
-    }
+  function receiveEvent(event) {
     if(overlay && updating===generation && event.versions?.source_revision>sourceRevision &&
         ['LayoutUpdate','ParagraphUpdate'].includes(event.event)){
       futureFrames.push(event);
@@ -1238,6 +1236,11 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     applyEvent(event);
   }
   function applyEvent(event) {
+    // Successful complete deltas can still be the base of a newer page.
+    // An obsolete diagnostic has no such role and must not disable input.
+    if(event.versions?.source_revision<sourceRevision &&
+        (event.event==='Diagnostics' || event.status==='error' ||
+          event.event==='LayoutUpdate' && event.compile?.state!=='Ok'))return;
     if(event.event==='SessionFailure'){terminal=true;fail(event.failure);return;}
     if(event.event==='ParagraphUpdate'&&event.status==='error'){
       error=event.diagnostics?.map(item=>item.message??String(item)).join('\n').slice(0,2400)||
@@ -1657,7 +1660,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         });
       }
     }
-    setTimeout(refresh,0);
+    queueMicrotask(()=>void refresh());
   },true);
   relocalize();renderer.setZoom(zoomPercent/100);pdf.setZoom(zoomPercent/100);
   return {

@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nativeFrameStream,nativeEventOrder} from '../apps/web/src/typesetting/rtex/frame-stream.mjs';
+
+const layout=(revision,total,changed)=>({event:'LayoutUpdate',
+  versions:{source_revision:revision,layout_version:revision},pages_total:total,
+  pages_changed:changed.map(page=>({page,ink:revision}))});
+const turn=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('a withheld font cannot replay intermediate sheets or discard an earlier delta',async()=>{
+  let release;
+  const blocked=new Promise(resolve=>{release=resolve;});
+  const started=[],published=[],errors=[];
+  const stream=nativeFrameStream({onError:error=>errors.push(error),
+    async layout(frame,pages,current){
+      started.push(frame.versions.source_revision);
+      await blocked;
+      if(current())published.push([...pages.values()].map(p=>p.ink));
+    }});
+  stream.accept(layout(1,3,[1,2,3]));
+  await turn();
+  for(let n=2;n<=90;n++)stream.accept(layout(n,3,[n%2+1]));
+  release();await turn();
+  assert.deepEqual(started,[1,90]);
+  assert.deepEqual(published,[[90,89,1]]);
+  assert.deepEqual(errors,[]);
+});
+
+test('late warm completion, errors and resource resolution cannot publish into another document',async()=>{
+  let release;
+  const blocked=new Promise(resolve=>{release=resolve;});
+  const commits=[],errors=[];
+  const stream=nativeFrameStream({onError:(_,revision)=>errors.push(revision),
+    async layout(frame,pages,current){
+      if(frame.versions.source_revision===7){await blocked;throw Error('previous document font');}
+      if(current())commits.push(pages.get(1).ink);
+    },
+    async paragraph(frame,current){await blocked;if(current())commits.push('warm');}});
+  stream.accept(layout(1,1,[1]));await turn();
+  stream.accept({event:'ParagraphUpdate',versions:{source_revision:4}});await turn();
+  stream.accept(layout(7,1,[1]));
+  stream.reset();stream.accept(layout(7,1,[1]));await turn();
+  stream.reset();stream.accept(layout(1,1,[1]));await turn();
+  release();await turn();
+  assert.deepEqual(commits,[1,1]);assert.deepEqual(errors,[]);
+});
+
+test('shuffled and duplicated poll/live handoffs preserve causal order for every seed',()=>{
+  for(let seed=1;seed<=64;seed++){
+    let state=seed;
+    const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/2**32;};
+    const delivered=[],expected=Array.from({length:100},(_,n)=>n+1);
+    const stream=nativeEventOrder(event=>delivered.push(event.lineaeSequence),assert.fail);
+    const arrivals=expected.flatMap(n=>random()<.5?[n,n]:[n]);
+    for(let i=arrivals.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [arrivals[i],arrivals[j]]=[arrivals[j],arrivals[i]];
+    }
+    for(const n of arrivals)stream.accept({lineaeSequence:n});
+    assert.deepEqual(delivered,expected,'seed '+seed);
+    stream.reset();stream.accept({lineaeSequence:1});
+    assert.equal(delivered.length,101);
+  }
+});

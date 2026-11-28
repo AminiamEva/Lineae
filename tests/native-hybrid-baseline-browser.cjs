@@ -528,6 +528,11 @@ async function testDesktopDocument(browser, origin, initial) {
       return ribbonIndex>=0 && paperIndex>ribbonIndex;
     });
     assert.ok(paperBehindToolbar,'The scrolling Lua sheet passes behind the floating ribbon');
+    await doc.press('ControlOrMeta+a');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.selection.$from.index(0)!==el.editor.state.selection.$to.index(0))).toBe(true);
+    await expect.poll(()=>page.locator('[data-native-page="1"] .native-rich-range').count()).toBeGreaterThan(0);
+    await doc.press('ArrowLeft');
+    await expect(page.locator('.native-rich-range')).toHaveCount(0);
     // A fresh unsaved document lets the exporter introduce ctex on the first
     // Chinese input. An imported TeX file deliberately owns its preamble.
     async function freshPage(){

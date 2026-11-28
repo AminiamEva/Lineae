@@ -3,6 +3,7 @@
 const ligatures = new Map([...'\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06'].map((c,i) => [c,['ff','fi','fl','ffi','ffl','st','st'][i]]));
 const space = c => Boolean(c && /\s/u.test(c));
 const tolerance = 64; // SP rounding of independently recorded fragment positions
+const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
 const rowIndices=new WeakMap();
 function pageIndex(entry, replacements) {
@@ -70,13 +71,27 @@ function caretStops(rows,entry) {
     if (label && glyphs.slice(0,[...label].length).map(({g})=>g.char).join('')===label) skip=[...label].length;
   }
   const stops=new Map();
+  // Keep selection addresses in the original UTF-16 spelling. LuaTeX can
+  // compose an accented cluster into one glyph, or output several glyphs for
+  // one editing unit. Neither result introduces an interior caret stop.
+  const segments=/[^\x00-\x7f]/.test(text)?segmenter.segment(text):null;
   let offset=0;
   for(let i=skip;i<glyphs.length;i++) {
     const {g,row}=glyphs[i];
     while(space(text[offset])) offset++;
+    let consumed=g.char.length,end=g;
     if (!g.char || !text.startsWith(g.char,offset)) {
       if (g.char==='-' && glyphs[i+1]?.row!==row && offset>0) continue;
-      return null;
+      const authored=segments?.containing(offset);
+      if(!g.char || authored?.index!==offset)return null;
+      const normalized=authored.segment.normalize('NFD');
+      let drawn=g.char.normalize('NFD');
+      while(drawn.length<normalized.length && glyphs[i+1]?.row===row){
+        end=glyphs[++i].g;
+        drawn=(drawn+end.char).normalize('NFD');
+      }
+      if(drawn!==normalized)return null;
+      consumed=authored.segment.length;
     }
     // Both ends of a soft wrap have the same UTF-16 offset, especially in
     // Chinese without spaces. Keep both physical insertion positions.
@@ -84,11 +99,34 @@ function caretStops(rows,entry) {
     const previous=stops.get(offset);
     if(previous && previous.row!==row)at.upstream=previous;
     stops.set(offset,at);
-    offset+=g.char.length;
-    stops.set(offset,{row,x:g.right,y:g.y});
+    offset+=consumed;
+    stops.set(offset,{row,x:end.right,y:end.y});
   }
   while(space(text[offset])) offset++;
+  if(segments)for(const pos of stops.keys()){
+    if(pos<text.length && segments.containing(pos)?.index!==pos)stops.delete(pos);
+  }
   return stops.size && offset===text.length ? stops : null;
+}
+
+// Range endpoints are ProseMirror content offsets. A wrapped boundary can
+// contribute to both rows. Use the glyph envelope for a wholly selected
+// mixed paragraph, even when there are no verified interior text stops.
+export function paragraphSelectionRows(paragraph,from,to,whole=false){
+  if(whole)return paragraph.rows;
+  if(!paragraph.stops || from>=to)return [];
+  const lines=new Map();
+  function include(stop){
+    const row=stop.row,box=lines.get(row);
+    if(box){box.left=Math.min(box.left,stop.x);box.right=Math.max(box.right,stop.x);}
+    else lines.set(row,{page:row.page,top:row.top,bottom:row.bottom,left:stop.x,right:stop.x});
+  }
+  for(const [pos,stop] of paragraph.stops){
+    if(pos<from || pos>to)continue;
+    include(stop);
+    if(stop.upstream)include(stop.upstream);
+  }
+  return [...lines.values()].filter(box=>box.right>box.left);
 }
 
 export function paragraphFrame(layout, pages, owners, warm) {
@@ -135,8 +173,10 @@ export function paragraphFrame(layout, pages, owners, warm) {
 }
 
 export function paragraphHit(frame,page,x,y) {
-  const hits=(frame?.byPage.get(page)??[]).filter(({row})=>
+  const near=(frame?.byPage.get(page)??[]).filter(({row})=>
     x>=row.left-.003 && x<=row.right+.003 && y>=row.top-.002 && y<=row.bottom+.002);
+  const inside=near.filter(({row})=>x>=row.left&&x<=row.right&&y>=row.top&&y<=row.bottom);
+  const hits=inside.length?inside:near;
   if(hits.length!==1) return null;
   const {paragraph,row}=hits[0];
   if(!paragraph.stops) return null;

@@ -1,26 +1,23 @@
 import {matchingRasterHit,rasterContains,registeredRasterHits,stagedRasterPath} from './raster-assets.mjs';
 import {nativeFontFace} from './font-collection.mjs';
-import {alignPageCanvas,sizePageCanvas} from './page-pixels.mjs';
+import {alignPageCanvas,sizePageCanvas,CSS_PER_SP,SP_PER_BP} from './page-pixels.mjs';
 import {FontStore,Painter,inexactReason} from './upstream/webview/render.ts';
 import {fontKey} from './upstream/src/fontKey.ts';
 import {parseMapFile,parseEncFile,type1Outlines} from './upstream/src/type1.ts';
 import {hitMathField,hitMathGlyph} from '../../editor/native-math/hit.mjs';
 import {warmRows} from './warm-rows.mjs';
-import {completePageDeltas} from './page-deltas.mjs';
+import {nativeFrameStream} from './frame-stream.mjs';
 import {cachedDrawingBox,matchObservedDrawingFonts,sameCachedDrawingItems} from './cached-drawings.mjs';
 import {indentStroke,markCenter} from '../../editor/paragraph-marks.mjs';
-
-const CSS_PER_SP=(96/72)/65781.76;
 
 // Strict read-only full-page adapter. No browser font fallback or inferred
 // glyph positions: a page is shown only when all its resources are exact.
 export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile}) {
-  let generation=0,epoch=0,zoom=.75,revision=-1,layoutVersion=-1;
+  let generation=0,zoom=.75,revision=-1,layoutVersion=-1;
   let fonts=new FontStore();
   const imageResources=new Map(),imageLoads=new Map();
   const images={get:file=>imageResources.get(file)};
   const pages=new Map(),loaded=new Map();
-  const deltas=completePageDeltas();
   let frame=0;
   let ownership=null;
   let boundaries=[],boundaryMarks=[];
@@ -361,6 +358,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   });
   async function prepare(dl,attempt) {
     for(const info of Object.values(dl.images_info??{})){
+      if(attempt!==generation)return;
       if(info.cached_picture||info.page>1||info.pages>1)throw new Error('Native image requires PDF rendering');
       if(!imageLoads.has(info.file)){
         const resource=getRaster?.(info.file);
@@ -376,6 +374,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       if(!['g','r','c','m','M','i'].includes(item[0]))throw new Error('Unsupported native drawing operation: '+item[0]);
     }
     for(const desc of Object.values(dl.fonts??{})) {
+      if(attempt!==generation)return;
       if(desc.squeeze&&desc.squeeze!==1000)throw new Error('Unsupported native font squeeze');
       const key=fontKey(desc);
       if(!loaded.has(key))loaded.set(key,(async()=>{
@@ -489,20 +488,19 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         if(revision>=0)onFrame?.();
       } catch(error) {onError(error,revision);}
   }
-  async function layout(message) {
+  async function layout(message,next,current) {
     const stamp=message.versions;
-    if(!deltas.accepts(stamp))return;
-    const attempt=++generation;
-    const changed=message.pages_changed??[];
-    try {
-      // Prepare the complete changed set before changing anything visible.
-      for(const page of changed) {
-        if(page.exact!==true)throw new Error('LuaLaTeX reported an inexact page; PDF fallback is not integrated yet');
-        await prepare(page.dl,attempt);
-        if(attempt!==generation)return;
-      }
-      const next=deltas.apply(message,warm?.revision??revision);
-      if(!next)return;
+    if(stamp.source_revision<(warm?.revision??revision))return;
+    for(const page of next.values()){
+        if(pages.get(page.page)?.dl===page.dl)continue;
+        if(page.exact!==true)throw new Error('LuaLaTeX reported a page that requires PDF rendering');
+        await prepare(page.dl,generation);
+        if(!current())return;
+    }
+    present(message,next);
+  }
+  function present(message,next){
+      const stamp=message.versions;
       for(const page of next.values()) {
         let entry=pages.get(page.page);
         if(!entry) {
@@ -538,32 +536,24 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       // together. A separately scheduled redraw exposes a blank/stale frame.
       cancelAnimationFrame(frame);
       paintVisible();
-    } catch(error) {if(attempt===generation)onError(error,stamp.source_revision);}
   }
-  // Preserve deltas in order while resources load. A later layout may omit an
-  // unchanged page which was first sent in the previous layout.
-  let pending=Promise.resolve();
-  function accept(message) {
-    if(!['LayoutUpdate','ParagraphUpdate'].includes(message.event))return;
-    const currentEpoch=epoch;
-    pending=pending.then(async()=>{
-      if(currentEpoch!==epoch)return;
-      if(message.event==='LayoutUpdate')return layout(message);
+  const stream=nativeFrameStream({layout,onError,
+    async paragraph(message,current){
       if(warm && (message.versions.source_revision<=warm.revision || message.par_id!==warm.update.par_id))return;
       const overlay=warmRows(message,complete,pages);
       if(!overlay)return;
       try {
         await prepare(message.dl,generation);
-        if(currentEpoch!==epoch)return;
+        if(!current())return;
         warm={pages:overlay,dl:message.dl,revision:message.versions.source_revision,update:message};
         host.dataset.warmRevision=String(warm.revision);
         ownership=null;clearCaret();showFileBoundaries([]);showFoldedFiles([],false);redraw();
       } catch {/* Complete layout will handle unsupported resources. */}
-    }).catch(onError);
-  }
+    }
+  });
   function reset({clear=true}={}) {
-    epoch++;generation++;revision=-1;layoutVersion=-1;pending=Promise.resolve();ownership=null;drag=null;
-    complete=null;warm=null;pdfBacked=false;deltas.reset();
+    stream.reset();generation++;revision=-1;layoutVersion=-1;ownership=null;drag=null;
+    complete=null;warm=null;pdfBacked=false;
     delete host.dataset.warmRevision;
     clearCaret();showFileBoundaries([]);showFoldedFiles([],false);cancelAnimationFrame(frame);frame=0;previousCaret=null;pages.clear();loaded.clear();fonts=new FontStore();
     for(const resource of imageResources.values())resource.image.close();
@@ -578,8 +568,8 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       // smaller than a CSS pixel at every supported zoom.
       const tolerance=66;
       if(!page||!Number.isFinite(width)||!Number.isFinite(height)||
-          Math.abs(width*65781.76-page.dl.page_width)>tolerance||
-          Math.abs(height*65781.76-page.dl.page_height)>tolerance)return null;
+          Math.abs(width*SP_PER_BP-page.dl.page_width)>tolerance||
+          Math.abs(height*SP_PER_BP-page.dl.page_height)>tolerance)return null;
       return {number,dom,canvas,dl:page.dl,exact:page.exact,rasterHits:registeredRasterHits(page.dl,getRaster)};
     });
     if(entries.some(entry=>!entry))return false;
@@ -617,7 +607,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   function paragraphLayout(){
     return complete && {layout:complete,pages,warm,revision:warm?.revision??revision};
   }
-  return {paragraphLayout,blockAnchor,accept,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+  return {paragraphLayout,blockAnchor,accept:stream.accept,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
     entry.dom.style.width=entry.dl.page_width*CSS_PER_SP*zoom+'px';
     entry.dom.style.height=entry.dl.page_height*CSS_PER_SP*zoom+'px';
   }redraw();}};

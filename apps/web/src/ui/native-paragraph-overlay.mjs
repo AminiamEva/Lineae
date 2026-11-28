@@ -1,5 +1,5 @@
 import {blinkCaret} from '../editor/caret-motion.js';
-import {paragraphHit,paragraphLineEdge} from '../typesetting/rtex/paragraph-geometry.mjs';
+import {paragraphHit,paragraphLineEdge,paragraphSelectionRows} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {nativeEditMetrics,textBoundary} from './native-edit-metrics.mjs';
 import {snapshotDraft} from './native-draft-ink.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
@@ -15,6 +15,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   let pin=null, paintedDocument=null, clickedBoundary=null;
   let maskOwner=null, maskPage=0, marker=null, finishMark=null, masks=[];
   const removedInk=new Map();
+  const rangeBoxes=[];
+  let rangeState=null;
   const sheetFor=n=>pages.querySelector('[data-native-page="'+n+'"],[data-pdf-page="'+n+'"]');
   const canvas=(n=number)=>sheetFor(n)?.querySelector('canvas');
   // A view redraw can replace every paragraph element without a document
@@ -135,6 +137,55 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const previous=layout?.byElement.get(block);
     if(previous && !editor.contains(block) && !mountedElement(previous.entry)?.isConnected && !removedInk.has(previous))
       removedInk.set(previous,coverRows(previous));
+  }
+  // Undo, cut and replacement may remove several paragraphs in one
+  // transaction. Their old pixels still belong to the painted revision.
+  // A view-only remount at an unchanged document position retains its ink.
+  const removedNodes=new MutationObserver(records=>{
+    if(!layout || !document.body.classList.contains('native-tex-rich-edit'))return;
+    function removed(element){
+      const owner=layout.byElement.get(element);
+      if(owner && !mountedElement(owner.entry)?.isConnected && !removedInk.has(owner)){
+        removedInk.set(owner,coverRows(owner));
+      }
+    }
+    for(const record of records)for(const node of record.removedNodes){
+      if(node.nodeType!==1 || node.isConnected)continue;
+      removed(node);
+      for(const element of node.querySelectorAll('p,h1,h2,h3,h4,h5,h6,.math-display'))removed(element);
+    }
+  });
+  removedNodes.observe(editor,{childList:true,subtree:true});
+  function clearRange(){
+    for(const box of rangeBoxes)box.remove();
+    rangeBoxes.length=0;rangeState=null;
+  }
+  function paintRange(){
+    const view=editor.editor?.view,selection=view?.state.selection;
+    if(!selection || selection.empty || selection.node || !layout){if(rangeState)clearRange();return;}
+    if(rangeState?.selection===selection && rangeState.doc===view.state.doc && rangeState.layout===layout &&
+       rangeState.block===block && rangeBoxes.every(box=>box.isConnected) &&
+       ![...rangeState.unpainted].some(n=>sheetFor(n)?.dataset.paintRevision===String(revision)))return;
+    clearRange();
+    rangeState={selection,doc:view.state.doc,layout,block,unpainted:new Set()};
+    view.state.doc.nodesBetween(selection.from,selection.to,(node,pos)=>{
+      if(!node.isTextblock && node.type.name!=='mathBlock')return;
+      const element=view.nodeDOM(pos);
+      if(!element || element===block)return false; // The live DOM selection paints the active block.
+      const owner=paragraphFor(element);
+      if(!owner || !matches(owner,element))return false;
+      const from=Math.max(0,selection.from-pos-1),to=Math.min(node.content.size,selection.to-pos-1);
+      for(const row of paragraphSelectionRows(owner,from,to,from===0&&to===node.content.size)){
+        const sheet=sheetFor(row.page);
+        if(!sheet || sheet.dataset.paintRevision!==String(revision)){rangeState.unpainted.add(row.page);continue;}
+        const box=document.createElement('span');
+        box.className='native-rich-range';box.setAttribute('aria-hidden','true');
+        Object.assign(box.style,{left:row.left*100+'%',top:row.top*100+'%',
+          width:(row.right-row.left)*100+'%',height:(row.bottom-row.top)*100+'%'});
+        sheet.append(box);rangeBoxes.push(box);
+      }
+      return false;
+    });
   }
   function confirmedCaret(stop,paragraph,height,rise) {
     const sheet=sheetFor(stop.row.page);
@@ -561,6 +612,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       }
     }
     position();
+    paintRange();
   }
   function followCaret(){
     if(!document.body.classList.contains('native-tex-rich-edit')||!editor.contains(document.activeElement))return;
@@ -696,6 +748,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       else for(const element of pendingRows.keys())discard(element);
       cancelAnimationFrame(followFrame);followFrame=0;
       cancelAnimationFrame(frame);frame=0;anchor=null;pin=null;block=null;composing=false;clearExact();mask(null);
+      clearRange();
       if(!retain)clearRemovedInk();
       main.style.removeProperty('--native-edit-clip');page.style.removeProperty('--native-edit-shift');
       document.body.classList.remove('native-tex-rich-edit');
