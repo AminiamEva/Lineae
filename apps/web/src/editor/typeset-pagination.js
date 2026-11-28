@@ -172,6 +172,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let lineBreaks = [];
   let lineBreaksDoc = null;
   let lastLayoutDoc = null;
+  let singleSheet = null;
   let layoutPass = 0;
   let settled = false;
   installLineBreaks(editor);
@@ -452,6 +453,30 @@ if (engineProfile.engine === 'pdflatex') {
       repaginate();
     }
   });
+  // A text edit in a single-column sheet of prose can change glyph shaping
+  // without changing any following block's position. Shape that paragraph
+  // with the full engine, then compare its actual footprint to the last plan.
+  // Structural edits, new lines of ink and changes to the paper still replan.
+  function updateParagraphInPlace() {
+    const doc=editor.state.doc,previous=lastLayoutDoc;
+    if(!singleSheet||!previous||doc===previous||doc.childCount!==previous.childCount||!doc.sameMarkup(previous)||
+        !document.body.classList.contains('native-tex-rich-edit')||editable.clientWidth!==singleSheet.width)return false;
+    const start=previous.content.findDiffStart(doc.content),end=previous.content.findDiffEnd(doc.content);
+    if(start===null||!end)return false;
+    const old=previous.resolve(start),next=doc.resolve(start);
+    if(old.depth!==1||next.depth!==1||!old.sameParent(previous.resolve(end.a))||!next.sameParent(doc.resolve(end.b))||
+        !old.parent.sameMarkup(next.parent)||!old.parent.content.size||!next.parent.content.size||
+        next.parent.content.content.some(child=>!child.isText))return false;
+    const index=next.index(0),position=next.before(),element=editor.view.nodeDOM(position);
+    if(!element||index!==old.index(0))return false;
+    paragraphLayout.layout(paragraphPreamble,position);
+    const height=element.getBoundingClientRect().height/layoutScale(page);
+    if(Math.abs(height-singleSheet.heights[index])>1/64)return false;
+    lastLayoutDoc=doc;
+    settled=true;
+    window.dispatchEvent(new CustomEvent('lineae-layout',{detail:{scope:'paragraph'}}));
+    return true;
+  }
   function layout() {
     frame = 0;
     if (composingText || editor.view.composing || !editable.isConnected || !page.getClientRects().length) {
@@ -459,6 +484,9 @@ if (engineProfile.engine === 'pdflatex') {
       return;
     }
     deferredLayout = false;
+    window.dispatchEvent(new Event('lineae-before-layout'));
+    if(updateParagraphInPlace())return;
+    singleSheet=null;
     // Measuring removes the page's reserved height, which briefly shrinks the
     // scrollable document. While scrolled down the browser clamps scrollY to
     // that smaller height and never restores it, so the page jumped whenever a
@@ -477,7 +505,6 @@ if (engineProfile.engine === 'pdflatex') {
       settled = false;
     }
     layoutPass += 1;
-    window.dispatchEvent(new Event('lineae-before-layout'));
     const emptyMeta = !meta.textContent.trim();
     meta.dataset.empty = String(emptyMeta);
     page.dataset.pagination = mode;
@@ -781,6 +808,13 @@ if (engineProfile.engine === 'pdflatex') {
     page.dataset.pageCount = String(plan.pageCount);
     renderSheets(plan.pageCount);
     renderTableHeaders(tablePlans, blocks);
+    const doc=editor.state.doc;
+    if(plan.pageCount===1 && !pageBreaks.length && (page.dataset.globalColumns??'1')==='1' &&
+        document.body.classList.contains('native-tex-hybrid') && children.length===doc.childCount &&
+        children.every((el,i)=>el.parentNode===editable && el.tagName==='P' && doc.child(i).type.name==='paragraph' &&
+          doc.child(i).content.content.every(child=>child.isText))){
+      singleSheet={width:editable.clientWidth,heights:blocks.map(block=>block.height)};
+    }
     delete page.dataset.paginationMeasuring;
     if (layoutPass >= 2) settleLayout();
     restoreScroll();
@@ -810,6 +844,7 @@ if (engineProfile.engine === 'pdflatex') {
     if (!frame) frame = requestAnimationFrame(layout);
   }
   function repaginate() {
+    singleSheet=null;
     settled = false;
     layoutPass = 0;
     schedule();

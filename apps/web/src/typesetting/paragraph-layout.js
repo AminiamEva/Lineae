@@ -178,7 +178,7 @@ export function installParagraphLayout(editor,profile){
     const target=candidates.filter(item=>Math.abs(item.rect.top-nearest)<2).sort((a,b)=>a.distance-b.distance)[0];
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,event.shiftKey?selection.anchor:target.position,target.position)).scrollIntoView());return true;
   }}}));
-  function layout(preamble=current){
+  function layout(preamble=current,paragraphPosition=null){
     current=preamble;if(!profile||running||editor.view.composing)return;
     fontMetrics.select(profile,preamble);
     const entries=[],options=profile.paragraphParameters(preamble);let signature=preamble;
@@ -230,7 +230,7 @@ export function installParagraphLayout(editor,profile){
       wrap.dom.dataset.wrapStart='0';
       wrap.marginTop=marginTop;wrap.marginBottom=marginBottom;
     }
-    editor.state.doc.descendants((node,start)=>{
+    const visit=(node,start)=>{
       if(node.type.name==='documentImage'&&node.attrs.wrap){
         const dom=editor.view.nodeDOM(start);
         if(dom)pending.push({dom,attrs:node.attrs,position:start,remaining:null});
@@ -324,7 +324,21 @@ export function installParagraphLayout(editor,profile){
       signature+='|'+start+':'+baseWidth+':'+wraps.map(w=>w.remaining+','+w.width.toFixed(1)+','+w.columnsep.toFixed(1)+','+w.overhang.toFixed(1)+','+w.side+','+w.marginTop.toFixed(2)+','+w.marginBottom.toFixed(2)).join(';')+':'+items.map(item=>item.punctuation && metric ? [item.width,item.before,item.after,item.font].join('/') : item.width.toFixed(3)).join(',')+':'+plan.lines.map(line=>line.end+','+line.ratio.toFixed(5)).join(';');
       if(active.length)consume(plan.lines.length);
       return false;
-    });
+    };
+    if(paragraphPosition!==null){
+      const {doc}=editor.state,node=doc.nodeAt(paragraphPosition);
+      visit(node,paragraphPosition);
+      const end=paragraphPosition+node.nodeSize,previous=key.getState(editor.state);
+      const replaced=previous.find(paragraphPosition,end).filter(d=>d.from>=paragraphPosition&&d.to<=end);
+      const next=previous.remove(replaced).add(doc,entries);
+      lastSignature='';
+      if(!next.eq(previous)){
+        running=true;
+        try{editor.view.dispatch(editor.state.tr.setMeta(key,next).setMeta('addToHistory',false));}finally{running=false;}
+      }
+      return;
+    }
+    editor.state.doc.descendants(visit);
     if(signature===lastSignature)return;lastSignature=signature;
     running=true;try{editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.create(editor.state.doc,entries)).setMeta('addToHistory',false));}finally{running=false;}
   }

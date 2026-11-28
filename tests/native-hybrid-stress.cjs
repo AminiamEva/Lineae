@@ -31,9 +31,15 @@ module.exports=async function stressHybrid(page,{seed=0x5e1ec7,steps=160}={}){
     const frames=[],inputs=[],carets=[],catches=[],tasks=[],reflows=[],nativeToPaint=[];
     const revisions=new Set();
     const received=new Map(),events={warm:0,full:0};
-    let layoutStart;
+    let layoutStart,paragraphLayouts=0,fullLayouts=0;
     const startLayout=()=>{layoutStart=performance.now();};
-    const endLayout=()=>{if(layoutStart!==undefined)reflows.push(performance.now()-layoutStart);layoutStart=undefined;};
+    const endLayout=event=>{
+      if(layoutStart!==undefined){
+        reflows.push(performance.now()-layoutStart);
+        if(event.detail?.scope==='paragraph')paragraphLayouts++;else fullLayouts++;
+      }
+      layoutStart=undefined;
+    };
     window.addEventListener('lineae-before-layout',startLayout);
     window.addEventListener('lineae-layout',endLayout);
     const unlisten=await window.__TAURI__?.event?.listen('lineae-native-tex',({payload})=>{
@@ -86,7 +92,7 @@ module.exports=async function stressHybrid(page,{seed=0x5e1ec7,steps=160}={}){
       return {keyToVisibleFrame:summarize(inputs),keyToCaretFrame:summarize(carets),lastInputToSheetPaint:summarize(catches),
         frameInterval:summarize(frames),overTwoFrames:frames.filter(f=>f>1000/30+1).length,
         longTasks:summarize(tasks),paintedRevisions:revisions.size,reflowMs:summarize(reflows),
-        nativeEventToPaint:summarize(nativeToPaint),layoutEvents:events};
+        nativeEventToPaint:summarize(nativeToPaint),layoutEvents:events,paragraphLayouts,fullLayouts};
     }};
   });
   const started=performance.now();

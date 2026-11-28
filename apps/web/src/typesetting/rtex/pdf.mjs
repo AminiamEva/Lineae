@@ -101,26 +101,28 @@ export function installNativePdf({host,onPaint,onError}) {
         next.push({number,page:await documentPdf.getPage(number),painted:null,pending:null});
       }
       if(!next.length)throw new Error('PDF contains no pages');
-      // Include pages already painted on screen, also when converting from a
-      // native display list. A new document starts on its first page.
-      const priority=new Set();
-      for(const sheet of host.querySelectorAll(':scope > [data-paint-revision]')){
-        const number=Number(sheet.dataset.pdfPage??sheet.dataset.nativePage);
-        if(number>=1&&number<=next.length)priority.add(number);
-      }
-      if(!priority.size)priority.add(1);
+      // The reader can scroll while a PDF worker is rasterizing. Re-evaluate
+      // the actual viewport after each await, including a native-to-PDF swap.
+      const mountedSheets=Array.from(host.children,dom=>({dom,number:Number(dom.dataset.pdfPage??dom.dataset.nativePage)}))
+        .filter(sheet=>Number.isInteger(sheet.number)&&sheet.number>0);
+      const stagedWindow=visiblePageWindow();
       let scale,ratio;
       const ready=new Map();
-      do{
-        scale=zoom;ratio=dpr();ready.clear();
-        for(const number of priority){
-          if(!current())return;
-          const paint=raster(next[number-1].page,scale,ratio);
-          candidate.paints.add(paint.task);
-          try{await paint.task.promise;}finally{candidate.paints.delete(paint.task);}
-          ready.set(number,paint);
-        }
-      }while(current()&&(zoom!==scale||dpr()!==ratio));
+      while(current()){
+        if(scale!==zoom||ratio!==dpr()){scale=zoom;ratio=dpr();ready.clear();}
+        const area=host.getBoundingClientRect(),scroll=host.parentElement?.getBoundingClientRect()??area;
+        const visible=stagedWindow(mountedSheets,host.dataset.skippedPages,Math.max(0,area.top,scroll.top)-600,
+          Math.min(window.innerHeight,area.bottom,scroll.bottom)+600);
+        const priority=new Set(visible.map(({entry})=>Math.min(entry.number,next.length)));
+        if(!priority.size)priority.add(1);
+        for(const number of ready.keys())if(!priority.has(number))ready.delete(number);
+        const number=[...priority].find(n=>!ready.has(n));
+        if(number===undefined)break;
+        const paint=raster(next[number-1].page,scale,ratio);
+        candidate.paints.add(paint.task);
+        try{await paint.task.promise;}finally{candidate.paints.delete(paint.task);}
+        ready.set(number,paint);
+      }
       if(!current())return;
 
       // Nothing above mutated the visible document. This commit has no awaits.

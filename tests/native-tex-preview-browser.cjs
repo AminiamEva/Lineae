@@ -75,12 +75,13 @@ const server=createServer(async(req,res)=>{
   try {
     res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript',
       '.css':'text/css','.otf':'font/otf','.woff2':'font/woff2'})[extname(path)]??'application/octet-stream');
-    res.end(await readFile(path));
+    const bundle=url.pathname==='/editor.mjs'&&process.env.LINEAE_TEST_BUNDLE;
+    res.end(await readFile(bundle||path));
   }catch{res.writeHead(404).end();}
 });
 (async()=>{
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.LINEAE_EDGE==='1'&&{channel:'msedge'})});
   let page;
   const errors=[];
   try {
@@ -179,7 +180,7 @@ const server=createServer(async(req,res)=>{
             const during=trace.passes;
             await new Promise((resolve,reject)=>{
               const timer=setTimeout(()=>{window.removeEventListener('lineae-layout',done);reject(Error('No trailing pagination'));},5000);
-              function done(){clearTimeout(timer);resolve();}
+              function done(event){clearTimeout(timer);trace.trailing=event.detail?.scope??'page';resolve();}
               window.addEventListener('lineae-layout',done,{once:true});
             });
             const end=el.editor.state.selection.from;
@@ -188,6 +189,7 @@ const server=createServer(async(req,res)=>{
           }finally{window.removeEventListener('lineae-before-layout',onLayout);}
         });
         assert.equal(burst.during,0);assert.equal(burst.updates,6);assert.ok(burst.restored);
+        assert.equal(burst.trailing,'paragraph','Typing inside a short line updates just its shaped paragraph');
         assert.equal(await rich.evaluate(el=>el===document.activeElement),true);
         const clip=await desktopPage.locator('main').evaluate(el=>getComputedStyle(el).clipPath);
         assert.ok(clip.startsWith('inset('));
@@ -2347,6 +2349,39 @@ const server=createServer(async(req,res)=>{
       }finally{renderer.reset();container.remove();}
     });
     assert.deepEqual(retainedPdf,[true,true,17,true,true],'A decode, paint or supersession failure preserves the scrollable, repaintable last document');
+    const visibleReplacement=await page.evaluate(async()=>{
+      const {installNativePdf}=await import('/src/typesetting/rtex/pdf.mjs');
+      const scroller=document.createElement('div'),host=document.createElement('div');
+      scroller.style.cssText='position:fixed;inset:0;overflow:auto';
+      scroller.append(host);document.body.append(scroller);
+      const renderer=installNativePdf({host,onPaint(){},onError:e=>{throw e;}});
+      const {getDocument}=await import('/vendor/pdfjs/legacy/build/pdf.mjs?v=4.10.38');
+      const probe=getDocument({data:new Uint8Array(nativeProbe.pdf())});
+      const proxy=Object.getPrototypeOf(await (await probe.promise).getPage(1));
+      const render=proxy.render;
+      try{
+        const bytes=nativeProbe.pdf(7);
+        await renderer.show(bytes,20);
+        let jumped=false;
+        proxy.render=function(...options){
+          if(!jumped&&this.pageNumber===1){
+            jumped=true;
+            scroller.scrollTop=scroller.scrollHeight;
+            scroller.dispatchEvent(new Event('scroll'));
+          }
+          return render.apply(this,options);
+        };
+        await renderer.show(bytes,21);
+        const screen=scroller.getBoundingClientRect();
+        return {jumped,stamps:[...host.children].filter(sheet=>{
+          const rect=sheet.getBoundingClientRect();
+          return rect.bottom>screen.top&&rect.top<screen.bottom;
+        }).map(sheet=>[Number(sheet.dataset.pdfPage),sheet.dataset.paintRevision??null])};
+      }finally{proxy.render=render;renderer.reset();scroller.remove();await probe.destroy();}
+    });
+    assert.ok(visibleReplacement.jumped && visibleReplacement.stamps.some(([page])=>page===7) &&
+      visibleReplacement.stamps.every(([,revision])=>revision==='21'),
+      'The sheets visible at PDF handoff must already have the new pixels: '+JSON.stringify(visibleReplacement));
     await page.locator('#native-tex-close').click();
     await page.evaluate(()=>{nativeProbe.registeredPdf=false;nativeProbe.semanticPdf=true;});
     await button.click();

@@ -41,3 +41,48 @@ The engine-off editing adapter uses instrumented glyphs and source addresses. Th
 - Merged collaborators' #69 (source bytes and editing checkpoints) and #70 (list separators and repeated includes) from `dcdbe52` into the integration branch. No conflicting hunks. The remaining checks run against this combined tree.
 - A third review compared multi-page cut, paste, two undo steps and actual host shipouts. Cutting a custom document to an empty body produced a valid rtex file with `pages: 0` and no PDF. The desktop had handled only its exact default template. Supply a blank editing sheet for an authored empty body, keeping the project manifest, source bytes, comments and undo history independent of the preview. The Windows host probe observed one converged page with the original custom geometry.
 - A previously untested font cancellation case held revision one indefinitely while revision two no longer needed that font. The new frame stream invalidates that outstanding paint and allows the latest full layout to prepare immediately, while retaining a newer warm paragraph across an older arriving base. Raster dimensions are checked before the mounted native sheet is replaced.
+
+## User-visible acceptance cases
+
+| Reported behaviour | Evidence and acceptance condition |
+|---|---|
+| 1. Horizontal or vertical character jumps | Sample the same glyph in live, retained and rtex ink at 144% zoom. The real-host replay asserts at most 2 CSS px per axis. |
+| 2. Baseline sinks when the editor loses ownership | Compare the measured font baseline at the DOM insertion point with the rtex baseline for the same grapheme. Cover Fandol, Latin Modern and mixed CJK. |
+| 3. Paragraph layout disagrees between engines | Compare complete lines of ordinary, justified and styled text, first-line indent and a three-page paragraph. Real TeX owns final wrapping and page breaks. |
+| 4. Switching renderers moves ink or the caret | Sample the first shaped equation, focused equation, retained copy and final page. Switching the desktop engine also changes the actual document layout profile. |
+| 5. Typed text arrives late or flickers | Hold a native frame across typing, deletion, inline commands and Chinese preedit. Sample visible DOM ranges and page ownership on animation frames. Measure input latency separately from TeX convergence. |
+| 6. Newline swallows characters | Split imported styled text and continue with ASCII, Han and a following paragraph. Check the ProseMirror tree and saved TeX. |
+| 7. Typing `rj` displays twice | Resolve three identical paragraphs by source span and occurrence, click the second, edit, rebind a remounted view and verify both ink and source. |
+| 8. Several Enters put ink above the editor | Compare row and caret positions after empty paragraphs, then reopen the saved source. The packaged WebView replays four successive Enters. |
+| 9. Keyboard and visual caret diverge | Real browser endpoints drive horizontal navigation. Test Home/End, moving over an empty paragraph, direction changes and replacing a range. An independent string-and-offset oracle checks every seeded action. |
+| 10. Clicking or selecting the sheet addresses a different character | Exercise source-byte, grapheme, TeX and CSS coordinates with repeated content, combining accents, wrapped lines, non-integer zoom, cross-page selection, cut and paste. |
+| 11. Nonprinting marks drift | Measure indent and paragraph marks on the editing and final sheet, including the first Han heading. Their origin tracks the canvas backing pixels. |
+| 12. Formula exit briefly shows a placeholder frame | Exercise an open command, empty formula, radical and fraction during blur, erase, undo and completion. A pending formula retains the shaped MathLive ink. |
+| 13. Formula editing and final output separate | Compare fraction arguments and the main glyph on the first, active, retained and native frames. Also test inline formula edits next to prose. |
+| 14. A delayed native result overwrites a newer edit | Withhold fonts, supersede frames, reverse 64 event sequences, cancel PDF rasterization and change sessions. The queued renderer has no path to mutate the document or its history. |
+| 15. Pagination or scrolling jumps on redraw | Compare sheet position around confirmation, viewport selection across sheets and residents during a PDF replacement. A seven-page PDF replay moves from page one to seven while page one is being rasterized. |
+| 16. First paint displays stale File buttons | Hold the application's editor bundle on cold startup. Assert the unassembled controls are invisible, then release the bundle and find the working ribbon. |
+| 17. Toolbar and scroll interfere | Check ribbon hit order during scroll and preserve the floating translucent ribbon from #67. Editing follows the real toolbar clearance. The window and the paper have a single active scroll owner. |
+
+## Three independent review passes
+
+1. **Authority and event order.** Follow a transaction through source capture, dependency manifests, Rust IPC delivery, revisioned page deltas, font loading, PDF failure and native presentation. Reorder, duplicate, cancel and supersede messages. Exercise undo and source reopening independently of painted revision.
+2. **Geometry and ownership.** Compare source positions and real host output with intermediate DOM ranges, canvas origins, page numbers, selected spans, shaping and formula baselines. Differentiate a legitimate TeX line break from a second displacement at handoff.
+3. **Adversarial editing and lifecycle.** Run the same portable product with an independent text/selection oracle, preedit, file reopen, engine changes, fast scrolling, cross-page clipboard, a custom document cleared to zero TeX pages, and a PDF worker that is still painting during a scroll. The published reference failed the 1,000-action run at action 359. The Windows candidate at `4ac59b1` completed all 1,000 actions. A subsequent test reproduced two visible pages without candidate pixels during PDF replacement. The renderer now rechecks the viewport after each asynchronous raster.
+
+At `2e0b28e`, all 1,365 recursive Node tests passed. The shipped frontend with real Windows LuaLaTeX passed three-page clipboard and save/reopen, 160 seeded editing operations, CJK composition, command entry and formulas. At 144% zoom the largest measured Han glyph displacement in the three test paragraphs was 0.102 CSS px, indent displacement was 0.057 px and the command fraction was within 0.179 px on either axis. Input/frame measurements exclude physical display scan-out.
+
+## Independent reproduction
+
+Build the application in the repository's Actions workflows. A downloaded frontend bundle can be passed to the browser tests using `LINEAE_TEST_BUNDLE`. Use its matching MathLive resources and the repository's pinned PDF.js. Set `RTEX_EXECUTABLE`, `RTEX_TEXDIR` and `RTEX_TEXLIVE_BIN` to the verified rtex distribution and TeX installation. The Windows WebView run uses the extracted portable bundle and an isolated profile.
+
+```sh
+node --test 'tests/**/*.test.mjs'
+node tests/native-hybrid-baseline-browser.cjs --app
+node tests/native-tex-preview-browser.cjs
+LINEAE_NATIVE_ONLY=1 node tests/native-tex-preview-browser.cjs
+node tests/native-hybrid-typing-webview.cjs /path/to/Lineae-portable.exe
+node tests/native-hybrid-typing-webview.cjs /path/to/Lineae-portable.exe --stress --soak
+gh workflow run native-tex.yml --ref codex/hybrid-stabilisation -f warm_repetitions=1000 -f large_documents=true
+gh workflow run macos-release.yml --ref codex/hybrid-stabilisation -f publish_preview=false
+```
