@@ -26,6 +26,10 @@ module.exports = async function checkSourceModeUndo(context, url) {
     const docText = () => page.locator('.ProseMirror').evaluate(node => node.textContent);
     const docContains = fragment => page.waitForFunction(
       fragment => document.querySelector('.ProseMirror')?.textContent.includes(fragment), fragment);
+    const resumeDocument=async()=>{
+      await page.locator('[data-source-mode=body]').click();
+      await page.waitForFunction(()=>document.activeElement?.matches('main .ProseMirror'));
+    };
 
     // M13: undo of a math edit restores the author's abbreviated spelling in
     // the field instead of MathLive's canonical reserialization.
@@ -61,7 +65,7 @@ module.exports = async function checkSourceModeUndo(context, url) {
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await readSource(), mathSource.replace('+x$', '+xz$'),
       'typing after undo preserves the untouched fraction spelling in the TeX source');
-    await page.locator('[data-source-mode=body]').click();
+    await resumeDocument();
 
     // D3: rich edits made before a source session undo byte-exactly after the
     // session, and redo replays both the rich edit and the source edit.
@@ -80,10 +84,15 @@ module.exports = async function checkSourceModeUndo(context, url) {
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Home');
     await page.keyboard.insertText('\nThird.\n');
-    await page.locator('[data-source-mode=body]').click();
+    await resumeDocument();
     await docContains('Third.');
     // Undo pops the source session, then reverts the pre-session rich edit.
     await page.keyboard.press(mod + '+z');
+    await page.waitForFunction(()=>{
+      const editor=document.activeElement;
+      return editor?.matches('main .ProseMirror') && editor.textContent.includes('First.X') &&
+        !editor.textContent.includes('Third.');
+    });
     await page.keyboard.press(mod + '+z');
     await page.waitForFunction(() => {
       const text = document.querySelector('.ProseMirror')?.textContent ?? '';
@@ -93,7 +102,7 @@ module.exports = async function checkSourceModeUndo(context, url) {
     assert.equal(await readSource(), plainSource,
       'undoing across the session restores every pre-session byte');
     // Redo replays the rich edit, then the source session edit.
-    await page.locator('[data-source-mode=body]').click();
+    await resumeDocument();
     await page.keyboard.press(mod + '+y');
     await docContains('First.X');
     assert.ok(!(await docText()).includes('Third.'),'first redo replays only the preceding rich edit');
