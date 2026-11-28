@@ -96,6 +96,7 @@ async function embedded(exe){
     await fs.rm(profile,{recursive:true,force:true,maxRetries:8,retryDelay:250}).catch(()=>{});
   }
 }
-const inProcess=process.argv[2]==='--embedded';
-const executable=path.resolve((inProcess?process.argv[3]:process.argv[2])??'apps/desktop/src-tauri/target/debug/lineae.exe');
+const args=process.argv.slice(2);
+const inProcess=args.includes('--embedded');
+const executable=path.resolve(args.find(arg=>!arg.startsWith('--'))??'apps/desktop/src-tauri/target/debug/lineae.exe');
 (inProcess?embedded:run)(executable).catch(error=>{console.error(error);process.exitCode=1;});
