@@ -80,6 +80,7 @@ const CJK_DEFAULTS={
  cjkGlue:{width:'0pt',stretch:'0.08\\baselineskip',shrink:'0pt',tie:false},
  cjkGlueTouched:false,
  cjkEcGlue:{width:'~',stretch:'0pt',shrink:'0pt',tie:true},
+ cjkEcGlueTouched:false,
  xCJKecGlue:false,
  cjkSpace:false,
  cjkMath:false,
@@ -122,7 +123,7 @@ export function resolveCjkOptions(source,layoutProfile={}){
    return;
   }
   if(lower==='cjkglue'){const glue=parseCjkGlue(value);if(glue){options.cjkGlue=glue;options.cjkGlueTouched=true;}else options.diagnostics.push({key:name,value,reason:'invalid glue'});return;}
-  if(lower==='cjkecglue'){const glue=parseCjkGlue(value);if(glue)options.cjkEcGlue=glue;else options.diagnostics.push({key:name,value,reason:'invalid glue'});return;}
+  if(lower==='cjkecglue'){const glue=parseCjkGlue(value);if(glue){options.cjkEcGlue=glue;options.cjkEcGlueTouched=true;}else options.diagnostics.push({key:name,value,reason:'invalid glue'});return;}
   if(lower==='xcjkecglue'){options.xCJKecGlue=boolean(value,options.xCJKecGlue);return;}
   if(lower==='cjkspace'){options.cjkSpace=boolean(value,options.cjkSpace);return;}
   if(lower==='cjkmath'){options.cjkMath=boolean(value,options.cjkMath);return;}

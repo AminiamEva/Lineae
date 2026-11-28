@@ -125,15 +125,21 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-image[data-align="right"] img { margin-inline-start:auto; margin-inline-end:0; }
 .document-image[data-align="left"] img { margin-inline:0 auto; }
 .document-image[data-caption-numbered="true"] { counter-increment:lineae-figure; }
-.document-image figcaption { display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:var(--caption-label-sep); width:100%; margin:var(--caption-above-skip) 0 var(--caption-below-skip); color:inherit; font-size:1em; text-align:left; outline:none; border-radius:4px; }
+.document-image figcaption { display:block; column-gap:var(--caption-label-sep); width:100%; margin:var(--caption-above-skip) 0 var(--caption-below-skip); color:inherit; font-size:1em; text-align:justify; outline:none; border-radius:4px; }
 .document-image figcaption[data-caption-style="single"] { display:flex; align-items:baseline; justify-content:center; text-align:center; }
 .document-image figcaption[data-caption-style="single"] .document-caption-text { text-align:center; white-space:nowrap; }
-.document-image figcaption[data-caption-numbered="false"] { grid-template-columns:minmax(0,1fr); }
-.document-image .document-caption-label { white-space:nowrap; }
+.document-image figcaption[data-caption-style="single"] .document-caption-label { margin-right:0; }
+.document-image .document-caption-label { display:inline; white-space:nowrap; margin-right:var(--caption-label-sep); }
 .document-image figcaption[data-caption-numbered="false"] .document-caption-label { display:none; }
 .document-image figcaption[data-caption-numbered="true"] .document-caption-label::before { content:"Figure " counter(lineae-figure) ":"; }
 .document-page[data-caption-language="zh"] .document-image figcaption[data-caption-numbered="true"] .document-caption-label::before { content:"图 " counter(lineae-figure) ":"; }
-.document-image .document-caption-text { min-width:0; text-align:justify; overflow-wrap:anywhere; }
+.document-image .document-caption-text { display:inline; overflow-wrap:anywhere; }
+.document-caption-text math-field,
+.table-caption-text math-field { display:inline-block; width:max-content; max-width:100%; vertical-align:baseline; padding:0; border:0; background:transparent; color:inherit; font-family:inherit; text-indent:0; }
+.document-caption-text math-field::part(container),
+.table-caption-text math-field::part(container) { padding:0; }
+.ProseMirror .document-image:not([data-subfigure="true"]) .document-caption-text math-field { min-width:0; }
+.ProseMirror .table-caption-widget .table-caption-text math-field { min-width:0; }
 .document-image .document-caption-text:empty::before { content:attr(data-placeholder); opacity:.35; }
 .document-image .document-caption-text:focus { background:light-dark(#f3f6fb,#2c3038); }
 .document-image { position:relative; }
@@ -254,11 +260,11 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror .math-display { display:flex; justify-content:center; align-items:center; margin:.6em 0; min-height:1.5em; }
 .ProseMirror { counter-reset:lineae-equation; }
 .ProseMirror .math-display[data-numbered="true"] { position:relative; padding-inline:3em; }
-.math-equation-numbers { position:absolute; inset-block:0; right:.4em; display:flex; flex-direction:column; color:light-dark(#666,#b8b8bf); font-size:.9em; pointer-events:none; }
+.math-equation-numbers { position:absolute; inset-block:0; right:.4em; display:flex; flex-direction:column; color:inherit; font-size:.9em; pointer-events:none; }
 .math-equation-numbers > span { display:grid; place-items:center end; flex:1; }
 .math-equation-number { counter-increment:lineae-equation; }
 .math-equation-number::after { content:"(" counter(lineae-equation) ")"; }
-.ProseMirror math-field { min-width:1em; max-width:100%; border:0; background:transparent; color:inherit; font-family:inherit; text-indent:0; }
+.ProseMirror math-field { min-width:1em; max-width:100%; border:0; background:transparent; color:inherit; font-family:inherit; text-indent:0; --text-font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
 .ProseMirror .math-inline { display:inline-block; max-width:100%; vertical-align:baseline; text-indent:0; }
 .ProseMirror > p[data-indent="true"] .math-inline { max-width:calc(100% - 2ic); }
 .ProseMirror .math-display math-field { max-width:calc(100% - 16px); }
@@ -289,13 +295,14 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror dd[data-term]::before { content:attr(data-term); font-weight:600; margin-right:.5em; }
 .ProseMirror table[data-booktabs] td,.ProseMirror table[data-booktabs] th { border-left:0; border-right:0; }
 .ProseMirror table[data-caption]::before { display:none; content:none; }
-.table-caption-widget { display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:var(--caption-label-sep,.5em); width:100%; margin:var(--caption-above-skip,10pt) 0 var(--caption-below-skip,0pt); color:inherit; font-size:1em; }
+.table-caption-widget { display:block; column-gap:var(--caption-label-sep,.5em); width:100%; margin:var(--caption-above-skip,10pt) 0 var(--caption-below-skip,0pt); color:inherit; font-size:1em; text-align:justify; }
 .table-caption-widget[data-caption-style="single"] { display:flex; align-items:baseline; justify-content:center; text-align:center; }
 .table-caption-widget[data-caption-style="single"] .table-caption-text { text-align:center; white-space:nowrap; }
-.table-caption-widget .table-caption-label { white-space:nowrap; }
+.table-caption-widget[data-caption-style="single"] .table-caption-label { margin-right:0; }
+.table-caption-widget .table-caption-label { display:inline; white-space:nowrap; margin-right:var(--caption-label-sep,.5em); }
 .table-caption-widget .table-caption-label::before { content:"Table " counter(lineae-table) ":"; }
 .document-page[data-caption-language="zh"] .table-caption-widget .table-caption-label::before { content:"表 " counter(lineae-table) ":"; }
-.table-caption-widget .table-caption-text { min-width:0; text-align:justify; overflow-wrap:anywhere; }
+.table-caption-widget .table-caption-text { display:inline; overflow-wrap:anywhere; }
 .table-caption-widget[data-caption-numbered="true"] { counter-increment:lineae-table; }
 .ProseMirror .math-selected { background:light-dark(#cfe2ff,#2f4a6e); border-radius:3px; }
 .ProseMirror { position:relative; }
@@ -329,9 +336,10 @@ main { padding:125px 24px 60px; overflow:auto; }
 #document-meta .doc-title:empty::before,#document-meta .doc-author:empty::before,#document-meta .doc-date:empty::before { content:attr(data-placeholder); opacity:.35; }
 #document-meta .doc-title,#document-meta .doc-author,#document-meta .doc-date { outline:none; border-radius:4px; }
 #document-meta .doc-title:focus,#document-meta .doc-author:focus,#document-meta .doc-date:focus { background:light-dark(#f3f6fb,#2c3038); }
-.ProseMirror .toc-block { padding:0; margin:.6em 0; --toc-pnumwidth:1.55em; --toc-tocrmarg:2.55em; --toc-dotsep:.25em; }
+.ProseMirror .toc-block { padding:0; margin:.6em 0; --toc-pnumwidth:1.55em; --toc-tocrmarg:2.55em; --toc-dotsep:.778em; }
+.ProseMirror .toc-page-gap { height:0; margin:0; padding:0; }
 .ProseMirror .toc-title { font-weight:700; font-size:1.44em; margin:.4em 0 .6em; text-align:center; }
-.ProseMirror .toc-block[data-toc-chapters="false"] .toc-title { text-align:left; }
+.ProseMirror .toc-block[data-toc-chapters="false"] .toc-title { text-align:left; padding-bottom:.764pt; }
 .ProseMirror .toc-entry {
   display:grid;
   grid-template-columns:var(--toc-numwidth,2.3em) minmax(0,1fr) var(--toc-pnumwidth);
@@ -352,11 +360,11 @@ main { padding:125px 24px 60px; overflow:auto; }
   min-width:0;
   height:1em;
   margin:0 .15em;
-  background-image:radial-gradient(circle,currentColor .055em,transparent .06em);
+  /* TeX \dotfill tiles the period glyph on the baseline at 4.5mu pitch. */
+  background-image:radial-gradient(circle,currentColor .05em,transparent .055em);
   background-size:var(--toc-dotsep) 100%;
-  background-position:0 100%;
+  background-position:0 calc(100% + .062em);
   background-repeat:repeat-x;
-  opacity:.5;
 }
 .ProseMirror .toc-page { align-self:end; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
 .ProseMirror .toc-entry[data-toc-special="true"] { font-weight:700; }
@@ -498,10 +506,18 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 @font-face { font-family:"Latin Modern Roman"; src:url("./assets/fonts/latin-modern/lmroman10-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman"; src:url("./assets/fonts/latin-modern/lmroman10-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman12-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman12-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman Caps"; src:url("./assets/fonts/latin-modern/lmromancaps10-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Mono"; src:url("./assets/fonts/latin-modern/lmmono10-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Math"; src:url("./vendor/mp-tikz-wasm/bundles/otf-fonts/files/fonts/opentype/public/lm-math/latinmodern-math.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
+@font-face { font-family:"Lineae Math Italic 12"; src:url("./assets/fonts/computer-modern/lineae-math-italic-12.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; }
+@font-face { font-family:"Lineae Math Italic 8"; src:url("./assets/fonts/computer-modern/lineae-math-italic-8.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; }
+@font-face { font-family:"Lineae Roman 12"; src:url("./assets/fonts/computer-modern/lineae-roman-12.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
+@font-face { font-family:"Lineae Roman 8"; src:url("./assets/fonts/computer-modern/lineae-roman-8.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
+/* TeX takes ASCII math relations (< > = + /) from the text font cmr12, not the
+   symbol font; the Lineae subsets omit < > so fall back to the same design. */
+@font-face { font-family:"Latin Modern Roman 12 ASCII"; src:url("./assets/fonts/latin-modern/lmroman12-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0020-007E; }
 
 .document-page {
   --page-gap:24px;
@@ -588,6 +604,8 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page-number { position:absolute; left:var(--page-margin-left,47.191mm); right:var(--page-margin-right,47.456mm); bottom:var(--page-footer-bottom); translate:0; text-align:center; color:inherit; font:var(--tex-font-size)/var(--tex-line-height) var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
 .document-page[data-page-style="empty"] .document-page-number { display:none; }
 .document-page[data-page-style="headings"] .document-page-number { inset:30mm var(--page-margin-right) auto auto; translate:0; }
+.document-page[data-page-style="headings"][data-twoside="true"] .document-sheet[data-parity="even"] .document-page-number { inset:30mm auto auto var(--page-margin-left); }
+.document-page[data-page-style="headings"] .document-sheet[data-plain-page="true"] .document-page-number { inset:auto var(--page-margin-right) var(--page-footer-bottom) var(--page-margin-left); text-align:center; }
 #document-meta,#editor { position:relative; z-index:1; }
 #document-meta[data-empty="true"] { position:absolute; inset:7mm var(--page-margin-right) auto var(--page-margin-left); margin:0; gap:0; opacity:0; }
 .document-page:hover > #document-meta[data-empty="true"],#document-meta[data-empty="true"]:focus-within { opacity:.32; }
@@ -626,7 +644,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror > h2:has(+ h3) { margin-bottom:5.71pt; }
 .document-page .ProseMirror [data-section-number]::before { content:attr(data-section-number); margin-inline-end:1em; }
 
-.document-page .ProseMirror :is(ul,ol) { margin:7.9701pt 0; padding-inline-start:24.9066pt; }
+.document-page .ProseMirror :is(ul,ol) { margin:7.9701pt 0; padding-inline-start:24pt; }
 .document-page .ProseMirror > :is(ul,ol):first-child { margin-top:0; }
 .document-page .ProseMirror li p { margin:0; }
 .document-page .ProseMirror li + li { margin-top:7.9701pt; }
@@ -651,12 +669,16 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .table-line-horizontal { left:-18px; }
 .table-line-vertical { top:-18px; }
 .document-page .ProseMirror table { width:max-content; max-width:100%; margin:0; border:0; border-collapse:collapse; table-layout:auto; --tabcolsep:5.9776pt; --arrayrulewidth:.4pt; --booktabs-heavy:.08em; --booktabs-light:.05em; --booktabs-above:.4ex; --booktabs-below:.65ex; }
+.document-page .ProseMirror :is(td,th) { vertical-align:baseline; }
+.document-page .ProseMirror :is(td,th) > p:not([data-align]) { text-align:inherit; }
 .document-page .ProseMirror > :is(table,.tableWrapper) { margin-inline-start:var(--tex-paragraph-indent); }
 .document-page .ProseMirror > .tableWrapper:has(> table[data-table-align="center"]) { margin-inline:auto; }
 .document-page .ProseMirror > .tableWrapper:has(> table[data-table-align="right"]) { margin-inline-start:auto; margin-inline-end:0; }
 .document-page .ProseMirror > .tableWrapper:has(> table[data-table-align="left"]) { margin-inline-start:var(--tex-paragraph-indent); margin-inline-end:auto; }
 .document-page .ProseMirror > .tableWrapper:has(>table[data-longtable]):not(:first-child) { margin-block-start:calc(12 * 1in / 72.27 + var(--lt-depth-adjust,0px)); }
 .document-page .ProseMirror table:is([data-longtable],[data-atomic-tabular]) :is(td,th) { padding-block:0; }
+/* MathLive's inline editing padding must not override the TeX array strut. */
+.document-page .ProseMirror table .math-inline math-field { margin-block:-.4em; }
 .tableWrapper[data-paper-overflow]::after {
   content:attr(title); position:sticky; bottom:0; display:block; width:max-content; max-width:100%;
   background:Canvas; color:CanvasText; font:12px/1.4 system-ui; pointer-events:none;
@@ -669,7 +691,8 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
    variables. The [data-placement] selectors remain for hosts that render the
    placement attribute; the sibling selectors cover the current DOM. */
 .document-page .ProseMirror > .table-caption-widget + .tableWrapper { margin-block:0 var(--image-textfloatsep,20pt); }
-.document-page .ProseMirror > .table-caption-widget:has(+ .tableWrapper) { margin-block:calc(var(--image-textfloatsep,20pt) + var(--caption-above-skip,10pt)) 0; }
+.document-page .ProseMirror > .table-caption-widget:has(+ .tableWrapper) { margin-block:var(--image-textfloatsep,20pt) var(--caption-above-skip,10pt); }
+.document-page .ProseMirror > .table-caption-widget:is([data-placement="h"],[data-placement="H"]):has(+ .tableWrapper) { margin-block-start:var(--table-caption-intextsep,var(--image-intextsep,12pt)); }
 .document-page .ProseMirror > .tableWrapper:has(> table:is([data-placement="h"],[data-placement="H"])) { margin-block:0 var(--image-intextsep,12pt); }
 .document-page .ProseMirror > .tableWrapper:has(> table:is([data-placement="h"],[data-placement="H"])):has(+ .table-caption-widget) { margin-block-end:var(--image-intextsep,12pt); }
 .document-page .ProseMirror > .tableWrapper + .table-caption-widget + .tableWrapper { margin-block-start:0; }
@@ -704,22 +727,23 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 /* Booktabs above/below rule space stays in the row padding (below); the table
    itself must not gain a block margin. */
 .document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="toprule"] > :is(td,th) {
-  border-top:0; padding-top:var(--booktabs-below);
+  border-top:0; padding-top:calc(var(--booktabs-heavy) + var(--booktabs-below));
   background-image:linear-gradient(currentColor,currentColor); background-repeat:repeat-x;
   background-size:100% var(--booktabs-heavy); background-position:0 0;
 }
 .document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="midrule"] > :is(td,th) {
-  border-top:0; padding-top:calc(var(--booktabs-above) + var(--booktabs-below));
+  border-top:0; padding-top:calc(var(--booktabs-above) + var(--booktabs-light) + var(--booktabs-below));
   background-image:linear-gradient(currentColor,currentColor); background-repeat:repeat-x;
   background-size:100% var(--booktabs-light); background-position:0 var(--booktabs-above);
 }
-.document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="bottomrule"] > :is(td,th) {
-  border-bottom:0; padding-bottom:var(--booktabs-above);
+.document-page .ProseMirror table[data-booktabs] tr[data-booktabs-rule="bottomrule"] > :is(td,th),
+.document-page .ProseMirror table[data-booktabs][data-trailing-rule="bottomrule"]:not([data-horizontal-rule-mode="explicit"]) tr:last-child > :is(td,th) {
+  border-bottom:0; padding-bottom:calc(var(--booktabs-above) + var(--booktabs-heavy));
   background-image:linear-gradient(currentColor,currentColor); background-repeat:repeat-x;
   background-size:100% var(--booktabs-heavy); background-position:0 calc(100% - var(--booktabs-heavy));
 }
 .document-page .ProseMirror table[data-booktabs] tr:first-child:not([data-booktabs-rule="toprule"]) > :is(td,th) { border-top:var(--booktabs-heavy) solid currentColor; }
-.document-page .ProseMirror table[data-booktabs] tr:last-child:not([data-booktabs-rule="bottomrule"]) > :is(td,th) { border-bottom:var(--booktabs-heavy) solid currentColor; }
+.document-page .ProseMirror table[data-booktabs]:not([data-trailing-rule="bottomrule"]) tr:last-child:not([data-booktabs-rule="bottomrule"]) > :is(td,th) { border-bottom:var(--booktabs-heavy) solid currentColor; }
 .document-page .ProseMirror table[data-horizontal-rule-mode="explicit"][data-booktabs] tr:first-child:not([data-booktabs-rule="toprule"]) > :is(td,th) { border-top:0; padding-top:2px; }
 .document-page .ProseMirror table[data-horizontal-rule-mode="explicit"][data-booktabs] tr:last-child:not([data-booktabs-rule="bottomrule"]) > :is(td,th) { border-bottom:0; padding-bottom:2px; }
 .document-page .ProseMirror table[data-horizontal-rule-mode="explicit"][data-booktabs][data-trailing-rule="bottomrule"] tr:last-child > :is(td,th) { border-bottom:var(--booktabs-heavy) solid currentColor; padding-bottom:calc(2px + var(--booktabs-above)); }
@@ -1266,15 +1290,16 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .document-image[data-subfigure="true"][data-caption-numbered="true"] { counter-increment:none; }
 .document-subfigures[data-caption-numbered="true"] { counter-increment:lineae-figure; }
 .document-image[data-subfigure="true"] .document-caption-label::before { content:none !important; }
-.document-subfigures-caption { display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:var(--caption-label-sep,.5em); width:100%; margin:10pt 0 0; color:inherit; font-size:1em; text-align:left; outline:none; border-radius:4px; }
+.document-subfigures-caption { display:block; column-gap:var(--caption-label-sep,.5em); width:100%; margin:10pt 0 0; color:inherit; font-size:1em; text-align:justify; outline:none; border-radius:4px; }
 .document-subfigures-caption[data-caption-style="single"] { display:flex; align-items:baseline; justify-content:center; text-align:center; }
 .document-subfigures-caption[data-caption-style="single"] .document-caption-text { text-align:center; white-space:nowrap; }
+.document-subfigures-caption[data-caption-style="single"] .document-caption-label { margin-right:0; }
 .document-subfigures-caption[data-caption-numbered="false"] .document-caption-label { display:none; }
-.document-subfigures-caption .document-caption-label { white-space:nowrap; }
+.document-subfigures-caption .document-caption-label { display:inline; white-space:nowrap; margin-right:var(--caption-label-sep,.5em); }
 .document-subfigures-caption[data-caption-numbered="true"] .document-caption-label::before { content:"Figure " counter(lineae-figure) ":"; }
 .document-page[data-caption-language="zh"] .document-subfigures-caption[data-caption-numbered="true"] .document-caption-label::before { content:"图 " counter(lineae-figure) ":"; }
 .document-subfigures-caption .document-caption-label[data-caption-value]::before { content:attr(data-caption-name) " " attr(data-caption-value) ":"; }
-.document-subfigures-caption .document-caption-text { min-width:0; text-align:justify; overflow-wrap:anywhere; }
+.document-subfigures-caption .document-caption-text { display:inline; overflow-wrap:anywhere; }
 .document-subfigures-caption .document-caption-text:empty::before { content:attr(data-placeholder); opacity:.35; }
 .document-subfigures-caption .document-caption-text:focus { background:light-dark(#f3f6fb,#2c3038); }
 .document-image .document-caption-text:focus, .document-subfigures-caption .document-caption-text:focus { outline:none; }
@@ -1424,6 +1449,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 [data-tex-engine="lualatex"] .tex-simple-math math-field { margin-block: -.4em; }
 .tex-paragraph-break{display:block;height:0;line-height:0;pointer-events:none;}
 .tex-interchar-glue{display:inline-block;height:0;text-indent:0;pointer-events:none;}
+.document-page .ProseMirror p[data-tex-paragraph][data-tex-engine="xelatex"] :is(.tex-interchar-glue,.math-inline,.ref-node,.cite-node){white-space:nowrap;}
 .tex-discretionary-hyphen::before{content:"-";}
 
 .ProseMirror [data-appendix-start]{position:relative;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
@@ -1452,13 +1478,20 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
   font-family: var(--tex-heading-font-family,"Latin Modern Roman 12","Latin Modern Roman"),var(--tex-heading-cjk-family,var(--tex-cjk-font-family,"FandolSong")),serif;
 }
 /* ctex headings set the Chinese face independently of the Latin heading font.
-   hei is the default (ctex maps CJK \bfseries to zhhei). */
+   hei is what ctex's CJK \bfseries resolves to for the default/auto fontset on
+   Windows (and for the platform fontsets); explicit fontset=fandol and the mac
+   fontsets keep the serif bold face, which chinese-profile maps to song. */
 .document-page .ProseMirror [data-heading-cjk-face="hei"] { --tex-heading-cjk-family:var(--tex-cjk-heading-font-family,"FandolHei","Heiti SC","SimHei"); }
 .document-page .ProseMirror [data-heading-cjk-face="sans"] { --tex-heading-cjk-family:var(--tex-cjk-heading-font-family,"FandolHei","Heiti SC","SimHei"); }
 .document-page .ProseMirror [data-heading-cjk-face="song"] { --tex-heading-cjk-family:var(--tex-cjk-font-family,"FandolSong"); }
 .document-page .ProseMirror [data-heading-cjk-face="kai"] { --tex-heading-cjk-family:"KaiTi","Kaiti SC","STKaiti",var(--tex-cjk-font-family,"FandolSong"); }
 .document-page .ProseMirror [data-heading-cjk-face="fang"] { --tex-heading-cjk-family:"FangSong","STFangsong",var(--tex-cjk-font-family,"FandolSong"); }
 .document-page .ProseMirror [data-heading-cjk-face="main"] { --tex-heading-cjk-family:var(--tex-cjk-font-family,"FandolSong"); }
+/* Standard-class headings keep their base heading metrics but still need the
+   resolved CJK face; the declarative path above already sets font-family. */
+.document-page .ProseMirror [data-heading-cjk-face]:not([data-heading-style="true"]) {
+  font-family: var(--tex-heading-font-family,"Latin Modern Roman 12","Latin Modern Roman"),var(--tex-heading-cjk-family,var(--tex-cjk-font-family,"FandolSong")),serif;
+}
 .document-page .ProseMirror [data-heading-style="true"]:not([data-heading-command="chapter"]) {
   margin-block: var(--tex-heading-before, 3.5ex) var(--tex-heading-after, 2.3ex);
   margin-inline-start: var(--tex-heading-indent, 0);
@@ -1482,6 +1515,9 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:700;src:url("./assets/fonts/fandol/FandolSong-Bold.woff2") format("woff2");font-display:swap;ascent-override:113.3%;descent-override:29.5%;line-gap-override:0%;}
 @font-face{font-family:"FandolHei";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolHei-Regular.otf") format("opentype");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
 @font-face{font-family:"FandolHei";font-style:normal;font-weight:700;src:url("./assets/fonts/fandol/FandolHei-Bold.otf") format("opentype");font-display:swap;ascent-override:113.3%;descent-override:29.5%;line-gap-override:0%;}
+/* Windows ctex selects regular SimHei for CJK bold, without a second bold face. */
+@font-face{font-family:"FandolHei Auto";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolHei-Regular.otf") format("opentype");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
+@font-face{font-family:"FandolHei Auto";font-style:normal;font-weight:700;src:url("./assets/fonts/fandol/FandolHei-Regular.otf") format("opentype");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
 
 .document-page .ProseMirror [data-tex-paragraph]{text-autospace:no-autospace;}
 .ProseMirror [data-counter-directive]{height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}

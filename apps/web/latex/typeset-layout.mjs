@@ -16,7 +16,8 @@ const ctexFontsets = {
   ubuntu: 'Noto Serif CJK SC',
   adobe: 'Source Han Serif SC',
 };
-// ctex maps CJK bold (i.e. heading) text to the hei/sans family.
+// The fontset's hei/sans family: what the default/auto (Windows) and platform
+// fontsets map CJK \bfseries to, and what an explicit \heiti heading uses.
 const ctexHeiFontsets = {
   fandol: 'FandolHei',
   windows: 'SimHei',
@@ -153,7 +154,6 @@ export function typesetProfile(preamble = '', activeFonts) {
   const explicitSpread = readLinespread(preamble);
   const chineseScheme = chinese.scheme === 'chinese';
   const linespread = explicitSpread ?? (chineseScheme ? 1.3 : 1);
-  const pageNumbers = !/\\pagestyle\s*\{empty\}/.test(preamble);
   const explicit = readFontsize(preamble);
   const baselineskip = readBaselineskip(preamble);
   const classSize = options.includes('12pt') ? 12 : options.includes('11pt') ? 11 : options.includes('10pt') ? 10 : null;
@@ -193,6 +193,10 @@ export function typesetProfile(preamble = '', activeFonts) {
   if (baselineskip) baseline = baselineskip;
 
   const pagestyle = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1)?.[1]?.trim();
+  const twoside = options.includes('oneside') ? false : options.includes('twoside') || baseClassName === 'book';
+  // book.cls starts in headings, and ctex's heading machinery selects headings
+  // for article-like classes; report (ctexrep included) keeps plain.
+  const defaultStyle = baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
   return {
     className: baseClassName,
     rawClassName,
@@ -200,7 +204,8 @@ export function typesetProfile(preamble = '', activeFonts) {
     fontSize: cssPoints(size),
     lineHeight: cssPoints(baseline),
     paragraphIndent: cssPoints(indent),
-    pageStyle: pagestyle || (chineseScheme ? 'headings' : 'plain'),
+    pageStyle: pagestyle || defaultStyle,
+    twoside,
     indentFirst: chineseScheme ? chinese.autoindent : /\\usepackage(?:\[[^\]]*\])?\{[^}]*indentfirst\b/.test(preamble),
     fonts,
   };
@@ -232,7 +237,7 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     const next = blocks[index + 1];
     let groupBottom = block.keepWithNext && next ? next.top + next.height + translation : bottom;
     const groupHeight = groupBottom - top;
-    const canMove = block.height <= bodyHeight + tolerance && groupHeight <= bodyHeight + tolerance;
+    const canMove = block.canMove !== false && block.height <= bodyHeight + tolerance && groupHeight <= bodyHeight + tolerance;
 
     if (block.forceBreak) {
       let nextPage = pageIndex + 1;

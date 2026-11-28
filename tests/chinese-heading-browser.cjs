@@ -84,6 +84,17 @@ const px = value => Number.parseFloat(String(value || '0'));
     assert.equal(noIndent.section?.afterIndent, 'false');
     assert.equal(px(noIndent.paragraphIndent), 0, 'afterindent=false removes the first-paragraph indent');
 
+    await load(page, doc('\\documentclass{article}\n\\usepackage[UTF8]{ctex}', CTEX_BODY));
+    const standard = await read(page);
+    assert.equal(standard.section?.style, null, 'standard article+ctex keeps the standard heading path');
+    assert.notEqual(standard.section?.align, 'center');
+    assert.ok(standard.section?.number, 'standard heading keeps its number');
+
+    await load(page, doc('\\documentclass{article}\n\\usepackage[UTF8,heading=true]{ctex}', CTEX_BODY));
+    const explicit = await read(page);
+    assert.equal(explicit.section?.style, 'true', 'heading=true enables the ctex heading block');
+    assert.equal(explicit.section?.align, 'center');
+
     await load(page, doc('\\documentclass{article}', ENGLISH_BODY));
     const english = await read(page);
     assert.equal(english.section?.style, null, 'plain English headings keep the standard CSS');

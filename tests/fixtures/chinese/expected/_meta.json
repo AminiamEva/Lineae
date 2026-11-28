@@ -153,6 +153,325 @@
    "probes": 0
   },
   {
+   "name": "pr56-caption-forms",
+   "ok": true,
+   "sourceHash": "650bb0b66809c20b34e6beca011efb9812c9e11b971275c1a26b4384c864d8e0",
+   "pages": 2,
+   "words": 96,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-caption-raster-math",
+   "ok": true,
+   "sourceHash": "a103ff2aa5d48f6cde3a04269eedf4afdcaa3a0700f01a8f9329e7ec45ab29f8",
+   "pages": 1,
+   "words": 34,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-caption-tikz-multiline",
+   "ok": true,
+   "sourceHash": "8a7b3336dde995533af4ebd8aee3b3edf32493e01ed8068399179810be97a05e",
+   "pages": 1,
+   "words": 28,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-article-ctex",
+   "ok": true,
+   "sourceHash": "fc4ac6e0f843fcc1359ce91b87da8acccf531665f7feb29a48711a56fac49bad",
+   "pages": 1,
+   "words": 4,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-article-false",
+   "ok": true,
+   "sourceHash": "435858c31858b24619d22cbc80b653e6b550259de831afc27c3624c53d530de9",
+   "pages": 1,
+   "words": 4,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-ctexart",
+   "ok": true,
+   "sourceHash": "d6fe617ff2b181d79c6f162e8d1421feb2f9d908f7b3edd2adfa8360ade1836a",
+   "pages": 1,
+   "words": 6,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-ctexset-false",
+   "ok": false
+  },
+  {
+   "name": "pr56-heading-false",
+   "ok": true,
+   "sourceHash": "394f25a4eae1b731a48c9cbeac2a2303e0d140dba7193e7de973ad90de541967",
+   "pages": 1,
+   "words": 6,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-format-bfseries-heiti",
+   "ok": true,
+   "sourceHash": "7afba35c780818accff13a7905b6a1b1e5f46c210b46d0c0ab959bf035b929cc",
+   "pages": 1,
+   "words": 6,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-format-bfseries-songti",
+   "ok": true,
+   "sourceHash": "00c681698cae43695afcdebf56e73659b88b96f25eb0aa50042be685286642f0",
+   "pages": 1,
+   "words": 6,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-format-heiti",
+   "ok": true,
+   "sourceHash": "61c9a44c0229346966a11571c46f9e3c99e611ba60a54a7f80530fddaeab554a",
+   "pages": 1,
+   "words": 6,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-format-songti",
+   "ok": true,
+   "sourceHash": "12d443e0d01b651267aaf7e89258e5932e3bbb0d7d88968eb9c5152524721687",
+   "pages": 1,
+   "words": 6,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-heiti",
+   "ok": true,
+   "sourceHash": "ff128e15e5756750ff2c06c301a9a4b64889a6eb8af7f4285dcd6d0d07316b1b",
+   "pages": 1,
+   "words": 6,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-scheme-plain",
+   "ok": true,
+   "sourceHash": "6572330be73a1796f7c91baebff5151be8324949f86503048d6611f711166d1e",
+   "pages": 1,
+   "words": 4,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-heading-true",
+   "ok": true,
+   "sourceHash": "2294975be5e539ca61d701b48fc6fedb06b23edc865b28e0027615a8214130bf",
+   "pages": 1,
+   "words": 6,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-book",
+   "ok": true,
+   "sourceHash": "1349578282ac984c743441f012a3805b8d5828a2a56e6a411b9f7836f32dc65f",
+   "pages": 3,
+   "words": 14,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-empty",
+   "ok": true,
+   "sourceHash": "7ae278659151ff45e09e6d113a3123c91c0ac4bd9954ee5a75ad31dcc1e6cfef",
+   "pages": 2,
+   "words": 6,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-fancy-firstpage",
+   "ok": true,
+   "sourceHash": "b40f35417e21bcd17bed2b138e2a1d9663ea836e15ebf06c57bceebbdd86d562",
+   "pages": 2,
+   "words": 7,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-fancy-twoside",
+   "ok": true,
+   "sourceHash": "a7cdf8c240c507a9eafbf79bf392c5a792cffd79a955d931ab6defa22c77921c",
+   "pages": 2,
+   "words": 8,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-headings-twoside",
+   "ok": true,
+   "sourceHash": "0892cdb1694c844e31a6546db1e3c5145d36c1819fd11bf20df5a09ba9f69a0f",
+   "pages": 2,
+   "words": 10,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-headings",
+   "ok": true,
+   "sourceHash": "1828fa4d40c2671b1aa6be08993998569468f58c131906032b23029845da56bd",
+   "pages": 2,
+   "words": 12,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-lastwins",
+   "ok": true,
+   "sourceHash": "966163aa3868b0bf9a0b76391bdef90186d76bf9cd83de975e065ae14e7c8917",
+   "pages": 2,
+   "words": 8,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-maketitle",
+   "ok": true,
+   "sourceHash": "da8d2d30f5479e2e9d1cf8f708e0c5b842dcec6e8479b40b2c0f922c018e56f9",
+   "pages": 2,
+   "words": 10,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-plain",
+   "ok": true,
+   "sourceHash": "cd64a5da262dc505063dc43493f276da995af5ed782901424c286fec81b0ffc6",
+   "pages": 2,
+   "words": 8,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-report",
+   "ok": true,
+   "sourceHash": "8e64e1fddb4a16abb2c0bc6b57b3e3b641bfde2fa4c613139c98554c5fcbca9f",
+   "pages": 2,
+   "words": 10,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagestyle-thispage",
+   "ok": true,
+   "sourceHash": "4855598766675bd166dd2f99211bf29c50bfdeb43ec80d3eaf8900508705fc82",
+   "pages": 2,
+   "words": 9,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagination-longtable",
+   "ok": true,
+   "sourceHash": "cf3963d7e2b41cae4ad2d8ed1d31b8bda0019297102b1cdde7d00d14c9eb5ef7",
+   "pages": 2,
+   "words": 106,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-pagination-short-longtable",
+   "ok": true,
+   "sourceHash": "7f6f111d8396b98c91e434b5c115b581b93e5ced6837154464988d26e0b8c118",
+   "pages": 2,
+   "words": 56,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-toc-long",
+   "ok": true,
+   "sourceHash": "549a33b4fed6f01cd22a59edc211c66ebe5ecd232e422d07c260dbd78600d116",
+   "pages": 8,
+   "words": 669,
+   "tocEntries": 60,
+   "probes": 0
+  },
+  {
+   "name": "pr56-toc-medium",
+   "ok": true,
+   "sourceHash": "787806b12b26119a2ee4df0076b02c3df64d367d25c9980e45acc1e07c3d7e53",
+   "pages": 2,
+   "words": 157,
+   "tocEntries": 14,
+   "probes": 0
+  },
+  {
+   "name": "pr56-toc-remainder",
+   "ok": true,
+   "sourceHash": "2c37204fe45fd6512edcc031acc3eb4ba6b33410c8ab167bcfb524d9c5999b46",
+   "pages": 3,
+   "words": 182,
+   "tocEntries": 15,
+   "probes": 0
+  },
+  {
+   "name": "pr56-toc-short",
+   "ok": true,
+   "sourceHash": "261af98522e77f9c77f6f1549616ef18ab73bfb65d510bf4f705dcdbe9d3574c",
+   "pages": 1,
+   "words": 14,
+   "tocEntries": 2,
+   "probes": 0
+  },
+  {
+   "name": "pr56-toc-wrap",
+   "ok": true,
+   "sourceHash": "ca59c181adedccd67c7338a73006099715aa0d0774161f8b19f73eac5dbcb3f0",
+   "pages": 1,
+   "words": 31,
+   "tocEntries": 3,
+   "probes": 0
+  },
+  {
+   "name": "pr56-visual-caption",
+   "ok": true,
+   "sourceHash": "c2f66e29a2a7dbb98ab2e7da3e58c12b0ae62fdee3aad8d5dc7087adf8830a73",
+   "pages": 1,
+   "words": 41,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-visual-table",
+   "ok": true,
+   "sourceHash": "84422ba3950786ba0b1c925379bb36a7df0f955300238d6dc7e9ce5f999a6881",
+   "pages": 1,
+   "words": 186,
+   "tocEntries": 0,
+   "probes": 0
+  },
+  {
+   "name": "pr56-visual-title-toc",
+   "ok": true,
+   "sourceHash": "212f21511dfd40319783cff0bb9be4b4ec523efd49eeaf24990b9ce81a6809d9",
+   "pages": 1,
+   "words": 30,
+   "tocEntries": 3,
+   "probes": 0
+  },
+  {
    "name": "punct-banjiao",
    "ok": true,
    "sourceHash": "119353a234a62bfc91278703937912a79812b6551ab8a228b23f9b7756fc7ad6",

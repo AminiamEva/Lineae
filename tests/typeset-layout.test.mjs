@@ -19,6 +19,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     lineHeight: css(12),
     paragraphIndent: css(15),
     pageStyle: 'plain',
+    twoside: false,
     indentFirst: false,
     fonts,
   });
@@ -30,6 +31,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     lineHeight: css(14.5),
     paragraphIndent: css(18),
     pageStyle: 'empty',
+    twoside: false,
     indentFirst: false,
     fonts,
   });
@@ -41,6 +43,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     lineHeight: css(10.5 * BP * 1.2 * 1.3),
     paragraphIndent: css(2 * 10.5 * BP),
     pageStyle: 'headings',
+    twoside: false,
     indentFirst: true,
     fonts: { ...fonts, cjk: 'FandolSong', cjkHei: 'FandolHei', fontset: 'fandol' },
   });
@@ -52,6 +55,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     lineHeight: css(14.5 * 1.3),
     paragraphIndent: css(24),
     pageStyle: 'headings',
+    twoside: false,
     indentFirst: true,
     fonts: {...fonts,cjk:'FandolSong',cjkHei:'FandolHei'},
   });
@@ -108,6 +112,28 @@ test('paginates at block boundaries without changing document nodes', () => {
   assert.deepEqual(plan.breaks, [{ index: 2, space: 270, page: 2 }]);
   assert.deepEqual(plan.translations, [0, 0, 270, 270]);
   assert.equal(plan.pageCount, 2);
+});
+
+test('a block that cannot move stays put instead of jumping to the next page', () => {
+  const geometry = { pageHeight: 1000, pageGap: 20, marginTop: 100, marginBottom: 100 };
+  const movable = planPagination([
+    { top: 100, height: 700 },
+    { top: 800, height: 150 },
+    { top: 950, height: 100 },
+  ], geometry);
+  assert.deepEqual(movable.breaks, [{ index: 1, space: 320, page: 2 }]);
+  assert.deepEqual(movable.translations, [0, 320, 320]);
+
+  const fixed = planPagination([
+    { top: 100, height: 700 },
+    { top: 800, height: 150, canMove: false },
+    { top: 950, height: 100 },
+  ], geometry);
+  assert.deepEqual(fixed.breaks, []);
+  // The overflowing block keeps its position; only the following block resumes
+  // at the next body top once the page has advanced.
+  assert.deepEqual(fixed.translations, [0, 0, 170]);
+  assert.equal(fixed.pageCount, 2);
 });
 
 test('keeps a heading with the following block when both fit on a fresh page', () => {

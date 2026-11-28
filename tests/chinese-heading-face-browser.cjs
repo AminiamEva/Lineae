@@ -1,5 +1,10 @@
-// Chinese headings must use the ctex hei face (FandolHei) for CJK text, and
-// heading=false must fall back to the western article heading path.
+// Chinese heading faces follow ctex's fontset: heading formats use \bfseries,
+// which maps to the hei family for the default/auto and platform fontsets, and
+// to FandolSong-Bold only when the document explicitly asks for fontset=fandol.
+// An explicit \heiti in the heading format overrides either default. The real
+// glyph fonts are asserted in pr56-heading.browser.cjs; this suite pins the
+// declared face, including for standard classes that keep their own heading
+// block.
 const { chromium } = require('playwright');
 const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
@@ -16,13 +21,15 @@ const server = createServer(async (request, response) => {
   } catch { response.writeHead(404).end(); }
 });
 
-const document = setup => String.raw`\documentclass[UTF8,scheme=chinese]{ctexart}
+const document = (preamble, setup = '') => String.raw`${preamble}
 \usepackage[margin=22mm]{geometry}
 ${setup}
 \begin{document}
 \section{中文标题}
 正文段落。
 \end{document}`;
+const CTEXART = '\\documentclass[UTF8,scheme=chinese]{ctexart}';
+const ARTICLE_CTEX = '\\documentclass{article}\n\\usepackage[UTF8]{ctex}';
 
 async function measure(browser, source, name) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'zh-CN' });
@@ -33,20 +40,16 @@ async function measure(browser, source, name) {
     await page.waitForTimeout(500);
     await page.locator('input[type=file]').first().setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(source) });
     await page.waitForFunction(() => document.querySelector('.ProseMirror h1'), { timeout: 30000 });
-    await page.evaluate(async () => { await document.fonts.load('700 16px "FandolHei"'); await document.fonts.ready; });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(800);
     const result = await page.evaluate(() => {
       const heading = document.querySelector('.ProseMirror h1[data-heading-command="section"]') ?? document.querySelector('.ProseMirror h1');
       const style = getComputedStyle(heading);
       return {
-        text: heading.textContent,
         styled: heading.hasAttribute('data-heading-style'),
         cjkFace: heading.dataset.headingCjkFace ?? null,
         family: style.fontFamily,
         weight: Number(style.fontWeight),
         align: style.textAlign,
-        heiReady: document.fonts.check('700 16px "FandolHei"'),
-        songReady: document.fonts.check('700 16px "FandolSong"'),
       };
     });
     assert.deepEqual(errors, [], `${name} page errors`);
@@ -58,26 +61,45 @@ async function measure(browser, source, name) {
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const browser = await chromium.launch({ headless: true });
   try {
-    const defaults = await measure(browser, document(''), 'heading-default.tex');
+    const defaults = await measure(browser, document(CTEXART), 'heading-default.tex');
     assert.ok(defaults.styled, 'ctex heading uses the styled path');
-    assert.equal(defaults.cjkFace, 'hei', 'ctex headings default to the hei face');
+    assert.equal(defaults.cjkFace, 'hei', 'default fontset heading bold face is the hei family');
     assert.ok(defaults.family.includes('FandolHei'), `heading CJK family uses FandolHei: ${defaults.family}`);
+    assert.ok(!defaults.family.includes('FandolSong'), 'default heading does not fall back to FandolSong');
     assert.equal(defaults.align, 'center', 'ctex section is centered');
     assert.equal(defaults.weight, 700, 'ctex section is bold');
-    assert.ok(defaults.heiReady, 'FandolHei face is loaded');
 
-    const custom = await measure(browser, document('\\ctexset{section/format=\\Large\\songti}'), 'heading-song.tex');
-    assert.equal(custom.cjkFace, 'song', '\\songti is parsed into the heading face');
-    assert.ok(custom.family.includes('FandolSong'), 'custom song face uses FandolSong');
-    assert.ok(!custom.family.includes('FandolHei'), 'custom song face does not use FandolHei');
+    const fandol = await measure(browser, document('\\documentclass[UTF8,scheme=chinese,fontset=fandol]{ctexart}'), 'heading-fandol.tex');
+    assert.equal(fandol.cjkFace, 'song', 'explicit fontset=fandol heading bold face is FandolSong');
+    assert.ok(fandol.family.includes('FandolSong'), `fandol heading CJK family uses FandolSong: ${fandol.family}`);
+    assert.ok(!fandol.family.includes('FandolHei'), 'fandol heading does not declare FandolHei');
 
-    const disabled = await measure(browser, document('\\ctexset{heading=false}'), 'heading-false.tex');
-    assert.equal(disabled.styled, false, 'heading=false uses the western heading path');
-    assert.equal(disabled.cjkFace, null, 'heading=false has no ctex heading face');
-    assert.ok(!disabled.family.includes('FandolHei'), 'heading=false does not use the hei heading face');
-    assert.notEqual(disabled.align, 'center', 'heading=false is not centered');
+    const heiti = await measure(browser, document(CTEXART, '\\ctexset{section/format=\\Large\\bfseries\\centering\\heiti}'), 'heading-heiti.tex');
+    assert.equal(heiti.cjkFace, 'hei', '\\heiti is parsed into the heading face');
+    assert.ok(heiti.family.includes('FandolHei'), 'explicit heiti face uses FandolHei');
 
-    console.log('PASS Chinese heading uses the ctex hei face');
+    const ignored = await measure(browser, document('\\documentclass[UTF8,scheme=chinese,heading=false]{ctexart}'), 'heading-class-false.tex');
+    assert.ok(ignored.styled, 'ctex classes ignore the heading option');
+    assert.equal(ignored.align, 'center', 'ctex classes keep the ctex heading layout');
+
+    // Standard classes keep their own section block, but ctex still maps CJK
+    // \bfseries through the fontset, so the heading face must be resolved too.
+    const standard = await measure(browser, document(ARTICLE_CTEX), 'heading-article.tex');
+    assert.equal(standard.styled, false, 'standard article+ctex keeps its own heading block');
+    assert.equal(standard.cjkFace, 'hei', 'standard article+ctex heading uses the ctex bold face');
+    assert.ok(standard.family.includes('FandolHei'), `standard article heading uses FandolHei: ${standard.family}`);
+    assert.notEqual(standard.align, 'center', 'standard article heading is not centered');
+
+    const standardFandol = await measure(browser, document('\\documentclass{article}\n\\usepackage[UTF8,fontset=fandol]{ctex}'), 'heading-article-fandol.tex');
+    assert.equal(standardFandol.styled, false, 'standard article+ctex stays unstyled');
+    assert.equal(standardFandol.cjkFace, 'song', 'explicit fontset=fandol standard heading uses the serif bold face');
+    assert.ok(standardFandol.family.includes('FandolSong'), `standard fandol heading uses FandolSong: ${standardFandol.family}`);
+
+    const explicit = await measure(browser, document('\\documentclass{article}\n\\usepackage[UTF8,heading=true]{ctex}'), 'heading-true.tex');
+    assert.ok(explicit.styled, 'heading=true enables the ctex heading block');
+    assert.equal(explicit.align, 'center', 'heading=true is centered');
+
+    console.log('PASS Chinese heading faces follow the fontset');
   } finally {
     await browser.close();
     server.close();

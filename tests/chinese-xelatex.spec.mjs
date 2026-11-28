@@ -1,9 +1,11 @@
-// Step 1 baseline generator: compile the Chinese fixtures with XeLaTeX twice,
-// extract machine-readable coordinates from the PDF (pdftotext -bbox), the TOC
-// entries from .toc, and the LIENAE probe lines from .log.
+// Step 1 baseline generator: compile the Chinese fixtures with XeLaTeX, extract
+// machine-readable coordinates from the PDF (pdftotext -bbox), the TOC entries
+// from .toc, and the LIENAE probe lines from .log.
 //
 // Run: node tests/chinese-xelatex.spec.mjs [--fixture name]
-// Output: tests/fixtures/chinese/expected/<name>.json and _meta.json
+// Output: tests/fixtures/chinese/expected/<name>.json and _meta.json; fixtures
+// that are expected to be rejected (compile errors) go to expected-errors/ so
+// the compiling-baseline suite keeps asserting ok=true for every snapshot.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,6 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const fixturesDir = join(root, 'tests', 'fixtures', 'chinese');
 const expectedDir = join(fixturesDir, 'expected');
+const expectedErrorsDir = join(fixturesDir, 'expected-errors');
 const buildRoot = join(fixturesDir, 'build');
 
 const CONVERSION = {
@@ -21,6 +24,19 @@ const CONVERSION = {
   cssPxPerTexPt: 96 / 72.27,
   texPtPerCssPx: 72.27 / 96,
 };
+
+// Prefer the poppler tools that ship with the pinned TeX Live next to
+// xelatex; Git Bash may otherwise resolve Xpdf's pdftotext, which lacks -bbox.
+const texBin = (() => {
+  try {
+    const path = execFileSync('kpsewhich', ['--var-value', 'SELFAUTOLOC'], { encoding: 'utf8' }).trim();
+    return path || null;
+  } catch { return null; }
+})();
+function tool(name) {
+  const candidate = texBin ? join(texBin, process.platform === 'win32' ? `${name}.exe` : name) : null;
+  return candidate && existsSync(candidate) ? candidate : name;
+}
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, {
@@ -192,13 +208,116 @@ function parseLog(log) {
   };
 }
 
+function parseFonts(pdf) {
+  const output = run(tool('pdffonts'), [pdf]);
+  const rows = [];
+  for (const line of output.split(/\r?\n/).slice(2)) {
+    if (!line.trim()) continue;
+    // Font names can be as wide as the column, leaving a single separating
+    // space, so anchor on the fixed right-hand columns instead.
+    const match = /^(.*?)\s+(CID Type 0C|CID Type 2|CID Type 0|CID TrueType|Type 1C|Type 1|Type 3|TrueType)\s+(\S+)\s+(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+$/.exec(line.trim());
+    if (!match) continue;
+    const [, name, type, encoding, embedded, subset, unicode] = match;
+    const prefix = /^([A-Z]{6})\+/.exec(name)?.[1] ?? null;
+    rows.push({
+      name,
+      prefix,
+      base: name.replace(/^[A-Z]{6}\+/, '').replace(/-Identity-[HV]$/, ''),
+      type, encoding,
+      embedded: embedded === 'yes',
+      subset: subset === 'yes',
+      unicode: unicode === 'yes',
+    });
+  }
+  return rows;
+}
+
+// Per-line embedded font evidence. poppler's XML reports the subset family
+// without the style suffix; join it to pdffonts' full PostScript name.
+function parseSpans(pdf, fonts) {
+  let xml = '';
+  try { xml = run(tool('pdftohtml'), ['-xml', '-i', '-stdout', pdf]); } catch { return []; }
+  const byPrefix = new Map(fonts.filter(font => font.prefix).map(font => [font.prefix, font.base]));
+  const pages = [];
+  for (const page of xml.matchAll(/<page\b([^>]*)>([\s\S]*?)<\/page>/g)) {
+    const specs = new Map();
+    for (const spec of page[2].matchAll(/<fontspec\b([^>]*)\/>/g)) {
+      const attrs = attributes(spec[1]);
+      const family = attrs.family || '';
+      const prefix = family.slice(0, 6);
+      specs.set(attrs.id, { family, base: byPrefix.get(prefix) ?? family.replace(/^[A-Z]{6}\+/, ''), size: Number(attrs.size) });
+    }
+    const spans = [];
+    for (const text of page[2].matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)) {
+      const attrs = attributes(text[1]);
+      const spec = specs.get(attrs.font) ?? { family: '', base: '', size: Number(attrs.height) };
+      const value = decodeXml(text[2].replace(/<[^>]+>/g, ''));
+      if (!value.trim()) continue;
+      spans.push({
+        text: value,
+        bold: /<b>/.test(text[2]),
+        font: spec.base,
+        family: spec.family,
+        size: spec.size,
+        x: Number(((Number(attrs.left) || 0) * 72 / 96).toFixed(3)),
+        y: Number(((Number(attrs.top) || 0) * 72 / 96).toFixed(3)),
+      });
+    }
+    pages.push(spans);
+  }
+  return pages;
+}
+
+// Horizontal rule geometry (booktabs/midrule) from the vector PDF. Text
+// bounding boxes cannot tell a top rule from a cell baseline, so the table
+// baselines need the actual stroked paths.
+function parseRules(pdf, pageCount, outDir, name) {
+  const pages = [];
+  for (let page = 1; page <= pageCount; page++) {
+    const svgPath = join(outDir, `${name}-${page}.svg`);
+    try {
+      run(tool('pdftocairo'), ['-svg', '-f', String(page), '-l', String(page), pdf, svgPath]);
+    } catch {
+      pages.push([]);
+      continue;
+    }
+    if (!existsSync(svgPath)) { pages.push([]); continue; }
+    const svg = readFileSync(svgPath, 'utf8');
+    const rules = [];
+    for (const match of svg.matchAll(/<path\b([^>]*)\/>/g)) {
+      const attrs = attributes(match[1]);
+      if (!/fill:none/.test(attrs.style || '') || !attrs.d || !attrs.transform) continue;
+      const matrix = /matrix\(([^)]+)\)/.exec(attrs.transform);
+      const d = /^M\s+(-?[\d.]+)\s+(-?[\d.]+)\s+L\s+(-?[\d.]+)\s+(-?[\d.]+)$/.exec(attrs.d.trim());
+      if (!matrix || !d) continue;
+      const [a, b, c, d0, e, f] = matrix[1].split(',').map(Number);
+      const [x1, y1, x2, y2] = d.slice(1).map(Number);
+      if (Math.abs(y1 - y2) > 1) continue;
+      // SVG matrix(a b c d e f): x'=a*x+c*y+e, y'=b*x+d*y+f.
+      const yLine = b * x1 + d0 * y1 + f;
+      const xLine = a * x1 + c * y1 + e;
+      const xLine2 = a * x2 + c * y2 + e;
+      rules.push({
+        x: Number(Math.min(xLine, xLine2).toFixed(3)),
+        xMax: Number(Math.max(xLine, xLine2).toFixed(3)),
+        y: Number(yLine.toFixed(3)),
+        width: Number((Number(/stroke-width:([\d.]+)/.exec(attrs.style || '')?.[1] || 0) * Math.abs(a)).toFixed(3)),
+      });
+    }
+    pages.push(rules.sort((left, right) => left.y - right.y || left.x - right.x));
+  }
+  return pages;
+}
+
 function compileOne(texPath) {
   const name = basename(texPath, '.tex');
   const outDir = join(buildRoot, name);
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
   copyFileSync(texPath, join(outDir, `${name}.tex`));
-  for (let pass = 1; pass <= 2; pass++) {
+  // Three passes: the first run writes the .toc, the second let the TOC \write
+  // entries reflect the final page numbers after the TOC itself changed length.
+  for (let pass = 1; pass <= 3; pass++) {
     try {
       run('xelatex', ['-interaction=nonstopmode', '-halt-on-error', `${name}.tex`], { cwd: outDir });
     } catch (error) {
@@ -209,8 +328,11 @@ function compileOne(texPath) {
   const pdf = join(outDir, `${name}.pdf`);
   if (!existsSync(pdf)) return { name, ok: false, error: 'no PDF produced' };
   const bboxPath = join(outDir, `${name}.bbox.xhtml`);
-  run('pdftotext', ['-bbox', pdf, bboxPath]);
+  run(tool('pdftotext'), ['-bbox', pdf, bboxPath]);
   const pages = parseBbox(readFileSync(bboxPath, 'utf8'));
+  const fonts = /^pr56-/.test(name) ? parseFonts(pdf) : [];
+  const spans = /^pr56-/.test(name) ? parseSpans(pdf, fonts) : [];
+  const rules = /^pr56-visual-table/.test(name) ? parseRules(pdf, pages.length, outDir, name) : [];
   const tocPath = join(outDir, `${name}.toc`);
   const toc = existsSync(tocPath) ? parseToc(readFileSync(tocPath, 'utf8')) : [];
   const logPath = join(outDir, `${name}.log`);
@@ -221,6 +343,8 @@ function compileOne(texPath) {
     ok: true,
     sourceHash: sha256File(texPath),
     pages,
+    ...(spans.length ? { fonts, spans } : {}),
+    ...(rules.length ? { rules } : {}),
     toc,
     probes: diagnostics.probes,
     diagnostics: { missing: diagnostics.missing, overfull: diagnostics.overfull, underfull: diagnostics.underfull },
@@ -240,6 +364,7 @@ function main() {
     process.exit(1);
   }
   mkdirSync(expectedDir, { recursive: true });
+  mkdirSync(expectedErrorsDir, { recursive: true });
   mkdirSync(buildRoot, { recursive: true });
   const fixtures = readdirSync(fixturesDir)
     .filter(file => file.endsWith('.tex') && (!only || file === `${only}.tex`))
@@ -273,7 +398,7 @@ function main() {
     if (!result.ok) {
       console.log('FAILED');
       console.error(result.error);
-      writeFileSync(join(expectedDir, `${basename(file, '.tex')}.json`), JSON.stringify(result, null, 1) + '\n', 'utf8');
+      writeFileSync(join(expectedErrorsDir, `${basename(file, '.tex')}.json`), JSON.stringify(result, null, 1) + '\n', 'utf8');
       meta.fixtures.push({ name: result.name, ok: false });
       continue;
     }

@@ -1,0 +1,73 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{wrapfig}
+\begin{document}
+\begin{figure}[H]
+\centering
+\includegraphics[width=4cm]{example-image-a}
+\caption{}
+\end{figure}
+\begin{figure}[H]
+\caption{标题在图形上方。}
+\centering
+\includegraphics[width=4cm]{example-image-b}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=4cm]{example-image-c}
+\caption*{星号标题 $x_1$。}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=4cm]{example-image-a}
+\caption{源码软换行
+在这里折叠为空格。}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=4cm]{example-image-b}
+\caption{第一行\\第二行}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=4cm]{example-image-c}
+\caption{价格 \$5 与行内 \(y^2\)。}
+\end{figure}
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.4\textwidth}
+\centering
+\includegraphics[width=3cm]{example-image-a}
+\caption{子图一
+$a_1$}
+\end{subfigure}
+\caption{总标题 $\mathcal{PT}$。}
+\end{figure}
+\begin{wrapfigure}{r}{0.4\textwidth}
+\centering
+\includegraphics[width=3cm]{example-image-b}
+\caption{环绕图第一行
+第二行 $w_1$}
+\end{wrapfigure}
+环绕图正文。
+\begin{figure}[H]
+\centering
+\includegraphics[width=4cm]{example-image-b}
+\caption{短题注 $C_2=0.8\,\mu\mathrm{F}$ 与 $R_1$。}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=4cm]{example-image-c}
+\caption{题注 $C_2=0.8\,\mu\mathrm{F}$、$R_1=10\,\mathrm{k\Omega}$、$L_1=2\,\mathrm{mH}$、$f=1\,\mathrm{kHz}$。}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=4cm]{example-image-a}
+\caption{这是一段很长的纯文本题注，用来检验浏览器在有限版心宽度下是否按照实际渲染宽度自动折行，而不是根据原始 LaTeX 字符串的长度做出错误判断。题注继续扩展，包含实验条件、样品编号、测量温度与拟合参数的说明，并重复若干次以超过一行：样品编号 A1、A2、A3，测量温度 300K、250K、200K、150K，拟合参数 $\alpha$ 与 $\beta$，重复测量三次后取平均。}
+\end{figure}
+\end{document}

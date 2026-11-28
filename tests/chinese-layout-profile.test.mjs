@@ -71,17 +71,23 @@ test('standard ctex package, chaptered classes and non-ctex documents', () => {
   const ctexart = typesetProfile('\\documentclass[fontset=fandol]{ctexart}');
   assert.ok(near(packaged.fontSize, value(ctexart.fontSize)));
   assert.ok(near(packaged.lineHeight, value(ctexart.lineHeight)));
-  assert.equal(packaged.pageStyle, 'headings');
+  // ctex only switches a standard class to headings when heading=true.
+  assert.equal(packaged.pageStyle, 'plain');
+  assert.equal(typesetProfile('\\documentclass{article}\\usepackage[heading=true]{ctex}').pageStyle, 'headings');
 
   const book = typesetProfile('\\documentclass{ctexbook}');
   assert.equal(book.className, 'book');
   assert.equal(book.rawClassName, 'ctexbook');
   assert.equal(book.baseClassName, 'book');
   assert.equal(book.pageStyle, 'headings');
+  assert.equal(typesetProfile('\\documentclass{book}\\usepackage{ctex}').pageStyle, 'headings');
+  assert.equal(typesetProfile('\\documentclass{book}\\usepackage{ctex}').twoside, true);
+  assert.equal(typesetProfile('\\documentclass[oneside]{book}\\usepackage{ctex}').twoside, false);
 
   const report = typesetProfile('\\documentclass{ctexrep}');
   assert.equal(report.className, 'report');
   assert.equal(report.rawClassName, 'ctexrep');
+  assert.equal(report.pageStyle, 'plain');
 
   const plain = typesetProfile('\\documentclass{article}');
   assert.equal(plain.className, 'article');

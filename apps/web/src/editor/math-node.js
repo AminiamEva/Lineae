@@ -6,6 +6,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
 import { mathDocumentSource, mathEditorSource, numberedMathRows } from '../../latex/math-environments.mjs';
+import { installMathFieldStyle } from './math-field-style.js';
 
 let mathPointerField=null;
 if(typeof document!=='undefined')document.addEventListener('pointerdown',event=>{mathPointerField=event.composedPath().find(node=>node?.tagName==='MATH-FIELD')??null;},true);
@@ -259,50 +260,6 @@ export function insertFormula(editor, display = false, latex = '', range, onFocu
   else chain.insertContent(content);
   chain.run();
   focusFormula(editor, id, onFocus);
-}
-
-const mathFieldStyle = `
-  .ML__text { font-family: inherit; }
-  .ML__is-inline, .ML__container, .ML__content { text-indent: 0; }
-  .ML__content { padding-left: 0 !important; padding-right: 0 !important; }
-  /* MathLive adds a 1-2px scroll range around the baseline; on Windows that
-     turns into a visible native scrollbar under an inline formula. */
-  .ML__content { overflow: visible !important; scrollbar-width: none; }
-  .ML__content::-webkit-scrollbar { display: none; }
-  :host([data-lineae-editing]) [data-lineae-integrand] { background:light-dark(#e9f4ed,#304a3b); border-radius:.15em; }
-  :host([data-empty-matrix-cell]) .ML__caret { position:relative; }
-  :host([data-empty-matrix-cell]) .ML__caret::after {
-    content:""; position:absolute; left:50%; top:-.8em; width:.66em; height:1em;
-    box-sizing:border-box; transform:translateX(-50%);
-    border:1px solid currentColor; border-radius:.16em;
-    opacity:.45; pointer-events:none;
-  }
-  .delimiter-ghost { display:inline-flex; gap:.1em; pointer-events:none; vertical-align:baseline; }
-  .delimiter-ghost-slot { position:relative; display:inline-flex; justify-content:center; align-items:center; width:.65em;
-    height:1em; border-radius:.15em; line-height:1; color:inherit; background:light-dark(#e8effa,#37445c); }
-  .delimiter-ghost-slot + .delimiter-ghost-slot { background:light-dark(#efe9f7,#483b58); }
-  .delimiter-ghost-slot.is-active { box-shadow:inset 0 0 0 1px #749bd0; }
-  .delimiter-ghost-slot.is-active::after { content:""; position:absolute; left:50%; top:12%; bottom:12%; width:1.5px;
-    border-radius:1px; background:#2f6fd0; translate:-50% 0; animation:delimiter-caret-blink .9s steps(1) infinite; }
-  @keyframes delimiter-caret-blink { 0%,49% { opacity:1; } 50%,100% { opacity:0; } }
-  :host([data-lineae-editing]) :is(.ML__mathbf, .ML__mathbfit, .ML__bb, .ML__cal, .ML__frak, .ML__script, .ML__sans, .ML__tt) {
-    background: light-dark(rgba(77,124,179,.10), rgba(120,170,230,.18));
-    border-radius: 2px;
-  }
-  :host([data-lineae-editing]) .ML__mediumspace {
-    background: light-dark(#d9f2df,#2f5138);
-    border-radius: 2px;
-    box-shadow: 0 0 0 1px light-dark(#b7e3c2,#3f6b4b) inset;
-  }
-`;
-
-function installMathFieldStyle(field) {
-  const root = field.shadowRoot;
-  if (!root || root.querySelector('style[data-lineae-field]')) return;
-  const style = document.createElement('style');
-  style.dataset.lineaeField = '';
-  style.textContent = mathFieldStyle;
-  root.append(style);
 }
 
 function commitUnclosedFences(field) {
@@ -952,6 +909,9 @@ export const MathNode = Node.create({
         field.smartSuperscript = false;
         field.environmentPopoverPolicy = 'off';
         field.mathModeSpace = '\\space';
+        const mathStyle=getComputedStyle(field);
+        const fontSize=parseFloat(mathStyle.fontSize),lineHeight=parseFloat(mathStyle.lineHeight);
+        if(fontSize>0&&lineHeight>0)field.registers.baselineSkip=lineHeight/fontSize;
         installMathFieldStyle(field);
         field.toggleAttribute('data-lineae-editing',field.hasFocus());
         const root=field.shadowRoot;

@@ -1,0 +1,205 @@
+{
+ "name": "pr56-heading-heiti",
+ "ok": true,
+ "sourceHash": "ff128e15e5756750ff2c06c301a9a4b64889a6eb8af7f4285dcd6d0d07316b1b",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 29.426,
+     "w": 4.981,
+     "h": 9.963
+    },
+    {
+     "text": "中文标题：标点，测试。",
+     "x": 77.306,
+     "y": 28.689,
+     "w": 109.589,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.932,
+     "y": 29.426,
+     "w": 4.981,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 212.142,
+     "y": 61.846,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "中文标题：标点，测试。",
+     "x": 234.565,
+     "y": 60.784,
+     "w": 157.808,
+     "h": 14.346
+    },
+    {
+     "text": "中文正文段落。",
+     "x": 82.287,
+     "y": 90.856,
+     "w": 69.738,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 28.689,
+     "baseline": 39.389,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "中文标题：标点，测试。11"
+    },
+    {
+     "y": 60.784,
+     "baseline": 76.192,
+     "x": 212.142,
+     "xMax": 392.373,
+     "text": "中文标题：标点，测试。1"
+    },
+    {
+     "y": 90.856,
+     "baseline": 100.819,
+     "x": 82.287,
+     "xMax": 152.025,
+     "text": "中文正文段落。"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "LYYSUU+LMRomanSlant10-Regular-Identity-H",
+   "prefix": "LYYSUU",
+   "base": "LMRomanSlant10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "ZSGSWH+FandolKai-Regular-Identity-H",
+   "prefix": "ZSGSWH",
+   "base": "FandolKai-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "WEKWBI+LMRoman10-Regular-Identity-H",
+   "prefix": "WEKWBI",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "FIICAO+LMRoman12-Bold-Identity-H",
+   "prefix": "FIICAO",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "DTZWMC+FandolHei-Bold-Identity-H",
+   "prefix": "DTZWMC",
+   "base": "FandolHei-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "BFHFFW+FandolSong-Regular-Identity-H",
+   "prefix": "BFHFFW",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRomanSlant10-Regular",
+    "family": "LYYSUU+LMRomanSlant10",
+    "size": 15,
+    "x": 70.5,
+    "y": 33
+   },
+   {
+    "text": "中文标题：标点，测试。",
+    "bold": false,
+    "font": "FandolKai-Regular",
+    "family": "ZSGSWH+FandolKai",
+    "size": 15,
+    "x": 87,
+    "y": 32.25
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "WEKWBI+LMRoman10",
+    "size": 15,
+    "x": 594,
+    "y": 33
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "FIICAO+LMRoman12",
+    "size": 22,
+    "x": 238.5,
+    "y": 69.75
+   },
+   {
+    "text": "中文标题：标点，测试。",
+    "bold": true,
+    "font": "FandolHei-Bold",
+    "family": "DTZWMC+FandolHei",
+    "size": 22,
+    "x": 264,
+    "y": 68.25
+   },
+   {
+    "text": "中文正文段落。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "BFHFFW+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 102
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

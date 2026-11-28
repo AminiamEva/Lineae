@@ -388,6 +388,7 @@ export function importBlock(block, options={}) {
         type: 'table',
         attrs: {
           columns: tabular.columns, booktabs, borderMode,
+          trailingRules: tabular.trailing,
           columnLayout: JSON.stringify(tabular.columnLayout?.boundaries??[]),
           columnRules: tabular.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false,
           arrayStretch: Number.isFinite(arrayStretch) ? arrayStretch : null,
@@ -420,6 +421,7 @@ export function importBlock(block, options={}) {
     return {
       type: 'table',
       attrs: { atomicTabular:true, columns: table.columns, booktabs, borderMode,
+        trailingRules: table.trailing,
         columnLayout: JSON.stringify(table.columnLayout?.boundaries??[]),
         columnRules: table.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false },
       content: table.rows.map(row => ({
@@ -478,7 +480,16 @@ export function structuralCommandAt(source,token){
 
 function importSegment(block,options) {
   const nodes = [];
-  let cursor = 0;
+  let cursor = 0, displayEnd = null;
+  function append(node, mathEnd = null) {
+    if (node?.type === 'paragraph' && displayEnd !== null) {
+      const start = trivia(block,displayEnd);
+      const blank = Array.from(sourceStructure(block.slice(displayEnd,start))).some(token => token.kind === 'blank');
+      if (!blank) node = {...node,attrs:{...node.attrs,afterDisplay:true}};
+    }
+    if (node) nodes.push(node);
+    displayEnd = mathEnd;
+  }
   for (const token of sourceStructure(block)) {
     if (!token.topLevel || token.index<cursor) continue;
     // The scanner keeps nested environments and literal content opaque. Split
@@ -493,38 +504,37 @@ function importSegment(block,options) {
       const start=prefix.trim()?token.index:cursor;
       if(prefix.trim()) {
         const before=trivia(prefix)===prefix.length?rawNode(prefix):importBlock(prefix,options);
-        if(before)nodes.push(before);
+        append(before);
       }
       // Whitespace remains owned by the original environment source. Comments
       // between environments stay opaque rather than being discarded as text.
       const end=closing.end+(block.slice(closing.end).match(/^\s*/)?.[0].length??0);
-      nodes.push(importBlock(block.slice(start,end),options));
+      const imported=importBlock(block.slice(start,end),options);
+      append(imported,imported?.type==='mathBlock'?closing.end:null);
       cursor=trivia(block,end);
       if(cursor>end)nodes.push(rawNode(block.slice(end,cursor)));
       continue;
     }
     if (token.kind==='displayMath') {
       const before=importBlock(block.slice(cursor,token.index),options);
-      if(before)nodes.push(before);
-      nodes.push({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}});
+      append(before);
+      append({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}},token.end);
       cursor=token.end;
       continue;
     }
     const declaration=counterDeclarationAt(block,token.index);
-    if(declaration){const before=importBlock(block.slice(cursor,token.index),options);if(before)nodes.push(before);nodes.push({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
+    if(declaration){append(importBlock(block.slice(cursor,token.index),options));append({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
     const command=structuralCommandAt(block,token);
     if(!command)continue;
     const {toc,title,structural,layout,end}=command;
-    const before = importBlock(block.slice(cursor, token.index),options);
-    if (before) nodes.push(before);
-    if (toc) nodes.push({ type: 'tableOfContents' });
-    else if(structural)nodes.push(importBlock(token.value,options));
-    else if(layout)nodes.push({type:'layoutCommand',attrs:{command:layout[0]}});
-    else nodes.push(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)));
+    append(importBlock(block.slice(cursor, token.index),options));
+    if (toc) append({ type: 'tableOfContents' });
+    else if(structural)append(importBlock(token.value,options));
+    else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
+    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)));
     cursor = end;
   }
-  const after = importBlock(block.slice(cursor),options);
-  if (after) nodes.push(after);
+  append(importBlock(block.slice(cursor),options));
   return nodes;
 }
 

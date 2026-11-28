@@ -7,10 +7,20 @@ import { imageWidthPattern, relativeImageWidth, tikzLooksCircuit } from '../../l
 import { rememberAsset, resolveImageAsset, onAssetsChanged } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
+import { captionMetrics, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
 
 const rasterTypes = new Set(['image/png','image/jpeg','image/jpg','image/pjpeg','image/webp','image/gif','image/avif']);
-let measureContext = null;
 let suppressImageClickUntil = 0;
+
+function applyCaptionStyle(caption,captionLabel,captionText){
+  if(!caption.getClientRects().length)return;
+  const numbered=caption.dataset.captionNumbered==='true';
+  const labelWidth=numbered?captionLabel.getBoundingClientRect().width:0;
+  const gap=numbered?(Number.parseFloat(getComputedStyle(caption).columnGap)||0):0;
+  const {lines,width}=captionMetrics(captionText);
+  const next=!captionText.textContent||(lines<=1&&labelWidth+gap+width<=caption.clientWidth+0.5)?'single':'multi';
+  if(caption.dataset.captionStyle!==next)caption.dataset.captionStyle=next;
+}
 
 export function chooseImageFile(callback, {multiple=false}={}) {
   const input = document.createElement('input');
@@ -221,23 +231,13 @@ export const Subfigures = Node.create({
         if(typeof position!=='number')return;
         editor.view.dispatch(closeHistory(editor.state.tr).setNodeMarkup(position,undefined,{...node.attrs,caption:text,captionEnabled:true}));
       };
-      const measureCaption=()=>{
-        if(!caption.getClientRects().length)return;
-        const style=getComputedStyle(captionText);
-        measureContext??=document.createElement('canvas').getContext('2d');
-        if(measureContext)measureContext.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
-        const text=captionText.textContent??'';
-        const numbered=caption.dataset.captionNumbered==='true';
-        const labelWidth=numbered?captionLabel.getBoundingClientRect().width:0;
-        const gap=numbered?(Number.parseFloat(getComputedStyle(caption).columnGap)||0):0;
-        const textWidth=measureContext?.measureText(text).width??0;
-        const available=caption.clientWidth;
-        caption.dataset.captionStyle=!text||labelWidth+gap+textWidth<=available+0.5?'single':'multi';
-      };
+      const measureCaption=()=>applyCaptionStyle(caption,captionLabel,captionText);
       captionText.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();captionText.blur();}});
+      captionText.addEventListener('focus',()=>focusCaptionSource(captionText,node.attrs.caption??''));
       captionText.addEventListener('blur',()=>{
         const text=captionText.textContent.trim();
         if(text!==(node.attrs.caption??''))updateCaption(text);
+        else renderCaptionPreview(captionText,node.attrs.caption??'');
       });
       captionText.addEventListener('input',measureCaption);
       captionText.addEventListener('click',()=>captionText.focus());
@@ -251,7 +251,7 @@ export const Subfigures = Node.create({
         caption.dataset.captionName=page?.dataset.figureName||(zh?t('图','Figure'):'Figure');
         captionLabel.dataset.captionName=caption.dataset.captionName;
         captionText.setAttribute('data-placeholder',zh?t('题注','Caption'):'Caption');
-        if(document.activeElement!==captionText)captionText.textContent=node.attrs.caption??'';
+        if(document.activeElement!==captionText)renderCaptionPreview(captionText,node.attrs.caption??'');
         const spacing=node.attrs.spacing??'\\quad';
         row.dataset.spacing=/hfill/.test(spacing)?'hfill':/quad/.test(spacing)?'quad':'other';
         requestAnimationFrame(measureCaption);
@@ -265,10 +265,14 @@ export const Subfigures = Node.create({
       };
       row.addEventListener('mousedown',selectGroup);
       captionLabel.addEventListener('mousedown',selectGroup);
+      const captionObserver=new ResizeObserver(()=>requestAnimationFrame(measureCaption));
+      captionObserver.observe(caption);
+      document.fonts?.ready.then(()=>{if(caption.isConnected)requestAnimationFrame(measureCaption);});
       refresh();
       return {dom,contentDOM:row,stopEvent:event=>caption.contains(event.target)||groupHandle.contains(event.target),
         ignoreMutation:mutation=>!row.contains(mutation.target),
-        update(next){if(next.type!==node.type)return false;node=next;refresh();return true;}};
+        update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},
+        destroy(){captionObserver.disconnect();}};
     };
   },
 });
@@ -374,24 +378,19 @@ export const DocumentImage = Node.create({
       captionText.addEventListener('keydown',event=>{
         if(event.key==='Enter'){event.preventDefault();captionText.blur();}
       });
+      captionText.addEventListener('focus',()=>focusCaptionSource(captionText,node.attrs.caption??''));
       captionText.addEventListener('blur',()=>{
         const text=captionText.textContent.trim();
         if(text!==(node.attrs.caption??''))update({caption:text},node);
+        else {
+          renderCaptionPreview(captionText,node.attrs.caption??'');
+          measureCaption();
+          captionText.dispatchEvent(new CustomEvent('lineae-caption-layout',{bubbles:true}));
+        }
       });
       const measureCaption = () => {
-        if(!caption.getClientRects().length)return;
-        const style=getComputedStyle(captionText);
-        measureContext??=document.createElement('canvas').getContext('2d');
-        if(measureContext){
-          measureContext.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
-        }
-        const text=captionText.textContent??'';
-        const numbered=caption.dataset.captionNumbered==='true';
-        const labelWidth=numbered?captionLabel.getBoundingClientRect().width:0;
-        const gap=numbered?(Number.parseFloat(getComputedStyle(caption).columnGap)||0):0;
-        const textWidth=measureContext?.measureText(text).width??0;
-        const available=caption.clientWidth;
-        caption.dataset.captionStyle=!text||labelWidth+gap+textWidth<=available+0.5?'single':'multi';
+        calibrateXeCaptionMath(captionText, editor.view.dom.dataset.paragraphProfile);
+        applyCaptionStyle(caption,captionLabel,captionText);
       };
       captionText.addEventListener('input',measureCaption);
       captionText.addEventListener('click',()=>captionText.focus());
@@ -636,7 +635,7 @@ export const DocumentImage = Node.create({
         }
         image.alt=node.attrs.path;
         syncHandleVisibility();
-        captionText.textContent=node.attrs.caption??'';
+        if(document.activeElement!==captionText)renderCaptionPreview(captionText,node.attrs.caption??'');
         const captionEnabled=node.attrs.captionEnabled;
         caption.hidden=!captionEnabled;
         caption.dataset.captionNumbered=String(Boolean(captionEnabled && node.attrs.captionNumbered!==false));
@@ -786,6 +785,7 @@ export const DocumentImage = Node.create({
       dom.append(imageFrame,resourceStatus,button,caption,controls);
       const captionObserver=new ResizeObserver(()=>requestAnimationFrame(measureCaption));
       captionObserver.observe(caption);
+      document.fonts?.ready.then(()=>{if(dom.isConnected)requestAnimationFrame(measureCaption);});
       let layoutWidth=dom.clientWidth,layoutFrame=0;
       const layoutObserver=new ResizeObserver(()=>{
         const width=dom.clientWidth;

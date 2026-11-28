@@ -277,10 +277,20 @@ export const TableOfContents = Node.create({
       let rows = [];
       let retry = 0;
       let currentKeys = '';
+      const updateLeaderSpacing = () => {
+        const leader = [...dom.querySelectorAll('.toc-leader')].find(element => getComputedStyle(element).display !== 'none');
+        if (!leader) return;
+        const style = getComputedStyle(leader);
+        const context = document.createElement('canvas').getContext('2d');
+        context.font = style.font || [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+        const dotStep = context.measureText('.').width + Number.parseFloat(style.fontSize) / 2;
+        dom.style.setProperty('--toc-dotsep', dotStep + 'px');
+      };
       const updatePages = () => {
         const page = editor.view.dom.closest('.document-page');
         const sheet = page?.querySelector('.document-sheet');
         if (!page || !sheet) return;
+        updateLeaderSpacing();
         const pageRect = page.getBoundingClientRect();
         const pitch = sheet.offsetHeight + (Number.parseFloat(getComputedStyle(page).getPropertyValue('--page-gap')) || 0);
         const zoom = pageRect.width / page.offsetWidth || 1;
@@ -318,6 +328,7 @@ export const TableOfContents = Node.create({
         title.dataset.zh = '目录';
         title.dataset.en = 'Contents';
         title.textContent = chinese.names.contentsname || 'Contents';
+        if (chinese.enabled) title.dataset.headingCjkFace = chinese.headingFace;
         dom.dataset.tocChapters = String(chapters);
         dom.append(title);
         rows = model.entries.map(item => {
@@ -332,6 +343,7 @@ export const TableOfContents = Node.create({
           row.dataset.tocLevel = String(item.level);
           row.dataset.tocExplicit = String(item.explicit);
           row.dataset.tocSpecial = String(Boolean(config.special));
+          if (config.special && chinese.enabled) row.dataset.headingCjkFace = chinese.headingFace;
           row.style.setProperty('--toc-indent', config.indent + 'em');
           row.style.setProperty('--toc-numwidth', config.numwidth + 'em');
           const number = document.createElement('span');
@@ -352,7 +364,10 @@ export const TableOfContents = Node.create({
           row.addEventListener('click',jump);
           row.addEventListener('keydown',event=>{if(event.key==='Enter' || event.key===' '){event.preventDefault();jump();}});
           row.append(number, body, pageNumber);
-          dom.append(row);
+          const gap = document.createElement('div');
+          gap.className = 'toc-page-gap';
+          gap.setAttribute('aria-hidden','true');
+          dom.append(gap, row);
           return {position:item.position,page:pageNumber,matter:item.matter};
         });
         updatePages();

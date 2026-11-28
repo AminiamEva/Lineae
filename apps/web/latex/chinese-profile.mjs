@@ -81,9 +81,10 @@ const HEADING_SIZE = {
   '\\large': '1.2em', '\\normalsize': '1em', '\\small': '0.9em', '\\footnotesize': '0.8em',
   '\\scriptsize': '0.7em', '\\tiny': '0.6em',
 };
-// ctex maps CJK \bfseries to the hei family (zhhei), so Chinese headings use
-// FandolHei/SimHei rather than a bold Song face. cjkFace keeps that dimension
-// separate from the Latin weight/style commands.
+// ctex heading formats use \bfseries; the CJK bold face depends on the
+// fontset (FandolSong-Bold for fandol, hei for the platform fontsets), which
+// resolveHeadingStyles sets. cjkFace keeps that dimension separate from the
+// Latin weight/style commands.
 const DEFAULT_HEADING_STYLE = {
   part: { align: 'center', size: '1.44em', weight: 700, style: 'normal', cjkFace: 'hei', before: '3.5ex', after: '2.3ex', afterName: '1em', indent: '0', afterIndent: true, runin: false },
   chapter: { align: 'center', size: '2.07em', weight: 700, style: 'normal', cjkFace: 'hei', before: '3.5ex', after: '2.3ex', afterName: '1em', indent: '0', afterIndent: true, runin: false },
@@ -108,13 +109,18 @@ const CJK_FAMILY_FACES = { zhhei: 'hei', zhsong: 'song', zhkai: 'kai', zhfs: 'fa
 
 function applyHeadingCommands(style, value) {
   const text = String(value ?? '');
-  if (/\\centering\b/.test(text)) style.align = 'center';
-  if (/\\raggedright\b/.test(text)) style.align = 'left';
-  if (/\\raggedleft\b/.test(text)) style.align = 'right';
-  if (/\\bfseries\b/.test(text)) style.weight = 700;
-  if (/\\mdseries\b/.test(text)) style.weight = 400;
-  if (/\\itshape\b|\\slshape\b/.test(text)) style.style = 'italic';
-  if (/\\upshape\b/.test(text)) style.style = 'normal';
+  // Formatting declarations follow source order; the last effective one wins.
+  for (const match of text.matchAll(/\\(centering|raggedright|raggedleft|bfseries|mdseries|itshape|slshape|upshape)\b/g)) {
+    switch (match[1]) {
+      case 'centering': style.align = 'center'; break;
+      case 'raggedright': style.align = 'left'; break;
+      case 'raggedleft': style.align = 'right'; break;
+      case 'bfseries': style.weight = 700; break;
+      case 'mdseries': style.weight = 400; break;
+      case 'itshape': case 'slshape': style.style = 'italic'; break;
+      case 'upshape': style.style = 'normal'; break;
+    }
+  }
   for (const [command, size] of Object.entries(HEADING_SIZE)) {
     if (text.includes(command)) { style.size = size; break; }
   }
@@ -133,18 +139,36 @@ function applyHeadingCommands(style, value) {
   }
 }
 
-function resolveHeadingStyles(scheme, enabled, sections, { ctexClass = false, chapters = false, heading = true } = {}) {
+// ctex maps CJK \bfseries to the main font's BoldFont for the serif fontsets
+// (fandol/mac/ubuntu), but to SimHei on Windows. An absent fontset means
+// fontset=auto, which selects Windows on Windows.
+export function ctexBoldFace(fontset) {
+  return fontset === 'none' ? 'main'
+    : ['fandol', 'mac', 'macnew', 'macold', 'ubuntu'].includes(fontset) ? 'song' : 'hei';
+}
+
+function resolveHeadingStyles(scheme, enabled, sections, { ctexClass = false, chapters = false, heading = true, fontset = null } = {}) {
   // heading=false disables ctex heading styling entirely; the consumer then
-  // uses the standard article heading path.
+  // uses the standard article heading path but still needs the bold CJK face.
   if (!enabled || scheme !== 'chinese' || !heading) return null;
+  const boldFace = ctexBoldFace(fontset);
   const styles = {};
   for (const level of HEADING_LEVELS) {
     if (level === 'chapter' && (!ctexClass || !chapters)) continue;
-    const style = { ...DEFAULT_HEADING_STYLE[level] };
+    const style = { ...DEFAULT_HEADING_STYLE[level], cjkFace: boldFace };
     if (level === 'part' && chapters) style.size = '2.07em';
     if (level === 'section' && chapters) style.align = 'left';
     const declaration = sections[level] || {};
-    for (const key of ['format', 'nameformat', 'numberformat', 'titleformat']) {
+    if (declaration.format) {
+      // ctex format replaces the default; \normalfont semantics apply before
+      // the user's declarations, so omitted \bfseries/\centering do not stick.
+      style.align = 'left';
+      style.weight = 400;
+      style.style = 'normal';
+      style.cjkFace = 'main';
+      applyHeadingCommands(style, declaration.format);
+    }
+    for (const key of ['nameformat', 'numberformat', 'titleformat']) {
       if (declaration[key]) applyHeadingCommands(style, declaration[key]);
     }
     if (declaration.aftername) {
@@ -187,6 +211,7 @@ export function resolveChineseProfile({ className, preamble = '' } = {}) {
     if (names.includes('xeCJK')) hasXeCJK = true;
   }
   const enabled = Boolean(CTEX_BASE[rawClassName]) || hasCtexPackage;
+  const ctexClass = /^ctex(?:art|rep|book|beamer)$/i.test(rawClassName);
   const optionValue = key => classOptions[key] ?? ctexOptions[key];
 
   // Collect every declaration first so \ctexset can change the scheme before
@@ -215,13 +240,15 @@ export function resolveChineseProfile({ className, preamble = '' } = {}) {
   const ctexset = {};
   let zihaoExplicit = optionValue('zihao') !== undefined;
   const settings = {
-    heading: boolean(optionValue('heading'), scheme === 'chinese'),
+    // ctex classes always use the ctex heading machinery; the heading option
+    // only switches standard classes between ctex and their own headings.
+    heading: boolean(optionValue('heading'), ctexClass),
     zihao: optionValue('zihao') ?? (scheme === 'chinese' ? '5' : null),
     linespread: number(optionValue('linespread'), scheme === 'chinese' ? 1.3 : null),
     autoindent: boolean(optionValue('autoindent'), scheme === 'chinese'),
     punct: optionValue('punct') ?? 'quanjiao',
     space: optionValue('space') ?? 'auto',
-    fontset: optionValue('fontset') ?? (enabled ? 'fandol' : null),
+    fontset: optionValue('fontset') ?? (enabled ? 'auto' : null),
     linestretch: 1,
   };
 
@@ -249,6 +276,12 @@ export function resolveChineseProfile({ className, preamble = '' } = {}) {
 
   for (const entry of ctexsetEntries) applyCtexKey(entry.key, entry.value);
 
+  // ctex classes define their headings unconditionally (the heading option is
+  // accepted but has no effect there); standard classes keep their own heading
+  // block unless heading=true. scheme=plain selects the standard scheme for
+  // both, which is what XeLaTeX's ctex-scheme-plain-*.def does.
+  const heading = scheme === 'chinese' && (ctexClass || settings.heading);
+
   for (const match of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)) {
     const name = match[1] ?? match[2];
     const group = readGroup(source, match.index + match[0].length);
@@ -263,7 +296,7 @@ export function resolveChineseProfile({ className, preamble = '' } = {}) {
   return {
     enabled,
     scheme,
-    heading: settings.heading,
+    heading,
     className: rawClassName,
     rawClassName,
     baseClassName,
@@ -279,11 +312,13 @@ export function resolveChineseProfile({ className, preamble = '' } = {}) {
     punct: settings.punct,
     space: settings.space,
     fontset: settings.fontset,
+    headingFace: ctexBoldFace(settings.fontset),
     hasOtherCjkProvider: hasXeCJK,
     headingStyles: resolveHeadingStyles(scheme, enabled, sections, {
-      ctexClass: /^ctex(?:art|rep|book|beamer)$/i.test(rawClassName),
+      ctexClass,
       chapters: baseClassName === 'book' || baseClassName === 'report',
-      heading: settings.heading,
+      heading,
+      fontset: settings.fontset,
     }),
     ctexset,
   };

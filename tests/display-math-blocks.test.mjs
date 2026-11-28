@@ -105,6 +105,18 @@ for(const [open,close] of [['$$','$$'],['\\[','\\]']]) {
     assert.equal(changes.toReversed().reduce((s,c)=>s.slice(0,c.from)+c.insert+s.slice(c.to),source),source.replace('Before.','Edited.'));
   });
 }
+test('a paragraph continuing after display math retains its source indentation semantics',()=>{
+  for(const source of ['\\[x=y\\]\nAfter.','\\begin{equation}\nx=y\n\\end{equation}\nAfter.']) {
+    const nodes=importBlocks(source);
+    assert.deepEqual(nodes.map(node=>node.type),['mathBlock','paragraph']);
+    assert.equal(nodes[1].attrs.afterDisplay,true);
+    assert.equal(serialize({type:'doc',content:nodes}),source+'\n\n');
+  }
+  const separated=importBlocks('\\[x=y\\]\n\nAfter.');
+  assert.equal(separated[1].attrs?.afterDisplay,undefined);
+  assert.equal(serialize({type:'doc',content:separated}),'\\[x=y\\]\n\nAfter.\n\n');
+});
+
 test('ordinary inline math remains inline',()=>{
   const [p]=importBlocks(String.raw`A $x$ B \(y\) C`);
   assert.equal(p.type,'paragraph');assert.deepEqual(p.content.filter(n=>n.type==='math').map(n=>n.attrs.latex),['x','y']);

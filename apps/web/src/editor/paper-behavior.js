@@ -9,6 +9,7 @@ import { listMarkerCSS } from '../../latex/list-numbering.mjs';
 import { t } from '../ui/i18n.mjs';
 import { generalTikzPreviewWidget, openTikzStudio, tikzStagingFromPreamble, setTikzPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
+import { captionMetrics, renderCaptionPreview } from './caption-preview.js';
 
 function captionNameForPage(){
   const page=document.querySelector('.document-page');
@@ -18,7 +19,7 @@ function captionNameForPage(){
 // One caption widget instance per semantic key. The DOM is created once and
 // only its text/number/data attributes are updated; async measurement is
 // epoch-guarded so stale frames cannot touch a replaced widget.
-function createCaptionWidget(caption,number) {
+function createCaptionWidget(caption,number,placement) {
   const element=document.createElement('div');
   element.className='table-caption-widget';
   element.dataset.captionNumbered='true';
@@ -27,45 +28,56 @@ function createCaptionWidget(caption,number) {
   const text=document.createElement('span');
   text.className='table-caption-text';
   element.append(label,text);
-  let frame=0,epoch=0,currentCaption='',currentSignature='';
+  let frame=0,epoch=0,currentCaption='';
+  // Measurements coalesce into one frame instead of cancelling each other:
+  // the pagination pipeline can call update() on consecutive frames, and a
+  // pending frame already reads the latest rendered caption.
   const measure=()=>{
-    if(frame)cancelAnimationFrame(frame);
-    const token=++epoch,signature=currentSignature;
+    if(frame)return;
+    const token=epoch;
     frame=requestAnimationFrame(()=>{
       frame=0;
-      if(!element.isConnected||token!==epoch||signature!==currentSignature)return;
-      const style=getComputedStyle(text);
-      const context=document.createElement('canvas').getContext('2d');
-      if(!context)return;
-      context.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+      if(!element.isConnected||token!==epoch)return;
       const labelWidth=label.getBoundingClientRect().width;
       const gap=Number.parseFloat(getComputedStyle(element).columnGap)||0;
-      element.dataset.captionStyle=!currentCaption||labelWidth+gap+context.measureText(currentCaption).width<=element.clientWidth+0.5?'single':'multi';
+      const {lines,width}=captionMetrics(text);
+      const next=!currentCaption||(lines<=1&&labelWidth+gap+width<=element.clientWidth+0.5)?'single':'multi';
+      if(element.dataset.captionStyle!==next)element.dataset.captionStyle=next;
+      if(document.fonts?.status==='loading')document.fonts.ready.then(()=>{if(token===epoch&&element.isConnected)measure();});
     });
   };
-  const update=(nextCaption,nextNumber,signature)=>{
+  const update=(nextCaption,nextNumber,nextPlacement)=>{
     const numberText=nextNumber==null?'':String(nextNumber);
+    element.dataset.placement=nextPlacement??'';
     if(numberText)label.dataset.captionValue=numberText;else delete label.dataset.captionValue;
     label.dataset.captionName=captionNameForPage();
-    if(text.textContent!==nextCaption)text.textContent=nextCaption;
-    currentCaption=nextCaption;currentSignature=signature;
+    if(currentCaption!==nextCaption)renderCaptionPreview(text,nextCaption);
+    currentCaption=nextCaption;
     measure();
   };
-  update(caption,number,'init');
+  update(caption,number,placement);
+  const observer=new ResizeObserver(()=>measure());
+  observer.observe(element);
   return {
     dom:element,
     update,
-    destroy(){epoch++;if(frame)cancelAnimationFrame(frame);frame=0;},
+    destroy(){
+      observer.disconnect();
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;epoch++;
+      // A destroyed widget can still be rendered by a ProseMirror state that
+      // reused it; finish the measurement so the displayed caption is styled.
+      if(element.isConnected)measure();
+    },
   };
 }
 
 // Rebuilds the caption decoration set from the current doc while reusing the
 // stable-key widget DOM. Only the decoration position is recomputed; the
-// signature decides whether the cached widget's text/number must be updated.
+// cached widget decides internally whether its text/number must be updated.
 function captionState(doc,widgets){
   const decorations=[],seen=new Map(),used=new Set();
   const numbers=documentNumbers(doc).objects;
-  const language=typeof document==='undefined'?'':(document.querySelector('.document-page')?.dataset.captionLanguage||'');
   doc.descendants((node,position)=>{
     if(node.type.name!=='table'||!(node.attrs.captionEnabled||node.attrs.caption))return;
     const number=numbers.get(position)?.number;
@@ -74,13 +86,12 @@ function captionState(doc,widgets){
     // The key is semantic and stable across content/language changes: table
     // number, or an occurrence index for repeated unnumbered tables.
     const identity=numberText?`numbered:${numberText}`:'unnumbered';
-    const signature=JSON.stringify([numberText,captionText,Boolean(node.attrs.captionEnabled),Boolean(node.attrs.captionNumbered),language]);
     const base=`table-caption:${identity}`;
     const occurrence=seen.get(base)||0;seen.set(base,occurrence+1);
     const key=`${base}:${occurrence}`;used.add(key);
     let widget=widgets.get(key);
-    if(!widget){widget=createCaptionWidget(captionText,numberText);widgets.set(key,widget);}
-    widget.update(captionText,numberText,signature);
+    if(!widget){widget=createCaptionWidget(captionText,numberText,node.attrs.placement);widgets.set(key,widget);}
+    widget.update(captionText,numberText,node.attrs.placement);
     decorations.push(Decoration.widget(position,()=>widget.dom,{side:-1,key}));
   });
   for(const [key,widget] of widgets)if(!used.has(key)){widget.destroy();widgets.delete(key);}
@@ -535,9 +546,10 @@ function numberedHeadings(doc){
   if(item.appendix)attrs['data-appendix-heading']='true';
   if(item.matter)attrs['data-matter']=item.matter;
   if(item.afterIndent!=null)attrs['data-after-indent']=String(item.afterIndent);
+  const headingFace=style?.cjkFace??(chinese.enabled?chinese.headingFace:null);
+  if(headingFace)attrs['data-heading-cjk-face']=headingFace;
   if(style){
     attrs['data-heading-style']='true';
-    attrs['data-heading-cjk-face']=style.cjkFace||'main';
     if(item.afterIndent==null)attrs['data-after-indent']=String(style.afterIndent);
     attrs.style=[
       '--tex-heading-align:'+style.align,
@@ -682,6 +694,7 @@ export const PaperBehavior = Extension.create({
           renderHTML: attributes => ({ 'data-indent': String(attributes.indent) }),
         },
         explicitIndent: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.explicitIndent==='true',renderHTML:({explicitIndent})=>explicitIndent?{'data-explicit-indent':'true'}:{}},
+        afterDisplay: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.afterDisplay==='true',renderHTML:({afterDisplay})=>afterDisplay?{'data-after-display':'true'}:{}},
         indentLevel: {
           default: 0,
           parseHTML: element => Number(element.dataset.indentLevel) || 0,

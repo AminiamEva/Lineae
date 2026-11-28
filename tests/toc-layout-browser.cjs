@@ -47,6 +47,10 @@ const bookSource = [
   '\\end{document}',
 ].join('\n\n');
 
+const chineseSource = articleSource
+  .replace('\\documentclass{article}', '\\documentclass[12pt]{article}')
+  .replace('\\begin{document}', '\\usepackage[UTF8]{ctex}\n\\begin{document}');
+
 async function readToc(page) {
   return page.evaluate(() => {
     const rows = [...document.querySelectorAll('[data-toc-view] .toc-entry')].map(row => {
@@ -71,6 +75,10 @@ async function readToc(page) {
         paddingRight: Number.parseFloat(style.paddingRight),
         leaderDisplay: leaderStyle?.display ?? 'none',
         leaderWidth: leader ? leader.getBoundingClientRect().width : 0,
+        dotStep: Number.parseFloat(leaderStyle?.backgroundSize),
+        fontSize: Number.parseFloat(style.fontSize),
+        font: leaderStyle?.font,
+        fontFamily: leaderStyle?.fontFamily,
         text: text.textContent,
         lines: Math.round(textRect.height / (lineHeight || textRect.height)) || 1,
         textHeight: textRect.height,
@@ -90,11 +98,22 @@ async function readToc(page) {
   });
 }
 
+function assertDotStep(row, texWidth, label) {
+  const expected = texWidth * 96 / 72.27;
+  assert.ok(Math.abs(row.dotStep - expected) <= .08,
+    `${label} dot step is ${row.dotStep}px at font size ${row.fontSize}px (${row.font}; ${row.fontFamily}), XeLaTeX ${expected}px`);
+}
+
 async function run(browser, source, name) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
+    await page.addInitScript(() => {
+      const pin = () => { document.documentElement.dataset.typesettingEngine = 'xelatex'; };
+      if (document.documentElement) pin();
+      else document.addEventListener('readystatechange', pin, { once: true });
+    });
     await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(500);
     await page.locator('input[type=file]').first().setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(source) });
@@ -127,6 +146,7 @@ async function run(browser, source, name) {
     assert.ok(section.bold, 'article section is bold');
     assert.deepEqual([subsection.indent, subsection.numwidth, subsection.special], ['1.5em', '2.3em', false], 'article subsection params');
     assert.ok(subsection.leaderDisplay !== 'none' && subsection.leaderWidth > 0, 'article subsection has dotted leader');
+    assertDotStep(subsection, 7.77988, '10pt article subsection');
     assert.ok(!subsection.bold, 'article subsection is not bold');
     assert.deepEqual([subsubsection.indent, subsubsection.numwidth], ['3.8em', '3.2em'], 'article subsubsection params');
     assert.ok(wrapped.lines > 1, 'long subsection title wraps');
@@ -145,7 +165,12 @@ async function run(browser, source, name) {
     assert.deepEqual([bookSection.indent, bookSection.numwidth, bookSection.special], ['1.5em', '2.3em', false], 'book section params');
     assert.ok(bookSection.leaderDisplay !== 'none' && bookSection.leaderWidth > 0, 'book section has dotted leader');
 
-    console.log('PASS TOC standard layout (article + book)');
+    const chinese = await run(browser, chineseSource, 'chinese-article.tex');
+    const chineseSubsection = chinese.rows.find(row => row.command === 'subsection' && row.text.includes('短小节'));
+    assert.ok(chineseSubsection, 'Chinese article TOC has a subsection');
+    assertDotStep(chineseSubsection, 9.26392, '12pt Chinese article subsection');
+
+    console.log('PASS TOC standard layout (article + book + Chinese dot leaders)');
   } finally {
     await browser.close();
     server.close();

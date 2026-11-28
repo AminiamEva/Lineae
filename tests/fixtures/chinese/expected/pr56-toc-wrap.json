@@ -1,0 +1,762 @@
+{
+ "name": "pr56-toc-wrap",
+ "ok": true,
+ "sourceHash": "ca59c181adedccd67c7338a73006099715aa0d0774161f8b19f73eac5dbcb3f0",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "目录",
+     "x": 62.362,
+     "y": 60.439,
+     "w": 28.692,
+     "h": 14.346
+    },
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 90.539,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第一节这是一个非常长的中文节标题用于检验目录条目在有限版心宽度下自动换行以后行首悬挂缩进",
+     "x": 77.306,
+     "y": 89.802,
+     "w": 440.158,
+     "h": 9.963
+    },
+    {
+     "text": "与页码对齐是否仍然正确并继续保持点线连接完整",
+     "x": 77.306,
+     "y": 105.344,
+     "w": 219.177,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.185,
+     "y": 106.081,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 62.362,
+     "y": 131.585,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第二节另一个同样很长的中文节标题包含实验条件样品编号测量温度拟合参数以及重复测量次数等说",
+     "x": 77.306,
+     "y": 130.848,
+     "w": 440.158,
+     "h": 9.963
+    },
+    {
+     "text": "明用于让目录条目占据两行以上并检验后续条目的垂直间距",
+     "x": 77.306,
+     "y": 146.39,
+     "w": 259.028,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.185,
+     "y": 147.127,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "3",
+     "x": 62.362,
+     "y": 172.631,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第三节最后一个长标题同样超过一行以便确认目录在换行条目之间的分页边界不会把同一行拆到两张",
+     "x": 77.306,
+     "y": 171.894,
+     "w": 440.158,
+     "h": 9.963
+    },
+    {
+     "text": "纸上并且页码列始终贴齐右侧",
+     "x": 77.306,
+     "y": 187.436,
+     "w": 129.514,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.185,
+     "y": 188.173,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 222.981,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第一节这是一个非常长的中文节标题用于检验目录条目在有限版心宽度",
+     "x": 84.785,
+     "y": 221.919,
+     "w": 448.118,
+     "h": 14.346
+    },
+    {
+     "text": "下自动换行以后行首悬挂缩进与页码对齐是否仍然正确并继续保持点线",
+     "x": 84.785,
+     "y": 245.232,
+     "w": 448.118,
+     "h": 14.346
+    },
+    {
+     "text": "连接完整",
+     "x": 84.785,
+     "y": 268.544,
+     "w": 57.385,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.287,
+     "y": 298.617,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "1。",
+     "x": 125.456,
+     "y": 298.557,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 62.362,
+     "y": 333.365,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第二节另一个同样很长的中文节标题包含实验条件样品编号测量温度拟",
+     "x": 84.785,
+     "y": 332.303,
+     "w": 448.118,
+     "h": 14.346
+    },
+    {
+     "text": "合参数以及重复测量次数等说明用于让目录条目占据两行以上并检验后",
+     "x": 84.785,
+     "y": 355.616,
+     "w": 448.118,
+     "h": 14.346
+    },
+    {
+     "text": "续条目的垂直间距",
+     "x": 84.785,
+     "y": 378.929,
+     "w": 114.77,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.287,
+     "y": 409.001,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "2。",
+     "x": 125.456,
+     "y": 408.941,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "3",
+     "x": 62.362,
+     "y": 443.75,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第三节最后一个长标题同样超过一行以便确认目录在换行条目之间的分",
+     "x": 84.785,
+     "y": 442.688,
+     "w": 448.118,
+     "h": 14.346
+    },
+    {
+     "text": "页边界不会把同一行拆到两张纸上并且页码列始终贴齐右侧",
+     "x": 84.785,
+     "y": 466,
+     "w": 373.001,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.287,
+     "y": 496.073,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "3。",
+     "x": 125.456,
+     "y": 496.013,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.386,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 60.439,
+     "baseline": 74.785,
+     "x": 62.362,
+     "xMax": 91.054,
+     "text": "目录"
+    },
+    {
+     "y": 89.802,
+     "baseline": 100.502,
+     "x": 62.362,
+     "xMax": 517.464,
+     "text": "第一节这是一个非常长的中文节标题用于检验目录条目在有限版心宽度下自动换行以后行首悬挂缩进1"
+    },
+    {
+     "y": 105.344,
+     "baseline": 116.044,
+     "x": 77.306,
+     "xMax": 532.913,
+     "text": "与页码对齐是否仍然正确并继续保持点线连接完整1"
+    },
+    {
+     "y": 130.848,
+     "baseline": 141.548,
+     "x": 62.362,
+     "xMax": 517.464,
+     "text": "第二节另一个同样很长的中文节标题包含实验条件样品编号测量温度拟合参数以及重复测量次数等说2"
+    },
+    {
+     "y": 146.39,
+     "baseline": 157.09,
+     "x": 77.306,
+     "xMax": 532.913,
+     "text": "明用于让目录条目占据两行以上并检验后续条目的垂直间距1"
+    },
+    {
+     "y": 171.894,
+     "baseline": 182.594,
+     "x": 62.362,
+     "xMax": 517.464,
+     "text": "第三节最后一个长标题同样超过一行以便确认目录在换行条目之间的分页边界不会把同一行拆到两张3"
+    },
+    {
+     "y": 187.436,
+     "baseline": 198.136,
+     "x": 77.306,
+     "xMax": 532.913,
+     "text": "纸上并且页码列始终贴齐右侧1"
+    },
+    {
+     "y": 221.919,
+     "baseline": 237.327,
+     "x": 62.362,
+     "xMax": 532.903,
+     "text": "第一节这是一个非常长的中文节标题用于检验目录条目在有限版心宽度1"
+    },
+    {
+     "y": 245.232,
+     "baseline": 259.578,
+     "x": 84.785,
+     "xMax": 532.903,
+     "text": "下自动换行以后行首悬挂缩进与页码对齐是否仍然正确并继续保持点线"
+    },
+    {
+     "y": 268.544,
+     "baseline": 282.89,
+     "x": 84.785,
+     "xMax": 142.17,
+     "text": "连接完整"
+    },
+    {
+     "y": 298.557,
+     "baseline": 308.58,
+     "x": 82.287,
+     "xMax": 140.4,
+     "text": "1。正文段落"
+    },
+    {
+     "y": 332.303,
+     "baseline": 347.711,
+     "x": 62.362,
+     "xMax": 532.903,
+     "text": "第二节另一个同样很长的中文节标题包含实验条件样品编号测量温度拟2"
+    },
+    {
+     "y": 355.616,
+     "baseline": 369.962,
+     "x": 84.785,
+     "xMax": 532.903,
+     "text": "合参数以及重复测量次数等说明用于让目录条目占据两行以上并检验后"
+    },
+    {
+     "y": 378.929,
+     "baseline": 393.275,
+     "x": 84.785,
+     "xMax": 199.555,
+     "text": "续条目的垂直间距"
+    },
+    {
+     "y": 408.941,
+     "baseline": 418.964,
+     "x": 82.287,
+     "xMax": 140.4,
+     "text": "2。正文段落"
+    },
+    {
+     "y": 442.688,
+     "baseline": 458.096,
+     "x": 62.362,
+     "xMax": 532.903,
+     "text": "第三节最后一个长标题同样超过一行以便确认目录在换行条目之间的分3"
+    },
+    {
+     "y": 466,
+     "baseline": 480.346,
+     "x": 84.785,
+     "xMax": 457.786,
+     "text": "页边界不会把同一行拆到两张纸上并且页码列始终贴齐右侧"
+    },
+    {
+     "y": 496.013,
+     "baseline": 506.036,
+     "x": 82.287,
+     "xMax": 140.4,
+     "text": "3。正文段落"
+    },
+    {
+     "y": 801.386,
+     "baseline": 811.349,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "HQJGLB+FandolSong-Bold-Identity-H",
+   "prefix": "HQJGLB",
+   "base": "FandolSong-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "NHBRFI+LMRoman10-Bold-Identity-H",
+   "prefix": "NHBRFI",
+   "base": "LMRoman10-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "KAOPOI+LMRoman12-Bold-Identity-H",
+   "prefix": "KAOPOI",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "KJFMAZ+FandolSong-Regular-Identity-H",
+   "prefix": "KJFMAZ",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "VJSUHU+LMRoman10-Regular-Identity-H",
+   "prefix": "VJSUHU",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "目录",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 22,
+    "x": 70.5,
+    "y": 68.25
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "NHBRFI+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 102
+   },
+   {
+    "text": "第一节这是一个非常长的中文节标题用于检验目录条目在有限版心宽度下自动换行以后行首悬挂缩进",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 101.25
+   },
+   {
+    "text": "与页码对齐是否仍然正确并继续保持点线连接完整",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 118.5
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "NHBRFI+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 119.25
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "NHBRFI+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 147.75
+   },
+   {
+    "text": "第二节另一个同样很长的中文节标题包含实验条件样品编号测量温度拟合参数以及重复测量次数等说",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 147
+   },
+   {
+    "text": "明用于让目录条目占据两行以上并检验后续条目的垂直间距",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 165
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "NHBRFI+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 165.75
+   },
+   {
+    "text": "3",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "NHBRFI+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 194.25
+   },
+   {
+    "text": "第三节最后一个长标题同样超过一行以便确认目录在换行条目之间的分页边界不会把同一行拆到两张",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 193.5
+   },
+   {
+    "text": "纸上并且页码列始终贴齐右侧",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 210.75
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "NHBRFI+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 211.5
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "KAOPOI+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 250.5
+   },
+   {
+    "text": "第一节这是一个非常长的中文节标题用于检验目录条目在有限版心宽度",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 249.75
+   },
+   {
+    "text": "下自动换行以后行首悬挂缩进与页码对齐是否仍然正确并继续保持点线",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 276
+   },
+   {
+    "text": "连接完整",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 302.25
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KJFMAZ+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 336
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "VJSUHU+LMRoman10",
+    "size": 15,
+    "x": 141,
+    "y": 336
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KJFMAZ+FandolSong",
+    "size": 15,
+    "x": 147,
+    "y": 336
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "KAOPOI+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 375
+   },
+   {
+    "text": "第二节另一个同样很长的中文节标题包含实验条件样品编号测量温度拟",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 373.5
+   },
+   {
+    "text": "合参数以及重复测量次数等说明用于让目录条目占据两行以上并检验后",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 399.75
+   },
+   {
+    "text": "续条目的垂直间距",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 426
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KJFMAZ+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 460.5
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "VJSUHU+LMRoman10",
+    "size": 15,
+    "x": 141,
+    "y": 459.75
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KJFMAZ+FandolSong",
+    "size": 15,
+    "x": 147,
+    "y": 460.5
+   },
+   {
+    "text": "3",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "KAOPOI+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 499.5
+   },
+   {
+    "text": "第三节最后一个长标题同样超过一行以便确认目录在换行条目之间的分",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 498
+   },
+   {
+    "text": "页边界不会把同一行拆到两张纸上并且页码列始终贴齐右侧",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HQJGLB+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 524.25
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KJFMAZ+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 558
+   },
+   {
+    "text": "3",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "VJSUHU+LMRoman10",
+    "size": 15,
+    "x": 141,
+    "y": 558
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KJFMAZ+FandolSong",
+    "size": 15,
+    "x": 147,
+    "y": 558
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "VJSUHU+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [
+  {
+   "level": "section",
+   "number": "1",
+   "title": "第一节 这是一个非常长的中文节标题用于检验目录条目在有限版心宽度下自动换行以后行首悬挂缩进与页码对齐是否仍然正确并继续保持点线连接完整",
+   "plain": "第一节 这是一个非常长的中文节标题用于检验目录条目在有限版心宽度下自动换行以后行首悬挂缩进与页码对齐是否仍然正确并继续保持点线连接完整",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {1}第一节 这是一个非常长的中文节标题用于检验目录条目在有限版心宽度下自动换行以后行首悬挂缩进与页码对齐是否仍然正确并继续保持点线连接完整"
+  },
+  {
+   "level": "section",
+   "number": "2",
+   "title": "第二节 另一个同样很长的中文节标题包含实验条件样品编号测量温度拟合参数以及重复测量次数等说明用于让目录条目占据两行以上并检验后续条目的垂直间距",
+   "plain": "第二节 另一个同样很长的中文节标题包含实验条件样品编号测量温度拟合参数以及重复测量次数等说明用于让目录条目占据两行以上并检验后续条目的垂直间距",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {2}第二节 另一个同样很长的中文节标题包含实验条件样品编号测量温度拟合参数以及重复测量次数等说明用于让目录条目占据两行以上并检验后续条目的垂直间距"
+  },
+  {
+   "level": "section",
+   "number": "3",
+   "title": "第三节 最后一个长标题同样超过一行以便确认目录在换行条目之间的分页边界不会把同一行拆到两张纸上并且页码列始终贴齐右侧",
+   "plain": "第三节 最后一个长标题同样超过一行以便确认目录在换行条目之间的分页边界不会把同一行拆到两张纸上并且页码列始终贴齐右侧",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {3}第三节 最后一个长标题同样超过一行以便确认目录在换行条目之间的分页边界不会把同一行拆到两张纸上并且页码列始终贴齐右侧"
+  }
+ ],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

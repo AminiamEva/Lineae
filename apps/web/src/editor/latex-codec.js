@@ -19,6 +19,7 @@ export function setSerializationClass(name) { serializationClass = (name || 'art
 export function serialize(node) {
   const content = (node.content ?? []).map((child,index,children) => {
     const value = serialize(child);
+    if (child.type === 'mathBlock' && children[index+1]?.attrs?.afterDisplay && value.endsWith('\n\n')) return value.slice(0,-1);
     // Raw owns its exact bytes. A parent owns any new block separator needed
     // when composing nodes, so serializing Raw alone never normalizes its EOLs.
     if (child.type !== 'raw' || index === children.length-1 || /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value)) return value;

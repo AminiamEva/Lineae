@@ -91,18 +91,21 @@ function parseColumnTable(source,environment,{allowMultirow=false,trackRowSpans=
     let begin=from;
     if(!cells.length) {
       begin=trivia(body,begin);
-      if(environment==='longtable'){
-        for(;;){
-          const marker=/^\\end(firsthead|head|foot|lastfoot)(?![a-zA-Z])/.exec(body.slice(begin));
-          if(!marker)break;
-          const kind=marker[1];
-          if(Object.hasOwn(sections,kind))return null;
-          sections[kind]=[sectionStart,rawRows.length];
-          sectionStart=rawRows.length;
-          begin=trivia(body,begin+marker[0].length);
-        }
-      }
+      // Section markers and booktabs rules may alternate freely at a row
+      // boundary: \midrule\endfirsthead and \bottomrule\endlastfoot are both
+      // standard longtable idiom.
       for(;;) {
+        if(environment==='longtable'){
+          const marker=/^\\end(firsthead|head|foot|lastfoot)(?![a-zA-Z])/.exec(body.slice(begin));
+          if(marker){
+            const kind=marker[1];
+            if(Object.hasOwn(sections,kind))return null;
+            sections[kind]=[sectionStart,rawRows.length];
+            sectionStart=rawRows.length;
+            begin=trivia(body,begin+marker[0].length);
+            continue;
+          }
+        }
         const rule=/^\\(toprule|midrule|bottomrule|hline)(?![A-Za-z])/.exec(body.slice(begin));
         if(!rule||rule[1]==='hline'&&environment!=='tabular')break;
         const ruleStart=begin;begin=trivia(body,begin+rule[0].length);

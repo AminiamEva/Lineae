@@ -1,0 +1,816 @@
+{
+ "name": "pr56-caption-raster-math",
+ "ok": true,
+ "sourceHash": "a103ff2aa5d48f6cde3a04269eedf4afdcaa3a0700f01a8f9329e7ec45ab29f8",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "A",
+     "x": 271.087,
+     "y": 96.153,
+     "w": 53.108,
+     "h": 76.537
+    },
+    {
+     "text": "图",
+     "x": 71.978,
+     "y": 202.796,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1:",
+     "x": 85.259,
+     "y": 202.736,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "改变",
+     "x": 97.433,
+     "y": 202.796,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "R",
+     "x": 120.676,
+     "y": 203.852,
+     "w": 7.562,
+     "h": 8.847
+    },
+    {
+     "text": "1",
+     "x": 128.24,
+     "y": 207.42,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "的实验与理论曲线对比（C",
+     "x": 136.027,
+     "y": 202.796,
+     "w": 116.702,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 252.737,
+     "y": 207.42,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "=",
+     "x": 259.974,
+     "y": 203.852,
+     "w": 7.741,
+     "h": 8.847
+    },
+    {
+     "text": "0.8",
+     "x": 270.475,
+     "y": 203.852,
+     "w": 12.745,
+     "h": 8.847
+    },
+    {
+     "text": "µF，C",
+     "x": 284.88,
+     "y": 203.852,
+     "w": 29.584,
+     "h": 8.847
+    },
+    {
+     "text": "=",
+     "x": 317.952,
+     "y": 203.852,
+     "w": 7.741,
+     "h": 8.847
+    },
+    {
+     "text": "0.5",
+     "x": 328.453,
+     "y": 203.852,
+     "w": 12.746,
+     "h": 8.847
+    },
+    {
+     "text": "µF）。散点为实测数据，实线为理论曲线。",
+     "x": 342.858,
+     "y": 202.796,
+     "w": 186.854,
+     "h": 9.963
+    },
+    {
+     "text": "B",
+     "x": 271.035,
+     "y": 274.127,
+     "w": 53.211,
+     "h": 76.537
+    },
+    {
+     "text": "图",
+     "x": 62.362,
+     "y": 380.769,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2:",
+     "x": 75.595,
+     "y": 380.709,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "本实验研究的参数空间散点图。横轴",
+     "x": 87.745,
+     "y": 380.769,
+     "w": 159.192,
+     "h": 9.963
+    },
+    {
+     "text": "γ",
+     "x": 250.202,
+     "y": 381.825,
+     "w": 5.151,
+     "h": 8.847
+    },
+    {
+     "text": "1",
+     "x": 255.36,
+     "y": 385.393,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "/g，纵轴",
+     "x": 259.829,
+     "y": 381.825,
+     "w": 39.77,
+     "h": 8.847
+    },
+    {
+     "text": "γ",
+     "x": 302.862,
+     "y": 381.825,
+     "w": 5.151,
+     "h": 8.847
+    },
+    {
+     "text": "2",
+     "x": 308.02,
+     "y": 385.393,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "/g；虚线为",
+     "x": 312.49,
+     "y": 381.825,
+     "w": 49.731,
+     "h": 8.847
+    },
+    {
+     "text": "γ",
+     "x": 365.485,
+     "y": 381.825,
+     "w": 5.151,
+     "h": 8.847
+    },
+    {
+     "text": "1",
+     "x": 370.643,
+     "y": 385.393,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "=",
+     "x": 377.88,
+     "y": 381.825,
+     "w": 7.741,
+     "h": 8.847
+    },
+    {
+     "text": "γ",
+     "x": 388.396,
+     "y": 381.825,
+     "w": 5.151,
+     "h": 8.847
+    },
+    {
+     "text": "2",
+     "x": 393.554,
+     "y": 385.393,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "的",
+     "x": 401.293,
+     "y": 380.769,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "PT",
+     "x": 414.526,
+     "y": 379.275,
+     "w": 13.161,
+     "h": 12.951
+    },
+    {
+     "text": "对称线。不同颜色代表",
+     "x": 433.502,
+     "y": 380.769,
+     "w": 99.417,
+     "h": 9.963
+    },
+    {
+     "text": "不同的实验扫描方向。",
+     "x": 62.362,
+     "y": 396.311,
+     "w": 99.626,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.385,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 96.153,
+     "baseline": 172.69,
+     "x": 271.087,
+     "xMax": 324.195,
+     "text": "A"
+    },
+    {
+     "y": 202.736,
+     "baseline": 212.759,
+     "x": 71.978,
+     "xMax": 529.712,
+     "text": "1:图改变的实验与理论曲线对比（CµF）。散点为实测数据，实线为理论曲线。R=0.8µF，C=0.5"
+    },
+    {
+     "y": 207.42,
+     "baseline": 213.613,
+     "x": 128.24,
+     "xMax": 256.705,
+     "text": "12"
+    },
+    {
+     "y": 274.127,
+     "baseline": 350.664,
+     "x": 271.035,
+     "xMax": 324.246,
+     "text": "B"
+    },
+    {
+     "y": 379.275,
+     "baseline": 392.226,
+     "x": 62.362,
+     "xMax": 532.919,
+     "text": "PT2:图本实验研究的参数空间散点图。横轴的对称线。不同颜色代表γ/g，纵轴γ/g；虚线为γ=γ"
+    },
+    {
+     "y": 385.393,
+     "baseline": 391.586,
+     "x": 255.36,
+     "xMax": 397.522,
+     "text": "1212"
+    },
+    {
+     "y": 396.311,
+     "baseline": 406.274,
+     "x": 62.362,
+     "xMax": 161.988,
+     "text": "不同的实验扫描方向。"
+    },
+    {
+     "y": 801.385,
+     "baseline": 811.348,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "LPJQYS+FandolSong-Regular-Identity-H",
+   "prefix": "LPJQYS",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "IUQZES+LMRoman10-Regular-Identity-H",
+   "prefix": "IUQZES",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "WMQWDW+CMMI10",
+   "prefix": "WMQWDW",
+   "base": "CMMI10",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "ZWCOXG+CMR7",
+   "prefix": "ZWCOXG",
+   "base": "CMR7",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "UEHFSY+CMR10",
+   "prefix": "UEHFSY",
+   "base": "CMR10",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "EUPNQA+CMSY10",
+   "prefix": "EUPNQA",
+   "base": "CMSY10",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "IAKJYQ+LMSans17-Regular",
+   "prefix": "IAKJYQ",
+   "base": "LMSans17-Regular",
+   "type": "Type 1",
+   "encoding": "Custom",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "LVXQNY+LMSans17-Regular",
+   "prefix": "LVXQNY",
+   "base": "LMSans17-Regular",
+   "type": "Type 1",
+   "encoding": "Custom",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "A",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "IAKJYQ+LMSans17",
+    "size": 128,
+    "x": 305.25,
+    "y": 108
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 81,
+    "y": 228
+   },
+   {
+    "text": "1:",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "IUQZES+LMRoman10",
+    "size": 15,
+    "x": 96,
+    "y": 228
+   },
+   {
+    "text": "改变",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 109.5,
+    "y": 228
+   },
+   {
+    "text": "R",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 135.75,
+    "y": 229.5
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "CMR7",
+    "family": "ZWCOXG+CMR7",
+    "size": 10,
+    "x": 144,
+    "y": 233.25
+   },
+   {
+    "text": "的实验与理论曲线对比（",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 153,
+    "y": 228
+   },
+   {
+    "text": "C",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 276,
+    "y": 229.5
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "CMR7",
+    "family": "ZWCOXG+CMR7",
+    "size": 10,
+    "x": 284.25,
+    "y": 233.25
+   },
+   {
+    "text": "= 0",
+    "bold": false,
+    "font": "CMR10",
+    "family": "UEHFSY+CMR10",
+    "size": 15,
+    "x": 292.5,
+    "y": 229.5
+   },
+   {
+    "text": ".",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 309.75,
+    "y": 229.5
+   },
+   {
+    "text": "8",
+    "bold": false,
+    "font": "CMR10",
+    "family": "UEHFSY+CMR10",
+    "size": 15,
+    "x": 312.75,
+    "y": 229.5
+   },
+   {
+    "text": "µ",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 320.25,
+    "y": 229.5
+   },
+   {
+    "text": "F",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "IUQZES+LMRoman10",
+    "size": 15,
+    "x": 327,
+    "y": 228
+   },
+   {
+    "text": "，",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 334.5,
+    "y": 228
+   },
+   {
+    "text": "C",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 345.75,
+    "y": 229.5
+   },
+   {
+    "text": "= 0",
+    "bold": false,
+    "font": "CMR10",
+    "family": "UEHFSY+CMR10",
+    "size": 15,
+    "x": 357.75,
+    "y": 229.5
+   },
+   {
+    "text": ".",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 375,
+    "y": 229.5
+   },
+   {
+    "text": "5",
+    "bold": false,
+    "font": "CMR10",
+    "family": "UEHFSY+CMR10",
+    "size": 15,
+    "x": 378,
+    "y": 229.5
+   },
+   {
+    "text": "µ",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 385.5,
+    "y": 229.5
+   },
+   {
+    "text": "F",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "IUQZES+LMRoman10",
+    "size": 15,
+    "x": 392.25,
+    "y": 228
+   },
+   {
+    "text": "）。散点为实测数据，实线为理论曲线。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 399.75,
+    "y": 228
+   },
+   {
+    "text": "B",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "LVXQNY+LMSans17",
+    "size": 128,
+    "x": 305.25,
+    "y": 308.25
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 428.25
+   },
+   {
+    "text": "2:",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "IUQZES+LMRoman10",
+    "size": 15,
+    "x": 84.75,
+    "y": 428.25
+   },
+   {
+    "text": "本实验研究的参数空间散点图。横轴",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 99,
+    "y": 428.25
+   },
+   {
+    "text": "γ",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 281.25,
+    "y": 429.75
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "CMR7",
+    "family": "ZWCOXG+CMR7",
+    "size": 10,
+    "x": 287.25,
+    "y": 433.5
+   },
+   {
+    "text": "/",
+    "bold": false,
+    "font": "CMR10",
+    "family": "UEHFSY+CMR10",
+    "size": 15,
+    "x": 292.5,
+    "y": 429.75
+   },
+   {
+    "text": "g",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 297.75,
+    "y": 429.75
+   },
+   {
+    "text": "，纵轴",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 303.75,
+    "y": 428.25
+   },
+   {
+    "text": "γ",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 340.5,
+    "y": 429.75
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "CMR7",
+    "family": "ZWCOXG+CMR7",
+    "size": 10,
+    "x": 346.5,
+    "y": 433.5
+   },
+   {
+    "text": "/",
+    "bold": false,
+    "font": "CMR10",
+    "family": "UEHFSY+CMR10",
+    "size": 15,
+    "x": 351.75,
+    "y": 429.75
+   },
+   {
+    "text": "g",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 357,
+    "y": 429.75
+   },
+   {
+    "text": "；虚线为",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 363,
+    "y": 428.25
+   },
+   {
+    "text": "γ",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 411,
+    "y": 429.75
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "CMR7",
+    "family": "ZWCOXG+CMR7",
+    "size": 10,
+    "x": 417,
+    "y": 433.5
+   },
+   {
+    "text": "=",
+    "bold": false,
+    "font": "CMR10",
+    "family": "UEHFSY+CMR10",
+    "size": 15,
+    "x": 425.25,
+    "y": 429.75
+   },
+   {
+    "text": "γ",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "WMQWDW+CMMI10",
+    "size": 15,
+    "x": 437.25,
+    "y": 429.75
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "CMR7",
+    "family": "ZWCOXG+CMR7",
+    "size": 10,
+    "x": 442.5,
+    "y": 433.5
+   },
+   {
+    "text": "的",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 451.5,
+    "y": 428.25
+   },
+   {
+    "text": "PT",
+    "bold": false,
+    "font": "CMSY10",
+    "family": "EUPNQA+CMSY10",
+    "size": 15,
+    "x": 466.5,
+    "y": 426.75
+   },
+   {
+    "text": "对称线。不同颜色代表",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 487.5,
+    "y": 428.25
+   },
+   {
+    "text": "不同的实验扫描方向。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "LPJQYS+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 445.5
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "IUQZES+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

@@ -1668,7 +1668,7 @@ function applyPageSetup(){
   documentPage.style.setProperty('--page-margin-bottom',metrics.margins.bottom);
   documentPage.style.setProperty('--page-margin-left',metrics.margins.left);
   scheduleEngine();
-  typesetPagination?.update(layoutPreamble);
+  typesetPagination?.update(layoutPreamble, (documentParts.blocks??[]).join('\n'));
   typesetPagination?.setMaketitle(/\\maketitle\b/.test((documentParts.blocks??[]).join('\n')));
   if(headerFooterPanel && !headerFooterPanel.active)headerFooterPanel.refresh();
   if(pagePaper){
