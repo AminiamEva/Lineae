@@ -515,17 +515,19 @@ async function testDesktopDocument(browser, origin, initial) {
     }
     console.log('Heading and CJK paragraphs: draft to real glyph origin at 144%',JSON.stringify(displacement));
     assert.ok(displacement.every(v=>v.x<=2 && v.y<=2 && v.indent<=2),JSON.stringify(displacement));
-    const toolbarClear=await page.evaluate(()=>{
+    const paperBehindToolbar=await page.evaluate(()=>{
       const panel=document.querySelector('#native-tex-preview');
-      const bar=document.querySelector('#toolbar-collapse').closest('header').getBoundingClientRect();
+      const ribbon=document.querySelector('header .ribbon');
+      const bar=ribbon.getBoundingClientRect(),sheet=panel.querySelector('[data-native-page]');
       const top=panel.scrollTop;
-      panel.scrollTop+=150;
-      const fits=panel.scrollTop>top && panel.getBoundingClientRect().top>=bar.bottom &&
-        !document.elementsFromPoint((bar.left+bar.right)/2,bar.bottom-2).some(el=>panel.contains(el));
+      panel.scrollTop+=sheet.getBoundingClientRect().top-bar.bottom+32;
+      const box=sheet.getBoundingClientRect();
+      const layers=document.elementsFromPoint((box.left+box.right)/2,bar.bottom-4);
+      const ribbonIndex=layers.indexOf(ribbon),paperIndex=layers.findIndex(el=>sheet.contains(el));
       panel.scrollTop=top;
-      return fits;
+      return ribbonIndex>=0 && paperIndex>ribbonIndex;
     });
-    assert.ok(toolbarClear,'The scrolling Lua sheet is clipped below the ribbon');
+    assert.ok(paperBehindToolbar,'The scrolling Lua sheet passes behind the floating ribbon');
     // A fresh unsaved document lets the exporter introduce ctex on the first
     // Chinese input. An imported TeX file deliberately owns its preamble.
     async function freshPage(){

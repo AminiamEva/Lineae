@@ -145,13 +145,14 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
 .document-status .tex-position {white-space:nowrap;}
 .document-status .tex-message {max-width:min(420px,30vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .document-status button[aria-pressed] {transition:color .14s ease,border-color .14s ease;}
-body.source-workspace-visible header {z-index:13;}
+body:is(.source-workspace-visible,.native-tex-primary-open) header {z-index:13;}
 body.source-workspace-visible:not(.project-visible) header h1 {display:none;}
 @media screen {
   body:not(.source-workspace-visible) > main {
     position:fixed;
-    inset:var(--tex-toolbar-bottom,125px) 0 var(--document-status-clearance);
-    padding-top:10px;
+    inset:0 0 var(--document-status-clearance);
+    padding-top:calc(var(--document-toolbar-clearance) + 10px);
+    scroll-padding-top:var(--document-toolbar-clearance);
     overscroll-behavior:contain;
   }
 }

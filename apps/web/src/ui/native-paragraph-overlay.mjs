@@ -583,8 +583,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       number=index+1;anchor=null;position();
     }
     const rect=range.getBoundingClientRect(),view=panel.getBoundingClientRect();
+    const top=view.top+(parseFloat(getComputedStyle(panel).scrollPaddingTop)||0)+8;
     if(rect.bottom>view.bottom-8)panel.scrollTop+=rect.bottom-view.bottom+8;
-    else if(rect.top<view.top+8)panel.scrollTop+=rect.top-view.top-8;
+    else if(rect.top<top)panel.scrollTop+=rect.top-top;
   }
   function schedule(){
     if(frame||!document.body.classList.contains('native-tex-rich-edit'))return;
