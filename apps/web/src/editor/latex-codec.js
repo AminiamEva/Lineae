@@ -21,7 +21,7 @@ export function setSerializationClass(name) { serializationClass = (name || 'art
 // Containers whose children are blocks: a block's own serialization ends with
 // the blank line before the next block (or the environment's trailer), but
 // source-backed spans exclude it, so the parent restores it when missing.
-const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','bulletList','orderedList','descriptionList','listItem']);
+const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','listItem']);
 export function serialize(node) {
   const content = (node.content ?? []).map((child,index,children) => {
     const value = serialize(child);

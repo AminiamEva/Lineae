@@ -17,6 +17,9 @@ function documentWith(bodyBlock) {
 }
 
 const blocks = [
+  ['ordered list', '\\begin{enumerate}\n\\item One.\n\\item Two.\n\\end{enumerate}'],
+  ['unordered list', '\\begin{itemize}\n\\item One.\n\\item Two.\n\\end{itemize}'],
+  ['description list', '\\begin{description}\n\\item[One] Text.\n\\item[Two] More.\n\\end{description}'],
   ['plain tabular', '\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}'],
   ['tblr', '\\begin{tblr}{ll}\nA & B \\\\\n\\end{tblr}'],
   ['longtable', '\\begin{longtable}{ll}\nA & B \\\\\n\\end{longtable}'],
