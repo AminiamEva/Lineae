@@ -34,9 +34,15 @@ module.exports = async function checkSourceModeUndo(context, url) {
       name: 'math-undo.tex', mimeType: 'text/plain', buffer: Buffer.from(mathSource),
     });
     const field = page.locator('math-field').first();
-    await field.waitFor();
-    await field.click();
-    await page.keyboard.press('End');
+    const focusMathEnd=async()=>{
+      await field.click();
+      await page.waitForFunction(()=>{
+        const math=document.querySelector('.ProseMirror math-field');
+        return math===document.activeElement && !math._mathfield?.focusBlurInProgress;
+      });
+      await page.keyboard.press('End');
+    };
+    await focusMathEnd();
     await page.keyboard.type('y');
     await page.waitForFunction(() =>
       JSON.stringify(document.querySelector('.ProseMirror')?.editor?.state?.doc.toJSON()).includes('\\frac12+xy'));
@@ -48,8 +54,7 @@ module.exports = async function checkSourceModeUndo(context, url) {
     assert.equal(await field.evaluate(field => field.value.replace(/\s/g, '')),
       '\\frac12+x', 'undo must hand the author spelling back to the math field');
     // A follow-up edit keeps the author spelling through the contained path.
-    await field.click();
-    await page.keyboard.press('End');
+    await focusMathEnd();
     await page.keyboard.type('z');
     await page.waitForFunction(() =>
       JSON.stringify(document.querySelector('.ProseMirror')?.editor?.state?.doc.toJSON()).includes('\\frac12+xz'));
