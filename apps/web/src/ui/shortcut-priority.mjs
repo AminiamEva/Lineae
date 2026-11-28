@@ -25,7 +25,7 @@ export function keyboardLockCodes(bindings) {
 
 // Keyboard Lock is best-effort and only effective in API-requested fullscreen.
 // Never enter fullscreen or resume capture without an explicit user action.
-export function installShortcutPriority({host, before, getBindings}) {
+export function installShortcutPriority({host,before,noticeHost=host,getBindings}) {
   const root = document.documentElement;
   const keyboard = navigator.keyboard;
   const desktop = Boolean(window.__TAURI__?.core);
@@ -42,7 +42,8 @@ export function installShortcutPriority({host, before, getBindings}) {
   message.setAttribute('role','status');
   button.setAttribute('aria-describedby',message.id);
   host.insertBefore(button,before);
-  host.insertBefore(message,before);
+  if(noticeHost===host)host.insertBefore(message,before);
+  else noticeHost.append(message);
 
   let state = 'off', busy = false, destroyed = false, generation = 0;
   let ownsFullscreen = false, lockedBindings = null, error = '';

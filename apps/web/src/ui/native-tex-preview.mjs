@@ -9,6 +9,7 @@ import {desktopEngineToggle,nativeWorkspaceRequested,selectDesktopEngine} from '
 import {withEmptyWritingPaper} from '../typesetting/rtex/project-snapshot.mjs';
 import {t} from './i18n.mjs';
 import {installNativePages} from '../typesetting/rtex/pages.mjs';
+import {appendPageRegionGuides} from './page-region-guides.mjs';
 import {installNativePdf} from '../typesetting/rtex/pdf.mjs';
 import {matchesRichFormula,nativeCaretTargets} from '../editor/native-math/rich-slot.mjs';
 import {sameFormula,surfaceCaretRect} from '../editor/native-surface/math-surface.mjs';
@@ -23,7 +24,7 @@ import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.m
 // Native LaTeX output is the primary page. The opt-in native input mode sends
 // supported keys, caret and IME through this surface into ProseMirror; the old
 // JS-formatted page and MathLive inputs stay available as the migration fallback.
-export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,focusRichPage,focusRichOffset,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,showTextCommands,history}) {
+export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,focusRichPage,focusRichOffset,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
   const button=document.createElement('button');
@@ -67,6 +68,63 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     targetButton.hidden=true;editButton.hidden=true;zoom.hidden=true;
   }
   const pages=document.createElement('div');pages.className='native-tex-pages';
+  let headerFooterMode=false;
+  const headerFooterUsesNativePaper=()=>active&&primary&&isDocumentMode?.()&&!panel.hidden;
+  const paperMargins = {top:0,bottom:0};
+  function syncPaperMargins(){
+    const margins=initialPageMetrics?.()?.margins;
+    if(!margins)return;
+    for(const edge of ['top','bottom']){
+      const [,length,unit]=/^([\d.]+)(pt|in|cm|mm)$/.exec(margins[edge])??[];
+      paperMargins[edge]=(Number(length)||0)*({pt:96/72,in:96,cm:96/2.54,mm:96/25.4}[unit]??0)*zoomPercent/100;
+      panel.style.setProperty('--visible-page-'+edge,paperMargins[edge]+'px');
+    }
+  }
+  function syncPageGuides(){
+    if(!headerFooterMode||!headerFooterUsesNativePaper())return;
+    for(const sheet of pages.children){
+      if(!sheet.querySelector('.page-region-guide'))appendPageRegionGuides(sheet);
+    }
+  }
+  function nativePageTrim(edge){
+    return panel.hasAttribute('data-compact-page-space')?Math.max(0,paperMargins[edge]-8):0;
+  }
+  function nativePageGap({clientX,clientY}){
+    const trimTop=nativePageTrim('top'),trimBottom=nativePageTrim('bottom');
+    let previous, previousRect;
+    for(const sheet of pages.children){
+      if(sheet.hidden)continue;
+      const rect=sheet.getBoundingClientRect();
+      if(previousRect && clientY>=previousRect.bottom-trimBottom && clientY<=rect.top+trimTop &&
+         clientX>=Math.max(previousRect.left,rect.left) && clientX<=Math.min(previousRect.right,rect.right)){
+        return previous;
+      }
+      previous=sheet;
+      previousRect=rect;
+    }
+    return null;
+  }
+  pages.addEventListener('dblclick',event=>{
+    if(!headerFooterUsesNativePaper())return;
+    if(panel.dataset.pagePresentation==='pages'){
+      const gap=nativePageGap(event);
+      if(gap){
+        const top=gap.getBoundingClientRect().bottom-nativePageTrim('bottom');
+        panel.toggleAttribute('data-compact-page-space');
+        panel.scrollTop+=gap.getBoundingClientRect().bottom-nativePageTrim('bottom')-top;
+        redrawPresentation();
+        return;
+      }
+    }
+    if(headerFooterMode&&event.target.closest('.native-tex-page')){
+      onHeaderFooterPaper?.(event.target.closest('.page-region-guide')?.dataset.region);
+    }
+  });
+  for(const type of ['pointerdown','pointerup','click']){
+    pages.addEventListener(type,event=>{
+      if(headerFooterMode&&headerFooterUsesNativePaper())event.stopImmediatePropagation();
+    },true);
+  }
   const input=document.createElement('textarea');
   input.id='native-tex-input';input.className='native-tex-input';input.rows=1;input.wrap='off';
   input.spellcheck=false;input.autocapitalize='off';input.autocomplete='off';
@@ -804,7 +862,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   const pdf=installNativePdf({host:pages,onPaint:revision=>{
     if(!active||mode!=='pdf')return;
     renderedRevision=revision;pdfRendered=revision;if(!terminal&&revision>=sourceRevision)error='';
-    renderStatus();syncParagraphFrame();
+    renderStatus();syncParagraphFrame();syncPageGuides();onPageFrame?.();
   },onError:failure=>{if(active&&mode==='pdf')fail(failure);}});
   const renderer=installNativePages({host:pages,
     paragraphIndent:()=>{
@@ -820,7 +878,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     getTypeOneFont:key=>invoke('native_tex_type_one_font',{sessionId:session,key}),
     getRaster:file=>sentSnapshot?.dependencySignature===wantedSnapshot?.dependencySignature
       ? stagedRaster(sentSnapshot,file) : null,
-    onFrame:syncParagraphFrame,
+    onFrame:()=>{syncParagraphFrame();syncPageGuides();onPageFrame?.();},
     onPaint:revision=>{
       if(!active||mode!=='canvas')return;
       renderedRevision=revision;if(!terminal&&revision>=sourceRevision)error='';renderStatus();
@@ -979,7 +1037,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       button.setAttribute('aria-label',primaryRequested?t('切换到 XeLaTeX','Switch to XeLaTeX'):t('切换到 LuaLaTeX','Switch to LuaLaTeX'));
     }else if(primary)button.textContent=active?t('退出原生文档','Leave native document'):t('原生文档','Native document');
     else button.textContent=active?t('关闭 LuaLaTeX 预览','Close LuaLaTeX preview'):t('LuaLaTeX 预览（实验）','LuaLaTeX preview (experimental)');
-    panel.dataset.state=error?'error':current()?'current':active?'stale':'off';
+    panel.dataset.state=error?'error':ready?'current':active?'stale':'off';
+    onStatusChange?.(active?error:'',active&&!error&&!ready&&exporting!==generation);
     panel.dataset.renderer=mode;
     panel.dataset.editing=String(nativeEditing&&acceptsInput());
     status.textContent=error?t('原生预览不可用：','Native preview unavailable: ')+error:
@@ -1633,6 +1692,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   function setNativeZoom(value){
     if(zoomPercent===value)return;
     zoomPercent=value;
+    syncPaperMargins();
     renderer.setZoom(value/100);pdf.setZoom(value/100);overlay?.update();
     if(nativeEditing&&acceptsInput()){paintSurfaceSelection();positionInput();}
   }
@@ -1668,9 +1728,19 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     }
     queueMicrotask(()=>void refresh());
   },true);
-  relocalize();renderer.setZoom(zoomPercent/100);pdf.setZoom(zoomPercent/100);
+  relocalize();syncPaperMargins();renderer.setZoom(zoomPercent/100);pdf.setZoom(zoomPercent/100);
   return {
-    refresh,documentChanged,relocalize,
+    refresh,documentChanged,relocalize,syncPaperMargins,headerFooterUsesNativePaper,
+    setHeaderFooterMode(value){
+      headerFooterMode=value;
+      panel.classList.toggle('header-footer-mode',value);
+      if(value&&headerFooterUsesNativePaper()){
+        if(document.activeElement===input)input.blur();
+        if(richEditing)dismissRichEdit();
+        renderer.clearCaret();
+        syncPageGuides();
+      }
+    },
     documentModeChanged(){
       if(!primaryRequested)return;
       if(active){syncPresentation();refresh();return;}
@@ -1684,6 +1754,15 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       targetArmed=true;
       renderStatus();
       return true;
+    },
+    statusPages(){
+      if(!primary||panel.hidden)return null;
+      const paginated=panel.dataset.pagePresentation==='pages';
+      return {viewport:mountedSplit??panel,sheets:paginated?[...pages.children]:[],trimBottom:nativePageTrim('bottom')};
+    },
+    statusSelection(){
+      if(!nativeEditing||richEditing||!active||!isDocumentMode?.())return undefined;
+      return current()&&observation&&!pendingEdit?selectedSource():null;
     },
     pagePresentation:()=>panel.dataset.pagePresentation,
     togglePagePresentation(){

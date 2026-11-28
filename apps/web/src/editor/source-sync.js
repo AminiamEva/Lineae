@@ -50,7 +50,13 @@ export function sourceProjection(text, doc, options) {
     if (block.count && indices[block.index+block.count-1]!==index+block.count-1) return null;
     blocks.push({...block,index});
   }
-  const starts=new Map(blocks.filter(b=>b.count).map(b=>[b.index,b.from]));
+  const starts=new Map(blocks.filter(block=>block.count).map(block=>{
+    // Put a new first-page line after the existing blank lines that precede
+    // a page break. They already separate the line from the preceding source.
+    const leading = doc.content[block.index].type==='pageBreak'
+      ? /^(?:[ \t]*\r?\n)*/.exec(block.raw)[0].length : 0;
+    return [block.index,block.from+leading];
+  }));
   const parsed=parseDocument(text,options);
   let next=text.length-parsed.end.length;
   for(let index=doc.content.length-1;index>=0;index--){
