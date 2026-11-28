@@ -8,7 +8,10 @@ export function createCompositionController(port){
     const project=model();
     if(!project||!port.sourceHidden()||port.fileKind()!=='tex')return;
     if(port.session.composition?.rootId===project.activeFileId)return;
-    const composed=port.session.compose(project,project.activeFileId,{repeated:port.nativeWorkspace?.()?'first':'reject'});
+    // Native hit testing can address every typeset occurrence. Its editing
+    // model keeps one owner region per file so either hit writes the same file.
+    const repeated=port.nativeWorkspace?.()?'first':'all';
+    const composed=port.session.compose(project,project.activeFileId,{repeated});
     if(composed.issues.length){port.report(composed.issues.join('; '));return;}
     if(composed.regions.length>1)port.present(composed);
   }
@@ -31,7 +34,7 @@ export function createCompositionController(port){
       port.report(t('该引用会形成循环','This reference would create a cycle'));return false;
     }
     return edit(text=>{
-      const index=beforePath?includeEdges(text).findIndex(edge=>referenceTarget(project,edge)?.path===beforePath):-1;
+      const index=beforePath?includeEdges(text).findIndex(edge=>referenceTarget(project,edge,project.file(project.activeFileId)?.path)?.path===beforePath):-1;
       return addReference(text,file.path,command,index<0?undefined:index);
     });
   }

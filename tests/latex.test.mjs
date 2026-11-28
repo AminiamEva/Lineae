@@ -126,7 +126,7 @@ test('keeps numbered equation labels out of math content and exports eqref', () 
   const [math]=importBlocks('\\begin{equation}\nx=1\n\\label{eq:x}\n\\end{equation}');
   assert.equal(math.attrs.label,'eq:x');
   assert.equal(math.attrs.latex.trim(),'x=1');
-  assert.match(serialize(math),/x=1\\label\{eq:x\}/);
+  assert.match(serialize(math),/x=1\n\\label\{eq:x\}/);
   const [leading]=importBlocks('\\begin{equation}\n\\label{eq:x}\nx=1\n\\end{equation}');
   assert.equal(leading.attrs.label,'eq:x');
   assert.equal(leading.attrs.latex.trim(),'x=1');

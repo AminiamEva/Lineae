@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {sourceProjection, richSourceChanges} from '../apps/web/src/editor/source-sync.js';
-import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
+import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
+import {composeProject} from '../apps/web/src/project/include-document.mjs';
 test('fragment parsing preserves exact bytes, including empty and trailing blank lines', () => {
   for(const text of ['', 'Text', 'Text\r\n', 'Text\n\n', '\\section{中文}\r\n\r\nParagraph.\r\n']) {
     assert.equal(parseDocument(text),null);
@@ -54,4 +55,24 @@ test('heading and first paragraph retain their original separator during indenta
  assert.ok(changes);
  const actual=changes.sort((a,b)=>b.from-a.from).reduce((value,change)=>value.slice(0,change.from)+change.insert+value.slice(change.to),text);
  assert.equal(actual,text.replace('First paragraph.','\\indent First paragraph.'));
+});
+
+test('raw regions carry attrs.source so serialize reproduces their exact bytes',()=>{
+  function fixture(entries){
+    const files=new Map(entries.map(([path,draft],i)=>[path,{id:String(i),path,draft,kind:'tex'}]));
+    return {files,file:id=>[...files.values()].find(f=>f.id===id)};
+  }
+  // Child content that cannot parse structurally (unbalanced brace) degrades to a raw node.
+  const child='\\textbf{broken\n';
+  const root='\\input{a}\n';
+  const c=composeProject(fixture([['main.tex',root],['a.tex',child]]),'0');
+  assert.deepEqual(c.issues,[]);
+  assert.deepEqual(c.regions.map(r=>r.path),['main.tex','a.tex','main.tex']);
+  const region=c.regions[1];
+  assert.equal(region.path,'a.tex');
+  assert.equal(region.doc.content[0].type,'raw');
+  assert.equal(region.doc.content[0].attrs.source,child);
+  assert.equal(serialize(region.doc),child);
+  // A patched draft must never serialize a region to undefined (L21 regression).
+  assert.equal(serialize({type:'doc',content:[{type:'raw',attrs:{source:child}}]}),child);
 });

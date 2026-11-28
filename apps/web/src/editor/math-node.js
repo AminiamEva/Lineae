@@ -7,6 +7,40 @@ import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
 import { mathDocumentSource, mathEditorSource, numberedMathRows } from '../../latex/math-environments.mjs';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
+import { containedMathEdit } from './math-align.mjs';
+
+// A hidden reusable field runs the same MathLive normalization pipeline on a
+// candidate value. The live field cannot be reused because it holds the
+// user's model; and the previous value can no longer be recovered from it.
+let scratchField = null;
+function normalizeWithScratch(latex, {inline}) {
+  if (typeof document === 'undefined') return null;
+  if (!scratchField?.isConnected) {
+    const host = document.createElement('span');
+    host.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    host.inert = true;
+    host.setAttribute('aria-hidden', 'true');
+    const root = host.attachShadow({mode:'closed'});
+    scratchField = root.appendChild(document.createElement('math-field'));
+    document.body.append(host);
+  }
+  scratchField.setAttribute('default-mode', inline ? 'inline-math' : 'math');
+  scratchField.value = mathEditorSource(latex, {inline});
+  return scratchField.value;
+}
+
+// Each field remembers the normalized value of its last committed edit, so the
+// next edit can be diffed in normalized space without a scratch pass.
+const fieldSpelling = new WeakMap();
+function containedMathLatex(previous, value, field, {inline}) {
+  const cached = fieldSpelling.get(field);
+  const normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, {inline});
+  if (!normalizedOld) return null;
+  const edit = containedMathEdit(previous, normalizedOld, value, {inline});
+  if (!edit) return null;
+  if (normalizeWithScratch(edit.latex, {inline}) !== value) return null;
+  return edit.latex;
+}
 
 let mathPointerField=null;
 if(typeof document!=='undefined')document.addEventListener('pointerdown',event=>{mathPointerField=event.composedPath().find(node=>node?.tagName==='MATH-FIELD')??null;},true);
@@ -719,9 +753,12 @@ export const MathNode = Node.create({
         const position = getPos();
         if (!Number.isInteger(position) || editor.state.doc.nodeAt(position) !== node) return;
         const value = editedFieldValue(field, node.attrs.latex);
-        const latex = mathDocumentSource(value, node.attrs.latex, {inline: !node.isBlock});
+        const inline = !node.isBlock;
+        const latex = containedMathLatex(node.attrs.latex, value, field, {inline}) ??
+          mathDocumentSource(value, node.attrs.latex, {inline});
         lastFieldValue = field.value;
         if (node.attrs.latex === latex) return;
+        fieldSpelling.set(field, {latex, value});
         editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, {...node.attrs, latex}));
         rememberSelection();
       }
@@ -1100,7 +1137,13 @@ export const MathNode = Node.create({
           if (sourceChanged) {
             if (mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock}) !== node.attrs.latex) {
               const latex=mathEditorSource(node.attrs.latex,{inline:!node.isBlock});
-              if (field.value !== latex) field.value=latex;
+              const spelling=fieldSpelling.get(field);
+              if (spelling?.latex !== node.attrs.latex || spelling.value !== field.value) {
+                fieldSpelling.delete(field);
+                if (field.value !== latex) field.value=latex;
+                const model=field._mathfield?.model;
+                if (model) model.root.verbatimLatex=latex;
+              }
             }
             lastFieldValue = field.value;
           }

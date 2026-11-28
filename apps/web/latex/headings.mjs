@@ -23,7 +23,7 @@ function argument(source, start, open='{', close='}') {
 }
 
 function skipTrivia(source,index) {
-  const trivia=/(?:\s+|%[^\r\n]*(?:\r?\n|$))*/y;
+  const trivia=/(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
   trivia.lastIndex=index;trivia.exec(source);return trivia.lastIndex;
 }
 

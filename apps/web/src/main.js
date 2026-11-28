@@ -33,6 +33,7 @@ import {installProjectNavigation} from './project/navigation.js';
 import {ProjectWorkspaceState} from './project/workspace-state.mjs';
 import {exitProjectHeading} from './project/editing.js';
 import {ProjectDocumentSession} from './project/document-session.mjs';
+import {splicePreamble} from './project/include-document.mjs';
 import {installFloatingToolbar} from './ui/floating-toolbar.js';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
@@ -56,6 +57,7 @@ import { textCommands } from '../latex/inline.mjs';
 import { markerInput, listMarker } from '../latex/list-numbering.mjs';
 import { closeHistory, isHistoryTransaction, undoDepth } from '@tiptap/pm/history';
 import { StandaloneSourceHistory } from './editor/standalone-source-history.mjs';
+import { NativeTransitionHistory } from './editor/native-transition-history.mjs';
 import { exitCode } from '@tiptap/pm/commands';
 import { mathFontStyles, applyMathFont } from './editor/math-formatting.js';
 import { installFormatControls } from './editor/format-controls.js';
@@ -118,6 +120,7 @@ import {canSplit} from '@tiptap/pm/transform';
 import { DOMParser as ProseMirrorParser, Fragment } from '@tiptap/pm/model';
 import { CellSelection } from '@tiptap/pm/tables';
 import { parseDocument } from '../latex/document.mjs';
+import { eolAt } from '../latex/eol.mjs';
 import { exportDocument } from '../latex/packages.mjs';
 import { alignmentLabelRange, appendAlignmentPair, displayEnvironment, numberedMathRows } from '../latex/math-environments.mjs';
 import { MARGIN_PRESETS, readPageSetup, writePageSetup, pageMetrics } from '../latex/geometry.mjs';
@@ -405,7 +408,8 @@ function insertNativeInitialBlock(block,latex,preambleLines){
   const sourceBefore=source(),fragment=projectFileKind==='tex';
   const document=parseDocument(sourceBefore,{fragment});
   const from=document.start.length;
-  const insert=latex.replaceAll('\n',document.eol)+(document.end?document.eol:'');
+  const eol=eolAt(sourceBefore,from);
+  const insert=latex.replaceAll('\n',eol)+(document.end?eol:'');
   let draft=sourceBefore.slice(0,from)+insert+sourceBefore.slice(from),change={from,to:from,insert};
   const dependency=nativePackagePatch(sourceBefore,latex,preambleLines);
   if(dependency===false)return false;
@@ -1174,7 +1178,7 @@ const sourceView = createSourceWorkspace({
     const selection = editor.state.selection;
     syncApplying = true;
     try {
-      load(text, false);
+      load(text, false, !projectExplorer?.active && sourceModeEntry!==undefined);
       const max = editor.state.doc.content.size;
       editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(
         editor.state.doc.resolve(Math.min(selection.anchor,max)), editor.state.doc.resolve(Math.min(selection.head,max)))));
@@ -1193,7 +1197,7 @@ function checkpointLayoutMatches(checkpoint,expected){
   const current=projectExplorer.model.file(checkpoint.owner).draft;
   return JSON.stringify(readPageSetup(parseDocument(current,{fragment:true})?.start??''))===JSON.stringify(readPageSetup(parseDocument(expected,{fragment:true})?.start??''));
 }
-function restoreSourceCheckpoint(text,owner,expected) {
+function restoreSourceCheckpoint(text,owner,expected,richState) {
   if(owner&&projectExplorer?.active&&owner!==projectExplorer.model.activeFileId){
     const current=projectExplorer.model.file(owner).draft;
     const next=current===expected?text:writePageSetup(current,readPageSetup(parseDocument(text,{fragment:true})?.start??''));
@@ -1201,19 +1205,37 @@ function restoreSourceCheckpoint(text,owner,expected) {
   }
   const selection=editor.state.selection;
   if(projectExplorer?.active)projectExplorer.model.edit(projectExplorer.model.activeFileId,text);
-  load(text,false);sourceView.reset(text);
+  load(text,false,true);
+  if(richState){
+    // A full source import cannot map the earlier visual undo steps. Restore
+    // their original state rather than relying on positions in the new tree.
+    editor.view.updateState(richState);
+    const document=editor.getJSON();
+    importedSnapshot=JSON.stringify(document);
+    projection=sourceProjection(text,document);
+  }
+  sourceView.reset(text);
   const max=editor.state.doc.content.size;
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(
     editor.state.doc.resolve(Math.min(selection.anchor,max)),editor.state.doc.resolve(Math.min(selection.head,max)))));
   showProjectComposition();
   editor.commands.focus();
 }
+function matchesCheckpointDocument(checkpoint, doc, preamble, expected) {
+  if(!doc || documentParts.start!==preamble || !checkpointLayoutMatches(checkpoint,expected))return false;
+  if(editor.state.doc===doc)return true;
+  // ProseMirror recreates an equivalent document when a rich edit is
+  // redone. Require exact source before replaying a standalone checkpoint.
+  return !checkpoint.owner && !projectExplorer?.active && editor.state.doc.eq(doc) && source()===expected;
+}
 function undoDocument() {
   if(sourceView.hidden&&!editor.view.composing)editor.view.domObserver.flush();
   const checkpoint=sourceModeCommits.at(-1);
   if(!sourceView.hidden&&!(checkpoint?.owner&&checkpoint.sourceText===sourceView.value)){sourceView.undo();sourceView.flush();return true;}
-  if(checkpoint && editor.state.doc===checkpoint.afterDoc && documentParts.start===checkpoint.afterPreamble&&checkpointLayoutMatches(checkpoint,checkpoint.after)){
-    sourceModeCommits.pop();sourceModeRedos.push(checkpoint);restoreSourceCheckpoint(checkpoint.before,checkpoint.owner,checkpoint.after);
+  if(checkpoint && matchesCheckpointDocument(checkpoint,checkpoint.afterDoc,checkpoint.afterPreamble,checkpoint.after)){
+    if(checkpoint.afterState)checkpoint.afterState=editor.state;
+    sourceModeCommits.pop();sourceModeRedos.push(checkpoint);
+    restoreSourceCheckpoint(checkpoint.before,checkpoint.owner,checkpoint.after,checkpoint.beforeState);
   syncUndoButtons();
     checkpoint.beforeDoc=editor.state.doc;checkpoint.beforePreamble=documentParts.start;return true;
   }
@@ -1223,8 +1245,10 @@ function undoDocument() {
 function redoDocument() {
   const checkpoint=sourceModeRedos.at(-1);
   if(!sourceView.hidden&&!(checkpoint?.owner&&checkpoint.sourceText===sourceView.value)){sourceView.redo();sourceView.flush();return true;}
-  if(checkpoint && editor.state.doc===checkpoint.beforeDoc && documentParts.start===checkpoint.beforePreamble&&checkpointLayoutMatches(checkpoint,checkpoint.before)){
-    sourceModeRedos.pop();sourceModeCommits.push(checkpoint);restoreSourceCheckpoint(checkpoint.after,checkpoint.owner,checkpoint.before);
+  if(checkpoint && matchesCheckpointDocument(checkpoint,checkpoint.beforeDoc,checkpoint.beforePreamble,checkpoint.before)){
+    if(checkpoint.beforeState)checkpoint.beforeState=editor.state;
+    sourceModeRedos.pop();sourceModeCommits.push(checkpoint);
+    restoreSourceCheckpoint(checkpoint.after,checkpoint.owner,checkpoint.before,checkpoint.afterState);
   syncUndoButtons();
     checkpoint.afterDoc=editor.state.doc;checkpoint.afterPreamble=documentParts.start;return true;
   }
@@ -1288,7 +1312,7 @@ function refuseStandaloneWriteback() {
   status.textContent=t('该修改无法无损回写，请在源码中编辑；原文已保留。','This edit cannot round-trip safely. Edit the source; original text is preserved.');
   return false;
 }
-const nativeParagraphTransitions=[];
+const nativeParagraphTransitions=new NativeTransitionHistory();
 const standaloneSourceHistory=new StandaloneSourceHistory();
 function dispatchNativeProjectChange(state,tr,project,drafts) {
   const composition=projectDocument.verify(project,tr.doc,drafts);
@@ -1304,30 +1328,20 @@ function dispatchNativeParagraphChange(state,tr,source,draft,change,nextProjecti
   tr.setMeta('standaloneParagraph',{draft,changes:[change],projection:nextProjection});
   editor.view.dispatch(closeHistory(tr));
   if(editor.state.doc===state.doc)return false;
-  nativeParagraphTransitions.push({change,
+  nativeParagraphTransitions.record({change,
     before:{source,snapshot:JSON.stringify(state.doc.toJSON())},
     after:{source:draft,snapshot:importedSnapshot}});
-  if(nativeParagraphTransitions.length>100)nativeParagraphTransitions.shift();
   return true;
 }
 function prepareNativeParagraphHistory(transaction) {
   if(!isHistoryTransaction(transaction)||!nativeParagraphTransitions.length)return false;
   const before=JSON.stringify(transaction.before.toJSON()),after=JSON.stringify(transaction.doc.toJSON());
-  for(let index=nativeParagraphTransitions.length-1;index>=0;index--){
-    const transition=nativeParagraphTransitions[index];
-    const forward=transition.before.snapshot===before&&transition.before.source===importedSource;
-    const previous=forward?transition.before:transition.after;
-    const next=forward?transition.after:transition.before;
-    if(previous.source!==importedSource||previous.snapshot!==before||next.snapshot!==after)continue;
-    const {change}=transition;
-    const patch=forward?change:{from:change.from,to:change.from+change.insert.length,
-      insert:next.source.slice(change.from,change.to)};
-    const nextProjection=sourceProjection(next.source,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
-    if(!nextProjection)return false;
-    transaction.setMeta('standaloneParagraph',{draft:next.source,changes:[patch],projection:nextProjection});
-    return true;
-  }
-  return false;
+  const found=nativeParagraphTransitions.find(before,after,importedSource);
+  if(!found)return false;
+  const nextProjection=sourceProjection(found.nextSource,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
+  if(!nextProjection)return false;
+  transaction.setMeta('standaloneParagraph',{draft:found.nextSource,changes:[found.patch],projection:nextProjection});
+  return true;
 }
 editor.registerPlugin(new Plugin({
   state: {
@@ -1397,7 +1411,34 @@ editor.registerPlugin(new Plugin({
         }
       }
       const index=standaloneParagraphEdit(transaction);
-      if (index<0) return true;
+      if (index<0) {
+        // Attribute-only edits (image/table panels, heading labels) must still
+        // patch the imported source. Accept only when the patch system proves
+        // the writeback; otherwise refuse instead of drifting into a full
+        // regeneration that rewrites the preamble and unrelated blocks.
+        if(importedSource===null || syncPending)return true;
+        const [step]=transaction.steps;
+        if(transaction.steps.length!==1 || step.attr===undefined || !Number.isInteger(step.pos))return true;
+        const target=transaction.doc.nodeAt(step.pos);
+        if(target?.type.name==='math'||target?.type.name==='mathBlock'||nativeTexPreview?.hasNativeMathFocus?.())return true;
+        const base=projection?.text===importedSource?projection:
+          sourceProjection(importedSource,transaction.before.toJSON(),{fragment:projectFileKind==='tex'});
+        if(!base)return true;
+        const changes=richSourceChanges(base,transaction.doc.toJSON(),{editProse:true});
+        if(!changes){
+          sourceView.error(t('该修改无法无损回写，请在源码中编辑；原文已保留','This edit cannot round-trip safely. Edit the source; original text is preserved.'));
+          return false;
+        }
+        const draft=[...changes].sort((a,b)=>b.from-a.from).reduce((value,change)=>
+          value.slice(0,change.from)+change.insert+value.slice(change.to),importedSource);
+        const next=sourceProjection(draft,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
+        if(!next){
+          sourceView.error(t('该修改无法无损回写，请在源码中编辑；原文已保留','This edit cannot round-trip safely. Edit the source; original text is preserved.'));
+          return false;
+        }
+        transaction.setMeta('standaloneParagraph',{draft,changes,projection:next});
+        return true;
+      }
       const current=transaction.before.toJSON();
       const prepared=!syncPending && transaction.before===editor.state.doc &&
         standaloneParagraphDraft(importedSource,projection,importedSnapshot,current,transaction.doc.toJSON(),index);
@@ -1468,7 +1509,10 @@ editor.on('update', ({transaction}) => {
       const storedLayout=editor.state.doc.attrs.layoutPreamble;
   const preamble=typeof storedLayout==='string' && JSON.stringify(readPageSetup(storedLayout))!==JSON.stringify(readPageSetup(documentParts.start)) ? writePageSetup(documentParts.start,readPageSetup(storedLayout)) : documentParts.start;
       if(typeof preamble==='string' && preamble!==oldPreamble){
-        updates.set(rootId,preamble+updates.get(rootId).slice(oldPreamble.length));
+        const updated=updates.get(rootId);
+        // The draft the update was computed from may have drifted (e.g. an
+        // out-of-band edit); the splice is refused instead of corrupting text.
+        if(updated!==undefined)updates.set(rootId,splicePreamble(updated,oldPreamble,preamble));
       }
       if(typeof preamble==='string' && preamble!==documentParts.start){
         documentParts.start=preamble;pageSetup=readPageSetup(preamble);applyPageSetup();
@@ -1756,6 +1800,7 @@ let filename='lineae.tex';
 let fileHandle=null;
 let savedSource='';
 let hasSavedFile=false;
+let standaloneHadBom=false;
 let desktopTitleTimer;
 let sentDesktopTitle;
 function scheduleDesktopTitle(){
@@ -1949,15 +1994,21 @@ function identifyImportedBoxes(node) {
     identifyImportedBoxes(child);
   }
 }
-function load(text, markSaved = true) {
+function load(text, markSaved = true, preserveSourceHistory = false, {requireDocumentEnd=false} = {}) {
   if(markSaved)nativeTexPreview?.documentChanged();
   projectDocument.composition=null;
   const wasApplying = syncApplying; syncApplying = true;
   try {
   const parsed=parseDocument(text, {fragment:projectFileKind === 'tex'});
-  if(!parsed)throw new Error(t('无法识别文档','Invalid document'));
-  standaloneSourceHistory.clear();
-  if (markSaved) {clearProjectAssets();sourceModeEntry=undefined;sourceModeCommits=[];sourceModeRedos=[];nativeParagraphTransitions.length=0;}
+  if(!parsed || (requireDocumentEnd && projectFileKind!=='tex' && !parsed.end))
+    throw new Error(t('无法识别文档','Invalid document'));
+  // A checkpoint restore reloads the exact pre-session text, and a source
+  // session re-import reloads text the undo lineage still describes, so the
+  // depth-keyed source entries for edits made before the session stay valid
+  // and must survive both reloads; any other load replaces the document and
+  // invalidates them.
+  if (!preserveSourceHistory) standaloneSourceHistory.clear();
+  if (markSaved) {clearProjectAssets();sourceModeEntry=undefined;sourceModeCommits=[];sourceModeRedos=[];nativeParagraphTransitions.clear();}
   citationLibrary.restoreState(readBibliographyMetadata(text));
   // The book/report heading mapping must be active before blocks are imported;
   // applyProfile() runs later, during pagination, which is too late for the
@@ -1993,7 +2044,7 @@ function load(text, markSaved = true) {
   applyPageSetup();
   } finally { syncApplying = wasApplying; }
 }
-let returnedDraft, sourceModeDoc, sourceModeComposition;
+let returnedDraft, sourceModeDoc, sourceModeState, sourceModeComposition;
 function setSourceMode(active,{focus=true}={}) {
   if (!active && projectFileKind==='bib') {sourceView.error(t('BibTeX 文件只能使用源码模式','BibTeX files use Source mode'));return;}
   if (editor.view.composing || sourceView.composing) { sourceView.error(t("请先完成当前输入。","Finish the current composition before switching modes.")); return; }
@@ -2012,20 +2063,27 @@ function setSourceMode(active,{focus=true}={}) {
     sourceModeEntry=unchanged ? returnedDraft.text : source();
     projection=sourceProjection(sourceModeEntry,editor.getJSON(),{fragment:projectFileKind==='tex'});
     sourceModeDoc=editor.state.doc;
+    sourceModeState=projectExplorer?.active?null:editor.state;
     sourceView.open(sourceModeEntry, true);
     sourceToolbar?.sourceTarget();
   } else {
     try {
       const text = sourceView.value;
       const untouched = text === sourceModeEntry && editor.state.doc === sourceModeDoc;
-      if (!untouched && (text !== importedSource || importedSnapshot !== JSON.stringify(editor.getJSON()))) load(text, false);
+      // The depth-keyed source entries describe the pre-session undo lineage
+      // and stay valid across the re-import: they gate on doc equality and
+      // their sources become current again when undo pops the checkpoint.
+      if (!untouched && (text !== importedSource || importedSnapshot !== JSON.stringify(editor.getJSON()))) load(text, false, true, {requireDocumentEnd:true});
       projection=sourceProjection(text,editor.getJSON(),{fragment:projectFileKind==='tex'});syncPending=false;
       if(sourceModeEntry!==undefined && sourceModeEntry!==text){
-        sourceModeCommits.push({before:sourceModeEntry,after:text,afterDoc:editor.state.doc,afterPreamble:documentParts.start});sourceModeRedos=[];
+        sourceModeCommits.push({before:sourceModeEntry,after:text,afterDoc:editor.state.doc,afterPreamble:documentParts.start,
+          beforeState:sourceModeState,afterState:sourceModeState?editor.state:null});
+        sourceModeRedos=[];
 syncUndoButtons();
       }
       sourceModeEntry=undefined;
       sourceModeDoc=undefined;
+      sourceModeState=undefined;
       returnedDraft = {doc: editor.state.doc, imported: importedSource, preamble: documentParts.start, text};
       sourceView.close();
       const cached=sourceModeComposition;
@@ -2061,9 +2119,14 @@ function confirmMathPlaceholders() {
   return !count || confirm(t(`仍有 ${count} 个公式占位符未填写；保存后这些位置将留空。是否继续？`,
     `${count} formula placeholders are unfinished and will be empty after saving. Continue?`));
 }
+function withDocumentBom(text) {
+  const project=projectExplorer?.model;
+  const hadBom=project ? project.file(project.activeFileId).hadBom : standaloneHadBom;
+  return hadBom?'\uFEFF'+text:text;
+}
 async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=filename) {
   if(checkPlaceholders && !confirmMathPlaceholders())return;
-  const text=snapshot ?? (sourceView.hidden?source():sourceView.value);
+  const text=snapshot ?? withDocumentBom(sourceView.hidden?source():sourceView.value);
   const status=document.querySelector('#status');
   try {
     const assets=new Map(projectAssets().filter(([path])=>safeProjectPath(path)));
@@ -2133,6 +2196,7 @@ async function saveDocument(saveAs=false) {
 async function writeDocument(snapshot,saveAs) {
   const name=filename;
   const status=document.querySelector('#status');
+  const text=withDocumentBom(snapshot.text);
   if(window.showSaveFilePicker) {
     let handle=saveAs?null:fileHandle;
     try {
@@ -2140,7 +2204,7 @@ async function writeDocument(snapshot,saveAs) {
       let writable;
       try { writable=await handle.createWritable(); }
       catch { await handle.requestPermission?.({mode:'readwrite'}); writable=await handle.createWritable(); }
-      try {await writable.write(snapshot.text);await writable.close();}
+      try {await writable.write(text);await writable.close();}
       catch(error){try {await writable.abort?.();} catch {} throw error;}
     } catch(error) {
       if(!snapshot.isCurrentDocument())return;
@@ -2148,14 +2212,14 @@ async function writeDocument(snapshot,saveAs) {
       if(error?.name==='AbortError'){status.textContent=t('已取消保存','Save cancelled');return;}
       status.textContent=t('保存失败','Save failed')+' · '+String(error?.message ?? error);
       console.warn(t('保存','Save'),error);
-      await downloadProject(false,snapshot.text,name);
+      await downloadProject(false,text,name);
       return;
     }
     if(!snapshot.isCurrentDocument())return;
     fileHandle=handle;
     if(handle.name)filename=handle.name;
     if(!projectExplorer?.active){
-      const key=await engineStorageKey(filename,new TextEncoder().encode(snapshot.text),handle).catch(()=>null);
+      const key=await engineStorageKey(filename,new TextEncoder().encode(text),handle).catch(()=>null);
       if(!snapshot.isCurrentDocument())return;
       standaloneKey=key;persistStandaloneChoice();
     }
@@ -2166,7 +2230,7 @@ async function writeDocument(snapshot,saveAs) {
     status.hidden=false;status.textContent=t('已保存','Saved');
     return;
   }
-  await downloadProject(false,snapshot.text,name);
+  await downloadProject(false,text,name);
 }
 async function engineStorageKey(name,bytes,handle) {
   if(handle?.nativePath)return 'lineae:document-engine:path:'+handle.nativePath;
@@ -2178,10 +2242,12 @@ async function engineStorageKey(name,bytes,handle) {
   return 'lineae:document-engine:'+name+':'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
 }
 async function openStandalone(file,handle) {
-  const bytes=await file.arrayBuffer();
-  const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const hadBom=bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF;
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
   const key=await engineStorageKey(file.name,bytes,handle).catch(()=>null);
   load(text);
+  standaloneHadBom=hadBom;
   fileHandle=handle;filename=file.name;hasSavedFile=true;standaloneKey=key;preferenceError=key?'':t('文档偏好无法保存','Document preference cannot be saved');
   let stored;
   try {stored=localStorage.getItem(key);} catch {preferenceError=t('无法读取文档设置','Document settings unavailable');}
@@ -4409,12 +4475,13 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     if(!target||target.range.endpoints.start!==target.range.endpoints.end||target.range.marks?.length)return null;
     if(!text&&last.local===paragraph.text.length)return {awaitingText:true};
     const {state}=editor,{range,composition,project,file}=target;
-    const eol=source.includes('\r\n')?'\r\n':'\n';
     const next=state.schema.nodes.hardBreak.create();
     const replacement=text?Fragment.fromArray([next,state.schema.text(text)]):next;
     const tr=state.tr.replaceWith(range.from,range.to,replacement);
     tr.setSelection(TextSelection.create(tr.doc,range.from+next.nodeSize+text.length));
-    const from=first.docOffset,to=last.docOffset,insert='\\\\'+eol+serialize({type:'text',text});
+    const from=first.docOffset,to=last.docOffset;
+    const eol=eolAt(source,from);
+    const insert='\\\\'+eol+serialize({type:'text',text});
     const draft=source.slice(0,from)+insert+source.slice(to);
     const applied=composition?dispatchNativeProjectChange(state,tr,project,new Map([[file.id,draft]])):
       dispatchVerifiedNativeProse(state,tr,source,draft,{from,to,insert},range.match.index);
@@ -4429,7 +4496,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     if(!document)return null;
     const {node,open,close,initial}=prepared;
     const from=document.start.length;
-    const eol=!document.end&&from===original.length?'':document.eol;
+    const eol=!document.end&&from===original.length?'':eolAt(original,from);
     const insert=open+text+close+eol;
     let draft=original.slice(0,from)+insert+original.slice(from),change={from,to:from,insert};
     const dependency=nativePackagePatch(original,text);
@@ -5102,7 +5169,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
   outline:documentOutline,preferences:()=>config.value,
   sidebarChanged:(key,open)=>config.updateInterface({sidebar:{[key]:open}}),
   editIncludes:editIncludeSource,citations:()=>manageCitations(),
-  saveFileIds:()=>{const project=projectExplorer.model;const ids=projectDocument.composition?projectDocument.composition.regions.map(region=>region.id):[project.activeFileId];if([...sourceModeCommits,...sourceModeRedos].some(item=>item.owner===project.mainFileId)&&project.file(project.mainFileId).dirty)ids.push(project.mainFileId);return [...new Set(ids)];},
+  saveFileIds:()=>{const project=projectExplorer.model;const ids=new Set(projectDocument.composition?projectDocument.composition.regions.map(region=>region.id):[project.activeFileId]);for(const file of project.files.values())if(file.dirty)ids.add(file.id);return [...ids];},
   includeFile:appendInclude,
   ensureIdle() { if (editor.view.composing || sourceView.composing) throw new Error(t('请先完成当前输入','Finish composition first')); },
   text:() => sourceView.hidden ? source() : sourceView.value,
@@ -6360,7 +6427,7 @@ if(window.lineaeDesktop){
     if(!approveDesktopReplacement())return;
     if(!sourceView.hidden)setSourceMode(false,{focus:false});
     filename='lineae.tex';fileHandle=null;hasSavedFile=false;
-    standaloneKey=null;standaloneChoice='auto';preferenceError='';
+    standaloneKey=null;standaloneChoice='auto';preferenceError='';standaloneHadBom=false;
     load(DEFAULT_DOCUMENT_SOURCE,true);
     selectGroup('home');
     sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
