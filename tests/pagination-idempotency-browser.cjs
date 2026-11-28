@@ -102,8 +102,116 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     assert.equal(afterZoom.pageCount, baseline.pageCount, 'Returning to 100% zoom restores the same pagination');
     assert.deepEqual(afterZoom.regions, baseline.regions);
 
+    const standalone = await browser.newPage({ viewport:{width:1440,height:950},locale:'en-US' });
+    standalone.on('pageerror',error=>errors.push(error.message));
+    await openXeReference(standalone,'http://127.0.0.1:' + server.address().port);
+    await revealToolbar(standalone);
+    const paper = standalone.locator('.document-page');
+    const editable = paper.locator('.ProseMirror');
+    const sheets = paper.locator('.document-sheet');
+    const gap = paper.locator('.document-page-gap').first();
+    const readSource = async () => {
+      await standalone.evaluate(()=>{
+        navigator.clipboard.writeText=async value=>{window.copied=value;};
+      });
+      await standalone.locator('[data-source-mode=source]').click();
+      await standalone.locator('.tex-actions button').nth(2).click();
+      const text=await standalone.evaluate(()=>window.copied);
+      await standalone.locator('[data-source-mode=body]').click();
+      return text;
+    };
+    const load = text => standalone.locator('input[type=file]').first().setInputFiles({
+      name:'page-break.tex',mimeType:'text/plain',buffer:Buffer.from(text),
+    });
+    const latex = body => '\\documentclass{article}\n\\begin{document}\n\n'+body+'\n\n\\end{document}\n';
+    const waitForPages = count => standalone.waitForFunction(count=>
+      document.querySelector('.document-page')?.dataset.pageCount===String(count),count);
+    await standalone.locator('[data-group=insert]').click();
+    await standalone.locator('.ribbon').getByRole('button',{name:/New page/i}).click();
+    await waitForPages(2);
+    assert.deepEqual(await editable.evaluate(el=>[...el.children].map(node=>node.tagName)),['P','DIV','P']);
+    await standalone.keyboard.insertText('After from toolbar');
+    await editable.locator('p').first().click();
+    await standalone.keyboard.insertText('Before from toolbar');
+    assert.match(await readSource(),/Before from toolbar\s+\\newpage\s+After from toolbar/);
+
+    const leading = latex('\\newpage\n\nSecond sheet');
+    await load(leading);
+    await editable.locator('p').filter({hasText:'Second sheet'}).waitFor();
+    await waitForPages(2);
+    assert.equal(await readSource(),leading,'A synthetic line before an imported break preserves the source');
+    await editable.locator('p').first().click();
+    await standalone.keyboard.insertText('First sheet');
+    assert.equal(await readSource(),latex('First sheet\n\n\\newpage\n\nSecond sheet'));
+
+    await standalone.waitForTimeout(400);
+    const headerFooter = await standalone.evaluate(async()=>{
+      const geometry=()=>[...document.querySelectorAll('.document-sheet,#editor,.header-footer-tools > section')].map(el=>{
+        const {x,y,width,height}=el.getBoundingClientRect();
+        return [x,y,width,height];
+      });
+      let layouts=0;
+      const count=()=>layouts++;
+      window.addEventListener('lineae-layout',count);
+      document.querySelector('[data-group="headerFooter"]').click();
+      const initial=geometry();
+      await new Promise(resolve=>setTimeout(resolve,240));
+      window.removeEventListener('lineae-layout',count);
+      return {initial,settled:geometry(),layouts,focused:document.activeElement.closest('.hf-cell')!==null};
+    });
+    assert.deepEqual(headerFooter.initial,headerFooter.settled);
+    assert.equal(headerFooter.layouts,0,'Switching to Header & Footer schedules no pagination');
+    assert.equal(headerFooter.focused,false);
+    assert.equal(await editable.getAttribute('contenteditable'),'false');
+    assert.equal(await sheets.first().locator('.page-region-guide[data-region=header]').isVisible(),true);
+    await editable.locator('p').first().dblclick();
+    assert.equal(await editable.getAttribute('contenteditable'),'true');
+    await standalone.locator('[data-group=headerFooter]').click();
+    await standalone.keyboard.press('Escape');
+    assert.equal(await editable.getAttribute('contenteditable'),'true');
+
+    const positions = () => paper.evaluate(el=>{
+      const {top}=el.getBoundingClientRect();
+      const rect = node=>{
+        const box=node.getBoundingClientRect();
+        return [Math.round(box.top-top),Math.round(box.height)];
+      };
+      return {sheets:[...el.querySelectorAll('.document-sheet')].map(rect),
+        paragraphs:[...el.querySelectorAll('.ProseMirror > p')].map(rect)};
+    });
+    const original = await positions();
+    const sourceBeforeToggle = await readSource();
+    await gap.dblclick();
+    const compact = await positions();
+    assert.equal(compact.sheets.length,2);
+    assert.ok(compact.sheets[0][1]<original.sheets[0][1]-100,'Double-click hides the vertical margins');
+    assert.ok(compact.paragraphs[1][0]>=compact.sheets[1][0],'Second-page text stays on the second sheet');
+    assert.equal(await readSource(),sourceBeforeToggle);
+    await standalone.emulateMedia({media:'print'});
+    assert.deepEqual(await positions(),original,'Print uses the original physical page layout');
+    await standalone.emulateMedia({media:'screen'});
+    await gap.dblclick();
+    assert.deepEqual(await positions(),original,'Double-click restores the exact page geometry');
+    const longParagraph = Array.from({length:90},(_,index)=>paragraph(index)).join(' ');
+    await load(latex(longParagraph));
+    await standalone.waitForFunction(()=>document.querySelector('.pagination-line-break'));
+    const longCount = await sheets.count();
+    await gap.dblclick();
+    const textFits = await paper.evaluate(el=>{
+      const range=document.createRange();
+      const prose=el.querySelector('.ProseMirror > p');
+      const pages=[...el.querySelectorAll('.document-sheet')].map(sheet=>sheet.getBoundingClientRect());
+      return [...prose.childNodes].filter(node=>node.nodeType===Node.TEXT_NODE).every(node=>{
+        range.selectNodeContents(node);
+        return [...range.getClientRects()].every(line=>pages.some(sheet=>line.top>=sheet.top-1&&line.bottom<=sheet.bottom+1));
+      });
+    });
+    assert.equal(await sheets.count(),longCount);
+    assert.equal(textFits,true,'Automatically wrapped text stays within the compact pages');
+    await standalone.close();
+
     assert.deepEqual(errors, []);
-    console.log('PASS pagination idempotency across split and zoom changes');
+    console.log('PASS pagination stability, header/footer mode, and editable and compact page breaks');
   } finally {
     await browser.close();
     server.close();

@@ -417,9 +417,11 @@ function insertNativeInitialBlock(block,latex,preambleLines){
     draft=draft.slice(0,dependency.from)+dependency.insert+draft.slice(dependency.to);
     [change]=textPatch(sourceBefore,draft);
   }
-  const tr=state.tr.insert(0,block);
+  const pageBreak=block.type.name==='pageBreak';
+  const position=pageBreak?state.doc.firstChild.nodeSize:0;
+  const tr=state.tr.insert(position,pageBreak?[block,state.schema.nodes.paragraph.create()]:block);
   const table=block.type.name==='table';
-  tr.setSelection(Selection.near(tr.doc.resolve(table?1:block.nodeSize),1));
+  tr.setSelection(Selection.near(tr.doc.resolve(table?1:position+block.nodeSize),1));
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment});
   if(!projected||!dispatchNativeParagraphChange(state,tr,sourceBefore,draft,change,projected))return false;
   const project=projectExplorer?.model,path=project?.file(project.activeFileId).path;
@@ -1745,6 +1747,7 @@ function applyPageSetup(){
   documentPage.style.setProperty('--page-margin-right',metrics.margins.right);
   documentPage.style.setProperty('--page-margin-bottom',metrics.margins.bottom);
   documentPage.style.setProperty('--page-margin-left',metrics.margins.left);
+  nativeTexPreview?.syncPaperMargins?.();
   scheduleEngine();
   typesetPagination?.update(layoutPreamble);
   typesetPagination?.setMaketitle(/\\maketitle\b/.test((documentParts.blocks??[]).join('\n')));
@@ -2012,6 +2015,10 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.
   documentParts=parsed;
   const content=parsed.blocks.flatMap(block=>importBlocks(block));
+  // A leading break has no text position of its own. Keep an editable line
+  // on the first sheet without adding anything to the imported source.
+  if(content[0]?.type==='pageBreak')content.unshift({type:'paragraph'});
+  if(content.at(-1)?.type==='pageBreak')content.push({type:'paragraph'});
   for (const block of content) identifyImportedBoxes(block);
   editor.chain().setMeta('addToHistory', false).setContent({type:'doc',attrs:{layoutPreamble:parsed.start,pageFurniture:readPageFurniture(parsed.start)},content:content.length?content:[{type:'paragraph'}]}).command(({tr})=>{tr.setDocAttribute('layoutPreamble',parsed.start);tr.setDocAttribute('pageFurniture',readPageFurniture(parsed.start));return true;}).run();
   if(markSaved){
@@ -2040,7 +2047,7 @@ function setSourceMode(active,{focus=true}={}) {
   if (!active && projectFileKind==='bib') {sourceView.error(t('BibTeX 文件只能使用源码模式','BibTeX files use Source mode'));return;}
   if (editor.view.composing || sourceView.composing) { sourceView.error(t("请先完成当前输入。","Finish the current composition before switching modes.")); return; }
   if (active === !sourceView.hidden) return;
-  if(active && headerFooterMode)setHeaderFooterMode(false);
+  if(active && headerFooterMode)closeHeaderFooter({focus:false});
   if(projectExplorer?.active)projectWorkspace.select(active?'source':'body',projectFileKind);
   if (active) {
     sourceModeComposition=null;
@@ -2318,6 +2325,11 @@ const nativeProseMathTemplates=Object.entries(formulaCommands).filter(([name])=>
   nativeMathCommandNames.includes(name)||name==='intbody');
 function insertDocumentMarker(type){
   const inserted=editor.chain().insertContent({type}).command(({tr})=>{
+    // Block insertion replaces the initial empty paragraph. Keep a caret
+    // position before the break while leaving the insertion caret after it.
+    if(type==='pageBreak'&&tr.doc.firstChild?.type.name==='pageBreak'){
+      tr.insert(0,editor.schema.nodes.paragraph.create());
+    }
     // At the end of a document ProseMirror may leave the inserted atom
     // selected. Put the next keystroke into a paragraph in the same undo step.
     if(tr.selection.node?.type.name!==type)return true;
@@ -4457,6 +4469,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     return editor.state.doc===tr.doc?{source:prepared.draft,offset:nextOffset}:null;
   },
   initialPageMetrics:()=>pageMetrics(pageSetup),
+  onHeaderFooterPaper:region=>region?headerFooterPanel.focusRegion(region):closeHeaderFooter({focus:false}),
   commitHardBreak:(first,last,text)=>{
     if(first?.kind!=='text'||first.paragraph!==last?.paragraph)return null;
     const {paragraph}=first,{source,filePath:path}=paragraph;
@@ -5844,6 +5857,7 @@ const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:forma
 headerFooterPanel=installHeaderFooterPanel({
   readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start):documentParts.start),
   onChange:applyFurnitureState,
+  onClose:()=>closeHeaderFooter(),
 });
 headerFooterPanel.refresh();
 imagePanel=installImagePanel({
@@ -6164,14 +6178,31 @@ function setHeaderFooterMode(active){
   if(active===headerFooterMode)return;
   headerFooterMode=active;
   documentPage.classList.toggle('header-footer-mode',active);
-  editor.setEditable(!active);
+  // Switching an editing mode doesn't change the document or its pagination.
+  editor.setEditable(!active,false);
+  nativeTexPreview?.setHeaderFooterMode?.(active);
   if(active){
+    if(paper.contains(document.activeElement))document.activeElement.blur();
     headerFooterPanel.enter();
-  }else{
-    headerFooterPanel.leave();
-    if(sourceView.hidden)editor.chain().focus().run();
+  }else headerFooterPanel.leave();
+}
+function closeHeaderFooter({focus=true}={}){
+  if(ribbon.dataset.ribbonPage==='headerFooter')selectGroup('home');
+  if(focus&&sourceView.hidden&&!nativeTexPreview?.headerFooterUsesNativePaper?.()){
+    editor.commands.focus(undefined,{scrollIntoView:false});
   }
 }
+documentPage.addEventListener('dblclick',event=>{
+  if(!headerFooterMode||event.target.closest('.document-page-gap'))return;
+  const region=event.target.closest('.page-region-guide')?.dataset.region;
+  if(region)headerFooterPanel.focusRegion(region);
+  else closeHeaderFooter();
+});
+document.addEventListener('keydown',event=>{
+  if(!headerFooterMode||event.key!=='Escape'||event.defaultPrevented||event.isComposing)return;
+  event.preventDefault();
+  closeHeaderFooter();
+});
 function selectGroup(name) {
   if(name==='headerFooter'&&!sourceView.hidden){
     setSourceMode(false,{focus:false});
@@ -6180,9 +6211,9 @@ function selectGroup(name) {
   ribbon.dataset.ribbonPage=name;
   for(const [key,panel] of Object.entries(groups)) panel.hidden=key!==name;
   for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.group===name));
+  setHeaderFooterMode(name==='headerFooter');
   groups[name]?.refreshLayout?.();
   tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
-  setHeaderFooterMode(name==='headerFooter');
   if(name==='home')homeRibbon.refreshLayout?.();
 }
 for(const name of Object.keys(groups)) {
