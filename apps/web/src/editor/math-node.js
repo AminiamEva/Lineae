@@ -6,6 +6,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
 import { mathDocumentSource, mathEditorSource, numberedMathRows } from '../../latex/math-environments.mjs';
+import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 
 let mathPointerField=null;
 if(typeof document!=='undefined')document.addEventListener('pointerdown',event=>{mathPointerField=event.composedPath().find(node=>node?.tagName==='MATH-FIELD')??null;},true);
@@ -394,7 +395,19 @@ function editedFieldValue(field, previous) {
   const oldModel = field._mathfield?.model;
   const value = field.value;
   if (!oldModel) return value;
-  if (!field.hasAttribute('data-lineae-default-displaystyle')) {
+  const defaultStyle=field.getAttribute('data-lineae-default-displaystyle');
+  // Deleting the final glyph can leave an empty group around the default
+  // style that we added. Restore the new-field caret for the next command.
+  if (defaultStyle==='applied' && emptyMath(value)) {
+    // MathLive's replaceAll omits an empty group when collecting atoms.
+    // Remove it from the tree in the current input transaction, preserving
+    // the root's initial caret atom and the existing undo boundary.
+    for(const atom of oldModel.root.body.slice(1))oldModel.root.removeChild(atom);
+    field.position=0;
+    field.setAttribute('data-lineae-default-displaystyle','');
+    return '';
+  }
+  if (defaultStyle!=='') {
     // After an edit MathLive reserializes a style as a braced group. Preserve
     // the author's original whole-field declaration. The root's source cache
     // is invalidated by the next model change, including inserting a sibling.
@@ -409,7 +422,7 @@ function editedFieldValue(field, previous) {
   if (!value.trim() || value.includes('\\')) return value;
   const selection = field.selection;
   const paths = selection.ranges.map(range => range.map(offset => mathPositionPath(oldModel, offset)));
-  field.removeAttribute('data-lineae-default-displaystyle');
+  field.setAttribute('data-lineae-default-displaystyle','applied');
   // MathLive may deliver one input notification after multiple typed letters.
   // The style creates an extra outer atom. Keep the same editable positions
   // inside it so the next Backspace deletes the letter beside the caret.
@@ -499,7 +512,7 @@ const arrowTurns = {
   '\\Updownarrow':'\\Leftrightarrow',
 };
 const caretCollapsed = field => field.selection.ranges.every(([start,end]) => start === end);
-const emptyMath = value => !value || /^\\displaystyle\{\s*\}$/.test(value) || /^\\displaystyle\s*$/.test(value);
+const emptyMath = value => !value || /^[\s{]*\\displaystyle[\s{}]*$/.test(value);
 
 function addDisplayLine(field) {
   const model = field._mathfield?.model;
@@ -581,7 +594,7 @@ export const MathNode = Node.create({
   renderHTML: ({ node }) => ['span', { 'data-math': '', 'data-latex': node.attrs.latex,
     'data-math-delimiter':node.attrs.delimiter,'data-math-display':String(node.attrs.display) }, node.attrs.latex],
   // Plain-text clipboard output keeps the source so formulas survive a copy.
-  renderText: ({ node }) => node.attrs.display ? '\\[' + node.attrs.latex + '\\]' : '$' + node.attrs.latex + '$',
+  renderText: ({ node }) => node.attrs.display ? '\\[' + node.attrs.latex + '\\]' : '$' + inlineMathBody(node.attrs.latex,'$') + '$',
   addNodeView() {
     return ({ node, editor, getPos }) => {
       const dom = document.createElement(node.isBlock ? 'div' : 'span');

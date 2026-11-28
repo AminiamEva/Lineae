@@ -5,6 +5,7 @@ import { escapeText, textCommands } from '../../latex/inline.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
 import { alignmentLabel, displayEnvironment } from '../../latex/math-environments.mjs';
+import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 export { importBlock, importBlocks };
 export {parseTableFloat} from '../../latex/table-floats.mjs';
 import {serializeTblr,serializeSourceTable} from '../../latex/tblr.mjs';
@@ -144,7 +145,7 @@ export function serialize(node) {
       const latex = withoutPlaceholders(node.attrs.latex);
       const prefix=node.attrs.breakBefore?'\\newline\n':'';
       if (node.attrs.delimiter === '\\(') return prefix + '\\(' + latex + '\\)';
-      return prefix + (node.attrs.display ? '\\[' + latex + '\\]' : '$' + latex + '$');
+      return prefix + (node.attrs.display ? '\\[' + latex + '\\]' : '$' + inlineMathBody(latex,'$') + '$');
     }
     case 'ref': return serializeReference(node.attrs,'ref');
     case 'cite': return serializeReference(node.attrs,'cite');

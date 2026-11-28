@@ -265,6 +265,37 @@ test('inline math edits preserve repeated formula delimiters and untouched prose
   assert.equal(standaloneMathChanges(projection,edited),null);
 });
 
+test('an empty inline formula stays editable without opening display math',()=>{
+  for(const [open,close,padding] of [['$','$',' '],['\\(','\\)','']]){
+    const before=wrap('Lead '+open+'x'+close+' after.');
+    const empty=wrap('Lead '+open+padding+close+' after.');
+    const doc={type:'doc',content:parseDocument(before).blocks.flatMap(importBlocks)};
+    const cleared=structuredClone(doc);
+    cleared.content[0].content[1].attrs.latex='';
+    assert.equal(serialize(cleared.content[0].content[1]),open+padding+close);
+    const parsed=importBlocks('Lead '+open+padding+close+' after.')[0];
+    assert.equal(parsed.content[1].type,'math');
+    assert.equal(parsed.content[1].attrs.latex.trim(),'');
+    const replace=(text,edits)=>edits.reduceRight((s,c)=>s.slice(0,c.from)+c.insert+s.slice(c.to),text);
+    for(const patch of [standaloneMathChanges,richSourceChanges]){
+      assert.equal(replace(before,patch(sourceProjection(before,doc),cleared)),empty);
+      assert.equal(replace(empty,patch(sourceProjection(empty,cleared),doc)),before);
+    }
+  }
+});
+
+test('clearing a dollar formula in a table preserves the cell and its neighboring source',()=>{
+  const source=wrap('\\begin{tabular}{ll}\r\nLeft  & $x$\r\n\\end{tabular}');
+  const original={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
+  const cleared=structuredClone(original);
+  cleared.content[0].content[0].content[1].content[0].content[0].attrs.latex='';
+  const from=source.indexOf('$x$')+1;
+  for(const patch of [richSourceChanges,standaloneMathChanges]){
+    assert.deepEqual(patch(sourceProjection(source,original),cleared),[{from,to:from+1,insert:' '}]);
+    assert.deepEqual(patch(sourceProjection(source.replace('$x$','$ $'),cleared),original),[{from,to:from+1,insert:'x'}]);
+  }
+});
+
 test('an inline formula inside a formatting command keeps its original enclosing braces',()=>{
   const source=wrap('Before \\textbf{bold $x$ inside} after.');
   const original={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
