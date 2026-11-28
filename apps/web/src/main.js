@@ -833,8 +833,14 @@ const paper=document.querySelector('#editor');
 const documentPage=document.createElement('div');documentPage.className='document-page';
 paper.before(documentPage);documentPage.append(paper);
 paper.replaceChildren();
+const paperScrollPane=paper.closest('main');
+const paperScrollTop=()=>parseFloat(getComputedStyle(paperScrollPane).scrollPaddingTop)||0;
 editor=new Editor({
   element:paper,
+  editorProps:{
+    scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
+    scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
+  },
   extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection,PaperBehavior,TextStyle,TextCommand,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref,Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
   content:'<p></p>',
 });

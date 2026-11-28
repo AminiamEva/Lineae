@@ -261,7 +261,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if (!rect) return;
     if(reveal){
       const viewport=panel.getBoundingClientRect();
-      const vertical=rect.y<viewport.top?rect.y-viewport.top-12:
+      const top=viewport.top+(parseFloat(getComputedStyle(panel).scrollPaddingTop)||0);
+      const vertical=rect.y<top?rect.y-top-12:
         rect.y+rect.height>viewport.bottom?rect.y+rect.height-viewport.bottom+12:0;
       if(vertical){
         panel.scrollTop+=vertical;

@@ -644,11 +644,19 @@ async function verifySelectionGeometry(page, paper, importSource) {
     const secondHeading=paper.locator('h1').last();
     await secondHeading.evaluate(node=>node.closest('main').scrollBy({top:node.getBoundingClientRect().top-24,behavior:'instant'}));
     const viewport=await secondHeading.evaluate(node=>{
-      const pane=node.closest('main'),bar=document.querySelector('header .floating-toolbar').getBoundingClientRect();
-      return {top:pane.getBoundingClientRect().top,bar:bar.bottom,scrolled:pane.scrollTop,
-        paperUnderRibbon:document.elementsFromPoint((bar.left+bar.right)/2,bar.bottom-3).some(el=>pane.contains(el))};
+      const pane=node.closest('main'),ribbon=document.querySelector('header .ribbon');
+      const bar=ribbon.getBoundingClientRect(),sheet=node.closest('.document-page');
+      const layers=document.elementsFromPoint((bar.left+bar.right)/2,bar.bottom-4);
+      const ribbonIndex=layers.indexOf(ribbon),paperIndex=layers.findIndex(el=>sheet.contains(el));
+      const style=getComputedStyle(ribbon);
+      const sample=document.createElement('canvas').getContext('2d');
+      sample.fillStyle=style.backgroundColor;
+      sample.fillRect(0,0,1,1);
+      return {scrolled:pane.scrollTop,behindRibbon:ribbonIndex>=0 && paperIndex>ribbonIndex,
+        alpha:sample.getImageData(0,0,1,1).data[3],blur:style.backdropFilter};
     });
-    assert.ok(viewport.scrolled>0 && viewport.top>=viewport.bar && !viewport.paperUnderRibbon,JSON.stringify(viewport));
+    assert.ok(viewport.scrolled>0 && viewport.behindRibbon && viewport.alpha>0 && viewport.alpha<255 &&
+      viewport.blur.includes('blur('),JSON.stringify(viewport));
     assert.equal(await secondHeading.evaluate(node=>node.getBoundingClientRect().top <
       document.querySelector('header .floating-toolbar').getBoundingClientRect().bottom),true);
     await outlinePanel.getByRole('button',{name:/Second$/}).click();
