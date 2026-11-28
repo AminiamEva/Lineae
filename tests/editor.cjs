@@ -2369,6 +2369,7 @@ A & B \\
           const headerFooter=tabs.querySelector('[data-group=headerFooter]').getBoundingClientRect();
           const sidebar=parseFloat(getComputedStyle(document.body).getPropertyValue('--sidebar-width'));
           return {left:bounds.left,right:bounds.right,height:bounds.height,scroll:panel.scrollWidth,client:panel.clientWidth,
+            groupCaptions:[...panel.querySelectorAll(".ribbon-group-label")].some(label=>label.getClientRects().length),
             panelHeight:panel.clientHeight,toolbarOffset:(bounds.left+bounds.right-innerWidth-sidebar)/2,
             tabOffset:(tabs.getBoundingClientRect().left+collapse.right-bounds.left-bounds.right)/2,
             collapseGap:tabs.scrollWidth===tabs.clientWidth ? collapse.left-headerFooter.right : null};
@@ -2377,6 +2378,7 @@ A & B \\
         assert.ok(Math.abs(layout.toolbarOffset)<0.5,'The ribbon is centered in the editor area');
         assert.ok(Math.abs(layout.tabOffset)<0.5,'Tabs and the collapse button are centered together');
         if (layout.collapseGap!==null) assert.ok(layout.collapseGap>=0 && layout.collapseGap<=5,'Collapse follows Header & Footer');
+        assert.equal(layout.groupCaptions,false,'Ribbon groups have no captions below the controls');
         assert.ok(layout.panelHeight<72,'The ribbon command area is more compact');
         ribbonHeight??=layout.height;
         assert.equal(layout.height,ribbonHeight,'Switching tabs preserves the ribbon height');
