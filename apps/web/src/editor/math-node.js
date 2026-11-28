@@ -1137,7 +1137,9 @@ export const MathNode = Node.create({
           if (sourceChanged) {
             if (mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock}) !== node.attrs.latex) {
               const latex=mathEditorSource(node.attrs.latex,{inline:!node.isBlock});
-              if (fieldSpelling.get(field)?.latex !== node.attrs.latex) {
+              const spelling=fieldSpelling.get(field);
+              if (spelling?.latex !== node.attrs.latex || spelling.value !== field.value) {
+                fieldSpelling.delete(field);
                 if (field.value !== latex) field.value=latex;
                 const model=field._mathfield?.model;
                 if (model) model.root.verbatimLatex=latex;
