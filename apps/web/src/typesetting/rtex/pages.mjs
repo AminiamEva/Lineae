@@ -116,7 +116,18 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       const pageDrawings=drawings.filter(candidate=>candidate.number===page.page&&!candidate.drawing.raster);
       const matched=pageDrawings.filter(candidate=>
         boxes.filter(box=>box.every((value,axis)=>value===candidate.box[axis])).length===1);
-      if(drawing(raw)===drawing(measured)){
+      const visible=drawing(raw);
+      // Each LuaTeX process allocates its own font numbers. Instrumenting a
+      // drawing can change those numbers even when every glyph, stroke and
+      // coordinate in the two PDF passes is identical.
+      let comparable=measured;
+      let identical=visible===drawing(measured);
+      if(!identical&&pdfBacked){
+        comparable=matchObservedDrawingFonts(raw,measured);
+        if(!comparable)return false;
+        identical=visible===drawing(comparable);
+      }
+      if(identical){
         const rasters=drawings.filter(candidate=>candidate.number===page.page&&candidate.drawing.raster);
         const hits=rasters.length?registeredRasterHits(raw,getRaster):[];
         for(const candidate of rasters){
@@ -125,18 +136,17 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         }
       }else{
         if(!pdfBacked||page.exact||!matched.length)return false;
-        const normalized=matchObservedDrawingFonts(raw,measured);
-        if(!normalized||drawing(raw,false)!==drawing(normalized,false))return false;
-        const measuredItems=[normalized.other,...normalized.lines.map(line=>line.items)];
+        if(drawing(raw,false)!==drawing(comparable,false))return false;
+        const measuredItems=[comparable.other,...comparable.lines.map(line=>line.items)];
         if(originalItems.some((items,index)=>!sameCachedDrawingItems(items,measuredItems[index],matched)))return false;
       }
       verifiedDrawings.push(...matched);
-      // A resized TikZ box can be literal PDF drawing operators instead of
-      // a cached_picture. Its measured corners are valid after the original
-      // and instrumented display lists have passed the same comparison.
+      // The uncached host emits literal PDF operators for TikZ. The two
+      // measured corners delimit the original drawing when the full page
+      // matches, including pen widths, glyphs and the surrounding text.
       verifiedDrawings.push(...pageDrawings.filter(candidate=>{
         const [x,y,width,height]=candidate.box;
-        return candidate.drawing.scaled&&!matched.includes(candidate)&&x>=0&&y>=0&&
+        return (identical||candidate.drawing.scaled)&&!matched.includes(candidate)&&x>=0&&y>=0&&
           x+width<=raw.page_width&&y+height<=raw.page_height;
       }));
     }
