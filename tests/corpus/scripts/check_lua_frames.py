@@ -42,10 +42,10 @@ def normalized(value):
 def failure_kind(work):
     # Keep only a diagnostic category and, for missing dependencies, a
     # simple filename. Never include arbitrary manuscript text in a report.
-    logs = sorted(Path(work).glob("bg/pass-*/*.log"), reverse=True)
+    logs = list(Path(work).glob("bg/pass-*/*.log")) or list(Path(work).glob("*.log"))
     if not logs:
         return "no_compiler_log"
-    output = logs[0].read_bytes().decode("utf-8", errors="replace")
+    output = max(logs, key=lambda p:p.stat().st_mtime_ns).read_bytes().decode("utf-8", errors="replace")
     for pattern, kind in [
         (r"module ['\x60]([A-Za-z0-9_.-]+)' not found", "missing_lua_module"),
         (r"File ['\x60]([A-Za-z0-9_.-]+)' not found", "missing_file"),
@@ -53,7 +53,8 @@ def failure_kind(work):
         (r"Undefined control sequence", "undefined_control"),
         (r"Emergency stop", "emergency_stop"),
         (r"No pages of output", "no_output_pages"),
-        (r"not allowed|shell escape|Permission denied", "restricted_operation"),
+        (r"Permission denied|operation not permitted|not allowed to (?:read|write|execute)|"
+         r"runsystem\([^\r\n]{0,180}\).*?(?:disabled|not allowed)", "restricted_operation"),
     ]:
         match = re.search(pattern, output, re.I)
         if match:
@@ -255,7 +256,7 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
         )
         pages, geometry, invalid_sizes = {}, {}, set()
         exporting = None
-        image_capture_error = False
+        capture_error = None
         def timeout(_signum, _frame):
             raise TimeoutError("No converged frame before deadline")
 
@@ -271,7 +272,7 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
                             exporting["clean_pdf"] = True
                             if exporting["native"]=="invalid_page_size" and exporting["native_pdf_pages"]==exporting["pages"]:
                                 exporting["native"]="pdf_fallback"
-                            if exporting.get("diagnostic") == "image_capture" and exporting["native_pdf_pages"] > 0:
+                            if exporting.get("diagnostic") in ("image_capture","capture_process_killed") and exporting["native_pdf_pages"] > 0:
                                 exporting.update(native="pdf_fallback", pages=exporting["native_pdf_pages"], exact_pages=0)
                         else:
                             exporting["clean_pdf"]=False
@@ -283,21 +284,25 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
                 if event.get("event") == "Diagnostics":
                     errors = [item.get("message", "") for item in event.get("items", []) if item.get("severity") == "error"]
                     if errors:
-                        image_capture_error = any("background pass: capture run produced no" in message and
-                            re.search(r"referenced object has wrong type\s+\w+;\s*should be ximage", message, re.I) for message in errors)
+                        capture_error = None
+                        if any(re.search(r"background pass: lualatex was killed \(signal: \d+ \(SIGKILL\)\)", message, re.I) for message in errors):
+                            capture_error = "capture_process_killed"
+                        elif any("background pass: capture run produced no" in message and
+                                 re.search(r"referenced object has wrong type\s+\w+;\s*should be ximage", message, re.I) for message in errors):
+                            capture_error = "image_capture"
                 if event.get("event") != "LayoutUpdate":
                     continue
                 compile_state = event.get("compile", {})
                 if compile_state.get("state") not in (None, "Ok"):
-                    if image_capture_error:
-                        exporting = {"native":"compile_failed", "compile_state":compile_state.get("state"), "diagnostic":"image_capture"}
+                    if capture_error:
+                        exporting = {"native":"compile_failed", "compile_state":compile_state.get("state"), "diagnostic":capture_error}
                         signal.alarm(seconds + 10)
                         process.stdin.write((json.dumps({"cmd":"export_pdf","out":str(Path(tmp)/"lineae-audit.pdf")})+"\n").encode())
                         process.stdin.flush()
                         continue
                     return {"native": "compile_failed", "compile_state": compile_state.get("state"),
                             "diagnostic": failure_kind(tmp)}
-                image_capture_error = False
+                capture_error = None
                 for sheet in changed_pages:
                     dl = sheet["dl"]
                     pages[sheet["page"]] = (bool(sheet["exact"]), len(dl["lines"]))
@@ -323,6 +328,7 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
                         result["native"] = "pdf_fallback" if result.get("native_pdf_pages")==count else "invalid_page_size"
                     compared=[g for n,g in geometry.items() if n<=count]
                     if compared:
+                        result["display_list_scope"] = "lines+other"
                         result["pdf_words"] = sum(g[0] for g in compared)
                         result["matched_words"] = sum(g[1] for g in compared)
                         result["words_within_1bp"] = sum(g[2] for g in compared)
@@ -419,7 +425,17 @@ def check(args, row, declared):
             controls = args.compare_direct or args.compare_converged
             if controls and inspection is None:
                 inspection = Path(scratch) / "capture"
-            item.update(capture(args.rtex, project, main, args.work, args.timeout, reference_words,
+            compile_project = project
+            if args.application_bibliography and entry.with_suffix(".bbl").is_file():
+                staged = Path(scratch) / "compiler-input"
+                adapter = subprocess.run(
+                    ["node", str(args.application_bibliography), str(project), main, str(staged)],
+                    check=True, capture_output=True, text=True, timeout=args.timeout)
+                item["bibliography_stage"] = adapter.stdout.strip()
+                if item["bibliography_stage"] == "application_input":
+                    compile_project = staged
+                    item["compiled_application_input"] = True
+            item.update(capture(args.rtex, compile_project, main, args.work, args.timeout, reference_words,
                                 args.verify_pdf or controls,
                                 reference if args.compare_ink and reference_words is not None else None,
                                 inspection, args.clean_control))
@@ -444,6 +460,8 @@ def main():
     for name in ("corpus", "reference", "rtex", "work", "report"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--application-bibliography", type=Path,
+                        help="Use stage_supplied_bibliography.mjs to reproduce desktop compiler inputs")
     parser.add_argument("--case", action="append", help="Replay only the selected manifest IDs")
     parser.add_argument("--inspection",type=Path,help="Keep the native PDFs of individually selected cases for visual inspection")
     parser.add_argument("--verify-pdf",action="store_true",help="Read the registered PDF or request the product's clean PDF export")

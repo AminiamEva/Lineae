@@ -149,9 +149,11 @@ async function check(page,row,bytes,origin){
     return {...result,browser:outcome[result.edit]??'unchanged_exact'};
   }catch(error){
     if(process.env.LINEAE_CORPUS_DIAG===row.id)console.error(step,error.name,
-      await page.evaluate(()=>({file:document.querySelector('.tex-filename')?.textContent,
+      error.message?.split('\n')[0],await page.evaluate(()=>({file:document.querySelector('.tex-filename')?.textContent,
         status:document.querySelector('#status')?.textContent,editor:Boolean(document.querySelector('.ProseMirror')?.editor)})).catch(()=>null));
-    return {...result,browser:step+'_'+(error.name==='TimeoutError'?'timeout':'error')};
+    const reason=/page crashed|target crashed/i.test(error.message)?'renderer_crashed':
+      /page, context or browser has been closed/i.test(error.message)?'context_closed':error.name;
+    return {...result,browser:step+'_'+(error.name==='TimeoutError'?'timeout':'error'),error_kind:reason};
   }
 }
 
