@@ -118,6 +118,26 @@ test('an unknown macro in a heading is protected rather than escaped as plain te
   assert.deepEqual(importBlocks(source), [{type:'raw',attrs:{source}}]);
 });
 
+test('a heading owns its bytes when the same source block also contains noncanonical math and prose', () => {
+  const body=String.raw`\section{Yield}
+Let $x$ be an element of $G$.
+\begin{equation}
+  \label{eq:sample}
+  x = \left( a + b \right)
+\end{equation}
+An author uses ~\cite{original} here.`;
+  const source=wrap(body+'\n'),original=document(source),edited=structuredClone(original);
+  const projection=sourceProjection(source,original);
+  edited.content[0].content[0].text='Yield 50%';
+  const saved=apply(source,richSourceChanges(projection,edited,{editProse:true}));
+  assert.equal(saved,source.replace('{Yield}',String.raw`{Yield 50\%}`));
+  const reopened=document(saved);
+  assert.equal(reopened.content[0].content.map(run=>run.text).join(''),'Yield 50%');
+  assert.equal(serialize(reopened.content[0]),serialize(edited.content[0]));
+  assert.deepEqual(reopened.content.slice(1),original.content.slice(1));
+  assert.equal(apply(saved,richSourceChanges(sourceProjection(saved,reopened),original,{editProse:true})),source);
+});
+
 test('literal environments ignore apparent nested environments and structural commands', () => {
   const raw = '\\begin{future}\n\\begin{verbatim}\n\\end{future}\n\\section{literal}\n\\end{verbatim}\n\\end{future}';
   const doc = document(wrap(raw + '\n'));

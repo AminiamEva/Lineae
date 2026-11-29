@@ -8,13 +8,12 @@ import {appendPageRegionGuides} from '../ui/page-region-guides.mjs';
 import { planPagination, planTableRows } from '../../latex/typeset-layout.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { setHeadingBase } from '../../latex/blocks.mjs';
-import { readPageFurniture, pageFurnitureText, furnitureSlots } from '../../latex/page-furniture.mjs';
+import { readPageFurniture, pageFurnitureText, furnitureSlots, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 const lineBreakKey = new PluginKey('lineaePaginationLineBreaks');
-let chapterPages = new Set();
 const graphemeSegmenter = typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter(undefined, { granularity:'grapheme' }) : null;
 
@@ -194,6 +193,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
   let translations = [];
   let sheetCount = 0;
+  let sheetContent = '';
+  let chapterPages = new Set();
   let mode = 'pages';
   let continuedTables = true;
   let compactPageSpace = false;
@@ -323,46 +324,43 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return container;
   }
 
-  function pageMarks(pageIndex) {
-    const headings = [...editable.querySelectorAll('h1,h2,h3')].map(element => {
-      const rect = element.getBoundingClientRect();
-      return {text: element.textContent, top: rect.top};
-    });
-    if (!headings.length) return {left:'', right:''};
+  function runningHeadings() {
+    if (furniture.style !== 'fancy') return [];
+    const usesMarks = [furniture.header, furniture.footer].some(region =>
+      Object.values(region).some(slot => Object.values(slot).some(value =>
+        value.includes(LEFTMARK_FIELD) || value.includes(RIGHTMARK_FIELD))));
+    if (!usesMarks) return [];
     const sheet = sheets.firstElementChild;
-    if (!sheet) return {left:'', right:''};
+    if (!sheet) return [];
     const pageRect = page.getBoundingClientRect();
     const zoom = layoutScale(page);
     const pitch = sheet.getBoundingClientRect().height/zoom + (Number.parseFloat(getComputedStyle(page).getPropertyValue('--page-gap')) || 0);
-    const indexed = headings.map(heading => ({
-      ...heading,
-      page: Math.max(0, Math.floor((heading.top - pageRect.top) / zoom / pitch)),
+    return Array.from(editable.querySelectorAll('h1,h2,h3'), heading => ({
+      text: heading.textContent,
+      page: Math.max(0, Math.floor((heading.getBoundingClientRect().top - pageRect.top) / zoom / pitch)),
     }));
-    const current = indexed.filter(heading => heading.page <= pageIndex).at(-1) ?? indexed[0];
-    const next = indexed.find(heading => heading.page > pageIndex);
-    return {left: current.text, right: (next ?? current).text};
   }
 
   function renderSheets(count) {
-    if (count === sheetCount) return;
+    const frontmatter = page.dataset.frontmatter === 'true';
+    const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
+    const headings = runningHeadings();
+    const content = JSON.stringify([frontmatter, mainStart, maketitle, [...chapterPages], headings]);
+    if (count === sheetCount && content === sheetContent) return;
     sheets.replaceChildren(...Array.from({ length: count }, (_, index) => {
       const sheet = document.createElement('div');
       sheet.className = 'document-sheet';
-      const frontmatter = page.dataset.frontmatter === 'true';
-      const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
       const display = displayPageNumber(index, { frontmatter, mainStart });
       sheet.dataset.parity = display.value % 2 ? 'odd' : 'even';
       const pageNumber = display.value;
       const plainChapter = chapterPages.has(index);
-      const marks = pageMarks(index);
       const plainTitlePage = maketitle && index === 0;
-      const headerSlots = (plainTitlePage || plainChapter) ? {} : furnitureSlots(furniture, 'header', pageNumber);
-      const footerSlots = (plainTitlePage || plainChapter) ? {} : furnitureSlots(furniture, 'footer', pageNumber);
-      const header = furnitureElement('header', headerSlots, pageNumber,
-        Object.values(headerSlots).some(Boolean) || (!plainTitlePage && furniture.rules.headWidth !== '0pt'), marks);
-      const footer = furnitureElement('footer', footerSlots, pageNumber,
-        Object.values(footerSlots).some(Boolean) || (!plainTitlePage && furniture.rules.footWidth !== '0pt'), marks);
       if (furniture.style === 'fancy' && !plainTitlePage && !plainChapter) {
+        const current = headings.findLast(heading => heading.page <= index) ?? headings[0];
+        const next = headings.find(heading => heading.page > index) ?? current;
+        const marks = {left:current?.text, right:next?.text};
+        const header = furnitureElement('header', furnitureSlots(furniture,'header',pageNumber), pageNumber, furniture.rules.headWidth !== '0pt', marks);
+        const footer = furnitureElement('footer', furnitureSlots(furniture,'footer',pageNumber), pageNumber, furniture.rules.footWidth !== '0pt', marks);
         if (header) sheet.append(header);
         if (footer) sheet.append(footer);
       } else {
@@ -383,6 +381,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       return sheet;
     }));
     sheetCount = count;
+    sheetContent = content;
   }
 
   function applyProfile(preamble) {
@@ -478,7 +477,7 @@ if (engineProfile.engine === 'pdflatex') {
     page.style.setProperty('--editor-min-height', '0');
     page.style.setProperty('--page-stack-height', 'var(--page-height)');
     renderSheets(1);
-    if (layoutPass >= 2) settleLayout();
+    if (layoutPass >= 2) settled=true;
     lastLayoutDoc = editor.state.doc;
     window.dispatchEvent(new CustomEvent('lineae-layout'));
   }
@@ -575,7 +574,7 @@ if (engineProfile.engine === 'pdflatex') {
     // Keep the outer page stack until the new plan is ready. Collapsing it here
     // clamps the viewport scroll while measuring an overflowing tabular.
     clearHeaderClones();
-    renderSheets(1);
+    if (!sheets.firstElementChild) renderSheets(1);
 
     const {elements:children,selectors:blockSelectors}=documentLayoutBlocks(editable);
     const baseRules=[];
@@ -892,7 +891,7 @@ if (engineProfile.engine === 'pdflatex') {
       singleSheet={width:editable.clientWidth,bodyBottom:lastBodyBottom};
     }
     delete page.dataset.paginationMeasuring;
-    if (layoutPass >= 2) settleLayout();
+    if (layoutPass >= 2) settled=true;
     restoreScroll();
     lastLayoutDoc = editor.state.doc;
     window.dispatchEvent(new CustomEvent('lineae-layout'));
@@ -931,14 +930,19 @@ if (engineProfile.engine === 'pdflatex') {
     // CSS zoom changes reported sizes without changing the logical layout.
     // Compare rendered sizes normalized by the page zoom so zooming the page
     // does not schedule redundant pagination.
-    const zoom=page.offsetWidth?page.getBoundingClientRect().width/page.offsetWidth:1;
-    const scale=zoom||1;
-    for (const {target} of entries) {
+    for (const entry of entries) {
+      const {target}=entry;
       // A hidden preview reports zero dimensions. Retain its last visible
       // dimensions so showing the same page does not invalidate pagination.
-      if (!target.getClientRects().length) continue;
-      const rect=target.getBoundingClientRect();
-      const next={width:rect.width/scale,height:rect.height/scale};
+      const size=entry.borderBoxSize?.[0]??entry.borderBoxSize;
+      let next;
+      if(Number.isFinite(size?.inlineSize)){
+        next={width:size.inlineSize,height:size.blockSize};
+      }else {
+        const rect=target.getBoundingClientRect(),scale=layoutScale(page)||1;
+        next={width:rect.width/scale,height:rect.height/scale};
+      }
+      if (!next.width && !next.height) continue;
       const previous=measured.get(target);
       measured.set(target,next);
       const widthChanged=previous?Math.abs(previous.width-next.width)>.5:false;
@@ -957,32 +961,19 @@ if (engineProfile.engine === 'pdflatex') {
       if (deferredLayout || changed) schedule();
     }
   }
-  function seedMeasuredSizes() {
-    const zoom=page.offsetWidth?page.getBoundingClientRect().width/page.offsetWidth:1;
-    const scale=zoom||1;
-    for(const target of [editable,meta,...editable.children]){
-      if(!target.getClientRects().length)continue;
-      const rect=target.getBoundingClientRect();
-      measured.set(target,{width:rect.width/scale,height:rect.height/scale});
-    }
-  }
-  function settleLayout() {
-    if (settled) return;
-    settled = true;
-    seedMeasuredSizes();
-  }
   const resize = new ResizeObserver(onResize);
-  resize.observe(editable);
-  resize.observe(meta);
+  const borderBox={box:'border-box'};
+  resize.observe(editable,borderBox);
+  resize.observe(meta,borderBox);
   // MathLive mounts and measures inside a shadow root, so the editor's own
   // border box can stay at its minimum height while a paragraph grows.
   const childResize = new ResizeObserver(onResize);
-  for (const child of editable.children) childResize.observe(child);
+  for (const child of editable.children) childResize.observe(child,borderBox);
   const mutations = new MutationObserver(records => {
     for(const record of records){
       if(record.target!==editable||record.type!=='childList')continue;
       for(const child of record.removedNodes)if(child.nodeType===1)childResize.unobserve(child);
-      for(const child of record.addedNodes)if(child.nodeType===1)childResize.observe(child);
+      for(const child of record.addedNodes)if(child.nodeType===1)childResize.observe(child,borderBox);
     }
     // Decoration-only updates (selection marks, table/cell classes) mutate the
     // DOM without changing the document; re-paginating for them makes layout
