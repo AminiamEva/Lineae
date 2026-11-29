@@ -1,7 +1,7 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/assets/brand/lineae-new-dark.png"><img src="apps/web/assets/brand/lineae-new-light.png" alt="Lineæ" width="207" height="96"></picture></p>
 
-<h3 align="center">自然に書き、美しく組版する。</h3>
-<p align="center">オープンソースの WYSIWYG LaTeX エディタ。</p>
+<h3 align="center">LaTeX を、もっと気軽に。</h3>
+<p align="center">オープンソースの WYSIWYG LaTeX エディタ</p>
 
 <p align="center"><a href="https://lineae.aminiam.com/">オンラインで試す</a> · <a href="https://github.com/AminiamEva/Lineae/releases">ダウンロード</a> · <a href="https://github.com/AminiamEva/Lineae/issues">問題を報告</a></p>
 
@@ -19,73 +19,73 @@
 
 <p align="center"><img src="docs/media/overview.png" alt="Lineae の数式文書編集画面" width="100%"></p>
 
-## Lineae について
+## Lineae とは
 
-Lineae は学術・技術文書向けのビジュアル LaTeX エディタです。通常の .tex ファイルを中心に、ワープロのような編集体験を数式のある文書に取り入れます。TeX の組版を編集画面に反映し、コンパイル結果との一致を目指します。開発中のため完全な一致はまだ保証されません。
+LaTeX で論文を書いていると、数式や図の位置を確認するたびにコンパイルが必要になります。Lineae は、組版後の見た目を確認しながら、ワープロ感覚で原稿を編集するためのエディタです。ファイル形式は通常の `.tex` のまま。TeX が実際に生成する紙面を編集画面でどこまで再現できるか、という点を重視して開発しています。
 
-## 機能
+## 主な機能
 
-### ページ上で直接編集
+### 文書編集
 
-段落、見出し、リスト、表を直接編集できます。書式設定、ショートカット、元に戻す・やり直す操作に対応し、ページ表示と連続表示を選べます。
+本文、見出し、箇条書き、表などを画面上で直接編集できます。基本的な書式設定やキーボードショートカット、アンドゥ・リドゥに対応しています。ページ単位の表示と連続表示を切り替えられます。
 
-<p align="center"><img src="docs/media/document-editing.webp" alt="ページ上で直接編集" width="100%"></p>
+<p align="center"><img src="docs/media/document-editing.webp" alt="文書編集" width="100%"></p>
 
-### その場で数式を編集
+### 数式入力
 
-インライン数式と別行立て数式を直接編集し、LaTeX コマンドを入力できます。分数、積分、行列などの構造をキーボードで移動できます。
+本文中の数式も別行立ての数式も、その場で編集できます。LaTeX コマンドの入力に加え、分数や積分、行列の中でカーソルを移動する操作にも対応しています。
 
-<p align="center"><img src="docs/media/math-editing.webp" alt="その場で数式を編集" width="100%"></p>
+<p align="center"><img src="docs/media/math-editing.webp" alt="数式入力" width="100%"></p>
 
-### ビジュアル編集とネイティブ LaTeX
+### ソースコードとの切り替え
 
-文書・ソース・分割ビューを切り替え、通常の .tex ファイルを開いて対応する構造を編集できます。未対応の構造は可能な限りソースとして保持します。
+文書表示、ソース表示、分割表示の三つのモードを用意しています。既存の `.tex` ファイルも開けます。未対応の記述はできる限りソースコードのまま残すため、必要に応じて手書きで修正できます。
 
-<p align="center"><img src="docs/media/source-switching.webp" alt="ビジュアル編集とネイティブ LaTeX" width="100%"></p>
+<p align="center"><img src="docs/media/source-switching.webp" alt="ソースコードとの切り替え" width="100%"></p>
 
-### 忠実な組版を目指して
+### 組版の再現性
 
-TeX のコンパイル結果を基準にフォント、間隔、数式配置、改行、ページ寸法の再現を目指します。快適な操作と TeX 由来のレイアウト情報を両立する描画基盤を開発中です。
+フォント、字間、数式の配置、改行、改ページなどは TeX のコンパイル結果を基準としています。編集中の操作性を損なわずに、実際の紙面に近づけるための描画処理を開発しています。
 
-<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="忠実な組版を目指して" width="100%"></p>
+<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="組版の再現性" width="100%"></p>
 
-### LaTeX で図を作成
+### TikZ・回路図
 
-TikZ のソースを編集して描画結果を確認したり、ビジュアル CircuiTikZ デザイナーで回路を描いたりできます。結果はビットマップではなく LaTeX として挿入できます。
+TikZ のコードを書きながらプレビューを確認できます。CircuiTikZ の GUI では回路図を描くこともできます。作成した図は画像ではなく LaTeX コードとして挿入できるので、後から修正できます。
 
 <p align="center"><img src="docs/media/circuit-editing.webp" alt="回路編集" width="100%"></p>
 
 <p align="center"><img src="docs/media/tikz-editing.webp" alt="TikZ ソース編集" width="100%"></p>
 
-### LaTeX プロジェクトの管理
+### 複数ファイルの管理
 
-文書と関連ファイルを整理し、複数のソースを編集できます。対応範囲内で図、ラベル、参照を挿入でき、独立した BibTeX/BibLaTeX モジュールも同梱しています。
+複数のソースファイルや関連ファイルを管理し、対応範囲内で図、ラベル、相互参照を挿入できます。BibTeX/BibLaTeX 用の独立した文献処理モジュールも用意しています。
 
-<p align="center"><img src="docs/media/project-editing.webp" alt="LaTeX プロジェクトの管理" width="100%"></p>
+<p align="center"><img src="docs/media/project-editing.webp" alt="複数ファイルの管理" width="100%"></p>
 
 ## はじめに
 
-**Web 版.** [lineae.aminiam.com](https://lineae.aminiam.com/)
+**Web 版：** [lineae.aminiam.com](https://lineae.aminiam.com/)
 
-**デスクトップ版.** [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) から Windows x64 および macOS Apple Silicon 向けのビルドを入手できます。機能とインストール要件はリリースノートを参照してください。初期の配布物は未署名またはアドホック署名の場合があります。Web 版とデスクトップ版の描画・コンパイル機能は異なることがあります。
+**デスクトップ版：** [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) から Windows x64 および macOS Apple Silicon 向けのビルドを入手できます。機能とインストール要件はリリースノートを参照してください。初期の配布物は未署名またはアドホック署名の場合があります。Web 版とデスクトップ版の描画・コンパイル機能は異なることがあります。
 
 [macOS インストールガイド](docs/macos-distribution.md#install-and-verify-on-a-mac)
 
 ## アーキテクチャ
 
-構造化編集に ProseMirror、数式入力に MathLive を使用し、ソースを認識する LaTeX 層が編集モデルとネイティブファイルを結びます。応答性の高い編集画面と TeX エンジン由来のレイアウト情報を組み合わせ、最終組版は TeX を基準とする設計です。
+文書編集には ProseMirror、数式入力には MathLive を採用しています。LaTeX の解析・書き出し処理がエディタ内部の文書モデルと .tex ファイルをつなぎます。描画部分は TeX エンジンの組版情報を利用しながら、編集時の応答性を確保できるよう設計しています。
 
 [エディタの設計](docs/EDITOR_ARCHITECTURE.md) · [エンジンの選択](docs/dual-engine/ENGINE_RESOLUTION.md) · [精度と制限](docs/dual-engine/ACCURACY_MATRIX.md) · [文献 API](docs/bib-engine/API.md)
 
 ## 開発状況
 
-初期開発段階です。読み込みとビジュアル編集の対応範囲は拡大中ですが、複雑なパッケージや独自マクロにはソース編集が必要な場合があります。編集後のソース表現が変わることもあります。完全なレイアウト一致と一般的な無損失の往復変換は今後の目標です。描画の忠実度、編集の信頼性、ソースの保持を優先します。
+まだ開発初期のため、複雑なパッケージや自作マクロはソースを直接編集する必要がある場合があります。GUI で編集すると元のコードの書き方が変わることもあります。当面は組版精度と編集の安定性、ソースの保持を改善していきます。あらゆる文書を無損失で読み込み・編集・保存できる段階には至っていません。
 
 [実装ロードマップ](docs/IMPLEMENTATION_ROADMAP.md) · [リリース](https://github.com/AminiamEva/Lineae/releases)
 
-## ソースからビルド
+## Web 版をビルドする
 
-Web 版には Node.js、npm、Python 3 が必要です。
+Node.js、npm、Python 3 をインストールしてから、以下を実行します。
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -94,7 +94,7 @@ npm ci
 npm run build
 ```
 
-MathLive のアセットを準備します。
+続いて MathLive のアセットを配置します。
 
 ```sh
 archive="$(npm pack mathlive@0.108.0 --silent)"
@@ -103,7 +103,7 @@ tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mat
 rm "$archive"
 ```
 
-TikZ ランタイムを準備します。
+TikZ の実行に必要なファイルを取得します。
 
 ```sh
 npm run vendor:tikz
@@ -113,13 +113,13 @@ npm run vendor:tikz
 python3 -m http.server 8000 --directory apps/web
 ```
 
-開く: [localhost:8000](http://localhost:8000)
+サーバーを起動したら、[localhost:8000](http://localhost:8000) にアクセスしてください。
 
-[デスクトップ版のビルドガイド](docs/desktop-preview.md). 貢献時は既存のテストと CI の手順に従ってください。
+デスクトップ版のビルド方法は[こちら](docs/desktop-preview.md)。変更を提出する際は既存のテスト・CI の手順に従ってください。
 
-## コントリビュート
+## コントリビューション
 
-バグ報告、再現可能な LaTeX の例、ドキュメントやコードの改善を歓迎します。外部からの貢献には CLA が適用され、重要な改訂時は改めて明示的な同意が必要です。
+不具合の報告や最小限の再現コード、ドキュメントの修正、プルリクエストなどを歓迎します。外部コントリビューターには CLA への同意をお願いしています。契約に重要な変更があった場合は再同意が必要です。手順は以下のガイドをご覧ください。
 
 [貢献ガイド](CONTRIBUTING.md) · [貢献者ライセンス契約](CLA.md) · [中国語の正文](CLA.zh-CN.md)
 
@@ -131,4 +131,4 @@ python3 -m http.server 8000 --directory apps/web
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="貢献者"></a>
 
-Made with [contrib.rocks](https://contrib.rocks).
+[contrib.rocks](https://contrib.rocks) で作成。

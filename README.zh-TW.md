@@ -1,7 +1,7 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/assets/brand/lineae-new-dark.png"><img src="apps/web/assets/brand/lineae-new-light.png" alt="Lineæ" width="207" height="96"></picture></p>
 
-<h3 align="center">自然書寫，精美排版。</h3>
-<p align="center">開放原始碼的所見即所得 LaTeX 編輯器。</p>
+<h3 align="center">像編輯一般文件一樣使用 LaTeX</h3>
+<p align="center">開放原始碼的所見即所得 LaTeX 編輯器</p>
 
 <p align="center"><a href="https://lineae.aminiam.com/">線上試用</a> · <a href="https://github.com/AminiamEva/Lineae/releases">下載</a> · <a href="https://github.com/AminiamEva/Lineae/issues">回報問題</a></p>
 
@@ -19,73 +19,73 @@
 
 <p align="center"><img src="docs/media/overview.png" alt="Lineae 數學文件編輯介面" width="100%"></p>
 
-## 關於
+## 為什麼要做 Lineae？
 
-Lineae 是面向學術及技術寫作的視覺化 LaTeX 編輯器，以一般 .tex 檔案為核心，將文書處理體驗帶入數學文件。目標是將 TeX 排版融入編輯介面，使編輯畫面與編譯結果一致。專案仍在開發，目前尚無法保證完全一致。
+用 LaTeX 寫論文時，常常要等到編譯完才知道公式、段落或圖片排得好不好。Lineae 希望讓使用者直接在排版後的文件上修改內容，同時保留原生的 `.tex` 檔案。我們正在開發的重點，是讓編輯畫面儘可能接近 TeX 的實際輸出。
 
-## 功能
+## 主要功能
 
-### 直接在頁面上書寫
+### 文件編輯
 
-編輯段落、標題、清單及表格，使用熟悉的格式工具、快捷鍵、復原與重做。支援分頁及連續檢視。
+像使用一般文書處理軟體一樣修改內文、標題、清單與表格。支援常用的格式設定、快速鍵、復原與重做，並可切換分頁或連續檢視。
 
-<p align="center"><img src="docs/media/document-editing.webp" alt="直接在頁面上書寫" width="100%"></p>
+<p align="center"><img src="docs/media/document-editing.webp" alt="文件編輯" width="100%"></p>
 
-### 原位編輯數學式
+### 數學式編輯
 
-直接編輯行內及獨立數學式，輸入 LaTeX 指令，並以鍵盤在分數、積分及矩陣等結構中移動。
+直接在文件中修改行內及獨立數學式。可以輸入 LaTeX 指令，也能用方向鍵在分式、積分、矩陣等結構之間移動游標。
 
-<p align="center"><img src="docs/media/math-editing.webp" alt="原位編輯數學式" width="100%"></p>
+<p align="center"><img src="docs/media/math-editing.webp" alt="數學式編輯" width="100%"></p>
 
-### 視覺化編輯，原生 LaTeX
+### 文件與原始碼
 
-在文件、原始碼及分割檢視間切換。開啟一般 .tex 檔案，視覺化編輯支援的結構，隨時回到原始碼。尚未支援的結構盡可能保留原始碼。
+提供文件、原始碼及分割畫面三種模式。可以開啟現有的 `.tex` 檔案，直接修改已支援的內容；尚未支援的指令則會儘量保留原始碼，方便手動編輯。
 
-<p align="center"><img src="docs/media/source-switching.webp" alt="視覺化編輯，原生 LaTeX" width="100%"></p>
+<p align="center"><img src="docs/media/source-switching.webp" alt="文件與原始碼" width="100%"></p>
 
-### 追求忠實排版
+### 所見即所得
 
-以 TeX 編譯結果為準，涵蓋字型、間距、數學排版、換行及頁面幾何。渲染架構正朝兼顧流暢編輯與 TeX 排版資訊的方向發展。
+以 TeX 實際編譯出的文件為排版依據，包括字型、間距、數學式、換行與分頁。目前正改進算圖架構，希望在維持流暢操作的同時，儘可能還原編譯結果。
 
-<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="追求忠實排版" width="100%"></p>
+<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="所見即所得" width="100%"></p>
 
-### 在 LaTeX 中繪圖
+### TikZ 與電路圖
 
-編輯 TikZ 原始碼並查看渲染預覽，或以視覺化 CircuiTikZ 設計器繪製電路。結果可作為 LaTeX 而非點陣圖插入。
+內建 TikZ 原始碼編輯器及圖形預覽，也能透過 CircuiTikZ 的圖形介面繪製電路。完成的圖形會以 LaTeX 程式碼插入文件，日後仍可修改。
 
 <p align="center"><img src="docs/media/circuit-editing.webp" alt="電路編輯" width="100%"></p>
 
 <p align="center"><img src="docs/media/tikz-editing.webp" alt="TikZ 原始碼編輯" width="100%"></p>
 
-### 管理 LaTeX 專案
+### 多檔案專案
 
-整理文件及資源、編輯多個原始檔，並在支援範圍內插入圖片、標籤及參照。儲存庫亦包含獨立的 BibTeX/BibLaTeX 模組。
+可以管理多份原始檔與專案資源，並在已支援的 LaTeX 結構中插入圖片、標籤及交互參照。儲存庫內另有獨立的 BibTeX/BibLaTeX 參考文獻模組。
 
-<p align="center"><img src="docs/media/project-editing.webp" alt="管理 LaTeX 專案" width="100%"></p>
+<p align="center"><img src="docs/media/project-editing.webp" alt="多檔案專案" width="100%"></p>
 
 ## 開始使用
 
-**網頁版.** [lineae.aminiam.com](https://lineae.aminiam.com/)
+**網頁版：** 直接前往 [lineae.aminiam.com](https://lineae.aminiam.com/) 即可使用。
 
-**桌面版.** 從 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下載 Windows x64 或 macOS Apple Silicon 版本。功能及安裝需求請參閱發行說明。早期套件可能未簽署或僅採用臨時簽署；網頁版與桌面版的渲染及編譯功能可能不同。
+**桌面版：** 可在 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下載 Windows x64 與 macOS（Apple 晶片）版本。功能與安裝需求請參閱各版本的發行說明。早期安裝套件可能未經正式簽署，網頁版與桌面版支援的算圖及編譯功能也可能不同。
 
 [macOS 安裝指南](docs/macos-distribution.md#install-and-verify-on-a-mac)
 
 ## 架構
 
-以 ProseMirror 進行結構化編輯，MathLive 提供數學輸入，可識別原始碼的 LaTeX 層連接編輯模型與原生檔案。渲染架構旨在結合流暢互動與 TeX 引擎的排版資訊，最終排版以 TeX 為準。
+文件編輯器採用 ProseMirror，數學式輸入採用 MathLive。LaTeX 解析與序列化模組負責在編輯器的文件模型和 .tex 檔案之間轉換。算圖架構以 TeX 引擎的排版資訊為依據，同時考量編輯時的反應速度。
 
 [編輯器架構](docs/EDITOR_ARCHITECTURE.md) · [引擎選擇](docs/dual-engine/ENGINE_RESOLUTION.md) · [精度與限制](docs/dual-engine/ACCURACY_MATRIX.md) · [文獻 API](docs/bib-engine/API.md)
 
-## 開發狀態
+## 開發進度
 
-Lineae 仍處於早期開發階段。匯入與視覺化編輯支援逐步擴大的 LaTeX 子集；複雜套件及自訂巨集可能需要編輯原始碼。編輯後的結構可能採用不同的原始碼寫法。精確排版一致性與通用無損往返仍是目標。目前優先改善渲染保真度、編輯可靠性與原始碼保留。
+目前仍是早期開發版本。複雜的套件與自訂巨集可能需要手動修改原始碼；透過視覺介面編輯後，程式碼的寫法也可能改變。現階段以改善排版精確度、編輯穩定性及原始碼保留為主，尚無法保證任何文件都能無損地匯入、編輯及匯出。
 
 [實作路線圖](docs/IMPLEMENTATION_ROADMAP.md) · [發行版本](https://github.com/AminiamEva/Lineae/releases)
 
-## 從原始碼建置
+## 在本機建置
 
-網頁版需要 Node.js、npm 及 Python 3：
+請先安裝 Node.js、npm 與 Python 3，再執行：
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -94,7 +94,7 @@ npm ci
 npm run build
 ```
 
-準備 MathLive 資源：
+安裝 MathLive 前端資源：
 
 ```sh
 archive="$(npm pack mathlive@0.108.0 --silent)"
@@ -103,7 +103,7 @@ tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mat
 rm "$archive"
 ```
 
-準備 TikZ 執行環境：
+準備 TikZ 相依套件：
 
 ```sh
 npm run vendor:tikz
@@ -113,15 +113,15 @@ npm run vendor:tikz
 python3 -m http.server 8000 --directory apps/web
 ```
 
-開啟: [localhost:8000](http://localhost:8000)
+啟動本機伺服器後，前往 [localhost:8000](http://localhost:8000)。
 
-[桌面版建置與封裝指南](docs/desktop-preview.md). 貢獻者應遵循現有測試及 CI 流程。
+桌面版建置與封裝方式請參閱[建置指南](docs/desktop-preview.md)。提交程式碼前請依儲存庫現有流程執行相關測試。
 
 ## 參與貢獻
 
-歡迎回報問題、提供可重現的 LaTeX 範例、改善文件及貢獻程式碼。CLA 適用於外部貢獻，實質修訂須重新明確同意。
+歡迎回報問題、提供可重現問題的最小範例，以及提交文件或程式碼的 PR。外部貢獻者須簽署 CLA；協議若有實質變更，須重新同意。詳細流程請參閱下方的貢獻指南。
 
-[貢獻指南](CONTRIBUTING.md) · [貢獻者授權協議](CLA.md) · [中文正式文本](CLA.zh-CN.md)
+[貢獻指南](CONTRIBUTING.md) · [CLA 英文譯本](CLA.md) · [CLA 中文原文](CLA.zh-CN.md)
 
 ## 授權
 
@@ -131,4 +131,4 @@ python3 -m http.server 8000 --directory apps/web
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="貢獻者"></a>
 
-Made with [contrib.rocks](https://contrib.rocks).
+貢獻者名單由 [contrib.rocks](https://contrib.rocks) 產生。

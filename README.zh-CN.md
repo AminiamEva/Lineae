@@ -1,7 +1,7 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/assets/brand/lineae-new-dark.png"><img src="apps/web/assets/brand/lineae-new-light.png" alt="Lineæ" width="207" height="96"></picture></p>
 
-<h3 align="center">自然书写，精美排版。</h3>
-<p align="center">开源所见即所得 LaTeX 编辑器。</p>
+<h3 align="center">像写普通文档一样写 LaTeX</h3>
+<p align="center">开源的所见即所得 LaTeX 编辑器</p>
 
 <p align="center"><a href="https://lineae.aminiam.com/">在线试用</a> · <a href="https://github.com/AminiamEva/Lineae/releases">下载</a> · <a href="https://github.com/AminiamEva/Lineae/issues">反馈问题</a></p>
 
@@ -19,73 +19,73 @@
 
 <p align="center"><img src="docs/media/overview.png" alt="Lineae 数学文档编辑界面" width="100%"></p>
 
-## 关于
+## 为什么做 Lineae
 
-Lineae 是面向学术和技术写作的可视化 LaTeX 编辑器，以普通 .tex 文件为核心，将文字处理软件的编辑体验带入数学文档。我们的目标是将 TeX 排版融入编辑界面，使编辑效果与编译结果一致。项目仍在开发，目前尚不能保证完全一致。
+写论文时，每次调整公式、段落或图片，都要重新编译才能看到最终效果。Lineae 想改变这种写作方式：直接在排好版的文档上编辑，文件仍然以原生 `.tex` 格式保存。我们希望编辑界面尽可能接近 TeX 实际编译出的文档。这也是目前最主要的开发方向。
 
-## 功能
+## 主要功能
 
-### 直接在页面上书写
+### 正文编辑
 
-编辑段落、标题、列表和表格，使用常见的格式工具、快捷键及撤销重做。支持分页与连续视图。
+像使用普通文字处理软件一样修改正文、标题、列表和表格。支持常用格式设置、快捷键、撤销和重做，也可以在分页与连续阅读模式间切换。
 
-<p align="center"><img src="docs/media/document-editing.webp" alt="直接在页面上书写" width="100%"></p>
+<p align="center"><img src="docs/media/document-editing.webp" alt="正文编辑" width="100%"></p>
 
-### 原位编辑公式
+### 公式编辑
 
-直接编辑行内和独立公式，输入 LaTeX 命令，通过键盘在分式、积分、矩阵等结构中导航。
+直接在正文中插入和修改行内公式与独立公式。既可以输入 LaTeX 命令，也可以用方向键在分式、积分、矩阵等结构中移动光标。
 
-<p align="center"><img src="docs/media/math-editing.webp" alt="原位编辑公式" width="100%"></p>
+<p align="center"><img src="docs/media/math-editing.webp" alt="公式编辑" width="100%"></p>
 
-### 可视化编辑，原生 LaTeX
+### 文档与源码
 
-在文档、源码和分屏视图间切换。打开普通 .tex 文件，可视化编辑受支持的结构，随时返回源码。暂不支持的结构尽可能保留源码。
+提供文档、源码和分屏三种模式。可以直接打开已有的 `.tex` 文件，在可视化界面修改已支持的内容，遇到暂不支持的命令时则尽量保留源码，方便继续手动编辑。
 
-<p align="center"><img src="docs/media/source-switching.webp" alt="可视化编辑，原生 LaTeX" width="100%"></p>
+<p align="center"><img src="docs/media/source-switching.webp" alt="文档与源码" width="100%"></p>
 
-### 追求忠实排版
+### 所见即所得
 
-以 TeX 编译结果为准，涵盖字体、间距、数学排版、断行和页面几何。渲染架构正朝兼顾流畅编辑与 TeX 排版信息的方向演进。
+我们以 TeX 的实际编译结果为排版依据，包括字体、字间距、公式、换行和分页。目前正在完善渲染引擎，希望在不牺牲编辑流畅度的前提下，尽可能还原编译后的效果。
 
-<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="追求忠实排版" width="100%"></p>
+<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="所见即所得" width="100%"></p>
 
-### LaTeX 绘图
+### TikZ 与电路图
 
-编辑 TikZ 源码并查看渲染预览，或在可视化 CircuiTikZ 设计器中绘制电路。结果可以 LaTeX 而非位图插入。
+内置 TikZ 源码编辑器和图形预览，也可以直接在 CircuiTikZ 编辑器中绘制电路图。绘制好的图形可以作为 LaTeX 代码插入文档，之后仍可修改。
 
 <p align="center"><img src="docs/media/circuit-editing.webp" alt="电路编辑" width="100%"></p>
 
 <p align="center"><img src="docs/media/tikz-editing.webp" alt="TikZ 源码编辑" width="100%"></p>
 
-### 管理 LaTeX 项目
+### 多文件项目
 
-组织文档与资源，编辑多个源文件，在受支持的范围内插入图片、标签和引用。仓库还包含独立的 BibTeX/BibLaTeX 模块。
+支持管理多个源文件及项目资源，并在已支持的 LaTeX 结构中插入图片、标签和交叉引用。此外，仓库还提供独立的 BibTeX/BibLaTeX 文献处理模块。
 
-<p align="center"><img src="docs/media/project-editing.webp" alt="管理 LaTeX 项目" width="100%"></p>
+<p align="center"><img src="docs/media/project-editing.webp" alt="多文件项目" width="100%"></p>
 
 ## 开始使用
 
-**网页端.** [lineae.aminiam.com](https://lineae.aminiam.com/)
+**网页版：** 访问 [lineae.aminiam.com](https://lineae.aminiam.com/) 即可使用。
 
-**桌面端.** 从 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下载 Windows x64 或 macOS Apple Silicon 版本。具体功能和安装要求见发行说明。早期安装包可能未经签名或仅有临时签名；网页端与桌面端的渲染和编译功能可能不同。
+**桌面版：** 可在 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下载 Windows x64 和 macOS（Apple 芯片）版本。具体功能和安装要求以各版本的发布说明为准。早期安装包可能没有正式签名；网页和桌面版支持的渲染、编译功能也可能有所区别。
 
 [macOS 安装指南](docs/macos-distribution.md#install-and-verify-on-a-mac)
 
 ## 技术架构
 
-ProseMirror 提供结构化编辑，MathLive 提供数学输入，感知源码的 LaTeX 层连接编辑模型与原生文件。渲染架构旨在结合流畅交互与 TeX 引擎提供的排版信息，最终排版以 TeX 为准。
+编辑区基于 ProseMirror，公式输入使用 MathLive。LaTeX 解析与序列化模块负责在编辑器的文档模型和 .tex 源文件之间转换。渲染部分则以 TeX 引擎输出的排版信息为依据，兼顾编辑时的响应速度。
 
 [编辑器架构](docs/EDITOR_ARCHITECTURE.md) · [引擎选择](docs/dual-engine/ENGINE_RESOLUTION.md) · [精度与限制](docs/dual-engine/ACCURACY_MATRIX.md) · [文献 API](docs/bib-engine/API.md)
 
-## 开发状态
+## 开发进度
 
-Lineae 尚处于早期开发阶段。导入和可视化编辑覆盖逐步扩大的 LaTeX 子集；复杂宏包和自定义宏可能需要源码编辑。编辑后的结构可能采用不同的源码写法。精确排版一致性与通用无损往返仍是目标。目前优先改善渲染保真度、编辑可靠性和源码保留。
+目前仍是早期开发版本，复杂宏包和自定义命令可能需要在源码模式下编辑。经过可视化编辑的代码也不一定保持原来的写法。我们现阶段主要解决排版与编译结果不一致、编辑稳定性以及 LaTeX 源码的保留问题，尚不能保证任意文档都能无损导入、编辑和导出。
 
 [实现路线图](docs/IMPLEMENTATION_ROADMAP.md) · [发行版本](https://github.com/AminiamEva/Lineae/releases)
 
-## 从源码构建
+## 本地构建
 
-网页应用需要 Node.js、npm 和 Python 3：
+先安装 Node.js、npm 和 Python 3，然后执行：
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -94,7 +94,7 @@ npm ci
 npm run build
 ```
 
-准备 MathLive 资源：
+安装 MathLive 前端资源：
 
 ```sh
 archive="$(npm pack mathlive@0.108.0 --silent)"
@@ -103,7 +103,7 @@ tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mat
 rm "$archive"
 ```
 
-准备 TikZ 运行环境：
+准备 TikZ 依赖：
 
 ```sh
 npm run vendor:tikz
@@ -113,22 +113,22 @@ npm run vendor:tikz
 python3 -m http.server 8000 --directory apps/web
 ```
 
-打开: [localhost:8000](http://localhost:8000)
+启动本地服务后，访问 [localhost:8000](http://localhost:8000)。
 
-[桌面构建与打包指南](docs/desktop-preview.md). 贡献者应遵循现有测试与 CI 流程。
+桌面版的构建和打包方法见[构建指南](docs/desktop-preview.md)。提交代码前请按仓库现有流程运行相关测试。
 
 ## 参与贡献
 
-欢迎提交问题报告、可复现的 LaTeX 示例、文档改进及代码贡献。CLA 适用于外部贡献，实质性修订须重新明确接受。
+欢迎提交 Bug、附有最小复现示例的 Issue，以及文档或代码方面的 PR。外部贡献者需要签署 CLA；协议内容如有实质性变更，需要重新签署。具体流程见下方贡献指南。
 
-[贡献指南](CONTRIBUTING.md) · [贡献者许可协议](CLA.md) · [中文正式文本](CLA.zh-CN.md)
+[贡献指南](CONTRIBUTING.md) · [CLA 英文译本](CLA.md) · [CLA 中文原文](CLA.zh-CN.md)
 
 ## 许可证
 
-除另有说明外，Lineae 采用 [AGPL-3.0-only](LICENSE)。第三方组件保留各自许可证。CircuiTikZ 编辑器改编自 [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer)，浏览器端 TikZ 预览使用 [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm)。
+除另有说明外，本项目采用 [AGPL-3.0-only](LICENSE) 许可证，第三方组件仍适用其原有许可证。电路图编辑器基于 [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer) 改造，浏览器中的 TikZ 预览使用 [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm)。
 
 ## 贡献者
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="贡献者"></a>
 
-Made with [contrib.rocks](https://contrib.rocks).
+贡献者名单由 [contrib.rocks](https://contrib.rocks) 生成。

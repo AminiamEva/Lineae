@@ -1,7 +1,7 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/assets/brand/lineae-new-dark.png"><img src="apps/web/assets/brand/lineae-new-light.png" alt="Lineæ" width="207" height="96"></picture></p>
 
-<h3 align="center">Natürlich schreiben. Schön setzen.</h3>
-<p align="center">Ein quelloffener WYSIWYG-LaTeX-Editor.</p>
+<h3 align="center">LaTeX-Dokumente direkt bearbeiten</h3>
+<p align="center">Ein freier WYSIWYG-Editor für LaTeX</p>
 
 <p align="center"><a href="https://lineae.aminiam.com/">Online ausprobieren</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Herunterladen</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Problem melden</a></p>
 
@@ -19,73 +19,73 @@
 
 <p align="center"><img src="docs/media/overview.png" alt="Lineae bei der Bearbeitung eines mathematischen Dokuments" width="100%"></p>
 
-## Über Lineae
+## Was ist Lineae?
 
-Lineae ist ein visueller LaTeX-Editor für wissenschaftliche und technische Texte. Er überträgt die Bedienung einer Textverarbeitung auf mathematische Dokumente und behält gewöhnliche .tex-Dateien im Mittelpunkt. Ziel ist es, den TeX-Satz in die Bearbeitungsoberfläche zu integrieren und eine Übereinstimmung mit dem kompilierten Ergebnis zu erreichen. Das Projekt wird aktiv entwickelt; eine exakte Übereinstimmung ist noch nicht garantiert.
+Wer mit LaTeX wissenschaftliche Texte schreibt, wechselt häufig zwischen Quelltext und PDF, um den Satz zu überprüfen. Mit Lineae sollen sich Dokumente so direkt wie in einer Textverarbeitung bearbeiten lassen. Das Dateiformat bleibt dabei ganz normales `.tex`. Unser Ziel ist es, bereits während des Schreibens möglichst genau das spätere TeX-Satzergebnis zu zeigen.
 
 ## Funktionen
 
-### Direkt auf der Seite schreiben
+### Textbearbeitung
 
-Absätze, Überschriften, Listen und Tabellen direkt bearbeiten, mit Formatierungswerkzeugen, Tastenkürzeln sowie Rückgängig- und Wiederholen-Funktionen. Seitenansicht und fortlaufende Ansicht stehen zur Verfügung.
+Fließtext, Überschriften, Listen und Tabellen lassen sich direkt im Dokument bearbeiten. Die üblichen Formatierungswerkzeuge, Tastenkürzel sowie Rückgängig- und Wiederholen-Funktionen sind vorhanden. Zur Wahl stehen eine Seitenansicht und eine fortlaufende Ansicht.
 
-<p align="center"><img src="docs/media/document-editing.webp" alt="Direkt auf der Seite schreiben" width="100%"></p>
+<p align="center"><img src="docs/media/document-editing.webp" alt="Textbearbeitung" width="100%"></p>
 
-### Formeln direkt bearbeiten
+### Formeleditor
 
-Inline- und abgesetzte Formeln im Dokument bearbeiten, LaTeX-Befehle eingeben und mit der Tastatur durch Brüche, Integrale und Matrizen navigieren.
+Sowohl Formeln im Fließtext als auch abgesetzte Formeln lassen sich direkt bearbeiten. LaTeX-Befehle können eingegeben werden; mit der Tastatur lässt sich der Cursor innerhalb von Brüchen, Integralen und Matrizen bewegen.
 
-<p align="center"><img src="docs/media/math-editing.webp" alt="Formeln direkt bearbeiten" width="100%"></p>
+<p align="center"><img src="docs/media/math-editing.webp" alt="Formeleditor" width="100%"></p>
 
-### Visuelle Bearbeitung, natives LaTeX
+### Dokument und Quelltext
 
-Zwischen Dokument-, Quelltext- und geteilter Ansicht wechseln. Gewöhnliche .tex-Dateien öffnen, unterstützte Strukturen visuell bearbeiten und jederzeit zum Quelltext zurückkehren. Nicht unterstützte Konstrukte bleiben nach Möglichkeit als Quelltext erhalten.
+Es gibt drei Ansichten: Dokument, Quelltext und beide nebeneinander. Vorhandene `.tex`-Dateien können geöffnet und unterstützte Inhalte visuell bearbeitet werden. Noch nicht unterstützte LaTeX-Konstrukte bleiben möglichst im Quelltext erhalten und können von Hand bearbeitet werden.
 
-<p align="center"><img src="docs/media/source-switching.webp" alt="Visuelle Bearbeitung, natives LaTeX" width="100%"></p>
+<p align="center"><img src="docs/media/source-switching.webp" alt="Dokument und Quelltext" width="100%"></p>
 
-### Auf dem Weg zu originalgetreuem Satz
+### Übereinstimmung mit dem TeX-Satz
 
-Lineae nimmt das kompilierte TeX-Dokument als Maßstab für Schriften, Abstände, Formelsatz, Zeilenumbrüche und Seitengeometrie. Die Rendering-Architektur soll flüssige Bearbeitung mit Layoutinformationen aus TeX verbinden.
+Maßgeblich für Schriften, Abstände, Formeln sowie Zeilen- und Seitenumbrüche ist das tatsächliche TeX-Satzergebnis. An der Darstellung arbeiten wir weiter, damit das Dokument diesem Ergebnis möglichst nahekommt und sich trotzdem flüssig bearbeiten lässt.
 
-<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="Auf dem Weg zu originalgetreuem Satz" width="100%"></p>
+<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="Übereinstimmung mit dem TeX-Satz" width="100%"></p>
 
-### Diagramme in LaTeX
+### TikZ und Schaltpläne
 
-TikZ-Abbildungen mit einem Quelltexteditor und gerenderter Vorschau erstellen oder Schaltungen im visuellen CircuiTikZ-Designer zeichnen. Das Ergebnis lässt sich als LaTeX statt als Rasterbild einfügen.
+Für TikZ steht ein Quelltexteditor mit Vorschau zur Verfügung. Mit dem grafischen CircuiTikZ-Editor lassen sich auch Schaltpläne zeichnen. Die Zeichnungen können als bearbeitbarer LaTeX-Code statt als Rastergrafiken eingefügt werden.
 
 <p align="center"><img src="docs/media/circuit-editing.webp" alt="Schaltkreisbearbeitung" width="100%"></p>
 
 <p align="center"><img src="docs/media/tikz-editing.webp" alt="TikZ-Quelltextbearbeitung" width="100%"></p>
 
-### LaTeX-Projekte verwalten
+### Projekte mit mehreren Dateien
 
-Dokumente und Ressourcen organisieren, mehrere Quelldateien bearbeiten und im unterstützten Umfang Abbildungen, Marken und Verweise einfügen. Das Repository enthält ein eigenständiges BibTeX/BibLaTeX-Modul.
+Der Editor verwaltet mehrere Quelldateien und zugehörige Ressourcen. Abbildungen, Labels und Querverweise lassen sich im unterstützten LaTeX-Umfang einfügen. Zum Repository gehört außerdem ein eigenständiges Modul für BibTeX und BibLaTeX.
 
-<p align="center"><img src="docs/media/project-editing.webp" alt="LaTeX-Projekte verwalten" width="100%"></p>
+<p align="center"><img src="docs/media/project-editing.webp" alt="Projekte mit mehreren Dateien" width="100%"></p>
 
 ## Erste Schritte
 
-**Web.** [lineae.aminiam.com](https://lineae.aminiam.com/)
+**Webversion:** [lineae.aminiam.com](https://lineae.aminiam.com/)
 
-**Desktop.** Builds für Windows x64 und macOS Apple Silicon stehen unter [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) zum Download bereit. Funktionen und Installationsanforderungen sind den Versionshinweisen zu entnehmen. Frühe Pakete können unsigniert oder ad hoc signiert sein. Rendering- und Kompilierungsfunktionen können sich zwischen Web- und Desktopversion unterscheiden.
+**Desktopversion:** Builds für Windows x64 und macOS Apple Silicon stehen unter [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) zum Download bereit. Funktionen und Installationsanforderungen sind den Versionshinweisen zu entnehmen. Frühe Pakete können unsigniert oder ad hoc signiert sein. Rendering- und Kompilierungsfunktionen können sich zwischen Web- und Desktopversion unterscheiden.
 
 [macOS-Installationsanleitung](docs/macos-distribution.md#install-and-verify-on-a-mac)
 
 ## Architektur
 
-ProseMirror dient der strukturierten Bearbeitung und MathLive der Formeleingabe. Eine quelltextbewusste LaTeX-Schicht verbindet das Bearbeitungsmodell mit nativen Dateien. Die Rendering-Architektur soll eine reaktionsschnelle Oberfläche mit Layoutinformationen einer TeX-Engine verbinden; für den endgültigen Satz bleibt TeX maßgeblich.
+Für den Dokumenteditor verwenden wir ProseMirror, für die Formeleingabe MathLive. Der LaTeX-Parser und die Serialisierung vermitteln zwischen dem internen Dokumentmodell und den .tex-Dateien. Die Darstellung soll die Satzinformationen der TeX-Engine nutzen, ohne die Bearbeitung auszubremsen.
 
 [Editorarchitektur](docs/EDITOR_ARCHITECTURE.md) · [Engine-Auswahl](docs/dual-engine/ENGINE_RESOLUTION.md) · [Genauigkeit und Grenzen](docs/dual-engine/ACCURACY_MATRIX.md) · [Literatur-API](docs/bib-engine/API.md)
 
-## Entwicklungsstand
+## Stand der Entwicklung
 
-Lineae befindet sich in einer frühen Entwicklungsphase. Import und visuelle Bearbeitung unterstützen eine wachsende Teilmenge von LaTeX; komplexe Pakete und eigene Makros können Quelltextbearbeitung erfordern. Bearbeitete Strukturen können anders serialisiert werden. Exakte Layoutübereinstimmung und allgemein verlustfreie Hin- und Rückkonvertierung bleiben Ziele. Priorität haben Wiedergabetreue, zuverlässige Bearbeitung und Quelltexterhalt.
+Lineae steht noch am Anfang. Bei komplexen Paketen oder eigenen Makros kann es nötig sein, den Quelltext direkt zu bearbeiten. Auch kann der nach einer visuellen Änderung erzeugte Quelltext anders aussehen als zuvor. Im Vordergrund stehen derzeit die Genauigkeit des Satzes, die Stabilität beim Bearbeiten und der Erhalt des Quelltexts. Beliebige Dokumente verlustfrei zu öffnen, zu bearbeiten und zu speichern, ist noch nicht möglich.
 
 [Implementierungsfahrplan](docs/IMPLEMENTATION_ROADMAP.md) · [Versionen](https://github.com/AminiamEva/Lineae/releases)
 
-## Aus dem Quelltext bauen
+## Lokal bauen
 
-Für die Webanwendung Node.js, npm und Python 3 installieren:
+Node.js, npm und Python 3 installieren und folgende Befehle ausführen:
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -94,7 +94,7 @@ npm ci
 npm run build
 ```
 
-MathLive-Ressourcen vorbereiten:
+Anschließend die MathLive-Dateien bereitstellen:
 
 ```sh
 archive="$(npm pack mathlive@0.108.0 --silent)"
@@ -103,7 +103,7 @@ tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mat
 rm "$archive"
 ```
 
-TikZ-Laufzeitumgebung vorbereiten:
+Die TikZ-Abhängigkeiten installieren:
 
 ```sh
 npm run vendor:tikz
@@ -113,13 +113,13 @@ npm run vendor:tikz
 python3 -m http.server 8000 --directory apps/web
 ```
 
-Öffnen: [localhost:8000](http://localhost:8000)
+Nach dem Start des Servers [localhost:8000](http://localhost:8000) im Browser öffnen.
 
-[Anleitung zum Desktop-Build](docs/desktop-preview.md). Beiträge sollen dem bestehenden Test- und CI-Ablauf folgen.
+Zum Bauen und Paketieren der Desktopversion siehe [Build-Anleitung](docs/desktop-preview.md). Vor dem Einreichen von Änderungen bitte den bestehenden Test- und CI-Ablauf beachten.
 
-## Mitwirken
+## Mitmachen
 
-Fehlerberichte, reproduzierbare LaTeX-Beispiele sowie Verbesserungen an Dokumentation und Code sind willkommen. Für externe Beiträge gilt die CLA; wesentliche Änderungen erfordern eine erneute ausdrückliche Zustimmung.
+Fehlermeldungen, minimale LaTeX-Beispiele zur Reproduktion von Fehlern sowie Verbesserungen am Code und an der Dokumentation sind willkommen. Externe Mitwirkende müssen der CLA zustimmen. Bei wesentlichen Änderungen ist eine erneute Zustimmung erforderlich. Einzelheiten stehen im Beitragsleitfaden.
 
 [Beitragsleitfaden](CONTRIBUTING.md) · [Contributor License Agreement](CLA.md) · [Maßgeblicher chinesischer Text](CLA.zh-CN.md)
 
@@ -131,4 +131,4 @@ Sofern nicht anders angegeben, steht Lineae unter [AGPL-3.0-only](LICENSE). Drit
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="Mitwirkende"></a>
 
-Made with [contrib.rocks](https://contrib.rocks).
+Liste erstellt mit [contrib.rocks](https://contrib.rocks).
