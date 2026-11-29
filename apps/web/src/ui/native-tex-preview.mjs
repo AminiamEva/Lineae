@@ -187,7 +187,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     richEditor.toggleAttribute('data-native-song',autoSong);
     if(autoSong&&!songRequested&&document.fonts){
       songRequested=true;
-      for(const weight of [400,700])void document.fonts.load(weight+' 14px FandolSong','文').catch(()=>{});
+      for(const weight of [400,700])void document.fonts.load(weight+' 14px FandolSong','文')
+        .then(()=>overlay?.update()).catch(()=>{});
     }
     richEditor.toggleAttribute('data-native-ctex',Boolean(metrics));
     if(metrics){

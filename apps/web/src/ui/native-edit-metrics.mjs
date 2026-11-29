@@ -20,17 +20,23 @@ export function nativeEditMetrics(doc) {
   line.append(sample,baseline);
   const range=doc.createRange();
   const context=doc.createElement('canvas').getContext('2d');
+  doc.fonts?.addEventListener('loading',()=>cache.clear());
   doc.fonts?.addEventListener('loadingdone',()=>cache.clear());
   return (element,character='M')=>{
     const style=getComputedStyle(element);
     const font=[style.fontStyle,style.fontWeight,style.fontSize+'/'+style.lineHeight,style.fontFamily].join(' ');
     const lang=element.closest('[lang]')?.lang??doc.documentElement.lang;
-    const key=[font,...fontProperties.map(p=>style[p]),lang,character].join('|');
-    if(cache.has(key)){
+    const scale=element.currentCSSZoom||1;
+    const bodyScale=doc.body.currentCSSZoom||1;
+    const key=[font,scale,...fontProperties.map(p=>style[p]),lang,character].join('|');
+    if(doc.fonts?.status!=='loading' && cache.has(key)){
       const result=cache.get(key);cache.delete(key);cache.set(key,result);
       return result;
     }
     line.style.font=font;
+    // Font box hinting at the editor's actual zoom can differ from measuring
+    // at 100% and scaling the result, particularly for the first CJK row.
+    line.style.zoom=String(scale/bodyScale);
     for(const property of fontProperties)line.style[property]=style[property];
     line.lang=lang;
     sample.data=character||'M';
@@ -41,11 +47,11 @@ export function nativeEditMetrics(doc) {
     context.fontStretch=style.fontStretch;
     context.fontKerning=style.fontKerning;
     context.textRendering=style.textRendering;
-    const result={aboveRange:y-range.getBoundingClientRect().top,aboveLine:y-line.getBoundingClientRect().top,ex,
+    const result={aboveRange:(y-range.getBoundingClientRect().top)/scale,aboveLine:(y-line.getBoundingClientRect().top)/scale,ex:ex/scale,
       inkAscent:context.measureText(character||'M').actualBoundingBoxAscent};
     line.remove();
     if(cache.size>=256)cache.delete(cache.keys().next().value);
-    cache.set(key,result);
+    if(doc.fonts?.status!=='loading')cache.set(key,result);
     return result;
   };
 }

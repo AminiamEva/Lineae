@@ -608,7 +608,21 @@ async function testDesktopDocument(browser, origin, initial) {
         await cdp.send('Input.insertText',{text:'这是标题'});
         await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
         assert.equal(await doc.locator('h1').innerText(),'这是标题');
-        draftTitle=(await glyphPositions()).glyphs;
+        draftTitle=await doc.locator('h1').evaluate(async heading=>{
+          const {textBoundary}=await import('/src/ui/native-edit-metrics.mjs');
+          const view=heading.closest('.ProseMirror').editor.view;
+          const sheet=document.querySelector('[data-native-page] canvas').getBoundingClientRect();
+          // Independent physical baseline. The probe exists for one synchronous
+          // read and never enters the editable model or the captured document.
+          const probe=document.createElement('i');
+          probe.style.cssText='display:inline-block;width:0;height:0;margin:0;padding:0;border:0;vertical-align:baseline';
+          view.domObserver.stop();
+          try{
+            heading.append(probe);
+            const y=probe.getBoundingClientRect().bottom-sheet.top;
+            return Array.from(heading.textContent,(_,i)=>({x:textBoundary(heading,i).x-sheet.left,y}));
+          }finally{probe.remove();view.domObserver.start();}
+        });
       }finally{holdUpdate=null;resumeHeading();}
       await expect.poll(()=>paintedSourceAfter(beforeTitle),{timeout:60000}).toContain('\\section{这是标题}');
       const headingDL=published.pages[0]?.dl??Object.values(published.pages)[0].dl;
@@ -617,7 +631,8 @@ async function testDesktopDocument(browser, origin, initial) {
       const titleBox=await sheet.locator('canvas').boundingBox();
       const titleDrift={x:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].x-titleBox.width*g[4]/headingDL.page_width))),
         y:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].y-titleBox.height*g[5]/headingDL.page_height)))};
-      console.log('First typed Chinese heading at 144%',{confirmEmpty,...titleDrift});
+      console.log('First typed Chinese heading at 144%',{confirmEmpty,...titleDrift,
+        draftBaseline:draftTitle[0].y,texBaseline:titleBox.height*titleGlyphs[0][5]/headingDL.page_height});
       assert.ok(titleDrift.x<=2 && titleDrift.y<=2,JSON.stringify(titleDrift));
     }
     await firstChineseHeading(false);
