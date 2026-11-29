@@ -38,7 +38,7 @@ const ignoredPattern = /^\\(?:noindent|indent|smallskip|medskip|bigskip|newpage|
 
 import {referenceAt} from './reference-commands.mjs';
 import {readBreakableWord} from './breakable-word.mjs';
-import {group as balancedGroup} from './tblr.mjs';
+import {group as balancedGroup,trivia} from './tblr.mjs';
 
 export function parseInline(source, depth = 0, options = {}) {
   if (depth > 40) return null;
@@ -77,7 +77,14 @@ export function parseInline(source, depth = 0, options = {}) {
     if (ignored) { cursor += ignored[0].length; continue; }
 
     const newline = rest.match(/^[ \t]*(?:\r\n|\r|\n)[ \t]*/);
-    if (newline) { nodes.push(' '); cursor += newline[0].length; continue; }
+    if (newline) {
+      cursor += newline[0].length;
+      // A final comment line cannot turn interword glue into an editable
+      // trailing character. Inside a group or between words it still counts.
+      if (depth === 0 && options.paragraphEnd && source[cursor] === '%' && trivia(source,cursor) === source.length) break;
+      nodes.push(' ');
+      continue;
+    }
 
     const lipsum=lipsumAt(rest);
     if(lipsum){

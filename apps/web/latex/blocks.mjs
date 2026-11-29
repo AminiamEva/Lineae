@@ -32,8 +32,8 @@ function importedTableCells(row,specs,layout) {
 
 const rawNode = source => ({type:'raw', attrs:{source}});
 
-function inlineContent(text, groups=false) {
-  const parsed = parseInline(text,0,{groups});
+function inlineContent(text, groups=false, paragraphEnd=false) {
+  const parsed = parseInline(text,0,{groups,paragraphEnd});
   if (!parsed) return null;
   function convert(parts, marks = []) {
     return parts.flatMap(part => {
@@ -454,7 +454,7 @@ export function importBlock(block, options={}) {
     };
   }
   const indentation = /^\\(noindent|indent)(?![A-Za-z])[ \t]*/.exec(text);
-  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups);
+  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups,true);
   if (content) {
     const attrs = {
       ...wrapped.attrs,

@@ -1,4 +1,4 @@
-import {paragraphSpelling,mathSpelling} from './source-spelling.mjs';
+import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {serialize} from './latex-codec.js';
 
@@ -53,17 +53,31 @@ export function splitEditableBoundaries(blocks,doc){
     if(block.editable||block.count<2)return [block];
     const nodes=doc.content.slice(block.index,block.index+block.count);
     const matches=[];let cursor=0;
+    let displays,nextDisplay;
     for(const node of nodes){
       const canonical=serialize(node).trim();
       if(!canonical)break;
-      let start=block.raw.indexOf(canonical,cursor),spelling=null,length=canonical.length;
+      let start=block.raw.indexOf(canonical,cursor),spelling=null,length=canonical.length,sourceMapped=false;
+      if(start>=0 && block.raw.slice(cursor,start).trim())start=-1;
       if(start<0){
-        const span=[...sourceStructure(block.raw)].find(span=>span.kind==='displayMath'&&span.topLevel&&
-          span.index>=cursor&&!block.raw.slice(cursor,span.index).trim());
-        if(span){
-          const raw=block.raw.slice(span.index,span.end);
+        displays??=sourceStructure(block.raw);
+        while(!nextDisplay || nextDisplay.index<cursor){
+          const next=displays.next();
+          if(next.done){nextDisplay=null;break;}
+          if(next.value.topLevel && next.value.kind==='displayMath')nextDisplay=next.value;
+        }
+        if(nextDisplay && node.type==='mathBlock' && !block.raw.slice(cursor,nextDisplay.index).trim()){
+          const raw=block.raw.slice(nextDisplay.index,nextDisplay.end);
           spelling=mathSpelling(raw,[node]);
-          if(spelling){start=span.index;length=raw.length;}
+          if(spelling){start=nextDisplay.index;length=raw.length;}
+        }else if(nextDisplay && node.type==='paragraph' && nodes[matches.length+1]?.type==='mathBlock'){
+          // A prose run before a display can span comments and contain inline
+          // math. Only mapped text edits may touch it. Keep every comment and
+          // formula byte owned by this original range.
+          const raw=block.raw.slice(cursor,nextDisplay.index);
+          if(proseSpelling(raw,serialize(node).slice(0,-2),node.content)){
+            start=cursor;length=raw.length;sourceMapped=true;
+          }
         }
       }
       if(start<0){
@@ -73,7 +87,7 @@ export function splitEditableBoundaries(blocks,doc){
         start=cursor+tail.length-tail.trimStart().length;length=body.length;
       }
       if(block.raw.slice(cursor,start).trim())break;
-      matches.push({start,end:start+length,spelling});
+      matches.push({start,end:start+length,spelling,sourceMapped});
       cursor=start+length;
     }
     // A single TeX paragraph can begin with an exactly identified heading
@@ -89,7 +103,7 @@ export function splitEditableBoundaries(blocks,doc){
       const from=index?matches[index].start:0;
       const to=matches[index+1]?.start??boundary;
       return {spelling:match.spelling,from:block.from+from,to:block.from+to,index:block.index+index,count:1,
-        raw:block.raw.slice(from,to),editable:node.type!=='raw',snapshot:JSON.stringify([node])};
+        raw:block.raw.slice(from,to),editable:node.type!=='raw'&&!match.sourceMapped,snapshot:JSON.stringify([node])};
     });
     if(partial)parts.push({...block,from:block.from+boundary,index:block.index+matches.length,
       count:nodes.length-matches.length,raw:block.raw.slice(boundary),snapshot:JSON.stringify(nodes.slice(matches.length))});

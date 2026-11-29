@@ -138,6 +138,25 @@ An author uses ~\cite{original} here.`;
   assert.equal(apply(saved,richSourceChanges(sourceProjection(saved,reopened),original,{editProse:true})),source);
 });
 
+test('comment lines before a display preserve edits, soft spaces and original source bytes', () => {
+  for (const eol of ['\n','\r\n']) {
+    const source=wrap(['Words','% internal','between $x$ and categories','% kept','% also kept',
+      '\\[','x+1','\\]','Next.', ''].join(eol));
+    const original=document(source),edited=structuredClone(original);
+    const paragraph=edited.content[0];
+    assert.equal(paragraph.content.map(run=>run.text??'$x$').join(''),'Words between $x$ and categories');
+    paragraph.content.at(-1).text+=' Lineae';
+    const changes=richSourceChanges(sourceProjection(source,original),edited,{editProse:true});
+    assert.ok(changes);
+    const saved=apply(source,changes);
+    assert.equal(saved,source.replace('categories','categories Lineae'));
+    const restored=document(saved);
+    assert.equal(serialize(restored.content[0]),serialize(paragraph));
+    assert.deepEqual(restored.content.slice(1),original.content.slice(1));
+    assert.equal(apply(saved,richSourceChanges(sourceProjection(saved,restored),original,{editProse:true})),source);
+  }
+});
+
 test('literal environments ignore apparent nested environments and structural commands', () => {
   const raw = '\\begin{future}\n\\begin{verbatim}\n\\end{future}\n\\section{literal}\n\\end{verbatim}\n\\end{future}';
   const doc = document(wrap(raw + '\n'));
