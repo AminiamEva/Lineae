@@ -1,0 +1,3 @@
+# Caption fixtures are compared as exact source text; keep their bytes LF on
+# every platform so the checkout matches the expectations in the tests.
+tests/fixtures/chinese/** text eol=lf
