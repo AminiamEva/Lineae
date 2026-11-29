@@ -1060,27 +1060,31 @@ export const MathNode = Node.create({
         }
         const root=field.shadowRoot;
         if (!root) return;
-        const markIntegrands=()=>{
+        let hadOperands = false;
+        const markIntegrands=active=>{
           const model=field._mathfield?.model;
-          if (!model || field.ownerDocument.activeElement!==field) return;
-          const caret=model.at(field.position);
+          if (!model) return;
+          const caret=active ? model.at(field.position) : null;
           field.toggleAttribute('data-empty-matrix-cell', Boolean(caret?.type==='first' &&
             Array.isArray(caret.parentBranch) && caret.parent.branch(caret.parentBranch)?.length===1));
           const ids=new Set();
-          for (let offset=0;offset<=field.lastOffset;offset++) {
-            const atom=model.at(offset);
+          for (const atom of model.atoms) {
             if (bodyOperator(atom)) {
               if (atom.id) ids.add(String(atom.id));
               for (const child of atom.body ?? []) if (child.id) ids.add(String(child.id));
             }
           }
+          // MathLive may replace these boxes on blur. Keep the semantic
+          // operand addressable while CSS hides its editing highlight.
+          if (!ids.size && !hadOperands) return;
+          hadOperands = ids.size > 0;
           for (const element of root.querySelectorAll('[data-atom-id]')) {
             element.toggleAttribute('data-lineae-integrand',ids.has(element.dataset.atomId));
           }
         };
         const rendered = () => {
           const active = field.ownerDocument.activeElement===field;
-          if (active) markIntegrands();
+          markIntegrands(active);
           // A newly shaped inline field can also move the focused prose
           // caret. The native overlay filters these notifications by block.
           if (active || field.ownerDocument.body.classList.contains('native-tex-rich-edit'))

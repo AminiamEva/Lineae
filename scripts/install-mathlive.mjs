@@ -36,9 +36,9 @@ try {
   // menu button. Measuring this invisible control forced a full document
   // layout between every pair of formulas in a newly opened manuscript.
   const menuPaint='s=t.element.querySelector("[part=menu-toggle]");if(s){let l=!1;';
-  replaceOnce(menuPaint,menuPaint.replace('if(s)', 'if(s&&!t.host.hasAttribute("data-lineae-no-math-menu"))'));
+  replaceOnce(menuPaint,menuPaint.replace('if(s)', 'if(s&&!t.host?.hasAttribute("data-lineae-no-math-menu"))'));
   const menuMount='(this.model.atoms.length<=1||this.disabled||this.readOnly&&!this.hasEditableContent||this.userSelect==="none")&&(u.style.display="none")';
-  replaceOnce(menuMount,menuMount.replace('(this.model', '(this.host.hasAttribute("data-lineae-no-math-menu")||this.model'));
+  replaceOnce(menuMount,menuMount.replace('(this.model', '(this.host?.hasAttribute("data-lineae-no-math-menu")||this.model'));
   writeFileSync(file,source);
   cpSync(runtime,output,{recursive:true});
 } finally {
