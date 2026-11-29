@@ -148,9 +148,12 @@ async fn take_finder_document(
 fn set_document_title(window: WebviewWindow, filename: String, dirty: bool) -> Result<(), String> {
     let name: String = filename.chars().filter(|ch| !ch.is_control()).collect();
     let suffix = if dirty { "*" } else { "" };
-    window
-        .set_title(&format!("Lineae - {name}{suffix}"))
-        .map_err(|error| error.to_string())
+    let title = if name.is_empty() {
+        "Lineae".to_owned()
+    } else {
+        format!("Lineae - {name}{suffix}")
+    };
+    window.set_title(&title).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -253,7 +256,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         "index.html"
     };
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()))
-        .title("Lineae - lineae.tex*")
+        .title("Lineae")
         .inner_size(1280.0, 900.0)
         .min_inner_size(960.0, 640.0)
         .center()

@@ -19,6 +19,9 @@ window.addEventListener('load', async () => {
     if(!document.querySelector('.ProseMirror')?.editor){
       throw new Error('the packaged editor did not initialize'+(smokeErrors[0]?' ('+smokeErrors[0]+')':''));
     }
+    const start = document.querySelector('#start-page[open]');
+    if(!start) throw new Error('the packaged start page did not open');
+    start.querySelector('[data-start-action=back]').click();
     const nativeWorkspace = new URLSearchParams(location.search).has('native-only-acceptance');
     if (nativeWorkspace) {
       if (customElements.get('math-field') || document.querySelector('.document-sheets')) {

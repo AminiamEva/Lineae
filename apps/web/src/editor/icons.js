@@ -310,6 +310,7 @@ export function decorateToolbar(root) {
     'Literal fence':['fence','插入单个定界符 / Insert a literal delimiter',true],
     '\\prod':['product','插入连乘 / Insert a product',true],
     'Delete table':['delete','删除表格 / Delete table',true],
+    'Start page':['layout','启动页 / Start page',true],
     'Save as':['save','另存为 / Save as',true],
     'Open project':['folderOpen','打开工程 / Open project',true],
     'New project':['folderPlus','新建工程 / New project',true],

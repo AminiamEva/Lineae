@@ -48,6 +48,7 @@ import { buildRibbonGroups } from './ui/ribbon-groups.js';
 import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js';
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
+import {installStartPage} from './ui/start-page.mjs';
 import { sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace } from './editor/source-workspace.js';
@@ -491,7 +492,7 @@ function outdentCurrentLine(editor) {
   return true;
 }
 let backticks = null;
-let nativeTexPreview,documentStatus;
+let nativeTexPreview,documentStatus,startPage;
 function replaceTypedLigatures(view, from, to, text, defaultTransaction) {
   const { autoReplaceLigatures, ligatures } = config.value.editing;
   if (!autoReplaceLigatures || from !== to || !/^[\s.,;:!?)]$/u.test(text)) return false;
@@ -1805,10 +1806,11 @@ function scheduleDesktopTitle(){
   clearTimeout(desktopTitleTimer);
   desktopTitleTimer=setTimeout(()=>{
     const project=projectExplorer?.model;
-    const name=(project?.file(project.activeFileId)?.path??filename).split(/[\\\\/]/).at(-1);
-    const dirty=project
+    const atStart=startPage?.open;
+    const name=atStart?'':(project?.file(project.activeFileId)?.path??filename).split(/[\\\\/]/).at(-1);
+    const dirty=!atStart&&(project
       ? [...project.files.values()].some(file=>file.dirty)
-      : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource;
+      : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource);
     if(sentDesktopTitle?.name===name&&sentDesktopTitle.dirty===dirty)return;
     const requested={name,dirty};
     sentDesktopTitle=requested;
@@ -2264,42 +2266,76 @@ async function openStandalone(file,handle) {
   try {stored=localStorage.getItem(key);} catch {preferenceError=t('无法读取文档设置','Document settings unavailable');}
   standaloneChoice=['xelatex','lualatex','pdflatex'].includes(stored)?stored:'auto';
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
+  startPage?.finish();
 }
-function approveDesktopReplacement() {
+function approveDocumentReplacement() {
   if (editor.view.composing || sourceView.composing) return false;
   if (projectExplorer?.active) return projectExplorer.close();
   return (sourceView.hidden?source():sourceView.value)===savedSource ||
     confirm(t('放弃当前文档的未保存修改？','Discard unsaved changes in the current document?'));
 }
+async function newDocument(text=DEFAULT_DOCUMENT_SOURCE) {
+  if(!approveDocumentReplacement())return;
+  if(!sourceView.hidden)setSourceMode(false,{focus:false});
+  filename='lineae.tex';fileHandle=null;hasSavedFile=false;
+  standaloneKey=null;standaloneChoice='auto';preferenceError='';standaloneHadBom=false;
+  load(text,true);
+  selectGroup('home');
+  sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
+  startPage?.finish();
+}
+function reportFileError(error){
+  const message=String(error?.message??error);
+  if(startPage?.open)startPage.report(message);
+  else {
+    const status=document.querySelector('#status');
+    status.hidden=false;
+    status.textContent=message;
+  }
+}
 async function openDocument() {
   try {
     const [handle]=await window.showOpenFilePicker({types:[{description:'LaTeX',accept:{'text/plain':['.tex']}}],multiple:false});
     const file=await handle.getFile();
-    if (window.lineaeDesktop ? !approveDesktopReplacement() : projectExplorer?.active&&!projectExplorer.close()) return true;
+    if(window.lineaeDesktop||startPage?.open){if(!approveDocumentReplacement())return true;}
+    else if(projectExplorer?.active&&!projectExplorer.close())return true;
     await openStandalone(file,handle);
     return true;
   } catch(error) {
     if(error?.name==='AbortError')return true;
+    if(window.lineaeDesktop||startPage?.open){
+      reportFileError(error);
+      return Boolean(window.lineaeDesktop)||!['SecurityError','NotAllowedError'].includes(error?.name);
+    }
     console.warn(t('打开','Open'),error);
     return false;
   }
 }
 document.querySelector('#download').addEventListener('click',()=>projectExplorer?.active?projectExplorer.save():downloadProject());
+async function requestOpenDocument(fallback=()=>document.querySelector('#file').click()){
+  if(window.showOpenFilePicker&&await openDocument())return;
+  fallback();
+}
 document.querySelector('.open').addEventListener('click',event=>{
   if(!window.showOpenFilePicker)return;
   event.preventDefault();
-  openDocument().then(opened=>{if(!opened)document.querySelector('#file').click();});
+  void requestOpenDocument();
 });
 window.addEventListener('beforeunload',event=>{
   try { if((sourceView.hidden?source():sourceView.value)===savedSource)return; } catch {}
   event.preventDefault();
   event.returnValue='';
 });
-document.querySelector('#file').addEventListener('change',async event=>{
-  if (projectExplorer?.active && !projectExplorer.close()) return;
-  const file=event.target.files[0];if(!file)return;
+async function importSelectedFile(file){
+  if(window.lineaeDesktop||startPage?.open){if(!approveDocumentReplacement())return;}
+  else if(projectExplorer?.active&&!projectExplorer.close())return;
   try {await openStandalone(file,null);}
-  catch(error){const status=document.querySelector('#status');status.hidden=false;status.textContent=error.message;}
+  catch(error){reportFileError(error);}
+}
+document.querySelector('#file').addEventListener('change',event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(file)void importSelectedFile(file);
 });
 const completion=latexCompletion();
 
@@ -3319,6 +3355,7 @@ installKeybindings(window, {
   getBindings: () => config.bindings,
   nativeBindings,
   getContext(event) {
+    if(startPage?.open)return {element:event.target,scopes:[]};
     if(nativeTexPreview?.hasMathInput?.(event))
       return {element:event.target,nativeMath:true,scopes:['math','editor','system','global']};
     if(nativeTexPreview?.hasTextInput?.(event))
@@ -4326,8 +4363,8 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     }
     return block;
   },
-  isDocumentMode:()=>sourceView.hidden,
-  splitHost:()=>!sourceView.hidden&&sourceView.split&&projectFileKind!=='bib'?sourceView.previewHost:null,
+  isDocumentMode:()=>sourceView.hidden&&!startPage?.open,
+  splitHost:()=>!startPage?.open&&!sourceView.hidden&&sourceView.split&&projectFileKind!=='bib'?sourceView.previewHost:null,
   getSource:()=>{
     const project=projectExplorer?.model;
     if(!projectExplorer?.active)return sourceView.hidden?source():sourceView.value;
@@ -5274,9 +5311,10 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
     nativeTexPreview?.refresh();
 
   },
+  opened() { startPage?.finish(); },
   saved(text) { savedSource = text; sourceView.refresh(); },
   changed() { nativeTexPreview?.refresh(); },
-  error(text) { const status = document.querySelector('#status'); status.hidden = false; status.textContent = text; },
+  error:reportFileError,
   end() {
     nativeTexPreview?.documentChanged();
     documentGeneration++;
@@ -6118,6 +6156,10 @@ const exportConfig=groupButton(files,['导出 YAML','Export YAML'],()=>{
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 exportConfig.hidden=true;
+const startPageButton=groupButton(files,['启动页','Start page'],()=>startPage.show());
+startPageButton.id='open-start-page';
+startPageButton.setAttribute('aria-haspopup','dialog');
+startPageButton.setAttribute('aria-controls','start-page');
 const saveAsButton=groupButton(files,['另存为','Save as'],()=>saveDocument(true));
 saveAsButton.dataset.tool='saveAs';
 const configurableFileTools=new Map([...files.querySelectorAll('[data-tool]')].map(control=>[control.dataset.tool,control]));
@@ -6170,6 +6212,7 @@ function updateLanguage() {
   setLanguage(language.value);
   document.documentElement.lang=getLanguage();
   localize(document);
+  startPage?.relocalize();
   shortcutPriority.relocalize();
   nativeTexPreview?.relocalize();
   for(const tab of tabs.children)tab.textContent=t(captions[tab.dataset.group][0],captions[tab.dataset.group][1]);
@@ -6483,6 +6526,20 @@ installContextMenu(editor, paper, language, message => {
   status.hidden = false;
   status.textContent = message;
 });
+startPage=installStartPage({
+  createDocument:newDocument,
+  openFile:requestOpenDocument,
+  importFile:importSelectedFile,
+  openProject:()=>projectExplorer.openProject(),
+  createProject:()=>projectExplorer.openProject('create'),
+  onShow:scheduleDesktopTitle,
+  onClose:()=>{
+    nativeTexPreview.documentModeChanged?.();
+    scheduleDesktopTitle();
+  },
+});
+if(window.lineaeDesktop)startPage.show({initial:true});
+
 if(desktopEngineToggle()){
   load(DEFAULT_DOCUMENT_SOURCE,false);
   // The new desktop document has no imported bytes to preserve. Use the
@@ -6496,19 +6553,10 @@ if(desktopEngineToggle()){
 
 if(window.lineaeDesktop){
   const desktop=window.lineaeDesktop;
-  async function newDocument(){
-    if(!approveDesktopReplacement())return;
-    if(!sourceView.hidden)setSourceMode(false,{focus:false});
-    filename='lineae.tex';fileHandle=null;hasSavedFile=false;
-    standaloneKey=null;standaloneChoice='auto';preferenceError='';standaloneHadBom=false;
-    load(DEFAULT_DOCUMENT_SOURCE,true);
-    selectGroup('home');
-    sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
-  }
   const nativeActions={
     new:newDocument,
     open:openDocument,
-    'open-project':()=>document.querySelector('#project-open')?.click(),
+    'open-project':()=>projectExplorer.openProject(),
     'close-window':()=>leaveDesktop(false),
     quit:()=>leaveDesktop(true),
     save:()=>saveDocument(),
@@ -6528,20 +6576,18 @@ if(window.lineaeDesktop){
     'window-top':()=>desktop.windowAction('top'),
     'window-bottom':()=>desktop.windowAction('bottom'),
   };
-  function reportDesktopError(error){
-    const status=document.querySelector('#status');
-    status.hidden=false;status.textContent=String(error?.message??error);
-  }
+  const reportDesktopError=reportFileError;
   let leavingDesktop=false;
   async function leaveDesktop(quit){
     if(leavingDesktop)return;
     leavingDesktop=true;
     try{
-      if(!approveDesktopReplacement())return;
+      if(!approveDocumentReplacement())return;
       if(quit)await desktop.quitApp();else await desktop.closeWindow();
     }finally{leavingDesktop=false;}
   }
   desktop.onMenuAction(action=>{
+    if(startPage.open&&!['new','open','open-project','close-window','quit'].includes(action))return;
     if(Object.hasOwn(nativeActions,action))Promise.resolve().then(nativeActions[action]).catch(reportDesktopError);
   }).catch(reportDesktopError);
   desktop.onCloseRequested(()=>leaveDesktop(false).catch(reportDesktopError)).catch(reportDesktopError);
@@ -6553,7 +6599,7 @@ if(window.lineaeDesktop){
     openingFromFinder=true;
     try{
       for(let selected; (selected=await desktop.takeFinderDocument());){
-        if(approveDesktopReplacement())await openStandalone(selected.file,selected.handle);
+        if(approveDocumentReplacement())await openStandalone(selected.file,selected.handle);
       }
     }catch(error){reportDesktopError(error);}
     finally{openingFromFinder=false;}
