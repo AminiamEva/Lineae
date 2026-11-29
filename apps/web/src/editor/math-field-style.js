@@ -14,6 +14,8 @@ export const mathFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line { height:.04em; }
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
   .ML__text { font-family: inherit; }
+  [data-lineae-script-gap] { margin-right:0 !important; }
+  [data-lineae-script-sup] { margin-left:var(--lineae-script-gap) !important; }
   .ML__is-inline, .ML__container, .ML__content { text-indent: 0; }
   .ML__content { padding-left: 0 !important; padding-right: 0 !important; }
   /* MathLive adds a 1-2px scroll range around the baseline; on Windows that
@@ -53,33 +55,63 @@ export const mathFieldStyle = `
 // cancel it for subscripts and hand it to the superscript when one is present.
 // Operators keep MathLive's placement: TeX shifts an operator's subscript the
 // other way, which is outside this correction.
-function alignScriptSpacing(root) {
+function measureScriptSpacing(root, writes) {
   for (const stack of root.querySelectorAll('.ML__msubsup')) {
     const base = stack.previousElementSibling;
     if (!base || base.classList.contains('ML__op-symbol')) continue;
     const hasSubscript = Boolean(stack.querySelector('.ML__vlist-t2'));
-    const gap = base.dataset.lineaeScriptGap;
+    let gap = base.dataset.lineaeScriptGap;
     if (!hasSubscript) {
       if (gap === undefined) continue;
-      base.style.removeProperty('margin-right');
-      delete base.dataset.lineaeScriptGap;
+      writes.push(() => { delete base.dataset.lineaeScriptGap; });
       continue;
     }
     if (gap === undefined) {
       const width = Number.parseFloat(getComputedStyle(base).marginRight);
       if (!(width > 0)) continue;
-      base.dataset.lineaeScriptGap = String(width);
-      base.style.setProperty('margin-right', '0', 'important');
+      gap = String(width);
+      writes.push(() => { base.dataset.lineaeScriptGap = gap; });
     }
     const cell = [...stack.querySelectorAll('.ML__vlist')].find(el => el.querySelector('.ML__cmr, .ML__mathit'));
     const scripts = cell ? [...cell.children] : [];
-    if (scripts.length < 2) continue;
-    const top = script => (script.querySelector('.ML__cmr, .ML__mathit') ?? script).getBoundingClientRect().top;
-    const superscript = scripts.reduce((above, script) => top(script) < top(above) ? script : above);
-    if (superscript.dataset.lineaeScriptSup !== undefined) continue;
-    superscript.dataset.lineaeScriptSup = '';
-    superscript.style.setProperty('margin-left', base.dataset.lineaeScriptGap + 'px', 'important');
+    if (scripts.length < 2 || scripts.some(script => script.hasAttribute('data-lineae-script-sup'))) continue;
+    let superscript, highest = Infinity;
+    for (const script of scripts) {
+      const ink = script.querySelector('.ML__cmr, .ML__mathit') ?? script;
+      const top = ink.getBoundingClientRect().top;
+      if (top < highest) { highest = top; superscript = script; }
+    }
+    if (superscript) writes.push(() => {
+      superscript.dataset.lineaeScriptSup = '';
+      superscript.style.setProperty('--lineae-script-gap', gap + 'px');
+    });
   }
+}
+
+// Mount and shadow mutations for a whole manuscript can arrive in one turn.
+// Read all script/line metrics against the same layout before changing any of
+// them. A single-field edit still settles before the browser paints.
+const pending = new Map();
+function scheduleMetrics(field, matchLineHeight = false) {
+  if (!pending.size) queueMicrotask(flushMetrics);
+  pending.set(field, matchLineHeight || pending.get(field) || false);
+}
+function flushMetrics() {
+  const writes = [];
+  for (const [field, matchLineHeight] of pending) {
+    if (!field.isConnected || !field.shadowRoot) continue;
+    if (matchLineHeight && field._mathfield) {
+      const style = getComputedStyle(field);
+      const size = parseFloat(style.fontSize), height = parseFloat(style.lineHeight);
+      if (size > 0 && height > 0) {
+        const baseline = height / size;
+        if (field.registers.baselineSkip !== baseline) writes.push(() => { field.registers.baselineSkip = baseline; });
+      }
+    }
+    measureScriptSpacing(field.shadowRoot, writes);
+  }
+  pending.clear();
+  for (const apply of writes) apply();
 }
 
 // A math-field keeps its shadow root across detach/reattach, but re-mounting
@@ -91,7 +123,7 @@ const unmountWired = new WeakSet();
 function watchScriptSpacing(field) {
   const root = field.shadowRoot;
   if (!root || scriptObservers.has(root)) return;
-  const observer = new MutationObserver(() => alignScriptSpacing(root));
+  const observer = new MutationObserver(() => scheduleMetrics(field));
   observer.observe(root, { childList: true, subtree: true });
   scriptObservers.set(root, observer);
   if (!unmountWired.has(field)) {
@@ -101,19 +133,30 @@ function watchScriptSpacing(field) {
       if (!currentRoot) return;
       scriptObservers.get(currentRoot)?.disconnect();
       scriptObservers.delete(currentRoot);
+      pending.delete(field);
     });
   }
 }
 
-export function installMathFieldStyle(field) {
+const documentStyles = new WeakMap();
+export function installMathFieldStyle(field, {matchLineHeight = false} = {}) {
   const root = field.shadowRoot;
   if (!root) return;
-  if (!root.querySelector('style[data-lineae-field]')) {
-    const style = document.createElement('style');
+  const doc = field.ownerDocument, Sheet = doc.defaultView?.CSSStyleSheet;
+  if ('adoptedStyleSheets' in root && Sheet?.prototype.replaceSync) {
+    let sharedStyle = documentStyles.get(doc);
+    if (!sharedStyle) {
+      sharedStyle = new Sheet();
+      sharedStyle.replaceSync(mathFieldStyle);
+      documentStyles.set(doc, sharedStyle);
+    }
+    if (!root.adoptedStyleSheets.includes(sharedStyle)) root.adoptedStyleSheets.push(sharedStyle);
+  } else if (!root.querySelector('style[data-lineae-field]')) {
+    const style = doc.createElement('style');
     style.dataset.lineaeField = '';
     style.textContent = mathFieldStyle;
     root.append(style);
   }
   watchScriptSpacing(field);
-  alignScriptSpacing(root);
+  scheduleMetrics(field, matchLineHeight);
 }

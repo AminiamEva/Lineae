@@ -641,6 +641,7 @@ export const MathNode = Node.create({
       });
 
       const field = document.createElement('math-field');
+      field.setAttribute('data-lineae-no-math-menu', '');
       field.setAttribute('default-mode', node.isBlock ? 'math' : 'inline-math');
       field.textContent = mathEditorSource(node.attrs.latex, { inline:!node.isBlock });
       const historySelections=new Map();
@@ -1028,18 +1029,13 @@ export const MathNode = Node.create({
       });
       field.addEventListener('mount', () => {
         lastFieldValue ??= field.value;
-        field.mathVirtualKeyboardPolicy = 'manual';
-        field.popoverPolicy = 'off';
-        field.inlineShortcuts = {};
-        field.smartMode = false;
-        if (smartFences !== undefined) field.smartFence = smartFences;
-        field.smartSuperscript = false;
-        field.environmentPopoverPolicy = 'off';
-        field.mathModeSpace = '\\space';
-        const mathStyle=getComputedStyle(field);
-        const fontSize=parseFloat(mathStyle.fontSize),lineHeight=parseFloat(mathStyle.lineHeight);
-        if(fontSize>0&&lineHeight>0)field.registers.baselineSkip=lineHeight/fontSize;
-        installMathFieldStyle(field);
+        // Each public setter serializes the entire formula. Configure the
+        // pinned MathLive instance in the same single update its setters use.
+        const options = {mathVirtualKeyboardPolicy:'manual', popoverPolicy:'off', inlineShortcuts:{},
+          smartMode:false, smartSuperscript:false, environmentPopoverPolicy:'off', mathModeSpace:'\\space'};
+        if (smartFences !== undefined) options.smartFence = smartFences;
+        field._setOptions(options);
+        installMathFieldStyle(field, {matchLineHeight:true});
         field.toggleAttribute('data-lineae-editing',field.hasFocus());
         // MathLive completes onFocus on a timer and ignores onBlur until then.
         // If focus has already left the field, that timer must not take the
@@ -1066,7 +1062,7 @@ export const MathNode = Node.create({
         if (!root) return;
         const markIntegrands=()=>{
           const model=field._mathfield?.model;
-          if (!model) return;
+          if (!model || field.ownerDocument.activeElement!==field) return;
           const caret=model.at(field.position);
           field.toggleAttribute('data-empty-matrix-cell', Boolean(caret?.type==='first' &&
             Array.isArray(caret.parentBranch) && caret.parent.branch(caret.parentBranch)?.length===1));
@@ -1081,12 +1077,23 @@ export const MathNode = Node.create({
           for (const element of root.querySelectorAll('[data-atom-id]')) {
             element.toggleAttribute('data-lineae-integrand',ids.has(element.dataset.atomId));
           }
-          dom.dispatchEvent(new Event('lineae-math-position',{bubbles:true}));
         };
-        const observer=new MutationObserver(markIntegrands);
+        const rendered = () => {
+          const active = field.ownerDocument.activeElement===field;
+          if (active) markIntegrands();
+          // A newly shaped inline field can also move the focused prose
+          // caret. The native overlay filters these notifications by block.
+          if (active || field.ownerDocument.body.classList.contains('native-tex-rich-edit'))
+            dom.dispatchEvent(new Event('lineae-math-position',{bubbles:true}));
+        };
+        const observer=new MutationObserver(rendered);
         observer.observe(root,{subtree:true,childList:true});
-        field.addEventListener('unmount',()=>observer.disconnect(),{once:true});
-        markIntegrands();
+        field.addEventListener('focus', rendered);
+        field.addEventListener('unmount',()=>{
+          observer.disconnect();
+          field.removeEventListener('focus', rendered);
+        },{once:true});
+        rendered();
       });
       return {
         dom,

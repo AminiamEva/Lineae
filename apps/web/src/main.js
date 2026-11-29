@@ -5496,7 +5496,9 @@ editor.on('transaction',updateEnvironment);
 editor.on('update',scheduleDesktopTitle);
 document.addEventListener('focusin',updateEnvironment);paper.addEventListener('input',updateEnvironment);
 paper.addEventListener('selection-change',updateEnvironment,true);
-paper.addEventListener('lineae-math-position',updateEnvironment);
+paper.addEventListener('lineae-math-position',event=>{
+  if(event.target.contains(document.activeElement))updateEnvironment();
+});
 updateEnvironment();
 const tableGroup=document.createElement('div');tableGroup.className='tools';
 const layoutGroup=document.createElement('div');layoutGroup.className='tools home-ribbon layout-ribbon';layoutGroup.id='layout-panel';
