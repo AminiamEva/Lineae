@@ -1,0 +1,838 @@
+{
+ "name": "pr56-visual-caption",
+ "ok": true,
+ "sourceHash": "c2f66e29a2a7dbb98ab2e7da3e58c12b0ae62fdee3aad8d5dc7087adf8830a73",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "A",
+     "x": 271.087,
+     "y": 96.153,
+     "w": 53.108,
+     "h": 76.537
+    },
+    {
+     "text": "图",
+     "x": 62.362,
+     "y": 202.796,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1:",
+     "x": 75.97,
+     "y": 202.736,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "图级自动多行题注：同一块样品在改变注入电流后出现非线性响应，测量时保持温度稳定并重复三次。",
+     "x": 88.801,
+     "y": 202.796,
+     "w": 450.519,
+     "h": 9.963
+    },
+    {
+     "text": "横轴为归一化电流，纵轴为电压响应，实线为理论拟合曲线。拟合参数",
+     "x": 62.362,
+     "y": 218.338,
+     "w": 306.629,
+     "h": 9.963
+    },
+    {
+     "text": "α",
+     "x": 372.143,
+     "y": 219.394,
+     "w": 6.366,
+     "h": 8.847
+    },
+    {
+     "text": "与",
+     "x": 381.707,
+     "y": 218.338,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "β",
+     "x": 394.823,
+     "y": 219.394,
+     "w": 5.629,
+     "h": 8.847
+    },
+    {
+     "text": "由最小二乘得到，残差分布见",
+     "x": 404.137,
+     "y": 218.338,
+     "w": 128.777,
+     "h": 9.963
+    },
+    {
+     "text": "正文说明。",
+     "x": 62.362,
+     "y": 233.879,
+     "w": 49.813,
+     "h": 9.963
+    },
+    {
+     "text": "表",
+     "x": 62.362,
+     "y": 274.328,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1:",
+     "x": 75.428,
+     "y": 274.268,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "表级自动多行题注：不同温度下重复测量得到的电阻值，每个温度点测量三次并取平均。表中同时给出",
+     "x": 87.495,
+     "y": 274.328,
+     "w": 445.418,
+     "h": 9.963
+    },
+    {
+     "text": "标准差与相对误差，便于比较不同测量条件的稳定性。",
+     "x": 62.362,
+     "y": 289.87,
+     "w": 239.102,
+     "h": 9.963
+    },
+    {
+     "text": "温度",
+     "x": 245.553,
+     "y": 318.962,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "电阻",
+     "x": 280.203,
+     "y": 318.962,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "标准差",
+     "x": 319.834,
+     "y": 318.962,
+     "w": 29.888,
+     "h": 9.963
+    },
+    {
+     "text": "300K",
+     "x": 245.553,
+     "y": 339.45,
+     "w": 22.695,
+     "h": 9.963
+    },
+    {
+     "text": "985.18",
+     "x": 280.203,
+     "y": 339.45,
+     "w": 27.676,
+     "h": 9.963
+    },
+    {
+     "text": "0.06",
+     "x": 319.834,
+     "y": 339.45,
+     "w": 17.714,
+     "h": 9.963
+    },
+    {
+     "text": "250K",
+     "x": 245.553,
+     "y": 354.992,
+     "w": 22.695,
+     "h": 9.963
+    },
+    {
+     "text": "985.24",
+     "x": 280.203,
+     "y": 354.992,
+     "w": 27.676,
+     "h": 9.963
+    },
+    {
+     "text": "0.05",
+     "x": 319.834,
+     "y": 354.992,
+     "w": 17.714,
+     "h": 9.963
+    },
+    {
+     "text": "A",
+     "x": 174.754,
+     "y": 417.633,
+     "w": 35.404,
+     "h": 51.022
+    },
+    {
+     "text": "B",
+     "x": 385.081,
+     "y": 431.88,
+     "w": 35.472,
+     "h": 51.022
+    },
+    {
+     "text": "(a)",
+     "x": 88.935,
+     "y": 488.867,
+     "w": 11.782,
+     "h": 8.966
+    },
+    {
+     "text": "子图一自动多行题注：左侧接触点位于样品长边",
+     "x": 104.369,
+     "y": 488.921,
+     "w": 191.603,
+     "h": 8.966
+    },
+    {
+     "text": "中点，电流从右侧注入并从左侧流出，电压由另一对",
+     "x": 88.935,
+     "y": 503.167,
+     "w": 207.043,
+     "h": 8.966
+    },
+    {
+     "text": "(b)",
+     "x": 299.297,
+     "y": 503.113,
+     "w": 12.293,
+     "h": 8.966
+    },
+    {
+     "text": "子图二自动多行题注：交换电流与电压接触后重",
+     "x": 315.165,
+     "y": 503.167,
+     "w": 191.173,
+     "h": 8.966
+    },
+    {
+     "text": "接触测得。",
+     "x": 88.935,
+     "y": 517.414,
+     "w": 44.832,
+     "h": 8.966
+    },
+    {
+     "text": "复测量，两次结果取平均以消除接触不对称。",
+     "x": 299.297,
+     "y": 517.414,
+     "w": 179.328,
+     "h": 8.966
+    },
+    {
+     "text": "图",
+     "x": 62.362,
+     "y": 541.733,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2:",
+     "x": 75.66,
+     "y": 541.673,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "子图组自动多行总题注：两种接线构型分别测量后，可由",
+     "x": 87.869,
+     "y": 541.733,
+     "w": 249.125,
+     "h": 9.963
+    },
+    {
+     "text": "van",
+     "x": 340.332,
+     "y": 541.673,
+     "w": 15.233,
+     "h": 9.963
+    },
+    {
+     "text": "der",
+     "x": 358.882,
+     "y": 541.673,
+     "w": 13.868,
+     "h": 9.963
+    },
+    {
+     "text": "Pauw",
+     "x": 376.088,
+     "y": 541.673,
+     "w": 23.95,
+     "h": 9.963
+    },
+    {
+     "text": "关系解出电阻率，并进一步得",
+     "x": 403.368,
+     "y": 541.733,
+     "w": 129.544,
+     "h": 9.963
+    },
+    {
+     "text": "到载流子浓度与迁移率。",
+     "x": 62.362,
+     "y": 557.274,
+     "w": 109.589,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.385,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 96.153,
+     "baseline": 172.69,
+     "x": 271.087,
+     "xMax": 324.195,
+     "text": "A"
+    },
+    {
+     "y": 202.736,
+     "baseline": 212.759,
+     "x": 62.362,
+     "xMax": 539.32,
+     "text": "1:图图级自动多行题注：同一块样品在改变注入电流后出现非线性响应，测量时保持温度稳定并重复三次。"
+    },
+    {
+     "y": 218.338,
+     "baseline": 228.301,
+     "x": 62.362,
+     "xMax": 532.914,
+     "text": "横轴为归一化电流，纵轴为电压响应，实线为理论拟合曲线。拟合参数与由最小二乘得到，残差分布见αβ"
+    },
+    {
+     "y": 233.879,
+     "baseline": 243.842,
+     "x": 62.362,
+     "xMax": 112.175,
+     "text": "正文说明。"
+    },
+    {
+     "y": 274.268,
+     "baseline": 284.291,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "1:表表级自动多行题注：不同温度下重复测量得到的电阻值，每个温度点测量三次并取平均。表中同时给出"
+    },
+    {
+     "y": 289.87,
+     "baseline": 299.833,
+     "x": 62.362,
+     "xMax": 301.464,
+     "text": "标准差与相对误差，便于比较不同测量条件的稳定性。"
+    },
+    {
+     "y": 318.962,
+     "baseline": 328.925,
+     "x": 245.553,
+     "xMax": 349.722,
+     "text": "温度电阻标准差"
+    },
+    {
+     "y": 339.45,
+     "baseline": 349.413,
+     "x": 245.553,
+     "xMax": 337.548,
+     "text": "300K985.180.06"
+    },
+    {
+     "y": 354.992,
+     "baseline": 364.955,
+     "x": 245.553,
+     "xMax": 337.548,
+     "text": "250K985.240.05"
+    },
+    {
+     "y": 417.633,
+     "baseline": 482.902,
+     "x": 174.754,
+     "xMax": 420.553,
+     "text": "AB"
+    },
+    {
+     "y": 488.867,
+     "baseline": 497.887,
+     "x": 88.935,
+     "xMax": 295.972,
+     "text": "(a)子图一自动多行题注：左侧接触点位于样品长边"
+    },
+    {
+     "y": 503.113,
+     "baseline": 512.133,
+     "x": 88.935,
+     "xMax": 506.338,
+     "text": "(b)中点，电流从右侧注入并从左侧流出，电压由另一对子图二自动多行题注：交换电流与电压接触后重"
+    },
+    {
+     "y": 517.414,
+     "baseline": 526.38,
+     "x": 88.935,
+     "xMax": 478.625,
+     "text": "接触测得。复测量，两次结果取平均以消除接触不对称。"
+    },
+    {
+     "y": 541.673,
+     "baseline": 551.696,
+     "x": 62.362,
+     "xMax": 532.912,
+     "text": "2:vanderPauw图子图组自动多行总题注：两种接线构型分别测量后，可由关系解出电阻率，并进一步得"
+    },
+    {
+     "y": 557.274,
+     "baseline": 567.237,
+     "x": 62.362,
+     "xMax": 171.951,
+     "text": "到载流子浓度与迁移率。"
+    },
+    {
+     "y": 801.385,
+     "baseline": 811.348,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "VDBDWT+FandolSong-Regular-Identity-H",
+   "prefix": "VDBDWT",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "RBEJJC+LMRoman10-Regular-Identity-H",
+   "prefix": "RBEJJC",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "JCFRFU+CMMI10",
+   "prefix": "JCFRFU",
+   "base": "CMMI10",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "DPUUTT+LMRoman9-Regular-Identity-H",
+   "prefix": "DPUUTT",
+   "base": "LMRoman9-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "IAKJYQ+LMSans17-Regular",
+   "prefix": "IAKJYQ",
+   "base": "LMSans17-Regular",
+   "type": "Type 1",
+   "encoding": "Custom",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "LVXQNY+LMSans17-Regular",
+   "prefix": "LVXQNY",
+   "base": "LMSans17-Regular",
+   "type": "Type 1",
+   "encoding": "Custom",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "A",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "IAKJYQ+LMSans17",
+    "size": 128,
+    "x": 305.25,
+    "y": 108
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 228
+   },
+   {
+    "text": "1:",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 85.5,
+    "y": 228
+   },
+   {
+    "text": "图级自动多行题注：同一块样品在改变注入电流后出现非线性响应，测量时保持温度稳定并重复三次。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 99.75,
+    "y": 228
+   },
+   {
+    "text": "横轴为归一化电流，纵轴为电压响应，实线为理论拟合曲线。拟合参数",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 246
+   },
+   {
+    "text": "α",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "JCFRFU+CMMI10",
+    "size": 15,
+    "x": 418.5,
+    "y": 246.75
+   },
+   {
+    "text": "与",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 429.75,
+    "y": 246
+   },
+   {
+    "text": "β",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "JCFRFU+CMMI10",
+    "size": 15,
+    "x": 444,
+    "y": 246.75
+   },
+   {
+    "text": "由最小二乘得到，残差分布见",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 454.5,
+    "y": 246
+   },
+   {
+    "text": "正文说明。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 263.25
+   },
+   {
+    "text": "表",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 308.25
+   },
+   {
+    "text": "1:",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 84.75,
+    "y": 308.25
+   },
+   {
+    "text": "表级自动多行题注：不同温度下重复测量得到的电阻值，每个温度点测量三次并取平均。表中同时给出",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 98.25,
+    "y": 308.25
+   },
+   {
+    "text": "标准差与相对误差，便于比较不同测量条件的稳定性。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 326.25
+   },
+   {
+    "text": "温度",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 276,
+    "y": 358.5
+   },
+   {
+    "text": "电阻",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 315,
+    "y": 358.5
+   },
+   {
+    "text": "标准差",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 360,
+    "y": 358.5
+   },
+   {
+    "text": "300K",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 276,
+    "y": 381.75
+   },
+   {
+    "text": "985.18",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 315,
+    "y": 381.75
+   },
+   {
+    "text": "0.06",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 360,
+    "y": 381.75
+   },
+   {
+    "text": "250K",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 276,
+    "y": 399
+   },
+   {
+    "text": "985.24",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 315,
+    "y": 399
+   },
+   {
+    "text": "0.05",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 360,
+    "y": 399
+   },
+   {
+    "text": "A",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "IAKJYQ+LMSans17",
+    "size": 85,
+    "x": 196.5,
+    "y": 469.5
+   },
+   {
+    "text": "(a)",
+    "bold": false,
+    "font": "LMRoman9-Regular",
+    "family": "DPUUTT+LMRoman9",
+    "size": 13,
+    "x": 99.75,
+    "y": 549.75
+   },
+   {
+    "text": "子图一自动多行题注：左侧接触点位于样品长边",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 13,
+    "x": 117.75,
+    "y": 549.75
+   },
+   {
+    "text": "中点，电流从右侧注入并从左侧流出，电压由另一对",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 13,
+    "x": 99.75,
+    "y": 566.25
+   },
+   {
+    "text": "接触测得。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 13,
+    "x": 99.75,
+    "y": 582
+   },
+   {
+    "text": "B",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "LVXQNY+LMSans17",
+    "size": 85,
+    "x": 433.5,
+    "y": 486
+   },
+   {
+    "text": "(b)",
+    "bold": false,
+    "font": "LMRoman9-Regular",
+    "family": "DPUUTT+LMRoman9",
+    "size": 13,
+    "x": 336.75,
+    "y": 566.25
+   },
+   {
+    "text": "子图二自动多行题注：交换电流与电压接触后重",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 13,
+    "x": 354.75,
+    "y": 566.25
+   },
+   {
+    "text": "复测量，两次结果取平均以消除接触不对称。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 13,
+    "x": 336.75,
+    "y": 582
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 609.75
+   },
+   {
+    "text": "2:",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 84.75,
+    "y": 609.75
+   },
+   {
+    "text": "子图组自动多行总题注：两种接线构型分别测量后，可由",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 99,
+    "y": 609.75
+   },
+   {
+    "text": "van der Pauw",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 382.5,
+    "y": 609.75
+   },
+   {
+    "text": "关系解出电阻率，并进一步得",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 453.75,
+    "y": 609.75
+   },
+   {
+    "text": "到载流子浓度与迁移率。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "VDBDWT+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 627
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "RBEJJC+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

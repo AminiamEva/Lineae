@@ -126,7 +126,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     sessions.opened?.(adapter);
   }
   async function save() {
-    const snapshot=sessions.prepareSave();
+    const snapshot=await sessions.prepareSave();
     if(!snapshot)return;
     const file = project.file(project.activeFileId);
     project.edit(file.id,snapshot.original);
@@ -140,6 +140,12 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
       if(id===file.id || !project.file(id).dirty)continue;
       try {await project.save(id);}
       catch(error){failures.push(error.message);}
+    }
+    const saveIdSet=new Set(saveIds);
+    for(const extra of snapshot.extraFiles??[]){
+      if(saveIdSet.has(extra.id))continue;
+      const target=project.file(extra.id);
+      if(target && (target.dirty || target.saved!==extra.text))await project.save(extra.id,extra.text);
     }
     message.textContent=failures.length
       ? t('已保存；部分草稿仍未写入','Saved; some drafts were retained')+' · '+failures.join(' · ')

@@ -1,15 +1,20 @@
-import {createFontMeasurement} from './font-measurement.mjs';
+import {createFontMeasurement,xeMathLayout12,xeMathWidth12} from './font-measurement.mjs';
 import {layoutScale,lineBoxAscent} from './layout-geometry.js';
-import {interwordGlue, texDimension} from './paragraph-parameters.mjs';
+import {fandolPairs} from './fandol-pairs.mjs';
+import {fandolPunctuation} from './fandol-punctuation.mjs';
+import {interwordGlue,paragraphParameters,resolveCjkOptions,texDimension} from './paragraph-parameters.mjs';
+import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
+import {columnSpecs} from '../../latex/table-spans.mjs';
+import {englishHyphenation} from './english-hyphenation.mjs';
 import {TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
 import {optimumParagraph} from './optimum-paragraph.mjs';
+import {containsCjk,isCjk,isCjkPunctuation,isMiddlePunct,isOpening,isClosing,parseCjkClassDeclarations} from './cjk-characters.mjs';
+import {ctexCjkGlue,evaluateCjkGlue,zijuFraction} from './cjk-glue.mjs';
+import {resolvePunctuationStyle,punctuationMetrics,pairKerning,punctuationBreakRules} from './cjk-punctuation.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
 
 const key=new PluginKey('texParagraphLayout');
-const cjk=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-const closing=/^[、。，．？！：；）］｝〉》」』】”’…,.!?;:)]$/u,opening=/[（［｛〈《「『【“‘(\[]$/u;
-const cjkPunctuation=/^[、。，．？！：；（）［］｛｝〈〉《》「」『』【】“”‘’]$/u;
 const canvas=typeof document==='undefined'?null:document.createElement('canvas');
 const context=canvas?.getContext('2d');
 function cssLengthPx(value){
@@ -28,26 +33,45 @@ function elementTranslateY(element){
   const parts=value.match(/-?(?:\d+\.?\d*|\.\d+)(?:px)?/g)??[];
   return parts.length>1?Number.parseFloat(parts[1])||0:0;
 }
-function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,measure){
-  const runs=[],atoms=new Map();let text='';
+const metricCache=new Map();
+if(typeof document!=='undefined'){document.fonts?.addEventListener('loadingdone',()=>metricCache.clear());document.fonts?.ready.then(()=>metricCache.clear());}
+function browserMeasure(text,style){
+  const font=style.font||[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+  const id=font+'|'+style.letterSpacing+'|'+text;
+  if(metricCache.has(id))return metricCache.get(id);
+  context.font=font;const width=context.measureText(text).width+Math.max(0,text.length-1)*(parseFloat(style.letterSpacing)||0);
+  if(metricCache.size>10000)metricCache.clear();metricCache.set(id,width);return width;
+}
+function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,measure=browserMeasure){
+  const runs=[],atoms=new Map(),style=getComputedStyle(element),zoom=layoutScale(element.closest('.document-page'));let text='';
   node.forEach((child,offset)=>{
     const from=start+1+offset;
     if(child.isText){
       const point=editor.view.domAtPos(from),dom=point.node.nodeType===3?point.node.parentElement:point.node;
       runs.push({from:text.length,to:text.length+child.text.length,style:getComputedStyle(dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom)});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
-    else if(child.isInline){const dom=editor.view.nodeDOM(from);atoms.set(text.length,{from,kind:child.type.name,simpleMath:child.type.name==='math'&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,width:dom?.getBoundingClientRect().width??0});text+='\ufffc'.repeat(child.nodeSize);}
+    else if(child.isInline){const dom=editor.view.nodeDOM(from),mathLayout=profile.engine==='xelatex'&&child.type.name==='math'?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize)):null;atoms.set(text.length,{from,kind:child.type.name,simpleMath:child.type.name==='math'&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});text+='\ufffc'.repeat(child.nodeSize);}
   });
-  const style=getComputedStyle(element),zoom=layoutScale(element.closest('.document-page'));
   const styleAt=offset=>runs.find(run=>offset>=run.from&&offset<run.to)?.style??style;
   const width=(value,offset)=>{
     let result=0;for(const run of runs){const from=Math.max(offset,run.from),to=Math.min(offset+value.length,run.to);if(to>from)result+=measure(value.slice(from-offset,to-offset),run.style);}return result;
   };
   const items=[];const emit=item=>items.push(item);let spaceFactor=1000;
-  const chinese=cjk.test(text),baseline=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
-  const cjkFamily=style.getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'serif';
+  const chinese=containsCjk(text),baseline=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
+  const cjkFamily=(node.type.name==='heading'&&style.getPropertyValue('--tex-heading-cjk-family'))||style.getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'FandolSong';
+  const em=parseFloat(style.fontSize)||16;
+  const cjkContext={em,ccwd:em,baselineskip:baseline};
+  const ziju=zijuFraction(options.ziju,cjkContext);
+  const punctStyle=resolvePunctuationStyle(options.punctStyle,options.punctOverrides,options.rubberPunctSkip);
+  const calibratedFont=/FandolSong/i.test(cjkFamily);
+  const cjkChar=options.cjkClassify?value=>{const type=options.cjkClassify(value);return type==='CJK'||type==='HangulJamo';}:isCjk;
+  const cjkCjkGlue=(localEm,localStyle)=>{
+    const context={linewidth:options.linewidthPx??0,ccwd:localEm,linestretch:options.linestretch,ziju,parindent:options.parindentPx??0,baselineskip:baseline,linespread:options.linespread??1,glueTouched:options.cjkGlueTouched};
+    const glue=options.ctex?ctexCjkGlue(context):null;
+    return glue??evaluateCjkGlue(options.cjkGlue,{space:measure(' ',localStyle),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
+  };
   const updateFactor=character=>{const code=/[A-Z]/.test(character)?999:/[.!?]/.test(character)?3000:character===':'?2000:character===';'?1500:character===','?1250:/[)\]\"']/.test(character)?0:1000;if(code)spaceFactor=code>1000&&spaceFactor<1000?1000:code;};
-  const pieces=[...text.matchAll(/[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu)];
+  const pieces=[...text.matchAll(metric?/[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu:/---|--|[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu)];
   for(let n=0;n<pieces.length;n++){
     const match=pieces[n],value=match[0],at=match.index,from=start+1+at,local=styleAt(at);
     const em = parseFloat(local.fontSize);
@@ -61,12 +85,37 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
       }
     }
     if(value==='\ufffc'){
-      const atom=atoms.get(at);if(atom)emit({type:'box',width:atom.width/zoom,from,to:from+atom.size,simpleMath:metric && atom.simpleMath});
-      if(!metric&&atom?.kind==='math'&&cjk.test(pieces[n+1]?.[0]??'')){const space=measure(' ',local);emit({type:'glue',width:space,stretch:space/2,shrink:space/3,from:from+atom.size,to:from+atom.size,cjk:true});}
+      const atom=atoms.get(at);if(atom)emit({type:'box',width:atom.mathWidth??atom.width/zoom,stretch:atom.mathStretch,shrink:atom.mathShrink,from,to:from+atom.size,simpleMath:metric&&atom.simpleMath,mathWidth:atom.mathWidth});
+      if(!metric&&atom?.kind==='math'&&cjkChar(pieces[n+1]?.[0]??'')){
+        const localEm=parseFloat(local.fontSize)||em;
+        const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
+        if(glue.width||glue.stretch||glue.shrink){if(!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+atom.size,to:from+atom.size});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+atom.size,to:from+atom.size,cjk:true});}
+      }
       continue;
     }
     if(value==='\n'){emit({type:'glue',width:0,stretch:1e10,shrink:0,from,to:from});emit({type:'penalty',width:0,cost:-10000,from:from+1,to:from+1,forced:true});continue;}
+    if(!metric&&value==='\u00a0'){
+      const space=measure(' ',local),localEm=parseFloat(local.fontSize)||em,skip=options.spaceSkip;
+      const factor=options.frenchSpacing?1:spaceFactor/1000;
+      const extra=spaceFactor>=2000&&!options.frenchSpacing;
+      emit({type:'penalty',width:0,cost:10000,from,to:from});
+      emit({type:'glue',...interwordGlue({space,em:localEm,skip,factor,extra,profile}),from,to:from+1,spaceWidth:measure(value,local)});
+      continue;
+    }
     if(/^\s+$/u.test(value)&&value!=='\u00a0'){
+      const previousToken=pieces[n-1]?.[0]??'',nextToken=pieces[n+1]?.[0]??'',localEm=parseFloat(local.fontSize)||em;
+      const previousCjk=cjkChar(previousToken),nextCjk=cjkChar(nextToken);
+      // CJKspace=false drops CJK–CJK source spaces, leaving only the CJK glue.
+      if(previousCjk&&nextCjk&&!options.cjkSpace){
+        const glue=cjkCjkGlue(localEm,local);
+        emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});
+        continue;
+      }
+      // xCJKecglue replaces spaces at CJK boundaries with the non-breaking ecglue.
+      if(options.xCJKecGlue&&(previousCjk||nextCjk)){
+        const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
+        if(glue.width||glue.stretch||glue.shrink){emit({type:'penalty',width:0,cost:10000,from,to:from});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});continue;}
+      }
       const space=measure(' ',local),em=parseFloat(local.fontSize),skip=options.spaceSkip;
       const factor = options.frenchSpacing ? 1 : spaceFactor / 1000;
       const extra = spaceFactor >= 2000 && !options.frenchSpacing;
@@ -79,19 +128,39 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
       const before = -jfmBox.offset;
       const after = measure(value,local,font) - jfmBox.width - before;
       emit({type:'box',width:jfmBox.width,from,to:from+value.length,punctuation:true,before,after,font});
-    } else if(!metric&&chinese&&cjkPunctuation.test(value)){
+    } else if(!metric&&chinese&&isCjkPunctuation(value)){
       const font=[local.fontStyle,local.fontWeight,local.fontSize,cjkFamily].join(' ');context.font=font;
-      const metrics=context.measureText(value),em=parseFloat(local.fontSize),bounds=profile.cjk.punctuation[Number(local.fontWeight)>=600?'bold':'regular'][value],left=bounds?bounds.left*em:Math.max(0,-metrics.actualBoundingBoxLeft),right=bounds?bounds.right*em:Math.max(0,metrics.width-metrics.actualBoundingBoxRight);
-      const before=opening.test(value)?left:0,after=closing.test(value)?right:0;
-      const previous=pieces[n-1]?.[0],pair=cjkPunctuation.test(previous??'')?profile.cjk.pairs[Number(local.fontWeight)>=600?'bold':'regular'][previous+value]:null;
-      if(pair){
-        while(items.at(-1)?.type==='glue'&&items.at(-1).from===from)items.pop();
+      const metrics=context.measureText(value),localEm=parseFloat(local.fontSize),weight=Number(local.fontWeight)>=600?'bold':'regular';
+      const calibrated=options.punctuationMetrics?.[value]??(calibratedFont?fandolPunctuation[weight][value]:null);
+      const {before,after,boxWidth}=punctuationMetrics({character:value,style:punctStyle,calibrated,metrics,em:localEm,opening:isOpening(value),closing:isClosing(value)});
+      const punctRatio=isMiddlePunct(value)?punctStyle.mixedPunctRatio:punctStyle.fixedPunctRatio;
+      const beforeShrink=calibrated?.leftShrink==null?Math.min(localEm/2,before):calibrated.leftShrink*localEm*punctRatio;
+      const afterShrink=calibrated?.rightShrink==null?Math.min(localEm/2,after):calibrated.rightShrink*localEm*punctRatio;
+      const previous=pieces[n-1]?.[0];
+      const previousPunct=isCjkPunctuation(previous??'');
+      const rules=punctuationBreakRules(value,{previous:previous??'',allowBreakBetweenPuncts:options.allowBreakBetweenPuncts});
+      const calibratedPair=previousPunct?(options.punctuationPairs?.[previous+value]??(calibratedFont?fandolPairs[weight][previous+value]:null)):null;
+      const kern=pairKerning(calibratedPair,punctStyle);
+      if(kern){
+        let restoredAfter=0;
+        while(items.at(-1)?.type==='glue'&&items.at(-1).from===from){
+          const removed=items.pop();
+          if(options.punctuationPairs?.[previous+value])restoredAfter+=removed.width;
+        }
+        if(restoredAfter&&items.at(-1)?.punctuation){
+          items.at(-1).width+=restoredAfter;
+          items.at(-1).after=0;
+        }
         emit({type:'penalty',width:0,cost:10000,from,to:from});
-        emit({type:'glue',width:pair.width*em,stretch:pair.stretch*em,shrink:pair.shrink*em,from,to:from,cjk:true});
+        emit({type:'glue',width:kern.width*localEm,stretch:kern.stretch*localEm,shrink:kern.shrink*localEm,from,to:from,cjk:true});
+      }else if(n>0&&previous!=='\n'&&rules.noBreakBefore){
+        emit({type:'penalty',width:0,cost:10000,from,to:from});
       }
-      if(before&&!pair&&n>0&&previous!=='\n')emit({type:'glue',width:before,stretch:0,shrink:Math.min(em/2,before),from,to:from,cjk:true});
-      emit({type:'box',width:measure(value,local,font)-before-after,from,to:from+value.length,punctuation:true,before,after,font});
-      if(after)emit({type:'glue',width:after,stretch:0,shrink:Math.min(em/2,after),from:from+value.length,to:from+value.length,cjk:true});
+      if(before&&!kern&&n>0&&previous!=='\n')emit({type:'glue',width:before,stretch:0,shrink:beforeShrink,from,to:from,cjk:true});
+      emit({type:'box',width:boxWidth,from,to:from+value.length,punctuation:true,before,after,font,checkFullRight:Boolean(options.checkFullRight)});
+      if(after)emit({type:'glue',width:after,stretch:0,shrink:afterShrink,from:from+value.length,to:from+value.length,cjk:true});
+      // 行尾禁则: an opening punctuation may not end a line.
+      if(rules.noBreakAfter&&pieces[n+1]&&!/^\s*$/.test(pieces[n+1][0]))emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
     }else if(/^[A-Za-z]{5,}$/.test(value)){
       const exception=options.exceptions.get(value.toLowerCase());
       const parts=exception?exception.map((part,i)=>value.slice(exception.slice(0,i).join('').length,exception.slice(0,i+1).join('').length)):profile.englishHyphenation(value,{leftMin:options.leftHyphenMin,rightMin:options.rightHyphenMin});let position=0;
@@ -99,6 +168,9 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
         const part=parts[i];emit({type:'box',width:width(value.slice(0,position+part.length),at)-width(value.slice(0,position),at),from:from+position,to:from+position+part.length});position+=part.length;
         if(i<parts.length-1&&position>=options.leftHyphenMin&&value.length-position>=options.rightHyphenMin)emit({type:'penalty',width:measure('-',styleAt(at+position)),cost:options.hyphenPenalty,hyphen:true,from:from+position,to:from+position});
       }
+    }else if(!metric&&(value==='--'||value==='---')){
+      emit({type:'box',width:measure(value==='--'?'–':'—',local),from,to:from+value.length,dashLigature:true});
+      emit({type:'penalty',width:0,cost:0,from:from+value.length,to:from+value.length});
     }else {
       const previous = pieces[n-1]?.[0];
       // Keep the kern across the word/punctuation token boundary (e.g. y.).
@@ -109,16 +181,337 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
     }
     updateFactor(value.at(-1));
     const next=pieces[n+1]?.[0];
-    if(!metric&&next&&!(cjkPunctuation.test(value)&&cjkPunctuation.test(next))&&value!=='\u00a0'&&next!=='\u00a0'&&!/\s/.test(next)&&!closing.test(next)&&!opening.test(value)&&(cjk.test(value)||cjk.test(next)||cjkPunctuation.test(value)||cjkPunctuation.test(next))){
-      const mixed=(cjk.test(value)&&(/^[A-Za-z0-9]/.test(next)||atoms.get(pieces[n+1]?.index)?.kind==='math'))||(/[A-Za-z0-9]$/.test(value)&&cjk.test(next));
-      const space=mixed?measure(' ',local):0;
-      emit({type:'glue',width:space,stretch:mixed?space/2:profile.cjk.intercharStretch(options,lineWidth,em,baseline),shrink:mixed?space/3:0,from:from+value.length,to:from+value.length,cjk:true});
+    if(!metric&&next&&!(isCjkPunctuation(value)&&isCjkPunctuation(next))&&value!=='\u00a0'&&next!=='\u00a0'&&!/\s/.test(next)&&!isClosing(next)&&!isOpening(value)&&(cjkChar(value)||cjkChar(next)||isCjkPunctuation(value)||isCjkPunctuation(next))){
+      const localEm=parseFloat(local.fontSize)||em;
+      const valueCjk=cjkChar(value),nextCjk=cjkChar(next);
+      const nextMath=atoms.get(pieces[n+1]?.index)?.kind==='math';
+      const nextRef=atoms.get(pieces[n+1]?.index)?.kind==='ref';
+      const refOutgoing=atoms.get(at)?.kind==='ref';
+      const mixed=(valueCjk&&(/^[A-Za-z0-9]/.test(next)||nextMath||nextRef))||(/[A-Za-z0-9]$/.test(value)&&nextCjk);
+      // A \ref is an hbox: xeCJK adds ecglue before it, but none after it.
+      if(!refOutgoing&&valueCjk&&nextCjk){
+        const glue=cjkCjkGlue(localEm,local);
+        emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});
+        // CheckSingle: discourage the break that leaves one Han character alone.
+        const trailing=pieces.slice(n+2).some(match=>!/^\s+$/.test(match[0])&&match[0]!=='\n');
+        if(options.checkSingle&&!trailing)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
+      }else if(!refOutgoing&&mixed){
+        const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
+        if(glue.width||glue.stretch||glue.shrink){if(!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
+      }else if(!refOutgoing&&(valueCjk||isCjkPunctuation(value))&&(nextCjk||isCjkPunctuation(next))){
+        const glue=cjkCjkGlue(localEm,local);
+        emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});
+      }
     }
   }
   while(items.at(-1)?.type==='glue')items.pop();
   const end=start+node.nodeSize-1;
   emit({type:'glue',width:0,stretch:1e10,shrink:0,from:end,to:end});emit({type:'penalty',width:0,cost:-10000,from:end,to:end});
   return {items,style};
+}
+function layoutXeCaption(dom,options,profile,metric,measure){
+  const caption=dom.querySelector(':scope > figcaption');
+  const captionText=caption?.querySelector(':scope > .document-caption-text');
+  if(!captionText||dom.dataset.subfigure==='true')return;
+  captionText.style.removeProperty('white-space');
+  captionText.querySelectorAll('br[data-tex-caption-break],span[data-tex-caption-glue]').forEach(node=>node.remove());
+  captionText.querySelectorAll('span[data-tex-caption-punctuation],span[data-tex-caption-word-glue],span[data-tex-caption-box]').forEach(span=>span.replaceWith(...span.childNodes));
+  captionText.normalize();
+  if(!containsCjk(captionText.textContent))return;
+  const em=parseFloat(getComputedStyle(captionText).fontSize);
+  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em)===null))return;
+  const segments=[],textPositions=new Map(),mathPositions=new Map();
+  let size=0;
+  for(const child of [...captionText.childNodes]){
+    if(child.nodeType===Node.TEXT_NODE){
+      const offset=size;
+      for(let index=0;index<=child.data.length;index++)textPositions.set(1+offset+index,{node:child,offset:index});
+      segments.push({offset,size:child.data.length,text:child.data,node:child});
+      size+=child.data.length;
+    }else if(child.nodeName==='BR'){
+      segments.push({offset:size,size:1,break:true,node:child});size++;
+    }else if(child.nodeName==='MATH-FIELD'){
+      mathPositions.set(1+size,child);
+      segments.push({offset:size,size:1,math:true,node:child});size++;
+    }
+  }
+  const virtualNode={
+    type:{name:'caption'},nodeSize:size+2,
+    forEach(callback){for(const segment of segments){
+      if(segment.text!==undefined)callback({isText:true,text:segment.text,nodeSize:segment.size},segment.offset);
+      else if(segment.math)callback({isText:false,isInline:true,type:{name:'math'},attrs:{latex:segment.node.value},nodeSize:1},segment.offset);
+      else callback({isText:false,isInline:true,type:{name:'hardBreak'},nodeSize:1},segment.offset);
+    }}
+  };
+  const virtualEditor={view:{
+    domAtPos:position=>textPositions.get(position),
+    nodeDOM:position=>mathPositions.get(position)
+  }};
+  const label=caption.querySelector(':scope > .document-caption-label');
+  const numbered=caption.dataset.captionNumbered==='true';
+  let labelCalibration=null,labelItems=[];
+  if(numbered&&caption.dataset.captionName==='图'){
+    const labelStyle=getComputedStyle(label),space=measure(' ',labelStyle);
+    const glue=evaluateCjkGlue(options.cjkEcGlue,{space,em,ccwd:em,baselineskip:parseFloat(getComputedStyle(captionText).lineHeight)||em,zijuPx:0});
+    const separator={width:5.216,stretch:3.91199,shrink:.652};
+    const content=getComputedStyle(label,'::before').content.replace(/^(['"])(.*)\1$/, '$2');
+    const suffix=/^图\s+(.+)$/.exec(content)?.[1]??'';
+    labelCalibration={labelStyle,space,glue,separator};
+    labelItems=[
+      {type:'box',width:measure('图',labelStyle),label:true},
+      {type:'penalty',width:0,cost:10000,label:true},
+      {type:'glue',...glue,label:true,labelBoundary:true},
+      {type:'box',width:measure(suffix,labelStyle),label:true},
+      {type:'glue',width:separator.width*96/72.27,stretch:separator.stretch*96/72.27,shrink:separator.shrink*96/72.27,label:true,labelSeparator:true},
+      {type:'penalty',width:0,cost:10000,label:true},
+    ];
+  }
+  const baseWidth=caption.clientWidth;
+  const indent=numbered&&!labelItems.length?(label.getBoundingClientRect().width/zoom+(parseFloat(getComputedStyle(label).marginRight)||0)):0;
+  const captionOptions={...options,linewidthPx:baseWidth,parindentPx:indent};
+  const cjkFamily=getComputedStyle(captionText).getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'FandolSong';
+  if(/SimSun/i.test(cjkFamily)){
+    captionOptions.punctuationMetrics={
+      '（':{left:6.796875/12,right:0,leftShrink:5.0625/12,rightShrink:0},
+      '，':{left:0,right:8.671875/12,leftShrink:0,rightShrink:7.21875/12},
+      '）':{left:0,right:6.796875/12,leftShrink:0,rightShrink:5.0625/12},
+      '。':{left:0,right:7.734375/12,leftShrink:0,rightShrink:6.09375/12},
+    };
+    captionOptions.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
+  }
+  const {items:textItems}=tokensFor(virtualEditor,virtualNode,0,captionText,captionOptions,profile,metric,baseWidth,measure);
+  const items=[...labelItems,...textItems];
+  const optimizerOptions={...options,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,em):0};
+  const plan=optimumParagraph(items,line=>baseWidth-(line===0?indent:0),optimizerOptions);
+  if(!plan)return;
+  if(labelCalibration){
+    const {space,glue,separator}=labelCalibration,ratio=plan.lines[0].ratio,scale=ratio<0?'shrink':'stretch';
+    label.style.wordSpacing=glue.width+ratio*glue[scale]-space+'px';
+    caption.style.setProperty('--caption-label-sep',(separator.width+ratio*separator[scale])+'pt');
+  }
+  const pointAt=position=>{
+    let offset=position-1;
+    const visit=node=>{
+      for(const child of node.childNodes){
+        if(child.nodeType===Node.TEXT_NODE){
+          if(offset<=child.data.length)return {node:child,offset};
+          offset-=child.data.length;
+        }else if(child.nodeName==='MATH-FIELD'||child.nodeName==='BR'){
+          if(offset===0)return {node,offset:[...node.childNodes].indexOf(child)};
+          offset--;
+        }else{
+          const found=visit(child);if(found)return found;
+        }
+      }
+      return null;
+    };
+    return visit(captionText);
+  };
+  const operations=[];
+  for(const [lineNumber,line] of plan.lines.entries()){
+    const last=lineNumber===plan.lines.length-1;
+    for(let index=line.start;index<line.end;index++){
+      const item=items[index];
+      if(item.label)continue;
+      if(item.mathWidth!==null&&item.mathWidth!==undefined){
+        const field=mathPositions.get(item.from);if(field)field.style.width=item.mathWidth+'px';
+      }
+      if(item.type==='box'&&!item.punctuation&&(item.mathWidth===null||item.mathWidth===undefined))operations.push({position:item.from,order:0,apply:()=>{
+        const start=pointAt(item.from),end=pointAt(item.to);if(!start||!end)return;
+        const range=document.createRange();range.setStart(start.node,start.offset);range.setEnd(end.node,end.offset);
+        if(!isCjk(range.toString()))return;
+        const span=document.createElement('span');span.dataset.texCaptionBox='';
+        span.style.cssText='display:inline-block;width:'+item.width+'px;text-indent:0';
+        range.surroundContents(span);
+      }});
+      if(item.punctuation)operations.push({position:item.from,order:0,apply:()=>{
+        const start=pointAt(item.from),end=pointAt(item.to);if(!start||!end)return;
+        const range=document.createRange();range.setStart(start.node,start.offset);range.setEnd(end.node,end.offset);
+        const span=document.createElement('span');span.dataset.texCaptionPunctuation='';span.className='tex-cjk-punctuation';
+        span.style.cssText='font:'+item.font+';line-height:inherit;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px';
+        range.surroundContents(span);
+      }});
+      if(item.type!=='glue'||item.stretch>=1e10)continue;
+      const adjusted=item.width+line.ratio*(line.ratio<0?item.shrink:item.stretch);
+      const size=item.cjk?adjusted:Math.max(0,adjusted);
+      if(item.to>item.from){
+        if(!size)continue;
+        operations.push({position:item.from,order:1,apply:()=>{
+          const start=pointAt(item.from),end=pointAt(item.to);if(!start||!end)return;
+          const range=document.createRange();range.setStart(start.node,start.offset);range.setEnd(end.node,end.offset);
+          const span=document.createElement('span');span.dataset.texCaptionWordGlue='';span.className='tex-word-glue';
+          span.style.cssText='white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??measure(' ',getComputedStyle(captionText))))+'px;text-indent:0';
+          range.surroundContents(span);
+        }});
+      }else if(size)operations.push({position:item.from,order:1,apply:()=>{
+        const point=pointAt(item.from);if(!point)return;
+        const span=document.createElement('span');span.dataset.texCaptionGlue='';span.className='tex-interchar-glue';span.contentEditable='false';span.setAttribute('aria-hidden','true');
+        span.style.width=Math.max(0,size)+'px';if(size<0)span.style.marginLeft=size+'px';
+        const range=document.createRange();range.setStart(point.node,point.offset);range.collapse(true);range.insertNode(span);
+      }});
+    }
+    if(!last){
+      const end=items[line.end];
+      if(!end.forced)operations.push({position:end.to,order:1,apply:()=>{
+        const point=pointAt(end.to);if(!point)return;
+        const br=document.createElement('br');br.dataset.texCaptionBreak='';
+        const range=document.createRange();range.setStart(point.node,point.offset);range.collapse(true);range.insertNode(br);
+      }});
+    }
+  }
+  operations.sort((a,b)=>b.position-a.position||a.order-b.order);
+  for(const operation of operations)operation.apply();
+  captionText.style.whiteSpace='nowrap';
+}
+function layoutXeTableCaption(caption,options,profile,metric,measure){
+  const captionText=caption.querySelector(':scope > .table-caption-text');
+  if(!captionText)return;
+  captionText.style.removeProperty('white-space');
+  captionText.querySelectorAll('br[data-tex-caption-break],span[data-tex-caption-glue]').forEach(node=>node.remove());
+  captionText.querySelectorAll('span[data-tex-caption-punctuation],span[data-tex-caption-word-glue],span[data-tex-caption-box]').forEach(span=>span.replaceWith(...span.childNodes));
+  captionText.normalize();
+  if(!containsCjk(captionText.textContent))return;
+  const em=parseFloat(getComputedStyle(captionText).fontSize);
+  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em)===null))return;
+  const segments=[],textPositions=new Map(),mathPositions=new Map();
+  let size=0;
+  for(const child of [...captionText.childNodes]){
+    if(child.nodeType===Node.TEXT_NODE){
+      const offset=size;
+      for(let index=0;index<=child.data.length;index++)textPositions.set(1+offset+index,{node:child,offset:index});
+      segments.push({offset,size:child.data.length,text:child.data,node:child});
+      size+=child.data.length;
+    }else if(child.nodeName==='BR'){
+      segments.push({offset:size,size:1,break:true,node:child});size++;
+    }else if(child.nodeName==='MATH-FIELD'){
+      mathPositions.set(1+size,child);
+      segments.push({offset:size,size:1,math:true,node:child});size++;
+    }
+  }
+  const virtualNode={
+    type:{name:'caption'},nodeSize:size+2,
+    forEach(callback){for(const segment of segments){
+      if(segment.text!==undefined)callback({isText:true,text:segment.text,nodeSize:segment.size},segment.offset);
+      else if(segment.math)callback({isText:false,isInline:true,type:{name:'math'},attrs:{latex:segment.node.value},nodeSize:1},segment.offset);
+      else callback({isText:false,isInline:true,type:{name:'hardBreak'},nodeSize:1},segment.offset);
+    }}
+  };
+  const virtualEditor={view:{domAtPos:position=>textPositions.get(position),nodeDOM:position=>mathPositions.get(position)}};
+  const label=caption.querySelector(':scope > .table-caption-label');
+  const numbered=caption.dataset.captionNumbered==='true';
+  let labelCalibration=null,labelItems=[];
+  if(numbered&&label){
+    const labelName=label.dataset.captionName||'表';
+    const labelStyle=getComputedStyle(label),space=measure(' ',labelStyle);
+    const glue=evaluateCjkGlue(options.cjkEcGlue,{space,em,ccwd:em,baselineskip:parseFloat(getComputedStyle(captionText).lineHeight)||em,zijuPx:0});
+    const separator={width:5.216,stretch:3.91199,shrink:.652};
+    const content=getComputedStyle(label,'::before').content.replace(/^(['"])(.*)\1$/, '$2');
+    const suffix=content.startsWith(labelName)?content.slice(labelName.length).trim():content;
+    labelCalibration={labelStyle,space,glue,separator};
+    labelItems=[
+      {type:'box',width:measure(labelName,labelStyle),label:true},
+      {type:'penalty',width:0,cost:10000,label:true},
+      {type:'glue',...glue,label:true,labelBoundary:true},
+      {type:'box',width:measure(suffix,labelStyle),label:true},
+      {type:'glue',width:separator.width*96/72.27,stretch:separator.stretch*96/72.27,shrink:separator.shrink*96/72.27,label:true,labelSeparator:true},
+      {type:'penalty',width:0,cost:10000,label:true},
+    ];
+  }
+  const baseWidth=caption.clientWidth;
+  const captionOptions={...options,linewidthPx:baseWidth,parindentPx:0};
+  const cjkFamily=getComputedStyle(captionText).getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'FandolSong';
+  if(/SimSun/i.test(cjkFamily)){
+    captionOptions.punctuationMetrics={
+      '（':{left:6.796875/12,right:0,leftShrink:5.0625/12,rightShrink:0},
+      '，':{left:0,right:8.671875/12,leftShrink:0,rightShrink:7.21875/12},
+      '）':{left:0,right:6.796875/12,leftShrink:0,rightShrink:5.0625/12},
+      '。':{left:0,right:7.734375/12,leftShrink:0,rightShrink:6.09375/12},
+    };
+    captionOptions.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
+  }
+  const {items:textItems}=tokensFor(virtualEditor,virtualNode,0,captionText,captionOptions,profile,metric,baseWidth,measure);
+  const items=[...labelItems,...textItems];
+  const plan=optimumParagraph(items,()=>baseWidth,{...options,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,em):0});
+  if(!plan)return;
+  if(labelCalibration){
+    const {space,glue,separator}=labelCalibration,ratio=plan.lines[0].ratio,scale=ratio<0?'shrink':'stretch';
+    label.style.wordSpacing=glue.width+ratio*glue[scale]-space+'px';
+    caption.style.setProperty('--caption-label-sep',(separator.width+ratio*separator[scale])+'pt');
+  }
+  const pointAt=position=>{
+    let offset=position-1;
+    const visit=node=>{
+      for(const child of node.childNodes){
+        if(child.nodeType===Node.TEXT_NODE){
+          if(offset<=child.data.length)return {node:child,offset};
+          offset-=child.data.length;
+        }else if(child.nodeName==='MATH-FIELD'||child.nodeName==='BR'){
+          if(offset===0)return {node,offset:[...node.childNodes].indexOf(child)};
+          offset--;
+        }else{
+          const found=visit(child);if(found)return found;
+        }
+      }
+      return null;
+    };
+    return visit(captionText);
+  };
+  const operations=[];
+  for(const [lineNumber,line] of plan.lines.entries()){
+    const last=lineNumber===plan.lines.length-1;
+    for(let index=line.start;index<line.end;index++){
+      const item=items[index];
+      if(item.label)continue;
+      if(item.mathWidth!==null&&item.mathWidth!==undefined){
+        const field=mathPositions.get(item.from);if(field)field.style.width=item.mathWidth+'px';
+      }
+      if(item.type==='box'&&!item.punctuation&&(item.mathWidth===null||item.mathWidth===undefined))operations.push({position:item.from,order:0,apply:()=>{
+        const start=pointAt(item.from),end=pointAt(item.to);if(!start||!end)return;
+        const range=document.createRange();range.setStart(start.node,start.offset);range.setEnd(end.node,end.offset);
+        if(!isCjk(range.toString()))return;
+        const span=document.createElement('span');span.dataset.texCaptionBox='';
+        span.style.cssText='display:inline-block;width:'+item.width+'px;text-indent:0';
+        range.surroundContents(span);
+      }});
+      if(item.punctuation)operations.push({position:item.from,order:0,apply:()=>{
+        const start=pointAt(item.from),end=pointAt(item.to);if(!start||!end)return;
+        const range=document.createRange();range.setStart(start.node,start.offset);range.setEnd(end.node,end.offset);
+        const span=document.createElement('span');span.dataset.texCaptionPunctuation='';span.className='tex-cjk-punctuation';
+        span.style.cssText='font:'+item.font+';line-height:inherit;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px';
+        range.surroundContents(span);
+      }});
+      if(item.type!=='glue'||item.stretch>=1e10)continue;
+      const adjusted=item.width+line.ratio*(line.ratio<0?item.shrink:item.stretch);
+      const size=item.cjk?adjusted:Math.max(0,adjusted);
+      if(item.to>item.from){
+        if(!size)continue;
+        operations.push({position:item.from,order:1,apply:()=>{
+          const start=pointAt(item.from),end=pointAt(item.to);if(!start||!end)return;
+          const range=document.createRange();range.setStart(start.node,start.offset);range.setEnd(end.node,end.offset);
+          const span=document.createElement('span');span.dataset.texCaptionWordGlue='';span.className='tex-word-glue';
+          span.style.cssText='white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??measure(' ',getComputedStyle(captionText))))+'px;text-indent:0';
+          range.surroundContents(span);
+        }});
+      }else if(size)operations.push({position:item.from,order:1,apply:()=>{
+        const point=pointAt(item.from);if(!point)return;
+        const span=document.createElement('span');span.dataset.texCaptionGlue='';span.className='tex-interchar-glue';span.contentEditable='false';span.setAttribute('aria-hidden','true');
+        span.style.width=Math.max(0,size)+'px';if(size<0)span.style.marginLeft=size+'px';
+        const range=document.createRange();range.setStart(point.node,point.offset);range.collapse(true);range.insertNode(span);
+      }});
+    }
+    if(!last){
+      const end=items[line.end];
+      if(!end.forced)operations.push({position:end.to,order:1,apply:()=>{
+        const point=pointAt(end.to);if(!point)return;
+        const br=document.createElement('br');br.dataset.texCaptionBreak='';
+        const range=document.createRange();range.setStart(point.node,point.offset);range.collapse(true);range.insertNode(br);
+      }});
+    }
+  }
+  operations.sort((a,b)=>b.position-a.position||a.order-b.order);
+  for(const operation of operations)operation.apply();
+  captionText.style.whiteSpace='nowrap';
+  caption.dataset.captionStyle=plan.lines.length===1?'single':'multi';
 }
 function widget(position,classes,width=0){
   return Decoration.widget(position,()=>{const span=document.createElement('span');span.className=classes;span.contentEditable='false';span.setAttribute('aria-hidden','true');if(width){span.style.width=Math.max(0,width)+'px';if(width<0)span.style.marginLeft=width+'px';}return span;},{side:-1,key:classes+position+':'+width,ignoreSelection:true});
@@ -181,11 +574,19 @@ export function installParagraphLayout(editor,profile){
   function layout(preamble=current,paragraphPosition=null){
     current=preamble;if(!profile||running||editor.view.composing)return;
     fontMetrics.select(profile,preamble);
-    const entries=[],options=profile.paragraphParameters(preamble);let signature=preamble;
+    const chineseProfile=resolveChineseProfile({preamble});
+    const declarations=parseCjkClassDeclarations(preamble);
+    const cjkOptions=resolveCjkOptions(preamble,chineseProfile);
+    if(declarations.declarations.length)cjkOptions.cjkClassify=declarations.classify;
+    const entries=[],options={...profile.paragraphParameters(preamble),...cjkOptions};let signature=preamble;
     const page=editor.view.dom.closest('.document-page');
     const intextsepText=page?getComputedStyle(page).getPropertyValue('--image-intextsep').trim():'';
     const intextsep=intextsepText?cssLengthPx(intextsepText):cssLengthPx('12pt');
     const family = getComputedStyle(editor.view.dom).getPropertyValue('--tex-cjk-font-family');
+    // SimSun's xeCJK JFM closes ）。 with a -0.5em pair glue; the glyph
+    // sidebearings alone would leave a visible gap. Copied from the caption
+    // calibration below, which was verified against a real XeLaTeX box dump.
+    if(profile.engine==='xelatex'&&/SimSun/i.test(family??''))options.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
     const metric = profile.cjk.assess?.(preamble, family).metric;
     const supportsCjk = metric || profile.cjk.supports?.(options, family);
     const pending=[];
@@ -231,12 +632,14 @@ export function installParagraphLayout(editor,profile){
       wrap.marginTop=marginTop;wrap.marginBottom=marginBottom;
     }
     const visit=(node,start)=>{
-      if(node.type.name==='documentImage'&&node.attrs.wrap){
+      if(node.type.name==='documentImage'){
         const dom=editor.view.nodeDOM(start);
-        if(dom)pending.push({dom,attrs:node.attrs,position:start,remaining:null});
+        if(dom&&profile.engine==='xelatex'&&!node.attrs.wrap)
+          layoutXeCaption(dom,{...options},profile,metric,measure);
+        if(node.attrs.wrap&&dom)pending.push({dom,attrs:node.attrs,position:start,remaining:null});
         return false;
       }
-      if(node.type.name!=='paragraph'||!node.content.size)return;
+      if(!['paragraph','heading'].includes(node.type.name)||!node.content.size)return;
       const element=editor.view.nodeDOM(start);if(!element?.offsetWidth||getComputedStyle(element).visibility==='hidden')return false;
       const style=getComputedStyle(element);
       const page=element.closest('.document-page');
@@ -245,7 +648,8 @@ export function installParagraphLayout(editor,profile){
       const elementTranslationY=elementTranslateY(element)*zoom;
       const elementTop=elementRect.top-elementTranslationY;
       const baseWidth=elementRect.width/zoom-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth);
-      const indent=parseFloat(style.textIndent)||0;
+      const displayContinuation=profile.engine==='xelatex'&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
+      const indent=displayContinuation?0:parseFloat(style.textIndent)||0;
       const lineHeightLayout=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2||16;
       const lineHeight=lineHeightLayout*zoom;
       const active=pending.filter(wrap=>wrap.remaining===null||wrap.remaining>0);
@@ -266,19 +670,18 @@ export function installParagraphLayout(editor,profile){
         for(let index=pending.length-1;index>=0;index--)if(pending[index].remaining!==null&&pending[index].remaining<=0)pending.splice(index,1);
       };
       const estimate=()=>Math.max(1,Math.round(elementRect.height/lineHeight));
-      // Apply measured xeCJK glue only for its calibrated font and punctuation profile.
-      if(cjk.test(node.textContent)&&!supportsCjk){
+      const isHeading=node.type.name==='heading',cell=element.closest('td,th'),inTable=Boolean(cell);
+      const table=cell?.closest('table'),specs=table?.dataset.columns?columnSpecs(table.dataset.columns):null;
+      const column=cell?[...cell.parentElement.cells].slice(0,cell.cellIndex).reduce((sum,sibling)=>sum+sibling.colSpan,0):-1;
+      const naturalTableCell=cell?.colSpan===1&&specs?.[column]?.width===null;
+      if((!isHeading&&!inTable&&node.attrs.align&&node.attrs.align!=='justify')||(!isHeading&&!inTable&&!element.hasAttribute('data-tex-paragraph')&&!['justify','start'].includes(style.textAlign))||(!inTable&&element.closest('[data-columns],.image-wrap-left,.image-wrap-right'))){
         if(active.length)consume(estimate());
         return false;
       }
-      if((node.attrs.align&&node.attrs.align!=='justify')||(!element.hasAttribute('data-tex-paragraph')&&!['justify','start'].includes(style.textAlign))||element.closest('[data-columns],.image-wrap-left,.image-wrap-right')){
-        if(active.length)consume(estimate());
-        return false;
-      }
-      const {items}=tokensFor(editor,node,start,element,options,profile,metric,baseWidth,measure);
+      const {items}=tokensFor(editor,node,start,element,{...options,linewidthPx:baseWidth,parindentPx:indent},profile,metric,baseWidth,measure);
       const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
       const wrapOptions=wraps.length?{...options,tolerance:9999}:options;
-      const plan=optimumParagraph(items,line=>widthAt(line)-(line===0?indent:0),{...wrapOptions,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,parseFloat(style.fontSize)):0});
+      const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,parseFloat(style.fontSize)):0});
       if(!plan){if(active.length)consume(estimate());return false;}
       // The token stream ends with infinite glue and a forced penalty. If the
       // optimizer leaves them on a trailing line with no text, rendering a
@@ -290,20 +693,23 @@ export function installParagraphLayout(editor,profile){
         if(content)break;
         plan.lines.pop();
       }
-      if(plan.lines.length===1&&!cjk.test(node.textContent)){
+      if(plan.lines.length===1&&!containsCjk(node.textContent)){
         if(active.length)consume(1);
         return false;
       }
-      entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine}));
+      entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
       for(const [lineNumber,line] of plan.lines.entries()){
         const last=lineNumber===plan.lines.length-1;
         for(let index=line.start;index<line.end;index++){
           const item=items[index];
-          if(item.simpleMath)entries.push(Decoration.node(item.from,item.to,{class:'tex-simple-math'}));
-          if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:inherit;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
+          if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined)entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(item.mathWidth!==null&&item.mathWidth!==undefined?{style:'width:'+item.mathWidth+'px'}:{})}));
+          // The CJK punctuation font splits ascent/descent differently from the
+          // paragraph strut; inheriting its line-height deepens every such line.
+          if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
+          if(item.dashLigature)entries.push(Decoration.inline(item.from,item.to,{style:'font-feature-settings:"dlig"'}));
           if(item.type!=='glue'||item.stretch>=1e10)continue;
           const adjusted=item.width+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch)),size=item.cjk?adjusted:Math.max(0,adjusted);
-          if(item.to>item.from)entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(size/(item.to-item.from)-measure(' ',style))+'px;text-indent:0'}));
+          if(item.to>item.from)entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??measure(' ',style)))+'px;text-indent:0'}));
           else if(size)entries.push(widget(item.from,'tex-interchar-glue',size));
         }
         const end=items[line.end];
@@ -339,11 +745,23 @@ export function installParagraphLayout(editor,profile){
       return;
     }
     editor.state.doc.descendants(visit);
+    if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget'))
+      layoutXeTableCaption(caption,{...options},profile,metric,measure);
     if(signature===lastSignature)return;lastSignature=signature;
     running=true;try{editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.create(editor.state.doc,entries)).setMeta('addToHistory',false));}finally{running=false;}
   }
   return {layout, invalidate(){lastSignature='';}, setProfile(next) {
     if (profile === next) return;
+    if(profile?.engine==='xelatex'&&next?.engine!=='xelatex')for(const caption of editor.view.dom.querySelectorAll('.document-image:not([data-subfigure="true"]) > figcaption,.table-caption-widget')){
+      const captionText=caption.querySelector(':scope > .document-caption-text,:scope > .table-caption-text');
+      if(!captionText)continue;
+      captionText.style.removeProperty('white-space');
+      captionText.querySelectorAll('br[data-tex-caption-break],span[data-tex-caption-glue]').forEach(node=>node.remove());
+      captionText.querySelectorAll('span[data-tex-caption-punctuation],span[data-tex-caption-word-glue],span[data-tex-caption-box]').forEach(span=>span.replaceWith(...span.childNodes));
+      captionText.normalize();
+      caption.querySelector(':scope > .document-caption-label,:scope > .table-caption-label')?.style.removeProperty('word-spacing');
+      caption.style.removeProperty('--caption-label-sep');
+    }
     profile=next; lastSignature=''; fontMetrics.clear();
     editor.view.dom.dataset.paragraphProfile=next?.engine ?? 'unresolved';
     if (!next) editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.empty).setMeta('addToHistory',false));

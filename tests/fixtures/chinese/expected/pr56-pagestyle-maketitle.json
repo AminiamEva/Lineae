@@ -1,0 +1,294 @@
+{
+ "name": "pr56-pagestyle-maketitle",
+ "ok": true,
+ "sourceHash": "da8d2d30f5479e2e9d1cf8f708e0c5b842dcec6e8479b40b2c0f922c018e56f9",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "中文标题页",
+     "x": 254.599,
+     "y": 106.971,
+     "w": 86.077,
+     "h": 17.215
+    },
+    {
+     "text": "测试作者",
+     "x": 273.727,
+     "y": 144.255,
+     "w": 47.821,
+     "h": 11.955
+    },
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 190.56,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "正文第一节",
+     "x": 84.785,
+     "y": 189.498,
+     "w": 71.731,
+     "h": 14.346
+    },
+    {
+     "text": "标题页之后的第一段正文。",
+     "x": 82.287,
+     "y": 219.571,
+     "w": 119.551,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.386,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 106.971,
+     "baseline": 124.186,
+     "x": 254.599,
+     "xMax": 340.676,
+     "text": "中文标题页"
+    },
+    {
+     "y": 144.255,
+     "baseline": 156.21,
+     "x": 273.727,
+     "xMax": 321.548,
+     "text": "测试作者"
+    },
+    {
+     "y": 189.498,
+     "baseline": 204.906,
+     "x": 62.362,
+     "xMax": 156.516,
+     "text": "正文第一节1"
+    },
+    {
+     "y": 219.571,
+     "baseline": 229.534,
+     "x": 82.287,
+     "xMax": 201.838,
+     "text": "标题页之后的第一段正文。"
+    },
+    {
+     "y": 801.386,
+     "baseline": 811.349,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "2",
+     "x": 62.362,
+     "y": 61.717,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "正文第二节",
+     "x": 84.785,
+     "y": 60.655,
+     "w": 71.731,
+     "h": 14.346
+    },
+    {
+     "text": "第二页正文。",
+     "x": 82.287,
+     "y": 90.727,
+     "w": 59.776,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 295.147,
+     "y": 801.385,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 60.655,
+     "baseline": 76.063,
+     "x": 62.362,
+     "xMax": 156.516,
+     "text": "正文第二节2"
+    },
+    {
+     "y": 90.727,
+     "baseline": 100.69,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "第二页正文。"
+    },
+    {
+     "y": 801.385,
+     "baseline": 811.348,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "2"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "MTCQLW+FandolSong-Regular-Identity-H",
+   "prefix": "MTCQLW",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "XQQGCG+LMRoman12-Bold-Identity-H",
+   "prefix": "XQQGCG",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "SEOOIN+FandolSong-Bold-Identity-H",
+   "prefix": "SEOOIN",
+   "base": "FandolSong-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "JNKISU+LMRoman10-Regular-Identity-H",
+   "prefix": "JNKISU",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "中文标题页",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "MTCQLW+FandolSong",
+    "size": 26,
+    "x": 286.5,
+    "y": 120
+   },
+   {
+    "text": "测试作者",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "MTCQLW+FandolSong",
+    "size": 18,
+    "x": 308.25,
+    "y": 162
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "XQQGCG+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 214.5
+   },
+   {
+    "text": "正文第一节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "SEOOIN+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 213
+   },
+   {
+    "text": "标题页之后的第一段正文。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "MTCQLW+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 246.75
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "JNKISU+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ],
+  [
+   {
+    "text": "2",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 69.75
+   },
+   {
+    "text": "正文第二节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 95.25,
+    "y": 68.25
+   },
+   {
+    "text": "第二页正文。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 102
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

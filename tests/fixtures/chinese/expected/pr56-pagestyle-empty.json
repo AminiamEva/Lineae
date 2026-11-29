@@ -1,0 +1,192 @@
+{
+ "name": "pr56-pagestyle-empty",
+ "ok": true,
+ "sourceHash": "7ae278659151ff45e09e6d113a3123c91c0ac4bd9954ee5a75ad31dcc1e6cfef",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 61.688,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第一页",
+     "x": 84.785,
+     "y": 60.626,
+     "w": 43.039,
+     "h": 14.346
+    },
+    {
+     "text": "第一页正文。",
+     "x": 82.287,
+     "y": 90.699,
+     "w": 59.776,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 60.626,
+     "baseline": 76.034,
+     "x": 62.362,
+     "xMax": 127.824,
+     "text": "第一页1"
+    },
+    {
+     "y": 90.699,
+     "baseline": 100.662,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "第一页正文。"
+    }
+   ]
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "2",
+     "x": 62.362,
+     "y": 61.688,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第二页",
+     "x": 84.785,
+     "y": 60.626,
+     "w": 43.039,
+     "h": 14.346
+    },
+    {
+     "text": "第二页正文。",
+     "x": 82.287,
+     "y": 90.699,
+     "w": 59.776,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 60.626,
+     "baseline": 76.034,
+     "x": 62.362,
+     "xMax": 127.824,
+     "text": "第二页2"
+    },
+    {
+     "y": 90.699,
+     "baseline": 100.662,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "第二页正文。"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "GUZSBJ+LMRoman12-Bold-Identity-H",
+   "prefix": "GUZSBJ",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "JYHSYN+FandolSong-Bold-Identity-H",
+   "prefix": "JYHSYN",
+   "base": "FandolSong-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "WKHGMJ+FandolSong-Regular-Identity-H",
+   "prefix": "WKHGMJ",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "GUZSBJ+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 69.75
+   },
+   {
+    "text": "第一页",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "JYHSYN+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 68.25
+   },
+   {
+    "text": "第一页正文。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "WKHGMJ+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 102
+   }
+  ],
+  [
+   {
+    "text": "2",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 69.75
+   },
+   {
+    "text": "第二页",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 95.25,
+    "y": 68.25
+   },
+   {
+    "text": "第二页正文。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 102
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

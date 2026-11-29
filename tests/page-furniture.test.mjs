@@ -55,3 +55,33 @@ test('keeps the default footer page number and toggles to empty', () => {
   assert.equal(readPageFurniture(written).enabled, false);
   assert.match(written, /\\fancyfoot\[C\]\{\\thepage\}/);
 });
+
+test('the last pagestyle wins and thispagestyle comes from the body', () => {
+  const state = readPageFurniture('\\pagestyle{headings}\n\\pagestyle{plain}');
+  assert.equal(state.style, 'plain');
+  assert.equal(state.enabled, false);
+
+  const first = readPageFurniture('\\pagestyle{headings}', '\\thispagestyle{empty}\n\\section{首页}');
+  assert.equal(first.firstPage, 'empty');
+  assert.equal(readPageFurniture('\\pagestyle{headings}').firstPage, '');
+});
+
+test('a named fancypagestyle does not clear the document style', () => {
+  const preamble = [
+    '\\usepackage{fancyhdr}',
+    '\\pagestyle{fancy}',
+    '\\fancyhf{}',
+    '\\fancyhead[RO,LE]{\\thepage}',
+    '\\renewcommand{\\headrulewidth}{0.4pt}',
+    '\\fancypagestyle{firstpage}',
+    '{',
+    '  \\fancyhf{}',
+    '  \\renewcommand{\\headrulewidth}{0pt}',
+    '}',
+  ].join('\n');
+  const state = readPageFurniture(preamble, '\\thispagestyle{firstpage}\nTitle');
+  assert.equal(pageFurnitureText(state.header.right.odd, 2), '2');
+  assert.equal(pageFurnitureText(state.header.left.even, 2), '2');
+  assert.equal(state.footer.center.odd, '');
+  assert.equal(state.firstPage, 'empty');
+});

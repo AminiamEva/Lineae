@@ -1,0 +1,2121 @@
+{
+ "name": "pr56-caption-forms",
+ "ok": true,
+ "sourceHash": "650bb0b66809c20b34e6beca011efb9812c9e11b971275c1a26b4384c864d8e0",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "A",
+     "x": 279.935,
+     "y": 84.89,
+     "w": 35.404,
+     "h": 51.022
+    },
+    {
+     "text": "图",
+     "x": 288.507,
+     "y": 160.272,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 301.787,
+     "y": 160.212,
+     "w": 4.981,
+     "h": 9.963
+    },
+    {
+     "text": "图",
+     "x": 248.268,
+     "y": 200.72,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2:",
+     "x": 261.548,
+     "y": 200.66,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "标题在图形上方。",
+     "x": 273.722,
+     "y": 200.72,
+     "w": 79.701,
+     "h": 9.963
+    },
+    {
+     "text": "B",
+     "x": 279.9,
+     "y": 245.842,
+     "w": 35.472,
+     "h": 51.022
+    },
+    {
+     "text": "C",
+     "x": 280.605,
+     "y": 355.787,
+     "w": 34.06,
+     "h": 51.022
+    },
+    {
+     "text": "星号标题",
+     "x": 269.199,
+     "y": 431.169,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "x",
+     "x": 312.367,
+     "y": 432.225,
+     "w": 5.689,
+     "h": 8.847
+    },
+    {
+     "text": "1",
+     "x": 318.061,
+     "y": 435.793,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "。",
+     "x": 322.53,
+     "y": 431.169,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "A",
+     "x": 279.935,
+     "y": 491.236,
+     "w": 35.404,
+     "h": 51.022
+    },
+    {
+     "text": "图",
+     "x": 218.38,
+     "y": 566.617,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "3:",
+     "x": 231.66,
+     "y": 566.557,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "源码软换行在这里折叠为空格。",
+     "x": 243.835,
+     "y": 566.617,
+     "w": 139.476,
+     "h": 9.963
+    },
+    {
+     "text": "B",
+     "x": 279.9,
+     "y": 626.684,
+     "w": 35.472,
+     "h": 51.022
+    },
+    {
+     "text": "图",
+     "x": 269.967,
+     "y": 702.066,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "4:",
+     "x": 283.247,
+     "y": 702.006,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "第一行",
+     "x": 295.421,
+     "y": 702.066,
+     "w": 29.888,
+     "h": 9.963
+    },
+    {
+     "text": "第二行",
+     "x": 282.694,
+     "y": 717.608,
+     "w": 29.888,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.385,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 84.89,
+     "baseline": 135.912,
+     "x": 279.935,
+     "xMax": 315.339,
+     "text": "A"
+    },
+    {
+     "y": 160.212,
+     "baseline": 170.235,
+     "x": 288.507,
+     "xMax": 306.768,
+     "text": "1图"
+    },
+    {
+     "y": 200.66,
+     "baseline": 210.683,
+     "x": 248.268,
+     "xMax": 353.423,
+     "text": "2:图标题在图形上方。"
+    },
+    {
+     "y": 245.842,
+     "baseline": 296.864,
+     "x": 279.9,
+     "xMax": 315.372,
+     "text": "B"
+    },
+    {
+     "y": 355.787,
+     "baseline": 406.809,
+     "x": 280.605,
+     "xMax": 314.665,
+     "text": "C"
+    },
+    {
+     "y": 431.169,
+     "baseline": 441.132,
+     "x": 269.199,
+     "xMax": 332.493,
+     "text": "星号标题。x"
+    },
+    {
+     "y": 435.793,
+     "baseline": 441.986,
+     "x": 318.061,
+     "xMax": 322.029,
+     "text": "1"
+    },
+    {
+     "y": 491.236,
+     "baseline": 542.258,
+     "x": 279.935,
+     "xMax": 315.339,
+     "text": "A"
+    },
+    {
+     "y": 566.557,
+     "baseline": 576.58,
+     "x": 218.38,
+     "xMax": 383.311,
+     "text": "3:图源码软换行在这里折叠为空格。"
+    },
+    {
+     "y": 626.684,
+     "baseline": 677.706,
+     "x": 279.9,
+     "xMax": 315.372,
+     "text": "B"
+    },
+    {
+     "y": 702.006,
+     "baseline": 712.029,
+     "x": 269.967,
+     "xMax": 325.309,
+     "text": "4:图第一行"
+    },
+    {
+     "y": 717.608,
+     "baseline": 727.571,
+     "x": 282.694,
+     "xMax": 312.582,
+     "text": "第二行"
+    },
+    {
+     "y": 801.385,
+     "baseline": 811.348,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "C",
+     "x": 280.605,
+     "y": 84.89,
+     "w": 34.06,
+     "h": 51.022
+    },
+    {
+     "text": "图",
+     "x": 243.417,
+     "y": 160.272,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "5:",
+     "x": 256.697,
+     "y": 160.212,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "价格",
+     "x": 268.872,
+     "y": 160.272,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "$5",
+     "x": 292.115,
+     "y": 160.212,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "与行内",
+     "x": 305.395,
+     "y": 160.272,
+     "w": 29.888,
+     "h": 9.963
+    },
+    {
+     "text": "y",
+     "x": 338.6,
+     "y": 161.328,
+     "w": 4.882,
+     "h": 8.847
+    },
+    {
+     "text": "2",
+     "x": 343.842,
+     "y": 159.786,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "。",
+     "x": 348.312,
+     "y": 160.272,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "A",
+     "x": 284.361,
+     "y": 212.507,
+     "w": 26.554,
+     "h": 38.268
+    },
+    {
+     "text": "(a)",
+     "x": 270.705,
+     "y": 268.115,
+     "w": 11.782,
+     "h": 8.966
+    },
+    {
+     "text": "子图一",
+     "x": 285.563,
+     "y": 268.169,
+     "w": 26.899,
+     "h": 8.966
+    },
+    {
+     "text": "a",
+     "x": 315.537,
+     "y": 269.119,
+     "w": 4.878,
+     "h": 7.962
+    },
+    {
+     "text": "1",
+     "x": 320.419,
+     "y": 272.19,
+     "w": 3.652,
+     "h": 5.308
+    },
+    {
+     "text": "图",
+     "x": 258.681,
+     "y": 292.488,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "6:",
+     "x": 271.961,
+     "y": 292.428,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "总标题",
+     "x": 284.135,
+     "y": 292.488,
+     "w": 29.888,
+     "h": 9.963
+    },
+    {
+     "text": "PT",
+     "x": 317.341,
+     "y": 290.994,
+     "w": 13.161,
+     "h": 12.951
+    },
+    {
+     "text": "。",
+     "x": 333.048,
+     "y": 292.488,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "环绕图正文。",
+     "x": 82.287,
+     "y": 323.548,
+     "w": 59.776,
+     "h": 9.963
+    },
+    {
+     "text": "B",
+     "x": 279.9,
+     "y": 367.531,
+     "w": 35.472,
+     "h": 51.022
+    },
+    {
+     "text": "B",
+     "x": 425.502,
+     "y": 354.356,
+     "w": 26.605,
+     "h": 38.268
+    },
+    {
+     "text": "图",
+     "x": 373.786,
+     "y": 414.113,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "7:",
+     "x": 387.066,
+     "y": 414.052,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "环绕图第一行第二行",
+     "x": 399.24,
+     "y": 414.113,
+     "w": 89.663,
+     "h": 9.963
+    },
+    {
+     "text": "w",
+     "x": 492.222,
+     "y": 415.168,
+     "w": 7.123,
+     "h": 8.847
+    },
+    {
+     "text": "1",
+     "x": 499.354,
+     "y": 418.737,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "图",
+     "x": 226.332,
+     "y": 442.913,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "8:",
+     "x": 239.613,
+     "y": 442.853,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "短题注",
+     "x": 251.787,
+     "y": 442.913,
+     "w": 29.888,
+     "h": 9.963
+    },
+    {
+     "text": "C",
+     "x": 284.992,
+     "y": 443.969,
+     "w": 7.113,
+     "h": 8.847
+    },
+    {
+     "text": "2",
+     "x": 292.113,
+     "y": 447.538,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "=",
+     "x": 299.35,
+     "y": 443.969,
+     "w": 7.741,
+     "h": 8.847
+    },
+    {
+     "text": "0.8",
+     "x": 309.851,
+     "y": 443.969,
+     "w": 12.745,
+     "h": 8.847
+    },
+    {
+     "text": "µF",
+     "x": 324.256,
+     "y": 443.969,
+     "w": 12.509,
+     "h": 8.847
+    },
+    {
+     "text": "与",
+     "x": 340.082,
+     "y": 442.913,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "R",
+     "x": 353.363,
+     "y": 443.969,
+     "w": 7.562,
+     "h": 8.847
+    },
+    {
+     "text": "1",
+     "x": 360.927,
+     "y": 447.538,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "。",
+     "x": 365.396,
+     "y": 442.913,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "C",
+     "x": 280.605,
+     "y": 500.781,
+     "w": 34.06,
+     "h": 51.022
+    },
+    {
+     "text": "图",
+     "x": 163.202,
+     "y": 576.164,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "9:",
+     "x": 176.483,
+     "y": 576.104,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "题注",
+     "x": 188.657,
+     "y": 576.164,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "C",
+     "x": 211.9,
+     "y": 577.22,
+     "w": 7.113,
+     "h": 8.847
+    },
+    {
+     "text": "2",
+     "x": 219.02,
+     "y": 580.788,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "=",
+     "x": 226.257,
+     "y": 577.22,
+     "w": 7.741,
+     "h": 8.847
+    },
+    {
+     "text": "0.8",
+     "x": 236.758,
+     "y": 577.22,
+     "w": 12.746,
+     "h": 8.847
+    },
+    {
+     "text": "µF、R",
+     "x": 251.164,
+     "y": 577.22,
+     "w": 30.033,
+     "h": 8.847
+    },
+    {
+     "text": "1",
+     "x": 281.199,
+     "y": 580.788,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "=",
+     "x": 288.436,
+     "y": 577.22,
+     "w": 7.741,
+     "h": 8.847
+    },
+    {
+     "text": "10",
+     "x": 298.937,
+     "y": 577.22,
+     "w": 9.963,
+     "h": 8.847
+    },
+    {
+     "text": "k�、L",
+     "x": 310.575,
+     "y": 576.104,
+     "w": 24.788,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 335.368,
+     "y": 580.788,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "=",
+     "x": 342.604,
+     "y": 577.22,
+     "w": 7.741,
+     "h": 8.847
+    },
+    {
+     "text": "2",
+     "x": 353.105,
+     "y": 577.22,
+     "w": 4.981,
+     "h": 8.847
+    },
+    {
+     "text": "mH、f",
+     "x": 359.762,
+     "y": 576.104,
+     "w": 30.606,
+     "h": 9.963
+    },
+    {
+     "text": "=",
+     "x": 394.213,
+     "y": 577.22,
+     "w": 7.741,
+     "h": 8.847
+    },
+    {
+     "text": "1",
+     "x": 404.714,
+     "y": 577.22,
+     "w": 4.981,
+     "h": 8.847
+    },
+    {
+     "text": "kHz。",
+     "x": 411.371,
+     "y": 576.104,
+     "w": 27.119,
+     "h": 9.963
+    },
+    {
+     "text": "A",
+     "x": 279.935,
+     "y": 634.032,
+     "w": 35.404,
+     "h": 51.022
+    },
+    {
+     "text": "图",
+     "x": 62.362,
+     "y": 709.414,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "10:",
+     "x": 75.823,
+     "y": 709.354,
+     "w": 12.732,
+     "h": 9.963
+    },
+    {
+     "text": "这是一段很长的纯文本题注，用来检验浏览器在有限版心宽度下是否按照实际渲染宽度自动折行，而",
+     "x": 93.34,
+     "y": 709.414,
+     "w": 439.57,
+     "h": 9.963
+    },
+    {
+     "text": "不是根据原始",
+     "x": 62.362,
+     "y": 724.956,
+     "w": 59.776,
+     "h": 9.963
+    },
+    {
+     "text": "LaTeX",
+     "x": 125.26,
+     "y": 724.896,
+     "w": 29.479,
+     "h": 9.963
+    },
+    {
+     "text": "字符串的长度做出错误判断。题注继续扩展，包含实验条件、样品编号、测量温度与拟",
+     "x": 157.852,
+     "y": 724.956,
+     "w": 375.062,
+     "h": 9.963
+    },
+    {
+     "text": "合参数的说明，并重复若干次以超过一行：样品编号",
+     "x": 62.362,
+     "y": 740.497,
+     "w": 226.41,
+     "h": 9.963
+    },
+    {
+     "text": "A1、A2、A3，测量温度",
+     "x": 291.781,
+     "y": 740.437,
+     "w": 102.998,
+     "h": 9.963
+    },
+    {
+     "text": "300K、250K、200K、150K，拟",
+     "x": 397.791,
+     "y": 740.437,
+     "w": 135.125,
+     "h": 9.963
+    },
+    {
+     "text": "合参数",
+     "x": 62.362,
+     "y": 756.039,
+     "w": 29.888,
+     "h": 9.963
+    },
+    {
+     "text": "α",
+     "x": 95.568,
+     "y": 757.095,
+     "w": 6.366,
+     "h": 8.847
+    },
+    {
+     "text": "与",
+     "x": 105.295,
+     "y": 756.039,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "β，重复测量三次后取平均。",
+     "x": 118.575,
+     "y": 757.095,
+     "w": 125.712,
+     "h": 8.847
+    },
+    {
+     "text": "2",
+     "x": 295.147,
+     "y": 801.386,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 84.89,
+     "baseline": 135.912,
+     "x": 280.605,
+     "xMax": 314.665,
+     "text": "C"
+    },
+    {
+     "y": 159.786,
+     "baseline": 170.235,
+     "x": 243.417,
+     "xMax": 358.275,
+     "text": "25:$5图价格与行内。y"
+    },
+    {
+     "y": 212.507,
+     "baseline": 250.775,
+     "x": 284.361,
+     "xMax": 310.915,
+     "text": "A"
+    },
+    {
+     "y": 268.115,
+     "baseline": 277.135,
+     "x": 270.705,
+     "xMax": 320.415,
+     "text": "(a)子图一a"
+    },
+    {
+     "y": 272.19,
+     "baseline": 277.498,
+     "x": 320.419,
+     "xMax": 324.071,
+     "text": "1"
+    },
+    {
+     "y": 290.994,
+     "baseline": 303.945,
+     "x": 258.681,
+     "xMax": 343.011,
+     "text": "PT6:图总标题。"
+    },
+    {
+     "y": 323.548,
+     "baseline": 333.511,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "环绕图正文。"
+    },
+    {
+     "y": 354.356,
+     "baseline": 418.553,
+     "x": 279.9,
+     "xMax": 452.107,
+     "text": "BB"
+    },
+    {
+     "y": 414.052,
+     "baseline": 424.076,
+     "x": 373.786,
+     "xMax": 499.345,
+     "text": "7:图环绕图第一行第二行w"
+    },
+    {
+     "y": 418.737,
+     "baseline": 424.93,
+     "x": 499.354,
+     "xMax": 503.322,
+     "text": "1"
+    },
+    {
+     "y": 442.853,
+     "baseline": 452.876,
+     "x": 226.332,
+     "xMax": 375.359,
+     "text": "8:图短题注与。C=0.8µFR"
+    },
+    {
+     "y": 447.538,
+     "baseline": 453.731,
+     "x": 292.113,
+     "xMax": 364.895,
+     "text": "21"
+    },
+    {
+     "y": 500.781,
+     "baseline": 551.803,
+     "x": 280.605,
+     "xMax": 314.665,
+     "text": "C"
+    },
+    {
+     "y": 576.104,
+     "baseline": 586.127,
+     "x": 163.202,
+     "xMax": 438.49,
+     "text": "9:k�、LmH、fkHz。图题注C=0.8µF、R=10=2=1"
+    },
+    {
+     "y": 580.788,
+     "baseline": 586.981,
+     "x": 219.02,
+     "xMax": 339.336,
+     "text": "211"
+    },
+    {
+     "y": 634.032,
+     "baseline": 685.054,
+     "x": 279.935,
+     "xMax": 315.339,
+     "text": "A"
+    },
+    {
+     "y": 709.354,
+     "baseline": 719.377,
+     "x": 62.362,
+     "xMax": 532.91,
+     "text": "10:图这是一段很长的纯文本题注，用来检验浏览器在有限版心宽度下是否按照实际渲染宽度自动折行，而"
+    },
+    {
+     "y": 724.896,
+     "baseline": 734.919,
+     "x": 62.362,
+     "xMax": 532.914,
+     "text": "LaTeX不是根据原始字符串的长度做出错误判断。题注继续扩展，包含实验条件、样品编号、测量温度与拟"
+    },
+    {
+     "y": 740.437,
+     "baseline": 750.46,
+     "x": 62.362,
+     "xMax": 532.916,
+     "text": "A1、A2、A3，测量温度300K、250K、200K、150K，拟合参数的说明，并重复若干次以超过一行：样品编号"
+    },
+    {
+     "y": 756.039,
+     "baseline": 766.002,
+     "x": 62.362,
+     "xMax": 244.287,
+     "text": "合参数与αβ，重复测量三次后取平均。"
+    },
+    {
+     "y": 801.386,
+     "baseline": 811.349,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "2"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "KMLEYF+FandolSong-Regular-Identity-H",
+   "prefix": "KMLEYF",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "LGSQIN+LMRoman10-Regular-Identity-H",
+   "prefix": "LGSQIN",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "ZJHAYD+CMMI10",
+   "prefix": "ZJHAYD",
+   "base": "CMMI10",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "WWVPVN+CMR7",
+   "prefix": "WWVPVN",
+   "base": "CMR7",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "IAKJYQ+LMSans17-Regular",
+   "prefix": "IAKJYQ",
+   "base": "LMSans17-Regular",
+   "type": "Type 1",
+   "encoding": "Custom",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "LVXQNY+LMSans17-Regular",
+   "prefix": "LVXQNY",
+   "base": "LMSans17-Regular",
+   "type": "Type 1",
+   "encoding": "Custom",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "YSAMZO+LMSans17-Regular",
+   "prefix": "YSAMZO",
+   "base": "LMSans17-Regular",
+   "type": "Type 1",
+   "encoding": "Custom",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "JRWFLS+LMRoman9-Regular-Identity-H",
+   "prefix": "JRWFLS",
+   "base": "LMRoman9-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "PQUOKR+CMMI9",
+   "prefix": "PQUOKR",
+   "base": "CMMI9",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "CDODAI+CMR6",
+   "prefix": "CDODAI",
+   "base": "CMR6",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "WQEJIP+CMSY10",
+   "prefix": "WQEJIP",
+   "base": "CMSY10",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "GASPOR+CMR10",
+   "prefix": "GASPOR",
+   "base": "CMR10",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "A",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "IAKJYQ+LMSans17",
+    "size": 85,
+    "x": 315,
+    "y": 95.25
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 324.75,
+    "y": 180
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "LGSQIN+LMRoman10",
+    "size": 15,
+    "x": 339.75,
+    "y": 180
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 279,
+    "y": 225.75
+   },
+   {
+    "text": "2:",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "LGSQIN+LMRoman10",
+    "size": 15,
+    "x": 294,
+    "y": 225.75
+   },
+   {
+    "text": "标题在图形上方。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 308.25,
+    "y": 225.75
+   },
+   {
+    "text": "B",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "LVXQNY+LMSans17",
+    "size": 85,
+    "x": 315,
+    "y": 276.75
+   },
+   {
+    "text": "C",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "YSAMZO+LMSans17",
+    "size": 85,
+    "x": 315.75,
+    "y": 400.5
+   },
+   {
+    "text": "星号标题",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 303,
+    "y": 485.25
+   },
+   {
+    "text": "x",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "ZJHAYD+CMMI10",
+    "size": 15,
+    "x": 351.75,
+    "y": 486
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "CMR7",
+    "family": "WWVPVN+CMR7",
+    "size": 10,
+    "x": 357.75,
+    "y": 490.5
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 363,
+    "y": 485.25
+   },
+   {
+    "text": "A",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "IAKJYQ+LMSans17",
+    "size": 85,
+    "x": 315,
+    "y": 552.75
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 246,
+    "y": 637.5
+   },
+   {
+    "text": "3:",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "LGSQIN+LMRoman10",
+    "size": 15,
+    "x": 260.25,
+    "y": 637.5
+   },
+   {
+    "text": "源码软换行在这里折叠为空格。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 274.5,
+    "y": 637.5
+   },
+   {
+    "text": "B",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "LVXQNY+LMSans17",
+    "size": 85,
+    "x": 315,
+    "y": 705
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 303.75,
+    "y": 789.75
+   },
+   {
+    "text": "4:",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "LGSQIN+LMRoman10",
+    "size": 15,
+    "x": 318.75,
+    "y": 789.75
+   },
+   {
+    "text": "第一行",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 332.25,
+    "y": 789.75
+   },
+   {
+    "text": "第二行",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 15,
+    "x": 318,
+    "y": 807
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "LGSQIN+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ],
+  [
+   {
+    "text": "C",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 77,
+    "x": 315.75,
+    "y": 95.25
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 273.75,
+    "y": 180
+   },
+   {
+    "text": "5:",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 288.75,
+    "y": 180
+   },
+   {
+    "text": "价格",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 302.25,
+    "y": 180
+   },
+   {
+    "text": "$5",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 328.5,
+    "y": 180
+   },
+   {
+    "text": "与行内",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 343.5,
+    "y": 180
+   },
+   {
+    "text": "y",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 381,
+    "y": 181.5
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 9,
+    "x": 387,
+    "y": 180
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 391.5,
+    "y": 180
+   },
+   {
+    "text": "A",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "IAKJYQ+LMSans17",
+    "size": 64,
+    "x": 320.25,
+    "y": 239.25
+   },
+   {
+    "text": "(a)",
+    "bold": false,
+    "font": "LMRoman9-Regular",
+    "family": "JRWFLS+LMRoman9",
+    "size": 13,
+    "x": 304.5,
+    "y": 301.5
+   },
+   {
+    "text": "子图一",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "KMLEYF+FandolSong",
+    "size": 13,
+    "x": 321,
+    "y": 301.5
+   },
+   {
+    "text": "a",
+    "bold": false,
+    "font": "CMMI9",
+    "family": "PQUOKR+CMMI9",
+    "size": 13,
+    "x": 354.75,
+    "y": 303
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "CMR6",
+    "family": "CDODAI+CMR6",
+    "size": 9,
+    "x": 360.75,
+    "y": 306
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 291,
+    "y": 329.25
+   },
+   {
+    "text": "6:",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 306,
+    "y": 329.25
+   },
+   {
+    "text": "总标题",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 319.5,
+    "y": 329.25
+   },
+   {
+    "text": "PT",
+    "bold": false,
+    "font": "CMSY10",
+    "family": "WQEJIP+CMSY10",
+    "size": 15,
+    "x": 357,
+    "y": 327
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 375,
+    "y": 329.25
+   },
+   {
+    "text": "B",
+    "bold": false,
+    "font": "LMSans17-Regular",
+    "family": "LVXQNY+LMSans17",
+    "size": 64,
+    "x": 478.5,
+    "y": 399
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 420.75,
+    "y": 465.75
+   },
+   {
+    "text": "7:",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 435.75,
+    "y": 465.75
+   },
+   {
+    "text": "环绕图第一行第二行",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 449.25,
+    "y": 465.75
+   },
+   {
+    "text": "w",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 553.5,
+    "y": 467.25
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 9,
+    "x": 561.75,
+    "y": 471
+   },
+   {
+    "text": "环绕图正文。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 363.75
+   },
+   {
+    "text": "B",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 77,
+    "x": 315,
+    "y": 413.25
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 254.25,
+    "y": 498
+   },
+   {
+    "text": "8:",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 269.25,
+    "y": 498
+   },
+   {
+    "text": "短题注",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 283.5,
+    "y": 498
+   },
+   {
+    "text": "C",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 320.25,
+    "y": 499.5
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 9,
+    "x": 328.5,
+    "y": 503.25
+   },
+   {
+    "text": "= 0",
+    "bold": false,
+    "font": "CMR10",
+    "family": "GASPOR+CMR10",
+    "size": 15,
+    "x": 336.75,
+    "y": 499.5
+   },
+   {
+    "text": ".",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 354,
+    "y": 499.5
+   },
+   {
+    "text": "8",
+    "bold": false,
+    "font": "CMR10",
+    "family": "GASPOR+CMR10",
+    "size": 15,
+    "x": 357,
+    "y": 499.5
+   },
+   {
+    "text": "µ",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 364.5,
+    "y": 499.5
+   },
+   {
+    "text": "F",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 371.25,
+    "y": 498
+   },
+   {
+    "text": "与",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 382.5,
+    "y": 498
+   },
+   {
+    "text": "R",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 397.5,
+    "y": 499.5
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 9,
+    "x": 405.75,
+    "y": 503.25
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 411,
+    "y": 498
+   },
+   {
+    "text": "C",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 77,
+    "x": 315.75,
+    "y": 563.25
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 183.75,
+    "y": 648
+   },
+   {
+    "text": "9:",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 198.75,
+    "y": 648
+   },
+   {
+    "text": "题注",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 212.25,
+    "y": 648
+   },
+   {
+    "text": "C",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 238.5,
+    "y": 649.5
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 9,
+    "x": 246.75,
+    "y": 653.25
+   },
+   {
+    "text": "= 0",
+    "bold": false,
+    "font": "CMR10",
+    "family": "GASPOR+CMR10",
+    "size": 15,
+    "x": 254.25,
+    "y": 649.5
+   },
+   {
+    "text": ".",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 272.25,
+    "y": 649.5
+   },
+   {
+    "text": "8",
+    "bold": false,
+    "font": "CMR10",
+    "family": "GASPOR+CMR10",
+    "size": 15,
+    "x": 275.25,
+    "y": 649.5
+   },
+   {
+    "text": "µ",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 282.75,
+    "y": 649.5
+   },
+   {
+    "text": "F",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 289.5,
+    "y": 648
+   },
+   {
+    "text": "、",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 297,
+    "y": 648
+   },
+   {
+    "text": "R",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 307.5,
+    "y": 649.5
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 9,
+    "x": 316.5,
+    "y": 653.25
+   },
+   {
+    "text": "= 10",
+    "bold": false,
+    "font": "CMR10",
+    "family": "GASPOR+CMR10",
+    "size": 15,
+    "x": 324.75,
+    "y": 649.5
+   },
+   {
+    "text": "k�",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 349.5,
+    "y": 648
+   },
+   {
+    "text": "、",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 358.5,
+    "y": 648
+   },
+   {
+    "text": "L",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 369.75,
+    "y": 649.5
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 9,
+    "x": 377.25,
+    "y": 653.25
+   },
+   {
+    "text": "= 2",
+    "bold": false,
+    "font": "CMR10",
+    "family": "GASPOR+CMR10",
+    "size": 15,
+    "x": 385.5,
+    "y": 649.5
+   },
+   {
+    "text": "mH",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 405,
+    "y": 648
+   },
+   {
+    "text": "、",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 422.25,
+    "y": 648
+   },
+   {
+    "text": "f",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 433.5,
+    "y": 649.5
+   },
+   {
+    "text": "= 1",
+    "bold": false,
+    "font": "CMR10",
+    "family": "GASPOR+CMR10",
+    "size": 15,
+    "x": 443.25,
+    "y": 649.5
+   },
+   {
+    "text": "kHz",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 462.75,
+    "y": 648
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 482.25,
+    "y": 648
+   },
+   {
+    "text": "A",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 77,
+    "x": 315,
+    "y": 713.25
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 70.5,
+    "y": 798
+   },
+   {
+    "text": "10:",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 85.5,
+    "y": 798
+   },
+   {
+    "text": "这是一段很长的纯文本题注，用来检验浏览器在有限版心宽度下是否按照实际渲染宽度自动折行，而",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 105,
+    "y": 798
+   },
+   {
+    "text": "不是根据原始",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 70.5,
+    "y": 815.25
+   },
+   {
+    "text": "LaTeX",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 815.25
+   },
+   {
+    "text": "字符串的长度做出错误判断。题注继续扩展，包含实验条件、样品编号、测量温度与拟",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 177.75,
+    "y": 815.25
+   },
+   {
+    "text": "合参数的说明，并重复若干次以超过一行：样品编号",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 70.5,
+    "y": 833.25
+   },
+   {
+    "text": "A1",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 328.5,
+    "y": 833.25
+   },
+   {
+    "text": "、",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 342,
+    "y": 833.25
+   },
+   {
+    "text": "A2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 351.75,
+    "y": 833.25
+   },
+   {
+    "text": "、",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 366,
+    "y": 833.25
+   },
+   {
+    "text": "A3",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 375.75,
+    "y": 833.25
+   },
+   {
+    "text": "，测量温度",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 389.25,
+    "y": 833.25
+   },
+   {
+    "text": "300K",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 447.75,
+    "y": 833.25
+   },
+   {
+    "text": "、",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 473.25,
+    "y": 833.25
+   },
+   {
+    "text": "250K",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 483,
+    "y": 833.25
+   },
+   {
+    "text": "、",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 508.5,
+    "y": 833.25
+   },
+   {
+    "text": "200K",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 518.25,
+    "y": 833.25
+   },
+   {
+    "text": "、",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 543.75,
+    "y": 833.25
+   },
+   {
+    "text": "150K",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 552.75,
+    "y": 833.25
+   },
+   {
+    "text": "，拟",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 579,
+    "y": 833.25
+   },
+   {
+    "text": "合参数",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 70.5,
+    "y": 850.5
+   },
+   {
+    "text": "α",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 107.25,
+    "y": 852
+   },
+   {
+    "text": "与",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 118.5,
+    "y": 850.5
+   },
+   {
+    "text": "β",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 13,
+    "x": 133.5,
+    "y": 852
+   },
+   {
+    "text": "，重复测量三次后取平均。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 140.25,
+    "y": 850.5
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}
