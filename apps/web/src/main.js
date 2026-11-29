@@ -3558,15 +3558,22 @@ installKeybindings(window, {
     return shortcutActions[scope][command](context,event);
   },
 });
-// Trackpad pinch arrives as a ctrl+wheel event. Listening on the window keeps
-// the document zoom in charge everywhere in the app; otherwise the desktop
-// webview would zoom its own UI when the pointer is outside the paper.
+// Trackpad pinch arrives as a ctrl+wheel event without a Control key press.
+let controlKeyHeld = false;
+function trackControlKey(event) { controlKeyHeld = event.ctrlKey; }
+window.addEventListener('keydown', trackControlKey, true);
+window.addEventListener('keyup', trackControlKey, true);
+window.addEventListener('blur', () => { controlKeyHeld = false; });
+
+// Listening on the window keeps document zoom in charge outside the paper.
 window.addEventListener('wheel', event => {
   if (event.defaultPrevented || !event.ctrlKey || !config.value.interface.zoomOnCtrlWheel) return;
   event.preventDefault();
   const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
-  const speed = event.deltaMode === 0 && Math.abs(event.deltaY) < 50 ? 0.24 : 0.12;
-  setZoom(wheelZoom-event.deltaY*units*speed);
+  const smallPixelDelta = event.deltaMode === 0 && Math.abs(event.deltaY) < 50;
+  const speed = smallPixelDelta ? 0.24 : 0.12;
+  const webPinch = smallPixelDelta && !controlKeyHeld && !window.lineaeDesktop;
+  setZoom(wheelZoom - event.deltaY * units * speed * (webPinch ? 1.5 : 1));
   clearTimeout(zoomSaveTimer);
   zoomSaveTimer=setTimeout(saveZoom,200);
 }, { passive: false });
