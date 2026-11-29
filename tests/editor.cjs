@@ -2176,7 +2176,9 @@ A & B \\
     assert.equal(await page.locator('.pagination-line-break').count(),0,'Continuous flow removes line page breaks');
     await paginationButton.click();
     await page.waitForFunction(()=>document.querySelector('.document-page')?.dataset.pagination==='pages');
-    await importSource(Array.from({length:40},()=> '设 $x_{n}\\to a$，且 $\\lim_{n\\to\\infty}x_n=a$。').join('\n\n'));
+    // Xe CJK lines keep the TeX strut, so inline formulas do not deepen the
+    // paragraph; use enough paragraphs to span more than one page.
+    await importSource(Array.from({length:60},()=> '设 $x_{n}\\to a$，且 $\\lim_{n\\to\\infty}x_n=a$。').join('\n\n'));
     await page.waitForFunction(()=>Number(document.querySelector('.document-page')?.dataset.pageCount)>1);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const pageOverflow=await page.evaluate(()=>{
