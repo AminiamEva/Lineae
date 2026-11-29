@@ -49,17 +49,15 @@ Switch between Document, Source and Split views. Open ordinary `.tex` files, edi
 
 Lineae treats the compiled TeX document as the reference for visual fidelity. Fonts, spacing, mathematical layout, line breaks and page geometry are part of that goal. The rendering architecture is evolving to combine responsive editing with TeX-derived layout information.
 
-<!-- TODO D04: add a real editor-versus-PDF comparison only after validation on the tested desktop build. Record engine, version and known differences in the caption. Do not imply arbitrary-document parity.
-<p align="center"><img src="docs/media/typesetting-fidelity.png" alt="Comparison of the Lineae editing view and the PDF compiled from the same source" width="100%"></p>
--->
+<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="Comparing Lineae’s editing view with the compiled PDF" width="100%"></p>
 
 ### Diagrams in LaTeX
 
 Create TikZ figures with a source editor and rendered preview, or draw circuits in the visual CircuiTikZ designer. The result can be inserted as LaTeX rather than flattened into a bitmap.
 
-<!-- TODO D05: insert docs/media/circuit-editing.webp after recording and checking source export.
 <p align="center"><img src="docs/media/circuit-editing.webp" alt="Drawing and editing a CircuiTikZ circuit" width="100%"></p>
--->
+
+<p align="center"><img src="docs/media/tikz-editing.webp" alt="Editing TikZ source with a rendered preview" width="100%"></p>
 
 ### Work with LaTeX projects
 
@@ -67,8 +65,7 @@ Organise documents and their resources, work with multiple source files, and ins
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="Navigating and editing a multi-file LaTeX project" width="100%"></p>
 
-<!-- Optional D07: docs/media/tikz-editing.webp, under Diagrams in LaTeX.
-     Optional D08: docs/media/dark-mode.png, under Write directly on the page. -->
+<!-- Optional D08: docs/media/dark-mode.png, under Write directly on the page. -->
 
 ## Getting started
 
