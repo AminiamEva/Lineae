@@ -1,3 +1,5 @@
+import {eolAt} from './eol.mjs';
+
 export const PAGE_PAPERS = Object.freeze({
   a4: { width: '210mm', height: '297mm' },
   a5: { width: '148mm', height: '210mm' },
@@ -94,7 +96,7 @@ function geometryCommand(preamble) {
 export function readPageSetup(preamble = '') {
   const match = /\\usepackage(?:\[([^\]]*)\])?\{geometry\}/.exec(preamble);
   const command = geometryCommand(preamble);
-  const parseOptions = value => String(value ?? '').split(',').map(option => option.trim()).filter(Boolean);
+  const parseOptions = value => splitGeometryOptions(String(value ?? '')).map(option => option.trim()).filter(Boolean);
   const classOptions = parseOptions(/\\documentclass(?:\[([^\]]*)\])?\{[^{}]+\}/.exec(preamble)?.[1]);
   const geometryOptions = [...parseOptions(match?.[1]), ...parseOptions(command?.value)];
   const geometryPresent = Boolean(match || command);
@@ -118,9 +120,9 @@ export function readPageSetup(preamble = '') {
   // Package options are applied first and \geometry{...} last; use the final
   // declaration for each key.
   const optionValue = name => {
-    const pattern = new RegExp('^' + name + '=');
+    const pattern = new RegExp('^' + name + '\\s*=\\s*');
     for (let index = options.length - 1; index >= 0; index--) {
-      if (pattern.test(options[index])) return options[index].slice(name.length + 1);
+      if (pattern.test(options[index])) return options[index].replace(pattern, '');
     }
     return undefined;
   };
@@ -144,22 +146,66 @@ export function writePageSetup(preamble, setup = {}) {
   const margins = normalizedMargins(setup);
   const match = /\\usepackage(?:\[([^\]]*)\])?\{geometry\}/.exec(preamble);
   const command = geometryCommand(preamble);
-  const splitOptions = value => String(value ?? '').split(',').map(option => option.trim()).filter(Boolean);
-  const kept = splitOptions(command ? command.value : match?.[1])
-    .filter(option => !/^(?:a4paper|a5paper|letterpaper|legalpaper|landscape|portrait|margin=|top=|bottom=|left=|right=|inner=|outer=|hmargin=|vmargin=)/.test(option));
-  const marginOptions = commonMargin(margins) === 'custom'
-    ? SIDES.map(side => side + '=' + margins[side])
-    : ['margin=' + margins.top];
-  const options = [...kept, paper + 'paper', orientation === 'landscape' ? 'landscape' : '', ...marginOptions]
-    .filter(Boolean)
-    .join(',');
-  if (command) {
-    // Keep the runtime command form; its options override the package options.
-    return preamble.slice(0, command.start) + options + preamble.slice(command.end - 1);
+  const uniform = commonMargin(margins);
+  if (!command && !match) {
+    const marginOptions = uniform === 'custom' ? SIDES.map(side => side + '=' + margins[side]) : ['margin=' + uniform];
+    const options = [paper + 'paper', orientation === 'landscape' ? 'landscape' : '', ...marginOptions]
+      .filter(Boolean).join(',');
+    return preamble.replace(/^[ \t]*\\begin\{document\}/m, (opener, offset) =>
+      '\\usepackage[' + options + ']{geometry}' + eolAt(preamble, offset) + opener);
   }
-  const line = '\\usepackage[' + options + ']{geometry}';
-  if (match) return preamble.slice(0, match.index) + line + preamble.slice(match.index + match[0].length);
-  return preamble.replace(/^(\s*\\begin\{document\})/m, line + '\n$1');
+  const value = command?.value ?? match?.[1] ?? '';
+  const parts = splitGeometryOptions(value);
+  const optionsStart = command?.start ?? (match[1] === undefined
+    ? match.index + match[0].indexOf('{') : match.index + match[0].indexOf('[') + 1);
+  const render = () => {
+    const options = parts.join(',');
+    const replacement = !command && match[1] === undefined ? '[' + options + ']' : options;
+    return preamble.slice(0, optionsStart) + replacement + preamble.slice(optionsStart + value.length);
+  };
+  const setOption = (pattern, replacement) => {
+    const index = parts.findLastIndex(part => pattern.test(part.trim()));
+    if (index < 0) parts.push(replacement);
+    else parts[index] = parts[index].replace(/\S(?:[\s\S]*\S)?/, () => replacement);
+  };
+  const setMargin = (key, amount) => {
+    const prefix = new RegExp('^' + key + '\\s*=\\s*');
+    const authored = parts.findLast(part => prefix.test(part.trim()))?.trim().match(prefix)?.[0];
+    setOption(prefix, (authored ?? key + '=') + amount);
+  };
+
+  const original = readPageSetup(preamble);
+  if (original.paper !== paper) setOption(/^(?:a4|a5|letter|legal)paper$/, paper + 'paper');
+  if (original.orientation !== orientation) setOption(/^(?:landscape|portrait)$/, orientation);
+  let current = readPageSetup(parts.join(',') === value ? preamble : render()).margins;
+  const changes = SIDES.filter(side => current[side] !== margins[side]);
+  const originalOptions = [...splitGeometryOptions(match?.[1] ?? ''), ...splitGeometryOptions(command?.value ?? '')];
+  const hasSideMargins = originalOptions.some(option => /^(?:top|right|bottom|left|inner|outer|hmargin|vmargin)\s*=/.test(option.trim()));
+  if (changes.length === SIDES.length && uniform !== 'custom' && !hasSideMargins) {
+    setMargin('margin', uniform);
+    current = readPageSetup(render()).margins;
+  }
+  for (const side of changes) {
+    if (current[side] !== margins[side]) setMargin(side, margins[side]);
+  }
+  return parts.join(',') === value ? preamble : render();
+}
+
+function splitGeometryOptions(value) {
+  if (!value) return [];
+  const options = [];
+  let start = 0, depth = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '\\') i++;
+    else if (value[i] === '{') depth++;
+    else if (value[i] === '}') depth--;
+    else if (value[i] === ',' && depth === 0) {
+      options.push(value.slice(start, i));
+      start = i + 1;
+    }
+  }
+  options.push(value.slice(start));
+  return options;
 }
 
 export function pageMetrics(setup = DEFAULT_PAGE_SETUP) {

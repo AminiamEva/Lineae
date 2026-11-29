@@ -2164,7 +2164,7 @@ syncUndoButtons();
         refreshReferences(paper);syncTableAttributes();documentOutline.relocalize();syncUndoButtons();
       }
       showProjectComposition();
-      if(focus)editor.commands.focus(undefined,{scrollIntoView:false});
+      if(focus)editor.view.focus();
     } catch (error) {
       sourceView.error(error.message);
       return;
@@ -2335,19 +2335,43 @@ async function writeDocument(snapshot,saveAs) {
   const status=document.querySelector('#status');
   const text=withDocumentBom(snapshot.text);
   if(window.showSaveFilePicker) {
-    let handle=saveAs?null:fileHandle;
+    const previous=fileHandle;
+    const previousText=previous ? withDocumentBom(savedSource) : undefined;
+    let handle=saveAs?null:previous;
     try {
       if(!handle)handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'LaTeX',accept:{'text/plain':['.tex']}}]});
+      const sameFile=previous && (handle===previous || (
+        handle.nativePath ? handle.nativePath===previous.nativePath : await handle.isSameEntry?.(previous)
+      ));
+      const expected=sameFile ? previousText : undefined;
+      if(!snapshot.isCurrentDocument())return;
+      const options=handle.nativePath ? {expectedContents:expected} : undefined;
       let writable;
-      try { writable=await handle.createWritable(); }
-      catch { await handle.requestPermission?.({mode:'readwrite'}); writable=await handle.createWritable(); }
-      try {await writable.write(text);await writable.close();}
+      try { writable=await handle.createWritable(options); }
+      catch { await handle.requestPermission?.({mode:'readwrite'}); writable=await handle.createWritable(options); }
+      try {
+        if(expected!==undefined && !handle.nativePath) {
+          const current=await handle.getFile();
+          const bytes=new Uint8Array(await current.arrayBuffer());
+          const saved=new TextEncoder().encode(expected);
+          if(bytes.length!==saved.length || bytes.some((byte,index)=>byte!==saved[index]))
+            throw new Error('File changed on disk');
+        }
+        await writable.write(text);
+        await writable.close();
+      }
       catch(error){try {await writable.abort?.();} catch {} throw error;}
     } catch(error) {
       if(!snapshot.isCurrentDocument())return;
       status.hidden=false;
       if(error?.name==='AbortError'){showSaveNotice(status,t('已取消保存','Save cancelled'));return;}
-      status.textContent=t('保存失败','Save failed')+' · '+String(error?.message ?? error);
+      const reason=String(error?.message ?? error);
+      if(reason==='File changed on disk' || (previous && error?.name==='NotFoundError')) {
+        status.textContent=t('文件已在磁盘上更改，请检查原文件或另存为。草稿仍在编辑器中。',
+          'File changed on disk. Check the original or use Save As. Your draft is still open.');
+        return;
+      }
+      status.textContent=t('保存失败','Save failed')+' · '+reason;
       console.warn(t('保存','Save'),error);
       await downloadProject(false,text,name);
       return;
@@ -2364,7 +2388,9 @@ async function writeDocument(snapshot,saveAs) {
     snapshot.commit();
     scheduleDesktopTitle();
     sourceView.refresh();
-    showSaveNotice(status,t('已保存','Saved'));
+    const draft=sourceView.hidden?source():sourceView.value;
+    showSaveNotice(status,draft===savedSource ? t('已保存','Saved') :
+      t('已保存此前的版本，仍有未保存的更改','Saved snapshot. Newer changes are unsaved.'));
     return;
   }
   await downloadProject(false,text,name);

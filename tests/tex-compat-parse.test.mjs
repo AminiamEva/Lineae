@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parseDocument } from '../apps/web/latex/document.mjs';
 import { importBlocks } from '../apps/web/latex/blocks.mjs';
 import { mathSymbols } from '../apps/web/latex/math-symbols.mjs';
+import { escapeText, parseInline, textCommands } from '../apps/web/latex/inline.mjs';
 
 const root = 'tests/fixtures/tex-compat';
 const files = [
@@ -99,6 +100,15 @@ test('common text commands are parsed without raw fallback', () => {
   assert.equal(formatted.content.find(node => node.marks?.some(mark => mark.type === 'strike'))?.text, 'gone');
   assert.equal(formatted.content.find(node => node.marks?.some(mark => mark.type === 'code'))?.text, 'code');
   assert.ok(textOf(formatted).includes('small'));
+});
+
+test('all escaped text symbols remain editable and reimport with the original meaning', () => {
+  for (const symbol of '\\{}%$&#_^~§¶•…–—‘’“”®™©\u00a0') {
+    const source = escapeText(symbol);
+    const decoded = parseInline(source)?.map(part =>
+      typeof part === 'string' ? part : textCommands[part.textCommand]).join('');
+    assert.equal(decoded, symbol, source);
+  }
 });
 
 test('inline math commands and block math environments stay editable', () => {

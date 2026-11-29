@@ -203,6 +203,7 @@ fn write_tex(
     allowed: State<'_, AllowedFiles>,
     path: String,
     contents: String,
+    expected: Option<String>,
 ) -> Result<(), String> {
     let target = normalize(Path::new(&path))?;
     let permitted = allowed
@@ -213,7 +214,7 @@ fn write_tex(
     if !permitted {
         return Err("The file was not selected through a native dialog".to_string());
     }
-    std::fs::write(&target, contents.as_bytes()).map_err(|error| error.to_string())
+    project::write_standalone(&target, contents.as_bytes(), expected.as_deref().map(str::as_bytes))
 }
 
 #[tauri::command]
@@ -441,4 +442,40 @@ pub fn run() {
             _ => {}
         }
     });
+}
+
+#[cfg(test)]
+mod standalone_save_tests {
+    use super::project;
+    use std::fs;
+
+    #[test]
+    fn protects_existing_bytes_and_atomically_creates_a_new_file() {
+        let directory = std::env::temp_dir().join(format!(
+            "lineae-standalone-save-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let target = directory.join("file.tex");
+        let original = b"\xef\xbb\xbfOriginal\r\n";
+        project::write_standalone(&target, original, None).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), original);
+
+        fs::write(&target, b"External edit\n").unwrap();
+        assert_eq!(
+            project::write_standalone(&target, b"New draft", Some(original)).unwrap_err(),
+            "File changed on disk"
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"External edit\n");
+        project::write_standalone(&target, b"New draft\r\n", Some(b"External edit\n")).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"New draft\r\n");
+
+        fs::remove_file(&target).unwrap();
+        assert_eq!(
+            project::write_standalone(&target, b"New draft", Some(original)).unwrap_err(),
+            "File changed on disk"
+        );
+        assert!(!target.exists());
+        fs::remove_dir_all(&directory).unwrap();
+    }
 }

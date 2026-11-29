@@ -423,6 +423,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await require('./source-marker-batching.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-mode-undo-browser.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./standalone-bom-browser.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./source-standalone-save.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     const page=await browserContext.newPage();
     const errors=[];
     page.on('pageerror',error=>{errors.push(error.message);console.log('PAGE ERROR',error.message);});

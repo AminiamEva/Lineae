@@ -12,3 +12,44 @@ export class RecoveryStore {
     if(drafts.length)this.storage.setItem(this.key,JSON.stringify(drafts));else this.storage.removeItem(this.key);
   }
 }
+
+// Store only a fingerprint of a skipped version. Its source stays in the
+// existing recovery backend and a changed draft can still be offered.
+export async function recoveryOffers(versions, storage, root) {
+  const key = 'lineae:project-recovery-skipped:v1:' + root;
+  if (!root) storage = null;
+  const groups = new Map();
+  for (const version of versions) {
+    const drafts = version.drafts.map(({path,saved,draft,hadBom}) => [path,saved,draft,!!hadBom]);
+    drafts.sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+    const payload = new TextEncoder().encode(JSON.stringify(drafts));
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', payload)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    if (!groups.has(digest)) groups.set(digest, []);
+    groups.get(digest).push(version);
+  }
+  const readSkips = () => {
+    try {
+      const values = JSON.parse(storage?.getItem(key) ?? '[]');
+      if (Array.isArray(values)) return new Set(values.filter(digest => groups.has(digest)));
+    } catch {}
+    return new Set();
+  };
+  const save = skipped => {
+    try {
+      if (skipped.size) storage?.setItem(key, JSON.stringify([...skipped]));
+      else storage?.removeItem(key);
+    } catch {}
+  };
+  const skipped = readSkips();
+  save(skipped);
+  return {
+    versions:[...groups].filter(([digest]) => !skipped.has(digest))
+      .map(([digest, versions]) => ({digest, versions})),
+    skip(digest) {
+      const choices = readSkips();
+      choices.add(digest);
+      save(choices);
+    },
+  };
+}

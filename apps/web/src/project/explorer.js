@@ -9,6 +9,7 @@ import {installProjectTree} from './tree-view.js';
 import {Project, DirectoryHandleAdapter} from './project.mjs';
 import {localize, t} from '../ui/i18n.mjs';
 import {projectPath} from './paths.mjs';
+import {recoveryOffers} from './recovery.mjs';
 
 export function installProjectExplorer({footer, filePanel, sessions}) {
   let project = null, busy = false, switching = false;
@@ -93,13 +94,18 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     await seedNewProject(next,createNew);
     let recoveryNotice='';
     try {
-      for(const version of next.recoveryVersions){
+      const recovery=await recoveryOffers(next.recoveryVersions,next.storage,adapter.root);
+      for(const group of recovery.versions){
+        const [version]=group.versions;
         const detail=version.drafts.map(draft=>`${draft.path}: ${draft.draft.length} ${t('字符','characters')} · ${next.files.get(draft.path)?.saved===draft.saved?t('磁盘未变','unchanged on disk'):t('磁盘已变或缺失','changed or missing')}\n${draft.draft.slice(0,160)}`).join('\n\n');
-        if(confirm(t('恢复版本','Restore version')+' '+version.id+t('？同名草稿会替换当前编辑器草稿；其他版本仍保留。','? Drafts with the same name replace the current editor draft; other versions are kept.')+'\n'+detail)){
-          next.restoreDrafts(version.drafts);next.diskRecovery=[];next.checkpoint();await next.pendingCheckpoint;
-          if(next.persistenceError)throw new Error(next.persistenceError);
-          await adapter.acknowledge(version);recoveryNotice=t('已恢复选择的版本；原检查点已归档','Selected checkpoint restored and archived');
+        if(!confirm(t('恢复版本','Restore version')+' '+version.id+t('？同名草稿会替换当前编辑器草稿。取消会跳过此版本，草稿仍保留。','? Drafts with the same name replace the editor draft. Cancel skips this version and keeps its draft.')+'\n'+detail)){
+          recovery.skip(group.digest);
+          continue;
         }
+        next.restoreDrafts(version.drafts);next.diskRecovery=[];next.checkpoint();await next.pendingCheckpoint;
+        if(next.persistenceError)throw new Error(next.persistenceError);
+        for(const duplicate of group.versions) await adapter.acknowledge(duplicate);
+        recoveryNotice=t('已恢复选择的版本；原检查点已归档','Selected checkpoint restored and archived');
       }
       const drafts=next.diskRecovery.length?next.diskRecovery:adapter.loadState?[]:next.recovery?.read() ?? [];
       const summary=drafts.map(draft=>`${draft.path}: ${draft.draft.length} ${t('字符','characters')} · ${next.files.get(draft.path)?.saved===draft.saved?t('磁盘未变','unchanged'):t('磁盘已变或缺失','changed or missing')}`).join('\n');
