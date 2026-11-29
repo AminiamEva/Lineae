@@ -1,211 +1,134 @@
-[![Build](https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build)](https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml)
-[![Stars](https://img.shields.io/github/stars/AminiamEva/Lineae?style=flat-square)](https://github.com/AminiamEva/Lineae/stargazers)
-[![Forks](https://img.shields.io/github/forks/AminiamEva/Lineae?style=flat-square)](https://github.com/AminiamEva/Lineae/forks)
-[![Issues](https://img.shields.io/github/issues/AminiamEva/Lineae?style=flat-square)](https://github.com/AminiamEva/Lineae/issues)
-[![Contributors](https://img.shields.io/github/contributors/AminiamEva/Lineae?style=flat-square)](https://github.com/AminiamEva/Lineae/graphs/contributors)
-[![Last Commit](https://img.shields.io/github/last-commit/AminiamEva/Lineae?style=flat-square)](https://github.com/AminiamEva/Lineae/commits/main/)
-
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/assets/brand/lineae-new-dark.png"><img src="apps/web/assets/brand/lineae-new-light.png" alt="Lineæ" width="207" height="96"></picture></p>
 
-# Lineae
+<h3 align="center">Natürlich schreiben. Schön setzen.</h3>
+<p align="center">Ein quelloffener WYSIWYG-LaTeX-Editor.</p>
 
-**Natürlich schreiben. Schön setzen.**
+<p align="center"><a href="https://lineae.aminiam.com/">Online ausprobieren</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Herunterladen</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Problem melden</a></p>
+
+<p align="center">
+  <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
+  <a href="https://github.com/AminiamEva/Lineae/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/AminiamEva/Lineae?style=flat-square"></a>
+  <a href="https://github.com/AminiamEva/Lineae/forks"><img alt="Forks" src="https://img.shields.io/github/forks/AminiamEva/Lineae?style=flat-square"></a>
+  <a href="https://github.com/AminiamEva/Lineae/issues"><img alt="Issues" src="https://img.shields.io/github/issues/AminiamEva/Lineae?style=flat-square"></a>
+  <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/AminiamEva/Lineae?style=flat-square"></a>
+  <a href="https://github.com/AminiamEva/Lineae/commits/main/"><img alt="Last commit" src="https://img.shields.io/github/last-commit/AminiamEva/Lineae?style=flat-square"></a>
+  <a href="LICENSE"><img alt="Licence: AGPL-3.0-only" src="https://img.shields.io/badge/licence-AGPL--3.0--only-blue?style=flat-square"></a>
+</p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (BR)</a> · <a href="README.ru.md">Русский</a></p>
 
-Lineae ist ein experimenteller **WYSIWYG-LaTeX-Editor** im Browser für wissenschaftliches und technisches Schreiben. Es geht nicht nur darum, LaTeX-Dokumente über eine grafische Oberfläche bearbeitbar zu machen: **Was im Editor zu sehen ist, soll dem Ergebnis möglichst nahekommen, das dieselbe Datei beim Kompilieren mit einer TeX-Engine liefert.** LaTeX bleibt das native Format, und im Mittelpunkt der täglichen Arbeit stehen gewöhnliche <code>.tex</code>-Dateien.
+<p align="center"><img src="docs/media/overview.png" alt="Lineae bei der Bearbeitung eines mathematischen Dokuments" width="100%"></p>
 
-Das Projekt steckt noch in einer frühen Phase. Der Browser-Prototyp erlaubt bereits die direkte Bearbeitung von Inhalten und deckt einen wachsenden Teil von LaTeX ab. Zeilenumbrüche, Seitenaufteilung und das endgültige PDF-Layout von TeX gibt er aber noch nicht exakt wieder. Dass Bearbeitungsansicht und kompiliertes Ergebnis übereinstimmen, ist das Ziel, **keine bereits fertige Funktion**.
+## Über Lineae
 
-## Warum Lineae
-
-Ein Dokument direkt bearbeiten zu können ist noch kein WYSIWYG-Satz. Ein visueller Editor mag Formeln, Tabellen und Überschriften bearbeitbar machen, zeigt dabei aber ein Layout, das deutlich von dem abweicht, was TeX am Ende erzeugt. Lineae will diese Lücke schließen: Die Bearbeitungsfläche soll eine verlässliche Ansicht des gesetzten Dokuments sein, nicht nur eine bequeme Darstellung seiner Struktur.
-
-Bestehende wissenschaftliche Editoren treffen unterschiedliche Entscheidungen. [LyX](https://www.lyx.org/) folgt dem WYSIWYM-Ansatz (*What You See Is What You Mean*, „Was du siehst, ist was du meinst“) und stellt die Dokumentstruktur über die exakte Nachbildung des endgültigen Layouts. [GNU TeXmacs](https://www.texmacs.org/) bietet wissenschaftliche WYSIWYG-Bearbeitung mit einem eigenen Satzsystem und einem nativen Dokumentformat, statt LaTeX als zugrunde liegendes Satzsystem zu verwenden. Lineae strebt eine andere Kombination an: **native LaTeX-Dateien, direkte Bearbeitung und eine Darstellung, die an echten TeX-Kompilierungen ausgerichtet wird.**
-
-Deshalb zählt typografische Genauigkeit ebenso viel wie die Bedienelemente: Schriften, Abstände, mathematische Notation, Zeilenumbruch, Seitengeometrie und später auch die Seitenaufteilung sollten mit dem kompilierten Ergebnis übereinstimmen, soweit das möglich ist. Perfekte Übereinstimmung mit beliebigen Paketen und eigenen Makros ist kein realistisches Versprechen für die nähere Zukunft; Abweichungen und nicht unterstützte Konstrukte sollen sichtbar und prüfbar bleiben, statt verdeckt zu werden.
-
-Das Projekt folgt vier Grundsätzen:
-
-- **Echtes WYSIWYG anstreben.** Die Qualität der Bearbeitungsansicht bemisst sich daran, wie gut sie mit der Ausgabe von TeX übereinstimmt, nicht daran, ob sich ein Konstrukt mit der Maus bearbeiten lässt.
-- **LaTeX als Dokumentformat beibehalten.** Gearbeitet wird mit gewöhnlichen <code>.tex</code>-Dateien; nicht unterstützte Inhalte bleiben erhalten, statt durch eine proprietäre Darstellung ersetzt oder in ihrer Bedeutung still verändert zu werden.
-- **Darstellung und Kompilierung trennen, die Ergebnisse aber verbinden.** Die interaktive Darstellung soll flüssig bleiben, während eine echte TeX-Engine die Referenz für die endgültige Ausgabe liefert und künftig dazu dient, die visuelle Genauigkeit zu messen und zu verbessern. Lineae plant nicht, TeX im Browser neu zu implementieren.
-- **Grenzen offenlegen.** Lieber den Quelltext zuverlässig bewahren und klar zum Ausgangszustand zurückkehren als ungenaue Vorschauen oder verlustbehaftete Konvertierungen anzubieten.
+Lineae ist ein visueller LaTeX-Editor für wissenschaftliche und technische Texte. Er überträgt die Bedienung einer Textverarbeitung auf mathematische Dokumente und behält gewöhnliche .tex-Dateien im Mittelpunkt. Ziel ist es, den TeX-Satz in die Bearbeitungsoberfläche zu integrieren und eine Übereinstimmung mit dem kompilierten Ergebnis zu erreichen. Das Projekt wird aktiv entwickelt; eine exakte Übereinstimmung ist noch nicht garantiert.
 
 ## Funktionen
 
-Der aktuelle Prototyp deckt die alltäglichen Strukturen ab, die man zum Beginn eines technischen Dokuments braucht. Der Umfang ist bewusst auf Syntax beschränkt, die der Editor erkennt und verarbeiten kann.
+### Direkt auf der Seite schreiben
 
-### Schreiben und Dokumentstruktur
+Absätze, Überschriften, Listen und Tabellen direkt bearbeiten, mit Formatierungswerkzeugen, Tastenkürzeln sowie Rückgängig- und Wiederholen-Funktionen. Seitenansicht und fortlaufende Ansicht stehen zur Verfügung.
 
-Der Editor basiert auf Tiptap und ProseMirror. Er unterstützt Absätze, Abschnittsüberschriften und gängige Textformatierung: fett, kursiv, unterstrichen, durchgestrichen, Schriftart, Schriftgrad, Farbe, hoch- und tiefgestellt. Auch nummerierte Listen, Aufzählungen, Beschreibungslisten, Blockzitate, waagerechte Linien und Codeblöcke sind verfügbar.
+<p align="center"><img src="docs/media/document-editing.webp" alt="Direkt auf der Seite schreiben" width="100%"></p>
 
-Tabellen lassen sich direkt im Dokument bearbeiten, mit Unterstützung für grundlegende <code>tabular</code>-Strukturen, ausgewählte Spaltenspezifikationen, verbundene Spalten und Linien im <code>booktabs</code>-Stil. Der Editor erkennt außerdem ausgewählte Theorem-Umgebungen: Satz, Lemma, Proposition, Korollar, Definition, Bemerkung und Beweis.
+### Formeln direkt bearbeiten
 
-Abschnittsnummerierung, Titel mit Stern, Kurztitel, Labels, Querverweise und Inhaltsverzeichnis werden unterstützt. Fußnoten sowie Titel- und Autorenfelder auf Dokumentebene sind ebenfalls verfügbar. Suchen und Ersetzen, Kontextmenüs, Tastenkürzel, Rückgängig und Wiederholen begleiten die tägliche Arbeit.
+Inline- und abgesetzte Formeln im Dokument bearbeiten, LaTeX-Befehle eingeben und mit der Tastatur durch Brüche, Integrale und Matrizen navigieren.
 
-Die Ansicht ist derzeit fortlaufend. Zeilenumbrüche, Abstände und Seitenaufteilung sind noch nicht garantiert mit der Ausgabe von TeX identisch; diese Lücke zu schließen ist ein zentrales Entwicklungsziel.
+<p align="center"><img src="docs/media/math-editing.webp" alt="Formeln direkt bearbeiten" width="100%"></p>
 
-### Mathematisches Bearbeiten
+### Visuelle Bearbeitung, natives LaTeX
 
-MathLive stellt bearbeitbare Formeln im Fließtext und abgesetzt bereit. Gleichungen werden an Ort und Stelle bearbeitet, nicht in einem separaten Quelltextfenster. Die aktuelle Umsetzung umfasst gängige mathematische Eingaben, das Einfügen von Matrizen und Operationen auf Zeilen und Spalten, ausgewählte AMS-Umgebungen, Befehlsvervollständigung und Tastaturnavigation zwischen Formeln und umgebendem Text.
+Zwischen Dokument-, Quelltext- und geteilter Ansicht wechseln. Gewöhnliche .tex-Dateien öffnen, unterstützte Strukturen visuell bearbeiten und jederzeit zum Quelltext zurückkehren. Nicht unterstützte Konstrukte bleiben nach Möglichkeit als Quelltext erhalten.
 
-Das ist eine Bearbeitungsoberfläche, keine TeX-Mathematik-Engine. Die Menge der Befehle und Umgebungen, die importiert, dargestellt und exportiert werden können, ist begrenzt und wird weiter getestet.
+<p align="center"><img src="docs/media/source-switching.webp" alt="Visuelle Bearbeitung, natives LaTeX" width="100%"></p>
 
-### LaTeX-Import und -Export
+### Auf dem Weg zu originalgetreuem Satz
 
-Lineae öffnet UTF-8-kodierte <code>.tex</code>-Dateien und wechselt zwischen visueller Bearbeitung und Quellmodus. Erkannte Befehle und Umgebungen werden in strukturierte Editor-Knoten umgewandelt. Konstrukte außerhalb des unterstützten Umfangs bleiben nach Möglichkeit als undurchsichtige Quellblöcke erhalten, sodass sie im Quellmodus verfügbar sind und nicht für gewöhnlichen Text gehalten werden.
+Lineae nimmt das kompilierte TeX-Dokument als Maßstab für Schriften, Abstände, Formelsatz, Zeilenumbrüche und Seitengeometrie. Die Rendering-Architektur soll flüssige Bearbeitung mit Layoutinformationen aus TeX verbinden.
 
-Ein importiertes Dokument, das nicht verändert wurde, lässt sich mit unverändertem Quelltext exportieren. Sobald jedoch ein unterstützter Abschnitt visuell bearbeitet wird, kann dieser Abschnitt erneut serialisiert werden; Leerzeichen, Kommentare, Befehlsvarianten oder andere Details des Quelltexts können sich dadurch ändern. Ein allgemeiner verlustfreier Rundlauf nach Änderungen ist noch nicht umgesetzt.
+<p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="Auf dem Weg zu originalgetreuem Satz" width="100%"></p>
 
-### Bilder, Verweise und Dateien
+### Diagramme in LaTeX
 
-Lokale Bilder lassen sich über eine Dateiauswahl einfügen oder in das Dokument ziehen. Im umgesetzten Figure-Umfang werden Bildunterschriften, Bildbreite, Ausrichtung, Platzierung und Labels unterstützt. Beim Einfügen von Zitaten kann eine lokale <code>.bib</code>-Datei gelesen werden; Labels und Querverweise lassen sich im Dokument einfügen und auflösen.
+TikZ-Abbildungen mit einem Quelltexteditor und gerenderter Vorschau erstellen oder Schaltungen im visuellen CircuiTikZ-Designer zeichnen. Das Ergebnis lässt sich als LaTeX statt als Rasterbild einfügen.
 
-Der Editor öffnet und speichert Dateien über die Dateisystem-APIs des Browsers, sofern vorhanden; fehlt die Speicherschnittstelle, wird die Datei heruntergeladen. <code>Ctrl+S</code> oder <code>Cmd+S</code> löst das Speichern aus. Der Projekt-Export erzeugt eine ZIP-Datei mit der aktiven <code>.tex</code>-Datei und den bereits geladenen lokalen Ressourcen; ein vollständiger Projektmanager für mehrere Dateien ist das noch nicht.
+<p align="center"><img src="docs/media/circuit-editing.webp" alt="Schaltkreisbearbeitung" width="100%"></p>
 
-### Literaturmodul
+<p align="center"><img src="docs/media/tikz-editing.webp" alt="TikZ-Quelltextbearbeitung" width="100%"></p>
 
-Das Repository enthält außerdem ein eigenständiges BibTeX/BibLaTeX-Modul, getrennt von der Editor-Oberfläche. Seine öffentliche API deckt Parsen, Validierung, Bearbeiten von Einträgen, Serialisierung, Diagnosen, das Durchsuchen von <code>.tex</code>-Dateien nach Zitaten und eine Prüfung vor der Kompilierung ab.
+### LaTeX-Projekte verwalten
 
-Der Abnahmebericht des Moduls verzeichnet **182 bestandene automatisierte Tests** und **19 erfolgreiche reale Kompilierungskombinationen** in BibTeX/Biber-Abläufen. Diese Ergebnisse gelten für das Literaturmodul und seinen getesteten Umfang; sie sind weder ein Beleg für vollständige BibTeX/BibLaTeX-Kompatibilität noch für eine fertige Literaturverwaltung. Siehe [Bib-Engine-API](docs/bib-engine/API.md) und [Architektur](docs/bib-engine/ARCHITECTURE.md).
+Dokumente und Ressourcen organisieren, mehrere Quelldateien bearbeiten und im unterstützten Umfang Abbildungen, Marken und Verweise einfügen. Das Repository enthält ein eigenständiges BibTeX/BibLaTeX-Modul.
 
-### Oberfläche und Einstellungen
-
-Die Anwendung bietet eine Oberfläche auf Chinesisch und Englisch, helle und dunkle Designs, Dokumentzoom, eine Werkzeugleiste im Menüband-Stil und konfigurierbare mathematische Tastenkürzel. Oberflächeneinstellungen werden lokal im YAML-Format gespeichert.
-
-## Architektur
-
-Der Browser-Editor verwendet einen ProseMirror-Dokumentbaum als Bearbeitungsmodell in Echtzeit; Tiptap liefert das Editor-Gerüst. MathLive übernimmt die interaktive mathematische Eingabe. Eigene LaTeX-Module parsen und serialisieren die unterstützten Dokumentstrukturen, während der Quellmodus Zugriff auf den Originaltext und nicht unterstützte Konstrukte gibt.
-
-Die Grenze ist einfach:
-
-~~~text
-Browser-Oberfläche
-       |
-       v
-Tiptap / ProseMirror  <---->  MathLive
-       |
-       v
-LaTeX-Import und -Export
-       |
-       +---- erkannte Syntax -> bearbeitbare Dokumentknoten
-       |
-       +---- nicht unterstützte Syntax -> bewahrte Quellblöcke
-       |
-       v
-     .tex-Dateien
-
-BibTeX-/BibLaTeX-Engine
-       |
-       +---- Parsen, Validierung, Bearbeiten und Serialisieren
-       +---- Zitationsprüfung gegen den .tex-Quelltext
-~~~
-
-Das strukturierte Dokument trägt die interaktive Bearbeitung; der <code>.tex</code>-Quelltext bleibt das maßgebliche Dokument, und eine TeX-Engine bleibt die Instanz für den endgültigen Satz. Die interaktive Darstellung von der Kompilierung zu trennen ist eine Umsetzungsentscheidung, **nicht** die Entscheidung, unterschiedliche visuelle Ergebnisse zu akzeptieren. Die geplante Kompilierungsanbindung liefert eine Referenz, an der Schriftmetriken auf dem Bildschirm, mathematischer Satz, Abstände, Zeilenumbrüche und schließlich das Seitenlayout geprüft und verbessert werden. Quelltextbewusste Darstellung und lokale Aktualisierungen im Quelltext sind ebenfalls Entwicklungsziele; die aktuelle Umsetzung kann bearbeitete Strukturen noch vollständig neu erzeugen.
-
-Umsetzungsdetails stehen in der [Editor-Architektur](docs/EDITOR_ARCHITECTURE.md).
-
-## Entwicklungsstand
-
-Lineae ist ein funktionierender Prototyp, kein fertiger Editor. Die Unterscheidung zwischen dem, was bereits nutzbar ist, und dem, was noch geplant ist, ist wichtig.
-
-| Bereich | Stand |
-| --- | --- |
-| Browser-Editor | Nutzbarer Prototyp mit formatierter Textbearbeitung, Gleichungen, Dokumentstrukturen und Oberflächeneinstellungen |
-| LaTeX-Interoperabilität | Import und Export für einen definierten Umfang; nicht unterstützte Konstrukte bleiben nach Möglichkeit erhalten |
-| Literatur | Eigenständiges BibTeX/BibLaTeX-Modul mit eigener API und Abnahmetests |
-| Quelltexttreue | Unveränderte Dateien bleiben erhalten; zuverlässige lokale Aktualisierungen nach visuellen Änderungen sind noch in Arbeit |
-| Visuelle Treue zwischen Editor und PDF | Zentrales Designziel; ein systematischer Vergleich mit der kompilierten Ausgabe fehlt noch |
-| Projekte mit mehreren Dateien | Noch kein vollständiger Projektablauf |
-| TeX-Kompilierung und PDF-Vorschau | Nicht integriert |
-| Desktop-Anwendung und exakte Seitenaufteilung | Nicht umgesetzt |
-
-Die unmittelbare Arbeit konzentriert sich auf drei Bereiche: Formeleingabe und Navigation verlässlicher machen; Quelltexttreue, Moduswechsel und Bearbeitungsverlauf verbessern; und das Verhalten der gewöhnlichen Dokumentbearbeitung einschließlich Auswahl, Zwischenablage und Navigation in langen Dokumenten schärfen.
-
-Sind diese Grundlagen stabil, kann das Projekt zu Projekten mit mehreren Dateien, einer eigenständigen TeX-Kompilierungsschnittstelle und der PDF-Vorschau übergehen. Die Editoransicht mit der kompilierten Ausgabe zu vergleichen und Schriften, Abstände, Zeilenumbrüche und Seitengeometrie schrittweise anzugleichen, ist eine zentrale Richtung und keine optionale Vorschau-Verbesserung. Navigation zwischen Quelltext und PDF, exakte Seitenaufteilung und Desktop-Paketierung bleiben künftige Arbeit. Die [Roadmap](docs/IMPLEMENTATION_ROADMAP.md) hält Prioritäten und Abnahmekriterien im Detail fest.
+<p align="center"><img src="docs/media/project-editing.webp" alt="LaTeX-Projekte verwalten" width="100%"></p>
 
 ## Erste Schritte
 
-Lineae läuft als statische Webanwendung. Für den Browser-Editor werden weder ein Anwendungsserver noch eine TeX-Distribution benötigt, aber die Dateien müssen über einen lokalen HTTP-Server ausgeliefert werden.
+**Web.** [lineae.aminiam.com](https://lineae.aminiam.com/)
 
-### Voraussetzungen
+**Desktop.** Builds für Windows x64 und macOS Apple Silicon stehen unter [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) zum Download bereit. Funktionen und Installationsanforderungen sind den Versionshinweisen zu entnehmen. Frühe Pakete können unsigniert oder ad hoc signiert sein. Rendering- und Kompilierungsfunktionen können sich zwischen Web- und Desktopversion unterscheiden.
 
-- Node.js und npm
-- Ein moderner Browser
-- Python 3 oder ein anderer lokaler HTTP-Server
+[macOS-Installationsanleitung](docs/macos-distribution.md#install-and-verify-on-a-mac)
 
-### Editor bauen
+## Architektur
 
-~~~bash
+ProseMirror dient der strukturierten Bearbeitung und MathLive der Formeleingabe. Eine quelltextbewusste LaTeX-Schicht verbindet das Bearbeitungsmodell mit nativen Dateien. Die Rendering-Architektur soll eine reaktionsschnelle Oberfläche mit Layoutinformationen einer TeX-Engine verbinden; für den endgültigen Satz bleibt TeX maßgeblich.
+
+[Editorarchitektur](docs/EDITOR_ARCHITECTURE.md) · [Engine-Auswahl](docs/dual-engine/ENGINE_RESOLUTION.md) · [Genauigkeit und Grenzen](docs/dual-engine/ACCURACY_MATRIX.md) · [Literatur-API](docs/bib-engine/API.md)
+
+## Entwicklungsstand
+
+Lineae befindet sich in einer frühen Entwicklungsphase. Import und visuelle Bearbeitung unterstützen eine wachsende Teilmenge von LaTeX; komplexe Pakete und eigene Makros können Quelltextbearbeitung erfordern. Bearbeitete Strukturen können anders serialisiert werden. Exakte Layoutübereinstimmung und allgemein verlustfreie Hin- und Rückkonvertierung bleiben Ziele. Priorität haben Wiedergabetreue, zuverlässige Bearbeitung und Quelltexterhalt.
+
+[Implementierungsfahrplan](docs/IMPLEMENTATION_ROADMAP.md) · [Versionen](https://github.com/AminiamEva/Lineae/releases)
+
+## Aus dem Quelltext bauen
+
+Für die Webanwendung Node.js, npm und Python 3 installieren:
+
+```sh
 git clone https://github.com/AminiamEva/Lineae.git
 cd Lineae
 npm ci
 npm run build
-~~~
+```
 
-MathLive wird als separate Browser-Ressource ausgeliefert. Lokal vorbereiten:
+MathLive-Ressourcen vorbereiten:
 
-~~~bash
+```sh
 archive="$(npm pack mathlive@0.108.0 --silent)"
 mkdir -p apps/web/vendor/mathlive
 tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
 rm "$archive"
-~~~
+```
 
-Lokalen Server starten:
+TikZ-Laufzeitumgebung vorbereiten:
 
-~~~bash
+```sh
+npm run vendor:tikz
+```
+
+```sh
 python3 -m http.server 8000 --directory apps/web
-~~~
+```
 
-Dann [http://localhost:8000](http://localhost:8000) öffnen.
+Öffnen: [localhost:8000](http://localhost:8000)
 
-## Tests
-
-LaTeX-, Konfigurations-, Kompatibilitäts- und Oberflächentests ausführen:
-
-~~~bash
-node --test tests/latex.test.mjs tests/config.test.mjs tests/tex-compat-parse.test.mjs tests/ui/*.test.mjs
-~~~
-
-Tests des Literaturmoduls ausführen:
-
-~~~bash
-node --test tests/bib/*.test.mjs tests/bib/*/*.test.mjs
-~~~
-
-Die Browser-Regressionstests benötigen die oben vorbereiteten MathLive-Ressourcen und Chromium von Playwright:
-
-~~~bash
-npx playwright install chromium
-node tests/editor.cjs
-~~~
-
-Der GitHub-Actions-Workflow baut die Anwendung, führt die LaTeX- und Literaturtests aus, bereitet MathLive vor, startet die Browser-Regressionstests und veröffentlicht die Seite auf GitHub Pages.
-
-## Desktop-Vorschau
-
-Unter `apps/desktop` liegt eine Vorschau für Windows x64, gebaut mit Tauri 2. Sie nutzt den Browser-Editor weiter, ergänzt native Dialoge zum Öffnen, Speichern und Speichern unter und exportiert Projekte über die vorhandene ZIP-Pipeline. Build und Paketierung laufen ausschließlich auf GitHub Actions; Artefakte und Abnahmeschritte stehen in [docs/desktop-preview.md](docs/desktop-preview.md). Kompilierung, Dateiüberwachung und automatische Updates sind bewusst nicht Teil dieser Vorschau.
+[Anleitung zum Desktop-Build](docs/desktop-preview.md). Beiträge sollen dem bestehenden Test- und CI-Ablauf folgen.
 
 ## Mitwirken
 
-Lineae ist noch früh dran, interne Schnittstellen können sich ändern. Wer einen Fehler oder ein LaTeX-Kompatibilitätsproblem findet, hilft mit einem kleinen, reproduzierbaren <code>.tex</code>-Beispiel im Issue besonders. Der formale Ablauf für externe Beiträge wird dokumentiert, sobald das Projekt reift; siehe [CONTRIBUTING.md](CONTRIBUTING.md).
+Fehlerberichte, reproduzierbare LaTeX-Beispiele sowie Verbesserungen an Dokumentation und Code sind willkommen. Für externe Beiträge gilt die CLA; wesentliche Änderungen erfordern eine erneute ausdrückliche Zustimmung.
+
+[Beitragsleitfaden](CONTRIBUTING.md) · [Contributor License Agreement](CLA.md) · [Maßgeblicher chinesischer Text](CLA.zh-CN.md)
 
 ## Lizenz
 
-Sofern nicht anders angegeben, steht der Originalquellcode von Lineae unter der **GNU Affero General Public License version 3 only (AGPL-3.0-only)**. Der vollständige Text findet sich in [LICENSE](LICENSE).
+Sofern nicht anders angegeben, steht Lineae unter [AGPL-3.0-only](LICENSE). Drittkomponenten behalten ihre Lizenzen. Der CircuiTikZ-Editor basiert auf [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer); die TikZ-Vorschau im Browser verwendet [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm).
 
-Bibliotheken und Ressourcen Dritter behalten ihre jeweiligen Lizenzen. Die Projektlizenz ersetzt weder deren Urheberrecht noch deren Lizenzbedingungen.
+## Mitwirkende
 
-# Contributors
-
-<a href="https://github.com/AminiamEva/lineae/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=AminiamEva/lineae" />
-</a>
+<a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="Mitwirkende"></a>
 
 Made with [contrib.rocks](https://contrib.rocks).
-
----
-
-*Lineae — where writing meets typesetting.*
