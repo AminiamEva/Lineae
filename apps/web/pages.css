@@ -434,7 +434,10 @@ body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
    never paint that neighbouring DOM ink on top of the native canvas. */
 body.native-tex-rich-edit .ProseMirror:has([data-native-live-block])
   :is(p,h1,h2,h3,h4,h5,h6,pre,figure,.tableWrapper,.math-display):not([data-native-live-block],[data-native-live-block] *,:has([data-native-live-block])) {
-  visibility:hidden;
+  /* Hidden visibility invalidates a DOM selection endpoint in an adjacent
+     paragraph. Keep it selectable when replacing a range across Enter. */
+  opacity:0;
+  pointer-events:none;
 }
 .native-tex-hybrid .document-page .ProseMirror[data-native-song] {
   --tex-cjk-font-family:"FandolSong";

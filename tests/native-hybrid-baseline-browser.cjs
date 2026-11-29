@@ -274,6 +274,12 @@ async function testDesktopDocument(browser, origin, initial) {
       assert.deepEqual(errors,[]);
       return;
     }
+    if(process.argv.includes('--stress-only')){
+      await freshPage();
+      console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
+      assert.deepEqual(errors,[]);
+      return;
+    }
     let coords=await paperPoint('rj',1);
     await page.mouse.click(coords.x,coords.y);
     await page.locator('main.native-ink-confirmed').waitFor({state:'attached',timeout:15000});
