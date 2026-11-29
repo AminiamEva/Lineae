@@ -2194,12 +2194,6 @@ function confirmMathPlaceholders() {
     `${count} formula placeholders are unfinished and will be empty after saving. Continue?`));
 }
 const CTEX_SAVE_NOTICE='检测到您输入了中文，在保存时为您自动加入ctex声明';
-function ensureCtexText(text) {
-  const source=String(text||'');
-  const analysis=analyzeCtexSource(source);
-  if (analysis.enabled || analysis.hasOtherCjkProvider || !hasHanDocumentText(source)) return source;
-  return setCtexEnabled(source, true);
-}
 async function ensureCtexBeforeSave(snapshot, {notify=true}={}) {
   if (!snapshot) return snapshot;
   const project=projectExplorer?.model;
@@ -4539,7 +4533,10 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
         editablePaths:new Set(composition.regions.map(region=>region.path))};
     }
     if(projectFileKind==='bib')throw new Error(t('请打开 .tex 文档。','Open a .tex document.'));
-    const text=ensureCtexText(sourceView.hidden?source():sourceView.value);
+    // Source bindings, selection offsets and the compiler must address the
+    // same bytes. New documents acquire their packages during serialization.
+    // An opened document already has an authored preamble.
+    const text=sourceView.hidden?source():sourceView.value;
     const doc=editor.state.doc;
     const richBindings=sourceView.hidden ? richSourceMap(editor.view,{path:'main.tex',source:text,projection}) : null;
     return {...await nativeAttachedSnapshot(text,projectAssets()),richBindings,richDocument:richBindings ? doc : null};

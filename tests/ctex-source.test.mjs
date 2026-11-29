@@ -123,6 +123,13 @@ test('explicit CJK font providers suppress automatic ctex injection', () => {
 });
 
 test('usesCtex and resolvePackages use the shared analyzer', () => {
+  const lua='\\documentclass{article}\n\\usepackage{fontspec}\n'+
+    '\\directlua{luaotfload.add_fallback("bodyhan",{"file:FandolSong-Regular.otf:mode=node;"})}\n'+
+    '\\setmainfont{Latin Modern Roman}[\n  RawFeature={fallback=bodyhan}\n]\n';
+  assert.equal(analyzeCtexSource(lua).hasOtherCjkProvider,true);
+  assert.ok(!resolvePackages(lua,'中文',{chineseTypesetting:true}).some(rule=>rule.name==='ctex'));
+  assert.equal(analyzeCtexSource(lua.replace('fallback=bodyhan','fallback=unused')).hasOtherCjkProvider,false);
+  assert.equal(analyzeCtexSource(lua.replace('FandolSong-Regular','Emoji')).hasOtherCjkProvider,false);
   assert.equal(usesCtex('\\documentclass{ctexart}'), true);
   assert.equal(usesCtex('\\usepackage{ctex}'), true);
   assert.equal(usesCtex('\\usepackage{amsmath,ctex}'), true);

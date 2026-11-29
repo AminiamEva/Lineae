@@ -4,9 +4,35 @@
 // derive the ctex state from this module instead of using narrow per-caller
 // regexes. The functions preserve unrelated source byte-for-byte.
 
+import { groupEnd } from './source-structure.mjs';
+
 const CTEX_CLASS = /^ctex(art|rep|book|beamer)$/;
 const CTEX_BASE = { ctexart: 'article', ctexrep: 'report', ctexbook: 'book', ctexbeamer: 'beamer' };
 const PACKAGE = /\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/g;
+const CJK_FONT = /(?:YaHei|SimSun|SimHei|KaiTi|FangSong|Songti|Heiti|Kaiti|PingFang|Noto[\s_-]*(?:Serif|Sans)[\s_-]*CJK|Source[\s_-]+Han|Fandol|MingLiU|Hiragino|STSong|STHeiti|Microsoft\s+JhengHei)/i;
+
+function usesLuaCjkFallback(preamble) {
+  const declared = new Set();
+  for (const match of preamble.matchAll(/\bluaotfload\.add_fallback\s*\(\s*(["'])([^"']+)\1\s*,\s*\{([^{}]*)\}/g)) {
+    if (CJK_FONT.test(match[3])) declared.add(match[2]);
+  }
+  if (!declared.size) return false;
+  for (const command of preamble.matchAll(/\\(?:setmainfont|setsansfont|setmonofont|newfontfamily(?:\s*\\[A-Za-z@]+)?|defaultfontfeatures)\b\s*/g)) {
+    let start = command.index + command[0].length;
+    while (preamble[start] === '[' || preamble[start] === '{') {
+      const end = groupEnd(preamble, start);
+      if (end < 0) break;
+      const options = preamble.slice(start + 1, end - 1);
+      for (const feature of options.matchAll(/\bRawFeature\s*=\s*(?:\{([^{}]*)\}|([^,\s]+))/gi)) {
+        const fallback = /(?:^|[;,\s])\+?fallback\s*=\s*([^;,\s]+)/.exec(feature[1] ?? feature[2]);
+        if (fallback && declared.has(fallback[1])) return true;
+      }
+      start = end;
+      while (/\s/.test(preamble[start] ?? '')) start++;
+    }
+  }
+  return false;
+}
 
 // Replace comments with spaces of the same length so offsets stay valid.
 function maskComments(source) {
@@ -88,10 +114,10 @@ export function analyzeCtexSource(source = '') {
   // instead of ctex (for example \newfontfamily\han{Microsoft YaHei}).
   const cjkFontCommand = /\\(?:setCJKmainfont|setCJKsansfont|setCJKmonofont|setCJKfamilyfont|newCJKfontfamily|CJKfamily)\b/.test(masked);
   const cjkFamilyName = /\\newfontfamily\s*\\?[A-Za-z@]*(?:han|cjk|chinese|song|hei|kai|fang|ming)[A-Za-z@]*\s*\{/.test(masked);
-  const cjkNamedFont = [...masked.matchAll(/\\newfontfamily\s*\\?[A-Za-z@]+\s*\{([^}]*)\}/g)].some(match =>
-    /(?:YaHei|SimSun|SimHei|KaiTi|FangSong|Songti|Heiti|Kaiti|PingFang|Noto\s+(?:Serif|Sans)\s+CJK|Source\s+Han|Fandol|MingLiU|Hiragino|STSong|STHeiti|Microsoft\s+JhengHei)/i.test(match[1]));
-  const otherCjk = otherCjkPackages || cjkFontCommand || cjkFamilyName || cjkNamedFont;
+  const cjkNamedFont = [...masked.matchAll(/\\newfontfamily\s*\\?[A-Za-z@]+\s*\{([^}]*)\}/g)].some(match => CJK_FONT.test(match[1]));
   const beginDocument = masked.search(/\\begin\s*\{document\}/);
+  const otherCjk = otherCjkPackages || cjkFontCommand || cjkFamilyName || cjkNamedFont ||
+    usesLuaCjkFallback(beginDocument < 0 ? masked : masked.slice(0, beginDocument));
   return {
     enabled: ctexClass || Boolean(ctexDeclaration),
     className,

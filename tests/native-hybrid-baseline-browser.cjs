@@ -373,6 +373,8 @@ async function testDesktopDocument(browser, origin, initial) {
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj中x',null,{timeout:60000});
     assert.ok(Object.values(published.pages).some(p=>p.dl.lines.some(l=>l.items.some(it=>it[0]==='g'&&it[2]===0x4e2d))),
       'The committed Han character reaches real LuaLaTeX ink before the next edit');
+    assert.equal(liveSource.split('\\begin{document}')[0],source.split('\\begin{document}')[0],
+      'Typing Chinese keeps the authored fallback font and the source offsets used to select its glyphs');
     await page.keyboard.press('Backspace');await page.keyboard.press('Backspace');
     assert.equal(await doc.evaluate(el=>el.editor.state.selection.$from.parent.textContent),'rj');
     const initialCount=await doc.evaluate(el=>[...el.querySelectorAll('p')].filter(p=>p.textContent==='rj').length);

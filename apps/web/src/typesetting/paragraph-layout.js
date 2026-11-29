@@ -7,6 +7,7 @@ import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {columnSpecs} from '../../latex/table-spans.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
+import {StepMap} from '@tiptap/pm/transform';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
 import {optimumParagraph} from './optimum-paragraph.mjs';
 import {containsCjk,isCjk,isCjkPunctuation,isMiddlePunct,isOpening,isClosing,parseCjkClassDeclarations} from './cjk-characters.mjs';
@@ -591,6 +592,10 @@ export function installParagraphLayout(editor,profile){
     const mapped=previous.map(tr.mapping,tr.doc);
     if(!tr.docChanged || mapped===DecorationSet.empty || editor.view.composing ||
         !document.body.classList.contains('native-tex-rich-edit'))return mapped;
+    // Attribute and mark changes are remeasured during layout. Their text
+    // ranges still exist. Erasing all glue around a focused formula here
+    // makes ProseMirror replace its MathLive NodeView during its own input.
+    if(tr.mapping.maps.every(map=>map===StepMap.empty))return mapped;
     // A computed break belongs to the text that was measured. Mapping it
     // through a split can hide the first character of the new line until idle.
     const expired=[];
