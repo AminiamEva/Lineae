@@ -10,6 +10,7 @@ export function installProjectPresentation({editor,page,getComposition,requestLa
   let root=null,rootProject=null,folded=new Set(),layoutPending=false,adjusting=false,lastHead=0;
   const broadcast=()=>document.dispatchEvent(new CustomEvent('lineae-project-fold-state',{detail:{paths:[...folded]}}));
   function reset(){
+    if(!layer.childElementCount&&!style.textContent&&!page.hasAttribute('data-project-folding'))return;
     style.textContent='';layer.replaceChildren();
     delete page.dataset.projectFolding;delete page.dataset.skippedPages;
     for(const sheet of page.querySelectorAll('.document-sheet'))sheet.style.display='';
@@ -229,7 +230,7 @@ export function installProjectPresentation({editor,page,getComposition,requestLa
     if(appendToMain()){event.preventDefault();event.stopImmediatePropagation();}
   },true);
   editor.view.dom.addEventListener('keydown',event=>{
-    if(event.isComposing||event.keyCode===229||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||event.target.closest?.('math-field')||!editor.state.selection.empty)return;
+    if(!getComposition()||event.isComposing||event.keyCode===229||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||event.target.closest?.('math-field')||!editor.state.selection.empty)return;
     const forward=['ArrowRight','ArrowDown'].includes(event.key),backward=['ArrowLeft','ArrowUp'].includes(event.key);if(!forward&&!backward)return;
     const entries=regionEntries(),index=entries.findIndex(entry=>entry.key===selectedRegion());if(index<0)return;
     const current=entries[index],points=[];current.node.descendants((node,offset)=>{if(node.isTextblock)points.push({from:current.start+offset+2,to:current.start+offset+2+node.content.size});});
@@ -257,6 +258,7 @@ export function installProjectPresentation({editor,page,getComposition,requestLa
   }
   editor.view.dom.addEventListener('click',normalizeGap);
   editor.on('selectionUpdate',()=>{
+    if(!getComposition())return;
     syncEmptySelection();
     if(adjusting||normalizeGap())return;
     const selection=editor.state.selection;
@@ -274,7 +276,11 @@ export function installProjectPresentation({editor,page,getComposition,requestLa
     const point=target??(backwards?positions[0]:positions.at(-1));
     if(point){adjusting=true;try{editor.commands.setTextSelection(selection.empty?(backwards?point.to:point.from):{anchor:selection.anchor,head:backwards?point.to:point.from});}finally{adjusting=false;}}
   });
-  editor.on('transaction',transaction=>{if(transaction.transaction.docChanged)refresh();queueMicrotask(()=>{normalizeGap();syncEmptySelection();});});
+  editor.on('transaction',({transaction})=>{
+    if(!getComposition())return;
+    if(transaction.docChanged)refresh();
+    queueMicrotask(()=>{normalizeGap();syncEmptySelection();});
+  });
   return {toggle,exitFile,canExitFile,appendToMain,foldedFiles(){return rootProject===getProject()&&root===getComposition()?.rootId?[...folded]:[];},
     expandAll(){folded.clear();broadcast();refresh();}};
 }

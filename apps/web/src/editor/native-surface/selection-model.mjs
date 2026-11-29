@@ -41,14 +41,15 @@ export function createSelectionModel(sameOwner, fileOf = () => undefined, canSel
       return true;
     },
     nearest(page, x, y) {
-      let best = -1, distance = Infinity;
+      let best = -1, lineDistance = Infinity, distance = Infinity;
       for (let i = 0; i < stops.length; i++) {
         const stop = stops[i];
         if (stop.page !== page) continue;
-        const height = Math.max(1, stop.bottom - stop.top);
-        const center = (stop.top + stop.bottom) / 2;
-        const value = (stop.x - x) ** 2 + ((center - y) / height) ** 2;
-        if (value < distance) { distance = value; best = i; }
+        const vertical = Math.max(stop.top-y,y-stop.bottom,0);
+        const value = (stop.x-x)**2 + ((stop.top+stop.bottom)/2-y)**2;
+        if (vertical < lineDistance || vertical===lineDistance && value < distance) {
+          lineDistance=vertical;distance=value;best=i;
+        }
       }
       if (best < 0) return null;
       index = anchor = best;

@@ -75,12 +75,13 @@ const server=createServer(async(req,res)=>{
   try {
     res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript',
       '.css':'text/css','.otf':'font/otf','.woff2':'font/woff2'})[extname(path)]??'application/octet-stream');
-    res.end(await readFile(path));
+    const bundle=url.pathname==='/editor.mjs'&&process.env.LINEAE_TEST_BUNDLE;
+    res.end(await readFile(bundle||path));
   }catch{res.writeHead(404).end();}
 });
 (async()=>{
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.LINEAE_EDGE==='1'&&{channel:'msedge'})});
   let page;
   const errors=[];
   try {
@@ -100,8 +101,16 @@ const server=createServer(async(req,res)=>{
         const engine=desktopPage.locator('#native-tex-toggle');
         const preview=desktopPage.locator('#native-tex-preview');
         await preview.locator('[data-native-page="1"] canvas').waitFor();
+        const nativePageStatus=desktopPage.locator('.document-status-page');
+        await nativePageStatus.waitFor();
+        assert.equal(await nativePageStatus.textContent(),'Page 1 of 1');
+        await desktopPage.locator('.pagination-toggle').click();
+        await nativePageStatus.waitFor({state:'hidden'});
+        await desktopPage.locator('.pagination-toggle').click();
+        await nativePageStatus.waitFor();
         assert.equal(await engine.textContent(),'LuaLaTeX');
         assert.equal(await engine.getAttribute('data-engine'),'lua');
+        await desktopPage.waitForFunction(()=>document.querySelector('.document-page')?.dataset.engine==='lualatex');
         assert.equal(await desktopPage.locator('html').evaluate(el=>getComputedStyle(el).overflow),'hidden');
         assert.equal(await desktopPage.locator('body').evaluate(body=>body.classList.contains('native-tex-primary-open')),true);
         const source=await desktopPage.evaluate(()=>nativeProbe.source);
@@ -112,6 +121,7 @@ const server=createServer(async(req,res)=>{
         await preview.waitFor({state:'hidden'});
         assert.equal(await engine.textContent(),'XeLaTeX');
         assert.equal(await engine.getAttribute('data-engine'),'xe');
+        await desktopPage.waitForFunction(()=>document.querySelector('.document-page')?.dataset.engine==='xelatex');
         await desktopPage.reload();
         await desktopPage.waitForFunction(()=>document.querySelector('#native-tex-toggle')?.textContent==='XeLaTeX');
         assert.equal(await preview.isVisible(),false);
@@ -128,6 +138,7 @@ const server=createServer(async(req,res)=>{
         const rich=desktopPage.locator('.document-page .ProseMirror');
         assert.equal(await rich.evaluate(el=>el===document.activeElement),true);
         const cdp=await desktopPage.context().newCDPSession(desktopPage);
+        assert.match(await rich.evaluate(el=>getComputedStyle(el).fontFamily),/FandolSong/,'Choose Song before the first composition begins');
         await cdp.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
         assert.ok(await rich.evaluate(el=>el.textContent.includes('zhong')&&el.getBoundingClientRect().width>0&&getComputedStyle(el).visibility==='visible'));
         await cdp.send('Input.insertText',{text:'中'});
@@ -153,15 +164,67 @@ const server=createServer(async(req,res)=>{
         await desktopPage.keyboard.type('irst');
         await desktopPage.waitForFunction(()=>nativeProbe.source.includes('First'));
         await desktopPage.evaluate(()=>{nativeProbe.rejectObservation=false;});
-        await desktopPage.keyboard.insertText(' paragraph.');
+        await desktopPage.keyboard.type(' paragr',{delay:45});
+        assert.match(await desktopPage.evaluate(()=>nativeProbe.source),/First par/);
+        await desktopPage.keyboard.type('aph.');
         await desktopPage.waitForFunction(()=>nativeProbe.source.includes('First paragraph.'));
         await desktopPage.waitForFunction(()=>!document.querySelector('#native-tex-toggle').disabled);
         await desktopPage.keyboard.insertText(' More.');
         await desktopPage.waitForFunction(()=>nativeProbe.source.includes('First paragraph. More.'));
+        // Typing must update the paragraph every frame without repaginating the
+        // hidden rich document once per key. The trailing pass must still run.
+        const burst=await rich.evaluate(async el=>{
+          const before=el.textContent;
+          const trace={passes:0,updates:0};
+          const onLayout=()=>trace.passes++;
+          window.addEventListener('lineae-before-layout',onLayout);
+          try{
+            for(const c of 'abcdef'){
+              el.editor.commands.insertContent(c);
+              await new Promise(requestAnimationFrame);
+              if(el.textContent.endsWith(c))trace.updates++;
+            }
+            const during=trace.passes;
+            await new Promise((resolve,reject)=>{
+              const timer=setTimeout(()=>{window.removeEventListener('lineae-layout',done);reject(Error('No trailing pagination'));},5000);
+              function done(event){clearTimeout(timer);trace.trailing=event.detail?.scope??'page';resolve();}
+              window.addEventListener('lineae-layout',done,{once:true});
+            });
+            const end=el.editor.state.selection.from;
+            el.editor.commands.deleteRange({from:end-6,to:end});
+            return {...trace,during,restored:before===el.textContent};
+          }finally{window.removeEventListener('lineae-before-layout',onLayout);}
+        });
+        assert.equal(burst.during,0);assert.equal(burst.updates,6);assert.ok(burst.restored);
+        assert.equal(burst.trailing,'paragraph','Typing inside a short line updates just its shaped paragraph');
         assert.equal(await rich.evaluate(el=>el===document.activeElement),true);
         const clip=await desktopPage.locator('main').evaluate(el=>getComputedStyle(el).clipPath);
         assert.ok(clip.startsWith('inset('));
         assert.equal(await canvas.isVisible(),true);
+        // Keep a live composition in existing prose across a requested reflow.
+        await desktopPage.evaluate(()=>{
+          window.imeLayouts=0;
+          window.addEventListener('lineae-before-layout',()=>window.imeLayouts++);
+        });
+        await cdp.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
+        await desktopPage.evaluate(()=>{
+          window.imeLayouts=0;
+          window.dispatchEvent(new Event('lineae-image-layout'));
+        });
+        await desktopPage.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        assert.equal(await desktopPage.evaluate(()=>window.imeLayouts),0);
+        assert.match(await rich.textContent(),/More\.zhong$/);
+        await cdp.send('Input.insertText',{text:'中'});
+        await cdp.send('Input.imeSetComposition',{text:'wen',selectionStart:3,selectionEnd:3});
+        await cdp.send('Input.insertText',{text:'文'});
+        await desktopPage.waitForFunction(()=>nativeProbe.source.includes('More.中文'));
+        const metrics=await rich.evaluate(el=>{
+          const style=getComputedStyle(el);
+          return [parseFloat(style.fontSize),parseFloat(style.lineHeight),style.fontFamily];
+        });
+        assert.ok(Math.abs(metrics[0]-14)<0.02,'Generated ctex uses 10.5bp text');
+        assert.ok(Math.abs(metrics[1]-21.84)<0.02,'The active line uses the ctex baseline spacing');
+        assert.match(metrics[2],/FandolSong/);
         const bodyTextPoint=await rich.evaluate(el=>{
           const range=document.createRange();
           range.selectNodeContents(el.querySelector('p'));
@@ -176,9 +239,18 @@ const server=createServer(async(req,res)=>{
         assert.equal(await desktopPage.evaluate(()=>document.scrollingElement.scrollTop),rootScroll);
         const beforeScroll=await preview.evaluate(el=>el.scrollTop);
         const originalPageCount=await preview.locator('canvas').count();
+        await desktopPage.evaluate(()=>{nativeProbe.releaseUpdate=null;nativeProbe.holdUpdate=true;});
         await desktopPage.keyboard.press('End');
+        await desktopPage.keyboard.insertText('!');
+        await desktopPage.waitForFunction(()=>Boolean(nativeProbe.releaseUpdate));
         await desktopPage.keyboard.press('Enter');
         await desktopPage.keyboard.type('Second paragraph');
+        await preview.locator('.native-pending-prose').filter({hasText:'中文!'}).waitFor();
+        assert.equal(await preview.locator('.native-pending-prose').filter({hasText:'中文!'}).evaluate(el=>
+          getComputedStyle(el).fontFamily===getComputedStyle(document.querySelector('.ProseMirror p')).fontFamily),true,
+          'The retained line keeps the editing font while waiting for TeX');
+        await desktopPage.evaluate(()=>nativeProbe.releaseUpdate());
+        await preview.locator('.native-pending-prose').waitFor({state:'detached'});
         await desktopPage.waitForFunction(()=>document.querySelector('.ProseMirror p:last-child')?.textContent==='Second paragraph');
         await desktopPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         assert.equal(await rich.evaluate(el=>{
@@ -207,7 +279,7 @@ const server=createServer(async(req,res)=>{
         // Replay the same interaction through both desktop engines.
         for(const name of ['lua','xe']){
           if(name==='lua')await canvas.click({position:bodyTextPoint});
-          else {await engine.click();await rich.click();}
+          else {await engine.click();await rich.locator('p').last().click();}
           await desktopPage.keyboard.press('End');
           await desktopPage.evaluate(()=>{window.desktopCaretGlides=0;});
           await desktopPage.keyboard.type('abc',{delay:140});
@@ -215,19 +287,98 @@ const server=createServer(async(req,res)=>{
           await desktopPage.keyboard.press('Backspace');
           await desktopPage.waitForFunction(()=>document.querySelector('.ProseMirror.has-document-caret'));
           assert.match(await rich.textContent(),/ab$/);
+          const earlierFields=await rich.evaluateHandle(el=>new Set(el.querySelectorAll('math-field')));
           await desktopPage.keyboard.type('$');
-          const formula=rich.locator('math-field').last();
-          await formula.waitFor();
-          await desktopPage.waitForFunction(()=>document.activeElement?.matches('math-field'));
+          const formula=await desktopPage.waitForFunction(earlier=>{
+            const field=document.activeElement;
+            return field?.matches('.document-page .ProseMirror math-field') && !earlier.has(field) ? field : null;
+          },earlierFields);
+          await earlierFields.dispose();
+          const fieldTrace=await formula.evaluateHandle(field=>{
+            const trace=[],controller=new AbortController();
+            function record(label){
+              const caret=field._mathfield?.model?.at(field.position);
+              trace.push([label,field.value,field.position,field.selection?.ranges?.[0]?.slice(),
+                caret?.type,caret?.command,caret?.value,caret?.parent?.type]);
+              if(trace.length>24)trace.shift();
+            }
+            record('focused');
+            for(const type of ['keydown','beforeinput','input','mount','unmount','focus','blur'])
+              field.addEventListener(type,e=>record(type+':'+(e.key??e.inputType??'')),{capture:true,signal:controller.signal});
+            return {trace,stop:()=>controller.abort()};
+          });
           await desktopPage.keyboard.type('xy');
           await desktopPage.keyboard.press('Backspace');
-          await desktopPage.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror math-field')].at(-1)?.value.trim()==='\\displaystyle x');
+          try {
+            await desktopPage.waitForFunction(field=>document.activeElement===field && field.value.trim()==='\\displaystyle x',formula);
+            // MathLive can coalesce notifications for successive keystrokes.
+            // Reproduce the first notification arriving with both letters in
+            // the field, regardless of the machine's keyboard event timing.
+            const wrappedSelection=await formula.evaluate(field=>{
+              field.setAttribute('data-lineae-default-displaystyle','');
+              field.setValue('xy',{silenceNotifications:true});
+              field.position=field.lastOffset;
+              field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'y'}));
+              return [field.value,field._mathfield.model.at(field.position)?.value,field.selection.ranges[0]];
+            });
+            assert.equal(wrappedSelection[0],'\\displaystyle xy');
+            assert.equal(wrappedSelection[1],'y','Default styling keeps the caret at the second letter');
+            assert.equal(wrappedSelection[2][0],wrappedSelection[2][1],'The input caret stays collapsed');
+            await desktopPage.keyboard.press('Backspace');
+            await desktopPage.waitForFunction(field=>field.value.trim()==='\\displaystyle x',formula);
+            assert.equal(await formula.evaluate(field=>field.closest('[data-latex]').dataset.latex),'\\displaystyle x',
+              'The source retains the original style declaration and exactly one letter');
+          }catch(error){
+            console.error('Inline formula after xy and Backspace',name,await fieldTrace.evaluate(probe=>probe.trace),await formula.evaluate(field=>({
+              value:field.value,position:field.position,connected:field.isConnected,focus:document.activeElement?.tagName
+            })));
+            throw error;
+          }finally{await fieldTrace.evaluate(probe=>probe.stop());await fieldTrace.dispose();await formula.dispose();}
           await desktopPage.keyboard.press('Control+Shift+j');
           await desktopPage.waitForFunction(()=>document.activeElement?.classList.contains('ProseMirror'));
           await cdp.send('Input.imeSetComposition',{text:'han',selectionStart:3,selectionEnd:3});
           await cdp.send('Input.insertText',{text:'汉'});
           await desktopPage.keyboard.type('Z');
           assert.match(await rich.textContent(),/汉Z$/,name);
+          if(name==='lua'){
+            await desktopPage.keyboard.press('Enter');
+            await desktopPage.locator('[data-group="math"]').click();
+            const equation=desktopPage.getByRole('button',{name:'equation',exact:true});
+            await equation.focus();
+            await equation.press('Enter');
+            const display=rich.locator('.math-display math-field').last();
+            await desktopPage.waitForFunction(()=>document.activeElement?.closest('.math-display'));
+            await desktopPage.keyboard.type('123');
+            await desktopPage.keyboard.press('Backspace');
+            await desktopPage.waitForFunction(()=>document.activeElement?.value?.endsWith('12'));
+            assert.equal(await display.evaluate(el=>el===document.activeElement),true);
+            await desktopPage.keyboard.press('Control+Shift+j');
+            await desktopPage.waitForFunction(()=>document.activeElement?.classList.contains('ProseMirror'));
+            await cdp.send('Input.imeSetComposition',{text:'jiu',selectionStart:3,selectionEnd:3});
+            await cdp.send('Input.insertText',{text:'就'});
+            await desktopPage.waitForFunction(()=>document.querySelector('.document-page .ProseMirror').textContent.endsWith('就'));
+            await desktopPage.keyboard.press('Enter');
+            await desktopPage.keyboard.type('#');
+            assert.equal(await rich.locator('h1').last().textContent(),'','The first hash converts the empty paragraph immediately');
+            await desktopPage.keyboard.type('# ');
+            await cdp.send('Input.imeSetComposition',{text:'han',selectionStart:3,selectionEnd:3});
+            await cdp.send('Input.insertText',{text:'朱墨涵'});
+            assert.equal(await rich.locator('h2').last().textContent(),'朱墨涵');
+            await desktopPage.waitForFunction(()=>nativeProbe.source.includes('\\subsection{朱墨涵}'));
+            await desktopPage.evaluate(()=>{
+              const original=nativeProbe.layout;
+              nativeProbe.layout=()=>{
+                const frame=original();
+                // Mock only the line geometry; 21bp is the measured ctex indent.
+                const line=frame.pages_changed[0].dl.lines[0];
+                line.x=line.items[0][4]-Math.round(21*65781.76);
+                return frame;
+              };
+            });
+            await desktopPage.keyboard.press('Enter');
+            await desktopPage.keyboard.type('Next');
+            await preview.locator('.native-indent-marks path').first().waitFor({state:'attached'});
+          }
         }
         assert.equal(await desktopPage.evaluate(()=>nativeProbe.source.includes('\\thispagestyle{empty}\\null')),false);
       }finally{
@@ -315,7 +466,7 @@ const server=createServer(async(req,res)=>{
       const nativePalette=page.getByRole('dialog',{name:'LaTeX completion',exact:true});
       await nativePalette.waitFor();
       await panel.dispatchEvent('scroll');
-      await nativePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('sqrt');
+      await nativePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('sqrt');
       await page.keyboard.press('Enter');
       await page.waitForFunction(()=>nativeProbe.source?.includes('\\sqrt{}'));
       const rootObservations=await page.evaluate(()=>nativeProbe.calls.filter(call=>call.command==='native_tex_observe_formula').length);
@@ -513,7 +664,7 @@ const server=createServer(async(req,res)=>{
       await page.locator('#native-tex-edit').click();
       await canvas.click({position:{x:7450000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await page.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('footnote');
+      await page.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('footnote');
       await page.keyboard.press('Enter');
       await page.locator('.editor-dialog input').fill('Yield 50%');
       await page.locator('.editor-dialog button[type=submit]').click();
@@ -529,7 +680,7 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await page.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('lipsum');
+      await page.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('lipsum');
       await page.keyboard.press('Enter');
       await page.locator('.editor-dialog input').fill('2');
       await page.locator('.editor-dialog button[type=submit]').click();
@@ -637,7 +788,7 @@ const server=createServer(async(req,res)=>{
         .replace('\\end{tabular}','\\end{tabular}\n}');
       await page.waitForFunction(expected=>nativeProbe.source===expected,stretchedTable);
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
-      await page.locator('.table-style-group select[aria-label="Font size"]').evaluate(control=>{
+      await page.locator('[data-ribbon-group=table-size] select[aria-label="Font size"]').evaluate(control=>{
         control.value='small';control.dispatchEvent(new Event('change',{bubbles:true}));
       });
       const smallTable=stretchedTable.replace('{\\renewcommand','{\\small {\\renewcommand').replace('\\end{tabular}\n}','\\end{tabular}\n}}');
@@ -925,7 +1076,7 @@ const server=createServer(async(req,res)=>{
       });
       assert.equal(await page.evaluate(()=>nativeProbe.source),typedHeading);
       const beforeComposition=await page.evaluate(()=>nativeProbe.calls.filter(call=>call.command==='native_tex_observe_formula').length);
-      await page.locator('#native-tex-input').evaluate(input=>{
+      await page.locator('#native-tex-input').evaluate(async input=>{
         nativeProbe.compositionEvents=[];
         for(const type of ['compositionstart','compositionend','input','keydown'])
           input.addEventListener(type,event=>nativeProbe.compositionEvents.push({
@@ -937,6 +1088,7 @@ const server=createServer(async(req,res)=>{
         input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'文'}));
         input.value='文';
         input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromComposition',data:'文'}));
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
         input.value='文';
         input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'文'}));
       });
@@ -946,6 +1098,15 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       const compositionResult=await page.evaluate(()=>({source:nativeProbe.source,events:nativeProbe.compositionEvents}));
       assert.equal(compositionResult.source,composedHeading,JSON.stringify(compositionResult.events));
+      // Text services may commit the same character again without a keydown.
+      await page.locator('#native-tex-input').evaluate(input=>{
+        input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'文'}));
+      });
+      await page.waitForFunction(expected=>nativeProbe.source===expected,composedHeading.replace('文X','文文X'));
+      await panel.getByText('Click text on the native page',{exact:false}).waitFor();
+      await page.keyboard.press('Backspace');
+      await page.waitForFunction(expected=>nativeProbe.source===expected,composedHeading);
+      await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       await canvas.click({position:{x:6655000*scale,y:9250000*scale}});
       await page.keyboard.type('%');
       const escapedHeading=composedHeading.replace('文X','文\\%X');
@@ -1116,7 +1277,7 @@ const server=createServer(async(req,res)=>{
         await panel.getByText('Click text on the native page',{exact:false}).waitFor();
         await canvas.click({position:{x:7520000*scale,y:9250000*scale}});
         await page.keyboard.press('Backslash');
-        await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill(command);
+        await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill(command);
         await page.keyboard.press('Enter');
         await page.waitForFunction(expected=>nativeProbe.source===expected,pagedProse.replace('Beta',latex+'\n\nBeta'));
         assert.equal(await page.locator('.ProseMirror').locator(node).count(),1);
@@ -1126,7 +1287,7 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('multicols*');
+      await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('multicols*');
       await page.keyboard.press('Enter');
       const wrappedColumns=pagedProse.replace('Alpha','\\begin{multicols*}{2}\nAlpha\n\n\\end{multicols*}')
         .replace('\\begin{document}','\\usepackage{multicol}\n\\begin{document}');
@@ -1137,7 +1298,7 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       await canvas.click({position:{x:7520000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('newpage');
+      await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('newpage');
       await page.keyboard.press('Enter');
       const pageBreakSource=pagedProse.replace('Beta','\\newpage\n\nBeta');
       await page.waitForFunction(expected=>nativeProbe.source===expected,pageBreakSource);
@@ -1145,7 +1306,7 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('section');
+      await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('section');
       await page.keyboard.press('Enter');
       const numberedHeading=pageBreakSource.replace('Alpha','\\section{Alpha}');
       await page.waitForFunction(expected=>nativeProbe.source===expected,numberedHeading);
@@ -1160,7 +1321,7 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('proof');
+      await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('proof');
       await page.keyboard.press('Enter');
       const wrappedProof=pageBreakSource.replace('Alpha','\\begin{proof}\nAlpha\n\\end{proof}')
         .replace('\\begin{document}','\\usepackage{amsthm}\n\\begin{document}');
@@ -1170,7 +1331,7 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('description');
+      await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('description');
       await page.keyboard.press('Enter');
       await page.locator('.editor-dialog input').fill('Name 50%');
       await page.locator('.editor-dialog button[type=submit]').click();
@@ -1181,7 +1342,7 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('title');
+      await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('title');
       await page.keyboard.press('Enter');
       await page.locator('.editor-dialog input').fill('Yield 50%');
       await page.locator('.editor-dialog button[type=submit]').click();
@@ -1244,7 +1405,7 @@ const server=createServer(async(req,res)=>{
         await panel.getByText('Click text on the native page',{exact:false}).waitFor();
         await canvas.click({position:{x:7520000*scale,y:9250000*scale}});
         await page.keyboard.press('Backslash');
-        await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill(matter+'matter');
+        await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill(matter+'matter');
         await page.keyboard.press('Enter');
         await page.waitForFunction(expected=>nativeProbe.source===expected,bookSource.replace('Beta','\\'+matter+'matter\n\nBeta'));
         assert.equal(await page.locator(`.ProseMirror [data-matter-start="${matter}"]`).count(),1);
@@ -1284,7 +1445,7 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click the empty numerator or denominator',{exact:false}).waitFor();
       await canvas.click({position:{x:6500000*scale,y:7000000*scale}});
       await page.keyboard.press('Backslash');
-      await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('label');
+      await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('label');
       await page.keyboard.press('Enter');
       const labelInput=page.locator('.editor-dialog input');
       assert.equal(await labelInput.inputValue(),'eq:keep');
@@ -1608,7 +1769,7 @@ const server=createServer(async(req,res)=>{
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await stubImagePicker(page);
       await page.keyboard.press('Backslash');
-      await page.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('includegraphics');
+      await page.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('includegraphics');
       await page.keyboard.press('Enter');
       const picture=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9kAAAAASUVORK5CYII=','base64');
       await page.locator('input[type=file][accept*="image/png"]').setInputFiles({name:'added.png',mimeType:'image/png',buffer:picture});
@@ -1768,7 +1929,7 @@ const server=createServer(async(req,res)=>{
       await panel.getByText('Click text on the native page',{exact:false}).waitFor();
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await page.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('lstlisting');
+      await page.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('lstlisting');
       await page.keyboard.press('Enter');
       await page.locator('.editor-dialog input').fill('Python');
       await page.locator('.editor-dialog').getByRole('button',{name:'OK',exact:true}).click();
@@ -1849,7 +2010,7 @@ const server=createServer(async(req,res)=>{
       await page.waitForFunction(expected=>nativeProbe.source===expected,blank);
       await page.getByRole('button',{name:'Start typing',exact:true}).click();
       await page.keyboard.press('Backslash');
-      await page.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('frac');
+      await page.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('frac');
       await page.keyboard.press('Enter');
       const inlineFraction=blank.replace('\\begin{document}\n','\\begin{document}\n$\\frac{}{}$\n');
       await page.waitForFunction(expected=>nativeProbe.source===expected,inlineFraction);
@@ -1986,7 +2147,7 @@ const server=createServer(async(req,res)=>{
       await page.locator('#native-tex-edit').click();
       await canvas.click({position:{x:6550000*scale,y:9250000*scale}});
       await page.keyboard.press('Backslash');
-      await prosePalette.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('input');
+      await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('input');
       await prosePalette.getByRole('option',{name:'\\input',exact:true}).waitFor();
       await page.keyboard.press('Escape');
       await page.keyboard.type('X');
@@ -2169,16 +2330,95 @@ const server=createServer(async(req,res)=>{
     assert.ok(await page.evaluate(()=>nativeProbe.calls.some(call=>call.command==='native_tex_pdf')&&
       !nativeProbe.calls.some(call=>call.command==='native_tex_render_pdf')),
     'A registered current-layout PDF avoids an extra clean build');
+    const retainedPdf=await page.evaluate(async()=>{
+      const {installNativePdf}=await import('/src/typesetting/rtex/pdf.mjs');
+      const container=document.createElement('div');
+      Object.assign(container.style,{position:'fixed',inset:'0',overflow:'auto'});
+      document.body.append(container);
+      let painted,wait;
+      const nextPaint=()=>new Promise(resolve=>{wait=resolve;});
+      const renderer=installNativePdf({host:container,onPaint:r=>{painted=r;wait?.();},onError:e=>{throw e;}});
+      try{
+        const first=nextPaint();
+        await renderer.show(nativeProbe.pdf(),17);await first;
+        const canvas=container.querySelector('canvas'),width=canvas.width;
+        let failed=false;
+        try{await renderer.show([0,1,2],18);}catch{failed=true;}
+        let failedPaint=false;
+        const huge=new TextDecoder().decode(new Uint8Array(nativeProbe.pdf())).replace('612 792','27000 7');
+        try{await renderer.show(new TextEncoder().encode(huge),18);}catch{failedPaint=true;}
+        let wanted=true;
+        const canceled=renderer.show(nativeProbe.pdf(),19,()=>wanted);
+        wanted=false;await canceled;
+        const zoomed=nextPaint();
+        renderer.setZoom(1.25);await zoomed;
+        return [failed,failedPaint,painted,canvas===container.querySelector('canvas'),canvas.width>width];
+      }finally{renderer.reset();container.remove();}
+    });
+    assert.deepEqual(retainedPdf,[true,true,17,true,true],'A decode, paint or supersession failure preserves the scrollable, repaintable last document');
+    const visibleReplacement=await page.evaluate(async()=>{
+      const {installNativePdf}=await import('/src/typesetting/rtex/pdf.mjs');
+      const scroller=document.createElement('div'),host=document.createElement('div');
+      scroller.style.cssText='position:fixed;inset:0;overflow:auto';
+      scroller.append(host);document.body.append(scroller);
+      const renderer=installNativePdf({host,onPaint(){},onError:e=>{throw e;}});
+      const {getDocument}=await import('/vendor/pdfjs/legacy/build/pdf.mjs?v=4.10.38');
+      const probe=getDocument({data:new Uint8Array(nativeProbe.pdf())});
+      const proxy=Object.getPrototypeOf(await (await probe.promise).getPage(1));
+      const render=proxy.render;
+      try{
+        const bytes=nativeProbe.pdf(7);
+        await renderer.show(bytes,20);
+        let jumped=false;
+        proxy.render=function(...options){
+          if(!jumped&&this.pageNumber===1){
+            jumped=true;
+            scroller.scrollTop=scroller.scrollHeight;
+            scroller.dispatchEvent(new Event('scroll'));
+          }
+          return render.apply(this,options);
+        };
+        await renderer.show(bytes,21);
+        const screen=scroller.getBoundingClientRect();
+        return {jumped,stamps:[...host.children].filter(sheet=>{
+          const rect=sheet.getBoundingClientRect();
+          return rect.bottom>screen.top&&rect.top<screen.bottom;
+        }).map(sheet=>[Number(sheet.dataset.pdfPage),sheet.dataset.paintRevision??null])};
+      }finally{proxy.render=render;renderer.reset();scroller.remove();await probe.destroy();}
+    });
+    assert.ok(visibleReplacement.jumped && visibleReplacement.stamps.some(([page])=>page===7) &&
+      visibleReplacement.stamps.every(([,revision])=>revision==='21'),
+      'The sheets visible at PDF handoff must already have the new pixels: '+JSON.stringify(visibleReplacement));
     await page.locator('#native-tex-close').click();
-    await page.evaluate(()=>{nativeProbe.failPdf=true;nativeProbe.registeredPdf=false;});
+    await page.evaluate(()=>{nativeProbe.registeredPdf=false;nativeProbe.semanticPdf=true;});
+    await button.click();
+    await page.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current'&&
+      document.querySelector('[data-pdf-page]:not([data-native-page]) canvas'));
+    await page.evaluate(()=>{
+      const p=nativeProbe;p.registeredPdf=true;
+      const event=p.layout();
+      p.events.push(event);
+      for(const listener of p.listeners)listener({payload:{sessionId:String(p.session),event}});
+    });
+    await panel.locator('[data-pdf-page="1"][data-native-page="1"]').waitFor();
+    await page.locator('#native-tex-close').click();
+    await page.evaluate(()=>{nativeProbe.failPdf=true;nativeProbe.registeredPdf=false;nativeProbe.semanticPdf=false;});
     await button.click();
     await page.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='error');
     assert.equal(await page.locator('#native-tex-export').isDisabled(),true,'Missing resources cannot be presented as exact rendering');
     assert.equal(await panel.locator('canvas').count(),0,'No generic font fallback is painted');
+    const compileNotice=page.locator('.document-status-compile');
+    await compileNotice.waitFor();
+    assert.equal(await compileNotice.textContent(),'Compilation failed');
+    assert.ok(await compileNotice.getAttribute('title'),'The compilation failure gives its details');
     await page.locator('#native-tex-close').click();
+    await compileNotice.waitFor({state:'hidden'});
     await page.evaluate(()=>{nativeProbe.failFont=false;nativeProbe.failPdf=false;nativeProbe.delayOpen=true;});
     await button.click();
+    await compileNotice.waitFor();
+    assert.equal(await compileNotice.textContent(),'Compiling…');
     await page.locator('#native-tex-close').click();
+    await compileNotice.waitFor({state:'hidden'});
     await page.evaluate(()=>nativeProbe.resolveOpen());
     await page.waitForFunction(()=>nativeProbe.calls.some(call=>call.command==='native_tex_close' && call.args.sessionId===String(nativeProbe.session)));
     assert.equal(await panel.isHidden(),true,'A late native open cannot reopen a closed preview');
@@ -2840,7 +3080,7 @@ const server=createServer(async(req,res)=>{
         await page.locator(`[data-native-page="${labelPage.page}"] canvas`).click({position:{x:labelX*scale,y:labelY*scale}});
         await page.waitForFunction(()=>document.activeElement?.id==='native-tex-input');
         await page.keyboard.press('Backslash');
-        await page.getByRole('textbox',{name:'LaTeX command',exact:true}).fill('label');
+        await page.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('label');
         await page.keyboard.press('Enter');
         const labelInput=page.locator('.editor-dialog input');
         assert.equal(await labelInput.inputValue(),'eq:alignment');
@@ -2931,7 +3171,7 @@ const server=createServer(async(req,res)=>{
     await page.getByText('Click text on the native page',{exact:false}).waitFor();
     await revealToolbar(page);await page.locator('[data-group=layout]').click();
     const columns=page.getByRole('combobox',{name:'Global columns'});
-    if(!await columns.isVisible())await page.locator('[data-ribbon-group=layout-page-setup] .ribbon-group-toggle').click();
+    if(!await columns.isVisible())await page.locator('[data-ribbon-group=layout-columns] .ribbon-group-toggle').click();
     await columns.selectOption('2');
     const twoColumns=projectLayout.replace('\\documentclass{article}','\\documentclass[twocolumn]{article}');
     const verifyLayout=expected=>page.waitForFunction(({expected,child})=>{

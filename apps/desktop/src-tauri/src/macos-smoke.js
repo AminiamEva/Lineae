@@ -19,6 +19,9 @@ window.addEventListener('load', async () => {
     if(!document.querySelector('.ProseMirror')?.editor){
       throw new Error('the packaged editor did not initialize'+(smokeErrors[0]?' ('+smokeErrors[0]+')':''));
     }
+    const launcher = document.querySelector('#start-page[open]');
+    if(!launcher) throw new Error('the packaged start page did not open');
+    launcher.querySelector('[data-start-action=back]').click();
     const nativeWorkspace = new URLSearchParams(location.search).has('native-only-acceptance');
     if (nativeWorkspace) {
       if (customElements.get('math-field') || document.querySelector('.document-sheets')) {
@@ -69,6 +72,11 @@ window.addEventListener('load', async () => {
     const words=(await page.getTextContent()).items.map(item=>item.str??'').join(' ');
     if(!words.includes('Offline LuaLaTeX PDF preview'))throw new Error('packaged PDF worker/font preview failed');
     await task.destroy();canvas.remove();
+    const desktopWindow = window.__TAURI__.window.getCurrentWindow();
+    await window.lineaeDesktop.setTitle('smoke.tex', true);
+    if (await desktopWindow.title() !== 'Lineae - smoke.tex*') throw new Error('dirty window title not applied');
+    await window.lineaeDesktop.setTitle('smoke.tex', false);
+    if (await desktopWindow.title() !== 'Lineae - smoke.tex') throw new Error('saved window title not applied');
     document.title = 'Lineae smoke: ok';
   } catch (error) {
     document.title = 'Lineae smoke: ' + error.message;

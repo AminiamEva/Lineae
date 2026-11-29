@@ -42,7 +42,7 @@ const source = `\\documentclass{article}\n\\begin{document}\n\n${before}\n\n\\be
       const firstRect = first.getBoundingClientRect();
       return {
         pageCount: Number(pageElement.dataset.pageCount),
-        scrollY: window.scrollY,
+        scrollY: pageElement.closest('main').scrollTop,
         // Relative to the page so an intentional ribbon-panel height change is
         // not mistaken for content reflow.
         first: [Math.round(firstRect.top - pageRect.top), Math.round(firstRect.height)],

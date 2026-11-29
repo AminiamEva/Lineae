@@ -104,11 +104,11 @@ export function parseTable(source) {
   if (!specs) return null;
   const columnLayout = parseColumnLayout(columns, specs);
   if (!columnLayout) return null;
-  const match = source.slice(index).match(/^[ \t]*(?:\r?\n)?([\s\S]*?)\s*\\end\{tabular\}$/);
+  const match = source.slice(index).match(/^[ \t]*(?:\r\n|\r|\n)?([\s\S]*?)\s*\\end\{tabular\}$/);
   if (!match) return null;
   const rows = [],occupied=Array(specs.length).fill(0);
   const trailing = [];
-  for (const line of match[1].split(/\r?\n/)) {
+  for (const line of match[1].split(/\r\n|\r|\n/)) {
     const text = line.trim();
     if (/^\\(?:toprule|midrule|bottomrule|hline)$/.test(text) || /^\\cmidrule(?:\([^)]*\))?\{[^}]*\}$/.test(text)) {
       trailing.push(text);

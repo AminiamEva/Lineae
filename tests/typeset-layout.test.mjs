@@ -15,6 +15,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     className: 'article',
     rawClassName: 'article',
     baseClassName: 'article',
+    engine: 'xelatex',
     fontSize: css(10),
     lineHeight: css(12),
     paragraphIndent: css(15),
@@ -27,6 +28,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     className: 'article',
     rawClassName: 'article',
     baseClassName: 'article',
+    engine: 'xelatex',
     fontSize: css(12),
     lineHeight: css(14.5),
     paragraphIndent: css(18),
@@ -39,6 +41,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     className: 'article',
     rawClassName: 'ctexart',
     baseClassName: 'article',
+    engine: 'xelatex',
     fontSize: css(10.5 * BP),
     lineHeight: css(10.5 * BP * 1.2 * 1.3),
     paragraphIndent: css(2 * 10.5 * BP),
@@ -51,6 +54,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     className: 'article',
     rawClassName: 'ctexart',
     baseClassName: 'article',
+    engine: 'xelatex',
     fontSize: css(12),
     lineHeight: css(14.5 * 1.3),
     paragraphIndent: css(24),
@@ -74,11 +78,45 @@ test('reads fontspec, ctex, linespread and fontsize declarations', () => {
   assert.equal(profile.fonts.mono, 'Latin Modern Mono');
   assert.equal(profile.fonts.cjk, 'Noto Serif CJK SC');
   assert.equal(profile.lineHeight, `${(13.6 * 1.2 * 72 / 72.27).toFixed(4)}pt`);
+  assert.equal(profile.engine, 'xelatex');
   assert.equal(typesetProfile('\\documentclass{ctexart}\n\\usepackage[fontset=windows]{ctex}').fonts.cjk, 'SimSun');
   assert.equal(typesetProfile('\\documentclass{ctexart}\n\\usepackage[fontset=windows]{ctex}').fonts.cjkHei, 'SimHei');
   const sized = typesetProfile('\\documentclass{article}\n\\fontsize{12}{15}\\selectfont');
   assert.equal(sized.fontSize, '11.9552pt');
   assert.equal(sized.lineHeight, '14.9440pt');
+  assert.equal(sized.engine, 'xelatex');
+});
+
+test('derives pdfLaTeX typography profile with font package detection', () => {
+  const fonts = { serif: null, mono: null, cjk: null, cjkBold: null, cjkItalic: null, cjkBoldItalic: null, cjkFeatures: {}, cjkHei: null, fontset: null };
+  // Default pdfLaTeX (no font package) uses Computer Modern fallback
+  assert.deepEqual(typesetProfile('\\documentclass{article}', undefined, 'pdflatex'), {
+    className: 'article',
+    rawClassName: 'article',
+    baseClassName: 'article',
+    engine: 'pdflatex',
+    fontSize: '9.9626pt',
+    lineHeight: '11.9552pt',
+    paragraphIndent: '14.9440pt',
+    pageStyle: 'plain',
+    twoside: false,
+    indentFirst: false,
+    fonts,
+  });
+  // lmodern package detected
+  const lmodern = typesetProfile('\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}', undefined, 'pdflatex');
+  assert.equal(lmodern.fonts.serif, 'Latin Modern Roman');
+  assert.equal(lmodern.fonts.mono, 'Latin Modern Mono');
+  // mathpazo package detected
+  const mathpazo = typesetProfile('\\documentclass{article}\n\\usepackage{mathpazo}', undefined, 'pdflatex');
+  assert.equal(mathpazo.fonts.serif, 'Palatino');
+  // newtxtext package detected
+  const newtx = typesetProfile('\\documentclass{article}\n\\usepackage{newtxtext,newtxmath}', undefined, 'pdflatex');
+  assert.equal(newtx.fonts.serif, 'Times New Roman');
+  // helvet+courier: only mono mapped
+  const hc = typesetProfile('\\documentclass{article}\n\\usepackage{helvet}\n\\usepackage{courier}', undefined, 'pdflatex');
+  assert.equal(hc.fonts.serif, null);
+  assert.equal(hc.fonts.mono, 'Courier');
 });
 
 test('parses CJK bold/italic faces and honours fontset=none', () => {

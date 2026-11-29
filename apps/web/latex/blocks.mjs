@@ -138,7 +138,7 @@ function paragraphs(text,record) {
     record?.(node,nodes.length,from,to);
     nodes.push(node);
   }
-  for(const separator of text.matchAll(/\n\s*\n/g)){
+  for(const separator of text.matchAll(/(?:\r\n|\r(?!\n)|\n)\s*(?:\r\n|\r(?!\n)|\n)/g)){
     append(separator.index);
     from=separator.index+separator[0].length;
   }
@@ -345,10 +345,15 @@ export function importBlock(block, options={}) {
     const sameLine = candidate ? math[1].slice(math[1].lastIndexOf('\n',candidate.index-1)+1,candidate.index) : '';
     const trailing = /(^|[^\\])(?:\\\\)*%/.test(sameLine) ? null : candidate;
     const leading = delimiter === 'equation' && !trailing ? /^(\s*)\\label\{([^{}\s]+)\}[ \t]*(?:\r?\n)?/.exec(math[1]) : null;
-    const latex = trailing ? math[1].slice(0,trailing.index).trimEnd()+trailing[2]
-      : leading ? leading[1]+math[1].slice(leading[0].length) : math[1];
+    // The label run (separator whitespace included) is kept verbatim so an
+    // unedited equation serializes byte-identically.
+    const latex = trailing ? math[1].slice(0,trailing.index).trimEnd()
+      : leading ? math[1].slice(leading.index + leading[0].length) : math[1];
     const label = trailing?.[1] ?? leading?.[2];
-    return { type: 'mathBlock', attrs: { latex, display: true, delimiter, ...(label && {label}) } };
+    const labelSource = trailing ? math[1].slice(latex.length)
+      : leading ? math[1].slice(0, leading.index + leading[0].length) : null;
+    return { type: 'mathBlock', attrs: { latex, display: true, delimiter,
+      ...(label && {label}), ...(labelSource && {labelSource}), ...(leading && {labelBefore:true}) } };
   }
   const environment = text.match(/^\\begin\{(align\*?|alignat\*?|flalign\*?|xalignat\*?|xxalignat\*?|IEEEeqnarray|eqnarray\*?|gather\*?|multline\*?|multlined|displaymath|math|split|aligned|alignedat|gathered|cases|dcases|drcases|rcases|[pbBvV]?matrix|[pbBvV]?smallmatrix|array|darray|subarray|empheq)\}([\s\S]*?)\\end\{\1\}$/);
   if (environment) return { type: 'mathBlock', attrs: { latex: text, display: true } };
@@ -367,16 +372,17 @@ export function importBlock(block, options={}) {
   if(tabularx)return tabularx;
   const tableFloat = parseTableFloat(text);
   if (tableFloat) {
+    if (tableFloat.other) return rawNode(block);
+    if (tableFloat.caption != null && !inlineContent(tableFloat.caption)) return rawNode(block);
+    if (tableFloat.shortCaption != null && !inlineContent(tableFloat.shortCaption)) return rawNode(block);
     const inner = tableFloat.body;
     const start = inner.indexOf('\\begin{tabular}');
     const end = inner.lastIndexOf('\\end{tabular}');
     const tabular = start >= 0 && end > start ? parseTable(inner.slice(start, end + '\\end{tabular}'.length)) : null;
     if (tabular) {
-      const outside = inner.slice(0,start) + inner.slice(end + '\\end{tabular}'.length);
       const stretch = /\\renewcommand\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner) ??
         /\\setlength\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner);
       const arrayStretch = stretch ? Number.parseFloat(stretch[1]) : null;
-      if (outside.replace(/\\centering\b|\\(?:caption|label)\{[^{}]*\}|\\renewcommand\s*\{\\arraystretch\}\s*\{[^{}]*\}|\\setlength\s*\{\\arraystretch\}\s*\{[^{}]*\}/g,'').replace(/[{}]/g,'').trim()) return rawNode(block);
       if (tabular.rows.some(row => row.cells.some(cell => !inlineContent(cell.trim())))) return rawNode(block);
       const booktabs = tabular.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
         tabular.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
@@ -393,9 +399,22 @@ export function importBlock(block, options={}) {
           columnRules: tabular.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false,
           arrayStretch: Number.isFinite(arrayStretch) ? arrayStretch : null,
           caption: tableFloat.caption,
+          shortCaption: tableFloat.shortCaption,
+          captionStarred: tableFloat.captionStarred,
           label: tableFloat.label,
           placement: tableFloat.placement,
           centered: tableFloat.centered,
+          floatSource: {
+            open: tableFloat.open,
+            body: tableFloat.body,
+            close: tableFloat.close,
+            prefix: inner.slice(0, start),
+            suffix: inner.slice(end + '\\end{tabular}'.length),
+            tabularLength: end + '\\end{tabular}'.length - start,
+            commands: tableFloat.commands,
+            placementFrom: tableFloat.placementFrom,
+            placementTo: tableFloat.placementTo,
+          },
         },
           content: tabular.rows.map(row => ({
             type: 'tableRow',

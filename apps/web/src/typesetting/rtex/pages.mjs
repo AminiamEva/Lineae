@@ -1,22 +1,26 @@
 import {matchingRasterHit,rasterContains,registeredRasterHits,stagedRasterPath} from './raster-assets.mjs';
 import {nativeFontFace} from './font-collection.mjs';
+import {alignPageCanvas,sizePageCanvas,CSS_PER_SP,SP_PER_BP} from './page-pixels.mjs';
 import {FontStore,Painter,inexactReason} from './upstream/webview/render.ts';
 import {fontKey} from './upstream/src/fontKey.ts';
 import {parseMapFile,parseEncFile,type1Outlines} from './upstream/src/type1.ts';
 import {hitMathField,hitMathGlyph} from '../../editor/native-math/hit.mjs';
 import {warmRows} from './warm-rows.mjs';
+import {nativeFrameStream} from './frame-stream.mjs';
+import {visiblePageWindow} from './page-window.mjs';
 import {cachedDrawingBox,matchObservedDrawingFonts,sameCachedDrawingItems} from './cached-drawings.mjs';
-
-const CSS_PER_SP=(96/72)/65781.76;
+import {indentStroke,markCenter} from '../../editor/paragraph-marks.mjs';
 
 // Strict read-only full-page adapter. No browser font fallback or inferred
 // glyph positions: a page is shown only when all its resources are exact.
-export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPaint,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile}) {
-  let generation=0,epoch=0,zoom=.75,revision=-1,layoutVersion=-1;
+export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile}) {
+  let generation=0,zoom=.75,revision=-1,layoutVersion=-1;
   let fonts=new FontStore();
   const imageResources=new Map(),imageLoads=new Map();
   const images={get:file=>imageResources.get(file)};
   const pages=new Map(),loaded=new Map();
+  const pageWindow=visiblePageWindow();
+  let orderedPages=[],resident=new Set();
   let frame=0;
   let ownership=null;
   let boundaries=[],boundaryMarks=[];
@@ -141,7 +145,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
     return true;
   }
   function locate(canvas,event) {
-    if(!canvas||!ownership)return null;
+    if(!canvas||!ownership||canvas.parentElement.dataset.paintRevision!==String(revision))return null;
     const page=Number(canvas.parentElement.dataset.nativePage);
     const args=[canvas.getBoundingClientRect(),{x:event.clientX,y:event.clientY},zoom,ownership.stamp,
       {...ownership.stamp,sourceRevision:revision,layoutVersion}];
@@ -321,7 +325,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
     try {accepted=await onMathHit?.(hit,stamp,moved?start.hit:null,sameGesture);}
     catch {accepted=false;}
     if(!sameGesture())return;
-    if(!accepted){clearSelection();return;}
+    if(!accepted||accepted==='rich'){clearSelection();return;}
     if(moved){showSelection(start.hit,hit);return;}
     clearSelection();
     showCaret(hit);
@@ -333,7 +337,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
     if(!canvas)return;
     const pageNumber=Number(canvas.parentElement.dataset.nativePage);
     const entry=pages.get(pageNumber);
-    if(entry?.canvas!==canvas)return;
+    if(entry?.canvas!==canvas||entry.dom.dataset.paintRevision!==String(revision))return;
     const rect=canvas.getBoundingClientRect(),scale=CSS_PER_SP*zoom;
     const x=(event.clientX-rect.left)/scale,y=(event.clientY-rect.top)/scale;
     if(ownership?.stamp.sourceRevision===revision&&ownership?.stamp.layoutVersion===layoutVersion){
@@ -355,8 +359,9 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
     const hits=entry.rasterHits?.filter(hit=>rasterContains(hit,x,y));
     if(hits?.length===1)onImageHit?.(hits[0].path,revision);
   });
-  async function prepare(dl,attempt) {
+  async function prepare(dl,attempt,current) {
     for(const info of Object.values(dl.images_info??{})){
+      if(!current())return;
       if(info.cached_picture||info.page>1||info.pages>1)throw new Error('Native image requires PDF rendering');
       if(!imageLoads.has(info.file)){
         const resource=getRaster?.(info.file);
@@ -368,10 +373,16 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
       }
       await imageLoads.get(info.file);
     }
-    for(const item of [...(dl.other??[]),...(dl.lines??[]).flatMap(line=>line.items)]) {
-      if(!['g','r','c','m','M','i'].includes(item[0]))throw new Error('Unsupported native drawing operation: '+item[0]);
+    if(!current())return;
+    const checkItems=items=>{
+      for(const item of items)if(!['g','r','c','m','M','i'].includes(item[0]))throw new Error('Unsupported native drawing operation: '+item[0]);
+    };
+    checkItems(dl.other??[]);
+    for(const line of dl.lines??[]){
+      checkItems(line.items);
     }
     for(const desc of Object.values(dl.fonts??{})) {
+      if(!current())return;
       if(desc.squeeze&&desc.squeeze!==1000)throw new Error('Unsupported native font squeeze');
       const key=fontKey(desc);
       if(!loaded.has(key))loaded.set(key,(async()=>{
@@ -392,22 +403,56 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
       })());
       await loaded.get(key);
     }
+    if(!current())return;
     const reason=inexactReason(dl,fonts,images);
     if(reason)throw new Error('Inexact native display list: '+reason);
   }
-  function draw(entry) {
-    const {canvas,dl}=entry;
+  function drawIndentMarks(entry,rows){
+    entry.dom.querySelector('.native-indent-marks')?.remove();
+    const indent=paragraphIndent?.()/CSS_PER_SP;
+    if(!Number.isFinite(indent)||indent<=0)return;
+    const dl=entry.dl,commands=[];
+    for(const [index,line] of dl.lines.entries()){
+      const replacement=rows?.get(index);
+      const current=replacement?.line??line;
+      const first=current.items.find(item=>item[0]==='g'||item[0]==='i'||item[0]==='r');
+      if(first?.[0]!=='g'||!Number.isFinite(current.x))continue;
+      const gap=first[4]-current.x;
+      // TeX's actual first-line indent box; skip centered lines, noindent
+      // paragraphs, and lines that start with a drawing or a rule.
+      if(Math.abs(gap-indent)>Math.max(256,indent*.015))continue;
+      const x=current.x+(replacement?.dx??0);
+      const fonts=replacement?warm.dl.fonts:dl.fonts;
+      const y=markCenter(first[5]+(replacement?.dy??0),fonts[first[1]]?.size??655360);
+      commands.push(indentStroke(x,x+gap,y,1/CSS_PER_SP));
+    }
+    if(!commands.length)return;
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+    svg.setAttribute('class','native-indent-marks');svg.setAttribute('aria-hidden','true');
+    svg.setAttribute('viewBox','0 0 '+dl.page_width+' '+dl.page_height);
+    path.setAttribute('vector-effect','non-scaling-stroke');path.setAttribute('d',commands.join(' '));
+    svg.append(path);entry.dom.prepend(svg);
+  }
+  function pageSize(dl) {
     const width=dl.page_width*CSS_PER_SP*zoom,height=dl.page_height*CSS_PER_SP*zoom;
     const dpr=window.devicePixelRatio||1;
-    const rows=warm?.pages.get(Number(entry.dom.dataset.nativePage));
-    const previous=entry.painted;
-    if(previous?.dl===dl&&previous.rows===rows&&previous.zoom===zoom&&previous.dpr===dpr)return;
     if(!Number.isFinite(width) || !Number.isFinite(height) || width<=0 || height<=0 ||
         width*dpr>16384 || height*dpr>16384)throw new Error('Unsupported native page dimensions or zoom');
+    return {width,height,dpr};
+  }
+  function draw(entry) {
+    const {canvas,dl}=entry;
+    const {width,height,dpr}=pageSize(dl);
+    const rows=warm?.pages.get(Number(entry.dom.dataset.nativePage));
+    const previous=entry.painted;
+    if(previous?.dl===dl&&previous.rows===rows&&previous.zoom===zoom&&previous.dpr===dpr){
+      entry.dom.dataset.paintRevision=String(warm?.revision??revision);
+      return;
+    }
     entry.dom.style.width=width+'px';entry.dom.style.height=height+'px';
-    canvas.style.width=width+'px';canvas.style.height=height+'px';
-    canvas.width=Math.ceil(width*dpr);canvas.height=Math.ceil(height*dpr);
+    sizePageCanvas(canvas,width,height,dpr);
     const ctx=canvas.getContext('2d');
+    ctx.resetTransform();
     ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
     const scale=CSS_PER_SP*zoom*dpr;
     entry.rasterHits=[];
@@ -422,50 +467,68 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
       else painter.draw(dl,line.items);
     }
     entry.painted={dl,rows,zoom,dpr};
+    entry.dom.dataset.paintRevision=String(warm?.revision??revision);
+    drawIndentMarks(entry,rows);
   }
   function redraw() {
-    if(pdfBacked)return;
-    cancelAnimationFrame(frame);
-    frame=requestAnimationFrame(()=>{
+    if(pdfBacked||frame)return;
+    frame=requestAnimationFrame(paintVisible);
+  }
+  function paintVisible(){
+      frame=0;
       try {
         const viewport=host.getBoundingClientRect();
         if(viewport.width&&viewport.height){
-          const bottom=Math.min(viewport.bottom,window.innerHeight)+1000;
-          for(const entry of pages.values()) {
-            if(entry.dom.hidden)continue;
-            const box=entry.dom.getBoundingClientRect();
-            if(box.bottom>=viewport.top-1000&&box.top<=bottom)draw(entry);
-            else if(entry.painted){
+          const scrollBox=host.parentElement?.getBoundingClientRect()??viewport;
+          const top=Math.max(0,viewport.top,scrollBox.top)-1000;
+          const bottom=Math.min(viewport.bottom,scrollBox.bottom,window.innerHeight)+1000;
+          const windowPages=pageWindow(orderedPages,host.dataset.skippedPages,top,bottom);
+          const next=new Set(windowPages.map(({entry})=>entry));
+          for(const entry of resident){
+            if(!next.has(entry)){
               entry.canvas.width=1;entry.canvas.height=1;
-              entry.painted=null;entry.rasterHits=[];
+              entry.painted=null;entry.rasterHits=[];delete entry.dom.dataset.paintRevision;
             }
+          }
+          resident=next;
+          for(const {entry,box} of windowPages){
+            alignPageCanvas(entry.canvas,box,window.devicePixelRatio||1);
+            draw(entry);
           }
         }
         if(revision>=0&&!warm)onPaint(revision);
+        // Status and document actions may move the paper. Read its pixel
+        // origin only after those controls have assumed their final size.
+        if(revision>=0)onFrame?.();
       } catch(error) {onError(error,revision);}
-    });
   }
-  async function layout(message) {
+  async function layout(message,next,current) {
     const stamp=message.versions;
-    if(stamp.source_revision<revision ||
-        (stamp.source_revision===revision && stamp.layout_version<layoutVersion))return;
-    const attempt=++generation;
-    const changed=message.pages_changed??[];
-    try {
-      // Prepare the complete changed set before changing anything visible.
-      for(const page of changed) {
-        if(page.exact!==true)throw new Error('LuaLaTeX reported an inexact page; PDF fallback is not integrated yet');
-        await prepare(page.dl,attempt);
-        if(attempt!==generation)return;
-      }
-      for(const page of changed) {
+    if(stamp.source_revision<(warm?.revision??revision))return;
+    for(const page of next.values()){
+        if(pages.get(page.page)?.dl===page.dl)continue;
+        if(page.exact!==true)throw new Error('LuaLaTeX reported a page that requires PDF rendering');
+        await prepare(page.dl,generation,current);
+        if(!current())return;
+    }
+    // Font loading can span zoom changes. Validate the whole candidate at
+    // the current scale before changing the mounted sheets or their owners.
+    for(const page of next.values())pageSize(page.dl);
+    present(message,next);
+  }
+  function present(message,next){
+      const stamp=message.versions;
+      for(const page of next.values()) {
         let entry=pages.get(page.page);
         if(!entry) {
-          const dom=document.createElement('div'),canvas=document.createElement('canvas');
+          // A preamble change restarts the host. Keep the presented canvas
+          // and its pending edits mounted until we paint their replacement.
+          const retained=host.querySelector(':scope > [data-native-page="'+page.page+'"]:not([data-pdf-page])');
+          const dom=retained??document.createElement('div'),canvas=retained?.querySelector('canvas')??document.createElement('canvas');
           dom.className='native-tex-page';canvas.setAttribute('aria-label','LuaLaTeX page '+page.page);
-          canvas.width=1;canvas.height=1;
+          if(!retained){canvas.width=1;canvas.height=1;dom.append(canvas);}
           dom.dataset.nativePage=String(page.page);
-          dom.append(canvas);entry={dom,canvas};pages.set(page.page,entry);
+          entry={dom,canvas};pages.set(page.page,entry);
         }
         entry.dl=page.dl;entry.exact=page.exact;
       }
@@ -473,7 +536,10 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
         if(number>message.pages_total){entry.dom.remove();pages.delete(number);}
       }
       if(pages.size!==message.pages_total)throw new Error('Native layout is missing page geometry');
-      host.replaceChildren(...[...pages].sort(([a],[b])=>a-b).map(([,entry])=>entry.dom));
+      orderedPages=Array.from({length:message.pages_total},(_,i)=>pages.get(i+1));
+      const ordered=orderedPages.map(entry=>entry.dom);
+      if(host.childElementCount!==ordered.length || ordered.some((dom,i)=>host.children[i]!==dom))
+        host.replaceChildren(...ordered);
       revision=stamp.source_revision;layoutVersion=stamp.layout_version;
       complete=message;warm=null;
       delete host.dataset.warmRevision;
@@ -484,39 +550,36 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
         entry.dom.style.width=entry.dl.page_width*CSS_PER_SP*zoom+'px';
         entry.dom.style.height=entry.dl.page_height*CSS_PER_SP*zoom+'px';
       }
-      redraw();
-    } catch(error) {if(attempt===generation)onError(error,stamp.source_revision);}
+      // A new sheet, its display list and its ownership map become visible
+      // together. A separately scheduled redraw exposes a blank/stale frame.
+      cancelAnimationFrame(frame);
+      paintVisible();
   }
-  // Preserve deltas in order while resources load. A later layout may omit an
-  // unchanged page which was first sent in the previous layout.
-  let pending=Promise.resolve();
-  function accept(message) {
-    if(!['LayoutUpdate','ParagraphUpdate'].includes(message.event))return;
-    const currentEpoch=epoch;
-    pending=pending.then(async()=>{
-      if(currentEpoch!==epoch)return;
-      if(message.event==='LayoutUpdate')return layout(message);
-      if(warm&&message.versions.source_revision<=warm.revision)return;
+  const stream=nativeFrameStream({layout,onError,
+    async paragraph(message,current){
+      if(warm && (message.versions.source_revision<=warm.revision || message.par_id!==warm.update.par_id))return;
       const overlay=warmRows(message,complete,pages);
       if(!overlay)return;
       try {
-        await prepare(message.dl,generation);
-        if(currentEpoch!==epoch)return;
-        warm={pages:overlay,dl:message.dl,revision:message.versions.source_revision};
+        await prepare(message.dl,generation,current);
+        if(!current())return;
+        warm={pages:overlay,dl:message.dl,revision:message.versions.source_revision,update:message};
         host.dataset.warmRevision=String(warm.revision);
         ownership=null;clearCaret();showFileBoundaries([]);showFoldedFiles([],false);redraw();
       } catch {/* Complete layout will handle unsupported resources. */}
-    }).catch(onError);
-  }
+    }
+  });
   function reset({clear=true}={}) {
-    epoch++;generation++;revision=-1;layoutVersion=-1;pending=Promise.resolve();ownership=null;drag=null;
-    complete=null;warm=null;pdfBacked=false;
+    stream.reset();generation++;revision=-1;layoutVersion=-1;ownership=null;drag=null;
+    complete=null;warm=null;pdfBacked=false;orderedPages=[];resident.clear();
+    pageWindow(orderedPages,undefined,0,0);
     delete host.dataset.warmRevision;
-    clearCaret();showFileBoundaries([]);showFoldedFiles([],false);cancelAnimationFrame(frame);previousCaret=null;pages.clear();loaded.clear();fonts=new FontStore();
+    clearCaret();showFileBoundaries([]);showFoldedFiles([],false);cancelAnimationFrame(frame);frame=0;previousCaret=null;pages.clear();loaded.clear();fonts=new FontStore();
     for(const resource of imageResources.values())resource.image.close();
     imageResources.clear();imageLoads.clear();if(clear)host.replaceChildren();
   }
-  function bindPdfLayout(stamp,geometry,views) {
+  function bindPdfLayout(message,geometry,views) {
+    const stamp=message.versions;
     if(geometry.size!==views.length||!views.length)return false;
     const entries=views.map(({number,dom,canvas,width,height})=>{
       const page=geometry.get(number);
@@ -524,17 +587,19 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
       // smaller than a CSS pixel at every supported zoom.
       const tolerance=66;
       if(!page||!Number.isFinite(width)||!Number.isFinite(height)||
-          Math.abs(width*65781.76-page.dl.page_width)>tolerance||
-          Math.abs(height*65781.76-page.dl.page_height)>tolerance)return null;
+          Math.abs(width*SP_PER_BP-page.dl.page_width)>tolerance||
+          Math.abs(height*SP_PER_BP-page.dl.page_height)>tolerance)return null;
       return {number,dom,canvas,dl:page.dl,exact:page.exact,rasterHits:registeredRasterHits(page.dl,getRaster)};
     });
     if(entries.some(entry=>!entry))return false;
     clearCaret();showFileBoundaries([]);showFoldedFiles([],false);ownership=null;pages.clear();pdfBacked=true;
     revision=stamp.source_revision;layoutVersion=stamp.layout_version;
+    complete=message;warm=null;
     for(const entry of entries){
       const {number,dom}=entry;
       dom.dataset.nativePage=String(number);
       pages.set(number,entry);
+      drawIndentMarks(entry);
     }
     return true;
   }
@@ -548,11 +613,21 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,onPain
     const glyphs=ownership?.selectionGlyphs.get(group);
     const page=hit.page,entry=pages.get(page);
     if(!entry||!glyphs)return {page};
-    let top=Infinity;
-    for(const glyph of glyphs)if(glyph.number===page)top=Math.min(top,glyph.glyph.bbox[1]);
-    return {page,y:Number.isFinite(top)?top/entry.dl.page_height:undefined};
+    let first=null,top=Infinity;
+    for(const glyph of glyphs){
+      if(glyph.number!==page)continue;
+      top=Math.min(top,glyph.glyph.bbox[1]);
+      if(!first||glyph.from16<first.from16)first=glyph;
+    }
+    return {page,y:Number.isFinite(top)?top/entry.dl.page_height:undefined,
+      x:first && group===owner?.paragraph && !glyphs.some(g=>g.number<page)
+        ?first.glyph.bbox[0]/entry.dl.page_width:undefined};
   }
-  return {blockAnchor,accept,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+  function paragraphLayout(){
+    return complete && {layout:complete,pages,warm,revision:warm?.revision??revision};
+  }
+  return {paragraphLayout,blockAnchor,accept:stream.accept,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+    delete entry.dom.dataset.paintRevision;
     entry.dom.style.width=entry.dl.page_width*CSS_PER_SP*zoom+'px';
     entry.dom.style.height=entry.dl.page_height*CSS_PER_SP*zoom+'px';
   }redraw();}};

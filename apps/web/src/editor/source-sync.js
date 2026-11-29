@@ -1,19 +1,78 @@
 import {plainTableCells,tableCellRanges} from './native-text/table-cells.mjs';
 import {containerParagraphRanges,plainContainerParagraphs,plainParagraphText} from './native-text/containers.mjs';
-import {paragraphSpelling,mathSpelling} from './source-spelling.mjs';
+import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mjs';
 import {includeEmptyParagraphs,ownsEditedRange,blockWhitespace,splitEditableBoundaries} from './source-boundaries.mjs';
 import { parseDocument } from '../../latex/document.mjs';
+import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
+import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
+import {parseTableFloat} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
 
 // This is a projection of the authoritative source, not a second document.
 // A rich edit may only replace a block whose original spelling round-trips
 // exactly. All other bytes (including comments, macros and separators) survive.
+const typingGap = node => node.type === 'paragraph' && !node.content?.length && !serialize(node).trim();
+
+const referenceSubtrees=new WeakMap();
+function containsSourceReference(node){
+  if(referenceSubtrees.has(node))return referenceSubtrees.get(node);
+  const attrs=node.attrs;
+  const result=Boolean(attrs.sourceCommand || attrs.labelSource || attrs.environmentSource ||
+    node.content.content.some(containsSourceReference));
+  referenceSubtrees.set(node,result);
+  return result;
+}
+
+export function requiresSourceProjection(doc){
+  // A keystroke replaces only its ancestors in the immutable ProseMirror
+  // tree. Never serialize the entire document just to choose a writeback path.
+  return containsSourceReference(doc) || doc.content.content.some(node=>node.type.name==='raw' ||
+    node.attrs.longtable || node.attrs.tblr || node.attrs.tabularx || node.attrs.figureSource);
+}
+
 export function sourceProjection(text, doc, options) {
+  const ordinary = projectBlocks(text,doc,options);
+  if (ordinary) return ordinary;
+  // TeX consumes a run of empty authoring paragraphs as one separator. Keep
+  // their zero-byte insertion points separate from the next serialized block.
+  const indices = doc.content.map((_,i)=>i).filter(i=>!typingGap(doc.content[i]));
+  if (!indices.length || indices.length===doc.content.length) return null;
+  const compact = projectBlocks(text,{...doc,content:indices.map(i=>doc.content[i])},options);
+  if (!compact) return null;
+  const blocks=[];
+  for (const block of compact.blocks) {
+    const index=indices[block.index]??doc.content.length;
+    if (block.count && indices[block.index+block.count-1]!==index+block.count-1) return null;
+    blocks.push({...block,index});
+  }
+  const starts=new Map(blocks.filter(block=>block.count).map(block=>{
+    // Put a new first-page line after the existing blank lines that precede
+    // a page break. They already separate the line from the preceding source.
+    const leading = doc.content[block.index].type==='pageBreak'
+      ? /^(?:[ \t]*\r?\n)*/.exec(block.raw)[0].length : 0;
+    return [block.index,block.from+leading];
+  }));
+  const parsed=parseDocument(text,options);
+  let next=text.length-parsed.end.length;
+  for(let index=doc.content.length-1;index>=0;index--){
+    if(!typingGap(doc.content[index])){next=starts.get(index);continue;}
+    if(next===undefined)return null;
+    const spacing=eolAt(text,next)+eolAt(text,next);
+    const emptyPrefix=/(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(text.slice(0,next))?'':spacing;
+    const emptySuffix=/^[ \t]*(?:\r?\n)[ \t]*(?:\r?\n)/.test(text.slice(next))?'':spacing;
+    blocks.push({emptyPrefix,emptySuffix,index,count:1,raw:'',from:next,to:next,editable:true,typingGap:true,text,
+      snapshot:JSON.stringify([doc.content[index]])});
+  }
+  blocks.sort((a,b)=>a.from-b.from || a.index-b.index || a.to-b.to);
+  return {text,blocks,count:doc.content.length};
+}
+
+function projectBlocks(text, doc, options) {
   const parsed = parseDocument(text, options);
   if (!parsed) return null;
   let offset = parsed.start.length, index = 0;
@@ -23,7 +82,7 @@ export function sourceProjection(text, doc, options) {
     const canonical = nodes.map(serialize).join('').trim();
     const spelling=mathSpelling(raw,nodes)??paragraphSpelling(raw,canonical,nodes)??
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
-    const block = { spelling, from: offset, to: offset + raw.length, index, count, raw,
+    const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text,
       editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
@@ -42,8 +101,20 @@ export function sourceProjection(text, doc, options) {
 // trivia. Only the transaction's top-level paragraph may own the patch.
 function standaloneTextChanges(text,projection,snapshot,before,after,index) {
   const previous=before.content[index], next=after.content[index];
-  const empty=node=>node.type==='paragraph' && !node.content?.length && !serialize(node).trim();
-  if(!['paragraph','heading'].includes(previous?.type)||next?.type!==previous.type)return null;
+  const empty=typingGap;
+  if(!snapshot||!['paragraph','heading'].includes(previous?.type)||next?.type!==previous.type)return null;
+  // Enter can change only the number of visual paragraphs. Their source
+  // ownership is an insertion point, never the following paragraph's bytes.
+  if(empty(previous) && index<before.content.length-1){
+    const saved=JSON.parse(snapshot);
+    if(JSON.stringify(saved.content.filter(node=>!empty(node)))===JSON.stringify(before.content.filter(node=>!empty(node)))){
+      const base=projection?.text===text && snapshot===JSON.stringify(before)?projection:null;
+      const gap=(base??sourceProjection(text,before))?.blocks.find(b=>b.typingGap&&b.index===index);
+      if(gap){
+        return [{from:gap.from,to:gap.to,insert:gap.emptyPrefix+serialize(next).slice(0,-2)+gap.emptySuffix}];
+      }
+    }
+  }
   if(snapshot!==JSON.stringify(before)) {
     // Double-clicking below a terminal table can add a visual typing paragraph.
     // Accept only extra empty paragraphs after the exact imported document.
@@ -77,13 +148,15 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index) {
     if(at<mapped.from || at>mapped.to)return null;
     return [{from:at,to:at,insert:serialize(next).slice(0,-2)}];
   }
+  if(empty(previous) && !mapped && index<before.content.length-1)return null;
   const nodes=mapped ? before.content : before.content.filter(node=>!empty(node));
   const sourceIndex=mapped ? index : before.content.slice(0,index).filter(node=>!empty(node)).length;
   if(empty(previous) && index===before.content.length-1) {
     const parsed=parseDocument(text);
     if(!parsed || parsed.blocks.flatMap(importBlocks).length!==sourceIndex)return null;
     const at=text.length-parsed.end.length;
-    return [{from:at,to:at,insert:parsed.eol+serialize(next).slice(0,-2)+parsed.eol}];
+    const eol=eolAt(text,at);
+    return [{from:at,to:at,insert:eol+serialize(next).slice(0,-2)+eol}];
   }
   const base=nodes.length===before.content.length && projection?.text===text ? projection :
     sourceProjection(text,{...before,content:nodes});
@@ -98,6 +171,10 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index) {
     if(start>=0 && !block.raw.slice(0,start).trim() && !block.raw.slice(start+oldBody.length).trim())
       return minimalChange(oldBody,newBody,block.from+start);
   }
+  if(!block.editable){
+    const changes=typedProseChange(block,previous,next);
+    if(changes)return changes;
+  }
   const updated=nodes.slice();
   updated[sourceIndex]=next;
   const changes=richSourceChanges(base,{...after,content:updated});
@@ -111,7 +188,7 @@ export function standaloneParagraphDraft(text,projection,snapshot,before,after,i
   const draft=changes.reduceRight((value,{from,to,insert})=>value.slice(0,from)+insert+value.slice(to),text);
   const [patch]=changes;
   const owner=projection?.text===text && projection.blocks.find(block=>block.index===index &&
-    block.count===1 && block.editable && !block.spelling && block.snapshot===JSON.stringify([before.content[index]]));
+    block.count===1 && block.editable && !block.typingGap && !block.spelling && block.snapshot===JSON.stringify([before.content[index]]));
   // Retain a proven block boundary across keystrokes, including when deleting
   // its last character. Re-parsing whitespace alone would lose that position.
   if(owner && changes.length===1 && patch.from>=owner.from && patch.to<=owner.to) {
@@ -128,7 +205,7 @@ export function standaloneParagraphDraft(text,projection,snapshot,before,after,i
   return {draft,changes,projection:sourceProjection(draft,after)};
 }
 
-export function richSourceChanges(projection, doc) {
+export function richSourceChanges(projection, doc, {editProse=false}={}) {
   if (!projection) return null;
   if (doc.content.length !== projection.count) {
     const before = projection.blocks.flatMap(block => JSON.parse(block.snapshot));
@@ -136,23 +213,153 @@ export function richSourceChanges(projection, doc) {
     let first=0, oldEnd=before.length, newEnd=doc.content.length;
     while(first<oldEnd && first<newEnd && same(before[first],doc.content[first])) first++;
     while(oldEnd>first && newEnd>first && same(before[oldEnd-1],doc.content[newEnd-1])) {oldEnd--;newEnd--;}
+    if(oldEnd===first && before[first]?.type==='paragraph' && doc.content.slice(first,newEnd).every(typingGap)){
+      const next=projection.blocks.find(b=>b.index===first && b.count===1);
+      if(next){
+        const eol=eolAt(projection.text,next.from);
+        return [{from:next.from,to:next.from,insert:(eol+eol).repeat(newEnd-first)}];
+      }
+    }
     const block=projection.blocks.find(block=>ownsEditedRange(block,first,oldEnd));
-    if (!block) return oldEnd>=first+2&&newEnd===first+1
-      ?plainParagraphJoin(projection,before.slice(first,oldEnd),doc.content[first],first):null;
+    if (!block) {
+      if(oldEnd>=first+2 && newEnd===first+1)return plainParagraphJoin(projection,before.slice(first,oldEnd),doc.content[first],first);
+      const owner=oldEnd===first+1 && projection.blocks.find(b=>b.index===first && b.count===1);
+      return owner?paragraphSplitChange(projection,owner,before[first],doc.content.slice(first,newEnd)):null;
+    }
     const nodes=doc.content.slice(block.index,block.index+block.count+doc.content.length-before.length);
+    const split=paragraphSplitChange(projection,block,before[block.index],nodes);
+    if(split)return split;
     return patchBlock(block,nodes);
   }
   const changes = [];
   for (const block of projection.blocks) {
     const nodes = doc.content.slice(block.index, block.index + block.count);
     if (JSON.stringify(nodes) === block.snapshot) continue;
-    const patch = patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
-      inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tikzFigureChanges(block,nodes)??
+    const typed=editProse && !block.editable && nodes.length===1
+      ?typedProseChange(block,JSON.parse(block.snapshot)[0],nodes[0]):null;
+    const patch = typed ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
+      commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
     changes.push(...patch);
   }
   return changes;
+}
+
+// Comments are invisible to the AST but must survive edits of the visible
+// text. Patch the comment-stripped source and re-map offsets; the final
+// re-import check refuses anything that does not round-trip exactly.
+function commentProseChanges(block,nodes){
+  const [before]=JSON.parse(block.snapshot),[after]=nodes;
+  if(block.count!==1||nodes.length!==1||before?.type!=='paragraph'||after?.type!=='paragraph'||
+     JSON.stringify(before.attrs)!==JSON.stringify(after.attrs)||
+     before.content?.length!==after.content?.length||!before.content?.length||
+     !block.raw.includes('%'))return null;
+  let index=-1;
+  for(let i=0;i<before.content.length;i++){
+    if(JSON.stringify(before.content[i])===JSON.stringify(after.content[i]))continue;
+    if(index>=0||before.content[i].type!=='text'||after.content[i].type!=='text'||
+       JSON.stringify(before.content[i].marks??[])!==JSON.stringify(after.content[i].marks??[]))return null;
+    index=i;
+  }
+  if(index<0)return null;
+  const oldText=before.content[index].text,nextText=after.content[index].text;
+  let prefix=0,suffix=0;
+  while(prefix<oldText.length&&prefix<nextText.length&&oldText[prefix]===nextText[prefix])prefix++;
+  while(suffix<oldText.length-prefix&&suffix<nextText.length-prefix&&
+        oldText[oldText.length-1-suffix]===nextText[nextText.length-1-suffix])suffix++;
+  const oldSeg=oldText.slice(prefix,oldText.length-suffix);
+  const newSeg=nextText.slice(prefix,nextText.length-suffix);
+  // Trailing spaces before a comment are separators, not content: keep the
+  // original run in place and diff only the core. A pure insertion (empty
+  // oldSeg) is a valid typing edit at the anchored position.
+  const core=oldSeg.replace(/[ \t]+$/,'');
+  const replace=newSeg.replace(/[ \t]+$/,'');
+  if(!core && !replace)return null;
+  // The unchanged prefix anchors the (possibly single-character) core so a
+  // word edit cannot match the wrong occurrence.
+  const needle=oldText.slice(0,oldText.length-suffix);
+  const leading=block.raw.length-block.raw.trimStart().length;
+  const trimmed=block.raw.trim();
+  const commentPattern=/%[^\r\n]*(?:\r\n|\r|\n)?[ \t]*/g;
+  const stripped=trimmed.replace(commentPattern,'');
+  const [restoredBefore]=importBlocks(stripped);
+  if(!restoredBefore||serialize(restoredBefore).trim()!==serialize(before).trim())return null;
+  let at=-1,count=0,pos=stripped.indexOf(needle);
+  while(pos>=0){count++;at=pos;pos=stripped.indexOf(needle,pos+1);}
+  if(count!==1)return null;
+  const coreAt=at+prefix;
+  const comments=[],commentRe=/%[^\r\n]*(?:\r\n|\r|\n)?[ \t]*/g;
+  let comment;
+  while((comment=commentRe.exec(trimmed)))comments.push([comment.index,comment.index+comment[0].length]);
+  const map=new Array(stripped.length+1);
+  { let si=0,ci=0;
+    for(let ti=0;ti<trimmed.length&&si<stripped.length;){
+      if(ci<comments.length&&ti===comments[ci][0]){ti=comments[ci][1];ci++;}
+      else map[si++]=ti++;
+    }
+    // The tail of trimmed may be pure comments: the boundary right after the
+    // last visible character must map to the comment start, not its end.
+    map.fill(si>0?map[si-1]+1:0,si);
+  }
+  const rawChanges=minimalChange(core,replace,coreAt).map(change=>({
+    from:leading+map[change.from],to:leading+map[change.to],insert:change.insert}));
+  // A deletion spanning comment bytes would silently erase them: the AST
+  // cannot see the loss, so refuse before applying.
+  if(rawChanges.some(change=>change.from<change.to &&
+      comments.some(([c0,c1])=>change.from<c1+leading && change.to>c0+leading)))return null;
+  const draft=rawChanges.toReversed().reduce((text,change)=>
+    text.slice(0,change.from)+change.insert+text.slice(change.to),block.raw);
+  const [restoredAfter]=importBlocks(draft);
+  return restoredAfter&&serialize(restoredAfter).trim()===serialize(after).trim()
+    ? rawChanges.map(change=>({...change,from:change.from+block.from,to:change.to+block.from})) : null;
+}
+
+function typedProseChange(block,before,after) {
+  if(block.count!==1 || before?.type!=='paragraph' || after?.type!=='paragraph' ||
+      JSON.stringify(before.attrs)!==JSON.stringify(after.attrs) || !before.content?.length)return null;
+  const old=before.content,next=after.content??[];
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  let first=0,left=old.length,right=next.length;
+  while(first<left && first<right && same(old[first],next[first]))first++;
+  while(first<left && first<right && same(old[left-1],next[right-1])){left--;right--;}
+  if(left-first>1 || right-first>1 || (left===first && right===first))return null;
+  const removed=first<left?old[first]:null, inserted=first<right?next[first]:null;
+  if((removed && removed.type!=='text') || (inserted && inserted.type!=='text') ||
+      (removed && inserted && !same(removed.marks,inserted.marks)))return null;
+  const spelling=proseSpelling(block.raw,serialize(before).slice(0,-2),before.content);
+  return spelling?patchSpelling(block,serialize(after).slice(0,-2),spelling):null;
+}
+
+// Enter is an authored separator. A TeX import discards horizontal space at
+// paragraph edges, so re-importing the joined result cannot prove this edit.
+// Verify the original bytes and both inline halves before inserting the break.
+function paragraphSplitChange(projection,block,original,parts) {
+  if(block.count!==1 || parts.length<2 || original?.type!=='paragraph' ||
+      parts.some(node=>node.type!=='paragraph') || block.snapshot!==JSON.stringify([original]))return null;
+  const joined=[];
+  for(const part of parts)for(const child of part.content??[]){
+    const last=joined.at(-1);
+    if(child.type==='text' && last?.type==='text' && JSON.stringify(last.marks)===JSON.stringify(child.marks)){
+      joined[joined.length-1]={...last,text:last.text+child.text};
+    }else joined.push(child);
+  }
+  if(JSON.stringify(original.content??[])!==JSON.stringify(joined))return null;
+  let previous=serialize(original).slice(0,-2);
+  if(!previous.trim())return null;
+  const eol=eolAt(projection.text,block.from);
+  let replacement=parts.map(node=>serialize(node).slice(0,-2)).join(eol+eol);
+  const spelling=block.spelling;
+  if(spelling?.unicode && spelling.canonicalBody===previous)return patchSpelling(block,replacement,spelling);
+  if(spelling?.canonical && previous.startsWith(spelling.canonical) && replacement.startsWith(spelling.canonical)){
+    previous=spelling.original+previous.slice(spelling.canonical.length);
+    replacement=spelling.original+replacement.slice(spelling.canonical.length);
+  }
+  const at=block.raw.indexOf(previous);
+  if(at>=0 && !block.raw.slice(0,at).trim() && !block.raw.slice(at+previous.length).trim())
+    return minimalChange(previous,replacement,block.from+at);
+  const mapped=proseSpelling(block.raw,previous,original.content);
+  return mapped?patchSpelling(block,replacement,mapped,true):null;
 }
 
 // Imported tabular rows may have extra space before their terminators.
@@ -182,12 +389,12 @@ function patchPlainTabular(block, nodes) {
   }
   const from = offsets[change.from], to = offsets[change.to];
   if (i !== oldBody.length || from === undefined || to === undefined) return null;
-  const eol = raw.slice(from).match(/\r?\n/)?.[0] ?? raw.match(/\r?\n/)?.[0] ?? '\n';
+  const start = block.from + block.raw.indexOf(raw);
+  const eol = eolAt(block.text ?? raw, start + from);
   const insert = change.insert.replaceAll('\n', eol);
   const updated = raw.slice(0, from) + insert + raw.slice(to);
   const imported = importBlocks(updated);
   if (imported.length !== 1 || serialize(imported[0]).trim() !== newBody) return null;
-  const start = block.from + block.raw.indexOf(raw);
   return [{from:start+from, to:start+to, insert}];
 }
 
@@ -225,7 +432,7 @@ export function standaloneMathChanges(projection,doc) {
   for(const block of projection.blocks){
     const nodes=doc.content.slice(block.index,block.index+block.count);
     if(JSON.stringify(nodes)===block.snapshot)continue;
-    const patch=mathBodyChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??
+    const patch=mathBodyChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??
       tikzFigureChanges(block,nodes)??containerProseChanges(block,nodes);
     if(!patch)return null;
     changes.push(...patch);
@@ -272,10 +479,10 @@ function plainTableChanges(block,nodes) {
     const next=nextCell?.content?.[0]?.content;
     if(token?.kind!=='inlineMath'||token.index!==0||token.end!==text.length||
       oldCell?.content?.length!==1||nextCell?.content?.length!==1||old?.length!==1||next?.length!==1||
-      old[0].type!=='math'||next[0].type!=='math'||old[0].attrs.latex!==token.latex||typeof next[0].attrs.latex!=='string')return null;
-    const previous={...next[0],attrs:{...next[0].attrs,latex:token.latex}};
+      old[0].type!=='math'||next[0].type!=='math'||inlineMathBody(old[0].attrs.latex,token.delimiter)!==token.latex||typeof next[0].attrs.latex!=='string')return null;
+    const previous={...next[0],attrs:{...next[0].attrs,latex:old[0].attrs.latex}};
     if(JSON.stringify(previous)!==JSON.stringify(old[0]))return null;
-    return minimalChange(token.latex,next[0].attrs.latex,offset+token.delimiter.length);
+    return minimalChange(token.latex,inlineMathBody(next[0].attrs.latex,token.delimiter),offset+token.delimiter.length);
   }
   for(const {row,column,text,offset} of cells){
     const oldCell=before.content[row]?.content?.[column];
@@ -296,6 +503,88 @@ function plainTableChanges(block,nodes) {
   }
   if(!patches.length||JSON.stringify(restored)!==block.snapshot)return null;
   return patches;
+}
+
+// Wrapper attribute edits (caption, label, placement, centering, stretch) on a
+// float table patch only the wrapper command spans. Regenerating the float from
+// the canonical serializer would also reorder wrapper commands and rewrite
+// their spelling; and a float whose wrapper cannot be proven safe is refused.
+const floatAttrKeys = ['caption','shortCaption','captionStarred','label','placement','centered','arrayStretch'];
+function floatCaptionSource(attrs, eol) {
+  if (attrs.captionStarred || attrs.caption != null || attrs.shortCaption != null) {
+    const star = attrs.captionStarred ? '*' : '';
+    const short = attrs.shortCaption != null ? '[' + attrs.shortCaption + ']' : '';
+    return '\\caption' + star + short + '{' + (attrs.caption ?? '') + '}' + eol;
+  }
+  return null;
+}
+function tableFloatAttrChanges(block,nodes) {
+  const [before]=JSON.parse(block.snapshot),[after]=nodes;
+  if(nodes.length!==1||before?.type!=='table'||after?.type!=='table'||
+    JSON.stringify(before.content)!==JSON.stringify(after.content))return null;
+  const float=parseTableFloat(block.raw);
+  if(!float||float.other)return null;
+  const changed=floatAttrKeys.filter(key=>before.attrs[key]!==after.attrs[key]);
+  if(!changed.length)return null;
+  for(const key of Object.keys(before.attrs)) {
+    if(floatAttrKeys.includes(key))continue;
+    if(JSON.stringify(before.attrs[key])!==JSON.stringify(after.attrs[key]))return null;
+  }
+  const base=block.from;
+  const spans=new Map(float.commands.map(entry=>[entry.command,entry]));
+  const edits=[];
+  const bodyStart=float.open.length;
+  const eolAtHere=offset=>eolAt(block.text??block.raw,base+offset);
+  const caption=floatCaptionSource(after.attrs,eolAtHere(Math.max(bodyStart-1,0)));
+  const label=after.attrs.label!=null?'\\label{'+after.attrs.label+'}'+eolAtHere(Math.max(bodyStart-1,0)):null;
+  const centering=after.attrs.centered?'\\centering'+eolAtHere(Math.max(bodyStart-1,0)):null;
+  const stretch=Number.isFinite(after.attrs.arrayStretch)
+    ?'\\renewcommand{\\arraystretch}{'+after.attrs.arrayStretch+'}'+eolAtHere(Math.max(bodyStart-1,0)):null;
+  const bodyLead=/^[\r\n][ \t]*/.exec(float.body)?.[0].length??0;
+  const anchor=()=>bodyStart+(spans.get('centering')?.to??bodyLead);
+  const inserts=new Map();
+  const replace=(command,next)=>{
+    const span=spans.get(command);
+    if(span){
+      const existing=block.raw.slice(bodyStart+span.from,bodyStart+span.to);
+      if(existing!==(next??''))edits.push({from:bodyStart+span.from,to:bodyStart+span.to,insert:next??''});
+    }else if(next){
+      const at=anchor();
+      inserts.set(at,[...(inserts.get(at)??[]),next]);
+    }
+  };
+  // Canonical wrapper order: \centering, stretch, \caption, \label.
+  replace('centering',centering);
+  replace('arraystretch',stretch);
+  replace('caption',caption);
+  replace('label',label);
+  for(const [at,list] of inserts)edits.push({from:at,to:at,insert:list.join('')});
+  if(float.placementFrom!=null){
+    if(after.attrs.placement!=null){
+      if(after.attrs.placement!==float.placement)edits.push({from:float.placementFrom,to:float.placementTo,insert:'['+after.attrs.placement+']'});
+    }else edits.push({from:float.placementFrom,to:float.placementTo,insert:''});
+  }else if(after.attrs.placement!=null){
+    const at=float.open.indexOf('}')+1;
+    edits.push({from:at,to:at,insert:'['+after.attrs.placement+']'});
+  }
+  if(!edits.length)return null;
+  edits.sort((a,b)=>a.from-b.from);
+  if(edits.some((edit,i)=>i&&edit.from<edits[i-1].to))return null;
+  const draft=[...edits].sort((a,b)=>b.from-a.from)
+    .reduce((value,edit)=>value.slice(0,edit.from)+edit.insert+value.slice(edit.to),block.raw);
+  const imported=importBlocks(draft);
+  // Import reads an empty caption argument as '' while the editor may spell
+  // the same state as null; compare against the spelling the draft produces.
+  const emitCaption=after.attrs.captionStarred||after.attrs.caption!=null||after.attrs.shortCaption!=null;
+  const afterNorm=emitCaption&&after.attrs.caption==null
+    ?{...after,attrs:{...after.attrs,caption:''}}:after;
+  // Serialization preserves the saved wrapper's command order, so an
+  // insertion (e.g. \centering) makes the draft serialize differently from
+  // the edited node. Compare both under the draft's own wrapper instead.
+  if(imported.length!==1||imported[0].type!=='table'||!imported[0].attrs?.floatSource)return null;
+  const reparented={...afterNorm,attrs:{...afterNorm.attrs,floatSource:imported[0].attrs.floatSource}};
+  if(serialize(imported[0])!==serialize(reparented))return null;
+  return edits.map(edit=>({from:base+edit.from,to:base+edit.to,insert:edit.insert}));
 }
 
 function containerProseChanges(block,nodes) {
@@ -330,7 +619,6 @@ function theoremParagraphChanges(block,nodes) {
   if(Math.abs(delta)!==1)return null;
   const removed=delta>0?1:2,added=delta>0?2:1;
   const paragraphs=plainContainerParagraphs(block.raw).filter(({path})=>path.length===1);
-  const eol=block.raw.includes('\r\n')?'\r\n':'\n';
   for(const {from,text,container,path:[index]} of paragraphs){
     if(container!=='theoremBlock')continue;
     const last=paragraphs.find(part=>part.path[0]===index+removed-1);
@@ -345,6 +633,7 @@ function theoremParagraphChanges(block,nodes) {
     restored.content.splice(index,added,...before.content.slice(index,index+removed));
     if(JSON.stringify(restored)!==JSON.stringify(before))continue;
     if(delta<0&&!/^[ \t]*\r?\n[ \t]*\r?\n\s*$/.test(block.raw.slice(from+text.length,last.from)))return null;
+    const eol=eolAt(block.text??block.raw,block.from+from);
     const replacement=replacementNodes.map(node=>serialize(node).slice(0,-2)).join(eol+eol);
     const draft=block.raw.slice(0,from)+replacement+block.raw.slice(end);
     if(importBlocks(draft).map(serialize).join('')!==serialize(after))return null;
@@ -382,11 +671,11 @@ function inlineMathChanges(block,nodes) {
   const restored=structuredClone(after),patches=[];
   for(const [ordinal,index] of math.entries()){
     const original=before.content[index],updated=after.content[index],token=tokens[ordinal];
-    if(original.attrs.latex!==token.latex||original.attrs.delimiter!==token.delimiter||
+    if(inlineMathBody(original.attrs.latex,token.delimiter)!==token.latex||(original.attrs.delimiter??'$')!==token.delimiter||
       updated?.type!=='math'||typeof updated.attrs.latex!=='string')return null;
-    restored.content[index].attrs.latex=token.latex;
-    if(token.latex!==updated.attrs.latex)patches.push(...minimalChange(token.latex,updated.attrs.latex,
-      block.from+token.index+token.delimiter.length));
+    restored.content[index].attrs.latex=original.attrs.latex;
+    const revised=inlineMathBody(updated.attrs.latex,token.delimiter);
+    if(token.latex!==revised)patches.push(...minimalChange(token.latex,revised,block.from+token.index+token.delimiter.length));
   }
   return patches.length&&JSON.stringify([restored])===block.snapshot?patches:null;
 }
@@ -403,7 +692,7 @@ function markedInlineProseChanges(block,nodes) {
   for(const [index,part] of parts.entries()){
     const old=before.content[index],next=after.content[index];
     if(part.kind==='math'){
-      if(old.type!=='math'||old.attrs.latex!==part.latex||JSON.stringify(old)!==JSON.stringify(next))return null;
+      if(old.type!=='math'||inlineMathBody(old.attrs.latex,old.attrs.delimiter)!==part.latex||JSON.stringify(old)!==JSON.stringify(next))return null;
       continue;
     }
     if(part.kind==='break'){
@@ -460,8 +749,30 @@ function patchIsolatedTables(block,nodes) {
   return changes;
 }
 
+function patchSpelling(block,body,spelling,split=false){
+  const {canonicalBody:old,map,start,comments=[],italic=[],protectedRanges=[]}=spelling;
+  const [patch]=minimalChange(old,body,0);
+  let {from,to}=patch;
+  while(from>0 && map[start+from]===null)from--;
+  while(to<old.length && map[start+to]===null)to++;
+  const trailing=from===to && comments.find(c=>c.offset===start+from && !/[\r\n]$/.test(block.raw.slice(c.from,c.to)));
+  // When the source block ends inside a comment, appending after it would
+  // comment out the newly typed text. Keep that insertion on its left edge.
+  const a=trailing?trailing.from:map[start+from];
+  const b=from===to?a:comments.find(c=>c.offset===start+to)?.from??map[start+to];
+  if(!Number.isInteger(a)||!Number.isInteger(b))return null;
+  if(comments.some(c=>a<c.to && b>c.from))return null;
+  if(protectedRanges.some(atom=>a<atom.to && b>atom.from))return null;
+  let insert=patch.insert;
+  if(split && insert.includes('\\textit{')){
+    const mark=italic.findLast(m=>m.from<=a && a<=m.to);
+    if(mark)insert=insert.replaceAll('\\textit{',mark.command+'{');
+  }
+  return [{from:block.from+a,to:block.from+b,insert:old.slice(from,patch.from)+insert+old.slice(patch.to,to)}];
+}
+
 function patchBlock(block,nodes) {
-    const math=mathBodyChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??
+    const math=mathBodyChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??
       tikzFigureChanges(block,nodes)??theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes);
     if(math)return math;
     if (nodes.some(node => node.type === 'raw')) return null;
@@ -477,12 +788,7 @@ function patchBlock(block,nodes) {
     if(nodes.some(unsafe))return null;
     if(block.spelling?.unicode){
       if(nodes.length!==1||nodes[0].type!=='paragraph')return null;
-      const spelling=block.spelling,body=serialize(nodes[0]).slice(0,-2),old=spelling.canonicalBody;
-      const [patch]=minimalChange(old,body,0);let from=patch.from,to=patch.to;
-      while(from>0&&spelling.map[spelling.start+from]===null)from--;
-      while(to<old.length&&spelling.map[spelling.start+to]===null)to++;
-      const a=spelling.map[spelling.start+from],b=spelling.map[spelling.start+to];if(!Number.isInteger(a)||!Number.isInteger(b))return null;
-      return [{from:block.from+a,to:block.from+b,insert:old.slice(from,patch.from)+patch.insert+old.slice(patch.to,to)}];
+      return patchSpelling(block,serialize(nodes[0]).slice(0,-2),block.spelling);
     }
     let [leading,trailing] = block.emptyPrefix!==undefined&&!block.raw.trim()?[block.emptyPrefix,block.emptySuffix??'']:blockWhitespace(block.raw);
     const body = nodes.map(serialize).join('').trim();

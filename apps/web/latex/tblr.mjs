@@ -15,7 +15,7 @@ function group(source,start,open='{',close='}') {
   return null;
 }
 function trivia(source,index=0) {
-  const re=/(?:\s+|%[^\r\n]*(?:\r?\n|$))*/y;
+  const re=/(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
   re.lastIndex=index;re.exec(source);return re.lastIndex;
 }
 function clean(source) {
@@ -353,8 +353,8 @@ export function editTblrRow(source,index,remove=false,offset) {
   let {from}=edge,to=from;
   let insert=(edge.terminated?'':' \\\\')+eol+' & '.repeat(table.columns.length-1)+'\\\\';
   if(remove){
-    const lineStart=raw.lastIndexOf('\n',edge.start-1)+1;
-    const newline=/^[ \t]*\r?\n/.exec(raw.slice(edge.from));
+    const lineStart=Math.max(raw.lastIndexOf('\n',edge.start-1),raw.lastIndexOf('\r',edge.start-1))+1;
+    const newline=/^[ \t]*(?:\r\n|\r|\n)/.exec(raw.slice(edge.from));
     const wholeLine=newline&&!raw.slice(lineStart,edge.start).trim();
     from=wholeLine?lineStart:edge.start;
     to=edge.from+(wholeLine?newline[0].length:0);

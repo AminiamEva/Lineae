@@ -39,7 +39,7 @@ export function serializeHeadingLabel(attrs) {
   if(!attrs.label)return '';
   const saved=attrs.labelSource,start=typeof saved==='string'?trivia(saved,0):0;
   const parsed=typeof saved==='string'?referenceAt(saved,start):null;
-  return parsed?.kind==='label' && parsed.end===saved.length
-    ? saved.slice(0,start)+serializeReference({key:attrs.label,sourceCommand:saved.slice(start)},'label')
+  return parsed?.kind==='label'
+    ? saved.slice(0,start)+serializeReference({key:attrs.label,sourceCommand:saved.slice(start,parsed.end)},'label')+saved.slice(parsed.end)
     : '\\label{'+attrs.label+'}';
 }

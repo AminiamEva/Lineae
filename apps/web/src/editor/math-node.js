@@ -7,6 +7,41 @@ import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
 import { mathDocumentSource, mathEditorSource, numberedMathRows } from '../../latex/math-environments.mjs';
 import { installMathFieldStyle } from './math-field-style.js';
+import {inlineMathBody} from '../../latex/math-delimiters.mjs';
+import { containedMathEdit } from './math-align.mjs';
+
+// A hidden reusable field runs the same MathLive normalization pipeline on a
+// candidate value. The live field cannot be reused because it holds the
+// user's model; and the previous value can no longer be recovered from it.
+let scratchField = null;
+function normalizeWithScratch(latex, {inline}) {
+  if (typeof document === 'undefined') return null;
+  if (!scratchField?.isConnected) {
+    const host = document.createElement('span');
+    host.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    host.inert = true;
+    host.setAttribute('aria-hidden', 'true');
+    const root = host.attachShadow({mode:'closed'});
+    scratchField = root.appendChild(document.createElement('math-field'));
+    document.body.append(host);
+  }
+  scratchField.setAttribute('default-mode', inline ? 'inline-math' : 'math');
+  scratchField.value = mathEditorSource(latex, {inline});
+  return scratchField.value;
+}
+
+// Each field remembers the normalized value of its last committed edit, so the
+// next edit can be diffed in normalized space without a scratch pass.
+const fieldSpelling = new WeakMap();
+function containedMathLatex(previous, value, field, {inline}) {
+  const cached = fieldSpelling.get(field);
+  const normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, {inline});
+  if (!normalizedOld) return null;
+  const edit = containedMathEdit(previous, normalizedOld, value, {inline});
+  if (!edit) return null;
+  if (normalizeWithScratch(edit.latex, {inline}) !== value) return null;
+  return edit.latex;
+}
 
 let mathPointerField=null;
 if(typeof document!=='undefined')document.addEventListener('pointerdown',event=>{mathPointerField=event.composedPath().find(node=>node?.tagName==='MATH-FIELD')??null;},true);
@@ -230,16 +265,26 @@ function eraseMathObject(field, backward) {
   return true;
 }
 
+export function focusMathKeyboard(field) {
+  field.focus();
+  // MathLive marks itself focused before its keyboard sink accepts input.
+  const root=field.shadowRoot,sink=root?.querySelector('[part~="keyboard-sink"]');
+  if (sink && root.activeElement!==sink) sink.focus({preventScroll:true});
+}
+
 export function focusFormula(editor, id, onFocus) {
-  requestAnimationFrame(() => {
-    editor.state.doc.descendants((node, position) => {
-      if (node.attrs.id === id) {
-        const field=editor.view.nodeDOM(position)?.querySelector('math-field');
-        field?.focus();
-        if(field)onFocus?.(field);
-        return false;
-      }
-    });
+  editor.state.doc.descendants((node, position) => {
+    if (node.attrs.id !== id) return;
+    const field = editor.view.nodeDOM(position)?.querySelector('math-field');
+    if (!field) return false;
+    const activate = () => {
+      if (!field.isConnected) return;
+      focusMathKeyboard(field);
+      onFocus?.(field);
+    };
+    if (field._mathfield) activate();
+    else field.addEventListener('mount', activate, {once:true});
+    return false;
   });
 }
 
@@ -255,7 +300,9 @@ export function insertFormula(editor, display = false, latex = '', range, onFocu
       range = { from:$start.before(), to:$start.after() };
     }
   }
-  const chain = editor.chain().focus();
+  // The new field receives the very next key. A deferred editor.focus()
+  // here would take the keyboard back from MathLive after insertion.
+  const chain = editor.chain();
   if (range) chain.insertContentAt(range, content);
   else chain.insertContent(content);
   chain.run();
@@ -335,29 +382,87 @@ function unwrapBraces(value) {
   return text;
 }
 
+function editedFieldValue(field, previous) {
+  const oldModel = field._mathfield?.model;
+  const value = field.value;
+  if (!oldModel) return value;
+  const defaultStyle=field.getAttribute('data-lineae-default-displaystyle');
+  // Deleting the final glyph can leave an empty group around the default
+  // style that we added. Restore the new-field caret for the next command.
+  if (defaultStyle==='applied' && emptyMath(value)) {
+    // MathLive's replaceAll omits an empty group when collecting atoms.
+    // Remove it from the tree in the current input transaction, preserving
+    // the root's initial caret atom and the existing undo boundary.
+    for(const atom of oldModel.root.body.slice(1))oldModel.root.removeChild(atom);
+    field.position=0;
+    field.setAttribute('data-lineae-default-displaystyle','');
+    return '';
+  }
+  if (defaultStyle!=='') {
+    // After an edit MathLive reserializes a style as a braced group. Preserve
+    // the author's original whole-field declaration. The root's source cache
+    // is invalidated by the next model change, including inserting a sibling.
+    if (previous.startsWith('\\displaystyle ') && value.startsWith('{\\displaystyle ') &&
+        oldModel.root.body.length === 2 && oldModel.root.body[1].command === '\\displaystyle') {
+      const source = unwrapBraces(value);
+      oldModel.root.verbatimLatex = source;
+      return source;
+    }
+    return value;
+  }
+  if (!value.trim() || value.includes('\\')) return value;
+  const selection = field.selection;
+  const paths = selection.ranges.map(range => range.map(offset => mathPositionPath(oldModel, offset)));
+  field.setAttribute('data-lineae-default-displaystyle','applied');
+  // MathLive may deliver one input notification after multiple typed letters.
+  // The style creates an extra outer atom. Keep the same editable positions
+  // inside it so the next Backspace deletes the letter beside the caret.
+  field.setValue('\\displaystyle ' + value, {silenceNotifications: true});
+  const model = field._mathfield.model;
+  const wrapper = model.root.body.find(atom => atom.command === '\\displaystyle');
+  const parent = wrapper ? mathPositionPath(model, model.offsetOf(wrapper)) : [];
+  const endOfBody = model.offsetOf((wrapper ?? model.root).body.at(-1));
+  const ranges = paths.map(range => range.map(path => {
+    const offset = mathOffsetAtPath(model, [...parent, ...path]);
+    return offset >= 0 ? offset : Math.max(0, endOfBody);
+  }));
+  field.selection = {direction: selection.direction, ranges};
+  return field.value;
+}
+
 export function toggleDisplayStyle(field) {
   field.removeAttribute('data-lineae-default-displaystyle');
   const latex = unwrapBraces(field.value);
   const grouped = /^\\displaystyle\{([\s\S]*)\}$/.exec(latex);
   const prefixed = /^\\displaystyle\s*([\s\S]*)$/.exec(latex);
-  field.focus();
-  if (grouped || prefixed) {
-    field.value = (grouped ? grouped[1] : prefixed[1]).trim();
-    field.executeCommand('moveToMathfieldEnd');
-    const position = field.position;
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    requestAnimationFrame(() => { if (field.isConnected) { field.focus(); field.position = position; } });
-    return false;
-  }
-  field.value = '\\displaystyle{' + latex + '}';
+  const removingStyle = Boolean(grouped || prefixed);
+  focusMathKeyboard(field);
+  field.value = removingStyle ? (grouped ? grouped[1] : prefixed[1]).trim() : '\\displaystyle{' + latex + '}';
   field.executeCommand('moveToMathfieldEnd');
-  // The two closing braces of the wrapper are offsets of their own; the caret
-  // belongs two steps earlier, inside the styled body, so typing keeps editing
-  // the formula instead of appending after it.
-  field.position = Math.max(0, field.lastOffset - 2);
+  // The wrapper's closing braces occupy two offsets. Keep the caret inside it.
+  const styledPosition = () => Math.max(0, field.lastOffset - 2);
+  const position = removingStyle ? field.position : styledPosition();
+  if (!removingStyle) field.position = position;
   field.dispatchEvent(new Event('input', { bubbles: true }));
-  requestAnimationFrame(() => { if (field.isConnected) { field.focus(); field.position = Math.max(0, field.lastOffset - 2); } });
-  return true;
+
+  if (!field.isConnected) return !removingStyle;
+  focusMathKeyboard(field);
+  if (field.matches(':focus-within')) return !removingStyle;
+  const owner = field.ownerDocument;
+  const previousFocus = owner.activeElement;
+  const deadline = performance.now() + 500;
+  function restoreFocus() {
+    if (!field.isConnected || (owner.activeElement !== previousFocus && owner.activeElement !== field)) return;
+    // MathLive ignores focus requests while its previous keyboard transition is pending.
+    if (field._mathfield?.focusBlurInProgress) {
+      if (performance.now() < deadline) requestAnimationFrame(restoreFocus);
+      return;
+    }
+    focusMathKeyboard(field);
+    field.position = removingStyle ? position : styledPosition();
+  }
+  requestAnimationFrame(restoreFocus);
+  return !removingStyle;
 }
 
 function leaveFormula(editor, position, node, backward) {
@@ -398,7 +503,7 @@ const arrowTurns = {
   '\\Updownarrow':'\\Leftrightarrow',
 };
 const caretCollapsed = field => field.selection.ranges.every(([start,end]) => start === end);
-const emptyMath = value => !value || /^\\displaystyle\{\s*\}$/.test(value) || /^\\displaystyle\s*$/.test(value);
+const emptyMath = value => !value || /^[\s{]*\\displaystyle[\s{}]*$/.test(value);
 
 function addDisplayLine(field) {
   const model = field._mathfield?.model;
@@ -480,7 +585,7 @@ export const MathNode = Node.create({
   renderHTML: ({ node }) => ['span', { 'data-math': '', 'data-latex': node.attrs.latex,
     'data-math-delimiter':node.attrs.delimiter,'data-math-display':String(node.attrs.display) }, node.attrs.latex],
   // Plain-text clipboard output keeps the source so formulas survive a copy.
-  renderText: ({ node }) => node.attrs.display ? '\\[' + node.attrs.latex + '\\]' : '$' + node.attrs.latex + '$',
+  renderText: ({ node }) => node.attrs.display ? '\\[' + node.attrs.latex + '\\]' : '$' + inlineMathBody(node.attrs.latex,'$') + '$',
   addNodeView() {
     return ({ node, editor, getPos }) => {
       const dom = document.createElement(node.isBlock ? 'div' : 'span');
@@ -592,19 +697,40 @@ export const MathNode = Node.create({
       let pendingKey = null;
       let pendingDollar = false;
       let oneScript = null;
-      let commandPalette = false;
       let exitedStyleAt = null;
       let replacedOperator = null;
       let pointerFocus = 0;
+      let leftDuringFocus = false;
       let scriptCleanupQueued = false;
       let escaping = false;
       let escapingTimer = 0;
+      let lastFieldValue;
+      function commitField() {
+        if (!field.isConnected || !field._mathfield) return;
+        const position = getPos();
+        if (!Number.isInteger(position) || editor.state.doc.nodeAt(position) !== node) return;
+        const value = editedFieldValue(field, node.attrs.latex);
+        const inline = !node.isBlock;
+        const latex = containedMathLatex(node.attrs.latex, value, field, {inline}) ??
+          mathDocumentSource(value, node.attrs.latex, {inline});
+        lastFieldValue = field.value;
+        if (node.attrs.latex === latex) return;
+        fieldSpelling.set(field, {latex, value});
+        editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, {...node.attrs, latex}));
+        rememberSelection();
+      }
+      function flushField() {
+        // MathLive can deliver its input event on the next animation frame.
+        // Transfer the last keystroke before the outer selection moves.
+        if (lastFieldValue !== undefined && lastFieldValue !== field.value) commitField();
+      }
       const clearEscape=()=>{escaping=false;};
       document.addEventListener('pointerdown',clearEscape,true);
       const finish = backward => {
         pointerFocus++;
         commitUnclosedFences(field);
         clearEmptyScripts(field);
+        flushField();
         escaping = true;
         clearTimeout(escapingTimer);
         escapingTimer = setTimeout(() => { escaping = false; }, 700);
@@ -615,7 +741,7 @@ export const MathNode = Node.create({
         let attempts=0;
         const settleFocus=()=>{
           const active=editor.view.dom.ownerDocument.activeElement;
-          if(active===editor.view.dom)return;
+          if(!escaping||editor.isDestroyed||active!==field&&active!==field.ownerDocument.body)return;
           editor.view.focus();
           if(++attempts<4)requestAnimationFrame(settleFocus);
         };
@@ -636,6 +762,7 @@ export const MathNode = Node.create({
         // A freshly moved/undone node can still have a queued outer-editor focus.
         // Finish the explicit formula click after that frame without moving its caret.
         if (event.button !== 0 || event.shiftKey) return;
+        leftDuringFocus = false;
         const focusRequest=++pointerFocus;
         const model=field._mathfield?.model;
         const target=event.composedPath().find(element=>element?.dataset?.atomId);
@@ -659,31 +786,40 @@ export const MathNode = Node.create({
         }
         requestAnimationFrame(() => {
           if(field.isConnected&&focusRequest===pointerFocus&&mathPointerField===field){
-            field.focus();
-            // Moving a table row can leave MathLive's focus flag set while its
-            // native keyboard sink is blurred. Restore the actual DOM focus.
-            if(field.ownerDocument.activeElement!==field)
-              field.shadowRoot?.querySelector('[part~="keyboard-sink"]')?.focus({preventScroll:true});
+            focusMathKeyboard(field);
           }
         });
       },true);
       field.addEventListener('focus', () => {
+        lastFieldValue ??= field.value;
+        leftDuringFocus = false;
         if (escaping) {
           queueMicrotask(() => {
             if (escaping && field.ownerDocument.activeElement !== editor.view.dom) editor.view.focus();
           });
           return;
         }
-        commandPalette = false;
         field.setAttribute('data-lineae-editing','');
       });
+      function finishBlur() {
+        if (!field.isConnected || field.hasFocus() || field.hasAttribute('data-lineae-command-open')) return;
+        field.removeAttribute('data-lineae-editing');
+        clearEmptyScripts(field);
+        flushField();
+      }
+      field.addEventListener('lineae-close-math-command', finishBlur);
       field.addEventListener('compositionstart', () => enterEmptyOperatorBody(field), true);
-      field.addEventListener('blur', () => {
+      field.addEventListener('blur', event => {
+        if (event.relatedTarget || escaping) {
+          pointerFocus++;
+          if (field._mathfield?.focusBlurInProgress) leftDuringFocus = true;
+        }
+        if (field.hasAttribute('data-lineae-command-open')) return;
         field.removeAttribute('data-lineae-editing');
         pendingKey=null; pendingDollar=false; oneScript=null; replacedOperator=null;
         // The command palette takes focus, so a blank subscript typed with "_"
         // must survive until the chosen command is inserted into it.
-        queueMicrotask(()=>{if(field.isConnected&&!field.hasFocus()&&!commandPalette)clearEmptyScripts(field);});
+        queueMicrotask(finishBlur);
       });
       field.addEventListener('selection-change',()=>{
         rememberSelection();
@@ -691,7 +827,8 @@ export const MathNode = Node.create({
         scriptCleanupQueued=true;
         queueMicrotask(()=>{
           scriptCleanupQueued=false;
-          if(field.isConnected && caretCollapsed(field))clearEmptyScripts(field,field.hasFocus());
+          if(field.isConnected && !field.hasAttribute('data-lineae-command-open') && caretCollapsed(field))
+            clearEmptyScripts(field,field.hasFocus());
         });
         queueMicrotask(()=>{
           if(!field.isConnected)return;
@@ -701,23 +838,7 @@ export const MathNode = Node.create({
       });
       field.addEventListener('lineae-commit-fences', () => commitUnclosedFences(field));
 
-      field.addEventListener('input', () => {
-        if (field.hasAttribute('data-lineae-default-displaystyle') && field.value.trim() &&
-            !field.value.includes('\\') && !/^\\displaystyle\b/.test(field.value)) {
-          field.removeAttribute('data-lineae-default-displaystyle');
-          field.value = '\\displaystyle ' + field.value;
-          field.executeCommand('moveToMathfieldEnd');
-          field.dispatchEvent(new Event('input',{bubbles:true}));
-          return;
-        }
-        const latex=mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock});
-        if(node.attrs.latex===latex)return;
-        const position = getPos();
-        if (typeof position === 'number') {
-          editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, { ...node.attrs, latex }));
-          rememberSelection();
-        }
-      });
+      field.addEventListener('input', commitField);
       let leavingStructure = false;
       field.addEventListener('lineae-leave-formula',()=>finish(false));
       field.addEventListener('lineae-math-newline',()=>{if(node.isBlock){field.focus();addDisplayLine(field);}});
@@ -729,7 +850,10 @@ export const MathNode = Node.create({
       field.addEventListener('lineae-math-builtin', event => {
         const {command,backward}=event.detail;
         if(command==='palette') {
-          commandPalette=true;
+          // The first character of a new inline field may still be awaiting
+          // normalization to displaystyle. Save its mapped selection before
+          // the completion session takes a snapshot and temporarily owns focus.
+          flushField();
           dom.dispatchEvent(new CustomEvent('lineae-math-command',{bubbles:true,detail:{field}}));
         } else if(command==='nextSlot'||command==='previousSlot') {
           const next=command==='nextSlot'&&replacedOperator?.arrow&&caretCollapsed(field)&&
@@ -901,6 +1025,7 @@ export const MathNode = Node.create({
         if (['forward','backward'].includes(event.detail.direction)) finish(event.detail.direction === 'backward');
       });
       field.addEventListener('mount', () => {
+        lastFieldValue ??= field.value;
         field.mathVirtualKeyboardPolicy = 'manual';
         field.popoverPolicy = 'off';
         field.inlineShortcuts = {};
@@ -914,6 +1039,27 @@ export const MathNode = Node.create({
         if(fontSize>0&&lineHeight>0)field.registers.baselineSkip=lineHeight/fontSize;
         installMathFieldStyle(field);
         field.toggleAttribute('data-lineae-editing',field.hasFocus());
+        // MathLive completes onFocus on a timer and ignores onBlur until then.
+        // If focus has already left the field, that timer must not take the
+        // next keystroke or interrupt composition in the newly focused editor.
+        const mathfield = field._mathfield;
+        const keyboard = mathfield?.keyboardDelegate;
+        if (keyboard) {
+          const focusKeyboard = keyboard.focus;
+          keyboard.focus = (...args) => {
+            if (!leftDuringFocus || field.matches(':focus-within')) return focusKeyboard.apply(keyboard, args);
+            leftDuringFocus = false;
+            // Finish the ignored blur after MathLive has finished its focus callback.
+            queueMicrotask(() => {
+              if (field._mathfield === mathfield && !field.matches(':focus-within'))
+                mathfield.onBlur({dispatchEvents:false});
+            });
+          };
+          field.addEventListener('unmount', () => {
+            keyboard.focus = focusKeyboard;
+            leftDuringFocus = false;
+          }, {once:true});
+        }
         const root=field.shadowRoot;
         if (!root) return;
         const markIntegrands=()=>{
@@ -944,12 +1090,22 @@ export const MathNode = Node.create({
         dom,
         update(next) {
           if (next.type !== node.type) return false;
+          const sourceChanged = next.attrs.latex !== node.attrs.latex;
           node = next;
           dom.dataset.latex = node.attrs.latex;
           renderNumbers();
-          if (mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock}) !== node.attrs.latex) {
-            const latex=mathEditorSource(node.attrs.latex,{inline:!node.isBlock});
-            if (field.value !== latex) field.value=latex;
+          if (sourceChanged) {
+            if (mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock}) !== node.attrs.latex) {
+              const latex=mathEditorSource(node.attrs.latex,{inline:!node.isBlock});
+              const spelling=fieldSpelling.get(field);
+              if (spelling?.latex !== node.attrs.latex || spelling.value !== field.value) {
+                fieldSpelling.delete(field);
+                if (field.value !== latex) field.value=latex;
+                const model=field._mathfield?.model;
+                if (model) model.root.verbatimLatex=latex;
+              }
+            }
+            lastFieldValue = field.value;
           }
           return true;
         },

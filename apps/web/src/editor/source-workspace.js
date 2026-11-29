@@ -37,7 +37,7 @@ function element(tag, className) {
   return node;
 }
 
-export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, configurableKeys = false }) {
+export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, configurableKeys = false }) {
   const lifecycle = new AbortController();
   const panel = element('section', 'tex-workspace');
   panel.hidden = true;
@@ -56,7 +56,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   const message = element('span', 'tex-message');
   message.setAttribute('role', 'status');
   const format = element('span', 'tex-format');
-  const indentOnSave=()=>getPreferences()?.editing.indentOnSave??true;
+  const indentOnSave=()=>getPreferences()?.editing.indentOnSave??false;
   head.append(icon('sourceFile'), filename, dirty, actions);
   body.append(code, divider, preview);
   foot.append(position, message);
@@ -195,6 +195,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     const cursor = view.state.selection.main.head;
     const line = view.state.doc.lineAt(cursor);
     position.textContent = t('行','Ln') + ' ' + line.number + '   ' + t('列','Col') + ' ' + (cursor - line.from + 1);
+    onStatusChange();
     for (const [button, label] of buttons) {
       button.title = label();
       button.setAttribute('aria-label', button.title);
@@ -216,6 +217,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   }
   function layout() {
     foot.hidden=panel.hidden;
+    message.hidden=panel.hidden;
     richActions.hidden=!expanded;
     document.body.classList.toggle('source-workspace-visible',!panel.hidden);
     panel.classList.toggle('is-expanded', expanded);
@@ -324,7 +326,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     if (pageState.hidden === null) page.removeAttribute('hidden');
     else page.setAttribute('hidden', pageState.hidden);
     page.inert = pageState.inert;
-    if (!page.hidden) window.scrollTo(pageState.x,pageState.y);
+    if (!page.hidden) pageState.viewport.scrollTo(pageState.x,pageState.y);
     pageState = undefined;
   }
   function destroy() {
@@ -358,7 +360,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       refresh();
       updatePreview();
     },
-    mountStatus(footer){footer.prepend(foot);},
+    mountStatus(metrics,notices){metrics.append(foot);notices.append(message);},
     setPreviewZoom,
     get hidden() { return panel.hidden; },
     get split() { return expanded; },
@@ -409,7 +411,10 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     get value() { return value(); },
     open(text, mounted = false) {
       if (lifecycle.signal.aborted) return;
-      pageState ??= {hidden:page.getAttribute('hidden'), inert:page.inert, x:window.scrollX, y:window.scrollY};
+      if (!pageState) {
+        const viewport = page.closest('main') ?? document.scrollingElement;
+        pageState = {hidden:page.getAttribute('hidden'), inert:page.inert, viewport, x:viewport.scrollLeft, y:viewport.scrollTop};
+      }
       panel.hidden = false;
       replace(text);
       page.hidden = true;

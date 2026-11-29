@@ -1,0 +1,173 @@
+// rtex placement IDs refer to source spans. Display-list line.par and line.unit
+// belong to the output routine and are deliberately never treated as source IDs.
+const ligatures = new Map([...'\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06'].map((c,i) => [c,['ff','fi','fl','ffi','ffl','st','st'][i]]));
+const space = c => Boolean(c && /\s/u.test(c));
+const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+
+
+function rowGeometry(record, page) {
+  if(record.geometry?.page===page)return record.geometry;
+  const {line,dx,dy,dl}=record,w=dl.page_width,h=dl.page_height;
+  if (!(w>0 && h>0)) return null;
+  const glyphs=[];
+  let left=Infinity,right=-Infinity;
+  for (const item of line.items) {
+    if (item[0]==='g') {
+      const [, ,code, ,x,y,advance]=item;
+      if (![x,y,advance].every(Number.isFinite)) return null;
+      const start=(x+dx)/w,end=(x+dx+advance)/w;
+      left=Math.min(left,start,end);right=Math.max(right,start,end);
+      const char=Number.isInteger(code)&&code>=0&&code<=0x10ffff ? String.fromCodePoint(code) : '';
+      glyphs.push({char:ligatures.get(char)??char,left:start,right:end,y:(y+dy)/h});
+    } else if (item[0]==='r') {
+      left=Math.min(left,(item[1]+dx)/w);right=Math.max(right,(item[1]+dx+item[3])/w);
+    }
+  }
+  if (!Number.isFinite(left)) return null;
+  record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs};
+  return record.geometry;
+}
+
+// Only map caret boundaries if the glyph sequence of this *already owned*
+// paragraph accounts for the text. A non-bijective shaping cluster has no
+// inferred interior caret; the mounted editor handles that case.
+function caretStops(rows,entry) {
+  if (!entry || entry.text===null) return null;
+  const text=entry.text;
+  const glyphs=rows.flatMap(row=>row.glyphs.map(g=>({g,row})));
+  let skip=0;
+  if (entry.heading) {
+    const label=entry.element.getAttribute?.('data-section-number')??'';
+    if (label && glyphs.slice(0,[...label].length).map(({g})=>g.char).join('')===label) skip=[...label].length;
+  }
+  const stops=new Map();
+  // Keep selection addresses in the original UTF-16 spelling. LuaTeX can
+  // compose an accented cluster into one glyph, or output several glyphs for
+  // one editing unit. Neither result introduces an interior caret stop.
+  const segments=/[^\x00-\x7f]/.test(text)?segmenter.segment(text):null;
+  let offset=0;
+  for(let i=skip;i<glyphs.length;i++) {
+    const {g,row}=glyphs[i];
+    while(space(text[offset])) offset++;
+    let consumed=g.char.length,end=g;
+    if (!g.char || !text.startsWith(g.char,offset)) {
+      if (g.char==='-' && glyphs[i+1]?.row!==row && offset>0) continue;
+      const authored=segments?.containing(offset);
+      if(!g.char || authored?.index!==offset)return null;
+      const normalized=authored.segment.normalize('NFD');
+      let drawn=g.char.normalize('NFD');
+      while(drawn.length<normalized.length && glyphs[i+1]?.row===row){
+        end=glyphs[++i].g;
+        drawn=(drawn+end.char).normalize('NFD');
+      }
+      if(drawn!==normalized)return null;
+      consumed=authored.segment.length;
+    }
+    // Both ends of a soft wrap have the same UTF-16 offset, especially in
+    // Chinese without spaces. Keep both physical insertion positions.
+    const at={row,x:g.left,y:g.y};
+    const previous=stops.get(offset);
+    if(previous && previous.row!==row)at.upstream=previous;
+    stops.set(offset,at);
+    offset+=consumed;
+    stops.set(offset,{row,x:end.right,y:end.y});
+  }
+  while(space(text[offset])) offset++;
+  if(segments)for(const pos of stops.keys()){
+    if(pos<text.length && segments.containing(pos)?.index!==pos)stops.delete(pos);
+  }
+  return stops.size && offset===text.length ? stops : null;
+}
+
+// Range endpoints are ProseMirror content offsets. A wrapped boundary can
+// contribute to both rows. Use the glyph envelope for a wholly selected
+// mixed paragraph, even when there are no verified interior text stops.
+export function paragraphSelectionRows(paragraph,from,to,whole=false){
+  if(whole)return paragraph.rows;
+  if(!paragraph.stops || from>=to)return [];
+  const lines=new Map();
+  function include(stop){
+    const row=stop.row,box=lines.get(row);
+    if(box){box.left=Math.min(box.left,stop.x);box.right=Math.max(box.right,stop.x);}
+    else lines.set(row,{page:row.page,top:row.top,bottom:row.bottom,left:stop.x,right:stop.x});
+  }
+  for(const [pos,stop] of paragraph.stops){
+    if(pos<from || pos>to)continue;
+    include(stop);
+    if(stop.upstream)include(stop.upstream);
+  }
+  return [...lines.values()].filter(box=>box.right>box.left);
+}
+
+export function paragraphFrame(layout, pages, owners, warm) {
+  const byElement=new Map(),byPage=new Map(),byPosition=new Map(),indices=new Map();
+  if (!layout || !owners?.size) return {byElement,byPage,byPosition};
+  for(const place of layout.placements??[]) {
+    const entry=owners.get(place.par_id);
+    if (!entry) continue;
+    const fragments=warm?.update.par_id===place.par_id ? warm.update.fragments : place.fragments;
+    const rows=[];
+    let valid=true;
+    for(const frag of fragments??[]) {
+      const page=pages.get(frag.page);
+      const count=frag.last_line-frag.first_line+1;
+      if (!page || frag.approximate || !(count>0) || frag.xs?.length!==count || frag.baselines?.length!==count) {valid=false;break;}
+      if (!indices.has(frag.page)) indices.set(frag.page,placedRowIndex(page.dl,warm?.pages.get(frag.page)));
+      for(let i=0;i<count;i++) {
+        const row=placedRow(indices.get(frag.page),frag.xs[i],frag.baselines[i]);
+        // A display entered in vertical mode is preceded by TeX's empty
+        // paragraph line. Its placement is real, but it owns no painted ink.
+        if(entry.node?.type.name==='mathBlock' && row?.line.items.length===0)continue;
+        const geometry=row && rowGeometry(row,frag.page);
+        if (!geometry) {valid=false;break;}
+        rows.push(geometry);
+      }
+      if (!valid) break;
+    }
+    if (!rows.length||!valid) continue;
+    // Most paragraphs never receive a caret in this frame. Shape-to-text
+    // alignment is only needed for a hit or the active selection.
+    let stops;
+    const paragraph={entry,rows,get stops(){
+      if(stops===undefined)stops=caretStops(rows,entry);
+      return stops;
+    }};
+    byElement.set(entry.element,paragraph);
+    if(Number.isInteger(entry.position))byPosition.set(entry.position,paragraph);
+    for(const row of rows) {
+      if (!byPage.has(row.page)) byPage.set(row.page,[]);
+      byPage.get(row.page).push({paragraph,row});
+    }
+  }
+  return {byElement,byPage,byPosition};
+}
+
+export function paragraphHit(frame,page,x,y) {
+  const near=(frame?.byPage.get(page)??[]).filter(({row})=>
+    x>=row.left-.003 && x<=row.right+.003 && y>=row.top-.002 && y<=row.bottom+.002);
+  const inside=near.filter(({row})=>x>=row.left&&x<=row.right&&y>=row.top&&y<=row.bottom);
+  const hits=inside.length?inside:near;
+  if(hits.length!==1) return null;
+  const {paragraph,row}=hits[0];
+  if(!paragraph.stops) return null;
+  let offset=null, distance=Infinity;
+  for(const [pos,stop] of paragraph.stops) {
+    const candidate=stop.row===row?stop:stop.upstream?.row===row?stop.upstream:null;
+    if(candidate && Math.abs(candidate.x-x)<distance){offset=pos;distance=Math.abs(candidate.x-x);}
+  }
+  return offset===null?null:{element:paragraph.entry.element,text:paragraph.entry.text,offset,
+    upstream:paragraph.stops.get(offset).upstream?.row===row};
+}
+
+// Wrap boundaries belong to the end of one line and the start of the next.
+export function paragraphLineEdge(stops,row,end) {
+  let edge=null;
+  for(const [offset,stop] of stops){
+    const upstream=stop.upstream?.row===row;
+    if(stop.row!==row && !upstream)continue;
+    edge={offset,upstream};
+    if(!end)break;
+  }
+  return edge;
+}
+import {placedRowIndex,placedRow} from './placed-rows.mjs';

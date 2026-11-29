@@ -6,7 +6,11 @@ import {RecoveryStore} from './recovery.mjs';
 
 const editable = kind => kind === 'tex' || kind === 'bib';
 const sameBytes = (left, right) => left.length === right.length && left.every((byte, index) => byte === right[index]);
-const decode = bytes => new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes);
+const hasBom = bytes => bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+// Working strings never contain U+FEFF; the BOM is recorded per file and
+// re-emitted on save so disk bytes stay identical.
+const decode = bytes => new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+const encode = (text, bom) => new TextEncoder().encode(bom ? '\uFEFF' + text : text);
 
 /** File handles remain in the adapter; source strings are never newline-normalized. */
 export class Project {
@@ -37,8 +41,8 @@ export class Project {
       if (files.has(path)) throw new Error(`Duplicate project path: ${path}`);
       const kind = fileKind(path);
       const bytes = await this.adapter.read(path);
-      const text = kind === 'tex' || kind === 'bib' ? new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes) : null;
-      files.set(path, {id:crypto.randomUUID(), path, kind, bytes, saved:text, draft:text, dirty:false});
+      const text = kind === 'tex' || kind === 'bib' ? decode(bytes) : null;
+      files.set(path, {id:crypto.randomUUID(), path, kind, bytes, saved:text, draft:text, dirty:false, hadBom: editable(kind) && hasBom(bytes)});
     }
     this.files = files;
     this.directories = directories;
@@ -132,7 +136,7 @@ export class Project {
     try {this.storage?.setItem(this.metadataKey,JSON.stringify(metadata));this.persistenceError=this.diskRecoveryError || this.preferenceError || this.adapter.preferenceError || '';}
     catch(error){this.persistenceError='Project settings could not be persisted: '+error.message;}
     if(this.adapter.checkpoint && !this.diskRecoveryError){
-      const state={...metadata,drafts:[...this.files.values()].filter(file=>file.dirty).map(({path,saved,draft})=>({path,saved,draft}))};
+      const state={...metadata,drafts:[...this.files.values()].filter(file=>file.dirty).map(({path,saved,draft,hadBom})=>({path,saved,draft,hadBom}))};
       // Preserve recovered versions until the user has chosen whether to restore.
       if(this.diskRecovery.length)state.drafts=this.diskRecovery;
       this.pendingCheckpoint=this.pendingCheckpoint.then(()=>this.adapter.checkpoint(state)).catch(error=>{this.persistenceError='Disk checkpoint failed: '+error.message;});
@@ -150,7 +154,7 @@ export class Project {
         file={id,path,kind:fileKind(path),missing:true};this.files.set(path,file);
       }
       if(!file || !editable(file.kind))continue;
-      Object.assign(file,{saved:draft.saved,draft:draft.draft,bytes:new TextEncoder().encode(draft.saved),dirty:draft.draft!==draft.saved});this.scan(file);restored++;
+      Object.assign(file,{saved:draft.saved,draft:draft.draft,bytes:encode(draft.saved,!!draft.hadBom),hadBom:!!draft.hadBom,dirty:draft.draft!==draft.saved});this.scan(file);restored++;
     }
     if(!this.mainFileId)this.mainFileId=[...this.files.values()].find(file=>file.kind==='tex')?.id ?? null;
     if(!this.activeFileId)this.activeFileId=this.mainFileId;
@@ -234,7 +238,7 @@ export class Project {
     if (disk.length !== file.bytes.length || disk.some((value, index) => value !== file.bytes[index])) {
       throw new Error(`File changed on disk: ${file.path}`);
     }
-    const draft = snapshot ?? file.draft, bytes = new TextEncoder().encode(draft);
+    const draft = snapshot ?? file.draft, bytes = encode(draft, !!file.hadBom);
     await this.adapter.write(file.path, bytes, file.bytes);
     file.bytes = bytes;
     file.saved = draft;
@@ -256,16 +260,16 @@ export class Project {
     const path = projectPath(value);
     if (this.files.has(path) || this.directories.includes(path)) throw new Error('Path already exists');
     await this.adapter.create(path, bytes);
-    const file = {id:crypto.randomUUID(), path, kind:fileKind(path), bytes, saved:text, draft:text, dirty:false};
+    const file = {id:crypto.randomUUID(), path, kind:fileKind(path), bytes, saved:text, draft:text, dirty:false, hadBom:false};
     this.files.set(path, file); this.scan(file); this.resolveDependencies();this.persistMetadata(); return file;
   }
   reload(id) { return this.operation(()=>this.reloadNow(id)); }
   async reloadNow(id) {
     const file = this.file(id), revision = file.revision ?? 0;
     const bytes = await this.adapter.read(file.path);
-    const text = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+    const text = decode(bytes);
     if((file.revision ?? 0)!==revision)throw new Error('Draft changed while reloading; kept your edits');
-    Object.assign(file,{bytes, saved:text, draft:text, dirty:false, session:null, missing:false, externalChanged:false});
+    Object.assign(file,{bytes, saved:text, draft:text, dirty:false, session:null, missing:false, externalChanged:false, hadBom:hasBom(bytes)});
     this.scan(file); this.resolveDependencies();
     this.checkpoint();
   }
@@ -318,13 +322,13 @@ export class Project {
     // would let new typing overwrite external edits without a conflict.
     for(const {path,file,revision,bytes,kind,text} of pending){
       if(!file){
-        const added={id:crypto.randomUUID(),path,kind,bytes,saved:text,draft:text,dirty:false};
+        const added={id:crypto.randomUUID(),path,kind,bytes,saved:text,draft:text,dirty:false,hadBom:editable(kind)&&hasBom(bytes)};
         this.files.set(path,added);this.scan(added);result.added.push(added.id);
       } else {
         file.missing=false;
         file.externalChanged=!sameBytes(bytes,file.bytes);
         if(!preserveExisting && !file.dirty && (file.revision ?? 0)===revision && file.externalChanged){
-          Object.assign(file,{bytes,saved:text,draft:text,session:null,externalChanged:false});
+          Object.assign(file,{bytes,saved:text,draft:text,session:null,externalChanged:false,hadBom:hasBom(bytes)});
           this.scan(file);result.changed.push(file.id);
         }
         if(file.externalChanged)result.conflicts.push(file.id);

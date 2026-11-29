@@ -1,7 +1,16 @@
 import {parseDocument} from '../../latex/document.mjs';
+import {eolAt} from '../../latex/eol.mjs';
 import {importBlocks} from '../editor/latex-codec.js';
 import {sourceProjection,richSourceChanges} from '../editor/source-sync.js';
 import {includeEdges,referenceTarget} from './include-operations.mjs';
+
+// Replace the preamble of a computed draft with a rewritten one. The draft was
+// computed from the compose-time source, so it must still begin with the old
+// preamble; when it drifted the splice is refused instead of corrupting text.
+export function splicePreamble(updated, oldPreamble, preamble) {
+  if (typeof preamble !== 'string' || preamble === oldPreamble) return updated;
+  return updated?.startsWith(oldPreamble) ? preamble + updated.slice(oldPreamble.length) : updated;
+}
 
 export function regionProjection(region,source,doc){
   const count=(source.match(/\r\n|\r|\n/g)??[]).length;
@@ -15,16 +24,16 @@ export function regionProjection(region,source,doc){
 function regionFor(text, from, to, file, key, continuation, beforeReference) {
   const source = text.slice(from,to);
   const document = parseDocument(source,{fragment:true});
-  const nodes = document?.blocks.flatMap(importBlocks) ?? [{type:'raw',attrs:{latex:source}}];
+  const nodes = document?.blocks.flatMap(importBlocks) ?? [{type:'raw',attrs:{source}}];
   if (!nodes.length) nodes.push({type:'paragraph'});
   const doc = {type:'doc',content:nodes};
-  const region={key,id:file.id,path:file.path,from,to,doc,continuation,beforeReference,eol:text.includes('\r\n')?'\r\n':'\n'};
+  const region={key,id:file.id,path:file.path,from,to,doc,continuation,beforeReference,eol:eolAt(text,from)};
   region.projection=regionProjection(region,source,doc);
   return region;
 }
 
 export function composeProject(project, rootId, {boundariesOnly=false,repeated='reject'}={}) {
-  const result = {rootId,repeated,hasRepeated:false,regions:[],sources:new Map(),issues:[],content:[]};
+  const result = {rootId,repeated,hasRepeated:false,repeatedFiles:new Set(),regions:[],sources:new Map(),issues:[],content:[]};
   const included = new Map();
   let expanded=0;
   function visit(id, ancestry) {
@@ -61,7 +70,7 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
       const end = reference.end ?? reference.to + 1;
       if (reference.start < start || end > limit) continue;
       append(reference.start,true);
-      const child = referenceTarget(project,reference);
+      const child = referenceTarget(project,reference,file.path);
       if (reference.status === 'literal' && child && !child.missing) visit(child.id,nextAncestry);
       else result.issues.push('Unresolved include: ' + reference.path);
       position = end;
@@ -69,17 +78,22 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
     append(limit);
   }
   visit(rootId,new Set());
+  for (const [id, count] of included) if (count > 1) result.repeatedFiles.add(id);
   return result;
 }
 
 export function projectDocumentEdits(composition, doc) {
-  if(composition.repeated==='all')return null;
   if (doc.content?.length !== composition.regions.length) return null;
   const changesByFile = new Map();
   for (const [index, region] of composition.regions.entries()) {
     const node = doc.content[index];
     if (node.type !== 'projectRegion' || node.attrs?.regionKey !== region.key) return null;
-    const changes = richSourceChanges(region.projection,{type:'doc',content:node.content ?? []});
+    if (composition.repeatedFiles?.has(region.id)) {
+      // A repeated file appears at several sites; editing one occurrence would
+      // silently diverge the others, so repeated files must stay untouched.
+      if (JSON.stringify(node.content ?? []) !== JSON.stringify(region.doc?.content ?? [])) return null;
+    }
+    const changes = richSourceChanges(region.projection,{type:'doc',content:node.content ?? []},{editProse:true});
     if(!changes)return null;
     const owned = changesByFile.get(region.id) ?? [];
     owned.push(...changes.map(change => ({...change,from:region.from + change.from,to:region.from + change.to})));

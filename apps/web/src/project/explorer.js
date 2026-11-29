@@ -123,6 +123,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     sessions.sidebarChanged('files',true); sections.files.section.open=true; visible(true); render();
     if(recoveryNotice){message.textContent=recoveryNotice;sessions.error(recoveryNotice);}
     if(next.persistenceError){message.textContent=next.persistenceError;sessions.error(next.persistenceError);}
+    sessions.opened?.(adapter);
   }
   async function save() {
     const snapshot=await sessions.prepareSave();
@@ -130,13 +131,15 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     const file = project.file(project.activeFileId);
     project.edit(file.id,snapshot.original);
     const saveIds=sessions.saveFileIds?.()??[file.id];
+    if(file.dirty || snapshot.text!==file.saved)await project.save(file.id,snapshot.text);
+    sessions.saved(file.saved);
+    snapshot.commit();
+    capture();
+    const failures=[];
     for(const id of saveIds){
-      if(id===file.id){
-        if(file.dirty || snapshot.text!==file.saved)await project.save(id,snapshot.text);
-        sessions.saved(file.saved);
-        snapshot.commit();
-        capture();
-      }else if(project.file(id).dirty)await project.save(id);
+      if(id===file.id || !project.file(id).dirty)continue;
+      try {await project.save(id);}
+      catch(error){failures.push(error.message);}
     }
     const saveIdSet=new Set(saveIds);
     for(const extra of snapshot.extraFiles??[]){
@@ -144,7 +147,10 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
       const target=project.file(extra.id);
       if(target && (target.dirty || target.saved!==extra.text))await project.save(extra.id,extra.text);
     }
-    message.textContent = t('已保存','Saved'); render();
+    message.textContent=failures.length
+      ? t('已保存；部分草稿仍未写入','Saved; some drafts were retained')+' · '+failures.join(' · ')
+      : t('已保存','Saved');
+    render();
   }
   function close() {
     sessions.ensureIdle();
@@ -294,6 +300,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
   });
   render();
   return {get model(){return project;},get active() { return !!project; }, save:() => run(save),openFile:id=>run(()=>activate(id)),
+    openProject:(intent=false)=>run(()=>open(intent)),
     close() {
       if (busy) { sessions.error(t('请等待当前文件操作完成','Wait for the current file operation'));return false; }
       try {return close();}catch(error){sessions.error(error.message);return false;}

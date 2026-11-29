@@ -1,6 +1,7 @@
 import {projectPath} from '../../project/paths.mjs';
 import {projectDependencies} from '../../editor/project-zip.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
+import {DEFAULT_DOCUMENT_SOURCE} from '../../editor/default-document.mjs';
 
 const encoder = new TextEncoder();
 const limits = {maxFiles:512, maxSourceBytes:2 * 1024 * 1024, maxFileBytes:16 * 1024 * 1024,
@@ -11,12 +12,37 @@ const cachedFiles=new WeakMap();
 const cachedAttachments=new WeakMap();
 const hex=buffer=>Array.from(new Uint8Array(buffer),byte=>byte.toString(16).padStart(2,'0')).join('');
 const digestHex=async buffer=>hex(await crypto.subtle.digest('SHA-256',buffer));
+const endDocument='\\end{document}';
+const defaultEmptyBody=DEFAULT_DOCUMENT_SOURCE.slice(0,DEFAULT_DOCUMENT_SOURCE.indexOf(endDocument)).trimEnd();
+const defaultWritingPaper=DEFAULT_DOCUMENT_SOURCE.replace(endDocument,'\\thispagestyle{empty}\\null\n'+endDocument);
+
+// An empty body can produce no TeX shipout. Supply writing paper only to
+// the renderer. Keep the signature, source bindings and saved bytes keyed
+// to the authored document, including when a project stages its main file.
+export function withEmptyWritingPaper(snapshot) {
+  const {source}=snapshot;
+  const empty=/^\\begin\{document\}(?:\s|%[^\r\n]*)*(?=^\\end\{document\})/m.exec(source);
+  if(!empty)return snapshot;
+  const document=parseDocument(source);
+  const end=empty.index+empty[0].length;
+  if(!document?.end || source.length-document.end.length!==end ||
+      !document.blocks.every(block=>block.replace(/%[^\r\n]*/g,'').trim()===''))return snapshot;
+  // The native host recognises its built-in writing sheet byte for byte.
+  // Custom preambles can ship pages themselves and need the guarded form.
+  const isDefault=source.slice(0,end).trimEnd()===defaultEmptyBody&&source.slice(end).trimEnd()===endDocument;
+  const paper=isDefault?defaultWritingPaper:source.slice(0,end)+'\\ifnum\\ReadonlyShipoutCounter=0\\relax\\ifdim\\pagetotal=0pt\\relax'+
+    '\\ifvmode\\thispagestyle{empty}\\null\\fi\\fi\\fi'+document.eol+source.slice(end);
+  const files=snapshot.files?.some(file=>file.path===snapshot.mainFile)
+    ?snapshot.files.map(file=>file.path===snapshot.mainFile?{...file,bytes:Array.from(encoder.encode(paper))}:file)
+    :snapshot.files;
+  return {...snapshot,source:paper,files};
+}
 
 // A standalone document may reference files from the user's attached folder.
 // Stage only dependencies already present as immutable, selected File objects.
 export async function nativeAttachedSnapshot(source,attachments) {
   const mainFile='main.tex',files=[],manifest=[];
-  const pending=projectDependencies(source),used=new Set(),portable=new Set();
+  const pending=attachments.length?projectDependencies(source):[],used=new Set(),portable=new Set();
   const known=new Map(attachments.filter(([path])=>{
     try{return path!==mainFile&&projectPath(path)===path;}
     catch{return false;}

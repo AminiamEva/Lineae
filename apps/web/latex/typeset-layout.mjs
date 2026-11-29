@@ -84,6 +84,24 @@ function fontOptions(source, command) {
   return options;
 }
 
+// pdfLaTeX font packages and their corresponding CSS font families.
+// These are detected when fontspec commands (\setmainfont etc.) are absent.
+const PDFTEX_FONT_PACKAGES = {
+  lmodern: { serif: 'Latin Modern Roman', mono: 'Latin Modern Mono' },
+  mathpazo: { serif: 'Palatino' },
+  mathptmx: { serif: 'Times New Roman' },
+  newtxtext: { serif: 'Times New Roman' },
+  newtxmath: { serif: 'Times New Roman' },
+  libertine: { serif: 'Linux Libertine' },
+  libertinus: { serif: 'Libertinus Serif' },
+  tgpagella: { serif: 'TeX Gyre Pagella' },
+  tgtermes: { serif: 'TeX Gyre Termes' },
+  tgbonum: { serif: 'TeX Gyre Bonum' },
+  tgscho: { serif: 'TeX Gyre Schola' },
+  helvet: { mono: 'Courier' },
+  courier: { mono: 'Courier' },
+};
+
 function readFonts(preamble, options, activeFonts) {
   const family = command => fontFamily(activeFonts ? activeFonts[command] : commandArgument(preamble, command));
   const fontsetValue = ctexFontsetOption(preamble, options);
@@ -93,10 +111,25 @@ function readFonts(preamble, options, activeFonts) {
   // fontset=none must not be overridden by the ctex Fandol default.
   const cjkFallback = fontsetValue === 'none' ? null : hasCtex ? 'FandolSong' : null;
   const heiFallback = fontsetValue === 'none' ? null : ctexHeiFontsets[fontsetValue] ?? (hasCtex ? 'FandolHei' : null);
+  // XeLaTeX uses fontspec commands (\setmainfont, \setmonofont, \setCJKmainfont).
+  let serif = family('setmainfont');
+  let mono = family('setmonofont');
+  const cjk = family('setCJKmainfont');
+  if (!serif && !mono && !cjk) {
+    // pdfLaTeX uses \usepackage{fontpackage} instead of fontspec.
+    // Detect common font packages and map them to CSS font families.
+    // Strip comments and %-escaped percent signs before matching.
+    const clean = preamble.replace(/(?<!\\)%.*/g, '').replace(/\\%/g, '%');
+    const used = [...Object.entries(PDFTEX_FONT_PACKAGES)]
+      .filter(([name]) => new RegExp('\\\\usepackage(?:\\[[^\\]]*\\])?\\{(?:[^{},]*,\\s*)*' + name + '(?:\\s*,[^{}]*)*\\}').test(clean));
+    const fonts = Object.assign({}, ...used.map(([, v]) => v));
+    serif = fonts.serif ?? null;
+    mono = fonts.mono ?? null;
+  }
   return {
-    serif: family('setmainfont'),
-    mono: family('setmonofont'),
-    cjk: family('setCJKmainfont') ?? fontset ?? cjkFallback,
+    serif,
+    mono,
+    cjk: cjk ?? fontset ?? cjkFallback,
     cjkBold: fontFamily(cjkOptions.BoldFont),
     cjkItalic: fontFamily(cjkOptions.ItalicFont),
     cjkBoldItalic: fontFamily(cjkOptions.BoldItalicFont),
@@ -143,7 +176,7 @@ const ZIHAO_TEX = {
 const STANDARD_BASELINE = { 10: 12, 11: 13.6, 12: 14.5 };
 const STANDARD_INDENT = { 10: 15, 11: 17, 12: 18 };
 
-export function typesetProfile(preamble = '', activeFonts) {
+export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const match = /\\documentclass(?:\[([^\]]*)\])?\{([^{}]+)\}/.exec(preamble);
   const options = (match?.[1] ?? '').split(',').map(option => option.trim()).filter(Boolean);
   const rawClassName = (match?.[2] ?? 'article').trim().toLowerCase();
@@ -201,6 +234,7 @@ export function typesetProfile(preamble = '', activeFonts) {
     className: baseClassName,
     rawClassName,
     baseClassName,
+    engine: engineOverride || 'xelatex',
     fontSize: cssPoints(size),
     lineHeight: cssPoints(baseline),
     paragraphIndent: cssPoints(indent),

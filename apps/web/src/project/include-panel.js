@@ -80,7 +80,7 @@ export function installIncludePanel({container,getProject,edit,openFile}) {
       event.dataTransfer.setData(INCLUDE_DRAG,JSON.stringify({owner,index}));
       event.dataTransfer.effectAllowed = 'move';
     });
-    const file = referenceTarget(project,reference);
+    const file = referenceTarget(project,reference,project.file(owner)?.path);
     const link = document.createElement('button');
     link.type = 'button';
     link.className = 'include-file';
@@ -149,7 +149,7 @@ export function installIncludePanel({container,getProject,edit,openFile}) {
       const edges=includeEdges(project.file(owner).draft??'');
       edges.forEach((reference,index)=>{
         rows.push(rowFor(project,reference,index,edges.length,owner,depth));
-        const child=referenceTarget(project,reference);
+        const child=referenceTarget(project,reference,project.file(owner)?.path);
         if(child&&!child.missing)appendReferences(child.id,depth+1,new Set(ancestry).add(owner));
       });
     }

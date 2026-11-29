@@ -325,8 +325,8 @@ export function removeTableSourceRow(source,index){
   if(!location)return null;
   const {table}=location,edge=table.rowEnds[index];
   if(!edge||table.rows.length===1)return null;
-  const raw=table.source,lineStart=raw.lastIndexOf('\n',edge.start-1)+1;
-  const newline=/^[ \t]*\r?\n/.exec(raw.slice(edge.from));
+  const raw=table.source,lineStart=Math.max(raw.lastIndexOf('\n',edge.start-1),raw.lastIndexOf('\r',edge.start-1))+1;
+  const newline=/^[ \t]*(?:\r\n|\r|\n)/.exec(raw.slice(edge.from));
   const wholeLine=newline&&!raw.slice(lineStart,edge.start).trim();
   const from=wholeLine?lineStart:edge.start,to=edge.from+(wholeLine?newline[0].length:0);
   return changeTableSourceRows(location,index,true,{from,to,insert:''});

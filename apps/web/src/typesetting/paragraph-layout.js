@@ -12,6 +12,7 @@ import {optimumParagraph} from './optimum-paragraph.mjs';
 import {containsCjk,isCjk,isCjkPunctuation,isMiddlePunct,isOpening,isClosing,parseCjkClassDeclarations} from './cjk-characters.mjs';
 import {ctexCjkGlue,evaluateCjkGlue,zijuFraction} from './cjk-glue.mjs';
 import {resolvePunctuationStyle,punctuationMetrics,pairKerning,punctuationBreakRules} from './cjk-punctuation.mjs';
+import {changedTextblocks} from '../editor/changed-textblocks.mjs';
 
 const key=new PluginKey('texParagraphLayout');
 const canvas=typeof document==='undefined'?null:document.createElement('canvas');
@@ -533,7 +534,22 @@ export function installParagraphLayout(editor,profile){
   let current='',lastSignature='',running=false,preferredX=null;
   editor.view.dom.addEventListener('pointerdown',()=>{preferredX=null;});
   editor.on('transaction',({transaction})=>{if(transaction.docChanged)preferredX=null;});
-  editor.registerPlugin(new Plugin({key,state:{init:()=>DecorationSet.empty,apply(tr,previous){return tr.getMeta(key)??previous.map(tr.mapping,tr.doc);}},props:{decorations:state=>key.getState(state),handleKeyDown(view,event){
+  editor.registerPlugin(new Plugin({key,state:{init:()=>DecorationSet.empty,apply(tr,previous){
+    const replacement=tr.getMeta(key);
+    if(replacement)return replacement;
+    const mapped=previous.map(tr.mapping,tr.doc);
+    if(!tr.docChanged || mapped===DecorationSet.empty || editor.view.composing ||
+        !document.body.classList.contains('native-tex-rich-edit'))return mapped;
+    // A computed break belongs to the text that was measured. Mapping it
+    // through a split can hide the first character of the new line until idle.
+    const expired=[];
+    for(const [pos,node] of changedTextblocks(tr)){
+      const end=pos+node.nodeSize;
+      expired.push(...mapped.find(pos,end).filter(d=>d.from>=pos && d.to<=end));
+    }
+    if(expired.length)lastSignature='';
+    return mapped.remove(expired);
+  }},props:{decorations:state=>key.getState(state),handleKeyDown(view,event){
     if(event.isComposing||event.ctrlKey||event.metaKey||event.altKey||!['ArrowUp','ArrowDown'].includes(event.key)||event.target.closest?.('math-field')||!view.dom.querySelector('[data-tex-paragraph]')){if(!['Shift','Control','Alt','Meta'].includes(event.key))preferredX=null;return false;}
     const selection=view.state.selection;if(!selection.$head.parent.isTextblock)return false;
     const direction=event.key==='ArrowUp'?-1:1,origin=view.coordsAtPos(selection.head,1);
@@ -555,7 +571,7 @@ export function installParagraphLayout(editor,profile){
     const target=candidates.filter(item=>Math.abs(item.rect.top-nearest)<2).sort((a,b)=>a.distance-b.distance)[0];
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,event.shiftKey?selection.anchor:target.position,target.position)).scrollIntoView());return true;
   }}}));
-  function layout(preamble=current){
+  function layout(preamble=current,paragraphPosition=null){
     current=preamble;if(!profile||running||editor.view.composing)return;
     fontMetrics.select(profile,preamble);
     const chineseProfile=resolveChineseProfile({preamble});
@@ -615,7 +631,7 @@ export function installParagraphLayout(editor,profile){
       wrap.dom.dataset.wrapStart='0';
       wrap.marginTop=marginTop;wrap.marginBottom=marginBottom;
     }
-    editor.state.doc.descendants((node,start)=>{
+    const visit=(node,start)=>{
       if(node.type.name==='documentImage'){
         const dom=editor.view.nodeDOM(start);
         if(dom&&profile.engine==='xelatex'&&!node.attrs.wrap)
@@ -698,7 +714,14 @@ export function installParagraphLayout(editor,profile){
         }
         const end=items[line.end];
         if(!last){
-          if(end.type==='glue'&&end.to>end.from)entries.push(Decoration.inline(end.from,end.to,{class:'tex-word-glue',style:'font-size:0;line-height:0'}));
+          if(end.type==='glue'&&end.to>end.from){
+            // Collapse the advance of actual spaces, without hiding letters
+            // the browser IME may temporarily place in the same inline run.
+            const styleValue=document.body.classList.contains('native-tex-hybrid')
+              ? 'white-space:pre;word-spacing:'+(-measure(' ',style))+'px;text-indent:0'
+              : 'font-size:0;line-height:0';
+            entries.push(Decoration.inline(end.from,end.to,{class:'tex-word-glue',style:styleValue}));
+          }
           if(end.hyphen)entries.push(widget(end.from,'tex-discretionary-hyphen'));
           // A visual break is a view decoration, never a hardBreak/source edit.
           if(!end.forced)entries.push(widget(end.to,'tex-paragraph-break'));
@@ -707,7 +730,21 @@ export function installParagraphLayout(editor,profile){
       signature+='|'+start+':'+baseWidth+':'+wraps.map(w=>w.remaining+','+w.width.toFixed(1)+','+w.columnsep.toFixed(1)+','+w.overhang.toFixed(1)+','+w.side+','+w.marginTop.toFixed(2)+','+w.marginBottom.toFixed(2)).join(';')+':'+items.map(item=>item.punctuation && metric ? [item.width,item.before,item.after,item.font].join('/') : item.width.toFixed(3)).join(',')+':'+plan.lines.map(line=>line.end+','+line.ratio.toFixed(5)).join(';');
       if(active.length)consume(plan.lines.length);
       return false;
-    });
+    };
+    if(paragraphPosition!==null){
+      const {doc}=editor.state,node=doc.nodeAt(paragraphPosition);
+      visit(node,paragraphPosition);
+      const end=paragraphPosition+node.nodeSize,previous=key.getState(editor.state);
+      const replaced=previous.find(paragraphPosition,end).filter(d=>d.from>=paragraphPosition&&d.to<=end);
+      const next=previous.remove(replaced).add(doc,entries);
+      lastSignature='';
+      if(!next.eq(previous)){
+        running=true;
+        try{editor.view.dispatch(editor.state.tr.setMeta(key,next).setMeta('addToHistory',false));}finally{running=false;}
+      }
+      return;
+    }
+    editor.state.doc.descendants(visit);
     if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget'))
       layoutXeTableCaption(caption,{...options},profile,metric,measure);
     if(signature===lastSignature)return;lastSignature=signature;

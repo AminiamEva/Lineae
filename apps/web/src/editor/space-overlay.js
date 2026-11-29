@@ -1,4 +1,6 @@
 import { createCaretMotion, measurePage } from './caret-motion.js';
+import {markCenter} from './paragraph-marks.mjs';
+import {nativeEditMetrics,textBoundary} from '../ui/native-edit-metrics.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const TEXT_EDIT = new Set([
@@ -15,6 +17,7 @@ function shape(name, attributes = {}) {
 
 export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {}) {
   const page = paper.closest('.document-page') ?? paper;
+  const fontMetrics=nativeEditMetrics(paper.ownerDocument);
   const overlay = shape('svg', { class:'space-overlay', 'aria-hidden':'true' });
   const activeBoxOverlay = shape('g');
   const marksOverlay = shape('g');
@@ -305,6 +308,11 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
 
   function drawMarks() {
     marksFrame=0;
+    const hybrid=document.body.classList.contains('native-tex-hybrid');
+    if(hybrid&&!document.body.classList.contains('native-tex-rich-edit')){
+      marksOverlay.style.display='none';
+      return;
+    }
     const {pageRect,zoom}=measurePage(page);
     const visible=enabled && pageRect.width && pageRect.height;
     marksOverlay.style.display=visible?'':'none';
@@ -314,7 +322,8 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     }
     const width=page.clientWidth;
     const height=page.clientHeight;
-    overlay.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    // The marks are already in unzoomed CSS pixels. An SVG viewBox would
+    // rescale and center them when pagination changes the sheet height.
     const marks=document.createDocumentFragment();
     const color='rgba(128,128,128,.58)';
     const range=document.createRange();
@@ -326,7 +335,18 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       width:rect.width/zoom,
       height:rect.height/zoom,
     });
-    for (const block of editor.view.dom.querySelectorAll('p,h1,h2,h3,pre')) {
+    const editable=editor.view.dom;
+    const focus=editable.contains(document.activeElement)&&document.activeElement!==editable
+      ?document.activeElement:document.getSelection()?.focusNode;
+    const head=editor.state.selection.$head;
+    const active=hybrid&&document.activeElement===editable&&!composing&&!editor.view.composing&&head.depth
+      ? editor.view.nodeDOM(head.before()) : focus?.nodeType===1?focus:focus?.parentElement;
+    const markedBlocks=selector=>{
+      if(!hybrid)return editable.querySelectorAll(selector);
+      const match=active?.closest(selector);
+      return match&&editable.contains(match)?[match]:[];
+    };
+    for (const block of markedBlocks('p,h1,h2,h3,pre')) {
       if(block.closest('[data-project-region]')&&(!block.getClientRects().length||getComputedStyle(block).visibility==='hidden'))continue;
       const bounds=local(block.getBoundingClientRect());
       if(bounds.bottom<0 || bounds.top>height || bounds.right<0 || bounds.left>width)continue;
@@ -347,10 +367,22 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
           if (rect.width>0 && rect.bottom>=bounds.top-1 && rect.top<=bounds.bottom+1) rects.push(rect);
         }
         const rect=rects.reduce((last, rect) => !last || rect.top>last.top+lineHeight/2 || (Math.abs(rect.top-last.top)<lineHeight/2 && rect.right>last.right) ? rect : last, null);
-        const y=bounds.top+lineHeight/2;
+        let y=bounds.top+lineHeight/2, endY=rect?(rect.top+rect.bottom)/2:y;
+        let endX=rect?.right??bounds.left+indent;
+        if(hybrid){
+          const size=parseFloat(style.fontSize);
+          const center=point=>markCenter(point ? Number.isFinite(point.baseline)?(point.baseline-pageRect.top)/zoom :
+            (point.top-pageRect.top)/zoom+fontMetrics(point.element,point.char).aboveRange :
+            bounds.top+(parseFloat(style.paddingTop)||0)+fontMetrics(block).aboveLine,size);
+          y=center(textBoundary(block,0));
+          const length=editor.state.doc.resolve(editor.view.posAtDOM(block,0)).parent.content.size;
+          const endPoint=textBoundary(block,length);
+          endY=center(endPoint);
+          if(endPoint)endX=(endPoint.x-pageRect.left)/zoom;
+        }
         const mark=shape('text',{
-          x:(rect?.right??bounds.left+indent)+3,
-          y:rect?(rect.top+rect.bottom)/2:y,
+          x:endX+3,
+          y:endY,
           'font-size':lineHeight*.55,
           'font-family':'sans-serif',
           'text-anchor':'start',
@@ -411,11 +443,11 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       mark.textContent=text;
       marks.append(mark);
     };
-    for (const heading of editor.view.dom.querySelectorAll('h1,h2,h3')) {
+    for (const heading of markedBlocks('h1,h2,h3')) {
       if(page.dataset.projectFolding==='true'&&getComputedStyle(heading).visibility==='hidden')continue;
       label('H'+heading.tagName[1],heading);
     }
-    for (const item of editor.view.dom.querySelectorAll('li')) {
+    for (const item of markedBlocks('li')) {
       if(page.dataset.projectFolding==='true'&&getComputedStyle(item).visibility==='hidden')continue;
       const list=item.closest('ul,ol');
       if(!list)continue;
@@ -540,7 +572,11 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     compositionOrigin=null;
     scheduleLayout();
   },{capture:true,signal});
-  document.addEventListener('selectionchange',()=>scheduleCaret('navigate',true),{signal});
+  document.addEventListener('selectionchange',()=>{
+    scheduleCaret('navigate',true);
+    if(document.body.classList.contains('native-tex-rich-edit'))scheduleMarks();
+  },{signal});
+  document.addEventListener('lineae-desktop-engine',scheduleLayout,{signal});
   document.addEventListener('pointerdown',()=>{pendingEdit=null;},{capture:true,signal});
   document.addEventListener('visibilitychange',()=>{yieldCaret();scheduleCaret();},{signal});
   window.addEventListener('blur',yieldCaret,{signal});
@@ -549,7 +585,10 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
   window.addEventListener('resize',scheduleLayout,{signal});
   // Pagination changes block translations through a stylesheet, which is not
   // observable from the page subtree.
-  window.addEventListener('lineae-layout',scheduleLayout,{signal});
+  window.addEventListener('lineae-layout',()=>{
+    if(!document.body.classList.contains('native-tex-rich-edit')){scheduleLayout();return;}
+    cancelAnimationFrame(marksFrame);drawMarks();scheduleCaret();
+  },{signal});
   paper.addEventListener('load',scheduleLayout,{capture:true,signal});
   document.fonts?.addEventListener('loadingdone',scheduleLayout,{signal});
   textCaret.watchPreferences(()=>scheduleCaret(),signal);

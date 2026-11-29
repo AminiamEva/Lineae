@@ -62,6 +62,19 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+// rtex edits use half-open UTF-8 byte ranges. Keep unchanged paragraphs and
+// their placement IDs alive even when adjacent characters share UTF-8 bytes.
+fn text_splice<'a>(before: &str, after: &'a str) -> (usize, usize, &'a str) {
+    let mut start = before.bytes().zip(after.bytes()).take_while(|(a, b)| a == b).count();
+    while !before.is_char_boundary(start) || !after.is_char_boundary(start) { start -= 1; }
+    let mut suffix = before[start..].bytes().rev().zip(after[start..].bytes().rev())
+        .take_while(|(a, b)| a == b).count();
+    while !before.is_char_boundary(before.len() - suffix) || !after.is_char_boundary(after.len() - suffix) {
+        suffix -= 1;
+    }
+    (start, before.len() - suffix, &after[start..after.len() - suffix])
+}
+
 fn validate_source(source: &str) -> Result<(), NativeTexError> {
     if source.len() > SOURCE_LIMIT || source.contains('\0') {
         return Err(error("invalid_source", "Source must be UTF-8 text without NUL, at most 2 MiB."));
@@ -126,6 +139,22 @@ fn installed_tex_bin() -> Option<PathBuf> {
         }
     }
     None
+}
+
+#[cfg(any(windows, test))]
+fn windows_font_cache_roots(config: &str, private: &str) -> String {
+    let mut configured = config.trim().split('|')
+        .filter(|value| !value.is_empty() && !value.starts_with('$'));
+    let mut paths = Vec::new();
+    // luaotfload writes to the first usable root and reads from all roots.
+    // Preserve its configured preference. If it is locked, only the disposable
+    // session cache receives writes; installed fonts can still be read below it.
+    for group in configured.next().into_iter().chain(std::iter::once(private)).chain(configured) {
+        for path in group.split(';').filter(|p| !p.is_empty()) {
+            if !paths.contains(&path) { paths.push(path); }
+        }
+    }
+    paths.join(";")
 }
 
 static BUNDLED_RTEX: OnceLock<PathBuf> = OnceLock::new();
@@ -348,6 +377,16 @@ pub struct NativeTexUpdate {
     routed: String,
 }
 
+/// Byte ranges and placement IDs are meaningful only for this session and source revision.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeLayoutReply<T> {
+    #[serde(flatten)]
+    reply: T,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    source_spans: BTreeMap<String, Vec<Value>>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeTexExport {
@@ -458,7 +497,7 @@ impl Messages {
 
     /// Replies never enter the event queue. Events are retained even if they
     /// precede their command's reply (including PdfExported).
-    fn receive(&mut self, message: Value, bytes: usize) -> Result<(), NativeTexError> {
+    fn receive(&mut self, message: Value, bytes: usize) -> Result<Option<Value>, NativeTexError> {
         if let Some(reply) = message.get("reply").and_then(Value::as_str) {
             if self.waiting.is_none()
                 || (Some(reply) != self.waiting && reply != "error")
@@ -467,7 +506,7 @@ impl Messages {
                 return Err(error("protocol", "Unexpected or duplicate rtex command reply."));
             }
             self.reply = Some(message);
-            return Ok(());
+            return Ok(None);
         }
         let event = message.get("event").and_then(Value::as_str)
             .ok_or_else(|| error("protocol", "rtex output was neither a reply nor an event."))?;
@@ -506,14 +545,14 @@ impl Messages {
             }
             _ => {}
         }
-        if self.live_events { return Ok(()); }
+        if self.live_events { return Ok(Some(message)); }
         if self.events.len() >= EVENT_LIMIT || self.event_bytes.saturating_add(bytes) > QUEUE_LIMIT {
             // Never silently lose a changed-page delta and leave the UI corrupted.
             return Err(error("event_overflow", "Native preview event queue filled. Reopen the preview."));
         }
         self.event_bytes += bytes;
         self.events.push_back(message);
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -592,11 +631,19 @@ impl Session {
     }
 
     fn fail(&self, problem: NativeTexError) {
-        let mut messages = lock(&self.messages);
-        if messages.failure.is_none() {
-            messages.failure = Some(problem);
-        }
+        let live = {
+            let mut messages = lock(&self.messages);
+            if messages.failure.is_some() { return; }
+            messages.failure = Some(problem.clone());
+            messages.live_events
+        };
         self.changed.notify_all();
+        if live {
+            let sink = lock(&self.events).clone();
+            if let Some(sink) = sink {
+                sink(&self.id, json!({"event": "SessionFailure", "failure": problem}));
+            }
+        }
     }
 
     fn terminate(&self) {
@@ -687,6 +734,7 @@ impl Session {
         thread::Builder::new().name("native-tex-reader".into()).spawn(move || {
             let mut reader = BufReader::new(pipe);
             let mut captured = Vec::new();
+            let mut event_sequence = 0u64;
             loop {
                 let mut line = Vec::new();
                 // take() bounds allocation even for a malformed/missing newline.
@@ -700,25 +748,39 @@ impl Session {
                         return captured;
                     }
                     Ok(_) if protocol => {
-                        let dispatched = if line.len() <= LINE_LIMIT {
-                            serde_json::from_slice::<Value>(&line).ok()
-                                .filter(|value| value.get("event").is_some())
-                        } else { None };
+                        let sink = lock(&session.events).clone();
                         let received = if line.len() > LINE_LIMIT {
                             Err(error("protocol_limit", "rtex protocol frame exceeded 16 MiB."))
                         } else {
                             serde_json::from_slice::<Value>(&line)
                                 .map_err(|_| error("protocol", "Invalid JSON from rtex."))
-                                .and_then(|message| lock(&session.messages).receive(message, line.len()))
+                                .and_then(|mut message| {
+                                    let is_event = message.get("event").is_some();
+                                    if is_event {
+                                        event_sequence += 1;
+                                        message["lineaeSequence"] = json!(event_sequence);
+                                    }
+                                    let mut messages = lock(&session.messages);
+                                    let live = messages.receive(message, line.len())?;
+                                    // Subscribers may already be listening when a replacement
+                                    // engine starts. Retain its bootstrap events for late clients.
+                                    Ok(live.or_else(|| if is_event && sink.is_some() {
+                                        messages.events.back().cloned()
+                                    } else { None }))
+                                })
                         };
-                        if let Err(problem) = received {
-                            session.fail(problem);
-                            return captured;
+                        match received {
+                            Ok(event) => {
+                                session.changed.notify_all();
+                                if let Some(event) = event {
+                                    if let Some(sink) = sink { sink(&session.id, event); }
+                                }
+                            }
+                            Err(problem) => {
+                                session.fail(problem);
+                                return captured;
+                            }
                         }
-                        if let Some(event) = dispatched {
-                            if let Some(sink) = lock(&session.events).clone() { sink(&session.id, event); }
-                        }
-                        session.changed.notify_all();
                     }
                     Ok(_) => {
                         lock(&session.messages).append_tail(&line);
@@ -798,6 +860,41 @@ impl Session {
         self.start_with_owners(false)
     }
 
+    fn kpsewhich(&self) -> PathBuf {
+        let name = if cfg!(windows) { "kpsewhich.exe" } else { "kpsewhich" };
+        self.tex_bin.as_ref().map(|bin| bin.join(name)).unwrap_or_else(|| PathBuf::from(name))
+    }
+
+    #[cfg(windows)]
+    fn windows_font_cache(self: &Arc<Self>) -> Result<Option<String>, NativeTexError> {
+        let mut kpse = self.kpsewhich();
+        if !kpse.is_absolute() {
+            let Some(paths) = std::env::var_os("PATH") else { return Ok(None) };
+            let Some(found) = std::env::split_paths(&paths).filter(|dir| dir.is_absolute())
+                .map(|dir| dir.join(&kpse)).find(|file| file.is_file()) else { return Ok(None) };
+            kpse = found;
+        }
+        if !kpse.is_file() || (!kpse.with_file_name("initexmf.exe").is_file() && std::env::var_os("TEXMFCACHE").is_none()) {
+            return Ok(None);
+        }
+        let private = self.root.join("build").join("font-cache");
+        let Some(private_path) = private.to_str().filter(|path| !path.contains(';')) else { return Ok(None) };
+        // MiKTeX leaves an unknown variable as its literal name. Ask the same
+        // distribution as the compiler; nesting $TEXMFVAR inside an environment
+        // override does not expand it on MiKTeX.
+        let config = match self.tool(Command::new(kpse).arg("--progname=lualatex")
+            .arg("--expand-var=$TEXMFCACHE|$TEXMFVAR|$VARTEXMF")) {
+            Ok(value) if value.split('|').count() == 3 => value,
+            _ => match std::env::var("TEXMFCACHE") {
+                Ok(value) if !value.is_empty() => value,
+                _ => return Ok(None),
+            },
+        };
+        std::fs::create_dir_all(&private)
+            .map_err(|e| error("font_cache", format!("Cannot create session font cache: {e}")))?;
+        Ok(Some(windows_font_cache_roots(&config, private_path)))
+    }
+
     fn start_with_owners(self: &Arc<Self>, owners: bool) -> Result<NativeTexInfo, NativeTexError> {
         Self::watchdog(self)?;
         let executable = installed_rtex();
@@ -818,6 +915,10 @@ impl Session {
         // Uses rtex's own support-file and TeX Live discovery, not a guessed layout.
         self.tool(new_command().arg("doctor"))?;
         let mut command = new_command();
+        #[cfg(windows)]
+        if let Some(cache) = self.windows_font_cache()? {
+            command.env("TEXMFCACHE", cache);
+        }
         let main_file = lock(&self.snapshot).main_file.clone();
         command.args(["serve", "--project"]).arg(&self.root)
             .arg(format!("--main={main_file}")).arg("--build").arg(self.root.join("build"))
@@ -895,6 +996,29 @@ impl Session {
         self.set_source(source)
     }
 
+    fn layout_reply<T>(&self, reply: T, revision: u64, paths: Option<Vec<String>>) -> Result<NativeLayoutReply<T>, NativeTexError> {
+        let mut source_spans = BTreeMap::new();
+        let Some(paths) = paths.filter(|paths| !paths.is_empty()) else {
+            return Ok(NativeLayoutReply { reply, source_spans });
+        };
+        let _serial = lock(&self.commands);
+        let current = lock(&self.messages).revision;
+        if current == Some(revision) {
+            for path in paths.into_iter().take(FILE_COUNT_LIMIT) {
+                if source_spans.contains_key(&path) || !path.to_ascii_lowercase().ends_with(".tex")
+                    || !lock(&self.snapshot).files.contains_key(&path) { continue; }
+                // An included file can be staged but have no separately tracked rtex spans.
+                let spans = match self.request(json!({"cmd":"spans","path":path}), "spans") {
+                    Ok(mut result) => result["spans"].as_array_mut().map(std::mem::take).unwrap_or_default(),
+                    Err(problem) if problem.code == "engine_command" => Vec::new(),
+                    Err(problem) => return Err(problem),
+                };
+                source_spans.insert(path, spans);
+            }
+        }
+        Ok(NativeLayoutReply { reply, source_spans })
+    }
+
     /// Caller holds commands, including while replacing a project snapshot.
     fn set_source(&self, source: String) -> Result<NativeTexUpdate, NativeTexError> {
         validate_source(&source)?;
@@ -923,7 +1047,19 @@ impl Session {
     }
 
     fn set_tex_buffer(&self, path: String, source: String) -> Result<NativeTexUpdate, NativeTexError> {
-        let reply = self.request(json!({"cmd": "set_document", "path": &path, "text": &source}), "set_document")?;
+        let splice = {
+            let snapshot = lock(&self.snapshot);
+            snapshot.files.get(&path).and_then(|bytes| std::str::from_utf8(bytes).ok())
+                .filter(|old| path == snapshot.main_file && *old != source)
+                .map(|old| {
+                    let (start, end, text) = text_splice(old, &source);
+                    json!({"cmd":"edit", "path":&path, "start":start, "end":end, "text":text})
+                })
+        };
+        let reply = match splice {
+            Some(edit) => self.request(edit, "edit")?,
+            None => self.request(json!({"cmd":"set_document", "path":&path, "text":&source}), "set_document")?,
+        };
         let result = &reply["result"];
         let revision = integer(result, "source_revision")?;
         let edit_id = integer(result, "edit_id")?;
@@ -958,10 +1094,7 @@ impl Session {
         } else if self.root.join(&path).is_file() {
             self.root.join(path)
         } else {
-            let kpsewhich = self.tex_bin.as_ref()
-                .map(|bin| bin.join(if cfg!(windows) { "kpsewhich.exe" } else { "kpsewhich" }))
-                .unwrap_or_else(|| PathBuf::from("kpsewhich"));
-            let found = self.tool(Command::new(kpsewhich).arg("--").arg(&filename))
+            let found = self.tool(Command::new(self.kpsewhich()).arg("--").arg(&filename))
                 .map_err(|problem| error("font_missing", format!("Cannot locate captured font '{filename}': {}", problem.message)))?;
             if found.is_empty() || found.lines().count() != 1 {
                 return Err(error("font_missing", format!("Captured font '{filename}' was not found by kpsewhich.")));
@@ -984,10 +1117,7 @@ impl Session {
     }
 
     fn tex_font_file(self: &Arc<Self>, name: &str, limit: u64) -> Result<Vec<u8>, NativeTexError> {
-        let kpsewhich = self.tex_bin.as_ref()
-            .map(|bin| bin.join(if cfg!(windows) { "kpsewhich.exe" } else { "kpsewhich" }))
-            .unwrap_or_else(|| PathBuf::from("kpsewhich"));
-        let found = self.tool(Command::new(kpsewhich).arg("--").arg(name))?;
+        let found = self.tool(Command::new(self.kpsewhich()).arg("--").arg(name))?;
         if found.is_empty() || found.lines().count() != 1 {
             return Err(error("font_missing", format!("Cannot locate the TeX font resource '{name}'.")));
         }
@@ -1347,7 +1477,8 @@ pub async fn native_tex_open(
     source: String,
     main_file: Option<String>,
     files: Option<Vec<NativeTexFile>>,
-) -> Result<Option<NativeTexInfo>, NativeTexError> {
+    span_paths: Option<Vec<String>>,
+) -> Result<Option<NativeLayoutReply<NativeTexInfo>>, NativeTexError> {
     let snapshot = Snapshot::new(&source, main_file.unwrap_or_else(|| "main.tex".into()), files.unwrap_or_default())?;
     let (generation, old) = {
         let mut manager = lock(&state.0);
@@ -1385,7 +1516,10 @@ pub async fn native_tex_open(
         manager.events = lock(&session.events).clone();
     }
     blocking(move || {
-        let result = session.start();
+        let result = session.start().and_then(|info| {
+            let revision = info.source_revision;
+            session.layout_reply(info, revision, span_paths)
+        });
         if let Err(problem) = &result {
             session.fail(problem.clone());
             session.terminate();
@@ -1395,7 +1529,7 @@ pub async fn native_tex_open(
 }
 
 #[tauri::command]
-pub async fn native_tex_update(state: State<'_, NativeTexSessions>, session_id: String, source: String, files: Option<Vec<NativeTexFile>>, main_file: Option<String>) -> Result<NativeTexUpdate, NativeTexError> {
+pub async fn native_tex_update(state: State<'_, NativeTexSessions>, session_id: String, source: String, files: Option<Vec<NativeTexFile>>, main_file: Option<String>, span_paths: Option<Vec<String>>) -> Result<NativeLayoutReply<NativeTexUpdate>, NativeTexError> {
     validate_source(&source)?;
     let session = state.get(&session_id)?;
     let manager = state.0.clone();
@@ -1408,18 +1542,28 @@ pub async fn native_tex_update(state: State<'_, NativeTexSessions>, session_id: 
                 session.terminate();
             }
         }
-        result.map_err(|problem| lock(&session.messages).diagnostic(problem))
+        let update = result.map_err(|problem| lock(&session.messages).diagnostic(problem))?;
+        let active = lock(&manager).session.clone()
+            .filter(|current| current.id == *update.session_id.as_ref().unwrap_or(&session.id))
+            .ok_or_else(|| error("stale_session", "The native layout session changed."))?;
+        let revision = update.source_revision;
+        active.layout_reply(update, revision, span_paths)
     }).await
 }
 
 #[tauri::command]
-pub fn native_tex_poll(state: State<'_, NativeTexSessions>, session_id: String, live_events: Option<bool>) -> Result<Vec<Value>, NativeTexError> {
+pub async fn native_tex_poll(state: State<'_, NativeTexSessions>, session_id: String, live_events: Option<bool>) -> Result<Vec<Value>, NativeTexError> {
     let session = state.get(&session_id)?;
-    let mut messages = lock(&session.messages);
-    messages.check()?;
-    messages.event_bytes = 0;
-    messages.live_events = live_events.unwrap_or(false);
-    Ok(messages.events.drain(..).map(public_event).collect())
+    blocking(move || {
+        let queued = {
+            let mut messages = lock(&session.messages);
+            messages.check()?;
+            messages.event_bytes = 0;
+            messages.live_events = live_events.unwrap_or(false);
+            std::mem::take(&mut messages.events)
+        };
+        Ok(queued.into_iter().map(public_event).collect())
+    }).await
 }
 
 fn public_event(mut event: Value) -> Value {
@@ -1516,6 +1660,15 @@ pub async fn native_tex_close(state: State<'_, NativeTexSessions>, session_id: S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn font_cache_preserves_configured_writes_and_shared_reads() {
+        assert_eq!(windows_font_cache_roots("$TEXMFCACHE|C:/MiKTeX|$VARTEXMF", "D:/stage"),
+            "C:/MiKTeX;D:/stage");
+        assert_eq!(windows_font_cache_roots("D:/configured;D:/extra|C:/MiKTeX|D:/extra", "D:/stage"),
+            "D:/configured;D:/extra;D:/stage;C:/MiKTeX");
+        assert_eq!(windows_font_cache_roots("||$VARTEXMF", "D:/stage"), "D:/stage");
+    }
 
     #[test]
     fn type_one_font_names_and_map_resources_are_bounded() {
@@ -1673,6 +1826,9 @@ mod tests {
         let info = session.start().expect("the pinned real native engine must start");
         assert_eq!(info.session_id, session.id);
         assert!(info.source_revision > 0, "use the engine's actual initial revision");
+        let paths = Some(vec!["main.tex".to_owned()]);
+        let initial_spans = session.layout_reply((), info.source_revision, paths.clone()).unwrap();
+        assert!(!initial_spans.source_spans["main.tex"].is_empty());
         let wait_layout = |session: &Arc<Session>, revision: u64| {
             let deadline = Instant::now() + Duration::from_secs(180);
             let mut messages = lock(&session.messages);
@@ -1946,6 +2102,8 @@ mod tests {
             Some(files(&child_draft)), None).expect("an included TeX edit must use the current native engine");
         assert!(child_update.session_id.is_none());
         assert!(child_update.source_revision > info.source_revision);
+        assert!(session.layout_reply((), info.source_revision, paths.clone()).unwrap().source_spans.is_empty(),
+            "An included-file edit invalidates the previous project revision");
         wait_layout(&session, child_update.source_revision);
         assert_eq!(lock(&session.snapshot).files["dependency.tex"], child_draft.as_bytes());
         assert_eq!(std::fs::read_to_string(session.root.join("dependency.tex")).unwrap(), dependency);
@@ -2035,7 +2193,14 @@ mod tests {
         assert!(font.starts_with(b"OTTO") || font.starts_with(&[0, 1, 0, 0]));
 
         let updated = source.replace("\\frac{a}{}", "\\frac{a}{b}");
-        let edit = session.update(updated.clone()).expect("set_document must accept the raw edited document");
+        let edit = session.update(updated.clone()).expect("rtex must accept the incremental source edit");
+        let current_spans = session.layout_reply((), edit.source_revision, paths.clone()).unwrap();
+        let byte_index = updated.find("\\frac{a}{b}").unwrap();
+        assert!(current_spans.source_spans["main.tex"].iter().any(|span| {
+            span["range"]["start"].as_u64().is_some_and(|start| start <= byte_index as u64) &&
+            span["range"]["end"].as_u64().is_some_and(|end| end > byte_index as u64)
+        }));
+        assert!(session.layout_reply((), info.source_revision, paths).unwrap().source_spans.is_empty());
         assert!(edit.source_revision > info.source_revision);
         let layout = wait_layout(&session, edit.source_revision);
         assert_eq!(layout["versions"]["source_revision"].as_u64(), Some(edit.source_revision));
@@ -2138,6 +2303,17 @@ mod tests {
         assert!(validate_id("tex-00000001-00000000000000000000000000000001-0000000000000001").is_ok());
         assert!(integer(&json!({"revision": -1}), "revision").is_err());
         assert!(integer(&json!({"revision": MAX_SAFE_INTEGER + 1}), "revision").is_err());
+    }
+
+    #[test]
+    fn incremental_edits_preserve_utf8_boundaries_and_the_unchanged_source() {
+        for (before, after) in [("中文\n\n2", "中丈\n\n2"), ("a𝔸z", "a𝔹z"),
+            ("", "新"), ("旧", ""), ("x\n\nx", "x\n\n\n\nx"), ("new", "new"), ("aé", "b©")] {
+            let (start, end, inserted) = text_splice(before, after);
+            let mut applied = before.to_owned();
+            applied.replace_range(start..end, inserted);
+            assert_eq!(applied, after);
+        }
     }
 
     #[test]
@@ -2260,6 +2436,16 @@ mod tests {
         assert!(!path.exists());
         assert!(!two.closed.load(Ordering::Acquire));
         assert!(one.check().is_err());
+    }
+
+    #[test]
+    fn events_are_delivered_once_across_the_live_handoff() {
+        let mut messages = Messages::default();
+        let event = json!({"event": "EngineState"});
+        assert_eq!(messages.receive(event.clone(), 32).unwrap(), None);
+        messages.live_events = true;
+        assert_eq!(messages.receive(event.clone(), 32).unwrap(), Some(event.clone()));
+        assert_eq!(messages.events.into_iter().collect::<Vec<_>>(), vec![event]);
     }
 
     #[test]

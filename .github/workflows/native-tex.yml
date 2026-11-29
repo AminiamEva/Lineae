@@ -54,7 +54,9 @@ jobs:
             sha256: aeea57a8d1db33fdc509e0ac45a324043cef00e8fbe82b5d2aeba33b8bb5542d
             tlarch: x86_64-linux
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Three 1,000-edit legacy comparisons follow the real TeX benchmarks.
+    # On Windows the 300-page comparison alone can occupy over 25 minutes.
+    timeout-minutes: ${{ inputs.large_documents && inputs.warm_repetitions >= 1000 && 100 || 45 }}
     defaults:
       run:
         shell: bash
@@ -95,22 +97,28 @@ jobs:
           node --test tests/native-math-baseline.test.mjs tests/native-math-probe.test.mjs \
             tests/display-math-blocks.test.mjs tests/native-tex-project.test.mjs tests/native-math-hit.test.mjs \
             tests/native-math-source.test.mjs tests/native-math-warm-pages.test.mjs tests/native-surface.test.mjs \
-            tests/project-composition.test.mjs
+            tests/project-composition.test.mjs tests/native-paragraph-geometry.test.mjs tests/native-frame-stream.test.mjs \
+            tests/native-page-window.test.mjs
           bash -n scripts/install-native-tex-ci.sh
       - name: Build the native preview frontend
         run: |
           npm run build
           node scripts/install-pdfjs.mjs
-          archive=$(npm pack mathlive@0.108.0 --pack-destination "$RUNNER_TEMP" --silent)
-          mkdir -p apps/web/vendor/mathlive
-          temp="$RUNNER_TEMP"
-          if [[ "$RUNNER_OS" == Windows ]]; then temp=$(cygpath -u "$temp"); fi
-          tar -xzf "$temp/$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
+          npm run vendor:mathlive
           if [[ "$RUNNER_OS" == Linux ]]; then
             npx playwright install --with-deps --only-shell chromium
           else
             npx playwright install --only-shell chromium
           fi
+      - name: Preserve the browser bundle used for WebView input replay
+        if: runner.os == 'Linux' && !inputs.browser_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-hybrid-browser-${{ github.sha }}
+          path: |
+            apps/web/editor.mjs
+            apps/web/vendor/mathlive/mathlive.min.js
+          retention-days: 2
       - name: Verify browser editing with and without the legacy engine
         id: browser_editing
         continue-on-error: true
@@ -155,6 +163,7 @@ jobs:
             tar -xzf ".native-tex/$ARCHIVE" -C .native-tex/rtex
           fi
       - name: Observe real geometry and a revision-matched warm edit
+        id: hybrid_host
         if: ${{ !inputs.browser_only }}
         env:
           RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
@@ -179,6 +188,7 @@ jobs:
           export TEXMFVAR="$PWD/.native-tex/texlive/texmf-var"
           export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
           export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
+          node tests/native-hybrid-baseline-browser.cjs --app
           export LINEAE_NATIVE_EVIDENCE_DIR="$PWD/artifacts/native-tex/host"
           export LINEAE_NATIVE_TYPE_ONE_PAGE="$RUNNER_TEMP/lineae-native-type-one-pages.json"
           mkdir -p "$LINEAE_NATIVE_EVIDENCE_DIR"
@@ -279,12 +289,6 @@ jobs:
           LINEAE_NATIVE_DEGRADED_PAGE="$LINEAE_NATIVE_EVIDENCE_DIR/native-degraded-pages.json" \
           LINEAE_NATIVE_DEGRADED_PDF="$LINEAE_NATIVE_EVIDENCE_DIR/native-degraded.pdf" \
           node tests/native-tex-preview-browser.cjs
-      - name: Measure the legacy browser on the same source and edits
-        if: ${{ !inputs.browser_only && inputs.large_documents }}
-        env:
-          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions }}
-          LINEAE_LEGACY_LATENCY_DIR: ${{ github.workspace }}/artifacts/native-tex
-        run: node tests/math-editing-browser.cjs
       - name: Check the engine-off workspace in the desktop WebView
         if: ${{ !inputs.browser_only }}
         run: |
@@ -304,6 +308,24 @@ jobs:
       - name: Type continuously in the Windows desktop Lua document
         if: ${{ !inputs.browser_only && runner.os == 'Windows' }}
         run: node tests/native-desktop-typing.cjs
+      - name: Measure line stability during real WebView composition and native repaint
+        if: ${{ !inputs.browser_only && runner.os == 'Windows' }}
+        env:
+          LINEAE_RTEX_PATH: ${{ github.workspace }}/.native-tex/rtex/rtex-0.0.8-x86_64-pc-windows-msvc/bin/rtex.exe
+          RTEX_TEXDIR: ${{ github.workspace }}/.native-tex/rtex/rtex-0.0.8-x86_64-pc-windows-msvc/share/rtex/tex
+          RTEX_TEXLIVE_BIN: ${{ github.workspace }}/.native-tex/texlive/bin/windows
+          TEXMFVAR: ${{ github.workspace }}/.native-tex/texlive/texmf-var
+          TEXMFCONFIG: ${{ github.workspace }}/.native-tex/texlive/texmf-config
+          TEXMFHOME: ${{ github.workspace }}/.native-tex/texlive/texmf-home
+        run: |
+          node tests/native-hybrid-typing-webview.cjs --embedded
+          node tests/native-hybrid-typing-webview.cjs --embedded --unwritable-font-cache
+      - name: Measure the legacy browser on the same source and edits
+        if: ${{ !inputs.browser_only && inputs.large_documents }}
+        env:
+          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions }}
+          LINEAE_LEGACY_LATENCY_DIR: ${{ github.workspace }}/artifacts/native-tex
+        run: node tests/math-editing-browser.cjs
       - name: Preserve actual protocol, source, logs and clean reference PDF
         if: ${{ always() && !inputs.browser_only }}
         uses: actions/upload-artifact@v4

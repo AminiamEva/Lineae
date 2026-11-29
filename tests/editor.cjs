@@ -421,6 +421,8 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await require('./source-split-reuse.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-standalone-paragraph.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-marker-batching.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./source-mode-undo-browser.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./standalone-bom-browser.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     const page=await browserContext.newPage();
     const errors=[];
     page.on('pageerror',error=>{errors.push(error.message);console.log('PAGE ERROR',error.message);});
@@ -550,11 +552,11 @@ async function verifySelectionGeometry(page, paper, importSource) {
       await Promise.allSettled(menu.getAnimations().map(animation=>animation.finished));
     });
     const initialBounds=await completion.boundingBox();
-    const initialScroll=await page.evaluate(()=>window.scrollY);
+    const initialScroll=await page.evaluate(()=>document.querySelector('main').scrollTop);
     assert.ok(initialBounds.y>=caretBounds.y && initialBounds.x<caretBounds.x+80,
       'Completion appears below the text entry position: '+JSON.stringify({initialBounds,caretBounds}));
     for(let index=0;index<16;index++) await page.keyboard.press('ArrowDown');
-    assert.equal(await page.evaluate(()=>window.scrollY),initialScroll);
+    assert.equal(await page.evaluate(()=>document.querySelector('main').scrollTop),initialScroll);
     await page.evaluate(()=>document.querySelector('.document-page').dispatchEvent(new Event('scroll')));
     await page.locator('.command-menu input').fill('sqrt');
     assert.deepEqual(await completion.boundingBox(),initialBounds,'Filtering must not move or resize completion');
@@ -644,7 +646,21 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.equal(await outlinePanel.isVisible(),true);
     assert.equal(await outlinePanel.locator('.document-outline-list button').count(),5);
     const secondHeading=paper.locator('h1').last();
-    await secondHeading.evaluate(node=>window.scrollBy({top:node.getBoundingClientRect().top-24,behavior:'instant'}));
+    await secondHeading.evaluate(node=>node.closest('main').scrollBy({top:node.getBoundingClientRect().top-24,behavior:'instant'}));
+    const viewport=await secondHeading.evaluate(node=>{
+      const pane=node.closest('main'),ribbon=document.querySelector('header .ribbon');
+      const bar=ribbon.getBoundingClientRect(),sheet=node.closest('.document-page');
+      const layers=document.elementsFromPoint((bar.left+bar.right)/2,bar.bottom-4);
+      const ribbonIndex=layers.indexOf(ribbon),paperIndex=layers.findIndex(el=>sheet.contains(el));
+      const style=getComputedStyle(ribbon);
+      const sample=document.createElement('canvas').getContext('2d');
+      sample.fillStyle=style.backgroundColor;
+      sample.fillRect(0,0,1,1);
+      return {scrolled:pane.scrollTop,behindRibbon:ribbonIndex>=0 && paperIndex>ribbonIndex,
+        alpha:sample.getImageData(0,0,1,1).data[3],blur:style.backdropFilter};
+    });
+    assert.ok(viewport.scrolled>0 && viewport.behindRibbon && viewport.alpha>0 && viewport.alpha<255 &&
+      viewport.blur.includes('blur('),JSON.stringify(viewport));
     assert.equal(await secondHeading.evaluate(node=>node.getBoundingClientRect().top <
       document.querySelector('header .floating-toolbar').getBoundingClientRect().bottom),true);
     await outlinePanel.getByRole('button',{name:/Second$/}).click();
@@ -1549,7 +1565,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.equal(await page.locator('#project-open').textContent(),'打开工程');
     assert.equal(await page.locator('#project-new').textContent(),'新建工程');
     assert.equal(await page.locator('#project-new-empty').textContent(),'新建/打开工程');
-    assert.equal(await page.locator('#project-open').evaluate(button=>button.parentElement===document.querySelector('.ribbon > .tools')),true,
+    assert.equal(await page.locator('#project-open').evaluate(button=>button.closest('.ribbon > .tools')===document.querySelector('.ribbon > .tools')),true,
       'Open project is in the File panel');
     assert.equal(await page.locator('footer #project-open').count(),0,'Open project is not in the status bar');
     await revealToolbar(page); await page.locator('[data-group=home]').click();
@@ -2346,16 +2362,66 @@ A & B \\
     await page.keyboard.press('Escape');
     for (const width of [1280,390]) {
       await page.setViewportSize({width,height:1400});
+      let ribbonHeight;
       for (const group of ['files','home','insert','layout','format','reference','math']) {
         await revealToolbar(page); await page.locator(`[data-group=${group}]`).click();
         const layout=await page.locator('.ribbon').evaluate(element=>{
           const panel=[...element.querySelectorAll('.tools')].find(node=>!node.hidden);
           const bounds=element.getBoundingClientRect();
-          return {left:bounds.left,right:bounds.right,scroll:panel.scrollWidth,client:panel.clientWidth};
+          const tabs=element.querySelector('.ribbon-tabs');
+          const collapse=element.querySelector('#toolbar-collapse').getBoundingClientRect();
+          const headerFooter=tabs.querySelector('[data-group=headerFooter]').getBoundingClientRect();
+          const sidebar=parseFloat(getComputedStyle(document.body).getPropertyValue('--sidebar-width'));
+          return {left:bounds.left,right:bounds.right,height:bounds.height,scroll:panel.scrollWidth,client:panel.clientWidth,
+            groupCaptions:[...panel.querySelectorAll(".ribbon-group-label")].some(label=>label.getClientRects().length),
+            panelHeight:panel.clientHeight,toolbarOffset:(bounds.left+bounds.right-innerWidth-sidebar)/2,
+            tabOffset:(tabs.getBoundingClientRect().left+collapse.right-bounds.left-bounds.right)/2,
+            collapseGap:tabs.scrollWidth===tabs.clientWidth ? collapse.left-headerFooter.right : null};
         });
         assert.ok(layout.left>=-1 && layout.right<=width+1 && layout.scroll<=layout.client+1,JSON.stringify({group,width,layout}));
+        assert.ok(Math.abs(layout.toolbarOffset)<0.5,'The ribbon is centered in the editor area');
+        assert.ok(Math.abs(layout.tabOffset)<0.5,'Tabs and the collapse button are centered together');
+        if (layout.collapseGap!==null) assert.ok(layout.collapseGap>=0 && layout.collapseGap<=5,'Collapse follows Header & Footer');
+        assert.equal(layout.groupCaptions,false,'Ribbon groups have no captions below the controls');
+        assert.ok(layout.panelHeight<72,'The ribbon command area is more compact');
+        ribbonHeight??=layout.height;
+        assert.equal(layout.height,ribbonHeight,'Switching tabs preserves the ribbon height');
       }
     }
+    const chrome=await page.evaluate(()=>{
+      const modes=document.querySelector('.tex-modes').getBoundingClientRect();
+      return {
+        collapseInside:Boolean(document.querySelector('.ribbon #toolbar-collapse')),
+        modesFit:modes.left>=0&&modes.right<=innerWidth,
+        environmentClipped:getComputedStyle(document.querySelector('.environment-tag')).clipPath,
+      };
+    });
+    assert.deepEqual(chrome,{collapseInside:true,modesFit:true,environmentClipped:'inset(50%)'});
+    await page.locator('[data-group=headerFooter]').click();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(()=>Boolean(document.activeElement.closest('.hf-cell'))),false,
+      'Opening Header & Footer leaves header and footer fields unfocused');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const layoutFrames=await page.evaluate(async()=>{
+      document.querySelector('[data-group="layout"]').click();
+      const positions=()=>[...document.querySelectorAll('#layout-panel > .ribbon-group')].map(group=>{
+        const {x,y,width,height}=group.getBoundingClientRect();
+        return [x,y,width,height];
+      });
+      const first=positions();
+      const animations=document.querySelector('#layout-panel').getAnimations().map(animation=>animation.animationName);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return {animations,first,last:positions()};
+    });
+    assert.ok(layoutFrames.animations.includes('ribbon-panel-enter'),'Switching to Layout animates the panel');
+    assert.deepEqual(layoutFrames.first,layoutFrames.last,'Layout groups do not move after the tab opens');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.locator('[data-group=files]').click();
+    assert.deepEqual(await page.locator('.file-ribbon').evaluate(panel=>panel.getAnimations().map(animation=>animation.animationName)),
+      [],'Tab switches respect reduced motion');
+    assert.deepEqual(await page.locator('.file-ribbon > [data-ribbon-group]').evaluateAll(groups=>groups.map(group=>group.dataset.ribbonGroup)),
+      ['file-document','file-project','file-resources'],'File actions use distinct document, project and resource groups');
+    await page.emulateMedia({reducedMotion:null});
     await page.setViewportSize({width:1280,height:1400});
     const assertUntouchedFormulaSource=async body=>{
       await page.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.formulaSourceCopy=text;};});
@@ -2665,26 +2731,44 @@ A & B \\
     assert.notEqual(await integralWithLimit.evaluate(field=>field.value),'','Backspacing at an empty limit first selects the integral');
     await page.keyboard.press('Backspace');
     assert.equal(await integralWithLimit.evaluate(field=>field.value),'','A second Backspace at an empty limit removes the selected integral');
-    await importSource('\\[\\int\\mathord{x}\\]');
+    await importSource('\\[\\int\\mathord{x}\\]\n\nafter');
     const operandField=paper.locator('math-field').first();
     const operandMark=operandField.locator('[data-lineae-integrand]').first();
     await operandMark.waitFor();
     await operandField.click();
-    await operandField.evaluate(field=>field.focus());
-    await page.waitForFunction(()=>document.activeElement?.matches('math-field[data-lineae-editing]'));
-    const editingBackground=await operandMark.evaluate(el=>getComputedStyle(el).backgroundColor);
-    assert.ok(editingBackground && editingBackground!=='rgba(0, 0, 0, 0)',
-      'Formula operands highlight while editing: '+editingBackground);
-    // MathLive delays native focus; do not blur during that transition.
-    await page.waitForFunction(()=>!document.querySelector('math-field')?._mathfield?.focusBlurInProgress);
-    // Transfer focus to a real control. Calling MathLive.blur() directly can
-    // race its queued native focus restoration before a different element owns it.
-    await page.locator('#settings-open').focus();
-    await page.waitForFunction(()=>document.activeElement?.id==='settings-open');
+    await page.waitForFunction(()=>{
+      const field=document.activeElement;
+      if (!field?.matches('math-field[data-lineae-editing]') || field._mathfield?.focusBlurInProgress) return false;
+      const operand=field.shadowRoot?.querySelector('[data-lineae-integrand]');
+      const background=operand && getComputedStyle(operand).backgroundColor;
+      return Boolean(background && background!=='rgba(0, 0, 0, 0)');
+    });
+    // Click the already selected Document mode to leave the formula without
+    // changing the document or opening a dialog.
+    const documentMode=page.locator('[data-source-mode="body"][aria-pressed="true"]');
+    await documentMode.click();
+    assert.equal(await documentMode.evaluate(button=>button===document.activeElement),true);
     await page.waitForFunction(()=>!document.querySelector('math-field')?.hasAttribute('data-lineae-editing'));
-    const blurredBackground=await operandMark.evaluate(el=>getComputedStyle(el).backgroundColor);
-    assert.ok(blurredBackground===''||blurredBackground==='rgba(0, 0, 0, 0)',
-      'The operand highlight clears when editing ends: '+blurredBackground);
+    await expect(operandMark,'The visible operand loses its highlight on blur')
+      .toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    const leftWhilePending=await operandField.evaluate(field=>{
+      const editor=field.closest('.ProseMirror').editor;
+      const next=[...editor.view.dom.querySelectorAll('p')].find(p=>p.textContent==='after');
+      // Deliver both real DOM focus changes in one task. The MathLive timer
+      // is still pending when the user moves back to the prose paragraph.
+      field.focus();
+      field.shadowRoot.querySelector('[part~="keyboard-sink"]').focus();
+      const pending=field._mathfield.focusBlurInProgress && document.activeElement===field;
+      editor.commands.setTextSelection(editor.view.posAtDOM(next,next.childNodes.length));
+      editor.view.focus();
+      return pending;
+    });
+    assert.equal(leftWhilePending,true,'The formula lost focus before its keyboard was ready');
+    await page.waitForFunction(()=>!document.querySelector('.document-page math-field')._mathfield.focusBlurInProgress);
+    await expect(paper,'The paragraph keeps keyboard focus when MathLive finishes opening').toBeFocused();
+    await page.keyboard.type('X');
+    await expect(paper.locator('p').filter({hasText:'after'})).toHaveText('afterX');
+    await expect(operandMark).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
     await importSource('\\[\\frac{\\placeholder{}}{\\placeholder{}}\\]');
     const slotField=paper.locator('math-field').first();
     await slotField.evaluate(field=>{field.focus();field.position=0;});
@@ -2995,7 +3079,11 @@ A & B \\
     const styleField=paper.locator('math-field').first();
     await styleField.click({button:'right'});
     await page.locator('[data-command="display-style"]').click();
-    await page.waitForFunction(()=>document.querySelector('math-field')?.value.startsWith('\\displaystyle'));
+    await page.waitForFunction(()=>{
+      const field=document.querySelector('.ProseMirror math-field');
+      return field===document.activeElement && field?.value.startsWith('\\displaystyle') &&
+        field.hasFocus() && !field._mathfield?.focusBlurInProgress && field.position===Math.max(0,field.lastOffset-2);
+    });
     await page.keyboard.type('c');
     const styledValue=await styleField.evaluate(field=>field.value);
     assert.match(styledValue,/\\displaystyle[\s\S]*c\s*\}+$/,'Typing continues inside the display-style formula: '+styledValue);
