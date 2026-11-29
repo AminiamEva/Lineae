@@ -112,7 +112,9 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
   border:1px solid var(--ink);border-radius:999px;background:transparent;color:var(--ink);
   padding:8px 13px;transition:background .2s var(--ease),color .2s var(--ease);
 }
-.lang-toggle:hover{background:var(--ink);color:var(--paper)}
+.lang-toggle:hover{background:var(--paper);border-color:var(--ink-3)}
+.lang-toggle{cursor:pointer;color-scheme:light}
+html[data-theme="dark"] .lang-toggle{color-scheme:dark}
 .btn{
   display:inline-flex;align-items:center;gap:8px;
   font-family:ui-monospace,"IBM Plex Mono",Menlo,Consolas,monospace;
@@ -301,7 +303,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
   .shot.split figure{grid-template-columns:1fr}
   .shot.split img + img{border-left:none;border-top:1px solid var(--line)}
 }
-@media (max-width:720px){
+@media (max-width:880px){
   .site-nav{
     display:none;position:absolute;top:62px;left:0;right:0;
     flex-direction:column;align-items:stretch;gap:0;
@@ -339,7 +341,13 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
     <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener" data-i18n="cta.try">在线试用 ↗</a>
   </nav>
   <div class="head-actions">
-    <button class="lang-toggle" id="langToggle" type="button" aria-label="Switch language">EN</button>
+    <select class="lang-toggle" id="langToggle" aria-label="显示语言">
+      <option value="zh" lang="zh-CN">中文</option>
+      <option value="en" lang="en">English</option>
+      <option value="ja" lang="ja">日本語</option>
+      <option value="fr" lang="fr">Français</option>
+      <option value="de" lang="de">Deutsch</option>
+    </select>
     <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深色模式">
       <svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       <svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
@@ -458,7 +466,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
         <figcaption>
           <span class="cap-title" data-i18n="cap.1">在排好版的页面上直接书写</span>
           <span class="cap-no">FIG.01</span>
-          <span class="cap-note">overview</span>
+          <span class="cap-note" data-i18n="detail.1">概览</span>
         </figcaption>
       </figure>
     </div>
@@ -470,7 +478,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
         <figcaption>
           <span class="cap-title" data-i18n="cap.2">正文与公式，都在原地</span>
           <span class="cap-no">FIG.02</span>
-          <span class="cap-note">document · math</span>
+          <span class="cap-note" data-i18n="detail.2">正文与公式</span>
         </figcaption>
       </figure>
     </div>
@@ -481,7 +489,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
         <figcaption>
           <span class="cap-title" data-i18n="cap.3">视觉编辑，原生 LaTeX</span>
           <span class="cap-no">FIG.03</span>
-          <span class="cap-note">document / source / split</span>
+          <span class="cap-note" data-i18n="detail.3">文档、源码、分屏</span>
         </figcaption>
       </figure>
     </div>
@@ -504,7 +512,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
         <figcaption>
           <span class="cap-title" data-i18n="cap.5">多文件项目</span>
           <span class="cap-no">FIG.05</span>
-          <span class="cap-note">project</span>
+          <span class="cap-note" data-i18n="detail.4">项目</span>
         </figcaption>
       </figure>
     </div>
@@ -515,7 +523,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
         <figcaption>
           <span class="cap-title" data-i18n="cap.6">朝着保真排版</span>
           <span class="cap-no">FIG.06</span>
-          <span class="cap-note">typesetting fidelity</span>
+          <span class="cap-note" data-i18n="detail.5">排版还原</span>
         </figcaption>
       </figure>
     </div>
@@ -559,14 +567,14 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
     </div>
     <div class="get-grid reveal">
       <div class="get-cell">
-        <p class="kicker">Web</p>
+        <p class="kicker" data-i18n="detail.6">网页</p>
         <h3 data-i18n="start.web.h">打开浏览器就能写</h3>
         <p data-i18n="start.web.p">网页版无需安装、无需账号，访问即可使用。</p>
         <!-- 部署时如需更改「在线试用」地址，改这里即可 -->
         <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener">lineae.aminiam.com ↗</a>
       </div>
       <div class="get-cell">
-        <p class="kicker">Desktop</p>
+        <p class="kicker" data-i18n="detail.7">桌面端</p>
         <h3 data-i18n="start.desk.h">桌面版构建</h3>
         <p data-i18n="start.desk.p">提供 Windows x64 与 macOS（Apple 芯片）构建；早期安装包可能未经正式签名，具体以发布说明为准。</p>
         <div class="platforms">
@@ -575,7 +583,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
         </div>
       </div>
       <div class="get-cell" style="grid-column:1/-1;border-top:1px solid var(--line)">
-        <p class="kicker">Source</p>
+        <p class="kicker" data-i18n="detail.8">源码</p>
         <h3 data-i18n="start.src.h">从源码构建</h3>
         <p data-i18n="start.src.p">需要 Node.js、npm 与 Python 3：</p>
         <div class="codeblock" id="buildCmds">git clone https://github.com/AminiamEva/Lineae.git
@@ -617,6 +625,7 @@ python3 -m http.server 8000 --directory apps/web<button class="copy-btn" id="cop
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="./src/locales.js" defer></script>
 <script src="./src/main.js" defer></script>
 </body>
 </html>
