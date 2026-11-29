@@ -1,0 +1,55 @@
+import {execFileSync} from 'node:child_process';
+import {appendFileSync,readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+
+export function classify(paths,{full=false,main=false}={}){
+  const result={web:false,windows:false,native:false,desktop:false,pages:false,preview:false,full:false,categories:[],reason:''};
+  const all=reason=>Object.assign(result,{web:true,windows:true,native:true,desktop:true,pages:true,full:true,reason});
+  const categories=new Set();
+  if(full||!paths?.length)all(full?'explicit complete validation':'empty or ambiguous diff');
+  for(const path of paths??[]){
+    if(/^(README(?:\.[\w-]+)?\.md|LICENSE|CLA(?:\.[\w-]+)?\.md|CONTRIBUTING(?:\.[\w-]+)?\.md)$/.test(path)||/^docs\/.+\.(md|txt|png|jpe?g|webp|svg|pdf)$/.test(path)){
+      categories.add('documentation');continue;
+    }
+    if(path.startsWith('app/')){categories.add('homepage');result.web=true;result.pages=true;continue;}
+    if(path.startsWith('.github/')||path.startsWith('scripts/ci/')){categories.add('ci');all('CI or policy configuration');continue;}
+    if(/(^|\/)(package(-lock)?\.json|Cargo\.(toml|lock))$/.test(path)){categories.add('dependencies');all('shared dependency or toolchain');continue;}
+    if(path.startsWith('tests/')){categories.add('tests');all('test or fixture change');continue;}
+    if(path.startsWith('apps/desktop/')){categories.add('rust-tauri-release');all('desktop bridge and shared release validation');continue;}
+    if(path.startsWith('apps/web/')){
+      categories.add(/rtex/.test(path)?'rtex':/lua/.test(path)?'lualatex':/native|hybrid/.test(path)?'hybrid':/xe(cjk|latex|-)/.test(path)?'xelatex':'shared-editor');
+      // Profiles, projection and layout are imported across both engines and hosts.
+      // Until dependency isolation is proven, all editor paths select the full graph.
+      all('shared editor, engine or rendering dependency');continue;
+    }
+    if(path.startsWith('scripts/')){categories.add('build');all('shared build/resource script');continue;}
+    categories.add('unknown');all('unrecognized path: '+path);
+  }
+  if(main&&result.desktop){result.preview=true;result.native=true;result.web=true;result.windows=true;}
+  result.categories=[...categories].sort();return result;
+}
+
+export function selectFromEvent(event,name,git,ref){
+  const main=name==='push'&&ref==='refs/heads/main';
+  if(name!=='pull_request'&&name!=='push')return classify([],{full:true,main});
+  if(ref?.startsWith('refs/tags/'))return classify([],{full:true,main});
+  try{
+    const base=name==='pull_request'?event.pull_request.base.sha:event.before;
+    const head=name==='pull_request'?event.pull_request.head.sha:event.after;
+    if(!/^[0-9a-f]{40}$/.test(base??'')||!/[1-9a-f]/.test(base)||!/^[0-9a-f]{40}$/.test(head??''))throw Error('missing event SHAs or new branch');
+    git(['cat-file','-e',base+'^{commit}']);git(['cat-file','-e',head+'^{commit}']);
+    const from=name==='pull_request'?git(['merge-base',base,head]).trim():base;
+    // --no-renames reports both old/deleted and new paths. NUL preserves odd filenames.
+    const paths=git(['diff','--no-renames','--name-only','-z',from,head,'--']).split('\0').filter(Boolean);
+    return classify(paths,{main});
+  }catch(error){return {...classify([],{full:true,main}),reason:'diff unavailable; full validation: '+error.message};}
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+  const git=args=>execFileSync('git',args,{encoding:'utf8',timeout:30000});
+  const result=selectFromEvent(event,process.env.GITHUB_EVENT_NAME,git,process.env.GITHUB_REF);
+  for(const [key,value] of Object.entries(result))if(process.env.GITHUB_OUTPUT&&typeof value==='boolean')appendFileSync(process.env.GITHUB_OUTPUT,`${key}=${value}\n`);
+  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'### Selected validation\n```json\n'+JSON.stringify(result,null,2)+'\n```\n');
+  console.log(JSON.stringify(result,null,2));
+}

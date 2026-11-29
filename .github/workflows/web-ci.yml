@@ -1,0 +1,171 @@
+name: Web validation
+on:
+  workflow_call:
+    inputs:
+      windows:
+        type: boolean
+        default: true
+      linux:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  editing:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/web-environment
+      - name: Browser regressions
+        run: node tests/editor.cjs
+      - name: Math editing browser regressions
+        run: node tests/math-editing-browser.cjs
+      - name: Platform shortcuts and YAML native bindings
+        run: node tests/shortcuts-browser.cjs
+      - name: Fullscreen shortcut priority regressions
+        run: node tests/shortcut-priority-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('test-results/*.png') != ''
+        with:
+          name: web-windows-editing-${{ github.sha }}-${{ github.run_attempt }}
+          path: test-results/*.png
+          if-no-files-found: error
+          retention-days: 7
+    if: inputs.windows
+  layout:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/web-environment
+      - name: Requested document regressions
+        run: node tests/document-request-browser.cjs
+      - name: Appendix numbering and source editing
+        run: node tests/appendix-browser.cjs
+      - name: Book style gallery integration
+        run: node tests/book-styles-browser.cjs
+      - name: XeLaTeX paragraph reference
+        run: node tests/paragraph-layout-browser.cjs
+      - name: Wrapfigure alignment
+        run: node tests/wrapfigure-layout-browser.cjs
+      - name: Table row/column insert keeps scroll
+        run: node tests/table-scroll-browser.cjs
+      - name: Table toolbar actions keep scroll
+        run: node tests/table-toolbar-scroll-browser.cjs
+      - name: Table row insert leaves earlier pages intact
+        run: node tests/table-reflow-browser.cjs
+      - name: Table pagination stays stable across selection
+        run: node tests/table-pagination-selection-browser.cjs
+      - name: Image crop, sizing and wrap centering
+        run: node tests/image-toolbar-browser.cjs
+      - name: Image grouping and subfigure tabs
+        run: node tests/image-grouping-browser.cjs
+      - name: Title date metadata
+        run: node tests/maketitle-date-browser.cjs
+      - name: xeCJK paragraph reference
+        run: node tests/xecjk-layout-browser.cjs
+      - name: Pagination idempotency across modes
+        run: node tests/pagination-idempotency-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('test-results/*.png') != ''
+        with:
+          name: web-windows-layout-${{ github.sha }}-${{ github.run_attempt }}
+          path: test-results/*.png
+          if-no-files-found: error
+          retention-days: 7
+    if: inputs.windows
+  project:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/web-environment
+      - name: Data tests
+        run: node --test tests/*.test.mjs
+      - name: UI tests
+        run: node --test tests/ui/*.test.mjs
+      - name: Bib backend tests
+        run: node --test "tests/bib/**/*.test.mjs"
+      - name: Project separators and shared paper
+        run: node tests/project-separator-browser.cjs
+      - name: Project source boundaries and marker layout
+        run: node tests/project-boundary-browser.cjs
+      - name: Project reopen editing and source selection
+        run: node tests/project-reopen-browser.cjs
+      - name: Project usability and folded includes
+        run: node tests/project-usability-browser.cjs
+      - name: Project rendering parity
+        run: node tests/project-render-parity-browser.cjs
+      - name: Project editing boundary regressions
+        run: node tests/project-editing-browser.cjs
+      - name: Workspace navigation regressions
+        run: node tests/workspace-navigation-browser.cjs
+      - name: Continuous project Document regressions
+        run: node tests/project-composition-browser.cjs
+      - name: File tree interaction regressions
+        run: node tests/file-tree-browser.cjs
+      - name: Project workspace regressions
+        run: node tests/project-browser.cjs
+      - name: Project session regressions
+        run: node tests/file-tree-sessions.cjs
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('test-results/*.png') != ''
+        with:
+          name: web-windows-project-${{ github.sha }}-${{ github.run_attempt }}
+          path: test-results/*.png
+          if-no-files-found: error
+          retention-days: 7
+    if: inputs.windows
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Package the formula editor for browser tests
+        run: |
+          npm run vendor:mathlive
+      - uses: actions/cache@v4
+        with:
+          path: |-
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+            ~/AppData/Local/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - name: Web and release-policy regressions
+        run: |
+          node --test tests/latex.test.mjs tests/config.test.mjs tests/keybindings.test.mjs \
+            tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \
+             tests/project-native-bridge.test.mjs
+          node --test tests/native-math-baseline.test.mjs
+          bash -n apps/desktop/scripts/publish-preview.sh
+          node --test tests/bib/*.test.mjs tests/bib/*/*.test.mjs
+          npx playwright install --only-shell chromium
+          node tests/editor.cjs
+          node tests/shortcuts-browser.cjs
+          node tests/math-editing-browser.cjs
+          node tests/shortcut-priority-browser.cjs
+
+          node tests/enable-ctex-browser.cjs
+      - name: Record exact validated frontend
+        run: node scripts/ci/web-artifact.mjs record
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-pages-${{ github.sha }}-${{ github.run_attempt }}
+          path: |-
+            apps/web/
+            ci-web-manifest.json
+          if-no-files-found: error
+          retention-days: 7
+    if: inputs.linux

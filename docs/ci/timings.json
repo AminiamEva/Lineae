@@ -1,0 +1,379 @@
+[
+  {
+    "file": "docs/ci/runs-before/pr-success.json",
+    "url": "https://github.com/AminiamEva/Lineae/actions/runs/46272658952",
+    "sha": "e78765a986404e6e249fdf70e3d8cd317cf4ab8b",
+    "conclusion": "success",
+    "wallSeconds": 716,
+    "runnerSeconds": 708,
+    "jobs": [
+      {
+        "name": "windows",
+        "result": "success",
+        "seconds": 708,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "file": "docs/ci/runs-before/pages-success.json",
+    "url": "https://github.com/AminiamEva/Lineae/actions/runs/46274419443",
+    "sha": "5c31e5c3fac616754785b5c05dc2798266190cbc",
+    "conclusion": "success",
+    "wallSeconds": 168,
+    "runnerSeconds": 161,
+    "jobs": [
+      {
+        "name": "deploy",
+        "result": "success",
+        "seconds": 161,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "file": "docs/ci/runs-before/preview-failure.json",
+    "url": "https://github.com/AminiamEva/Lineae/actions/runs/46273383831",
+    "sha": "9704e6af9361e14b615be089859521f654659082",
+    "conclusion": "failure",
+    "wallSeconds": 538,
+    "runnerSeconds": 1135,
+    "jobs": [
+      {
+        "name": "build",
+        "result": "success",
+        "seconds": 157,
+        "failed": []
+      },
+      {
+        "name": "web",
+        "result": "success",
+        "seconds": 138,
+        "failed": []
+      },
+      {
+        "name": "windows / windows",
+        "result": "failure",
+        "seconds": 149,
+        "failed": [
+          "Pagination idempotency across modes"
+        ]
+      },
+      {
+        "name": "native / geometry (windows-latest, x86_64-pc-windows-msvc, rtex-x86_64-pc-windows-msvc.zip, b36a2e5abc6216...",
+        "result": "failure",
+        "seconds": 230,
+        "failed": [
+          "Observe real geometry and a revision-matched warm edit",
+          "Enforce browser editing results"
+        ]
+      },
+      {
+        "name": "native / geometry (ubuntu-24.04, x86_64-unknown-linux-gnu, rtex-x86_64-unknown-linux-gnu.tar.gz, aeea57a8d...",
+        "result": "failure",
+        "seconds": 238,
+        "failed": [
+          "Observe real geometry and a revision-matched warm edit",
+          "Enforce browser editing results"
+        ]
+      },
+      {
+        "name": "native / geometry (macos-15, aarch64-apple-darwin, rtex-aarch64-apple-darwin.tar.gz, acf5e46ab8f9ba18c2ccf...",
+        "result": "failure",
+        "seconds": 223,
+        "failed": [
+          "Observe real geometry and a revision-matched warm edit",
+          "Enforce browser editing results"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "docs/ci/runs-before/baseline-preview.json",
+    "url": "https://github.com/AminiamEva/Lineae/actions/runs/46274419557",
+    "sha": "5c31e5c3fac616754785b5c05dc2798266190cbc",
+    "conclusion": "failure",
+    "wallSeconds": 769,
+    "runnerSeconds": 1702,
+    "jobs": [
+      {
+        "name": "web",
+        "result": "success",
+        "seconds": 128,
+        "failed": []
+      },
+      {
+        "name": "windows / windows",
+        "result": "success",
+        "seconds": 766,
+        "failed": []
+      },
+      {
+        "name": "build",
+        "result": "success",
+        "seconds": 153,
+        "failed": []
+      },
+      {
+        "name": "native / geometry (windows-latest, x86_64-pc-windows-msvc, rtex-x86_64-pc-windows-msvc.zip, b36a2e5abc6216...",
+        "result": "failure",
+        "seconds": 236,
+        "failed": [
+          "Observe real geometry and a revision-matched warm edit",
+          "Enforce browser editing results"
+        ]
+      },
+      {
+        "name": "native / geometry (ubuntu-24.04, x86_64-unknown-linux-gnu, rtex-x86_64-unknown-linux-gnu.tar.gz, aeea57a8d...",
+        "result": "failure",
+        "seconds": 238,
+        "failed": [
+          "Observe real geometry and a revision-matched warm edit",
+          "Enforce browser editing results"
+        ]
+      },
+      {
+        "name": "native / geometry (macos-15, aarch64-apple-darwin, rtex-aarch64-apple-darwin.tar.gz, acf5e46ab8f9ba18c2ccf...",
+        "result": "failure",
+        "seconds": 181,
+        "failed": [
+          "Observe real geometry and a revision-matched warm edit",
+          "Enforce browser editing results"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "docs/ci/run-full-initial.json",
+    "url": "https://github.com/AminiamEva/Lineae/actions/runs/46276774852",
+    "sha": "cc896e078a04d703b83fbe3ed28b1307f0b1692d",
+    "conclusion": "failure",
+    "wallSeconds": 390,
+    "runnerSeconds": 2239,
+    "jobs": [
+      {
+        "name": "full / linux / build",
+        "result": "success",
+        "seconds": 350,
+        "failed": []
+      },
+      {
+        "name": "full / macos / build",
+        "result": "success",
+        "seconds": 154,
+        "failed": []
+      },
+      {
+        "name": "full / full / Change impact",
+        "result": "success",
+        "seconds": 9,
+        "failed": []
+      },
+      {
+        "name": "full / full / native / browser (macos-15, aarch64-apple-darwin, rtex-aarch64-apple-darwin.tar.gz, acf5e46ab8f9ba18c2ccf3...",
+        "result": "failure",
+        "seconds": 63,
+        "failed": [
+          "Native-only preview"
+        ]
+      },
+      {
+        "name": "full / full / native / browser (windows-latest, x86_64-pc-windows-msvc, rtex-x86_64-pc-windows-msvc.zip, b36a2e5abc62163...",
+        "result": "failure",
+        "seconds": 110,
+        "failed": [
+          "Native-only preview"
+        ]
+      },
+      {
+        "name": "full / full / web / linux",
+        "result": "success",
+        "seconds": 151,
+        "failed": []
+      },
+      {
+        "name": "full / full / desktop / windows",
+        "result": "success",
+        "seconds": 356,
+        "failed": []
+      },
+      {
+        "name": "full / full / windows / project",
+        "result": "success",
+        "seconds": 122,
+        "failed": []
+      },
+      {
+        "name": "full / full / native / geometry (ubuntu-24.04, x86_64-unknown-linux-gnu, rtex-x86_64-unknown-linux-gnu.tar.gz, aeea57a8d...",
+        "result": "failure",
+        "seconds": 141,
+        "failed": [
+          "Observe real geometry and a revision-matched warm edit"
+        ]
+      },
+      {
+        "name": "full / full / windows / layout",
+        "result": "success",
+        "seconds": 161,
+        "failed": []
+      },
+      {
+        "name": "full / full / native / geometry (windows-latest, x86_64-pc-windows-msvc, rtex-x86_64-pc-windows-msvc.zip, b36a2e5abc6216...",
+        "result": "failure",
+        "seconds": 191,
+        "failed": [
+          "Observe real geometry and a revision-matched warm edit"
+        ]
+      },
+      {
+        "name": "full / full / windows / editing",
+        "result": "success",
+        "seconds": 173,
+        "failed": []
+      },
+      {
+        "name": "full / full / native / geometry (macos-15, aarch64-apple-darwin, rtex-aarch64-apple-darwin.tar.gz, acf5e46ab8f9ba18c2ccf...",
+        "result": "failure",
+        "seconds": 121,
+        "failed": [
+          "Observe real geometry and a revision-matched warm edit"
+        ]
+      },
+      {
+        "name": "full / full / native / browser (ubuntu-24.04, x86_64-unknown-linux-gnu, rtex-x86_64-unknown-linux-gnu.tar.gz, aeea57a8d1...",
+        "result": "failure",
+        "seconds": 122,
+        "failed": [
+          "Native-only preview"
+        ]
+      },
+      {
+        "name": "full / full / CI Gate",
+        "result": "failure",
+        "seconds": 15,
+        "failed": [
+          "Require every selected subsystem"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "docs/ci/run-full-final.json",
+    "url": "https://github.com/AminiamEva/Lineae/actions/runs/46277730834",
+    "sha": "2fd5cb2a9bf1cbde226cd708b13326edd32328d7",
+    "conclusion": "failure",
+    "wallSeconds": 756,
+    "runnerSeconds": 3527,
+    "jobs": [
+      {
+        "name": "full / macos / build",
+        "result": "success",
+        "seconds": 148,
+        "failed": []
+      },
+      {
+        "name": "full / linux / build",
+        "result": "success",
+        "seconds": 203,
+        "failed": []
+      },
+      {
+        "name": "full / full / Change impact",
+        "result": "success",
+        "seconds": 6,
+        "failed": []
+      },
+      {
+        "name": "full / full / desktop / windows",
+        "result": "success",
+        "seconds": 334,
+        "failed": []
+      },
+      {
+        "name": "full / full / web / linux",
+        "result": "success",
+        "seconds": 148,
+        "failed": []
+      },
+      {
+        "name": "full / full / windows / project",
+        "result": "success",
+        "seconds": 106,
+        "failed": []
+      },
+      {
+        "name": "full / full / native / browser (macos-15, aarch64-apple-darwin, rtex-aarch64-apple-darwin.tar.gz, acf5e46ab8f9ba18c2ccf3...",
+        "result": "failure",
+        "seconds": 91,
+        "failed": [
+          "Native-only preview"
+        ]
+      },
+      {
+        "name": "full / full / windows / editing",
+        "result": "success",
+        "seconds": 136,
+        "failed": []
+      },
+      {
+        "name": "full / full / native / browser (windows-latest, x86_64-pc-windows-msvc, rtex-x86_64-pc-windows-msvc.zip, b36a2e5abc62163...",
+        "result": "failure",
+        "seconds": 81,
+        "failed": [
+          "Native-only preview"
+        ]
+      },
+      {
+        "name": "full / full / native / browser (ubuntu-24.04, x86_64-unknown-linux-gnu, rtex-x86_64-unknown-linux-gnu.tar.gz, aeea57a8d1...",
+        "result": "failure",
+        "seconds": 65,
+        "failed": [
+          "Native-only preview"
+        ]
+      },
+      {
+        "name": "full / full / native / geometry (macos-15, aarch64-apple-darwin, rtex-aarch64-apple-darwin.tar.gz, acf5e46ab8f9ba18c2ccf...",
+        "result": "failure",
+        "seconds": 630,
+        "failed": [
+          "Replay real hybrid editing"
+        ]
+      },
+      {
+        "name": "full / full / windows / layout",
+        "result": "failure",
+        "seconds": 130,
+        "failed": [
+          "Pagination idempotency across modes"
+        ]
+      },
+      {
+        "name": "full / full / native / geometry (ubuntu-24.04, x86_64-unknown-linux-gnu, rtex-x86_64-unknown-linux-gnu.tar.gz, aeea57a8d...",
+        "result": "failure",
+        "seconds": 738,
+        "failed": [
+          "Replay real hybrid editing",
+          "Explicit real-native Rust acceptance"
+        ]
+      },
+      {
+        "name": "full / full / native / geometry (windows-latest, x86_64-pc-windows-msvc, rtex-x86_64-pc-windows-msvc.zip, b36a2e5abc6216...",
+        "result": "failure",
+        "seconds": 706,
+        "failed": [
+          "Replay real hybrid editing",
+          "Type continuously in the Windows desktop Lua document",
+          "Measure line stability during real WebView composition and native repaint"
+        ]
+      },
+      {
+        "name": "full / full / CI Gate",
+        "result": "failure",
+        "seconds": 5,
+        "failed": [
+          "Require every selected subsystem"
+        ]
+      }
+    ]
+  }
+]
