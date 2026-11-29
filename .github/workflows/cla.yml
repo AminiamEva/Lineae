@@ -173,6 +173,7 @@ jobs:
               if unresolved or missing:
                   print("Unresolved authors:", unresolved)
                   print("Missing signatures for account IDs:", sorted(missing))
+                  print("Read CONTRIBUTING.md and post this exact comment:", phrase)
                   status("failure", "CLA missing or authorship unresolved; see contribution guide")
                   sys.exit(1)
               status("success", "All identified contributors have verified CLA records")

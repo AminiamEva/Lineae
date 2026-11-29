@@ -4,9 +4,15 @@ Bug reports, reproducible LaTeX examples, documentation and code contributions a
 
 ## Contributor licence agreement
 
-Lineae's original code remains licensed under AGPL-3.0-only. The proposed [Individual Contributor License Agreement v1.0](CLA.md) ([Chinese controlling text](CLA.zh-CN.md)) is **a draft and is not in force**. Do not sign it yet. No new CLA requirement applies until activation is announced.
+Lineae's original code remains licensed under AGPL-3.0-only. The [Individual Contributor License Agreement v1.0](CLA.md) ([Chinese controlling text](CLA.zh-CN.md)) applies to external contributions. The agreement may evolve as Lineae grows; material changes require renewed express acceptance.
 
-After activation, every external contributor must read the frozen version linked by the maintainer and explicitly accept it using the exact version-and-hash signing sentence in the activation announcement. The maintainer records the public GitHub account ID, username at signing, comment ID, signature time and both agreement hashes in `.github/cla/signatures.json` after reviewing the original comment and any necessary authority or exclusion information. Do not post real names, private email addresses, identity documents or other private information in public comments.
+Read the fixed [Chinese agreement](https://github.com/AminiamEva/Lineae/blob/1fbfcfc457f4d3e7a6e8bdb459c7476703784a96/CLA.zh-CN.md) and [English translation](https://github.com/AminiamEva/Lineae/blob/1fbfcfc457f4d3e7a6e8bdb459c7476703784a96/CLA.md), then post this exact, unedited comment on your PR:
+
+```text
+I have read and agree to the Lineae CLA v1.0 (SHA-256: f64e583ffde79b99f4afa89b109687c64594603bc255596ab1c410f7d37f5fa5).
+```
+
+This publicly records your express consent, including qualifying previous and future contributions, commercial relicensing and no automatic compensation or equity. The maintainer records the public GitHub account ID, username at signing, comment ID, signature time and both agreement hashes in `.github/cla/signatures.json` after reviewing the original comment and any necessary authority or exclusion information. Do not post real names, private email addresses, identity documents or other private information in public comments.
 
 One signature covers qualifying past and future contributions under that version. A material amendment requires fresh acceptance. If identity, employer or institutional rights, legal capacity, third-party material or exclusions need clarification, contact the maintainer privately; do not assume a GitHub comment alone establishes those rights. The workflow checks the PR author and GitHub-associated commit authors and co-authors. Unassociated authors must be resolved before approval; bot or automated authors are not blanket-exempt.
 
@@ -14,4 +20,4 @@ Once a signature has been recorded, comment `/cla check` on the PR to rerun veri
 
 ## Maintainer setup
 
-See [the CLA operations guide](docs/licensing/cla-operations.md). Until formal activation, the workflow intentionally publishes no CLA commit status. The existing repository merge rules remain unchanged.
+See [the CLA operations guide](docs/licensing/cla-operations.md). The verification workflow is enabled. Until end-to-end PR testing is complete, the existing repository merge rules remain unchanged. Maintainers must review CLA compliance manually before merging.

@@ -1,8 +1,8 @@
 {
-  "active": false,
+  "active": true,
   "version": "1.0",
-  "agreement_commit": null,
-  "sha256_zh": null,
-  "sha256_en": null,
+  "agreement_commit": "1fbfcfc457f4d3e7a6e8bdb459c7476703784a96",
+  "sha256_zh": "f64e583ffde79b99f4afa89b109687c64594603bc255596ab1c410f7d37f5fa5",
+  "sha256_en": "6fa86aafd7a65a7b4d10460d56275c0dac1c83606f889eccb98fc2fb516e0df1",
   "maintainer_github_id": 101445917
 }

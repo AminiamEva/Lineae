@@ -1,14 +1,14 @@
 # CLA operations
 
-## Stage 1 — Draft deployment
+## Current deployment
 
-The public agreement is a draft. No signatures should be requested or collected until the recipient's legal name and public contact email have been supplied, the agreement reviewed, and the maintainer explicitly approves activation.
+Version 1.0 is published with the maintainer's confirmed legal name and contact email. The verification workflow is enabled; mandatory merge enforcement remains pending end-to-end testing. The text has not been independently reviewed by legal counsel.
 
 This repository uses no external CLA service, PAT, private server or database. The public signature registry contains only public GitHub identifiers and evidence links/IDs, never real names or private email. Private authority documents should be obtained separately and not committed.
 
-## Stage 2 — Activate a fixed agreement
+## Publishing or revising a fixed agreement
 
-1. Complete both agreement texts and remove all draft notices and placeholders; review the Chinese controlling text and translation, including whether additional written identity verification is needed. Announce the activation and notify previous contributors.
+1. Review both agreement texts and any proposed amendment, including whether additional written identity verification is needed. Announce changes and notify previous contributors. Material amendments require renewed express assent; preserve existing grants and records.
 2. Commit both texts, record the exact 40-character commit SHA, and calculate SHA-256 of the raw bytes of each file (`sha256sum CLA.zh-CN.md CLA.md`). Set agreement_commit, sha256_zh, sha256_en and active=true in `.github/cla/config.json`. The workflow checks both frozen and current texts. Change the version for material changes and preserve old texts and records in Git history; reset the current version registry when necessary.
 3. Publish the exact signature phrase (replace HASH with the actual Chinese-text SHA-256): `I have read and agree to the Lineae CLA v1.0 (SHA-256: HASH).` Link to both files using the fixed agreement commit. Explain that the signature covers past and future qualifying contributions, that the comment and registry are public, and that there is no automatic compensation.
 4. For each signer, independently verify their GitHub account, exact unedited comment, timestamp and authority. Add a registry object with keys github_id (integer), github_login, comment_id (integer), comment_url, signed_at (the original API created_at timestamp), sha256_zh, sha256_en. A maintainer review is mandatory; the workflow never writes the registry itself. Preserve copies of the versioned texts and original signature evidence securely, including any private supplementary proof, consistent with applicable data protection duties.
