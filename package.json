@@ -1,7 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "build": "esbuild apps/web/src/main.js --bundle --format=esm --loader:.yaml=text --outfile=apps/web/editor.mjs",
+    "build": "esbuild editor=apps/web/src/main.js native-tex-projection=apps/web/src/editor/native-text/observation-worker.mjs --bundle --format=esm --loader:.yaml=text --out-extension:.js=.mjs --outdir=apps/web",
     "start": "node scripts/serve.mjs apps/web 8000",
     "vendor:tikz": "node scripts/install-mp-tikz-wasm.mjs",
     "vendor:mathlive": "node scripts/install-mathlive.mjs"

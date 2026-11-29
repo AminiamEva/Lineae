@@ -14,7 +14,8 @@ import {installNativePdf} from '../typesetting/rtex/pdf.mjs';
 import {matchesRichFormula,nativeCaretTargets} from '../editor/native-math/rich-slot.mjs';
 import {sameFormula,surfaceCaretRect} from '../editor/native-surface/math-surface.mjs';
 import {createNativeDocumentSession,sameTable} from '../editor/native-surface/document-session.mjs';
-import {canBeginProseFormula,projectMixedDocument,projectMixedSnapshot,textTarget} from '../editor/native-text/projection.mjs';
+import {canBeginProseFormula,textTarget} from '../editor/native-text/projection.mjs';
+import {createObservationClient} from '../editor/native-text/observation-client.mjs';
 import {nativeTarget} from '../editor/native-math/resolve.mjs';
 import {parseDocument} from '../../latex/document.mjs';
 import {resolvePackages} from '../../latex/packages.mjs';
@@ -142,7 +143,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   const hasGeometry=()=>mode==='canvas'||pdfGeometryAvailable;
   let pollEpoch=0;
   let targeting=null,observation=null,targetArmed=false,lastTarget=null,targetTimer=null;
-  let previousProjection=null;
+  const positions=createObservationClient();
   let foldsDirty=false;
   let mirror=null;
   const engineToggle=desktopEngineToggle();
@@ -1080,7 +1081,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     wantedSnapshot=null;sentSnapshot=null;wantedSource='';sentSource='';
     observation=null;targetStatus.textContent='';
     outlineTarget=null;
-    previousProjection=null;foldsDirty=false;
+    positions.close();foldsDirty=false;
     nativeEditing=false;draftInput=null;nativeDocument.reset();
     input.blur();input.value='';
     delete input.dataset.composing;
@@ -1404,62 +1405,52 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   async function observe() {
     if(targetButton.disabled)return;
     const stamp={sessionId:session,sourceRevision};
-    const signature=sentSnapshot.signature;
+    const snapshot=sentSnapshot,signature=snapshot.signature;
     lastTarget={...stamp,signature};
     const pending=pendingEdit?.paragraph&&nativeDocument.surface.pendingOffset!==null
       ?{path:pendingEdit.paragraph.filePath,offset:nativeDocument.surface.pendingOffset}:undefined;
     const markers={measureDrawings:Boolean(openMeasuredDrawing),terminalCarets:true};
-    const project=()=>sentSnapshot?.files?.length
-      ?projectMixedSnapshot(sentSnapshot,previousProjection,pending,markers)
-      :projectMixedDocument(sentSource,{previous:previousProjection??[],keepThrough:pending?.offset,...markers});
-    let projection=project();
-    if(!projection||!projection.owners.size){
-      if(resumeBootstrapInput()){
-        renderStatus();
-        while(queuedInput.length&&!pendingEdit)submitInput(queuedInput.shift());
-      }
-      targetStatus.textContent=primary&&canStartText?.()?'':t('当前文档没有可定位的公式或纯文本段落。','No supported formula or plain paragraph in this document snapshot.');
-      return;
-    }
-    if(projection.kind==='math'&&![...projection.owners.values()].some(({atom,drawing})=>
-      drawing||atom&&['frac','sqrt','token','cell'].includes(atom.kind))){
-      targetStatus.textContent=t('当前文档没有可定位的公式或纯文本段落。','No supported formula or plain paragraph in this document snapshot.');
-      return;
-    }
     const attempt=generation;
     const currentStamp=()=>attempt===generation&&(!richEditing||Boolean(pendingEdit))&&acceptsInput()&&stamp.sessionId===session&&stamp.sourceRevision===sourceRevision&&
-      sentSnapshot?.signature===signature&&wantedSnapshot?.signature===signature&&sentSource===projection?.source&&wantedSource===projection?.source;
+      sentSnapshot?.signature===signature&&wantedSnapshot?.signature===signature&&sentSource===snapshot.source&&wantedSource===snapshot.source;
     const regions=selectionRegions?.();
-    async function observeProjection(){
-      const frames=await invoke('native_tex_observe_formula',{...stamp,projection:projection.projection,files:projection.files});
-      if(!currentStamp()){
-        if(attempt===generation&&lastTarget?.signature===signature)lastTarget=null;
-        return null;
-      }
-      const observed=separateRepeatedOwners(frames,projection,regions);
-      if(!renderer.attachOwners(observed.pages,stamp,observed.projection.owners))throw new Error(t('标记版排版与当前页面不一致，未启用命中。','Projected geometry differs from the displayed page; targeting remains disabled.'));
-      return observed;
-    }
+    let prepared,projection;
     targeting=attempt;observation=null;renderStatus();
     targetStatus.textContent=t('正在核对源码标记及实际排版…','Checking projected source against the visible layout…');
     try {
       let output;
       for(;;){
-        try {output=await observeProjection();break;}
+        prepared=await positions.prepare(snapshot,pending,markers);
+        if(!currentStamp())return;
+        if(!prepared?.supported){
+          if(!prepared&&resumeBootstrapInput()){
+            renderStatus();
+            while(queuedInput.length&&!pendingEdit)submitInput(queuedInput.shift());
+          }
+          targetStatus.textContent=!prepared&&primary&&canStartText?.()?'':t('当前文档没有可定位的公式或纯文本段落。','No supported formula or plain paragraph in this document snapshot.');
+          return;
+        }
+        try {
+          const frames=await invoke('native_tex_observe_formula',{...stamp,projection:prepared.projection,files:prepared.files});
+          if(!currentStamp())return;
+          projection=await positions.read(prepared.key,currentStamp);
+          if(!projection||!currentStamp())return;
+          output=separateRepeatedOwners(frames,projection,regions);
+          if(!renderer.attachOwners(output.pages,stamp,output.projection.owners))throw new Error(t('标记版排版与当前页面不一致，未启用命中。','Projected geometry differs from the displayed page; targeting remains disabled.'));
+          break;
+        }
         catch(failure){
           if(!currentStamp())throw failure;
-          const owners=[...projection.owners.values()];
-          if(markers.measureDrawings&&owners.some(({drawing})=>drawing))markers.measureDrawings=false;
-          else if(markers.terminalCarets&&owners.some(({glyph})=>glyph?.terminal))markers.terminalCarets=false;
+          if(markers.measureDrawings&&prepared.drawings)markers.measureDrawings=false;
+          else if(markers.terminalCarets&&prepared.terminal)markers.terminalCarets=false;
           else throw failure;
-          projection=project();
-          if(!projection?.owners.size)throw failure;
         }
       }
       if(!output||pendingEdit?.source&&pendingEdit.source!==sentSource&&!sentSnapshot?.files?.length)return;
       const {pages:observed,projection:visibleProjection}=output;
       const kind=projection.kind;
-      previousProjection=projection;
+      positions.finish(prepared.key,true);
+      prepared=null;
       observation={kind,projection:visibleProjection,stamp,observed};
       if(nativeEditing){
         const expectedOffset=nativeDocument.surface.pendingOffset;
@@ -1531,6 +1522,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         targetStatus.textContent=String(failure?.message??failure);
       }
     } finally {
+      if(prepared)positions.finish(prepared.key);
+      if(attempt===generation&&!currentStamp()&&lastTarget?.signature===signature)lastTarget=null;
       if(targeting===attempt)targeting=null;
       if(attempt===generation){
         renderStatus();

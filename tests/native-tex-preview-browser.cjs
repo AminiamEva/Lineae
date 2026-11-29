@@ -75,8 +75,9 @@ const server=createServer(async(req,res)=>{
   try {
     res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript',
       '.css':'text/css','.otf':'font/otf','.woff2':'font/woff2'})[extname(path)]??'application/octet-stream');
-    const bundle=url.pathname==='/editor.mjs'&&process.env.LINEAE_TEST_BUNDLE;
-    res.end(await readFile(bundle||path));
+    const bundle=process.env.LINEAE_TEST_BUNDLE;
+    const asset=bundle&&({'/editor.mjs':bundle,'/native-tex-projection.mjs':resolve(bundle,'../native-tex-projection.mjs')})[url.pathname];
+    res.end(await readFile(asset||path));
   }catch{res.writeHead(404).end();}
 });
 (async()=>{
@@ -86,6 +87,40 @@ const server=createServer(async(req,res)=>{
   const errors=[];
   try {
     page=await browser.newPage({locale:'en-US',viewport:{width:1600,height:1100}});
+    const address='http://127.0.0.1:'+server.address().port;
+    await page.route('**/position-worker-fixture',route=>route.fulfill({contentType:'text/html',body:'<textarea autofocus></textarea>'}));
+    await page.goto(address+'/position-worker-fixture');
+    const responsive=await page.evaluate(async()=>{
+      const {createObservationClient}=await import('./src/editor/native-text/observation-client.mjs');
+      const client=createObservationClient();
+      try{
+        const text='Office 中文 '+String.raw`$\frac{a}{b}$`+' end.';
+        const source='\\documentclass{article}\n\\begin{document}\n'+Array(1200).fill(text).join('\n\n')+'\n\\end{document}';
+        const markers={terminalCarets:true,measureDrawings:false};
+        let ready=false;
+        const uiTurn=new Promise(done=>setTimeout(()=>done(!ready),0));
+        const prepared=await client.prepare({source},null,markers);
+        ready=true;
+        const result=await client.read(prepared.key,()=>true);
+        client.finish(prepared.key,true);
+        const stable=result.formulas[1199].math.atoms[0].tag;
+        const changed=source.replace('Office','Other');
+        const next=await client.prepare({source:changed},null,markers);
+        const revised=await client.read(next.key,()=>true);
+        const abandoned=client.prepare({source},null,markers);
+        client.close();
+        const closed=await abandoned.then(()=>false,()=>true);
+        const fresh=await client.prepare({source:source.replace(text,'New document.')},null,markers);
+        const reset=await client.read(fresh.key,()=>false);
+        return {ui:await uiTurn,closed,reset,formulaCount:result.formulas.length,
+          stable:stable===revised.formulas[1199].math.atoms[0].tag,source:changed===revised.source};
+      }finally{client.close();}
+    });
+    assert.deepEqual(responsive,{ui:true,closed:true,reset:null,formulaCount:1200,stable:true,source:true});
+    if(process.argv.includes('--position-worker-only')){
+      console.log('PASS: input turn during 1,200 formula projections, verified source identities, cancellation and restart');
+      return;
+    }
     await page.context().grantPermissions(['clipboard-read','clipboard-write']);
     const mod=process.platform==='darwin'?'Meta':'Control';
     page.on('pageerror',error=>errors.push(error.message));

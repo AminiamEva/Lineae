@@ -117,6 +117,7 @@ jobs:
           name: native-hybrid-browser-${{ github.sha }}
           path: |
             apps/web/editor.mjs
+            apps/web/native-tex-projection.mjs
             apps/web/vendor/mathlive/mathlive.min.js
           retention-days: 2
       - name: Verify browser editing with and without the legacy engine
