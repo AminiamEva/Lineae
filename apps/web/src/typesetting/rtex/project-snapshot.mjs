@@ -1,9 +1,35 @@
 import {projectPath} from '../../project/paths.mjs';
 import {projectDependencies} from '../../editor/project-zip.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
+import {groupEnd,sourceStructure} from '../../../latex/source-structure.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../../editor/default-document.mjs';
 
 const encoder = new TextEncoder();
+
+// A cropped shipout changes the PDF's origin. The capture pass can move a
+// drawing outside its MediaBox even while reporting its correct dimensions.
+// Resolve literal preamble declarations before choosing a fallback PDF.
+export function cropsOutputPage(source='') {
+  if(!source.includes('standalone') && !source.includes('preview'))return false;
+  const trivia=/(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
+  function skip(at){trivia.lastIndex=at;trivia.exec(source);return trivia.lastIndex;}
+  for(const token of sourceStructure(source)){
+    if(token.kind==='begin' && token.value==='\\begin{document}')break;
+    if(!token.topLevel || !['\\documentclass','\\usepackage','\\RequirePackage'].includes(token.value))continue;
+    let at=skip(token.end),options='';
+    if(source[at]==='['){
+      const end=groupEnd(source,at);if(end<0)continue;
+      options=source.slice(at+1,end-1);
+      at=skip(end);
+    }
+    if(source[at]!=='{')continue;
+    const end=groupEnd(source,at);if(end<0)continue;
+    const packages=source.slice(at+1,end-1).split(',').map(name=>name.trim());
+    if(token.value==='\\documentclass'?packages[0]==='standalone':
+      packages.includes('preview')&&!options.split(',').some(value=>value.trim()==='inactive'))return true;
+  }
+  return false;
+}
 const limits = {maxFiles:512, maxSourceBytes:2 * 1024 * 1024, maxFileBytes:16 * 1024 * 1024,
   maxTotalBytes:64 * 1024 * 1024};
 const outputDirectories = new Set(['build', 'dist', 'out', 'target', 'node_modules', '__pycache__']);

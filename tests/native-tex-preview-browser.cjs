@@ -2365,6 +2365,21 @@ const server=createServer(async(req,res)=>{
     assert.ok(await page.evaluate(()=>nativeProbe.calls.some(call=>call.command==='native_tex_pdf')&&
       !nativeProbe.calls.some(call=>call.command==='native_tex_render_pdf')),
     'A registered current-layout PDF avoids an extra clean build');
+    const cropped=await browser.newPage();
+    try{
+      await cropped.addInitScript(installMockNativeTex);
+      await cropped.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});
+      await cropped.evaluate(()=>{nativeProbe.failFont=true;nativeProbe.registeredPdf=true;});
+      const source='\\documentclass{article}\n\\usepackage[active,tightpage]{preview}\n\\begin{document}\nA cropped figure.\n\\end{document}\n';
+      await cropped.locator('input#file').setInputFiles({name:'cropped.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+      await cropped.locator('#native-tex-toggle').click();
+      await cropped.waitForFunction(()=>nativeProbe.source?.includes('tightpage') &&
+        document.querySelector('#native-tex-preview')?.dataset.renderer==='pdf' &&
+        document.querySelector('#native-tex-preview')?.dataset.state==='current');
+      const commands=await cropped.evaluate(()=>nativeProbe.calls.map(call=>call.command));
+      assert.ok(commands.includes('native_tex_render_pdf'));
+      assert.ok(!commands.includes('native_tex_pdf'),'a cropped diagram must never paint the shifted capture PDF');
+    }finally{await cropped.close();}
     const retainedPdf=await page.evaluate(async()=>{
       const {installNativePdf}=await import('/src/typesetting/rtex/pdf.mjs');
       const container=document.createElement('div');

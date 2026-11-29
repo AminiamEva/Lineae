@@ -6,7 +6,7 @@ import {nativeParagraphOverlay} from './native-paragraph-overlay.mjs';
 import {ctexEditStyle} from '../typesetting/rtex/ctex-edit-style.mjs';
 import {stagedRaster} from '../typesetting/rtex/raster-assets.mjs';
 import {desktopEngineToggle,nativeWorkspaceRequested,selectDesktopEngine} from '../editor/native-surface/acceptance-mode.mjs';
-import {withEmptyWritingPaper} from '../typesetting/rtex/project-snapshot.mjs';
+import {cropsOutputPage,withEmptyWritingPaper} from '../typesetting/rtex/project-snapshot.mjs';
 import {t} from './i18n.mjs';
 import {installNativePages} from '../typesetting/rtex/pages.mjs';
 import {appendPageRegionGuides} from './page-region-guides.mjs';
@@ -1139,7 +1139,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         try {
           const args={sessionId:flight.sessionId,sourceRevision:target.revision};
           let bytes,registeredLayout;
-          if(target.layout){
+          if(target.layout && !cropsOutputPage(sentSource)){
             // The host checks both revisions and retains the only permitted
             // path. Frontend never requests a file by name.
             const layout=target.layout,geometry=new Map(recordedPages);

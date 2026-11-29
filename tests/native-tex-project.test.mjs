@@ -1,11 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nativeAttachedSnapshot,nativeProjectSnapshot,withEmptyWritingPaper} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
+import {cropsOutputPage,nativeAttachedSnapshot,nativeProjectSnapshot,withEmptyWritingPaper} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 import {matchingRasterHit,rasterContains,registeredRasterHits,stagedRaster,stagedRasterPath} from '../apps/web/src/typesetting/rtex/raster-assets.mjs';
 import {nativeFontFace} from '../apps/web/src/typesetting/rtex/font-collection.mjs';
 import {matchObservedDrawingFonts,sameCachedDrawingItems} from '../apps/web/src/typesetting/rtex/cached-drawings.mjs';
 import {projectMixedSnapshot,textEdit} from '../apps/web/src/editor/native-text/projection.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
+
+test('cropped PDF selection only inspects literal declarations in the preamble',()=>{
+  for(const preamble of [String.raw`\documentclass[tikz]{standalone}`,String.raw`\usepackage[pdftex,active,tightpage]{preview}`,
+    '\\RequirePackage % note\n{graphicx, preview}'])assert.equal(cropsOutputPage(preamble),true);
+  for(const source of [String.raw`% \usepackage{preview}`,String.raw`\usepackage[inactive]{preview}`,
+    String.raw`\newcommand{\example}{\documentclass{standalone}}`,
+    '\\begin{document}\n\\verb|\\usepackage{preview}|'])assert.equal(cropsOutputPage(source),false);
+});
 
 test('opening the built-in document sends the native host its exact startup sheet',()=>{
   const expected=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','\\thispagestyle{empty}\\null\n\\end{document}');

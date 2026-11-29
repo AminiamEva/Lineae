@@ -191,7 +191,10 @@ async function testDesktopDocument(browser, origin, initial) {
         const replay={command,next,paths:args.spanPaths,hasSource:args.source.includes('Caption'),
           bodyEnd:args.source.split('\\begin{document}').at(-1).slice(-105),compiled:false};
         seen.push(replay);
-        const measured=liveSource===source?initial:await capture(liveSource);
+        const measured=liveSource===source?initial:await capture(liveSource).catch(error=>{
+          replay.failure=String(error.message).slice(-1000);
+          throw error;
+        });
         replay.compiled=true;
         for(const p of Object.values(measured.pages))for(const f of Object.values(p.dl.fonts)){
           if(f.filename)fonts.set('file:'+f.filename+'#'+(f.subfont??0),f.filename);
