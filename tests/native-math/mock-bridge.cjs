@@ -234,6 +234,7 @@ module.exports=function installMockNativeTex() {
       return observed;
     }
     if(command==='native_tex_render_pdf'){
+      if(p.holdClean){p.holdClean=false;await new Promise(done=>{p.releaseClean=done;});}
       if(args.sourceRevision!==p.revision)throw {code:'revision_mismatch',message:'stale test revision'};
       if(p.failPdf)throw new Error('PDF compilation failed');
       return p.pdf();

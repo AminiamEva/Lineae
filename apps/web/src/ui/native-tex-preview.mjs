@@ -138,6 +138,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   let sentSnapshot=null,wantedSnapshot=null,captureAgain=false,capturing=null,pdfRendered=-1;
   let renderedRevision=-1,error='',active=false,terminal=false;
   let mode='canvas',pdfWanted=null,pdfAttempt=null,pdfLayout=null;
+  let imageDiagnostic=null,imageRecovery=null;
   let pdfGeometryAvailable=false,recordedVersions=null;
   const recordedPages=new Map();
   const hasGeometry=()=>mode==='canvas'||pdfGeometryAvailable;
@@ -1098,6 +1099,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     richComposition=null;
     mirror?.lifetime.abort();mirror=null;
     targetArmed=false;lastTarget=null;clearTimeout(targetTimer);targetTimer=null;
+    imageDiagnostic=null;imageRecovery=null;
     renderer.reset();pdf.reset();mode='canvas';pdfWanted=null;pdfLayout=null;pdfRendered=-1;renderedRevision=-1;renderStatus();
     pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
     delete panel.dataset.fallbackReason;
@@ -1112,6 +1114,33 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     error=String(failure?.message??failure);
     clearQueuedInput();
     renderStatus();
+  }
+  // An image capture can corrupt the backend's PDF object table even
+  // though ordinary LuaLaTeX compiles these exact source bytes successfully.
+  // Keep the current paper until PDF.js has prepared the visible replacement.
+  async function recoverImageCapture(revision,detail){
+    if(imageRecovery?.revision===revision || !active || revision!==sourceRevision || !canPresent(revision))return;
+    const target={revision,presented:false};
+    imageRecovery=target;
+    const current=()=>imageRecovery===target && active && !terminal && sourceRevision===revision &&
+      canPresent(revision) && wantedSnapshot?.signature===sentSnapshot?.signature;
+    try{
+      const bytes=await invoke('native_tex_render_pdf',{sessionId:session,sourceRevision:revision});
+      if(!current())return;
+      const views=await pdf.show(bytes,revision,current);
+      if(!views||!current())return;
+      target.presented=true;
+      mode='pdf';pdfWanted=null;pdfGeometryAvailable=false;observation=null;
+      renderer.reset({clear:false});
+      renderedRevision=pdfRendered=revision;error='';
+      panel.dataset.fallbackReason=detail;
+      syncParagraphFrame();renderStatus();syncPageGuides();onPageFrame?.();
+    }catch(problem){
+      if(!current()||problem?.code==='revision_mismatch')return;
+      // An unsuccessful clean compile does not grant geometry or replace
+      // the original TeX diagnostic with a generic PDF failure.
+      if(['timeout','engine_exit','session_closed','engine_io'].includes(problem?.code))fail(problem);
+    }
   }
   async function fallback(failure,revision) {
     if(mode==='canvas'){
@@ -1197,6 +1226,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           sample.route=restarted?'restart':files?'project':result.routed??'unknown';
         }
         if(restarted){
+          imageDiagnostic=null;imageRecovery=null;
           session=result.sessionId;pollEpoch++;eventOrder.reset();renderedRevision=-1;pdfRendered=-1;pdfWanted=null;pdfLayout=null;
           mode='canvas';delete panel.dataset.fallbackReason;
           pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
@@ -1305,7 +1335,19 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   // Protocol events are pushed from the Rust reader. Polling is only a
   // compatibility fallback for hosts without a Tauri event bridge.
   function receiveEvent(event) {
-    if(overlay && updating===generation && event.versions?.source_revision>sourceRevision &&
+    // rtex emits the background diagnostic immediately before its versioned
+    // LayoutUpdate. Bind them in protocol order, before buffering an update
+    // that beat its IPC reply. The full diagnostic can exceed the UI excerpt.
+    if(event.event==='Diagnostics' && event.items?.some(item=>item.severity==='error')){
+      imageDiagnostic=event.items.find(item=>/background pass: capture run produced no/i.test(item.message) &&
+        /referenced object has wrong type\s+\w+;\s*should be ximage/i.test(item.message))?.message??null;
+      if(imageDiagnostic)return;
+    }
+    if(event.event==='LayoutUpdate'){
+      if(imageDiagnostic && event.compile?.state==='Failed')event={...event,imageDiagnostic};
+      imageDiagnostic=null;
+    }
+    if((overlay||event.imageDiagnostic) && updating===generation && event.versions?.source_revision>sourceRevision &&
         ['LayoutUpdate','ParagraphUpdate'].includes(event.event)){
       futureFrames.push(event);
       return;
@@ -1327,14 +1369,28 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(event.event==='LayoutUpdate' && recordedVersions && (event.versions.source_revision<recordedVersions.source_revision ||
           event.versions.source_revision===recordedVersions.source_revision && event.versions.layout_version<recordedVersions.layout_version))return;
       if(event.event==='LayoutUpdate'&&event.compile?.state==='Ok'){
+        const previous=imageRecovery;
+        const resumeCanvas=previous?.presented && eventRevision>=previous.revision;
+        if(previous && eventRevision>=previous.revision){
+          imageRecovery=null;
+          pdf.cancelPending();
+          if(previous.presented){
+            pdf.reset({clear:false});pdfGeometryAvailable=false;mode='canvas';
+            delete panel.dataset.fallbackReason;
+          }
+        }
         recordedVersions=event.versions;
         for(const page of event.pages_changed??[])recordedPages.set(page.page,page);
         for(const page of recordedPages.keys())if(page>event.pages_total)recordedPages.delete(page);
         pdfLayout=event.pdf_fallback_registered&&event.convergence?.state==='Converged'?{versions:event.versions,placements:event.placements}:null;
+        // The renderer released its deltas when the clean PDF took over.
+        if(resumeCanvas)event={...event,pages_changed:[...recordedPages.values()]};
       }
       if(event.event==='LayoutUpdate' && event.compile?.state!=='Ok') {
-        const detail=event.compile?.message??event.diagnostics?.map(item=>item.message).filter(Boolean).join('\n');
+        if(event.imageDiagnostic && imageRecovery?.presented && imageRecovery.revision===eventRevision)return;
+        const detail=event.imageDiagnostic?.slice(-2400)??event.compile?.message??event.diagnostics?.map(item=>item.message).filter(Boolean).join('\n');
         error=detail||error||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
+        if(event.imageDiagnostic)void recoverImageCapture(eventRevision,detail);
       } else {
         if(mode==='canvas')renderer.accept(event);
         else if(event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);

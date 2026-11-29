@@ -2380,6 +2380,53 @@ const server=createServer(async(req,res)=>{
       assert.ok(commands.includes('native_tex_render_pdf'));
       assert.ok(!commands.includes('native_tex_pdf'),'a cropped diagram must never paint the shifted capture PDF');
     }finally{await cropped.close();}
+    const images=await browser.newPage();
+    try{
+      await images.addInitScript(installMockNativeTex);
+      await images.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});
+      await images.locator('#native-tex-toggle').click();
+      const preview=images.locator('#native-tex-preview');
+      await images.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current');
+      const send=kind=>images.evaluate(kind=>{
+        const p=nativeProbe,frame=p.layout();
+        const emit=event=>{
+          p.events.push(event);
+          for(const listener of p.listeners)listener({payload:{sessionId:String(p.session),event}});
+        };
+        if(kind==='success'){emit(frame);return;}
+        // The real graphics manual has this unversioned diagnostic followed
+        // by a versioned Failed layout with no message or usable pages.
+        const message=kind==='image'?'background pass: capture run produced no main.rtex.json\n'+
+          'font records\n'.repeat(240)+'(pdf backend): referenced object has wrong type font; should be ximage':'Undefined control sequence';
+        emit({event:'Diagnostics',source:'background',items:[{severity:'error',message}]});
+        emit({...frame,compile:{state:'Failed'},pages_changed:[]});
+      },kind);
+      const cleanCalls=()=>images.evaluate(()=>nativeProbe.calls.filter(c=>c.command==='native_tex_render_pdf').length);
+      const currentCanvas=()=>images.waitForFunction(()=>{
+        const el=document.querySelector('#native-tex-preview');
+        return el.dataset.state==='current' && el.dataset.renderer==='canvas' && el.querySelector('[data-native-page] canvas');
+      });
+      await send('image');
+      await preview.locator('[data-pdf-page] canvas').waitFor();
+      assert.equal(await images.locator('#native-tex-target').isDisabled(),true,'A clean export cannot grant glyph editing geometry');
+      await send('image');
+      assert.equal(await cleanCalls(),1,'A duplicate failed capture must not compile another PDF');
+      await send('success');
+      await currentCanvas();
+      await send('syntax');
+      await images.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='error');
+      assert.equal(await cleanCalls(),1,'An ordinary TeX error must not trigger another compilation');
+      await images.evaluate(()=>{nativeProbe.holdClean=true;});
+      await send('image');
+      await images.waitForFunction(()=>typeof nativeProbe.releaseClean==='function');
+      await send('success');
+      await currentCanvas();
+      await images.evaluate(async()=>{
+        nativeProbe.releaseClean();
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      });
+      assert.equal(await preview.locator('[data-pdf-page]').count(),0,'A superseded export cannot cover a restored native canvas');
+    }finally{await images.close();}
     const retainedPdf=await page.evaluate(async()=>{
       const {installNativePdf}=await import('/src/typesetting/rtex/pdf.mjs');
       const container=document.createElement('div');

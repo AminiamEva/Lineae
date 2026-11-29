@@ -252,6 +252,7 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
         )
         pages, geometry, invalid_sizes = {}, {}, set()
         exporting = None
+        image_capture_error = False
         def timeout(_signum, _frame):
             raise TimeoutError("No converged frame before deadline")
 
@@ -267,6 +268,8 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
                             exporting["clean_pdf"] = True
                             if exporting["native"]=="invalid_page_size" and exporting["native_pdf_pages"]==exporting["pages"]:
                                 exporting["native"]="pdf_fallback"
+                            if exporting.get("diagnostic") == "image_capture" and exporting["native_pdf_pages"] > 0:
+                                exporting.update(native="pdf_fallback", pages=exporting["native_pdf_pages"], exact_pages=0)
                         else:
                             exporting["clean_pdf"]=False
                             exporting["diagnostic"]=failure_kind(tmp)
@@ -274,12 +277,24 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
                     continue
                 if event.get("event") == "SessionFailure":
                     return {"native": "session_failed", "diagnostic": failure_kind(tmp)}
+                if event.get("event") == "Diagnostics":
+                    errors = [item.get("message", "") for item in event.get("items", []) if item.get("severity") == "error"]
+                    if errors:
+                        image_capture_error = any("background pass: capture run produced no" in message and
+                            re.search(r"referenced object has wrong type\s+\w+;\s*should be ximage", message, re.I) for message in errors)
                 if event.get("event") != "LayoutUpdate":
                     continue
                 compile_state = event.get("compile", {})
                 if compile_state.get("state") not in (None, "Ok"):
+                    if image_capture_error:
+                        exporting = {"native":"compile_failed", "compile_state":compile_state.get("state"), "diagnostic":"image_capture"}
+                        signal.alarm(seconds + 10)
+                        process.stdin.write((json.dumps({"cmd":"export_pdf","out":str(Path(tmp)/"lineae-audit.pdf")})+"\n").encode())
+                        process.stdin.flush()
+                        continue
                     return {"native": "compile_failed", "compile_state": compile_state.get("state"),
                             "diagnostic": failure_kind(tmp)}
+                image_capture_error = False
                 for sheet in changed_pages:
                     dl = sheet["dl"]
                     pages[sheet["page"]] = (bool(sheet["exact"]), len(dl["lines"]))
