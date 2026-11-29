@@ -6,6 +6,10 @@
 
 import { groupEnd } from './source-structure.mjs';
 
+// The editor ships Fandol for Chinese input. Select it in LuaTeX only so the
+// same newly authored document keeps the native XeLaTeX font selection.
+export const LUA_CTEX_FONTSET='\\ifdefined\\directlua\\PassOptionsToPackage{fontset=fandol}{ctex}\\fi';
+
 const CTEX_CLASS = /^ctex(art|rep|book|beamer)$/;
 const CTEX_BASE = { ctexart: 'article', ctexrep: 'report', ctexbook: 'book', ctexbeamer: 'beamer' };
 const PACKAGE = /\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/g;

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {cropsOutputPage,nativeAttachedSnapshot,nativeProjectSnapshot,withEmptyWritingPaper} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
 import {matchingRasterHit,rasterContains,registeredRasterHits,stagedRaster,stagedRasterPath} from '../apps/web/src/typesetting/rtex/raster-assets.mjs';
 import {nativeFontFace} from '../apps/web/src/typesetting/rtex/font-collection.mjs';
@@ -17,6 +18,7 @@ test('cropped PDF selection only inspects literal declarations in the preamble',
 
 test('opening the built-in document sends the native host its exact startup sheet',()=>{
   const expected=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','\\thispagestyle{empty}\\null\n\\end{document}');
+  assert.equal(expected,readFileSync(new URL('../apps/desktop/src-tauri/src/default-writing-paper.tex',import.meta.url),'utf8'));
   for(const source of [DEFAULT_DOCUMENT_SOURCE,DEFAULT_DOCUMENT_SOURCE.replace('\n\n\\end','\n\n\n\\end')]){
     const snapshot={source,mainFile:'main.tex',signature:source,files:[]};
     const staged=withEmptyWritingPaper(snapshot);

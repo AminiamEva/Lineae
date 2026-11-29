@@ -11,12 +11,14 @@ import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {projectDocumentEdits} from '../apps/web/src/project/include-document.mjs';
 import {ctexEditStyle} from '../apps/web/src/typesetting/rtex/ctex-edit-style.mjs';
+import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
 import {StandaloneSourceHistory} from '../apps/web/src/editor/standalone-source-history.mjs';
 
 test('the imported Fandol article uses the same editing line and indent as the generated preamble',()=>{
   const article='\\documentclass{article}\n';
   const generated='\\PassOptionsToPackage{fontset=fandol}{ctex}\n\\usepackage{ctex}';
   const standard={font:'10.5pt',line:'16.38pt',indent:'21pt',section:'15pt'};
+  assert.deepEqual(ctexEditStyle(DEFAULT_DOCUMENT_SOURCE),standard);
   for(const declaration of [generated,'\\usepackage[fontset=fandol]{ctex}',
     '\\RequirePackage[UTF8, fontset = fandol]{ctex}', '\\usepackage[fontset={fandol}]{ctex}',
     '\\PassOptionsToPackage{fontset={fandol}}{ctex}\\usepackage{ctex}']){
