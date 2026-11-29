@@ -126,7 +126,7 @@ Open [localhost:8000](http://localhost:8000). For desktop builds and packaging, 
 
 ## Contributing
 
-Bug reports, small reproducible LaTeX examples, documentation improvements and code contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports, small reproducible LaTeX examples, documentation improvements and code contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the proposed [Contributor License Agreement](CLA.md) (draft; not yet in force).
 
 ## Licence
 
