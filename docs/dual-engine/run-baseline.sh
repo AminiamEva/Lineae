@@ -29,7 +29,6 @@ run() {
   if (( rc != 0 )); then result=FAIL; fi
   if (( rc == 127 || rc == 126 )) ||
      { [[ "$id" == tikz-studio-browser ]] && grep -q '^SKIP ' "$log"; } ||
-     { [[ "$id" == book-fixtures-browser ]] && grep -q "ENOENT.*bookreporttest/" "$log"; } ||
      { [[ "$id" == native-pkg-config ]] && (( rc != 0 )); } ||
      { [[ "$id" == bib-compile ]] && (( rc == 2 )); }; then
     result=BLOCKED
