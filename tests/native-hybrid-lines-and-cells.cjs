@@ -114,7 +114,7 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
     stamp=revision();
     // A busy WebView may paint the editor several times before giving the
     // background paginator an idle turn. Exercise the visible lines then.
-    await page.evaluate(()=>{
+    const holdIdle=()=>page.evaluate(()=>{
       const request=window.requestIdleCallback;
       if(!request)return;
       let resume;
@@ -123,6 +123,7 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
         deadline=>{busy.then(()=>callback(deadline));},options);
       window.releaseWrapIdle=()=>{window.requestIdleCallback=request;resume();delete window.releaseWrapIdle;};
     });
+    await holdIdle();
     try{
       await page.keyboard.insertText(word);await nextPaint();points=await measure(word);
       const live=await doc.evaluate(el=>{
@@ -149,6 +150,19 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
     await page.keyboard.insertText('Safe');
     await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toMatch(/\nSafe\s+\\end\{document\}/);
     assert.ok(await doc.evaluate(el=>!el.editor.state.selection.$head.parent.firstChild.marks.length));
+    await holdIdle();
+    const finishProbe=await page.evaluateHandle(()=>{
+      let measurements=0;
+      const measured=event=>{if(event.detail?.scope==='paragraph')measurements++;};
+      window.addEventListener('lineae-layout',measured);
+      return ()=>{window.removeEventListener('lineae-layout',measured);return measurements;};
+    });
+    try{
+      await page.keyboard.type('r');await nextPaint();
+      assert.equal(await doc.evaluate(el=>el.editor.state.selection.$head.parent.textContent),'Safer');
+      assert.equal(await finishProbe.evaluate(f=>f()),0,'Ordinary typing paints before the idle sheet measurement');
+      await page.keyboard.press('Backspace');
+    }finally{await finishProbe.dispose();await page.evaluate(()=>window.releaseWrapIdle?.());}
     // A single-sheet draft can reflow in place until its last line reaches
     // the actual paper margin. A multiline paste and undo cross that limit.
     stamp=revision();

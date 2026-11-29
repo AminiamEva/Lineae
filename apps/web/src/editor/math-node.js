@@ -642,7 +642,18 @@ export const MathNode = Node.create({
 
       const field = createFormulaField(editor);
       field.setAttribute('data-lineae-no-math-menu', '');
-      field.setAttribute('default-mode', node.isBlock ? 'math' : 'inline-math');
+      const defaultMode=node.isBlock ? 'math' : 'inline-math';
+      field.setAttribute('default-mode',defaultMode);
+      const configureField=()=>{
+        const options={defaultMode,mathVirtualKeyboardPolicy:'manual',popoverPolicy:'off',inlineShortcuts:{},
+          smartMode:false,smartSuperscript:false,environmentPopoverPolicy:'off',mathModeSpace:'\\space'};
+        if(smartFences!==undefined)options.smartFence=smartFences;
+        field._setOptions(options);
+      };
+      // MathLive accepts its initial options before connection. Applying them
+      // to a mounted field serializes and reparses an already shaped formula.
+      let configuredBeforeMount=typeof field._setOptions==='function';
+      if(configuredBeforeMount)configureField();
       field.textContent = mathEditorSource(node.attrs.latex, { inline:!node.isBlock });
       const historySelections=new Map();
       let applyingHistory=false;
@@ -1032,12 +1043,9 @@ export const MathNode = Node.create({
       });
       field.addEventListener('mount', () => {
         lastFieldValue ??= field.value;
-        // Each public setter serializes the entire formula. Configure the
-        // pinned MathLive instance in the same single update its setters use.
-        const options = {mathVirtualKeyboardPolicy:'manual', popoverPolicy:'off', inlineShortcuts:{},
-          smartMode:false, smartSuperscript:false, environmentPopoverPolicy:'off', mathModeSpace:'\\space'};
-        if (smartFences !== undefined) options.smartFence = smartFences;
-        field._setOptions(options);
+        // On reconnection MathLive restores only its reflected attributes.
+        if(!configuredBeforeMount)configureField();
+        configuredBeforeMount=false;
         installMathFieldStyle(field, {matchLineHeight:true});
         field.toggleAttribute('data-lineae-editing',field.hasFocus());
         // MathLive completes onFocus on a timer and ignores onBlur until then.

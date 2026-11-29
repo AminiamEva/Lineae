@@ -1116,14 +1116,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         // A long token first wraps at the browser's default opportunities.
         // Install the edited paragraph's TeX breaks before this paint, even
         // if the WebView cannot give the whole document an idle turn.
-        if(!composingText && !editor.view.composing && editor.view.hasFocus() && editor.state.doc!==lastLayoutDoc){
+        const head=editor.state.selection.$head;
+        if(!composingText && !editor.view.composing && editor.state.doc!==lastLayoutDoc &&
+            head.depth && head.parent.isTextblock && head.parent.content.content.some(child=>
+              child.marks.some(mark=>mark.type.name==='breakableWord')) && editor.view.hasFocus()){
           editor.view.domObserver.flush();
-          if(updateParagraphInPlace())return;
-          const head=editor.state.selection.$head;
-          if(head?.depth && head.parent.isTextblock && head.parent.content.content.some(child=>
-            child.marks.some(mark=>mark.type.name==='breakableWord'))){
-            paragraphLayout.layout(paragraphPreamble,head.before());
-          }
+          const current=editor.state.selection.$head;
+          if(current.depth && current.parent.isTextblock)paragraphLayout.layout(paragraphPreamble,current.before());
         }
         if(window.requestIdleCallback)idleLayout=window.requestIdleCallback(()=>{
           idleLayout=null;
