@@ -1,6 +1,7 @@
 import {serialize} from './latex-codec.js';
 import {mathSpan} from '../../latex/math-delimiters.mjs';
 import {groupEnd} from '../../latex/source-structure.mjs';
+import {ignoredInlineLayoutAt} from '../../latex/inline.mjs';
 
 // Map only source tokens whose rendered spelling can be checked against the
 // entire old paragraph. Offsets inside a rewritten TeX token have no owner.
@@ -33,8 +34,17 @@ export function proseSpelling(raw,target,children=[]) {
       else comments.push({offset:normalized.length,from:index,to:end});
       map[normalized.length]=end;
       continue;
+    }else if(/^\\(?:noindent|indent)(?![A-Za-z])/.test(token) &&
+             !normalized.trim() && target.startsWith(token.match(/^\\[A-Za-z]+/)[0]+' ')){
+      value=token.match(/^\\[A-Za-z]+/)[0]+' ';
+    }else if(token[0]==='\\' && ignoredInlineLayoutAt(token)){
+      const ignored=ignoredInlineLayoutAt(raw.slice(index));
+      if(!ignored)return null;
+      end=tokens.lastIndex=index+ignored.length;
+      protectedRanges.push({from:index,to:end});
+      map[normalized.length]=end;
+      continue;
     }else if(/^[\r\n]/.test(token))value=' ';
-    else if(/^\\(?:noindent|indent)(?![A-Za-z])/.test(token))value=token.match(/^\\[A-Za-z]+/)[0]+' ';
     else if(/^\\(?:emph|textsl|textit)$/.test(token) && raw[end]==='{'){
       const close=groupEnd(raw,end);
       if(close<0)return null;

@@ -35,6 +35,7 @@ export const footnoteAt = source => {
   return arg ? { content: arg.value, end: arg.end, source: source.slice(0, arg.end) } : null;
 };
 const ignoredPattern = /^\\(?:noindent|indent|smallskip|medskip|bigskip|newpage|clearpage|pagebreak|nolinebreak|hspace|vspace)(?![A-Za-z])(?:\{[^{}]*\})?[ \t]*/;
+export const ignoredInlineLayoutAt = source => ignoredPattern.exec(source)?.[0];
 
 import {referenceAt} from './reference-commands.mjs';
 import {readBreakableWord} from './breakable-word.mjs';
@@ -73,8 +74,8 @@ export function parseInline(source, depth = 0, options = {}) {
     const newlineCommand = rest.match(/^\\(?:newline|linebreak)\b[ \t]*(?:\r\n|\r|\n)?/);
     if (newlineCommand) { nodes.push({ hardBreak: true }); cursor += newlineCommand[0].length; continue; }
 
-    const ignored = rest.match(ignoredPattern);
-    if (ignored) { cursor += ignored[0].length; continue; }
+    const ignored = ignoredInlineLayoutAt(rest);
+    if (ignored) { cursor += ignored.length; continue; }
 
     const newline = rest.match(/^[ \t]*(?:\r\n|\r|\n)[ \t]*/);
     if (newline) {

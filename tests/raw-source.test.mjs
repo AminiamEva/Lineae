@@ -157,6 +157,50 @@ test('comment lines before a display preserve edits, soft spaces and original so
   }
 });
 
+test('a title after a page-break alias owns only its argument even with identical commands in comments and macros', () => {
+  const source=wrap([
+    '\\newcommand{\\decoy}{\\section{Identical}}','% \\section{Identical}',
+    '\\clearpage','\\section*{Identical}','\\vspace*{\\fill}',
+    '\\section% retained',' [short]{Identical}', '\\label{sec:two}', '\\unknown{value}', ''
+  ].join('\r\n'));
+  const original=document(source),edited=structuredClone(original);
+  const headings=edited.content.filter(n=>n.type==='heading');
+  assert.equal(headings.length,2);
+  headings[1].content[0].text+=' 50%';
+  const saved=apply(source,richSourceChanges(sourceProjection(source,original),edited,{editProse:true}));
+  assert.equal(saved,source.replace('[short]{Identical}','[short]{Identical 50\\%}'));
+  const reopened=document(saved);
+  assert.deepEqual(reopened.content.map(serialize),edited.content.map(serialize));
+  assert.equal(apply(saved,richSourceChanges(sourceProjection(saved,reopened),original,{editProse:true})),source);
+});
+
+test('editing visible prose preserves its leading and interior layout commands', () => {
+  for(const prefix of ['\\vspace{1.5em}\r\n','\\medskip\r\n\\noindent ']){
+    const source=wrap(prefix+'Some \\emph{styled} text\\hspace{2pt} remains.\n');
+    const original=document(source),edited=structuredClone(original);
+    const tail=edited.content[0].content.at(-1);
+    tail.text+=' Again.';
+    const saved=apply(source,richSourceChanges(sourceProjection(source,original),edited,{editProse:true}));
+    assert.equal(saved,source.replace('remains.','remains. Again.'));
+    const reopened=document(saved);
+    assert.deepEqual(reopened.content.map(serialize),edited.content.map(serialize));
+    assert.equal(apply(saved,richSourceChanges(sourceProjection(saved,reopened),original,{editProse:true})),source);
+  }
+});
+
+test('typing after a terminal logo in an imported title keeps the control word distinct', () => {
+  const source=wrap('\\section{Configuring \\LaTeX}\n');
+  const original=document(source),projection=sourceProjection(source,original);
+  for(const text of ['Lineae','甲']){
+    const edited=structuredClone(original);
+    edited.content[0].content.push({type:'text',text});
+    const saved=apply(source,richSourceChanges(projection,edited,{editProse:true}));
+    assert.equal(saved,source.replace('\\LaTeX}', '\\LaTeX{}'+text+'}'));
+    const restored=document(saved);
+    assert.equal(serialize(restored.content[0]),serialize(edited.content[0]));
+  }
+});
+
 test('literal environments ignore apparent nested environments and structural commands', () => {
   const raw = '\\begin{future}\n\\begin{verbatim}\n\\end{future}\n\\section{literal}\n\\end{verbatim}\n\\end{future}';
   const doc = document(wrap(raw + '\n'));

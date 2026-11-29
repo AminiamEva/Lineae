@@ -7,6 +7,8 @@ import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
+import {headingAt} from '../../latex/headings.mjs';
+import {textCommands} from '../../latex/inline.mjs';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
@@ -238,12 +240,61 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     const typed=editProse && !block.editable && nodes.length===1
       ?typedProseChange(block,JSON.parse(block.snapshot)[0],nodes[0]):null;
     const patch = typed ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
-      commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
+      headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
     changes.push(...patch);
   }
   return changes;
+}
+
+// A page-break alias, comment, or unknown environment can protect a whole
+// source block. Its parsed top-level title arguments still have exact bounds.
+function headingTextChanges(block,nodes){
+  if(!nodes.some(node=>node.type==='heading'))return null;
+  const before=JSON.parse(block.snapshot);
+  if(before.length!==nodes.length)return null;
+  const headings=[];
+  for(const token of sourceStructure(block.raw)){
+    if(!token.topLevel||token.kind!=='command')continue;
+    const span=headingAt(block.raw,token.index);
+    if(!span)continue;
+    const command=block.raw.slice(token.index,span.end),[imported]=importBlocks(command);
+    if(imported?.type==='heading')headings.push({span,command,start:token.index,imported});
+  }
+  const changes=[];
+  let ordinal=0;
+  for(const [i,old] of before.entries()){
+    const node=nodes[i],changed=JSON.stringify(old)!==JSON.stringify(node);
+    if(old.type!=='heading'){
+      if(changed)return null;
+      continue;
+    }
+    const owner=headings[ordinal++];
+    if(!owner||serialize(owner.imported)!==serialize(old))return null;
+    if(!changed)continue;
+    if(node.type!=='heading'||JSON.stringify(node.attrs)!==JSON.stringify(old.attrs))return null;
+    const previous=(old.content??[]).map(serialize).join(''),next=(node.content??[]).map(serialize).join('');
+    const {span}=owner,[edit]=minimalChange(previous,next,0);
+    let offset=edit.from;
+    if(span.title!==previous){
+      const suffix=previous.slice(edit.from);
+      if(!span.title.endsWith(suffix))return null;
+      offset=span.title.length-suffix.length;
+    }
+    const from=span.titleFrom+offset,to=from+(edit.to-edit.from);
+    let insert=edit.insert;
+    // An imported control word can omit its delimiter at the end of a title.
+    // Terminate that word before adding letters, including CJK letters under
+    // Unicode TeX, without rewriting the preceding logo or any other markup.
+    const control=offset===span.title.length && span.title.match(/(?:^|[^\\])(?:\\\\)*\\([A-Za-z]+)$/);
+    if(control && /^\p{L}/u.test(insert) && Object.hasOwn(textCommands,control[1]))insert='{}'+insert;
+    const updated=block.raw.slice(owner.start,from)+insert+block.raw.slice(to,span.end);
+    const verified=importBlocks(updated);
+    if(verified.length!==1||serialize(verified[0])!==serialize(node))return null;
+    changes.push({from:block.from+from,to:block.from+to,insert});
+  }
+  return ordinal===headings.length&&changes.length?changes:null;
 }
 
 // Comments are invisible to the AST but must survive edits of the visible
