@@ -582,8 +582,9 @@ math-field {
 .command-menu { inset:auto; width:320px; height:260px; padding:8px; display:flex; flex-direction:column; gap:6px; border:1px solid light-dark(#ddd,#555); backdrop-filter:blur(12px); }
 .command-menu input { flex:0 0 34px; min-height:34px; border:1px solid light-dark(#ccd0d8,#555); border-radius:7px; background:light-dark(#fff,#303035); color:inherit; padding:5px 8px; }
 .command-candidates { position:relative; flex:1; min-height:0; overflow:auto; overflow-anchor:none; scrollbar-gutter:stable; }
-.command-candidates button { box-sizing:border-box; height:calc(var(--command-row-height) - 2px); margin:0 0 2px; padding:3px 9px; border-radius:6px; }
-.command-candidates [aria-selected=true] { background:var(--control-hover); color:var(--control-ink); }
+.command-candidates button { box-sizing:border-box; height:calc(var(--command-row-height) - 2px); margin:0 0 2px; padding:3px 9px; border-radius:6px; background:light-dark(#fff,#303035); }
+.command-candidates button:hover:not([aria-selected=true]) { background:var(--control-hover); }
+.command-candidates [aria-selected=true] { background:light-dark(#edf1e9,#3e5344); color:var(--control-ink); }
 .command-candidates p { padding:5px; opacity:.7; }
 .editor-context-menu button:not(:disabled):hover { background:var(--control-hover); }
 button,select,.color-control { transition:background-color .14s ease,color .14s ease,box-shadow .14s ease; }
