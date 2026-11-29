@@ -26,7 +26,7 @@ export function createFormulaField(editor) {
 
 // MathLive renders inside a shadow root, so the XeLaTeX Computer Modern faces
 // must be installed in each field rather than inherited from the page.
-export const mathFieldStyle = `
+const xeFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
   :host-context([data-paragraph-profile="xelatex"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
   :host-context([data-paragraph-profile="xelatex"][data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] { font-size:66.666667%!important; }
@@ -39,6 +39,8 @@ export const mathFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__frac-line:after { min-height:.04em; margin-top:-.04em; }
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line { height:.04em; }
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
+`;
+const commonFieldStyle = `
   .ML__text { font-family: inherit; }
   [data-lineae-script-gap] { margin-right:0 !important; }
   [data-lineae-script-sup] { margin-left:var(--lineae-script-gap) !important; }
@@ -74,6 +76,7 @@ export const mathFieldStyle = `
     box-shadow: 0 0 0 1px light-dark(#b7e3c2,#3f6b4b) inset;
   }
 `;
+export const mathFieldStyle = xeFieldStyle + commonFieldStyle;
 
 // TeX appends the italic correction to an ordinary atom before a superscript
 // only; a subscript starts at the atom's advance width (TeXbook Rule 18).
@@ -167,24 +170,49 @@ function watchScriptSpacing(field) {
   }
 }
 
-const documentStyles = new WeakMap();
+const editorStyles = new WeakMap();
+const installedStyle = new WeakMap();
+// All fields belonging to an editor share the same sheet. Installing the Xe
+// ancestor selectors on a Lua manuscript would make ordinary page layout
+// invalidate styles inside thousands of independent math shadow trees.
+export function setFormulaProfile(owner,engine) {
+  if(owner.dataset.paragraphProfile===engine)return;
+  owner.dataset.paragraphProfile=engine;
+  const style=engine==='xelatex'?mathFieldStyle:commonFieldStyle;
+  const sheet=editorStyles.get(owner);
+  if(sheet)sheet.replaceSync(style);
+  else for(const field of owner.querySelectorAll('math-field')){
+    const fallback=field.shadowRoot?.querySelector('style[data-lineae-field]');
+    if(fallback)fallback.textContent=style;
+  }
+}
 export function installMathFieldStyle(field, {matchLineHeight = false} = {}) {
   const root = field.shadowRoot;
   if (!root) return;
   const doc = field.ownerDocument, Sheet = doc.defaultView?.CSSStyleSheet;
+  const owner=field.closest('[data-paragraph-profile],.ProseMirror')??doc;
+  const rules=owner.dataset?.paragraphProfile==='xelatex'?mathFieldStyle:commonFieldStyle;
   if ('adoptedStyleSheets' in root && Sheet?.prototype.replaceSync) {
-    let sharedStyle = documentStyles.get(doc);
+    let sharedStyle = editorStyles.get(owner);
     if (!sharedStyle) {
       sharedStyle = new Sheet();
-      sharedStyle.replaceSync(mathFieldStyle);
-      documentStyles.set(doc, sharedStyle);
+      sharedStyle.replaceSync(rules);
+      editorStyles.set(owner, sharedStyle);
     }
-    if (!root.adoptedStyleSheets.includes(sharedStyle)) root.adoptedStyleSheets.push(sharedStyle);
-  } else if (!root.querySelector('style[data-lineae-field]')) {
-    const style = doc.createElement('style');
-    style.dataset.lineaeField = '';
-    style.textContent = mathFieldStyle;
-    root.append(style);
+    if (installedStyle.get(root)!==sharedStyle) {
+      const previous=installedStyle.get(root);
+      if(previous)root.adoptedStyleSheets=root.adoptedStyleSheets.filter(s=>s!==previous);
+      if(!root.adoptedStyleSheets.includes(sharedStyle))root.adoptedStyleSheets.push(sharedStyle);
+      installedStyle.set(root,sharedStyle);
+    }
+  } else {
+    let style=root.querySelector('style[data-lineae-field]');
+    if(!style){
+      style=doc.createElement('style');
+      style.dataset.lineaeField='';
+      root.append(style);
+    }
+    if(style.textContent!==rules)style.textContent=rules;
   }
   watchScriptSpacing(field);
   scheduleMetrics(field, matchLineHeight);

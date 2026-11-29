@@ -182,6 +182,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   const paginationStyle = document.createElement('style');
   paginationStyle.dataset.lineaePagination = '';
   document.head.append(paginationStyle);
+  let appliedRules='';
+  function setPaginationRules(rules){
+    if(rules===appliedRules)return;
+    paginationStyle.textContent=rules;
+    appliedRules=rules;
+  }
 
   let frame = 0;
   let profile = engineProfile.documentStyle();
@@ -494,7 +500,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
   function layoutFlow() {
     paragraphLayout.layout(paragraphPreamble);
-    paginationStyle.textContent = '';
+    setPaginationRules('');
     translations = [];
     setLineBreaks([]);
     delete page.dataset.paginationMeasuring;
@@ -597,7 +603,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       restoreScroll();
       return;
     }
-    paginationStyle.textContent = '';
+    setPaginationRules('');
     translations = [];
     page.dataset.paginationMeasuring = '';
     // Measure from the unpaginated geometry so repeated layouts converge.
@@ -648,7 +654,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(element.tagName==='P'&&element.dataset.indent==='true'&&element.dataset.explicitIndent!=='true'&&/^H[1-3]$/.test(previous))baseRules.push(selector+'[data-indent=true]{text-indent:'+(page.dataset.indentFirst==='true'?'var(--tex-paragraph-indent)':'0')+'}');
       if(index===0&&element.matches('.math-display'))baseRules.push(selector+'{margin-top:0}');
     });
-    paginationStyle.textContent=baseRules.join('\n');
+    setPaginationRules(baseRules.join('\n'));
     paragraphLayout.layout(paragraphPreamble);
     const pageRect = page.getBoundingClientRect();
     const zoom = layoutScale(page);
@@ -748,7 +754,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(overflow)wrapper.title=t('表格超出纸面，可滚动编辑全部行','Table exceeds the page. Scroll to edit all rows.');
       else wrapper.removeAttribute('title');
     }
-    paginationStyle.textContent=baseRules.join('\n');
+    setPaginationRules(baseRules.join('\n'));
     const textAscents=new Map();
     const blocks = children.map((element, index) => {
       const rect = unscaledRect(element, pageRect, zoom);
@@ -1004,7 +1010,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     for (const padding of tocPaddings) {
       rules.push(`.document-page .ProseMirror > ${blockSelectors[padding.blockIndex]} > :nth-child(${padding.gapIndex + 1}){height:${padding.gap.toFixed(3)}px}`);
     }
-    paginationStyle.textContent = rules.join('\n');
+    setPaginationRules(rules.join('\n'));
 
     let mainStartPage = null;
     let backStartPage = null;

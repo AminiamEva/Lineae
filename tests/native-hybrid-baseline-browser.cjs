@@ -131,6 +131,7 @@ async function testFormulaDraft(page){
   const result=await page.evaluate(async()=>{
     const {snapshotDraft}=await import('/src/ui/native-draft-ink.mjs');
     const {nativeEditMetrics}=await import('/src/ui/native-edit-metrics.mjs');
+    const {setFormulaProfile,installMathFieldStyle}=await import('/src/editor/math-field-style.js');
     const root=document.createElement('section'),block=document.createElement('div'),sheet=document.createElement('div');
     root.style.cssText='position:fixed;inset:0;z-index:9;';
     block.style.cssText='position:absolute;left:23px;top:55px;zoom:1.44;font:13.2835px serif;font-feature-settings:"kern" 1;';
@@ -141,6 +142,14 @@ async function testFormulaDraft(page){
       await customElements.whenDefined('math-field');
       for(let i=0;i<150 && !field.shadowRoot?.querySelector('.ML__mathit');i++)
         await new Promise(resolve=>requestAnimationFrame(resolve));
+      setFormulaProfile(root,'lualatex');
+      installMathFieldStyle(field);
+      const italic=field.shadowRoot.querySelector('.ML__mathit');
+      const luaFont=getComputedStyle(italic).fontFamily;
+      setFormulaProfile(root,'xelatex');
+      const xeFont=getComputedStyle(italic).fontFamily;
+      setFormulaProfile(root,'lualatex');
+      const restoredFont=getComputedStyle(italic).fontFamily;
       await document.fonts.ready;
       const glyphs=shadow=>[...shadow.querySelectorAll('.ML__mathit,.ML__cmr')].filter(n=>!n.childElementCount).map(n=>{
         const rect=n.getBoundingClientRect();return {text:n.textContent,x:rect.left,y:rect.top,width:rect.width,fontSize:getComputedStyle(n).fontSize};
@@ -149,10 +158,13 @@ async function testFormulaDraft(page){
       const [held]=snapshotDraft(block,[{element:sheet,box:sheet.getBoundingClientRect()}],nativeEditMetrics(document));
       field.remove();
       const after=glyphs(held.querySelector('.native-pending-formula').shadowRoot);
-      return {before,after,fields:held.querySelectorAll('math-field').length};
+      return {before,after,luaFont,xeFont,restoredFont,fields:held.querySelectorAll('math-field').length};
     }finally{root.remove();}
   });
   assert.equal(result.fields,0);
+  assert.match(result.xeFont,/Lineae Math Italic/);
+  assert.notEqual(result.luaFont,result.xeFont);
+  assert.equal(result.restoredFont,result.luaFont);
   assert.ok(result.before.length>=3);
   assert.deepEqual(result.before.map(g=>g.text),result.after.map(g=>g.text));
   for(const [i,glyph] of result.before.entries()){

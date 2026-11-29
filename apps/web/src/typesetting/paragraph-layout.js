@@ -14,6 +14,7 @@ import {containsCjk,isCjk,isCjkPunctuation,isMiddlePunct,isOpening,isClosing,par
 import {ctexCjkGlue,evaluateCjkGlue,zijuFraction} from './cjk-glue.mjs';
 import {resolvePunctuationStyle,punctuationMetrics,pairKerning,punctuationBreakRules} from './cjk-punctuation.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
+import {setFormulaProfile} from '../editor/math-field-style.js';
 import {verticalCaretTarget} from './vertical-caret.mjs';
 
 const key=new PluginKey('texParagraphLayout');
@@ -57,7 +58,7 @@ function elementTranslateY(element){
   const parts=value.match(/-?(?:\d+\.?\d*|\.\d+)(?:px)?/g)??[];
   return parts.length>1?Number.parseFloat(parts[1])||0:0;
 }
-function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,fontMetrics,computed=getComputedStyle(element),zoom=layoutScale(element.closest('.document-page'))){
+function prepareTokens(editor,node,start,element,options,profile,metric,lineWidth,computed=getComputedStyle(element),zoom=layoutScale(element.closest('.document-page'))){
   const runs=[],atoms=new Map();let text='';
   const style=fontMeasurementStyle(computed);
   const styles=new Map([[element,style]]);
@@ -95,7 +96,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,fo
   const cjkChar=options.cjkClassify?value=>{const type=options.cjkClassify(value);return type==='CJK'||type==='HangulJamo';}:isCjk;
   const pieces=textPieces(text,runs,metric);
   const lastContent=options.checkSingle?pieces.findLastIndex(piece=>/\S/u.test(piece[0])):-1;
-  return {...fontMetrics.batch(shapeTokens),style};
+  return shapeTokens;
 
   function shapeTokens(measure){
     const width=(value,offset)=>{
@@ -260,7 +261,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,fo
     }
     const end=start+node.nodeSize-1;
     emit({type:'glue',width:0,stretch:1e10,shrink:0,from:end,to:end});emit({type:'penalty',width:0,cost:-10000,from:end,to:end});
-    return {items,trailingSpaces};
+    return {items,trailingSpaces,style};
   }
 }
 function layoutXeCaption(dom,options,profile,metric,fontMetrics){
@@ -334,7 +335,7 @@ function layoutXeCaption(dom,options,profile,metric,fontMetrics){
     };
     captionOptions.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
   }
-  const {items:textItems}=tokensFor(virtualEditor,virtualNode,0,captionText,captionOptions,profile,metric,baseWidth,fontMetrics);
+  const {items:textItems}=fontMetrics.batch(prepareTokens(virtualEditor,virtualNode,0,captionText,captionOptions,profile,metric,baseWidth));
   const items=[...labelItems,...textItems];
   const optimizerOptions={...options,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,em):0};
   const plan=optimumParagraph(items,line=>baseWidth-(line===0?indent:0),optimizerOptions);
@@ -485,7 +486,7 @@ function layoutXeTableCaption(caption,options,profile,metric,fontMetrics){
     };
     captionOptions.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
   }
-  const {items:textItems}=tokensFor(virtualEditor,virtualNode,0,captionText,captionOptions,profile,metric,baseWidth,fontMetrics);
+  const {items:textItems}=fontMetrics.batch(prepareTokens(virtualEditor,virtualNode,0,captionText,captionOptions,profile,metric,baseWidth));
   const items=[...labelItems,...textItems];
   const plan=optimumParagraph(items,()=>baseWidth,{...options,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,em):0});
   if(!plan)return;
@@ -586,7 +587,7 @@ export function installParagraphLayout(editor,profile){
   const {measure}=fontMetrics;
   globalThis.document?.fonts?.addEventListener('loadingdone',fontMetrics.clear);
   editor.on('destroy',()=>{document.fonts?.removeEventListener('loadingdone',fontMetrics.clear);fontMetrics.dispose();});
-  editor.view.dom.dataset.paragraphProfile=profile.engine;
+  setFormulaProfile(editor.view.dom,profile.engine);
   let current='',lastSignature='',running=false,preferredX=null;
   editor.view.dom.addEventListener('pointerdown',()=>{preferredX=null;});
   editor.on('transaction',({transaction})=>{if(transaction.docChanged)preferredX=null;});
@@ -688,12 +689,24 @@ export function installParagraphLayout(editor,profile){
       wrap.dom.dataset.wrapStart='0';
       wrap.marginTop=marginTop;wrap.marginBottom=marginBottom;
     }
+    // Independent paragraphs can share a browser font measurement. Resolve
+    // the pending lines before a wrap float starts consuming line counts.
+    const paragraphs=[];
+    function flushParagraphs(){
+      if(!paragraphs.length)return;
+      const shaped=fontMetrics.batch(advance=>paragraphs.map(p=>p.shape(advance)));
+      paragraphs.forEach((p,index)=>p.decorate(shaped[index]));
+      paragraphs.length=0;
+    }
     const visit=(node,start)=>{
       if(node.type.name==='documentImage'){
         const dom=editor.view.nodeDOM(start);
         if(dom&&profile.engine==='xelatex'&&!node.attrs.wrap)
           layoutXeCaption(dom,{...options},profile,metric,fontMetrics);
-        if(node.attrs.wrap&&dom)pending.push({dom,attrs:node.attrs,position:start,remaining:null});
+        if(node.attrs.wrap&&dom){
+          flushParagraphs();
+          pending.push({dom,attrs:node.attrs,position:start,remaining:null});
+        }
         return false;
       }
       if(!['paragraph','heading'].includes(node.type.name)||!node.content.size)return;
@@ -748,64 +761,73 @@ export function installParagraphLayout(editor,profile){
         if(active.length)consume(estimate());
         return false;
       }
-      const {items,trailingSpaces,style:paragraphFont}=tokensFor(editor,node,start,element,{...options,linewidthPx:baseWidth,parindentPx:indent},profile,metric,baseWidth,fontMetrics,style,zoom);
-      const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
-      const wrapOptions=wraps.length?{...options,tolerance:9999}:options;
-      const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,parseFloat(style.fontSize)):0});
-      if(!plan){if(active.length)consume(estimate());return false;}
-      // The token stream ends with infinite glue and a forced penalty. If the
-      // optimizer leaves them on a trailing line with no text, rendering a
-      // break widget there makes ProseMirror append a separator/trailing <br>,
-      // which appears as an empty line inside the paragraph.
-      while(plan.lines.length>1){
-        const last=plan.lines.at(-1);
-        const content=items.slice(last.start,last.end).some(item=>item.type==='box'||(item.type==='glue'&&item.to>item.from&&item.stretch<1e10));
-        if(content)break;
-        plan.lines.pop();
+      const shape=prepareTokens(editor,node,start,element,{...options,linewidthPx:baseWidth,parindentPx:indent},profile,metric,baseWidth,style,zoom);
+      if(profile.engine==='lualatex' && paragraphPosition===null && !active.length){
+        paragraphs.push({shape,decorate});
+        if(paragraphs.length===64)flushParagraphs();
+      }else{
+        decorate(fontMetrics.batch(shape));
       }
-      if(plan.lines.length===1&&!containsCjk(node.textContent)){
-        if(active.length)consume(1);
-        return false;
-      }
-      entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
-      const spaceWidth=measure(' ',paragraphFont);
-      for(const space of trailingSpaces){
-        const spacing=-(space.spaceWidth??spaceWidth);
-        entries.push(Decoration.inline(space.from,space.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+spacing+'px;text-indent:0'}));
-        signature+='|space:'+space.from+','+space.to+','+spacing;
-      }
-      for(const [lineNumber,line] of plan.lines.entries()){
-        const last=lineNumber===plan.lines.length-1;
-        for(let index=line.start;index<line.end;index++){
-          const item=items[index];
-          if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined)entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(item.mathWidth!==null&&item.mathWidth!==undefined?{style:'width:'+item.mathWidth+'px'}:{})}));
-          // The CJK punctuation font splits ascent/descent differently from the
-          // paragraph strut; inheriting its line-height deepens every such line.
-          if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
-          if(item.dashLigature)entries.push(Decoration.inline(item.from,item.to,{style:'font-feature-settings:"dlig"'}));
-          if(item.type!=='glue'||item.stretch>=1e10)continue;
-          const adjusted=item.width+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch)),size=item.cjk?adjusted:Math.max(0,adjusted);
-          if(item.to>item.from)entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??spaceWidth))+'px;text-indent:0'}));
-          else if(size)entries.push(widget(item.from,'tex-interchar-glue',size));
-        }
-        const end=items[line.end];
-        if(!last){
-          if(end.type==='glue'&&end.to>end.from){
-            // Collapse the advance of actual spaces, without hiding letters
-            // the browser IME may temporarily place in the same inline run.
-            const styleValue=document.body.classList.contains('native-tex-hybrid')
-              ? 'white-space:pre;word-spacing:'+(-spaceWidth)+'px;text-indent:0'
-              : 'font-size:0;line-height:0';
-            entries.push(Decoration.inline(end.from,end.to,{class:'tex-word-glue',style:styleValue}));
-          }
-          if(end.hyphen)entries.push(widget(end.from,'tex-discretionary-hyphen'));
-          // A visual break is a view decoration, never a hardBreak/source edit.
-          if(!end.forced)entries.push(widget(end.to,'tex-paragraph-break'));
-        }
-      }
-      signature+='|'+start+':'+baseWidth+':'+wraps.map(w=>w.remaining+','+w.width.toFixed(1)+','+w.columnsep.toFixed(1)+','+w.overhang.toFixed(1)+','+w.side+','+w.marginTop.toFixed(2)+','+w.marginBottom.toFixed(2)).join(';')+':'+items.map(item=>item.punctuation && metric ? [item.width,item.before,item.after,item.font].join('/') : item.width.toFixed(3)).join(',')+':'+plan.lines.map(line=>line.end+','+line.ratio.toFixed(5)).join(';');
-      if(active.length)consume(plan.lines.length);
       return false;
+
+      function decorate({items,trailingSpaces,style:paragraphFont}){
+        const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
+        const wrapOptions=wraps.length?{...options,tolerance:9999}:options;
+        const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,parseFloat(style.fontSize)):0});
+        if(!plan){if(active.length)consume(estimate());return;}
+        // The token stream ends with infinite glue and a forced penalty. If the
+        // optimizer leaves them on a trailing line with no text, rendering a
+        // break widget there makes ProseMirror append a separator/trailing <br>,
+        // which appears as an empty line inside the paragraph.
+        while(plan.lines.length>1){
+          const last=plan.lines.at(-1);
+          const content=items.slice(last.start,last.end).some(item=>item.type==='box'||(item.type==='glue'&&item.to>item.from&&item.stretch<1e10));
+          if(content)break;
+          plan.lines.pop();
+        }
+        if(plan.lines.length===1&&!containsCjk(node.textContent)){
+          if(active.length)consume(1);
+          return;
+        }
+        entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
+        const spaceWidth=measure(' ',paragraphFont);
+        for(const space of trailingSpaces){
+          const spacing=-(space.spaceWidth??spaceWidth);
+          entries.push(Decoration.inline(space.from,space.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+spacing+'px;text-indent:0'}));
+          signature+='|space:'+space.from+','+space.to+','+spacing;
+        }
+        for(const [lineNumber,line] of plan.lines.entries()){
+          const last=lineNumber===plan.lines.length-1;
+          for(let index=line.start;index<line.end;index++){
+            const item=items[index];
+            if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined)entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(item.mathWidth!==null&&item.mathWidth!==undefined?{style:'width:'+item.mathWidth+'px'}:{})}));
+            // The CJK punctuation font splits ascent/descent differently from the
+            // paragraph strut; inheriting its line-height deepens every such line.
+            if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
+            if(item.dashLigature)entries.push(Decoration.inline(item.from,item.to,{style:'font-feature-settings:"dlig"'}));
+            if(item.type!=='glue'||item.stretch>=1e10)continue;
+            const adjusted=item.width+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch)),size=item.cjk?adjusted:Math.max(0,adjusted);
+            if(item.to>item.from)entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??spaceWidth))+'px;text-indent:0'}));
+            else if(size)entries.push(widget(item.from,'tex-interchar-glue',size));
+          }
+          const end=items[line.end];
+          if(!last){
+            if(end.type==='glue'&&end.to>end.from){
+              // Collapse the advance of actual spaces, without hiding letters
+              // the browser IME may temporarily place in the same inline run.
+              const styleValue=document.body.classList.contains('native-tex-hybrid')
+                ? 'white-space:pre;word-spacing:'+(-spaceWidth)+'px;text-indent:0'
+                : 'font-size:0;line-height:0';
+              entries.push(Decoration.inline(end.from,end.to,{class:'tex-word-glue',style:styleValue}));
+            }
+            if(end.hyphen)entries.push(widget(end.from,'tex-discretionary-hyphen'));
+            // A visual break is a view decoration, never a hardBreak/source edit.
+            if(!end.forced)entries.push(widget(end.to,'tex-paragraph-break'));
+          }
+        }
+        signature+='|'+start+':'+baseWidth+':'+wraps.map(w=>w.remaining+','+w.width.toFixed(1)+','+w.columnsep.toFixed(1)+','+w.overhang.toFixed(1)+','+w.side+','+w.marginTop.toFixed(2)+','+w.marginBottom.toFixed(2)).join(';')+':'+items.map(item=>item.punctuation && metric ? [item.width,item.before,item.after,item.font].join('/') : item.width.toFixed(3)).join(',')+':'+plan.lines.map(line=>line.end+','+line.ratio.toFixed(5)).join(';');
+        if(active.length)consume(plan.lines.length);
+      }
     };
     if(paragraphPosition!==null){
       const {doc}=editor.state,node=doc.nodeAt(paragraphPosition);
@@ -821,6 +843,7 @@ export function installParagraphLayout(editor,profile){
       return;
     }
     editor.state.doc.descendants(visit);
+    flushParagraphs();
     if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget'))
       layoutXeTableCaption(caption,{...options},profile,metric,fontMetrics);
     if(signature===lastSignature)return;lastSignature=signature;
@@ -839,7 +862,7 @@ export function installParagraphLayout(editor,profile){
       caption.style.removeProperty('--caption-label-sep');
     }
     profile=next; lastSignature=''; fontMetrics.clear();
-    editor.view.dom.dataset.paragraphProfile=next?.engine ?? 'unresolved';
+    setFormulaProfile(editor.view.dom,next?.engine ?? 'unresolved');
     if (!next) editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.empty).setMeta('addToHistory',false));
   }};
 }
