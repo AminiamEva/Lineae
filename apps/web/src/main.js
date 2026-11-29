@@ -4451,7 +4451,7 @@ function newNativeMath(text,display,numbering){
   const node=editor.schema.nodes[display?'mathBlock':'math'].create({latex:text,display,delimiter});
   return {node,open,close,initial:empty?.from16??operator?.to16??text.length};
 }
-ctexControl=installEnableCtex({host:footer,before:modes,getSource:ctexEffectiveSource,hasHan:ctexHasHan,setEnabled:updateCtexEnabled});
+ctexControl=installEnableCtex({host:statusActions,before:null,getSource:ctexEffectiveSource,hasHan:ctexHasHan,setEnabled:updateCtexEnabled});
 nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:desktopEngineToggle()||nativeWorkspaceRequested(),documentZoom:Number(zoom.value),
   richEditor:editor.view.dom,
   focusRichOffset:(element,offset,extend=false)=>{
