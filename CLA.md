@@ -1,12 +1,14 @@
 # Lineae Individual Contributor License Agreement
 
-**Version 1.0 — Draft for review; not in force. Do not sign.**
+**Version 1.0**
 
-The Chinese text controls; this English text is a reference translation. Before activation, the Maintainer's legal name and contact email must be completed, the agreement reviewed and a fixed version published.
+The Chinese text controls; this English text is a reference translation. Lineae is an early-stage project. Its contributor agreement and signing procedures may evolve with the Project, practical experience and legal requirements, subject to Section 15.
+
+**Before signing, pay particular attention to Sections 3–5 (copyright, patents and commercial relicensing), Section 6 (moral rights), Sections 7–11 (authority, previous contributions, compensation, succession and liability), Section 13 (public electronic signing records) and Section 15 (amendments). This Agreement permits commercial and proprietary relicensing, covers qualifying previous and future Contributions, and creates no automatic entitlement to compensation or equity.**
 
 ## 1. Definitions
 
-"Maintainer" means [LEGAL NAME TO BE CONFIRMED] and any lawful successor assuming rights and obligations under Section 10. "Project" means Lineae (https://github.com/AminiamEva/Lineae) and its official derivative products. "Contributor" means the individual accepting this Agreement. "Contribution" means material intentionally submitted for incorporation into the Project, including copyrightable source code, documentation, translations, tests, designs, assets and modifications. Material expressly identified as not intended for incorporation is excluded. "Submission Date" means the date a Contribution was submitted to the Project.
+"Maintainer" means 张方奕 (Zhang Fangyi) and any lawful successor assuming rights and obligations under Section 10. "Project" means Lineae (https://github.com/AminiamEva/Lineae) and its official derivative products. "Contributor" means the individual accepting this Agreement. "Contribution" means material intentionally submitted for incorporation into the Project, including copyrightable source code, documentation, translations, tests, designs, assets and modifications. Material expressly identified as not intended for incorporation is excluded. "Submission Date" means the date a Contribution was submitted to the Project.
 
 ## 2. Ownership
 
@@ -56,14 +58,20 @@ This Agreement is governed by the laws of the People's Republic of China applica
 
 ## 13. Electronic acceptance
 
-The parties agree to electronic conclusion. The designated process records the Contributor's immutable GitHub account ID, login at acceptance, agreement version, text hash, original express acceptance comment and timestamp. A designated GitHub comment is evidence of electronic assent, not a claim of verified legal identity or a legally reliable electronic signature. The Maintainer may request additional written evidence of identity, ownership or authority. Contributors lacking independent legal capacity must obtain consent or ratification from a legal representative as required by law. Material amendments require renewed express acceptance.
+The parties agree to electronic conclusion. The designated process records the Contributor's immutable GitHub account ID, login at acceptance, agreement version, text hash, original express acceptance comment and timestamp. The signing comment and registry, containing only public GitHub identity, agreement version, text hashes, comment identifiers and signing timestamps, are publicly stored on GitHub. Signers should not disclose private email addresses, identity documents or other unnecessary personal information in public comments. A designated GitHub comment is evidence of electronic assent, not a claim of verified legal identity or a legally reliable electronic signature. The Maintainer may request additional written evidence of identity, ownership or authority. Contributors lacking independent legal capacity must obtain consent or ratification from a legal representative as required by law. Amendments and renewed acceptance are governed by Section 15.
 
 ## 14. General provisions
 
 Unexpressed rights remain with their holders. An unenforceable provision does not affect the remaining provisions to the extent permitted by law. This Agreement does not replace separate written agreements unless expressly agreed.
 
-Maintainer: [LEGAL NAME TO BE CONFIRMED]
+## 15. Amendments and version management
 
-Contact: [PUBLIC LEGAL CONTACT EMAIL TO BE CONFIRMED]
+As Lineae is at an early stage, the Maintainer may propose and publish revised versions in response to Project development, practical experience, legal requirements or contributor feedback, and may change signing and recordkeeping procedures. The Maintainer shall announce new versions and summarise principal changes in the repository, preserve previous texts and signature records, and allow Contributors a reasonable opportunity to review the changes.
+
+**A material amendment takes effect for a Contributor only upon renewed express acceptance.** Publication of a new version, silence or failure to object does not constitute consent. Without renewed acceptance, revisions do not alter existing grants, obligations or previously granted open-source rights. The Maintainer may require acceptance of a new version as a condition of accepting subsequent new Contributions. Any coverage of previous Contributions must be expressly stated in the new version and renewed signing process. A change solely to signing or recordkeeping technology must not change the substantive terms of the existing Agreement.
+
+Maintainer: 张方奕 (Zhang Fangyi)
+
+Contact: AminiamEva@gmail.com
 
 Current Project licence: AGPL-3.0-only.
