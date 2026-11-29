@@ -19,6 +19,8 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{ipc::Response, AppHandle, Emitter, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+mod layout_packets;
+use layout_packets::{LayoutPackets, MAX_LAYOUT};
 
 /// Event-driven protocol delivery. Polling remains as a compatibility fallback,
 /// but an interactive surface never waits for a timer to receive geometry.
@@ -567,6 +569,7 @@ struct Session {
     observer: Mutex<Option<Arc<Session>>>,
     observation_commands: Mutex<()>,
     observation_pages: Mutex<BTreeMap<u64, Value>>,
+    layout_packets: Mutex<LayoutPackets>,
     events: Mutex<Option<EventSink>>,
 }
 
@@ -595,6 +598,7 @@ impl Session {
             observer: Mutex::new(None),
             observation_commands: Mutex::new(()),
             observation_pages: Mutex::new(BTreeMap::new()),
+            layout_packets: Mutex::new(LayoutPackets::default()),
             events: Mutex::new(None),
         });
         for (path, bytes) in &snapshot.files {
@@ -654,6 +658,7 @@ impl Session {
             let _ = process.child.wait();
         }
         drop(processes);
+        drop(std::mem::take(&mut *lock(&self.layout_packets)));
         // Windows can briefly retain handles after process/job termination.
         for attempt in 0..20 {
             match std::fs::remove_dir_all(&self.root) {
@@ -730,7 +735,11 @@ impl Session {
             loop {
                 let mut line = Vec::new();
                 // take() bounds allocation even for a malformed/missing newline.
-                let result = reader.by_ref().take((if protocol { LINE_LIMIT } else { 64 * 1024 }) as u64 + 1).read_until(b'\n', &mut line);
+                let mut result = reader.by_ref().take((if protocol { LINE_LIMIT } else { 64 * 1024 }) as u64 + 1).read_until(b'\n', &mut line);
+                if protocol && result.is_ok() && line.len() > LINE_LIMIT && !line.ends_with(b"\n") {
+                    result = reader.by_ref().take((MAX_LAYOUT + 1 - line.len()) as u64)
+                        .read_until(b'\n', &mut line).map(|_| line.len());
+                }
                 let Some(session) = weak.upgrade() else { return captured };
                 match result {
                     Ok(0) => {
@@ -741,26 +750,31 @@ impl Session {
                     }
                     Ok(_) if protocol => {
                         let sink = lock(&session.events).clone();
-                        let received = if line.len() > LINE_LIMIT {
-                            Err(error("protocol_limit", "rtex protocol frame exceeded 16 MiB."))
+                        let mut resources = Vec::new();
+                        let decoded = if line.len() > MAX_LAYOUT {
+                            Err(error("protocol_limit", "rtex layout exceeded 256 MiB."))
+                        } else if line.len() > LINE_LIMIT {
+                            lock(&session.layout_packets).stage(&session.root.join("build"), event_sequence + 1, &line, &mut resources)
                         } else {
                             serde_json::from_slice::<Value>(&line)
+                                .map(|message| (message, line.len()))
                                 .map_err(|_| error("protocol", "Invalid JSON from rtex."))
-                                .and_then(|mut message| {
-                                    let is_event = message.get("event").is_some();
-                                    if is_event {
-                                        event_sequence += 1;
-                                        message["lineaeSequence"] = json!(event_sequence);
-                                    }
-                                    let mut messages = lock(&session.messages);
-                                    let live = messages.receive(message, line.len())?;
-                                    // Subscribers may already be listening when a replacement
-                                    // engine starts. Retain its bootstrap events for late clients.
-                                    Ok(live.or_else(|| if is_event && sink.is_some() {
-                                        messages.events.back().cloned()
-                                    } else { None }))
-                                })
                         };
+                        let received = decoded.and_then(|(mut message, bytes)| {
+                            let is_event = message.get("event").is_some();
+                            if is_event {
+                                event_sequence += 1;
+                                message["lineaeSequence"] = json!(event_sequence);
+                            }
+                            let mut messages = lock(&session.messages);
+                            for dl in &resources { messages.register_dl(dl)?; }
+                            let live = messages.receive(message, bytes)?;
+                            // Subscribers may already be listening when a replacement
+                            // engine starts. Retain its bootstrap events for late clients.
+                            Ok(live.or_else(|| if is_event && sink.is_some() {
+                                messages.events.back().cloned()
+                            } else { None }))
+                        });
                         match received {
                             Ok(event) => {
                                 session.changed.notify_all();
@@ -1312,19 +1326,26 @@ impl Session {
                 let events = std::mem::take(&mut messages.events);
                 messages.event_bytes = 0;
                 let mut ready = false;
-                for event in events {
+                for mut event in events {
                     if event["event"] != "LayoutUpdate" { continue; }
                     let source = integer(&event["versions"], "source_revision")?;
                     if event["compile"]["state"] != "Ok" {
+                        if event.get("lineaePageGroups").is_some() {
+                            lock(&observer.layout_packets).release(integer(&event, "lineaeSequence")?);
+                        }
                         if source == target {
                             return Err(error("formula_observation", "The instrumented formula did not compile."));
                         }
                         continue;
                     }
-                    if let Some(changed) = event["pages_changed"].as_array() {
-                        for page in changed {
-                            pages.insert(integer(page, "page")?, page.clone());
-                        }
+                    let mut add_page = |page: Value| {
+                        pages.insert(integer(&page, "page")?, page);
+                        Ok(())
+                    };
+                    if event.get("lineaePageGroups").is_some() {
+                        lock(&observer.layout_packets).take_pages(integer(&event, "lineaeSequence")?, add_page)?;
+                    } else if let Some(changed) = event["pages_changed"].as_array_mut() {
+                        for page in std::mem::take(changed) { add_page(page)?; }
                     }
                     let total = integer(&event, "pages_total")?;
                     pages.retain(|page, _| *page <= total);
@@ -1568,6 +1589,19 @@ fn public_event(mut event: Value) -> Value {
         event["path"] = Value::Null;
     }
     event
+}
+
+#[tauri::command]
+pub async fn native_tex_layout_chunk(state: State<'_, NativeTexSessions>, session_id: String, sequence: u64,
+    group: usize, offset: usize) -> Result<Response, NativeTexError> {
+    let session = state.get(&session_id)?;
+    blocking(move || lock(&session.layout_packets).read(sequence, group, offset)).await.map(Response::new)
+}
+
+#[tauri::command]
+pub async fn native_tex_release_layout(state: State<'_, NativeTexSessions>, session_id: String, sequence: u64) -> Result<(), NativeTexError> {
+    let session = state.get(&session_id)?;
+    blocking(move || { lock(&session.layout_packets).release(sequence); Ok(()) }).await
 }
 
 #[tauri::command]

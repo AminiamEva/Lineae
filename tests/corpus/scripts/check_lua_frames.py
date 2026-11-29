@@ -354,12 +354,19 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
             process.wait()
 
 
-def compare_direct(project, main, captured, work, seconds, converge=False):
+def compare_direct(project, main, captured, work, seconds, converge=False, build_cwd=None):
     # Use the same installed fonts and ordinary Lua font loader as the host.
     # The archived reference build used --safer, which disables luaotfload
     # on some TeX Live releases. Preserve the archival comparison separately.
     direct = work / ("latexmk" if converge else "direct")
     direct.mkdir()
+    # Some archives compile main.tex from the project root and others use
+    # latexmk -cd. The recorded directory matters for sibling .sty, images
+    # and external documents. Keep this independent of rtex's search path.
+    cwd = (project / (build_cwd if build_cwd is not None else Path(main).parent)).resolve()
+    if not cwd.is_relative_to(project) or not cwd.is_dir():
+        raise ValueError("Invalid reference compilation directory")
+    main = os.path.join(".", os.path.relpath(project / main, cwd))
     options = ["lualatex", "--nosocket", "--no-shell-escape", "-interaction=batchmode",
                "-halt-on-error", "-output-directory=" + str(direct), main]
     if converge:
@@ -367,7 +374,7 @@ def compare_direct(project, main, captured, work, seconds, converge=False):
                    "-latexoption=--nosocket", "-latexoption=--no-shell-escape", "-outdir=" + str(direct), main]
     prefix = "converged_control_" if converge else "direct_"
     for _ in range(1 if converge else 2):
-        process = subprocess.run(options, cwd=project, timeout=seconds, stdin=subprocess.DEVNULL,
+        process = subprocess.run(options, cwd=cwd, timeout=seconds, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if process.returncode:
             return {prefix + "status": "compile_failed"}
@@ -414,10 +421,12 @@ def check(args, row, declared):
                                 reference if args.compare_ink and reference_words is not None else None,
                                 inspection, args.clean_control))
             if controls and (inspection / "native.pdf").is_file():
+                record = root / "reports/compilation" / (row["id"] + ".json")
+                cwd = json.loads(record.read_text(encoding="utf-8")).get("build_cwd") if record.is_file() else None
                 for enabled, converge in [(args.compare_direct, False), (args.compare_converged, True)]:
                     if enabled:
                         try:
-                            item.update(compare_direct(project, main, inspection / "native.pdf", Path(scratch), args.timeout, converge))
+                            item.update(compare_direct(project, main, inspection / "native.pdf", Path(scratch), args.timeout, converge, cwd))
                         except (ValueError, OSError, ET.ParseError, subprocess.SubprocessError) as error:
                             item["converged_control_status" if converge else "direct_status"] = type(error).__name__
     except TimeoutError:

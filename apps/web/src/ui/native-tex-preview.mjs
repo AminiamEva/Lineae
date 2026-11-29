@@ -1,5 +1,5 @@
 import {paragraphFrame} from '../typesetting/rtex/paragraph-geometry.mjs';
-import {nativeEventOrder} from '../typesetting/rtex/frame-stream.mjs';
+import {nativeEventOrder,nativeLayoutDelivery} from '../typesetting/rtex/frame-stream.mjs';
 import {CSS_PER_SP} from '../typesetting/rtex/page-pixels.mjs';
 import {bindRichSpans} from '../typesetting/rtex/rich-source-map.mjs';
 import {nativeParagraphOverlay} from './native-paragraph-overlay.mjs';
@@ -857,7 +857,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   let unlisten=null;
   let eventsLive=false;
   let initialEvents=null,liveSession=null;
-  const eventOrder=nativeEventOrder(receiveEvent,()=>fail({code:'event_overflow',message:'Missing native layout events'}));
+  const layoutDelivery=nativeLayoutDelivery({session:()=>session,invoke,deliver(event){receiveEvent(event);renderStatus();},fail});
+  const eventOrder=nativeEventOrder(layoutDelivery.accept,()=>fail({code:'event_overflow',message:'Missing native layout events'}));
   if(eventApi?.listen){
     eventApi.listen('lineae-native-tex',({payload})=>{
       if(!active||!payload||payload.sessionId!==session)return;
@@ -865,7 +866,6 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       // Before the handoff, the host retains the complete ordered queue.
       if(liveSession!==session)return;
       eventOrder.accept(payload.event);
-      renderStatus();
     }).then(fn=>{unlisten=fn;eventsLive=true;}).catch(()=>{});
   }
   const pdf=installNativePdf({host:pages,onPaint:revision=>{
@@ -1074,7 +1074,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   async function stop() {
     leaveRichEditor();
-    generation++;captureAgain=false;pollEpoch++;eventOrder.reset();liveSession=null;active=false;opening=false;error='';capturing=null;terminal=false;
+    generation++;captureAgain=false;pollEpoch++;eventOrder.reset();layoutDelivery.reset();liveSession=null;active=false;opening=false;error='';capturing=null;terminal=false;
     clearTimeout(timer);clearTimeout(pollTimer);
     syncPresentation();
     const previous=session;session=null;
@@ -1227,7 +1227,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         }
         if(restarted){
           imageDiagnostic=null;imageRecovery=null;
-          session=result.sessionId;pollEpoch++;eventOrder.reset();renderedRevision=-1;pdfRendered=-1;pdfWanted=null;pdfLayout=null;
+          session=result.sessionId;pollEpoch++;eventOrder.reset();layoutDelivery.reset();renderedRevision=-1;pdfRendered=-1;pdfWanted=null;pdfLayout=null;
           mode='canvas';delete panel.dataset.fallbackReason;
           pdfGeometryAvailable=false;recordedVersions=null;recordedPages.clear();
           renderer.reset({clear:false});pdf.reset({clear:false});resetParagraphFrames(true);

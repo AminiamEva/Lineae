@@ -87,3 +87,50 @@ export function nativeEventOrder(deliver,onOverflow) {
     reset(){pending.clear();next=1;}
   };
 }
+
+// A long document can exceed the WebView's single-message budget. Decode
+// groups of whole pages between input turns, then publish the original
+// layout atomically. Later deltas must see the same base as the TeX host.
+export function nativeLayoutDelivery({session,invoke,deliver,fail}) {
+  let queue=[],reading=false;
+  async function drain(pending,id){
+    reading=true;
+    try{
+      while(pending.length && pending===queue){
+        const event=pending.shift(),sizes=event.lineaePageGroups;
+        if(!sizes){deliver(event);continue;}
+        const args={sessionId:id,sequence:event.lineaeSequence};
+        try{
+          const pages=[];
+          for(const [group,size] of sizes.entries()){
+            if(!Number.isSafeInteger(size)||size<=0)throw Error('Invalid native layout group');
+            const decoder=new TextDecoder('utf-8',{fatal:true}),pieces=['['];
+            for(let offset=0;offset<size;){
+              const bytes=new Uint8Array(await invoke('native_tex_layout_chunk',{...args,group,offset}));
+              if(pending!==queue)return;
+              if(!bytes.length||bytes.length>size-offset)throw Error('Incomplete native layout group');
+              offset+=bytes.length;
+              pieces.push(decoder.decode(bytes,{stream:offset<size}));
+            }
+            pieces.push(']');
+            for(const page of JSON.parse(pieces.join('')))pages.push(page);
+          }
+          const {lineaePageGroups,...header}=event;
+          deliver({...header,pages_changed:pages});
+        }finally{
+          void invoke('native_tex_release_layout',args).catch(()=>{});
+        }
+      }
+    }catch(problem){if(pending===queue){queue=[];reading=false;fail(problem);}}
+    finally{if(pending===queue)reading=false;}
+  }
+  return {
+    accept(event){
+      if(!reading&&!event.lineaePageGroups){deliver(event);return;}
+      if(queue.length>=256){queue=[];reading=false;fail(Error('Native layout event queue filled'));return;}
+      queue.push(event);
+      if(!reading)void drain(queue,session());
+    },
+    reset(){queue=[];reading=false;}
+  };
+}
