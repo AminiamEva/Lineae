@@ -2396,10 +2396,12 @@ const server=createServer(async(req,res)=>{
         if(kind==='success'){emit(frame);return;}
         // The real graphics manual has this unversioned diagnostic followed
         // by a versioned Failed layout with no message or usable pages.
-        const message=kind==='image'?'background pass: capture run produced no main.rtex.json\n'+
-          'font records\n'.repeat(240)+'(pdf backend): referenced object has wrong type font; should be ximage':'Undefined control sequence';
+        let message='Undefined control sequence';
+        if(kind==='image')message='background pass: capture run produced no main.rtex.json\n'+
+          'font records\n'.repeat(240)+'(pdf backend): referenced object has wrong type font; should be ximage';
+        if(kind==='book')message='background pass: lualatex was killed (signal: 9 (SIGKILL))';
         emit({event:'Diagnostics',source:'background',items:[{severity:'error',message}]});
-        emit({...frame,compile:{state:'Failed'},pages_changed:[]});
+        emit({...frame,compile:kind==='book'?{state:'CompiledWithErrors',count:1}:{state:'Failed'},pages_changed:[]});
       },kind);
       const cleanCalls=()=>images.evaluate(()=>nativeProbe.calls.filter(c=>c.command==='native_tex_render_pdf').length);
       const currentCanvas=()=>images.waitForFunction(()=>{
@@ -2413,9 +2415,15 @@ const server=createServer(async(req,res)=>{
       assert.equal(await cleanCalls(),1,'A duplicate failed capture must not compile another PDF');
       await send('success');
       await currentCanvas();
+      await send('book');
+      await preview.locator('[data-pdf-page] canvas').waitFor();
+      assert.equal(await cleanCalls(),2,'A killed instrumented book pass recovers from the same-revision clean PDF');
+      assert.equal(await images.locator('#native-tex-target').isDisabled(),true);
+      await send('success');
+      await currentCanvas();
       await send('syntax');
       await images.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='error');
-      assert.equal(await cleanCalls(),1,'An ordinary TeX error must not trigger another compilation');
+      assert.equal(await cleanCalls(),2,'An ordinary TeX error must not trigger another compilation');
       await images.evaluate(()=>{nativeProbe.holdClean=true;});
       await send('image');
       await images.waitForFunction(()=>typeof nativeProbe.releaseClean==='function');
