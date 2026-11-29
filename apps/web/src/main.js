@@ -2274,12 +2274,21 @@ function approveDocumentReplacement() {
   return (sourceView.hidden?source():sourceView.value)===savedSource ||
     confirm(t('放弃当前文档的未保存修改？','Discard unsaved changes in the current document?'));
 }
+function useBlankDocumentSource(){
+  // A blank sheet has no authored bytes to round-trip. Let the regular
+  // serializer own its first edits, including native composition.
+  importedSource=null;
+  importedSnapshot=null;
+  projection=null;
+  savedSource=source();
+}
 async function newDocument(text=DEFAULT_DOCUMENT_SOURCE) {
   if(!approveDocumentReplacement())return;
   if(!sourceView.hidden)setSourceMode(false,{focus:false});
   filename='lineae.tex';fileHandle=null;hasSavedFile=false;
   standaloneKey=null;standaloneChoice='auto';preferenceError='';standaloneHadBom=false;
   load(text,true);
+  if(text===DEFAULT_DOCUMENT_SOURCE)useBlankDocumentSource();
   selectGroup('home');
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
   startPage?.finish();
@@ -6542,12 +6551,7 @@ if(window.lineaeDesktop)startPage.show({initial:true});
 
 if(desktopEngineToggle()){
   load(DEFAULT_DOCUMENT_SOURCE,false);
-  // The new desktop document has no imported bytes to preserve. Use the
-  // regular authoring serializer as soon as its initial snapshot changes.
-  importedSource=null;
-  importedSnapshot=null;
-  projection=null;
-  savedSource=source();
+  useBlankDocumentSource();
   nativeTexPreview.documentModeChanged?.();
 }
 
