@@ -66,13 +66,18 @@ export function withEmptyWritingPaper(snapshot) {
 
 // A standalone document may reference files from the user's attached folder.
 // Stage only dependencies already present as immutable, selected File objects.
-export async function nativeAttachedSnapshot(source,attachments) {
+export async function nativeAttachedSnapshot(source,attachments,filename='main.tex') {
   const mainFile='main.tex',files=[],manifest=[];
   const pending=attachments.length?projectDependencies(source):[],used=new Set(),portable=new Set();
   const known=new Map(attachments.filter(([path])=>{
     try{return path!==mainFile&&projectPath(path)===path;}
     catch{return false;}
   }));
+  // An arXiv-style submission may contain the finished bibliography as
+  // its only bibliography input. The standalone buffer is called main.tex
+  // internally, even when the file the user opened has a different name.
+  const bibliographyPath=filename.split(/[\\/]/).pop().replace(/\.tex$/i,'.bbl');
+  if(/\.bbl$/i.test(bibliographyPath)&&known.has(bibliographyPath))pending.push(bibliographyPath);
   let total=encoder.encode(source).byteLength;
   if(total>limits.maxSourceBytes)throw new RangeError('Document source exceeds snapshot limit');
   for(let index=0;index<pending.length;index++){
@@ -105,7 +110,7 @@ export async function nativeAttachedSnapshot(source,attachments) {
   manifest.sort(([left],[right])=>left.localeCompare(right,'en'));
   const dependencySignature=files.length?await digestHex(encoder.encode(JSON.stringify(manifest))):'';
   const signature=dependencySignature?await digestHex(encoder.encode(source+'\0'+dependencySignature)):source;
-  return {mainFile,source,files,signature,dependencySignature};
+  return {mainFile,source,files,signature,dependencySignature,...(used.has(bibliographyPath)&&{bibliographyPath})};
 }
 
 /**
@@ -225,3 +230,4 @@ export async function nativeProjectSnapshot(project, options = {}) {
   const dependencySignature=hex(dependencyDigest);
   return {mainFile:main.path,source,files,signature,dependencySignature,...(fragment&&{fragment})};
 }
+export {limits as nativeSnapshotLimits};

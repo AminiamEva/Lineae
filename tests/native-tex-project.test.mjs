@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {cropsOutputPage,nativeAttachedSnapshot,nativeProjectSnapshot,withEmptyWritingPaper} from '../apps/web/src/typesetting/rtex/project-snapshot.mjs';
+import {suppliedBibliography} from '../apps/web/src/typesetting/rtex/supplied-bibliography.mjs';
 import {matchingRasterHit,rasterContains,registeredRasterHits,stagedRaster,stagedRasterPath} from '../apps/web/src/typesetting/rtex/raster-assets.mjs';
 import {nativeFontFace} from '../apps/web/src/typesetting/rtex/font-collection.mjs';
 import {matchObservedDrawingFonts,sameCachedDrawingItems} from '../apps/web/src/typesetting/rtex/cached-drawings.mjs';
@@ -364,4 +365,28 @@ test('image matching accepts the measured rounding in a LuaLaTeX graphics matrix
   const observed=[9782558,8209694,1179648,1179635];
   assert.equal(matchingRasterHit([hit],'plot.png',observed),hit);
   assert.equal(matchingRasterHit([hit],'plot.png',[observed[0]+100,...observed.slice(1)]),null);
+});
+test('a published bibliography is a compiler-only input with stable editor offsets',async()=>{
+  const records='\\begin{thebibliography}{1}\n\\bibitem{a} Author.\n\\end{thebibliography}';
+  const text='\\documentclass{article}\r\n\\begin{document}\r\n中文\\cite{a}.\r\n'+
+    '% \\bibliography{wrong}\r\n\\verb|\\bibliography{wrong}|\\bibliography{paper}\r\nAfter.\\end{document}\r\n';
+  const snapshot=await nativeAttachedSnapshot(text,[['paper.bbl',new Blob([records])]],'paper.tex');
+  const compiler=suppliedBibliography(snapshot);
+  const source=compiler.compileText(text);
+  assert.match(source,/\\input +\{lb0\.ltx\}/);
+  assert.ok(source.includes('% \\bibliography{wrong}\r\n\\verb|\\bibliography{wrong}|'));
+  assert.equal(Buffer.byteLength(source.slice(0,source.indexOf('After'))),Buffer.byteLength(text.slice(0,text.indexOf('After'))));
+  assert.equal(source.indexOf('After'),text.indexOf('After'));
+  assert.deepEqual(source.match(/\r\n/g),text.match(/\r\n/g));
+  assert.deepEqual(compiler.files,[snapshot.files[0],{path:'lb0.ltx',bytes:snapshot.files[0].bytes}]);
+  assert.equal(snapshot.files[0].path,'paper.bbl');
+  assert.equal(snapshot.source,text);
+  assert.equal(suppliedBibliography({...snapshot,files:[...snapshot.files,{path:'paper.bib',bytes:[]}]}),null);
+  assert.equal(compiler.compileText('\\newcommand{\\example}{\\bibliography{paper}}'),'\\newcommand{\\example}{\\bibliography{paper}}');
+  const nested={...snapshot,bibliographyPath:undefined,mainFile:'chapters/book.tex',
+    files:[{path:'chapters/book.bbl',bytes:snapshot.files[0].bytes},{path:'chapters/LB0.ltx',bytes:[]},
+      {path:'chapters/book.tex',bytes:Array.from(new TextEncoder().encode(text))}]};
+  const view=suppliedBibliography(nested);
+  assert.equal(view.files.at(-1).path,'lb1.ltx');
+  assert.equal(new TextDecoder().decode(Uint8Array.from(view.files[2].bytes)),view.compileText(text));
 });

@@ -1,4 +1,5 @@
 import {paragraphFrame} from '../typesetting/rtex/paragraph-geometry.mjs';
+import {suppliedBibliography} from '../typesetting/rtex/supplied-bibliography.mjs';
 import {nativeEventOrder,nativeLayoutDelivery} from '../typesetting/rtex/frame-stream.mjs';
 import {CSS_PER_SP} from '../typesetting/rtex/page-pixels.mjs';
 import {bindRichSpans} from '../typesetting/rtex/rich-source-map.mjs';
@@ -1212,9 +1213,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       while(active && attempt===generation && wantedSnapshot?.signature!==sentSnapshot?.signature) {
         const snapshot=wantedSnapshot;
         const changedEntry=snapshot.mainFile!==sentSnapshot.mainFile;
-        const files=!changedEntry&&snapshot.dependencySignature===sentSnapshot.dependencySignature?undefined:snapshot.files;
+        const files=!changedEntry&&snapshot.dependencySignature===sentSnapshot.dependencySignature?undefined:snapshot.compilerFiles;
         const sample=pendingLatency;
-        const result=await invoke('native_tex_update',{sessionId:session,source:snapshot.source,files,
+        const result=await invoke('native_tex_update',{sessionId:session,source:snapshot.compilerSource,files,
           mainFile:changedEntry?snapshot.mainFile:undefined,spanPaths:spanPaths(snapshot)});
         if(attempt!==generation){
           if(result.sessionId)await invoke('native_tex_close',{sessionId:result.sessionId}).catch(()=>{});
@@ -1245,12 +1246,12 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     finally {if(updating===attempt)updating=null;if(attempt===generation)renderStatus();}
   }
   async function readSnapshot() {
-    if(getSnapshot){
-      const snapshot=await getSnapshot();
-      return engineToggle?withEmptyWritingPaper(snapshot):snapshot;
-    }
-    const source=getSource();
-    return {source,mainFile:'main.tex',signature:source};
+    const input=getSnapshot?await getSnapshot():{source:getSource(),mainFile:'main.tex'};
+    const snapshot=getSnapshot&&engineToggle?withEmptyWritingPaper(input):input;
+    const bibliography=suppliedBibliography(snapshot);
+    return {...snapshot,signature:snapshot.signature??snapshot.source,bibliography,
+      compilerSource:bibliography?bibliography.compileText(snapshot.source):snapshot.source,
+      compilerFiles:bibliography?.files??snapshot.files};
   }
   function needsHanMetrics(){
     return active && engineToggle && !richComposition?.isConnected && isDocumentMode() &&
@@ -1412,7 +1413,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(attempt!==generation)return;
       wantedSource=initial.source;wantedSnapshot=initial;
       syncSnapshotMetrics(initial,doc);
-      const opened=await invoke('native_tex_open',{source:initial.source,mainFile:initial.mainFile,files:initial.files,spanPaths:spanPaths(initial)});
+      const opened=await invoke('native_tex_open',{source:initial.compilerSource,mainFile:initial.mainFile,files:initial.compilerFiles,spanPaths:spanPaths(initial)});
       if(attempt!==generation) {
         if(opened)await invoke('native_tex_close',{sessionId:opened.sessionId});
         return;
@@ -1488,7 +1489,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           return;
         }
         try {
-          const frames=await invoke('native_tex_observe_formula',{...stamp,projection:prepared.projection,files:prepared.files});
+          const bibliography=snapshot.bibliography;
+          const frames=await invoke('native_tex_observe_formula',{...stamp,
+            projection:bibliography?bibliography.compileText(prepared.projection):prepared.projection,
+            files:bibliography?prepared.files?.map(file=>({...file,source:bibliography.compileText(file.source)})):prepared.files});
           if(!currentStamp())return;
           projection=await positions.read(prepared.key,currentStamp);
           if(!projection||!currentStamp())return;

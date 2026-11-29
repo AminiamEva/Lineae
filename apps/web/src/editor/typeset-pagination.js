@@ -586,6 +586,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const preserveScrollX = viewport.scrollLeft;
     const preserveScrollY = viewport.scrollTop;
     const restoreScroll = () => {
+      // A shorter sheet can clamp a positive offset, but cannot clamp zero.
+      // Reading scrollTop after publishing the new plan would synchronously
+      // lay out every page again on the very first frame of a manuscript.
+      if (preserveScrollX===0 && preserveScrollY===0) return;
       if (viewport.scrollLeft !== preserveScrollX || viewport.scrollTop !== preserveScrollY) {
         viewport.scrollTo(preserveScrollX, preserveScrollY);
       }
@@ -596,8 +600,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     layoutPass += 1;
     const emptyMeta = !meta.textContent.trim();
-    meta.dataset.empty = String(emptyMeta);
-    page.dataset.pagination = mode;
+    if(meta.dataset.empty!==String(emptyMeta))meta.dataset.empty=String(emptyMeta);
+    if(page.dataset.pagination!==mode)page.dataset.pagination=mode;
     if (mode === 'flow') {
       layoutFlow();
       restoreScroll();
@@ -619,7 +623,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // negative offset that shifts every visible block.
     const children=[],blockSelectors=[];
     elements.forEach((element,index)=>{
-      if(element.matches('[data-layout-command]')&&getComputedStyle(element).display==='none')return;
+      if(element.hasAttribute('data-layout-command'))return;
       children.push(element);blockSelectors.push(selectors[index]);
     });
     const baseRules=[];
@@ -1207,10 +1211,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     refresh: repaginate,
     setMaketitle(value) {
       const next = Boolean(value);
-      if (next !== maketitle) {
-        maketitle = next;
-        sheetCount = 0;
-      }
+      if (next === maketitle) return;
+      maketitle = next;
+      sheetCount = 0;
       repaginate();
     },
     getMode: () => mode,

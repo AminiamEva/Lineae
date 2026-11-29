@@ -4547,7 +4547,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const text=sourceView.hidden?source():sourceView.value;
     const doc=editor.state.doc;
     const richBindings=sourceView.hidden ? richSourceMap(editor.view,{path:'main.tex',source:text,projection}) : null;
-    return {...await nativeAttachedSnapshot(text,projectAssets()),richBindings,richDocument:richBindings ? doc : null};
+    return {...await nativeAttachedSnapshot(text,projectAssets(),filename),richBindings,richDocument:richBindings ? doc : null};
   },
   isComposing:()=>editor.view.composing||sourceView.composing,
   listTikzDrawings:nativeTikzDrawings,
