@@ -441,6 +441,7 @@ main { padding:125px 24px 60px; overflow:auto; }
   :is(.document-status-page,.document-status-words,.document-status-characters)::after {
     content:attr(data-short); font-size:10px;
   }
+  .document-status #enable-ctex { display:none; }
   .document-status .document-zoom { gap:3px; }
   .document-zoom input[type=range] { display:none; }
   .document-status .document-zoom button { width:17px; padding-inline:2px; }
