@@ -48,6 +48,7 @@ jobs:
         run: |
           mkdir -p apps/web/homepage
           cp -R app/index.html app/assets app/src apps/web/homepage/
+          sed -i "s|./src/locales.js|./src/locales.js?v=${GITHUB_SHA}|; s|./src/main.js|./src/main.js?v=${GITHUB_SHA}|" apps/web/homepage/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web

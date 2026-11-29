@@ -8,6 +8,14 @@
 
   var I18N = {
     en: {
+      "detail.1": "overview",
+      "detail.2": "document · math",
+      "detail.3": "document / source / split",
+      "detail.4": "project",
+      "detail.5": "typesetting fidelity",
+      "detail.6": "Web",
+      "detail.7": "Desktop",
+      "detail.8": "Source",
       "doc.title": "Lineæ — Write LaTeX like an ordinary document",
       "nav.philosophy": "Philosophy",
       "nav.features": "Features",
@@ -89,22 +97,65 @@
     }
   };
 
-  var lang = "zh";
-  try {
-    lang = localStorage.getItem("lineae-lang") || "zh";
-  } catch (e) {}
-  if (lang !== "en") lang = "zh";
+  Object.assign(I18N, promoLocales);
+  I18N.zh = {
+    "doc.title": document.title,
+    "hero.kicker": "开源 LaTeX 可视化编辑器",
+    "ui.language": "显示语言",
+    "ui.light": "切换为浅色模式",
+    "ui.dark": "切换为深色模式",
+    "ui.open": "打开菜单",
+    "ui.close": "关闭菜单",
+    "ui.copied": "已复制 ✓",
+    "ui.copyFailed": "复制失败"
+  };
+  Object.assign(I18N.en, {
+    "ui.language": "Display language",
+    "ui.light": "Switch to light mode",
+    "ui.dark": "Switch to dark mode",
+    "ui.open": "Open menu",
+    "ui.close": "Close menu",
+    "ui.copied": "Copied ✓",
+    "ui.copyFailed": "Copy failed"
+  });
+
+  var localizedAttributes = {
+    "data-i18n": "textContent",
+    "data-i18n-html": "innerHTML",
+    "data-i18n-alt": "alt",
+    "data-i18n-aria": "aria-label"
+  };
+  Object.keys(localizedAttributes).forEach(function (attribute) {
+    var field = localizedAttributes[attribute];
+    document.querySelectorAll("[" + attribute + "]").forEach(function (element) {
+      var key = element.getAttribute(attribute);
+      if (Object.hasOwn(I18N.zh, key)) return;
+      I18N.zh[key] = field in element ? element[field] : element.getAttribute(field);
+    });
+  });
+
+  var preferenceKey = "lineae-promo-language";
+  var langToggle = document.getElementById("langToggle");
+  var lang = detectLanguage();
+
+  function detectLanguage() {
+    try {
+      var preference = localStorage.getItem(preferenceKey);
+      if (Object.hasOwn(I18N, preference)) return preference;
+    } catch (e) {}
+    var preferredLanguages = navigator.languages.length ? navigator.languages : [navigator.language];
+    return preferredLanguages.map(function (locale) {
+      return locale.toLowerCase().split("-")[0];
+    }).find(function (language) {
+      return Object.hasOwn(I18N, language);
+    }) || "en";
+  }
 
   function applyLang(l) {
     lang = l;
-    try {
-      localStorage.setItem("lineae-lang", l);
-    } catch (e) {}
-    document.documentElement.lang = l === "zh" ? "zh-CN" : "en";
-    document.title = l === "zh"
-      ? "Lineæ — 像写普通文档一样写 LaTeX"
-      : I18N.en["doc.title"];
-    var dict = I18N[l] || {};
+    document.documentElement.lang = l === "zh" ? "zh-CN" : l;
+    var dict = I18N[l];
+    document.title = dict["doc.title"];
     document.querySelectorAll("[data-i18n]").forEach(function (el) {
       var k = el.getAttribute("data-i18n");
       if (dict[k] != null) el.textContent = dict[k];
@@ -121,30 +172,28 @@
       var k = el.getAttribute("data-i18n-aria");
       if (dict[k] != null) el.setAttribute("aria-label", dict[k]);
     });
-    var lt = document.getElementById("langToggle");
-    if (lt) {
-      lt.textContent = l === "zh" ? "EN" : "中";
-      lt.setAttribute("aria-label", l === "zh" ? "Switch to English" : "切换到中文");
-    }
+    langToggle.value = l;
+    langToggle.setAttribute("aria-label", dict["ui.language"]);
     var tt = document.getElementById("themeToggle");
     if (tt) {
       var dark = document.documentElement.getAttribute("data-theme") === "dark";
-      tt.setAttribute("aria-label", l === "zh"
-        ? (dark ? "切换为浅色模式" : "切换为深色模式")
-        : (dark ? "Switch to light mode" : "Switch to dark mode"));
+      tt.setAttribute("aria-label", dict[dark ? "ui.light" : "ui.dark"]);
     }
     var mt = document.getElementById("menuToggle");
-    if (mt && !document.getElementById("siteNav").classList.contains("open")) {
-      mt.setAttribute("aria-label", l === "zh" ? "打开菜单" : "Open menu");
-    }
+    if (mt) updateMenuLabel(mt);
   }
 
-  var langToggle = document.getElementById("langToggle");
-  if (langToggle) {
-    langToggle.addEventListener("click", function () {
-      applyLang(lang === "zh" ? "en" : "zh");
-    });
+  function updateMenuLabel(button) {
+    var open = button.getAttribute("aria-expanded") === "true";
+    button.setAttribute("aria-label", I18N[lang][open ? "ui.close" : "ui.open"]);
   }
+
+  langToggle.addEventListener("change", function () {
+    try {
+      localStorage.setItem(preferenceKey, langToggle.value);
+    } catch (e) {}
+    applyLang(langToggle.value);
+  });
 
   /* ================= theme ================= */
 
@@ -177,20 +226,20 @@
     menuToggle.addEventListener("click", function () {
       var open = siteNav.classList.toggle("open");
       menuToggle.setAttribute("aria-expanded", String(open));
-      menuToggle.setAttribute("aria-label", open
-        ? (lang === "zh" ? "关闭菜单" : "Close menu")
-        : (lang === "zh" ? "打开菜单" : "Open menu"));
+      updateMenuLabel(menuToggle);
     });
     siteNav.addEventListener("click", function (e) {
       if (e.target.closest("a") && siteNav.classList.contains("open")) {
         siteNav.classList.remove("open");
         menuToggle.setAttribute("aria-expanded", "false");
+        updateMenuLabel(menuToggle);
       }
     });
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && siteNav.classList.contains("open")) {
         siteNav.classList.remove("open");
         menuToggle.setAttribute("aria-expanded", "false");
+        updateMenuLabel(menuToggle);
         menuToggle.focus();
       }
     });
@@ -259,11 +308,9 @@
     copyBtn.addEventListener("click", function () {
       var text = buildCmds.textContent;
       var done = function (ok) {
-        copyBtn.textContent = ok
-          ? (lang === "zh" ? "已复制 ✓" : "Copied ✓")
-          : (lang === "zh" ? "复制失败" : "Copy failed");
+        copyBtn.textContent = I18N[lang][ok ? "ui.copied" : "ui.copyFailed"];
         window.setTimeout(function () {
-          copyBtn.textContent = lang === "zh" ? "复制" : "Copy";
+          copyBtn.textContent = I18N[lang]["start.copy"];
         }, 1600);
       };
       var fallbackCopy = function () {
