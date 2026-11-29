@@ -771,18 +771,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if (element.matches('.toc-block')) {
         // The TOC is one atom in the document but its title and entries paginate
         // independently, so expose their real rectangles to the planner.
-        const items = [...element.children]
-          .filter(child => child.matches('.toc-title,.toc-entry'))
-          .map(child => {
-            const kids = [...element.children];
-            const childIndex = kids.indexOf(child);
-            const gap = kids[childIndex - 1];
-            return {
-              ...unscaledRect(child, pageRect, zoom),
-              childIndex,
-              gapIndex: gap?.matches('.toc-page-gap') ? childIndex - 1 : -1,
-            };
+        const items = [];
+        for (const [childIndex, child] of Array.from(element.children).entries()) {
+          if (!child.matches('.toc-title,.toc-entry')) continue;
+          items.push({
+            ...unscaledRect(child, pageRect, zoom),
+            childIndex,
+            gapIndex: child.previousElementSibling?.matches('.toc-page-gap') ? childIndex - 1 : -1,
           });
+        }
         const fits = items.length > 1
           && items.every(item => item.height <= bodyHeight + 3)
           && items[0].height + items[1].height <= bodyHeight + 3;
@@ -947,7 +944,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           if (blocks[blockIndex].toc) {
             // TOC entries are real DOM. Pad the planned gap so the break lands
             // on the same entry without inserting a line-break span.
-            const gapIndex = blocks[blockIndex].toc[itemIndex]?.gapIndex;
+            const gapIndex = blocks[blockIndex].toc[virtual[itemIndex].lineIndex].gapIndex;
             if (gapIndex >= 0) tocPaddings.push({ blockIndex, gapIndex, gap });
           } else {
             const compactHeight = Math.max(0,gap - (nextPage-previousPage)*trimPitch);

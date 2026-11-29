@@ -944,6 +944,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror [data-theorem] math-field { font-style:normal; }
 .document-page .ProseMirror [data-theorem="proof"]::before { font-style:italic; font-weight:400; }
 .document-page .ProseMirror [data-theorem="proof"] > p:first-child { display:inline; }
+.document-page .ProseMirror[contenteditable="true"] [data-theorem] > p:first-child:is(:empty,:has(> br.ProseMirror-trailingBreak:only-child)) { display:inline-block; min-inline-size:1ch; }
 .document-page .ProseMirror [data-theorem="proof"]::after { display:inline; float:right; }
 .document-page .ProseMirror .math-display { margin:9.9626pt 0 5.9776pt; }
 .document-page .ProseMirror .math-display[data-display-skip="short"] { margin:0 0 6.5pt; }

@@ -694,9 +694,24 @@ export function installParagraphLayout(editor,profile){
       const elementRect=element.getBoundingClientRect();
       const elementTranslationY=elementTranslateY(element)*zoom;
       const elementTop=elementRect.top-elementTranslationY;
-      const baseWidth=elementRect.width/zoom-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth);
+      // Theorem and proof labels share a line with the first paragraph.
+      // An inline paragraph's own rectangle measures its existing ink, not
+      // the line it may occupy. Reusing that width causes successive passes
+      // to wrap even a single short word in a wide theorem.
+      const inlineTheorem=style.display==='inline'&&element.parentElement?.hasAttribute('data-theorem');
+      const container=inlineTheorem?element.parentElement:element;
+      const boxStyle=inlineTheorem?getComputedStyle(container):style;
+      const boxRect=inlineTheorem?container.getBoundingClientRect():elementRect;
+      const leftInset=parseFloat(boxStyle.paddingLeft)+parseFloat(boxStyle.borderLeftWidth);
+      const rightInset=parseFloat(boxStyle.paddingRight)+parseFloat(boxStyle.borderRightWidth);
+      const baseWidth=boxRect.width/zoom-leftInset-rightInset;
       const displayContinuation=profile.engine==='xelatex'&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
-      const indent=displayContinuation?0:parseFloat(style.textIndent)||0;
+      let indent=displayContinuation?0:parseFloat(style.textIndent)||0;
+      if(inlineTheorem){
+        const first=element.getClientRects()[0];
+        if(!first)return false;
+        indent=Math.max(0,style.direction==='rtl'?(boxRect.right-first.right)/zoom-rightInset:(first.left-boxRect.left)/zoom-leftInset);
+      }
       const lineHeightLayout=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2||16;
       const lineHeight=lineHeightLayout*zoom;
       const active=pending.filter(wrap=>wrap.remaining===null||wrap.remaining>0);

@@ -2262,6 +2262,8 @@ A & B \\
       heading:getComputedStyle(node,'::before').fontStyle,
     }));
     assert.deepEqual(proofStyle,{body:'normal',heading:'italic'},'Proof bodies are upright and the label is italic');
+    assert.equal(await paper.locator('[data-theorem] > p .tex-paragraph-break').count(),0,
+      'A short theorem and proof share the first line with their labels');
     await paper.evaluate(element=>{
       const transfer=new DataTransfer();
       const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9kAAAAASUVORK5CYII='),char=>char.charCodeAt(0));
@@ -2276,7 +2278,15 @@ A & B \\
     await page.waitForFunction(()=>document.querySelector('.document-image')?.dataset.align==='center');
     assert.equal(await page.locator('.document-image').getAttribute('data-align'),'center',
       'Ctrl+E I centers a selected image');
-    await paper.locator('p').first().click();
+    const firstParagraph=paper.locator('p').first();
+    try { await firstParagraph.click(); }
+    catch(error){
+      const bounds=await firstParagraph.evaluate(node=>({
+        paragraph:node.outerHTML,parent:node.parentElement.tagName,
+        display:getComputedStyle(node).display,rect:node.getBoundingClientRect().toJSON(),
+      }));
+      throw new Error('The first paragraph must remain clickable after an image drop: '+JSON.stringify(bounds),{cause:error});
+    }
     await page.keyboard.press('Control+a');
     await page.keyboard.press('Control+c');
     await page.waitForFunction(async()=>{
