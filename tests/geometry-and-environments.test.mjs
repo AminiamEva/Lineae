@@ -39,9 +39,29 @@ Body.
     orientation: 'portrait',
     margins: { top: '2cm', right: '2cm', bottom: '2cm', left: '2cm' },
   });
-  assert.ok(updated.includes('\\geometry{letterpaper,margin=2cm}'), updated);
+  assert.ok(updated.includes('\\geometry{letterpaper, left=2cm, right=2cm, top=2cm, bottom=2cm}'), updated);
   assert.ok(updated.includes('\\usepackage[a4paper,left=2cm,top=2cm]{geometry}'), 'package line is untouched');
   assert.deepEqual(readPageSetup(updated).margins, { top: '2cm', right: '2cm', bottom: '2cm', left: '2cm' });
+});
+
+test('editing one margin preserves the other geometry options byte for byte', () => {
+  const source = String.raw`\documentclass[a4paper,landscape]{article}
+\usepackage[a4paper, includehead, left = 18mm, papersize={210mm,297mm}, heightrounded, bottom=23mm]{geometry}
+\begin{document}
+`;
+  const setup = readPageSetup(source);
+  const updated = writePageSetup(source, {...setup, margins: {...setup.margins, left:'20mm'}});
+  assert.equal(updated, source.replace('18mm','20mm'));
+  assert.equal(writePageSetup(source, setup), source);
+  const portrait = writePageSetup(updated, {...readPageSetup(updated), orientation:'portrait'});
+  assert.equal(readPageSetup(portrait).orientation,'portrait');
+  assert.match(portrait,/papersize=\{210mm,297mm\}/);
+});
+
+test('adding a geometry package uses the line ending at the document opener', () => {
+  const source = '\\documentclass{article}\r\n\\begin{document}\r\n';
+  assert.equal(writePageSetup(source,{paper:'a4',margin:'2cm'}),
+    '\\documentclass{article}\r\n\\usepackage[a4paper,margin=2cm]{geometry}\r\n\\begin{document}\r\n');
 });
 
 test('text directly before an environment is split without a blank line', () => {
