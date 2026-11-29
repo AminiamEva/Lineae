@@ -1,16 +1,16 @@
 name: Deploy Lineae
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
+  workflow_call:
+    inputs:
+      validated:
+        type: boolean
+        default: false
+  workflow_dispatch: {}
 permissions:
   contents: read
-
 concurrency:
   group: github-pages
   cancel-in-progress: false
-
 jobs:
   deploy:
     runs-on: ubuntu-24.04
@@ -21,24 +21,21 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url || steps.deployment_retry2.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/configure-pages@v6.0.0
-      - run: npm ci --no-audit --no-fund
-      - run: npm run build
-      - run: node --test tests/latex.test.mjs tests/config.test.mjs tests/keybindings.test.mjs tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs
-      - run: node --test tests/bib/*.test.mjs tests/bib/*/*.test.mjs
-      - name: Package the formula editor
-        run: |
-          npm run vendor:mathlive
-      - name: Install Chromium for headless regression
-        run: npx playwright install --only-shell chromium
-        timeout-minutes: 5
-      - run: node tests/editor.cjs
-      - run: node tests/shortcuts-browser.cjs
-      - run: node tests/enable-ctex-browser.cjs
-      - run: node tests/shortcut-priority-browser.cjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-pages-${{ github.sha }}-${{ github.run_attempt }}
+          path: .validated-web
+      - name: Verify and restore the validated frontend
+        run: node scripts/ci/web-artifact.mjs restore
       - name: Version browser assets
         run: |
           sed -i "s|./source-workspace.css|./source-workspace.css?v=${GITHUB_SHA}|; s|./project.css|./project.css?v=${GITHUB_SHA}|" apps/web/index.html
@@ -56,16 +53,12 @@ jobs:
         run: sleep 15
       - id: deployment
         uses: actions/deploy-pages@v4
-        continue-on-error: true
-      - name: Wait before retrying the Pages deployment
-        if: steps.deployment.outcome == 'failure'
-        run: sleep 20
-      - id: deployment_retry
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-      - name: Wait before the final Pages deployment retry
-        if: steps.deployment_retry.outcome == 'failure'
-        run: sleep 20
-      - id: deployment_retry2
-        if: steps.deployment_retry.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+    needs:
+      - web
+    if: ${{ !cancelled() && ((inputs.validated && needs.web.result == 'skipped') || needs.web.result == 'success') }}
+  web:
+    if: ${{ !inputs.validated }}
+    uses: ./.github/workflows/web-ci.yml
+    with:
+      windows: false
+      linux: true
