@@ -46,6 +46,12 @@ jobs:
           mkdir -p apps/web/homepage
           cp -R app/index.html app/assets app/src apps/web/homepage/
           sed -i "s|./src/locales.js|./src/locales.js?v=${GITHUB_SHA}|; s|./src/main.js|./src/main.js?v=${GITHUB_SHA}|" apps/web/homepage/index.html
+      - name: Add website registration to the Pages artifact
+        run: |
+          cp app/registration/beian.png apps/web/beian.png
+          cp app/registration/footer.css apps/web/site-registration.css
+          sed -i '/<!-- Site registration -->/r app/registration/footer.html' apps/web/homepage/index.html
+          sed -i "/<\/head>/i\  <link rel=\"stylesheet\" href=\"/site-registration.css?v=${GITHUB_SHA}\">" apps/web/homepage/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web
