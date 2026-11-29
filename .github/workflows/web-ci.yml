@@ -132,6 +132,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Validate reusable workflow permissions
+        run: node scripts/ci/workflow-permissions.mjs
       - run: npm run build
       - name: Package the formula editor for browser tests
         run: |
