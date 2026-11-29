@@ -77,10 +77,12 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
   }
   function measure(text,style,font = style.font || [style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ')) {
     const {letterSpacing, fontFeatureSettings, fontKerning, fontVariantLigatures, fontVariationSettings} = style;
-    const id = JSON.stringify([font,letterSpacing,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,text]);
+    const textRendering=lastEngine==='lualatex'?style.textRendering:'auto';
+    const id = JSON.stringify([font,letterSpacing,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering,text]);
     if (widths.has(id)) return widths.get(id);
     if (lastEngine === 'lualatex') context.fontKerning = fontKerning || 'auto';
     else if (context.fontKerning !== 'auto') context.fontKerning = 'auto';
+    context.textRendering=textRendering||'auto';
     let advance;
     // Xe keeps its calibrated Canvas path. Canvas has no general OpenType feature-settings API. Let the same browser
     // shaper measure an unwrapped inline for styles with explicit overrides.
@@ -92,13 +94,18 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
         probe.style.cssText='position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;white-space:pre;width:max-content;padding:0;border:0;letter-spacing:0;word-spacing:0;';
         document.body.append(probe);
       }
-      Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings});
+      Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering:textRendering||'auto'});
       // LayoutUnit rounds to 1/64 CSS px. Retain subpixel OpenType advances
       // before summing many shaped fragments at the target optical size.
       const scale = lastEngine === 'lualatex' && fontVariationSettings === 'normal' && fixedLatinFace ? 64 : 1;
       if (scale !== 1) probe.style.fontSize = (parseFloat(style.fontSize)*scale) + 'px';
-      probe.textContent=text;
-      advance=probe.getBoundingClientRect().width/scale;
+      // The explicit breakable-word wrapper has no inter-grapheme shaping.
+      // Measure a run at the same optical size so quantizing one DOM box
+      // does not accumulate a whole character over hundreds of letters.
+      const copies=fontKerning==='none' && fontVariantLigatures==='none' &&
+        /^[\p{Script=Latin}\p{Nd}]\p{M}*$/u.test(text)?64:1;
+      probe.textContent=copies===1?text:text.repeat(copies);
+      advance=probe.getBoundingClientRect().width/(scale*copies);
     } else {
       advance=canvasWidth(text,font);
     }

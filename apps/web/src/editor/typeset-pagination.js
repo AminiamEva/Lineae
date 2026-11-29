@@ -497,25 +497,35 @@ if (engineProfile.engine === 'pdflatex') {
       repaginate();
     }
   });
-  // A text edit in a single-column sheet of prose can change glyph shaping
-  // without changing any following block's position. Shape that paragraph
-  // with the full engine, then compare its actual footprint to the last plan.
-  // Structural edits, new lines of ink and changes to the paper still replan.
+  // An unbroken sheet of plain paragraphs already has the browser's normal
+  // vertical flow. Shape the changed paragraphs and test the actual last
+  // line against the paper. Splits and joins need no new page plan when
+  // every line still fits, including the newly created empty paragraph.
   function updateParagraphInPlace() {
     const doc=editor.state.doc,previous=lastLayoutDoc;
-    if(!singleSheet||!previous||doc===previous||doc.childCount!==previous.childCount||!doc.sameMarkup(previous)||
-        !document.body.classList.contains('native-tex-rich-edit')||editable.clientWidth!==singleSheet.width)return false;
+    if(!singleSheet||!previous||doc===previous||!doc.sameMarkup(previous)||!doc.childCount||
+        !document.body.classList.contains('native-tex-rich-edit')||editable.clientWidth!==singleSheet.width||
+        editable.childElementCount!==doc.childCount)return false;
+    if(profile.className==='ctexart' && (!doc.firstChild.sameMarkup(previous.firstChild)||
+        Boolean(doc.firstChild.content.size)!==Boolean(previous.firstChild.content.size)))return false;
     const start=previous.content.findDiffStart(doc.content),end=previous.content.findDiffEnd(doc.content);
     if(start===null||!end)return false;
-    const old=previous.resolve(start),next=doc.resolve(start);
-    if(old.depth!==1||next.depth!==1||!old.sameParent(previous.resolve(end.a))||!next.sameParent(doc.resolve(end.b))||
-        !old.parent.sameMarkup(next.parent)||!old.parent.content.size||!next.parent.content.size||
-        next.parent.content.content.some(child=>!child.isText))return false;
-    const index=next.index(0),position=next.before(),element=editor.view.nodeDOM(position);
-    if(!element||index!==old.index(0))return false;
-    paragraphLayout.layout(paragraphPreamble,position);
-    const height=element.getBoundingClientRect().height/layoutScale(page);
-    if(Math.abs(height-singleSheet.heights[index])>1/64)return false;
+    const from=doc.resolve(start);
+    const first=Math.min(from.index(0),doc.childCount-1);
+    const overlap=Math.max(0,start-end.a,start-end.b);
+    const last=Math.min(doc.resolve(Math.min(doc.content.size,end.b+overlap)).index(0),doc.childCount-1);
+    let position=from.posAtIndex(first,0);
+    for(let index=first;index<=last;index++){
+      const node=doc.child(index),element=editor.view.nodeDOM(position);
+      if(node.type.name!=='paragraph'||node.content.content.some(child=>!child.isText)||
+          element!==editable.children[index]||element.tagName!=='P')return false;
+      position+=node.nodeSize;
+    }
+    if(first===last)paragraphLayout.layout(paragraphPreamble,from.posAtIndex(first,0));
+    else paragraphLayout.layout(paragraphPreamble);
+    const bottom=(editable.lastElementChild.getBoundingClientRect().bottom-page.getBoundingClientRect().top)/layoutScale(page);
+    if(bottom>singleSheet.bodyBottom)return false;
+    if(doc.childCount!==previous.childCount)translations=Array(doc.childCount).fill(0);
     lastLayoutDoc=doc;
     settled=true;
     window.dispatchEvent(new CustomEvent('lineae-layout',{detail:{scope:'paragraph'}}));
@@ -874,11 +884,12 @@ if (engineProfile.engine === 'pdflatex') {
     renderSheets(plan.pageCount);
     renderTableHeaders(tablePlans, blocks, compactOffset);
     const doc=editor.state.doc;
-    if(plan.pageCount===1 && !pageBreaks.length && (page.dataset.globalColumns??'1')==='1' &&
+    if(plan.pageCount===1 && !compactPageSpace && !pageBreaks.length && translations.every(delta=>Math.abs(delta)<=.01) &&
+        (page.dataset.globalColumns??'1')==='1' &&
         document.body.classList.contains('native-tex-hybrid') && children.length===doc.childCount &&
         children.every((el,i)=>el.parentNode===editable && el.tagName==='P' && doc.child(i).type.name==='paragraph' &&
           doc.child(i).content.content.every(child=>child.isText))){
-      singleSheet={width:editable.clientWidth,heights:blocks.map(block=>block.height)};
+      singleSheet={width:editable.clientWidth,bodyBottom:lastBodyBottom};
     }
     delete page.dataset.paginationMeasuring;
     if (layoutPass >= 2) settleLayout();

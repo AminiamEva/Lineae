@@ -1139,7 +1139,7 @@ button('$',()=>insertMath());
 button('$$',()=>insertMath(true)).dataset.shortcut='editor.insertDisplayMath';
 const projectDocument=new ProjectDocumentSession();
 let projection, syncApplying = false, syncPending = false, sourceToolbar, projectExplorer, projectFileKind, projectPresentation;
-installWordWrapping(editor.view,()=>!syncApplying && document.body.classList.contains('native-tex-hybrid'));
+installWordWrapping(editor.view,()=>!syncApplying && document.body.classList.contains('native-tex-hybrid'),isMac);
 let settingsPanel,engineFrame,compositionActive=false;
 let standaloneChoice='auto',standaloneKey=null,preferenceError='';
 let splitMapping;

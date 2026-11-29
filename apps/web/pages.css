@@ -430,6 +430,16 @@ body.native-tex-rich-edit main { z-index:11; visibility:visible;
    copy of the whole rich sheet used to erase ink from neighbouring lines. */
 body.native-tex-rich-edit main :is(.document-page,.document-sheet) { background:transparent; box-shadow:none; }
 body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
+/* TeX accumulates fractional glyph advances. Integer pixel hinting in a
+   Linux WebView otherwise moves the end of a word and changes soft wraps. */
+.native-tex-hybrid .document-page .ProseMirror { text-rendering:geometricPrecision; }
+/* The local TeX word wrapper separates adjacent graphemes with breakable
+   glue. The editor must also measure their independent advances. */
+.document-page .ProseMirror [data-breakable-word] {
+  font-feature-settings:"kern" 0,"liga" 0,"clig" 0;
+  font-kerning:none;
+  font-variant-ligatures:none;
+}
 /* The clip also borders ink from adjacent lines. A paragraph split must
    never paint that neighbouring DOM ink on top of the native canvas. */
 body.native-tex-rich-edit .ProseMirror:has([data-native-live-block])

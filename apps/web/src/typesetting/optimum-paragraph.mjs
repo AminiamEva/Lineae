@@ -17,7 +17,7 @@ export function optimumParagraph(items,widths,options={}){
       for(const previous of active){
         const start=previous.next;if(start>end)continue;
         const natural=sums[0][end]-sums[0][start]+(item.type==='penalty'?item.width:0);
-        const stretch=sums[1][end]-sums[1][start]+emergency,shrink=sums[2][end]-sums[2][start];
+        const stretch=sums[1][end]-sums[1][start]+emergency+(item.breakStretch??0),shrink=sums[2][end]-sums[2][start];
         const delta=width(previous.line)-natural;
         const ratio=delta>=0?(last?0:stretch?delta/stretch:delta===0?0:Infinity):(shrink?delta/shrink:-Infinity);
         const scaledRatio = Math.floor(297*Math.abs(ratio));

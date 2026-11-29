@@ -12,6 +12,28 @@ const closing=/^[、。，．？！：；）］｝〉》」』】”’…,.!?;:
 const cjkPunctuation=/^[、。，．？！：；（）［］｛｝〈〉《》「」『』【】“”‘’]$/u;
 const canvas=typeof document==='undefined'?null:document.createElement('canvas');
 const context=canvas?.getContext('2d');
+const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+const paragraphTokens=/[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu;
+function textPieces(text,runs){
+  const pieces=[];
+  let start=0;
+  function ordinary(end){
+    for(const match of text.slice(start,end).matchAll(paragraphTokens)){
+      match.index+=start;
+      pieces.push(match);
+    }
+  }
+  for(const run of runs){
+    if(!run.breakable)continue;
+    ordinary(run.from);
+    for(const {segment,index} of graphemes.segment(text.slice(run.from,run.to))){
+      pieces.push({0:segment,index:run.from+index,breakable:true,breakAfter:run.from+index+segment.length<run.to});
+    }
+    start=run.to;
+  }
+  ordinary(text.length);
+  return pieces;
+}
 function cssLengthPx(value){
   const match=/^\s*(\d+(?:\.\d+)?)\s*(px|pt|in|cm|mm)\s*$/.exec(String(value??''));
   if(!match)return 0;
@@ -33,8 +55,9 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
   node.forEach((child,offset)=>{
     const from=start+1+offset;
     if(child.isText){
-      const point=editor.view.domAtPos(from),dom=point.node.nodeType===3?point.node.parentElement:point.node;
-      runs.push({from:text.length,to:text.length+child.text.length,style:getComputedStyle(dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom)});text+=child.text;
+      const breakable=child.marks.some(mark=>mark.type.name==='breakableWord');
+      const point=editor.view.domAtPos(from,breakable?1:0),dom=point.node.nodeType===3?point.node.parentElement:point.node;
+      runs.push({from:text.length,to:text.length+child.text.length,breakable,style:getComputedStyle(dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom)});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
     else if(child.isInline){const dom=editor.view.nodeDOM(from);atoms.set(text.length,{from,kind:child.type.name,simpleMath:child.type.name==='math'&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,width:dom?.getBoundingClientRect().width??0});text+='\ufffc'.repeat(child.nodeSize);}
   });
@@ -47,7 +70,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
   const chinese=cjk.test(text),baseline=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
   const cjkFamily=style.getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'serif';
   const updateFactor=character=>{const code=/[A-Z]/.test(character)?999:/[.!?]/.test(character)?3000:character===':'?2000:character===';'?1500:character===','?1250:/[)\]\"']/.test(character)?0:1000;if(code)spaceFactor=code>1000&&spaceFactor<1000?1000:code;};
-  const pieces=[...text.matchAll(/[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu)];
+  const pieces=textPieces(text,runs);
   for(let n=0;n<pieces.length;n++){
     const match=pieces[n],value=match[0],at=match.index,from=start+1+at,local=styleAt(at);
     const em = parseFloat(local.fontSize);
@@ -74,7 +97,13 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
       continue;
     }
     const jfmBox = metric && profile.cjk.box(metric, value, em);
-    if (jfmBox) {
+    if(match.breakable){
+      // The source wrapper separates whole graphemes. Its two opposite
+      // glues cancel unless TeX takes the break, leaving 1em at line end.
+      const to=from+value.length;
+      emit({type:'box',width:measure(value,local),from,to});
+      if(match.breakAfter)emit({type:'penalty',width:0,breakStretch:em,cost:0,from:to,to});
+    } else if (jfmBox) {
       const font = [local.fontStyle,local.fontWeight,local.fontSize,cjkFamily].join(' ');
       const before = -jfmBox.offset;
       const after = measure(value,local,font) - jfmBox.width - before;

@@ -102,6 +102,50 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toBe(input);
   }
+  async function mixedLetterWrap(){
+    const input=['\\documentclass{article}','\\usepackage[margin=2.2cm]{geometry}','\\begin{document}',
+      'Start','\\end{document}',''].join('\n');
+    let stamp=revision();
+    await page.locator('input#file').setInputFiles({name:'kerned-word.tex',mimeType:'text/plain',buffer:Buffer.from(input)});
+    await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toBe(input);
+    await click('Start');await page.keyboard.press('End');await page.keyboard.press('Enter');
+    const word='TAVoffice'.repeat(52),release=hold();
+    let points;
+    stamp=revision();
+    try{
+      await page.keyboard.insertText(word);await nextPaint();points=await measure(word);
+    }finally{release();}
+    await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toContain(word);
+    const dl=firstPage(),box=await sheet.locator('canvas').boundingBox();
+    const glyphs=dl.lines.flatMap(line=>line.items.filter(g=>g[0]==='g')).slice(5);
+    assert.equal(glyphs.slice(0,word.length).map(g=>String.fromCodePoint(g[2])).join(''),word);
+    const dx=Math.max(...points.map((p,i)=>Math.abs(p.x-glyphs[i][4]*box.width/dl.page_width)));
+    const dy=Math.max(...points.map((p,i)=>Math.abs(p.y-glyphs[i][5]*box.height/dl.page_height)));
+    const visualRows=points.flatMap((p,i)=>!i||Math.abs(p.y-points[i-1].y)>1?[i]:[]);
+    const nativeRows=glyphs.slice(0,word.length).flatMap((g,i)=>!i||g[5]!==glyphs[i-1][5]?[i]:[]);
+    console.log('Overwide token with kerning pairs and ligatures',{dx,dy,visualRows,nativeRows});
+    assert.ok(dx<=1&&dy<=1,'Break opportunities must agree with shaped browser advances '+JSON.stringify({dx,dy}));
+    stamp=revision();
+    await page.keyboard.press(process.platform==='darwin'?'Alt+Shift+ArrowLeft':'Control+Shift+ArrowLeft');
+    assert.equal(await doc.evaluate(el=>el.editor.state.selection.to-el.editor.state.selection.from),word.length);
+    await page.keyboard.insertText('Safe');
+    await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toMatch(/\nSafe\s+\\end\{document\}/);
+    assert.ok(await doc.evaluate(el=>!el.editor.state.selection.$head.parent.firstChild.marks.length));
+    // A single-sheet draft can reflow in place until its last line reaches
+    // the actual paper margin. A multiline paste and undo cross that limit.
+    stamp=revision();
+    await doc.evaluate(el=>{
+      const clipboardData=new DataTransfer();
+      clipboardData.setData('text/plain',Array.from({length:85},(_,i)=>'Row '+(i+1)).join('\n\n'));
+      el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+    });
+    await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toContain('Row 85');
+    await expect.poll(()=>doc.evaluate(el=>Number(el.closest('.document-page').dataset.pageCount)),{timeout:15000}).toBeGreaterThan(1);
+    assert.ok(Object.keys(frame().pages).length>1);
+    stamp=revision();await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toMatch(/\nSafe\s+\\end\{document\}/);
+    await expect.poll(()=>doc.evaluate(el=>Number(el.closest('.document-page').dataset.pageCount))).toBe(1);
+  }
   async function measure(text){
     return doc.evaluate(async(el,part)=>{
       const {nativeEditMetrics,textBoundary}=await import('/src/ui/native-edit-metrics.mjs');
@@ -131,6 +175,7 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
   }
   await nextPaint();
   if(process.argv.includes('--table-only')){await editLastCell('last');await otherTables();return;}
+  if(process.argv.includes('--wrap-only')){await mixedLetterWrap();return;}
   await click('\\section{这是 LuaLaTeX}');await page.keyboard.press('End');
   let stamp=revision(),release=hold(),title;
   try{await page.keyboard.type('X');await nextPaint();title=await measure('LuaLaTeXX');}finally{release();}
@@ -197,5 +242,6 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
   await deletedInk();
   await otherTables();
   await typingGapUndo();
+  await mixedLetterWrap();
   console.log('Wrapped native rows',lines.length,'complete suffix',letters.length,'verified editable table cell 2,2');
 };

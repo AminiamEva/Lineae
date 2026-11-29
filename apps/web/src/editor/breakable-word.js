@@ -1,5 +1,6 @@
 import {Mark} from '@tiptap/core';
 import {isHistoryTransaction} from '@tiptap/pm/history';
+import {TextSelection} from '@tiptap/pm/state';
 import {TableMap} from '@tiptap/pm/tables';
 import {latinWords} from '../../latex/breakable-word.mjs';
 import {columnSpecs} from '../../latex/table-spans.mjs';
@@ -42,9 +43,32 @@ const protectedMarks = new Set(['textCommand','code','boxed','circled']);
 
 // Use the root transaction so validation, undo, clipboard and the native
 // snapshot all see the same authored text and break opportunities.
-export function installWordWrapping(view,enabled) {
+export function installWordWrapping(view,enabled,isMac) {
   const dispatch = view.props.dispatchTransaction;
   const context = view.dom.ownerDocument.createElement('canvas').getContext('2d');
+  // A soft line break is a view widget. The system's word movement would
+  // stop at that widget in the middle of a single authored identifier.
+  view.dom.addEventListener('keydown',event=>{
+    if(event.target!==view.dom||event.isComposing||view.composing||event.metaKey||
+        !(isMac?event.altKey&&!event.ctrlKey:event.ctrlKey&&!event.altKey)||!enabled())return;
+    const removing=event.key==='Backspace'||event.key==='Delete';
+    if(!removing&&event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+    const {state}=view,selection=state.selection,head=selection.$head;
+    if(!head.parent.isTextblock||removing&&!selection.empty)return;
+    let forward=event.key==='ArrowRight'||event.key==='Delete';
+    if(!removing&&getComputedStyle(view.nodeDOM(head.before())).direction==='rtl')forward=!forward;
+    let offset=head.parentOffset;
+    while(forward?offset<head.parent.content.size:offset>0){
+      const child=forward?head.parent.childAfter(offset):head.parent.childBefore(offset);
+      if(!child.node?.isText||!state.schema.marks.breakableWord.isInSet(child.node.marks))break;
+      offset=child.offset+(forward?child.node.nodeSize:0);
+    }
+    if(offset===head.parentOffset)return;
+    const to=head.start()+offset,tr=state.tr;
+    if(removing)tr.delete(Math.min(head.pos,to),Math.max(head.pos,to));
+    else tr.setSelection(TextSelection.create(state.doc,event.shiftKey?selection.anchor:to,to));
+    event.preventDefault();event.stopPropagation();view.dispatch(tr.scrollIntoView());
+  },true);
   function wrap(tr) {
     const doc = tr.doc, mark = doc.type.schema.marks.breakableWord;
     const stored = tr.storedMarks, reverse = tr.mapping.invert();
@@ -74,6 +98,7 @@ export function installWordWrapping(view,enabled) {
               available=paragraph.clientWidth-(parseFloat(box.paddingInlineStart)||0)-(parseFloat(box.paddingInlineEnd)||0);
               context.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
               context.fontKerning=style.fontKerning;
+              context.textRendering=style.textRendering;
               width+=context.measureText(text.slice(left-start,right-start)).width;
             }
             if (available<=0) continue;

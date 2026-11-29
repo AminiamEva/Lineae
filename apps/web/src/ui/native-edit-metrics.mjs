@@ -1,7 +1,7 @@
 // Range rectangles describe a font box, not an alphabetic baseline. Measure
 // the browser's actual font fallback and half-leading outside the editable DOM.
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
-const fontProperties=['fontStretch','fontVariant','fontVariationSettings','fontFeatureSettings','fontOpticalSizing','fontKerning'];
+const fontProperties=['fontStretch','fontVariant','fontVariationSettings','fontFeatureSettings','fontOpticalSizing','fontKerning','textRendering'];
 export function editingCluster(text,index){
   if(index<0||index>=text.length)return null;
   const unit=text.charCodeAt(index);
@@ -40,6 +40,7 @@ export function nativeEditMetrics(doc) {
     context.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
     context.fontStretch=style.fontStretch;
     context.fontKerning=style.fontKerning;
+    context.textRendering=style.textRendering;
     const result={aboveRange:y-range.getBoundingClientRect().top,aboveLine:y-line.getBoundingClientRect().top,ex,
       inkAscent:context.measureText(character||'M').actualBoundingBoxAscent};
     line.remove();
