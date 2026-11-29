@@ -54,8 +54,7 @@ jobs:
           cp app/registration/beian.png apps/web/beian.png
           cp app/registration/footer.css apps/web/site-registration.css
           sed -i '/<!-- Site registration -->/r app/registration/footer.html' apps/web/homepage/index.html
-          sed -i '/<\/main>/r app/registration/footer.html' apps/web/index.html
-          sed -i "/<\/head>/i\  <link rel=\"stylesheet\" href=\"/site-registration.css?v=${GITHUB_SHA}\">" apps/web/index.html apps/web/homepage/index.html
+          sed -i "/<\/head>/i\  <link rel=\"stylesheet\" href=\"/site-registration.css?v=${GITHUB_SHA}\">" apps/web/homepage/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web
