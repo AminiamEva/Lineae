@@ -1,3 +1,29 @@
+// A whole document can mount thousands of MathLive fields in one synchronous
+// transaction. Its connected callbacks read styles after writing each shadow
+// tree. Lay out the new fields together before the browser can paint.
+const mountingFields = new WeakMap();
+export function mountDocumentFormulas(editor, replaceDocument) {
+  if (mountingFields.has(editor)) return replaceDocument();
+  const fields = [];
+  mountingFields.set(editor, fields);
+  try {
+    return replaceDocument();
+  } finally {
+    mountingFields.delete(editor);
+    for (const field of fields) field.style.removeProperty('display');
+  }
+}
+
+export function createFormulaField(editor) {
+  const field = document.createElement('math-field');
+  const fields = mountingFields.get(editor);
+  if (fields) {
+    field.style.display = 'none';
+    fields.push(field);
+  }
+  return field;
+}
+
 // MathLive renders inside a shadow root, so the XeLaTeX Computer Modern faces
 // must be installed in each field rather than inherited from the page.
 export const mathFieldStyle = `

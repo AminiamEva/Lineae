@@ -6,7 +6,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
 import { mathDocumentSource, mathEditorSource, numberedMathRows } from '../../latex/math-environments.mjs';
-import { installMathFieldStyle } from './math-field-style.js';
+import { createFormulaField, installMathFieldStyle } from './math-field-style.js';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit } from './math-align.mjs';
 
@@ -640,7 +640,7 @@ export const MathNode = Node.create({
         editor.view.focus();
       });
 
-      const field = document.createElement('math-field');
+      const field = createFormulaField(editor);
       field.setAttribute('data-lineae-no-math-menu', '');
       field.setAttribute('default-mode', node.isBlock ? 'math' : 'inline-math');
       field.textContent = mathEditorSource(node.attrs.latex, { inline:!node.isBlock });

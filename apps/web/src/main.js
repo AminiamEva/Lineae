@@ -27,6 +27,7 @@ import {canIndentList} from './project/list-policy.js';
 import {createCompositionController} from './project/composition-controller.js';
 import {applicationCommandActions} from './editor/application-commands.js';
 import {captureRichSession,restoreRichSession,copyModeHistory,readModeHistory} from './project/rich-session.js';
+import {mountDocumentFormulas} from './editor/math-field-style.js';
 import {changePageLayout,mergePageLayout,PageLayoutHistory,textPatch} from './editor/page-layout-history.js';
 import {indentationAttributes,setParagraphIndent,paragraphHasIndent} from './editor/paragraph-format.js';
 import {installProjectNavigation} from './project/navigation.js';
@@ -1221,7 +1222,7 @@ function restoreSourceCheckpoint(text,owner,expected,richState) {
   if(richState){
     // A full source import cannot map the earlier visual undo steps. Restore
     // their original state rather than relying on positions in the new tree.
-    editor.view.updateState(richState);
+    mountDocumentFormulas(editor,()=>editor.view.updateState(richState));
     const document=editor.getJSON();
     importedSnapshot=JSON.stringify(document);
     projection=sourceProjection(text,document);
@@ -2096,7 +2097,14 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   if(content[0]?.type==='pageBreak')content.unshift({type:'paragraph'});
   if(content.at(-1)?.type==='pageBreak')content.push({type:'paragraph'});
   for (const block of content) identifyImportedBoxes(block);
-  editor.chain().setMeta('addToHistory', false).setContent({type:'doc',attrs:{layoutPreamble:parsed.start,pageFurniture:readPageFurniture(parsed.start)},content:content.length?content:[{type:'paragraph'}]}).command(({tr})=>{tr.setDocAttribute('layoutPreamble',parsed.start);tr.setDocAttribute('pageFurniture',readPageFurniture(parsed.start));return true;}).run();
+  const attrs={layoutPreamble:parsed.start,pageFurniture:readPageFurniture(parsed.start)};
+  mountDocumentFormulas(editor,()=>editor.chain().setMeta('addToHistory',false)
+    .setContent({type:'doc',attrs,content:content.length?content:[{type:'paragraph'}]})
+    .command(({tr})=>{
+      tr.setDocAttribute('layoutPreamble',attrs.layoutPreamble);
+      tr.setDocAttribute('pageFurniture',attrs.pageFurniture);
+      return true;
+    }).run());
   if(markSaved){
     // Mapping old history through a non-history import leaves undo steps that
     // can insert content from the previous file into the newly opened one.
@@ -5297,7 +5305,8 @@ const compositionController=createCompositionController({
   present(composed){
     syncApplying=true;
     try{
-      editor.chain().setMeta('addToHistory',false).setContent({type:'doc',attrs:editor.state.doc.attrs,content:composed.content}).run();
+      mountDocumentFormulas(editor,()=>editor.chain().setMeta('addToHistory',false)
+        .setContent({type:'doc',attrs:editor.state.doc.attrs,content:composed.content}).run());
       projectDocument.hydrate(composed,editor.getJSON());
       refreshReferences(paper,editor);documentOutline.relocalize();
     }finally{syncApplying=false;}
@@ -5484,7 +5493,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
           editor.state.doc.resolve(Math.min(anchor,max)),editor.state.doc.resolve(Math.min(head,max)))));
       } else {
         sourceView.close();
-        editor.view.updateState(previous.richState);
+        mountDocumentFormulas(editor,()=>editor.view.updateState(previous.richState));
       }
     }
 

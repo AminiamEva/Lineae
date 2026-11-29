@@ -13,7 +13,8 @@ const server = createServer(async (req, res) => {
       '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
       '.css': 'text/css', '.woff2': 'font/woff2', '.otf': 'font/otf',
     }[extname(path)] ?? 'application/octet-stream');
-    res.end(await readFile(path));
+    const bundle=process.env.LINEAE_TEST_BUNDLE;
+    res.end(await readFile(bundle && path===join(root,'editor.mjs') ? bundle : path));
   } catch { res.writeHead(404).end(); }
 });
 
@@ -80,7 +81,7 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
 
 (async () => {
   await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless:true, ...(process.env.LINEAE_EDGE==='1'?{channel:'msedge'}:{}) });
   try {
     const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 1000 } });
     if(process.env.LINEAE_LEGACY_LATENCY_DIR){
@@ -93,6 +94,34 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'networkidle' });
+    if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
+      const formula='\\frac{x_1}{y^2}';
+      const lines=Array.from({length:80},(_,index)=>'Line '+index+' $'+formula+'$.');
+      await page.locator('input[type=file]').setInputFiles({name:'many-formulas.tex',mimeType:'text/plain',
+        buffer:Buffer.from('\\documentclass{article}\n\\begin{document}\n'+lines.join('\n\n')+'\n\\end{document}\n')});
+      const fields=page.locator('.ProseMirror .math-inline math-field');
+      await fields.nth(79).waitFor({state:'attached'});
+      await page.evaluate(formula=>{
+        const ed=document.querySelector('.ProseMirror').editor;
+        ed.commands.insertContentAt(ed.state.doc.content.size,{type:'paragraph',content:[
+          {type:'text',text:'New '},{type:'math',attrs:{latex:formula,delimiter:'$'}},{type:'text',text:'.'}
+        ]});
+      },formula);
+      await fields.nth(80).waitFor({state:'attached'});
+      await page.evaluate(async()=>{await document.fonts.ready;await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));});
+      const bounds=await fields.evaluateAll(nodes=>[nodes[0],nodes[79],nodes[80]].map(field=>{
+        const box=field.getBoundingClientRect(),ink=field.shadowRoot.querySelector('.ML__base').getBoundingClientRect();
+        return [box.width,box.height,ink.top-box.top,ink.height];
+      }));
+      assert.ok(bounds[2][0]>0 && bounds[2][3]>0);
+      for(const imported of bounds.slice(0,2))for(const [index,value] of imported.entries())
+        assert.ok(Math.abs(value-bounds[2][index])<0.1,'Imported formula and newly typed formula have the same metrics '+JSON.stringify(bounds));
+      const last=fields.nth(79);
+      await last.click();
+      await last.press('b');
+      assert.match(await last.evaluate(field=>field.value),/b/);
+      assert.equal(await fields.nth(78).evaluate(field=>field.value),await fields.first().evaluate(field=>field.value));
+    }
     await page.locator('input[type=file]').setInputFiles({
       name: 'math.tex', mimeType: 'text/plain',
       buffer: Buffer.from('\\documentclass{article}\n\\begin{document}\n\\[x\\]\n\\end{document}\n'),

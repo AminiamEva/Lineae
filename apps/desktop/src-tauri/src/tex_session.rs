@@ -1743,6 +1743,66 @@ mod tests {
         assert!(lock(&session.processes).is_empty());
     }
 
+    #[test]
+    #[ignore = "requires the pinned real rtex / LuaLaTeX CI toolchain"]
+    fn real_native_large_layout_reaches_the_last_page_and_converges() {
+        let line = "\\hbox{The five boxing wizards jump quickly. Pack my box with five dozen liquor jugs.}\n";
+        let mut source = String::from("\\documentclass{article}\n\\usepackage{fontspec}\\setmainfont{Latin Modern Roman}\\pagestyle{empty}\n");
+        source.push_str(&format!("\\newcommand{{\\SamplePage}}{{\n{}}}\n\\begin{{document}}\n", line.repeat(26)));
+        let total = 256u64;
+        for page in 1..=total {
+            source.push_str("\\SamplePage\n");
+            if page < total { source.push_str("\\newpage\n"); }
+        }
+        source.push_str("\\end{document}\n");
+        let session = Session::create(&source).unwrap();
+        let info = session.start().unwrap();
+        let deadline = Instant::now() + LAYOUT_TIMEOUT;
+        let mut counts = BTreeMap::new();
+        let mut largest = 0;
+        let mut converged = false;
+        while !converged {
+            let mut messages = lock(&session.messages);
+            while messages.events.is_empty() {
+                messages.check().unwrap();
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                assert!(!remaining.is_zero(), "large real document never converged");
+                messages = session.changed.wait_timeout(messages, remaining).unwrap().0;
+            }
+            let events = std::mem::take(&mut messages.events);
+            messages.event_bytes = 0;
+            drop(messages);
+            for event in events {
+                if event["event"] != "LayoutUpdate" || event["versions"]["source_revision"] != info.source_revision { continue; }
+                assert_eq!(event["compile"]["state"], "Ok", "{}", event["compile"]);
+                let mut record = |page: &Value| {
+                    let number = page["page"].as_u64().unwrap();
+                    let glyphs = page["dl"]["lines"].as_array().unwrap().iter()
+                        .flat_map(|line| line["items"].as_array().unwrap())
+                        .filter(|item| item[0] == "g").count();
+                    counts.insert(number, glyphs);
+                };
+                if let Some(groups) = event["lineaePageGroups"].as_array() {
+                    let sizes = groups.iter().map(|size| size.as_u64().unwrap()).sum::<u64>();
+                    largest = largest.max(sizes);
+                    let id = event["lineaeSequence"].as_u64().unwrap();
+                    lock(&session.layout_packets).take_pages(id, |page| { record(&page); Ok(()) }).unwrap();
+                } else {
+                    for page in event["pages_changed"].as_array().unwrap() { record(page); }
+                }
+                if event["convergence"]["state"] == "Converged" {
+                    assert_eq!(event["pages_total"], total);
+                    converged = true;
+                }
+            }
+        }
+        assert!(largest > LINE_LIMIT as u64, "test must cross the original transport limit: {largest}");
+        assert!(counts.keys().copied().eq(1..=total));
+        assert!(counts.values().all(|glyphs| *glyphs > 1000));
+        assert!(lock(&session.messages).failure.is_none());
+        session.terminate();
+    }
+
     /// Prose ownership is only accepted when rtex reports attributes on text
     /// glyphs outside math. This gate runs on both target platforms.
     #[test]
