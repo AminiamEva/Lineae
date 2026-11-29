@@ -1,9 +1,6 @@
 name: CI
 on:
   pull_request: {}
-  push:
-    branches:
-      - main
   workflow_dispatch: {}
   workflow_call: {}
 permissions:
@@ -83,33 +80,6 @@ jobs:
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
         run: node scripts/ci/gate.mjs
-  pages:
-    needs:
-      - changes
-      - web
-    if: needs.changes.outputs.pages == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/pages.yml
-    permissions:
-      contents: read
-      actions: read
-      pages: write
-      id-token: write
-    with:
-      validated: true
-  preview:
-    needs:
-      - changes
-      - gate
-      - macos
-    if: needs.changes.outputs.preview == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/desktop-preview.yml
-    permissions:
-      contents: write
-      actions: read
-    with:
-      validated: true
-      version: ${{ needs.macos.outputs.version }}
-    secrets: inherit
   windows:
     needs:
       - changes
@@ -120,15 +90,4 @@ jobs:
       linux: false
     concurrency:
       group: validate-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-windows
-      cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
-  macos:
-    needs:
-      - changes
-    if: needs.changes.outputs.preview == 'true'
-    uses: ./.github/workflows/macos-build.yml
-    permissions:
-      contents: read
-      actions: read
-    concurrency:
-      group: validate-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-macos
       cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}

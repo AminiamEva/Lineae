@@ -1,10 +1,10 @@
 import {appendFileSync} from 'node:fs';
 
-export function checkGate(needs){
+export function checkGate(needs,requirements){
   if(needs.changes?.result!=='success')throw Error('Change detection did not complete successfully');
-  const selection=needs.changes.outputs;
+  const selection=requirements??needs.changes.outputs;
   const errors=[];
-  for(const job of ['web','windows','native','desktop']){
+  for(const job of requirements?Object.keys(requirements):['web','windows','native','desktop']){
     const selected=selection[job];const state=needs[job]?.result;
     if(!['true','false'].includes(selected))errors.push(`${job}: missing/invalid selection`);
     else if(selected==='true'&&state!=='success')errors.push(`${job}: required, got ${state}`);
@@ -16,5 +16,5 @@ export function checkGate(needs){
 if(process.env.CI_NEEDS){
   const needs=JSON.parse(process.env.CI_NEEDS);
   if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'### CI Gate\n```json\n'+JSON.stringify(needs,null,2)+'\n```\n');
-  console.log(checkGate(needs));
+  console.log(checkGate(needs,process.env.CI_REQUIREMENTS?JSON.parse(process.env.CI_REQUIREMENTS):undefined));
 }
