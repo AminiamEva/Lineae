@@ -68,7 +68,8 @@ const server = createServer(async (req,res)=>{
       }:undefined});
       if (desktop) window.__TAURI__={core:{}};
       window.bindings = compile({global:{save:'mod+s'},math:{matrix:'mod+m'}},{isMac:true});
-      window.priority = installShortcutPriority({host:document.querySelector('#controls'),before:null,getBindings:()=>bindings});
+      window.priority = installShortcutPriority({getBindings:()=>bindings});
+      document.querySelector('#controls').append(priority.button,priority.message);
     },{supported,desktop});
     return page;
   };
@@ -240,8 +241,12 @@ const server = createServer(async (req,res)=>{
     await field.evaluate(field=>{field.focus();field.position=field.lastOffset;});
     button = page.locator('#keyboard-priority');
     const saved = await page.evaluate(()=>localStorage.getItem('lineae.config'));
+    assert.equal(await page.locator('.document-status #keyboard-priority').count(),0);
+    await page.locator('#settings-open').click();
+    assert.equal(await button.locator('xpath=ancestor::dialog').getAttribute('id'),'settings-panel');
     await button.click();
     await page.waitForFunction(()=>document.querySelector('#keyboard-priority').dataset.state==='on');
+    await page.locator('#settings-close').click();
     assert.equal(await page.evaluate(()=>!!document.fullscreenElement),true);
     assert.equal(await page.evaluate(()=>document.activeElement.tagName),'MATH-FIELD');
     assert.equal(await page.evaluate(()=>localStorage.getItem('lineae.config')),saved,'Enabling does not persist a new keymap or auto-start preference');
@@ -270,8 +275,10 @@ const server = createServer(async (req,res)=>{
     await page.keyboard.press('Control+Alt+k');
     await page.waitForFunction(()=>document.querySelector('#keyboard-priority').dataset.state==='off');
     await page.waitForFunction(()=>!document.fullscreenElement);
+    await page.locator('#settings-open').click();
     await button.click();
     await page.waitForFunction(()=>document.querySelector('#keyboard-priority').dataset.state==='on');
+    await page.locator('#settings-close').click();
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.fullscreenElement);
     assert.equal(await button.getAttribute('data-state'),'off','Escape exits and releases the mode before the source editor consumes it');

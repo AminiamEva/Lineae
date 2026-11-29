@@ -37,6 +37,8 @@ jobs:
         timeout-minutes: 5
       - run: node tests/editor.cjs
       - run: node tests/shortcuts-browser.cjs
+      - run: node tests/enable-ctex-browser.cjs
+      - run: node tests/shortcut-priority-browser.cjs
       - name: Version browser assets
         run: |
           sed -i "s|./source-workspace.css|./source-workspace.css?v=${GITHUB_SHA}|; s|./project.css|./project.css?v=${GITHUB_SHA}|" apps/web/index.html
