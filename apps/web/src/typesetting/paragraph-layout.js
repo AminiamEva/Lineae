@@ -96,8 +96,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,fo
   const cjkChar=options.cjkClassify?value=>{const type=options.cjkClassify(value);return type==='CJK'||type==='HangulJamo';}:isCjk;
   const pieces=textPieces(text,runs,metric);
   const lastContent=options.checkSingle?pieces.findLastIndex(piece=>/\S/u.test(piece[0])):-1;
-  const items=fontMetrics.batch(shapeTokens);
-  return {items,style};
+  return {...fontMetrics.batch(shapeTokens),style};
 
   function shapeTokens(measure){
     const width=(value,offset)=>{
@@ -163,7 +162,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,fo
         const space=measure(' ',local),em=parseFloat(local.fontSize),skip=options.spaceSkip;
         const factor = options.frenchSpacing ? 1 : spaceFactor / 1000;
         const extra = spaceFactor >= 2000 && !options.frenchSpacing;
-        emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length});
+        emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space});
         continue;
       }
       const jfmBox = metric && profile.cjk.box(metric, value, em);
@@ -253,10 +252,16 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,fo
         }
       }
     }
-    while(items.at(-1)?.type==='glue')items.pop();
+    // TeX discards trailing glue, but the editor still has a caret stop on
+    // each side of a literal source space. Preserve those DOM positions.
+    const trailingSpaces=[];
+    while(items.at(-1)?.type==='glue'){
+      const glue=items.pop();
+      if(glue.to>glue.from)trailingSpaces.push(glue);
+    }
     const end=start+node.nodeSize-1;
     emit({type:'glue',width:0,stretch:1e10,shrink:0,from:end,to:end});emit({type:'penalty',width:0,cost:-10000,from:end,to:end});
-    return items;
+    return {items,trailingSpaces};
   }
 }
 function layoutXeCaption(dom,options,profile,metric,fontMetrics){
@@ -745,7 +750,7 @@ export function installParagraphLayout(editor,profile){
         if(active.length)consume(estimate());
         return false;
       }
-      const {items,style:paragraphFont}=tokensFor(editor,node,start,element,{...options,linewidthPx:baseWidth,parindentPx:indent},profile,metric,baseWidth,fontMetrics,style);
+      const {items,trailingSpaces,style:paragraphFont}=tokensFor(editor,node,start,element,{...options,linewidthPx:baseWidth,parindentPx:indent},profile,metric,baseWidth,fontMetrics,style);
       const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
       const wrapOptions=wraps.length?{...options,tolerance:9999}:options;
       const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,parseFloat(style.fontSize)):0});
@@ -766,6 +771,11 @@ export function installParagraphLayout(editor,profile){
       }
       entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
       const spaceWidth=measure(' ',paragraphFont);
+      for(const space of trailingSpaces){
+        const spacing=-(space.spaceWidth??spaceWidth);
+        entries.push(Decoration.inline(space.from,space.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+spacing+'px;text-indent:0'}));
+        signature+='|space:'+space.from+','+space.to+','+spacing;
+      }
       for(const [lineNumber,line] of plan.lines.entries()){
         const last=lineNumber===plan.lines.length-1;
         for(let index=line.start;index<line.end;index++){

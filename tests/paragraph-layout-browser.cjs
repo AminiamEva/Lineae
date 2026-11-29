@@ -1,5 +1,5 @@
 const {openXeReference}=require('./xe-reference-page.cjs');
-const {revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {chooseEngine}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const {createServer}=require('node:http');
 const {readFile}=require('node:fs/promises');
@@ -40,6 +40,36 @@ const server=createServer(async(req,res)=>{
  const sourceText=fixture.source;await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;editor.view.focus();editor.commands.setTextSelection(editor.state.doc.content.size-1);});await page.keyboard.insertText(' sample');await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.endsWith(' sample'),null,{timeout:4000});await page.keyboard.press('Control+z');
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
+ await chooseEngine(page,'lualatex');
+ const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';
+ const source=['\\documentclass{article}','\\begin{document}','\\begin{abstract}',paragraph,'% keep this note',
+  '\\end{abstract}','\\end{document}',''].join('\n');
+ await page.locator('#file').setInputFiles({name:'wrapped-abstract.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ const abstract=page.locator('.document-page blockquote p[data-tex-paragraph]').first();
+ await abstract.waitFor({state:'visible'});
+ const ime=await page.context().newCDPSession(page);
+ for(const composing of [false,true]){
+  const previous=await abstract.evaluate(el=>{
+   const view=el.closest('.ProseMirror').editor.view;
+   const start=view.posAtDOM(el,0),text=view.state.doc.nodeAt(start-1).textContent;
+   el.closest('.ProseMirror').editor.commands.setTextSelection(start+text.length);
+   view.focus();
+   return text;
+  });
+  assert.ok(previous.endsWith(' '),'The fixture retains its final source space');
+  if(composing)await ime.send('Input.imeSetComposition',{text:'jia',selectionStart:3,selectionEnd:3});
+  await page.keyboard.insertText('甲');
+  const value=()=>abstract.evaluate(el=>{
+   const view=el.closest('.ProseMirror').editor.view;
+   return view.state.doc.nodeAt(view.posAtDOM(el,0)-1).textContent;
+  });
+  assert.equal(await value(),previous+'甲','Inserting after the trailing space preserves both the space and the input');
+  await page.keyboard.press('Control+z');
+  assert.equal(await value(),previous);
+ }
+ await ime.detach();
+ await page.locator('[data-source-mode=source]').click();
+ assert.equal((await page.locator('.cm-content').innerText()).trimEnd(),source.trimEnd());
  assert.deepEqual(errors,[]);
  }finally{await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});
