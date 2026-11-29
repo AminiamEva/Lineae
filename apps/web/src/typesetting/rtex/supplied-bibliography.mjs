@@ -30,7 +30,9 @@ export function suppliedBibliography(snapshot) {
     if(/\\(?:def|gdef|edef|xdef)\s*\\bibliography\b|\\(?:re)?newcommand\*?\s*\{?\s*\\bibliography\b/.test(source))return source;
     const argument=/[ \t]*\{[A-Za-z0-9_./,+ \t-]+\}/y;
     let copied=0,result='';
-    for(const token of sourceStructure(source)){
+    // Empty math cells and text-mode columns inside cases* are legal TeX.
+    // Locating a file command does not require pairing those math shifts.
+    for(const token of sourceStructure(source,{groupMath:false})){
       if(token.kind!=='command'||token.value!=='\\bibliography')continue;
       argument.lastIndex=token.end;
       if(!argument.test(source))continue;

@@ -1113,6 +1113,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
       frame=requestAnimationFrame(()=>{
         frame=0;
+        // A long token first wraps at the browser's default opportunities.
+        // Install the edited paragraph's TeX breaks before this paint, even
+        // if the WebView cannot give the whole document an idle turn.
+        if(!composingText && !editor.view.composing && editor.view.hasFocus() && editor.state.doc!==lastLayoutDoc){
+          editor.view.domObserver.flush();
+          if(updateParagraphInPlace())return;
+          const head=editor.state.selection.$head;
+          if(head?.depth && head.parent.isTextblock && head.parent.content.content.some(child=>
+            child.marks.some(mark=>mark.type.name==='breakableWord'))){
+            paragraphLayout.layout(paragraphPreamble,head.before());
+          }
+        }
         if(window.requestIdleCallback)idleLayout=window.requestIdleCallback(()=>{
           idleLayout=null;
           layout();

@@ -383,6 +383,13 @@ test('a published bibliography is a compiler-only input with stable editor offse
   assert.equal(snapshot.source,text);
   assert.equal(suppliedBibliography({...snapshot,files:[...snapshot.files,{path:'paper.bib',bytes:[]}]}),null);
   assert.equal(compiler.compileText('\\newcommand{\\example}{\\bibliography{paper}}'),'\\newcommand{\\example}{\\bibliography{paper}}');
+  for(const math of [
+    '\\begin{tabular}{cc}\n$61$ & $$ \\\\\n$59$ & $-$\n\\end{tabular}',
+    '\\[\\begin{cases*}2m & if $m<n$ \\\\ 2n & otherwise\\end{cases*}\\]',
+  ]){
+    const before=math+'\n\\bibliography{refs}';
+    assert.equal(compiler.compileText(before),math+'\n'+compiler.compileText('\\bibliography{refs}'));
+  }
   const nested={...snapshot,bibliographyPath:undefined,mainFile:'chapters/book.tex',
     files:[{path:'chapters/book.bbl',bytes:snapshot.files[0].bytes},{path:'chapters/LB0.ltx',bytes:[]},
       {path:'chapters/book.tex',bytes:Array.from(new TextEncoder().encode(text))}]};

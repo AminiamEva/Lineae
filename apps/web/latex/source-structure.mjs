@@ -43,7 +43,7 @@ function definitionEnd(source, index) {
 
 // Lexical boundaries only: never expand macros or interpret unknown syntax.
 // A mismatched delimiter protects the remaining source instead of guessing a close.
-export function* sourceStructure(source) {
+export function* sourceStructure(source, {groupMath = true} = {}) {
   // Breaks are guarded so a single \r\n can never backtrack into \r + \n and
   // masquerade as a two-break blank line.
   const pattern = /%[^\r\n]*|\\(begin|end)\{([^{}\r\n]+)\}|\\verb\*?(?![A-Za-z])([^\sA-Za-z])|\\[A-Za-z]+|\\[\s\S]|\$\$|\$|[{}]|(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n)(?:[ \t]*(?:\r\n|\r(?!\n)|\n))*/gu;
@@ -72,7 +72,7 @@ export function* sourceStructure(source) {
       continue;
     }
     const topLevel = !broken && !groups && !environments.length;
-    if (value==='$' || value==='$$' || value==='\\(' || value==='\\[') {
+    if (groupMath && (value==='$' || value==='$$' || value==='\\(' || value==='\\[')) {
       const span=mathSpan(source,index,value);
       if(!span){broken=true;break;}
       pattern.lastIndex=span.end;
@@ -90,7 +90,7 @@ export function* sourceStructure(source) {
       if (kind === 'begin') environments.push(match[2]);
       else if (environments.at(-1) === match[2]) environments.pop();
       else broken = true;
-    } else if (!groups && (value === '\\]' || value === '\\)')) {
+    } else if (groupMath && !groups && (value === '\\]' || value === '\\)')) {
       kind = 'end'; broken = true;
     } else if (value === '{') { kind = 'group'; groups++; }
     else if (value === '}') {

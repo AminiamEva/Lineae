@@ -112,9 +112,27 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
     const word='TAVoffice'.repeat(52),release=hold();
     let points;
     stamp=revision();
+    // A busy WebView may paint the editor several times before giving the
+    // background paginator an idle turn. Exercise the visible lines then.
+    await page.evaluate(()=>{
+      const request=window.requestIdleCallback;
+      if(!request)return;
+      let resume;
+      const busy=new Promise(resolve=>{resume=resolve;});
+      window.requestIdleCallback=(callback,options)=>request.call(window,
+        deadline=>{busy.then(()=>callback(deadline));},options);
+      window.releaseWrapIdle=()=>{window.requestIdleCallback=request;resume();delete window.releaseWrapIdle;};
+    });
     try{
       await page.keyboard.insertText(word);await nextPaint();points=await measure(word);
-    }finally{release();}
+      const live=await doc.evaluate(el=>{
+        const view=el.editor.view,block=view.nodeDOM(view.state.selection.$head.before());
+        return {breaks:block.querySelectorAll('.tex-paragraph-break').length,
+          font:getComputedStyle(block).fontFamily,width:block.getBoundingClientRect().width};
+      });
+      console.log('Long-word draft before the idle paginator',live);
+      assert.ok(live.breaks>0,'The first visible draft already contains measured TeX line breaks');
+    }finally{await page.evaluate(()=>window.releaseWrapIdle?.());release();}
     await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toContain(word);
     const dl=firstPage(),box=await sheet.locator('canvas').boundingBox();
     const glyphs=dl.lines.flatMap(line=>line.items.filter(g=>g[0]==='g')).slice(5);
