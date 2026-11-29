@@ -57,7 +57,7 @@ function elementTranslateY(element){
   const parts=value.match(/-?(?:\d+\.?\d*|\.\d+)(?:px)?/g)??[];
   return parts.length>1?Number.parseFloat(parts[1])||0:0;
 }
-function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,fontMetrics,computed=getComputedStyle(element)){
+function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,fontMetrics,computed=getComputedStyle(element),zoom=layoutScale(element.closest('.document-page'))){
   const runs=[],atoms=new Map();let text='';
   const style=fontMeasurementStyle(computed);
   const styles=new Map([[element,style]]);
@@ -72,7 +72,6 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,fo
     }else if(child.type.name==='hardBreak'){text+='\n';}
     else if(child.isInline){const dom=editor.view.nodeDOM(from),mathLayout=profile.engine==='xelatex'&&child.type.name==='math'?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize)):null;atoms.set(text.length,{from,kind:child.type.name,simpleMath:child.type.name==='math'&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});text+='\ufffc'.repeat(child.nodeSize);}
   });
-  const zoom=layoutScale(element.closest('.document-page'));
   // Runs are sorted and disjoint. A word split by a mark can span several.
   const firstRun=offset=>{
     let low=0,high=runs.length;
@@ -637,6 +636,7 @@ export function installParagraphLayout(editor,profile){
     if(declarations.declarations.length)cjkOptions.cjkClassify=declarations.classify;
     const entries=[],options={...profile.paragraphParameters(preamble),...cjkOptions};let signature=preamble;
     const page=editor.view.dom.closest('.document-page');
+    const zoom=page?layoutScale(page):1;
     const intextsepText=page?getComputedStyle(page).getPropertyValue('--image-intextsep').trim():'';
     const intextsep=intextsepText?cssLengthPx(intextsepText):cssLengthPx('12pt');
     const family = getComputedStyle(editor.view.dom).getPropertyValue('--tex-cjk-font-family');
@@ -699,8 +699,6 @@ export function installParagraphLayout(editor,profile){
       if(!['paragraph','heading'].includes(node.type.name)||!node.content.size)return;
       const element=editor.view.nodeDOM(start);if(!element?.offsetWidth||getComputedStyle(element).visibility==='hidden')return false;
       const style=getComputedStyle(element);
-      const page=element.closest('.document-page');
-      const zoom=page?layoutScale(page):1;
       const elementRect=element.getBoundingClientRect();
       const elementTranslationY=elementTranslateY(element)*zoom;
       const elementTop=elementRect.top-elementTranslationY;
@@ -750,7 +748,7 @@ export function installParagraphLayout(editor,profile){
         if(active.length)consume(estimate());
         return false;
       }
-      const {items,trailingSpaces,style:paragraphFont}=tokensFor(editor,node,start,element,{...options,linewidthPx:baseWidth,parindentPx:indent},profile,metric,baseWidth,fontMetrics,style);
+      const {items,trailingSpaces,style:paragraphFont}=tokensFor(editor,node,start,element,{...options,linewidthPx:baseWidth,parindentPx:indent},profile,metric,baseWidth,fontMetrics,style,zoom);
       const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
       const wrapOptions=wraps.length?{...options,tolerance:9999}:options;
       const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,parseFloat(style.fontSize)):0});

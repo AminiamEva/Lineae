@@ -332,10 +332,14 @@ export const TableOfContents = Node.create({
       // so the glue is re-measured on every layout pass and only rebuilt when
       // the width actually changes.
       const mixRows = () => {
+        const changes = [];
         for (const row of rows) {
           if (!row.cjk || !row.element?.isConnected) continue;
           const width = tocGlueWidth(row.element, row.cjk);
           if (!(width > 0) || (row.mixed && Math.abs(width - row.width) < 0.01)) continue;
+          changes.push({row,width});
+        }
+        for (const {row,width} of changes) {
           mixTocText(row.element, row.text, width);
           row.width = width;
           row.mixed = true;
@@ -351,19 +355,24 @@ export const TableOfContents = Node.create({
         const pitch = sheet.offsetHeight + (Number.parseFloat(getComputedStyle(page).getPropertyValue('--page-gap')) || 0);
         const zoom = pageRect.width / page.offsetWidth || 1;
         let unresolved = false;
-        rows.forEach(row => {
-          const node = editor.view.nodeDOM(row.position) ?? editor.view.dom.querySelector(`[data-heading-position="${row.position}"]`);
-          const rect = node?.getBoundingClientRect?.();
+        const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
+        const frontmatter = page.dataset.frontmatter === 'true' || mainStart !== null;
+        const numbers = rows.map(row => {
           let index = pageIndexAtSourcePosition(editor.view, row.position);
-          if (index == null && rect?.height) index = Math.floor((rect.top - pageRect.top) / zoom / pitch);
+          if (index == null) {
+            const node = editor.view.nodeDOM(row.position) ?? editor.view.dom.querySelector(`[data-heading-position="${row.position}"]`);
+            const rect = node?.getBoundingClientRect?.();
+            if (rect?.height) index = Math.floor((rect.top - pageRect.top) / zoom / pitch);
+          }
           if (index == null || index < 0) { unresolved = true; index = -1; }
-          const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
-          const frontmatter = page.dataset.frontmatter === 'true' || mainStart !== null;
           const pageIndex = row.matter === 'main' && mainStart !== null && index >= 0 && index < mainStart
             ? mainStart : index;
-          row.page.textContent = pageIndex >= 0
+          return pageIndex >= 0
             ? displayPageNumber(pageIndex, { frontmatter, mainStart }).text
             : '';
+        });
+        rows.forEach((row,i) => {
+          if (row.page.textContent !== numbers[i]) row.page.textContent = numbers[i];
         });
         if (unresolved && retry < 3) { retry += 1; requestAnimationFrame(updatePages); }
         else retry = 0;

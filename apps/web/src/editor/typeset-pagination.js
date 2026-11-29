@@ -666,6 +666,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // line before the display ends at least 2em short of the text width.
     const pageWidthPx=sheets.firstElementChild.getBoundingClientRect().width/zoom;
     const contentRight=pageWidthPx-parseFloat(computed.paddingRight);
+    const skipChanges=[];
+    // A preceding display can move text alongside a wrap figure. Otherwise
+    // these measurements only depend on horizontal geometry.
+    const wrapsText=Boolean(editable.querySelector('[data-wrap="true"],[data-columns]'));
     children.forEach((element,index)=>{
       if(!element.matches('.math-display'))return;
       const previous=children[index-1];
@@ -680,8 +684,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           short=(right-pageRect.left)/zoom<=contentRight-2*em;
         }
       }
-      element.dataset.displaySkip=short?'short':'long';
+      const skip=short?'short':'long';
+      if(element.dataset.displaySkip!==skip){
+        if(wrapsText)element.dataset.displaySkip=skip;
+        else skipChanges.push([element,skip]);
+      }
     });
+    for(const [element,skip] of skipChanges)element.dataset.displaySkip=skip;
     for(const wrapper of children.filter(el=>el.matches('.tableWrapper'))){
       const table=wrapper.querySelector('table[data-atomic-tabular],table[data-tabularx],table[data-tblr],table[data-column-layout]:not([data-longtable])');
       const sourceTable=table ?? wrapper.querySelector('table');
@@ -925,6 +934,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const pageBreaks = [];
     const tocPaddings = [];
     const rules = [...baseRules];
+    const shifts=[];
     translations = Array(blocks.length).fill(0);
     let naturalGap = 0;
     let compactReduction = 0;
@@ -938,7 +948,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const compactDistance = fullDistance + compactReduction - previousPage*trimPitch;
       translations[blockIndex] = distance;
       if (fullDistance > .01 || Math.abs(compactDistance) > .01) {
-        rules.push(`.document-page .ProseMirror > ${blockSelectors[blockIndex]}{translate:0 ${displayLength(fullDistance,compactDistance)}}`);
+        const length=displayLength(fullDistance,compactDistance);
+        const previousShift=shifts.at(-1);
+        if(previousShift?.length===length && children[previousShift.end].nextElementSibling===children[blockIndex]){
+          previousShift.end=blockIndex;
+        }else shifts.push({start:blockIndex,end:blockIndex,length});
       }
       for (const itemIndex of items.slice(1)) {
         const desired = plan.translations[itemIndex];
@@ -974,6 +988,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
     }
     setLineBreaks(pageBreaks);
+    // Most siblings on a sheet move by exactly the same distance. One rule
+    // per run avoids matching thousands of nth-child selectors on every edit.
+    for(const {start,end,length} of shifts){
+      let selector=blockSelectors[start];
+      if(start!==end){
+        const lastSelector=blockSelectors[end];
+        const boundary=selector.lastIndexOf(':nth-child(');
+        const firstNumber=selector.slice(boundary+11,-1);
+        const lastNumber=lastSelector.slice(lastSelector.lastIndexOf(':nth-child(')+11,-1);
+        selector=selector.slice(0,boundary)+`:nth-child(n+${firstNumber}):where(:nth-child(-n+${lastNumber}))`;
+      }
+      rules.push(`.document-page .ProseMirror > ${selector}{translate:0 ${length}}`);
+    }
     for (const padding of tocPaddings) {
       rules.push(`.document-page .ProseMirror > ${blockSelectors[padding.blockIndex]} > :nth-child(${padding.gapIndex + 1}){height:${padding.gap.toFixed(3)}px}`);
     }

@@ -431,6 +431,21 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     }
     await field.evaluate(field => { field.style.zoom = ''; });
 
+    await reset('f_{j}^{i}+f_{j_k}^{2}+x_2');
+    for(const size of [16,23]){
+      await field.evaluate((field,size)=>{field.style.fontSize=size+'px';},size);
+      await page.waitForFunction(()=>document.querySelector('math-field').shadowRoot.querySelectorAll('[data-lineae-script-sup]').length===2);
+      const margins=await field.evaluate(field=>[...field.shadowRoot.querySelectorAll('.ML__msubsup')].flatMap(stack=>{
+        const base=stack.previousElementSibling,upper=stack.firstElementChild?.firstElementChild?.firstElementChild?.lastElementChild;
+        if(base?.textContent!=='f')return [];
+        const expected=parseFloat(base.style.marginRight)*parseFloat(getComputedStyle(base).fontSize);
+        return [{expected,sub:parseFloat(getComputedStyle(base).marginRight),sup:parseFloat(getComputedStyle(upper).marginLeft),label:upper.textContent}];
+      }));
+      assert.deepEqual(margins.map(row=>row.label),['i','2']);
+      for(const row of margins)assert.ok(row.sub===0 && Math.abs(row.sup-row.expected)<.02,JSON.stringify(row));
+    }
+    await field.evaluate(field=>field.style.removeProperty('font-size'));
+
     const toggle = page.locator('#toolbar-collapse');
     const expanded = () => toggle.getAttribute('aria-expanded');
     // Give each view a distinct state, then revisit all three.

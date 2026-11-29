@@ -727,16 +727,19 @@ export const MathNode = Node.create({
         // Transfer the last keystroke before the outer selection moves.
         if (lastFieldValue !== undefined && lastFieldValue !== field.value) commitField();
       }
-      const clearEscape=()=>{escaping=false;};
-      document.addEventListener('pointerdown',clearEscape,true);
+      const clearEscape=()=>{
+        escaping=false;
+        document.removeEventListener('pointerdown',clearEscape,true);
+      };
       const finish = backward => {
         pointerFocus++;
         commitUnclosedFences(field);
         clearEmptyScripts(field);
         flushField();
         escaping = true;
+        document.addEventListener('pointerdown',clearEscape,true);
         clearTimeout(escapingTimer);
-        escapingTimer = setTimeout(() => { escaping = false; }, 700);
+        escapingTimer = setTimeout(clearEscape, 700);
         field.blur();
         leaveFormula(editor,getPos(),node,backward);
         // Pagination may re-render sheets around the caret. Keep the rich

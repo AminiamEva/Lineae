@@ -85,7 +85,7 @@ function measureScriptSpacing(root, writes) {
   for (const stack of root.querySelectorAll('.ML__msubsup')) {
     const base = stack.previousElementSibling;
     if (!base || base.classList.contains('ML__op-symbol')) continue;
-    const hasSubscript = Boolean(stack.querySelector('.ML__vlist-t2'));
+    const hasSubscript = stack.firstElementChild?.classList.contains('ML__vlist-t2');
     let gap = base.dataset.lineaeScriptGap;
     if (!hasSubscript) {
       if (gap === undefined) continue;
@@ -93,23 +93,26 @@ function measureScriptSpacing(root, writes) {
       continue;
     }
     if (gap === undefined) {
-      const width = Number.parseFloat(getComputedStyle(base).marginRight);
-      if (!(width > 0)) continue;
-      gap = String(width);
+      // MathLive writes the italic correction in the base's own em units.
+      // Ordinary italic and roman glyphs inherit the size of the stack. Keep
+      // that unit so zoom and nested scripts scale without a layout read.
+      const ordinary = base.className === 'ML__mathit' || base.className === 'ML__cmr';
+      gap = ordinary && !base.style.fontSize ? base.style.marginRight : getComputedStyle(base).marginRight;
+      if (!(Number.parseFloat(gap) > 0)) continue;
       writes.push(() => { base.dataset.lineaeScriptGap = gap; });
     }
-    const cell = [...stack.querySelectorAll('.ML__vlist')].find(el => el.querySelector('.ML__cmr, .ML__mathit'));
+    const cell = stack.firstElementChild?.firstElementChild?.firstElementChild;
+    if (!cell?.classList.contains('ML__vlist')) continue;
     const scripts = cell ? [...cell.children] : [];
     if (scripts.length < 2 || scripts.some(script => script.hasAttribute('data-lineae-script-sup'))) continue;
-    let superscript, highest = Infinity;
-    for (const script of scripts) {
-      const ink = script.querySelector('.ML__cmr, .ML__mathit') ?? script;
-      const top = ink.getBoundingClientRect().top;
-      if (top < highest) { highest = top; superscript = script; }
-    }
+    // These siblings share the same strut and font size. MathLive has
+    // already placed each one at an explicit em offset within this vlist.
+    const explicitOffsets = scripts.every(script => /^-?[\d.]+em$/.test(script.style.top));
+    const top = explicitOffsets ? script => parseFloat(script.style.top) : script => script.getBoundingClientRect().top;
+    const superscript = scripts.reduce((upper, script) => top(script) < top(upper) ? script : upper);
     if (superscript) writes.push(() => {
       superscript.dataset.lineaeScriptSup = '';
-      superscript.style.setProperty('--lineae-script-gap', gap + 'px');
+      superscript.style.setProperty('--lineae-script-gap', gap);
     });
   }
 }

@@ -7,6 +7,7 @@ work directory. The JSON-lines report contains measurements, never manuscript te
 import argparse
 import collections
 import hashlib
+import itertools
 import json
 import mmap
 import os
@@ -90,8 +91,10 @@ def compare_page(dl, reference):
     bp = 72 / (72.27 * 65536)
     width, height, words = reference
     chars, points = [], []
-    for line in dl["lines"]:
-        for item in line["items"]:
+    # Boxed text and running heads can be emitted outside paragraph lines.
+    # Search both physical paint groups, just as the desktop canvas does.
+    for items in itertools.chain((line["items"] for line in dl["lines"]), (dl.get("other", []),)):
+        for item in items:
             if item[0] != "g" or not (0 <= item[2] <= 0x10ffff):
                 continue
             value = normalized(chr(item[2]))
