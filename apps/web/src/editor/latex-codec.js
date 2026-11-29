@@ -2,6 +2,7 @@ import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
 import { importBlock, importBlocks } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel } from '../../latex/list-numbering.mjs';
 import { escapeText, textCommands } from '../../latex/inline.mjs';
+import {breakableWordSource} from '../../latex/breakable-word.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
 import { alignmentLabel, displayEnvironment } from '../../latex/math-environments.mjs';
@@ -41,6 +42,7 @@ export function serialize(node) {
     const count=glyph ? node.text.length/glyph.length : 0;
     let value = count && Number.isInteger(count) && glyph.repeat(count)===node.text
       ? ('\\' + command + '{}').repeat(count) : escapeText(node.text);
+    if(node.marks?.some(mark=>mark.type==='breakableWord'))value=breakableWordSource(node.text)??value;
     for (const mark of node.marks ?? []) {
       if (mark.type === 'bold') value = '\\textbf{' + value + '}';
       if (mark.type === 'italic') value = '\\textit{' + value + '}';

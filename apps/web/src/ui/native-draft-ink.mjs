@@ -44,6 +44,27 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
     return {group,left:(x-box.left)*100/box.width+'%',top:(y-box.top)*100/box.height+'%'};
   };
   let firstBaseline=null,lastEnd=null;
+  const table=block.matches('table')?block:block.querySelector(':scope > table');
+  if(table){
+    // Preserve the live grid together with its text while its new column
+    // widths are being typeset. Empty cells have boundaries but no glyphs.
+    for(const cell of [table,...table.querySelectorAll('td,th')]){
+      const rect=cell.getBoundingClientRect(),style=getComputedStyle(cell);
+      for(const side of ['Top','Bottom','Left','Right']){
+        const thickness=parseFloat(style['border'+side+'Width'])*scale;
+        const stroke=style['border'+side+'Style'];
+        if(!thickness || stroke==='none'||stroke==='hidden')continue;
+        const horizontal=side==='Top'||side==='Bottom';
+        const x=side==='Right'?rect.right:rect.left,y=side==='Bottom'?rect.bottom:rect.top;
+        const place=point(x-(horizontal?0:thickness/2),y-(horizontal?thickness/2:0));
+        const rule=doc.createElement('span');
+        Object.assign(rule.style,{position:'absolute',left:place.left,top:place.top,
+          width:(horizontal?rect.width:0)+'px',height:(horizontal?0:rect.height)+'px',
+          [horizontal?'borderTop':'borderLeft']:thickness+'px '+stroke+' '+style['border'+side+'Color']});
+        place.group.append(rule);
+      }
+    }
+  }
   function paintText(text,rect,parent,wholeJustifiedLine=false) {
     if(!text || !rect.height || !rect.width)return;
     const style=getComputedStyle(parent);

@@ -37,6 +37,7 @@ export const footnoteAt = source => {
 const ignoredPattern = /^\\(?:noindent|indent|smallskip|medskip|bigskip|newpage|clearpage|pagebreak|nolinebreak|hspace|vspace)(?![A-Za-z])(?:\{[^{}]*\})?[ \t]*/;
 
 import {referenceAt} from './reference-commands.mjs';
+import {readBreakableWord} from './breakable-word.mjs';
 import {group as balancedGroup} from './tblr.mjs';
 
 export function parseInline(source, depth = 0, options = {}) {
@@ -45,6 +46,8 @@ export function parseInline(source, depth = 0, options = {}) {
   let cursor = 0;
   while (cursor < source.length) {
     const rest = source.slice(cursor);
+    const word=readBreakableWord(rest);
+    if(word){nodes.push({tag:'breakableWord',children:[word.text]});cursor+=word.end;continue;}
     if(options.groups && rest[0]==='{') {
       const arg=balancedGroup(rest,0);if(!arg)return null;
       const children=parseInline(arg.value,depth+1,options);if(!children)return null;

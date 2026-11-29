@@ -279,6 +279,9 @@ function commentProseChanges(block,nodes){
   // The unchanged prefix anchors the (possibly single-character) core so a
   // word edit cannot match the wrong occurrence.
   const needle=oldText.slice(0,oldText.length-suffix);
+  // An empty string also matches after the last source byte, so it cannot
+  // serve as an anchor for the repeated-occurrence search below.
+  if(!needle)return null;
   const leading=block.raw.length-block.raw.trimStart().length;
   const trimmed=block.raw.trim();
   const commentPattern=/%[^\r\n]*(?:\r\n|\r|\n)?[ \t]*/g;
@@ -327,8 +330,15 @@ function typedProseChange(block,before,after) {
   const removed=first<left?old[first]:null, inserted=first<right?next[first]:null;
   if((removed && removed.type!=='text') || (inserted && inserted.type!=='text') ||
       (removed && inserted && !same(removed.marks,inserted.marks)))return null;
-  const spelling=proseSpelling(block.raw,serialize(before).slice(0,-2),before.content);
-  return spelling?patchSpelling(block,serialize(after).slice(0,-2),spelling):null;
+  const previous=serialize(before).slice(0,-2);
+  // The importer trims outer source trivia before interpreting comments.
+  // A tab between two comments is real rich content. An identical indent
+  // before the first comment is source trivia and must not own its edit.
+  const trimmed=!previous.trim() && block.raw.includes('%');
+  const raw=trimmed?block.raw.trim():block.raw;
+  const from=trimmed?block.from+block.raw.length-block.raw.trimStart().length:block.from;
+  const spelling=proseSpelling(raw,previous,before.content);
+  return spelling?patchSpelling({raw,from},serialize(after).slice(0,-2),spelling):null;
 }
 
 // Enter is an authored separator. A TeX import discards horizontal space at

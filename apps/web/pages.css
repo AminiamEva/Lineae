@@ -417,6 +417,12 @@ body.native-tex-rich-edit main { z-index:11; visibility:visible;
    copy of the whole rich sheet used to erase ink from neighbouring lines. */
 body.native-tex-rich-edit main :is(.document-page,.document-sheet) { background:transparent; box-shadow:none; }
 body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
+/* The clip also borders ink from adjacent lines. A paragraph split must
+   never paint that neighbouring DOM ink on top of the native canvas. */
+body.native-tex-rich-edit .ProseMirror:has([data-native-live-block])
+  :is(p,h1,h2,h3,h4,h5,h6,pre,figure,.tableWrapper,.math-display):not([data-native-live-block],[data-native-live-block] *,:has([data-native-live-block])) {
+  visibility:hidden;
+}
 .native-tex-hybrid .document-page .ProseMirror[data-native-song] {
   --tex-cjk-font-family:"FandolSong";
   font-family:var(--tex-font-family,"Latin Modern Roman"),"FandolSong",serif;
@@ -453,7 +459,7 @@ html:has(body.native-tex-primary-open) { overflow:hidden; }
 /* Keep the last typeset frame at full contrast during edits. */
 .native-tex-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .native-tex-pages { overflow:auto; }
-.native-tex-page { background:white; margin:12px auto; position:relative; box-shadow:0 1px 8px #0003; }
+.native-tex-page { background:white; margin:12px auto; position:relative; overflow:clip; box-shadow:0 1px 8px #0003; }
 #native-tex-preview[data-page-presentation=flow] .native-tex-page { margin:0 auto; box-shadow:none; }
 .native-tex-page canvas { display:block; position:relative; }
 @media screen {
@@ -487,7 +493,7 @@ body.native-tex-rich-edit main.native-ink-confirmed { opacity:0; }
 :is([data-native-page],[data-pdf-page]) > :is(.native-indent-marks,.native-rich-caret,.native-rich-endmark,.native-draft-mask,.native-rich-range,.native-tex-selection,.native-tex-caret) {
   translate:var(--native-raster-x,0px) var(--native-raster-y,0px);
 }
-.native-pending-prose { position:absolute; inset:0; z-index:2; pointer-events:none; user-select:none; }
+.native-pending-prose { position:absolute; inset:0; overflow:clip; z-index:2; pointer-events:none; user-select:none; }
 .native-rich-caret { position:absolute; z-index:2; width:1px; background:#222; pointer-events:none; }
 .native-rich-endmark { position:absolute; z-index:1; width:1px; height:1px; overflow:visible; fill:#80808094; font-family:sans-serif; pointer-events:none; }
 body:not(:has(.document-page[data-formatting-marks=true])) .native-rich-endmark { display:none; }

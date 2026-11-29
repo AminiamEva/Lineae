@@ -86,7 +86,11 @@ export function textBoundary(element,offset) {
     const rect=range.getBoundingClientRect();
     range.collapse(!end);
     const caret=range.getBoundingClientRect();
-    const point=rect.height?{x:caret.height?caret.left:end?rect.right:rect.left,top:rect.top,
+    // Chromium can give a collapsed caret the upstream side of a soft
+    // wrap. Do not combine the previous line's x with the next glyph's y.
+    const sameLine=caret.height && Math.min(caret.bottom,rect.bottom)-Math.max(caret.top,rect.top)>Math.min(caret.height,rect.height)/2;
+    const trailing=!sameLine && end !== (getComputedStyle(node.parentElement).direction==='rtl');
+    const point=rect.height?{x:sameLine?caret.left:trailing?rect.right:rect.left,top:rect.top,
       element:node.parentElement,char:cluster.segment}:null;
     if(!end)return point??last;
     last=point;left=0;

@@ -46,7 +46,7 @@ function inlineContent(text, groups=false) {
       if (part.footnote !== undefined) return [{ type: 'footnote', attrs: { text: part.footnote } }];
       if (part.label !== undefined) return [{ type: 'label', attrs: { key: part.label, ...part.referenceAttrs } }];
       if (part.hardBreak) return [{ type: 'hardBreak' }];
-      const type = { strong: 'bold', em: 'italic', u: 'underline', strike: 'strike', code: 'code', sup: 'superscript', sub: 'subscript', textsc: 'smallcaps', fbox: 'boxed', circled: 'circled' }[part.tag];
+      const type = { strong: 'bold', em: 'italic', u: 'underline', strike: 'strike', code: 'code', sup: 'superscript', sub: 'subscript', textsc: 'smallcaps', fbox: 'boxed', circled: 'circled', breakableWord:'breakableWord' }[part.tag];
       if (type) {
         const mark = type === 'underline' && part.underlineStyle
           ? { type, attrs: { style: part.underlineStyle } } : { type };

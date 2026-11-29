@@ -44,7 +44,7 @@ export function richSourceMap(view, {path, source, projection, composition, pref
     if (group.source !== bytes) return;
     const index = new Map(blocks.filter(b => b.count > 0).map(b => [b.index,b]));
     doc.forEach((node, offset, i) => {
-      if (!['paragraph','heading','mathBlock'].includes(node.type.name)) return;
+      if (!['paragraph','heading','mathBlock','table'].includes(node.type.name)) return;
       const b = index.get(i);
       if (!b) return;
       // The lossless source codec can group a final paragraph and its empty
@@ -62,7 +62,7 @@ export function richSourceMap(view, {path, source, projection, composition, pref
       if (element?.nodeType !== 1) return;
       const simple = node.isTextblock && node.content.content.every(child => child.isText || child.type.name === 'hardBreak');
       group.entries.push({element,node,position:position+offset, text:simple ? node.textBetween(0,node.content.size,'','\n') : null,
-        heading:node.type.name === 'heading', start:from, end:from + raw.length});
+        heading:node.type.name === 'heading', table:node.type.name === 'table', start:from, end:from + raw.length});
     });
   }
   if (composition && view.state.doc.firstChild?.type.name === 'projectRegion') {

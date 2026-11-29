@@ -49,6 +49,8 @@ import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
 import {installStartPage} from './ui/start-page.mjs';
+import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
+import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
 import { sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace } from './editor/source-workspace.js';
@@ -362,7 +364,7 @@ class PaperTableView extends Table.options.View {
     // These are view-only pagination attributes on the wrapper. Rebuilding
     // its NodeView would discard scroll position and measured overflow.
     if(mutation.type==='attributes' && mutation.target===this.dom &&
-       ['data-paper-overflow','title','style'].includes(mutation.attributeName))return true;
+       ['data-paper-overflow','data-native-live-block','title','style'].includes(mutation.attributeName))return true;
     return super.ignoreMutation(mutation);
   }
   syncEnvironment(node){
@@ -858,7 +860,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection,PaperBehavior,TextStyle,TextCommand,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref,Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection,PaperBehavior,TextStyle,TextCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref,Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -1137,6 +1139,7 @@ button('$',()=>insertMath());
 button('$$',()=>insertMath(true)).dataset.shortcut='editor.insertDisplayMath';
 const projectDocument=new ProjectDocumentSession();
 let projection, syncApplying = false, syncPending = false, sourceToolbar, projectExplorer, projectFileKind, projectPresentation;
+installWordWrapping(editor.view,()=>!syncApplying && document.body.classList.contains('native-tex-hybrid'));
 let settingsPanel,engineFrame,compositionActive=false;
 let standaloneChoice='auto',standaloneKey=null,preferenceError='';
 let splitMapping;
@@ -1308,7 +1311,8 @@ function standaloneParagraphEdit(tr) {
   const inline = a.sameParent(before.resolve(oldEnd)) && b.sameParent(doc.resolve(newEnd)) &&
     a.parent.content.cut(a.parentOffset,oldEnd-a.start()).content.every(node=>node.isText||node.type.name==='math') &&
     b.parent.content.cut(b.parentOffset,newEnd-b.start()).content.every(node=>node.type.name==='math'||(node.isText &&
-      (!node.marks.length || priorRuns.some(run=>run.sameMarkup(node)))));
+      (!node.marks.length || priorRuns.some(run=>run.sameMarkup(node)) ||
+        node.marks.every(mark=>mark.type.name==='breakableWord'))));
   return inline ? a.index(0) : -1;
 }
 function refuseStandaloneWriteback() {
@@ -4327,6 +4331,7 @@ function newNativeMath(text,display,numbering){
 }
 nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:desktopEngineToggle()||nativeWorkspaceRequested(),documentZoom:Number(zoom.value),
   richEditor:editor.view.dom,
+  createRichPositionIndex:()=>nativeParagraphIndex(editor),
   focusRichOffset:(element,offset,extend=false)=>{
     if(!editor.view.dom.contains(element))return false;
     const pos=editor.view.posAtDOM(element,0),node=editor.state.doc.resolve(pos).parent;

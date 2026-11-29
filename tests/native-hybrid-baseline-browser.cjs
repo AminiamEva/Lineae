@@ -267,6 +267,13 @@ async function testDesktopDocument(browser, origin, initial) {
         return {x:box.left+x*box.width,y:box.top+y*box.height};
       },{x:(glyph[4]+.8*glyph[6])/dl.page_width,y:(glyph[5]-row.h/2)/dl.page_height});
     }
+    if(process.argv.includes('--lines-and-cells')){
+      await require('./native-hybrid-lines-and-cells.cjs')({page,doc,sheet,paperPoint,paintedSourceAfter,
+        frame:()=>published,revision:()=>revision,
+        hold(){let release;holdUpdate=new Promise(done=>{release=done;});return ()=>{holdUpdate=null;release();};}});
+      assert.deepEqual(errors,[]);
+      return;
+    }
     let coords=await paperPoint('rj',1);
     await page.mouse.click(coords.x,coords.y);
     await page.locator('main.native-ink-confirmed').waitFor({state:'attached',timeout:15000});
@@ -625,8 +632,12 @@ async function testDesktopDocument(browser, origin, initial) {
     try{
       await page.keyboard.type('$$');
       await page.waitForFunction(()=>document.activeElement.matches('math-field'));
+      const focusedField=await page.evaluateHandle(()=>document.activeElement);
       const firstInk=await page.evaluateHandle(sampleMath,{selector:'.math-display math-field',firstPaint:true});
       await page.keyboard.type('x+1');
+      assert.ok(await focusedField.evaluate(f=>f.isConnected && f===document.activeElement),
+        'Presenting the active block must preserve the focused MathLive instance across keystrokes');
+      await focusedField.dispose();
       await page.waitForFunction(()=>document.querySelector('.math-display math-field')?.shadowRoot?.querySelector('.ML__latex')?.textContent.includes('1'));
       firstMath=await firstInk.jsonValue();await firstInk.dispose();
       assert.ok(Number.isFinite(firstMath.y),'The observer recorded the first shaped equation');
