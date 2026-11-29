@@ -168,15 +168,20 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     assert.equal(await statusBar.locator('input[type=range]').inputValue(),'100');
     await standalone.keyboard.press('ArrowLeft');
     await waitForStatus('.document-status-words','4 words');
-    await standalone.setViewportSize({width:375,height:800});
-    const compactStats = await statusBar.evaluate(footer=>{
-      const word=footer.querySelector('.document-status-words').getBoundingClientRect();
-      const characters=footer.querySelector('.document-status-characters').getBoundingClientRect();
-      const actions=footer.querySelector('.document-status-actions').getBoundingClientRect();
-      const zoom=footer.querySelector('.document-zoom').getBoundingClientRect();
-      return [word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1];
-    });
-    assert.deepEqual(compactStats,[true,true,true],'The two counts stay side by side on narrow displays');
+    // 358 CSS pixels also exercises the space left by a classic scrollbar on a 375px window.
+    for (const width of [375,358]) {
+      await standalone.setViewportSize({width,height:800});
+      const compactStats = await statusBar.evaluate(footer=>{
+        const word=footer.querySelector('.document-status-words').getBoundingClientRect();
+        const characters=footer.querySelector('.document-status-characters').getBoundingClientRect();
+        const actions=footer.querySelector('.document-status-actions').getBoundingClientRect();
+        const zoom=footer.querySelector('.document-zoom').getBoundingClientRect();
+        const tabs=[...footer.querySelectorAll('.tex-modes button')];
+        return [word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
+          tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)];
+      });
+      assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible at ${width}px`);
+    }
     await standalone.setViewportSize({width:1440,height:950});
 
     await standalone.waitForTimeout(400);

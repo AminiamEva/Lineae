@@ -117,6 +117,11 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
   .tex-modes {width:150px}
   .document-status .tex-modes button {padding-inline:2px}
 }
+@media(max-width:420px) {
+  .document-status:has(.tex-modes) {gap:2px;padding-inline:2px}
+  .document-status :is(.document-status-metrics,.document-status-counts) {gap:3px!important}
+  .document-status .document-zoom {gap:1px}
+}
 @media(max-width:899px) {
   .tex-workspace.is-expanded {inset:var(--tex-toolbar-bottom,110px) 0 36px}
   .tex-workspace.is-expanded .tex-body {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}

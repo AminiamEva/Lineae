@@ -267,10 +267,36 @@ async function testDesktopDocument(browser, origin, initial) {
         return {x:box.left+x*box.width,y:box.top+y*box.height};
       },{x:(glyph[4]+.8*glyph[6])/dl.page_width,y:(glyph[5]-row.h/2)/dl.page_height});
     }
-    const coords=await paperPoint('rj',1);
+    let coords=await paperPoint('rj',1);
     await page.mouse.click(coords.x,coords.y);
     await page.locator('main.native-ink-confirmed').waitFor({state:'attached',timeout:15000});
     assert.equal(await doc.evaluate(el=>el===document.activeElement&&el.editor.state.selection.$from.parent.textContent),'rj');
+    // The native painter only retains nearby sheets. Keep the same logical
+    // selection while a second sheet is scrolled into view and painted.
+    const originalTree=await doc.evaluate(el=>el.editor.state.doc.toJSON());
+    await page.keyboard.press('ControlOrMeta+a');
+    const selected=await doc.evaluate(el=>el.editor.state.selection.toJSON());
+    await expect.poll(()=>page.locator('[data-native-page="1"] .native-rich-range').count()).toBeGreaterThan(0);
+    const secondSheet=page.locator('[data-native-page="2"]');
+    await secondSheet.scrollIntoViewIfNeeded();
+    await expect.poll(()=>secondSheet.locator('.native-rich-range').count()).toBeGreaterThan(0);
+    assert.deepEqual(await doc.evaluate(el=>el.editor.state.selection.toJSON()),selected);
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await page.keyboard.press('ControlOrMeta+x');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toBe('');
+    const copied=await page.evaluate(()=>navigator.clipboard.readText());
+    assert.ok(copied.includes('Caption') && copied.includes('Office first') && copied.trimEnd().endsWith('rj'));
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toContain('Office first');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toBe('');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.toJSON())).toEqual(originalTree);
+    await sheet.scrollIntoViewIfNeeded();
+    await expect.poll(()=>paintedSourceAfter(0),{timeout:60000}).toContain('Caption');
+    coords=await paperPoint('rj',1);
+    await page.mouse.click(coords.x,coords.y);
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.selection.$head.parent.textContent)).toBe('rj');
     // ProseMirror can redraw a view without changing the document or sending
     // new TeX. Keep the caret at this occurrence of the repeated paragraph.
     const location=await doc.evaluate(el=>{
@@ -528,6 +554,11 @@ async function testDesktopDocument(browser, origin, initial) {
       return ribbonIndex>=0 && paperIndex>ribbonIndex;
     });
     assert.ok(paperBehindToolbar,'The scrolling Lua sheet passes behind the floating ribbon');
+    await doc.press('ControlOrMeta+a');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.selection.$from.index(0)!==el.editor.state.selection.$to.index(0))).toBe(true);
+    await expect.poll(()=>page.locator('[data-native-page="1"] .native-rich-range').count()).toBeGreaterThan(0);
+    await doc.press('ArrowLeft');
+    await expect(page.locator('.native-rich-range')).toHaveCount(0);
     // A fresh unsaved document lets the exporter introduce ctex on the first
     // Chinese input. An imported TeX file deliberately owns its preamble.
     async function freshPage(){
@@ -677,6 +708,14 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.type('z');
     assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\sqrt{z}');
     await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $\\sqrt{z}$');
+    await freshPage();
+    await page.keyboard.type('rj');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Delete');
+    assert.deepEqual(await doc.evaluate(el=>[el.editor.state.doc.childCount,el.editor.state.selection.$head.index(0)]),[2,1],
+      'Forward Delete at the end of the document leaves the empty input line under the caret');
+    await freshPage();
+    console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
     assert.deepEqual(errors,[]);
     console.log('PASS: shipped Lua document, repeated Enter, caret X/Y, CJK preedit/commit, and split-prefix ink through a delayed native frame');
   }catch(error){

@@ -11,6 +11,13 @@ const {chromium}=require('playwright');
 const measureHybridTyping=require('./native-hybrid-typing-scenario.cjs');
 const delay=ms=>new Promise(done=>setTimeout(done,ms));
 
+async function fontCacheEnvironment(profile){
+  if(!process.argv.includes('--unwritable-font-cache'))return {};
+  const file=path.join(profile,'font-cache-blocker');
+  await fs.writeFile(file,'A file cannot contain a cache directory.');
+  return {TEXMFCACHE:path.join(file,'cache')};
+}
+
 function webViewEndpoint(port){
   return new Promise((resolve,reject)=>{
     const request=http.get({host:'127.0.0.1',port,path:'/json/version',timeout:2000},response=>{
@@ -37,7 +44,7 @@ async function run(exe){
   await new Promise(resolve=>listener.listen(0,'127.0.0.1',resolve));
   const port=listener.address().port;
   await new Promise(resolve=>listener.close(resolve));
-  const child=spawn(exe,[],{cwd:path.dirname(exe),windowsHide:true,stdio:['ignore','ignore','pipe'],env:{...process.env,
+  const child=spawn(exe,[],{cwd:path.dirname(exe),windowsHide:true,stdio:['ignore','ignore','pipe'],env:{...process.env,...await fontCacheEnvironment(profile),
     WEBVIEW2_USER_DATA_FOLDER:profile,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port}});
   let stderr='';
@@ -60,7 +67,12 @@ async function run(exe){
     await page.locator('#start-page[open] [data-start-action=blank]').click();
     const session=await context.newCDPSession(page);
     await page.exposeFunction('lineaeTestInput',(method,params)=>session.send(method,params));
-    console.log('WebView displacement in CSS pixels',JSON.stringify(await page.evaluate(measureHybridTyping)));
+    if(process.argv.includes('--stress')){
+      await page.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current');
+      await page.locator('#native-tex-preview canvas').first().click();
+      const options=process.argv.includes('--soak')?{steps:1000}:{};
+      console.log('Packaged WebView seeded editing',JSON.stringify(await require('./native-hybrid-stress.cjs')(page,options)));
+    }else console.log('WebView displacement in CSS pixels',JSON.stringify(await page.evaluate(measureHybridTyping)));
   }finally{
     await browser?.close().catch(()=>{});
     if(child.exitCode===null)child.kill();
@@ -70,7 +82,7 @@ async function run(exe){
 }
 async function embedded(exe){
   const profile=await fs.mkdtemp(path.join(os.tmpdir(),'lineae-hybrid-ci-'));
-  const child=spawn(exe,['--lineae-hybrid-typing-check'],{env:{...process.env,WEBVIEW2_USER_DATA_FOLDER:profile},
+  const child=spawn(exe,['--lineae-hybrid-typing-check'],{env:{...process.env,...await fontCacheEnvironment(profile),WEBVIEW2_USER_DATA_FOLDER:profile},
     stdio:['ignore','ignore','pipe'],windowsHide:true});
   let output='';
   child.stderr.setEncoding('utf8');
@@ -85,6 +97,7 @@ async function embedded(exe){
     await fs.rm(profile,{recursive:true,force:true,maxRetries:8,retryDelay:250}).catch(()=>{});
   }
 }
-const inProcess=process.argv[2]==='--embedded';
-const executable=path.resolve((inProcess?process.argv[3]:process.argv[2])??'apps/desktop/src-tauri/target/debug/lineae.exe');
+const args=process.argv.slice(2);
+const inProcess=args.includes('--embedded');
+const executable=path.resolve(args.find(arg=>!arg.startsWith('--'))??'apps/desktop/src-tauri/target/debug/lineae.exe');
 (inProcess?embedded:run)(executable).catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,6 +1,7 @@
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {counterProfile} from '../../latex/counter-profile.mjs';
 import {installParagraphLayout} from '../typesetting/paragraph-layout.js';
+import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
 import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
 import {appendPageRegionGuides} from '../ui/page-region-guides.mjs';
@@ -171,12 +172,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   document.head.append(paginationStyle);
 
   let frame = 0;
-let profile = engineProfile.documentStyle();
+  let profile = engineProfile.documentStyle();
   let furniture = readPageFurniture();
   let maketitle = false;
   let lineBreaks = [];
   let lineBreaksDoc = null;
   let lastLayoutDoc = null;
+  let singleSheet = null;
   let layoutPass = 0;
   let settled = false;
   installLineBreaks(editor);
@@ -483,11 +485,7 @@ if (engineProfile.engine === 'pdflatex') {
 
   let deferredLayout = false;
   let composingText = false;
-  let editQuietUntil=0,quietTimer=0;
-  function noteHybridChange(){
-    if(document.body.classList.contains('native-tex-rich-edit'))editQuietUntil=performance.now()+180;
-  }
-  editor.on('transaction',({transaction})=>{if(transaction.docChanged)noteHybridChange();});
+  let idleLayout=null;
   editable.addEventListener('compositionstart', () => { composingText = true; }, true);
   editable.addEventListener('compositionend', () => {
     composingText = false;
@@ -499,20 +497,40 @@ if (engineProfile.engine === 'pdflatex') {
       repaginate();
     }
   });
+  // A text edit in a single-column sheet of prose can change glyph shaping
+  // without changing any following block's position. Shape that paragraph
+  // with the full engine, then compare its actual footprint to the last plan.
+  // Structural edits, new lines of ink and changes to the paper still replan.
+  function updateParagraphInPlace() {
+    const doc=editor.state.doc,previous=lastLayoutDoc;
+    if(!singleSheet||!previous||doc===previous||doc.childCount!==previous.childCount||!doc.sameMarkup(previous)||
+        !document.body.classList.contains('native-tex-rich-edit')||editable.clientWidth!==singleSheet.width)return false;
+    const start=previous.content.findDiffStart(doc.content),end=previous.content.findDiffEnd(doc.content);
+    if(start===null||!end)return false;
+    const old=previous.resolve(start),next=doc.resolve(start);
+    if(old.depth!==1||next.depth!==1||!old.sameParent(previous.resolve(end.a))||!next.sameParent(doc.resolve(end.b))||
+        !old.parent.sameMarkup(next.parent)||!old.parent.content.size||!next.parent.content.size||
+        next.parent.content.content.some(child=>!child.isText))return false;
+    const index=next.index(0),position=next.before(),element=editor.view.nodeDOM(position);
+    if(!element||index!==old.index(0))return false;
+    paragraphLayout.layout(paragraphPreamble,position);
+    const height=element.getBoundingClientRect().height/layoutScale(page);
+    if(Math.abs(height-singleSheet.heights[index])>1/64)return false;
+    lastLayoutDoc=doc;
+    settled=true;
+    window.dispatchEvent(new CustomEvent('lineae-layout',{detail:{scope:'paragraph'}}));
+    return true;
+  }
   function layout() {
     frame = 0;
     if (composingText || editor.view.composing || !editable.isConnected || !page.getClientRects().length) {
       deferredLayout = true;
       return;
     }
-    // Native pages already present the rest of the document. Keep the last
-    // pagination while the editable paragraph is changing. Flush the latest
-    // model on the first quiet frame, or immediately after leaving hybrid edit.
-    if(document.body.classList.contains('native-tex-rich-edit')&&performance.now()<editQuietUntil){
-      schedule();
-      return;
-    }
     deferredLayout = false;
+    window.dispatchEvent(new Event('lineae-before-layout'));
+    if(updateParagraphInPlace())return;
+    singleSheet=null;
     // Measuring removes the page's reserved height, which briefly shrinks the
     // scrollable document. While scrolled down the browser clamps scrollY to
     // that smaller height and never restores it, so the page jumped whenever a
@@ -531,7 +549,6 @@ if (engineProfile.engine === 'pdflatex') {
       settled = false;
     }
     layoutPass += 1;
-    window.dispatchEvent(new Event('lineae-before-layout'));
     const emptyMeta = !meta.textContent.trim();
     meta.dataset.empty = String(emptyMeta);
     page.dataset.pagination = mode;
@@ -856,6 +873,13 @@ if (engineProfile.engine === 'pdflatex') {
     page.dataset.pageCount = String(plan.pageCount);
     renderSheets(plan.pageCount);
     renderTableHeaders(tablePlans, blocks, compactOffset);
+    const doc=editor.state.doc;
+    if(plan.pageCount===1 && !pageBreaks.length && (page.dataset.globalColumns??'1')==='1' &&
+        document.body.classList.contains('native-tex-hybrid') && children.length===doc.childCount &&
+        children.every((el,i)=>el.parentNode===editable && el.tagName==='P' && doc.child(i).type.name==='paragraph' &&
+          doc.child(i).content.content.every(child=>child.isText))){
+      singleSheet={width:editable.clientWidth,heights:blocks.map(block=>block.height)};
+    }
     delete page.dataset.paginationMeasuring;
     if (layoutPass >= 2) settleLayout();
     restoreScroll();
@@ -864,15 +888,28 @@ if (engineProfile.engine === 'pdflatex') {
   }
 
   function schedule() {
-    const delay=editQuietUntil-performance.now();
-    if(delay>0&&document.body.classList.contains('native-tex-rich-edit')){
-      if(!quietTimer)quietTimer=setTimeout(()=>{quietTimer=0;schedule();},Math.ceil(delay));
+    // The mounted paragraph can paint immediately. Measure the underlying
+    // whole-document flow once the browser has time after that paint.
+    if(document.body.classList.contains('native-tex-rich-edit')){
+      // Idle time may occur between every keystroke. Wait for a paint
+      // without another edit before spending idle time on hidden sheets.
+      cancelAnimationFrame(frame);
+      if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
+      frame=requestAnimationFrame(()=>{
+        frame=0;
+        if(window.requestIdleCallback)idleLayout=window.requestIdleCallback(()=>{
+          idleLayout=null;
+          layout();
+        });
+        else frame=requestAnimationFrame(layout);
+      });
       return;
     }
-    clearTimeout(quietTimer);quietTimer=0;
+    if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
     if (!frame) frame = requestAnimationFrame(layout);
   }
   function repaginate() {
+    singleSheet=null;
     settled = false;
     layoutPass = 0;
     schedule();
@@ -952,12 +989,13 @@ if (engineProfile.engine === 'pdflatex') {
 
   return {
     setEngine(next) {
+      if(typeof next==='string')next=getTypesettingProfile(next);
       paragraphLayout.setProfile(next);
       if (next) {
         engineProfile=next;
         applyProfile(paragraphPreamble);
       } else reportCjkPrecision?.(null);
-      schedule();
+      repaginate();
     },
     update(preamble) {
       applyProfile(preamble);
@@ -987,13 +1025,6 @@ if (engineProfile.engine === 'pdflatex') {
     toggle() {
       return this.setMode(mode === 'pages' ? 'flow' : 'pages');
     },
-    getEngine: () => engine,
-    setEngine(nextEngine) {
-      if (nextEngine === 'pdflatex' || nextEngine === 'xelatex') {
-        engine = nextEngine;
-        applyProfile(paragraphPreamble || '');
-        repaginate();
-      }
-    },
+    getEngine: () => engineProfile.engine,
   };
 }

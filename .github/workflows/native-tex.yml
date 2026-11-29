@@ -54,7 +54,9 @@ jobs:
             sha256: aeea57a8d1db33fdc509e0ac45a324043cef00e8fbe82b5d2aeba33b8bb5542d
             tlarch: x86_64-linux
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Three 1,000-edit legacy comparisons follow the real TeX benchmarks.
+    # On Windows the 300-page comparison alone can occupy over 25 minutes.
+    timeout-minutes: ${{ inputs.large_documents && inputs.warm_repetitions >= 1000 && 100 || 45 }}
     defaults:
       run:
         shell: bash
@@ -95,7 +97,8 @@ jobs:
           node --test tests/native-math-baseline.test.mjs tests/native-math-probe.test.mjs \
             tests/display-math-blocks.test.mjs tests/native-tex-project.test.mjs tests/native-math-hit.test.mjs \
             tests/native-math-source.test.mjs tests/native-math-warm-pages.test.mjs tests/native-surface.test.mjs \
-            tests/project-composition.test.mjs tests/native-paragraph-geometry.test.mjs
+            tests/project-composition.test.mjs tests/native-paragraph-geometry.test.mjs tests/native-frame-stream.test.mjs \
+            tests/native-page-window.test.mjs
           bash -n scripts/install-native-tex-ci.sh
       - name: Build the native preview frontend
         run: |
@@ -286,12 +289,6 @@ jobs:
           LINEAE_NATIVE_DEGRADED_PAGE="$LINEAE_NATIVE_EVIDENCE_DIR/native-degraded-pages.json" \
           LINEAE_NATIVE_DEGRADED_PDF="$LINEAE_NATIVE_EVIDENCE_DIR/native-degraded.pdf" \
           node tests/native-tex-preview-browser.cjs
-      - name: Measure the legacy browser on the same source and edits
-        if: ${{ !inputs.browser_only && inputs.large_documents }}
-        env:
-          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions }}
-          LINEAE_LEGACY_LATENCY_DIR: ${{ github.workspace }}/artifacts/native-tex
-        run: node tests/math-editing-browser.cjs
       - name: Check the engine-off workspace in the desktop WebView
         if: ${{ !inputs.browser_only }}
         run: |
@@ -320,7 +317,15 @@ jobs:
           TEXMFVAR: ${{ github.workspace }}/.native-tex/texlive/texmf-var
           TEXMFCONFIG: ${{ github.workspace }}/.native-tex/texlive/texmf-config
           TEXMFHOME: ${{ github.workspace }}/.native-tex/texlive/texmf-home
-        run: node tests/native-hybrid-typing-webview.cjs --embedded
+        run: |
+          node tests/native-hybrid-typing-webview.cjs --embedded
+          node tests/native-hybrid-typing-webview.cjs --embedded --unwritable-font-cache
+      - name: Measure the legacy browser on the same source and edits
+        if: ${{ !inputs.browser_only && inputs.large_documents }}
+        env:
+          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions }}
+          LINEAE_LEGACY_LATENCY_DIR: ${{ github.workspace }}/artifacts/native-tex
+        run: node tests/math-editing-browser.cjs
       - name: Preserve actual protocol, source, logs and clean reference PDF
         if: ${{ always() && !inputs.browser_only }}
         uses: actions/upload-artifact@v4

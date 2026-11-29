@@ -1,4 +1,4 @@
-const CSS_PER_SP = (96 / 72) / 65781.76;
+import {CSS_PER_SP} from '../../typesetting/rtex/page-pixels.mjs';
 
 // Coordinates from a page display list are already in page space. Do not
 // apply a paragraph fragment offset or the Canvas backing-store DPR again.
