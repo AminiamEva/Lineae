@@ -1964,8 +1964,12 @@ A & B \\
     await paper.focus();
     await page.keyboard.press('Delete');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent.trimStart()==='后中');
-    await page.keyboard.press('End');
-    let literalText=await paper.locator('p').textContent();
+    // Compose at the paragraph end even when TeX layout just split the
+    // editable text into decorated runs after Delete.
+    let literalText=await paper.locator('p').evaluate(paragraph=>{
+      getSelection().collapse(paragraph,paragraph.childNodes.length);
+      return paragraph.textContent;
+    });
     for (const symbol of ['\\','$','`','，']) {
       await compose('x');
       await waitForText(literalText+'x');

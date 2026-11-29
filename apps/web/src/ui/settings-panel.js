@@ -42,7 +42,7 @@ function section(name) {
   return details;
 }
 
-export function installSettingsPanel({config,onApply,onImport,onExport,getDocument,applyDocument,getEngine,applyEngine,onClose}) {
+export function installSettingsPanel({config,ctexControl,shortcutPriority,onApply,onImport,onExport,getDocument,applyDocument,getEngine,applyEngine,onClose}) {
   const dialog = document.createElement('dialog');
   dialog.id = 'settings-panel';
   dialog.className = 'settings-panel';
@@ -111,6 +111,9 @@ export function installSettingsPanel({config,onApply,onImport,onExport,getDocume
         configFields(value,group,currentPath);
         if (group.dataset.settingsGroup === 'typesetting') {
           engine = engineFields(group,group.querySelector('[data-setting="typesetting.defaultEngine"]'),getEngine);
+          group.querySelector('summary').after(labeledRow(t('CTeX 中文排版','CTeX Chinese typesetting'),ctexControl.input));
+        } else if (group.dataset.settingsGroup === 'keybindings') {
+          group.querySelector('summary').after(shortcutPriority.button,shortcutPriority.message);
         }
         parent.append(group);
       } else parent.append(labeledRow(labelFor(key),inputFor(currentPath,value)));
@@ -157,6 +160,7 @@ export function installSettingsPanel({config,onApply,onImport,onExport,getDocume
     fields.replaceChildren();
     error.textContent = '';
     configFields(config.value,fields);
+    ctexControl.refresh();
     originalLayout = getDocument?.() ?? null;
     layoutControls = null;
     if (originalLayout) documentFields(originalLayout);
@@ -188,5 +192,16 @@ export function installSettingsPanel({config,onApply,onImport,onExport,getDocume
     const bounds = dialog.getBoundingClientRect();
     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) close();
   });
-  return {dialog,refreshEngine(){ if (dialog.open) engine.update(); },show() { render(); if (!dialog.open) dialog.showModal(); },relocalize() { if (dialog.open) render(); }};
+  return {
+    dialog,
+    refreshEngine() { if (dialog.open) engine.update(); },
+    show() {
+      render();
+      if (!dialog.open) {
+        dialog.showModal();
+        ctexControl.refresh();
+      }
+    },
+    relocalize() { if (dialog.open) render(); },
+  };
 }
