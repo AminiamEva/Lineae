@@ -593,27 +593,35 @@ async function testDesktopDocument(browser, origin, initial) {
       });
       await sheet.locator('canvas').click();
     }
-    await freshPage();
-    const beforeTitle=revision;
-    let resumeHeading,draftTitle;
-    holdUpdate=new Promise(resolve=>{resumeHeading=resolve;});
-    try{
-      await page.keyboard.type('#');
-      await cdp.send('Input.imeSetComposition',{text:'biaoti',selectionStart:6,selectionEnd:6});
-      await cdp.send('Input.insertText',{text:'这是标题'});
-      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
-      assert.equal(await doc.locator('h1').innerText(),'这是标题');
-      draftTitle=(await glyphPositions()).glyphs;
-    }finally{holdUpdate=null;resumeHeading();}
-    await expect.poll(()=>paintedSourceAfter(beforeTitle),{timeout:60000}).toContain('\\section{这是标题}');
-    const headingDL=published.pages[0]?.dl??Object.values(published.pages)[0].dl;
-    const titleGlyphs=headingDL.lines.flatMap(l=>l.items).filter(g=>g[0]==='g' && '这是标题'.includes(String.fromCodePoint(g[2])));
-    assert.equal(titleGlyphs.map(g=>String.fromCodePoint(g[2])).join(''),'这是标题');
-    const titleBox=await sheet.locator('canvas').boundingBox();
-    const titleDrift={x:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].x-titleBox.width*g[4]/headingDL.page_width))),
-      y:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].y-titleBox.height*g[5]/headingDL.page_height)))};
-    console.log('First typed Chinese heading at 144%',titleDrift);
-    assert.ok(titleDrift.x<=2 && titleDrift.y<=2,JSON.stringify(titleDrift));
+    async function firstChineseHeading(confirmEmpty){
+      await freshPage();
+      const beforeTitle=revision;
+      if(confirmEmpty){
+        await page.keyboard.type('#');
+        await expect.poll(()=>paintedSourceAfter(beforeTitle),{timeout:60000}).toContain('\\section{}');
+      }
+      let resumeHeading,draftTitle;
+      holdUpdate=new Promise(resolve=>{resumeHeading=resolve;});
+      try{
+        if(!confirmEmpty)await page.keyboard.type('#');
+        await cdp.send('Input.imeSetComposition',{text:'biaoti',selectionStart:6,selectionEnd:6});
+        await cdp.send('Input.insertText',{text:'这是标题'});
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        assert.equal(await doc.locator('h1').innerText(),'这是标题');
+        draftTitle=(await glyphPositions()).glyphs;
+      }finally{holdUpdate=null;resumeHeading();}
+      await expect.poll(()=>paintedSourceAfter(beforeTitle),{timeout:60000}).toContain('\\section{这是标题}');
+      const headingDL=published.pages[0]?.dl??Object.values(published.pages)[0].dl;
+      const titleGlyphs=headingDL.lines.flatMap(l=>l.items).filter(g=>g[0]==='g' && '这是标题'.includes(String.fromCodePoint(g[2])));
+      assert.equal(titleGlyphs.map(g=>String.fromCodePoint(g[2])).join(''),'这是标题');
+      const titleBox=await sheet.locator('canvas').boundingBox();
+      const titleDrift={x:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].x-titleBox.width*g[4]/headingDL.page_width))),
+        y:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].y-titleBox.height*g[5]/headingDL.page_height)))};
+      console.log('First typed Chinese heading at 144%',{confirmEmpty,...titleDrift});
+      assert.ok(titleDrift.x<=2 && titleDrift.y<=2,JSON.stringify(titleDrift));
+    }
+    await firstChineseHeading(false);
+    await firstChineseHeading(true);
     await freshPage();
     const beforeMath=revision;
     let proceed,activeMath,retainedMath,firstMath;

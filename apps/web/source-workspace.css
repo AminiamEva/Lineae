@@ -124,7 +124,7 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
   .document-status :is(.document-status-metrics,.document-status-counts) {gap:3px!important}
   .document-status .document-status-notices {min-width:0;flex:0 1 auto}
   .document-status .document-zoom {gap:1px}
-  .document-status .tex-modes {width:max-content;grid-template-columns:repeat(3,max-content)}
+  .document-status .tex-modes {width:max-content;grid-template-columns:repeat(3,1fr)}
 }
 @media(max-width:899px) {
   .tex-workspace.is-expanded {inset:var(--tex-toolbar-bottom,110px) 0 36px}

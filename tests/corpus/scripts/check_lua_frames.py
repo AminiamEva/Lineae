@@ -354,27 +354,31 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
             process.wait()
 
 
-def compare_direct(project, main, captured, work, seconds):
+def compare_direct(project, main, captured, work, seconds, converge=False):
     # Use the same installed fonts and ordinary Lua font loader as the host.
     # The archived reference build used --safer, which disables luaotfload
     # on some TeX Live releases. Preserve the archival comparison separately.
-    direct = work / "direct"
+    direct = work / ("latexmk" if converge else "direct")
     direct.mkdir()
     options = ["lualatex", "--nosocket", "--no-shell-escape", "-interaction=batchmode",
                "-halt-on-error", "-output-directory=" + str(direct), main]
-    for _ in range(2):
-        process = subprocess.run(options, cwd=project, timeout=seconds,
-                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if converge:
+        options = ["latexmk", "-norc", "-lualatex", "-bibtex", "-interaction=nonstopmode", "-halt-on-error",
+                   "-latexoption=--nosocket", "-latexoption=--no-shell-escape", "-outdir=" + str(direct), main]
+    prefix = "converged_control_" if converge else "direct_"
+    for _ in range(1 if converge else 2):
+        process = subprocess.run(options, cwd=project, timeout=seconds, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if process.returncode:
-            return {"direct_status": "compile_failed"}
+            return {prefix + "status": "compile_failed"}
     pdf = direct / (Path(main).stem + ".pdf")
     if not pdf.is_file() or not captured.is_file():
-        return {"direct_status": "missing_pdf"}
-    result = {"direct_status": "compared", "direct_pages": pdf_pages(pdf),
-              "direct_word_boxes_identical": pdf_geometry(captured) == pdf_geometry(pdf)}
+        return {prefix + "status": "missing_pdf"}
+    result = {prefix + "status": "compared", prefix + "pages": pdf_pages(pdf),
+              prefix + "word_boxes_identical": pdf_geometry(captured) == pdf_geometry(pdf)}
     ink = {}
     compare_ink(captured, pdf, ink, work)
-    result.update({"direct_" + key:value for key,value in ink.items()})
+    result.update({prefix + key:value for key,value in ink.items()})
     return result
 
 
@@ -402,17 +406,20 @@ def check(args, row, declared):
     try:
         with tempfile.TemporaryDirectory(dir=args.work) as scratch:
             inspection = args.inspection / row["id"] if args.inspection else None
-            if args.compare_direct and inspection is None:
+            controls = args.compare_direct or args.compare_converged
+            if controls and inspection is None:
                 inspection = Path(scratch) / "capture"
             item.update(capture(args.rtex, project, main, args.work, args.timeout, reference_words,
-                                args.verify_pdf or args.compare_direct,
+                                args.verify_pdf or controls,
                                 reference if args.compare_ink and reference_words is not None else None,
                                 inspection, args.clean_control))
-            if args.compare_direct and (inspection / "native.pdf").is_file():
-                try:
-                    item.update(compare_direct(project, main, inspection / "native.pdf", Path(scratch), args.timeout))
-                except (ValueError, OSError, ET.ParseError, subprocess.SubprocessError) as error:
-                    item["direct_status"] = type(error).__name__
+            if controls and (inspection / "native.pdf").is_file():
+                for enabled, converge in [(args.compare_direct, False), (args.compare_converged, True)]:
+                    if enabled:
+                        try:
+                            item.update(compare_direct(project, main, inspection / "native.pdf", Path(scratch), args.timeout, converge))
+                        except (ValueError, OSError, ET.ParseError, subprocess.SubprocessError) as error:
+                            item["converged_control_status" if converge else "direct_status"] = type(error).__name__
     except TimeoutError:
         item["native"] = "timeout"
     if "pages" in item and "reference_pages" in item:
@@ -432,6 +439,7 @@ def main():
     parser.add_argument("--cropped-from",type=Path,help="Review cropped editor entries through their clean PDF path; match their source hashes")
     parser.add_argument("--compare-ink",action="store_true",help="Compare actual and archived PDF ink on every page at a 576-pixel long edge")
     parser.add_argument("--compare-direct",action="store_true",help="Also compare to a fresh two-pass LuaLaTeX run using the installed Lua font loader")
+    parser.add_argument("--compare-converged",action="store_true",help="Compare independent latexmk output after bibliography and index convergence")
     parser.add_argument("--with-reference",action="store_true",help="Replay only cases with an archived reference PDF")
     args = parser.parse_args()
     cropped = None

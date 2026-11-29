@@ -346,6 +346,13 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(!composing && sameNode && offset!==null && old===live && paragraph.stops?.has(offset) &&
           (!pin || !framePending() || paintedDocument===view?.state.doc && paintedDocument))
         return {stop:physicalStop(paragraph,offset,scale),offset,exact:true};
+      // Adding the first Han glyph can make the first section taller than
+      // TeX's top skip. Its old Latin/empty baseline cannot anchor that row,
+      // even when it was confirmed before the IME committed the glyph.
+      if(block.matches('h1') && !/\p{Script=Han}/u.test(old??'')){
+        const first=firstHeadingReference(scale);
+        if(first)return first;
+      }
       // A section can suppress first-line indentation without changing the
       // paragraph's markup. Preserve its measured starting column while the
       // word is extended, including when the caret is on a wrapped line.
@@ -353,7 +360,6 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(block.matches('p') && !composing && old && paragraph.entry.node && paragraph.stops?.has(0) &&
          currentNode(block)?.sameMarkup(paragraph.entry.node) && ['start','left','justify'].includes(getComputedStyle(block).textAlign))
         return {offset:0,stop:paragraph.stops.get(0)};
-      if(!old){const first=firstHeadingReference(scale);if(first)return first;}
       if(matches(paragraph,block) && !paragraph.stops?.size && paragraph.rows[0]){
         const row=paragraph.rows[0],box=canvas(row.page)?.getBoundingClientRect();
         if(block.matches('p') && box?.height)return paragraphReference(block,row.page,box,scale,row.baseline*box.height);

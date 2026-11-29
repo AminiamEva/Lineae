@@ -36,7 +36,8 @@ const columns=['id','declared_engine','entry_sha256','editor','paragraph_edit','
   'max_media_difference_bp','compared_output_PDF_pages','pages_with_identical_PDF_word_boxes',
   'all_PDF_word_boxes_identical','PDF_pages_within_1bp','raster_pages_576px','identical_raster_pages',
   'pages_with_different_raster_dimensions','raster_pixels','pixels_differing_by_more_than_16_gray_levels',
-  'fresh_two_pass_control','fresh_control_pages','fresh_word_boxes_identical','fresh_compared_raster_pages','fresh_identical_raster_pages','diagnostics'];
+  'fresh_two_pass_control','fresh_control_pages','fresh_word_boxes_identical','fresh_compared_raster_pages','fresh_identical_raster_pages',
+  'fresh_latexmk_control','latexmk_pages','latexmk_word_boxes_identical','latexmk_compared_raster_pages','latexmk_identical_raster_pages','diagnostics'];
 const report=[columns];
 const summary={};
 for(const [id,{row,runs,browser}] of [...cases].sort(([a],[b])=>a.localeCompare(b))){
@@ -50,6 +51,7 @@ for(const [id,{row,runs,browser}] of [...cases].sort(([a],[b])=>a.localeCompare(
   const pdf=output.findLast(r=>r.pdf_geometry_identical!==undefined)??{};
   const raster=output.findLast(r=>r.raster_pages!==undefined)??{};
   const direct=output.findLast(r=>r.direct_status!==undefined)??{};
+  const converged=output.findLast(r=>r.converged_control_status!==undefined)??{};
   const layout=runs.findLast(r=>r.pages!==undefined)??{};
   const outcomes=[...new Set(runs.map(r=>r.native))];
   const diagnostic=[...new Set(runs.flatMap(r=>[r.diagnostic,r.reference_geometry_error,r.pdf_geometry_error,r.raster_error].filter(Boolean)))].join(' / ');
@@ -58,11 +60,13 @@ for(const [id,{row,runs,browser}] of [...cases].sort(([a],[b])=>a.localeCompare(
     browser?.browser,browser?.open_mode,browser?.target,browser?.edit,browser?.saved_edit,browser?.source_fallback,browser?.open_ms,
     row.targets?.state,row.targets?.glyphs,row.targets?.atoms,row.targets?.cells,row.targets?.invalid,
     initial.reference_build,initial.reference_pages,initial.reference_sha_matches,initial.native,last.native,
-    outcomes.length>1?outcomes.join(' / '):'',row.cropped?'clean_pdf':'registered_or_clean',layout.page_count_matches,layout.pages,layout.exact_pages,
+    outcomes.length>1?outcomes.join(' / '):'',row.cropped||pdf.diagnostic==='image_capture'?'clean_pdf':'registered_or_clean',layout.page_count_matches,layout.pages,layout.exact_pages,
     compared.pdf_words,compared.matched_words,compared.words_within_1bp,compared.max_media_error_bp,
     pdf.native_pdf_pages,pdf.pdf_geometry_identical_pages,pdf.pdf_geometry_identical,pdf.pdf_pages_within_1bp,
     raster.raster_pages,raster.raster_identical_pages,raster.raster_size_mismatch_pages,raster.raster_pixels,raster.raster_pixels_differing_by_16,
-    direct.direct_status,direct.direct_pages,direct.direct_word_boxes_identical,direct.direct_raster_pages,direct.direct_raster_identical_pages,diagnostic]);
+    direct.direct_status,direct.direct_pages,direct.direct_word_boxes_identical,direct.direct_raster_pages,direct.direct_raster_identical_pages,
+    converged.converged_control_status,converged.converged_control_pages,converged.converged_control_word_boxes_identical,
+    converged.converged_control_raster_pages,converged.converged_control_raster_identical_pages,diagnostic]);
 }
 writeFileSync(destination,report.map(fields=>fields.map(v=>String(v??'').replace(/[\t\r\n]/g,' ')).join('\t')).join('\n')+'\n');
 console.log(JSON.stringify({entries:cases.size,finalNativeOutcomes:summary}));
