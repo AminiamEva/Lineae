@@ -44,6 +44,10 @@ jobs:
           sed -i "s|./source-workspace.css|./source-workspace.css?v=${GITHUB_SHA}|; s|./project.css|./project.css?v=${GITHUB_SHA}|" apps/web/index.html
           sed -i "s|./pages.css|./pages.css?v=${GITHUB_SHA}|; s|./editor.mjs|./editor.mjs?v=${GITHUB_SHA}|" apps/web/index.html
           sed -i "s|\.mjs';|.mjs?v=${GITHUB_SHA}';|" apps/web/editor.mjs
+      - name: Stage the promotional homepage
+        run: |
+          mkdir -p apps/web/homepage
+          cp -R app/index.html app/assets app/src apps/web/homepage/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web
