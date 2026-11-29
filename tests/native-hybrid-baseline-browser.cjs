@@ -18,7 +18,7 @@ const source=['\\documentclass{article}','% UTF-8 source offsets: 中文𠮷','\
 async function capture(inputSource=source) {
   const root=await fs.mkdtemp(join(tmpdir(),'lineae-hybrid-coordinates-'));
   await fs.writeFile(join(root,'main.tex'),inputSource);
-  const child=spawn(process.env.RTEX_EXECUTABLE??'rtex',['serve','--project',root,'--main','main.tex','--build',join(root,'build'),'--eligibility','allowlist'],
+  const child=spawn(process.env.RTEX_EXECUTABLE??'rtex',['serve','--no-picture-cache','--project',root,'--main','main.tex','--build',join(root,'build'),'--eligibility','allowlist'],
     {stdio:['pipe','pipe','pipe'],windowsHide:true});
   let errors='';
   child.stderr.on('data',d=>{errors=(errors+d).slice(-4000);});
@@ -857,10 +857,15 @@ async function testDesktopDocument(browser, origin, initial) {
           function editingPoint(){
             const range=document.getSelection().getRangeAt(0);
             const rect=range.getBoundingClientRect(),box=sheet.querySelector('canvas').getBoundingClientRect();
-            const ctx=document.createElement('canvas').getContext('2d'),style=getComputedStyle(e.element);
-            ctx.font=style.fontStyle+' '+style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
-            return Math.max(Math.abs(rect.left-box.left-box.width*stop.x),
-              Math.abs(rect.top+ctx.measureText('Mg').fontBoundingBoxAscent*zoom-box.top-box.height*stop.y));
+            // Read the terminal line's actual baseline. An unzoomed canvas
+            // reports different ascent rounding than a zoomed DOM text run.
+            const marker=document.createElement('i');
+            marker.style.cssText='display:inline-block;width:0;height:0;margin:0;padding:0;border:0;vertical-align:baseline';
+            e.element.append(marker);
+            try{
+              return Math.max(Math.abs(rect.left-box.left-box.width*stop.x),
+                Math.abs(marker.getBoundingClientRect().bottom-box.top-box.height*stop.y));
+            }finally{marker.remove();}
           }
           const error=Math.max(pos(),editingPoint());
           for(let i=0;i<8;i++)overlay.present(frame,captured.versions.source_revision);

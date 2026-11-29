@@ -926,7 +926,10 @@ impl Session {
             command.env("TEXMFCACHE", cache);
         }
         let main_file = lock(&self.snapshot).main_file.clone();
-        command.args(["serve", "--project"]).arg(&self.root)
+        // rtex 0.0.8's background picture cache clips its imported PDF at
+        // the TeX box. A stroke or shadow may extend beyond that box. Draw
+        // the original vectors on the registered page, keeping its edit map.
+        command.args(["serve", "--no-picture-cache", "--project"]).arg(&self.root)
             .arg(format!("--main={main_file}")).arg("--build").arg(self.root.join("build"))
             .args(["--eligibility", "allowlist", "--compile-timeout-ms", "30000", "--pass-timeout-ms", "60000"])
             .stdin(Stdio::piped());

@@ -249,7 +249,7 @@ def capture(engine, project, main, work, seconds, reference, verify_pdf, referen
     # fresh directory per case. The persistent font cache belongs to the run.
     with tempfile.TemporaryDirectory(dir=work) as tmp, tempfile.TemporaryFile(dir=work) as log:
         process = subprocess.Popen(
-            [engine, "serve", "--project", str(project), "--main", main, "--build", tmp,
+            [engine, "serve", "--no-picture-cache", "--project", str(project), "--main", main, "--build", tmp,
              "--eligibility", "allowlist", "--pass-timeout-ms", str(seconds * 1000)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, start_new_session=True,
         )

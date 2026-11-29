@@ -662,12 +662,16 @@ fn operate_checked(
 mod tests {
     use super::*;
     fn fixture() -> (ProjectRoots, PathBuf) {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let directory =
-            std::env::temp_dir().join(format!("lineae-原生 验收-{}-{}", std::process::id(), stamp));
+        let id = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
+        let directory = std::env::temp_dir().join(format!(
+            "lineae-原生 验收-{}-{stamp}-{id}", std::process::id()
+        ));
         std::fs::create_dir(&directory).unwrap();
         let root = directory.canonicalize().unwrap();
         let roots = ProjectRoots::default();
