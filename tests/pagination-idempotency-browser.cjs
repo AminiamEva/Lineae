@@ -180,13 +180,6 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
         return [word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
           tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)];
       });
-      if(!compactStats.every(Boolean)){
-        const rects=await statusBar.evaluate(footer=>{
-          const r=selector=>{const b=footer.querySelector(selector)?.getBoundingClientRect();return b&&[Math.round(b.left),Math.round(b.top),Math.round(b.right),Math.round(b.bottom)];};
-          return {footer:r('.document-status'),items:r('.document-status-items'),actions:r('.document-status-actions'),zoom:r('.document-zoom'),modes:r('.tex-modes'),ctex:r('#enable-ctex')};
-        });
-        console.log('COMPACT_DEBUG',width,JSON.stringify(compactStats),JSON.stringify(rects));
-      }
       assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible at ${width}px`);
     }
     await standalone.setViewportSize({width:1440,height:950});
