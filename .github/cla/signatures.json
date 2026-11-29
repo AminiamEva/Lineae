@@ -1,4 +1,23 @@
 {
   "version": "1.0",
-  "signatures": []
+  "signatures": [
+    {
+      "github_id": 331471026,
+      "github_login": "zhumohan632-rgb",
+      "comment_id": 7252239803,
+      "comment_url": "https://github.com/AminiamEva/Lineae/pull/55#issuecomment-7252239803",
+      "signed_at": "2026-11-29T07:04:06Z",
+      "sha256_zh": "f64e583ffde79b99f4afa89b109687c64594603bc255596ab1c410f7d37f5fa5",
+      "sha256_en": "6fa86aafd7a65a7b4d10460d56275c0dac1c83606f889eccb98fc2fb516e0df1"
+    },
+    {
+      "github_id": 90745572,
+      "github_login": "Jeff-Giff",
+      "comment_id": 7252312729,
+      "comment_url": "https://github.com/AminiamEva/Lineae/pull/56#issuecomment-7252312729",
+      "signed_at": "2026-11-29T07:10:57Z",
+      "sha256_zh": "f64e583ffde79b99f4afa89b109687c64594603bc255596ab1c410f7d37f5fa5",
+      "sha256_en": "6fa86aafd7a65a7b4d10460d56275c0dac1c83606f889eccb98fc2fb516e0df1"
+    }
+  ]
 }

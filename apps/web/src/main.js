@@ -1830,12 +1830,10 @@ function updatePageSetup(patch){
   applyPageSetup();
 }
 function ctexEffectiveSource() {
+  if (projectFileKind==='bib' || /\.bib$/i.test(filename)) return '';
   const project=projectExplorer?.model;
   if (projectFileKind==='tex' && project && project.activeFileId!==project.mainFileId) return project.file(project.mainFileId).draft;
   return sourceView?.hidden===false ? sourceView.value : source();
-}
-function ctexHasHan() {
-  return hasHanDocumentText(ctexEffectiveSource());
 }
 function updateCtexEnabled(enabled) {
   const project=projectExplorer?.model;
@@ -2206,7 +2204,7 @@ async function ensureCtexBeforeSave(snapshot, {notify=true}={}) {
   if (!snapshot) return snapshot;
   const project=projectExplorer?.model;
   // Project saves preserve the on-disk source (comments, CRLF and exact
-  // spelling). ctex can be enabled explicitly with the status toggle; only
+  // spelling). ctex can be enabled explicitly in Settings; only
   // standalone/export saves receive the automatic declaration. BibTeX is not a
   // TeX document and must never receive a ctex declaration.
   if (projectFileKind==='tex' && project) return snapshot;
@@ -3562,15 +3560,22 @@ installKeybindings(window, {
     return shortcutActions[scope][command](context,event);
   },
 });
-// Trackpad pinch arrives as a ctrl+wheel event. Listening on the window keeps
-// the document zoom in charge everywhere in the app; otherwise the desktop
-// webview would zoom its own UI when the pointer is outside the paper.
+// Trackpad pinch arrives as a ctrl+wheel event without a Control key press.
+let controlKeyHeld = false;
+function trackControlKey(event) { controlKeyHeld = event.ctrlKey; }
+window.addEventListener('keydown', trackControlKey, true);
+window.addEventListener('keyup', trackControlKey, true);
+window.addEventListener('blur', () => { controlKeyHeld = false; });
+
+// Listening on the window keeps document zoom in charge outside the paper.
 window.addEventListener('wheel', event => {
   if (event.defaultPrevented || !event.ctrlKey || !config.value.interface.zoomOnCtrlWheel) return;
   event.preventDefault();
   const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
-  const speed = event.deltaMode === 0 && Math.abs(event.deltaY) < 50 ? 0.24 : 0.12;
-  setZoom(wheelZoom-event.deltaY*units*speed);
+  const smallPixelDelta = event.deltaMode === 0 && Math.abs(event.deltaY) < 50;
+  const speed = smallPixelDelta ? 0.24 : 0.12;
+  const webPinch = smallPixelDelta && !controlKeyHeld && !window.lineaeDesktop;
+  setZoom(wheelZoom - event.deltaY * units * speed * (webPinch ? 1.5 : 1));
   clearTimeout(zoomSaveTimer);
   zoomSaveTimer=setTimeout(saveZoom,200);
 }, { passive: false });
@@ -3601,7 +3606,7 @@ footer.append(documentStatus.metrics,documentStatus.notices,environment,statusAc
 document.body.append(footer);
 sourceView.mountStatus(documentStatus.metrics,documentStatus.notices);
 scale();updatePaginationButton();
-const shortcutPriority=installShortcutPriority({host:statusItems,before:null,noticeHost:documentStatus.notices,getBindings:()=>config.bindings});
+const shortcutPriority=installShortcutPriority({getBindings:()=>config.bindings});
 function nativeProsePosition(paragraph,from,to){
   if(!sourceView.hidden||!paragraph?.parts)return null;
   const project=projectExplorer?.model,composition=projectDocument.composition;
@@ -4455,7 +4460,7 @@ function newNativeMath(text,display,numbering){
   const node=editor.schema.nodes[display?'mathBlock':'math'].create({latex:text,display,delimiter});
   return {node,open,close,initial:empty?.from16??operator?.to16??text.length};
 }
-ctexControl=installEnableCtex({host:statusActions,before:null,getSource:ctexEffectiveSource,hasHan:ctexHasHan,setEnabled:updateCtexEnabled});
+ctexControl=installEnableCtex({getSource:ctexEffectiveSource,setEnabled:updateCtexEnabled});
 nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:desktopEngineToggle()||nativeWorkspaceRequested(),documentZoom:Number(zoom.value),
   richEditor:editor.view.dom,
   createRichPositionIndex:()=>nativeParagraphIndex(editor),
@@ -6643,7 +6648,7 @@ function restoreSettingsFocus() {
   if (sourceView.editorView?.hasFocus) sourceView.focus();
   else if (editor.view.hasFocus()) editor.view.focus();
 }
-settingsPanel=installSettingsPanel({config,onClose:restoreSettingsFocus,getEngine:engineSettingsState,applyEngine:changeEngine,onApply:applyImportedPreferences,onImport:()=>importConfig.click(),onExport:()=>exportConfig.click(),getDocument:()=>{sourceView.flush();return documentParts.start?structuredClone(pageSetup):null;},applyDocument:updatePageSetup});
+settingsPanel=installSettingsPanel({config,ctexControl,shortcutPriority,onClose:restoreSettingsFocus,getEngine:engineSettingsState,applyEngine:changeEngine,onApply:applyImportedPreferences,onImport:()=>importConfig.click(),onExport:()=>exportConfig.click(),getDocument:()=>{sourceView.flush();return documentParts.start?structuredClone(pageSetup):null;},applyDocument:updatePageSetup});
 scheduleEngine();
 const settingsButton=document.createElement('button');settingsButton.id='settings-open';settingsButton.type='button';settingsButton.append(icon('settings'));settingsButton.onclick=()=>settingsPanel.show();
 const narrowStatus=matchMedia('(max-width:540px)');
@@ -6655,7 +6660,7 @@ narrowStatus.addEventListener('change',positionSettingsButton);
 positionSettingsButton();
 // Let the native dialog return focus to the active editor and its selection.
 settingsButton.addEventListener('mousedown',event=>{
-  if (event.button===0 && (editor.view.hasFocus() || sourceView.editorView?.hasFocus)) event.preventDefault();
+  if (event.button===0 && (paper.contains(document.activeElement) || sourceView.editorView?.hasFocus)) event.preventDefault();
 });
 document.addEventListener('lineae-open-settings',()=>settingsPanel.show());
 document.addEventListener('lineae-open-outline',()=>projectExplorer.showOutline());

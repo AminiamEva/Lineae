@@ -1,4 +1,4 @@
-// Step 3: the Enable ctex footer control.
+// CTeX document setting, including defaults and source edits.
 const { chromium } = require('playwright');
 const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
@@ -28,63 +28,58 @@ const CHINESE = '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{docume
     await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(900);
 
-    const button = page.locator('#enable-ctex');
-    assert.equal(await button.count(), 1, 'Enable ctex button exists');
-    assert.equal(await button.getAttribute('aria-label'), 'Enable ctex');
-    assert.equal(await button.getAttribute('aria-pressed'), 'true', 'default document enables ctex');
-
-    const order = await page.evaluate(() => {
-      const priority = document.querySelector('#keyboard-priority');
-      const message = document.querySelector('#keyboard-priority-message');
-      const ctex = document.querySelector('#enable-ctex');
-      const modes = document.querySelector('.tex-modes');
-      const position = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      return { priorityBeforeMessage: position(priority, message), messageBeforeCtex: position(message, ctex), ctexBeforeModes: position(ctex, modes) };
-    });
-    assert.deepEqual(order, { priorityBeforeMessage: true, messageBeforeCtex: true, ctexBeforeModes: true });
+    assert.equal(await page.locator('.document-status #enable-ctex').count(), 0);
+    const openSettings = () => page.locator('#settings-open').click();
+    const closeSettings = () => page.locator('#settings-close').click();
+    const ctex = page.locator('#settings-panel [data-settings-group=typesetting] #enable-ctex');
+    await openSettings();
+    assert.equal(await ctex.isChecked(), true, 'new documents start with CTeX enabled');
+    assert.equal(await ctex.isDisabled(), false);
+    await closeSettings();
 
     await page.locator('[data-source-mode=source]').click();
-    await page.locator('.cm-content').waitFor({ state: 'visible' });
-    await page.waitForTimeout(400);
+    const code = page.locator('.cm-content');
+    await code.waitFor();
     const sourceText = () => page.evaluate(() => [...document.querySelectorAll('.cm-line')].map(line => line.textContent).join('\n'));
     const replaceSource = async text => {
-      await page.locator('.cm-content').click();
+      await code.click();
       await page.keyboard.press('Control+A');
       await page.keyboard.insertText(text);
-      await page.waitForTimeout(600);
     };
-    assert.match(await sourceText(), /\\usepackage\[UTF8\]\{ctex\}/, 'default source declares ctex');
-
+    assert.match(await sourceText(), /\\usepackage\[UTF8\]\{ctex\}/);
     await replaceSource(ENGLISH);
-    assert.equal(await button.getAttribute('aria-pressed'), 'false', 'plain source turns the button off');
+    await openSettings();
+    assert.equal(await ctex.isChecked(), false, 'the checkbox reflects an imported or edited preamble');
+    await ctex.check();
+    await closeSettings();
+    assert.equal(((await sourceText()).match(/\\usepackage\[UTF8\]\{ctex\}/g) || []).length, 1);
 
-    await button.click();
-    await page.waitForTimeout(500);
-    assert.equal(await button.getAttribute('aria-pressed'), 'true', 'clicking enables ctex');
-    assert.match(await sourceText(), /\\usepackage\[UTF8\]\{ctex\}/, 'enabling inserts one declaration');
-    assert.equal(((await sourceText()).match(/\\usepackage\[UTF8\]\{ctex\}/g) || []).length, 1, 'declaration is not duplicated');
+    await openSettings();
+    await ctex.uncheck();
+    await closeSettings();
+    assert.equal(await sourceText(), ENGLISH);
 
     await replaceSource(CHINESE);
-    assert.equal(await button.getAttribute('aria-pressed'), 'false', 'source without ctex is off even with Han');
-    await button.click();
-    await page.waitForTimeout(500);
-    assert.equal(await button.getAttribute('aria-pressed'), 'true', 'Han text can still enable ctex');
-    await button.click();
-    await page.waitForTimeout(300);
-    assert.equal(await button.getAttribute('aria-pressed'), 'true', 'disabling with Han present is a no-op');
-    assert.match(await sourceText(), /\\usepackage\[UTF8\]\{ctex\}/, 'Han guard leaves the declaration intact');
+    await openSettings();
+    assert.equal(await ctex.isChecked(), false);
+    await ctex.check();
+    assert.equal(await ctex.isDisabled(), true, 'CTeX stays enabled while the source contains Chinese text');
+    await closeSettings();
+    assert.match(await sourceText(), /\\usepackage\[UTF8\]\{ctex\}/);
 
+    await code.focus();
     await page.keyboard.press('Control+Z');
-    await page.waitForTimeout(500);
-    const afterUndo = await button.getAttribute('aria-pressed');
+    await openSettings();
+    assert.equal(await ctex.isChecked(), false, 'undo updates the checkbox');
+    await closeSettings();
+    await code.focus();
     await page.keyboard.press('Control+Y');
-    await page.waitForTimeout(500);
-    const afterRedo = await button.getAttribute('aria-pressed');
-    assert.equal(afterUndo, 'false', 'undo restores the earlier ctex state');
-    assert.equal(afterRedo, 'true', 'redo restores the enabled state');
+    await openSettings();
+    assert.equal(await ctex.isChecked(), true, 'redo updates the checkbox');
+    await closeSettings();
 
     assert.deepEqual(errors, []);
-    console.log('PASS Enable ctex control');
+    console.log('PASS CTeX settings control');
   } finally {
     await browser.close();
     server.close();

@@ -1,6 +1,6 @@
 // Pure ctex recognition and source rewriting.
 //
-// Every caller (the Enable ctex button, paste, export and typesetting) should
+// Every caller (the CTeX setting, paste, export and typesetting) should
 // derive the ctex state from this module instead of using narrow per-caller
 // regexes. The functions preserve unrelated source byte-for-byte.
 

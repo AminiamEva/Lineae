@@ -189,6 +189,10 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
 .setting-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,46%);gap:12px;align-items:center;margin:8px 0;font:12px system-ui;}
 .setting-row input,.setting-row select {box-sizing:border-box;min-width:0;width:100%;font:12px system-ui;}
 .setting-row input[type=checkbox] {justify-self:end;width:16px;height:16px;}
+.settings-panel #keyboard-priority {margin-block:8px 2px;padding:4px 9px;border-radius:7px;font-size:12px;}
+.settings-panel #keyboard-priority[aria-pressed=true] {color:var(--control-ink);background:var(--control-selected);}
+.settings-panel #keyboard-priority:disabled {opacity:.6;cursor:default;}
+.settings-panel .shortcut-priority-message {display:block;margin:4px 0;color:light-dark(#a32c25,#ffb4ac);font-size:12px;overflow-wrap:anywhere;}
 #engine-resolution, #engine-diagnostics, #default-engine-help {display:block;margin:4px 0 10px;font:12px/1.45 system-ui;overflow-wrap:anywhere;}
 #engine-diagnostics {padding-inline-start:1.4em;}
 #engine-diagnostics[hidden] {display:none;}

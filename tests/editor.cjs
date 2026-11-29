@@ -748,8 +748,20 @@ async function verifySelectionGeometry(page, paper, importSource) {
       }
       return Number(document.querySelector('input[type=range]').value);
     });
-    assert.ok(pinchZoom > 100,'Small pinch deltas accumulate into a zoom change');
+    assert.equal(pinchZoom,104,'Small web pinch deltas accumulate at 150% of the previous speed');
     await page.keyboard.press('Control+0');
+    await page.keyboard.down('Control');
+    try {
+      await paper.evaluate(element=>element.dispatchEvent(
+        new WheelEvent('wheel',{deltaY:-25,ctrlKey:true,bubbles:true,cancelable:true})));
+      assert.equal(await page.locator('input[type=range]').inputValue(),'106','Ctrl+wheel keeps the previous speed for small deltas');
+    } finally {
+      await page.keyboard.up('Control');
+    }
+    await page.keyboard.press('Control+0');
+    assert.equal(await paper.evaluate(element=>element.dispatchEvent(
+      new WheelEvent('wheel',{deltaY:-25,bubbles:true,cancelable:true}))),true,'Plain wheel keeps its default action');
+    assert.equal(await page.locator('input[type=range]').inputValue(),'100','Plain wheel does not zoom');
     await page.keyboard.press('Control+-');
     assert.equal(await page.locator('input[type=range]').inputValue(),'90');
     await page.keyboard.press('Control+=');
@@ -1952,8 +1964,12 @@ A & B \\
     await paper.focus();
     await page.keyboard.press('Delete');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent.trimStart()==='后中');
-    await page.keyboard.press('End');
-    let literalText=await paper.locator('p').textContent();
+    // Compose at the paragraph end even when TeX layout just split the
+    // editable text into decorated runs after Delete.
+    let literalText=await paper.locator('p').evaluate(paragraph=>{
+      getSelection().collapse(paragraph,paragraph.childNodes.length);
+      return paragraph.textContent;
+    });
     for (const symbol of ['\\','$','`','，']) {
       await compose('x');
       await waitForText(literalText+'x');

@@ -441,7 +441,6 @@ main { padding:125px 24px 60px; overflow:auto; }
   :is(.document-status-page,.document-status-words,.document-status-characters)::after {
     content:attr(data-short); font-size:10px;
   }
-  .document-status #enable-ctex { display:none; }
   .document-status .document-zoom { gap:3px; }
   .document-zoom input[type=range] { display:none; }
   .document-status .document-zoom button { width:17px; padding-inline:2px; }
@@ -460,11 +459,6 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-status button { padding:1px 6px; border-radius:7px; font-size:10px; background:color-mix(in srgb,var(--control-surface) 56%,transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--control-edge) 55%,transparent); transition:background-color .18s ease,transform .18s ease,box-shadow .18s ease; }
 .document-status button:hover { background:var(--control-hover); }
 .document-status button:active { transform:scale(.96); }
-.document-status #keyboard-priority { flex-shrink:0; max-width:180px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.document-status #keyboard-priority[aria-pressed=true] { color:var(--control-ink); background:var(--control-selected); }
-.document-status #enable-ctex { flex-shrink:0; white-space:nowrap; }
-.document-status #enable-ctex[aria-pressed=true] { color:light-dark(#0059c7,#9bc8ff); background:light-dark(#dceaff,#343d50); }
-.document-status .shortcut-priority-message { margin:0; max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:light-dark(#a32c25,#ffb4ac); }
 .native-tex-open main { margin-right:min(44vw,720px); }
 #native-tex-preview { position:fixed; right:0; top:var(--tex-toolbar-bottom,100px); bottom:var(--document-status-clearance); width:min(44vw,720px); z-index:10; background:light-dark(#f2f3f5,#242426); border-left:1px solid light-dark(#ccd1d9,#555); padding:12px; overflow:auto; box-sizing:border-box; }
 #native-tex-preview[hidden] { display:none; }
