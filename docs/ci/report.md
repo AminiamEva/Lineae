@@ -93,6 +93,8 @@ PR 使用实际 base/head 的 merge-base 到 head；Push 使用 before..after，
 
 ## 明确答复
 
+合并后核对发现一个基础设施启动问题（46279773454）：GitHub 即使跳过正式发布 Job，也会校验其可复用调用链；macos-release → desktop-release 的父调用缺少子层已有的 `actions: read`。已补齐这个只读能力，发布写权限不变。新增 `workflow-permissions.mjs` 在 Linux Web 的轻量验证阶段递归检查所有调用边（包括未执行的 Tag/发布路径），静态复现原错误并验证修复；这补足 actionlint 和手动完整测试未覆盖的权限校验。该错误与上述产品失败分开记录。
+
 | 问题 | 答复 |
 |---|---|
 | 遗漏测试 / 新增测试用例 / 修改断言？ | 均为 0；77 项执行记录全部映射，511 个测试资源保持不变。新增的是 CI 基础设施检查，不是产品测试用例。 |

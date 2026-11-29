@@ -109,6 +109,7 @@ jobs:
     uses: ./.github/workflows/desktop-release.yml
     permissions:
       contents: write
+      actions: read
     with:
       validated: true
       version: ${{ needs.build.outputs.version }}
