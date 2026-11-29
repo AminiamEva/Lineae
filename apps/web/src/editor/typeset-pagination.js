@@ -565,6 +565,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     deferredLayout = false;
     window.dispatchEvent(new Event('lineae-before-layout'));
+    // Arrow keys, mouse selection and the IME can move the DOM caret before
+    // selectionchange runs. A decoration transaction would otherwise restore
+    // the previous model selection while it redraws the paragraph.
+    if (editor.view.hasFocus()) editor.view.domObserver.flush();
     if(updateParagraphInPlace())return;
     singleSheet=null;
     // Measuring removes the page's reserved height, which briefly shrinks the

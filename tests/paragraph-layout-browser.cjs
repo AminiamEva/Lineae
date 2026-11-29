@@ -68,6 +68,27 @@ const server=createServer(async(req,res)=>{
   assert.equal(await value(),previous);
  }
  await ime.detach();
+ // A pointer or keyboard move can arrive in the very frame that redraws
+ // the paragraph. Move the real browser caret before its async selectionchange.
+ const reflow=await abstract.evaluate(el=>new Promise(resolve=>{
+  const editor=el.closest('.ProseMirror').editor,{view}=editor;
+  const start=view.posAtDOM(el,0),end=start+view.state.doc.nodeAt(start-1).content.size;
+  editor.commands.setTextSelection(start);view.focus();
+  const style=document.createElement('style');
+  style.textContent='.document-page blockquote p {width:28ch!important}';
+  document.head.append(style);
+  window.addEventListener('lineae-before-layout',()=>{
+   getSelection().collapse(el,el.childNodes.length);
+   window.addEventListener('lineae-layout',()=>{
+    const caret=getSelection();
+    resolve({expected:end,model:view.state.selection.head,dom:view.posAtDOM(caret.anchorNode,caret.anchorOffset)});
+    style.remove();
+   },{once:true});
+  },{once:true});
+  view.dom.dispatchEvent(new Event('lineae-caption-layout'));
+ }));
+ assert.equal(reflow.dom,reflow.expected);
+ assert.equal(reflow.model,reflow.expected);
  await page.locator('[data-source-mode=source]').click();
  assert.equal((await page.locator('.cm-content').innerText()).trimEnd(),source.trimEnd());
  assert.deepEqual(errors,[]);

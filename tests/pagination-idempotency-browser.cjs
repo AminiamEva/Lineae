@@ -172,13 +172,20 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     for (const width of [375,358]) {
       await standalone.setViewportSize({width,height:800});
       const compactStats = await statusBar.evaluate(footer=>{
+        // A save can finish at any time during a resize. Exercise the
+        // occupied notice region even on a fast machine where it has cleared.
+        const notice=footer.querySelector('#status');
+        const previous={text:notice.textContent,hidden:notice.hidden};
+        notice.textContent='Saved';notice.hidden=false;
         const word=footer.querySelector('.document-status-words').getBoundingClientRect();
         const characters=footer.querySelector('.document-status-characters').getBoundingClientRect();
         const actions=footer.querySelector('.document-status-actions').getBoundingClientRect();
         const zoom=footer.querySelector('.document-zoom').getBoundingClientRect();
         const tabs=[...footer.querySelectorAll('.tex-modes button')];
-        return [word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
+        const result=[word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
           tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)];
+        notice.textContent=previous.text;notice.hidden=previous.hidden;
+        return result;
       });
       assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible at ${width}px`);
     }
