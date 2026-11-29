@@ -19,6 +19,13 @@
   --paper: var(--p-paper);
   --line:  var(--p-line);
   --ink-3: var(--p-muted);
+  /* semantic: accent (the Lineae UI green) */
+  --accent:            #3c6042;
+  --accent-ink:        #3c6042;
+  --accent-ink-strong: #2c4a31;
+  --accent-on:         #fbfaf6;
+  --accent-on-3:       #c6d6c3;
+  --font-text:"Palatino Linotype","Book Antiqua",Palatino,"Source Serif 4","Songti SC","STSong","Noto Serif CJK SC","SimSun",serif;
   /* semantic: inverted band */
   --band-bg:  var(--p-ink);
   --band-fg:  var(--p-paper);
@@ -40,16 +47,22 @@ html[data-theme="dark"]{
   --band-fg:  oklch(0.20 0.012 260);
   --band-line:  oklch(0.80 0.008 95);
   --band-ink-3: oklch(0.46 0.01 260);
+  --accent:            #afcea6;
+  --accent-ink:        #a9caa0;
+  --accent-ink-strong: #c3deba;
+  --accent-on:         #17291b;
+  --accent-on-3:       #33503a;
   color-scheme: dark;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{
-  font-family:"Palatino Linotype","Book Antiqua",Palatino,"Source Serif 4","Songti SC","STSong","Noto Serif CJK SC","SimSun",serif;
+  font-family:var(--font-text);
   font-size:19px;line-height:1.75;
   color:var(--ink);background:var(--paper);
   -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   text-rendering:optimizeLegibility;
+  -webkit-text-stroke:.4px currentColor;
   transition:background .25s var(--ease),color .25s var(--ease);
 }
 img{max-width:100%;display:block}
@@ -60,7 +73,9 @@ a{color:inherit}
 button,[role=button]{cursor:pointer;font:inherit}
 :root{--ease:cubic-bezier(.22,.61,.21,1)}
 .mono{font-family:ui-monospace,"IBM Plex Mono","SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;font-feature-settings:"tnum" 1,"liga" 1}
-.kicker{font-family:ui-monospace,"IBM Plex Mono","SFMono-Regular",Menlo,Consolas,monospace;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+.kicker{font-family:var(--font-text);font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+/* already-bold display text needs no extra stroke */
+h1,h2,h3,.manifesto,.index-row .name,.cap-title,.hero-sub strong{-webkit-text-stroke:0}
 [id]{scroll-margin-top:76px}
 
 /* inverted band: local re-theme via variable shadowing */
@@ -68,6 +83,11 @@ button,[role=button]{cursor:pointer;font:inherit}
   background:var(--band-bg);color:var(--band-fg);
   --ink:var(--band-fg);--paper:var(--band-bg);--line:var(--band-line);--ink-3:var(--band-ink-3);
 }
+/* philosophy band keeps the accent green in both themes */
+#philosophy{
+  --band-bg:var(--accent);--band-fg:var(--accent-on);--band-line:#52795a;--band-ink-3:var(--accent-on-3);
+}
+html[data-theme="dark"] #philosophy{--band-line:#8db587}
 
 /* ruled paper background: visible vertical hairlines */
 .ruled{
@@ -91,7 +111,7 @@ html[data-theme="dark"] .brand .logo-light{display:none}
 html[data-theme="dark"] .brand .logo-dark{display:block}
 .site-nav{margin-left:auto;display:flex;align-items:center;gap:24px}
 .site-nav a.nav-link{
-  font-family:ui-monospace,"IBM Plex Mono",Menlo,Consolas,monospace;
+  font-family:var(--font-text);
   font-size:15px;letter-spacing:.08em;text-decoration:none;
   padding:6px 2px;border-bottom:1px solid transparent;transition:border-color .2s var(--ease);
 }
@@ -108,7 +128,7 @@ html[data-theme="dark"] .brand .logo-dark{display:block}
 html[data-theme="dark"] .icon-btn .ic-moon{display:none}
 html[data-theme="dark"] .icon-btn .ic-sun{display:block}
 .lang-toggle{
-  font-family:ui-monospace,"IBM Plex Mono",Menlo,Consolas,monospace;
+  font-family:var(--font-text);
   font-size:14px;letter-spacing:.06em;line-height:1;
   border:1px solid var(--ink);border-radius:999px;background:transparent;color:var(--ink);
   padding:8px 13px;transition:background .2s var(--ease),color .2s var(--ease);
@@ -118,7 +138,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
 html[data-theme="dark"] .lang-toggle{color-scheme:dark}
 .btn{
   display:inline-flex;align-items:center;gap:8px;
-  font-family:ui-monospace,"IBM Plex Mono",Menlo,Consolas,monospace;
+  font-family:var(--font-text);
   font-size:15px;letter-spacing:.04em;
   padding:10px 22px;border-radius:999px;border:1px solid var(--ink);
   text-decoration:none;background:transparent;color:var(--ink);
@@ -150,13 +170,13 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
   font-weight:700;text-wrap:balance;margin:22px 0 30px;
 }
 .hero h1 .thin{font-weight:400;color:var(--ink-3)}
-.hero-sub{max-width:40em;margin:0 auto;font-size:clamp(19px,1.5vw,22px);color:var(--ink-3)}
+.hero-sub{max-width:40em;margin:0 auto;font-size:clamp(19px,1.5vw,22px);color:var(--accent-ink)}
 .hero-sub p + p{margin-top:.6em}
-.hero-sub strong{color:var(--ink);font-weight:700}
+.hero-sub strong{color:var(--accent-ink-strong);font-weight:700}
 .hero-cta{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:38px}
 .hero-badges{
   display:flex;flex-wrap:wrap;justify-content:center;margin-top:46px;
-  font-family:ui-monospace,"IBM Plex Mono",Menlo,Consolas,monospace;
+  font-family:var(--font-text);
   font-size:16px;letter-spacing:.05em;color:var(--ink);
 }
 .hero-badges span{display:inline-flex;align-items:center;flex:none}
@@ -180,10 +200,10 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
   vertical-align:text-bottom;margin-left:2px;animation:blink 1.1s steps(1) infinite;
 }
 @keyframes blink{50%{opacity:0}}
-.typeset-strip .arrow{font-family:ui-monospace,monospace;font-size:20px;color:var(--ink-3);padding:0 6px}
+.typeset-strip .arrow{font-family:var(--font-text);font-size:20px;color:var(--ink-3);padding:0 6px}
 .typeset-strip .out{padding:22px 24px;font-size:1.25em;overflow-x:auto}
 .typeset-strip .out .katex{font-size:1.05em !important}
-.typeset-strip .out .fallback{font-family:ui-monospace,monospace;font-size:13px;color:var(--ink-3)}
+.typeset-strip .out .fallback{font-family:var(--font-text);font-size:13px;color:var(--ink-3)}
 
 /* ---------- dark band / manifesto ---------- */
 .band{padding:clamp(80px,14vh,160px) clamp(16px,4vw,48px)}
@@ -208,13 +228,13 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
   text-decoration:none;color:var(--ink);
   transition:background .18s var(--ease),color .18s var(--ease);
 }
-.index-row:hover,.index-row:focus-visible{background:var(--ink);color:var(--paper)}
-.index-row .no{font-family:ui-monospace,monospace;font-size:15px;color:var(--ink-3);transition:color .18s var(--ease)}
-.index-row:hover .no,.index-row:focus-visible .no{color:var(--ink-3)}
+.index-row:hover,.index-row:focus-visible{background:var(--accent);color:var(--accent-on)}
+.index-row .no{font-family:var(--font-text);font-size:15px;color:var(--ink-3);transition:color .18s var(--ease)}
+.index-row:hover .no,.index-row:focus-visible .no{color:var(--accent-on-3)}
 .index-row .name{font-size:clamp(20px,1.65vw,25px);font-weight:700;line-height:1.3}
 .index-row .desc{font-size:17px;line-height:1.7;color:var(--ink-3);transition:color .18s var(--ease)}
-.index-row:hover .desc,.index-row:focus-visible .desc{color:var(--ink-3)}
-.index-row .goto{font-family:ui-monospace,monospace;font-size:14px;transition:transform .18s var(--ease)}
+.index-row:hover .desc,.index-row:focus-visible .desc{color:var(--accent-on-3)}
+.index-row .goto{font-family:var(--font-text);font-size:14px;transition:transform .18s var(--ease)}
 .index-row:hover .goto,.index-row:focus-visible .goto{transform:translateX(4px)}
 /* inside dark band the hover inversion uses band colors automatically via variable shadowing */
 
@@ -228,8 +248,7 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
   border-top:1px solid var(--line);padding:14px 18px;
 }
 .shot figcaption .cap-title{font-weight:700;font-size:18px}
-.shot figcaption .cap-no{font-family:ui-monospace,monospace;font-size:14px;letter-spacing:.1em;color:var(--ink-3)}
-.shot figcaption .cap-note{font-family:ui-monospace,monospace;font-size:14px;color:var(--ink-3);text-align:right}
+.shot figcaption .cap-note{font-family:var(--font-text);font-size:14px;color:var(--ink-3);text-align:right}
 .shot.split figure{display:grid;grid-template-columns:1fr 1fr}
 .shot.split figcaption{grid-column:1/-1}
 .shot.split img + img{border-left:1px solid var(--line)}
@@ -240,7 +259,7 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
 .tech-cell:last-child{border-right:none}
 .tech-cell h3{font-size:22px;margin:14px 0 10px}
 .tech-cell p{font-size:17px;color:var(--ink-3);line-height:1.7}
-.tech-cell .glyph{font-family:ui-monospace,monospace;font-size:22px;line-height:1}
+.tech-cell .glyph{font-family:var(--font-text);font-size:22px;line-height:1}
 .note{
   margin-top:32px;padding:18px 22px;border:1px dashed var(--ink-3);
   font-size:17px;color:var(--ink-3);line-height:1.7;
@@ -271,11 +290,11 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
 .site-foot{padding:56px clamp(16px,4vw,48px) 72px;border-top:1px solid var(--line)}
 .foot-inner{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:1fr auto;gap:32px}
 .foot-inner .brand img{height:40px}
-.foot-tag{font-family:ui-monospace,monospace;font-size:14px;color:var(--ink-3);letter-spacing:.06em;margin-top:12px}
+.foot-tag{font-family:var(--font-text);font-size:14px;color:var(--ink-3);letter-spacing:.06em;margin-top:12px}
 .foot-links{display:flex;flex-wrap:wrap;gap:8px 24px;align-content:start}
-.foot-links a{font-family:ui-monospace,monospace;font-size:14.5px;letter-spacing:.06em;text-decoration:none;color:var(--ink-3);border-bottom:1px solid transparent;transition:border-color .2s var(--ease),color .2s var(--ease)}
+.foot-links a{font-family:var(--font-text);font-size:14.5px;letter-spacing:.06em;text-decoration:none;color:var(--ink-3);border-bottom:1px solid transparent;transition:border-color .2s var(--ease),color .2s var(--ease)}
 .foot-links a:hover{color:var(--ink);border-bottom-color:var(--ink)}
-.foot-fine{grid-column:1/-1;font-family:ui-monospace,monospace;font-size:14px;color:var(--ink-3);line-height:1.9;border-top:1px solid var(--line);padding-top:20px}
+.foot-fine{grid-column:1/-1;font-family:var(--font-text);font-size:14px;color:var(--ink-3);line-height:1.9;border-top:1px solid var(--line);padding-top:20px}
 .foot-fine a{color:var(--ink-3);text-decoration:underline;text-underline-offset:3px}
 .foot-fine a:hover{color:var(--ink)}
 
@@ -466,7 +485,6 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
         <img src="./assets/overview.png" alt="Lineæ 编辑一篇带数学符号的 LaTeX 文档" data-i18n-alt="alt.1" loading="eager">
         <figcaption>
           <span class="cap-title" data-i18n="cap.1">在排好版的页面上直接书写</span>
-          <span class="cap-no">FIG.01</span>
           <span class="cap-note" data-i18n="detail.1">概览</span>
         </figcaption>
       </figure>
@@ -478,7 +496,6 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
         <img src="./assets/math-editing.webp" alt="在文档中原位编辑数学公式" data-i18n-alt="alt.2b" loading="lazy">
         <figcaption>
           <span class="cap-title" data-i18n="cap.2">正文与公式，都在原地</span>
-          <span class="cap-no">FIG.02</span>
           <span class="cap-note" data-i18n="detail.2">正文与公式</span>
         </figcaption>
       </figure>
@@ -489,7 +506,6 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
         <img src="./assets/source-switching.webp" alt="在文档视图与 LaTeX 源码之间切换" data-i18n-alt="alt.3" loading="lazy">
         <figcaption>
           <span class="cap-title" data-i18n="cap.3">视觉编辑，原生 LaTeX</span>
-          <span class="cap-no">FIG.03</span>
           <span class="cap-note" data-i18n="detail.3">文档、源码、分屏</span>
         </figcaption>
       </figure>
@@ -501,7 +517,6 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
         <img src="./assets/tikz-editing.webp" alt="TikZ 源码编辑与渲染预览" data-i18n-alt="alt.4b" loading="lazy">
         <figcaption>
           <span class="cap-title" data-i18n="cap.4">TikZ 与电路图</span>
-          <span class="cap-no">FIG.04</span>
           <span class="cap-note">circuittikz · tikz</span>
         </figcaption>
       </figure>
@@ -512,7 +527,6 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
         <img src="./assets/project-editing.webp" alt="多文件 LaTeX 项目的文件树与编辑" data-i18n-alt="alt.5" loading="lazy">
         <figcaption>
           <span class="cap-title" data-i18n="cap.5">多文件项目</span>
-          <span class="cap-no">FIG.05</span>
           <span class="cap-note" data-i18n="detail.4">项目</span>
         </figcaption>
       </figure>
@@ -523,7 +537,6 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
         <img src="./assets/typesetting-fidelity.webp" alt="Lineæ 编辑视图与编译后 PDF 的并排对照" data-i18n-alt="alt.6" loading="lazy">
         <figcaption>
           <span class="cap-title" data-i18n="cap.6">朝着保真排版</span>
-          <span class="cap-no">FIG.06</span>
           <span class="cap-note" data-i18n="detail.5">排版还原</span>
         </figcaption>
       </figure>
