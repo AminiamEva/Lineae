@@ -428,6 +428,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const stack = (...names) => names.filter(Boolean).map(quote).join(',');
     const classOptions=/\\documentclass\s*(?:\[([^\]]*)\])?/.exec(preamble)?.[1]??'';
     const classSize=/(?:^|,)\s*12pt\s*(?:,|$)/.test(classOptions)?12:/(?:^|,)\s*11pt\s*(?:,|$)/.test(classOptions)?11:10;
+    page.dataset.classSize=String(classSize);
     const texPx=96/72.27;
     page.style.setProperty('--table-caption-intextsep',/\\setlength\s*\{\\intextsep\}/.test(preamble)?'var(--image-intextsep)':classSize===12?'14pt':'var(--image-intextsep)');
     // Standard classes place chapter text on fixed 25/30pt baseline grids,

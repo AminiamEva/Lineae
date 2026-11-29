@@ -3,9 +3,9 @@
 export const mathFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
   :host-context([data-paragraph-profile="xelatex"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"]) .ML__msubsup span[style*="font-size: 70%"] { font-size:66.666667%!important; }
-  :host-context([data-paragraph-profile="xelatex"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 8","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 8","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"][data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] { font-size:66.666667%!important; }
+  :host-context([data-paragraph-profile="xelatex"][data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 8","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"][data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 8","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
   /* TeX draws fraction and radical rules at \defaultrulethickness = 0.4pt at
      the 10pt design size (0.04em, i.e. 0.48pt at 12pt). MathLive clamps them
      to a 1px minimum, which renders the bars clearly too heavy. */
