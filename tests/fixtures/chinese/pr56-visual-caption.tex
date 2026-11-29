@@ -1,0 +1,45 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{subcaption}
+\begin{document}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=6cm]{example-image-a}
+\caption{图级自动多行题注：同一块样品在改变注入电流后出现非线性响应，测量时保持温度稳定并重复三次。横轴为归一化电流，纵轴为电压响应，实线为理论拟合曲线。拟合参数 $\alpha$ 与 $\beta$ 由最小二乘得到，残差分布见正文说明。}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{表级自动多行题注：不同温度下重复测量得到的电阻值，每个温度点测量三次并取平均。表中同时给出标准差与相对误差，便于比较不同测量条件的稳定性。}
+\begin{tabular}{lll}
+\toprule
+温度 & 电阻 & 标准差 \\
+\midrule
+300K & 985.18 & 0.06 \\
+250K & 985.24 & 0.05 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.44\textwidth}
+\centering
+\includegraphics[width=4cm]{example-image-a}
+\caption{子图一自动多行题注：左侧接触点位于样品长边中点，电流从右侧注入并从左侧流出，电压由另一对接触测得。}
+\end{subfigure}
+\begin{subfigure}{0.44\textwidth}
+\centering
+\includegraphics[width=4cm]{example-image-b}
+\caption{子图二自动多行题注：交换电流与电压接触后重复测量，两次结果取平均以消除接触不对称。}
+\end{subfigure}
+\caption{子图组自动多行总题注：两种接线构型分别测量后，可由 van der Pauw 关系解出电阻率，并进一步得到载流子浓度与迁移率。}
+\end{figure}
+
+\end{document}

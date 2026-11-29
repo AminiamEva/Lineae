@@ -1,0 +1,248 @@
+{
+ "name": "pr56-pagestyle-lastwins",
+ "ok": true,
+ "sourceHash": "966163aa3868b0bf9a0b76391bdef90186d76bf9cd83de975e065ae14e7c8917",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 61.688,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第一页",
+     "x": 84.785,
+     "y": 60.626,
+     "w": 43.039,
+     "h": 14.346
+    },
+    {
+     "text": "第一页正文。",
+     "x": 82.287,
+     "y": 90.699,
+     "w": 59.776,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.385,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 60.626,
+     "baseline": 76.034,
+     "x": 62.362,
+     "xMax": 127.824,
+     "text": "第一页1"
+    },
+    {
+     "y": 90.699,
+     "baseline": 100.662,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "第一页正文。"
+    },
+    {
+     "y": 801.385,
+     "baseline": 811.348,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "2",
+     "x": 62.362,
+     "y": 61.688,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第二页",
+     "x": 84.785,
+     "y": 60.626,
+     "w": 43.039,
+     "h": 14.346
+    },
+    {
+     "text": "第二页正文。",
+     "x": 82.287,
+     "y": 90.699,
+     "w": 59.776,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 295.147,
+     "y": 801.385,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 60.626,
+     "baseline": 76.034,
+     "x": 62.362,
+     "xMax": 127.824,
+     "text": "第二页2"
+    },
+    {
+     "y": 90.699,
+     "baseline": 100.662,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "第二页正文。"
+    },
+    {
+     "y": 801.385,
+     "baseline": 811.348,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "2"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "CVBWPE+LMRoman12-Bold-Identity-H",
+   "prefix": "CVBWPE",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "HXSFAT+FandolSong-Bold-Identity-H",
+   "prefix": "HXSFAT",
+   "base": "FandolSong-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "NGZDIW+FandolSong-Regular-Identity-H",
+   "prefix": "NGZDIW",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "CNDSMY+LMRoman10-Regular-Identity-H",
+   "prefix": "CNDSMY",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "CVBWPE+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 69.75
+   },
+   {
+    "text": "第一页",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "HXSFAT+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 68.25
+   },
+   {
+    "text": "第一页正文。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "NGZDIW+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 102
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "CNDSMY+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ],
+  [
+   {
+    "text": "2",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 69.75
+   },
+   {
+    "text": "第二页",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 95.25,
+    "y": 68.25
+   },
+   {
+    "text": "第二页正文。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 102
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

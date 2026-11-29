@@ -7,6 +7,8 @@ export function optimumParagraph(items,widths,options={}){
   const sums=Array.from({length:3},()=>[0]);
   for(const item of items){sums[0].push(sums[0].at(-1)+(item.type==='penalty'?0:item.width));sums[1].push(sums[1].at(-1)+(item.stretch??0));sums[2].push(sums[2].at(-1)+(item.shrink??0));}
   const breaks=items.flatMap((item,i)=>(item.type==='glue'&&items[i-1]?.type==='box'||item.type==='penalty'&&(item.cost??0)<10000)?[i]:[]);
+  // TeX resolves equal-demerits paths in favour of the later breakpoint.
+  const laterPath=(a,b)=>{for(let x=a,y=b;x&&y;x=x.previous,y=y.previous)if(x.index!==y.index)return x.index>y.index;return false;};
   function solve(tolerance,hyphenate,emergency,finalPass=false){
     let active=[{index:-1,next:0,line:0,fitness:1,cost:0,previous:null,hyphen:false}],final=[];
     for(const end of breaks){
@@ -41,7 +43,8 @@ export function optimumParagraph(items,widths,options={}){
         let next=end+1;while(next<items.length&&items[next].type!=='box') {if(items[next].type==='penalty'&&items[next].cost<=-10000)break;next++;}
         const key=(previous.line+1)+':'+fitness;
         const candidate={index:end,next,line:previous.line+1,fitness,cost,previous,hyphen:!!item.hyphen,start,natural,ratio:artificial?Math.max(-1,ratio):ratio,badness,width:width(previous.line)};
-        if(!best.has(key)||best.get(key).cost>cost)best.set(key,candidate);
+        const existing=best.get(key);
+        if(!existing||existing.cost>cost||existing.cost===cost&&laterPath(candidate,existing))best.set(key,candidate);
       }
       const added=[...best.values()];
       if(last)final=added;
@@ -55,9 +58,9 @@ export function optimumParagraph(items,widths,options={}){
       }).concat(added);
     }
     if(!final.length)return null;
-    let node=final.reduce((a,b)=>a.cost<b.cost?a:b),lines=[];
+    let node=final.reduce((a,b)=>a.cost<b.cost||a.cost===b.cost&&laterPath(b,a)?a:b),lines=[],demerits=node.cost;
     while(node.previous){lines.push({start:node.start,end:node.index,width:node.width,natural:node.natural,ratio:node.ratio,badness:node.badness,hyphen:node.hyphen});node=node.previous;}
-    return {lines:lines.reverse(),demerits:final.reduce((a,b)=>a.cost<b.cost?a:b).cost};
+    return {lines:lines.reverse(),demerits};
   }
   const passes = [[o.pretolerance,false,0],[o.tolerance,true,0]];
   if(!o.texFinalPass || o.emergencyStretch>0)passes.push([o.texFinalPass?o.tolerance:10000,true,o.emergencyStretch]);

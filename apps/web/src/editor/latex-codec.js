@@ -26,6 +26,7 @@ const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','
 export function serialize(node) {
   const content = (node.content ?? []).map((child,index,children) => {
     const value = serialize(child);
+    if (child.type === 'mathBlock' && children[index+1]?.attrs?.afterDisplay && value.endsWith('\n\n')) return value.slice(0,-1);
     const blank = /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value);
     // Raw owns its exact bytes, but a parent owns the separator after a raw
     // block when composing nodes, so Raw alone never normalizes its EOLs.

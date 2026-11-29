@@ -35,6 +35,7 @@ function emptyState() {
     enabled: false,
     oddEven: false,
     maketitle: false,
+    firstPage: '',
     scope: 'document',
     header: emptySlots(),
     footer: emptySlots(),
@@ -59,28 +60,29 @@ function assignSlot(region, slot, parity, value) {
   if (parity === 'even' || parity === 'both') region[slot].even = value;
 }
 
-export function readPageFurniture(preamble = '') {
-  const state = emptyState();
-  const style = /\\pagestyle\s*\{([^}]+)\}/.exec(preamble)?.[1]?.trim() || 'plain';
-  state.style = style === 'lineaeSection' ? 'fancy' : style;
-  state.enabled = style === 'fancy' || style === 'lineaeSection';
-  state.maketitle = /\\maketitle\b/.test(preamble);
-  state.scope = style === 'lineaeSection' || /\\fancypagestyle\s*\{lineaeSection\}/.test(preamble) ? 'section' : 'document';
-  state.rules.headWidth = /\\renewcommand\s*\{?\\headrulewidth\}?\s*\{([^}]*)\}/.exec(preamble)?.[1]?.trim()
-    || /\\headrulewidth\s*=\s*([^;\n]+)/.exec(preamble)?.[1]?.trim()
-    || '0.4pt';
-  state.rules.footWidth = /\\renewcommand\s*\{?\\footrulewidth\}?\s*\{([^}]*)\}/.exec(preamble)?.[1]?.trim()
-    || /\\footrulewidth\s*=\s*([^;\n]+)/.exec(preamble)?.[1]?.trim()
-    || '0pt';
-  const headHex = /\\headrule[^%\n]*\\color(?:\[HTML\])?\{#?([\da-f]{6})\}/i.exec(preamble)?.[1];
-  const footHex = /\\footrule[^%\n]*\\color(?:\[HTML\])?\{#?([\da-f]{6})\}/i.exec(preamble)?.[1];
-  if (headHex) state.rules.headColor = '#' + headHex.toLowerCase();
-  if (footHex) state.rules.footColor = '#' + footHex.toLowerCase();
+function namedStyleBlocks(text) {
+  const blocks = [];
+  const pattern = /\\fancypagestyle\s*\{([^}]*)\}\s*(?:\[[^\]]*\]\s*)?\{/g;
+  for (let match; (match = pattern.exec(text));) {
+    let depth = 0;
+    let index = pattern.lastIndex - 1;
+    for (; index < text.length; index++) {
+      if (text[index] === '\\') { index++; continue; }
+      if (text[index] === '{') depth++;
+      else if (text[index] === '}' && --depth === 0) break;
+    }
+    if (depth !== 0) continue;
+    blocks.push({ name: match[1].trim(), start: match.index, end: index + 1, body: text.slice(pattern.lastIndex, index) });
+    pattern.lastIndex = index + 1;
+  }
+  return blocks;
+}
 
+function assignCommands(text, state) {
   let footerTouched = false;
   let footerCleared = false;
   const commandPattern = /\\(fancyhead|fancyfoot|fancyhf|lhead|chead|rhead|lfoot|cfoot|rfoot)\s*(?:\[([^\]]*)\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
-  for (const match of preamble.matchAll(commandPattern)) {
+  for (const match of text.matchAll(commandPattern)) {
     const [, command, codes, raw] = match;
     if (command === 'fancyhf') {
       state.header = emptySlots();
@@ -96,6 +98,50 @@ export function readPageFurniture(preamble = '') {
       assignSlot(region, slot, parity, pageText(raw));
     }
   }
+  return {footerTouched, footerCleared};
+}
+
+export function readPageFurniture(preamble = '', body = '') {
+  const state = emptyState();
+  // Commands inside a named \fancypagestyle only apply to that style. The
+  // editor's own lineaeSection is the document style, so its body is inlined.
+  const named = namedStyleBlocks(String(preamble));
+  let source = String(preamble);
+  for (const block of [...named].reverse()) {
+    source = source.slice(0, block.start) + (block.name === 'lineaeSection' ? block.body : '') + source.slice(block.end);
+  }
+  // \pagestyle is a state command: the last declaration before the document
+  // body decides, matching typesetProfile.
+  const style = [...source.matchAll(/\\pagestyle\s*\{([^}]+)\}/g)].at(-1)?.[1]?.trim() || 'plain';
+  state.style = style === 'lineaeSection' ? 'fancy' : style;
+  state.enabled = style === 'fancy' || style === 'lineaeSection';
+  // \thispagestyle only affects the current page; only a declaration at the
+  // very start of the body describes page one.
+  state.firstPage = /^\s*\\thispagestyle\s*\{([^}]+)\}/.exec(String(body))?.[1]?.trim()
+    || /\\thispagestyle\s*\{([^}]+)\}/.exec(source)?.[1]?.trim() || '';
+  if (state.firstPage) {
+    const custom = named.find(block => block.name === state.firstPage);
+    if (custom) {
+      const probe = emptyState();
+      assignCommands(custom.body, probe);
+      const filled = REGIONS.some(region => SLOTS.some(slot => probe[region][slot].odd || probe[region][slot].even));
+      if (!filled && state.firstPage !== 'plain') state.firstPage = 'empty';
+    }
+  }
+  state.maketitle = /\\maketitle\b/.test(source);
+  state.scope = style === 'lineaeSection' || /\\fancypagestyle\s*\{lineaeSection\}/.test(source) ? 'section' : 'document';
+  state.rules.headWidth = /\\renewcommand\s*\{?\\headrulewidth\}?\s*\{([^}]*)\}/.exec(source)?.[1]?.trim()
+    || /\\headrulewidth\s*=\s*([^;\n]+)/.exec(source)?.[1]?.trim()
+    || '0.4pt';
+  state.rules.footWidth = /\\renewcommand\s*\{?\\footrulewidth\}?\s*\{([^}]*)\}/.exec(source)?.[1]?.trim()
+    || /\\footrulewidth\s*=\s*([^;\n]+)/.exec(source)?.[1]?.trim()
+    || '0pt';
+  const headHex = /\\headrule[^%\n]*\\color(?:\[HTML\])?\{#?([\da-f]{6})\}/i.exec(source)?.[1];
+  const footHex = /\\footrule[^%\n]*\\color(?:\[HTML\])?\{#?([\da-f]{6})\}/i.exec(source)?.[1];
+  if (headHex) state.rules.headColor = '#' + headHex.toLowerCase();
+  if (footHex) state.rules.footColor = '#' + footHex.toLowerCase();
+
+  const {footerTouched, footerCleared} = assignCommands(source, state);
   if (!footerTouched || (!footerCleared && !Object.values(state.footer).some(slot => slot.odd || slot.even))) {
     state.footer.center.odd = PAGE_TOKEN;
     state.footer.center.even = PAGE_TOKEN;

@@ -4,7 +4,13 @@
     "build": "esbuild editor=apps/web/src/main.js native-tex-projection=apps/web/src/editor/native-text/observation-worker.mjs --bundle --format=esm --loader:.yaml=text --out-extension:.js=.mjs --outdir=apps/web",
     "start": "node scripts/serve.mjs apps/web 8000",
     "vendor:tikz": "node scripts/install-mp-tikz-wasm.mjs",
-    "vendor:mathlive": "node scripts/install-mathlive.mjs"
+    "vendor:mathlive": "node scripts/install-mathlive.mjs",
+    "test:chinese": "node tests/chinese-xelatex.spec.mjs && node --test tests/chinese-baseline.test.mjs && node tests/chinese-browser-baseline.cjs",
+    "test:chinese:baseline": "node --test tests/chinese-baseline.test.mjs",
+    "test:real": "node tests/pr56-real-documents.cjs",
+    "test:pr56": "node --test tests/pr56-heading.test.mjs tests/pr56-caption.test.mjs tests/pr56-toc.test.mjs && node tests/pr56-heading.browser.cjs && node tests/pr56-caption.browser.cjs && node tests/pr56-pagestyle.browser.cjs && node tests/pr56-toc.browser.cjs && node tests/pr56-table-pagination.browser.cjs",
+    "test:pr56:visual": "node tests/pr56-visual-table.browser.cjs && node tests/pr56-visual-caption.browser.cjs && node tests/pr56-visual-title-toc.browser.cjs && node tests/table-caption-preview-browser.cjs",
+    "test:regression": "node tests/chinese-regression.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.18.7",

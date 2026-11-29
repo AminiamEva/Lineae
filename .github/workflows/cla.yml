@@ -1,0 +1,184 @@
+name: Contributor licence check
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+
+concurrency:
+  group: cla-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.body == '/cla check')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify CLA using trusted repository data
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os, re, sys, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          api_root = os.environ["GITHUB_API_URL"]
+          graphql = os.environ["GITHUB_GRAPHQL_URL"]
+          token = os.environ["GH_TOKEN"]
+          event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
+          event_name = os.environ["GITHUB_EVENT_NAME"]
+          number = int(event["pull_request"]["number"] if event_name == "pull_request_target"
+                       else event["issue"]["number"] if event_name == "issue_comment"
+                       else event["inputs"]["pr"])
+
+          def request(url, body=None):
+              headers = {"Authorization": "Bearer " + token,
+                         "Accept": "application/vnd.github+json",
+                         "X-GitHub-Api-Version": "2022-11-28"}
+              data = None if body is None else json.dumps(body).encode()
+              if data is not None:
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=headers)
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  return json.load(response)
+
+          def api(path, body=None):
+              return request(api_root + "/repos/" + repo + path, body)
+
+          def content(path, ref):
+              result = api("/contents/" + path + "?ref=" + ref)
+              if result.get("encoding") != "base64":
+                  raise ValueError("Unexpected file encoding")
+              return base64.b64decode(result["content"])
+
+          # Never check out or execute code from a pull request.
+          trusted = api("/git/ref/heads/main")["object"]["sha"]
+          config = json.loads(content(".github/cla/config.json", trusted))
+          if config.get("active") is not True:
+              print("CLA is a draft. No signature requested; no merge status published.")
+              sys.exit(0)
+
+          pr = api("/pulls/" + str(number))
+          if pr["state"] != "open" or pr["base"]["ref"] != "main":
+              print("Not an open PR targeting main.")
+              sys.exit(0)
+          head = pr["head"]["sha"]
+          context = "cla/verified"
+          def status(state, description):
+              api("/statuses/" + head, {"state": state, "context": context,
+                   "description": description[:140],
+                   "target_url": os.environ["GITHUB_SERVER_URL"] + "/" + repo + "/blob/main/CONTRIBUTING.md"})
+
+          status("pending", "Checking contributor signatures")
+          try:
+              ref = config["agreement_commit"]
+              zh = config["sha256_zh"]
+              en = config["sha256_en"]
+              if not re.fullmatch(r"[a-f0-9]{40}", ref) or not all(
+                  re.fullmatch(r"[a-f0-9]{64}", h) for h in (zh, en)):
+                  raise ValueError("Agreement has not been frozen")
+              for path, expected in (("CLA.zh-CN.md", zh), ("CLA.md", en)):
+                  original = content(path, ref)
+                  if hashlib.sha256(original).hexdigest() != expected:
+                      raise ValueError("Agreement digest mismatch")
+                  if content(path, trusted) != original:
+                      raise ValueError("Published agreement changed without version activation")
+                  if any(marker in original for marker in (
+                      b"TO BE CONFIRMED", b"Draft for review", "待审草案".encode(), "待确认".encode())):
+                      raise ValueError("Draft agreement cannot be activated")
+              phrase = "I have read and agree to the Lineae CLA v" + config["version"] + " (SHA-256: " + zh + ")."
+              registry = json.loads(content(".github/cla/signatures.json", trusted))
+              if registry["version"] != config["version"]:
+                  raise ValueError("Registry version mismatch")
+              # API identity association is evidence, not proof of real-world authorship.
+              owner, name = repo.split("/")
+              query = """
+              query($owner:String!, $name:String!, $number:Int!, $cursor:String) {
+                repository(owner:$owner,name:$name) {
+                  pullRequest(number:$number) {
+                    headRefOid
+                    commits(first:50,after:$cursor) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes { commit { oid authors(first:100) {
+                        pageInfo { hasNextPage }
+                        nodes { user { databaseId login } }
+                      } } }
+                    }
+                  }
+                }
+              }
+              """
+              required = {pr["user"]["id"]: pr["user"]["login"]}
+              cursor = None
+              unresolved = False
+              while True:
+                  response = request(graphql, {"query":query, "variables":{
+                      "owner":owner,"name":name,"number":number,"cursor":cursor}})
+                  if response.get("errors"):
+                      raise ValueError("Unable to enumerate all commit authors")
+                  pull = response["data"]["repository"]["pullRequest"]
+                  if pull["headRefOid"] != head:
+                      raise ValueError("PR head changed; run again")
+                  page = pull["commits"]
+                  for node in page["nodes"]:
+                      commit = node["commit"]
+                      authors = commit["authors"]
+                      if authors["pageInfo"]["hasNextPage"] or not authors["nodes"]:
+                          unresolved = True
+                      for actor in authors["nodes"]:
+                          user = actor["user"]
+                          if not user or not user["databaseId"]:
+                              unresolved = True
+                          else:
+                              required[user["databaseId"]] = user["login"]
+                  if not page["pageInfo"]["hasNextPage"]:
+                      break
+                  cursor = page["pageInfo"]["endCursor"]
+              # The original rights holder does not grant a licence to themselves.
+              required.pop(config["maintainer_github_id"], None)
+              verified = set()
+              for record in registry["signatures"]:
+                  uid = record["github_id"]
+                  if uid not in required:
+                      continue
+                  if record["sha256_zh"] != zh or record["sha256_en"] != en:
+                      continue
+                  comment_id = int(record["comment_id"])
+                  comment = api("/issues/comments/" + str(comment_id))
+                  if (comment["user"]["id"] == uid and comment["user"]["type"] == "User"
+                      and comment["body"].strip() == phrase
+                      and comment["created_at"] == record["signed_at"]
+                      and comment["updated_at"] == comment["created_at"]):
+                      verified.add(uid)
+              missing = set(required) - verified
+              latest = api("/pulls/" + str(number))
+              if latest["head"]["sha"] != head:
+                  raise ValueError("PR head changed; run again")
+              if unresolved or missing:
+                  print("Unresolved authors:", unresolved)
+                  print("Missing signatures for account IDs:", sorted(missing))
+                  print("Read CONTRIBUTING.md and post this exact comment:", phrase)
+                  status("failure", "CLA missing or authorship unresolved; see contribution guide")
+                  sys.exit(1)
+              status("success", "All identified contributors have verified CLA records")
+          except Exception as exc:
+              print("CLA verification failed:", type(exc).__name__)
+              status("error", "CLA verification unavailable; maintainer review required")
+              raise
+          PY

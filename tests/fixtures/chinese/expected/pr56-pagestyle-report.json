@@ -1,0 +1,276 @@
+{
+ "name": "pr56-pagestyle-report",
+ "ok": true,
+ "sourceHash": "8e64e1fddb4a16abb2c0bc6b57b3e3b641bfde2fa4c613139c98554c5fcbca9f",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "Chapter",
+     "x": 62.362,
+     "y": 137.863,
+     "w": 83.084,
+     "h": 20.662
+    },
+    {
+     "text": "1",
+     "x": 153.194,
+     "y": 137.863,
+     "w": 11.633,
+     "h": 20.662
+    },
+    {
+     "text": "第一章",
+     "x": 62.362,
+     "y": 191.483,
+     "w": 74.361,
+     "h": 24.787
+    },
+    {
+     "text": "第一章正文。",
+     "x": 82.287,
+     "y": 260.719,
+     "w": 59.776,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.386,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 137.863,
+     "baseline": 158.525,
+     "x": 62.362,
+     "xMax": 164.827,
+     "text": "Chapter1"
+    },
+    {
+     "y": 191.483,
+     "baseline": 216.27,
+     "x": 62.362,
+     "xMax": 136.723,
+     "text": "第一章"
+    },
+    {
+     "y": 260.719,
+     "baseline": 270.682,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "第一章正文。"
+    },
+    {
+     "y": 801.386,
+     "baseline": 811.349,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "Chapter",
+     "x": 62.362,
+     "y": 137.863,
+     "w": 83.084,
+     "h": 20.662
+    },
+    {
+     "text": "2",
+     "x": 153.194,
+     "y": 137.863,
+     "w": 11.633,
+     "h": 20.662
+    },
+    {
+     "text": "第二章",
+     "x": 62.362,
+     "y": 191.483,
+     "w": 74.361,
+     "h": 24.787
+    },
+    {
+     "text": "第二章正文。",
+     "x": 82.287,
+     "y": 260.719,
+     "w": 59.776,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 295.147,
+     "y": 801.386,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 137.863,
+     "baseline": 158.525,
+     "x": 62.362,
+     "xMax": 164.827,
+     "text": "Chapter2"
+    },
+    {
+     "y": 191.483,
+     "baseline": 216.27,
+     "x": 62.362,
+     "xMax": 136.723,
+     "text": "第二章"
+    },
+    {
+     "y": 260.719,
+     "baseline": 270.682,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "第二章正文。"
+    },
+    {
+     "y": 801.386,
+     "baseline": 811.349,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "2"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "UCILHJ+LMRoman12-Bold-Identity-H",
+   "prefix": "UCILHJ",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "IYFXJY+FandolSong-Bold-Identity-H",
+   "prefix": "IYFXJY",
+   "base": "FandolSong-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "HGYDJN+FandolSong-Regular-Identity-H",
+   "prefix": "HGYDJN",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "IKRVBA+LMRoman10-Regular-Identity-H",
+   "prefix": "IKRVBA",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "Chapter 1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "UCILHJ+LMRoman12",
+    "size": 31,
+    "x": 70.5,
+    "y": 155.25
+   },
+   {
+    "text": "第一章",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "IYFXJY+FandolSong",
+    "size": 37,
+    "x": 70.5,
+    "y": 215.25
+   },
+   {
+    "text": "第一章正文。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "HGYDJN+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 293.25
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "IKRVBA+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ],
+  [
+   {
+    "text": "Chapter 2",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 31,
+    "x": 70.5,
+    "y": 155.25
+   },
+   {
+    "text": "第二章",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 37,
+    "x": 70.5,
+    "y": 215.25
+   },
+   {
+    "text": "第二章正文。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 293.25
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

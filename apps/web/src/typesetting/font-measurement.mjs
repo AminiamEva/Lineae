@@ -48,6 +48,119 @@ export function fontMeasurementStyle(computed) {
     textRendering, lineHeight};
 }
 
+const mathItalic12={A:[.734021,0],B:[.743859,.050464],C:[.700538,.071816],D:[.81298,.027199],E:[.72482,.058623],F:[.63385,.135994],G:[.772354,0],H:[.811279,.077258],I:[.431855,.078617],J:[.541202,.092593],K:[.833038,.071816],L:[.666198,0],M:[.947273,.104457],N:[.7840805,.104457],O:[.748302,.027199],P:[.63113,.135994],Q:[.775501,0],R:[.745293,.008232],S:[.602195,.058217],T:[.5738945,.135994],U:[.665006,.104457],V:[.570828,.21759],W:[.924413,.135994],X:[.812638,.078617],Y:[.568109,.21759],Z:[.670192,.071816],a:[.513999,0],b:[.416314,0],c:[.421407,0],d:[.508792,0],e:[.453815,0],f:[.4826355,.10677],g:[.468861,.03588],h:[.563652,0],i:[.334034,0],j:[.40509,.056258],k:[.509254,.0335655],l:[.291664,.021992],m:[.856472,0],n:[.584484,0],o:[.470712,0],p:[.491431,0],q:[.434139,.03588],r:[.441257,.027199],s:[.461224,0],t:[.353584,0],u:[.557285,0],v:[.473374,.03588],w:[.699935,.02691],x:[.556419,0],y:[.477426,.03588],z:[.454857,.04456]};
+const mathRoman12={A:[.734021],B:[.693397],C:[.707169],D:[.747794],E:[.666198],F:[.638999],G:[.76828],H:[.734021],I:[.353238],J:[.503005],K:[.76122],L:[.6118],M:[.897214],N:[.734021],O:[.761566],P:[.666198],Q:[.761566],R:[.720595],S:[.543976],T:[.707169],U:[.734021],V:[.734021],W:[1.006009],X:[.734021],Y:[.734021],Z:[.598373],a:[.489578],b:[.543976],c:[.435181],d:[.543976],e:[.435181],f:[.299187],g:[.489578],h:[.543976],i:[.271988],j:[.299187],k:[.516777],l:[.271988],m:[.815964],n:[.543976],o:[.489578],p:[.543976],q:[.516777],r:[.380783],s:[.386223],t:[.380783],u:[.543976],v:[.516777],w:[.707169],x:[.516777],y:[.516777],z:[.435181],'0':[.489578],'1':[.489578],'2':[.489578],'3':[.489578],'4':[.489578],'5':[.489578],'6':[.489578],'7':[.489578],'8':[.489578],'9':[.489578]};
+
+export function xeMathLayout12(source,em) {
+  if (!(em>0) || Math.abs(em-12*96/72.27)>.05) return null;
+  const scriptAt=index=>{
+    const match=/^_(?:([0-9])|\{((?:[0-9]|\\text\{[^{}]+\})*)\})/.exec(source.slice(index));
+    if(!match)return null;
+    const body=match[1]??match[2];
+    if(!body)return null;
+    let width=0;
+    for(let j=0;j<body.length;) {
+      if(/[0-9]/.test(body[j])) {
+        // The 12pt article math setup uses cmr7 advances at its 8pt script size.
+        width+=.593758*2/3;j++;continue;
+      }
+      const text=/^\\text\{([^{}]+)\}/.exec(body.slice(j));
+      if(!text)return null;
+      for(const character of text[1]) {
+        // Script CJK is set at this 8pt size; its 1em advance scales to 2/3em.
+        if(!/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u.test(character))return null;
+        width+=2/3;
+      }
+      j+=text[0].length;
+    }
+    return {width,length:match[0].length};
+  };
+  const atoms=[];
+  for(let i=0;i<source.length;) {
+    const character=source[i];
+    if(/\s/.test(character)){i++;continue;}
+    if(/[A-Za-z]/.test(character)) {
+      const metric=mathItalic12[character];i++;
+      let script=0;
+      if(source[i]==='_') {
+        const sub=scriptAt(i);
+        if(!sub)return null;
+        script=sub.width;i+=sub.length;
+      }
+      if(source[i]==='_'||source[i]==='^')return null;
+      atoms.push({kind:'ord',width:metric[0]+script,italic:script?0:metric[1]});continue;
+    }
+    if(/[0-9]/.test(character)){atoms.push({kind:'ord',width:mathRoman12[character][0],italic:0});i++;continue;}
+    if(character==='.'){atoms.push({kind:'punct',width:.271988,italic:0});i++;continue;}
+    if(character==='/'){atoms.push({kind:'ord',width:.489578,italic:0});i++;continue;}
+    if(character==='='||character==='<'||character==='>'){atoms.push({kind:'rel',width:.761566,italic:0});i++;continue;}
+    if(character==='+'){atoms.push({kind:'bin',width:.761566,italic:0});i++;continue;}
+    if(character==='\\') {
+      if(source.startsWith('\\,',i)||source.startsWith('\\!',i)){atoms.push({kind:'space',width:source[i+1]===','?1/6:-1/6,italic:0});i+=2;continue;}
+      const command=/^\\(?:mu|Omega|omega|gamma|ll|approx|mathrm|mathcal)(?![A-Za-z])/.exec(source.slice(i))?.[0];
+      if(command==='\\mu'){atoms.push({kind:'ord',width:.589115,italic:.027199});i+=command.length;continue;}
+      if(command==='\\Omega'){atoms.push({kind:'ord',width:.707169,italic:0});i+=command.length;continue;}
+      if(command==='\\omega') {
+        i+=command.length;
+        let script=0;
+        if(source[i]==='_') {
+          const sub=scriptAt(i);
+          if(!sub)return null;
+          script=sub.width;i+=sub.length;
+        }
+        if(source[i]==='_'||source[i]==='^')return null;
+        atoms.push({kind:'ord',width:.609714+script,italic:script?0:.03588});continue;
+      }
+      if(command==='\\gamma') {
+        i+=command.length;
+        let script=0;
+        if(source[i]==='_') {
+          const sub=scriptAt(i);
+          if(!sub)return null;
+          script=sub.width;i+=sub.length;
+        }
+        if(source[i]==='_'||source[i]==='^')return null;
+        atoms.push({kind:'ord',width:.507889+script,italic:script?0:.054398});continue;
+      }
+      if(command==='\\ll'){atoms.push({kind:'rel',width:.777781,italic:.222222});i+=command.length;continue;}
+      if(command==='\\approx'){atoms.push({kind:'rel',width:.77778,italic:0});i+=command.length;continue;}
+      if(command==='\\mathcal') {
+        const match=/^\\mathcal\{([A-Z]+)\}/.exec(source.slice(i));
+        if(!match)return null;
+        const calligraphic={P:.777781,T:.79881};
+        let width=0;
+        for(const letter of match[1]) {
+          if(calligraphic[letter]===undefined)return null;
+          width+=calligraphic[letter];
+        }
+        atoms.push({kind:'ord',width,italic:0});i+=match[0].length;continue;
+      }
+      if(command==='\\mathrm') {
+        const match=/^\\mathrm\{([A-Za-z0-9]+)\}/.exec(source.slice(i));
+        if(!match)return null;
+        let width=0;for(const letter of match[1])width+=mathRoman12[letter][0];
+        atoms.push({kind:'ord',width,italic:0});i+=match[0].length;continue;
+      }
+    }
+    return null;
+  }
+  if(!atoms.length)return null;
+  let width=0,stretch=0,shrink=0,previous=null;
+  for(const atom of atoms) {
+    if(previous&&((previous.kind==='ord'&&atom.kind==='rel')||(previous.kind==='rel'&&atom.kind==='ord')))width+=previous.italic;
+    if(previous&&((previous.kind==='ord'&&atom.kind==='rel')||(previous.kind==='rel'&&atom.kind==='ord'))){width+=3.33328/12;stretch+=3.33328/12;}
+    if(previous&&((previous.kind==='ord'&&atom.kind==='bin')||(previous.kind==='bin'&&atom.kind==='ord'))){width+=2.66663/12;stretch+=1.33331/12;shrink+=2.66663/12;}
+    width+=atom.width;
+    if(atom.kind!=='space')previous=atom;
+  }
+  if(atoms.at(-1).kind==='ord')width+=atoms.at(-1).italic;
+  return {width:width*em,stretch:stretch*em,shrink:shrink*em};
+}
+
+export function xeMathWidth12(source,em) {
+  return xeMathLayout12(source,em)?.width??null;
+}
+
 export function createFontMeasurement(context, fontFaces = [], document = null) {
   const widths = new Map(), canvasFonts = new Map(), faceIds = new WeakMap();
   let sequence = 0, namespace, lastPreamble, lastEngine, declared, fixedLatinFace, probeHost;
@@ -78,7 +191,9 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
       context.font=font;
       const native=context.font;
       // Preserve subpixel advances on rasterizers that round at body sizes.
-      const rounded=['i','W',' '].every(probe=>Number.isInteger(context.measureText(probe).width));
+      const rounded=lastEngine==='xelatex'
+        ? ['i','W',' ','中'].some(probe=>Number.isInteger(context.measureText(probe).width))
+        : ['i','W',' '].every(probe=>Number.isInteger(context.measureText(probe).width));
       const enlarged=rounded?native.replace(/([\d.]+)px/,(_,size)=>Number(size)*64+'px'):native;
       measurement={font:enlarged,scale:enlarged===native?1:64};
       canvasFonts.set(font,measurement);

@@ -162,3 +162,51 @@ test('imports a single tikz figure as a document image',()=>{
   assert.ok(tex.includes('\\begin{tikzpicture}'));
   assert.ok(tex.includes('\\caption{Single}'));
 });
+test('multiline tikz captions keep nested braces, math and label',()=>{
+  const source='\\begin{figure}[H]\n\\centering\n\\begin{tikzpicture}\n% axis comment\n\\draw (0,0) -- (1,1);\n\\end{tikzpicture}\n'
+    +'\\caption{Long {nested} caption $a\\times b$\n\tsecond line \\{brace\\}}\n\\label{fig:t}\n\\end{figure}';
+  const node=parse(source);
+  assert.equal(node.attrs.tikzSource,'\\begin{tikzpicture}\n% axis comment\n\\draw (0,0) -- (1,1);\n\\end{tikzpicture}','only the float commands are removed');
+  assert.equal(node.attrs.caption,'Long {nested} caption $a\\times b$\n\tsecond line \\{brace\\}');
+  assert.equal(node.attrs.captionNumbered,true);
+  assert.equal(node.attrs.captionPosition,'below');
+  assert.equal(node.attrs.label,'fig:t');
+  const tex=serialize(node);
+  assert.ok(tex.includes('\\caption{Long {nested} caption $a\\times b$\n\tsecond line \\{brace\\}}'));
+  const again=parse(tex);
+  assert.equal(again.attrs.caption,node.attrs.caption);
+  assert.equal(again.attrs.tikzSource,node.attrs.tikzSource);
+  assert.equal(again.attrs.label,'fig:t');
+  assert.equal(again.attrs.captionPosition,'below');
+});
+test('multiline wrapfigure captions round-trip',()=>{
+  const source='\\begin{wrapfigure}{r}{0.4\\textwidth}\n\\centering\n\\includegraphics[width=3cm]{a.png}\n'
+    +'\\caption{Long {nested}\nsecond $w_1$}\n\\label{fig:w}\n\\end{wrapfigure}';
+  const nodes=importBlocks(source);
+  assert.equal(nodes.length,1);
+  assert.equal(nodes[0].type,'documentImage');
+  assert.equal(nodes[0].attrs.wrap,true);
+  assert.equal(nodes[0].attrs.caption,'Long {nested}\nsecond $w_1$');
+  assert.equal(nodes[0].attrs.label,'fig:w');
+  const again=importBlocks(serialize(nodes[0]))[0];
+  assert.equal(again.type,'documentImage');
+  assert.equal(again.attrs.caption,nodes[0].attrs.caption);
+  assert.equal(again.attrs.label,'fig:w');
+});
+test('short titles the schema cannot store stay Raw instead of dropping bytes',()=>{
+  for(const source of [
+    '\\begin{figure}[H]\n\\centering\n\\begin{tikzpicture}\n\\draw (0,0) -- (1,1);\n\\end{tikzpicture}\n\\caption[Short]{Long}\n\\end{figure}',
+    '\\begin{wrapfigure}{r}{0.4\\textwidth}\n\\includegraphics[width=3cm]{a.png}\n\\caption[Short]{Long}\n\\end{wrapfigure}',
+    '\\begin{figure}[H]\n\\centering\n\\begin{subfigure}{0.4\\textwidth}\n\\includegraphics[width=3cm]{a.png}\n\\caption[Short]{Child}\n\\end{subfigure}\n\\caption{Group}\n\\end{figure}',
+  ]) {
+    const nodes=importBlocks(source);
+    assert.equal(nodes[0].type,'raw');
+    assert.equal(serialize(nodes[0]),source);
+  }
+});
+test('unclosed tikz caption arguments stay Raw',()=>{
+  const source='\\begin{figure}[H]\n\\begin{tikzpicture}\n\\draw (0,0) -- (1,1);\n\\end{tikzpicture}\n\\caption{unclosed\n\\end{figure}';
+  const nodes=importBlocks(source);
+  assert.equal(nodes[0].type,'raw');
+  assert.equal(serialize(nodes[0]),source);
+});

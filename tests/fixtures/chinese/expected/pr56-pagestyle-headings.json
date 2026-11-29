@@ -1,0 +1,332 @@
+{
+ "name": "pr56-pagestyle-headings",
+ "ok": true,
+ "sourceHash": "1828fa4d40c2671b1aa6be08993998569468f58c131906032b23029845da56bd",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 29.426,
+     "w": 4.981,
+     "h": 9.963
+    },
+    {
+     "text": "第一页",
+     "x": 77.306,
+     "y": 28.689,
+     "w": 29.888,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 61.688,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第一页",
+     "x": 84.785,
+     "y": 60.626,
+     "w": 43.039,
+     "h": 14.346
+    },
+    {
+     "text": "第一页正文。",
+     "x": 82.287,
+     "y": 90.699,
+     "w": 59.776,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.932,
+     "y": 29.426,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 28.689,
+     "baseline": 39.389,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第一页11"
+    },
+    {
+     "y": 60.626,
+     "baseline": 76.034,
+     "x": 62.362,
+     "xMax": 127.824,
+     "text": "第一页1"
+    },
+    {
+     "y": 90.699,
+     "baseline": 100.662,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "第一页正文。"
+    }
+   ]
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "2",
+     "x": 62.362,
+     "y": 29.426,
+     "w": 4.981,
+     "h": 9.963
+    },
+    {
+     "text": "第二页",
+     "x": 77.306,
+     "y": 28.689,
+     "w": 29.888,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 62.362,
+     "y": 61.688,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第二页",
+     "x": 84.785,
+     "y": 60.626,
+     "w": 43.039,
+     "h": 14.346
+    },
+    {
+     "text": "第二页正文。",
+     "x": 82.287,
+     "y": 90.699,
+     "w": 59.776,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.932,
+     "y": 29.426,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 28.689,
+     "baseline": 39.389,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第二页22"
+    },
+    {
+     "y": 60.626,
+     "baseline": 76.034,
+     "x": 62.362,
+     "xMax": 127.824,
+     "text": "第二页2"
+    },
+    {
+     "y": 90.699,
+     "baseline": 100.662,
+     "x": 82.287,
+     "xMax": 142.063,
+     "text": "第二页正文。"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "IATEQC+LMRomanSlant10-Regular-Identity-H",
+   "prefix": "IATEQC",
+   "base": "LMRomanSlant10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "VYWECN+FandolKai-Regular-Identity-H",
+   "prefix": "VYWECN",
+   "base": "FandolKai-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "PUNKBN+LMRoman10-Regular-Identity-H",
+   "prefix": "PUNKBN",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "EEUQLC+LMRoman12-Bold-Identity-H",
+   "prefix": "EEUQLC",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "JXIXMU+FandolSong-Bold-Identity-H",
+   "prefix": "JXIXMU",
+   "base": "FandolSong-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "XGGJRM+FandolSong-Regular-Identity-H",
+   "prefix": "XGGJRM",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRomanSlant10-Regular",
+    "family": "IATEQC+LMRomanSlant10",
+    "size": 15,
+    "x": 70.5,
+    "y": 33
+   },
+   {
+    "text": "第一页",
+    "bold": false,
+    "font": "FandolKai-Regular",
+    "family": "VYWECN+FandolKai",
+    "size": 15,
+    "x": 87,
+    "y": 32.25
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "PUNKBN+LMRoman10",
+    "size": 15,
+    "x": 594,
+    "y": 33
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "EEUQLC+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 69.75
+   },
+   {
+    "text": "第一页",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "JXIXMU+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 68.25
+   },
+   {
+    "text": "第一页正文。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "XGGJRM+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 102
+   }
+  ],
+  [
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 70.5,
+    "y": 33
+   },
+   {
+    "text": "第二页",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 87,
+    "y": 32.25
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 594,
+    "y": 33
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 69.75
+   },
+   {
+    "text": "第二页",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 95.25,
+    "y": 68.25
+   },
+   {
+    "text": "第二页正文。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 102
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

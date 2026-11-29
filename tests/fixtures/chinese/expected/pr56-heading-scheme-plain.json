@@ -1,0 +1,153 @@
+{
+ "name": "pr56-heading-scheme-plain",
+ "ok": true,
+ "sourceHash": "6572330be73a1796f7c91baebff5151be8324949f86503048d6611f711166d1e",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 61.745,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "中文标题：标点，测试。",
+     "x": 84.785,
+     "y": 60.683,
+     "w": 157.808,
+     "h": 14.346
+    },
+    {
+     "text": "中文正文段落。",
+     "x": 62.362,
+     "y": 87.169,
+     "w": 69.738,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.385,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 60.683,
+     "baseline": 76.091,
+     "x": 62.362,
+     "xMax": 242.593,
+     "text": "中文标题：标点，测试。1"
+    },
+    {
+     "y": 87.169,
+     "baseline": 97.132,
+     "x": 62.362,
+     "xMax": 132.1,
+     "text": "中文正文段落。"
+    },
+    {
+     "y": 801.385,
+     "baseline": 811.348,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "ASBJWJ+LMRoman12-Bold-Identity-H",
+   "prefix": "ASBJWJ",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "LJVIUO+FandolSong-Bold-Identity-H",
+   "prefix": "LJVIUO",
+   "base": "FandolSong-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "MYQRFU+FandolSong-Regular-Identity-H",
+   "prefix": "MYQRFU",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "EKZGKG+LMRoman10-Regular-Identity-H",
+   "prefix": "EKZGKG",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "ASBJWJ+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 69.75
+   },
+   {
+    "text": "中文标题：标点，测试。",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "LJVIUO+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 68.25
+   },
+   {
+    "text": "中文正文段落。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "MYQRFU+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 98.25
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "EKZGKG+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}
