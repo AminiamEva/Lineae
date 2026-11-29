@@ -664,7 +664,8 @@ function containerProseChanges(block,nodes) {
     const start=block.from+from;
     const region={raw:text,from:start,count:1,snapshot:JSON.stringify([before])};
     const edits=plainParagraphText(before)===text&&next&&next===next.trim()&&!/[\\{}$%&#_^~\r\n]/.test(next)
-      ?minimalChange(text,next,start):inlineMathChanges(region,[after])??markedInlineProseChanges(region,[after]);
+      ?minimalChange(text,next,start)
+      :inlineMathChanges(region,[after])??markedInlineProseChanges(region,[after])??typedProseChange(region,before,after);
     if(!edits)return null;
     at(restored,path).content=before.content;
     changes.push(...edits);

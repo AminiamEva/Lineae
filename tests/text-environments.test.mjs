@@ -73,6 +73,29 @@ test('editing a nested environment preserves both original wrappers',()=>{
   const inner=descendants(document).find(n=>n.attrs?.latexEnvironment==='center');assert.ok(inner);inner.content[0].content[0].text='Changed.';
   assert.equal(apply(source,richSourceChanges(projection,document)),source.replace('Inside.','Changed.'));
 });
+test('typing in a soft-wrapped abstract preserves identical text in adjacent paragraphs and comments',()=>{
+  const paragraphs=[
+    'Repeated text,\r\nwhich ends here.',
+    'Repeated text,\nwhich ends here. \n% Keep this note, including its trailing spaces.  ',
+  ];
+  for(const [edited,body] of paragraphs.entries()){
+    const source=wrap('\\begin{abstract}\n'+paragraphs.join('\n\n')+'\n\\end{abstract}');
+    const document=doc(source),projection=sourceProjection(source,document);
+    const paragraph=document.content.find(n=>n.type==='blockquote').content[edited];
+    paragraph.content.at(-1).text+='甲%';
+    const changes=richSourceChanges(projection,document,{editProse:true});
+    assert.equal(changes?.length,1);
+    const [change]=changes;
+    assert.equal(change.from,change.to);
+    assert.equal(change.insert,'甲\\%');
+    const start=source.indexOf(body);
+    assert.ok(change.from>=start&&change.from<=start+body.split('%')[0].length);
+    const updated=apply(source,changes);
+    const reparsed=doc(updated).content.find(n=>n.type==='blockquote').content[edited];
+    assert.equal(serialize(reparsed),serialize(paragraph));
+    assert.ok(updated.includes('% Keep this note, including its trailing spaces.  '));
+  }
+});
 test('edits to neighboring paragraphs retain the full paper environments',()=>{
   for(const entry of fixture.environments){const source=wrap(entry.source),document=doc(source),projection=sourceProjection(source,document);
     document.content[0].content[0].text='Edited.';assert.equal(apply(source,richSourceChanges(projection,document)),source.replace('Before.','Edited.'));
