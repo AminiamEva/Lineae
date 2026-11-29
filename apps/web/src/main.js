@@ -2164,7 +2164,7 @@ syncUndoButtons();
         refreshReferences(paper);syncTableAttributes();documentOutline.relocalize();syncUndoButtons();
       }
       showProjectComposition();
-      if(focus)editor.commands.focus(undefined,{scrollIntoView:false});
+      if(focus)editor.view.focus();
     } catch (error) {
       sourceView.error(error.message);
       return;
