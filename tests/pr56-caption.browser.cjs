@@ -75,6 +75,7 @@ function captionsIn(page) {
       if (!tops.length || rect - tops[tops.length - 1] > 10) tops.push(rect);
     }
     const block = caption.getBoundingClientRect();
+    const computed = getComputedStyle(caption);
     const figure = caption.parentElement;
     const image = figure?.querySelector('img') ?? null;
     const label = caption.querySelector('.document-caption-label');
@@ -91,6 +92,7 @@ function captionsIn(page) {
       lines: tops.length,
       tops,
       block: { left: block.left, top: block.top, right: block.right, bottom: block.bottom, width: block.width, height: block.height },
+      margins: { top: parseFloat(computed.marginTop), bottom: parseFloat(computed.marginBottom) },
       image: image ? { top: image.getBoundingClientRect().top, width: image.getBoundingClientRect().width, follows: Boolean(caption.compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING) } : null,
       lineRects: rects.map(rect => ({ left: Math.round(rect.left), top: Math.round(rect.top), right: Math.round(rect.right) })),
     };
@@ -153,6 +155,14 @@ function checkCaption(name, entry, actual) {
   }
   if (!entry.above && actual.image && !entry.child) {
     assert.equal(actual.image.follows, false, `${label} caption should follow the image`);
+  }
+  // The caption package keeps the 10pt skip between a caption and its body in
+  // either position: a top caption carries it below, a bottom caption above.
+  if (!entry.group && !entry.empty) {
+    const pt = px => Math.round(px * 72 / 96 * 10) / 10;
+    const expected = entry.above ? { top: 0, bottom: 10 } : { top: 10, bottom: 0 };
+    assert.equal(pt(actual.margins.top), expected.top, `${label} margin-top ${pt(actual.margins.top)}pt, expected ${expected.top}pt`);
+    assert.equal(pt(actual.margins.bottom), expected.bottom, `${label} margin-bottom ${pt(actual.margins.bottom)}pt, expected ${expected.bottom}pt`);
   }
   return actual;
 }

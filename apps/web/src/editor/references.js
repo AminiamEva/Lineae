@@ -11,6 +11,9 @@ import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import {referenceCommand,serializeReference} from '../../latex/reference-commands.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {environmentEnd} from '../../latex/tblr.mjs';
+import {isCjk,isCjkPunctuation,isClosing,isOpening} from '../typesetting/cjk-characters.mjs';
+import {evaluateCjkGlue} from '../typesetting/cjk-glue.mjs';
+import {resolveCjkOptions} from '../typesetting/paragraph-parameters.mjs';
 
 function hasNumberedCaption(attrs) {
   if(attrs.caption===null || attrs.caption===undefined)return false;
@@ -61,6 +64,45 @@ const TOC_LEVELS={
 };
 function tocLevelConfig(command,chapters){
   return (chapters?TOC_LEVELS.chapters:TOC_LEVELS.article)[command]??{indent:0,numwidth:2.3};
+}
+
+// Mirrors the paragraph engine's CJK/Latin boundary test so the TOC entry
+// gets the same xeCJK CJKecglue the body heading was measured with.
+function mixesScripts(previous,next){
+  if(/\s/.test(previous)||/\s/.test(next)||isClosing(next)||isOpening(previous))return false;
+  if(isCjkPunctuation(previous)&&isCjkPunctuation(next))return false;
+  if(isCjk(previous)&&/^[A-Za-z0-9]/.test(next))return true;
+  return /[A-Za-z0-9]$/.test(previous)&&isCjk(next);
+}
+// The engine emits this glue as a zero-height `.tex-interchar-glue` widget;
+// TOC entries are plain text nodes, so the same glue is inserted by hand. The
+// `~` default evaluates to the entry's own interword space.
+let tocMeasureContext=null;
+function tocGlueWidth(element,options){
+  const style=getComputedStyle(element);
+  tocMeasureContext??=document.createElement('canvas').getContext('2d');
+  tocMeasureContext.font=style.font||[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+  return evaluateCjkGlue(options.cjkEcGlue,{space:tocMeasureContext.measureText(' ').width,em:parseFloat(style.fontSize)||16}).width;
+}
+function mixTocText(element,text,width){
+  const characters=Array.from(text??'');
+  const fragment=document.createDocumentFragment();
+  let run='';
+  for(let index=0;index<characters.length;index++){
+    if(index&&mixesScripts(characters[index-1],characters[index])){
+      if(run)fragment.append(run);
+      run='';
+      const glue=document.createElement('span');
+      glue.className='tex-interchar-glue';
+      glue.contentEditable='false';
+      glue.setAttribute('aria-hidden','true');
+      glue.style.width=`${width}px`;
+      fragment.append(glue);
+    }
+    run+=characters[index];
+  }
+  if(run)fragment.append(run);
+  element.replaceChildren(fragment);
 }
 
 export function collectReferenceLabels(doc) {return documentNumbers(doc).labels;}
@@ -286,7 +328,21 @@ export const TableOfContents = Node.create({
         const dotStep = context.measureText('.').width + Number.parseFloat(style.fontSize) / 2;
         dom.style.setProperty('--toc-dotsep', dotStep + 'px');
       };
+      // The entry's font (zoom, bold face) is finalized after the page lays out,
+      // so the glue is re-measured on every layout pass and only rebuilt when
+      // the width actually changes.
+      const mixRows = () => {
+        for (const row of rows) {
+          if (!row.cjk || !row.element?.isConnected) continue;
+          const width = tocGlueWidth(row.element, row.cjk);
+          if (!(width > 0) || (row.mixed && Math.abs(width - row.width) < 0.01)) continue;
+          mixTocText(row.element, row.text, width);
+          row.width = width;
+          row.mixed = true;
+        }
+      };
       const updatePages = () => {
+        mixRows();
         const page = editor.view.dom.closest('.document-page');
         const sheet = page?.querySelector('.document-sheet');
         if (!page || !sheet) return;
@@ -315,6 +371,7 @@ export const TableOfContents = Node.create({
       const render = () => {
         const preamble = editor.state.doc.attrs.layoutPreamble || '';
         const chinese = resolveChineseProfile({ preamble });
+        const cjk = chinese.enabled ? resolveCjkOptions(preamble, chinese) : null;
         const model = buildTocModel(editor.state.doc);
         const chapters = Boolean(model.chapters);
         const keys = model.entries.map(item => `${item.position}:${item.command}:${item.displayLabel || item.number}:${item.tocText}`).join('|');
@@ -368,14 +425,17 @@ export const TableOfContents = Node.create({
           gap.className = 'toc-page-gap';
           gap.setAttribute('aria-hidden','true');
           dom.append(gap, row);
-          return {position:item.position,page:pageNumber,matter:item.matter};
+          return {position:item.position,page:pageNumber,matter:item.matter,element:content,text:item.tocText ?? item.text,cjk,mixed:false,width:-1};
         });
         updatePages();
+        if (rows.some(row => !row.mixed)) requestAnimationFrame(mixRows);
         if (focusPosition) dom.querySelector(`.toc-entry[data-heading-position="${focusPosition}"]`)?.focus();
       };
       render();
       const layout = () => { retry = 0; updatePages(); };
       window.addEventListener('lineae-layout',layout);
+      // Glue widths depend on the web fonts; measure again once they settle.
+      document.fonts?.ready?.then(() => { if (dom.isConnected) mixRows(); });
       dom.refreshToc = render;
       return {
         dom,

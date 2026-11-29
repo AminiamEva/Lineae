@@ -47,11 +47,73 @@ export const mathFieldStyle = `
   }
 `;
 
+// TeX appends the italic correction to an ordinary atom before a superscript
+// only; a subscript starts at the atom's advance width (TeXbook Rule 18).
+// MathLive puts the base's italic estimate in front of every script stack, so
+// cancel it for subscripts and hand it to the superscript when one is present.
+// Operators keep MathLive's placement: TeX shifts an operator's subscript the
+// other way, which is outside this correction.
+function alignScriptSpacing(root) {
+  for (const stack of root.querySelectorAll('.ML__msubsup')) {
+    const base = stack.previousElementSibling;
+    if (!base || base.classList.contains('ML__op-symbol')) continue;
+    const hasSubscript = Boolean(stack.querySelector('.ML__vlist-t2'));
+    const gap = base.dataset.lineaeScriptGap;
+    if (!hasSubscript) {
+      if (gap === undefined) continue;
+      base.style.removeProperty('margin-right');
+      delete base.dataset.lineaeScriptGap;
+      continue;
+    }
+    if (gap === undefined) {
+      const width = Number.parseFloat(getComputedStyle(base).marginRight);
+      if (!(width > 0)) continue;
+      base.dataset.lineaeScriptGap = String(width);
+      base.style.setProperty('margin-right', '0', 'important');
+    }
+    const cell = [...stack.querySelectorAll('.ML__vlist')].find(el => el.querySelector('.ML__cmr, .ML__mathit'));
+    const scripts = cell ? [...cell.children] : [];
+    if (scripts.length < 2) continue;
+    const top = script => (script.querySelector('.ML__cmr, .ML__mathit') ?? script).getBoundingClientRect().top;
+    const superscript = scripts.reduce((above, script) => top(script) < top(above) ? script : above);
+    if (superscript.dataset.lineaeScriptSup !== undefined) continue;
+    superscript.dataset.lineaeScriptSup = '';
+    superscript.style.setProperty('margin-left', base.dataset.lineaeScriptGap + 'px', 'important');
+  }
+}
+
+// A math-field keeps its shadow root across detach/reattach, but re-mounting
+// rebuilds the rendered content. The style survives; the observer does not, so
+// every mount has to re-establish watching before the pass can run again.
+const scriptObservers = new WeakMap();
+const unmountWired = new WeakSet();
+
+function watchScriptSpacing(field) {
+  const root = field.shadowRoot;
+  if (!root || scriptObservers.has(root)) return;
+  const observer = new MutationObserver(() => alignScriptSpacing(root));
+  observer.observe(root, { childList: true, subtree: true });
+  scriptObservers.set(root, observer);
+  if (!unmountWired.has(field)) {
+    unmountWired.add(field);
+    field.addEventListener('unmount', () => {
+      const currentRoot = field.shadowRoot;
+      if (!currentRoot) return;
+      scriptObservers.get(currentRoot)?.disconnect();
+      scriptObservers.delete(currentRoot);
+    });
+  }
+}
+
 export function installMathFieldStyle(field) {
   const root = field.shadowRoot;
-  if (!root || root.querySelector('style[data-lineae-field]')) return;
-  const style = document.createElement('style');
-  style.dataset.lineaeField = '';
-  style.textContent = mathFieldStyle;
-  root.append(style);
+  if (!root) return;
+  if (!root.querySelector('style[data-lineae-field]')) {
+    const style = document.createElement('style');
+    style.dataset.lineaeField = '';
+    style.textContent = mathFieldStyle;
+    root.append(style);
+  }
+  watchScriptSpacing(field);
+  alignScriptSpacing(root);
 }

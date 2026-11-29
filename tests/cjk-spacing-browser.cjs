@@ -20,6 +20,7 @@ const source = String.raw`\documentclass{article}
 \usepackage[margin=22mm]{geometry}
 \usepackage[UTF8]{ctex}
 \begin{document}
+\tableofcontents
 \section{中文ABC中文}
 中文ABC中文。
 
@@ -55,6 +56,8 @@ const source = String.raw`\documentclass{article}
     await page.waitForTimeout(500);
     await page.locator('input[type=file]').first().setInputFiles({ name: 'cjk-spacing.tex', mimeType: 'text/plain', buffer: Buffer.from(source) });
     await page.waitForFunction(() => document.querySelector('.ProseMirror p[data-tex-paragraph], .ProseMirror h1[data-tex-paragraph]'), { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('.toc-entry-text .tex-interchar-glue'), { timeout: 30000 });
+    await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(1400);
     const result = await page.evaluate(() => {
       const blocks = [...document.querySelectorAll('.ProseMirror p, .ProseMirror h1, .ProseMirror h2, .ProseMirror h3')];
@@ -68,6 +71,12 @@ const source = String.raw`\documentclass{article}
       const listParagraph = [...document.querySelectorAll('.ProseMirror li p')].find(block => block.textContent.includes('列表'));
       const quoteParagraph = [...document.querySelectorAll('.ProseMirror blockquote p')].find(block => block.textContent.includes('引用'));
       const cellParagraph = [...document.querySelectorAll('.ProseMirror td p')].find(block => block.textContent.includes('中文ABC'));
+      const tocEntry = [...document.querySelectorAll('.toc-entry-text')].find(block => block.textContent.includes('中文ABC')) ?? null;
+      const glueRatio = block => {
+        const glue = block?.querySelector('.tex-interchar-glue');
+        const size = block ? Number.parseFloat(getComputedStyle(block).fontSize) : 0;
+        return glue && size ? Number((Number.parseFloat(glue.style.width) / size).toFixed(4)) : 0;
+      };
       return {
         cjkLatin: document.querySelectorAll('.cjk-latin').length,
         mathCjk: document.querySelectorAll('.math-cjk-before, .math-cjk-after').length,
@@ -81,6 +90,8 @@ const source = String.raw`\documentclass{article}
         quoteLaidOut: Boolean(quoteParagraph?.hasAttribute('data-tex-paragraph')),
         cellLaidOut: Boolean(cellParagraph?.hasAttribute('data-tex-paragraph')),
         paragraphCount: document.querySelectorAll('.ProseMirror p[data-tex-paragraph]').length,
+        tocInterchar: interchar(tocEntry),
+        tocGlueRatio: glueRatio(tocEntry),
       };
     });
     assert.equal(result.cjkLatin, 0, 'no legacy cjk-latin decoration');
@@ -94,6 +105,10 @@ const source = String.raw`\documentclass{article}
     assert.ok(result.listLaidOut, 'list paragraph uses token layout');
     assert.ok(result.quoteLaidOut, 'quote paragraph uses token layout');
     assert.ok(result.cellLaidOut, 'table cell paragraph uses token layout');
+    assert.equal(result.tocInterchar, 2, 'TOC entry has exactly one glue per CJK/Latin boundary');
+    // Bold Latin Modern Roman 12 has a 375/1000em space; the measured XeLaTeX
+    // TOC gap between 究 and F is the same 0.375em.
+    assert.ok(Math.abs(result.tocGlueRatio - 0.375) <= 0.005, `TOC glue is ${result.tocGlueRatio}em, bold LM Roman 12 space is 0.375em`);
     assert.deepEqual(errors, []);
     console.log('PASS CJK spacing unified across paragraph paths');
   } finally {

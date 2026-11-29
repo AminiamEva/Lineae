@@ -70,6 +70,19 @@ function unscaledRect(element, pageRect, zoom) {
   };
 }
 
+// TeX's page builder breaks at \postdisplaypenalty, which precedes
+// \belowdisplayskip, so the last display's depth hangs below the text block
+// instead of counting against \vsize. Text lines are covered by the planner's
+// fixed tolerance; displays (braces, subscripts) descend by the glyph depth.
+function glyphDepth(element) {
+  const style = getComputedStyle(element);
+  const context = document.createElement('canvas').getContext('2d');
+  context.font = '1000px ' + style.fontFamily;
+  const metrics = context.measureText('gjpqy');
+  const units = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent ?? 0;
+  return units * parseFloat(style.fontSize) / 1000;
+}
+
 function paragraphLines(editor, element, block, pageRect, zoom) {
   const lineHeight = parseFloat(getComputedStyle(element).lineHeight) || 0;
   if (!element.textContent || block.height < lineHeight * 1.5) return null;
@@ -528,6 +541,26 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const sectionMetrics=new Map();
     const classSize=Number(/\\documentclass\s*\[[^\]]*?\b(10|11|12)pt\b/.exec(paragraphPreamble)?.[1]??10);
     const topSkip=classSize*96/72.27;
+    // TeX takes the short display skips (0pt above, 6.5pt below at 12pt) when the
+    // line before the display ends at least 2em short of the text width.
+    const pageWidthPx=sheets.firstElementChild.getBoundingClientRect().width/zoom;
+    const contentRight=pageWidthPx-parseFloat(computed.paddingRight);
+    children.forEach((element,index)=>{
+      if(!element.matches('.math-display'))return;
+      const previous=children[index-1];
+      let short=false;
+      if(previous?.tagName==='P'&&previous.textContent.trim()){
+        const range=document.createRange();
+        range.selectNodeContents(previous);
+        const rects=[...range.getClientRects()];
+        if(rects.length){
+          const right=Math.max(...rects.map(r=>r.right));
+          const em=parseFloat(getComputedStyle(previous).fontSize)||16;
+          short=(right-pageRect.left)/zoom<=contentRight-2*em;
+        }
+      }
+      element.dataset.displaySkip=short?'short':'long';
+    });
     for(const wrapper of children.filter(el=>el.matches('.tableWrapper'))){
       const table=wrapper.querySelector('table[data-atomic-tabular],table[data-tabularx],table[data-tblr],table[data-column-layout]:not([data-longtable])');
       const sourceTable=table ?? wrapper.querySelector('table');
@@ -609,6 +642,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         height: element.tagName === 'P' && !element.textContent ? 0 : rect.height,
         keepWithNext: /^H[1-3]$/.test(element.tagName) || captionGroup,
         keepWithPrevious: element.matches('.math-display'),
+        hang: element.matches('.math-display') ? glyphDepth(element) : 0,
         atomicTable: texBox && !longtable,
         // Only longtables and authored rich tables take a row plan. The
         // authored (marker-less) case keeps the editor's optional continuation
@@ -916,15 +950,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const previous=measured.get(target);
       measured.set(target,next);
       const widthChanged=previous?Math.abs(previous.width-next.width)>.5:false;
-      const changed=widthChanged||(previous?Math.abs(previous.height-next.height)>.5:true);
+      const heightChanged=previous?Math.abs(previous.height-next.height)>.5:false;
+      const changed=widthChanged||heightChanged||!previous;
       if (settled) {
-        // Our own gaps/translations change heights, and ProseMirror recreates
-        // decoration widgets (table captions, page-break markers) while the
-        // selection or hover moves. A newly observed node has no previous box,
-        // so it must not be mistaken for a width change. Only a real width
-        // change of an already measured box (resize/zoom) warrants a fresh
-        // pagination; document changes arrive through the mutation observer.
-        if (!widthChanged) continue;
+        // Our own gaps are applied before the pass settles, so the sizes seeded
+        // by settleLayout() already include them, and ProseMirror's decoration
+        // widgets (table captions, page-break markers) arrive as newly observed
+        // nodes with no previous box. A real size change of an already measured
+        // block after settling therefore comes from content that finished late
+        // (image decode, TikZ, MathLive mounting, caption re-measure). Its plan
+        // was made against the transient size, so the break it produced would
+        // stay after the content settles back; re-plan from the current boxes.
+        if (!widthChanged && !heightChanged) continue;
         settled = false;
         layoutPass = 0;
       }

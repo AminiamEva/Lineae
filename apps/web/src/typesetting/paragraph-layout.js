@@ -144,7 +144,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
         let restoredAfter=0;
         while(items.at(-1)?.type==='glue'&&items.at(-1).from===from){
           const removed=items.pop();
-          if(options.punctuationPairs)restoredAfter+=removed.width;
+          if(options.punctuationPairs?.[previous+value])restoredAfter+=removed.width;
         }
         if(restoredAfter&&items.at(-1)?.punctuation){
           items.at(-1).width+=restoredAfter;
@@ -567,6 +567,10 @@ export function installParagraphLayout(editor,profile){
     const intextsepText=page?getComputedStyle(page).getPropertyValue('--image-intextsep').trim():'';
     const intextsep=intextsepText?cssLengthPx(intextsepText):cssLengthPx('12pt');
     const family = getComputedStyle(editor.view.dom).getPropertyValue('--tex-cjk-font-family');
+    // SimSun's xeCJK JFM closes ）。 with a -0.5em pair glue; the glyph
+    // sidebearings alone would leave a visible gap. Copied from the caption
+    // calibration below, which was verified against a real XeLaTeX box dump.
+    if(profile.engine==='xelatex'&&/SimSun/i.test(family??''))options.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
     const metric = profile.cjk.assess?.(preamble, family).metric;
     const supportsCjk = metric || profile.cjk.supports?.(options, family);
     const pending=[];
@@ -683,7 +687,9 @@ export function installParagraphLayout(editor,profile){
         for(let index=line.start;index<line.end;index++){
           const item=items[index];
           if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined)entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(item.mathWidth!==null&&item.mathWidth!==undefined?{style:'width:'+item.mathWidth+'px'}:{})}));
-          if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:inherit;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
+          // The CJK punctuation font splits ascent/descent differently from the
+          // paragraph strut; inheriting its line-height deepens every such line.
+          if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
           if(item.dashLigature)entries.push(Decoration.inline(item.from,item.to,{style:'font-feature-settings:"dlig"'}));
           if(item.type!=='glue'||item.stretch>=1e10)continue;
           const adjusted=item.width+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch)),size=item.cjk?adjusted:Math.max(0,adjusted);

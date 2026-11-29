@@ -36,6 +36,7 @@ const commands = [
   ['node', ['tests/table-toolbar-scroll-browser.cjs']],
   ['node', ['tests/table-reflow-browser.cjs']],
   ['node', ['tests/pagination-idempotency-browser.cjs']],
+  ['node', ['tests/pagination-settle-convergence-browser.cjs']],
   ['node', ['--test', 'tests/typeset-layout.test.mjs']],
   ['node', ['--test', 'tests/table-floats.test.mjs']],
 ];

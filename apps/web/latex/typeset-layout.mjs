@@ -271,7 +271,10 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
       groupBottom += space;
     }
 
-    if ((canMove || block.atomicTable) && top > bodyTop + tolerance && groupBottom > bodyBottom + tolerance) {
+    // A display's trailing depth hangs into the margin (TeX breaks at
+    // \postdisplaypenalty, before \belowdisplayskip), so admit `hang` more
+    // than an ordinary line.
+    if ((canMove || block.atomicTable) && top > bodyTop + tolerance && groupBottom > bodyBottom + tolerance + (block.hang ?? 0)) {
       // Move a keep-with-previous chain as a unit when it fits on the next
       // page. This covers display formulas and the first two lines of a
       // paragraph without changing the editable document.

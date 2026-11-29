@@ -116,7 +116,9 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-image-tikz.natural-size svg { width:auto; height:auto; max-width:100%; }
 .document-image-tikz:not(.is-ready) { min-height:1.4em; color:light-dark(#8b95a7,#7d879c); font-size:12px; text-align:center; white-space:pre-wrap; }
 .document-image.is-tikz .document-image-frame { height:auto; }
-.document-image[data-caption-position="above"] figcaption { order:-1; }
+/* The caption package swaps the skips for a top caption: the 10pt gap sits
+   between the caption and its figure, not above the caption. */
+.document-image[data-caption-position="above"] figcaption { order:-1; margin-block:var(--caption-below-skip) var(--caption-above-skip); }
 .document-image { --caption-above-skip:10pt; --caption-below-skip:0pt; --caption-label-sep:.5em; }
 .document-image[data-centered="true"] { text-align:center; }
 .document-image[data-centered="true"] img { margin-inline:auto; }
@@ -359,11 +361,13 @@ main { padding:125px 24px 60px; overflow:auto; }
   align-self:flex-end;
   min-width:0;
   height:1em;
-  margin:0 .15em;
-  /* TeX \dotfill tiles the period glyph on the baseline at 4.5mu pitch. */
+  margin:0 0 0 .15em;
+  /* TeX \leaders aligns each leader box to a grid on the line's left edge, so
+     every row shares one dot grid and the dots end at the same x. Anchor the
+     tile at the leader's right edge to reproduce that common grid. */
   background-image:radial-gradient(circle,currentColor .05em,transparent .055em);
   background-size:var(--toc-dotsep) 100%;
-  background-position:0 calc(100% + .062em);
+  background-position:100% calc(100% + .062em);
   background-repeat:repeat-x;
 }
 .ProseMirror .toc-page { align-self:end; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
@@ -767,6 +771,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror [data-theorem="proof"] > p:first-child { display:inline; }
 .document-page .ProseMirror [data-theorem="proof"]::after { display:inline; float:right; }
 .document-page .ProseMirror .math-display { margin:9.9626pt 0 5.9776pt; }
+.document-page .ProseMirror .math-display[data-display-skip="short"] { margin:0 0 6.5pt; }
 .document-page .ProseMirror > .math-display:first-child { margin-top:0; }
 .document-page .ProseMirror code,.document-page .ProseMirror pre { font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace; }
 
@@ -1447,9 +1452,12 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 /* A one-glyph inline formula fits the text strut. MathLive's editing
    padding must not enlarge the paragraph's baseline distance. */
 [data-tex-engine="lualatex"] .tex-simple-math math-field { margin-block: -.4em; }
+/* TeX keeps the baseline distance of every line, even when an inline formula is
+   taller than the strut. MathLive's editing box must not raise the line box. */
+.document-page .ProseMirror [data-tex-paragraph] .math-inline math-field { margin-block: -.35em; }
 .tex-paragraph-break{display:block;height:0;line-height:0;pointer-events:none;}
 .tex-interchar-glue{display:inline-block;height:0;text-indent:0;pointer-events:none;}
-.document-page .ProseMirror p[data-tex-paragraph][data-tex-engine="xelatex"] :is(.tex-interchar-glue,.math-inline,.ref-node,.cite-node){white-space:nowrap;}
+.document-page .ProseMirror p[data-tex-paragraph] :is(.tex-interchar-glue,.math-inline,.ref-node,.cite-node){white-space:nowrap;}
 .tex-discretionary-hyphen::before{content:"-";}
 
 .ProseMirror [data-appendix-start]{position:relative;height:0;min-height:0;margin:0;padding:0;font-size:0;line-height:0;}
