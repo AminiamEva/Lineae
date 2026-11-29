@@ -3,7 +3,6 @@
   --control-surface:light-dark(#edf1e9,#29352e);
   --control-hover:light-dark(#e3ecdd,#34453a);
   --control-selected:light-dark(#d8e6ce,#3e5344);
-  --control-emphasis:light-dark(#cbdcbc,#4b6251);
   --control-ink:light-dark(#2e5135,#c4e2bd);
   --control-edge:light-dark(#adc2a5,#718b75);
   --control-focus:light-dark(#4d754d,#a1c99a);
@@ -1868,6 +1867,9 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 
 /* Start page */
 .start-page {
+  --control-surface:light-dark(#f0f0f5,#36363a);
+  --control-hover:light-dark(#e5ecfb,#414955);
+  --control-focus:#4d90ee;
   box-sizing:border-box;
   width:min(900px,calc(100vw - 40px));
   max-width:none;
@@ -1900,10 +1902,10 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .start-actions { display:flex; flex-direction:column; gap:9px; border-inline-end:1px solid light-dark(#e3e7ee,#3b3e49); }
 .start-page h2 { margin:0 0 9px; font:600 14px/1.3 system-ui,sans-serif; }
 .start-page button { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; min-height:39px; border-radius:9px; text-align:start; }
-.start-actions button { justify-content:flex-start; background:var(--control-surface); }
-.start-actions button:is(:hover,:focus-visible) { background:var(--control-hover); }
-.start-actions button[data-start-action=blank] { background:var(--control-selected); color:var(--control-ink); font-weight:600; }
-.start-actions button[data-start-action=blank]:is(:hover,:focus-visible) { background:var(--control-emphasis); }
+.start-actions button { justify-content:flex-start; background:light-dark(#edf0f6,#353946); }
+.start-actions button:is(:hover,:focus-visible) { background:light-dark(#e2e8f4,#424b5e); }
+.start-actions button[data-start-action=blank] { background:light-dark(#e4ebda,#354437); color:light-dark(#293d31,#eaf6e9); font-weight:600; }
+.start-actions button[data-start-action=blank]:is(:hover,:focus-visible) { background:light-dark(#d8e4cb,#425542); }
 .start-page button:disabled { opacity:.6; }
 .start-templates { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; }
 .start-library-empty { min-height:210px; display:grid; place-content:center; justify-items:center; gap:10px; margin:0; color:light-dark(#606a7c,#bcc4d1); font-size:13px; }
