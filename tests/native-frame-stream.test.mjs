@@ -28,6 +28,29 @@ test('large layout groups preserve UTF-8, whole pages and event order across del
   assert.deepEqual(released,[1]);
 });
 
+test('a failed transfer releases all queued packets and prevents later deltas from using a missing base',async()=>{
+  let reject;
+  const blocked=new Promise((_,no)=>{reject=no;}),released=[],seen=[],errors=[];
+  const stream=nativeLayoutDelivery({session:()=>'S',deliver:event=>seen.push(event),fail:error=>errors.push(error),
+    async invoke(command,args){
+      if(command==='native_tex_release_layout'){released.push(args.sequence);return;}
+      return blocked;
+    }});
+  const header=sequence=>({lineaePageGroups:[10],lineaeSequence:sequence});
+  stream.accept(header(1));
+  stream.accept(header(2));
+  reject(Error('Failed to read a layout page'));
+  await turn();
+  stream.accept({event:'ParagraphUpdate'});
+  stream.accept(header(3));
+  assert.deepEqual(released,[1,2,3]);
+  assert.equal(errors[0].code,'protocol');
+  assert.deepEqual(seen,[]);
+  stream.reset();
+  stream.accept({event:'LayoutUpdate'});
+  assert.deepEqual(seen,[{event:'LayoutUpdate'}]);
+});
+
 test('changing documents during a large page transfer releases stale bytes without delaying the new document',async()=>{
   let done;
   const wait=new Promise(resolve=>{done=resolve;}),seen=[],release=[];

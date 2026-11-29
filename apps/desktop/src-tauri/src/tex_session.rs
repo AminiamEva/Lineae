@@ -1746,7 +1746,9 @@ mod tests {
     #[test]
     #[ignore = "requires the pinned real rtex / LuaLaTeX CI toolchain"]
     fn real_native_large_layout_reaches_the_last_page_and_converges() {
-        let line = "\\hbox{The five boxing wizards jump quickly. Pack my box with five dozen liquor jugs.}\n";
+        let sentence = "The five boxing wizards jump quickly. Pack my box with five dozen liquor jugs.";
+        let line = format!("\\hbox{{{sentence}}}\n");
+        let expected = sentence.replace(' ', "").repeat(26);
         let mut source = String::from("\\documentclass{article}\n\\usepackage{fontspec}\\setmainfont{Latin Modern Roman}\\pagestyle{empty}\n");
         source.push_str(&format!("\\newcommand{{\\SamplePage}}{{\n{}}}\n\\begin{{document}}\n", line.repeat(26)));
         let total = 256u64;
@@ -1758,7 +1760,7 @@ mod tests {
         let session = Session::create(&source).unwrap();
         let info = session.start().unwrap();
         let deadline = Instant::now() + LAYOUT_TIMEOUT;
-        let mut counts = BTreeMap::new();
+        let mut verified = std::collections::BTreeSet::new();
         let mut largest = 0;
         let mut converged = false;
         while !converged {
@@ -1777,10 +1779,15 @@ mod tests {
                 assert_eq!(event["compile"]["state"], "Ok", "{}", event["compile"]);
                 let mut record = |page: &Value| {
                     let number = page["page"].as_u64().unwrap();
-                    let glyphs = page["dl"]["lines"].as_array().unwrap().iter()
-                        .flat_map(|line| line["items"].as_array().unwrap())
-                        .filter(|item| item[0] == "g").count();
-                    counts.insert(number, glyphs);
+                    let dl = &page["dl"];
+                    let lines = dl["lines"].as_array().unwrap().iter().flat_map(|line| line["items"].as_array().unwrap());
+                    let mut text = String::new();
+                    for item in dl["other"].as_array().unwrap().iter().chain(lines).filter(|item| item[0] == "g") {
+                        let ch = char::from_u32(item[2].as_u64().unwrap().try_into().unwrap()).unwrap();
+                        if ch == 'ﬁ' { text.push_str("fi"); } else if !ch.is_whitespace() { text.push(ch); }
+                    }
+                    assert_eq!(text, expected, "physical page {number} lost text");
+                    verified.insert(number);
                 };
                 if let Some(groups) = event["lineaePageGroups"].as_array() {
                     let sizes = groups.iter().map(|size| size.as_u64().unwrap()).sum::<u64>();
@@ -1797,8 +1804,7 @@ mod tests {
             }
         }
         assert!(largest > LINE_LIMIT as u64, "test must cross the original transport limit: {largest}");
-        assert!(counts.keys().copied().eq(1..=total));
-        assert!(counts.values().all(|glyphs| *glyphs > 1000));
+        assert!(verified.into_iter().eq(1..=total));
         assert!(lock(&session.messages).failure.is_none());
         session.terminate();
     }

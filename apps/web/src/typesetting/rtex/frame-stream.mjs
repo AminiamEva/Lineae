@@ -92,7 +92,18 @@ export function nativeEventOrder(deliver,onOverflow) {
 // groups of whole pages between input turns, then publish the original
 // layout atomically. Later deltas must see the same base as the TeX host.
 export function nativeLayoutDelivery({session,invoke,deliver,fail}) {
-  let queue=[],reading=false;
+  let queue=[],reading=false,failed=false,owner=null;
+  function release(event,id){
+    if(event.lineaePageGroups)void invoke('native_tex_release_layout',{sessionId:id,sequence:event.lineaeSequence}).catch(()=>{});
+  }
+  function reset(){
+    for(const event of queue)release(event,owner);
+    queue=[];reading=false;failed=false;owner=null;
+  }
+  function stop(problem,code){
+    reset();failed=true;
+    fail({code,message:problem?.message??String(problem)});
+  }
   async function drain(pending,id){
     reading=true;
     try{
@@ -118,19 +129,20 @@ export function nativeLayoutDelivery({session,invoke,deliver,fail}) {
           const {lineaePageGroups,...header}=event;
           deliver({...header,pages_changed:pages});
         }finally{
-          void invoke('native_tex_release_layout',args).catch(()=>{});
+          release(event,id);
         }
       }
-    }catch(problem){if(pending===queue){queue=[];reading=false;fail(problem);}}
+    }catch(problem){if(pending===queue)stop(problem,'protocol');}
     finally{if(pending===queue)reading=false;}
   }
   return {
     accept(event){
+      if(failed){release(event,session());return;}
       if(!reading&&!event.lineaePageGroups){deliver(event);return;}
-      if(queue.length>=256){queue=[];reading=false;fail(Error('Native layout event queue filled'));return;}
+      if(queue.length>=256){release(event,session());stop(Error('Native layout event queue filled'),'event_overflow');return;}
       queue.push(event);
-      if(!reading)void drain(queue,session());
+      if(!reading){owner=session();void drain(queue,owner);}
     },
-    reset(){queue=[];reading=false;}
+    reset
   };
 }
