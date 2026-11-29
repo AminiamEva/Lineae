@@ -1015,14 +1015,14 @@ export class TikzEditor {
     if (pts.length >= 2) {
       const pl = document.createElementNS(SVGNS, 'polyline');
       pl.setAttribute('points', pts.map(q => `${q.x},${q.y}`).join(' '));
-      pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#2f6fed');
+      pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', 'var(--control-paper-ink)');
       pl.setAttribute('stroke-width', 2); pl.setAttribute('stroke-dasharray', '6 4');
       nodes.push(pl);
     }
     for (const q of pts) {
       const c = document.createElementNS(SVGNS, 'circle');
       c.setAttribute('cx', q.x); c.setAttribute('cy', q.y); c.setAttribute('r', 3.5);
-      c.setAttribute('fill', '#fff'); c.setAttribute('stroke', '#2f6fed'); c.setAttribute('stroke-width', 1.5);
+      c.setAttribute('fill', '#fff'); c.setAttribute('stroke', 'var(--control-paper-ink)'); c.setAttribute('stroke-width', 1.5);
       nodes.push(c);
     }
     this.canvas.setPreview([...nodes, ...this.renderSnapIndicator()]);
@@ -1744,7 +1744,7 @@ export class TikzEditor {
         const c = document.createElementNS(SVGNS, 'circle');
         c.setAttribute('cx', x); c.setAttribute('cy', y);
         c.setAttribute('r', 3.5 / this.canvas.view.k);
-        c.setAttribute('fill', '#fff'); c.setAttribute('stroke', '#2f6fed'); c.setAttribute('stroke-width', 1.3);
+        c.setAttribute('fill', '#fff'); c.setAttribute('stroke', 'var(--control-paper-ink)'); c.setAttribute('stroke-width', 1.3);
         nodes.push(c);
       }
     }
