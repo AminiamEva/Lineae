@@ -24,23 +24,6 @@
 .site-foot .site-registration {
   grid-column: 1 / -1;
 }
-html:has(body > .site-registration) {
-  --registration-height: 26px;
-  --document-status-offset: calc(var(--registration-height) + max(4px, env(safe-area-inset-bottom)));
-}
-body > .site-registration {
-  position: fixed;
-  inset: auto 0 0;
-  z-index: 5;
-  min-height: calc(var(--registration-height) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
-  background: light-dark(#f2f2f7, #161618);
-}
-@media (max-width: 390px) {
-  html:has(body > .site-registration) {
-    --registration-height: 46px;
-  }
-}
 @media print {
   .site-registration { display: none; }
 }
