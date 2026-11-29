@@ -46,8 +46,6 @@ jobs:
     if: inputs.full_ci
     uses: ./.github/workflows/nightly.yml
     permissions:
-      contents: write
+      contents: read
       actions: read
-      pages: write
-      id-token: write
     secrets: inherit

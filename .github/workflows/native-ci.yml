@@ -41,7 +41,7 @@ jobs:
             sha256: aeea57a8d1db33fdc509e0ac45a324043cef00e8fbe82b5d2aeba33b8bb5542d
             tlarch: x86_64-linux
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.large_documents && inputs.warm_repetitions >= 1000 && 100 || 45 }}
     defaults:
       run:
         shell: bash
@@ -179,7 +179,7 @@ jobs:
         id: texlive_cache
         with:
           path: .native-tex/texlive
-          key: native-tex-tl2025-${{ matrix.target }}-${{ hashFiles('scripts/install-native-tex-ci.sh') }}
+          key: native-tex-tl2025-${{ matrix.target }}-${{ hashFiles('scripts/install-native-tex-ci.sh', '.github/workflows/native-ci.yml') }}
       - name: Install the frozen TeX Live environment
         if: ${{ !inputs.browser_only }}
         run: bash scripts/install-native-tex-ci.sh
@@ -218,14 +218,14 @@ jobs:
           fi
 
           node --input-type=module -e 'import {cpSync,mkdirSync,writeFileSync} from "node:fs"; const out="apps/desktop/src-tauri/resources/rtex"; mkdirSync(out,{recursive:true}); cpSync(".native-tex/rtex/rtex-0.0.8-"+process.env.RTEX_TARGET,out,{recursive:true}); writeFileSync(out+"/.archive-sha256",process.env.EXPECTED_SHA256);'
-      - name: Observe real geometry and a revision-matched warm edit
-        id: hybrid_host
-        if: ${{ !inputs.browser_only }}
+      - name: Prepare production geometry projections
+        id: engine_ready
         env:
           RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
           RTEX_TARGET: ${{ matrix.target }}
           LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
           LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
+        if: ${{ !cancelled() && (success()) }}
         run: |
           bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
           tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
@@ -244,7 +244,6 @@ jobs:
           export TEXMFVAR="$PWD/.native-tex/texlive/texmf-var"
           export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
           export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
-          node tests/native-hybrid-baseline-browser.cjs --app
           export LINEAE_NATIVE_EVIDENCE_DIR="$PWD/artifacts/native-tex/host"
           export LINEAE_NATIVE_TYPE_ONE_PAGE="$RUNNER_TEMP/lineae-native-type-one-pages.json"
           mkdir -p "$LINEAE_NATIVE_EVIDENCE_DIR"
@@ -306,11 +305,183 @@ jobs:
             writeFileSync(join(process.env.LINEAE_NATIVE_EVIDENCE_DIR,"repeated-input-probe.json"),
               JSON.stringify({source:repeatedRoot,child:repeatedChild,projection:repeated.projection,files:repeated.files,glyph,denominator}));
           '
-          node tests/native-math/rtex-probe.mjs
+      - name: Stage verified native assets
+        id: staged
+        env:
+          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_TARGET: ${{ matrix.target }}
+          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
+          LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
+        if: ${{ !cancelled() && (steps.engine_ready.outcome == 'success') }}
+        run: |
+          bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
+          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          executable="$tool/bin/rtex"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            executable="$(cygpath -m "$executable.exe")"
+            bin="$(cygpath -m "$bin")"
+            tool="$(cygpath -m "$tool")"
+          fi
+          export RTEX_EXECUTABLE="$executable"
+          export LINEAE_RTEX_PATH="$executable"
+          export RTEX_TEXLIVE_BIN="$bin"
+          export RTEX_TEXDIR="$tool/share/rtex/tex"
+          test -f "$executable"
+          test -f "$RTEX_TEXDIR/rtex-serve.lua"
+          export TEXMFVAR="$PWD/.native-tex/texlive/texmf-var"
+          export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
+          export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
+          export LINEAE_NATIVE_EVIDENCE_DIR="$PWD/artifacts/native-tex/host"
+          export LINEAE_NATIVE_TYPE_ONE_PAGE="$RUNNER_TEMP/lineae-native-type-one-pages.json"
+          mkdir -p "$LINEAE_NATIVE_EVIDENCE_DIR"
           node apps/desktop/scripts/stage.mjs
+      - name: Replay real hybrid editing
+        id: hybrid_replay
+        env:
+          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_TARGET: ${{ matrix.target }}
+          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
+          LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
+        if: ${{ !cancelled() && (steps.engine_ready.outcome == 'success') }}
+        run: |
+          bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
+          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          executable="$tool/bin/rtex"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            executable="$(cygpath -m "$executable.exe")"
+            bin="$(cygpath -m "$bin")"
+            tool="$(cygpath -m "$tool")"
+          fi
+          export RTEX_EXECUTABLE="$executable"
+          export LINEAE_RTEX_PATH="$executable"
+          export RTEX_TEXLIVE_BIN="$bin"
+          export RTEX_TEXDIR="$tool/share/rtex/tex"
+          test -f "$executable"
+          test -f "$RTEX_TEXDIR/rtex-serve.lua"
+          export TEXMFVAR="$PWD/.native-tex/texlive/texmf-var"
+          export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
+          export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
+          node tests/native-hybrid-baseline-browser.cjs --app
+      - name: Probe real rtex geometry and warm edits
+        id: engine_probe
+        env:
+          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_TARGET: ${{ matrix.target }}
+          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
+          LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
+        if: ${{ !cancelled() && (steps.engine_ready.outcome == 'success') }}
+        run: |
+          bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
+          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          executable="$tool/bin/rtex"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            executable="$(cygpath -m "$executable.exe")"
+            bin="$(cygpath -m "$bin")"
+            tool="$(cygpath -m "$tool")"
+          fi
+          export RTEX_EXECUTABLE="$executable"
+          export LINEAE_RTEX_PATH="$executable"
+          export RTEX_TEXLIVE_BIN="$bin"
+          export RTEX_TEXDIR="$tool/share/rtex/tex"
+          test -f "$executable"
+          test -f "$RTEX_TEXDIR/rtex-serve.lua"
+          export TEXMFVAR="$PWD/.native-tex/texlive/texmf-var"
+          export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
+          export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
+          export LINEAE_NATIVE_EVIDENCE_DIR="$PWD/artifacts/native-tex/host"
+          export LINEAE_NATIVE_TYPE_ONE_PAGE="$RUNNER_TEMP/lineae-native-type-one-pages.json"
+          mkdir -p "$LINEAE_NATIVE_EVIDENCE_DIR"
+          node tests/native-math/rtex-probe.mjs
+      - name: Native Rust unit and integration tests
+        id: rust_unit
+        env:
+          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_TARGET: ${{ matrix.target }}
+          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
+          LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
+        if: ${{ !cancelled() && (steps.staged.outcome == 'success') }}
+        run: |
+          bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
+          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          executable="$tool/bin/rtex"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            executable="$(cygpath -m "$executable.exe")"
+            bin="$(cygpath -m "$bin")"
+            tool="$(cygpath -m "$tool")"
+          fi
+          export RTEX_EXECUTABLE="$executable"
+          export LINEAE_RTEX_PATH="$executable"
+          export RTEX_TEXLIVE_BIN="$bin"
+          export RTEX_TEXDIR="$tool/share/rtex/tex"
+          test -f "$executable"
+          test -f "$RTEX_TEXDIR/rtex-serve.lua"
+          export TEXMFVAR="$PWD/.native-tex/texlive/texmf-var"
+          export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
+          export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
+          export LINEAE_NATIVE_EVIDENCE_DIR="$PWD/artifacts/native-tex/host"
+          export LINEAE_NATIVE_TYPE_ONE_PAGE="$RUNNER_TEMP/lineae-native-type-one-pages.json"
+          mkdir -p "$LINEAE_NATIVE_EVIDENCE_DIR"
           cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
+      - name: Explicit real-native Rust acceptance
+        id: rust_real
+        env:
+          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_TARGET: ${{ matrix.target }}
+          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
+          LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
+        if: ${{ !cancelled() && (steps.staged.outcome == 'success' && steps.engine_ready.outcome == 'success') }}
+        run: |
+          bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
+          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          executable="$tool/bin/rtex"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            executable="$(cygpath -m "$executable.exe")"
+            bin="$(cygpath -m "$bin")"
+            tool="$(cygpath -m "$tool")"
+          fi
+          export RTEX_EXECUTABLE="$executable"
+          export LINEAE_RTEX_PATH="$executable"
+          export RTEX_TEXLIVE_BIN="$bin"
+          export RTEX_TEXDIR="$tool/share/rtex/tex"
+          test -f "$executable"
+          test -f "$RTEX_TEXDIR/rtex-serve.lua"
+          export TEXMFVAR="$PWD/.native-tex/texlive/texmf-var"
+          export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
+          export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
+          export LINEAE_NATIVE_EVIDENCE_DIR="$PWD/artifacts/native-tex/host"
+          export LINEAE_NATIVE_TYPE_ONE_PAGE="$RUNNER_TEMP/lineae-native-type-one-pages.json"
+          mkdir -p "$LINEAE_NATIVE_EVIDENCE_DIR"
           cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib \
             tex_session::tests::real_native -- --ignored --test-threads=1
+      - name: Verify repeated raster geometry
+        id: raster_geometry
+        env:
+          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_TARGET: ${{ matrix.target }}
+          LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
+          LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
+        if: ${{ !cancelled() && (steps.engine_probe.outcome == 'success' && steps.rust_real.outcome == 'success') }}
+        run: |
+          bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
+          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          executable="$tool/bin/rtex"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            executable="$(cygpath -m "$executable.exe")"
+            bin="$(cygpath -m "$bin")"
+            tool="$(cygpath -m "$tool")"
+          fi
+          export RTEX_EXECUTABLE="$executable"
+          export LINEAE_RTEX_PATH="$executable"
+          export RTEX_TEXLIVE_BIN="$bin"
+          export RTEX_TEXDIR="$tool/share/rtex/tex"
+          test -f "$executable"
+          test -f "$RTEX_TEXDIR/rtex-serve.lua"
+          export TEXMFVAR="$PWD/.native-tex/texlive/texmf-var"
+          export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
+          export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
+          export LINEAE_NATIVE_EVIDENCE_DIR="$PWD/artifacts/native-tex/host"
+          export LINEAE_NATIVE_TYPE_ONE_PAGE="$RUNNER_TEMP/lineae-native-type-one-pages.json"
+          mkdir -p "$LINEAE_NATIVE_EVIDENCE_DIR"
           node --input-type=module -e '
             import assert from "node:assert/strict";
             import {readFileSync} from "node:fs";
@@ -331,7 +502,7 @@ jobs:
             assert.equal(new Set(matches).size,2);
           '
       - name: Verify edits against recorded LuaLaTeX pages
-        if: ${{ !cancelled() && steps.hybrid_host.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.engine_probe.outcome == 'success' && steps.rust_real.outcome == 'success' && steps.raster_geometry.outcome == 'success' }}
         id: recorded_editing
         run: |
           LINEAE_NATIVE_EVIDENCE_DIR="$PWD/artifacts/native-tex/host"
@@ -345,7 +516,7 @@ jobs:
           LINEAE_NATIVE_DEGRADED_PDF="$LINEAE_NATIVE_EVIDENCE_DIR/native-degraded.pdf" \
           node tests/native-tex-preview-browser.cjs
       - name: Check the engine-off workspace in the desktop WebView
-        if: ${{ !cancelled() && steps.hybrid_host.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.staged.outcome == 'success' }}
         run: |
           npm ci --prefix apps/desktop --no-audit --no-fund
           npm --prefix apps/desktop run tauri -- build --debug --no-bundle
@@ -360,11 +531,12 @@ jobs:
             });
             if(output)process.stdout.write(output);
           '
+        id: desktop_webview
       - name: Type continuously in the Windows desktop Lua document
-        if: ${{ !inputs.browser_only && runner.os == 'Windows' }}
+        if: ${{ !cancelled() && steps.desktop_webview.outcome == 'success' && runner.os == 'Windows' }}
         run: node tests/native-desktop-typing.cjs
       - name: Measure line stability during real WebView composition and native repaint
-        if: ${{ !inputs.browser_only && runner.os == 'Windows' }}
+        if: ${{ !cancelled() && steps.desktop_webview.outcome == 'success' && runner.os == 'Windows' }}
         env:
           LINEAE_RTEX_PATH: ${{ github.workspace }}/.native-tex/rtex/rtex-0.0.8-x86_64-pc-windows-msvc/bin/rtex.exe
           RTEX_TEXDIR: ${{ github.workspace }}/.native-tex/rtex/rtex-0.0.8-x86_64-pc-windows-msvc/share/rtex/tex
@@ -376,7 +548,7 @@ jobs:
           node tests/native-hybrid-typing-webview.cjs --embedded
           node tests/native-hybrid-typing-webview.cjs --embedded --unwritable-font-cache
       - name: Measure the legacy browser on the same source and edits
-        if: ${{ !inputs.browser_only && inputs.large_documents }}
+        if: ${{ !cancelled() && steps.engine_ready.outcome == 'success' && inputs.large_documents }}
         env:
           LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions }}
           LINEAE_LEGACY_LATENCY_DIR: ${{ github.workspace }}/artifacts/native-tex
