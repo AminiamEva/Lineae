@@ -58,7 +58,7 @@ export function installCommandRibbons({insert, format, reference, math, table, t
 
 export function installFileRibbon(panel) {
   const definitions = [
-    ['file-document','文档','Document','sourceFile','[data-tool="open"], [data-tool="saveAs"]'],
+    ['file-document','文档','Document','sourceFile','#open-start-page, [data-tool="open"], [data-tool="saveAs"]'],
     ['file-project','项目','Project','folder','#project-new, #project-open'],
     ['file-resources','资源与下载','Assets & downloads','download','[data-tool="assets"], [data-tool="download"]'],
   ];

@@ -57,6 +57,7 @@ async function run(exe){
     const context=browser.contexts()[0];
     const page=context.pages()[0]??await context.waitForEvent('page');
     await page.waitForLoadState('domcontentloaded');
+    await page.locator('#start-page[open] [data-start-action=blank]').click();
     const session=await context.newCDPSession(page);
     await page.exposeFunction('lineaeTestInput',(method,params)=>session.send(method,params));
     console.log('WebView displacement in CSS pixels',JSON.stringify(await page.evaluate(measureHybridTyping)));
