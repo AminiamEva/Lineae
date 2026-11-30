@@ -85,7 +85,7 @@ Lineae aún está en una fase temprana. Es posible que tengas que editar a mano 
 
 ## Compilación local
 
-Instala Node.js, npm y Python 3 y ejecuta estos comandos:
+Instala Node.js y npm y ejecuta estos comandos:
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -110,7 +110,7 @@ npm run vendor:tikz
 ```
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 Una vez iniciado el servidor, entra en [localhost:8000](http://localhost:8000).

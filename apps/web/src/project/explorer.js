@@ -38,7 +38,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
   const {sections,includes}=sidebar;
   document.body.append(panel,contextMenu);
   const toggle = document.createElement('button'); toggle.id = 'project-toggle';
-  toggle.textContent = '▤'; toggle.title = t('显示/隐藏项目文件','Toggle project files');
+  toggle.append(icon('sourceFile')); toggle.title = t('显示/隐藏项目文件','Toggle project files');
   toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-controls', panel.id);
   let search, searchWasProjectVisible = false;
   function visible(value) {

@@ -65,8 +65,8 @@ try {
   assert.equal(await donate.locator('html').getAttribute('lang'), 'zh-CN');
   assert.equal(await donate.title(), '向Lineae捐款');
   assert.equal(await donate.locator('.donate-hero h1').innerText(), '向Lineae捐款');
-  assert.equal(await donate.locator('.site-nav a.nav-link').count(), 1, 'donate header keeps only the home link');
-  assert.equal(await donate.locator('.site-nav a.nav-link').first().getAttribute('href'), '/homepage/');
+  assert.equal(await donate.locator('.site-nav a.nav-link').count(), 0, 'the donate header has no redundant home nav item');
+  assert.equal(await donate.locator('.site-head .brand').getAttribute('href'), '/homepage/', 'the donate logo links to the homepage');
   assert.equal(await donate.locator('.site-nav a[href="#philosophy"], .site-nav a[href="#features"]').count(), 0);
   const cards = await donate.locator('.tier').evaluateAll(nodes => nodes.map(node => {
     const link = node.querySelector('[data-donate-plan]');

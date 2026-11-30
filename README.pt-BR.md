@@ -85,7 +85,7 @@ O Lineae ainda está em fase inicial. Pacotes mais complexos e macros personaliz
 
 ## Como compilar localmente
 
-Instale Node.js, npm e Python 3 e execute os comandos abaixo:
+Instale Node.js e npm e execute os comandos abaixo:
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -110,7 +110,7 @@ npm run vendor:tikz
 ```
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 Com o servidor em execução, acesse [localhost:8000](http://localhost:8000).

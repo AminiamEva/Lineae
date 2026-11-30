@@ -85,7 +85,7 @@
 
 ## 本地构建
 
-先安装 Node.js、npm 和 Python 3，然后执行：
+先安装 Node.js 和 npm，然后执行：
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -110,7 +110,7 @@ npm run vendor:tikz
 ```
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 启动本地服务后，访问 [localhost:8000](http://localhost:8000)。
