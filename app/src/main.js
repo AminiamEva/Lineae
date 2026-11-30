@@ -97,7 +97,7 @@
     }
   };
 
-  Object.assign(I18N, promoLocales);
+  if (typeof promoLocales !== "undefined") Object.assign(I18N, promoLocales);
   I18N.zh = {
     "doc.title": document.title,
     "hero.kicker": "开源 LaTeX 可视化编辑器",
@@ -143,20 +143,8 @@
   var langToggle = document.getElementById("langToggle");
   var currentLanguageLabel = langToggle.querySelector("span");
   var languageButtons = languagePicker.querySelectorAll("[data-language]");
-  var lang = detectLanguage();
-
-  function detectLanguage() {
-    try {
-      var preference = localStorage.getItem(preferenceKey);
-      if (Object.hasOwn(I18N, preference)) return preference;
-    } catch (e) {}
-    var preferredLanguages = navigator.languages.length ? navigator.languages : [navigator.language];
-    return preferredLanguages.map(function (locale) {
-      return locale.toLowerCase().split("-")[0];
-    }).find(function (language) {
-      return Object.hasOwn(I18N, language);
-    }) || "en";
-  }
+  var lang = document.documentElement.dataset.initialLanguage;
+  if (!Object.hasOwn(I18N, lang)) lang = "en";
 
   function applyLang(l) {
     lang = l;
@@ -180,6 +168,7 @@
       if (dict[k] != null) el.setAttribute("aria-label", dict[k]);
     });
     languageButtons.forEach(function (button) {
+      button.hidden = !Object.hasOwn(I18N, button.dataset.language);
       if (button.dataset.language !== l) {
         button.removeAttribute("aria-current");
         return;
@@ -268,6 +257,12 @@
   });
   enablePickerDismissal(appearancePicker, themeToggle);
 
+  try {
+    applyLang(lang);
+  } finally {
+    document.documentElement.removeAttribute("data-localizing");
+  }
+
   /* ================= mobile menu ================= */
 
   var menuToggle = document.getElementById("menuToggle");
@@ -336,19 +331,23 @@
 
   /* ================= KaTeX rendering with graceful fallback ================= */
 
-  document.querySelectorAll(".tex-render").forEach(function (el) {
-    var tex = el.getAttribute("data-tex") || "";
-    if (window.katex) {
-      try {
-        window.katex.render(tex, el, { throwOnError: false, displayMode: true });
-        return;
-      } catch (err) { /* fall through */ }
-    }
-    var fb = document.createElement("span");
-    fb.className = "fallback";
-    fb.textContent = tex;
-    el.replaceChildren(fb);
-  });
+  function renderFormulas() {
+    document.querySelectorAll(".tex-render").forEach(function (el) {
+      var tex = el.getAttribute("data-tex") || "";
+      if (window.katex) {
+        try {
+          window.katex.render(tex, el, { throwOnError: false, displayMode: true });
+          return;
+        } catch (err) { /* fall through */ }
+      }
+      var fb = document.createElement("span");
+      fb.className = "fallback";
+      fb.textContent = tex;
+      el.replaceChildren(fb);
+    });
+  }
+  renderFormulas();
+  if (!window.katex) document.getElementById("promoKatex").addEventListener("load", renderFormulas, { once: true });
 
   /* ================= copy build commands ================= */
 
@@ -398,7 +397,4 @@
     });
   }
 
-  /* ================= init ================= */
-
-  applyLang(lang);
 })();
