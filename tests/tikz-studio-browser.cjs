@@ -32,7 +32,7 @@ const knotPicture = String.raw`\begin{tikzpicture}
   \end{scope}
 \end{tikzpicture}`;
 const knotDocument = `\\documentclass[tikz]{standalone}\n${knotLibraries}\n\\begin{document}\n${knotPicture}\n\\end{document}`;
-(async()=>{await new Promise(d=>server.listen(0,'127.0.0.1',d));const browser=await chromium.launch({headless:true});try{const page=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});await page.waitForTimeout(700);await page.locator('.ribbon-tabs [data-group=insert]').click();await page.getByRole('button',{name:'TikZ',exact:true}).click();
+(async()=>{await new Promise(d=>server.listen(0,'127.0.0.1',d));const browser=await chromium.launch({headless:true});try{const page=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US',colorScheme:'light'});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});await page.waitForTimeout(700);await page.locator('.ribbon-tabs [data-group=insert]').click();await page.getByRole('button',{name:'TikZ',exact:true}).click();
 const libraries=page.locator('.tikz-studio-libraries');const code=page.locator('.tikz-studio-code');const status=page.locator('.tikz-studio-status');
 await page.locator('.tikz-studio-window').waitFor({state:'visible'});await page.locator('.tikz-studio-preview svg').waitFor({state:'visible',timeout:120000});
 // Each successful render replaces the SVG, including a cached redraw.
@@ -40,8 +40,38 @@ async function previousSvg(){return page.locator('.tikz-studio-preview svg').ele
 async function waitForRedraw(previous){
   await page.waitForFunction(old=>document.querySelector('.tikz-studio-preview svg')!==old,previous,{timeout:120000});
 }
+const previewPaint = () => page.locator('.tikz-studio-preview svg').evaluate(svg => ({
+  strokes: [...svg.querySelectorAll('path, line, rect, circle')].filter(node => !node.closest('defs')).map(node => getComputedStyle(node).stroke),
+  text: [...svg.querySelectorAll('use, text')].filter(node => !node.closest('defs')).map(node => getComputedStyle(node).fill),
+}));
+const black = 'rgb(0, 0, 0)', white = 'rgb(255, 255, 255)';
+assert.ok((await previewPaint()).strokes.includes(black), 'default sample strokes are black in light mode');
+let previous = await previousSvg();
+await page.emulateMedia({colorScheme:'dark'});
+await waitForRedraw(previous);
+const darkSample = await previewPaint();
+assert.ok(darkSample.strokes.includes(white), 'default sample strokes are white in dark mode');
+assert.ok(darkSample.text.includes(white), 'default sample lettering is white in dark mode');
+assert.ok(darkSample.strokes.includes('rgb(0, 0, 255)'), 'the sample keeps its explicit blue stroke');
+
+const colorFixture = String.raw`\begin{tikzpicture}
+\draw (0,0) -- (2,0) node[right]{Default};
+\draw[red] (0,1) -- (2,1);
+\draw[black] (0,2) -- (2,2);
+\end{tikzpicture}`;
+previous = await previousSvg();
+await libraries.fill('');
+await code.fill(colorFixture);
+await waitForRedraw(previous);
+assert.deepEqual((await previewPaint()).strokes, [white, 'rgb(255, 0, 0)', black], 'explicit red and black stay unchanged');
+assert.equal(await code.inputValue(), colorFixture);
+previous = await previousSvg();
+await page.emulateMedia({colorScheme:'light'});
+await waitForRedraw(previous);
+assert.deepEqual((await previewPaint()).strokes, [black, 'rgb(255, 0, 0)', black], 'returning to light mode restores default black');
+
 // graph drawing exercises the LuaTeX bundle and \usegdlibrary.
-let previous=await previousSvg();
+previous=await previousSvg();
 await libraries.fill(String.raw`\usetikzlibrary{graphs,graphdrawing}
 \usegdlibrary{layered}`);
 await code.fill(String.raw`\tikz \graph[layered layout]{a -> b -> c};`);

@@ -177,8 +177,8 @@ function tikzDocument(source, figures) {
   return document;
 }
 
-export async function renderTikz(source, preamble = '') {
-  const cacheKey = source + '\0' + preamble;
+export async function renderTikz(source, preamble = '', { darkPreview = false } = {}) {
+  const cacheKey = source + '\0' + preamble + (darkPreview ? '\0white' : '');
   if (svgCache.has(cacheKey)) return svgCache.get(cacheKey);
   const complete = /\\documentclass|\\bye\b/.test(source);
   const prefix = previewPreamble(preamble);
@@ -187,8 +187,9 @@ export async function renderTikz(source, preamble = '') {
   if (texEngine === 'unsupported-xe') return {svg:'',status:'unsupported',diagnostics:[{message:t('此图需要 XeTeX，TikZ 预览运行时不支持。','This figure requires XeTeX, which the TikZ preview runtime does not support.')}]};
   const engine = await loadEngine();
   const figures = await import(new URL('/vendor/mp-tikz-wasm/figures.js', location.href).href);
-  const document=tikzDocument(combined,figures);
-  const result = await engine.latex(document, { engine: texEngine === 'unicode' ? 'lualatex' : texEngine });
+  const document = tikzDocument(combined, figures);
+  const previewDocument = darkPreview ? document.replace(/^\\begin\{document\}/m, '$&\n\\color{white}') : document;
+  const result = await engine.latex(previewDocument, { engine: texEngine === 'unicode' ? 'lualatex' : texEngine });
   const rendered = {
     svg: result.status === 'ok' && result.pages?.length ? result.pages[0] : '',
     status: result.status,
@@ -284,6 +285,7 @@ export function openTikzStudio({ onInsert, initialLibraries, initialBody } = {})
   const divider = overlay.querySelector('.tikz-studio-divider');
   const preview = overlay.querySelector('.tikz-studio-preview');
   const status = overlay.querySelector('.tikz-studio-status');
+  const theme = document.documentElement;
   libraries.value = initialLibraries ?? SAMPLE_LIBRARIES;
   code.value = initialBody ?? SAMPLE;
   code.focus();
@@ -313,7 +315,7 @@ export function openTikzStudio({ onInsert, initialLibraries, initialBody } = {})
       if (!source) { preview.replaceChildren(); setStatus(''); return; }
       setStatus(t('正在渲染…', 'Rendering…'));
       try {
-        const result = await renderTikz(source);
+        const result = await renderTikz(source, '', { darkPreview: theme.dataset.theme === 'dark' });
         if (current !== version) return;
         if (!result.svg) {
           lastSvg = '';
@@ -334,6 +336,7 @@ export function openTikzStudio({ onInsert, initialLibraries, initialBody } = {})
     }, 350);
   };
   code.addEventListener('input', render);
+  theme.addEventListener('lineae-theme-change', render);
   libraries.addEventListener('input', () => {
     const highlight = libraries.closest('.tikz-studio-code-shell')?.querySelector('.tikz-studio-highlight');
     highlight?.replaceChildren();
@@ -393,6 +396,8 @@ export function openTikzStudio({ onInsert, initialLibraries, initialBody } = {})
     if (!inserted && isDirty() &&
         !await confirmDialog({ title:t('您有尚未保存的改动，是否退出？', 'You have unsaved changes. Exit anyway?') })) return;
     clearTimeout(timer);
+    version++;
+    theme.removeEventListener('lineae-theme-change', render);
     overlay.remove();
   };
   overlay.querySelector('.tikz-studio-close').onclick = close;
