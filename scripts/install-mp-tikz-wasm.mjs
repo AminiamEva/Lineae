@@ -69,7 +69,7 @@ await cp(join(unpack, 'licenses'), join(root, 'licenses'), { recursive: true });
 const gsArchive = join(await mkdtemp(join(tmpdir(), 'lineae-tikz-gs-')), `mp-tikz-wasm-ghostscript-${version}.tar.gz`);
 const gsUrl = `https://github.com/jmckalex/mp-tikz-wasm/releases/download/v${version}/mp-tikz-wasm-ghostscript-${version}.tar.gz`;
 console.log(`Downloading ${gsUrl}`);
-await download(gsUrl, gsArchive, '80a1bad555598b587cb1bf2ee73bf985ace4ce549ee7bb7014de7119a');
+await download(gsUrl, gsArchive, '80a1bad555598b587cb1bf2ee73bf985ace4ce549ee7bb399e9bb7014de7119a');
 const gsUnpack = join(await mkdtemp(join(tmpdir(), 'lineae-tikz-gs-extract-')), 'gs');
 await mkdir(gsUnpack, { recursive: true });
 execFileSync('tar', ['-xzf', gsArchive, '-C', gsUnpack, '--strip-components=1']);
