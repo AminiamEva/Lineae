@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-title-key="donate.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="darkreader-lock">
+<script>
+(function () {
+  var preference;
+  try {
+    preference = localStorage.getItem("lineae-promo-appearance");
+  } catch (e) {}
+  if (preference !== "dark" && preference !== "light") preference = "system";
+  var theme = preference === "system"
+    ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+    : preference;
+  document.documentElement.dataset.themePreference = preference;
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="color-scheme"]').content = theme;
+  var supported = ["zh", "en", "ja", "fr", "de"];
+  var language;
+  try {
+    language = localStorage.getItem("lineae-promo-language");
+  } catch (e) {}
+  if (!supported.includes(language)) {
+    language = (navigator.languages.length ? navigator.languages : [navigator.language])
+      .map(function (locale) { return locale.toLowerCase().split("-")[0]; })
+      .find(function (locale) { return supported.includes(locale); }) || "en";
+  }
+  document.documentElement.dataset.initialLanguage = language;
+  if (language !== "zh") document.documentElement.setAttribute("data-localizing", "");
+})();
+</script>
+<script src="/homepage/src/locales.js" defer></script>
+<script src="/homepage/src/main.js" defer onerror="document.documentElement.removeAttribute('data-localizing')"></script>
+<title>向Lineae捐款</title>
+<link rel="icon" type="image/png" sizes="256x256" href="/assets/brand/lineae-logo.png">
+<meta name="description" content="支持 Lineae 的持续开发与服务器维护。">
+<link rel="stylesheet" href="/homepage/src/homepage.css">
+<link rel="stylesheet" href="/homepage/src/donate.css">
+<style>html[data-localizing] body{visibility:hidden}</style>
+</head>
+<body>
+
+<!-- ============ header ============ -->
+<header class="site-head">
+  <a class="brand" href="/homepage/" aria-label="Lineæ home">
+    <img class="logo-light" src="/homepage/assets/lineae-new-light.png" alt="Lineæ">
+    <img class="logo-dark" src="/homepage/assets/lineae-new-dark.png" alt="Lineæ">
+  </a>
+  <nav class="site-nav" id="siteNav" aria-label="主导航">
+    <a class="nav-link" href="/homepage/" data-i18n="nav.home">主页</a>
+    <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener" data-i18n="cta.try">在线试用 ↗</a>
+  </nav>
+  <div class="head-actions">
+    <details class="language-picker" id="languagePicker">
+      <summary class="lang-toggle" id="langToggle" aria-label="显示语言：中文"><span lang="zh-CN">中文</span></summary>
+      <div class="picker-options">
+        <button type="button" data-language="zh" lang="zh-CN" aria-current="true">中文</button>
+        <button type="button" data-language="en" lang="en">English</button>
+        <button type="button" data-language="ja" lang="ja">日本語</button>
+        <button type="button" data-language="fr" lang="fr">Français</button>
+        <button type="button" data-language="de" lang="de">Deutsch</button>
+      </div>
+    </details>
+    <details class="appearance-picker" id="appearancePicker">
+      <summary class="icon-btn" id="themeToggle" aria-label="外观 · 跟随系统">
+        <svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      </summary>
+      <div class="picker-options">
+        <button type="button" data-appearance="system" data-i18n="ui.system" aria-current="true">跟随系统</button>
+        <button type="button" data-appearance="light" data-i18n="ui.light">浅色</button>
+        <button type="button" data-appearance="dark" data-i18n="ui.dark">深色</button>
+      </div>
+    </details>
+    <a class="icon-btn" href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener" aria-label="GitHub" data-i18n-aria="aria.github">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+    </a>
+    <button class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="siteNav" aria-label="打开菜单"><span></span></button>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- ============ donation hero ============ -->
+<section class="hero ruled donate-hero">
+  <div class="hero-inner">
+    <h1 data-i18n="donate.title">向Lineae捐款</h1>
+    <div class="donate-intro">
+      <p data-i18n="donate.p1">Lineae项目处于开发初期，您的捐款主要用于为开发者充值token。随着项目规模的增大，会有更多的款项流向服务器的维护。</p>
+      <p data-i18n="donate.p2">您的捐款是我们持续打磨Lineae的动力！</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ tiers ============ -->
+<section class="donate-section" aria-label="捐款档位">
+  <!-- 爱发电认证通过后，将每个按钮的 href 换成该档位对应的专属订单页。 -->
+  <div class="donate-grid">
+    <article class="tier">
+      <div class="tier-head">
+        <p class="tier-price"><span class="tier-currency">¥</span><strong>5</strong><span class="tier-unit" data-i18n="donate.perMonth">/ 月</span></p>
+        <span class="tier-badge" data-i18n="donate.monthly">按月支持</span>
+      </div>
+      <p class="tier-once" data-i18n="donate.once">一次性支持 = 1 个月</p>
+      <h2 class="tier-benefits-title" data-i18n="donate.benefits">权益</h2>
+      <ul class="tier-benefits">
+        <li data-i18n="donate.common">支持 Lineae 的开发与服务器维护</li>
+      </ul>
+      <a class="btn" href="https://afdian.com/a/lineae" target="_blank" rel="noopener noreferrer" data-donate-plan="5" data-i18n="donate.support">在爱发电支持 ↗</a>
+    </article>
+
+    <article class="tier">
+      <div class="tier-head">
+        <p class="tier-price"><span class="tier-currency">¥</span><strong>15</strong><span class="tier-unit" data-i18n="donate.perMonth">/ 月</span></p>
+        <span class="tier-badge" data-i18n="donate.monthly">按月支持</span>
+      </div>
+      <p class="tier-once" data-i18n="donate.once">一次性支持 = 1 个月</p>
+      <h2 class="tier-benefits-title" data-i18n="donate.benefits">权益</h2>
+      <ul class="tier-benefits">
+        <li data-i18n="donate.common">支持 Lineae 的开发与服务器维护</li>
+        <li data-i18n="donate.feedback">优先处理反馈</li>
+      </ul>
+      <a class="btn" href="https://afdian.com/a/lineae" target="_blank" rel="noopener noreferrer" data-donate-plan="15" data-i18n="donate.support">在爱发电支持 ↗</a>
+    </article>
+
+    <article class="tier">
+      <div class="tier-head">
+        <p class="tier-price"><span class="tier-currency">¥</span><strong>30</strong><span class="tier-unit" data-i18n="donate.perMonth">/ 月</span></p>
+        <span class="tier-badge" data-i18n="donate.monthly">按月支持</span>
+      </div>
+      <p class="tier-once" data-i18n="donate.once">一次性支持 = 1 个月</p>
+      <h2 class="tier-benefits-title" data-i18n="donate.benefits">权益</h2>
+      <ul class="tier-benefits">
+        <li data-i18n="donate.common">支持 Lineae 的开发与服务器维护</li>
+        <li data-i18n="donate.feedback">优先处理反馈</li>
+        <li data-i18n="donate.beta">新功能内测</li>
+      </ul>
+      <a class="btn" href="https://afdian.com/a/lineae" target="_blank" rel="noopener noreferrer" data-donate-plan="30" data-i18n="donate.support">在爱发电支持 ↗</a>
+    </article>
+
+    <article class="tier">
+      <div class="tier-head">
+        <p class="tier-price"><span class="tier-currency">¥</span><strong>100</strong><span class="tier-unit" data-i18n="donate.perMonth">/ 月</span></p>
+        <span class="tier-badge" data-i18n="donate.monthly">按月支持</span>
+      </div>
+      <p class="tier-once" data-i18n="donate.once">一次性支持 = 1 个月</p>
+      <h2 class="tier-benefits-title" data-i18n="donate.benefits">权益</h2>
+      <ul class="tier-benefits">
+        <li data-i18n="donate.common">支持 Lineae 的开发与服务器维护</li>
+        <li data-i18n="donate.feedback">优先处理反馈</li>
+        <li data-i18n="donate.beta">新功能内测</li>
+        <li data-i18n="donate.roadmap">路线图讨论</li>
+      </ul>
+      <a class="btn" href="https://afdian.com/a/lineae" target="_blank" rel="noopener noreferrer" data-donate-plan="100" data-i18n="donate.support">在爱发电支持 ↗</a>
+    </article>
+  </div>
+  <div class="donate-meta">
+    <p class="donate-notice" data-i18n="donate.notice">Lineae目前仅支持通过爱发电进行捐款。</p>
+    <p class="donate-discount" data-i18n="donate.discount">连续支持多个月可享折扣，具体价格以爱发电订单页为准。</p>
+  </div>
+</section>
+
+</main>
+
+<!-- ============ footer ============ -->
+<footer class="site-foot">
+  <div class="foot-inner">
+    <div>
+      <a class="brand" href="/homepage/" aria-label="Lineæ home">
+        <img class="logo-light" src="/homepage/assets/lineae-new-light.png" alt="Lineæ">
+        <img class="logo-dark" src="/homepage/assets/lineae-new-dark.png" alt="Lineæ">
+      </a>
+      <p class="foot-tag" data-i18n="foot.tag">Write naturally. Typeset beautifully.</p>
+    </div>
+    <nav class="foot-links" aria-label="页脚导航">
+      <a href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/AminiamEva/Lineae/issues" target="_blank" rel="noopener">Issues</a>
+      <a href="https://github.com/AminiamEva/Lineae/blob/main/docs/IMPLEMENTATION_ROADMAP.md" target="_blank" rel="noopener" data-i18n="foot.roadmap">路线图</a>
+      <a href="https://github.com/AminiamEva/Lineae/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" data-i18n="foot.contrib">参与贡献</a>
+      <a href="/donate/" data-i18n="foot.donate">捐献</a>
+      <a href="#top" data-i18n="foot.top">回到顶部 ↑</a>
+    </nav>
+    <p class="foot-fine">
+      <span data-i18n-html="foot.fine1">© 2026 Lineæ contributors · 许可证 <a href="https://github.com/AminiamEva/Lineae/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0-only</a>，第三方组件保留其各自许可证。</span><br>
+      <span data-i18n-html="foot.fine2">电路图编辑器改造自 <a href="https://github.com/Circuit2TikZ/CircuiTikZ-Designer" target="_blank" rel="noopener">CircuiTikZ-Designer</a>；浏览器内 TikZ 预览使用 <a href="https://github.com/jmckalex/mp-tikz-wasm" target="_blank" rel="noopener">mp-tikz-wasm</a>。本页截图素材来自 Lineæ 仓库 <span class="mono">docs/media</span>。</span>
+    </p>
+    <!-- Site registration -->
+  </div>
+</footer>
+
+</body>
+</html>
