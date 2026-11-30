@@ -4,10 +4,11 @@ const { readFile } = require('node:fs/promises');
 const { resolve, extname, sep } = require('node:path');
 const assert = require('node:assert/strict');
 const { existsSync } = require('node:fs');
+const { app: { security: { csp } } } = require('../apps/desktop/src-tauri/tauri.conf.json');
 if (!existsSync('apps/web/vendor/mp-tikz-wasm/index.js')) { console.log('SKIP general TikZ studio: vendor runtime is not installed (npm run vendor:tikz)'); process.exit(0); }
 const root=resolve('apps/web');
 const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.wasm':'application/wasm','.json':'application/json','.png':'image/png'};
-const server=createServer(async(req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html');const p=resolve(root,'.'+pathname);if(!p.startsWith(root+sep))return res.writeHead(403).end();try{res.setHeader('Content-Type',types[extname(p)]??'application/octet-stream');res.end(await readFile(p));}catch{res.writeHead(404).end();}});
+const server=createServer(async(req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html');const p=resolve(root,'.'+pathname);if(!p.startsWith(root+sep))return res.writeHead(403).end();try{res.setHeader('Content-Type',types[extname(p)]??'application/octet-stream');res.setHeader('Content-Security-Policy',csp);res.end(await readFile(p));}catch{res.writeHead(404).end();}});
 const knotLibraries = String.raw`\usepackage{tikz}
 \usetikzlibrary{knots}
 % one motif, turned three times: a single strand that crosses itself
