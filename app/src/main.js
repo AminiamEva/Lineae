@@ -22,7 +22,7 @@
       "nav.previews": "Screenshots",
       "nav.tech": "Tech",
       "nav.start": "Get started",
-      "cta.try": "Try online ↗",
+      "cta.try": "Try online",
       "cta.try2": "Try online",
       "aria.github": "GitHub repository",
       "hero.kicker": "An open-source WYSIWYG LaTeX editor",
@@ -91,7 +91,7 @@
       "foot.tag": "Write naturally. Typeset beautifully.",
       "foot.roadmap": "Roadmap",
       "foot.contrib": "Contributing",
-      "foot.top": "Back to top ↑",
+      "foot.top": "Back to top",
       "foot.fine1": "© 2026 Lineæ contributors · Licensed under <a href=\"https://github.com/AminiamEva/Lineae/blob/main/LICENSE\" target=\"_blank\" rel=\"noopener\">AGPL-3.0-only</a>; third-party components retain their respective licenses.",
       "foot.fine2": "The circuit editor is adapted from <a href=\"https://github.com/Circuit2TikZ/CircuiTikZ-Designer\" target=\"_blank\" rel=\"noopener\">CircuiTikZ-Designer</a>; in-browser TikZ preview uses <a href=\"https://github.com/jmckalex/mp-tikz-wasm\" target=\"_blank\" rel=\"noopener\">mp-tikz-wasm</a>. Screenshots are taken from the Lineæ repository <span class=\"mono\">docs/media</span>."
     }
@@ -118,6 +118,13 @@
     "ui.copied": "Copied ✓",
     "ui.copyFailed": "Copy failed"
   });
+
+  /* Inline SVG icons re-attached after each language swap (text arrows render
+     as emoji glyphs on iOS, so icons must live outside the translated strings). */
+  var ICONS = {
+    ext: '<svg class="ic ic-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>',
+    up:  '<svg class="ic ic-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'
+  };
 
   var localizedAttributes = {
     "data-i18n": "textContent",
@@ -171,6 +178,12 @@
     document.querySelectorAll("[data-i18n-aria]").forEach(function (el) {
       var k = el.getAttribute("data-i18n-aria");
       if (dict[k] != null) el.setAttribute("aria-label", dict[k]);
+    });
+    /* re-attach inline icons wiped out by textContent swaps */
+    document.querySelectorAll("[data-icon]").forEach(function (el) {
+      el.querySelectorAll("svg.ic").forEach(function (s) { s.remove(); });
+      var name = el.getAttribute("data-icon");
+      if (ICONS[name]) el.insertAdjacentHTML("beforeend", ICONS[name]);
     });
     langToggle.value = l;
     langToggle.setAttribute("aria-label", dict["ui.language"]);

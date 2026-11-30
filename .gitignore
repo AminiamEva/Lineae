@@ -22,3 +22,5 @@ tests/corpus/.cache/
 .acl-recovery/
 .native-tex/
 artifacts/native-tex/
+
+Lineae_*.md

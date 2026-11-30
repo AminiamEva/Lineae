@@ -94,6 +94,15 @@ html[data-theme="dark"] #philosophy{
     var(--line) calc(100%/6 - 1px),var(--line) calc(100%/6));
 }
 
+
+/* ---------- inline svg icons (replace text arrows; avoid iOS emoji glyphs) ---------- */
+.ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic-ext{width:13px;height:13px}
+.ic-up{width:13px;height:13px}
+.ic-r{width:20px;height:20px;vertical-align:middle}
+.btn .ic-ext,.btn .ic-up{width:13px;height:13px}
+.typeset-strip .arrow .ic-r{width:24px;height:24px;display:block}
+
 /* ---------- header ---------- */
 .site-head{
   position:sticky;top:0;z-index:10;
@@ -340,6 +349,7 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
   .reveal{opacity:1;transform:none}
 }
 </style>
+<base target="_blank">
 </head>
 <body>
 
@@ -356,7 +366,7 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
     <a class="nav-link" href="#tech" data-i18n="nav.tech">技术</a>
     <a class="nav-link" href="#start" data-i18n="nav.start">开始</a>
     <!-- 部署时如需更改「在线试用」地址，改这里即可 -->
-    <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener" data-i18n="cta.try">在线试用 ↗</a>
+    <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener" data-i18n="cta.try" data-icon="ext">在线试用 <svg class="ic ic-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
   </nav>
   <div class="head-actions">
     <select class="lang-toggle" id="langToggle" aria-label="显示语言">
@@ -395,7 +405,7 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
     <div class="hero-cta">
       <!-- 部署时如需更改「在线试用」地址，改这里即可 -->
       <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener" data-i18n="cta.try2">在线试用</a>
-      <a class="btn" href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="btn" href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub <svg class="ic ic-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
     </div>
     <div class="hero-badges" aria-label="项目要点">
       <span data-i18n="badge.1">开源 · AGPL-3.0-only</span>
@@ -407,7 +417,7 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
 
   <div class="typeset-strip" aria-label="从源码到排版">
     <div class="src"><span class="mono" id="heroSrc"></span><span class="caret" aria-hidden="true"></span></div>
-    <div class="arrow" aria-hidden="true">→</div>
+    <div class="arrow" aria-hidden="true"><svg class="ic ic-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></div>
     <div class="out"><span class="tex-render" data-tex="\hat{f}(\xi)=\int_{-\infty}^{\infty} f(x)\,e^{-2\pi i x \xi}\,\mathrm{d}x"></span></div>
   </div>
 </section>
@@ -434,37 +444,37 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
         <span class="no">01</span>
         <span class="name" data-i18n="feat.1.name">正文编辑</span>
         <span class="desc" data-i18n="feat.1.desc">像使用文字处理软件一样修改正文、标题、列表与表格；常用格式、快捷键、撤销重做，分页与连续视图自由切换。</span>
-        <span class="goto" aria-hidden="true">→</span>
+        <span class="goto" aria-hidden="true"><svg class="ic ic-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></span>
       </a>
       <a class="index-row" href="#feature-02">
         <span class="no">02</span>
         <span class="name" data-i18n="feat.2.name">公式编辑</span>
         <span class="desc" data-i18n="feat.2.desc">不离开文档即可插入与修改行内、独立公式；输入 LaTeX 命令，或用方向键在分式、积分、矩阵中移动光标。</span>
-        <span class="goto" aria-hidden="true">→</span>
+        <span class="goto" aria-hidden="true"><svg class="ic ic-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></span>
       </a>
       <a class="index-row" href="#feature-03">
         <span class="no">03</span>
         <span class="name" data-i18n="feat.3.name">文档 · 源码 · 分屏</span>
         <span class="desc" data-i18n="feat.3.desc">三种模式随时切换。直接打开已有的 .tex 文件；暂不支持的命令尽量保留为源码，随时回到底层 LaTeX。</span>
-        <span class="goto" aria-hidden="true">→</span>
+        <span class="goto" aria-hidden="true"><svg class="ic ic-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></span>
       </a>
       <a class="index-row" href="#feature-04">
         <span class="no">04</span>
         <span class="name" data-i18n="feat.4.name">TikZ 与电路图</span>
         <span class="desc" data-i18n="feat.4.desc">内置 TikZ 源码编辑与实时预览，也可以在 CircuiTikZ 设计器中绘制电路；图形以 LaTeX 代码插入，之后仍可修改。</span>
-        <span class="goto" aria-hidden="true">→</span>
+        <span class="goto" aria-hidden="true"><svg class="ic ic-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></span>
       </a>
       <a class="index-row" href="#feature-05">
         <span class="no">05</span>
         <span class="name" data-i18n="feat.5.name">多文件项目</span>
         <span class="desc" data-i18n="feat.5.desc">管理多个源文件与项目资源，在已支持的 LaTeX 结构中插入图片、标签与交叉引用；仓库另含独立的 BibTeX/BibLaTeX 模块。</span>
-        <span class="goto" aria-hidden="true">→</span>
+        <span class="goto" aria-hidden="true"><svg class="ic ic-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></span>
       </a>
       <a class="index-row" href="#feature-06">
         <span class="no">06</span>
         <span class="name" data-i18n="feat.6.name">排版保真</span>
         <span class="desc" data-i18n="feat.6.desc">以编译后的 PDF 为参照：字体、间距、数学排版、断行与页面几何。渲染架构持续进化，目标是流畅编辑与 TeX 级排版兼得。</span>
-        <span class="goto" aria-hidden="true">→</span>
+        <span class="goto" aria-hidden="true"><svg class="ic ic-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></span>
       </a>
     </div>
   </div>
@@ -515,7 +525,7 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
         <img src="./assets/tikz-editing.webp" alt="TikZ 源码编辑与渲染预览" data-i18n-alt="alt.4b" loading="lazy">
         <figcaption>
           <span class="cap-title" data-i18n="cap.4">TikZ 与电路图</span>
-          <span class="cap-note">circuittikz · tikz</span>
+          <span class="cap-note">circuitikz · tikz</span>
         </figcaption>
       </figure>
     </div>
@@ -583,15 +593,15 @@ html[data-theme="dark"] .lang-toggle{color-scheme:dark}
         <h3 data-i18n="start.web.h">打开浏览器就能写</h3>
         <p data-i18n="start.web.p">网页版无需安装、无需账号，访问即可使用。</p>
         <!-- 部署时如需更改「在线试用」地址，改这里即可 -->
-        <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener">lineae.aminiam.com ↗</a>
+        <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener">lineae.aminiam.com <svg class="ic ic-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
       </div>
       <div class="get-cell">
         <p class="kicker" data-i18n="detail.7">桌面端</p>
         <h3 data-i18n="start.desk.h">桌面版构建</h3>
         <p data-i18n="start.desk.p">提供 Windows x64 与 macOS（Apple 芯片）构建；早期安装包可能未经正式签名，具体以发布说明为准。</p>
         <div class="platforms">
-          <a class="btn" href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">GitHub Releases ↗</a>
-          <a class="btn" href="https://github.com/AminiamEva/Lineae/blob/main/docs/macos-distribution.md#install-and-verify-on-a-mac" target="_blank" rel="noopener"><span data-i18n="start.desk.guide">macOS 安装指南</span> ↗</a>
+          <a class="btn" href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">GitHub Releases <svg class="ic ic-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+          <a class="btn" href="https://github.com/AminiamEva/Lineae/blob/main/docs/macos-distribution.md#install-and-verify-on-a-mac" target="_blank" rel="noopener"><span data-i18n="start.desk.guide">macOS 安装指南</span> <svg class="ic ic-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
         </div>
       </div>
       <div class="get-cell" style="grid-column:1/-1;border-top:1px solid var(--line)">
@@ -627,7 +637,7 @@ python3 -m http.server 8000 --directory apps/web<button class="copy-btn" id="cop
       <a href="https://github.com/AminiamEva/Lineae/issues" target="_blank" rel="noopener">Issues</a>
       <a href="https://github.com/AminiamEva/Lineae/blob/main/docs/IMPLEMENTATION_ROADMAP.md" target="_blank" rel="noopener" data-i18n="foot.roadmap">路线图</a>
       <a href="https://github.com/AminiamEva/Lineae/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" data-i18n="foot.contrib">参与贡献</a>
-      <a href="#top" data-i18n="foot.top">回到顶部 ↑</a>
+      <a href="#top" data-i18n="foot.top" data-icon="up">回到顶部 <svg class="ic ic-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a>
     </nav>
     <p class="foot-fine">
       <span data-i18n-html="foot.fine1">© 2026 Lineæ contributors · 许可证 <a href="https://github.com/AminiamEva/Lineae/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0-only</a>，第三方组件保留其各自许可证。</span><br>
