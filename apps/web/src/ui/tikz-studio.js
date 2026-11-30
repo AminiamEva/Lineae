@@ -25,7 +25,7 @@ function loadEngine() {
       ],
       ghostscript: true,
       ghostscriptBaseUrl: new URL('/vendor/mp-tikz-wasm/ghostscript/', location.href).href,
-      worker: false,
+      // Use the browser worker so TeX can load bundle files on demand.
       cache: 'indexeddb',
       logLevel: 'error',
       timeoutMs: 120000,
