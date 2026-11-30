@@ -87,7 +87,11 @@ PR 使用实际 base/head 的 merge-base 到 head；Push 使用 before..after，
 
 基线 46274419557 已在 native-hybrid-baseline-browser.cjs:356 出现同样的 60 s 回放超时；更早运行 46273383831 已有分页失败。固定原始 commit 的 browser-only 复现运行 46277262390 三平台均失败于旧组合步骤。新拆分使 Native-only 的 :317 空 model 访问、Linux 原生 session 未收敛和 Windows 输入失败可以被独立报告；这些路径此前往往未到达，**不能声称每一项都已有单独的基线复现证据**。产品代码和测试未改变，这些问题保留待产品开发处理；不会通过改断言来解决。
 
-真实 Tag/Release Assets 发布和签名凭据流程未执行；没有为验证创建正式 Tag 或真实 Release。1000 次编辑及 10/100/300 页性能测量未重跑，其原命令、输入、环境、超时表达式及输出保留。Pages 生产部署要在合并后的 main 执行；本次只校验其产物、传输、部署结构和 staging，不将未运行的部署声称为成功。
+真实 Tag/Release Assets 发布和签名凭据流程未执行；没有为验证创建正式 Tag 或真实 Release。1000 次编辑及 10/100/300 页性能测量未重跑，其原命令、输入、环境、超时表达式及输出保留。
+
+Pages 已在合并后的 main（5b3980036ecf627d2f72fc3fc091419787d2a9a1）通过现有手动入口完成生产部署：[46280595837，含完整 Job/Step 记录](https://github.com/AminiamEva/Lineae/actions/runs/46280595837)。相同 Linux 测试、只读权限审计、同次运行 Artifact 下载与 manifest 校验、版本化、宣传页/备案资源 staging、上传和单次 deploy 均成功。本机读取正式站点 HTTPS 时遇到 EOF，因此直接网络访问和现场浏览器体验不列为已验证。
+
+自动 main 运行 46280287540 的 Linux editor.cjs:1976 曾在原 4000 ms 等待处失败，阻止其 Pages Job；该记录保留。随后独立手动入口成功不能证明这个间歇性产品问题已修复。为释放 Runner 给最新 main，已取消本任务已合并 PR 的过期验证及已确认启动成功的无发布手动协调器运行；它们不作为成功样本，前述两轮已完成全量和失败证据均保留。
 
 正式 Tag 缺少 Native TeX 门槛、独立 Windows 手动发布只要求原 Windows 门槛，是既有政策，未擅自收紧或弱化。未来可以由维护者另行决定是否统一。默认分支上的定时 Nightly 要合并后才会生效。运行部分失败 Job 后，若 Web 产物 attempt 已变化，应重跑完整验证，不复用旧 attempt Artifact。
 
