@@ -4,24 +4,24 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 
 export function classify(paths,{full=false,main=false}={}){
-  const result={web:false,windows:false,native:false,desktop:false,pages:false,preview:false,full:false,categories:[],reason:''};
-  const all=reason=>Object.assign(result,{web:true,windows:true,native:true,desktop:true,pages:true,full:true,reason});
+  const result={web:false,homepage:false,windows:false,native:false,desktop:false,pages:false,preview:false,full:false,categories:[],reason:''};
+  const all=(reason,{homepage=true}={})=>Object.assign(result,{web:true,homepage:result.homepage||homepage,windows:true,native:true,desktop:true,pages:true,full:true,reason});
   const categories=new Set();
   if(full||!paths?.length)all(full?'explicit complete validation':'empty or ambiguous diff');
   for(const path of paths??[]){
     if(/^(README(?:\.[\w-]+)?\.md|LICENSE|CLA(?:\.[\w-]+)?\.md|CONTRIBUTING(?:\.[\w-]+)?\.md)$/.test(path)||/^docs\/.+\.(md|txt|png|jpe?g|webp|svg|pdf)$/.test(path)){
       categories.add('documentation');continue;
     }
-    if(path.startsWith('app/')){categories.add('homepage');result.web=true;result.pages=true;continue;}
+    if(path.startsWith('app/')){categories.add('homepage');result.homepage=true;result.pages=true;continue;}
     if(path.startsWith('.github/')||path.startsWith('scripts/ci/')){categories.add('ci');all('CI or policy configuration');continue;}
     if(/(^|\/)(package(-lock)?\.json|Cargo\.(toml|lock))$/.test(path)){categories.add('dependencies');all('shared dependency or toolchain');continue;}
     if(path.startsWith('tests/')){categories.add('tests');all('test or fixture change');continue;}
-    if(path.startsWith('apps/desktop/')){categories.add('rust-tauri-release');all('desktop bridge and shared release validation');continue;}
+    if(path.startsWith('apps/desktop/')){categories.add('rust-tauri-release');all('desktop bridge and shared release validation',{homepage:false});continue;}
     if(path.startsWith('apps/web/')){
       categories.add(/rtex/.test(path)?'rtex':/lua/.test(path)?'lualatex':/native|hybrid/.test(path)?'hybrid':/xe(cjk|latex|-)/.test(path)?'xelatex':'shared-editor');
       // Profiles, projection and layout are imported across both engines and hosts.
       // Until dependency isolation is proven, all editor paths select the full graph.
-      all('shared editor, engine or rendering dependency');continue;
+      all('shared editor, engine or rendering dependency',{homepage:path==='apps/web/assets/brand/lineae-logo.png'});continue;
     }
     if(path.startsWith('scripts/')){categories.add('build');all('shared build/resource script');continue;}
     categories.add('unknown');all('unrecognized path: '+path);
