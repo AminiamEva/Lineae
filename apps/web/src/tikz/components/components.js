@@ -40,6 +40,7 @@ export function cmToPx(value) {
   return value * PX_PER_CM;
 }
 
+// The editor's Scale field uses CircuiTikZ's default bipole length as its reference.
 export const BIPOLE_LENGTH_CM = 1.4;
 export const BIPOLE_LENGTH_OPTION = /^(?:\/?tikz\/circuitikz\/|\/?circuitikz\/)?bipoles\/length\s*=\s*(.*)$/s;
 export function bipoleScaleOption(scale) {
@@ -416,6 +417,8 @@ export class PathComponent extends Component {
     return g;
   }
   optionsText() {
+    // Keep the authored length until Scale changes, then emit a single local length.
+    // This avoids TikZ's coordinate scale in to[...], which also moves the endpoints.
     const changedScale = this.scaleValue !== (this.importedScaleValue ?? 1);
     const extras = extraOptions(this).filter(option => !changedScale || !BIPOLE_LENGTH_OPTION.test(option));
     const words = [...this.variant().options, ...extras];
@@ -429,7 +432,6 @@ export class PathComponent extends Component {
     if (this.value) words.push(`v=$${this.value}$`);
     if (this.mirror) words.push('mirror');
     if (this.invert) words.push('invert');
-    // A TikZ coordinate scale inside to[...] also moves the path endpoints.
     if (changedScale) words.push(bipoleScaleOption(this.scaleValue));
     if (this.strokeColor) words.push('draw=' + this.strokeColor);
     if (this.fillColor) words.push('fill=' + this.fillColor);

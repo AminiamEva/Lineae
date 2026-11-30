@@ -11,6 +11,7 @@ import { confirmDialog } from '../../editor/dialog.js';
 
 // Split a TikZ option list on top-level commas, respecting braces and brackets.
 // Labels can contain \textcolor[HTML]{rrggbb}{$...$}, so a naive split breaks.
+// Keep the trimmed options' offsets within the list for in-place source edits.
 function tikzOptionRanges(text) {
   const parts = [];
   let braces = 0, brackets = 0, start = 0;
@@ -162,6 +163,7 @@ export class TikzEditor {
   }
   snapshotKey(ignoreImportedScale = false) {
     const state = this.snapshot();
+    // Reset patchable scale values here to detect edits that require a full export.
     if (ignoreImportedScale) {
       for (const item of state) {
         if (this.importedDrawing?.paths.has(item.uid)) item.scaleValue = item.importedScaleValue;
@@ -202,7 +204,8 @@ export class TikzEditor {
 
   importTikz(source) {
     const original = String(source || '');
-    // Ignore comments while parsing and keep offsets in the original text.
+    // Mask comments and, below, \ctikzset commands with whitespace so option
+    // offsets still point into the original source.
     const text = original.replace(/\\[^\r\n]|%[^\r\n]*/g, token => token[0] === '%' ? ' '.repeat(token.length) : token);
     const begin = /\\begin\{(?:tikzpicture|circuitikz)\}(?:\[([^\]]*)\])?/.exec(text);
     this.tikzEnvironment = splitTikzOptions(begin?.[1] ?? '');
@@ -384,6 +387,7 @@ export class TikzEditor {
           index = group.end - 1;
         } else if (segment.startsWith('to', index) && segment[index + 2] === '[') {
           const group = readBalanced(segment, index + 2, '[', ']');
+          // Record the start of this option list in the original source.
           tokens.push({ style: group.content, from: bodyStart + match.index + match[0].length + index + 3 });
           index = group.end - 1;
         }
@@ -461,6 +465,8 @@ export class TikzEditor {
   }
 
   exportImportedDrawing() {
+    // Reuse the imported text for scale-only edits to tracked bipoles. This
+    // preserves comments, whitespace, and TikZ syntax outside the edited options.
     const drawing = this.importedDrawing;
     if (!drawing || drawing.snapshot !== this.snapshotKey(true) || drawing.environment !== JSON.stringify(this.envSettings)) return null;
     const changes = [];
@@ -475,6 +481,7 @@ export class TikzEditor {
         changes.push({ from: end, to: end, insert: ', ' + update });
       }
     }
+    // Apply edits from the end of the source so earlier offsets stay valid.
     return changes.sort((a, b) => b.from - a.from).reduce(
       (text, { from, to, insert }) => text.slice(0, from) + insert + text.slice(to), drawing.source);
   }
@@ -812,6 +819,7 @@ export class TikzEditor {
     if (this.tool === 'pan' || e.button === 1 || e.button === 2) {
       const point = this.canvas.toViewport(e.clientX, e.clientY);
       this._pan = { pointerId: e.pointerId, point, x: this.canvas.view.x, y: this.canvas.view.y };
+      // Keep receiving this drag's events when the pointer leaves the SVG.
       this.svg.setPointerCapture(e.pointerId);
       this.svg.classList.add('is-panning');
       e.preventDefault();

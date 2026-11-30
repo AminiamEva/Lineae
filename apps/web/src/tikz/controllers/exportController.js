@@ -14,6 +14,7 @@ export function exportTikz(items, { environment = [], ctikzset = [], origin = nu
     if (item.bbox) { const box = item.bbox(); return [box.y, box.y + box.h]; }
     return [item.y];
   }).filter(Number.isFinite);
+  // Imported drawings supply their original origin. New drawings use the content bounds.
   const minX = origin?.x ?? (xs.length ? Math.min(...xs) : 0);
   const minY = origin?.y ?? (ys.length ? Math.min(...ys) : 0);
   // TikZ coordinates are centimetres.  Do not bake the export width into

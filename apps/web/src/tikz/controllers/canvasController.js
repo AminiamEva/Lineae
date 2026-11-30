@@ -53,16 +53,20 @@ export class CanvasController {
     return pt.matrixTransform(m.inverse());
   }
 
+  // Hit tests use item coordinates. Pan deltas use the root SVG so the current
+  // pan and zoom do not feed back into the drag.
   toWorld(clientX, clientY) { return this.pointIn(this.layers.items, clientX, clientY); }
   toViewport(clientX, clientY) { return this.pointIn(this.svg, clientX, clientY); }
 
   apply() {
+    // A shared transform keeps the grid, components, and overlays aligned.
     const t = `translate(${this.view.x},${this.view.y}) scale(${this.view.k})`;
     for (const layer of Object.values(this.layers)) layer.setAttribute('transform', t);
     this.drawGrid();
   }
 
   fit(bounds) {
+    // Center the drawing by moving the view while keeping its TikZ origin.
     const r = this.svg.getBoundingClientRect();
     this.svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
     const centerX = bounds ? bounds.x + bounds.w / 2 : 0;
