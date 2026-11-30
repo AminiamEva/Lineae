@@ -102,8 +102,10 @@
     "doc.title": document.title,
     "hero.kicker": "开源 LaTeX 可视化编辑器",
     "ui.language": "显示语言",
-    "ui.light": "切换为浅色模式",
-    "ui.dark": "切换为深色模式",
+    "ui.appearance": "外观",
+    "ui.system": "跟随系统",
+    "ui.light": "浅色",
+    "ui.dark": "深色",
     "ui.open": "打开菜单",
     "ui.close": "关闭菜单",
     "ui.copied": "已复制 ✓",
@@ -111,8 +113,10 @@
   };
   Object.assign(I18N.en, {
     "ui.language": "Display language",
-    "ui.light": "Switch to light mode",
-    "ui.dark": "Switch to dark mode",
+    "ui.appearance": "Appearance",
+    "ui.system": "Follow system",
+    "ui.light": "Light",
+    "ui.dark": "Dark",
     "ui.open": "Open menu",
     "ui.close": "Close menu",
     "ui.copied": "Copied ✓",
@@ -185,11 +189,7 @@
       currentLanguageLabel.lang = button.lang;
       langToggle.setAttribute("aria-label", dict["ui.language"] + " · " + button.textContent);
     });
-    var tt = document.getElementById("themeToggle");
-    if (tt) {
-      var dark = document.documentElement.getAttribute("data-theme") === "dark";
-      tt.setAttribute("aria-label", dict[dark ? "ui.light" : "ui.dark"]);
-    }
+    updateAppearanceMenu();
     var mt = document.getElementById("menuToggle");
     if (mt) updateMenuLabel(mt);
   }
@@ -210,32 +210,63 @@
       langToggle.focus();
     });
   });
-  languagePicker.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && languagePicker.open) {
-      event.stopPropagation();
-      languagePicker.open = false;
-      langToggle.focus();
-    }
-  });
-  document.addEventListener("click", function (event) {
-    if (!languagePicker.contains(event.target)) languagePicker.open = false;
-  });
+  function enablePickerDismissal(picker, toggle) {
+    picker.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && picker.open) {
+        event.stopPropagation();
+        picker.open = false;
+        toggle.focus();
+      }
+    });
+    document.addEventListener("click", function (event) {
+      if (!picker.contains(event.target)) picker.open = false;
+    });
+  }
+  enablePickerDismissal(languagePicker, langToggle);
 
   /* ================= theme ================= */
 
+  var root = document.documentElement;
+  var appearance = root.dataset.themePreference;
+  var systemDark = window.matchMedia("(prefers-color-scheme: dark)");
   var colorScheme = document.querySelector('meta[name="color-scheme"]');
+  var appearancePicker = document.getElementById("appearancePicker");
   var themeToggle = document.getElementById("themeToggle");
-  if (themeToggle) {
-    themeToggle.addEventListener("click", function () {
-      var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", next);
-      colorScheme.content = next;
-      try {
-        localStorage.setItem("lineae-theme", next);
-      } catch (e) {}
-      applyLang(lang); /* refresh toggle aria-label */
+  var appearanceButtons = appearancePicker.querySelectorAll("[data-appearance]");
+
+  function updateAppearanceMenu() {
+    var dict = I18N[lang];
+    themeToggle.setAttribute("aria-label", dict["ui.appearance"] + " · " + dict["ui." + appearance]);
+    appearanceButtons.forEach(function (button) {
+      if (button.dataset.appearance === appearance) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
     });
   }
+
+  function applyAppearance() {
+    var theme = appearance === "system" ? (systemDark.matches ? "dark" : "light") : appearance;
+    root.dataset.theme = theme;
+    root.dataset.themePreference = appearance;
+    colorScheme.content = theme;
+  }
+
+  systemDark.addEventListener("change", function () {
+    if (appearance === "system") applyAppearance();
+  });
+  applyAppearance();
+  appearanceButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      appearance = button.dataset.appearance;
+      try {
+        localStorage.setItem("lineae-promo-appearance", appearance);
+      } catch (e) {}
+      applyAppearance();
+      updateAppearanceMenu();
+      appearancePicker.open = false;
+      themeToggle.focus();
+    });
+  });
+  enablePickerDismissal(appearancePicker, themeToggle);
 
   /* ================= mobile menu ================= */
 
