@@ -18,13 +18,28 @@
   document.documentElement.dataset.themePreference = preference;
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name="color-scheme"]').content = theme;
+  var supported = ["zh", "en", "ja", "fr", "de"];
+  var language;
+  try {
+    language = localStorage.getItem("lineae-promo-language");
+  } catch (e) {}
+  if (!supported.includes(language)) {
+    language = (navigator.languages.length ? navigator.languages : [navigator.language])
+      .map(function (locale) { return locale.toLowerCase().split("-")[0]; })
+      .find(function (locale) { return supported.includes(locale); }) || "en";
+  }
+  document.documentElement.dataset.initialLanguage = language;
+  if (language !== "zh") document.documentElement.setAttribute("data-localizing", "");
 })();
 </script>
+<script src="./src/locales.js" defer></script>
+<script src="./src/main.js" defer onerror="document.documentElement.removeAttribute('data-localizing')"></script>
 <title>Lineæ — 像写普通文档一样写 LaTeX</title>
 <link rel="icon" type="image/png" sizes="256x256" href="../assets/brand/lineae-logo.png">
 <meta name="description" content="Lineæ 是一款开源的所见即所得 LaTeX 编辑器：在排好版的文档上直接编辑，文件仍然是原生 .tex。">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <style>
+html[data-localizing] body{visibility:hidden}
 :root{
   /* primitive */
   --p-ink:   oklch(0.145 0.005 260);
@@ -173,6 +188,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
 }
 .picker-options button[aria-current="true"]{color:var(--accent-ink);font-weight:700}
 .picker-options button[aria-current="true"]::after{content:"✓"}
+.picker-options button[hidden]{display:none}
 .btn{
   display:inline-flex;align-items:center;gap:8px;
   font-family:var(--font-text);
@@ -686,8 +702,7 @@ python3 -m http.server 8000 --directory apps/web<button class="copy-btn" id="cop
   </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="./src/locales.js" defer></script>
-<script src="./src/main.js" defer></script>
+<script id="promoKatex" src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" async></script>
+
 </body>
 </html>
