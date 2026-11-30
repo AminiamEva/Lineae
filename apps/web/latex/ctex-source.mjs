@@ -4,6 +4,8 @@
 // derive the ctex state from this module instead of using narrow per-caller
 // regexes. The functions preserve unrelated source byte-for-byte.
 
+export const LUA_CTEX_FONTSET='\\ifdefined\\directlua\\PassOptionsToPackage{fontset=fandol}{ctex}\\fi';
+
 const CTEX_CLASS = /^ctex(art|rep|book|beamer)$/;
 const CTEX_BASE = { ctexart: 'article', ctexrep: 'report', ctexbook: 'book', ctexbeamer: 'beamer' };
 const PACKAGE = /\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/g;

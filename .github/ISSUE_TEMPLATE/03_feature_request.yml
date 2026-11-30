@@ -1,0 +1,42 @@
+name: "Feature Request"
+description: "Suggest a new feature or an improvement to Lineae."
+labels:
+  - "enhancement"
+  - "needs triage"
+body:
+  - type: "markdown"
+    attributes:
+      value: "You are welcome to submit issues in any language. Please [search existing issues](https://github.com/AminiamEva/Lineae/issues) before opening a new one. Issues are public; remove personal information, credentials and confidential document content before posting."
+  - type: "dropdown"
+    id: "platform"
+    attributes:
+      label: "Edition"
+      description: "Which edition would benefit from this change?"
+      options:
+        - "Web"
+        - "Desktop"
+        - "Both"
+        - "Not sure / not applicable"
+    validations:
+      required: false
+  - type: "textarea"
+    id: "problem"
+    attributes:
+      label: "What would you like to achieve?"
+      description: "Describe your use case and the limitation or difficulty you encounter today."
+    validations:
+      required: true
+  - type: "textarea"
+    id: "proposal"
+    attributes:
+      label: "Suggested improvement"
+      description: "Describe the behaviour or workflow you would like to see. Technical implementation details are not required."
+    validations:
+      required: true
+  - type: "textarea"
+    id: "alternatives"
+    attributes:
+      label: "Alternatives and additional context"
+      description: "Mention any workarounds, examples from other editors, mock-ups or related issues, if helpful."
+    validations:
+      required: false

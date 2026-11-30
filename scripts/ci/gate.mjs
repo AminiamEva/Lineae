@@ -4,7 +4,7 @@ export function checkGate(needs,requirements){
   if(needs.changes?.result!=='success')throw Error('Change detection did not complete successfully');
   const selection=requirements??needs.changes.outputs;
   const errors=[];
-  for(const job of requirements?Object.keys(requirements):['web','windows','native','desktop']){
+  for(const job of requirements?Object.keys(requirements):['web','homepage','windows','native','desktop']){
     const selected=selection[job];const state=needs[job]?.result;
     if(!['true','false'].includes(selected))errors.push(`${job}: missing/invalid selection`);
     else if(selected==='true'&&state!=='success')errors.push(`${job}: required, got ${state}`);

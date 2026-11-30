@@ -540,6 +540,9 @@ export function installParagraphLayout(editor,profile){
     const mapped=previous.map(tr.mapping,tr.doc);
     if(!tr.docChanged || mapped===DecorationSet.empty || editor.view.composing ||
         !document.body.classList.contains('native-tex-rich-edit'))return mapped;
+    // The formula edit changes no document positions. Keeping the line decorations
+    // until remeasurement prevents ProseMirror from remounting its active field.
+    if(tr.getMeta('lineae-math-field-input'))return mapped;
     // A computed break belongs to the text that was measured. Mapping it
     // through a split can hide the first character of the new line until idle.
     const expired=[];
