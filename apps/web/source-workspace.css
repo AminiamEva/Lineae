@@ -204,3 +204,7 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
   .document-status .tex-modes button {font-size:0;}
   .document-status .tex-modes button::after {content:attr(data-short);font-size:12px;line-height:inherit;}
 }
+@media (max-width:420px) {
+  .document-status .theme-toggle,.document-status .pagination-toggle {display:none;}
+  .document-status .tex-modes {width:132px;}
+}
