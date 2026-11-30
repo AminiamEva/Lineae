@@ -159,6 +159,8 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
 .btn:hover{background:var(--ink);color:var(--paper)}
 .btn.solid{background:var(--ink);color:var(--paper)}
 .btn.solid:hover{background:transparent;color:var(--ink)}
+/* Keep the header CTA on the same compact scale as the language pill. */
+.site-nav > .btn {padding:8px 12px;font-size:14px;line-height:1;gap:6px;}
 .menu-toggle{
   display:none;background:none;border:1px solid var(--ink);border-radius:50%;
   width:42px;height:42px;position:relative;flex:none;

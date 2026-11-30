@@ -85,7 +85,7 @@ TikZ のコードを書きながらプレビューを確認できます。Circui
 
 ## Web 版をビルドする
 
-Node.js、npm、Python 3 をインストールしてから、以下を実行します。
+Node.js、npm をインストールしてから、以下を実行します。
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -110,7 +110,7 @@ npm run vendor:tikz
 ```
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 サーバーを起動したら、[localhost:8000](http://localhost:8000) にアクセスしてください。

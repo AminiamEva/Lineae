@@ -85,7 +85,7 @@
 
 ## Локальная сборка
 
-Установите Node.js, npm и Python 3, затем выполните следующие команды:
+Установите Node.js и npm, затем выполните следующие команды:
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -110,7 +110,7 @@ npm run vendor:tikz
 ```
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 После запуска сервера откройте [localhost:8000](http://localhost:8000) в браузере.

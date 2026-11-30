@@ -93,7 +93,7 @@ Current priorities are improving rendering fidelity, editing reliability, and so
 
 ## Build from source
 
-For the browser application, install Node.js, npm and Python 3, then run:
+For the browser application, install Node.js and npm, then run:
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -114,7 +114,7 @@ rm "$archive"
 For the TikZ runtime, run `npm run vendor:tikz`.
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 Open [localhost:8000](http://localhost:8000). For desktop builds and packaging, see the [desktop build guide](docs/desktop-preview.md). Contributions should follow the repository's existing test and CI workflow.

@@ -88,7 +88,7 @@
       "start.desk.p": "Windows x64 and macOS (Apple silicon) builds are available; early packages may be unsigned. See the release notes for details.",
       "start.desk.guide": "macOS install guide",
       "start.src.h": "Build from source",
-      "start.src.p": "Requires Node.js, npm and Python 3:",
+      "start.src.p": "Requires Node.js and npm:",
       "start.copy": "Copy",
       "nav.home": "Home",
       "donate.title": "Donate to Lineae!",
