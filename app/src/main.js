@@ -197,20 +197,13 @@
 
   /* ================= theme ================= */
 
-  var theme = null;
-  try {
-    theme = localStorage.getItem("lineae-theme");
-  } catch (e) {}
-  if (theme !== "dark" && theme !== "light") {
-    theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }
-  document.documentElement.setAttribute("data-theme", theme);
-
+  var colorScheme = document.querySelector('meta[name="color-scheme"]');
   var themeToggle = document.getElementById("themeToggle");
   if (themeToggle) {
     themeToggle.addEventListener("click", function () {
       var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
+      colorScheme.content = next;
       try {
         localStorage.setItem("lineae-theme", next);
       } catch (e) {}

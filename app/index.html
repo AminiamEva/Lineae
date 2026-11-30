@@ -3,6 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="darkreader-lock">
+<script>
+(function () {
+  var theme;
+  try {
+    theme = localStorage.getItem("lineae-theme");
+  } catch (e) {}
+  if (theme !== "dark" && theme !== "light") {
+    theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="color-scheme"]').content = theme;
+})();
+</script>
 <title>Lineæ — 像写普通文档一样写 LaTeX</title>
 <link rel="icon" type="image/png" sizes="256x256" href="../assets/brand/lineae-logo.png">
 <meta name="description" content="Lineæ 是一款开源的所见即所得 LaTeX 编辑器：在排好版的文档上直接编辑，文件仍然是原生 .tex。">
