@@ -106,7 +106,7 @@
     "ui.dark": "切换为深色模式",
     "ui.open": "打开菜单",
     "ui.close": "关闭菜单",
-    "ui.copied": "已复制 ✓",
+    "ui.copied": "已复制",
     "ui.copyFailed": "复制失败"
   };
   Object.assign(I18N.en, {
@@ -115,7 +115,7 @@
     "ui.dark": "Switch to dark mode",
     "ui.open": "Open menu",
     "ui.close": "Close menu",
-    "ui.copied": "Copied ✓",
+    "ui.copied": "Copied",
     "ui.copyFailed": "Copy failed"
   });
 
