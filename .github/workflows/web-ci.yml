@@ -8,6 +8,9 @@ on:
       linux:
         type: boolean
         default: true
+      editor_regressions:
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -141,6 +144,7 @@ jobs:
       - name: Vendor the TikZ runtime for deployment
         run: npm run vendor:tikz
       - uses: actions/cache@v4
+        if: inputs.editor_regressions
         with:
           path: |-
             ~/.cache/ms-playwright
@@ -148,6 +152,7 @@ jobs:
             ~/AppData/Local/ms-playwright
           key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - name: Web and release-policy regressions
+        if: inputs.editor_regressions
         run: |
           node --test tests/latex.test.mjs tests/config.test.mjs tests/keybindings.test.mjs \
             tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \

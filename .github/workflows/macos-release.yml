@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       web: ${{ steps.select.outputs.web }}
+      homepage: ${{ steps.select.outputs.homepage }}
       windows: ${{ steps.select.outputs.windows }}
       native: ${{ steps.select.outputs.native }}
       desktop: ${{ steps.select.outputs.desktop }}
@@ -39,6 +40,10 @@ jobs:
       - name: Select conservative validation
         id: select
         run: node scripts/ci/changes.mjs
+  homepage:
+    needs: changes
+    if: needs.changes.outputs.homepage == 'true'
+    uses: ./.github/workflows/homepage-ci.yml
   web:
     needs:
       - changes
@@ -115,11 +120,28 @@ jobs:
       version: ${{ needs.build.outputs.version }}
       tag: ${{ needs.build.outputs.tag }}
       prerelease: ${{ needs.build.outputs.prerelease }}
+  pages-frontend:
+    needs: changes
+    if: needs.changes.outputs.pages == 'true' && needs.changes.outputs.web == 'false' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/web-ci.yml
+    with:
+      windows: false
+      linux: true
+      editor_regressions: false
+    concurrency:
+      group: release-validation-${{ github.event_name }}-${{ github.ref }}-web
+      cancel-in-progress: true
   pages:
     needs:
       - changes
       - web
-    if: needs.changes.outputs.pages == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - homepage
+      - pages-frontend
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.changes.result == 'success' && needs.changes.outputs.pages == 'true' &&
+      (needs.homepage.result == 'success' || (needs.changes.outputs.homepage == 'false' && needs.homepage.result == 'skipped')) &&
+      (needs.web.result == 'success' || (needs.changes.outputs.web == 'false' && needs.pages-frontend.result == 'success'))
     uses: ./.github/workflows/pages.yml
     permissions:
       contents: read
@@ -134,6 +156,8 @@ jobs:
     needs:
       - changes
       - web
+      - homepage
+      - pages-frontend
       - build
       - windows
       - linux
@@ -148,5 +172,5 @@ jobs:
           node-version: 22
       - env:
           CI_NEEDS: ${{ toJSON(needs) }}
-          CI_REQUIREMENTS: "{\"web\":\"${{ needs.changes.outputs.web }}\",\"windows\":\"${{ needs.changes.outputs.desktop }}\",\"build\":\"${{ needs.changes.outputs.desktop }}\",\"native\":\"${{ needs.changes.outputs.desktop == 'true' && (inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}\",\"linux\":\"${{ needs.changes.outputs.desktop == 'true' && !(inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}\"}"
+          CI_REQUIREMENTS: "{\"pages-frontend\":\"${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.pages == 'true' && needs.changes.outputs.web == 'false' }}\",\"homepage\":\"${{ needs.changes.outputs.homepage }}\",\"web\":\"${{ needs.changes.outputs.web }}\",\"windows\":\"${{ needs.changes.outputs.desktop }}\",\"build\":\"${{ needs.changes.outputs.desktop }}\",\"native\":\"${{ needs.changes.outputs.desktop == 'true' && (inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}\",\"linux\":\"${{ needs.changes.outputs.desktop == 'true' && !(inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}\"}"
         run: node scripts/ci/gate.mjs

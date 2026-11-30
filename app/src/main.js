@@ -102,8 +102,10 @@
     "doc.title": document.title,
     "hero.kicker": "开源 LaTeX 可视化编辑器",
     "ui.language": "显示语言",
-    "ui.light": "切换为浅色模式",
-    "ui.dark": "切换为深色模式",
+    "ui.appearance": "外观",
+    "ui.system": "跟随系统",
+    "ui.light": "浅色",
+    "ui.dark": "深色",
     "ui.open": "打开菜单",
     "ui.close": "关闭菜单",
     "ui.copied": "已复制",
@@ -111,8 +113,10 @@
   };
   Object.assign(I18N.en, {
     "ui.language": "Display language",
-    "ui.light": "Switch to light mode",
-    "ui.dark": "Switch to dark mode",
+    "ui.appearance": "Appearance",
+    "ui.system": "Follow system",
+    "ui.light": "Light",
+    "ui.dark": "Dark",
     "ui.open": "Open menu",
     "ui.close": "Close menu",
     "ui.copied": "Copied",
@@ -142,7 +146,10 @@
   });
 
   var preferenceKey = "lineae-promo-language";
+  var languagePicker = document.getElementById("languagePicker");
   var langToggle = document.getElementById("langToggle");
+  var currentLanguageLabel = langToggle.querySelector("span");
+  var languageButtons = languagePicker.querySelectorAll("[data-language]");
   var lang = detectLanguage();
 
   function detectLanguage() {
@@ -201,35 +208,74 @@
     button.setAttribute("aria-label", I18N[lang][open ? "ui.close" : "ui.open"]);
   }
 
-  langToggle.addEventListener("change", function () {
-    try {
-      localStorage.setItem(preferenceKey, langToggle.value);
-    } catch (e) {}
-    applyLang(langToggle.value);
+  languageButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      var selection = button.dataset.language;
+      try {
+        localStorage.setItem(preferenceKey, selection);
+      } catch (e) {}
+      applyLang(selection);
+      languagePicker.open = false;
+      langToggle.focus();
+    });
   });
+  function enablePickerDismissal(picker, toggle) {
+    picker.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && picker.open) {
+        event.stopPropagation();
+        picker.open = false;
+        toggle.focus();
+      }
+    });
+    document.addEventListener("click", function (event) {
+      if (!picker.contains(event.target)) picker.open = false;
+    });
+  }
+  enablePickerDismissal(languagePicker, langToggle);
 
   /* ================= theme ================= */
 
-  var theme = null;
-  try {
-    theme = localStorage.getItem("lineae-theme");
-  } catch (e) {}
-  if (theme !== "dark" && theme !== "light") {
-    theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }
-  document.documentElement.setAttribute("data-theme", theme);
-
+  var root = document.documentElement;
+  var appearance = root.dataset.themePreference;
+  var systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+  var colorScheme = document.querySelector('meta[name="color-scheme"]');
+  var appearancePicker = document.getElementById("appearancePicker");
   var themeToggle = document.getElementById("themeToggle");
-  if (themeToggle) {
-    themeToggle.addEventListener("click", function () {
-      var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", next);
-      try {
-        localStorage.setItem("lineae-theme", next);
-      } catch (e) {}
-      applyLang(lang); /* refresh toggle aria-label */
+  var appearanceButtons = appearancePicker.querySelectorAll("[data-appearance]");
+
+  function updateAppearanceMenu() {
+    var dict = I18N[lang];
+    themeToggle.setAttribute("aria-label", dict["ui.appearance"] + " · " + dict["ui." + appearance]);
+    appearanceButtons.forEach(function (button) {
+      if (button.dataset.appearance === appearance) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
     });
   }
+
+  function applyAppearance() {
+    var theme = appearance === "system" ? (systemDark.matches ? "dark" : "light") : appearance;
+    root.dataset.theme = theme;
+    root.dataset.themePreference = appearance;
+    colorScheme.content = theme;
+  }
+
+  systemDark.addEventListener("change", function () {
+    if (appearance === "system") applyAppearance();
+  });
+  applyAppearance();
+  appearanceButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      appearance = button.dataset.appearance;
+      try {
+        localStorage.setItem("lineae-promo-appearance", appearance);
+      } catch (e) {}
+      applyAppearance();
+      updateAppearanceMenu();
+      appearancePicker.open = false;
+      themeToggle.focus();
+    });
+  });
+  enablePickerDismissal(appearancePicker, themeToggle);
 
   /* ================= mobile menu ================= */
 

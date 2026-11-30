@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       web: ${{ steps.select.outputs.web }}
+      homepage: ${{ steps.select.outputs.homepage }}
       windows: ${{ steps.select.outputs.windows }}
       native: ${{ steps.select.outputs.native }}
       desktop: ${{ steps.select.outputs.desktop }}
@@ -31,6 +32,10 @@ jobs:
       - name: Select conservative validation
         id: select
         run: node scripts/ci/changes.mjs
+  homepage:
+    needs: changes
+    if: needs.changes.outputs.homepage == 'true'
+    uses: ./.github/workflows/homepage-ci.yml
   web:
     needs:
       - changes
@@ -65,6 +70,7 @@ jobs:
     needs:
       - changes
       - web
+      - homepage
       - native
       - desktop
       - windows
