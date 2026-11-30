@@ -1,5 +1,5 @@
 import { theoremNames } from './theorem.mjs';
-import { analyzeCtexSource } from './ctex-source.mjs';
+import { analyzeCtexSource, LUA_CTEX_FONTSET } from './ctex-source.mjs';
 
 // Each rule describes a feature emitted by the editor or recognized in source.
 // Dependencies are added only when that feature appears in the document body.
@@ -84,7 +84,7 @@ export function exportDocument({ start, end, eol }, body, options) {
       // A minimal Windows installation lacks several fonts in ctex's automatic
       // Windows set. Use TeX's Fandol family for editor-generated Lua documents.
       const luaFonts=name==='ctex'&&!/\bfontset\s*=/.test(withoutComments(start))
-        ? '\\ifdefined\\directlua\\PassOptionsToPackage{fontset=fandol}{ctex}\\fi'+eol : '';
+        ? LUA_CTEX_FONTSET+eol : '';
       preamble = preamble.replace(/^\\begin\{document\}/m, ()=>luaFonts+'\\usepackage{' + name + '}' + eol + '\\begin{document}');
     }
   }

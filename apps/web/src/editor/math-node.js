@@ -716,7 +716,9 @@ export const MathNode = Node.create({
         lastFieldValue = field.value;
         if (node.attrs.latex === latex) return;
         fieldSpelling.set(field, {latex, value});
-        editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, {...node.attrs, latex}));
+        // Updating the atom's attribute keeps its mapped decorations and focused field.
+        editor.view.dispatch(editor.state.tr.setNodeAttribute(position, 'latex', latex)
+          .setMeta('lineae-math-field-input', true));
         rememberSelection();
       }
       function flushField() {

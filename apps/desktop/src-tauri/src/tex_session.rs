@@ -240,17 +240,9 @@ struct Snapshot {
 
 impl Snapshot {
     fn is_lineae_blank_page(&self) -> bool {
-        const BLANK: &str = concat!(
-            "\\documentclass[a4paper]{article}\n",
-            "\\usepackage[margin=2.2cm]{geometry}\n",
-            "\\usepackage{amsmath}\n",
-            "\\usepackage{indentfirst}\n",
-            "\\begin{document}\n\n",
-            "\\thispagestyle{empty}\\null\n",
-            "\\end{document}\n",
-        );
+        const BLANK: &[u8] = include_bytes!("default-writing-paper.tex");
         self.main_file == "main.tex" && self.files.len() == 1
-            && self.files.get("main.tex").is_some_and(|source| source.as_slice() == BLANK.as_bytes())
+            && self.files.get("main.tex").is_some_and(|source| source.as_slice() == BLANK)
     }
 
     fn new(source: &str, main_file: String, files: Vec<NativeTexFile>) -> Result<Self, NativeTexError> {
