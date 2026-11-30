@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, copyFile, cp, rm, stat, writeFile, readdir } from 'node
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const version = '0.5.1';
 const root = resolve('apps/web/vendor/mp-tikz-wasm');
@@ -12,18 +13,25 @@ const bundles = [
   'latex-core', 'latex-extra', 'tikz-snapshot', 'luatex',
   'opentype', 'otf-fonts', 'ghostscript', 'classico', 'latex-doc',
 ];
-const destinationExists = await stat(join(root, 'README-LINEAE.md')).then(() => true, () => false);
+const destinationExists = await Promise.all([
+  stat(join(root, 'README-LINEAE.md')),
+  stat(join(root, 'licenses', 'GPL-3.0.txt')),
+]).then(() => true, () => false);
 if (destinationExists) {
   console.log(`mp-tikz-wasm already installed at ${root}`);
   process.exit(0);
 }
-async function download(url, dest) {
+async function download(url, dest, checksum) {
   let lastError;
   for (let attempt = 1; attempt <= 6; attempt++) {
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`Download failed: ${response.status}`);
-      await writeFile(dest, Buffer.from(await response.arrayBuffer()));
+      const data = Buffer.from(await response.arrayBuffer());
+      if (createHash('sha256').update(data).digest('hex') !== checksum) {
+        throw new Error(`Checksum mismatch: ${url}`);
+      }
+      await writeFile(dest, data);
       return;
     } catch (error) {
       lastError = error;
@@ -36,7 +44,7 @@ async function download(url, dest) {
 const archive = join(await mkdtemp(join(tmpdir(), 'lineae-tikz-')), `mp-tikz-wasm-${version}.tar.gz`);
 const url = `https://github.com/jmckalex/mp-tikz-wasm/releases/download/v${version}/mp-tikz-wasm-${version}.tar.gz`;
 console.log(`Downloading ${url}`);
-await download(url, archive);
+await download(url, archive, 'af79f8cab30248a36e0ac88a859a8f733d8eb02443c7f66d75a716fd08cdb077');
 const unpack = join(await mkdtemp(join(tmpdir(), 'lineae-tikz-extract-')), 'release');
 await mkdir(unpack, { recursive: true });
 execFileSync('tar', ['-xzf', archive, '-C', unpack, '--strip-components=1']);
@@ -57,10 +65,11 @@ await copyFile(join(dist, 'bundles', 'hot.json'), join(root, 'bundles', 'hot.jso
 for (const bundle of bundles) await cp(join(dist, 'bundles', bundle), join(root, 'bundles', bundle), { recursive: true });
 await copyFile(join(unpack, 'LICENSE'), join(root, 'LICENSE'));
 await copyFile(join(unpack, 'NOTICE.md'), join(root, 'NOTICE.md'));
+await cp(join(unpack, 'licenses'), join(root, 'licenses'), { recursive: true });
 const gsArchive = join(await mkdtemp(join(tmpdir(), 'lineae-tikz-gs-')), `mp-tikz-wasm-ghostscript-${version}.tar.gz`);
 const gsUrl = `https://github.com/jmckalex/mp-tikz-wasm/releases/download/v${version}/mp-tikz-wasm-ghostscript-${version}.tar.gz`;
 console.log(`Downloading ${gsUrl}`);
-await download(gsUrl, gsArchive);
+await download(gsUrl, gsArchive, '80a1bad555598b587cb1bf2ee73bf985ace4ce549ee7bb399e9bb7014de7119a');
 const gsUnpack = join(await mkdtemp(join(tmpdir(), 'lineae-tikz-gs-extract-')), 'gs');
 await mkdir(gsUnpack, { recursive: true });
 execFileSync('tar', ['-xzf', gsArchive, '-C', gsUnpack, '--strip-components=1']);
