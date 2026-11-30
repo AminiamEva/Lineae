@@ -93,7 +93,7 @@
       "nav.home": "Home",
       "donate.title": "Donate to Lineae!",
       "donate.p1": "Lineae is in its early development. Your donation mainly funds tokens for the developers. As the project grows, more of the funds will go toward server maintenance.",
-      "donate.p2": "Your donation is what keeps us polishing Lineae!",
+      "donate.p2": "Your donation is what we need to keep Lineae thriving!",
       "donate.notice": "Lineae currently accepts donations only through Afdian.",
       "donate.monthly": "Monthly",
       "donate.perMonth": "/ month",

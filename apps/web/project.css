@@ -159,7 +159,6 @@ body.project-search-visible header {z-index:13;}
 .project-search-text mark {background:light-dark(#ffe58a,#725a15);color:inherit;border-radius:2px;}
 #project-search-toggle {display:grid;place-items:center;padding:2px;background:transparent;box-shadow:none;}
 #project-search-toggle svg {width:15px;height:15px;}
-#project-search-toggle[aria-expanded=true] {background:var(--control-selected);}
 @media(max-width:600px) {:root{--project-search-width:220px;}#project-search{padding:10px 6px 6px;}#project-search .project-search-hit{grid-template-columns:26px minmax(0,1fr);gap:4px;}}
 
 /* Add files dialog. */
@@ -203,3 +202,14 @@ body.project-search-visible header {z-index:13;}
 .add-files-create:hover {filter:brightness(1.06);}
 .add-files-create:disabled {opacity:.5;cursor:default;}
 @media(max-width:700px) {.add-files-dialog{width:96vw;height:92vh}.add-files-body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.add-files-rail{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid light-dark(#e3e7ee,#333c4e)}.add-files-tab{white-space:nowrap;width:auto}.add-files-templates{grid-template-columns:1fr}}
+
+/* Bottom-bar icon buttons share one size and one hover/active treatment. */
+#project-toggle,#project-search-toggle,#settings-open {
+  display:grid;place-items:center;width:24px;height:24px;margin:0;padding:2px;
+  border:0;border-radius:7px;background:transparent;box-shadow:none;outline:none;color:inherit;
+}
+#project-toggle svg,#project-search-toggle svg,#settings-open svg {width:16px;height:16px;}
+#project-toggle:hover,#project-search-toggle:hover,#settings-open:hover,
+#project-toggle:focus-visible,#project-search-toggle:focus-visible,#settings-open:focus-visible {
+  background:var(--control-selected);color:var(--control-ink);outline:none;box-shadow:none;
+}
