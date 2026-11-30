@@ -1,0 +1,26 @@
+/* Donation page. Uses the homepage tokens, fonts and bands. */
+.donate-hero{padding-bottom:clamp(28px,4vh,48px)}
+.donate-hero h1{font-size:clamp(46px,7vw,88px);line-height:1.02;letter-spacing:-.025em}
+.donate-intro{max-width:44em;margin:26px auto 0;color:var(--accent-ink);font-size:clamp(18px,1.35vw,21px)}
+.donate-intro p + p{margin-top:.7em}
+.donate-section{padding:0 clamp(16px,4vw,48px) clamp(56px,9vh,96px)}
+.donate-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;max-width:1180px;margin:44px auto 0}
+.tier{display:flex;flex-direction:column;gap:15px;min-width:0;padding:22px 20px;border:1px solid var(--line);border-radius:18px;background:var(--paper);transition:border-color .2s var(--ease),transform .2s var(--ease)}
+.tier:hover{border-color:var(--accent);transform:translateY(-2px)}
+.tier-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.tier-price{display:flex;align-items:baseline;gap:3px;color:var(--ink);white-space:nowrap}
+.tier-price strong{font-size:clamp(38px,4vw,52px);line-height:1;font-weight:700;letter-spacing:-.03em}
+.tier-currency{font-size:20px;font-weight:700}
+.tier-unit{font-size:13px;color:var(--ink-3);letter-spacing:.04em}
+.tier-badge{flex:none;padding:3px 9px;border:1px solid var(--line);border-radius:999px;color:var(--ink-3);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.tier-once{color:var(--ink-3);font-size:13px;line-height:1.5}
+.tier-benefits-title{color:var(--ink-3);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.tier-benefits{display:grid;gap:8px;margin:0;padding:0;list-style:none;color:var(--accent-ink);font-size:14.5px;line-height:1.5}
+.tier-benefits li{display:flex;gap:8px}
+.tier-benefits li::before{content:"";flex:none;width:6px;height:6px;margin-top:.55em;border-radius:50%;background:var(--accent)}
+.tier .btn{width:100%;justify-content:center;margin-top:auto}
+.donate-meta{display:grid;gap:8px;max-width:1180px;margin:20px auto 0;color:var(--ink-3);font-size:14px;line-height:1.7}
+.donate-notice{padding:11px 15px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--accent-ink)}
+.donate-discount{color:var(--ink-3)}
+@media (max-width:1100px){.donate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.donate-grid{grid-template-columns:1fr}.tier{padding:20px}}

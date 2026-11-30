@@ -22,8 +22,10 @@
       "nav.previews": "Screenshots",
       "nav.tech": "Tech",
       "nav.start": "Get started",
+      "nav.donate": "Donate",
       "cta.try": "Try online ↗",
       "cta.try2": "Try online",
+      "cta.donate": "Donate",
       "aria.github": "GitHub repository",
       "hero.kicker": "An open-source WYSIWYG LaTeX editor",
       "hero.l1": "Write LaTeX",
@@ -88,6 +90,22 @@
       "start.src.h": "Build from source",
       "start.src.p": "Requires Node.js, npm and Python 3:",
       "start.copy": "Copy",
+      "nav.home": "Home",
+      "donate.title": "Donate to Lineae!",
+      "donate.p1": "Lineae is in its early development. Your donation mainly funds tokens for the developers. As the project grows, more of the funds will go toward server maintenance.",
+      "donate.p2": "Your donation is what keeps us polishing Lineae!",
+      "donate.notice": "Lineae currently accepts donations only through Afdian.",
+      "donate.monthly": "Monthly",
+      "donate.perMonth": "/ month",
+      "donate.once": "One-time support = 1 month",
+      "donate.benefits": "Benefits",
+      "donate.common": "Support Lineae development and server costs",
+      "donate.feedback": "Priority on feedback",
+      "donate.beta": "Early access to new features",
+      "donate.roadmap": "Roadmap discussions",
+      "donate.support": "Support on Afdian ↗",
+      "donate.discount": "Supporting for several months qualifies for a discount; the Afdian order page shows the exact price.",
+      "foot.donate": "Donate",
       "foot.tag": "Write naturally. Typeset beautifully.",
       "foot.roadmap": "Roadmap",
       "foot.contrib": "Contributing",
@@ -150,7 +168,8 @@
     lang = l;
     document.documentElement.lang = l === "zh" ? "zh-CN" : l;
     var dict = I18N[l];
-    document.title = dict["doc.title"];
+    var titleKey = document.documentElement.dataset.titleKey || "doc.title";
+    document.title = dict[titleKey] || dict["doc.title"];
     document.querySelectorAll("[data-i18n]").forEach(function (el) {
       var k = el.getAttribute("data-i18n");
       if (dict[k] != null) el.textContent = dict[k];
@@ -347,7 +366,8 @@
     });
   }
   renderFormulas();
-  if (!window.katex) document.getElementById("promoKatex").addEventListener("load", renderFormulas, { once: true });
+  var promoKatex = document.getElementById("promoKatex");
+  if (!window.katex && promoKatex) promoKatex.addEventListener("load", renderFormulas, { once: true });
 
   /* ================= copy build commands ================= */
 
