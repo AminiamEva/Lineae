@@ -47,27 +47,33 @@ export class CanvasController {
   }
   setZoom(k) { this.setZoomPercent(k / this.baseScale() * 100); }
 
-  toWorld(clientX, clientY) {
+  pointIn(layer, clientX, clientY) {
     const pt = this.svg.createSVGPoint(); pt.x = clientX; pt.y = clientY;
-    const m = this.layers.items.getScreenCTM(); if (!m) return { x: 0, y: 0 };
+    const m = layer.getScreenCTM(); if (!m) return { x: 0, y: 0 };
     return pt.matrixTransform(m.inverse());
   }
 
+  toWorld(clientX, clientY) { return this.pointIn(this.layers.items, clientX, clientY); }
+  toViewport(clientX, clientY) { return this.pointIn(this.svg, clientX, clientY); }
+
   apply() {
     const t = `translate(${this.view.x},${this.view.y}) scale(${this.view.k})`;
-    this.layers.items.setAttribute('transform', t);
-    this.layers.preview.setAttribute('transform', t);
-    this.layers.ghost.setAttribute('transform', t);
+    for (const layer of Object.values(this.layers)) layer.setAttribute('transform', t);
     this.drawGrid();
   }
 
-  fit() {
+  fit(bounds) {
     const r = this.svg.getBoundingClientRect();
     this.svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
-    // Put the world origin at the centre of the viewport so a circuit opens
-    // around a predictable reference point instead of hugging the top-left.
-    this.view = { x: r.width / 2, y: r.height / 2, k: 1 };
-    this.setZoomPercent(100);
+    const centerX = bounds ? bounds.x + bounds.w / 2 : 0;
+    const centerY = bounds ? bounds.y + bounds.h / 2 : 0;
+    const fittingScale = bounds ? Math.min(
+      Math.max(1, r.width - 72) / Math.max(1, bounds.w),
+      Math.max(1, r.height - 72) / Math.max(1, bounds.h),
+    ) : Infinity;
+    this.setZoomPercent(Math.min(100, 100 * fittingScale / this.baseScale()));
+    this.view.x = r.width / 2 - centerX * this.view.k;
+    this.view.y = r.height / 2 - centerY * this.view.k;
     this.apply();
   }
 
@@ -88,7 +94,6 @@ export class CanvasController {
       const segment = `M${x0.toFixed(2)} ${y.toFixed(2)}H${x1.toFixed(2)}`;
       if (isMajor(y)) majorPath += segment; else minorPath += segment;
     }
-    this.layers.grid.setAttribute('transform', `translate(${this.view.x},${this.view.y}) scale(${k})`);
     this.layers.grid.innerHTML =
       `<path d="${minorPath}" fill="none" stroke="#e4e8ef" stroke-width="${1 / k}"/>` +
       `<path d="${majorPath}" fill="none" stroke="#cbd2de" stroke-width="${1 / k}"/>`;

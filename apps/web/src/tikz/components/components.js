@@ -40,6 +40,12 @@ export function cmToPx(value) {
   return value * PX_PER_CM;
 }
 
+export const BIPOLE_LENGTH_CM = 1.4;
+export const BIPOLE_LENGTH_OPTION = /^(?:\/?tikz\/circuitikz\/|\/?circuitikz\/)?bipoles\/length\s*=\s*(.*)$/s;
+export function bipoleScaleOption(scale) {
+  return '/tikz/circuitikz/bipoles/length=' + Number((BIPOLE_LENGTH_CM * scale).toFixed(6)) + 'cm';
+}
+
 // Options owned by the component model are emitted separately; anything else
 // (e.g. /tikz/circuitikz/bipoles/length=1.12cm) must survive a round trip.
 const SERIALIZED_OPTION = /^(?:scale|rotate|mirror|invert|xscale|yscale|xshift|yshift|fill|draw|text|text width|inner sep|line width|fill opacity|minimum width|minimum height|label|label distance|align|font|l|a|v|i)\b/;
@@ -410,7 +416,9 @@ export class PathComponent extends Component {
     return g;
   }
   optionsText() {
-    const words = [...this.variant().options, ...extraOptions(this)];
+    const changedScale = this.scaleValue !== (this.importedScaleValue ?? 1);
+    const extras = extraOptions(this).filter(option => !changedScale || !BIPOLE_LENGTH_OPTION.test(option));
+    const words = [...this.variant().options, ...extras];
     if (this.label) {
       const inner = labelContent(this.label, this.labelColor);
       if (this.labelSide) words.push(`l_={${inner}}`);
@@ -421,7 +429,8 @@ export class PathComponent extends Component {
     if (this.value) words.push(`v=$${this.value}$`);
     if (this.mirror) words.push('mirror');
     if (this.invert) words.push('invert');
-    if (this.scaleValue !== 1) words.push('scale=' + this.scaleValue);
+    // A TikZ coordinate scale inside to[...] also moves the path endpoints.
+    if (changedScale) words.push(bipoleScaleOption(this.scaleValue));
     if (this.strokeColor) words.push('draw=' + this.strokeColor);
     if (this.fillColor) words.push('fill=' + this.fillColor);
     if (this.fillOpacity != null) words.push('fill opacity=' + this.fillOpacity);
