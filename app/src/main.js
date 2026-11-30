@@ -37,7 +37,7 @@
       "badge.4": "TeX-true typesetting",
       "phil.kicker": "Philosophy",
       "phil.title": "Bringing LaTeX rendering and editing, once separate, <em>into one</em>.",
-      "phil.p1": "When writing in .tex, every tweak to an equation, paragraph or figure requires a recompile before you see the result. Lineæ wants to change that: edit the typeset document directly, with the file still saved as native .tex.",
+      "phil.p1": "When writing in .tex, every tweak to an equation, paragraph or figure requires a recompile before you see the result. Lineæ wants to change that by enabling you to edit the typeset document directly with the file still saved as native .tex.",
       "phil.p2": "Lineae's rendering is virtually identical to TeX - fonts, letter spacing, math layout, line breaks and page breaks, figures and tikz... just about any LaTeX feature you need.",
       "feat.title": "Feature index",
       "feat.kicker": "Features / 06",
