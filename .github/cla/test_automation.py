@@ -1,6 +1,9 @@
 import copy
 import hashlib
+import http.client
+import io
 import json
+import os
 import unittest
 import urllib.error
 import base64
@@ -35,6 +38,30 @@ class ClaTest(unittest.TestCase):
             "body": cla.phrase(CONFIG), "createdAt": AT, "updatedAt": AT, "lastEditedAt": None,
             "includesCreatedEdit": False, "userContentEdits": {"totalCount": 0},
         }}
+
+    @patch.dict(os.environ, {"GITHUB_REPOSITORY": "Owner/Lineae", "GITHUB_API_URL": "https://api.github.com",
+                             "GITHUB_SERVER_URL": "https://github.com", "GITHUB_GRAPHQL_URL": "https://api.github.com/graphql",
+                             "GH_TOKEN": "test-token"})
+    @patch.object(cla.time, "sleep")
+    @patch.object(cla.urllib.request, "urlopen")
+    def test_only_read_operations_retry_remote_disconnects(self, urlopen, sleep):
+        gh = cla.GitHub()
+        disconnected = http.client.RemoteDisconnected("unexpected EOF")
+        urlopen.side_effect = [disconnected, io.BytesIO(b'{"data":{"node":42}}')]
+        self.assertEqual(gh.graph("query { node }"), {"node": 42})
+        self.assertEqual(urlopen.call_count, 2)
+        sleep.assert_called_once()
+
+        urlopen.reset_mock()
+        urlopen.side_effect = disconnected
+        with self.assertRaises(http.client.RemoteDisconnected):
+            gh.graph("mutation { createCommitOnBranch }")
+        self.assertEqual(urlopen.call_count, 1)
+        urlopen.reset_mock()
+        urlopen.side_effect = urllib.error.HTTPError("url", 404, "deleted", None, None)
+        with self.assertRaises(urllib.error.HTTPError):
+            gh.api("/issues/comments/127")
+        self.assertEqual(urlopen.call_count, 1)
 
     def test_agreement_and_seed_are_unchanged(self):
         root = Path(__file__).resolve().parents[2]

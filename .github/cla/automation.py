@@ -2,6 +2,7 @@
 import base64
 import datetime as dt
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -30,19 +31,30 @@ class GitHub:
             "X-GitHub-Api-Version": "2022-11-28",
         }
 
-    def request(self, url, data=None):
+    def request(self, url, data=None, *, read_only=False):
         body = None if data is None else json.dumps(data).encode()
         req = urllib.request.Request(url, body, self.headers)
         if body is not None:
             req.add_header("Content-Type", "application/json")
-        with urllib.request.urlopen(req, timeout=30) as response:
-            return json.load(response)
+        attempts = 3 if body is None or read_only else 1
+        for attempt in range(attempts):
+            try:
+                with urllib.request.urlopen(req, timeout=30) as response:
+                    return json.load(response)
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (429, 500, 502, 503, 504) or attempt + 1 == attempts:
+                    raise
+            except (urllib.error.URLError, ConnectionError, TimeoutError, http.client.IncompleteRead):
+                if attempt + 1 == attempts:
+                    raise
+            time.sleep(0.5 * (2 ** attempt))
 
     def api(self, path, data=None):
         return self.request(f"{self.root}/repos/{self.repo}{path}", data)
 
     def graph(self, query, **variables):
-        reply = self.request(self.graphql_url, {"query": query, "variables": variables})
+        reply = self.request(self.graphql_url, {"query": query, "variables": variables},
+                             read_only=query.lstrip().startswith("query"))
         if reply.get("errors") or not reply.get("data"):
             raise ValueError("GitHub rejected a CLA GraphQL operation")
         return reply["data"]
