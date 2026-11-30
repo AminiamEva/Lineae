@@ -346,6 +346,18 @@ const server=createServer(async(req,res)=>{
           await desktopPage.keyboard.press('Backspace');
           try {
             await desktopPage.waitForFunction(field=>document.activeElement===field && field.value.trim()==='\\displaystyle x',formula);
+            const persisted=await formula.evaluate(field=>{
+              const view=field.closest('.ProseMirror').editor.view;
+              const node=view.state.doc.nodeAt(view.posAtDOM(field.closest('[data-latex]'),0));
+              return {connected:field.isConnected,focused:document.activeElement===field,
+                value:field.value.trim(),model:node?.attrs.latex};
+            });
+            assert.equal(persisted.connected,true,'BUG-01 keeps the original MathLive field mounted');
+            assert.equal(persisted.focused,true,'BUG-01 retains focus after input and deletion');
+            assert.equal(persisted.model,persisted.value,'BUG-01 field and document model agree');
+            if(process.env.LINEAE_BUG_EVIDENCE_DIR){
+              await desktopPage.screenshot({path:resolve(process.env.LINEAE_BUG_EVIDENCE_DIR,'bug01-'+name+'.png')});
+            }
             // MathLive can coalesce notifications for successive keystrokes.
             // Reproduce the first notification arriving with both letters in
             // the field, regardless of the machine's keyboard event timing.

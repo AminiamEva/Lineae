@@ -387,6 +387,11 @@ async function testDesktopDocument(browser, origin, initial) {
       'The committed Han character reaches real LuaLaTeX ink before the next edit');
     assert.equal(liveSource.split('\\begin{document}')[0],source.split('\\begin{document}')[0],
       'Typing Chinese keeps the authored fallback font and the source offsets used to select its glyphs');
+    assert.equal((liveSource.match(/rj中x/g)||[]).length,1,
+      'BUG-02 commits the Chinese input exactly once to the compiler source');
+    if(process.env.LINEAE_BUG_EVIDENCE_DIR){
+      await page.screenshot({path:join(process.env.LINEAE_BUG_EVIDENCE_DIR,'bug02-confirmed.png')});
+    }
     await page.keyboard.press('Backspace');await page.keyboard.press('Backspace');
     assert.equal(await doc.evaluate(el=>el.editor.state.selection.$from.parent.textContent),'rj');
     const initialCount=await doc.evaluate(el=>[...el.querySelectorAll('p')].filter(p=>p.textContent==='rj').length);
