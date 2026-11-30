@@ -1,0 +1,14 @@
+{
+  "identity": {
+    "sha": "cc896e078a04d703b83fbe3ed28b1307f0b1692d",
+    "run": "46276774852",
+    "attempt": "1",
+    "platform": "linux",
+    "arch": "x64",
+    "node": "22",
+    "lock": "fecb10680ce1e65c24ecf83e43e2d9453d01d2e1add5598261bb1c4b60cbd236"
+  },
+  "archiveDigest": "88c1c17395b1b87d41fc82e3c381b39ddc714231da5c2e741f13388a225be88e",
+  "verifiedFiles": 295,
+  "success": true
+}

@@ -1,0 +1,24 @@
+name: Nightly full validation
+on:
+  schedule:
+    - cron: 17 18 * * *
+  workflow_dispatch: {}
+  workflow_call: {}
+permissions:
+  contents: read
+concurrency:
+  group: nightly-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  full:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+    secrets: inherit
+  macos:
+    uses: ./.github/workflows/macos-build.yml
+    permissions:
+      contents: read
+      actions: read
+  linux:
+    uses: ./.github/workflows/linux-release.yml

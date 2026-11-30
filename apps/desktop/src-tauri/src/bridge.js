@@ -26,14 +26,14 @@
     }
   }
 
-  function writable(path) {
+  function writable(path, expected) {
     let buffer = '';
     return {
       async write(value) {
         buffer += typeof value === 'string' ? value : await new Response(value).text();
       },
       async close() {
-        await invoke('write_tex', { path, contents: buffer });
+        await invoke('write_tex', { path, contents: buffer, expected });
       },
       async abort() {},
     };
@@ -49,8 +49,8 @@
       async requestPermission() {
         return 'granted';
       },
-      async createWritable() {
-        return writable(path);
+      async createWritable({expectedContents} = {}) {
+        return writable(path, expectedContents);
       },
     };
   }

@@ -1,0 +1,477 @@
+[
+  {
+    "name": "README",
+    "paths": [
+      "README.md"
+    ],
+    "result": {
+      "web": false,
+      "windows": false,
+      "native": false,
+      "desktop": false,
+      "pages": false,
+      "preview": false,
+      "full": false,
+      "categories": [
+        "documentation"
+      ],
+      "reason": ""
+    }
+  },
+  {
+    "name": "homepage",
+    "paths": [
+      "app/src/locales.js"
+    ],
+    "result": {
+      "web": true,
+      "windows": false,
+      "native": false,
+      "desktop": false,
+      "pages": true,
+      "preview": false,
+      "full": false,
+      "categories": [
+        "homepage"
+      ],
+      "reason": ""
+    }
+  },
+  {
+    "name": "XeLaTeX",
+    "paths": [
+      "apps/web/src/typesetting/xe-cjk-profile.mjs"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "xelatex"
+      ],
+      "reason": "shared editor, engine or rendering dependency"
+    }
+  },
+  {
+    "name": "LuaLaTeX",
+    "paths": [
+      "apps/web/src/typesetting/lua-jfm.mjs"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "lualatex"
+      ],
+      "reason": "shared editor, engine or rendering dependency"
+    }
+  },
+  {
+    "name": "rtex",
+    "paths": [
+      "apps/web/src/typesetting/rtex/pages.mjs"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "rtex"
+      ],
+      "reason": "shared editor, engine or rendering dependency"
+    }
+  },
+  {
+    "name": "shared editor",
+    "paths": [
+      "apps/web/src/editor/source-sync.js"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "shared-editor"
+      ],
+      "reason": "shared editor, engine or rendering dependency"
+    }
+  },
+  {
+    "name": "math",
+    "paths": [
+      "apps/web/src/editor/math-node.js"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "shared-editor"
+      ],
+      "reason": "shared editor, engine or rendering dependency"
+    }
+  },
+  {
+    "name": "hybrid",
+    "paths": [
+      "apps/web/src/ui/native-tex-preview.mjs"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "hybrid"
+      ],
+      "reason": "shared editor, engine or rendering dependency"
+    }
+  },
+  {
+    "name": "Rust/Tauri",
+    "paths": [
+      "apps/desktop/src-tauri/src/project.rs"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "rust-tauri-release"
+      ],
+      "reason": "desktop bridge and shared release validation"
+    }
+  },
+  {
+    "name": "lockfile",
+    "paths": [
+      "package-lock.json"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "dependencies"
+      ],
+      "reason": "shared dependency or toolchain"
+    }
+  },
+  {
+    "name": "tests",
+    "paths": [
+      "tests/editor.cjs"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "tests"
+      ],
+      "reason": "test or fixture change"
+    }
+  },
+  {
+    "name": "workflow",
+    "paths": [
+      ".github/workflows/ci.yml"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "ci"
+      ],
+      "reason": "CI or policy configuration"
+    }
+  },
+  {
+    "name": "multiple",
+    "paths": [
+      "README.md",
+      "apps/web/src/main.js"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "documentation",
+        "shared-editor"
+      ],
+      "reason": "shared editor, engine or rendering dependency"
+    }
+  },
+  {
+    "name": "unknown",
+    "paths": [
+      "future/component.xyz"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "unknown"
+      ],
+      "reason": "unrecognized path: future/component.xyz"
+    }
+  },
+  {
+    "name": "empty",
+    "paths": [],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [],
+      "reason": "empty or ambiguous diff"
+    }
+  },
+  {
+    "name": "deleted/renamed shared code",
+    "paths": [
+      "apps/web/src/editor/removed.js",
+      "docs/moved.md"
+    ],
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [
+        "documentation",
+        "shared-editor"
+      ],
+      "reason": "shared editor, engine or rendering dependency"
+    }
+  },
+  {
+    "name": "schedule",
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [],
+      "reason": "explicit complete validation"
+    }
+  },
+  {
+    "name": "workflow_dispatch",
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [],
+      "reason": "explicit complete validation"
+    }
+  },
+  {
+    "name": "workflow_call",
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [],
+      "reason": "explicit complete validation"
+    }
+  },
+  {
+    "name": "multi-commit push uses before..after",
+    "calls": [
+      [
+        "cat-file",
+        "-e",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^{commit}"
+      ],
+      [
+        "cat-file",
+        "-e",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^{commit}"
+      ],
+      [
+        "diff",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "--"
+      ]
+    ],
+    "result": {
+      "web": false,
+      "windows": false,
+      "native": false,
+      "desktop": false,
+      "pages": false,
+      "preview": false,
+      "full": false,
+      "categories": [
+        "documentation"
+      ],
+      "reason": ""
+    }
+  },
+  {
+    "name": "PR merge base and head",
+    "calls": [
+      [
+        "cat-file",
+        "-e",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^{commit}"
+      ],
+      [
+        "cat-file",
+        "-e",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^{commit}"
+      ],
+      [
+        "merge-base",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      [
+        "diff",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "--"
+      ]
+    ],
+    "result": {
+      "web": false,
+      "windows": false,
+      "native": false,
+      "desktop": false,
+      "pages": false,
+      "preview": false,
+      "full": false,
+      "categories": [
+        "documentation"
+      ],
+      "reason": ""
+    }
+  },
+  {
+    "name": "new branch",
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [],
+      "reason": "diff unavailable; full validation: missing event SHAs or new branch"
+    }
+  },
+  {
+    "name": "missing SHA",
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": false,
+      "full": true,
+      "categories": [],
+      "reason": "diff unavailable; full validation: missing event SHAs or new branch"
+    }
+  },
+  {
+    "name": "shallow/failed diff",
+    "result": {
+      "web": true,
+      "windows": true,
+      "native": true,
+      "desktop": true,
+      "pages": true,
+      "preview": true,
+      "full": true,
+      "categories": [],
+      "reason": "diff unavailable; full validation: shallow history or git failure"
+    }
+  },
+  {
+    "name": "gate status combinations",
+    "cases": 389
+  },
+  {
+    "name": "artifact identity and corruption",
+    "cases": 4
+  }
+]

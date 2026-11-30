@@ -728,9 +728,9 @@ export const MathNode = Node.create({
         lastFieldValue = field.value;
         if (node.attrs.latex === latex) return;
         fieldSpelling.set(field, {latex, value});
-        // The atom and its neighbors keep their positions while MathLive edits
-        // this attribute. A replace step also maps away its decorations.
-        editor.view.dispatch(editor.state.tr.setNodeAttribute(position, 'latex', latex));
+        // Updating the atom's attribute keeps its mapped decorations and focused field.
+        editor.view.dispatch(editor.state.tr.setNodeAttribute(position, 'latex', latex)
+          .setMeta('lineae-math-field-input', true));
         rememberSelection();
       }
       function flushField() {

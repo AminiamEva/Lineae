@@ -25,6 +25,19 @@ module.exports = async function checkSplitReuse(context, url) {
     await paper.getByText('Original paragraph. Edited.', {exact: true}).waitFor();
     assert.ok(await page.evaluate(() => window.documentChanges > 0));
 
+    const focused = await page.locator('.cm-content').evaluate(node => {
+      const view = node.cmView.view;
+      const draft = view.state.doc.toString();
+      const from = draft.indexOf('Edited.');
+      view.dispatch({changes:{from, to:from+'Edited.'.length, insert:'Latest.'}});
+      document.querySelector('[data-source-mode=body]').click();
+      return document.activeElement.matches('main .ProseMirror');
+    });
+    assert.equal(focused, true, 'Switching to Document focuses prose in the same turn as the source edit');
+    await page.keyboard.press('End');
+    await page.keyboard.insertText(' Immediate.');
+    assert.match(await paper.textContent(), /Original paragraph\. Latest\. Immediate\./);
+
     const paragraphs=Array.from({length:100},(_,index)=>'Scroll paragraph '+index+'.');
     await page.locator('#file').setInputFiles({
       name:'scroll.tex',mimeType:'text/plain',

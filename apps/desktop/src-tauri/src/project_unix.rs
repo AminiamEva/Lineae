@@ -338,6 +338,40 @@ fn write(
     ))
 }
 
+pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<(), String> {
+    let directory = open_project_root(path.parent().ok_or("The selected file has no parent directory")?)?;
+    let name = path.file_name().and_then(|name| name.to_str()).ok_or("Invalid filename")?;
+    let _guard = ProjectLock::acquire(&directory)?;
+    match directory.symlink_metadata(name) {
+        Ok(_) => {
+            let current;
+            let expected = match expected {
+                Some(bytes) => bytes,
+                None => {
+                    current = read_file(&directory, name)?.1;
+                    &current
+                }
+            };
+            write(&directory, &directory, name, name, bytes, expected)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && expected.is_some() => {
+            Err("File changed on disk".into())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let stage = format!(".lineae-save-{}", nonce());
+            let staged = create_file(&directory, &stage, bytes)?;
+            drop(staged);
+            let publish = fs::renameat_with(&directory, &stage, &directory, name, RenameFlags::NOREPLACE);
+            if publish.is_err() {
+                let _ = directory.remove_file(&stage);
+            }
+            publish.map_err(error)?;
+            fs::fsync(&directory).map_err(error)
+        }
+        Err(e) => Err(error(e)),
+    }
+}
+
 fn remove(
     root: &Dir,
     directory: &Dir,

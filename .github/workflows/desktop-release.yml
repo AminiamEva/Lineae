@@ -1,0 +1,97 @@
+name: Desktop release
+on:
+  workflow_dispatch:
+    inputs:
+      publish_preview:
+        type: boolean
+        default: false
+        description: Legacy manual preview entry; false builds without publishing
+  workflow_call:
+    inputs:
+      publish_preview:
+        type: boolean
+        default: false
+      validated:
+        type: boolean
+        default: false
+      version:
+        type: string
+        default: ""
+      tag:
+        type: string
+        default: ""
+      prerelease:
+        type: string
+        default: "false"
+permissions:
+  contents: read
+concurrency:
+  group: desktop-release-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  web:
+    uses: ./.github/workflows/web-ci.yml
+    if: "!inputs.validated"
+  build:
+    uses: ./.github/workflows/macos-build.yml
+    permissions:
+      contents: read
+      actions: read
+    if: "!inputs.validated"
+  windows:
+    uses: ./.github/workflows/desktop-ci.yml
+    secrets: inherit
+    if: "!inputs.validated"
+  linux:
+    if: "!inputs.validated && (!inputs.publish_preview)"
+    uses: ./.github/workflows/linux-release.yml
+  native:
+    if: "!inputs.validated && (inputs.publish_preview)"
+    uses: ./.github/workflows/native-ci.yml
+  release:
+    if: ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && ((inputs.validated && inputs.tag == github.ref_name && needs.web.result == 'skipped' && needs.build.result == 'skipped' && needs.windows.result == 'skipped' && needs.linux.result == 'skipped') || (!inputs.validated && needs.web.result == 'success' && needs.build.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.build.outputs.tag == github.ref_name)) }}
+    needs:
+      - web
+      - build
+      - windows
+      - linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: lineae-macos-aarch64
+          path: artifacts/macos
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: lineae-desktop-${{ github.sha }}
+          path: artifacts/windows
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: lineae-linux-x86_64
+          path: artifacts/linux
+      - name: Publish verified desktop assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || needs.build.outputs.tag }}
+          VERSION: ${{ inputs.version || needs.build.outputs.version }}
+          PRERELEASE: ${{ inputs.validated && inputs.prerelease || needs.build.outputs.prerelease }}
+        run: bash apps/desktop/scripts/publish-desktop.sh
+  preview:
+    if: "!inputs.validated && inputs.publish_preview"
+    needs:
+      - web
+      - build
+      - windows
+      - native
+    uses: ./.github/workflows/desktop-preview.yml
+    permissions:
+      contents: write
+      actions: read
+    with:
+      validated: true
+      version: ${{ needs.build.outputs.version }}

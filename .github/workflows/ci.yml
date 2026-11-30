@@ -1,0 +1,99 @@
+name: CI
+on:
+  pull_request: {}
+  workflow_dispatch: {}
+  workflow_call: {}
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  changes:
+    name: Change impact
+    runs-on: ubuntu-24.04
+    outputs:
+      web: ${{ steps.select.outputs.web }}
+      homepage: ${{ steps.select.outputs.homepage }}
+      windows: ${{ steps.select.outputs.windows }}
+      native: ${{ steps.select.outputs.native }}
+      desktop: ${{ steps.select.outputs.desktop }}
+      pages: ${{ steps.select.outputs.pages }}
+      preview: ${{ steps.select.outputs.preview }}
+      full: ${{ steps.select.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Select conservative validation
+        id: select
+        run: node scripts/ci/changes.mjs
+  homepage:
+    needs: changes
+    if: needs.changes.outputs.homepage == 'true'
+    uses: ./.github/workflows/homepage-ci.yml
+  web:
+    needs:
+      - changes
+    if: needs.changes.outputs.web == 'true'
+    uses: ./.github/workflows/web-ci.yml
+    with:
+      windows: false
+      linux: true
+    concurrency:
+      group: validate-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-web
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  native:
+    needs:
+      - changes
+    if: needs.changes.outputs.native == 'true'
+    uses: ./.github/workflows/native-ci.yml
+    concurrency:
+      group: validate-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-native
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  desktop:
+    needs:
+      - changes
+    if: needs.changes.outputs.desktop == 'true'
+    uses: ./.github/workflows/desktop-ci.yml
+    secrets: inherit
+    concurrency:
+      group: validate-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-desktop
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  gate:
+    name: CI Gate
+    if: always()
+    needs:
+      - changes
+      - web
+      - homepage
+      - native
+      - desktop
+      - windows
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Require every selected subsystem
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/ci/gate.mjs
+  windows:
+    needs:
+      - changes
+    if: needs.changes.outputs.windows == 'true'
+    uses: ./.github/workflows/web-ci.yml
+    with:
+      windows: true
+      linux: false
+    concurrency:
+      group: validate-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-windows
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}

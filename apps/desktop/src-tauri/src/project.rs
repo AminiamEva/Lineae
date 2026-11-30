@@ -158,21 +158,34 @@ pub fn project_operation(
 // A sibling staging file is flushed before Windows atomically replaces the target.
 // The open original denies other writers; delete-sharing is required by ReplaceFileW.
 pub(super) fn safe_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<(), String> {
+    staged_write(path, bytes, expected, false)
+}
+
+pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<(), String> {
+    staged_write(path, bytes, expected, true)
+}
+
+fn staged_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>, allow_create: bool) -> Result<(), String> {
     static WRITES: Mutex<()> = Mutex::new(());
     let _guard = WRITES.lock().map_err(|e| e.to_string())?;
     let _process_guard = ProcessSaveLock::acquire(path)?;
     use std::io::{Read, Write};
     use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt};
-    let mut original = std::fs::OpenOptions::new()
+    let original = std::fs::OpenOptions::new()
         .read(true)
         .share_mode(1 | 4)
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    let mut current = Vec::new();
-    original
-        .read_to_end(&mut current)
-        .map_err(|e| e.to_string())?;
-    if let Some(expected) = expected {
+        .open(path);
+    let mut original = match original {
+        Ok(file) => Some(file),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && expected.is_some() => {
+            return Err("File changed on disk".into());
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && allow_create => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    if let (Some(original), Some(expected)) = (&mut original, expected) {
+        let mut current = Vec::new();
+        original.read_to_end(&mut current).map_err(|e| e.to_string())?;
         if expected != current {
             return Err("File changed on disk".into());
         }
@@ -208,8 +221,18 @@ pub(super) fn safe_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> 
                 reserved: *mut std::ffi::c_void,
             ) -> i32;
         }
+        // MoveFileW does not replace a file created after our initial check.
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn MoveFileW(source: *const u16, destination: *const u16) -> i32;
+        }
         let target: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
         let source: Vec<u16> = temporary.as_os_str().encode_wide().chain(Some(0)).collect();
+        if original.is_none() {
+            return if unsafe { MoveFileW(source.as_ptr(), target.as_ptr()) } == 0 {
+                Err(std::io::Error::last_os_error().to_string())
+            } else { Ok(()) };
+        }
         if unsafe {
             ReplaceFileW(
                 target.as_ptr(),

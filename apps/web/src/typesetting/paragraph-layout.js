@@ -600,7 +600,7 @@ export function installParagraphLayout(editor,profile){
     // Attribute and mark changes are remeasured during layout. Their text
     // ranges still exist. Erasing all glue around a focused formula here
     // makes ProseMirror replace its MathLive NodeView during its own input.
-    if(tr.mapping.maps.every(map=>map===StepMap.empty))return mapped;
+    if(tr.getMeta('lineae-math-field-input') || tr.mapping.maps.every(map=>map===StepMap.empty))return mapped;
     // A computed break belongs to the text that was measured. Mapping it
     // through a split can hide the first character of the new line until idle.
     const expired=[];
