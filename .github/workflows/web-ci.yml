@@ -138,6 +138,8 @@ jobs:
       - name: Package the formula editor for browser tests
         run: |
           npm run vendor:mathlive
+      - name: Vendor the TikZ runtime for deployment
+        run: npm run vendor:tikz
       - uses: actions/cache@v4
         with:
           path: |-
