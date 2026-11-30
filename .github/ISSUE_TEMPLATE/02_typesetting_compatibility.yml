@@ -1,0 +1,91 @@
+name: "Typesetting & Compatibility"
+description: "Report layout discrepancies, compilation failures or LaTeX compatibility issues."
+labels:
+  - "bug"
+  - "typesetting"
+  - "needs triage"
+body:
+  - type: "markdown"
+    attributes:
+      value: "You are welcome to submit issues in any language. Please [search existing issues](https://github.com/AminiamEva/Lineae/issues) before opening a new one. Issues are public; remove personal information, credentials and confidential document content before posting."
+  - type: "dropdown"
+    id: "platform"
+    attributes:
+      label: "Edition"
+      description: "Which edition are you using?"
+      options:
+        - "Web"
+        - "Desktop"
+        - "Both"
+        - "Not sure"
+    validations:
+      required: true
+  - type: "input"
+    id: "environment"
+    attributes:
+      label: "Environment"
+      description: "Operating system and, for Web, browser and version."
+      placeholder: "e.g. macOS 15 (Apple Silicon), Safari 18"
+    validations:
+      required: true
+  - type: "input"
+    id: "version"
+    attributes:
+      label: "Lineae version"
+      description: "Release version or commit SHA, if known. For the live web edition, provide the URL and approximate date."
+      placeholder: "e.g. v0.2.0, main@abcdef, or live web (date)"
+    validations:
+      required: true
+  - type: "dropdown"
+    id: "engine"
+    attributes:
+      label: "TeX engine"
+      description: "Select the engine involved, if known. Availability depends on the edition and build."
+      options:
+        - "XeLaTeX"
+        - "LuaLaTeX"
+        - "pdfLaTeX"
+        - "Other"
+        - "Not sure / automatic"
+    validations:
+      required: true
+  - type: "textarea"
+    id: "actual"
+    attributes:
+      label: "What happened?"
+      description: "Describe the affected package, command, document class, layout or compilation error. Include the steps needed to reproduce it."
+    validations:
+      required: true
+  - type: "textarea"
+    id: "expected"
+    attributes:
+      label: "Expected behaviour"
+      description: "Describe the intended result and any difference from the compiled PDF."
+    validations:
+      required: true
+  - type: "textarea"
+    id: "source"
+    attributes:
+      label: "Minimal reproducible LaTeX example"
+      description: "Paste a small standalone .tex document, ideally including the preamble and required packages. If the issue needs several files, attach a small anonymised project instead."
+      render: "latex"
+    validations:
+      required: false
+  - type: "dropdown"
+    id: "native"
+    attributes:
+      label: "Does the same source compile correctly outside Lineae?"
+      description: "Use the same engine and comparable package versions if possible."
+      options:
+        - "Yes"
+        - "No"
+        - "Not tested / not available"
+    validations:
+      required: false
+  - type: "textarea"
+    id: "evidence"
+    attributes:
+      label: "Additional information"
+      description: "Attach screenshots of the editing view and compiled PDF, compilation logs, TeX distribution/version, fonts or package versions where relevant. Remove confidential content."
+    validations:
+      required: false
