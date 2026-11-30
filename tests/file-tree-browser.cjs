@@ -109,7 +109,7 @@ async function clickOpenProject(page) {
       await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent.includes('chapters/renamed.tex'));
       assert.match(await code.innerText(),/before move during move/);
       await page.locator('#project-save').click();
-      await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
+      await page.waitForFunction(()=>/Saved|已保存/.test(document.querySelector('#project-explorer > [role=status]').textContent));
       assert.match(await fs.readFile(local('chapters/renamed.tex'),'utf8'),/before move during move/);
       await assert.rejects(fs.stat(local('sections/method.tex')),{code:'ENOENT'});
       await page.screenshot({path:path.join(output,'move-draft-after.png')});
@@ -126,7 +126,7 @@ async function clickOpenProject(page) {
       assert.equal(await page.locator('#project-explorer summary').filter({hasText:/^中文 章节$/}).evaluate(node=>node.parentElement.open),true);
       assert.match(await code.innerText(),/中文草稿/);
       await page.locator('#project-save').click();
-      await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
+      await page.waitForFunction(()=>/Saved|已保存/.test(document.querySelector('#project-explorer > [role=status]').textContent));
       assert.equal(await fs.readFile(local('chapters/中文 章节/研究方法.tex'),'utf8'),'研究方法。\r\n 中文草稿');
     });
     await check('refresh reconciles external changes and preserves missing active draft',async()=>{
@@ -136,7 +136,7 @@ async function clickOpenProject(page) {
       await fs.writeFile(local('added externally.tex'),'External file.\n');
       await treeMenu(page.locator('.project-tree'),/^(刷新文件树|Refresh tree)$/);
       await page.locator('[data-path="added externally.tex"]').waitFor();
-      assert.match(await page.locator('[data-path="main.tex"]').getAttribute('title'),/Missing/);
+      assert.match(await page.locator('[data-path="main.tex"]').getAttribute('title'),/Missing|磁盘文件缺失/);
       assert.match(await code.innerText(),/retained/);
       await page.locator('#project-save').click();
       await page.waitForFunction(()=>/missing on disk|ENOENT/.test(document.querySelector('#project-explorer > [role=status]').textContent));

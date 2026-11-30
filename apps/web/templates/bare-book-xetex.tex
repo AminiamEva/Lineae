@@ -1,0 +1,47 @@
+% !TEX program = xelatex
+% ============================================================
+% 裸 book 模板（英文 / XeLaTeX）
+% 与 pdfLaTeX 版的差别：去掉 inputenc/fontenc/lmodern，字体走 fontspec
+% 编译：xelatex 两遍（目录需要第二遍）
+% ============================================================
+\documentclass[12pt,openany]{book}
+% openany = 章不必非得从奇数页开始；要去掉可改 openright（默认）
+
+\usepackage{fontspec}        % XeLaTeX/LuaLaTeX 的字体入口，代替 fontenc+lmodern
+% \setmainfont{Latin Modern Roman}   % 想用 OpenType 版拉丁现代字体就打开这行
+% \setmainfont{TeX Gyre Pagella}     % 或者换个 OpentType 字体，如 Pagella/Times 类
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+
+\title{Book Title}
+\author{Author Name}
+\date{\today}
+
+\begin{document}
+
+\frontmatter                 % 页脚改小写罗马数字、\chapter 不编号
+\maketitle
+\tableofcontents
+
+\chapter{Preface}
+Preface text goes here.
+
+\mainmatter                  % 页码从 1 重新计、阿拉伯数字
+\part{Part One}
+\chapter{First Chapter}
+\section{A Section}
+Body text. Inline math: $e^{i\pi}+1=0$.
+\begin{equation}
+	\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
+\end{equation}
+
+\appendix                   % 之后 \chapter 编号自动变字母（A、B…）
+\chapter{Extra Material}
+Appendix text.
+
+\backmatter                  % 参考文献/索引放这里，章不编号
+\begin{thebibliography}{9}
+	\bibitem{knuth} Knuth, D. E. \emph{The \TeX book}. Addison-Wesley, 1984.
+\end{thebibliography}
+
+\end{document}

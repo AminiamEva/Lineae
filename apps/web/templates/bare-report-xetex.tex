@@ -1,0 +1,47 @@
+% !TEX program = xelatex
+% ============================================================
+% 裸 report 模板（英文 / XeLaTeX）
+% 编译：xelatex 两遍
+% ============================================================
+\documentclass[12pt]{report}
+
+\usepackage{fontspec}
+% \setmainfont{Latin Modern Roman}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+
+\title{Report Title}
+\author{Author Name}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+	The abstract of the report goes here.
+\end{abstract}
+
+\tableofcontents
+
+\chapter{Introduction}
+\section{Background}
+Body text with inline math $e^{i\pi}+1=0$.
+
+\chapter{Methods}
+\section{Setup}
+See Figure~\ref{fig:example}.
+
+\begin{figure}[htbp]
+	\centering
+	\fbox{\rule{0pt}{2cm}\rule{4cm}{0pt}}  % 占位框，有图后换 \includegraphics
+	% \includegraphics[width=0.6\textwidth]{example.png}
+	\caption{An example figure.}
+	\label{fig:example}
+\end{figure}
+
+\begin{thebibliography}{9}
+	\bibitem{ref1} A. Author, \emph{Title}, Journal, Year.
+\end{thebibliography}
+
+\end{document}

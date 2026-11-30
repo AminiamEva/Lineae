@@ -3027,9 +3027,12 @@ function updateSourceButton() {
   modes.setAttribute('aria-label', t('编辑模式','Editing mode'));
   bodyButton.textContent = t('正文','Document');
   sourceButton.textContent = t('源码','Source');
+  bodyButton.dataset.short = t('正文','Doc');
+  sourceButton.dataset.short = t('源码','Src');
   bodyButton.setAttribute('aria-pressed',String(sourceView.hidden));
   sourceButton.setAttribute('aria-pressed',String(!sourceView.hidden && !sourceView.split));
   splitButton.textContent = t('分栏','Split');
+  splitButton.dataset.short = t('分栏','Split');
   splitButton.setAttribute('aria-pressed',String(!sourceView.hidden && sourceView.split));
   sourceToolbar?.refresh();
   metaBar.inert = !sourceView.hidden;
@@ -6681,6 +6684,21 @@ settingsButton.addEventListener('mousedown',event=>{
 document.addEventListener('lineae-open-settings',()=>settingsPanel.show());
 document.addEventListener('lineae-open-outline',()=>projectExplorer.showOutline());
 document.addEventListener('lineae-open-includes',()=>projectExplorer.showIncludes());
+document.addEventListener('lineae-search-reveal',event=>{
+  const {line=1,start=0,length=0}=event.detail||{};
+  const select=()=>{
+    const doc=sourceView.editorView?.state.doc;
+    if(!doc)return;
+    const target=Math.max(1,Math.min(Number(line)||1,doc.lines));
+    const from=doc.line(target).from+Math.max(0,Number(start)||0);
+    sourceView.select(from,from+Math.max(0,Number(length)||0));
+    sourceView.focus();
+  };
+  if(sourceView.hidden){
+    setSourceMode(true);
+    requestAnimationFrame(select);
+  }else select();
+});
 decorateToolbar(ribbon);
 const tooltips=installTooltips(document.body,{document,language:language.value});
 for(const control of ribbon.querySelectorAll('button')) if(!control.closest('.ribbon-menu')) control.dataset.rovingItem='';
