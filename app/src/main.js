@@ -135,7 +135,10 @@
   });
 
   var preferenceKey = "lineae-promo-language";
+  var languagePicker = document.getElementById("languagePicker");
   var langToggle = document.getElementById("langToggle");
+  var currentLanguageLabel = langToggle.querySelector("span");
+  var languageButtons = languagePicker.querySelectorAll("[data-language]");
   var lang = detectLanguage();
 
   function detectLanguage() {
@@ -172,8 +175,16 @@
       var k = el.getAttribute("data-i18n-aria");
       if (dict[k] != null) el.setAttribute("aria-label", dict[k]);
     });
-    langToggle.value = l;
-    langToggle.setAttribute("aria-label", dict["ui.language"]);
+    languageButtons.forEach(function (button) {
+      if (button.dataset.language !== l) {
+        button.removeAttribute("aria-current");
+        return;
+      }
+      button.setAttribute("aria-current", "true");
+      currentLanguageLabel.textContent = button.textContent;
+      currentLanguageLabel.lang = button.lang;
+      langToggle.setAttribute("aria-label", dict["ui.language"] + " · " + button.textContent);
+    });
     var tt = document.getElementById("themeToggle");
     if (tt) {
       var dark = document.documentElement.getAttribute("data-theme") === "dark";
@@ -188,29 +199,37 @@
     button.setAttribute("aria-label", I18N[lang][open ? "ui.close" : "ui.open"]);
   }
 
-  langToggle.addEventListener("change", function () {
-    try {
-      localStorage.setItem(preferenceKey, langToggle.value);
-    } catch (e) {}
-    applyLang(langToggle.value);
+  languageButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      var selection = button.dataset.language;
+      try {
+        localStorage.setItem(preferenceKey, selection);
+      } catch (e) {}
+      applyLang(selection);
+      languagePicker.open = false;
+      langToggle.focus();
+    });
+  });
+  languagePicker.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && languagePicker.open) {
+      event.stopPropagation();
+      languagePicker.open = false;
+      langToggle.focus();
+    }
+  });
+  document.addEventListener("click", function (event) {
+    if (!languagePicker.contains(event.target)) languagePicker.open = false;
   });
 
   /* ================= theme ================= */
 
-  var theme = null;
-  try {
-    theme = localStorage.getItem("lineae-theme");
-  } catch (e) {}
-  if (theme !== "dark" && theme !== "light") {
-    theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }
-  document.documentElement.setAttribute("data-theme", theme);
-
+  var colorScheme = document.querySelector('meta[name="color-scheme"]');
   var themeToggle = document.getElementById("themeToggle");
   if (themeToggle) {
     themeToggle.addEventListener("click", function () {
       var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
+      colorScheme.content = next;
       try {
         localStorage.setItem("lineae-theme", next);
       } catch (e) {}
