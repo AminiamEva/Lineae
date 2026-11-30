@@ -254,7 +254,7 @@ async function testDesktopDocument(browser, origin, initial) {
     const sheet=page.locator('#native-tex-preview [data-native-page]').first();
     await sheet.locator('canvas').waitFor();
     assert.deepEqual(seen.find(f=>f.hasSource)?.paths,['main.tex'],'The production snapshot supplies source ownership');
-    async function paperPoint(spelling, occurrence=0, glyphIndex=-1) {
+    function paperGlyph(spelling, occurrence=0, glyphIndex=-1) {
       const bytes=Buffer.from(liveSource);
       const owner=published.spans.filter(span=>bytes.subarray(span.range.start,span.range.end).toString().trim()===spelling)[occurrence];
       assert.ok(owner,'No native source span for '+spelling);
@@ -262,10 +262,18 @@ async function testDesktopDocument(browser, origin, initial) {
       const dl=published.pages[frag.page].dl;
       const row=dl.lines.find(l=>Math.abs(l.x-frag.xs[0])<=64&&Math.abs(l.y-frag.baselines[0])<=64);
       const glyph=row.items.filter(it=>it[0]==='g').at(glyphIndex);
-      return page.locator('[data-native-page="'+frag.page+'"] canvas').evaluate((canvas,{x,y})=>{
-        const box=canvas.getBoundingClientRect();
+      return {
+        canvas:page.locator('#native-tex-preview [data-native-page="'+frag.page+'"] canvas'),
+        x:(glyph[4]+.8*glyph[6])/dl.page_width,
+        y:(glyph[5]-row.h/2)/dl.page_height,
+      };
+    }
+    async function paperPoint(spelling, occurrence=0, glyphIndex=-1) {
+      const {canvas,x,y}=paperGlyph(spelling,occurrence,glyphIndex);
+      return canvas.evaluate((element,{x,y})=>{
+        const box=element.getBoundingClientRect();
         return {x:box.left+x*box.width,y:box.top+y*box.height};
-      },{x:(glyph[4]+.8*glyph[6])/dl.page_width,y:(glyph[5]-row.h/2)/dl.page_height});
+      },{x,y});
     }
     let coords=await paperPoint('rj',1);
     await page.mouse.click(coords.x,coords.y);
@@ -388,8 +396,14 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.locator('[data-source-mode=split]').click();
     await page.locator('.tex-preview[data-native=true]').waitFor({state:'attached'});
     await page.locator('[data-source-mode=body]').click();
-    const again=await paperPoint('rj!');
-    await page.mouse.click(again.x,again.y);
+    await expect.poll(()=>page.locator('#native-tex-preview').getAttribute('data-split')).toBeNull();
+    // Returning from Split can move the canvas and reset the scroll position.
+    // Use a canvas-relative click so Playwright waits for a stable target.
+    const again=paperGlyph('rj!');
+    await again.canvas.scrollIntoViewIfNeeded();
+    const canvasBox=await again.canvas.boundingBox();
+    assert.ok(canvasBox,'The target native canvas must be visible');
+    await again.canvas.click({position:{x:again.x*canvasBox.width,y:again.y*canvasBox.height}});
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj!',null,{timeout:15000});
     assert.equal(revision,beforeModeSwitch,'View changes reuse the native frame for unchanged source');
