@@ -12,9 +12,8 @@ export function getTikzPreamble() { return activeTikzPreamble; }
 function loadEngine() {
   if (enginePromise) return enginePromise;
   enginePromise = (async () => {
-    const load = new Function('url', 'return import(url)');
     const url = new URL('/vendor/mp-tikz-wasm/index.js', location.href).href;
-    const mod = await load(url);
+    const mod = await import(url);
     const base = new URL('/vendor/mp-tikz-wasm/bundles/', location.href).href;
     return mod.MetaPost.create({
       bundleBaseUrl: base,
