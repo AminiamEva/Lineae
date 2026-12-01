@@ -207,7 +207,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
 }
 .typeset-strip .src{
   padding:22px 24px;font-family:ui-monospace,"IBM Plex Mono",Menlo,Consolas,monospace;
-  font-size:15px;line-height:1.7;color:var(--ink-3);overflow-x:auto;white-space:nowrap;
+  font-size:15px;line-height:1.7;color:var(--ink-3);overflow:hidden;white-space:nowrap;
 }
 .typeset-strip .src .caret{
   display:inline-block;width:8px;height:1.1em;background:var(--ink);
@@ -364,4 +364,6 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none !important;transition:none !important}
   .reveal{opacity:1;transform:none}
+  .typeset-strip .src{white-space:normal;overflow-wrap:anywhere}
+  .typeset-strip .src .caret{display:none}
 }
