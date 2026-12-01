@@ -40,9 +40,22 @@ async function verifyHomepage(page) {
   await page.clock.runFor(2800);
   assert.equal(await source.textContent(), completeSource, 'the completed source stays visible during the pause');
   await page.clock.runFor(200);
+  const partialSource = await source.textContent();
+  assert.ok(partialSource && partialSource !== completeSource && completeSource.startsWith(partialSource),
+    'characters are removed from the end after three seconds');
+  assert.ok(await sourceViewport.evaluate(el => el.scrollLeft === el.scrollWidth - el.clientWidth),
+    'the viewport follows the end while the source is erased');
+  for (let elapsed = 0; elapsed < 3000 && await source.textContent(); elapsed += 50) {
+    await page.clock.runFor(50);
+  }
+  assert.equal(await source.textContent(), '', 'the erase animation clears the line');
+  assert.equal(await sourceViewport.evaluate(el => el.scrollLeft), 0);
+  await page.clock.runFor(900);
+  assert.equal(await source.textContent(), '', 'the source stays empty during the pause');
+  await page.clock.runFor(100);
   const restartedSource = await source.textContent();
   assert.ok(restartedSource && restartedSource !== completeSource && completeSource.startsWith(restartedSource),
-    'typing restarts from the beginning after three seconds');
+    'typing restarts from the beginning after one second');
   assert.equal(await sourceViewport.evaluate(el => el.scrollLeft), 0);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });

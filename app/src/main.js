@@ -336,20 +336,31 @@
     } else {
       var sourceViewport = heroSrc.parentElement;
       var i = 0;
-      var tick = function () {
-        i += 1;
+      function renderSource() {
         heroSrc.textContent = SRC_TEXT.slice(0, i);
         sourceViewport.scrollLeft = sourceViewport.scrollWidth;
+      }
+      function typeNext() {
+        i += 1;
+        renderSource();
         if (i < SRC_TEXT.length) {
           var ch = SRC_TEXT[i - 1];
           var delay = ch === "\\" ? 90 : ch === " " ? 40 : 26 + Math.random() * 40;
-          window.setTimeout(tick, delay);
+          window.setTimeout(typeNext, delay);
         } else {
-          i = 0;
-          window.setTimeout(tick, 3000);
+          window.setTimeout(eraseNext, 3000);
         }
-      };
-      window.setTimeout(tick, 500);
+      }
+      function eraseNext() {
+        i -= 1;
+        renderSource();
+        if (i > 0) {
+          window.setTimeout(eraseNext, 24);
+        } else {
+          window.setTimeout(typeNext, 1000);
+        }
+      }
+      window.setTimeout(typeNext, 500);
     }
   }
 
