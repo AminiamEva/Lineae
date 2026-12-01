@@ -126,7 +126,10 @@ import TableHeader from '@tiptap/extension-table-header';
 import { Plugin, Selection, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import {canSplit} from '@tiptap/pm/transform';
 import { DOMParser as ProseMirrorParser, Fragment } from '@tiptap/pm/model';
-import { CellSelection } from '@tiptap/pm/tables';
+import { CellSelection, selectedRect } from '@tiptap/pm/tables';
+import {changeTableColumns} from './editor/table-columns.mjs';
+import {columnSpecs} from '../latex/table-spans.mjs';
+import {parseColumnLayout} from '../latex/tables.mjs';
 import { parseDocument } from '../latex/document.mjs';
 import { eolAt } from '../latex/eol.mjs';
 import { exportDocument } from '../latex/packages.mjs';
@@ -385,7 +388,24 @@ const HistoryTable = Table.extend({
       'toggleHeaderRow','toggleHeaderColumn','toggleHeaderCell']) {
       const command=commands[name];
       commands[name]=(...args)=>props=>{
+        let columns,rect;
+        if(['addColumnBefore','addColumnAfter','deleteColumn'].includes(name)) {
+          rect=selectedRect(props.state);
+          if(rect.table.attrs.columns && !rect.table.attrs.tabularx && !rect.table.attrs.longtable && !rect.table.attrs.tblr) {
+            const from=name==='addColumnAfter'?rect.right:rect.left;
+            columns=changeTableColumns(rect.table.attrs.columns,from,name==='deleteColumn'?rect.right:from,name==='deleteColumn'?'':'l');
+            if(columns===null)return false;
+          }
+        }
         const changed=command(...args)(props);
+        if(changed && props.dispatch && columns) {
+          const pos=props.tr.mapping.map(rect.tableStart-1,-1);
+          if(props.tr.doc.nodeAt(pos)?.type.name==='table') {
+            props.tr.setNodeAttribute(pos,'columns',columns);
+            props.tr.setNodeAttribute(pos,'columnLayout',parseColumnLayout(columns,columnSpecs(columns)));
+            props.tr.setMeta('lineae-table-columns',true);
+          }
+        }
         if (changed && props.dispatch) closeHistory(props.tr);
         return changed;
       };
@@ -1415,6 +1435,8 @@ editor.registerPlugin(new Plugin({
     if(verified)return !syncPending&&transaction.before===state.doc&&verified.projection?.text===verified.draft;
     if(sourceView.hidden&&prepareNativeParagraphHistory(transaction))return true;
     if(!usesSourceProjection()) {
+      if(transaction.getMeta('lineae-table-columns') && importedSource!==null)
+        return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
       if(importedSource!==null && splitsTopLevelParagraph(transaction) &&
           importedSnapshot===JSON.stringify(transaction.before.toJSON()) && applyStandaloneSourcePatch(transaction))return true;
       const diff=transaction.before.content.findDiffStart(transaction.doc.content);
