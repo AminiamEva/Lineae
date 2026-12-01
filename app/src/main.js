@@ -334,14 +334,19 @@
     if (reducedMotion) {
       heroSrc.textContent = SRC_TEXT;
     } else {
+      var sourceViewport = heroSrc.parentElement;
       var i = 0;
       var tick = function () {
         i += 1;
         heroSrc.textContent = SRC_TEXT.slice(0, i);
+        sourceViewport.scrollLeft = sourceViewport.scrollWidth;
         if (i < SRC_TEXT.length) {
           var ch = SRC_TEXT[i - 1];
           var delay = ch === "\\" ? 90 : ch === " " ? 40 : 26 + Math.random() * 40;
           window.setTimeout(tick, delay);
+        } else {
+          i = 0;
+          window.setTimeout(tick, 3000);
         }
       };
       window.setTimeout(tick, 500);

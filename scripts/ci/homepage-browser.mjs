@@ -57,6 +57,39 @@ try {
   assert.deepEqual((await registrations.allTextContents()).map(text => text.trim()),
     ['苏ICP备2026089130号-1', '沪公网安备31010902101712号']);
 
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'));
+  await page.reload();
+  const source = page.locator('#heroSrc');
+  const sourceViewport = page.locator('.typeset-strip .src');
+  assert.equal(await sourceViewport.evaluate(el => getComputedStyle(el).overflowX), 'hidden');
+  for (let elapsed = 0; elapsed < 10_000; elapsed += 100) {
+    if ((await source.textContent()).endsWith('\\]')) break;
+    await page.clock.runFor(100);
+  }
+  const completeSource = await source.textContent();
+  assert.ok(completeSource.endsWith('\\]'), 'the first round finishes');
+  const scroll = await sourceViewport.evaluate(el => ({
+    left: el.scrollLeft,
+    end: el.scrollWidth - el.clientWidth,
+  }));
+  assert.ok(scroll.end > 0, 'the source overflows at mobile width');
+  assert.equal(scroll.left, scroll.end, 'the source follows the latest characters');
+  await page.clock.runFor(2800);
+  assert.equal(await source.textContent(), completeSource, 'the completed source stays visible during the pause');
+  await page.clock.runFor(200);
+  const restartedSource = await source.textContent();
+  assert.ok(restartedSource && restartedSource !== completeSource && completeSource.startsWith(restartedSource),
+    'typing restarts from the beginning after three seconds');
+  assert.equal(await sourceViewport.evaluate(el => el.scrollLeft), 0);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await page.clock.runFor(5000);
+  assert.equal(await source.textContent(), completeSource, 'reduced motion shows the full source without typing');
+  assert.ok(await sourceViewport.evaluate(el => el.scrollWidth === el.clientWidth),
+    'the full static source wraps within mobile width');
+
   const donateUrl = new URL('/donate/', url).href;
   const donate = await browser.newPage({ locale: 'zh-CN', colorScheme: 'light', viewport: { width: 1280, height: 900 } });
   donate.on('pageerror', error => errors.push(error.message));
@@ -109,7 +142,7 @@ try {
   await donate.close();
 
   assert.deepEqual(errors, []);
-  console.log('Staged homepage and donate page, assets, registration, language and system appearance passed.');
+  console.log('Staged homepage and donate page, assets, registration, language, appearance and hero typing passed.');
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) server.kill();
