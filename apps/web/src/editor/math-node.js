@@ -1185,6 +1185,9 @@ export const MathNode = Node.create({
 
 export const MathBlock = MathNode.extend({
   name: 'mathBlock',
+  addAttributes() {
+    return {...this.parent(), labelSource:{default:null,rendered:false}, labelBefore:{default:false,rendered:false}};
+  },
   group: 'block',
   inline: false,
   parseHTML: () => [{ tag: 'div[data-math-block]', getAttrs: dom => ({ latex: dom.dataset.latex ?? dom.textContent, display: true }) }],

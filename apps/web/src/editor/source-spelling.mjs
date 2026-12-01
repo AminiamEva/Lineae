@@ -73,6 +73,14 @@ export function mathSpelling(raw,nodes){
       source.endsWith('\\end{align}') && source === node.attrs.latex.trim()) {
     return {math:true,latex:source,start:raw.length-raw.trimStart().length};
   }
+  if(open==='equation'||open==='equation*'){
+    const {latex,labelBefore}=node.attrs;
+    const labelSource=node.attrs.labelSource??'';
+    const prefix='\\begin{'+open+'}'+(labelBefore?labelSource:'');
+    const suffix=(labelBefore?'':labelSource)+'\\end{'+open+'}';
+    if(source===prefix+latex+suffix)
+      return {math:true,latex,start:raw.length-raw.trimStart().length+prefix.length};
+  }
   if(!['\\[','$$'].includes(open)||!source.startsWith(open))return null;
   const span=mathSpan(source,0,open);
   if(!span||span.end!==source.length||span.latex.trim()!==node.attrs.latex.trim())return null;
