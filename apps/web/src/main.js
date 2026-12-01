@@ -128,6 +128,7 @@ import {canSplit} from '@tiptap/pm/transform';
 import { DOMParser as ProseMirrorParser, Fragment } from '@tiptap/pm/model';
 import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {changeTableColumns} from './editor/table-columns.mjs';
+import {preserveReleasedCellSelection} from './editor/table-selection.mjs';
 import {columnSpecs} from '../latex/table-spans.mjs';
 import {parseColumnLayout} from '../latex/tables.mjs';
 import { parseDocument } from '../latex/document.mjs';
@@ -385,6 +386,9 @@ class PaperTableView extends Table.options.View {
   }
 }
 const HistoryTable = Table.extend({
+  addProseMirrorPlugins() {
+    return [...this.parent(),preserveReleasedCellSelection()];
+  },
   addCommands() {
     const commands=this.parent();
     for (const name of ['insertTable','addColumnBefore','addColumnAfter','deleteColumn',
