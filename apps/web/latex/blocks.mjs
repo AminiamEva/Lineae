@@ -125,6 +125,12 @@ function splitListItems(body) {
   return items;
 }
 
+function tableCellContent(text) {
+  if(!text.trim())return [{type:'paragraph',content:[]}];
+  const blocks=parseDocument(text,{fragment:true})?.blocks.flatMap(raw=>importBlocks(raw));
+  return blocks?.every(node=>node.type==='paragraph')?blocks:null;
+}
+
 function paragraphs(text,record) {
   const nodes=[];
   let from=0;
@@ -383,7 +389,7 @@ export function importBlock(block, options={}) {
       const stretch = /\\renewcommand\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner) ??
         /\\setlength\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner);
       const arrayStretch = stretch ? Number.parseFloat(stretch[1]) : null;
-      if (tabular.rows.some(row => row.cells.some(cell => !inlineContent(cell.trim())))) return rawNode(block);
+      if (tabular.rows.some(row => row.cells.some(cell => !tableCellContent(cell)))) return rawNode(block);
       const booktabs = tabular.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
         tabular.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
       const ends = tabular.rows[0].rules.includes('\\hline') && tabular.trailing.includes('\\hline');
@@ -422,7 +428,7 @@ export function importBlock(block, options={}) {
             content: row.cells.map((cell, index) => ({
               type: 'tableCell',
               attrs: importedTableCells(row, tabular.specs, tabular.columnLayout)[index],
-              content: [{ type: 'paragraph', content: cell.trim() ? (inlineContent(cell) ?? [{ type: 'text', text: cell.trim() }]) : [] }],
+              content: tableCellContent(cell),
             })),
           })),
       };
@@ -430,7 +436,7 @@ export function importBlock(block, options={}) {
   }
   const table = parseTable(text);
   if (table) {
-    if (table.rows.some(row => row.cells.some(cell => !inlineContent(cell.trim())))) return rawNode(block);
+    if (table.rows.some(row => row.cells.some(cell => !tableCellContent(cell)))) return rawNode(block);
     const booktabs = table.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
       table.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
     const ends = table.rows[0].rules.includes('\\hline') && table.trailing.includes('\\hline');
@@ -449,7 +455,7 @@ export function importBlock(block, options={}) {
         content: row.cells.map((cell, index) => ({
           type: 'tableCell',
           attrs: importedTableCells(row, table.specs, table.columnLayout)[index],
-          content: [{ type: 'paragraph', content: cell.trim() ? (inlineContent(cell) ?? [{ type: 'text', text: cell.trim() }]) : [] }],
+          content: tableCellContent(cell),
         })),
       })),
     };

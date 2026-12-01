@@ -398,11 +398,13 @@ const HistoryTable = Table.extend({
           }
         }
         const changed=command(...args)(props);
+        if(changed && props.dispatch && ['mergeCells','splitCell'].includes(name))
+          props.tr.setMeta('lineae-table-structure',true);
         if(changed && props.dispatch && columns) {
           const pos=props.tr.mapping.map(rect.tableStart-1,-1);
           if(props.tr.doc.nodeAt(pos)?.type.name==='table') {
             props.tr.setNodeAttribute(pos,'columns',columns);
-            props.tr.setNodeAttribute(pos,'columnLayout',parseColumnLayout(columns,columnSpecs(columns)));
+            props.tr.setNodeAttribute(pos,'columnLayout',JSON.stringify(parseColumnLayout(columns,columnSpecs(columns))?.boundaries??[]));
             props.tr.setMeta('lineae-table-columns',true);
           }
         }
@@ -1435,7 +1437,7 @@ editor.registerPlugin(new Plugin({
     if(verified)return !syncPending&&transaction.before===state.doc&&verified.projection?.text===verified.draft;
     if(sourceView.hidden&&prepareNativeParagraphHistory(transaction))return true;
     if(!usesSourceProjection()) {
-      if(transaction.getMeta('lineae-table-columns') && importedSource!==null)
+      if((transaction.getMeta('lineae-table-columns') || transaction.getMeta('lineae-table-structure')) && importedSource!==null)
         return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
       if(importedSource!==null && splitsTopLevelParagraph(transaction) &&
           importedSnapshot===JSON.stringify(transaction.before.toJSON()) && applyStandaloneSourcePatch(transaction))return true;
