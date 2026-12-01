@@ -274,6 +274,16 @@ for(const [suffix,source] of [
  focused.push({name:'math-comment-delete-'+suffix,source,steps:[exp([{op:'focus',index:0},key('End'),key('Shift+Home'),key('Backspace'),key('Backspace')],source.replace(formula,comment))]});
 }
 
+
+const cycleSource=body(plain.replace('{ll}','{lr}'));
+const cycleAdded=cycleSource.replace('{lr}','{llr}').replace('alpha & beta','alpha &  & beta').replace('gamma & delta','gamma &  & delta');
+focused.push({name:'table-column-cycle',source:cycleSource,steps:[
+ exp([{op:'cellClick',index:0},{op:'toolbar',name:'＋ Column'}],cycleAdded),
+ exp([{op:'cellClick',index:1},{op:'toolbar',name:'－ Column'}],cycleSource),
+ exp([{op:'cellClick',index:0},{op:'toolbar',name:'＋ Column'}],cycleAdded),
+ exp([key('Control+z')],cycleSource),exp([key('Control+y')],cycleAdded)
+]});
+
 function corpusCases(){
   const corpus=path.join(root,'Lineae-hybrid-final-acceptance/test-results/lua-corpus-audit/user-provided/corpus');
   const rows=fs.readFileSync(path.join(evidenceDir,'corpus-features.jsonl'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
