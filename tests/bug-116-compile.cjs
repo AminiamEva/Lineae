@@ -11,6 +11,20 @@ const input=path.resolve(process.argv[2]||'test-results/bug-116/final');
 const output=path.resolve(process.argv[3]||'test-results/bug-116/compile');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 const env={...process.env,TEXINPUTS:path.join(workspace,'tmp/s05-deps').replaceAll('\\','/')+';'+(process.env.TEXINPUTS||'')};
+function auxNumber(aux,key){
+  const marker='\\newlabel{'+key+'}';
+  const at=aux.indexOf(marker);if(at<0)return null;
+  const start=at+marker.length+1;
+  if(aux[start]!=='{')return null;
+  let depth=1,end=start+1;
+  for(;end<aux.length&&depth;end++){
+    if(aux[end]==='{')depth++;else if(aux[end]==='}')depth--;
+  }
+  let value=aux.slice(start+1,end-1);
+  // amsmath writes an explicit \tag{A} as the equivalent grouped value {A}.
+  while(/^\{[^{}]*\}$/.test(value))value=value.slice(1,-1);
+  return value;
+}
 function run(exe,args,cwd){return new Promise(resolve=>{
   const start=Date.now(),p=spawn(exe,args,{cwd,env,windowsHide:true});let log='';
   p.stdout.on('data',c=>log+=c);p.stderr.on('data',c=>log+=c);
@@ -40,8 +54,9 @@ async function compile(name,file){
     assert.doesNotMatch(log,/undefined references|Reference .* undefined|Label\(s\) may have changed|multiply defined|^!/m);
     record.aux=fs.readFileSync(path.join(dir,'main.aux'),'utf8');
     const number=bytes.includes(Buffer.from('\\tag{A}'))?'A':'1';
-    assert.ok(record.aux.includes('\\newlabel{eq:a}{{'+number+'}'),'eq:a must resolve to '+number);
-    if(bytes.includes(Buffer.from('\\label{eq:b}')))assert.ok(record.aux.includes('\\newlabel{eq:b}{{2}'),'second numbered row resolves to 2');
+    record.labelValues={'eq:a':auxNumber(record.aux,'eq:a')};
+    assert.equal(record.labelValues['eq:a'],number,'eq:a must resolve to '+number);
+    if(bytes.includes(Buffer.from('\\label{eq:b}')))assert.equal(auxNumber(record.aux,'eq:b'),'2','second numbered row resolves to 2');
     const extract=await run(path.join(poppler,'pdftotext.exe'),['-layout','main.pdf','text.txt'],dir);assert.equal(extract.exit,0);
     record.pdfText=fs.readFileSync(path.join(dir,'text.txt'),'utf8');
     assert.ok(record.pdfText.includes('('+number+')'));assert.doesNotMatch(record.pdfText,/\?\?/);
