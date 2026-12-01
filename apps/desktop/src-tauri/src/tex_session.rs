@@ -163,6 +163,12 @@ pub(crate) fn set_bundled_rtex(root: PathBuf) {
     let _ = BUNDLED_RTEX.set(root);
 }
 
+fn bundled_rtex_tex_dir(root: &Path) -> PathBuf {
+    let tex_dir = root.join("share").join("rtex").join("tex");
+    // TeX cannot search a Windows verbatim drive path for rtex-capture.sty.
+    dunce::simplified(&tex_dir).to_path_buf()
+}
+
 fn installed_rtex() -> PathBuf {
     if let Some(configured) = std::env::var_os("LINEAE_RTEX_PATH") {
         return PathBuf::from(configured);
@@ -895,7 +901,7 @@ impl Session {
             if let Some(bin) = &self.tex_bin { command.env("RTEX_TEXLIVE_BIN", bin); }
             if std::env::var_os("RTEX_TEXDIR").is_none() {
                 if let Some(root) = BUNDLED_RTEX.get().filter(|root| executable.starts_with(root)) {
-                    command.env("RTEX_TEXDIR", root.join("share").join("rtex").join("tex"));
+                    command.env("RTEX_TEXDIR", bundled_rtex_tex_dir(root));
                 }
             }
             command
@@ -1652,6 +1658,15 @@ pub async fn native_tex_close(state: State<'_, NativeTexSessions>, session_id: S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn bundled_rtex_tex_dir_uses_a_regular_windows_drive_path() {
+        let expected = Path::new(r"C:\Program Files\Lineae\rtex\share\rtex\tex");
+        for root in [r"\\?\C:\Program Files\Lineae\rtex", r"C:\Program Files\Lineae\rtex"] {
+            assert_eq!(bundled_rtex_tex_dir(Path::new(root)), expected);
+        }
+    }
 
     #[test]
     fn font_cache_preserves_configured_writes_and_shared_reads() {
