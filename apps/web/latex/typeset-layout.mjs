@@ -196,6 +196,10 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const zihao = chinese.zihao == null ? null : String(chinese.zihao).trim();
   const zihaoFalse = zihao !== null && /^(?:false|none)$/i.test(zihao);
   const zihaoSize = zihao && !zihaoFalse && chinese.zihaoExplicit ? ZIHAO_TEX[zihao] ?? null : null;
+  // Standard title dates use \large. CTeX's two Chinese size tables redefine it.
+  let titleDateSize = effectiveClassSize === 12 ? 14.4 : 12;
+  if (zihaoSize === ZIHAO_TEX['-4']) titleDateSize = ZIHAO_TEX['-3'];
+  else if (zihaoSize === ZIHAO_TEX[5] || (chineseScheme && classSize === null && !zihaoFalse)) titleDateSize = ZIHAO_TEX['-4'];
 
   let size, baseline, indent;
   if (explicit) {
@@ -236,6 +240,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     baseClassName,
     engine: engineOverride || 'xelatex',
     fontSize: cssPoints(size),
+    titleDateFontSize: cssPoints(titleDateSize),
     lineHeight: cssPoints(baseline),
     paragraphIndent: cssPoints(indent),
     pageStyle: pagestyle || defaultStyle,

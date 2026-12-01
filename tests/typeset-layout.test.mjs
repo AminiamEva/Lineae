@@ -17,6 +17,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     baseClassName: 'article',
     engine: 'xelatex',
     fontSize: css(10),
+    titleDateFontSize: css(12),
     lineHeight: css(12),
     paragraphIndent: css(15),
     pageStyle: 'plain',
@@ -30,6 +31,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     baseClassName: 'article',
     engine: 'xelatex',
     fontSize: css(12),
+    titleDateFontSize: css(14.4),
     lineHeight: css(14.5),
     paragraphIndent: css(18),
     pageStyle: 'empty',
@@ -43,6 +45,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     baseClassName: 'article',
     engine: 'xelatex',
     fontSize: css(10.5 * BP),
+    titleDateFontSize: '12.0000pt',
     lineHeight: css(10.5 * BP * 1.2 * 1.3),
     paragraphIndent: css(2 * 10.5 * BP),
     pageStyle: 'headings',
@@ -56,6 +59,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     baseClassName: 'article',
     engine: 'xelatex',
     fontSize: css(12),
+    titleDateFontSize: css(14.4),
     lineHeight: css(14.5 * 1.3),
     paragraphIndent: css(24),
     pageStyle: 'headings',
@@ -63,6 +67,9 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     indentFirst: true,
     fonts: {...fonts,cjk:'FandolSong',cjkHei:'FandolHei'},
   });
+  assert.equal(typesetProfile('\\documentclass[11pt]{article}').titleDateFontSize, css(12));
+  assert.equal(typesetProfile('\\documentclass[zihao=-4]{ctexart}').titleDateFontSize, '15.0000pt');
+  assert.equal(typesetProfile('\\documentclass[zihao=false]{ctexart}').titleDateFontSize, css(12));
 });
 
 test('reads fontspec, ctex, linespread and fontsize declarations', () => {
@@ -96,6 +103,7 @@ test('derives pdfLaTeX typography profile with font package detection', () => {
     baseClassName: 'article',
     engine: 'pdflatex',
     fontSize: '9.9626pt',
+    titleDateFontSize: '11.9552pt',
     lineHeight: '11.9552pt',
     paragraphIndent: '14.9440pt',
     pageStyle: 'plain',
