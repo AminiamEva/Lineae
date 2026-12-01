@@ -1,10 +1,10 @@
 const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const {chooseEngine,setIndentOnSave}=require('./workspace-ui-helpers.cjs');
-const audit=path.resolve('../Lineae-hybrid-final-acceptance/test-results/lua-corpus-audit/user-provided/runs/b0c8fd5fb9f297ea651703ef4a53b710ec4c5c52/bug-audit');
+const fixturesDir=path.join(__dirname,'fixtures','source-structure');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
 module.exports=async(ctx,url)=>{
  const out=path.resolve(process.env.QA_RUN),candidate=require('child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
- const inputs={106:fs.readFileSync(path.join(audit,'continuation/structural-1796038802664/initial.tex')),107:fs.readFileSync(path.join(audit,'continuation/undo-1796038876023/initial.tex'))};
+ const inputs={106:fs.readFileSync(path.join(fixturesDir,'preserve-neighbors.tex')),107:fs.readFileSync(path.join(fixturesDir,'cross-mode-history.tex'))};
  assert.equal(sha(inputs[106]),'f124a2a7dfaf6c171db96f55ac702751f8efae638b038f630452e8d6c5136c2e');
  assert.equal(sha(inputs[107]),'5ac2ff8ce0446c06271ce824046a068c7909d71984473641fccd1afbc4da4ba6');
  const cases=[];

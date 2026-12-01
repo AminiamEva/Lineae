@@ -19,4 +19,3 @@ for(const [name,body,kind] of cases)test(name+' preserves original spelling afte
  const spaced=structuredClone(before);(spaced.content[index].content??=[]).push({type:'text',text:'Q  R'});
  const intentional=standaloneParagraphDraft(original,sourceProjection(original,before),JSON.stringify(before),before,spaced,index);assert.ok(intentional?.draft.includes('Q  R'));
 });
-

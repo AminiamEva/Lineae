@@ -7,4 +7,3 @@ test('ST05-BUG-106 columns follow insertion/deletion and retain right alignment'
  assert.equal(changeTableColumns('|l|p{2cm}|r|',1,1,'l'),'|ll|p{2cm}|r|');
  assert.equal(changeTableColumns('*{2}{lr}',2,3),'lrr');
 });
-

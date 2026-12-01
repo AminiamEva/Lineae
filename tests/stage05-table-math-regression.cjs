@@ -3,9 +3,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const assert=require('node:assert/strict');
 const {setTimeout: delay} = require('node:timers/promises');
-const root = path.resolve(__dirname, '../..');
-const evidenceDir=process.env.STAGE06_EVIDENCE;
-if(!evidenceDir)throw Error('STAGE06_EVIDENCE required');
+const evidenceDir=process.env.STAGE06_EVIDENCE || path.resolve('test-results/stage05-table-math');
+fs.mkdirSync(evidenceDir,{recursive:true});
 const product = process.env.STAGE05_APP || path.resolve(__dirname,'..');
 const {chromium} = require(path.join(product, 'node_modules/playwright'));
 const {revealToolbar, setIndentOnSave} = require(path.join(product, 'tests/workspace-ui-helpers.cjs'));
@@ -13,6 +12,7 @@ const {createServer} = require('node:http');
 const sha = source => crypto.createHash('sha256').update(source).digest('hex');
 const r = String.raw;
 const mode = process.argv[2] || 'pilot';
+const candidate=process.env.STAGE05_SHA||require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const log = path.join(evidenceDir, `${mode}${process.env.STAGE05_LABEL || ''}.jsonl`);
 const rowTerm = ' \\\\';
 const body = (part, extras='') => `\\documentclass{article}\n\\usepackage{amsmath,array,booktabs,tabularx,longtable,multirow}\n${extras}\\begin{document}\nLead.\n\n${part}\n\nTail.\n\\end{document}\n`;
@@ -285,7 +285,8 @@ focused.push({name:'table-column-cycle',source:cycleSource,steps:[
 ]});
 
 function corpusCases(){
-  const corpus=path.join(root,'Lineae-hybrid-final-acceptance/test-results/lua-corpus-audit/user-provided/corpus');
+  const corpus=process.env.STAGE05_CORPUS;
+  if(!corpus)throw new Error('STAGE05_CORPUS is required only for the manuscript replay');
   const rows=fs.readFileSync(path.join(evidenceDir,'corpus-features.jsonl'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
   const features=['tabular','tabular*','tabularx','longtable','array','multicolumn','multirow','booktabs','custom-column-definition','nested-table/array','math-in-table',
     '$...$',r`\(...\)`,r`\[...\]`,'equation','equation*','align','align*','aligned','gather','split','cases','matrix','pmatrix','bmatrix'];
@@ -309,7 +310,9 @@ function corpusCases(){
 function layoutCases(){
   return ['formulas','columns','columns-no-p','columns-no-span','long-base','cjk-table'].map(name=>{
     const fixture=name.startsWith('columns-')?'columns':name;
-    let source=fs.readFileSync(path.join(path.join(root,'reports/stage-05-20261130/evidence'),'engine',fixture,'main.tex'),'utf8');
+    const layout=process.env.STAGE05_LAYOUT_FIXTURES;
+    if(!layout)throw new Error('STAGE05_LAYOUT_FIXTURES is required only for the extended layout replay');
+    let source=fs.readFileSync(path.join(layout,fixture,'main.tex'),'utf8');
     if(name==='columns-no-p')source=source.replace('Xlp{2cm}', 'Xll');
     if(name==='columns-no-span')source=source.replace(r`\multicolumn{3}{c}{Groups}`, 'Groups & Second & Third');
     return {name,family:'layout',source,steps:[exp([{op:'layout',name:name+'-document'}],source),
@@ -355,7 +358,7 @@ async function run(){
     for(const q of scenarios.filter(q=>!select||select.some(pattern=>q.name.includes(pattern)))){
       const reruns=Number(process.env.STAGE05_REPEATS||1);
       for(let trial=1;trial<=reruns;trial++){
-        const result={name:q.name,trial,seed:q.seed??null,family:q.family??'focused',features:q.features??[],initial:q.source,initial_sha256:sha(q.source),steps:[],errors:[],expectedBrowser:browser.version(),sha:process.env.STAGE05_SHA||'b0c8fd5fb9f297ea651703ef4a53b710ec4c5c52'};
+        const result={name:q.name,trial,seed:q.seed??null,family:q.family??'focused',features:q.features??[],initial:q.source,initial_sha256:sha(q.source),steps:[],errors:[],expectedBrowser:browser.version(),sha:candidate};
         errors.length=0;
         let actual;
         try{

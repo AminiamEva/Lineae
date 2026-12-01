@@ -12,4 +12,3 @@ gamma & delta \\
  assert.equal(table.rows[0].cells[0],String.raw`alpha$\begin{pmatrix}1&2\\3&4\end{pmatrix}$`);
  assert.equal(table.rows[0].cells[1],'beta');
 });
-

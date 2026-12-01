@@ -16,4 +16,3 @@ test('ST05-BUG-108 deletion preserves internal and trailing comments at their so
  assert.equal(draft,source.replace(formula,'% Inside\n'));
  assert.ok(sourceProjection(draft,after));
 });
-

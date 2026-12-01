@@ -10,4 +10,3 @@ test('ST05-BUG-109 ordinary parentheses do not close backslash-delimited math',(
  const [node]=importBlocks(String.raw`Inline \(f(x)\) and \(g(y)\).`);
  assert.equal(node.content.filter(n=>n.type==='math').length,2);
 });
-

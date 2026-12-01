@@ -4,13 +4,14 @@ const crypto=require('node:crypto');
 const {spawn}=require('node:child_process');
 const assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
-const workspace=path.dirname(root);
-const tex=process.env.LUALATEX||path.join(workspace,'environment/toolchains/TinyTeX/bin/windows/lualatex.exe');
-const poppler=process.env.POPPLER_BIN||path.join(workspace,'environment/toolchains/poppler-26.09.0/Library/bin');
+const tex=process.env.LUALATEX||'lualatex';
+const popplerTool=name=>process.env.POPPLER_BIN
+  ? path.join(process.env.POPPLER_BIN,name+(process.platform==='win32'?'.exe':''))
+  : name;
 const input=path.resolve(process.argv[2]||'test-results/bug-116/final');
 const output=path.resolve(process.argv[3]||'test-results/bug-116/compile');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
-const env={...process.env,TEXINPUTS:path.join(workspace,'tmp/s05-deps').replaceAll('\\','/')+';'+(process.env.TEXINPUTS||'')};
+const env=process.env;
 function auxNumber(aux,key){
   const marker='\\newlabel{'+key+'}';
   const at=aux.indexOf(marker);if(at<0)return null;
@@ -57,11 +58,11 @@ async function compile(name,file){
     record.labelValues={'eq:a':auxNumber(record.aux,'eq:a')};
     assert.equal(record.labelValues['eq:a'],number,'eq:a must resolve to '+number);
     if(bytes.includes(Buffer.from('\\label{eq:b}')))assert.equal(auxNumber(record.aux,'eq:b'),'2','second numbered row resolves to 2');
-    const extract=await run(path.join(poppler,'pdftotext.exe'),['-layout','main.pdf','text.txt'],dir);assert.equal(extract.exit,0);
+    const extract=await run(popplerTool('pdftotext'),['-layout','main.pdf','text.txt'],dir);assert.equal(extract.exit,0);
     record.pdfText=fs.readFileSync(path.join(dir,'text.txt'),'utf8');
     assert.ok(record.pdfText.includes('('+number+')'));assert.doesNotMatch(record.pdfText,/\?\?/);
     if(bytes.includes(Buffer.from('Reference:'))){assert.match(record.pdfText,/Reference:\s*1/);assert.match(record.pdfText,/equation\s*\(1\)/);}
-    const render=await run(path.join(poppler,'pdftoppm.exe'),['-r','100','-png','-singlefile','main.pdf','page'],dir);assert.equal(render.exit,0);
+    const render=await run(popplerTool('pdftoppm'),['-r','100','-png','-singlefile','main.pdf','page'],dir);assert.equal(render.exit,0);
     record.imageSha256=sha(fs.readFileSync(path.join(dir,'page.png')));
     record.pdfSha256=sha(fs.readFileSync(path.join(dir,'main.pdf')));
     record.sourceUnchanged=sha(fs.readFileSync(path.join(dir,'main.tex')))===record.sourceSha256;

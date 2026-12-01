@@ -22,4 +22,3 @@ module.exports=async(context,url)=>{
   await page.waitForFunction(()=>!document.querySelector('.cm-content').textContent.includes('REOPEN_SENTINEL'));assert.equal(await page.locator('.cm-content').textContent(),before);
  }}finally{fs.writeFileSync(p.join(process.env.QA_RUN,'browser-log.json'),JSON.stringify(logs));await page.close()}
 };
-

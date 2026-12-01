@@ -23,6 +23,12 @@ jobs:
       - uses: ./.github/actions/web-environment
       - name: Browser regressions
         run: node tests/editor.cjs
+      - name: Hybrid editor fixes and source writeback
+        run: node tests/hybrid-fixes-browser.cjs
+      - name: Table and formula writeback regressions
+        run: node tests/stage05-table-math-regression.cjs focused
+      - name: Numbered align browser regressions
+        run: node tests/bug-116-browser.cjs
       - name: Math editing browser regressions
         run: node tests/math-editing-browser.cjs
       - name: Platform shortcuts and YAML native bindings

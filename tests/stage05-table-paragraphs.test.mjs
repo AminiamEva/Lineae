@@ -11,4 +11,3 @@ test('ST05-BUG-110 physical paragraph newlines are not table row boundaries',()=
   assert.equal(table.content[0].content[0].content[1].content[0].text,'gamma');
  }
 });
-

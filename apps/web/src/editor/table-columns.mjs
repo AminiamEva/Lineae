@@ -30,4 +30,3 @@ export function changeTableColumns(source,from,to,insert='') {
   for(let i=to-1;i>=from;i--)result=result.slice(0,spans[i].from)+result.slice(spans[i].to);
   return result;
 }
-
