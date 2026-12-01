@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const output = path.resolve(process.env.HYBRID_FIX_RESULTS || 'test-results/hybrid-fixes');
 const checks = [
   'source-standalone-save',
+  'table-column-command-boundary',
   'bug-101-open',
   'bug-102-fidelity',
   'bug-103-fidelity',
