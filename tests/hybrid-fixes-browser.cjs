@@ -28,14 +28,16 @@ for (const check of selected) {
   if (!checks.includes(check)) throw new Error('Unknown regression: ' + check);
   const qaRun = path.join(output, check);
   mkdirSync(qaRun, { recursive: true });
+  const env = {
+    ...process.env,
+    QA_RUN: qaRun,
+    FIX_TRIALS: process.env.FIX_TRIALS ?? '1',
+    LINEAE_BROWSER_CHECKS: check,
+  };
+  if (process.env.QA_SMOKE === '0') delete env.QA_SMOKE;
+  else env.QA_SMOKE ??= '1';
   const command = spawnSync(process.execPath, ['tests/source-eol-browser.cjs'], {
-    env: {
-      ...process.env,
-      QA_RUN: qaRun,
-      QA_SMOKE: process.env.QA_SMOKE ?? '1',
-      FIX_TRIALS: process.env.FIX_TRIALS ?? '1',
-      LINEAE_BROWSER_CHECKS: check,
-    },
+    env,
     stdio: 'inherit',
   });
   if (command.error) throw command.error;

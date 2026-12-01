@@ -162,6 +162,7 @@ jobs:
             tests/ui/i18n.test.mjs tests/typeset-layout.test.mjs tests/release-policy.test.mjs \
              tests/project-native-bridge.test.mjs
           node --test tests/native-math-baseline.test.mjs
+          node --test tests/bug-*.test.mjs tests/stage05-*.test.mjs tests/stage07-formula-deletion.test.mjs tests/table-selection.test.mjs tests/unknown-env.test.mjs
           bash -n apps/desktop/scripts/publish-preview.sh
           node --test tests/bib/*.test.mjs tests/bib/*/*.test.mjs
           npx playwright install --only-shell chromium
