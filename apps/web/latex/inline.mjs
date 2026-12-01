@@ -1,3 +1,4 @@
+import {mathSpan} from './math-delimiters.mjs';
 export const fontFamilies = { Georgia: '\\rmfamily', Arial: '\\sffamily', monospace: '\\ttfamily' };
 export const fontSizes = { 1: '\\scriptsize', 2: '\\small', 3: '\\normalsize', 4: '\\large', 5: '\\Large', 6: '\\LARGE', 7: '\\Huge' };
 export const lipsumAt=source=>/^\\lipsum(?![A-Za-z])(?:\[([^\]]*)\])?/.exec(source);
@@ -95,7 +96,9 @@ export function parseInline(source, depth = 0, options = {}) {
     }
 
     const text = rest.match(/^[^\\{}%$&#_^~\r\n]+/);
-    const math = rest.match(/^\$((?:\\[^\r\n]|[^\\$\r\n])+)\$/) ?? rest.match(/^\\\(((?:\\[^)]|[^)\r\n])*)\\\)/);
+    const parens=rest.startsWith('\\(') && mathSpan(rest,0,'\\(');
+    const math = rest.match(/^\$((?:\\[^\r\n]|[^\\$\r\n])+)\$/) ??
+      (parens?[rest.slice(0,parens.end),parens.latex]:null);
     if (text || math) {
       nodes.push(text ? text[0] : { math: math[1], delimiters: math[0].startsWith('$') ? ['$', '$'] : ['\\(', '\\)'] });
       cursor += (text ?? math)[0].length;
