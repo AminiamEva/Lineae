@@ -2960,15 +2960,34 @@ A & B \\
         }
         return editor.state.doc.textContent.endsWith(prefix);
       },prefix,{polling:100,timeout:5000});
-      // A keydown space after CJK text is routed to the Windows IME candidate
-      // picker, not to text input; the text-insertion path reaches the same
-      // DOM input pipeline and always lands the trailing space.
-      await page.keyboard.insertText(' ');
-      // When that space still arrives as IME input, ProseMirror skips
-      // handleTextInput; a compositionend makes the input rules re-evaluate
-      // the settled text (a no-op once the rule already converted it).
-      await paper.evaluate(element=>element.editor.view.dom.dispatchEvent(
-        new CompositionEvent('compositionend',{bubbles:true,data:''})));
+      // A keydown space after CJK text can be routed to the Windows IME
+      // candidate picker, and a space that does land may sit in the DOM
+      // unapplied while ProseMirror treats it as composition input. Retry
+      // until the settled text reaches the document state and an input-rules
+      // pass converts it: compositionend flushes the pending DOM diff and
+      // makes the rules re-evaluate the text before the cursor.
+      await page.keyboard.press('Space');
+      let reinserted=false;
+      for(let attempt=0;attempt<10;attempt++){
+        await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,120)));
+        if(await paper.locator('ol').count()) break;
+        const status=await paper.evaluate(([prefix,fallback])=>{
+          const view=document.querySelector('.ProseMirror')?.editor?.view;
+          if(!view) return 'missing';
+          if(view.composing){
+            view.dom.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+            return 'composing';
+          }
+          const spaced=view.state.doc.textContent.endsWith(prefix+' ')||view.dom.textContent.endsWith(prefix+' ');
+          if(!spaced&&!fallback) return 'bare';
+          view.dom.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+          return 'settled';
+        },[prefix,reinserted]);
+        if(status==='bare'){
+          reinserted=true;
+          await page.keyboard.insertText(' ');
+        }
+      }
       await paper.locator('ol').first().waitFor({timeout:5000}).catch(async()=>{
         assert.fail(JSON.stringify(prefix)+' did not convert to a list; paragraph='+JSON.stringify(await paper.locator('p').first().textContent()));
       });
