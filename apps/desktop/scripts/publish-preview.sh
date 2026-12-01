@@ -59,6 +59,11 @@ This is a separate **prerelease**, not an update to the stable release.
 - Use the engine button in the bottom-right status bar to switch between the native LuaLaTeX document and the existing XeLaTeX-aligned editor.
 - Native editing coverage and remaining gaps are recorded in the compatibility inventory.
 
+### Known issues in the PR #81 preview
+
+- **BUG-105 (open, P0, deferred).** After another window saves the same file, an older window can still show a stale Saved status.
+- **HYBRID-AUDIT-03 (open).** Pressing Shift+Enter at the start of a paragraph can insert a standalone line break and cause LuaLaTeX to report “There's no line here to end”.
+
 Check \`BUILD.txt\` and \`SHA256SUMS\`, then follow
 [the two-device checklist]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/native-tex/README.md).
 Record outcomes against this commit, not just the manifest version.
