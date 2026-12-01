@@ -55,7 +55,10 @@ module.exports=async(ctx,url)=>{
     for(const [j,value] of [broken,joined,original].entries()){await key('Control+z');await exact(value,'sequence-undo-'+j);}
     for(const [j,value] of [joined,broken,mixed].entries()){await key('Control+y');await exact(value,'sequence-redo-'+j);}expected=mixed;
    }
-   await key('Control+s');await page.waitForFunction(()=>document.querySelector('.tex-dirty')?.hidden);
+   await key('Control+s');
+   // Rejected edits are already clean. Wait for writeDocument to close the file.
+   await page.locator('#status:visible').filter({hasText:/^(Saved|已保存)$/}).waitFor();
+   assert.equal(await page.locator('.tex-dirty').isHidden(),true);
    const saved=Buffer.from(await page.evaluate(async()=>Array.from(new Uint8Array(await(await acceptanceHandle.getFile()).arrayBuffer()))));fs.writeFileSync(path.join(dir,'saved.tex'),saved);assert.deepEqual(saved,Buffer.from(expected),'saved bytes');record.savedSha=sha(saved);
    if(c.i===1)await page.screenshot({path:path.join(dir,'saved.png')});
    // Destroy the page and open the same physical OPFS file in a fresh page.
