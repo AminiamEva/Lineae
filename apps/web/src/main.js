@@ -1394,7 +1394,8 @@ editor.registerPlugin(new Plugin({
     }
     if(sourceView.hidden && !projectExplorer?.active && importedSource!==null && !syncPending && state===editor.state) {
       const depth=undoDepth(state);
-      transaction.setMeta('standaloneHistoryOrigin',{depth,source:importedSource,snapshot:importedSnapshot});
+      transaction.setMeta('standaloneHistoryOrigin',{depth,source:importedSource,snapshot:importedSnapshot,
+        editOrigin:projection?.text===importedSource?projection.editOrigin:undefined});
       if(isHistoryTransaction(transaction)){
         const history=state.plugins.find(plugin=>plugin.key.startsWith('history$'));
         const redo=history && transaction.getMeta(history)?.redo;
@@ -1493,8 +1494,9 @@ editor.on('update', ({transaction}) => {
     const restored=standaloneSourceHistory.transition(origin,transaction.before,transaction.doc,
       undoDepth(editor.state),isHistoryTransaction(transaction));
     if(restored!==undefined){
-      paragraph={draft:restored,changes:textPatch(importedSource,restored),
-        projection:sourceProjection(restored,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'})};
+      const next=sourceProjection(restored.source,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
+      if(next && restored.editOrigin)next.editOrigin=restored.editOrigin;
+      paragraph={draft:restored.source,changes:textPatch(importedSource,restored.source),projection:next};
     }
   }
   if (paragraph && editor.state.doc.eq(transaction.doc)) {

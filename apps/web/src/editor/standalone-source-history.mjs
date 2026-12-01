@@ -24,7 +24,9 @@ export class StandaloneSourceHistory {
       this.entries.length = depth;
     }
     this.entries[previous] = origin.snapshot === JSON.stringify(before.toJSON())
-      ? {doc:before, source:origin.source} : undefined;
-    if (destination?.doc.eq(after)) return destination.source;
+      ? {doc:before, source:origin.source, editOrigin:origin.editOrigin} : undefined;
+    // Source and spelling provenance belong to the same history checkpoint.
+    // Redo must retain both so a later inverse edit can recover authored bytes.
+    if (destination?.doc.eq(after)) return destination;
   }
 }
