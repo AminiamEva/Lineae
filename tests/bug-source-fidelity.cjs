@@ -3,8 +3,10 @@ const {setIndentOnSave,chooseEngine}=require('./workspace-ui-helpers.cjs');
 module.exports=async(context,url,bug)=>{
  const dir=process.env.QA_RUN,log=[],hash=s=>crypto.createHash('sha256').update(s).digest('hex');
  const ids=bug===102?['ctan-fontenc']:bug===104?['texse-34971']:['latex-examples-documents--checkliste-holidays','latex-examples-documents--checkliste-klettersteig','latex-examples-documents--journey-plan-west-highland-way'];
- const cases=ids.map(id=>({id,source:fs.readFileSync(p.join(__dirname,'fixtures/bug-audit',id+'.tex'),'utf8')}));
+ let cases=ids.map(id=>({id,source:fs.readFileSync(p.join(__dirname,'fixtures/bug-audit',id+'.tex'),'utf8')}));
  if(bug!==103)for(const eol of ['\n','\r\n'])cases.push({id:'equivalent-'+(eol.length===1?'lf':'crlf'),source:['\\documentclass{article}','\\begin{document}',bug===102?'\\section{A \\LaTeX}':'\\noindent\\begin{minipage}{\\linewidth}Text\\end{minipage}','\\end{document}'].join(eol)});
+ if(process.env.FIX_CASE)cases=cases.filter(item=>item.id===process.env.FIX_CASE);
+ assert.ok(cases.length,'requested fixture exists');
  const page=await context.newPage();page.on('console',m=>log.push(m.text()));page.on('dialog',d=>d.accept());
  try{for(const item of cases)for(let trial=0;trial<Number(process.env.FIX_TRIALS||10);trial++){
   await page.goto(url);await setIndentOnSave(page,false);
@@ -15,6 +17,13 @@ module.exports=async(context,url,bug)=>{
   const target=await page.locator('.ProseMirror').first().evaluate((el,kind)=>{let pos;el.editor.state.doc.forEach((node,start)=>{if(pos===undefined&&node.type.name===kind)pos=start+1+node.content.size});if(pos!==undefined){el.editor.commands.setTextSelection(pos);el.editor.view.focus()}return pos},bug===102?'heading':'paragraph');assert.notEqual(target,undefined);
   await page.keyboard.insertText('QAchar');
   assert.ok(await page.locator('.ProseMirror').first().evaluate(el=>el.editor.state.doc.textContent.includes('QAchar')),'input reached the document');
+  if(bug===103 && process.env.FIX_HISTORY==='1'){
+   const inserted=await page.locator('.ProseMirror').first().evaluate(el=>el.editor.state.doc.toJSON());
+   await page.keyboard.press('Control+z');
+   assert.deepEqual(await page.locator('.ProseMirror').first().evaluate(el=>el.editor.state.doc.toJSON()),await page.evaluate(()=>sourceTransactions[0].before),'undo restores paragraph structure');
+   await page.keyboard.press('Control+Shift+z');
+   assert.deepEqual(await page.locator('.ProseMirror').first().evaluate(el=>el.editor.state.doc.toJSON()),inserted,'redo restores the inserted draft');
+  }
   for(let n=0;n<6;n++)await page.keyboard.press('Backspace');
   await page.keyboard.press('Control+s');await page.waitForFunction(()=>/^(Saved|已保存)$/.test(document.querySelector('#status').textContent));
   const actual=await page.evaluate(async()=>await(await testFile.getFile()).text());
