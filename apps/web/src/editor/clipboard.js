@@ -76,11 +76,11 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
     }
     const info = richSelection(editor);
     if (!info) return false;
-    const docBefore = editor.state.doc;
+    const {doc: docBefore, selection: selectionBefore} = editor.state;
     await writeRich(info);
     internalClipboard = {...info,time:Date.now()};
-    if (cut && editor.state.doc === docBefore) {
-      editor.chain().focus().deleteRange({from:info.from,to:info.to}).run();
+    if (cut && editor.state.doc === docBefore && editor.state.selection.eq(selectionBefore)) {
+      editor.chain().focus().setMeta('uiEvent','cut').deleteRange({from:info.from,to:info.to}).run();
     }
     return true;
   }
@@ -105,6 +105,7 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
     return {html,text};
   }
 
+  const pasteContent = content => editor.chain().focus().setMeta('uiEvent','paste').insertContent(content).run();
   function insertPlain(text) {
     const lines = text.replace(/\r\n?/g,'\n').split('\n');
     const content = [];
@@ -112,7 +113,7 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
       if (index) content.push({type:'hardBreak'});
       if (line) content.push({type:'text',text:line});
     });
-    if (content.length) editor.chain().focus().insertContent(content).run();
+    if (content.length) pasteContent(content);
   }
 
   function mergeHtml(html) {
@@ -148,14 +149,17 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
     }
     const field = getField();
     if (field) {
+      const value=field.value,selection=JSON.stringify(field.selection);
       const {text} = await read();
-      if (!text) return false;
+      if (!text || !field.isConnected || field!==getField() || field.value!==value || JSON.stringify(field.selection)!==selection) return false;
       field.focus();
       field.executeCommand(['insert',text]);
       field.dispatchEvent(new Event('input',{bubbles:true}));
       return true;
     }
+    const {doc,selection}=editor.state;
     const {html,text} = await read();
+    if (editor.state.doc!==doc || !editor.state.selection.eq(selection) || getField() || getSource()?.hasFocus) return false;
     if (mode === 'text') {
       if (!text) return false;
       insertPlain(text);
@@ -167,15 +171,15 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
     ) ? internalClipboard : null;
     if (internal) {
       const json = mode === 'merge' ? mergeJson(structuredClone(internal.json)) : internal.json;
-      editor.chain().focus().insertContent(json).run();
+      pasteContent(json);
       return true;
     }
     if (mode === 'merge' && html) {
-      editor.chain().focus().insertContent(mergeHtml(html)).run();
+      pasteContent(mergeHtml(html));
       return true;
     }
     if (html) {
-      editor.chain().focus().insertContent(html).run();
+      pasteContent(html);
       return true;
     }
     if (!text) return false;

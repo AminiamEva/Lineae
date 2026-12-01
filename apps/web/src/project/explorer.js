@@ -9,6 +9,11 @@ import {installProjectTree} from './tree-view.js';
 import {Project, DirectoryHandleAdapter} from './project.mjs';
 import {localize, t} from '../ui/i18n.mjs';
 import {projectPath} from './paths.mjs';
+import {recoveryOffers} from './recovery.mjs';
+import {icon} from '../editor/icons.js';
+import {installGlobalSearch} from './global-search.js';
+import {openAddFilesDialog} from './add-files.js';
+import {listTexTemplates} from './tex-templates.mjs';
 
 export function installProjectExplorer({footer, filePanel, sessions}) {
   let project = null, busy = false, switching = false;
@@ -33,15 +38,35 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
   const {sections,includes}=sidebar;
   document.body.append(panel,contextMenu);
   const toggle = document.createElement('button'); toggle.id = 'project-toggle';
-  toggle.textContent = '▤'; toggle.title = t('显示/隐藏项目文件','Toggle project files');
+  toggle.append(icon('sourceFile')); toggle.title = t('显示/隐藏项目文件','Toggle project files');
   toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-controls', panel.id);
+  let search, searchWasProjectVisible = false;
   function visible(value) {
+    if (value && search?.isOpen()) search.hide(false);
     panel.hidden = !value; toggle.setAttribute('aria-expanded', String(value));
     document.body.classList.toggle('project-visible', value);
     if (project) project.treeVisible = value;
     window.dispatchEvent(new Event('resize'));
   }
-  toggle.onclick = () => visible(panel.hidden); visible(false); footer.prepend(toggle);
+  const searchToggle = document.createElement('button');
+  searchToggle.id = 'project-search-toggle'; searchToggle.type = 'button';
+  searchToggle.append(icon('find'));
+  searchToggle.dataset.tooltipZh = '搜索项目'; searchToggle.dataset.tooltipEn = 'Search project';
+  searchToggle.setAttribute('aria-controls', 'project-search');
+  search = installGlobalSearch({
+    toggle: searchToggle, sessions, getProject: () => project, openFile: id => run(() => activate(id)),
+    onShow() {
+      searchWasProjectVisible = !panel.hidden;
+      if (!panel.hidden) visible(false);
+    },
+    onHide(restore) {
+      if (restore && searchWasProjectVisible) visible(true);
+      searchWasProjectVisible = false;
+    },
+  });
+  footer.prepend(searchToggle); footer.prepend(toggle);
+  toggle.onclick = () => { if (search?.isOpen()) search.hide(false); visible(panel.hidden); };
+  visible(false);
   function button(parent, label, action, id) {
     const [zh,en] = Array.isArray(label) ? label : [label,label];
     const node = document.createElement('button'); node.type = 'button';
@@ -93,18 +118,18 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     await seedNewProject(next,createNew);
     let recoveryNotice='';
     try {
-      for(const version of next.recoveryVersions){
+      const recovery=await recoveryOffers(next.recoveryVersions,next.storage,adapter.root);
+      for(const group of recovery.versions){
+        const [version]=group.versions;
         const detail=version.drafts.map(draft=>`${draft.path}: ${draft.draft.length} ${t('字符','characters')} · ${next.files.get(draft.path)?.saved===draft.saved?t('磁盘未变','unchanged on disk'):t('磁盘已变或缺失','changed or missing')}\n${draft.draft.slice(0,160)}`).join('\n\n');
-        if(confirm(t('恢复版本','Restore version')+' '+version.id+t('？同名草稿会替换当前编辑器草稿；其他版本仍保留。','? Drafts with the same name replace the current editor draft; other versions are kept.')+'\n'+detail)){
-          next.restoreDrafts(version.drafts);next.diskRecovery=[];next.checkpoint();await next.pendingCheckpoint;
-          if(next.persistenceError)throw new Error(next.persistenceError);
-          await adapter.acknowledge(version);recoveryNotice=t('已恢复选择的版本；原检查点已归档','Selected checkpoint restored and archived');
-        } else {
-          // A declined version must not re-prompt on every open. Archiving keeps
-          // the recovered bytes reviewable instead of discarding them.
-          await adapter.acknowledge(version);
-          if(!recoveryNotice)recoveryNotice=t('已忽略恢复版本；检查点已归档','Restore declined; the checkpoint was archived');
+        if(!confirm(t('恢复版本','Restore version')+' '+version.id+t('？同名草稿会替换当前编辑器草稿。取消会跳过此版本，草稿仍保留。','? Drafts with the same name replace the editor draft. Cancel skips this version and keeps its draft.')+'\n'+detail)){
+          recovery.skip(group.digest);
+          continue;
         }
+        next.restoreDrafts(version.drafts);next.diskRecovery=[];next.checkpoint();await next.pendingCheckpoint;
+        if(next.persistenceError)throw new Error(next.persistenceError);
+        for(const duplicate of group.versions) await adapter.acknowledge(duplicate);
+        recoveryNotice=t('已恢复选择的版本；原检查点已归档','Selected checkpoint restored and archived');
       }
       const drafts=next.diskRecovery.length?next.diskRecovery:adapter.loadState?[]:next.recovery?.read() ?? [];
       const summary=drafts.map(draft=>`${draft.path}: ${draft.draft.length} ${t('字符','characters')} · ${next.files.get(draft.path)?.saved===draft.saved?t('磁盘未变','unchanged'):t('磁盘已变或缺失','changed or missing')}`).join('\n');
@@ -128,22 +153,34 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     sessions.sidebarChanged('files',true); sections.files.section.open=true; visible(true); render();
     if(recoveryNotice){message.textContent=recoveryNotice;sessions.error(recoveryNotice);}
     if(next.persistenceError){message.textContent=next.persistenceError;sessions.error(next.persistenceError);}
+    sessions.opened?.(adapter);
   }
   async function save() {
-    const snapshot=sessions.prepareSave();
+    const snapshot=await sessions.prepareSave();
     if(!snapshot)return;
     const file = project.file(project.activeFileId);
     project.edit(file.id,snapshot.original);
     const saveIds=sessions.saveFileIds?.()??[file.id];
+    if(file.dirty || snapshot.text!==file.saved)await project.save(file.id,snapshot.text);
+    sessions.saved(file.saved);
+    snapshot.commit();
+    capture();
+    const failures=[];
     for(const id of saveIds){
-      if(id===file.id){
-        if(file.dirty || snapshot.text!==file.saved)await project.save(id,snapshot.text);
-        sessions.saved(file.saved);
-        snapshot.commit();
-        capture();
-      }else if(project.file(id).dirty)await project.save(id);
+      if(id===file.id || !project.file(id).dirty)continue;
+      try {await project.save(id);}
+      catch(error){failures.push(error.message);}
     }
-    message.textContent = t('已保存','Saved'); render();
+    const saveIdSet=new Set(saveIds);
+    for(const extra of snapshot.extraFiles??[]){
+      if(saveIdSet.has(extra.id))continue;
+      const target=project.file(extra.id);
+      if(target && (target.dirty || target.saved!==extra.text))await project.save(extra.id,extra.text);
+    }
+    message.textContent=failures.length
+      ? t('已保存；部分草稿仍未写入','Saved; some drafts were retained')+' · '+failures.join(' · ')
+      : t('已保存','Saved');
+    render();
   }
   function close() {
     sessions.ensureIdle();
@@ -153,6 +190,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     project.diskRecovery=[];for(const file of project.files.values())file.dirty=false;project.checkpoint();
     project = null; switching = true;
     try { sessions.end(); } finally { switching = false; }
+    search?.hide(false);
     visible(false); render(); return true;
   }
   const parentPath = path => path.includes('/') ? path.slice(0,path.lastIndexOf('/')) : '';
@@ -167,7 +205,60 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
       else{const file=await project.create(target,DEFAULT_DOCUMENT_SOURCE);capture();project.activate(file.id);expanded.add(parentPath(file.path));show(file);sessions.focusNewFile?.(file);}
     }});
   }
-  const createFile=(base='')=>createEntry(base,false);
+  async function createTextFile(base,name,source=null){
+    sessions.ensureIdle();capture();sections.files.section.open=true;visible(true);
+    const target=projectPath(name,base);
+    const text=source ?? (/\.tex$/i.test(target)?DEFAULT_DOCUMENT_SOURCE:'');
+    const file=await project.create(target,text);
+    capture();project.activate(file.id);expanded.add(parentPath(file.path));show(file);sessions.focusNewFile?.(file);
+    return file;
+  }
+  async function importBytes(base,name,bytes,text){
+    sessions.ensureIdle();capture();sections.files.section.open=true;visible(true);
+    const target=projectPath(name,base);
+    const file=await project.operation(()=>project.createFile(target,new Uint8Array(bytes),text));
+    capture();expanded.add(parentPath(file.path));render();
+    if(typeof file.draft==='string'){
+      project.activate(file.id);show(file);sessions.focusNewFile?.(file);
+    }else message.textContent=t('资源文件','Resource')+': '+file.path;
+    return file;
+  }
+  async function uploadProjectFile(base,file){
+    const bytes=await file.arrayBuffer();
+    const name=String(file.name||'').split(/[\\/]/).pop()||'upload.bin';
+    const text=/\.(?:tex|bib)$/i.test(name)?new TextDecoder('utf-8',{fatal:false}).decode(bytes):null;
+    return importBytes(base,name,bytes,text);
+  }
+  async function importProjectUrl(base,value,name){
+    let url;
+    try{url=new URL(value);}catch{throw new Error(t('无效链接','Invalid URL'));}
+    if(!/^https?:$/.test(url.protocol))throw new Error(t('仅支持 http 或 https 链接','Only http and https URLs are supported'));
+    const response=await fetch(url,{credentials:'omit'});
+    if(!response.ok)throw new Error(`${response.status} ${response.statusText}`.trim());
+    const bytes=await response.arrayBuffer();
+    let fallback='';
+    try{fallback=decodeURIComponent(url.pathname.split('/').pop()||'');}catch{}
+    const targetName=String(name||fallback||'download.tex').split(/[\\/]/).pop();
+    const text=/\.(?:tex|bib)$/i.test(targetName)?new TextDecoder('utf-8',{fatal:false}).decode(bytes):null;
+    return importBytes(base,targetName,bytes,text);
+  }
+  async function createTemplateFile(base,template){
+    const source=await template.loadSource();
+    const exists=name=>{const target=projectPath(name,base);return project.files.has(target)||project.directories.includes(target);};
+    let name=template.filename;
+    if(exists(name)){
+      const dot=name.lastIndexOf('.');
+      const stem=dot<0?name:name.slice(0,dot), extension=dot<0?'':name.slice(dot);
+      let index=2;
+      while(exists(`${stem}-${index}${extension}`))index+=1;
+      name=`${stem}-${index}${extension}`;
+    }
+    return createTextFile(base,name,source);
+  }
+  const createFile=(base='')=>openAddFilesDialog({
+    base,createTextFile,uploadFile:uploadProjectFile,importUrl:importProjectUrl,
+    createFromTemplate:createTemplateFile,templates:listTexTemplates(),
+  });
   const createDirectory=(base='')=>createEntry(base,true);
   async function relocate(path, move) {
     sessions.ensureIdle();capture();
@@ -293,6 +384,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
   });
   render();
   return {get model(){return project;},get active() { return !!project; }, save:() => run(save),openFile:id=>run(()=>activate(id)),
+    openProject:(intent=false)=>run(()=>open(intent)),
     close() {
       if (busy) { sessions.error(t('请等待当前文件操作完成','Wait for the current file operation'));return false; }
       try {return close();}catch(error){sessions.error(error.message);return false;}
@@ -306,6 +398,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
       contextMenu.setAttribute('aria-label',t('文件操作','File actions'));
       toggle.title = t('显示/隐藏项目文件','Toggle project files');
       toggle.setAttribute('aria-label', toggle.title);
+      search.relocalize();
       localize(panel);
       treeView.invalidate();
       render();

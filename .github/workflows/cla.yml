@@ -1,0 +1,110 @@
+name: Contributor licence check
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
+      comment_id:
+        description: Optional original, unedited signing comment ID to register
+        required: false
+        type: string
+      recheck_all:
+        description: Revalidate all open PRs targeting main
+        type: boolean
+        default: false
+
+# Each job receives only the write permission for its own operation.
+permissions: {}
+
+jobs:
+  register:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+        github.event.action == 'created' &&
+        startsWith(github.event.comment.body, 'I have read and agree to the Lineae CLA v')) ||
+       (github.event_name == 'workflow_dispatch' && inputs.comment_id != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+      issues: read
+    outputs:
+      recheck: ${{ steps.register.outputs.recheck }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Register exact comment evidence
+        id: register
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/cla/automation.py register
+
+  check:
+    needs: register
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request_target' &&
+        ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
+         github.event.label.name == 'cla:manual-review')) ||
+       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+        (github.event.action != 'created' || github.event.comment.body == '/cla check' ||
+         needs.register.result != 'skipped')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      statuses: write
+    outputs:
+      prompt: ${{ steps.check.outputs.prompt }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Test CLA validation and registry updates
+        run: python3 -m unittest discover -s .github/cla
+      - name: Verify CLA using trusted repository data
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLA_RECHECK: ${{ needs.register.outputs.recheck == 'true' || (github.event_name == 'workflow_dispatch' && inputs.recheck_all) }}
+        run: python3 -I .github/cla/automation.py verify
+
+  prompt:
+    needs: check
+    if: >-
+      !cancelled() && needs.check.outputs.prompt != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: cla-prompt-${{ needs.check.outputs.prompt }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Post one signing prompt for the active agreement
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLA_PR_NUMBER: ${{ needs.check.outputs.prompt }}
+        run: python3 -I .github/cla/automation.py prompt

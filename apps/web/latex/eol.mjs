@@ -6,8 +6,7 @@ export const eolOf = source => source.match(/\r\n|\r|\n/)?.[0] ?? '\n';
 export function eolAt(source, index = source.length) {
   const at = Math.max(0, Math.min(index, source.length));
   if (at > 0 && source[at - 1] === '\r' && source[at] === '\n') return '\r\n';
-  let start = 0;
-  for (const match of source.slice(0, at).matchAll(/\r\n|\r|\n/g)) start = match.index + match[0].length;
-  const match = /(?:\r\n|\r|\n)/.exec(source.slice(start));
-  return match ? match[0] : eolOf(source);
+  const lineEnding = /\r\n|\r|\n/g;
+  lineEnding.lastIndex = at;
+  return lineEnding.exec(source)?.[0] ?? eolOf(source);
 }

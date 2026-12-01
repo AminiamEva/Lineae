@@ -63,15 +63,86 @@ export function rasterDrawingRanges(source,node){
   return ranges;
 }
 
+// Balanced scan for the commands a float body owns. Caption/label arguments may
+// span lines, nest braces or contain math; the lexical tokenizer handles those
+// exactly. Commands inside groups (e.g. a TikZ node label) are not owned by the
+// float. Any ambiguity returns null so the caller keeps the source as Raw.
+function scanFloatCommands(source) {
+  const text=String(source??'');
+  const tokens=[...sourceStructure(text)];
+  if(tokens.some(token=>token.kind==='invalid'))return null;
+  let depth=0,environmentDepth=0,caption=null,label=null,captionRange=null,labelRange=null;
+  const alignmentRanges=[];
+  for(const token of tokens) {
+    if(token.kind==='group'){depth+=token.value==='{'?1:-1;continue;}
+    if(token.kind==='begin'){environmentDepth++;continue;}
+    if(token.kind==='end'){environmentDepth=Math.max(0,environmentDepth-1);continue;}
+    if(depth||environmentDepth||token.kind!=='command')continue;
+    if(token.value==='\\caption') {
+      if(caption)return null;
+      let cursor=token.end,numbered=true;
+      if(text[cursor]==='*'){numbered=false;cursor++;}
+      cursor=trivia(text,cursor);
+      let short=null;
+      if(text[cursor]==='[') {
+        const option=group(text,cursor,'[',']');if(!option)return null;
+        short=option.value;cursor=trivia(text,option.end);
+      }
+      const arg=group(text,cursor);if(!arg)return null;
+      caption={value:arg.value,numbered,short};
+      captionRange={from:token.index,to:arg.end};
+    } else if(token.value==='\\label') {
+      if(label)return null;
+      const arg=group(text,trivia(text,token.end));if(!arg)return null;
+      label={value:arg.value};
+      labelRange={from:token.index,to:arg.end};
+    } else if(['\\centering','\\raggedleft','\\raggedright'].includes(token.value)) {
+      alignmentRanges.push({from:token.index,to:token.end});
+    }
+  }
+  return {caption,label,captionRange,labelRange,alignmentRanges};
+}
+
+function removeRanges(source,ranges) {
+  return ranges.filter(Boolean).sort((a,b)=>b.from-a.from)
+    .reduce((text,range)=>text.slice(0,range.from)+text.slice(range.to),source);
+}
+
+function alignmentFrom(scan,text) {
+  const first=scan?.alignmentRanges?.[0];
+  if(!first)return null;
+  return {'\\centering':'center','\\raggedleft':'right','\\raggedright':'left'}[text.slice(first.from,first.to)]??null;
+}
+
+// A structured node is only safe when serializing it and reparsing the result
+// yields the same owned fields. Anything the editors cannot represent as data
+// must stay Raw instead of exporting with a silently dropped caption/label.
+const REPRODUCED_KEYS=['caption','captionEnabled','captionNumbered','captionShort','label','path','tikzSource','wrap','wrapSide','wrapWidth','wrapOverhang','wrapLines','captionPosition'];
+function reproducible(node) {
+  // The editor schema has no captionShort attribute, so a regenerated float
+  // would silently drop an optional short title. Keep such source Raw.
+  if(node.attrs?.captionShort)return false;
+  if((node.content??[]).some(child=>child.attrs?.captionShort))return false;
+  const text=node.type==='subfigures'
+    ? serializeSubfigures(node.attrs,node.content??[])
+    : serializeImage(node.attrs);
+  const again=parseImageBlock(text,false);
+  if(!again||again.type!==node.type)return false;
+  if(node.type==='subfigures') {
+    const children=node.content??[];
+    return again.content?.length===children.length && children.every((child,index)=>
+      REPRODUCED_KEYS.every(key=>(again.content[index].attrs[key]??null)===(child.attrs[key]??null)));
+  }
+  return REPRODUCED_KEYS.every(key=>(again.attrs[key]??null)===(node.attrs[key]??null));
+}
+
 // A subfigure/figure body may contain a TikZ picture instead of \includegraphics.
-// Keep the drawing (including any resizebox wrapper) and drop the surrounding
-// alignment and caption commands, which the editor stores separately.
-function tikzSourceFrom(body) {
-  return String(body)
-    .replace(/\\centering\b/g,'')
-    .replace(/\\caption\*?\{[^{}]*\}/g,'')
-    .replace(/\\label\{[^{}]*\}/g,'')
-    .trim() || null;
+// Keep the drawing (including any resizebox wrapper) and drop only the exact
+// caption/label/alignment command ranges, which the editor stores separately.
+function tikzSourceFrom(body,scan) {
+  scan??=scanFloatCommands(body);
+  if(!scan)return null;
+  return removeRanges(String(body),[scan.captionRange,scan.labelRange,...scan.alignmentRanges]).trim()||null;
 }
 
 // Distinguish a circuit drawing (CircuiTikZ editor) from a general TikZ picture.
@@ -263,7 +334,7 @@ export function relativeImageWidth(width, containerWidth) {
   return `${amount * 100}%`;
 }
 
-export function parseImageBlock(source) {
+export function parseImageBlock(source,verify=true) {
   const precise=figureParts(source);
   if(precise)return {type:'documentImage',attrs:{...precise.attrs,figureSource:source}};
   const text = String(source ?? '').trim();
@@ -277,22 +348,19 @@ export function parseImageBlock(source) {
       return {type:'documentImage',attrs:{rule:{width:fixed[1],height:fixed[2]},ruleSource:source,
         wrap:true,wrapSide:wrap[2],wrapWidth:wrap[4],wrapOverhang:wrap[3]||null,wrapLines:wrap[1]||null}};
     }
-    const imageExpression = inner
-      .replace(/\\(?:centering|raggedleft|raggedright)\b/g,'')
-      .replace(/\\caption\*?\{[^{}]*\}/g,'')
-      .replace(/\\label\{[^{}]*\}/g,'')
-      .trim();
+    const scan = scanFloatCommands(inner);
+    if (!scan) return null;
+    const imageExpression = removeRanges(inner,[scan.captionRange,scan.labelRange,...scan.alignmentRanges]).trim();
     const image = parseImageMarkup(imageExpression) ?? parseImageMarkup(imageMatch[0]);
     if (!image) return null;
-    const captionMatch = /\\caption(\*)?\{([^{}\r\n]*)\}/.exec(inner);
-    const captionIndex = inner.search(/\\caption\*?\{/);
-    const imageIndex = inner.indexOf(imageMatch[0]);
-    const alignment = /\\centering\b/.test(inner) ? 'center' : /\\raggedleft\b/.test(inner) ? 'right' : /\\raggedright\b/.test(inner) ? 'left' : null;
-    return {...image,attrs:{...image.attrs,wrap:true,wrapSide:wrap[2],wrapWidth:wrap[4]||'0.4\\textwidth',
-      wrapOverhang:wrap[3]||null,wrapLines:wrap[1]||null,figure:false,centered:alignment==='center',align:alignment,caption:captionMatch?.[2]??null,
-      captionEnabled:Boolean(captionMatch),captionNumbered:captionMatch? !captionMatch[1]:true,
-      captionPosition:captionIndex>=0&&captionIndex<imageIndex?'above':'below',
-      label:/\\label\{([^{}\r\n]+)\}/.exec(inner)?.[1]??null}};
+    const caption = scan.caption;
+    const alignment = alignmentFrom(scan,inner);
+    const node = {...image,attrs:{...image.attrs,wrap:true,wrapSide:wrap[2],wrapWidth:wrap[4]||'0.4\\textwidth',
+      wrapOverhang:wrap[3]||null,wrapLines:wrap[1]||null,figure:false,centered:alignment==='center',align:alignment,caption:caption?.value??null,
+      captionEnabled:Boolean(caption),captionNumbered:caption? caption.numbered:true,captionShort:caption?.short??null,
+      captionPosition:scan.captionRange&&scan.captionRange.from<inner.indexOf(imageMatch[0])?'above':'below',
+      label:scan.label?.value??null}};
+    return verify&&!reproducible(node)?null:node;
   }
   const centerMatch = /^\\begin\{center\}\s*([\s\S]*?)\s*\\end\{center\}$/.exec(text);
   if (centerMatch) {
@@ -310,15 +378,18 @@ export function parseImageBlock(source) {
       matches.push(sub);
       const body = sub[3];
       const graphic = parseImageMarkup(/\\includegraphics(?:\[[^\]]*\])?\{[^{}\\\r\n%]+\}/.exec(body)?.[0] ?? '');
-      const tikz = !graphic && /\\begin\{(?:tikzpicture|circuitikz)\}/.test(body) ? tikzSourceFrom(body) : null;
+      const scan = scanFloatCommands(body);
+      if (!scan) return null;
+      const tikz = !graphic && /\\begin\{(?:tikzpicture|circuitikz)\}/.test(body) ? tikzSourceFrom(body,scan) : null;
       if (!graphic && !tikz) continue;
-      const cap = /\\caption(\*)?\{([^{}\r\n]*)\}/.exec(body);
+      const cap = scan.caption;
       subs.push({ type:'documentImage', attrs:{ ...(graphic?.attrs ?? {tikzSource:tikz}),
         ...(tikz ? {tikzEditor:tikzLooksCircuit(tikz)?'circuit':'general'} : {}),
         width:imageWidthPattern.test((sub[2] ?? '').trim()) ? sub[2].trim() : '0.48\\textwidth',
         pos:/^[tcb]$/.test((sub[1] ?? '').trim()) ? sub[1].trim() : 'c',
-        caption:cap?.[2] ?? null, captionEnabled:Boolean(cap), captionNumbered:cap ? !cap[1] : true,
-        label:/\\label\{([^{}\r\n]+)\}/.exec(body)?.[1] ?? null,
+        caption:cap?.value ?? null, captionEnabled:Boolean(cap), captionNumbered:cap ? cap.numbered : true,
+        captionShort:cap?.short ?? null,
+        label:scan.label?.value ?? null,
         figure:false, centered:true, align:'center', wrap:false } });
     }
     if (!subs.length) return null;
@@ -327,13 +398,18 @@ export function parseImageBlock(source) {
       const between = inner.slice(matches[0].index + matches[0][0].length, matches[1].index);
       spacing = /\\(?:hfill|quad|qquad|hspace\*?\{[^{}]*\})/.exec(between)?.[0] ?? null;
     }
-    const tail = inner.slice(inner.lastIndexOf('\\end{subfigure}'));
-    const mainCap = /\\caption(\*)?\{([^{}\r\n]*)\}/.exec(tail);
-    return { type:'subfigures', attrs:{
+    const close='\\end{subfigure}';
+    const tailStart=inner.lastIndexOf(close)+close.length;
+    const tailScan = scanFloatCommands(inner.slice(tailStart));
+    if (!tailScan) return null;
+    const mainCap = tailScan.caption;
+    const node = { type:'subfigures', attrs:{
       placement:subfigureMatch[1] || null, fixed:subfigureMatch[1]?.includes('H') || false,
-      caption:mainCap?.[2] ?? null, captionEnabled:Boolean(mainCap), captionNumbered:mainCap ? !mainCap[1] : true,
+      caption:mainCap?.value ?? null, captionEnabled:Boolean(mainCap), captionNumbered:mainCap ? mainCap.numbered : true,
+      captionShort:mainCap?.short ?? null,
       spacing:spacing ?? '\\quad',
-      label:/\\label\{([^{}\r\n]+)\}/.exec(tail)?.[1] ?? null }, content:subs };
+      label:tailScan.label?.value ?? null }, content:subs };
+    return verify&&!reproducible(node)?null:node;
   }
   const figure = /^\\begin\{figure\}(?:\[([^\]]*)\])?\s*([\s\S]*?)\\end\{figure\}$/.exec(text);
   if (figure) {
@@ -341,34 +417,31 @@ export function parseImageBlock(source) {
     const imageMatch = /\\includegraphics(?:\[[^\]]*\])?\{[^{}\\\r\n%]+\}/.exec(inner);
     if (!imageMatch) {
       if (!/\\begin\{(?:tikzpicture|circuitikz)\}/.test(inner)) return null;
-      const source=tikzSourceFrom(inner);
+      const scan=scanFloatCommands(inner);
+      if (!scan) return null;
+      const source=tikzSourceFrom(inner,scan);
       if (!source) return null;
-      const alignment = /\\centering\b/.test(inner) ? 'center' : /\\raggedleft\b/.test(inner) ? 'right' : /\\raggedright\b/.test(inner) ? 'left' : null;
-      const captionMatch = /\\caption(\*)?\{([^{}\r\n]*)\}/.exec(inner);
-      const captionIndex = inner.search(/\\caption\*?\{/);
+      const alignment = alignmentFrom(scan,inner);
+      const caption = scan.caption;
       const tikzIndex = inner.search(/\\begin\{(?:tikzpicture|circuitikz)\}/);
-      return { type:'documentImage', attrs:{
+      const node = { type:'documentImage', attrs:{
         tikzSource:source, tikzEditor:tikzLooksCircuit(source)?'circuit':'general', figure:true, placement:figure[1] || null, fixed:figure[1]?.includes('H') || false,
         centered:alignment === 'center', align:alignment,
-        caption:captionMatch?.[2] ?? null, captionEnabled:Boolean(captionMatch), captionNumbered:captionMatch? !captionMatch[1]:true,
-        captionPosition:captionIndex >= 0 && captionIndex < tikzIndex ? 'above' : 'below',
-        label:/\\label\{([^{}\r\n]+)\}/.exec(inner)?.[1] ?? null } };
+        caption:caption?.value ?? null, captionEnabled:Boolean(caption), captionNumbered:caption ? caption.numbered : true,
+        captionShort:caption?.short ?? null,
+        captionPosition:scan.captionRange && scan.captionRange.from < tikzIndex ? 'above' : 'below',
+        label:scan.label?.value ?? null } };
+      return verify&&!reproducible(node)?null:node;
     }
     const image = parseImageMarkup(imageMatch[0]);
     if (!image) return null;
-    const alignment = /\\centering\b/.test(inner) ? 'center'
-      : /\\raggedleft\b/.test(inner) ? 'right'
-        : /\\raggedright\b/.test(inner) ? 'left' : null;
-    const captionMatch = /\\caption(\*)?\{([^{}\r\n]*)\}/.exec(inner);
-    const caption = captionMatch?.[2] ?? null;
-    const label = /\\label\{([^{}\r\n]+)\}/.exec(inner)?.[1] ?? null;
-    const captionIndex = inner.search(/\\caption\*?\{/);
+    const scan=scanFloatCommands(inner);
+    if (!scan) return null;
+    const alignment = alignmentFrom(scan,inner);
+    const caption = scan.caption;
+    const label = scan.label?.value ?? null;
     const imageIndex = inner.indexOf(imageMatch[0]);
-    const imageExpression = inner
-      .replace(/\\(?:centering|raggedleft|raggedright)\b/g,'')
-      .replace(/\\caption\*?\{[^{}]*\}/g,'')
-      .replace(/\\label\{[^{}]*\}/g,'')
-      .trim();
+    const imageExpression = removeRanges(inner,[scan.captionRange,scan.labelRange,...scan.alignmentRanges]).trim();
     const parsedImage = parseImageMarkup(imageExpression) ?? image;
     const node = {
       ...parsedImage,
@@ -379,10 +452,11 @@ export function parseImageBlock(source) {
         fixed:figure[1]?.includes('H') || false,
         centered:alignment === 'center',
         align:alignment,
-        caption,
-        captionEnabled:Boolean(captionMatch),
-        captionNumbered:captionMatch? !captionMatch[1]:true,
-        captionPosition:captionIndex >= 0 && captionIndex < imageIndex ? 'above' : 'below',
+        caption:caption?.value??null,
+        captionEnabled:Boolean(caption),
+        captionNumbered:caption ? caption.numbered : true,
+        captionShort:caption?.short ?? null,
+        captionPosition:scan.captionRange && scan.captionRange.from < imageIndex ? 'above' : 'below',
         label,
       },
     };
@@ -435,9 +509,10 @@ function captionEnabled(attrs) {
 }
 
 function captionLine(attrs) {
-  return captionEnabled(attrs)
-    ? '\\caption' + (attrs.captionNumbered === false ? '*' : '') + '{' + (attrs.caption ?? '') + '}\n'
-    : '';
+  if(!captionEnabled(attrs))return '';
+  const numbered=attrs.captionNumbered!==false;
+  const short=numbered && attrs.captionShort ? '['+attrs.captionShort+']' : '';
+  return '\\caption'+short+(numbered?'':'*')+'{'+(attrs.caption ?? '')+'}\n';
 }
 
 export function serializeSubfigures(attrs, children) {
@@ -447,7 +522,9 @@ export function serializeSubfigures(attrs, children) {
     const width = imageWidthPattern.test(String(child.attrs.width ?? '').trim()) ? String(child.attrs.width).trim() : '0.48\\textwidth';
     const pos = /^[tcb]$/.test(child.attrs.pos ?? '') ? child.attrs.pos : 'c';
     const posOption = pos === 'c' ? '' : '[' + pos + ']';
-    const cap = captionEnabled(child.attrs) ? '\\caption{' + (child.attrs.caption ?? '') + '}\n' : '';
+    const cap = captionEnabled(child.attrs)
+      ? '\\caption' + (child.attrs.captionNumbered === false ? '*' : (child.attrs.captionShort ? '[' + child.attrs.captionShort + ']' : '')) + '{' + (child.attrs.caption ?? '') + '}\n'
+      : '';
     const label = child.attrs.label ? '\\label{' + child.attrs.label + '}\n' : '';
     const drawing = child.attrs.tikzSource ?? serializeGraphic({...child.attrs, width:'\\linewidth', height:null, scale:null});
     return '\\begin{subfigure}' + posOption + '{' + width + '}\n\\centering\n' + drawing

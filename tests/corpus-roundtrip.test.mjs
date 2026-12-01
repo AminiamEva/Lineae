@@ -4,6 +4,7 @@ import {readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
+import {escapeText, textCommands} from '../apps/web/latex/inline.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {exportDocument} from '../apps/web/latex/packages.mjs';
 
@@ -25,6 +26,16 @@ const SOURCE_CARRIER_ATTRS = ['floatSource', 'tblr', 'tabularx', 'longtable', 'e
 function normalized(nodes) {
   const sortMarks = marks => [...(marks ?? [])].sort((a, b) => String(a.type).localeCompare(String(b.type)));
   const sameMarks = (a, b) => JSON.stringify(sortMarks(a)) === JSON.stringify(sortMarks(b));
+  // A textCommand mark whose glyph escapeText turns into the same command is
+  // spelling identity, not content: one import path may mark the glyph while
+  // another leaves the literal character. Multi-character glyphs (LaTeX, TeX)
+  // are excluded — dropping their mark would change the bytes.
+  const glyphCommand = mark => {
+    if (mark?.type !== 'textCommand') return null;
+    const glyph = textCommands[mark.attrs?.name];
+    return glyph?.length === 1 && escapeText(glyph) === '\\' + mark.attrs.name + '{}' ? mark : null;
+  };
+  const foldCommands = marks => (marks ?? []).filter(mark => !glyphCommand(mark));
   const walk = node => {
     const clone = JSON.parse(JSON.stringify(node));
     for (const key of SOURCE_CARRIER_ATTRS) delete clone?.attrs?.[key];
@@ -33,6 +44,16 @@ function normalized(nodes) {
       clone.attrs.source = clone.attrs.source
         .replace(/^[ \t]*(?:\r?\n[ \t]*)+/, '')
         .replace(/(?:[ \t]*\r?\n[ \t]*)+$/, '');
+    }
+    if (clone?.type === 'text') clone.marks = foldCommands(clone.marks);
+    // Under booktabs the serializer re-derives top/mid/bottom rules from the
+    // booktabs flag and row count, so their import position is not content.
+    if (clone?.type === 'table' && clone.attrs?.booktabs) {
+      const isBooktabs = rule => /^\\(?:toprule|midrule|bottomrule)(?:\[[^\]]*\])?$/.test(rule);
+      if (Array.isArray(clone.attrs.trailingRules)) clone.attrs.trailingRules = clone.attrs.trailingRules.filter(rule => !isBooktabs(rule));
+      for (const row of clone.content ?? []) {
+        if (row?.attrs?.rules) row.attrs.rules = row.attrs.rules.filter(rule => !isBooktabs(rule));
+      }
     }
     if (Array.isArray(clone.content)) {
       const merged = [];

@@ -49,7 +49,7 @@ export function proseSpelling(raw,target,children=[]) {
   if(nextAtom!==atoms.length)return null;
   const start=normalized.indexOf(target);
   if(start<0 || normalized.slice(0,start).trim() || normalized.slice(start+target.length).trim())return null;
-  return {canonicalBody:target,map,start,comments,italic,protectedRanges};
+  return {prose:true,canonicalBody:target,map,start,comments,italic,protectedRanges};
 }
 
 // MathLive normalizes a field's outer whitespace on the first edit. Retain

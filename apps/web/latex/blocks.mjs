@@ -12,7 +12,6 @@ import {parseTableFloat} from './table-floats.mjs';
 import {importTblr,environmentEnd,trivia} from './tblr.mjs';
 import {importTabularx,importLongtable} from './tabularx.mjs';
 import {importTextEnvironment} from './text-environments.mjs';
-import {displayEnvironment} from './math-environments.mjs';
 import {tableStyleParts} from './table-styles.mjs';
 
 function importedTableCells(row,specs,layout) {
@@ -318,6 +317,12 @@ export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
   const textEnvironment=importTextEnvironment(block,source=>importBlocks(source,{groups:true,environmentDepth:(options.environmentDepth??0)+1}));
   if(textEnvironment)return textEnvironment;
+  const theorem=theoremParts(block);
+  if(theorem) {
+    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(importBlocks);
+    if (!content.some(node => node.type === 'raw'))
+      return {type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title},content:content.length?content:[{type:'paragraph'}]};
+  }
   const wrapped = unwrapParagraphWrappers(block);
   const text = wrapped.text;
   if (!text) return null;
@@ -396,9 +401,12 @@ export function importBlock(block, options={}) {
         type: 'table',
         attrs: {
           columns: tabular.columns, booktabs, borderMode,
+          trailingRules: tabular.trailing,
           columnLayout: JSON.stringify(tabular.columnLayout?.boundaries??[]),
           columnRules: tabular.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false,
-          arrayStretch: Number.isFinite(arrayStretch) ? arrayStretch : null,
+          // An authored `\arraystretch{1}` is the default the serializer omits;
+          // folding it to null keeps canonical re-imports node-identical.
+          arrayStretch: Number.isFinite(arrayStretch) && arrayStretch !== 1 ? arrayStretch : null,
           caption: tableFloat.caption,
           shortCaption: tableFloat.shortCaption,
           captionStarred: tableFloat.captionStarred,
@@ -442,6 +450,7 @@ export function importBlock(block, options={}) {
     return {
       type: 'table',
       attrs: { atomicTabular:true, columns: table.columns, booktabs, borderMode,
+        trailingRules: table.trailing,
         columnLayout: JSON.stringify(table.columnLayout?.boundaries??[]),
         columnRules: table.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false },
       content: table.rows.map(row => ({
@@ -503,46 +512,58 @@ export function structuralCommandAt(source,token){
 
 function importSegment(block,options) {
   const nodes = [];
-  let cursor = 0;
+  let cursor = 0, displayEnd = null;
+  function append(node, mathEnd = null) {
+    if (node?.type === 'paragraph' && displayEnd !== null) {
+      const start = trivia(block,displayEnd);
+      const blank = Array.from(sourceStructure(block.slice(displayEnd,start))).some(token => token.kind === 'blank');
+      if (!blank) node = {...node,attrs:{...node.attrs,afterDisplay:true}};
+    }
+    if (node) nodes.push(node);
+    displayEnd = mathEnd;
+  }
   for (const token of sourceStructure(block)) {
     if (!token.topLevel || token.index<cursor) continue;
-    // The scanner keeps nested environments and literal content opaque.
-    const environment=token.kind==='begin'&&(displayEnvironment(token.value)??
-      /^\\begin\{(figure\*?|wrapfigure|table\*?|tabular\*?|tblr|tabularx|longtable|abstract|center)\}$/.exec(token.value)?.[1]);
+    // The scanner keeps nested environments and literal content opaque. Split
+    // any top-level environment from the surrounding text, even without a
+    // preceding blank line (TeX does not require one). Unknown environments
+    // stay Raw, but the prefix/suffix still render as paragraphs.
+    const environment=token.kind==='begin'?
+      (/^\\begin\{([^{}\r\n]+)\}$/.exec(token.value)?.[1]??null):null;
     const closing=environment&&environmentEnd(block,token.index,environment);
     if(closing) {
       const prefix=block.slice(cursor,token.index);
       const start=prefix.trim()?token.index:cursor;
       if(prefix.trim()) {
         const before=trivia(prefix)===prefix.length?rawNode(prefix):importBlock(prefix,options);
-        if(before)nodes.push(before);
+        append(before);
       }
       // Whitespace remains owned by the original environment source. Comments
       // between environments stay opaque rather than being discarded as text.
       const end=closing.end+(block.slice(closing.end).match(/^\s*/)?.[0].length??0);
-      nodes.push(importBlock(block.slice(start,end),options));
+      const imported=importBlock(block.slice(start,end),options);
+      append(imported,imported?.type==='mathBlock'?closing.end:null);
       cursor=trivia(block,end);
       if(cursor>end)nodes.push(rawNode(block.slice(end,cursor)));
       continue;
     }
     if (token.kind==='displayMath') {
       const before=importBlock(block.slice(cursor,token.index),options);
-      if(before)nodes.push(before);
-      nodes.push({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}});
+      append(before);
+      append({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}},token.end);
       cursor=token.end;
       continue;
     }
     const declaration=counterDeclarationAt(block,token.index);
-    if(declaration){const before=importBlock(block.slice(cursor,token.index),options);if(before)nodes.push(before);nodes.push({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
+    if(declaration){append(importBlock(block.slice(cursor,token.index),options));append({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
     const command=structuralCommandAt(block,token);
     if(!command)continue;
     const {toc,title,structural,layout,end}=command;
-    const before = importBlock(block.slice(cursor, token.index),options);
-    if (before) nodes.push(before);
-    if (toc) nodes.push({ type: 'tableOfContents' });
-    else if(structural)nodes.push(importBlock(token.value,options));
-    else if(layout)nodes.push({type:'layoutCommand',attrs:{command:layout[0]}});
-    else nodes.push(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)));
+    append(importBlock(block.slice(cursor, token.index),options));
+    if (toc) append({ type: 'tableOfContents' });
+    else if(structural)append(importBlock(token.value,options));
+    else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
+    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)));
     cursor = end;
     // The line ending after a structural command belongs to the separator the
     // canonical serializer re-creates; leaving it on the remainder would
@@ -550,8 +571,7 @@ function importSegment(block,options) {
     if(block[cursor]==='\r'&&block[cursor+1]==='\n')cursor+=2;
     else if(block[cursor]==='\n'||block[cursor]==='\r')cursor+=1;
   }
-  const after = importBlock(block.slice(cursor),options);
-  if (after) nodes.push(after);
+  append(importBlock(block.slice(cursor),options));
   return nodes;
 }
 

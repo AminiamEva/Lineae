@@ -16,6 +16,12 @@ async function setIndentOnSave(page,enabled){
   await page.locator('#settings-close').click();
 }
 async function createTreeEntry(page,name){
+  if(await page.locator('.add-files-dialog').count()){
+    await page.locator('[data-add-file-name]').fill(name);
+    await page.locator('[data-add-file-create]').click();
+    await page.locator('.add-files-dialog').waitFor({state:'detached'});
+    return;
+  }
   const input=page.locator('[data-project-name]');await input.fill(name);await input.press('Enter');await input.waitFor({state:'detached'});
 }
 async function openEngineSettings(page){

@@ -14,6 +14,8 @@ window.addEventListener('load', async () => {
       ' model=' + document.querySelector('.document-page .ProseMirror')?.textContent);
   }
   try {
+    const blank = await until(() => document.querySelector('#start-page[open] [data-start-action=blank]'),'start page');
+    blank.click();
     const canvas = await until(() => panel()?.matches('[data-state=current]') &&
       panel().querySelector('canvas'), 'initial Lua page');
     canvas.click();

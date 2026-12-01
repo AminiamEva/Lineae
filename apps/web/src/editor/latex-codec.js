@@ -5,6 +5,7 @@ import { escapeText, textCommands } from '../../latex/inline.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
 import { alignmentLabel, displayEnvironment } from '../../latex/math-environments.mjs';
+import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 export { importBlock, importBlocks };
 import {serializeSourceFloat} from '../../latex/table-floats.mjs';
 export {parseTableFloat} from '../../latex/table-floats.mjs';
@@ -20,13 +21,16 @@ export function setSerializationClass(name) { serializationClass = (name || 'art
 // Containers whose children are blocks: a block's own serialization ends with
 // the blank line before the next block (or the environment's trailer), but
 // source-backed spans exclude it, so the parent restores it when missing.
-const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','bulletList','orderedList','descriptionList','listItem']);
+const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','listItem']);
 // Compose one child of a block container. Canonical separators own the edge
 // EOLs at block boundaries: a Raw child keeps its inner bytes but not edge
 // runs the re-import would re-attribute to the separator (that drift made a
 // canonical document stop being a parse fixpoint).
 function canonicalChild(parent,child,index,children) {
   let value = serialize(child);
+  // A paragraph that directly follows display math (no blank line) owns the
+  // single separator newline: shrink the math's canonical trailing blank run.
+  if (child.type === 'mathBlock' && children[index+1]?.attrs?.afterDisplay && value.endsWith('\n\n')) return value.slice(0,-1);
   if (!BLOCK_PARENTS.has(parent.type)) return value;
   // TeX drops horizontal space at paragraph edges on import, so a composed
   // paragraph cannot carry it in canonical form: trim it here or each export
@@ -188,7 +192,7 @@ export function serialize(node) {
       const latex = withoutPlaceholders(node.attrs.latex);
       const prefix=node.attrs.breakBefore?'\\newline\n':'';
       if (node.attrs.delimiter === '\\(') return prefix + '\\(' + latex + '\\)';
-      return prefix + (node.attrs.display ? '\\[' + latex + '\\]' : '$' + latex + '$');
+      return prefix + (node.attrs.display ? '\\[' + latex + '\\]' : '$' + inlineMathBody(latex,'$') + '$');
     }
     case 'ref': return serializeReference(node.attrs,'ref');
     case 'cite': return serializeReference(node.attrs,'cite');
@@ -245,7 +249,9 @@ export function serialize(node) {
     case 'tableRow': return (node.content??[]).map(cell => serialize(cell)).join(' & ') + ' \\\\\n';
     case 'tableCell':
     case 'tableHeader': {
-      const value = (node.content ?? []).map(serialize).join('').trim();
+      // A hard break inside a cell is a cell line break: `\\` there would end
+      // the table row, so use the \newline command the import accepts back.
+      const value = (node.content ?? []).map(serialize).join('').trim().replace(/\\\\\n/g,'\\newline ');
       return wrapCell(value,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
     }
     default: return content;

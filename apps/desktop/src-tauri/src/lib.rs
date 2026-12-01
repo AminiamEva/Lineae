@@ -148,9 +148,12 @@ async fn take_finder_document(
 fn set_document_title(window: WebviewWindow, filename: String, dirty: bool) -> Result<(), String> {
     let name: String = filename.chars().filter(|ch| !ch.is_control()).collect();
     let suffix = if dirty { "*" } else { "" };
-    window
-        .set_title(&format!("Lineae - {name}{suffix}"))
-        .map_err(|error| error.to_string())
+    let title = if name.is_empty() {
+        "Lineae".to_owned()
+    } else {
+        format!("Lineae - {name}{suffix}")
+    };
+    window.set_title(&title).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -200,7 +203,7 @@ fn write_tex(
     allowed: State<'_, AllowedFiles>,
     path: String,
     contents: String,
-    expected: Option<Vec<u8>>,
+    expected: Option<String>,
 ) -> Result<(), String> {
     let target = normalize(Path::new(&path))?;
     let permitted = allowed
@@ -211,47 +214,7 @@ fn write_tex(
     if !permitted {
         return Err("The file was not selected through a native dialog".to_string());
     }
-    let bytes = contents.as_bytes();
-    // A brand-new Save As target has no baseline to compare or replace.
-    if !target.exists() {
-        return std::fs::write(&target, bytes).map_err(|error| error.to_string());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        project::safe_write(&target, bytes, expected.as_deref())
-    }
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    {
-        // Stage a sibling in the same directory, flush it, then rename over the
-        // target: rename(2) replaces atomically on POSIX. Never truncate the
-        // original in place.
-        use std::io::Write;
-        if let Some(expected) = expected.as_deref() {
-            let current = std::fs::read(&target).map_err(|error| error.to_string())?;
-            if current != expected {
-                return Err("File changed on disk".into());
-            }
-        }
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0);
-        let temporary = target.with_file_name(format!(".lineae-save-{}-{}", std::process::id(), stamp));
-        let staged = (|| -> std::io::Result<()> {
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temporary)?;
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            std::fs::rename(&temporary, &target)
-        })();
-        if let Err(error) = staged {
-            let _ = std::fs::remove_file(&temporary);
-            return Err(error.to_string());
-        }
-        Ok(())
-    }
+    project::write_standalone(&target, contents.as_bytes(), expected.as_deref().map(str::as_bytes))
 }
 
 #[tauri::command]
@@ -294,7 +257,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         "index.html"
     };
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()))
-        .title("Lineae - lineae.tex*")
+        .title("Lineae")
         .inner_size(1280.0, 900.0)
         .min_inner_size(960.0, 640.0)
         .center()
@@ -479,4 +442,40 @@ pub fn run() {
             _ => {}
         }
     });
+}
+
+#[cfg(test)]
+mod standalone_save_tests {
+    use super::project;
+    use std::fs;
+
+    #[test]
+    fn protects_existing_bytes_and_atomically_creates_a_new_file() {
+        let directory = std::env::temp_dir().join(format!(
+            "lineae-standalone-save-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let target = directory.join("file.tex");
+        let original = b"\xef\xbb\xbfOriginal\r\n";
+        project::write_standalone(&target, original, None).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), original);
+
+        fs::write(&target, b"External edit\n").unwrap();
+        assert_eq!(
+            project::write_standalone(&target, b"New draft", Some(original)).unwrap_err(),
+            "File changed on disk"
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"External edit\n");
+        project::write_standalone(&target, b"New draft\r\n", Some(b"External edit\n")).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"New draft\r\n");
+
+        fs::remove_file(&target).unwrap();
+        assert_eq!(
+            project::write_standalone(&target, b"New draft", Some(original)).unwrap_err(),
+            "File changed on disk"
+        );
+        assert!(!target.exists());
+        fs::remove_dir_all(&directory).unwrap();
+    }
 }

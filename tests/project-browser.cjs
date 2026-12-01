@@ -151,7 +151,11 @@ async function clickOpenProject(page) {
     await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     const disk = await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text());
     assert.equal(disk, '\\documentclass{article}\r\n\\begin{document}\nMain text.\r\n\\end{document}\r\n% 草稿');
-    const introDisk = await page.evaluate(async () => (await (await testDirectory.getDirectoryHandle('sections')).getFileHandle('intro.tex')).getFile()).text();
+    const introDisk = await page.evaluate(async () => {
+      const sections=await testDirectory.getDirectoryHandle('sections');
+      const handle=await sections.getFileHandle('intro.tex');
+      return (await handle.getFile()).text();
+    });
     assert.match(introDisk,/Child draft/,'Ctrl+S saves every dirty project file, not only the active one');
     await setIndentOnSave(page,true);
     await page.locator('#project-save').click();
@@ -204,6 +208,8 @@ async function clickOpenProject(page) {
     await page.locator('#project-save').click();
     await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     assert.match(await page.evaluate(async () => (await (await testDirectory.getFileHandle('refs.bib')).getFile()).text()), /bib edit/);
+    assert.match(await page.locator('#project-explorer > [role=status]').textContent(), /drafts were retained.*main\.tex/);
+    assert.equal(await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text()),'external');
     page.once('dialog',dialog => dialog.accept());
     await page.locator('#project-close').click();
     await clickOpenProject(page);

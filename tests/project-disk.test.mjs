@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, writeFile, readdir, unlink, rename, rm} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {Project, DirectoryHandleAdapter} from '../apps/web/src/project/project.mjs';
+import {recoveryOffers} from '../apps/web/src/project/recovery.mjs';
 
 // File System Access-shaped handles backed by actual OS files. This exercises
 // the production adapter against filesystem failures, not an in-memory map.
@@ -77,4 +78,25 @@ test('production adapter reads and writes a real directory and rejects external 
   const reopened=await new Project(adapter).open();
   assert.equal(reopened.file(reopened.mainFileId).draft,'external');
   assert.equal(reopened.treeVisible,false);
+});
+
+test('recovery offers a skipped draft again only when its contents change', async () => {
+  const choices = new Map();
+  const storage = {
+    getItem:key=>choices.get(key), setItem:(key,value)=>choices.set(key,value),
+    removeItem:key=>choices.delete(key),
+  };
+  const drafts = [{path:'main.tex',saved:'Saved\r\n',draft:'Draft\r\n',hadBom:true}];
+  const versions = [{id:'one',drafts}, {id:'duplicate',drafts:structuredClone(drafts)}];
+  const first = await recoveryOffers(versions,storage,'project');
+  assert.equal(first.versions.length,1,'identical drafts share a single offer');
+  assert.deepEqual(first.versions[0].versions,versions);
+  first.skip(first.versions[0].digest);
+  assert.equal((await recoveryOffers(versions,storage,'project')).versions.length,0);
+  assert.deepEqual(versions[0].drafts,drafts,'skipping leaves the recovery source available');
+  assert.equal((await recoveryOffers(versions,storage,'different-project')).versions.length,1);
+
+  const changed = [{id:'one',drafts:[{...drafts[0],draft:'New draft\r\n'}]}];
+  assert.equal((await recoveryOffers(changed,storage,'project')).versions.length,1);
+  assert.equal(choices.size,0,'obsolete skips are pruned');
 });

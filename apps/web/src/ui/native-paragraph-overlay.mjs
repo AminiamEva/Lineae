@@ -1,5 +1,5 @@
 import {blinkCaret} from '../editor/caret-motion.js';
-import {paragraphHit,paragraphLineEdge} from '../typesetting/rtex/paragraph-geometry.mjs';
+import {paragraphHit,paragraphLineEdge,paragraphSelectionRows} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {nativeEditMetrics,textBoundary} from './native-edit-metrics.mjs';
 import {snapshotDraft} from './native-draft-ink.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
@@ -15,6 +15,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   let pin=null, paintedDocument=null, clickedBoundary=null;
   let maskOwner=null, maskPage=0, marker=null, finishMark=null, masks=[];
   const removedInk=new Map();
+  const rangeBoxes=[];
+  let rangeState=null;
   const sheetFor=n=>pages.querySelector('[data-native-page="'+n+'"],[data-pdf-page="'+n+'"]');
   const canvas=(n=number)=>sheetFor(n)?.querySelector('canvas');
   // A view redraw can replace every paragraph element without a document
@@ -38,6 +40,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   }
   function selectedBlock(){
     const view=editor.editor?.view;
+    if(block?.isConnected && document.activeElement?.closest('.command-menu,.delimiter-input'))return block;
     if(document.activeElement===editor && view && !view.composing && !composing){
       const selection=view.state.selection;
       const active=selection.node?view.nodeDOM(selection.from):
@@ -135,6 +138,55 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(previous && !editor.contains(block) && !mountedElement(previous.entry)?.isConnected && !removedInk.has(previous))
       removedInk.set(previous,coverRows(previous));
   }
+  // Undo, cut and replacement may remove several paragraphs in one
+  // transaction. Their old pixels still belong to the painted revision.
+  // A view-only remount at an unchanged document position retains its ink.
+  const removedNodes=new MutationObserver(records=>{
+    if(!layout || !document.body.classList.contains('native-tex-rich-edit'))return;
+    function removed(element){
+      const owner=layout.byElement.get(element);
+      if(owner && !mountedElement(owner.entry)?.isConnected && !removedInk.has(owner)){
+        removedInk.set(owner,coverRows(owner));
+      }
+    }
+    for(const record of records)for(const node of record.removedNodes){
+      if(node.nodeType!==1 || node.isConnected)continue;
+      removed(node);
+      for(const element of node.querySelectorAll('p,h1,h2,h3,h4,h5,h6,.math-display'))removed(element);
+    }
+  });
+  removedNodes.observe(editor,{childList:true,subtree:true});
+  function clearRange(){
+    for(const box of rangeBoxes)box.remove();
+    rangeBoxes.length=0;rangeState=null;
+  }
+  function paintRange(){
+    const view=editor.editor?.view,selection=view?.state.selection;
+    if(!selection || selection.empty || selection.node || !layout){if(rangeState)clearRange();return;}
+    if(rangeState?.selection===selection && rangeState.doc===view.state.doc && rangeState.layout===layout &&
+       rangeState.block===block && rangeBoxes.every(box=>box.isConnected) &&
+       ![...rangeState.unpainted].some(n=>sheetFor(n)?.dataset.paintRevision===String(revision)))return;
+    clearRange();
+    rangeState={selection,doc:view.state.doc,layout,block,unpainted:new Set()};
+    view.state.doc.nodesBetween(selection.from,selection.to,(node,pos)=>{
+      if(!node.isTextblock && node.type.name!=='mathBlock')return;
+      const element=view.nodeDOM(pos);
+      if(!element || element===block)return false; // The live DOM selection paints the active block.
+      const owner=paragraphFor(element);
+      if(!owner || !matches(owner,element))return false;
+      const from=Math.max(0,selection.from-pos-1),to=Math.min(node.content.size,selection.to-pos-1);
+      for(const row of paragraphSelectionRows(owner,from,to,from===0&&to===node.content.size)){
+        const sheet=sheetFor(row.page);
+        if(!sheet || sheet.dataset.paintRevision!==String(revision)){rangeState.unpainted.add(row.page);continue;}
+        const box=document.createElement('span');
+        box.className='native-rich-range';box.setAttribute('aria-hidden','true');
+        Object.assign(box.style,{left:row.left*100+'%',top:row.top*100+'%',
+          width:(row.right-row.left)*100+'%',height:(row.bottom-row.top)*100+'%'});
+        sheet.append(box);rangeBoxes.push(box);
+      }
+      return false;
+    });
+  }
   function confirmedCaret(stop,paragraph,height,rise) {
     const sheet=sheetFor(stop.row.page);
     if(!marker){
@@ -165,19 +217,100 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     // font. The browser's heading margin is measured in the larger title font.
     return units ? units*metrics(next).ex : null;
   }
-  function firstHeadingReference(scale){
-    if(number!==1 || block!==editor.firstElementChild || !block?.matches('h1') ||
+  function firstHeadingReference(scale,element=block,targetPage=number){
+    if(targetPage!==1 || element!==editor.firstElementChild || !element?.matches('h1') ||
       !editor.hasAttribute('data-native-ctex') || !editor.hasAttribute('data-native-article-sections') ||
-      !/^\p{Script=Han}+$/u.test(block.textContent) || page.querySelector('#document-meta')?.textContent.trim())return null;
-    const sheet=page.querySelector('.document-sheet')??page,box=canvas()?.getBoundingClientRect();
+      !/^\p{Script=Han}+$/u.test(element.textContent) || page.querySelector('#document-meta')?.textContent.trim())return null;
+    const sheet=page.querySelector('.document-sheet')??page,box=canvas(targetPage)?.getBoundingClientRect();
     if(!box?.height || !box.width)return null;
     // At the top of a page the first tall box sits flush with the typeset
     // area. The horizontal Chinese JFM gives a Han glyph a height of .88em.
-    const height=parseFloat(getComputedStyle(page).paddingTop)+.88*parseFloat(getComputedStyle(block).fontSize);
-    const x=(boundary(block,0,scale).x-sheet.getBoundingClientRect().left)/box.width;
+    const height=parseFloat(getComputedStyle(page).paddingTop)+.88*parseFloat(getComputedStyle(element).fontSize);
+    const x=(boundary(element,0,scale).x-sheet.getBoundingClientRect().left)/box.width;
     return {offset:0,stop:{row:{page:1},x,y:height*scale/box.height},pinned:true};
   }
+  // The rich sheet is translated to align whichever block owns the caret.
+  // Native rows and retained draft baselines are relative to the paper and
+  // remain valid as the user moves into another paragraph or the formula menu.
+  function lastBaseline(element,targetPage,box,scale){
+    const owner=paragraphFor(element),row=owner?.rows.at(-1);
+    if(row?.page===targetPage && matches(owner,element))return row.baseline*box.height;
+    const first=firstHeadingReference(scale,element,targetPage) ??
+      (element.matches('p') ? afterHeadingReference(element,targetPage,box,scale) : null);
+    if(first){
+      const extent=currentNode(element)?.content.size??0;
+      return first.stop.y*box.height+boundary(element,extent,scale).y-boundary(element,0,scale).y;
+    }
+    const end=pendingRows.get(element)?.end;
+    return end?.page===targetPage ? end.y*box.height : null;
+  }
+  function paragraphReference(element,targetPage,box,scale,baseline){
+    const sheet=page.querySelector('.document-sheets')?.children[targetPage-1]??page;
+    const x=(boundary(element,0,scale).x-sheet.getBoundingClientRect().left)/box.width;
+    return {offset:0,pinned:true,stop:{row:{page:targetPage},x,y:baseline/box.height}};
+  }
+  function afterHeadingReference(element,targetPage,box,scale){
+    const prev=element.previousElementSibling;
+    if(!prev || !box?.height)return null;
+    const skip=afterHeading(prev,element);
+    if(skip===null)return null;
+    const base=lastBaseline(prev,targetPage,box,scale);
+    const line=parseFloat(getComputedStyle(element).lineHeight);
+    return Number.isFinite(base) && Number.isFinite(line)
+      ? paragraphReference(element,targetPage,box,scale,base+(line+skip)*scale) : null;
+  }
+  function displayReference(paragraph,scale,element=block){
+    const row=paragraph?.rows[0],targetPage=row?.page??number;
+    const box=canvas(targetPage)?.getBoundingClientRect();
+    if(!box?.height || !box.width)return null;
+    element.querySelector('math-field')?.flushPendingLayout?.();
+    const richSheet=page.querySelector('.document-sheets')?.children[targetPage-1]??page;
+    const paper=richSheet.getBoundingClientRect(),start=boundary(element,0,scale);
+    // MathLive centers the expression again as it grows. Pinning the left
+    // edge of its initially empty field instead can move it half a page.
+    const x=(start.x-paper.left)/box.width;
+    let y=matches(paragraph,element)?row?.baseline:undefined;
+    if(y===undefined && element.parentElement===editor && editor.hasAttribute('data-native-top-skip')){
+      const line=parseFloat(getComputedStyle(editor).lineHeight)*scale;
+      let prev=element.previousElementSibling;
+      while(prev?.matches('p:empty,p:has(> br:only-child)'))prev=prev.previousElementSibling;
+      let preceding;
+      if(!prev && targetPage===1 && !page.querySelector('#document-meta')?.textContent.trim()){
+        preceding=(parseFloat(getComputedStyle(page).paddingTop)+Number(editor.dataset.nativeTopSkip))*scale;
+      }else if(prev?.matches('p')){
+        const end=lastBaseline(prev,targetPage,box,scale);
+        preceding=(end??(boundary(prev,currentNode(prev)?.content.size??0,scale).y-paper.top))+line;
+      }
+      if(Number.isFinite(preceding) && Number.isFinite(line)){
+        const strut=element.querySelector('math-field')?.shadowRoot?.querySelector('.ML__latex > .ML__strut');
+        const height=strut?.getBoundingClientRect().height??0;
+        y=(preceding+(height>line ? height+96/72.27*scale : line))/box.height;
+      }
+    }
+    return {offset:0,pinned:true,stop:{row:{page:targetPage},x,y:y??row?.baseline??(pin?.element===element?pin.y:null)??(start.y-paper.top)/box.height}};
+  }
+  function bodyReference(element,scale){
+    if(!element?.matches('p') || element.parentElement!==editor)return null;
+    const box=canvas()?.getBoundingClientRect();
+    if(!box?.height || !box.width)return null;
+    const heading=afterHeadingReference(element,number,box,scale);
+    if(heading)return heading;
+    const prev=element.previousElementSibling,skip=editor.dataset.nativeBelowShortDisplay;
+    if(skip===undefined || !prev?.matches('.math-display'))return null;
+    const end=displayReference(paragraphFor(prev),scale,prev)?.stop;
+    if(!end || end.row.page!==number)return null;
+    const line=parseFloat(getComputedStyle(element).lineHeight)*scale;
+    const field=prev.querySelector('math-field')?.shadowRoot?.querySelector('.ML__latex');
+    const depth=field?.querySelector(':scope > .ML__strut--bottom')?.getBoundingClientRect();
+    const axis=field?.querySelector(':scope > .ML__strut')?.getBoundingClientRect().bottom;
+    const glyph=textBoundary(element,0);
+    const rise=metrics(glyph?.element??element,glyph?.char).inkAscent*scale;
+    const minimum=depth && Number.isFinite(axis)?depth.bottom-axis+rise:0;
+    const advance=minimum>line?minimum+96/72.27*scale:line;
+    return paragraphReference(element,number,box,scale,end.y*box.height+advance+Number(skip)*scale);
+  }
   function referenceFor(paragraph,scale) {
+    if(block.matches('.math-display'))return displayReference(paragraph,scale);
     if(paragraph){
       const offset=selectionOffset(block),old=paragraph.entry.text, live=editingText(block);
       const view=editor.editor?.view,head=view?.state.selection.$head;
@@ -186,6 +319,11 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
           (!pin || !framePending() || paintedDocument===view?.state.doc && paintedDocument))
         return {stop:physicalStop(paragraph,offset,scale),offset,exact:true};
       if(!old){const first=firstHeadingReference(scale);if(first)return first;}
+      if(matches(paragraph,block) && !paragraph.stops?.size && paragraph.rows[0]){
+        const row=paragraph.rows[0],box=canvas(row.page)?.getBoundingClientRect();
+        if(block.matches('p') && box?.height)return paragraphReference(block,row.page,box,scale,row.baseline*box.height);
+      }
+      const body=bodyReference(block,scale);if(body)return body;
       if(pin)return pinnedReference();
       // Anchor the common prefix nearest the edit, including wrapped lines.
       let i=0,limit=Math.min(offset??0,live.length,old?.length??0);
@@ -194,7 +332,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       const first=paragraph.rows[0];
       return {offset:i,stop:paragraph.stops?.get(i)??{row:first,x:first.left,y:first.baseline}};
     }
-    const first=firstHeadingReference(scale);
+    const first=firstHeadingReference(scale)??bodyReference(block,scale);
     if(first)return first;
     if(pin)return pinnedReference();
     // Consecutive empty editor paragraphs have no TeX line boxes. New ink
@@ -396,6 +534,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!previous?.isConnected || !previous.matches('p,h1,h2,h3,h4,h5,h6,pre,figcaption,.math-display'))return;
     const owner=paragraphFor(previous);
     if(painted(owner)&&matches(owner,previous)){discard(previous);return;}
+    for(const field of previous.querySelectorAll('math-field'))field.flushPendingLayout?.();
     const bounds=previous.getBoundingClientRect();
     const sheets=pages.querySelectorAll('[data-native-page],[data-pdf-page]');
     let lo=0,hi=sheets.length;
@@ -412,12 +551,21 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(box.bottom>=bounds.top)visible.push({element,box});
     }
     if(!visible.length && canvas())visible.push({element:sheetFor(number),box:canvas().getBoundingClientRect()});
-    const ink=snapshotDraft(previous,visible,metrics);
+    const node=currentNode(previous),scale=page.currentCSSZoom||1;
+    const reference=previous.matches('.math-display')?displayReference(owner,scale,previous):
+      firstHeadingReference(scale,previous)??bodyReference(previous,scale);
+    const target=reference?.stop,surface=target && canvas(target.row.page)?.getBoundingClientRect();
+    let delta=0;
+    if(surface?.height)delta=surface.top+target.y*surface.height-boundary(previous,0,scale).y;
+    const y=boundary(previous,node?.content.size??0,scale).y+delta;
+    const last=visible.find(({box})=>y>=box.top && y<=box.bottom)??visible.at(-1);
+    const end=last?.box.height?{page:Number(last.element.dataset.nativePage??last.element.dataset.pdfPage),y:(y-last.box.top)/last.box.height}:null;
+    const ink=snapshotDraft(previous,visible,metrics,delta);
     discard(previous);
     if(ink.length || owner){
       const sheetNumbers=new Set(owner?.rows.map(r=>r.page));
       for(const item of ink)sheetNumbers.add(Number(item.parentElement.dataset.nativePage??item.parentElement.dataset.pdfPage));
-      pendingRows.set(previous,{ink,masks:coverRows(owner),pages:sheetNumbers,owner,stamp:revision});
+      pendingRows.set(previous,{ink,masks:coverRows(owner),pages:sheetNumbers,owner,stamp:revision,end});
     }
   }
   function update(){
@@ -464,6 +612,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       }
     }
     position();
+    paintRange();
   }
   function followCaret(){
     if(!document.body.classList.contains('native-tex-rich-edit')||!editor.contains(document.activeElement))return;
@@ -486,8 +635,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       number=index+1;anchor=null;position();
     }
     const rect=range.getBoundingClientRect(),view=panel.getBoundingClientRect();
+    const top=view.top+(parseFloat(getComputedStyle(panel).scrollPaddingTop)||0)+8;
     if(rect.bottom>view.bottom-8)panel.scrollTop+=rect.bottom-view.bottom+8;
-    else if(rect.top<view.top+8)panel.scrollTop+=rect.top-view.top-8;
+    else if(rect.top<top)panel.scrollTop+=rect.top-top;
   }
   function schedule(){
     if(frame||!document.body.classList.contains('native-tex-rich-edit'))return;
@@ -499,16 +649,60 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   document.fonts?.addEventListener('loadingdone',update);
   document.addEventListener('selectionchange',schedule);
   page.addEventListener('focusin',schedule);
+  // MathLive replaces the shaped boxes in its shadow tree after the input
+  // transaction. Align that ink before it is presented, including for a
+  // fraction that just grew taller or the very first display on a blank page.
+  page.addEventListener('lineae-math-position',event=>{
+    if(block?.contains(event.target) || event.target.contains(document.activeElement))update();
+  });
   function beginDraft(){
     if(!document.body.classList.contains('native-tex-rich-edit'))return;
     pinCurrent();
     clickedBoundary=null;
     clearExact();mask(paragraphFor(block)??null);
   }
-  page.addEventListener('beforeinput',beginDraft,true);
+  let browserMovedCaret=false;
+  function readBrowserCaret(){
+    if(!browserMovedCaret)return;
+    browserMovedCaret=false;
+    const view=editor.editor?.view,dom=editor.ownerDocument.getSelection();
+    if(!selectOffset||!dom?.rangeCount||!view||composing||view.composing||document.activeElement!==editor||
+       !editor.contains(dom.anchorNode)||!editor.contains(dom.focusNode))return;
+    const anchor=view.posAtDOM(dom.anchorNode,dom.anchorOffset),head=view.posAtDOM(dom.focusNode,dom.focusOffset);
+    const previous=view.state.selection;
+    if(head<0||anchor<0||(previous.head===head&&previous.anchor===anchor)||(!dom.isCollapsed&&previous.anchor!==anchor))return;
+    const at=view.state.doc.resolve(head);
+    if(at.depth&&at.parent.isTextblock)selectOffset(view.nodeDOM(at.before()),at.parentOffset,!dom.isCollapsed);
+  }
+  page.addEventListener('beforeinput',()=>{readBrowserCaret();beginDraft();},true);
   page.addEventListener('keydown',event=>{
     if(event.isComposing || composing || event.keyCode===229)return;
+    readBrowserCaret();
     if(['Enter','Backspace','Delete'].includes(event.key))beginDraft();
+    // Empty TeX paragraphs have no native line. Moving across their model
+    // boundary must work even when Chromium sees both as one painted line.
+    if((event.key==='ArrowLeft'||event.key==='ArrowRight')&&!event.defaultPrevented&&!event.ctrlKey&&
+        !event.altKey&&!event.metaKey&&event.target===editor&&selectOffset&&document.body.classList.contains('native-tex-rich-edit')){
+      const view=editor.editor.view,{selection,doc}=view.state,head=selection.$head;
+      if(!view.composing&&head.depth===1&&head.parent.isTextblock&&(selection.empty||event.shiftKey)){
+        const element=view.nodeDOM(head.before());
+        const forward=(event.key==='ArrowRight')!==(element?.nodeType===1&&getComputedStyle(element).direction==='rtl');
+        if(head.parentOffset===(forward?head.parent.content.size:0)){
+          const i=head.index(0)+(forward?1:-1);
+          const node=doc.maybeChild(i);
+          if(node&&['paragraph','heading'].includes(node.type.name)){
+            const target=forward?head.after():head.before()-node.nodeSize;
+            if(selectOffset(view.nodeDOM(target),forward?0:node.content.size,event.shiftKey)){
+              event.preventDefault();event.stopPropagation();update();return;
+            }
+          }
+        }
+      }
+      // The browser handles visual movement inside shaped/bidi text. Its
+      // DOM selection is updated before keyup, but selectionchange can land
+      // after the next native frame or key. Publish the actual DOM endpoint.
+      browserMovedCaret=true;
+    }
     if((event.key!=='Home' && event.key!=='End') || event.defaultPrevented || event.ctrlKey || event.altKey ||
         event.metaKey || event.target!==editor || !selectOffset || !document.body.classList.contains('native-tex-rich-edit'))return;
     const view=editor.editor.view, head=view.state.selection.$head;
@@ -528,6 +722,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   },true);
   page.addEventListener('compositionstart',()=>{composing=true;beginDraft();},true);
   page.addEventListener('compositionend',()=>{composing=false;schedule();},true);
+  page.addEventListener('focusout',event=>{
+    if(composing&&event.relatedTarget&&!page.contains(event.relatedTarget)){composing=false;schedule();}
+  });
   page.addEventListener('input',schedule);
   editor.editor?.on('transaction',({transaction})=>{
     if(!transaction.docChanged || !document.body.classList.contains('native-tex-rich-edit'))return;
@@ -542,6 +739,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   });
   let followFrame=0;
   page.addEventListener('keyup',()=>{
+    readBrowserCaret();
     if(!followFrame)followFrame=requestAnimationFrame(()=>{followFrame=0;followCaret();});
   });
   main.addEventListener('pointerdown',event=>{
@@ -588,10 +786,12 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     },
     update:schedule,measureTypographyChange,
     clear(retain=false){
+      browserMovedCaret=false;
       if(retain)retainText(block);
       else for(const element of pendingRows.keys())discard(element);
       cancelAnimationFrame(followFrame);followFrame=0;
       cancelAnimationFrame(frame);frame=0;anchor=null;pin=null;block=null;composing=false;clearExact();mask(null);
+      clearRange();
       if(!retain)clearRemovedInk();
       main.style.removeProperty('--native-edit-clip');page.style.removeProperty('--native-edit-shift');
       document.body.classList.remove('native-tex-rich-edit');

@@ -1,0 +1,38 @@
+name: Native and legacy benchmarks
+on:
+  workflow_dispatch:
+    inputs:
+      browser_only:
+        description: Run the native editing browser gates without TeX Live or a desktop build
+        type: boolean
+        default: false
+      warm_repetitions:
+        description: Optional warm edit timing samples for the authored LF fixture (0 to 1000)
+        type: number
+        default: 0
+      large_documents:
+        description: Also measure synthetic 10, 100 and 300 page documents
+        type: boolean
+        default: false
+      windows_input_probe:
+        description: Keep the unbundled Windows executable for physical input checks
+        type: boolean
+        default: false
+      desktop_input_probe:
+        description: Keep the unbundled debug executables for physical input checks
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: benchmark-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  measure:
+    uses: ./.github/workflows/native-ci.yml
+    with:
+      browser_only: ${{ inputs.browser_only }}
+      warm_repetitions: ${{ inputs.warm_repetitions }}
+      large_documents: ${{ inputs.large_documents }}
+      windows_input_probe: ${{ inputs.windows_input_probe }}
+      desktop_input_probe: ${{ inputs.desktop_input_probe }}

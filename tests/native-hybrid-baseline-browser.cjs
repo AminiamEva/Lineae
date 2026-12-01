@@ -48,7 +48,7 @@ async function capture(inputSource=source) {
   }finally{
     child.stdin.end();
     await done;
-    await fs.rm(root,{recursive:true,force:true});
+    await fs.rm(root,{recursive:true,force:true,maxRetries:6,retryDelay:100});
   }
 }
 
@@ -133,7 +133,7 @@ async function testFormulaDraft(page){
     const {nativeEditMetrics}=await import('/src/ui/native-edit-metrics.mjs');
     const root=document.createElement('section'),block=document.createElement('div'),sheet=document.createElement('div');
     root.style.cssText='position:fixed;inset:0;z-index:9;';
-    block.style.cssText='position:absolute;left:23px;top:55px;zoom:1.44;font:14px serif;';
+    block.style.cssText='position:absolute;left:23px;top:55px;zoom:1.44;font:13.2835px serif;font-feature-settings:"kern" 1;';
     sheet.style.cssText='position:absolute;inset:0;';
     const field=document.createElement('math-field');
     field.value='\\frac{x+1}{2}';block.append(field);root.append(block,sheet);document.body.append(root);
@@ -143,7 +143,7 @@ async function testFormulaDraft(page){
         await new Promise(resolve=>requestAnimationFrame(resolve));
       await document.fonts.ready;
       const glyphs=shadow=>[...shadow.querySelectorAll('.ML__mathit,.ML__cmr')].filter(n=>!n.childElementCount).map(n=>{
-        const rect=n.getBoundingClientRect();return {text:n.textContent,x:rect.left,y:rect.top};
+        const rect=n.getBoundingClientRect();return {text:n.textContent,x:rect.left,y:rect.top,width:rect.width,fontSize:getComputedStyle(n).fontSize};
       });
       const before=glyphs(field.shadowRoot);
       const [held]=snapshotDraft(block,[{element:sheet,box:sheet.getBoundingClientRect()}],nativeEditMetrics(document));
@@ -155,8 +155,11 @@ async function testFormulaDraft(page){
   assert.equal(result.fields,0);
   assert.ok(result.before.length>=3);
   assert.deepEqual(result.before.map(g=>g.text),result.after.map(g=>g.text));
-  for(const [i,glyph] of result.before.entries())
+  for(const [i,glyph] of result.before.entries()){
+    assert.equal(result.after[i].fontSize,glyph.fontSize);
+    assert.ok(Math.abs(result.after[i].width-glyph.width)<.1,JSON.stringify(result));
     assert.ok(Math.max(Math.abs(result.after[i].x-glyph.x),Math.abs(result.after[i].y-glyph.y))<=1,JSON.stringify(result));
+  }
 }
 
 // Exercise the shipped editor entry point. The bridge transports real rtex
@@ -167,6 +170,9 @@ async function testDesktopDocument(browser, origin, initial) {
   const errors=[], events=[], fonts=new Map();
   let revision=0, liveSource='', published=null,holdUpdate=null;
   const seen=[],sources=new Map();
+  let fontMap;
+  const locate=name=>execFileSync(join(process.env.RTEX_TEXLIVE_BIN,process.platform==='win32'?'kpsewhich.exe':'kpsewhich'),
+    [name],{encoding:'utf8',windowsHide:true}).trim();
   async function paintedSourceAfter(previous){
     const number=await page.evaluate(()=>{
       const panel=document.querySelector('#native-tex-preview');
@@ -182,7 +188,11 @@ async function testDesktopDocument(browser, origin, initial) {
         const next=++revision;
         liveSource=args.source;
         sources.set(next,args.source);
+        const replay={command,next,paths:args.spanPaths,hasSource:args.source.includes('Caption'),
+          bodyEnd:args.source.split('\\begin{document}').at(-1).slice(-105),compiled:false};
+        seen.push(replay);
         const measured=liveSource===source?initial:await capture(liveSource);
+        replay.compiled=true;
         for(const p of Object.values(measured.pages))for(const f of Object.values(p.dl.fonts)){
           if(f.filename)fonts.set('file:'+f.filename+'#'+(f.subfont??0),f.filename);
         }
@@ -190,27 +200,43 @@ async function testDesktopDocument(browser, origin, initial) {
           compile:{state:'Ok'},convergence:{state:'Converged'},placements:measured.placements,
           pages_total:Object.keys(measured.pages).length,pages_changed:Object.values(measured.pages)});
         published=measured;
-        seen.push({command,next,paths:args.spanPaths,hasSource:liveSource.includes('Caption')});
         return {sessionId:'paper',sourceRevision:next,editId:next,routed:'background',sourceSpans:{'main.tex':measured.spans}};
       }
       if(command==='native_tex_poll')return events.splice(0);
-      if(command==='native_tex_font'){
-        const filename=fonts.get(args.key);
-        assert.ok(filename,'Unregistered test font '+args.key);
-        let actual=filename;
-        if(!isAbsolute(actual)){
-          const which=join(process.env.RTEX_TEXLIVE_BIN,process.platform==='win32'?'kpsewhich.exe':'kpsewhich');
-          actual=execFileSync(which,[basename(filename)],{encoding:'utf8',windowsHide:true}).trim();
-        }
-        return [...await fs.readFile(actual)];
+      if(command==='native_tex_type_one_font'){
+        fontMap??=(await fs.readFile(locate('pdftex.map'),'utf8')).split(/\r?\n/);
+        const name=args.key.replace(/^tfm:/,'');
+        const mapEntry=fontMap.find(line=>line.trim().split(/\s+/,1)[0]===name);
+        assert.ok(mapEntry,'Type 1 font mapping for '+name);
+        const outline=mapEntry.match(/<+([^<\s]+\.pf[ab])\b/i)?.[1];
+        const encoding=mapEntry.match(/<+\[?([^<\s]+\.enc)\b/i)?.[1];
+        assert.ok(outline,mapEntry);
+        return {bytes:[...await fs.readFile(locate(outline))],mapEntry,encoding:encoding?await fs.readFile(locate(encoding),'utf8'):null};
       }
       if(command==='native_tex_close')return;
       return null;
     });
+    // The desktop's native_tex_font returns an IPC binary Response. Sending
+    // a full CJK font as millions of Playwright arguments can stall the paper
+    // long after TeX has returned the correct display list.
+    await page.route('**/__rtex_font?*',async route=>{
+      const key=new URL(route.request().url()).searchParams.get('key');
+      const file=fonts.get(key);
+      if(!file){
+        errors.push('Unregistered native font '+key);
+        return route.fulfill({status:404});
+      }
+      return route.fulfill({path:isAbsolute(file)?file:locate(basename(file)),contentType:'application/octet-stream'});
+    });
     await page.addInitScript(()=>{
       localStorage.setItem('lineae.native-document-workspace','0');
       window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
-      window.__TAURI__={core:{invoke:(name,args)=>window.nativeTestCommand(name,args)}};
+      window.__TAURI__={core:{invoke:async(name,args)=>{
+        if(name!=='native_tex_font')return window.nativeTestCommand(name,args);
+        const response=await fetch('/__rtex_font?key='+encodeURIComponent(args.key));
+        if(!response.ok)throw Error('Missing native font '+args.key);
+        return response.arrayBuffer();
+      }}};
     });
     let releaseEditor;
     const startup=new Promise(resolve=>{releaseEditor=resolve;});
@@ -228,7 +254,7 @@ async function testDesktopDocument(browser, origin, initial) {
     const sheet=page.locator('#native-tex-preview [data-native-page]').first();
     await sheet.locator('canvas').waitFor();
     assert.deepEqual(seen.find(f=>f.hasSource)?.paths,['main.tex'],'The production snapshot supplies source ownership');
-    async function paperPoint(spelling, occurrence=0, glyphIndex=-1) {
+    function paperGlyph(spelling, occurrence=0, glyphIndex=-1) {
       const bytes=Buffer.from(liveSource);
       const owner=published.spans.filter(span=>bytes.subarray(span.range.start,span.range.end).toString().trim()===spelling)[occurrence];
       assert.ok(owner,'No native source span for '+spelling);
@@ -236,15 +262,49 @@ async function testDesktopDocument(browser, origin, initial) {
       const dl=published.pages[frag.page].dl;
       const row=dl.lines.find(l=>Math.abs(l.x-frag.xs[0])<=64&&Math.abs(l.y-frag.baselines[0])<=64);
       const glyph=row.items.filter(it=>it[0]==='g').at(glyphIndex);
-      return page.locator('[data-native-page="'+frag.page+'"] canvas').evaluate((canvas,{x,y})=>{
-        const box=canvas.getBoundingClientRect();
-        return {x:box.left+x*box.width,y:box.top+y*box.height};
-      },{x:(glyph[4]+.8*glyph[6])/dl.page_width,y:(glyph[5]-row.h/2)/dl.page_height});
+      return {
+        canvas:page.locator('#native-tex-preview [data-native-page="'+frag.page+'"] canvas'),
+        x:(glyph[4]+.8*glyph[6])/dl.page_width,
+        y:(glyph[5]-row.h/2)/dl.page_height,
+      };
     }
-    const coords=await paperPoint('rj',1);
+    async function paperPoint(spelling, occurrence=0, glyphIndex=-1) {
+      const {canvas,x,y}=paperGlyph(spelling,occurrence,glyphIndex);
+      return canvas.evaluate((element,{x,y})=>{
+        const box=element.getBoundingClientRect();
+        return {x:box.left+x*box.width,y:box.top+y*box.height};
+      },{x,y});
+    }
+    let coords=await paperPoint('rj',1);
     await page.mouse.click(coords.x,coords.y);
     await page.locator('main.native-ink-confirmed').waitFor({state:'attached',timeout:15000});
     assert.equal(await doc.evaluate(el=>el===document.activeElement&&el.editor.state.selection.$from.parent.textContent),'rj');
+    // The native painter only retains nearby sheets. Keep the same logical
+    // selection while a second sheet is scrolled into view and painted.
+    const originalTree=await doc.evaluate(el=>el.editor.state.doc.toJSON());
+    await page.keyboard.press('ControlOrMeta+a');
+    const selected=await doc.evaluate(el=>el.editor.state.selection.toJSON());
+    await expect.poll(()=>page.locator('[data-native-page="1"] .native-rich-range').count()).toBeGreaterThan(0);
+    const secondSheet=page.locator('[data-native-page="2"]');
+    await secondSheet.scrollIntoViewIfNeeded();
+    await expect.poll(()=>secondSheet.locator('.native-rich-range').count()).toBeGreaterThan(0);
+    assert.deepEqual(await doc.evaluate(el=>el.editor.state.selection.toJSON()),selected);
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await page.keyboard.press('ControlOrMeta+x');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toBe('');
+    const copied=await page.evaluate(()=>navigator.clipboard.readText());
+    assert.ok(copied.includes('Caption') && copied.includes('Office first') && copied.trimEnd().endsWith('rj'));
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toContain('Office first');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toBe('');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.toJSON())).toEqual(originalTree);
+    await sheet.scrollIntoViewIfNeeded();
+    await expect.poll(()=>paintedSourceAfter(0),{timeout:60000}).toContain('Caption');
+    coords=await paperPoint('rj',1);
+    await page.mouse.click(coords.x,coords.y);
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.selection.$head.parent.textContent)).toBe('rj');
     // ProseMirror can redraw a view without changing the document or sending
     // new TeX. Keep the caret at this occurrence of the repeated paragraph.
     const location=await doc.evaluate(el=>{
@@ -336,8 +396,14 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.locator('[data-source-mode=split]').click();
     await page.locator('.tex-preview[data-native=true]').waitFor({state:'attached'});
     await page.locator('[data-source-mode=body]').click();
-    const again=await paperPoint('rj!');
-    await page.mouse.click(again.x,again.y);
+    await expect.poll(()=>page.locator('#native-tex-preview').getAttribute('data-split')).toBeNull();
+    // Returning from Split can move the canvas and reset the scroll position.
+    // Use a canvas-relative click so Playwright waits for a stable target.
+    const again=paperGlyph('rj!');
+    await again.canvas.scrollIntoViewIfNeeded();
+    const canvasBox=await again.canvas.boundingBox();
+    assert.ok(canvasBox,'The target native canvas must be visible');
+    await again.canvas.click({position:{x:again.x*canvasBox.width,y:again.y*canvasBox.height}});
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj!',null,{timeout:15000});
     assert.equal(revision,beforeModeSwitch,'View changes reuse the native frame for unchanged source');
@@ -489,31 +555,41 @@ async function testDesktopDocument(browser, origin, initial) {
     }
     console.log('Heading and CJK paragraphs: draft to real glyph origin at 144%',JSON.stringify(displacement));
     assert.ok(displacement.every(v=>v.x<=2 && v.y<=2 && v.indent<=2),JSON.stringify(displacement));
-    const toolbarClear=await page.evaluate(()=>{
+    const paperBehindToolbar=await page.evaluate(()=>{
       const panel=document.querySelector('#native-tex-preview');
-      const bar=document.querySelector('#toolbar-collapse').closest('header').getBoundingClientRect();
+      const ribbon=document.querySelector('header .ribbon');
+      const bar=ribbon.getBoundingClientRect(),sheet=panel.querySelector('[data-native-page]');
       const top=panel.scrollTop;
-      panel.scrollTop+=150;
-      const fits=panel.scrollTop>top && panel.getBoundingClientRect().top>=bar.bottom &&
-        !document.elementsFromPoint((bar.left+bar.right)/2,bar.bottom-2).some(el=>panel.contains(el));
+      panel.scrollTop+=sheet.getBoundingClientRect().top-bar.bottom+32;
+      const box=sheet.getBoundingClientRect();
+      const layers=document.elementsFromPoint((box.left+box.right)/2,bar.bottom-4);
+      const ribbonIndex=layers.indexOf(ribbon),paperIndex=layers.findIndex(el=>sheet.contains(el));
       panel.scrollTop=top;
-      return fits;
+      return ribbonIndex>=0 && paperIndex>ribbonIndex;
     });
-    assert.ok(toolbarClear,'The scrolling Lua sheet is clipped below the ribbon');
+    assert.ok(paperBehindToolbar,'The scrolling Lua sheet passes behind the floating ribbon');
+    await doc.press('ControlOrMeta+a');
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.selection.$from.index(0)!==el.editor.state.selection.$to.index(0))).toBe(true);
+    await expect.poll(()=>page.locator('[data-native-page="1"] .native-rich-range').count()).toBeGreaterThan(0);
+    await doc.press('ArrowLeft');
+    await expect(page.locator('.native-rich-range')).toHaveCount(0);
     // A fresh unsaved document lets the exporter introduce ctex on the first
     // Chinese input. An imported TeX file deliberately owns its preamble.
-    const previousFile=revision;
-    await page.evaluate(()=>localStorage.clear());
-    await page.reload();
-    await page.locator('header #toolbar-collapse').waitFor();
-    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toBe('');
-    const toggle=page.locator('#native-tex-toggle');
-    if(await toggle.getAttribute('data-engine')!=='lua')await toggle.click();
-    await expect.poll(()=>paintedSourceAfter(previousFile),{timeout:60000}).toContain('\\thispagestyle{empty}\\null');
-    await page.locator('.document-status input[type=range]').evaluate(zoom=>{
-      zoom.value='144';zoom.dispatchEvent(new Event('input',{bubbles:true}));
-    });
-    await sheet.locator('canvas').click();
+    async function freshPage(){
+      const previousFile=revision;
+      await page.evaluate(()=>localStorage.clear());
+      await page.reload();
+      await page.locator('header #toolbar-collapse').waitFor();
+      await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toBe('');
+      const toggle=page.locator('#native-tex-toggle');
+      if(await toggle.getAttribute('data-engine')!=='lua')await toggle.click();
+      await expect.poll(()=>paintedSourceAfter(previousFile),{timeout:60000}).toContain('\\thispagestyle{empty}\\null');
+      await page.locator('.document-status input[type=range]').evaluate(zoom=>{
+        zoom.value='144';zoom.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      await sheet.locator('canvas').click();
+    }
+    await freshPage();
     const beforeTitle=revision;
     let resumeHeading,draftTitle;
     holdUpdate=new Promise(resolve=>{resumeHeading=resolve;});
@@ -534,16 +610,139 @@ async function testDesktopDocument(browser, origin, initial) {
       y:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].y-titleBox.height*g[5]/headingDL.page_height)))};
     console.log('First typed Chinese heading at 144%',titleDrift);
     assert.ok(titleDrift.x<=2 && titleDrift.y<=2,JSON.stringify(titleDrift));
+    await freshPage();
+    const beforeMath=revision;
+    let proceed,activeMath,retainedMath,firstMath;
+    holdUpdate=new Promise(resolve=>{proceed=resolve;});
+    const sampleMath=({selector,firstPaint})=>{
+      const root=document.querySelector(selector)?.shadowRoot;
+      const read=()=>{
+        const strut=root?.querySelector('.ML__latex > .ML__strut'),ink=root?.querySelector('.ML__mathit');
+        if(!strut||!ink||firstPaint&&!root.querySelector('.ML__latex').textContent.includes('1'))return null;
+        const rect=document.querySelector('[data-native-page] canvas').getBoundingClientRect();
+        return {x:ink.getBoundingClientRect().left-rect.left,y:strut.getBoundingClientRect().bottom-rect.top};
+      };
+      if(!firstPaint)return read();
+      // Observe the actual shaped ink independently of Lineae's notification.
+      // Arm the observer before dispatching the first key. Read after the DOM
+      // observers, while still in the same rendering opportunity.
+      const result={};
+      const observer=new MutationObserver(()=>queueMicrotask(()=>{
+        const point=read();
+        if(!point)return;
+        observer.disconnect();Object.assign(result,point);
+      }));
+      observer.observe(root,{childList:true,subtree:true});
+      return result;
+    };
+    const mathPoint=selector=>page.evaluate(sampleMath,{selector});
+    try{
+      await page.keyboard.type('$$');
+      await page.waitForFunction(()=>document.activeElement.matches('math-field'));
+      const firstInk=await page.evaluateHandle(sampleMath,{selector:'.math-display math-field',firstPaint:true});
+      await page.keyboard.type('x+1');
+      await page.waitForFunction(()=>document.querySelector('.math-display math-field')?.shadowRoot?.querySelector('.ML__latex')?.textContent.includes('1'));
+      firstMath=await firstInk.jsonValue();await firstInk.dispose();
+      assert.ok(Number.isFinite(firstMath.y),'The observer recorded the first shaped equation');
+      activeMath=await mathPoint('.math-display math-field');
+      await page.keyboard.press('Control+Shift+j');
+      assert.equal(await doc.evaluate(el=>el.editor.state.doc.firstChild.attrs.latex),'x+1',
+        'The equation is committed before the first key in the following paragraph');
+      await expect.poll(()=>mathPoint('.native-pending-formula')).not.toBeNull();
+      retainedMath=await mathPoint('.native-pending-formula');
+      assert.equal(await page.locator('.native-pending-prose math-field').count(),0);
+      assert.doesNotMatch(await page.locator('.native-pending-prose').first().textContent(),/⠿/);
+    }finally{holdUpdate=null;proceed();}
+    await expect.poll(()=>paintedSourceAfter(beforeMath),{timeout:60000}).toContain('x+1');
+    const mathDL=Object.values(published.pages)[0].dl;
+    const mathLine=mathDL.lines.find(l=>l.items.filter(i=>i[0]==='g').length>=3);
+    const first=mathLine.items.find(i=>i[0]==='g'),paper=await sheet.locator('canvas').boundingBox();
+    const equation={x:paper.width*first[4]/mathDL.page_width,y:paper.height*mathLine.y/mathDL.page_height};
+    console.log('Display equation at first paint, during editing, retained, and in Lua',JSON.stringify({firstMath,activeMath,retainedMath,equation}));
+    for(const point of [firstMath,activeMath,retainedMath])assert.ok(Math.abs(point.x-equation.x)<=2 && Math.abs(point.y-equation.y)<=2);
+    await freshPage();
+    const beforeCommands=revision;
+    holdUpdate=new Promise(resolve=>{proceed=resolve;});
+    let checked,retained;
+    try{
+      checked=await require('./native-hybrid-commands.cjs')(page);
+      retained=await checked.points(page.locator('.native-pending-formula').last());
+    }finally{holdUpdate=null;proceed();}
+    await expect.poll(()=>paintedSourceAfter(beforeCommands),{timeout:60000}).toContain('After');
+    assert.ok(liveSource.includes('\\section{标题}') && liveSource.includes('\\textbf{Bold}') &&
+      liveSource.includes('\\sqrt{x}') && liveSource.includes('\\frac{a}{b}'),liveSource);
+    const fractionDL=published.pages[1].dl, bounds=await sheet.locator('canvas').boundingBox();
+    const fractionRow=fractionDL.lines.find(line=>line.items.some(i=>i[0]==='r') &&
+      ['a','b'].every(c=>line.items.some(i=>i[0]==='g' && i[2]===c.codePointAt(0))));
+    assert.ok(fractionRow,'The real display list contains both arguments and the fraction bar');
+    for(const [needle,points] of [['L',checked.before],['A',checked.after]]){
+      const row=fractionDL.lines.find(line=>line.items.some(i=>i[0]==='g' && i[2]===needle.codePointAt(0)));
+      const ink=row?.items.filter(i=>i[0]==='g');
+      const displacement=points.map(point=>{
+        const glyph=ink?.find(i=>i[2]===point.text.codePointAt(0));
+        assert.ok(glyph,'Missing typeset glyph '+point.text);
+        return {text:point.text,x:point.x-bounds.width*glyph[4]/fractionDL.page_width,
+          y:point.y-bounds.height*glyph[5]/fractionDL.page_height};
+      });
+      console.log('Command paragraph displacement at 144%',JSON.stringify(displacement));
+      assert.ok(displacement.every(e=>Math.abs(e.x)<=2 && Math.abs(e.y)<=2),JSON.stringify(displacement));
+    }
+    for(const positions of [checked.live,retained]){
+      const errors=positions.map(p=>{
+        const glyph=fractionRow.items.find(i=>i[0]==='g' && i[2]===p.text.codePointAt(0));
+        return {text:p.text,x:p.x-bounds.width*glyph[4]/fractionDL.page_width,y:p.y-bounds.height*glyph[5]/fractionDL.page_height};
+      });
+      console.log('Command fraction displacement at 144%',JSON.stringify(errors));
+      assert.ok(errors.every(e=>Math.abs(e.x)<=2 && Math.abs(e.y)<=2),JSON.stringify(errors));
+    }
+    await freshPage();
+    const beforeBoundaries=revision;
+    holdUpdate=new Promise(resolve=>{proceed=resolve;});
+    try{await require('./native-hybrid-commands.cjs').checkBoundaries(page);}
+    finally{holdUpdate=null;proceed();}
+    await expect.poll(()=>paintedSourceAfter(beforeBoundaries),{timeout:60000}).toContain('End');
+    assert.ok(liveSource.includes('\\newpage') && liveSource.includes('\\textbackslash') && liveSource.includes('\\frac{q}{d}'),liveSource);
+    await freshPage();
+    const beforeInline=revision;
+    await page.keyboard.type('Pause $\\');
+    const completion=page.locator('.command-menu').getByRole('combobox');
+    await expect(completion).toBeFocused();
+    await expect.poll(()=>paintedSourceAfter(beforeInline),{timeout:60000}).toContain('Pause $ $');
+    await expect(completion).toBeFocused();
+    await page.keyboard.press('Escape');
+    const beforeGlyph=revision;
+    await page.keyboard.type('x');
+    await expect.poll(()=>paintedSourceAfter(beforeGlyph),{timeout:60000}).toContain('Pause $\\displaystyle x$');
+    const beforeErase=revision;
+    await page.keyboard.press('Backspace');
+    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $ $');
+    assert.deepEqual(await doc.locator('.math-inline math-field').evaluate(field=>[field.value,field.lastOffset]),['',0]);
+    await page.keyboard.type('\\sqrt');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('z');
+    assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\sqrt{z}');
+    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $\\sqrt{z}$');
+    await freshPage();
+    await page.keyboard.type('rj');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Delete');
+    assert.deepEqual(await doc.evaluate(el=>[el.editor.state.doc.childCount,el.editor.state.selection.$head.index(0)]),[2,1],
+      'Forward Delete at the end of the document leaves the empty input line under the caret');
+    await freshPage();
+    console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
     assert.deepEqual(errors,[]);
     console.log('PASS: shipped Lua document, repeated Enter, caret X/Y, CJK preedit/commit, and split-prefix ink through a delayed native frame');
   }catch(error){
-    console.error('Hybrid replay',JSON.stringify({seen,body:liveSource.slice(liveSource.indexOf('Caption')-12,liveSource.indexOf('Caption')+112),
+    console.error('Hybrid replay',JSON.stringify({seen:seen.slice(-6),
       spans:published?.spans?.map(s=>[s.id,s.range.start,s.range.end]),
       editor:await page.evaluate(()=>{
         const el=document.querySelector('.document-page .ProseMirror'),preview=document.querySelector('#native-tex-preview');
         return {selection:el?.editor?.state.selection.toJSON(),confirmed:Boolean(document.querySelector('main.native-ink-confirmed')),
           pending:[...document.querySelectorAll('.native-pending-prose')].map(row=>row.textContent.slice(0,24)),paragraphs:[...el?.querySelectorAll('h1,p')??[]].slice(0,16).map(p=>p.textContent.slice(0,22)),
-          focus:document.activeElement?.className,state:preview?.dataset.state,fallback:preview?.dataset.fallbackReason,message:preview?.querySelector('[role=status]')?.textContent,
+          focus:document.activeElement?.tagName,composing:el?.editor?.view.composing,ctex:el?.hasAttribute('data-native-ctex'),
+          fields:[...el?.querySelectorAll('math-field')??[]].map(f=>({value:f.value,ink:f.shadowRoot?.querySelector('.ML__latex')?.textContent,
+            focus:f.shadowRoot?.activeElement?.getAttribute('part')})),
+          state:preview?.dataset.state,fallback:preview?.dataset.fallbackReason,message:preview?.querySelector('[role=status]')?.textContent,
           paints:[...preview?.querySelectorAll('[data-native-page]')??[]].map(p=>p.dataset.paintRevision)};
       }).catch(()=>null),errors}));
     throw error;

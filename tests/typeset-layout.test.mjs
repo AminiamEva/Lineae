@@ -8,43 +8,68 @@ import { wrapLineWidthAt } from '../apps/web/src/typesetting/paragraph-layout.js
 const typesetProfile = getTypesettingProfile('xelatex').documentStyle;
 
 test('derives XeLaTeX article and ctex typography profiles', () => {
-  const fonts = { serif: null, mono: null, cjk: null };
+  const fonts = { serif: null, mono: null, cjk: null, cjkBold: null, cjkItalic: null, cjkBoldItalic: null, cjkFeatures: {}, cjkHei: null, fontset: null };
+  const css = value => `${(value * 72 / 72.27).toFixed(4)}pt`;
+  const BP = 72.27 / 72;
   assert.deepEqual(typesetProfile('\\documentclass{article}'), {
     className: 'article',
+    rawClassName: 'article',
+    baseClassName: 'article',
     engine: 'xelatex',
-    fontSize: '9.9626pt',
-    lineHeight: '11.9552pt',
-    paragraphIndent: '14.9440pt',
+    fontSize: css(10),
+    titleDateFontSize: css(12),
+    lineHeight: css(12),
+    paragraphIndent: css(15),
     pageStyle: 'plain',
+    twoside: false,
+    indentFirst: false,
     fonts,
   });
   assert.deepEqual(typesetProfile('\\documentclass[12pt]{article}\\pagestyle{empty}'), {
     className: 'article',
+    rawClassName: 'article',
+    baseClassName: 'article',
     engine: 'xelatex',
-    fontSize: '11.9552pt',
-    lineHeight: '14.4458pt',
-    paragraphIndent: '17.9328pt',
+    fontSize: css(12),
+    titleDateFontSize: css(14.4),
+    lineHeight: css(14.5),
+    paragraphIndent: css(18),
     pageStyle: 'empty',
+    twoside: false,
+    indentFirst: false,
     fonts,
   });
   assert.deepEqual(typesetProfile('\\documentclass[fontset=fandol]{ctexart}'), {
-    className: 'ctexart',
+    className: 'article',
+    rawClassName: 'ctexart',
+    baseClassName: 'article',
     engine: 'xelatex',
-    fontSize: '10.5pt',
-    lineHeight: '15.75pt',
-    paragraphIndent: '21pt',
+    fontSize: css(10.5 * BP),
+    titleDateFontSize: '12.0000pt',
+    lineHeight: css(10.5 * BP * 1.2 * 1.3),
+    paragraphIndent: css(2 * 10.5 * BP),
     pageStyle: 'headings',
-    fonts: { serif: null, mono: null, cjk: 'FandolSong' },
+    twoside: false,
+    indentFirst: true,
+    fonts: { ...fonts, cjk: 'FandolSong', cjkHei: 'FandolHei', fontset: 'fandol' },
   });
   assert.deepEqual(typesetProfile('\\documentclass[12pt]{ctexart}'), {
-    className: 'ctexart',
+    className: 'article',
+    rawClassName: 'ctexart',
+    baseClassName: 'article',
     engine: 'xelatex',
-    fontSize: '11.9552pt',
-    lineHeight: '14.4458pt',
-    paragraphIndent: '17.9328pt',
+    fontSize: css(12),
+    titleDateFontSize: css(14.4),
+    lineHeight: css(14.5 * 1.3),
+    paragraphIndent: css(24),
     pageStyle: 'headings',
-    fonts: {...fonts,cjk:'FandolSong'},
+    twoside: false,
+    indentFirst: true,
+    fonts: {...fonts,cjk:'FandolSong',cjkHei:'FandolHei'},
   });
+  assert.equal(typesetProfile('\\documentclass[11pt]{article}').titleDateFontSize, css(12));
+  assert.equal(typesetProfile('\\documentclass[zihao=-4]{ctexart}').titleDateFontSize, '15.0000pt');
+  assert.equal(typesetProfile('\\documentclass[zihao=false]{ctexart}').titleDateFontSize, css(12));
 });
 
 test('reads fontspec, ctex, linespread and fontsize declarations', () => {
@@ -59,9 +84,10 @@ test('reads fontspec, ctex, linespread and fontsize declarations', () => {
   assert.equal(profile.fonts.serif, 'Times New Roman');
   assert.equal(profile.fonts.mono, 'Latin Modern Mono');
   assert.equal(profile.fonts.cjk, 'Noto Serif CJK SC');
-  assert.equal(profile.lineHeight, '16.2590pt');
+  assert.equal(profile.lineHeight, `${(13.6 * 1.2 * 72 / 72.27).toFixed(4)}pt`);
   assert.equal(profile.engine, 'xelatex');
   assert.equal(typesetProfile('\\documentclass{ctexart}\n\\usepackage[fontset=windows]{ctex}').fonts.cjk, 'SimSun');
+  assert.equal(typesetProfile('\\documentclass{ctexart}\n\\usepackage[fontset=windows]{ctex}').fonts.cjkHei, 'SimHei');
   const sized = typesetProfile('\\documentclass{article}\n\\fontsize{12}{15}\\selectfont');
   assert.equal(sized.fontSize, '11.9552pt');
   assert.equal(sized.lineHeight, '14.9440pt');
@@ -69,15 +95,20 @@ test('reads fontspec, ctex, linespread and fontsize declarations', () => {
 });
 
 test('derives pdfLaTeX typography profile with font package detection', () => {
-  const fonts = { serif: null, mono: null, cjk: null };
+  const fonts = { serif: null, mono: null, cjk: null, cjkBold: null, cjkItalic: null, cjkBoldItalic: null, cjkFeatures: {}, cjkHei: null, fontset: null };
   // Default pdfLaTeX (no font package) uses Computer Modern fallback
   assert.deepEqual(typesetProfile('\\documentclass{article}', undefined, 'pdflatex'), {
     className: 'article',
+    rawClassName: 'article',
+    baseClassName: 'article',
     engine: 'pdflatex',
     fontSize: '9.9626pt',
+    titleDateFontSize: '11.9552pt',
     lineHeight: '11.9552pt',
     paragraphIndent: '14.9440pt',
     pageStyle: 'plain',
+    twoside: false,
+    indentFirst: false,
     fonts,
   });
   // lmodern package detected
@@ -96,6 +127,27 @@ test('derives pdfLaTeX typography profile with font package detection', () => {
   assert.equal(hc.fonts.mono, 'Courier');
 });
 
+test('parses CJK bold/italic faces and honours fontset=none', () => {
+  const profile = typesetProfile([
+    '\\documentclass{ctexart}',
+    '\\setCJKmainfont[BoldFont=Noto Serif CJK SC Bold,ItalicFont=Noto Serif CJK SC Italic,BoldItalicFont=Noto Serif CJK SC Bold Italic,AutoFakeBold=2]{Noto Serif CJK SC}',
+  ].join('\n'));
+  assert.equal(profile.fonts.cjk, 'Noto Serif CJK SC');
+  assert.equal(profile.fonts.cjkBold, 'Noto Serif CJK SC Bold');
+  assert.equal(profile.fonts.cjkItalic, 'Noto Serif CJK SC Italic');
+  assert.equal(profile.fonts.cjkBoldItalic, 'Noto Serif CJK SC Bold Italic');
+  assert.equal(profile.fonts.cjkFeatures.AutoFakeBold, '2');
+  assert.equal(profile.fonts.cjkHei, 'Noto Serif CJK SC Bold');
+  assert.equal(typesetProfile('\\documentclass{ctexart}\n\\usepackage[fontset=none]{ctex}').fonts.cjk, null);
+  assert.equal(typesetProfile('\\documentclass{ctexart}\n\\usepackage[fontset=none]{ctex}').fonts.cjkHei, null);
+  const user = typesetProfile('\\documentclass{ctexart}\n\\usepackage[fontset=none]{ctex}\n\\setCJKmainfont{Source Han Serif SC}');
+  assert.equal(user.fonts.cjk, 'Source Han Serif SC');
+  assert.equal(user.fonts.fontset, 'none');
+  assert.equal(user.fonts.cjkHei, null);
+  assert.equal(typesetProfile('\\documentclass{article}').fonts.cjk, null);
+  assert.equal(typesetProfile('\\documentclass{article}').fonts.cjkHei, null);
+});
+
 test('paginates at block boundaries without changing document nodes', () => {
   const plan = planPagination([
     { top: 100, height: 400 },
@@ -106,6 +158,28 @@ test('paginates at block boundaries without changing document nodes', () => {
   assert.deepEqual(plan.breaks, [{ index: 2, space: 270, page: 2 }]);
   assert.deepEqual(plan.translations, [0, 0, 270, 270]);
   assert.equal(plan.pageCount, 2);
+});
+
+test('a block that cannot move stays put instead of jumping to the next page', () => {
+  const geometry = { pageHeight: 1000, pageGap: 20, marginTop: 100, marginBottom: 100 };
+  const movable = planPagination([
+    { top: 100, height: 700 },
+    { top: 800, height: 150 },
+    { top: 950, height: 100 },
+  ], geometry);
+  assert.deepEqual(movable.breaks, [{ index: 1, space: 320, page: 2 }]);
+  assert.deepEqual(movable.translations, [0, 320, 320]);
+
+  const fixed = planPagination([
+    { top: 100, height: 700 },
+    { top: 800, height: 150, canMove: false },
+    { top: 950, height: 100 },
+  ], geometry);
+  assert.deepEqual(fixed.breaks, []);
+  // The overflowing block keeps its position; only the following block resumes
+  // at the next body top once the page has advanced.
+  assert.deepEqual(fixed.translations, [0, 0, 170]);
+  assert.equal(fixed.pageCount, 2);
 });
 
 test('keeps a heading with the following block when both fit on a fresh page', () => {

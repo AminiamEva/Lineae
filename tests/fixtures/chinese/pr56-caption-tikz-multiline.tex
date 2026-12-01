@@ -1,0 +1,25 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{tikz}
+\begin{document}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\draw (0,0) rectangle (2,1);
+\node at (1,0.5) {$R_1$};
+\end{tikzpicture}
+\caption{Montgomery 接线示意：同一块 $a\times b\times c$ 长方体单晶上，
+	电流经一对相对侧面注入/流出、在另一对侧面测电压；(a)(b) 两组构型各测一次，即可自洽分离 $\rho_a$ 与 $\rho_b$。}
+\end{figure}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\draw (0,0) circle (0.6);
+\end{tikzpicture}
+\caption{van der Pauw 接线示意：四个小接触位于任意形状薄样品的周界上，
+	两种电流/电压构型各测一次即可解出电阻率；加垂直磁场并正反场、正反电流平均可得霍尔载流子浓度与迁移率。}
+\end{figure}
+\end{document}

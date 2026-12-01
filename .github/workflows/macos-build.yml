@@ -1,0 +1,71 @@
+name: macOS application and package verification
+on:
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.build.outputs.version }}
+      tag:
+        value: ${{ jobs.build.outputs.tag }}
+      prerelease:
+        value: ${{ jobs.build.outputs.prerelease }}
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/desktop/package-lock.json
+      - name: Validate application version
+        id: version
+        run: node apps/desktop/scripts/validate-release.mjs --macos
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: macos-aarch64
+      - name: Check runner and install dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          npm ci --no-audit --no-fund
+          npm ci --prefix apps/desktop --no-audit --no-fund
+      - name: Build the editor and package offline resources
+        run: |
+          npm run build
+          npm run vendor:mathlive
+      - name: Build the ad-hoc signed application and DMG
+        uses: tauri-apps/tauri-action@action-v1.0.0
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=.
+          TAURI_BUNDLER_DMG_IGNORE_CI: "false"
+        with:
+          projectPath: apps/desktop
+          args: --target aarch64-apple-darwin --bundles app,dmg -- --locked
+      - name: Verify and package release assets
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash apps/desktop/scripts/package-macos.sh "$VERSION"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: lineae-macos-aarch64
+          path: artifacts/macos/*
+          if-no-files-found: error

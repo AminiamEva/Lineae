@@ -26,6 +26,10 @@ module.exports = async function checkSourceModeUndo(context, url) {
     const docText = () => page.locator('.ProseMirror').evaluate(node => node.textContent);
     const docContains = fragment => page.waitForFunction(
       fragment => document.querySelector('.ProseMirror')?.textContent.includes(fragment), fragment);
+    const resumeDocument=async()=>{
+      await page.locator('[data-source-mode=body]').click();
+      await page.waitForFunction(()=>document.activeElement?.matches('main .ProseMirror'));
+    };
 
     // M13: undo of a math edit restores the author's abbreviated spelling in
     // the field instead of MathLive's canonical reserialization.
@@ -34,9 +38,15 @@ module.exports = async function checkSourceModeUndo(context, url) {
       name: 'math-undo.tex', mimeType: 'text/plain', buffer: Buffer.from(mathSource),
     });
     const field = page.locator('math-field').first();
-    await field.waitFor();
-    await field.click();
-    await page.keyboard.press('End');
+    const focusMathEnd=async()=>{
+      await field.click();
+      await page.waitForFunction(()=>{
+        const math=document.querySelector('.ProseMirror math-field');
+        return math===document.activeElement && !math._mathfield?.focusBlurInProgress;
+      });
+      await page.keyboard.press('End');
+    };
+    await focusMathEnd();
     await page.keyboard.type('y');
     await page.waitForFunction(() =>
       JSON.stringify(document.querySelector('.ProseMirror')?.editor?.state?.doc.toJSON()).includes('\\frac12+xy'));
@@ -48,13 +58,14 @@ module.exports = async function checkSourceModeUndo(context, url) {
     assert.equal(await field.evaluate(field => field.value.replace(/\s/g, '')),
       '\\frac12+x', 'undo must hand the author spelling back to the math field');
     // A follow-up edit keeps the author spelling through the contained path.
-    await field.click();
-    await page.keyboard.press('End');
+    await focusMathEnd();
     await page.keyboard.type('z');
     await page.waitForFunction(() =>
       JSON.stringify(document.querySelector('.ProseMirror')?.editor?.state?.doc.toJSON()).includes('\\frac12+xz'));
-    assert.equal(await field.evaluate(field => field.value.replace(/\s/g, '')),
-      '\\frac{1}{2}+xz', 'the canonical field base still edits the formula');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await readSource(), mathSource.replace('+x$', '+xz$'),
+      'typing after undo preserves the untouched fraction spelling in the TeX source');
+    await resumeDocument();
 
     // D3: rich edits made before a source session undo byte-exactly after the
     // session, and redo replays both the rich edit and the source edit.
@@ -71,12 +82,17 @@ module.exports = async function checkSourceModeUndo(context, url) {
     await content.click();
     await page.keyboard.press('Control+End');
     await page.keyboard.press('ArrowUp');
-    await page.keyboard.press('Enter');
-    await page.keyboard.type('Third.');
-    await page.locator('[data-source-mode=body]').click();
+    await page.keyboard.press('Home');
+    await page.keyboard.insertText('\nThird.\n');
+    await resumeDocument();
     await docContains('Third.');
     // Undo pops the source session, then reverts the pre-session rich edit.
     await page.keyboard.press(mod + '+z');
+    await page.waitForFunction(()=>{
+      const editor=document.activeElement;
+      return editor?.matches('main .ProseMirror') && editor.textContent.includes('First.X') &&
+        !editor.textContent.includes('Third.');
+    });
     await page.keyboard.press(mod + '+z');
     await page.waitForFunction(() => {
       const text = document.querySelector('.ProseMirror')?.textContent ?? '';
@@ -86,8 +102,10 @@ module.exports = async function checkSourceModeUndo(context, url) {
     assert.equal(await readSource(), plainSource,
       'undoing across the session restores every pre-session byte');
     // Redo replays the rich edit, then the source session edit.
-    await page.locator('[data-source-mode=body]').click();
+    await resumeDocument();
     await page.keyboard.press(mod + '+y');
+    await docContains('First.X');
+    assert.ok(!(await docText()).includes('Third.'),'first redo replays only the preceding rich edit');
     await page.keyboard.press(mod + '+y');
     await page.waitForFunction(() => {
       const text = document.querySelector('.ProseMirror')?.textContent ?? '';

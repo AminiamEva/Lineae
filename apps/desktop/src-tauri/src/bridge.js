@@ -26,27 +26,14 @@
     }
   }
 
-  // Last bytes this session loaded or wrote per path. Saves pass them as the
-  // expected baseline so an external change is refused instead of overwritten.
-  const knownBytes = new Map();
-  const remember = (path, contents) => {
-    knownBytes.set(path, new TextEncoder().encode(contents));
-  };
-
-  function writable(path) {
+  function writable(path, expected) {
     let buffer = '';
     return {
       async write(value) {
         buffer += typeof value === 'string' ? value : await new Response(value).text();
       },
       async close() {
-        const known = knownBytes.get(path);
-        await invoke('write_tex', {
-          path,
-          contents: buffer,
-          expected: known ? Array.from(known) : null,
-        });
-        remember(path, buffer);
+        await invoke('write_tex', { path, contents: buffer, expected });
       },
       async abort() {},
     };
@@ -62,8 +49,8 @@
       async requestPermission() {
         return 'granted';
       },
-      async createWritable() {
-        return writable(path);
+      async createWritable({expectedContents} = {}) {
+        return writable(path, expectedContents);
       },
     };
   }
@@ -80,7 +67,6 @@
     async takeFinderDocument() {
       const selected = await invoke('take_finder_document');
       if (!selected) return null;
-      remember(selected.path, selected.contents);
       return {
         file: new File([selected.contents],selected.name,{type:'text/plain'}),
         handle: handle(selected.path),
@@ -91,7 +77,6 @@
   window.showOpenFilePicker = async function () {
     const opened = await invoke('open_tex');
     if (!opened) throw abortError();
-    remember(opened.path, opened.contents);
     return [
       {
         name: opened.name,

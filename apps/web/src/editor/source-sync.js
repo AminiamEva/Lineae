@@ -7,6 +7,7 @@ import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
+import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {parseTableFloat} from '../../latex/table-floats.mjs';
@@ -49,7 +50,13 @@ export function sourceProjection(text, doc, options) {
     if (block.count && indices[block.index+block.count-1]!==index+block.count-1) return null;
     blocks.push({...block,index});
   }
-  const starts=new Map(blocks.filter(b=>b.count).map(b=>[b.index,b.from]));
+  const starts=new Map(blocks.filter(block=>block.count).map(block=>{
+    // Put a new first-page line after the existing blank lines that precede
+    // a page break. They already separate the line from the preceding source.
+    const leading = doc.content[block.index].type==='pageBreak'
+      ? /^(?:[ \t]*\r?\n)*/.exec(block.raw)[0].length : 0;
+    return [block.index,block.from+leading];
+  }));
   const parsed=parseDocument(text,options);
   let next=text.length-parsed.end.length;
   for(let index=doc.content.length-1;index>=0;index--){
@@ -484,10 +491,10 @@ function plainTableChanges(block,nodes) {
     const next=nextCell?.content?.[0]?.content;
     if(token?.kind!=='inlineMath'||token.index!==0||token.end!==text.length||
       oldCell?.content?.length!==1||nextCell?.content?.length!==1||old?.length!==1||next?.length!==1||
-      old[0].type!=='math'||next[0].type!=='math'||old[0].attrs.latex!==token.latex||typeof next[0].attrs.latex!=='string')return null;
-    const previous={...next[0],attrs:{...next[0].attrs,latex:token.latex}};
+      old[0].type!=='math'||next[0].type!=='math'||inlineMathBody(old[0].attrs.latex,token.delimiter)!==token.latex||typeof next[0].attrs.latex!=='string')return null;
+    const previous={...next[0],attrs:{...next[0].attrs,latex:old[0].attrs.latex}};
     if(JSON.stringify(previous)!==JSON.stringify(old[0]))return null;
-    return minimalChange(token.latex,next[0].attrs.latex,offset+token.delimiter.length);
+    return minimalChange(token.latex,inlineMathBody(next[0].attrs.latex,token.delimiter),offset+token.delimiter.length);
   }
   for(const {row,column,text,offset} of cells){
     const oldCell=before.content[row]?.content?.[column];
@@ -676,11 +683,11 @@ function inlineMathChanges(block,nodes) {
   const restored=structuredClone(after),patches=[];
   for(const [ordinal,index] of math.entries()){
     const original=before.content[index],updated=after.content[index],token=tokens[ordinal];
-    if(original.attrs.latex!==token.latex||original.attrs.delimiter!==token.delimiter||
+    if(inlineMathBody(original.attrs.latex,token.delimiter)!==token.latex||(original.attrs.delimiter??'$')!==token.delimiter||
       updated?.type!=='math'||typeof updated.attrs.latex!=='string')return null;
-    restored.content[index].attrs.latex=token.latex;
-    if(token.latex!==updated.attrs.latex)patches.push(...minimalChange(token.latex,updated.attrs.latex,
-      block.from+token.index+token.delimiter.length));
+    restored.content[index].attrs.latex=original.attrs.latex;
+    const revised=inlineMathBody(updated.attrs.latex,token.delimiter);
+    if(token.latex!==revised)patches.push(...minimalChange(token.latex,revised,block.from+token.index+token.delimiter.length));
   }
   return patches.length&&JSON.stringify([restored])===block.snapshot?patches:null;
 }
@@ -697,7 +704,7 @@ function markedInlineProseChanges(block,nodes) {
   for(const [index,part] of parts.entries()){
     const old=before.content[index],next=after.content[index];
     if(part.kind==='math'){
-      if(old.type!=='math'||old.attrs.latex!==part.latex||JSON.stringify(old)!==JSON.stringify(next))return null;
+      if(old.type!=='math'||inlineMathBody(old.attrs.latex,old.attrs.delimiter)!==part.latex||JSON.stringify(old)!==JSON.stringify(next))return null;
       continue;
     }
     if(part.kind==='break'){

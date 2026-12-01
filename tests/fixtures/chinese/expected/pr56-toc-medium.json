@@ -1,0 +1,3168 @@
+{
+ "name": "pr56-toc-medium",
+ "ok": true,
+ "sourceHash": "787806b12b26119a2ee4df0076b02c3df64d367d25c9980e45acc1e07c3d7e53",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "目录",
+     "x": 62.362,
+     "y": 60.439,
+     "w": 28.692,
+     "h": 14.346
+    },
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 90.539,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 89.802,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 91.085,
+     "y": 90.539,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 100.629,
+     "y": 89.802,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.185,
+     "y": 90.539,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 62.362,
+     "y": 116.043,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 115.306,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 91.085,
+     "y": 116.043,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 100.629,
+     "y": 115.306,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.185,
+     "y": 116.043,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "3",
+     "x": 62.362,
+     "y": 141.548,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 140.811,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "3",
+     "x": 91.085,
+     "y": 141.548,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 100.629,
+     "y": 140.811,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.185,
+     "y": 141.548,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "4",
+     "x": 62.362,
+     "y": 167.052,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 166.315,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "4",
+     "x": 91.085,
+     "y": 167.052,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 100.629,
+     "y": 166.315,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.185,
+     "y": 167.052,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "5",
+     "x": 62.362,
+     "y": 192.556,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 191.819,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "5",
+     "x": 91.085,
+     "y": 192.556,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 100.629,
+     "y": 191.819,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 527.185,
+     "y": 192.556,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "6",
+     "x": 62.362,
+     "y": 218.061,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 217.324,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "6",
+     "x": 91.085,
+     "y": 218.061,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 100.629,
+     "y": 217.324,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.185,
+     "y": 218.061,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "7",
+     "x": 62.362,
+     "y": 243.565,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 242.828,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "7",
+     "x": 91.085,
+     "y": 243.565,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 100.629,
+     "y": 242.828,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.185,
+     "y": 243.565,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "8",
+     "x": 62.362,
+     "y": 269.07,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 268.333,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "8",
+     "x": 91.085,
+     "y": 269.07,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 100.629,
+     "y": 268.333,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.185,
+     "y": 269.07,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "9",
+     "x": 62.362,
+     "y": 294.574,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 293.837,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "9",
+     "x": 91.085,
+     "y": 294.574,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 100.629,
+     "y": 293.837,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.185,
+     "y": 294.574,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "10",
+     "x": 62.362,
+     "y": 320.078,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 319.341,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "10",
+     "x": 91.085,
+     "y": 320.078,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 106.357,
+     "y": 319.341,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.185,
+     "y": 320.078,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "11",
+     "x": 62.362,
+     "y": 345.583,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 344.846,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "11",
+     "x": 91.085,
+     "y": 345.583,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 106.357,
+     "y": 344.846,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.185,
+     "y": 345.583,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "12",
+     "x": 62.362,
+     "y": 371.087,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 370.35,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "12",
+     "x": 91.085,
+     "y": 371.087,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 106.357,
+     "y": 370.35,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.185,
+     "y": 371.087,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "13",
+     "x": 62.362,
+     "y": 396.592,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 395.855,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "13",
+     "x": 91.085,
+     "y": 396.592,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 106.357,
+     "y": 395.855,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.185,
+     "y": 396.592,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "14",
+     "x": 62.362,
+     "y": 422.096,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "第",
+     "x": 77.306,
+     "y": 421.359,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "14",
+     "x": 91.085,
+     "y": 422.096,
+     "w": 11.457,
+     "h": 9.963
+    },
+    {
+     "text": "节",
+     "x": 106.357,
+     "y": 421.359,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 527.185,
+     "y": 422.096,
+     "w": 5.728,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 62.362,
+     "y": 456.904,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 84.785,
+     "y": 455.842,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "1",
+     "x": 104.511,
+     "y": 456.904,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 117.968,
+     "y": 455.842,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.288,
+     "y": 485.915,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "1。",
+     "x": 125.456,
+     "y": 485.855,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 62.362,
+     "y": 520.663,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 84.785,
+     "y": 519.601,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "2",
+     "x": 104.511,
+     "y": 520.663,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 117.968,
+     "y": 519.601,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.288,
+     "y": 549.674,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "2。",
+     "x": 125.456,
+     "y": 549.614,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "3",
+     "x": 62.362,
+     "y": 584.422,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 84.785,
+     "y": 583.36,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "3",
+     "x": 104.511,
+     "y": 584.422,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 117.968,
+     "y": 583.36,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.288,
+     "y": 613.433,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "3。",
+     "x": 125.456,
+     "y": 613.373,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "4",
+     "x": 62.362,
+     "y": 648.181,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 84.785,
+     "y": 647.119,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "4",
+     "x": 104.511,
+     "y": 648.181,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 117.968,
+     "y": 647.119,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.288,
+     "y": 677.192,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "4。",
+     "x": 125.456,
+     "y": 677.132,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "5",
+     "x": 62.362,
+     "y": 711.94,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 84.785,
+     "y": 710.878,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "5",
+     "x": 104.511,
+     "y": 711.94,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 117.968,
+     "y": 710.878,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.288,
+     "y": 740.951,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "5。",
+     "x": 125.456,
+     "y": 740.891,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.385,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 60.439,
+     "baseline": 74.785,
+     "x": 62.362,
+     "xMax": 91.054,
+     "text": "目录"
+    },
+    {
+     "y": 89.802,
+     "baseline": 100.502,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节111"
+    },
+    {
+     "y": 115.306,
+     "baseline": 126.006,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节221"
+    },
+    {
+     "y": 140.811,
+     "baseline": 151.511,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节331"
+    },
+    {
+     "y": 166.315,
+     "baseline": 177.015,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节441"
+    },
+    {
+     "y": 191.819,
+     "baseline": 202.519,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节551"
+    },
+    {
+     "y": 217.324,
+     "baseline": 228.024,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节662"
+    },
+    {
+     "y": 242.828,
+     "baseline": 253.528,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节772"
+    },
+    {
+     "y": 268.333,
+     "baseline": 279.033,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节882"
+    },
+    {
+     "y": 293.837,
+     "baseline": 304.537,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节992"
+    },
+    {
+     "y": 319.341,
+     "baseline": 330.041,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节10102"
+    },
+    {
+     "y": 344.846,
+     "baseline": 355.546,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节11112"
+    },
+    {
+     "y": 370.35,
+     "baseline": 381.05,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节12122"
+    },
+    {
+     "y": 395.855,
+     "baseline": 406.555,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节13132"
+    },
+    {
+     "y": 421.359,
+     "baseline": 432.059,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "第节14142"
+    },
+    {
+     "y": 455.842,
+     "baseline": 471.25,
+     "x": 62.362,
+     "xMax": 132.314,
+     "text": "第节11"
+    },
+    {
+     "y": 485.855,
+     "baseline": 495.878,
+     "x": 82.288,
+     "xMax": 140.4,
+     "text": "1。正文段落"
+    },
+    {
+     "y": 519.601,
+     "baseline": 535.009,
+     "x": 62.362,
+     "xMax": 132.314,
+     "text": "第节22"
+    },
+    {
+     "y": 549.614,
+     "baseline": 559.637,
+     "x": 82.288,
+     "xMax": 140.4,
+     "text": "2。正文段落"
+    },
+    {
+     "y": 583.36,
+     "baseline": 598.768,
+     "x": 62.362,
+     "xMax": 132.314,
+     "text": "第节33"
+    },
+    {
+     "y": 613.373,
+     "baseline": 623.396,
+     "x": 82.288,
+     "xMax": 140.4,
+     "text": "3。正文段落"
+    },
+    {
+     "y": 647.119,
+     "baseline": 662.527,
+     "x": 62.362,
+     "xMax": 132.314,
+     "text": "第节44"
+    },
+    {
+     "y": 677.132,
+     "baseline": 687.155,
+     "x": 82.288,
+     "xMax": 140.4,
+     "text": "4。正文段落"
+    },
+    {
+     "y": 710.878,
+     "baseline": 726.286,
+     "x": 62.362,
+     "xMax": 132.314,
+     "text": "第节55"
+    },
+    {
+     "y": 740.891,
+     "baseline": 750.914,
+     "x": 82.288,
+     "xMax": 140.4,
+     "text": "5。正文段落"
+    },
+    {
+     "y": 801.385,
+     "baseline": 811.348,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "6",
+     "x": 62.362,
+     "y": 61.688,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 84.785,
+     "y": 60.626,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "6",
+     "x": 104.511,
+     "y": 61.688,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 117.968,
+     "y": 60.626,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.288,
+     "y": 90.699,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "6。",
+     "x": 125.456,
+     "y": 90.639,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "7",
+     "x": 62.362,
+     "y": 125.447,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 84.785,
+     "y": 124.385,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "7",
+     "x": 104.511,
+     "y": 125.447,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 117.968,
+     "y": 124.385,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.288,
+     "y": 154.458,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "7。",
+     "x": 125.456,
+     "y": 154.398,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "8",
+     "x": 62.362,
+     "y": 189.206,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 84.785,
+     "y": 188.144,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "8",
+     "x": 104.511,
+     "y": 189.206,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 117.968,
+     "y": 188.144,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.288,
+     "y": 218.217,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "8。",
+     "x": 125.456,
+     "y": 218.157,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "9",
+     "x": 62.362,
+     "y": 252.965,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 84.785,
+     "y": 251.903,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "9",
+     "x": 104.511,
+     "y": 252.965,
+     "w": 8.077,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 117.968,
+     "y": 251.903,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.288,
+     "y": 281.976,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "9。",
+     "x": 125.456,
+     "y": 281.916,
+     "w": 14.944,
+     "h": 9.963
+    },
+    {
+     "text": "10",
+     "x": 62.362,
+     "y": 316.724,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 92.862,
+     "y": 315.662,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "10",
+     "x": 112.588,
+     "y": 316.724,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 134.122,
+     "y": 315.662,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.287,
+     "y": 345.735,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "10。",
+     "x": 125.456,
+     "y": 345.675,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "11",
+     "x": 62.362,
+     "y": 380.483,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 92.862,
+     "y": 379.421,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "11",
+     "x": 112.588,
+     "y": 380.483,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 134.122,
+     "y": 379.421,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.287,
+     "y": 409.494,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "11。",
+     "x": 125.456,
+     "y": 409.434,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "12",
+     "x": 62.362,
+     "y": 444.242,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 92.862,
+     "y": 443.18,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "12",
+     "x": 112.588,
+     "y": 444.242,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 134.122,
+     "y": 443.18,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.287,
+     "y": 473.253,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "12。",
+     "x": 125.456,
+     "y": 473.193,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "13",
+     "x": 62.362,
+     "y": 508.001,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 92.862,
+     "y": 506.939,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "13",
+     "x": 112.588,
+     "y": 508.001,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 134.122,
+     "y": 506.939,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.287,
+     "y": 537.012,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "13。",
+     "x": 125.456,
+     "y": 536.952,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "14",
+     "x": 62.362,
+     "y": 571.76,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "第",
+     "x": 92.862,
+     "y": 570.698,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "14",
+     "x": 112.588,
+     "y": 571.76,
+     "w": 16.154,
+     "h": 14.346
+    },
+    {
+     "text": "节",
+     "x": 134.122,
+     "y": 570.698,
+     "w": 14.346,
+     "h": 14.346
+    },
+    {
+     "text": "正文段落",
+     "x": 82.287,
+     "y": 600.771,
+     "w": 39.85,
+     "h": 9.963
+    },
+    {
+     "text": "14。",
+     "x": 125.456,
+     "y": 600.711,
+     "w": 19.925,
+     "h": 9.963
+    },
+    {
+     "text": "2",
+     "x": 295.147,
+     "y": 801.386,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 60.626,
+     "baseline": 76.034,
+     "x": 62.362,
+     "xMax": 132.314,
+     "text": "第节66"
+    },
+    {
+     "y": 90.639,
+     "baseline": 100.662,
+     "x": 82.288,
+     "xMax": 140.4,
+     "text": "6。正文段落"
+    },
+    {
+     "y": 124.385,
+     "baseline": 139.793,
+     "x": 62.362,
+     "xMax": 132.314,
+     "text": "第节77"
+    },
+    {
+     "y": 154.398,
+     "baseline": 164.421,
+     "x": 82.288,
+     "xMax": 140.4,
+     "text": "7。正文段落"
+    },
+    {
+     "y": 188.144,
+     "baseline": 203.552,
+     "x": 62.362,
+     "xMax": 132.314,
+     "text": "第节88"
+    },
+    {
+     "y": 218.157,
+     "baseline": 228.18,
+     "x": 82.288,
+     "xMax": 140.4,
+     "text": "8。正文段落"
+    },
+    {
+     "y": 251.903,
+     "baseline": 267.311,
+     "x": 62.362,
+     "xMax": 132.314,
+     "text": "第节99"
+    },
+    {
+     "y": 281.916,
+     "baseline": 291.939,
+     "x": 82.288,
+     "xMax": 140.4,
+     "text": "9。正文段落"
+    },
+    {
+     "y": 315.662,
+     "baseline": 331.07,
+     "x": 62.362,
+     "xMax": 148.468,
+     "text": "第节1010"
+    },
+    {
+     "y": 345.675,
+     "baseline": 355.698,
+     "x": 82.287,
+     "xMax": 145.381,
+     "text": "10。正文段落"
+    },
+    {
+     "y": 379.421,
+     "baseline": 394.829,
+     "x": 62.362,
+     "xMax": 148.468,
+     "text": "第节1111"
+    },
+    {
+     "y": 409.434,
+     "baseline": 419.457,
+     "x": 82.287,
+     "xMax": 145.381,
+     "text": "11。正文段落"
+    },
+    {
+     "y": 443.18,
+     "baseline": 458.588,
+     "x": 62.362,
+     "xMax": 148.468,
+     "text": "第节1212"
+    },
+    {
+     "y": 473.193,
+     "baseline": 483.216,
+     "x": 82.287,
+     "xMax": 145.381,
+     "text": "12。正文段落"
+    },
+    {
+     "y": 506.939,
+     "baseline": 522.347,
+     "x": 62.362,
+     "xMax": 148.468,
+     "text": "第节1313"
+    },
+    {
+     "y": 536.952,
+     "baseline": 546.975,
+     "x": 82.287,
+     "xMax": 145.381,
+     "text": "13。正文段落"
+    },
+    {
+     "y": 570.698,
+     "baseline": 586.106,
+     "x": 62.362,
+     "xMax": 148.468,
+     "text": "第节1414"
+    },
+    {
+     "y": 600.711,
+     "baseline": 610.734,
+     "x": 82.287,
+     "xMax": 145.381,
+     "text": "14。正文段落"
+    },
+    {
+     "y": 801.386,
+     "baseline": 811.349,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "2"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "VEBXKM+FandolSong-Bold-Identity-H",
+   "prefix": "VEBXKM",
+   "base": "FandolSong-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "IYGFAU+LMRoman10-Bold-Identity-H",
+   "prefix": "IYGFAU",
+   "base": "LMRoman10-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "NQKFKL+LMRoman12-Bold-Identity-H",
+   "prefix": "NQKFKL",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "YBHYYC+FandolSong-Regular-Identity-H",
+   "prefix": "YBHYYC",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "FEXQWT+LMRoman10-Regular-Identity-H",
+   "prefix": "FEXQWT",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "目录",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 70.5,
+    "y": 68.25
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 102
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 101.25
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 102
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 113.25,
+    "y": 101.25
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 102
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 130.5
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 129.75
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 130.5
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 113.25,
+    "y": 129.75
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 130.5
+   },
+   {
+    "text": "3",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 159
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 158.25
+   },
+   {
+    "text": "3",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 159
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 113.25,
+    "y": 158.25
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 159
+   },
+   {
+    "text": "4",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 188.25
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 186.75
+   },
+   {
+    "text": "4",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 188.25
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 113.25,
+    "y": 186.75
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 188.25
+   },
+   {
+    "text": "5",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 216.75
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 216
+   },
+   {
+    "text": "5",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 216.75
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 113.25,
+    "y": 216
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 216.75
+   },
+   {
+    "text": "6",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 245.25
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 244.5
+   },
+   {
+    "text": "6",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 245.25
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 113.25,
+    "y": 244.5
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 245.25
+   },
+   {
+    "text": "7",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 273.75
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 273
+   },
+   {
+    "text": "7",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 273.75
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 113.25,
+    "y": 273
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 273.75
+   },
+   {
+    "text": "8",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 303
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 301.5
+   },
+   {
+    "text": "8",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 303
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 113.25,
+    "y": 301.5
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 303
+   },
+   {
+    "text": "9",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 331.5
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 330.75
+   },
+   {
+    "text": "9",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 331.5
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 113.25,
+    "y": 330.75
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 331.5
+   },
+   {
+    "text": "10",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 360
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 359.25
+   },
+   {
+    "text": "10",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 360
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 120,
+    "y": 359.25
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 360
+   },
+   {
+    "text": "11",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 388.5
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 387.75
+   },
+   {
+    "text": "11",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 388.5
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 120,
+    "y": 387.75
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 388.5
+   },
+   {
+    "text": "12",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 417.75
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 417
+   },
+   {
+    "text": "12",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 417.75
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 120,
+    "y": 417
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 417.75
+   },
+   {
+    "text": "13",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 446.25
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 445.5
+   },
+   {
+    "text": "13",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 446.25
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 120,
+    "y": 445.5
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 446.25
+   },
+   {
+    "text": "14",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 70.5,
+    "y": 474.75
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 87,
+    "y": 474
+   },
+   {
+    "text": "14",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 102.75,
+    "y": 474.75
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 15,
+    "x": 120,
+    "y": 474
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman10-Bold",
+    "family": "IYGFAU+LMRoman10",
+    "size": 15,
+    "x": 593.25,
+    "y": 474.75
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 513.75
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 513
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 117.75,
+    "y": 513.75
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 132.75,
+    "y": 513
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 546.75
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "FEXQWT+LMRoman10",
+    "size": 15,
+    "x": 141,
+    "y": 546.75
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 147,
+    "y": 546.75
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 585.75
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 584.25
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 117.75,
+    "y": 585.75
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 132.75,
+    "y": 584.25
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 618.75
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "FEXQWT+LMRoman10",
+    "size": 15,
+    "x": 141,
+    "y": 618
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 147,
+    "y": 618.75
+   },
+   {
+    "text": "3",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 657.75
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 656.25
+   },
+   {
+    "text": "3",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 117.75,
+    "y": 657.75
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 132.75,
+    "y": 656.25
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 690
+   },
+   {
+    "text": "3",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "FEXQWT+LMRoman10",
+    "size": 15,
+    "x": 141,
+    "y": 690
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 147,
+    "y": 690
+   },
+   {
+    "text": "4",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 729
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 728.25
+   },
+   {
+    "text": "4",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 117.75,
+    "y": 729
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 132.75,
+    "y": 728.25
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 762
+   },
+   {
+    "text": "4",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "FEXQWT+LMRoman10",
+    "size": 15,
+    "x": 141,
+    "y": 762
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 147,
+    "y": 762
+   },
+   {
+    "text": "5",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 70.5,
+    "y": 801
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 95.25,
+    "y": 799.5
+   },
+   {
+    "text": "5",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "NQKFKL+LMRoman12",
+    "size": 22,
+    "x": 117.75,
+    "y": 801
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "VEBXKM+FandolSong",
+    "size": 22,
+    "x": 132.75,
+    "y": 799.5
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 92.25,
+    "y": 833.25
+   },
+   {
+    "text": "5",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "FEXQWT+LMRoman10",
+    "size": 15,
+    "x": 141,
+    "y": 833.25
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "YBHYYC+FandolSong",
+    "size": 15,
+    "x": 147,
+    "y": 833.25
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "FEXQWT+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ],
+  [
+   {
+    "text": "6",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 69.75
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 95.25,
+    "y": 68.25
+   },
+   {
+    "text": "6",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 117.75,
+    "y": 69.75
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 132.75,
+    "y": 68.25
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 102
+   },
+   {
+    "text": "6",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 102
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 147,
+    "y": 102
+   },
+   {
+    "text": "7",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 141
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 95.25,
+    "y": 140.25
+   },
+   {
+    "text": "7",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 117.75,
+    "y": 141
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 132.75,
+    "y": 140.25
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 174
+   },
+   {
+    "text": "7",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 174
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 147,
+    "y": 174
+   },
+   {
+    "text": "8",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 213
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 95.25,
+    "y": 211.5
+   },
+   {
+    "text": "8",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 117.75,
+    "y": 213
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 132.75,
+    "y": 211.5
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 245.25
+   },
+   {
+    "text": "8",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 245.25
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 147,
+    "y": 245.25
+   },
+   {
+    "text": "9",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 284.25
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 95.25,
+    "y": 283.5
+   },
+   {
+    "text": "9",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 117.75,
+    "y": 284.25
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 132.75,
+    "y": 283.5
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 317.25
+   },
+   {
+    "text": "9",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 317.25
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 147,
+    "y": 317.25
+   },
+   {
+    "text": "10",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 356.25
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 104.25,
+    "y": 354.75
+   },
+   {
+    "text": "10",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 126.75,
+    "y": 356.25
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 150.75,
+    "y": 354.75
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 389.25
+   },
+   {
+    "text": "10",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 389.25
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 152.25,
+    "y": 389.25
+   },
+   {
+    "text": "11",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 428.25
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 104.25,
+    "y": 426.75
+   },
+   {
+    "text": "11",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 126.75,
+    "y": 428.25
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 150.75,
+    "y": 426.75
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 460.5
+   },
+   {
+    "text": "11",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 460.5
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 152.25,
+    "y": 460.5
+   },
+   {
+    "text": "12",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 499.5
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 104.25,
+    "y": 498.75
+   },
+   {
+    "text": "12",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 126.75,
+    "y": 499.5
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 150.75,
+    "y": 498.75
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 532.5
+   },
+   {
+    "text": "12",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 532.5
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 152.25,
+    "y": 532.5
+   },
+   {
+    "text": "13",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 571.5
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 104.25,
+    "y": 570
+   },
+   {
+    "text": "13",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 126.75,
+    "y": 571.5
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 150.75,
+    "y": 570
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 604.5
+   },
+   {
+    "text": "13",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 603.75
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 152.25,
+    "y": 604.5
+   },
+   {
+    "text": "14",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 70.5,
+    "y": 643.5
+   },
+   {
+    "text": "第",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 104.25,
+    "y": 642
+   },
+   {
+    "text": "14",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 126.75,
+    "y": 643.5
+   },
+   {
+    "text": "节",
+    "bold": true,
+    "font": "",
+    "family": "",
+    "size": 22,
+    "x": 150.75,
+    "y": 642
+   },
+   {
+    "text": "正文段落",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 92.25,
+    "y": 675.75
+   },
+   {
+    "text": "14",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 141,
+    "y": 675.75
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 152.25,
+    "y": 675.75
+   },
+   {
+    "text": "2",
+    "bold": false,
+    "font": "",
+    "family": "",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [
+  {
+   "level": "section",
+   "number": "1",
+   "title": "第1节",
+   "plain": "第1节",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {1}第1节"
+  },
+  {
+   "level": "section",
+   "number": "2",
+   "title": "第2节",
+   "plain": "第2节",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {2}第2节"
+  },
+  {
+   "level": "section",
+   "number": "3",
+   "title": "第3节",
+   "plain": "第3节",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {3}第3节"
+  },
+  {
+   "level": "section",
+   "number": "4",
+   "title": "第4节",
+   "plain": "第4节",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {4}第4节"
+  },
+  {
+   "level": "section",
+   "number": "5",
+   "title": "第5节",
+   "plain": "第5节",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {5}第5节"
+  },
+  {
+   "level": "section",
+   "number": "6",
+   "title": "第6节",
+   "plain": "第6节",
+   "page": "2",
+   "anchor": "",
+   "rawTitle": "\\numberline {6}第6节"
+  },
+  {
+   "level": "section",
+   "number": "7",
+   "title": "第7节",
+   "plain": "第7节",
+   "page": "2",
+   "anchor": "",
+   "rawTitle": "\\numberline {7}第7节"
+  },
+  {
+   "level": "section",
+   "number": "8",
+   "title": "第8节",
+   "plain": "第8节",
+   "page": "2",
+   "anchor": "",
+   "rawTitle": "\\numberline {8}第8节"
+  },
+  {
+   "level": "section",
+   "number": "9",
+   "title": "第9节",
+   "plain": "第9节",
+   "page": "2",
+   "anchor": "",
+   "rawTitle": "\\numberline {9}第9节"
+  },
+  {
+   "level": "section",
+   "number": "10",
+   "title": "第10节",
+   "plain": "第10节",
+   "page": "2",
+   "anchor": "",
+   "rawTitle": "\\numberline {10}第10节"
+  },
+  {
+   "level": "section",
+   "number": "11",
+   "title": "第11节",
+   "plain": "第11节",
+   "page": "2",
+   "anchor": "",
+   "rawTitle": "\\numberline {11}第11节"
+  },
+  {
+   "level": "section",
+   "number": "12",
+   "title": "第12节",
+   "plain": "第12节",
+   "page": "2",
+   "anchor": "",
+   "rawTitle": "\\numberline {12}第12节"
+  },
+  {
+   "level": "section",
+   "number": "13",
+   "title": "第13节",
+   "plain": "第13节",
+   "page": "2",
+   "anchor": "",
+   "rawTitle": "\\numberline {13}第13节"
+  },
+  {
+   "level": "section",
+   "number": "14",
+   "title": "第14节",
+   "plain": "第14节",
+   "page": "2",
+   "anchor": "",
+   "rawTitle": "\\numberline {14}第14节"
+  }
+ ],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

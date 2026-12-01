@@ -1,0 +1,26 @@
+name: Locked web environment
+description: Node, locked dependencies, frontend resources and platform-specific Chromium
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+    - run: npm ci --no-audit --no-fund
+      shell: bash
+    - run: npm run build
+      shell: bash
+    - name: Vendor MathLive
+      run: npm run vendor:mathlive
+      shell: bash
+    - uses: actions/cache@v4
+      with:
+        path: |-
+          ~/.cache/ms-playwright
+          ~/Library/Caches/ms-playwright
+          ~/AppData/Local/ms-playwright
+        key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+    - name: Install matching Chromium shell
+      shell: bash
+      run: npx playwright install --only-shell chromium

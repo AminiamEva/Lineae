@@ -130,7 +130,7 @@ Source/Split、项目 tex，以及有特定源码属性或 Raw 的文档沿用�
 
 每行链接给出实现位置与已运行的测试证据。负向/保真测试证明拒绝或保留边界；不代表对所有未支持语法做过穷举测试。
 
-真实语料分级（`tests/compat-matrix.test.mjs` 固化断言）：仓库内 46 个 `.tex` 样例中 42 个完整结构化导入，2 个混合（`project-acceptance/main.tex` 的 `\input/\bibliography` 机器指令、body 级 `\renewcommand`），2 个整块 Raw 保留（宏作用域语义样例，字节完整）。任一分类回退都会使该测试失败，矩阵更新须显式进行。整语料字节往返与 canonical 字节不动点由 `tests/corpus-roundtrip.test.mjs` 验证，随机文档属性测试见 `tests/roundtrip-fuzz.test.mjs`，性能记录见 `tests/perf-smoke.test.mjs`。
+真实语料分级（`tests/compat-matrix.test.mjs` 固化断言）：仓库内 118 个 `.tex` 样例中 108 个完整结构化导入，8 个混合（`project-acceptance/main.tex` 的 `\input/\bibliography` 机器指令、body 级 `\renewcommand`、`chinese/` 下 `\typeout` 机器指令与 `\rule` 图/单行 `\hline` 表格、`robustness/verbatim-block.tex` 的字面环境），2 个整块 Raw 保留（宏作用域语义样例，字节完整）。任一分类回退都会使该测试失败，矩阵更新须显式进行。整语料字节往返与 canonical 字节不动点由 `tests/corpus-roundtrip.test.mjs` 验证，随机文档属性测试见 `tests/roundtrip-fuzz.test.mjs`，性能记录见 `tests/perf-smoke.test.mjs`。
 
 <!-- support-matrix:start -->
 | 语法 / 范围 | 状态 | 边界与回退 | 源码 | 测试证据 |

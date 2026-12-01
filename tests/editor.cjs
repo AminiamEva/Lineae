@@ -361,7 +361,9 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.ok(await page.evaluate(() => window.lineaeMotionFrames.some(frame => frame.object && frame.id === 'lineae-selection-glide')),
       'The formula highlight animates as the drag crosses it');
 
-    const longLine = '样'.repeat(140);
+    // CJK paragraphs use the token line-break layout, so measure the browser
+    // soft-wrap path with a Latin run; the CJK path has its own layout tests.
+    const longLine = 'a'.repeat(140);
     await importSource(longLine);
     await page.waitForFunction(text => document.querySelector('.ProseMirror p')?.textContent === text, longLine);
     const firstLineLength = await paragraphs.first().evaluate(paragraph => {
@@ -385,7 +387,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.keyboard.press('End');
     await settle();
     const beforeWrap = await snapshot();
-    for (const [edit, count] of [[() => page.keyboard.insertText('样'), firstLineLength + 1],
+    for (const [edit, count] of [[() => page.keyboard.insertText('a'), firstLineLength + 1],
       [() => page.keyboard.press('Backspace'), firstLineLength]]) {
       await page.evaluate(() => { window.lineaeMotionFrames.length = 0; });
       await edit();
@@ -420,6 +422,8 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await require('./source-standalone-paragraph.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-marker-batching.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-mode-undo-browser.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./standalone-bom-browser.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./source-standalone-save.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     const page=await browserContext.newPage();
     const errors=[];
     page.on('pageerror',error=>{errors.push(error.message);console.log('PAGE ERROR',error.message);});
@@ -645,11 +649,19 @@ async function verifySelectionGeometry(page, paper, importSource) {
     const secondHeading=paper.locator('h1').last();
     await secondHeading.evaluate(node=>node.closest('main').scrollBy({top:node.getBoundingClientRect().top-24,behavior:'instant'}));
     const viewport=await secondHeading.evaluate(node=>{
-      const pane=node.closest('main'),bar=document.querySelector('header .floating-toolbar').getBoundingClientRect();
-      return {top:pane.getBoundingClientRect().top,bar:bar.bottom,scrolled:pane.scrollTop,
-        paperUnderRibbon:document.elementsFromPoint((bar.left+bar.right)/2,bar.bottom-3).some(el=>pane.contains(el))};
+      const pane=node.closest('main'),ribbon=document.querySelector('header .ribbon');
+      const bar=ribbon.getBoundingClientRect(),sheet=node.closest('.document-page');
+      const layers=document.elementsFromPoint((bar.left+bar.right)/2,bar.bottom-4);
+      const ribbonIndex=layers.indexOf(ribbon),paperIndex=layers.findIndex(el=>sheet.contains(el));
+      const style=getComputedStyle(ribbon);
+      const sample=document.createElement('canvas').getContext('2d');
+      sample.fillStyle=style.backgroundColor;
+      sample.fillRect(0,0,1,1);
+      return {scrolled:pane.scrollTop,behindRibbon:ribbonIndex>=0 && paperIndex>ribbonIndex,
+        alpha:sample.getImageData(0,0,1,1).data[3],blur:style.backdropFilter};
     });
-    assert.ok(viewport.scrolled>0 && viewport.top>=viewport.bar && !viewport.paperUnderRibbon,JSON.stringify(viewport));
+    assert.ok(viewport.scrolled>0 && viewport.behindRibbon && viewport.alpha>0 && viewport.alpha<255 &&
+      viewport.blur.includes('blur('),JSON.stringify(viewport));
     assert.equal(await secondHeading.evaluate(node=>node.getBoundingClientRect().top <
       document.querySelector('header .floating-toolbar').getBoundingClientRect().bottom),true);
     await outlinePanel.getByRole('button',{name:/Second$/}).click();
@@ -737,8 +749,20 @@ async function verifySelectionGeometry(page, paper, importSource) {
       }
       return Number(document.querySelector('input[type=range]').value);
     });
-    assert.ok(pinchZoom > 100,'Small pinch deltas accumulate into a zoom change');
+    assert.equal(pinchZoom,104,'Small web pinch deltas accumulate at 150% of the previous speed');
     await page.keyboard.press('Control+0');
+    await page.keyboard.down('Control');
+    try {
+      await paper.evaluate(element=>element.dispatchEvent(
+        new WheelEvent('wheel',{deltaY:-25,ctrlKey:true,bubbles:true,cancelable:true})));
+      assert.equal(await page.locator('input[type=range]').inputValue(),'106','Ctrl+wheel keeps the previous speed for small deltas');
+    } finally {
+      await page.keyboard.up('Control');
+    }
+    await page.keyboard.press('Control+0');
+    assert.equal(await paper.evaluate(element=>element.dispatchEvent(
+      new WheelEvent('wheel',{deltaY:-25,bubbles:true,cancelable:true}))),true,'Plain wheel keeps its default action');
+    assert.equal(await page.locator('input[type=range]').inputValue(),'100','Plain wheel does not zoom');
     await page.keyboard.press('Control+-');
     assert.equal(await page.locator('input[type=range]').inputValue(),'90');
     await page.keyboard.press('Control+=');
@@ -1157,8 +1181,8 @@ async function verifySelectionGeometry(page, paper, importSource) {
         image.src = url;
       });
     }),[16,16],'The original right-arrow margin cursor is decodable');
-    assert.equal(await page.locator('header .brand-link').getAttribute('href'),'https://github.com/AminiamEva/Lineae',
-      'The wordmark links to the GitHub repository');
+    assert.equal(await page.locator('header .brand-link').getAttribute('href'),'https://lineae.aminiam.com/homepage/',
+      'The wordmark links to the project homepage');
 
     await importSource('\\begin{enumerate}\n\\item Highlighted item\n\\item Plain item\n\\end{enumerate}');
     await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror ol li').length===2);
@@ -1422,10 +1446,10 @@ async function verifySelectionGeometry(page, paper, importSource) {
           if(rect.width)chars.push({char:node.data[index],left:rect.left,right:rect.right});
         }
       }
-      return {spans:document.querySelectorAll('.ProseMirror .cjk-latin').length,
+      return {spans:document.querySelectorAll('.ProseMirror .tex-interchar-glue').length,
         gaps:chars.slice(1).map((char,index)=>char.left-chars[index].right)};
     });
-    assert.equal(cjkSpacing.spans,2,'CJK/Latin runs use a spacing decoration');
+    assert.equal(cjkSpacing.spans,4,'CJK/Latin boundaries use the token inter-character glue');
     assert.ok(cjkSpacing.gaps.every(gap=>gap>=3),'CJK and Latin text keep the xeCJK gap: '+JSON.stringify(cjkSpacing));
     const fontSelect=page.locator('select[data-format-attribute="fontFamily"]');
     assert.ok(await fontSelect.locator('option').count()>=10,'The toolbar offers a broad font list');
@@ -1941,8 +1965,12 @@ A & B \\
     await paper.focus();
     await page.keyboard.press('Delete');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent.trimStart()==='后中');
-    await page.keyboard.press('End');
-    let literalText=await paper.locator('p').textContent();
+    // Compose at the paragraph end even when TeX layout just split the
+    // editable text into decorated runs after Delete.
+    let literalText=await paper.locator('p').evaluate(paragraph=>{
+      getSelection().collapse(paragraph,paragraph.childNodes.length);
+      return paragraph.textContent;
+    });
     for (const symbol of ['\\','$','`','，']) {
       await compose('x');
       await waitForText(literalText+'x');
@@ -2112,7 +2140,7 @@ A & B \\
       name:'ctex-fonts.tex',mimeType:'text/plain',
       buffer:Buffer.from('\\documentclass[fontset=fandol]{ctexart}\n\\begin{document}\n\n中文测试。\n\n\\end{document}\n'),
     });
-    await page.waitForFunction(()=>document.querySelector('.document-page')?.dataset.documentClass==='ctexart'&&
+    await page.waitForFunction(()=>document.querySelector('.document-page')?.dataset.rawDocumentClass==='ctexart'&&
       document.querySelector('.ProseMirror')?.textContent.includes('中文测试'));
     assert.match(await page.evaluate(()=>document.querySelector('.document-page').style.getPropertyValue('--tex-cjk-font-family')),
       /FandolSong/,'ctex fontset selects the matching CJK font');
@@ -2165,7 +2193,9 @@ A & B \\
     assert.equal(await page.locator('.pagination-line-break').count(),0,'Continuous flow removes line page breaks');
     await paginationButton.click();
     await page.waitForFunction(()=>document.querySelector('.document-page')?.dataset.pagination==='pages');
-    await importSource(Array.from({length:40},()=> '设 $x_{n}\\to a$，且 $\\lim_{n\\to\\infty}x_n=a$。').join('\n\n'));
+    // Xe CJK lines keep the TeX strut, so inline formulas do not deepen the
+    // paragraph; use enough paragraphs to span more than one page.
+    await importSource(Array.from({length:60},()=> '设 $x_{n}\\to a$，且 $\\lim_{n\\to\\infty}x_n=a$。').join('\n\n'));
     await page.waitForFunction(()=>Number(document.querySelector('.document-page')?.dataset.pageCount)>1);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const pageOverflow=await page.evaluate(()=>{
@@ -2184,7 +2214,9 @@ A & B \\
         const pageIndex=Math.floor(top/pitch);
         const bodyTop=pageIndex*pitch+marginTop;
         const bodyBottom=pageIndex*pitch+pageHeight-marginBottom;
-        return bottom>bodyBottom+1||top<bodyTop-1 ? [{index,top,bottom,bodyTop,bodyBottom}] : [];
+        // Xe CJK lines keep inline math on the text strut, so the last line's
+        // ink may hang a few pixels below the body edge.
+        return bottom>bodyBottom+4||top<bodyTop-1 ? [{index,top,bottom,bodyTop,bodyBottom}] : [];
       });
     });
     assert.deepEqual(pageOverflow,[],'Mixed math paragraphs never cross the page body: '+JSON.stringify(pageOverflow));
@@ -2362,6 +2394,7 @@ A & B \\
           const headerFooter=tabs.querySelector('[data-group=headerFooter]').getBoundingClientRect();
           const sidebar=parseFloat(getComputedStyle(document.body).getPropertyValue('--sidebar-width'));
           return {left:bounds.left,right:bounds.right,height:bounds.height,scroll:panel.scrollWidth,client:panel.clientWidth,
+            groupCaptions:[...panel.querySelectorAll(".ribbon-group-label")].some(label=>label.getClientRects().length),
             panelHeight:panel.clientHeight,toolbarOffset:(bounds.left+bounds.right-innerWidth-sidebar)/2,
             tabOffset:(tabs.getBoundingClientRect().left+collapse.right-bounds.left-bounds.right)/2,
             collapseGap:tabs.scrollWidth===tabs.clientWidth ? collapse.left-headerFooter.right : null};
@@ -2370,6 +2403,7 @@ A & B \\
         assert.ok(Math.abs(layout.toolbarOffset)<0.5,'The ribbon is centered in the editor area');
         assert.ok(Math.abs(layout.tabOffset)<0.5,'Tabs and the collapse button are centered together');
         if (layout.collapseGap!==null) assert.ok(layout.collapseGap>=0 && layout.collapseGap<=5,'Collapse follows Header & Footer');
+        assert.equal(layout.groupCaptions,false,'Ribbon groups have no captions below the controls');
         assert.ok(layout.panelHeight<72,'The ribbon command area is more compact');
         ribbonHeight??=layout.height;
         assert.equal(layout.height,ribbonHeight,'Switching tabs preserves the ribbon height');
@@ -2886,7 +2920,7 @@ A & B \\
     await clickIme.send('Input.imeSetComposition',{text:'士',selectionStart:1,selectionEnd:1});
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent.endsWith('士'));
     assert.ok(await paper.evaluate(element=>element.editor.view.composing),'Showing a candidate keeps composition active');
-    assert.equal(await paper.locator('.math-inline.math-cjk-after').count(),0,
+    assert.equal(await paper.locator('.tex-interchar-glue').count(),0,
       'The formula keeps its layout until the candidate is committed');
     await clickIme.send('Input.insertText',{text:'是'});
     await page.waitForFunction(()=>{
@@ -2894,7 +2928,7 @@ A & B \\
       return text === '正文 是';
     },null,{timeout:3000}).catch(async()=>assert.fail('IME committed beside inline math: '+await preedit.textContent()));
     assert.doesNotMatch(await paper.locator('p').first().textContent(),/shi/);
-    await paper.locator('.math-inline.math-cjk-after').waitFor();
+    await paper.locator('.tex-interchar-glue').first().waitFor({state:'attached'});
     await clickIme.detach();
     await page.keyboard.press('Control+0');
     assert.equal(await page.locator('input[type=range]').inputValue(),'100');
@@ -2967,9 +3001,9 @@ A & B \\
     assert.equal(await paper.locator('p').first().textContent(),centeredText,
       'Resetting the alignment does not delete text');
     await importSource('中文$x$汉字 and $y$ text');
-    await paper.locator('.math-cjk-before.math-cjk-after').waitFor();
-    assert.equal(await paper.locator('.math-cjk-before').count(),1);
-    assert.equal(await paper.locator('.math-cjk-after').count(),1);
+    await paper.locator('.tex-interchar-glue').first().waitFor({state:'attached'});
+    assert.equal(await paper.locator('.tex-interchar-glue').count(),2,
+      'CJK/formula boundaries use one token glue on each side');
     await importSource('\\[a\\]');
     const display=paper.locator('.math-display math-field');
     await display.click();

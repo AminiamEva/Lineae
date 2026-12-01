@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Schema} from '@tiptap/pm/model';
 import {richSourceMap,bindRichSpans} from '../apps/web/src/typesetting/rtex/rich-source-map.mjs';
-import {paragraphFrame,paragraphHit,paragraphLineEdge} from '../apps/web/src/typesetting/rtex/paragraph-geometry.mjs';
+import {paragraphFrame,paragraphHit,paragraphLineEdge,paragraphSelectionRows} from '../apps/web/src/typesetting/rtex/paragraph-geometry.mjs';
 import {completePageDeltas} from '../apps/web/src/typesetting/rtex/page-deltas.mjs';
 import {changedTextblocks} from '../apps/web/src/editor/changed-textblocks.mjs';
 import {EditorState,TextSelection} from '@tiptap/pm/state';
@@ -59,6 +59,26 @@ test('grouped undo and redo restore the exact authoring bytes, including after a
   assert.equal(history.matches(0,b),false);
 });
 const file='main.tex';
+test('the paper maps canonically equivalent glyphs back to authored grapheme offsets across sheets',()=>{
+  for(const [text,drawn,offsets] of [['e\u0301好','é好',[0,2,3]],['é好','e\u0301好',[0,1,2]],
+      ['e\u0301好','e\u0301好',[0,2,3]],['😀好','😀好',[0,2,3]]]){
+    const entry={element:{},text};
+    const characters=Array.from(drawn);
+    const fragments=[],pages=new Map();
+    for(const [index,chars] of [characters.slice(0,-1),characters.slice(-1)].entries()){
+      const page=index+1;
+      const items=chars.map((c,i)=>['g',1,c.codePointAt(0),0,10+10*i,100,10]);
+      pages.set(page,{dl:{page_width:100,page_height:200,lines:[{x:10,y:100,h:10,d:2,items}]}});
+      fragments.push({page,first_line:page,last_line:page,xs:[10],baselines:[100]});
+    }
+    const frame=paragraphFrame({placements:[{par_id:1,fragments}]},pages,new Map([[1,entry]]));
+    const para=frame.byElement.get(entry.element);
+    assert.deepEqual([...para.stops.keys()],offsets);
+    assert.deepEqual(paragraphSelectionRows(para,0,text.length).map(r=>r.page),[1,2]);
+    assert.deepEqual(paragraphSelectionRows(para,offsets[1],text.length).map(r=>r.page),[2]);
+    assert.equal(paragraphHit(frame,2,.19,.48).offset,text.length);
+  }
+});
 function fixture(){
   const values=['rj','','','rj','中文𝔸','22'];
   const nodes=values.map(p),elements=nodes.map(()=>({nodeType:1})),doc=schema.nodes.doc.create(null,nodes);

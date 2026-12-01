@@ -1,0 +1,601 @@
+{
+ "name": "pr56-caption-tikz-multiline",
+ "ok": true,
+ "sourceHash": "8a7b3336dde995533af4ebd8aee3b3edf32493e01ed8068399179810be97a05e",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "R",
+     "x": 291.621,
+     "y": 72.477,
+     "w": 7.562,
+     "h": 8.847
+    },
+    {
+     "text": "1",
+     "x": 299.186,
+     "y": 76.045,
+     "w": 3.968,
+     "h": 6.193
+    },
+    {
+     "text": "图",
+     "x": 62.362,
+     "y": 103.979,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "1:",
+     "x": 75.57,
+     "y": 103.919,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "Montgomery",
+     "x": 87.704,
+     "y": 103.919,
+     "w": 55.113,
+     "h": 9.963
+    },
+    {
+     "text": "接线示意：同一块",
+     "x": 146.057,
+     "y": 103.979,
+     "w": 79.382,
+     "h": 9.963
+    },
+    {
+     "text": "a",
+     "x": 228.679,
+     "y": 105.035,
+     "w": 5.26,
+     "h": 8.847
+    },
+    {
+     "text": "×",
+     "x": 236.015,
+     "y": 102.485,
+     "w": 7.741,
+     "h": 12.951
+    },
+    {
+     "text": "b",
+     "x": 245.833,
+     "y": 105.035,
+     "w": 4.274,
+     "h": 8.847
+    },
+    {
+     "text": "×",
+     "x": 252.178,
+     "y": 102.485,
+     "w": 7.741,
+     "h": 12.951
+    },
+    {
+     "text": "c",
+     "x": 261.996,
+     "y": 105.035,
+     "w": 4.304,
+     "h": 8.847
+    },
+    {
+     "text": "长方体单晶上，电流经一对相对侧面注入/流出、在另一对侧",
+     "x": 269.553,
+     "y": 103.979,
+     "w": 263.366,
+     "h": 9.963
+    },
+    {
+     "text": "面测电压；(a)(b)",
+     "x": 62.362,
+     "y": 119.521,
+     "w": 75.835,
+     "h": 9.963
+    },
+    {
+     "text": "两组构型各测一次，即可自洽分离",
+     "x": 141.515,
+     "y": 119.521,
+     "w": 149.439,
+     "h": 9.963
+    },
+    {
+     "text": "ρ",
+     "x": 294.273,
+     "y": 120.577,
+     "w": 5.151,
+     "h": 8.847
+    },
+    {
+     "text": "a",
+     "x": 299.423,
+     "y": 124.145,
+     "w": 4.317,
+     "h": 6.193
+    },
+    {
+     "text": "与",
+     "x": 307.561,
+     "y": 119.521,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "ρ",
+     "x": 320.841,
+     "y": 120.577,
+     "w": 5.151,
+     "h": 8.847
+    },
+    {
+     "text": "b",
+     "x": 325.992,
+     "y": 124.145,
+     "w": 3.501,
+     "h": 6.193
+    },
+    {
+     "text": "。",
+     "x": 329.993,
+     "y": 119.521,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "图",
+     "x": 62.362,
+     "y": 204.346,
+     "w": 9.963,
+     "h": 9.963
+    },
+    {
+     "text": "2:",
+     "x": 75.535,
+     "y": 204.286,
+     "w": 7.751,
+     "h": 9.963
+    },
+    {
+     "text": "van",
+     "x": 87.65,
+     "y": 204.286,
+     "w": 15.233,
+     "h": 9.963
+    },
+    {
+     "text": "der",
+     "x": 106.08,
+     "y": 204.286,
+     "w": 13.868,
+     "h": 9.963
+    },
+    {
+     "text": "Pauw",
+     "x": 123.166,
+     "y": 204.286,
+     "w": 23.95,
+     "h": 9.963
+    },
+    {
+     "text": "接线示意：四个小接触位于任意形状薄样品的周界上，两种电流/电压构型各测一次即可",
+     "x": 150.318,
+     "y": 204.346,
+     "w": 382.595,
+     "h": 9.963
+    },
+    {
+     "text": "解出电阻率；加垂直磁场并正反场、正反电流平均可得霍尔载流子浓度与迁移率。",
+     "x": 62.362,
+     "y": 219.888,
+     "w": 358.654,
+     "h": 9.963
+    },
+    {
+     "text": "1",
+     "x": 295.147,
+     "y": 801.385,
+     "w": 4.981,
+     "h": 9.963
+    }
+   ],
+   "lines": [
+    {
+     "y": 72.477,
+     "baseline": 81.324,
+     "x": 291.621,
+     "xMax": 299.183,
+     "text": "R"
+    },
+    {
+     "y": 76.045,
+     "baseline": 82.238,
+     "x": 299.186,
+     "xMax": 303.154,
+     "text": "1"
+    },
+    {
+     "y": 102.485,
+     "baseline": 115.436,
+     "x": 62.362,
+     "xMax": 532.919,
+     "text": "××1:Montgomery图接线示意：同一块长方体单晶上，电流经一对相对侧面注入/流出、在另一对侧abc"
+    },
+    {
+     "y": 119.521,
+     "baseline": 129.484,
+     "x": 62.362,
+     "xMax": 339.956,
+     "text": "面测电压；(a)(b)两组构型各测一次，即可自洽分离与。ρρ"
+    },
+    {
+     "y": 124.145,
+     "baseline": 130.338,
+     "x": 299.423,
+     "xMax": 329.493,
+     "text": "ab"
+    },
+    {
+     "y": 204.286,
+     "baseline": 214.309,
+     "x": 62.362,
+     "xMax": 532.913,
+     "text": "2:vanderPauw图接线示意：四个小接触位于任意形状薄样品的周界上，两种电流/电压构型各测一次即可"
+    },
+    {
+     "y": 219.888,
+     "baseline": 229.851,
+     "x": 62.362,
+     "xMax": 421.016,
+     "text": "解出电阻率；加垂直磁场并正反场、正反电流平均可得霍尔载流子浓度与迁移率。"
+    },
+    {
+     "y": 801.385,
+     "baseline": 811.348,
+     "x": 295.147,
+     "xMax": 300.128,
+     "text": "1"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "XGWPLR+CMMI10",
+   "prefix": "XGWPLR",
+   "base": "CMMI10",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "IPPIQB+CMR7",
+   "prefix": "IPPIQB",
+   "base": "CMR7",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "EIFVSS+FandolSong-Regular-Identity-H",
+   "prefix": "EIFVSS",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "ROCUBN+LMRoman10-Regular-Identity-H",
+   "prefix": "ROCUBN",
+   "base": "LMRoman10-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "WJUNHB+CMSY10",
+   "prefix": "WJUNHB",
+   "base": "CMSY10",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "VFUAVA+CMMI7",
+   "prefix": "VFUAVA",
+   "base": "CMMI7",
+   "type": "Type 1C",
+   "encoding": "Builtin",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "R",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "XGWPLR+CMMI10",
+    "size": 15,
+    "x": 327.75,
+    "y": 81.75
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "CMR7",
+    "family": "IPPIQB+CMR7",
+    "size": 10,
+    "x": 336.75,
+    "y": 85.5
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 117
+   },
+   {
+    "text": "1: Montgomery",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "ROCUBN+LMRoman10",
+    "size": 15,
+    "x": 84.75,
+    "y": 117
+   },
+   {
+    "text": "接线示意：同一块",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 164.25,
+    "y": 117
+   },
+   {
+    "text": "a",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "XGWPLR+CMMI10",
+    "size": 15,
+    "x": 257.25,
+    "y": 118.5
+   },
+   {
+    "text": "×",
+    "bold": false,
+    "font": "CMSY10",
+    "family": "WJUNHB+CMSY10",
+    "size": 15,
+    "x": 265.5,
+    "y": 115.5
+   },
+   {
+    "text": "b",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "XGWPLR+CMMI10",
+    "size": 15,
+    "x": 276.75,
+    "y": 118.5
+   },
+   {
+    "text": "×",
+    "bold": false,
+    "font": "CMSY10",
+    "family": "WJUNHB+CMSY10",
+    "size": 15,
+    "x": 283.5,
+    "y": 115.5
+   },
+   {
+    "text": "c",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "XGWPLR+CMMI10",
+    "size": 15,
+    "x": 294.75,
+    "y": 118.5
+   },
+   {
+    "text": "长方体单晶上，电流经一对相对侧面注入",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 303,
+    "y": 117
+   },
+   {
+    "text": "/",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "ROCUBN+LMRoman10",
+    "size": 15,
+    "x": 504.75,
+    "y": 117
+   },
+   {
+    "text": "流出、在另一对侧",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 510,
+    "y": 117
+   },
+   {
+    "text": "面测电压；",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 134.25
+   },
+   {
+    "text": "(a)(b)",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "ROCUBN+LMRoman10",
+    "size": 15,
+    "x": 126,
+    "y": 134.25
+   },
+   {
+    "text": "两组构型各测一次，即可自洽分离",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 159,
+    "y": 134.25
+   },
+   {
+    "text": "ρ",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "XGWPLR+CMMI10",
+    "size": 15,
+    "x": 330.75,
+    "y": 135.75
+   },
+   {
+    "text": "a",
+    "bold": false,
+    "font": "CMMI7",
+    "family": "VFUAVA+CMMI7",
+    "size": 10,
+    "x": 336.75,
+    "y": 139.5
+   },
+   {
+    "text": "与",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 345.75,
+    "y": 134.25
+   },
+   {
+    "text": "ρ",
+    "bold": false,
+    "font": "CMMI10",
+    "family": "XGWPLR+CMMI10",
+    "size": 15,
+    "x": 360.75,
+    "y": 135.75
+   },
+   {
+    "text": "b",
+    "bold": false,
+    "font": "CMMI7",
+    "family": "VFUAVA+CMMI7",
+    "size": 10,
+    "x": 366.75,
+    "y": 139.5
+   },
+   {
+    "text": "。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 371.25,
+    "y": 134.25
+   },
+   {
+    "text": "图",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 230.25
+   },
+   {
+    "text": "2: van der Pauw",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "ROCUBN+LMRoman10",
+    "size": 15,
+    "x": 84.75,
+    "y": 229.5
+   },
+   {
+    "text": "接线示意：四个小接触位于任意形状薄样品的周界上，两种电流",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 168.75,
+    "y": 230.25
+   },
+   {
+    "text": "/",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "ROCUBN+LMRoman10",
+    "size": 15,
+    "x": 481.5,
+    "y": 229.5
+   },
+   {
+    "text": "电压构型各测一次即可",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 487.5,
+    "y": 230.25
+   },
+   {
+    "text": "解出电阻率；加垂直磁场并正反场、正反电流平均可得霍尔载流子浓度与迁移率。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "EIFVSS+FandolSong",
+    "size": 15,
+    "x": 70.5,
+    "y": 247.5
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman10-Regular",
+    "family": "ROCUBN+LMRoman10",
+    "size": 15,
+    "x": 332.25,
+    "y": 901.5
+   }
+  ]
+ ],
+ "toc": [],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

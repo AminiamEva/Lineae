@@ -322,7 +322,8 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     }
     const width=page.clientWidth;
     const height=page.clientHeight;
-    overlay.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    // The marks are already in unzoomed CSS pixels. An SVG viewBox would
+    // rescale and center them when pagination changes the sheet height.
     const marks=document.createDocumentFragment();
     const color='rgba(128,128,128,.58)';
     const range=document.createRange();
@@ -337,7 +338,9 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     const editable=editor.view.dom;
     const focus=editable.contains(document.activeElement)&&document.activeElement!==editable
       ?document.activeElement:document.getSelection()?.focusNode;
-    const active=(focus?.nodeType===1?focus:focus?.parentElement);
+    const head=editor.state.selection.$head;
+    const active=hybrid&&document.activeElement===editable&&!composing&&!editor.view.composing&&head.depth
+      ? editor.view.nodeDOM(head.before()) : focus?.nodeType===1?focus:focus?.parentElement;
     const markedBlocks=selector=>{
       if(!hybrid)return editable.querySelectorAll(selector);
       const match=active?.closest(selector);
@@ -365,15 +368,20 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
         }
         const rect=rects.reduce((last, rect) => !last || rect.top>last.top+lineHeight/2 || (Math.abs(rect.top-last.top)<lineHeight/2 && rect.right>last.right) ? rect : last, null);
         let y=bounds.top+lineHeight/2, endY=rect?(rect.top+rect.bottom)/2:y;
+        let endX=rect?.right??bounds.left+indent;
         if(hybrid){
           const size=parseFloat(style.fontSize);
-          const center=point=>point ? markCenter((point.top-pageRect.top)/zoom+fontMetrics(point.element,point.char).aboveRange,size) :
-            markCenter(bounds.top+(parseFloat(style.paddingTop)||0)+fontMetrics(block).aboveLine,size);
+          const center=point=>markCenter(point ? Number.isFinite(point.baseline)?(point.baseline-pageRect.top)/zoom :
+            (point.top-pageRect.top)/zoom+fontMetrics(point.element,point.char).aboveRange :
+            bounds.top+(parseFloat(style.paddingTop)||0)+fontMetrics(block).aboveLine,size);
           y=center(textBoundary(block,0));
-          endY=center(textBoundary(block,block.textContent.length));
+          const length=editor.state.doc.resolve(editor.view.posAtDOM(block,0)).parent.content.size;
+          const endPoint=textBoundary(block,length);
+          endY=center(endPoint);
+          if(endPoint)endX=(endPoint.x-pageRect.left)/zoom;
         }
         const mark=shape('text',{
-          x:(rect?.right??bounds.left+indent)+3,
+          x:endX+3,
           y:endY,
           'font-size':lineHeight*.55,
           'font-family':'sans-serif',
@@ -577,7 +585,10 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
   window.addEventListener('resize',scheduleLayout,{signal});
   // Pagination changes block translations through a stylesheet, which is not
   // observable from the page subtree.
-  window.addEventListener('lineae-layout',scheduleLayout,{signal});
+  window.addEventListener('lineae-layout',()=>{
+    if(!document.body.classList.contains('native-tex-rich-edit')){scheduleLayout();return;}
+    cancelAnimationFrame(marksFrame);drawMarks();scheduleCaret();
+  },{signal});
   paper.addEventListener('load',scheduleLayout,{capture:true,signal});
   document.fonts?.addEventListener('loadingdone',scheduleLayout,{signal});
   textCaret.watchPreferences(()=>scheduleCaret(),signal);

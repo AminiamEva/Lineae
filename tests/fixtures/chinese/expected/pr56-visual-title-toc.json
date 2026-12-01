@@ -1,0 +1,683 @@
+{
+ "name": "pr56-visual-title-toc",
+ "ok": true,
+ "sourceHash": "212f21511dfd40319783cff0bb9be4b4ec523efd49eeaf24990b9ce81a6809d9",
+ "pages": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "words": [
+    {
+     "text": "基于虚拟仪器技术的电路实验",
+     "x": 163.331,
+     "y": 85.73,
+     "w": 268.612,
+     "h": 20.662
+    },
+    {
+     "text": "许肇哲",
+     "x": 276.119,
+     "y": 132.028,
+     "w": 43.039,
+     "h": 14.346
+    },
+    {
+     "text": "2026.11.10",
+     "x": 265.617,
+     "y": 162.677,
+     "w": 64.041,
+     "h": 14.346
+    },
+    {
+     "text": "目录",
+     "x": 34.016,
+     "y": 218.569,
+     "w": 34.431,
+     "h": 17.215
+    },
+    {
+     "text": "1",
+     "x": 34.016,
+     "y": 254.818,
+     "w": 6.731,
+     "h": 11.955
+    },
+    {
+     "text": "概述",
+     "x": 51.948,
+     "y": 253.933,
+     "w": 23.91,
+     "h": 11.955
+    },
+    {
+     "text": "1",
+     "x": 554.529,
+     "y": 254.818,
+     "w": 6.731,
+     "h": 11.955
+    },
+    {
+     "text": "2",
+     "x": 34.016,
+     "y": 285.553,
+     "w": 6.731,
+     "h": 11.955
+    },
+    {
+     "text": "伏安法测电阻",
+     "x": 51.948,
+     "y": 284.668,
+     "w": 71.731,
+     "h": 11.955
+    },
+    {
+     "text": "1",
+     "x": 554.529,
+     "y": 285.553,
+     "w": 6.731,
+     "h": 11.955
+    },
+    {
+     "text": "3",
+     "x": 34.016,
+     "y": 316.287,
+     "w": 6.731,
+     "h": 11.955
+    },
+    {
+     "text": "结论",
+     "x": 51.948,
+     "y": 315.402,
+     "w": 23.91,
+     "h": 11.955
+    },
+    {
+     "text": "1",
+     "x": 554.529,
+     "y": 316.287,
+     "w": 6.731,
+     "h": 11.955
+    },
+    {
+     "text": "1",
+     "x": 34.016,
+     "y": 358.575,
+     "w": 9.692,
+     "h": 17.215
+    },
+    {
+     "text": "概述",
+     "x": 60.923,
+     "y": 357.301,
+     "w": 34.431,
+     "h": 17.215
+    },
+    {
+     "text": "实验内容:",
+     "x": 57.926,
+     "y": 393.518,
+     "w": 51.073,
+     "h": 11.955
+    },
+    {
+     "text": "伏安法测电阻与二极管伏安特性；设计电路探究",
+     "x": 114.195,
+     "y": 393.518,
+     "w": 251.059,
+     "h": 11.955
+    },
+    {
+     "text": "Fano",
+     "x": 369.151,
+     "y": 393.446,
+     "w": 24.879,
+     "h": 11.955
+    },
+    {
+     "text": "线形。",
+     "x": 397.927,
+     "y": 393.518,
+     "w": 35.866,
+     "h": 11.955
+    },
+    {
+     "text": "2",
+     "x": 34.016,
+     "y": 435.733,
+     "w": 9.692,
+     "h": 17.215
+    },
+    {
+     "text": "伏安法测电阻",
+     "x": 60.923,
+     "y": 434.459,
+     "w": 103.292,
+     "h": 17.215
+    },
+    {
+     "text": "利用虚拟仪器分别测量",
+     "x": 57.926,
+     "y": 470.676,
+     "w": 119.552,
+     "h": 11.955
+    },
+    {
+     "text": "1000",
+     "x": 181.375,
+     "y": 470.604,
+     "w": 23.432,
+     "h": 11.955
+    },
+    {
+     "text": "欧电阻和",
+     "x": 208.705,
+     "y": 470.676,
+     "w": 47.821,
+     "h": 11.955
+    },
+    {
+     "text": "50",
+     "x": 260.423,
+     "y": 470.604,
+     "w": 11.716,
+     "h": 11.955
+    },
+    {
+     "text": "欧电阻的阻值。",
+     "x": 276.036,
+     "y": 470.676,
+     "w": 83.686,
+     "h": 11.955
+    },
+    {
+     "text": "3",
+     "x": 34.016,
+     "y": 512.892,
+     "w": 9.692,
+     "h": 17.215
+    },
+    {
+     "text": "结论",
+     "x": 60.923,
+     "y": 511.618,
+     "w": 34.431,
+     "h": 17.215
+    },
+    {
+     "text": "完成测量并记录结果。",
+     "x": 57.926,
+     "y": 547.834,
+     "w": 119.552,
+     "h": 11.955
+    },
+    {
+     "text": "1",
+     "x": 294.709,
+     "y": 811.118,
+     "w": 5.858,
+     "h": 11.955
+    }
+   ],
+   "lines": [
+    {
+     "y": 85.73,
+     "baseline": 106.392,
+     "x": 163.331,
+     "xMax": 431.943,
+     "text": "基于虚拟仪器技术的电路实验"
+    },
+    {
+     "y": 132.028,
+     "baseline": 146.374,
+     "x": 276.119,
+     "xMax": 319.158,
+     "text": "许肇哲"
+    },
+    {
+     "y": 162.677,
+     "baseline": 177.023,
+     "x": 265.617,
+     "xMax": 329.658,
+     "text": "2026.11.10"
+    },
+    {
+     "y": 218.569,
+     "baseline": 235.784,
+     "x": 34.016,
+     "xMax": 68.447,
+     "text": "目录"
+    },
+    {
+     "y": 253.933,
+     "baseline": 266.773,
+     "x": 34.016,
+     "xMax": 561.26,
+     "text": "概述11"
+    },
+    {
+     "y": 284.668,
+     "baseline": 297.508,
+     "x": 34.016,
+     "xMax": 561.26,
+     "text": "伏安法测电阻21"
+    },
+    {
+     "y": 315.402,
+     "baseline": 328.242,
+     "x": 34.016,
+     "xMax": 561.26,
+     "text": "结论31"
+    },
+    {
+     "y": 357.301,
+     "baseline": 375.79,
+     "x": 34.016,
+     "xMax": 95.354,
+     "text": "概述1"
+    },
+    {
+     "y": 393.446,
+     "baseline": 405.473,
+     "x": 57.926,
+     "xMax": 433.793,
+     "text": "Fano实验内容:伏安法测电阻与二极管伏安特性；设计电路探究线形。"
+    },
+    {
+     "y": 434.459,
+     "baseline": 452.948,
+     "x": 34.016,
+     "xMax": 164.215,
+     "text": "伏安法测电阻2"
+    },
+    {
+     "y": 470.604,
+     "baseline": 482.631,
+     "x": 57.926,
+     "xMax": 359.722,
+     "text": "100050利用虚拟仪器分别测量欧电阻和欧电阻的阻值。"
+    },
+    {
+     "y": 511.618,
+     "baseline": 530.107,
+     "x": 34.016,
+     "xMax": 95.354,
+     "text": "结论3"
+    },
+    {
+     "y": 547.834,
+     "baseline": 559.789,
+     "x": 57.926,
+     "xMax": 177.478,
+     "text": "完成测量并记录结果。"
+    },
+    {
+     "y": 811.118,
+     "baseline": 823.073,
+     "x": 294.709,
+     "xMax": 300.567,
+     "text": "1"
+    }
+   ]
+  }
+ ],
+ "fonts": [
+  {
+   "name": "DFVHBV+FandolSong-Regular-Identity-H",
+   "prefix": "DFVHBV",
+   "base": "FandolSong-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "YSTYJT+LMRoman12-Regular-Identity-H",
+   "prefix": "YSTYJT",
+   "base": "LMRoman12-Regular",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  },
+  {
+   "name": "YVADTK+FandolSong-Bold-Identity-H",
+   "prefix": "YVADTK",
+   "base": "FandolSong-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": false
+  },
+  {
+   "name": "LAIWNR+LMRoman12-Bold-Identity-H",
+   "prefix": "LAIWNR",
+   "base": "LMRoman12-Bold",
+   "type": "CID Type 0C",
+   "encoding": "Identity-H",
+   "embedded": true,
+   "subset": true,
+   "unicode": true
+  }
+ ],
+ "spans": [
+  [
+   {
+    "text": "基于虚拟仪器技术的电路实验",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "DFVHBV+FandolSong",
+    "size": 31,
+    "x": 183.75,
+    "y": 96.75
+   },
+   {
+    "text": "许肇哲",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "DFVHBV+FandolSong",
+    "size": 22,
+    "x": 310.5,
+    "y": 148.5
+   },
+   {
+    "text": "2026.11.10",
+    "bold": false,
+    "font": "LMRoman12-Regular",
+    "family": "YSTYJT+LMRoman12",
+    "size": 22,
+    "x": 298.5,
+    "y": 183
+   },
+   {
+    "text": "目录",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "YVADTK+FandolSong",
+    "size": 26,
+    "x": 38.25,
+    "y": 246
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "LAIWNR+LMRoman12",
+    "size": 18,
+    "x": 38.25,
+    "y": 286.5
+   },
+   {
+    "text": "概述",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "YVADTK+FandolSong",
+    "size": 18,
+    "x": 58.5,
+    "y": 285.75
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "LAIWNR+LMRoman12",
+    "size": 18,
+    "x": 624,
+    "y": 286.5
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "LAIWNR+LMRoman12",
+    "size": 18,
+    "x": 38.25,
+    "y": 321
+   },
+   {
+    "text": "伏安法测电阻",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "YVADTK+FandolSong",
+    "size": 18,
+    "x": 58.5,
+    "y": 320.25
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "LAIWNR+LMRoman12",
+    "size": 18,
+    "x": 624,
+    "y": 321
+   },
+   {
+    "text": "3",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "LAIWNR+LMRoman12",
+    "size": 18,
+    "x": 38.25,
+    "y": 355.5
+   },
+   {
+    "text": "结论",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "YVADTK+FandolSong",
+    "size": 18,
+    "x": 58.5,
+    "y": 354.75
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "LAIWNR+LMRoman12",
+    "size": 18,
+    "x": 624,
+    "y": 355.5
+   },
+   {
+    "text": "1",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "LAIWNR+LMRoman12",
+    "size": 26,
+    "x": 38.25,
+    "y": 403.5
+   },
+   {
+    "text": "概述",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "YVADTK+FandolSong",
+    "size": 26,
+    "x": 68.25,
+    "y": 402
+   },
+   {
+    "text": "实验内容",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "DFVHBV+FandolSong",
+    "size": 18,
+    "x": 65.25,
+    "y": 442.5
+   },
+   {
+    "text": ":",
+    "bold": false,
+    "font": "LMRoman12-Regular",
+    "family": "YSTYJT+LMRoman12",
+    "size": 18,
+    "x": 119.25,
+    "y": 442.5
+   },
+   {
+    "text": "伏安法测电阻与二极管伏安特性；设计电路探究",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "DFVHBV+FandolSong",
+    "size": 18,
+    "x": 128.25,
+    "y": 442.5
+   },
+   {
+    "text": "Fano",
+    "bold": false,
+    "font": "LMRoman12-Regular",
+    "family": "YSTYJT+LMRoman12",
+    "size": 18,
+    "x": 415.5,
+    "y": 442.5
+   },
+   {
+    "text": "线形。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "DFVHBV+FandolSong",
+    "size": 18,
+    "x": 447.75,
+    "y": 442.5
+   },
+   {
+    "text": "2",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "LAIWNR+LMRoman12",
+    "size": 26,
+    "x": 38.25,
+    "y": 490.5
+   },
+   {
+    "text": "伏安法测电阻",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "YVADTK+FandolSong",
+    "size": 26,
+    "x": 68.25,
+    "y": 489
+   },
+   {
+    "text": "利用虚拟仪器分别测量",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "DFVHBV+FandolSong",
+    "size": 18,
+    "x": 65.25,
+    "y": 529.5
+   },
+   {
+    "text": "1000",
+    "bold": false,
+    "font": "LMRoman12-Regular",
+    "family": "YSTYJT+LMRoman12",
+    "size": 18,
+    "x": 204,
+    "y": 529.5
+   },
+   {
+    "text": "欧电阻和",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "DFVHBV+FandolSong",
+    "size": 18,
+    "x": 234.75,
+    "y": 529.5
+   },
+   {
+    "text": "50",
+    "bold": false,
+    "font": "LMRoman12-Regular",
+    "family": "YSTYJT+LMRoman12",
+    "size": 18,
+    "x": 293.25,
+    "y": 529.5
+   },
+   {
+    "text": "欧电阻的阻值。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "DFVHBV+FandolSong",
+    "size": 18,
+    "x": 310.5,
+    "y": 529.5
+   },
+   {
+    "text": "3",
+    "bold": true,
+    "font": "LMRoman12-Bold",
+    "family": "LAIWNR+LMRoman12",
+    "size": 26,
+    "x": 38.25,
+    "y": 576.75
+   },
+   {
+    "text": "结论",
+    "bold": true,
+    "font": "FandolSong-Bold",
+    "family": "YVADTK+FandolSong",
+    "size": 26,
+    "x": 68.25,
+    "y": 575.25
+   },
+   {
+    "text": "完成测量并记录结果。",
+    "bold": false,
+    "font": "FandolSong-Regular",
+    "family": "DFVHBV+FandolSong",
+    "size": 18,
+    "x": 65.25,
+    "y": 616.5
+   },
+   {
+    "text": "1",
+    "bold": false,
+    "font": "LMRoman12-Regular",
+    "family": "YSTYJT+LMRoman12",
+    "size": 18,
+    "x": 331.5,
+    "y": 912.75
+   }
+  ]
+ ],
+ "toc": [
+  {
+   "level": "section",
+   "number": "1",
+   "title": "概述",
+   "plain": "概述",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {1}概述"
+  },
+  {
+   "level": "section",
+   "number": "2",
+   "title": "伏安法测电阻",
+   "plain": "伏安法测电阻",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {2}伏安法测电阻"
+  },
+  {
+   "level": "section",
+   "number": "3",
+   "title": "结论",
+   "plain": "结论",
+   "page": "1",
+   "anchor": "",
+   "rawTitle": "\\numberline {3}结论"
+  }
+ ],
+ "probes": {},
+ "diagnostics": {
+  "missing": [],
+  "overfull": 0,
+  "underfull": 0
+ }
+}

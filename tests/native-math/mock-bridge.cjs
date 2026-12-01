@@ -9,18 +9,20 @@ module.exports=function installMockNativeTex() {
       try {listener({payload:{sessionId:String(p.session),event}});} catch {}
     }
   };
-  p.pdf=()=>{
+  p.pdf=(pageCount=1)=>{
     const text='BT /F1 18 Tf 72 720 Td (LuaLaTeX PDF fallback) Tj ET\n';
     const size=p.semanticPdf?`${39000000/65781.76} ${55000000/65781.76}`:'612 792';
-    const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    const kids=Array.from({length:pageCount},(_,i)=>(i?5+i:3)+' 0 R').join(' ');
+    const objects=['<< /Type /Catalog /Pages 2 0 R >>',`<< /Type /Pages /Kids [${kids}] /Count ${pageCount} >>`,
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${size}] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>`,
       `<< /Length ${text.length} >>\nstream\n${text}endstream`,
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    while(objects.length<pageCount+4)objects.push(objects[2]);
     let output='%PDF-1.4\n';const offsets=[0];
     for(let i=0;i<objects.length;i++){offsets.push(output.length);output+=`${i+1} 0 obj\n${objects[i]}\nendobj\n`;}
-    const start=output.length;output+='xref\n0 6\n0000000000 65535 f \n';
+    const start=output.length;output+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;
     for(const offset of offsets.slice(1))output+=String(offset).padStart(10,'0')+' 00000 n \n';
-    output+=`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+    output+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
     return [...new TextEncoder().encode(output)];
   };
   const fillRect=CanvasRenderingContext2D.prototype.fillRect;

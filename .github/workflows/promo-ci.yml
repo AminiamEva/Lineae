@@ -1,0 +1,33 @@
+name: Promotional page validation
+on:
+  workflow_call:
+    inputs:
+      page:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  browsers:
+    name: ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps "${{ matrix.browser }}"
+      - name: Validate the staged page
+        env:
+          PROMO_BROWSER: ${{ matrix.browser }}
+          PROMO_PAGE: ${{ inputs.page }}
+        run: node "scripts/ci/$PROMO_PAGE-browser.mjs"

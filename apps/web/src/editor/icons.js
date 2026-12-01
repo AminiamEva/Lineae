@@ -7,7 +7,8 @@ const paths = {
   chevronDown:'M6 9l6 6 6-6',
   chevronLeft:'M15 6l-6 6 6 6',
   chevronRight:'M9 6l6 6-6 6',
-  settings:'M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8 M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
+  // Six-tooth gear: radial teeth at 0/60/120/180/240/300 degrees.
+  settings:'M12 2v4.4M20.7 7l-2.2 1.3M20.7 17l-2.2-1.3M12 22v-4.4M3.3 17l2.2-1.3M3.3 7l2.2 1.3 M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
 
   sourceFile:'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 16h5',
   sourceFind:'M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
@@ -95,6 +96,9 @@ const paths = {
   shading:'M5 13 12 6l7 7-7 7zM19 13c0 2 2 3 2 5a2 2 0 1 1-4 0c0-2 2-3 2-5',
   paragraphBorders:'M4 4h16v16H4zM4 9h16M4 15h16',
   find:'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+  upload:'M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4',
+  link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
+  template:'M5 3h11l3 3v15H5zM16 3v4h4M8 12h8M8 16h5',
   replace:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3',
   selectObjects:'M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5zM9 9h6v6H9z',
   stylePane:'M5 4v16M9 7h10M9 12h10M9 17h7',
@@ -310,6 +314,7 @@ export function decorateToolbar(root) {
     'Literal fence':['fence','插入单个定界符 / Insert a literal delimiter',true],
     '\\prod':['product','插入连乘 / Insert a product',true],
     'Delete table':['delete','删除表格 / Delete table',true],
+    'Start page':['layout','启动页 / Start page',true],
     'Save as':['save','另存为 / Save as',true],
     'Open project':['folderOpen','打开工程 / Open project',true],
     'New project':['folderPlus','新建工程 / New project',true],

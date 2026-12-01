@@ -1,0 +1,29 @@
+.site-registration {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 18px;
+  padding-inline: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ink-3, light-dark(#4d5251, #cbcdd0));
+}
+.site-registration a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+  text-decoration: none;
+}
+.site-registration a:hover,
+.site-registration a:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.site-foot .site-registration {
+  grid-column: 1 / -1;
+}
+@media print {
+  .site-registration { display: none; }
+}
