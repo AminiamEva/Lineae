@@ -2945,12 +2945,21 @@ A & B \\
     for (const [prefix,style] of [['a.','lower-alpha'],['AA.','upper-alpha'],['IV.','upper-roman'],['甲','cjk-heavenly-stem-bare'],['二、','cjk-ideographic-comma']]) {
       await paper.locator('p').first().click();
       await page.keyboard.insertText(prefix);
-      // Windows turns the CJK markers into a fresh composition; without the
-      // commit event the space keydown is swallowed and no rule can fire.
-      await paper.evaluate(element=>{
-        const view=element.editor.view;
-        if(view.composing)element.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
-      });
+      // CDP insertText starts a composition for CJK markers (and can leave
+      // ProseMirror composing after a commit, since it never emits
+      // compositionend). Close it once it lands and wait until the marker is
+      // synced into the document, or the next space keydown is swallowed and
+      // no list rule can fire.
+      await page.waitForFunction(prefix=>{
+        const editor=document.querySelector('.ProseMirror')?.editor;
+        if(!editor)return false;
+        const view=editor.view;
+        if(view.composing){
+          view.dom.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+          return false;
+        }
+        return editor.state.doc.textContent.endsWith(prefix);
+      },prefix,{polling:100,timeout:5000});
       await page.keyboard.press('Space');
       await paper.locator('ol').first().waitFor({timeout:5000}).catch(async()=>{
         assert.fail(JSON.stringify(prefix)+' did not convert to a list; paragraph='+JSON.stringify(await paper.locator('p').first().textContent()));
