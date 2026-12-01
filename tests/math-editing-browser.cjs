@@ -94,6 +94,9 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'networkidle' });
+    // MathLive initialization can outlive network idle; file import listeners
+    // are installed with the editor, so wait before choosing the first file.
+    await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
       const formula='\\frac{x_1}{y^2}';
       const lines=Array.from({length:80},(_,index)=>'Line '+index+' $'+formula+'$.');
