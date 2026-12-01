@@ -2,8 +2,14 @@ const fs=require('fs'),p=require('path'),assert=require('assert/strict'),crypto=
 const {setIndentOnSave,chooseEngine}=require('./workspace-ui-helpers.cjs');
 module.exports=async(context,url,bug)=>{
  const dir=process.env.QA_RUN,log=[],hash=s=>crypto.createHash('sha256').update(s).digest('hex');
+ const originalFixtures=process.env.LINEAE_FIDELITY_ORIGINAL_FIXTURES;
+ const historicalIds={
+  102:['ctan-fontenc'],
+  103:['latex-examples-documents--checkliste-holidays','latex-examples-documents--checkliste-klettersteig','latex-examples-documents--journey-plan-west-highland-way'],
+  104:['texse-34971'],
+ };
  const ids=bug===102?['heading-command']:bug===104?['adjacent-minipage']:['leading-blank-lines','leading-blank-lines-after-heading','leading-blank-lines-with-comment'];
- let cases=ids.map(id=>({id,source:fs.readFileSync(p.join(__dirname,'fixtures/source-fidelity',id+'.tex'),'utf8')}));
+ let cases=(originalFixtures?historicalIds[bug]:ids).map(id=>({id,source:fs.readFileSync(p.join(originalFixtures||p.join(__dirname,'fixtures/source-fidelity'),id+'.tex'),'utf8')}));
  if(bug!==103)for(const eol of ['\n','\r\n'])cases.push({id:'equivalent-'+(eol.length===1?'lf':'crlf'),source:['\\documentclass{article}','\\begin{document}',bug===102?'\\section{A \\LaTeX}':'\\noindent\\begin{minipage}{\\linewidth}Text\\end{minipage}','\\end{document}'].join(eol)});
  if(process.env.FIX_CASE)cases=cases.filter(item=>item.id===process.env.FIX_CASE);
  assert.ok(cases.length,'requested fixture exists');
