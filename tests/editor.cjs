@@ -2960,7 +2960,10 @@ A & B \\
         }
         return editor.state.doc.textContent.endsWith(prefix);
       },prefix,{polling:100,timeout:5000});
-      await page.keyboard.press('Space');
+      // A keydown space after CJK text is routed to the Windows IME candidate
+      // picker, not to text input; the text-insertion path reaches the same
+      // DOM input pipeline and always lands the trailing space.
+      await page.keyboard.insertText(' ');
       await paper.locator('ol').first().waitFor({timeout:5000}).catch(async()=>{
         assert.fail(JSON.stringify(prefix)+' did not convert to a list; paragraph='+JSON.stringify(await paper.locator('p').first().textContent()));
       });
