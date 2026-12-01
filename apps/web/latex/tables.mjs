@@ -1,4 +1,5 @@
 import {columnSpecs,placeRow,serializeSpanningRow} from './table-spans.mjs';
+import {delimiters} from './tblr.mjs';
 
 function parseColumns(spec) {
   const columns = [];
@@ -25,16 +26,11 @@ function parseColumns(spec) {
 }
 
 export function splitCells(line) {
-  const cells = [];
-  let current = '';
-  let escaped = false;
-  for (const char of line) {
-    if (escaped) { current += char; escaped = false; continue; }
-    if (char === '\\') { current += char; escaped = true; continue; }
-    if (char === '&') { cells.push(current); current = ''; continue; }
-    current += char;
-  }
-  cells.push(current);
+  const cells = [],separators=delimiters(line,['&']);
+  if(!separators)return [line];
+  let start=0;
+  for(const token of separators){cells.push(line.slice(start,token.index));start=token.end;}
+  cells.push(line.slice(start));
   return cells;
 }
 
