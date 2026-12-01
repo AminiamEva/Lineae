@@ -126,7 +126,7 @@ import TableHeader from '@tiptap/extension-table-header';
 import { Plugin, Selection, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import {canSplit} from '@tiptap/pm/transform';
 import { DOMParser as ProseMirrorParser, Fragment } from '@tiptap/pm/model';
-import { CellSelection, selectedRect } from '@tiptap/pm/tables';
+import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {changeTableColumns} from './editor/table-columns.mjs';
 import {columnSpecs} from '../latex/table-spans.mjs';
 import {parseColumnLayout} from '../latex/tables.mjs';
@@ -393,7 +393,7 @@ const HistoryTable = Table.extend({
       const command=commands[name];
       commands[name]=(...args)=>props=>{
         let columns,rect;
-        if(['addColumnBefore','addColumnAfter','deleteColumn'].includes(name)) {
+        if(isInTable(props.state) && ['addColumnBefore','addColumnAfter','deleteColumn'].includes(name)) {
           rect=selectedRect(props.state);
           if(rect.table.attrs.columns && !rect.table.attrs.tabularx && !rect.table.attrs.longtable && !rect.table.attrs.tblr) {
             const from=name==='addColumnAfter'?rect.right:rect.left;
