@@ -85,7 +85,7 @@ TikZ 코드를 작성하며 그림을 미리 볼 수 있고, CircuiTikZ의 그�
 
 ## 로컬 빌드
 
-Node.js, npm, Python 3을 설치한 뒤 다음 명령을 실행하세요.
+Node.js, npm을 설치한 뒤 다음 명령을 실행하세요.
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -110,7 +110,7 @@ npm run vendor:tikz
 ```
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 서버를 실행한 뒤 [localhost:8000](http://localhost:8000)에 접속하세요.

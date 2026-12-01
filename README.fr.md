@@ -85,7 +85,7 @@ Le projet en est encore à ses débuts. Certains packages et macros personnalis�
 
 ## Compilation en local
 
-Après avoir installé Node.js, npm et Python 3, lancez les commandes suivantes :
+Après avoir installé Node.js et npm, lancez les commandes suivantes :
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -110,7 +110,7 @@ npm run vendor:tikz
 ```
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 Une fois le serveur lancé, rendez-vous sur [localhost:8000](http://localhost:8000).

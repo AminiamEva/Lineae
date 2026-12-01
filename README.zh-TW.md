@@ -85,7 +85,7 @@
 
 ## 在本機建置
 
-請先安裝 Node.js、npm 與 Python 3，再執行：
+請先安裝 Node.js 與 npm，再執行：
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -110,7 +110,7 @@ npm run vendor:tikz
 ```
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 啟動本機伺服器後，前往 [localhost:8000](http://localhost:8000)。

@@ -427,6 +427,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.style.setProperty('--page-foot-rule-color', furniture.rules.footColor);
     sheetCount = 0;
     page.style.setProperty('--tex-font-size', profile.fontSize);
+    page.style.setProperty('--tex-title-date-size', engineProfile.engine === 'xelatex' ? profile.titleDateFontSize : '');
     page.style.setProperty('--tex-line-height', profile.lineHeight);
     page.style.setProperty('--tex-paragraph-indent', profile.paragraphIndent);
     const quote = name => '"' + String(name).replaceAll('"', '') + '"';

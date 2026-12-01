@@ -12,7 +12,7 @@ export function classify(paths,{full=false,main=false}={}){
     if(/^(README(?:\.[\w-]+)?\.md|LICENSE|CLA(?:\.[\w-]+)?\.md|CONTRIBUTING(?:\.[\w-]+)?\.md)$/.test(path)||/^docs\/.+\.(md|txt|png|jpe?g|webp|svg|pdf)$/.test(path)){
       categories.add('documentation');continue;
     }
-    if(path.startsWith('app/')){categories.add('homepage');result.homepage=true;result.pages=true;continue;}
+    if(path.startsWith('app/')||['scripts/ci/homepage-browser.mjs','scripts/ci/stage-homepage.sh'].includes(path)){categories.add('homepage');result.homepage=true;result.pages=true;continue;}
     if(path.startsWith('.github/')||path.startsWith('scripts/ci/')){categories.add('ci');all('CI or policy configuration');continue;}
     if(/(^|\/)(package(-lock)?\.json|Cargo\.(toml|lock))$/.test(path)){categories.add('dependencies');all('shared dependency or toolchain');continue;}
     if(path.startsWith('tests/')){categories.add('tests');all('test or fixture change');continue;}

@@ -85,7 +85,7 @@ Lineae steht noch am Anfang. Bei komplexen Paketen oder eigenen Makros kann es n
 
 ## Lokal bauen
 
-Node.js, npm und Python 3 installieren und folgende Befehle ausführen:
+Node.js und npm installieren und folgende Befehle ausführen:
 
 ```sh
 git clone https://github.com/AminiamEva/Lineae.git
@@ -110,7 +110,7 @@ npm run vendor:tikz
 ```
 
 ```sh
-python3 -m http.server 8000 --directory apps/web
+npm start
 ```
 
 Nach dem Start des Servers [localhost:8000](http://localhost:8000) im Browser öffnen.

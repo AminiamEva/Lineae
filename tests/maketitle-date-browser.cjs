@@ -14,7 +14,7 @@ const server = createServer(async (request, response) => {
     response.end(await readFile(path));
   } catch { response.writeHead(404).end(); }
 });
-const pageSource = (title, date) => `\\documentclass{article}\n\\title{${title}}\n\\author{Author}\n${date === null ? '' : '\\date{' + date + '}\n'}\\begin{document}\n\\maketitle\n\nBody.\n\n\\end{document}\n`;
+const pageSource = (title, date, documentClass = '\\documentclass{article}') => `${documentClass}\n\\title{${title}}\n\\author{Author}\n${date === null ? '' : '\\date{' + date + '}\n'}\\begin{document}\n\\maketitle\n\nBody.\n\n\\end{document}\n`;
 
 (async () => {
   await new Promise(done => server.listen(0, '127.0.0.1', done));
@@ -26,11 +26,15 @@ const pageSource = (title, date) => `\\documentclass{article}\n\\title{${title}}
     await openXeReference(page,'http://127.0.0.1:' + server.address().port);
     await page.waitForTimeout(600);
     const date = page.locator('#document-meta .doc-date');
-    const load = async (name, title, value) => {
-      await page.locator('input[type=file]').setInputFiles({ name: name + '.tex', mimeType: 'text/plain', buffer: Buffer.from(pageSource(title, value)) });
+    const load = async (name, title, value, documentClass) => {
+      await page.locator('input[type=file]').setInputFiles({ name: name + '.tex', mimeType: 'text/plain', buffer: Buffer.from(pageSource(title, value, documentClass)) });
       await page.waitForFunction(expected => document.querySelector('#document-meta .doc-title')?.textContent === expected, title);
       await page.waitForTimeout(300);
-      return { text: (await date.textContent()).trim(), visible: await date.isVisible() };
+      return { text: (await date.textContent()).trim(), visible: await date.isVisible(),
+        fontSize: await date.evaluate(element => parseFloat(getComputedStyle(element).fontSize)) };
+    };
+    const assertFontSize = (actual, expected, label) => {
+      assert.ok(Math.abs(actual - expected) < 0.02, `${label}: expected ${expected}px, received ${actual}px`);
     };
 
     const today = await load('today', 'Today', '\\today');
@@ -40,6 +44,17 @@ const pageSource = (title, date) => `\\documentclass{article}\n\\title{${title}}
     const literal = await load('literal', 'Literal', '2026.11.22');
     assert.equal(literal.visible, true, 'literal date is displayed');
     assert.equal(literal.text, '2026.11.22', 'literal date is preserved');
+    assertFontSize(literal.fontSize, 12 * 96 / 72.27, '10pt article date uses 12 TeX points');
+
+    for (const [label, documentClass, expected] of [
+      ['11pt article', '\\documentclass[11pt]{article}', 12 * 96 / 72.27],
+      ['12pt article', '\\documentclass[12pt]{article}', 14.4 * 96 / 72.27],
+      ['default ctexart', '\\documentclass[fontset=fandol]{ctexart}', 16],
+      ['ctexart zihao=-4', '\\documentclass[fontset=fandol,zihao=-4]{ctexart}', 20],
+    ]) {
+      const sized = await load('size', label, '2026.11.22', documentClass);
+      assertFontSize(sized.fontSize, expected, label);
+    }
 
     const automatic = await load('automatic', 'Automatic', null);
     assert.equal(automatic.visible, true, 'a title without \\date shows the default date');

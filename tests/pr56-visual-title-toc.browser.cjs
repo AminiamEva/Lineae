@@ -5,6 +5,7 @@
 // Coordinates are text line-box tops in CSS px, divided by the sheet zoom and
 // converted to TeX points, so they are independent of the window size.
 const { chromium } = require('playwright');
+const { openXeReference } = require('./xe-reference-page.cjs');
 const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
@@ -90,7 +91,7 @@ async function measure(page) {
     const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'zh-CN' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: 'networkidle' });
+    await openXeReference(page, `http://127.0.0.1:${server.address().port}`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(400);
     await page.locator('input[type=file]').first().setInputFiles({
       name: 'pr56-visual-title-toc.tex',

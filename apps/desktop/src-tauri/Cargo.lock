@@ -1811,6 +1811,7 @@ version = "0.2.3"
 dependencies = [
  "cap-std",
  "command-group",
+ "dunce",
  "rustix",
  "serde",
  "serde_json",

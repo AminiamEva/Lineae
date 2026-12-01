@@ -10,6 +10,10 @@ import {Project, DirectoryHandleAdapter} from './project.mjs';
 import {localize, t} from '../ui/i18n.mjs';
 import {projectPath} from './paths.mjs';
 import {recoveryOffers} from './recovery.mjs';
+import {icon} from '../editor/icons.js';
+import {installGlobalSearch} from './global-search.js';
+import {openAddFilesDialog} from './add-files.js';
+import {listTexTemplates} from './tex-templates.mjs';
 
 export function installProjectExplorer({footer, filePanel, sessions}) {
   let project = null, busy = false, switching = false;
@@ -34,15 +38,35 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
   const {sections,includes}=sidebar;
   document.body.append(panel,contextMenu);
   const toggle = document.createElement('button'); toggle.id = 'project-toggle';
-  toggle.textContent = '▤'; toggle.title = t('显示/隐藏项目文件','Toggle project files');
+  toggle.append(icon('sourceFile')); toggle.title = t('显示/隐藏项目文件','Toggle project files');
   toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-controls', panel.id);
+  let search, searchWasProjectVisible = false;
   function visible(value) {
+    if (value && search?.isOpen()) search.hide(false);
     panel.hidden = !value; toggle.setAttribute('aria-expanded', String(value));
     document.body.classList.toggle('project-visible', value);
     if (project) project.treeVisible = value;
     window.dispatchEvent(new Event('resize'));
   }
-  toggle.onclick = () => visible(panel.hidden); visible(false); footer.prepend(toggle);
+  const searchToggle = document.createElement('button');
+  searchToggle.id = 'project-search-toggle'; searchToggle.type = 'button';
+  searchToggle.append(icon('find'));
+  searchToggle.dataset.tooltipZh = '搜索项目'; searchToggle.dataset.tooltipEn = 'Search project';
+  searchToggle.setAttribute('aria-controls', 'project-search');
+  search = installGlobalSearch({
+    toggle: searchToggle, sessions, getProject: () => project, openFile: id => run(() => activate(id)),
+    onShow() {
+      searchWasProjectVisible = !panel.hidden;
+      if (!panel.hidden) visible(false);
+    },
+    onHide(restore) {
+      if (restore && searchWasProjectVisible) visible(true);
+      searchWasProjectVisible = false;
+    },
+  });
+  footer.prepend(searchToggle); footer.prepend(toggle);
+  toggle.onclick = () => { if (search?.isOpen()) search.hide(false); visible(panel.hidden); };
+  visible(false);
   function button(parent, label, action, id) {
     const [zh,en] = Array.isArray(label) ? label : [label,label];
     const node = document.createElement('button'); node.type = 'button';
@@ -166,6 +190,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     project.diskRecovery=[];for(const file of project.files.values())file.dirty=false;project.checkpoint();
     project = null; switching = true;
     try { sessions.end(); } finally { switching = false; }
+    search?.hide(false);
     visible(false); render(); return true;
   }
   const parentPath = path => path.includes('/') ? path.slice(0,path.lastIndexOf('/')) : '';
@@ -180,7 +205,60 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
       else{const file=await project.create(target,DEFAULT_DOCUMENT_SOURCE);capture();project.activate(file.id);expanded.add(parentPath(file.path));show(file);sessions.focusNewFile?.(file);}
     }});
   }
-  const createFile=(base='')=>createEntry(base,false);
+  async function createTextFile(base,name,source=null){
+    sessions.ensureIdle();capture();sections.files.section.open=true;visible(true);
+    const target=projectPath(name,base);
+    const text=source ?? (/\.tex$/i.test(target)?DEFAULT_DOCUMENT_SOURCE:'');
+    const file=await project.create(target,text);
+    capture();project.activate(file.id);expanded.add(parentPath(file.path));show(file);sessions.focusNewFile?.(file);
+    return file;
+  }
+  async function importBytes(base,name,bytes,text){
+    sessions.ensureIdle();capture();sections.files.section.open=true;visible(true);
+    const target=projectPath(name,base);
+    const file=await project.operation(()=>project.createFile(target,new Uint8Array(bytes),text));
+    capture();expanded.add(parentPath(file.path));render();
+    if(typeof file.draft==='string'){
+      project.activate(file.id);show(file);sessions.focusNewFile?.(file);
+    }else message.textContent=t('资源文件','Resource')+': '+file.path;
+    return file;
+  }
+  async function uploadProjectFile(base,file){
+    const bytes=await file.arrayBuffer();
+    const name=String(file.name||'').split(/[\\/]/).pop()||'upload.bin';
+    const text=/\.(?:tex|bib)$/i.test(name)?new TextDecoder('utf-8',{fatal:false}).decode(bytes):null;
+    return importBytes(base,name,bytes,text);
+  }
+  async function importProjectUrl(base,value,name){
+    let url;
+    try{url=new URL(value);}catch{throw new Error(t('无效链接','Invalid URL'));}
+    if(!/^https?:$/.test(url.protocol))throw new Error(t('仅支持 http 或 https 链接','Only http and https URLs are supported'));
+    const response=await fetch(url,{credentials:'omit'});
+    if(!response.ok)throw new Error(`${response.status} ${response.statusText}`.trim());
+    const bytes=await response.arrayBuffer();
+    let fallback='';
+    try{fallback=decodeURIComponent(url.pathname.split('/').pop()||'');}catch{}
+    const targetName=String(name||fallback||'download.tex').split(/[\\/]/).pop();
+    const text=/\.(?:tex|bib)$/i.test(targetName)?new TextDecoder('utf-8',{fatal:false}).decode(bytes):null;
+    return importBytes(base,targetName,bytes,text);
+  }
+  async function createTemplateFile(base,template){
+    const source=await template.loadSource();
+    const exists=name=>{const target=projectPath(name,base);return project.files.has(target)||project.directories.includes(target);};
+    let name=template.filename;
+    if(exists(name)){
+      const dot=name.lastIndexOf('.');
+      const stem=dot<0?name:name.slice(0,dot), extension=dot<0?'':name.slice(dot);
+      let index=2;
+      while(exists(`${stem}-${index}${extension}`))index+=1;
+      name=`${stem}-${index}${extension}`;
+    }
+    return createTextFile(base,name,source);
+  }
+  const createFile=(base='')=>openAddFilesDialog({
+    base,createTextFile,uploadFile:uploadProjectFile,importUrl:importProjectUrl,
+    createFromTemplate:createTemplateFile,templates:listTexTemplates(),
+  });
   const createDirectory=(base='')=>createEntry(base,true);
   async function relocate(path, move) {
     sessions.ensureIdle();capture();
@@ -320,6 +398,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
       contextMenu.setAttribute('aria-label',t('文件操作','File actions'));
       toggle.title = t('显示/隐藏项目文件','Toggle project files');
       toggle.setAttribute('aria-label', toggle.title);
+      search.relocalize();
       localize(panel);
       treeView.invalidate();
       render();

@@ -22,8 +22,10 @@
       "nav.previews": "Screenshots",
       "nav.tech": "Tech",
       "nav.start": "Get started",
+      "nav.donate": "Donate",
       "cta.try": "Try online ↗",
       "cta.try2": "Try online",
+      "cta.donate": "Donate",
       "aria.github": "GitHub repository",
       "hero.kicker": "An open-source WYSIWYG LaTeX editor",
       "hero.l1": "Write LaTeX",
@@ -86,8 +88,24 @@
       "start.desk.p": "Windows x64 and macOS (Apple silicon) builds are available; early packages may be unsigned. See the release notes for details.",
       "start.desk.guide": "macOS install guide",
       "start.src.h": "Build from source",
-      "start.src.p": "Requires Node.js, npm and Python 3:",
+      "start.src.p": "Requires Node.js and npm:",
       "start.copy": "Copy",
+      "nav.home": "Home",
+      "donate.title": "Donate to Lineae!",
+      "donate.p1": "Lineae is in its early development. Your donation mainly funds tokens for the developers. As the project grows, more of the funds will go toward server maintenance.",
+      "donate.p2": "Your donation is what we need to keep Lineae thriving!",
+      "donate.notice": "Lineae currently accepts donations only through Afdian.",
+      "donate.monthly": "Monthly",
+      "donate.perMonth": "/ month",
+      "donate.once": "One-time support = 1 month",
+      "donate.benefits": "Benefits",
+      "donate.common": "Support Lineae development and server costs",
+      "donate.feedback": "Priority on feedback",
+      "donate.beta": "Early access to new features",
+      "donate.roadmap": "Roadmap discussions",
+      "donate.support": "Support on Afdian ↗",
+      "donate.discount": "Supporting for several months qualifies for a discount; the Afdian order page shows the exact price.",
+      "foot.donate": "Donate",
       "foot.tag": "Write naturally. Typeset beautifully.",
       "foot.roadmap": "Roadmap",
       "foot.contrib": "Contributing",
@@ -97,7 +115,7 @@
     }
   };
 
-  Object.assign(I18N, promoLocales);
+  if (typeof promoLocales !== "undefined") Object.assign(I18N, promoLocales);
   I18N.zh = {
     "doc.title": document.title,
     "hero.kicker": "开源 LaTeX 可视化编辑器",
@@ -143,26 +161,15 @@
   var langToggle = document.getElementById("langToggle");
   var currentLanguageLabel = langToggle.querySelector("span");
   var languageButtons = languagePicker.querySelectorAll("[data-language]");
-  var lang = detectLanguage();
-
-  function detectLanguage() {
-    try {
-      var preference = localStorage.getItem(preferenceKey);
-      if (Object.hasOwn(I18N, preference)) return preference;
-    } catch (e) {}
-    var preferredLanguages = navigator.languages.length ? navigator.languages : [navigator.language];
-    return preferredLanguages.map(function (locale) {
-      return locale.toLowerCase().split("-")[0];
-    }).find(function (language) {
-      return Object.hasOwn(I18N, language);
-    }) || "en";
-  }
+  var lang = document.documentElement.dataset.initialLanguage;
+  if (!Object.hasOwn(I18N, lang)) lang = "en";
 
   function applyLang(l) {
     lang = l;
     document.documentElement.lang = l === "zh" ? "zh-CN" : l;
     var dict = I18N[l];
-    document.title = dict["doc.title"];
+    var titleKey = document.documentElement.dataset.titleKey || "doc.title";
+    document.title = dict[titleKey] || dict["doc.title"];
     document.querySelectorAll("[data-i18n]").forEach(function (el) {
       var k = el.getAttribute("data-i18n");
       if (dict[k] != null) el.textContent = dict[k];
@@ -180,6 +187,7 @@
       if (dict[k] != null) el.setAttribute("aria-label", dict[k]);
     });
     languageButtons.forEach(function (button) {
+      button.hidden = !Object.hasOwn(I18N, button.dataset.language);
       if (button.dataset.language !== l) {
         button.removeAttribute("aria-current");
         return;
@@ -268,6 +276,12 @@
   });
   enablePickerDismissal(appearancePicker, themeToggle);
 
+  try {
+    applyLang(lang);
+  } finally {
+    document.documentElement.removeAttribute("data-localizing");
+  }
+
   /* ================= mobile menu ================= */
 
   var menuToggle = document.getElementById("menuToggle");
@@ -320,14 +334,19 @@
     if (reducedMotion) {
       heroSrc.textContent = SRC_TEXT;
     } else {
+      var sourceViewport = heroSrc.parentElement;
       var i = 0;
       var tick = function () {
         i += 1;
         heroSrc.textContent = SRC_TEXT.slice(0, i);
+        sourceViewport.scrollLeft = sourceViewport.scrollWidth;
         if (i < SRC_TEXT.length) {
           var ch = SRC_TEXT[i - 1];
           var delay = ch === "\\" ? 90 : ch === " " ? 40 : 26 + Math.random() * 40;
           window.setTimeout(tick, delay);
+        } else {
+          i = 0;
+          window.setTimeout(tick, 3000);
         }
       };
       window.setTimeout(tick, 500);
@@ -336,19 +355,24 @@
 
   /* ================= KaTeX rendering with graceful fallback ================= */
 
-  document.querySelectorAll(".tex-render").forEach(function (el) {
-    var tex = el.getAttribute("data-tex") || "";
-    if (window.katex) {
-      try {
-        window.katex.render(tex, el, { throwOnError: false, displayMode: true });
-        return;
-      } catch (err) { /* fall through */ }
-    }
-    var fb = document.createElement("span");
-    fb.className = "fallback";
-    fb.textContent = tex;
-    el.replaceChildren(fb);
-  });
+  function renderFormulas() {
+    document.querySelectorAll(".tex-render").forEach(function (el) {
+      var tex = el.getAttribute("data-tex") || "";
+      if (window.katex) {
+        try {
+          window.katex.render(tex, el, { throwOnError: false, displayMode: true });
+          return;
+        } catch (err) { /* fall through */ }
+      }
+      var fb = document.createElement("span");
+      fb.className = "fallback";
+      fb.textContent = tex;
+      el.replaceChildren(fb);
+    });
+  }
+  renderFormulas();
+  var promoKatex = document.getElementById("promoKatex");
+  if (!window.katex && promoKatex) promoKatex.addEventListener("load", renderFormulas, { once: true });
 
   /* ================= copy build commands ================= */
 
@@ -398,7 +422,4 @@
     });
   }
 
-  /* ================= init ================= */
-
-  applyLang(lang);
 })();

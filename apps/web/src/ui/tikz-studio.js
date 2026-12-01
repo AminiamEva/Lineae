@@ -12,9 +12,8 @@ export function getTikzPreamble() { return activeTikzPreamble; }
 function loadEngine() {
   if (enginePromise) return enginePromise;
   enginePromise = (async () => {
-    const load = new Function('url', 'return import(url)');
     const url = new URL('/vendor/mp-tikz-wasm/index.js', location.href).href;
-    const mod = await load(url);
+    const mod = await import(url);
     const base = new URL('/vendor/mp-tikz-wasm/bundles/', location.href).href;
     return mod.MetaPost.create({
       bundleBaseUrl: base,
@@ -25,7 +24,7 @@ function loadEngine() {
       ],
       ghostscript: true,
       ghostscriptBaseUrl: new URL('/vendor/mp-tikz-wasm/ghostscript/', location.href).href,
-      worker: false,
+      // Use the browser worker so TeX can load bundle files on demand.
       cache: 'indexeddb',
       logLevel: 'error',
       timeoutMs: 120000,
