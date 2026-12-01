@@ -2971,7 +2971,7 @@ A & B \\
       for(let attempt=0;attempt<10;attempt++){
         await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,120)));
         if(await paper.locator('ol').count()) break;
-        const status=await paper.evaluate(([prefix,fallback])=>{
+        const status=await page.evaluate(([prefix,fallback])=>{
           const view=document.querySelector('.ProseMirror')?.editor?.view;
           if(!view) return 'missing';
           if(view.composing){
