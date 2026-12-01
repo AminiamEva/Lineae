@@ -216,6 +216,7 @@ function generated(family){
 }
 
 const focused = [
+  {name:'math-comment-delete',source:body('\\[x+ % Keep mathematical rationale\ny\\]'),steps:[exp([{op:'focus',index:0},key('End'),key('Shift+Home'),key('Backspace'),key('Backspace')],body('% Keep mathematical rationale\n'))]},
   {name:'cell-exact-noop',source:body(tailedRule),steps:[exp([cell(0,'X')],body(tailedRule).replace('alpha','alphaX')),exp([key('Backspace')],body(tailedRule)),exp([{op:'save'}],body(tailedRule)),exp([{op:'reopen'}],body(tailedRule))]},
   {name:'cell-save-undo-reopen',source:body(float),steps:[exp([cell(3,'Z')],body(float).replace('delta','deltaZ')),exp([key('Control+z')],body(float)),exp([key('Control+y')],body(float).replace('delta','deltaZ')),exp([{op:'save'}],body(float).replace('delta','deltaZ')),exp([{op:'reopen'}],body(float).replace('delta','deltaZ'))]},
   {name:'cell-tabularx-save-undo-reopen',source:body(tabularx),steps:[exp([cell(1,'Z')],body(tabularx).replace('beta','betaZ')),exp([key('Control+z')],body(tabularx)),exp([key('Control+y')],body(tabularx).replace('beta','betaZ')),exp([{op:'save'}],body(tabularx).replace('beta','betaZ')),exp([{op:'reopen'}],body(tabularx).replace('beta','betaZ'))]},

@@ -8,7 +8,7 @@ import { t } from '../ui/i18n.mjs';
 import { mathDocumentSource, mathEditorSource, numberedMathRows } from '../../latex/math-environments.mjs';
 import { createFormulaField, installMathFieldStyle } from './math-field-style.js';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
-import { containedMathEdit } from './math-align.mjs';
+import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 
 // A hidden reusable field runs the same MathLive normalization pipeline on a
 // candidate value. The live field cannot be reused because it holds the
@@ -1037,7 +1037,11 @@ export const MathNode = Node.create({
           const position = getPos();
           pointerFocus++;
           const previous=node.isBlock ? TextSelection.findFrom(editor.state.doc.resolve(position),-1,true) : null;
-          const tr=editor.state.tr.delete(position,position+node.nodeSize);
+          const comments=node.isBlock && mathSourceComments(node.attrs.latex);
+          const tr=comments
+            ? editor.state.tr.replaceWith(position,position+node.nodeSize,editor.schema.nodes.paragraph.create())
+                .setMeta('lineae-math-delete',true)
+            : editor.state.tr.delete(position,position+node.nodeSize);
           tr.setSelection(previous ? previous.map(tr.doc,tr.mapping) : TextSelection.near(tr.doc.resolve(position),-1));
           editor.view.focus();
           editor.view.dispatch(tr.scrollIntoView());

@@ -1441,7 +1441,7 @@ editor.registerPlugin(new Plugin({
     if(verified)return !syncPending&&transaction.before===state.doc&&verified.projection?.text===verified.draft;
     if(sourceView.hidden&&prepareNativeParagraphHistory(transaction))return true;
     if(!usesSourceProjection()) {
-      if((transaction.getMeta('lineae-table-columns') || transaction.getMeta('lineae-table-structure')) && importedSource!==null)
+      if((transaction.getMeta('lineae-table-columns') || transaction.getMeta('lineae-table-structure') || transaction.getMeta('lineae-math-delete')) && importedSource!==null)
         return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
       if(importedSource!==null && splitsTopLevelParagraph(transaction) &&
           importedSnapshot===JSON.stringify(transaction.before.toJSON()) && applyStandaloneSourcePatch(transaction))return true;

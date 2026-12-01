@@ -76,8 +76,17 @@ export function minimalChange(original, next) {
   return [{from: a, to: b, insert: next.slice(a, c)}];
 }
 
+export function mathSourceComments(source) {
+  return [...source.matchAll(/\\[\s\S]|%[^\r\n]*(?:\r\n|\r|\n|$)/g)]
+    .filter(match=>match[0].startsWith('%')).map(match=>match[0]).join('');
+}
+
 export function containedMathEdit(source, normalizedOld, normalizedNew, {inline = false} = {}) {
-  if (!source || !normalizedOld || !normalizedNew || normalizedOld === normalizedNew) return null;
+  if (!source || !normalizedOld || normalizedOld === normalizedNew) return null;
+  if(normalizedNew==='') {
+    const comments=mathSourceComments(source);
+    return {latex:comments,from:0,to:source.length,insert:comments};
+  }
   const [{from, to, insert}] = minimalChange(normalizedOld, normalizedNew);
   if (!insert && from === to) return null;
   const normalizedTokens = tokenize(normalizedOld);

@@ -1,4 +1,5 @@
 import {plainTableCells,tableCellRanges} from './native-text/table-cells.mjs';
+import {mathSourceComments} from './math-align.mjs';
 import {containerParagraphRanges,plainContainerParagraphs,plainParagraphText} from './native-text/containers.mjs';
 import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mjs';
 import {includeEmptyParagraphs,ownsEditedRange,blockWhitespace,splitEditableBoundaries} from './source-boundaries.mjs';
@@ -725,6 +726,10 @@ function theoremParagraphChanges(block,nodes) {
 
 function mathBodyChanges(block,nodes) {
   const previous=JSON.parse(block.snapshot);
+  if(previous.length===1 && previous[0].type==='mathBlock' && nodes.length===1 && typingGap(nodes[0])) {
+    const comments=mathSourceComments(block.raw);
+    if(comments)return minimalChange(block.raw,comments,block.from);
+  }
   if(!block.editable||!nodes.length||nodes.length!==previous.length||
       nodes[0].type!=='mathBlock'||previous[0].type!=='mathBlock')return null;
   // The editor may append an empty paragraph for typing after the final atom.
@@ -737,7 +742,8 @@ function mathBodyChanges(block,nodes) {
   if(!spelling)return null;
   const [leading,trailing]=blockWhitespace(spelling.latex);
   const body=spelling.latex.slice(leading.length,spelling.latex.length-trailing.length);
-  return minimalChange(body,after.attrs.latex.trim(),block.from+spelling.start+leading.length);
+  const latex=mathSourceComments(after.attrs.latex)?after.attrs.latex:after.attrs.latex.trim();
+  return minimalChange(body,latex,block.from+spelling.start+leading.length);
 }
 
 function inlineMathChanges(block,nodes) {
