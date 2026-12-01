@@ -1449,7 +1449,8 @@ editor.registerPlugin(new Plugin({
     // An untouched raw environment must not choose a less capable edit path.
     // Share the verified local patch before routing by document-wide node kinds.
     if(sourceView.hidden && !projectExplorer?.active && importedSource!==null &&
-        !syncPending && transaction.before===state.doc && standaloneParagraphEdit(transaction)<0) {
+        !syncPending && transaction.before===state.doc && standaloneParagraphEdit(transaction)<0 &&
+        importedSnapshot===JSON.stringify(transaction.before.toJSON())) {
       if([...sourceStructure(importedSource)].some(token=>token.kind==='invalid'))return refuseStandaloneWriteback();
       const structural=structuralProseDraft(importedSource,transaction.before.toJSON(),transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
       if(structural){transaction.setMeta('standaloneParagraph',structural);return true;}
@@ -1485,7 +1486,10 @@ editor.registerPlugin(new Plugin({
         while(firstChanged<oldEnd && firstChanged<newEnd && oldProse[firstChanged].eq(newProse[firstChanged]))firstChanged++;
         while(oldEnd>firstChanged && newEnd>firstChanged && oldProse[oldEnd-1].eq(newProse[newEnd-1])){oldEnd--;newEnd--;}
         const changedProse=[...oldProse.slice(firstChanged,oldEnd),...newProse.slice(firstChanged,newEnd)];
-        if(importedSource!==null && !syncPending && changedProse.length && changedProse.every(n=>n.type.name==='paragraph') &&
+        // Source-backed prose needs a verified patch. A preceding authoring
+        // command (e.g. a new code block) still owns its existing reconciliation.
+        if(importedSource!==null && !syncPending && importedSnapshot===JSON.stringify(transaction.before.toJSON()) &&
+          changedProse.length && changedProse.every(n=>n.type.name==='paragraph') &&
           (oldEnd-firstChanged!==newEnd-firstChanged || changedProse.some(n=>n.content.content.some(c=>c.type.name==='hardBreak'))))return refuseStandaloneWriteback();
         // Attribute-only edits (image/table panels, heading labels) must still
         // patch the imported source. Accept only when the patch system proves
