@@ -1,0 +1,221 @@
+// Editing authority: paragraph document model, transactions, undo/redo.
+// Invariant: the model is mutated only through transactions; every
+// transaction records its exact inverse.
+export class DocModel {
+  constructor() {
+    this.paragraphs = [{ id: 1, text: '' }];
+    this.nextParId = 2;
+    this.undoStack = [];
+    this.redoStack = [];
+  }
+
+  par(parId) {
+    return this.paragraphs.find(p => p.id === parId) ?? null;
+  }
+
+  parIndex(parId) {
+    return this.paragraphs.findIndex(p => p.id === parId);
+  }
+
+  textBetween(anchor, head) {
+    const [from, to] = this.ordered(anchor, head);
+    if (from.par === to.par) {
+      return this.par(from.par).text.slice(from.off, to.off);
+    }
+    const parts = [];
+    parts.push(this.par(from.par).text.slice(from.off));
+    for (let i = this.parIndex(from.par) + 1; i < this.parIndex(to.par); i++) {
+      parts.push(this.paragraphs[i].text);
+    }
+    parts.push(this.par(to.par).text.slice(0, to.off));
+    return parts.join('\n');
+  }
+
+  ordered(a, b) {
+    const ia = this.parIndex(a.par), ib = this.parIndex(b.par);
+    if (ia < ib || (ia === ib && a.off <= b.off)) return [a, b];
+    return [b, a];
+  }
+
+  // -- primitive mutations (transaction building blocks) --
+
+  applyInsert(parId, off, text) {
+    const p = this.par(parId);
+    if (!p || off < 0 || off > p.text.length) return null;
+    p.text = p.text.slice(0, off) + text + p.text.slice(off);
+    return { op: 'delete', parId, from: off, to: off + text.length };
+  }
+
+  applyDelete(parId, from, to) {
+    const p = this.par(parId);
+    if (!p || from < 0 || to > p.text.length || from > to) return null;
+    const removed = p.text.slice(from, to);
+    p.text = p.text.slice(0, from) + p.text.slice(to);
+    return { op: 'insert', parId, off: from, text: removed };
+  }
+
+  applySplit(parId, off) {
+    const p = this.par(parId);
+    const idx = this.parIndex(parId);
+    if (!p || idx < 0 || off < 0 || off > p.text.length) return null;
+    const tail = p.text.slice(off);
+    p.text = p.text.slice(0, off);
+    const newPar = { id: this.nextParId++, text: tail };
+    this.paragraphs.splice(idx + 1, 0, newPar);
+    return { op: 'merge', parId: newPar.id };
+  }
+
+  // Same-paragraph replace. Inverse swaps the ranges.
+  applyReplace(parId, from, to, text) {
+    const p = this.par(parId);
+    if (!p || from < 0 || to > p.text.length || from > to) return null;
+    const removed = p.text.slice(from, to);
+    p.text = p.text.slice(0, from) + text + p.text.slice(to);
+    return { op: 'replace', parId, from, to: from + text.length, text: removed };
+  }
+
+  // Replace [fromPos, toPos) with text; cross-paragraph ranges merge the
+  // boundary paragraphs. Inverse is a live "replace-range-undo" op: the
+  // undo-time splits create paragraph ids that cannot be known in advance.
+  applyReplaceRange(fromPos, toPos, text) {
+    const [from, to] = this.ordered(fromPos, toPos);
+    if (from.par === to.par) {
+      return this.applyReplace(from.par, from.off, to.off, text);
+    }
+    const first = this.par(from.par);
+    const last = this.par(to.par);
+    const idxFirst = this.parIndex(from.par);
+    const idxLast = this.parIndex(to.par);
+    if (!first || !last || idxFirst < 0 || idxLast <= idxFirst) return null;
+    const tail = first.text.slice(from.off);
+    const head = last.text.slice(0, to.off);
+    const middles = this.paragraphs.slice(idxFirst + 1, idxLast).map(p => p.text);
+    const restLast = last.text.slice(to.off);
+    first.text = first.text.slice(0, from.off) + text + restLast;
+    this.paragraphs.splice(idxFirst + 1, idxLast - idxFirst);
+    return {
+      op: 'replace-range-undo',
+      parId: from.par,
+      from: from.off,
+      textLength: text.length,
+      tail,
+      middles,
+      head,
+      forward: { fromPos, toPos, text },
+    };
+  }
+
+  applyReplaceRangeUndo(data) {
+    const p = this.par(data.parId);
+    if (!p) return null;
+    const { parId, from, textLength, tail, middles, head } = data;
+    const inv = this.applyDelete(parId, from, from + textLength);
+    if (!inv) return null;
+    const body = [tail, ...middles, head].join('\n');
+    const inv2 = this.applyInsert(parId, from, body);
+    if (!inv2) return null;
+    const segments = [tail, ...middles, head];
+    let cursor = parId;
+    let off = from + tail.length;
+    for (let i = 0; i < segments.length - 1; i++) {
+      const splitInv = this.applySplit(cursor, off);
+      if (!splitInv) return null;
+      cursor = splitInv.parId;
+      off = segments[i + 1].length;
+    }
+    // Redo op in the ids this undo just created: re-merge from `from` to the
+    // end of the last segment (which now lives in paragraph `cursor`).
+    return {
+      op: 'replace-range',
+      fromPos: { par: parId, off: from },
+      toPos: { par: cursor, off: segments[segments.length - 1].length },
+      text: data.forward.text,
+    };
+  }
+
+  applyMerge(parId) {
+    const idx = this.parIndex(parId);
+    if (idx <= 0) return null;
+    const prev = this.paragraphs[idx - 1];
+    const cur = this.paragraphs[idx];
+    const prevLen = prev.text.length;
+    prev.text = prev.text + cur.text;
+    this.paragraphs.splice(idx, 1);
+    return { op: 'split', parId: prev.id, off: prevLen };
+  }
+
+  // -- transactions --
+
+  applyOne(op) {
+    switch (op.op) {
+      case 'insert': return this.applyInsert(op.parId, op.off, op.text);
+      case 'delete': return this.applyDelete(op.parId, op.from, op.to);
+      case 'split': return this.applySplit(op.parId, op.off);
+      case 'merge': return this.applyMerge(op.parId);
+      case 'replace': return this.applyReplace(op.parId, op.from, op.to, op.text);
+      case 'replace-range': return this.applyReplaceRange(op.fromPos, op.toPos, op.text);
+      case 'replace-range-undo': return this.applyReplaceRangeUndo(op);
+      default: return null;
+    }
+  }
+
+  applyOps(ops) {
+    const groups = [];
+    for (const op of ops) {
+      const inv = this.applyOne(op);
+      if (!inv) {
+        // roll back the partial transaction
+        for (let i = groups.length - 1; i >= 0; i--) {
+          const group = groups[i];
+          for (let j = group.length - 1; j >= 0; j--) this.applyOne(group[j]);
+        }
+        return null;
+      }
+      groups.push(Array.isArray(inv) ? inv : [inv]);
+    }
+    const flat = [];
+    for (let i = groups.length - 1; i >= 0; i--) flat.push(...groups[i]);
+    return flat;
+  }
+
+  transact(ops, selectionAfter = null) {
+    const inverse = this.applyOps(ops);
+    if (!inverse) return false;
+    this.undoStack.push({ inverse, selectionAfter });
+    this.redoStack.length = 0;
+    return true;
+  }
+
+  canUndo() { return this.undoStack.length > 0; }
+  canRedo() { return this.redoStack.length > 0; }
+
+  // Inverse chain: every apply returns the ops that undo it, so the stacks
+  // always hold "ops to apply to move in that direction" in CURRENT
+  // paragraph-id space (undo-time splits create ids that redo must reuse).
+  undo() {
+    const step = this.undoStack.pop();
+    if (!step) return null;
+    const inverse = this.applyOps(step.inverse);
+    if (!inverse) { this.undoStack.push(step); return null; }
+    this.redoStack.push({ inverse, selectionAfter: step.selectionAfter });
+    return step.selectionAfter;
+  }
+
+  redo() {
+    const step = this.redoStack.pop();
+    if (!step) return null;
+    const inverse = this.applyOps(step.inverse);
+    if (!inverse) { this.redoStack.push(step); return null; }
+    this.undoStack.push({ inverse, selectionAfter: step.selectionAfter });
+    return step.selectionAfter;
+  }
+
+  // Selection in (parId, offset) space, normalized to [anchor, head].
+  selection = { anchor: { par: 1, off: 0 }, head: { par: 1, off: 0 } };
+
+  setSelection(anchor, head = anchor) {
+    this.selection = { anchor, head };
+  }
+
+  cursor() { return this.selection.head; }
+}
