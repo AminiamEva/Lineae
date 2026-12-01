@@ -67,6 +67,12 @@ export function proseSpelling(raw,target,children=[]) {
 export function mathSpelling(raw,nodes){
   if(nodes.length!==1||nodes[0].type!=='mathBlock')return null;
   const node=nodes[0],source=raw.trim(),open=node.attrs.delimiter??'\\[';
+  // Numbered align owns its complete environment. Patch only those bytes;
+  // serializing the document here would reformat untouched neighboring prose.
+  if (!node.attrs.delimiter && /^\\begin\{align\}/.test(source) &&
+      source.endsWith('\\end{align}') && source === node.attrs.latex.trim()) {
+    return {math:true,latex:source,start:raw.length-raw.trimStart().length};
+  }
   if(!['\\[','$$'].includes(open)||!source.startsWith(open))return null;
   const span=mathSpan(source,0,open);
   if(!span||span.end!==source.length||span.latex.trim()!==node.attrs.latex.trim())return null;

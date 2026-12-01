@@ -5,7 +5,7 @@ import { Node } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { mathDocumentSource, mathEditorSource, numberedMathRows } from '../../latex/math-environments.mjs';
+import { mathDocumentSource, mathEditorSource, numberedMathRows, alignmentEditorValue } from '../../latex/math-environments.mjs';
 import { createFormulaField, installMathFieldStyle } from './math-field-style.js';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
@@ -46,11 +46,19 @@ function normalizeWithScratch(latex, {inline}) {
 const fieldSpelling = new WeakMap();
 function containedMathLatex(previous, value, field, {inline}) {
   const cached = fieldSpelling.get(field);
-  const normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, {inline});
+  let normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, {inline});
+  const numberedAlign = !inline && /^\s*\\begin\{align\}/.test(previous);
+  if (numberedAlign && normalizedOld) {
+    normalizedOld = alignmentEditorValue(normalizedOld, previous);
+    value = alignmentEditorValue(value, previous);
+  }
   if(normalizedOld===value)return previous;
   if (!normalizedOld) return mathSourceComments(previous)?value+previous:null;
   const edit = containedMathEdit(previous, normalizedOld, value, {inline});
   if (!edit) return null;
+  // Visual equality alone cannot validate labels/tags: MathLive omits them.
+  if (numberedAlign && JSON.stringify(numberedMathRows({latex:edit.latex})) !==
+      JSON.stringify(numberedMathRows({latex:previous}))) return null;
   if (normalizeWithScratch(edit.latex, {inline}) !== value) return null;
   return edit.latex;
 }
@@ -671,10 +679,15 @@ export const MathNode = Node.create({
       let applyingHistory=false;
       function rememberSelection(){
         const model=field._mathfield?.model;
-        if(applyingHistory||!model||!field.hasFocus()||
-          mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock}).trim()!==node.attrs.latex.trim())return;
+        if(applyingHistory||!model||!field.hasFocus())return;
+        const numberedAlign=node.isBlock&&/^\s*\\begin\{align\}/.test(node.attrs.latex);
+        const same=numberedAlign
+          ? alignmentEditorValue(field.value,node.attrs.latex)===normalizeWithScratch(node.attrs.latex,{inline:false})
+          : mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock}).trim()===node.attrs.latex.trim();
+        if(!same)return;
         const {ranges,direction}=field.selection;
-        historySelections.set(node.attrs.latex,{paths:ranges.map(range=>range.map(offset=>mathPositionPath(model,offset))),direction});
+        historySelections.set(node.attrs.latex,{paths:ranges.map(range=>range.map(offset=>mathPositionPath(model,offset))),direction,
+          ...(numberedAlign?{value:field.value}:{})});
         if(historySelections.size>64)historySelections.delete(historySelections.keys().next().value);
       }
       field.addEventListener('lineae-before-math-history',()=>{
@@ -1142,7 +1155,10 @@ export const MathNode = Node.create({
           renderNumbers();
           if (sourceChanged) {
             if (mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock}) !== node.attrs.latex) {
-              const latex=mathEditorSource(node.attrs.latex,{inline:!node.isBlock});
+              // Restore the editing representation along with its caret paths.
+              // A root sibling typed after aligned maps to the last source row,
+              // but moving it into the array here would invalidate those paths.
+              const latex=historySelections.get(node.attrs.latex)?.value??mathEditorSource(node.attrs.latex,{inline:!node.isBlock});
               const spelling=fieldSpelling.get(field);
               if (spelling?.latex !== node.attrs.latex || spelling.value !== field.value) {
                 fieldSpelling.delete(field);
