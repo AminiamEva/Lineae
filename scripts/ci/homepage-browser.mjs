@@ -1,33 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { once } from 'node:events';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { chromium, firefox } from 'playwright';
+import { runPromoSuite } from './promo-browser.mjs';
 
-const site = await mkdtemp(join(tmpdir(), 'lineae-homepage-'));
-let server;
-let browser;
-try {
-  execFileSync('bash', ['scripts/ci/stage-homepage.sh', site], {
-    env: { ...process.env, GITHUB_SHA: process.env.GITHUB_SHA ?? 'local' },
-    stdio: 'inherit',
-  });
-  await mkdir(join(site, 'assets/brand'), { recursive: true });
-  await copyFile('apps/web/assets/brand/lineae-logo.png', join(site, 'assets/brand/lineae-logo.png'));
-  server = spawn('python3', ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', site]);
-  const [startup] = await once(server.stdout, 'data');
-  const port = startup.toString().match(/port (\d+)/)?.[1];
-  assert.ok(port, startup.toString());
-  const url = `http://127.0.0.1:${port}/homepage/`;
-  const engine = { chromium, firefox }[process.env.HOMEPAGE_BROWSER ?? 'chromium'];
-  browser = await engine.launch();
-  const page = await browser.newPage({ locale: 'fr-FR', colorScheme: 'dark', viewport: { width: 320, height: 800 } });
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
-  assert.equal((await page.goto(url)).status(), 200);
+async function verifyHomepage(page) {
   assert.equal(await page.locator('html').getAttribute('lang'), 'fr');
   assert.equal(await page.locator('meta[name=color-scheme]').getAttribute('content'), 'dark');
   assert.equal(await page.locator('meta[name=darkreader-lock]').count(), 1);
@@ -44,18 +18,6 @@ try {
   await page.reload();
   assert.equal(await page.locator('html').getAttribute('lang'), 'ja');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-
-  const requiredResources = await page.evaluate(() => [
-    ...new Set([
-      ...Array.from(document.images, img => img.src),
-      ...Array.from(document.querySelectorAll('script[src], link[rel=icon], link[rel=stylesheet]'),
-        el => el.src || el.href),
-    ].filter(resource => new URL(resource).origin === location.origin)),
-  ]);
-  for (const resource of requiredResources) assert.ok((await page.request.get(resource)).ok(), resource);
-  const registrations = page.locator('.site-registration a');
-  assert.deepEqual((await registrations.allTextContents()).map(text => text.trim()),
-    ['苏ICP备2026089130号-1', '沪公网安备31010902101712号']);
 
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'));
@@ -123,62 +85,6 @@ try {
   assert.equal(await formula.textContent(), completeFormula, 'reduced motion shows the full preview');
   assert.ok(await sourceViewport.evaluate(el => el.scrollWidth === el.clientWidth),
     'the full static source wraps within mobile width');
-
-  const donateUrl = new URL('/donate/', url).href;
-  const donate = await browser.newPage({ locale: 'zh-CN', colorScheme: 'light', viewport: { width: 1280, height: 900 } });
-  donate.on('pageerror', error => errors.push(error.message));
-  await donate.route('https://cdn.jsdelivr.net/**', route => route.abort());
-  assert.equal((await donate.goto(donateUrl)).status(), 200);
-  assert.equal(await donate.locator('html').getAttribute('lang'), 'zh-CN');
-  assert.equal(await donate.title(), '向Lineae捐款');
-  assert.equal(await donate.locator('.donate-hero h1').innerText(), '向Lineae捐款');
-  assert.equal(await donate.locator('.site-nav a.nav-link').count(), 0, 'the donate header has no redundant home nav item');
-  assert.equal(await donate.locator('.site-head .brand').getAttribute('href'), '/homepage/', 'the donate logo links to the homepage');
-  assert.equal(await donate.locator('.site-nav a[href="#philosophy"], .site-nav a[href="#features"]').count(), 0);
-  const cards = await donate.locator('.tier').evaluateAll(nodes => nodes.map(node => {
-    const link = node.querySelector('[data-donate-plan]');
-    return {
-      plan: link?.getAttribute('data-donate-plan'),
-      price: node.querySelector('.tier-price strong')?.textContent?.trim(),
-      href: link?.getAttribute('href'),
-      target: link?.getAttribute('target'),
-      rel: link?.getAttribute('rel'),
-    };
-  }));
-  assert.deepEqual(cards.map(card => card.plan), ['5', '15', '30', '100']);
-  assert.deepEqual(cards.map(card => card.price), ['5', '15', '30', '100']);
-  for (const card of cards) {
-    assert.match(card.href, /^https:\/\/afdian\.com\//, 'tier links to Afdian');
-    assert.equal(card.target, '_blank', 'Afdian opens in a new tab');
-    assert.match(card.rel, /noopener/);
-  }
-  assert.equal(await donate.locator('.donate-notice').innerText(), 'Lineae目前仅支持通过爱发电进行捐款。');
-  assert.equal(await donate.locator('.donate-intro p').count(), 2);
-  assert.ok((await donate.locator('.donate-intro').innerText()).includes('您的捐款是我们持续打磨Lineae的动力！'));
-  assert.ok(await donate.locator('.foot-links a[href="/donate/"]').count() >= 1, 'footer has the donate link');
-
-  const donateResources = await donate.evaluate(() => [
-    ...new Set([
-      ...Array.from(document.images, img => img.src),
-      ...Array.from(document.querySelectorAll('script[src], link[rel=icon], link[rel=stylesheet]'),
-        element => element.src || element.href),
-    ].filter(resource => new URL(resource).origin === location.origin)),
-  ]);
-  for (const resource of donateResources) assert.ok((await donate.request.get(resource)).ok(), resource);
-
-  await donate.locator('#langToggle').click();
-  await donate.locator('[data-language=en]').click();
-  assert.equal(await donate.locator('html').getAttribute('lang'), 'en');
-  assert.equal(await donate.title(), 'Donate to Lineae!');
-  assert.equal(await donate.locator('.donate-hero h1').innerText(), 'Donate to Lineae!');
-  assert.match(await donate.locator('.donate-notice').innerText(), /Afdian/);
-  assert.equal(await donate.locator('.foot-links a[href="/donate/"]').innerText(), 'Donate');
-  await donate.close();
-
-  assert.deepEqual(errors, []);
-  console.log('Staged homepage and donate page, assets, registration, language, appearance and hero typing passed.');
-} finally {
-  await browser?.close();
-  if (server && server.exitCode === null) server.kill();
-  await rm(site, { recursive: true, force: true });
 }
+
+await runPromoSuite('homepage', { locale: 'fr-FR', colorScheme: 'dark', viewport: { width: 320, height: 800 } }, verifyHomepage);

@@ -23,6 +23,7 @@ jobs:
     outputs:
       web: ${{ steps.select.outputs.web }}
       homepage: ${{ steps.select.outputs.homepage }}
+      donate: ${{ steps.select.outputs.donate }}
       windows: ${{ steps.select.outputs.windows }}
       native: ${{ steps.select.outputs.native }}
       desktop: ${{ steps.select.outputs.desktop }}
@@ -43,7 +44,15 @@ jobs:
   homepage:
     needs: changes
     if: needs.changes.outputs.homepage == 'true'
-    uses: ./.github/workflows/homepage-ci.yml
+    uses: ./.github/workflows/promo-ci.yml
+    with:
+      page: homepage
+  donate:
+    needs: changes
+    if: needs.changes.outputs.donate == 'true'
+    uses: ./.github/workflows/promo-ci.yml
+    with:
+      page: donate
   web:
     needs:
       - changes
@@ -136,11 +145,13 @@ jobs:
       - changes
       - web
       - homepage
+      - donate
       - pages-frontend
     if: >-
       !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.changes.result == 'success' && needs.changes.outputs.pages == 'true' &&
       (needs.homepage.result == 'success' || (needs.changes.outputs.homepage == 'false' && needs.homepage.result == 'skipped')) &&
+      (needs.donate.result == 'success' || (needs.changes.outputs.donate == 'false' && needs.donate.result == 'skipped')) &&
       (needs.web.result == 'success' || (needs.changes.outputs.web == 'false' && needs.pages-frontend.result == 'success'))
     uses: ./.github/workflows/pages.yml
     permissions:
@@ -157,6 +168,7 @@ jobs:
       - changes
       - web
       - homepage
+      - donate
       - pages-frontend
       - build
       - windows
@@ -172,5 +184,5 @@ jobs:
           node-version: 22
       - env:
           CI_NEEDS: ${{ toJSON(needs) }}
-          CI_REQUIREMENTS: "{\"pages-frontend\":\"${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.pages == 'true' && needs.changes.outputs.web == 'false' }}\",\"homepage\":\"${{ needs.changes.outputs.homepage }}\",\"web\":\"${{ needs.changes.outputs.web }}\",\"windows\":\"${{ needs.changes.outputs.desktop }}\",\"build\":\"${{ needs.changes.outputs.desktop }}\",\"native\":\"${{ needs.changes.outputs.desktop == 'true' && (inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}\",\"linux\":\"${{ needs.changes.outputs.desktop == 'true' && !(inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}\"}"
+          CI_REQUIREMENTS: "{\"pages-frontend\":\"${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.pages == 'true' && needs.changes.outputs.web == 'false' }}\",\"homepage\":\"${{ needs.changes.outputs.homepage }}\",\"donate\":\"${{ needs.changes.outputs.donate }}\",\"web\":\"${{ needs.changes.outputs.web }}\",\"windows\":\"${{ needs.changes.outputs.desktop }}\",\"build\":\"${{ needs.changes.outputs.desktop }}\",\"native\":\"${{ needs.changes.outputs.desktop == 'true' && (inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}\",\"linux\":\"${{ needs.changes.outputs.desktop == 'true' && !(inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}\"}"
         run: node scripts/ci/gate.mjs
