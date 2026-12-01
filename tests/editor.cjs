@@ -2945,6 +2945,12 @@ A & B \\
     for (const [prefix,style] of [['a.','lower-alpha'],['AA.','upper-alpha'],['IV.','upper-roman'],['甲','cjk-heavenly-stem-bare'],['二、','cjk-ideographic-comma']]) {
       await paper.locator('p').first().click();
       await page.keyboard.insertText(prefix);
+      // Windows turns the CJK markers into a fresh composition; without the
+      // commit event the space keydown is swallowed and no rule can fire.
+      await paper.evaluate(element=>{
+        const view=element.editor.view;
+        if(view.composing)element.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+      });
       await page.keyboard.press('Space');
       await paper.locator('ol').first().waitFor({timeout:5000}).catch(async()=>{
         assert.fail(JSON.stringify(prefix)+' did not convert to a list; paragraph='+JSON.stringify(await paper.locator('p').first().textContent()));
