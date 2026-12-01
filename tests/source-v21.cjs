@@ -98,9 +98,9 @@ module.exports = async (context,url) => {
     await page.evaluate(()=>{window.v21Writes=[];window.showSaveFilePicker=async()=>({
       name:'v21.tex',
       getFile:async()=>new File([window.v21Writes.at(-1)??''],'v21.tex'),
-      createWritable:async()=>({write:async text=>window.v21Writes.push(text),close:async()=>{}}),
+      createWritable:async()=>{let staged;return {write:async text=>{staged=text;},close:async()=>{window.v21Writes.push(staged);}};},
     });});
-    const save=async()=>{const n=await page.evaluate(()=>window.v21Writes.length);await content.focus();await page.keyboard.press('Control+s');await page.waitForFunction(n=>window.v21Writes.length>n,n);return page.evaluate(()=>window.v21Writes.at(-1));};
+    const save=async()=>{const n=await page.evaluate(()=>window.v21Writes.length);await content.focus();await page.keyboard.press('Control+s');await page.waitForFunction(n=>window.v21Writes.length>n&&document.querySelector('.document-status-save').hidden,n);return page.evaluate(()=>window.v21Writes.at(-1));};
     const before=await read(), expected=indentLatex(before).text;
     equal(await save(),before,'ordinary save preserves source bytes by default');
     await setIndentOnSave(page,true);
@@ -114,7 +114,7 @@ module.exports = async (context,url) => {
     await open(before);await setIndentOnSave(page,false);equal(await save(),before,'opt out preserves formatting');
     await setIndentOnSave(page,true);
     await page.locator('[data-source-mode=body]').click();await page.locator('.ProseMirror').focus();
-    const writesBefore=await page.evaluate(()=>window.v21Writes.length);await page.keyboard.press('Control+s');await page.waitForFunction(n=>window.v21Writes.length>n,writesBefore);
+    const writesBefore=await page.evaluate(()=>window.v21Writes.length);await page.keyboard.press('Control+s');await page.waitForFunction(n=>window.v21Writes.length>n&&document.querySelector('.document-status-save').hidden,writesBefore);
     equal(await page.evaluate(()=>window.v21Writes.at(-1)),expected,'Rich Text save formats source');
     equal(await page.locator('[data-source-mode=body]').getAttribute('aria-pressed'),'true','Rich Text save preserves mode');
     await page.locator('[data-source-mode=split]').click();equal(await read(),expected,'Rich Text save retained after switching');

@@ -22,7 +22,10 @@ module.exports=async(context,url,bug)=>{
   fs.appendFileSync(p.join(dir,'trials.jsonl'),JSON.stringify({bug,id:item.id,trial,source_sha256:hash(item.source),saved_sha256:hash(actual),exact:actual===item.source})+'\n');
   if(trial===0){await page.screenshot({path:p.join(dir,item.id+'.png')});fs.writeFileSync(p.join(dir,item.id+'-before.tex'),item.source);fs.writeFileSync(p.join(dir,item.id+'-after.tex'),actual);}
   assert.equal(actual,item.source);
-  await page.evaluate(()=>document.querySelector('[data-tool=open]').click());await page.locator('[data-source-mode=source]').click();
+  await page.locator('[data-source-mode=source]').click();
+  await page.locator('.cm-content').focus();await page.keyboard.press('Control+Home');await page.keyboard.insertText('% REOPEN_SENTINEL\n');
+  await page.evaluate(()=>document.querySelector('[data-tool=open]').click());
+  await page.waitForFunction(()=>!document.querySelector('.cm-content').textContent.includes('REOPEN_SENTINEL'));
   await page.evaluate(()=>{window.reopenedSource=null;const write=navigator.clipboard.writeText.bind(navigator.clipboard);navigator.clipboard.writeText=async text=>{await write(text);window.reopenedSource=text;};});
   await page.locator('.tex-workspace').getByRole('button',{name:/复制源码|Copy source/}).click();
   await page.waitForFunction(()=>window.reopenedSource!==null);
