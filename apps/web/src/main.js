@@ -1494,9 +1494,9 @@ editor.on('update', ({transaction}) => {
     const restored=standaloneSourceHistory.transition(origin,transaction.before,transaction.doc,
       undoDepth(editor.state),isHistoryTransaction(transaction));
     if(restored!==undefined){
-      const next=sourceProjection(restored.source,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
-      if(next && restored.editOrigin)next.editOrigin=restored.editOrigin;
-      paragraph={draft:restored.source,changes:textPatch(importedSource,restored.source),projection:next};
+      const next=sourceProjection(restored,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
+      if(next)next.editOrigin=standaloneSourceHistory.editOrigin(undoDepth(editor.state),transaction.doc);
+      paragraph={draft:restored,changes:textPatch(importedSource,restored),projection:next};
     }
   }
   if (paragraph && editor.state.doc.eq(transaction.doc)) {

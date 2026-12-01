@@ -10,6 +10,10 @@ export class StandaloneSourceHistory {
     return this.entries[depth]?.doc.eq(doc) === true;
   }
 
+  editOrigin(depth, doc) {
+    return this.matches(depth, doc) ? this.entries[depth].editOrigin : undefined;
+  }
+
   transition(origin, before, after, depth, replay) {
     if (origin.depth === depth) return;
     const destination = replay ? this.entries[depth] : null;
@@ -27,6 +31,6 @@ export class StandaloneSourceHistory {
       ? {doc:before, source:origin.source, editOrigin:origin.editOrigin} : undefined;
     // Source and spelling provenance belong to the same history checkpoint.
     // Redo must retain both so a later inverse edit can recover authored bytes.
-    if (destination?.doc.eq(after)) return destination;
+    if (destination?.doc.eq(after)) return destination.source;
   }
 }

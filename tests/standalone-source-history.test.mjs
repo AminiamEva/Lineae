@@ -35,11 +35,11 @@ test('undo restores the exact pre-edit source; redo restores the post-edit sourc
   // Undo of the edit: origin is recorded at depth 1 against docB.
   assert.equal(history.matches(0, docA), true, 'undo is accepted by the depth gate');
   const restored = history.transition(origin(1, 'B', docB), docB, docA, 0, true);
-  assert.equal(restored.source, 'A', 'undo returns the author spelling, not a regeneration');
+  assert.equal(restored, 'A', 'undo returns the author spelling, not a regeneration');
   // Redo of the edit: accepted by the entry recorded during the undo.
   assert.equal(history.matches(1, docB), true);
   const redone = history.transition(origin(0, 'A', docA), docA, docB, 1, true);
-  assert.equal(redone.source, 'B');
+  assert.equal(redone, 'B');
 });
 
 test('sequential edits stack entries by depth', () => {
@@ -80,6 +80,7 @@ test('redo retains the source origin needed by subsequent inverse edits', () => 
   history.transition(origin(0,'author source',before),before,typed,1,false);
   history.transition({...origin(1,'source with generated separators',typed),editOrigin},typed,before,0,true);
   const redone=history.transition(origin(0,'author source',before),before,typed,1,true);
-  assert.deepEqual(redone.editOrigin,editOrigin,'redo must retain the original whitespace provenance');
-  assert.equal(redone.source,'source with generated separators');
+  assert.deepEqual(history.editOrigin(1,typed),editOrigin,'redo must retain the original whitespace provenance');
+  assert.equal(history.editOrigin(1,before),undefined,'another document cannot reuse this provenance');
+  assert.equal(redone,'source with generated separators');
 });
