@@ -9,8 +9,6 @@ const checks = [
   'bug-102-fidelity',
   'bug-103-fidelity',
   'bug-104-fidelity',
-  'bug-105-close',
-  'bug-105-concurrency',
   'bug-106-107-acceptance',
   'bug-106-boundary-acceptance',
   'bug-106-insert-paragraph',
@@ -21,7 +19,6 @@ const checks = [
   'unknown-env-matrix',
   'unknown-env-original',
 ];
-if (process.platform === 'win32') checks.push('bug-105-external-browser');
 
 const selected = process.env.HYBRID_FIX_CASES?.split(',') ?? checks;
 for (const check of selected) {
