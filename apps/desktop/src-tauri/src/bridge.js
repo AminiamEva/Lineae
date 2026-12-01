@@ -26,6 +26,13 @@
     }
   }
 
+  // Last bytes this session loaded or wrote per path. Saves pass them as the
+  // expected baseline so an external change is refused instead of overwritten.
+  const knownBytes = new Map();
+  const remember = (path, contents) => {
+    knownBytes.set(path, new TextEncoder().encode(contents));
+  };
+
   function writable(path) {
     let buffer = '';
     return {
@@ -33,7 +40,13 @@
         buffer += typeof value === 'string' ? value : await new Response(value).text();
       },
       async close() {
-        await invoke('write_tex', { path, contents: buffer });
+        const known = knownBytes.get(path);
+        await invoke('write_tex', {
+          path,
+          contents: buffer,
+          expected: known ? Array.from(known) : null,
+        });
+        remember(path, buffer);
       },
       async abort() {},
     };
@@ -67,6 +80,7 @@
     async takeFinderDocument() {
       const selected = await invoke('take_finder_document');
       if (!selected) return null;
+      remember(selected.path, selected.contents);
       return {
         file: new File([selected.contents],selected.name,{type:'text/plain'}),
         handle: handle(selected.path),
@@ -77,6 +91,7 @@
   window.showOpenFilePicker = async function () {
     const opened = await invoke('open_tex');
     if (!opened) throw abortError();
+    remember(opened.path, opened.contents);
     return [
       {
         name: opened.name,

@@ -28,7 +28,12 @@ const textCommandPattern = /^\\([A-Za-z]+)(?:\{\}|[ \t]+)?/;
 const plainPattern = /^\\(textup|textmd|textnormal|mbox|hbox)\{/;
 const stylePattern = /^\\(textsc|fbox)\{/;
 const scriptPattern = /^\\(textsuperscript|textsubscript)\{/;
-export const footnoteAt = source => /^\\footnote\{([^{}\r\n]*)\}/.exec(source);
+export const footnoteAt = source => {
+  const head = /^\\footnote\{/.exec(source);
+  if (!head) return null;
+  const arg = balancedGroup(source, head[0].length - 1);
+  return arg ? { content: arg.value, end: arg.end, source: source.slice(0, arg.end) } : null;
+};
 const ignoredPattern = /^\\(?:noindent|indent|smallskip|medskip|bigskip|newpage|clearpage|pagebreak|nolinebreak|hspace|vspace)(?![A-Za-z])(?:\{[^{}]*\})?[ \t]*/;
 
 import {referenceAt} from './reference-commands.mjs';
@@ -46,7 +51,7 @@ export function parseInline(source, depth = 0, options = {}) {
       nodes.push(...children);cursor+=arg.end;continue;
     }
 
-    const comment = rest.match(/^%[^\r\n]*(?:\r?\n)?/);
+    const comment = rest.match(/^%[^\r\n]*(?:\r\n|\r|\n)?/);
     if (comment) { cursor += comment[0].length; continue; }
 
     const escaped = rest.match(/^\\([%&_#${}])/);
@@ -59,16 +64,16 @@ export function parseInline(source, depth = 0, options = {}) {
 
     if (rest[0] === '~') { nodes.push('\u00A0'); cursor += 1; continue; }
 
-    const lineBreak = rest.match(/^\\\\(?:\[[^\]]*\])?[ \t]*(?:\r?\n)?/);
+    const lineBreak = rest.match(/^\\\\(?:\[[^\]]*\])?[ \t]*(?:\r\n|\r|\n)?/);
     if (lineBreak) { nodes.push({ hardBreak: true }); cursor += lineBreak[0].length; continue; }
 
-    const newlineCommand = rest.match(/^\\(?:newline|linebreak)\b[ \t]*(?:\r?\n)?/);
+    const newlineCommand = rest.match(/^\\(?:newline|linebreak)\b[ \t]*(?:\r\n|\r|\n)?/);
     if (newlineCommand) { nodes.push({ hardBreak: true }); cursor += newlineCommand[0].length; continue; }
 
     const ignored = rest.match(ignoredPattern);
     if (ignored) { cursor += ignored[0].length; continue; }
 
-    const newline = rest.match(/^[ \t]*\r?\n[ \t]*/);
+    const newline = rest.match(/^[ \t]*(?:\r\n|\r|\n)[ \t]*/);
     if (newline) { nodes.push(' '); cursor += newline[0].length; continue; }
 
     const lipsum=lipsumAt(rest);
@@ -79,7 +84,7 @@ export function parseInline(source, depth = 0, options = {}) {
     }
 
     const text = rest.match(/^[^\\{}%$&#_^~\r\n]+/);
-    const math = rest.match(/^\$([^$\r\n]+)\$/) ?? rest.match(/^\\\(([^\r\n]+?)\\\)/);
+    const math = rest.match(/^\$((?:\\.|[^$\r\n])+)(?<!\\)\$/) ?? rest.match(/^\\\(((?:\\[^)]|[^)\r\n])*)\\\)/);
     if (text || math) {
       nodes.push(text ? text[0] : { math: math[1], delimiters: math[0].startsWith('$') ? ['$', '$'] : ['\\(', '\\)'] });
       cursor += (text ?? math)[0].length;
@@ -87,7 +92,7 @@ export function parseInline(source, depth = 0, options = {}) {
     }
 
     const footnote = footnoteAt(rest);
-    if (footnote) { nodes.push({ footnote: footnote[1] }); cursor += footnote[0].length; continue; }
+    if (footnote) { nodes.push({ footnote: footnote.content }); cursor += footnote.end; continue; }
 
     const reference=referenceAt(rest);
     if(reference) {

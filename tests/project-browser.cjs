@@ -151,6 +151,8 @@ async function clickOpenProject(page) {
     await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     const disk = await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text());
     assert.equal(disk, '\\documentclass{article}\r\n\\begin{document}\nMain text.\r\n\\end{document}\r\n% 草稿');
+    const introDisk = await page.evaluate(async () => (await (await testDirectory.getDirectoryHandle('sections')).getFileHandle('intro.tex')).getFile()).text();
+    assert.match(introDisk,/Child draft/,'Ctrl+S saves every dirty project file, not only the active one');
     await setIndentOnSave(page,true);
     await page.locator('#project-save').click();
     // Wait for the save transaction to close its writable stream before taking

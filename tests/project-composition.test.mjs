@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {composeProject,projectDocumentEdits} from '../apps/web/src/project/include-document.mjs';
+import {composeProject,projectDocumentEdits,splicePreamble} from '../apps/web/src/project/include-document.mjs';
 import {ProjectDocumentSession} from '../apps/web/src/project/document-session.mjs';
 import {Schema} from '@tiptap/pm/model';
 function fixture(entries){
@@ -46,6 +46,40 @@ test('missing includes are retained in authoritative source and diagnosed',()=>{
   const c=composeProject(p,'0');
   assert.ok(c.issues.length);
   assert.equal(c.sources.get('0'),p.file('0').draft);
+});
+test('repeated includes compose twice and unique-file edits write back',()=>{
+  const root='Before.\n\n\\input{a}\n\nBetween.\n\n\\input{a}\n\nAfter.\n';
+  const project=fixture([['main.tex',root],['a.tex','Child.\n']]);
+  const c=composeProject(project,'0',{repeated:'all'});
+  assert.deepEqual(c.issues,[]);
+  assert.equal(c.hasRepeated,true);
+  assert.deepEqual(c.regions.filter(r=>r.path==='a.tex').map(r=>r.occurrence),[0,1]);
+  const doc=structuredClone({content:c.content});
+  doc.content[2].content[0].content[0].text='Between edited.';
+  const changes=projectDocumentEdits(c,doc);
+  assert.ok(changes);
+  assert.equal(changes.get('0'),root.replace('Between.','Between edited.'));
+  assert.equal(changes.get('1'),'Child.\n');
+});
+test('editing an occurrence of a repeated file is refused, not silently dropped',()=>{
+  const root='\\input{a}\n\n\\input{a}\n';
+  const project=fixture([['main.tex',root],['a.tex','Child.\n']]);
+  const c=composeProject(project,'0',{repeated:'all'});
+  const doc=structuredClone({content:c.content});
+  doc.content[1].content[0].content[0].text='Edited once.';
+  assert.equal(projectDocumentEdits(c,doc),null);
+  const untouched=structuredClone({content:c.content});
+  assert.deepEqual(projectDocumentEdits(c,untouched),new Map([['0',root],['1','Child.\n']]));
+});
+test('preamble surgery splices only drafts that still start with the old preamble',()=>{
+  const updated='\\documentclass{article}\n\\begin{document}\nBody.\n\\end{document}\n';
+  const oldPreamble='\\documentclass{article}\n';
+  const written='\\documentclass[a4paper]{article}\n';
+  assert.equal(splicePreamble(updated,oldPreamble,written),written+updated.slice(oldPreamble.length));
+  assert.equal(splicePreamble(updated,oldPreamble,oldPreamble),updated,'Identical preambles leave the draft alone');
+  const drifted='external edit\n\\begin{document}\nBody.\n\\end{document}\n';
+  assert.equal(splicePreamble(drifted,oldPreamble,written),drifted,'Drifted drafts are never corrupted by the splice');
+  assert.equal(splicePreamble(undefined,oldPreamble,written),undefined);
 });
 
 test('continuation after a final input belongs to the parent with a real paragraph break',()=>{

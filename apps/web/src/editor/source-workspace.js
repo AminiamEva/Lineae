@@ -56,7 +56,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   const message = element('span', 'tex-message');
   message.setAttribute('role', 'status');
   const format = element('span', 'tex-format');
-  const indentOnSave=()=>getPreferences()?.editing.indentOnSave??true;
+  const indentOnSave=()=>getPreferences()?.editing.indentOnSave??false;
   head.append(icon('sourceFile'), filename, dirty, actions);
   body.append(code, divider, preview);
   foot.append(position, message);

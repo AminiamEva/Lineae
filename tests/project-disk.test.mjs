@@ -35,13 +35,14 @@ test('production adapter reads and writes a real directory and rejects external 
   adapter.move=async (from,to)=>{try{await readFile(join(root,to));throw new Error('Target exists');}catch(error){if(error.code!=='ENOENT')throw error;}await rename(join(root,from),join(root,to));};
   const project=await new Project(adapter).open();
   const main=project.file(project.mainFileId);
-  assert.equal(main.draft, original);
-  project.edit(main.id,original+'more'); await project.save(main.id);
+  assert.equal(main.hadBom,true);
+  assert.equal(main.draft, original.slice(1));
+  project.edit(main.id,main.draft+'more'); await project.save(main.id);
   assert.equal(await readFile(join(root,'main.tex'),'utf8'),original+'more');
   await project.mkdir('sections');
   const child=await project.create('sections/child.tex','Child\r\n');
   assert.equal(await readFile(join(root,child.path),'utf8'),'Child\r\n');
-  project.edit(main.id,original+'more\n\\input{sections/child}\n');
+  project.edit(main.id,main.draft+'more\n\\input{sections/child}\n');
   project.edit(child.id,'Unsaved 中文\r\n'); project.activate(child.id);
   child.session={selection:3};
   await project.move('sections/child.tex','sections/renamed.tex');

@@ -1,3 +1,5 @@
+import { eolAt } from './eol.mjs';
+
 export const PAGE_PAPERS = Object.freeze({
   a4: { width: '210mm', height: '297mm' },
   a5: { width: '148mm', height: '210mm' },
@@ -110,20 +112,55 @@ export function writePageSetup(preamble, setup = {}) {
   const paper = PAGE_PAPERS[setup.paper] ? setup.paper : 'a4';
   const orientation = setup.orientation === 'landscape' ? 'landscape' : 'portrait';
   const margins = normalizedMargins(setup);
-  const match = /\\usepackage(?:\[([^\]]*)\])?\{geometry\}/.exec(preamble);
-  const kept = (match?.[1] ?? '').split(',')
-    .map(option => option.trim())
-    .filter(Boolean)
-    .filter(option => !/^(?:a4paper|a5paper|letterpaper|legalpaper|landscape|portrait|margin=|top=|bottom=|left=|right=|inner=|outer=|hmargin=|vmargin=)/.test(option));
   const marginOptions = commonMargin(margins) === 'custom'
     ? SIDES.map(side => side + '=' + margins[side])
     : ['margin=' + margins.top];
-  const options = [...kept, paper + 'paper', orientation === 'landscape' ? 'landscape' : '', ...marginOptions]
-    .filter(Boolean)
-    .join(',');
-  const line = '\\usepackage[' + options + ']{geometry}';
-  if (match) return preamble.slice(0, match.index) + line + preamble.slice(match.index + match[0].length);
-  return preamble.replace(/^(\s*\\begin\{document\})/m, line + '\n$1');
+  const match = /\\usepackage(?:\[([^\]]*)\])?\{geometry\}/.exec(preamble);
+  if (!match) {
+    const options = [paper + 'paper', orientation === 'landscape' ? 'landscape' : '', ...marginOptions]
+      .filter(Boolean)
+      .join(',');
+    const line = '\\usepackage[' + options + ']{geometry}';
+    // Match only blank indentation: \s* would swallow the preceding newline
+    // (\r is also an m-flag line terminator), splitting CRLF preambles.
+    return preamble.replace(/^([ \t]*)(\\begin\{document\})/m,
+      (_, blank, begin, offset) => line + eolAt(preamble, offset + blank.length) + blank + begin);
+  }
+  // The line already expresses the requested setup: keep every byte. Callers
+  // patch preambles with this writer, so a no-op must stay a no-op.
+  const current = readPageSetup(preamble);
+  const sameMargins = SIDES.every(side => current.margins[side] === margins[side]);
+  if (current.paper === paper && current.orientation === orientation && sameMargins) return preamble;
+  // Rewrite only the options whose setting changed; untouched options keep
+  // their original spelling, order and whitespace.
+  const kindOf = option => /^(?:a4|a5|letter|legal)paper$/.test(option) ? 'paper'
+    : /^(?:landscape|portrait)$/.test(option) ? 'orientation'
+    : /^(?:margin|top|bottom|left|right|inner|outer|hmargin|vmargin)=/.test(option) ? 'margin' : 'other';
+  const result = [];
+  let paperPlaced = false, orientationPlaced = false, marginsPlaced = false;
+  for (const raw of (match[1] ?? '').split(',')) {
+    const option = raw.trim();
+    const kind = kindOf(option);
+    if (kind === 'paper') {
+      if (paperPlaced) continue;
+      paperPlaced = true;
+      result.push(current.paper === paper ? raw : raw.replace(/[A-Za-z0-9]+paper/, paper + 'paper'));
+    } else if (kind === 'orientation') {
+      if (orientationPlaced) continue;
+      orientationPlaced = true;
+      if (option === orientation) result.push(raw);
+      else if (orientation === 'landscape') result.push(raw.replace(/[a-z]+/, 'landscape'));
+    } else if (kind === 'margin') {
+      if (marginsPlaced) continue;
+      marginsPlaced = true;
+      result.push(sameMargins ? raw : raw.match(/^\s*/)[0] + marginOptions.join(','));
+    } else result.push(raw);
+  }
+  if (!paperPlaced && paper !== 'letter') result.push(paper + 'paper');
+  if (!orientationPlaced && orientation === 'landscape') result.push('landscape');
+  if (!marginsPlaced && !sameMargins) result.push(...marginOptions);
+  const line = '\\usepackage[' + result.join(',') + ']{geometry}';
+  return preamble.slice(0, match.index) + line + preamble.slice(match.index + match[0].length);
 }
 
 export function pageMetrics(setup = DEFAULT_PAGE_SETUP) {

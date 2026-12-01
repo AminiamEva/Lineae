@@ -6,6 +6,7 @@ import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
 import { alignmentLabel, displayEnvironment } from '../../latex/math-environments.mjs';
 export { importBlock, importBlocks };
+import {serializeSourceFloat} from '../../latex/table-floats.mjs';
 export {parseTableFloat} from '../../latex/table-floats.mjs';
 import {serializeTblr,serializeSourceTable} from '../../latex/tblr.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
@@ -16,14 +17,42 @@ const withoutPlaceholders = latex => latex.replace(/\\placeholder\{[^{}]*\}/g, '
 
 let serializationClass = 'article';
 export function setSerializationClass(name) { serializationClass = (name || 'article').toLowerCase(); }
-export function serialize(node) {
-  const content = (node.content ?? []).map((child,index,children) => {
-    const value = serialize(child);
-    // Raw owns its exact bytes. A parent owns any new block separator needed
-    // when composing nodes, so serializing Raw alone never normalizes its EOLs.
-    if (child.type !== 'raw' || index === children.length-1 || /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value)) return value;
+// Containers whose children are blocks: a block's own serialization ends with
+// the blank line before the next block (or the environment's trailer), but
+// source-backed spans exclude it, so the parent restores it when missing.
+const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','bulletList','orderedList','descriptionList','listItem']);
+// Compose one child of a block container. Canonical separators own the edge
+// EOLs at block boundaries: a Raw child keeps its inner bytes but not edge
+// runs the re-import would re-attribute to the separator (that drift made a
+// canonical document stop being a parse fixpoint).
+function canonicalChild(parent,child,index,children) {
+  let value = serialize(child);
+  if (!BLOCK_PARENTS.has(parent.type)) return value;
+  // TeX drops horizontal space at paragraph edges on import, so a composed
+  // paragraph cannot carry it in canonical form: trim it here or each export
+  // would drift once. Direct node serialization keeps edges for the byte
+  // proofs the split paths rely on.
+  if (child.type === 'paragraph') {
+    value = value.replace(/^[ \t]+/, '').replace(/([ \t]+)(\r?\n(?:\r?\n)?)$/, '$2');
+  }
+  const blank = /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value);
+  if (child.type !== 'raw') {
+    if (blank) return value;
     const ending = value.match(/\r?\n[ \t]*$/)?.[0];
     return value + (ending ? (ending.startsWith('\r\n') ? '\r\n' : '\n') : '\n\n');
+  }
+  const leading = index > 0 ? /^[ \t]*(?:\r?\n[ \t]*)+/ : /(?:)/;
+  // A last raw child keeps its exact bytes (region docs round-trip verbatim);
+  // the full-document assembly owns the separator before \end{document}.
+  if (index === children.length-1) return value.replace(leading, '');
+  const trailing = value.match(/(?:[ \t]*\r?\n[ \t]*)+$/)?.[0] ?? '';
+  const crlf = trailing ? /\r\n/.test(trailing) : /\r\n/.test(value);
+  const body = value.replace(leading, '').replace(/(?:[ \t]*\r?\n[ \t]*)+$/, '');
+  return body + (crlf ? '\r\n\r\n' : '\n\n');
+}
+export function serialize(node) {
+  const content = (node.content ?? []).map((child,index,children) => {
+    return canonicalChild(node,child,index,children);
   }).join('');
   if (node.type === 'text') {
     const command = node.marks?.find(mark => mark.type === 'textCommand')?.attrs?.name;
@@ -31,7 +60,10 @@ export function serialize(node) {
     const count=glyph ? node.text.length/glyph.length : 0;
     let value = count && Number.isInteger(count) && glyph.repeat(count)===node.text
       ? ('\\' + command + '{}').repeat(count) : escapeText(node.text);
-    for (const mark of node.marks ?? []) {
+    // Wrap in a fixed mark order so nesting (and therefore the bytes) does not
+    // flip between canonicalizations of the same content.
+    const orderedMarks = [...(node.marks ?? [])].sort((a,b)=>String(a.type).localeCompare(String(b.type)));
+    for (const mark of orderedMarks) {
       if (mark.type === 'bold') value = '\\textbf{' + value + '}';
       if (mark.type === 'italic') value = '\\textit{' + value + '}';
       if (mark.type === 'strike') value = '\\sout{' + value + '}';
@@ -66,6 +98,18 @@ export function serialize(node) {
     case 'theoremBlock': return '\\begin{'+node.attrs.kind+'}'+(node.attrs.title?'['+node.attrs.title+']':'')+'\n'+content.trimEnd()+'\n\\end{'+node.attrs.kind+'}\n\n';
     case 'codeBlock': {
       const language=node.attrs?.language;
+      // A real lstlisting import owns its wrapper bytes: unchanged content
+      // returns the saved source verbatim (CRLF, option spelling included);
+      // edited content splices into the same wrapper.
+      const saved=node.attrs?.listingSource;
+      const listed=typeof saved==='string'
+        ? /^\\begin\{lstlisting\}(?:\[([^\]]*)\])?(\r?\n)([\s\S]*?)\r?\n\\end\{lstlisting\}$/.exec(saved) : null;
+      if(listed) {
+        const body=(node.content??[]).map(child=>child.text??'').join('');
+        const blank=listed[2]==='\r\n'?'\r\n\r\n':'\n\n';
+        if(listed[3]===body)return saved+blank;
+        return '\\begin{lstlisting}'+(listed[1]!==undefined?'['+listed[1]+']':'')+listed[2]+body+listed[2]+'\\end{lstlisting}'+blank;
+      }
       if(language==='tikz') return (node.content??[]).map(child=>child.text??'').join('')+'\n\n';
       const option=/^[A-Za-z0-9+_-]+$/.test(language??'') ? '[language='+language+']' : '';
       return '\\begin{lstlisting}'+option+'\n'+(node.content??[]).map(child=>child.text??'').join('')+'\n\\end{lstlisting}\n\n';
@@ -133,8 +177,8 @@ export function serialize(node) {
       const delimiter = node.attrs.delimiter;
       if (delimiter === '$$') return '$$' + latex + '$$\n\n';
       if (delimiter === 'equation' || delimiter === 'equation*') {
-        const label = node.attrs.label ? '\\label{'+node.attrs.label+'}' : '';
-        const body=label ? latex.trimEnd()+label+latex.slice(latex.trimEnd().length) : latex;
+        const labelRun = node.attrs.label ? serializeHeadingLabel(node.attrs) : '';
+        const body = labelRun ? (node.attrs.labelBefore ? labelRun + latex : latex + labelRun) : latex;
         return '\\begin{' + delimiter + '}' + body + '\\end{' + delimiter + '}\n\n';
       }
       return !delimiter && displayEnvironment(latex)
@@ -167,9 +211,12 @@ export function serialize(node) {
       if (node.attrs.leftRule && !columns.startsWith('|')) columns='|'+columns;
       if (node.attrs.middleVerticalRule) columns=columns.replace(/([lcr])(?=[lcr])/g,'$1|');
       let body = '';
-      const customRules = !border && (node.attrs.topRule || node.attrs.bottomRule || node.attrs.midRuleMode !== 'none');
+      // An absent midRuleMode is not a custom-rule editor choice: only an
+      // explicit non-'none' value suppresses the booktabs path.
+      const customRules = !border && (node.attrs.topRule || node.attrs.bottomRule ||
+        (node.attrs.midRuleMode !== undefined && node.attrs.midRuleMode !== 'none'));
       node.content.forEach((row, index) => {
-        if (border === 'grid' || border === 'horizontal' || (border==='outer' && index===0)) body += '\\hline\n';
+        if (border === 'grid' || border === 'horizontal' || ((border==='outer'||border==='ends') && index===0)) body += '\\hline\n';
         if (!border && !customRules && node.attrs.booktabs && index === 0) body += '\\toprule\n';
         if (customRules && index === 0 && node.attrs.topRule) body += '\\toprule\n';
         body += richTableRow(row,occupied,serialize);
@@ -180,7 +227,12 @@ export function serialize(node) {
       if (border && border!=='none') body += '\\hline\n';
       if (!border && !customRules && node.attrs.booktabs) body += '\\bottomrule\n';
       if (customRules && node.attrs.bottomRule) body += '\\bottomrule\n';
-      const tabular=serializeTableStyle('\\begin{tabular}{'+columns+'}\n'+body+'\\end{tabular}',node.attrs);
+      const bare='\\begin{tabular}{'+columns+'}\n'+body+'\\end{tabular}';
+      if (node.attrs.floatSource) {
+        const float=serializeSourceFloat(node.attrs,bare);
+        if (float) return float;
+      }
+      const tabular=serializeTableStyle(bare,node.attrs);
       const hasCaption = node.attrs.captionEnabled || node.attrs.caption!=null;
       if (hasCaption || node.attrs.label || node.attrs.centered || node.attrs.placement)
         return '\\begin{table}'+(node.attrs.placement?'['+node.attrs.placement+']':'')+'\n'

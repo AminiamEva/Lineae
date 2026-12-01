@@ -200,6 +200,7 @@ fn write_tex(
     allowed: State<'_, AllowedFiles>,
     path: String,
     contents: String,
+    expected: Option<Vec<u8>>,
 ) -> Result<(), String> {
     let target = normalize(Path::new(&path))?;
     let permitted = allowed
@@ -210,7 +211,47 @@ fn write_tex(
     if !permitted {
         return Err("The file was not selected through a native dialog".to_string());
     }
-    std::fs::write(&target, contents.as_bytes()).map_err(|error| error.to_string())
+    let bytes = contents.as_bytes();
+    // A brand-new Save As target has no baseline to compare or replace.
+    if !target.exists() {
+        return std::fs::write(&target, bytes).map_err(|error| error.to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        project::safe_write(&target, bytes, expected.as_deref())
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        // Stage a sibling in the same directory, flush it, then rename over the
+        // target: rename(2) replaces atomically on POSIX. Never truncate the
+        // original in place.
+        use std::io::Write;
+        if let Some(expected) = expected.as_deref() {
+            let current = std::fs::read(&target).map_err(|error| error.to_string())?;
+            if current != expected {
+                return Err("File changed on disk".into());
+            }
+        }
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let temporary = target.with_file_name(format!(".lineae-save-{}-{}", std::process::id(), stamp));
+        let staged = (|| -> std::io::Result<()> {
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temporary)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            std::fs::rename(&temporary, &target)
+        })();
+        if let Err(error) = staged {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(error.to_string());
+        }
+        Ok(())
+    }
 }
 
 #[tauri::command]

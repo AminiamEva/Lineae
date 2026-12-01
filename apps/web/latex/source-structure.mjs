@@ -2,7 +2,7 @@ import {mathSpan} from './math-delimiters.mjs';
 const literalEnvironments = new Set(['verbatim', 'verbatim*', 'lstlisting', 'minted']);
 
 function skipTrivia(source, index) {
-  const pattern = /(?:\s+|%[^\r\n]*(?:\r?\n|$))*/y;
+  const pattern = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
   pattern.lastIndex = index;
   pattern.exec(source);
   return pattern.lastIndex;
@@ -44,7 +44,9 @@ function definitionEnd(source, index) {
 // Lexical boundaries only: never expand macros or interpret unknown syntax.
 // A mismatched delimiter protects the remaining source instead of guessing a close.
 export function* sourceStructure(source) {
-  const pattern = /%[^\r\n]*|\\(begin|end)\{([^{}\r\n]+)\}|\\verb\*?(?![A-Za-z])([^\sA-Za-z*])|\\[A-Za-z]+|\\[\s\S]|\$\$|\$|[{}]|(?:\r?\n)[ \t]*(?:\r?\n)(?:[ \t]*\r?\n)*/g;
+  // Breaks are guarded so a single \r\n can never backtrack into \r + \n and
+  // masquerade as a two-break blank line.
+  const pattern = /%[^\r\n]*|\\(begin|end)\{([^{}\r\n]+)\}|\\verb\*?(?![A-Za-z])([^\sA-Za-z])|\\[A-Za-z]+|\\[\s\S]|\$\$|\$|[{}]|(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n)(?:[ \t]*(?:\r\n|\r(?!\n)|\n))*/gu;
   const environments = [];
   let groups = 0, broken = false, match;
   while ((match = pattern.exec(source))) {
@@ -52,8 +54,8 @@ export function* sourceStructure(source) {
     const literal = environments.at(-1);
     if (literalEnvironments.has(literal)) {
       // Listing contents are literal, including comments, braces and fake ends.
-      const close = new RegExp('^[ \\t]*\\\\end\\{' + literal.replace('*', '\\*') + '\\}[ \\t]*(?=\\r?$)', 'gm');
-      close.lastIndex = source.lastIndexOf('\n',index-1) + 1;
+      const close = new RegExp('^[ \\t]*\\\\end\\{' + literal.replace('*', '\\*') + '\\}[ \\t]*(?=\\r|\\n|$)', 'gm');
+      close.lastIndex = Math.max(source.lastIndexOf('\n',index-1), source.lastIndexOf('\r',index-1)) + 1;
       const end = close.exec(source);
       if (!end) break;
       pattern.lastIndex = end.index + end[0].length;
@@ -63,8 +65,9 @@ export function* sourceStructure(source) {
     if (value.startsWith('%')) continue;
     if (match[3]) {
       const end = source.indexOf(match[3], pattern.lastIndex);
-      const newline = source.indexOf('\n', pattern.lastIndex);
-      if (end < 0 || (newline >= 0 && end > newline)) { broken = true; break; }
+      const tail = source.slice(pattern.lastIndex);
+      const lineBreak = tail.search(/[\r\n]/);
+      if (end < 0 || (lineBreak >= 0 && end > pattern.lastIndex + lineBreak)) { broken = true; break; }
       pattern.lastIndex = end + 1;
       continue;
     }
@@ -91,8 +94,10 @@ export function* sourceStructure(source) {
       kind = 'end'; broken = true;
     } else if (value === '{') { kind = 'group'; groups++; }
     else if (value === '}') {
+      // A stray close outside any group degrades only its own block; it
+      // must not poison the remaining structure of the document.
       kind = 'group';
-      if (groups) groups--; else broken = true;
+      if (groups) groups--;
     } else if (/^[\r\n]/.test(value)) kind = 'blank';
     yield {index, end:pattern.lastIndex, value, kind, topLevel:topLevel && !broken};
   }

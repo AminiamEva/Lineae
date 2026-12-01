@@ -99,6 +99,11 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
           next.restoreDrafts(version.drafts);next.diskRecovery=[];next.checkpoint();await next.pendingCheckpoint;
           if(next.persistenceError)throw new Error(next.persistenceError);
           await adapter.acknowledge(version);recoveryNotice=t('已恢复选择的版本；原检查点已归档','Selected checkpoint restored and archived');
+        } else {
+          // A declined version must not re-prompt on every open. Archiving keeps
+          // the recovered bytes reviewable instead of discarding them.
+          await adapter.acknowledge(version);
+          if(!recoveryNotice)recoveryNotice=t('已忽略恢复版本；检查点已归档','Restore declined; the checkpoint was archived');
         }
       }
       const drafts=next.diskRecovery.length?next.diskRecovery:adapter.loadState?[]:next.recovery?.read() ?? [];
