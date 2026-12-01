@@ -1,6 +1,10 @@
-name: Homepage validation
+name: Promotional page validation
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      page:
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -22,7 +26,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps "${{ matrix.browser }}"
-      - name: Validate the staged homepage
+      - name: Validate the staged page
         env:
-          HOMEPAGE_BROWSER: ${{ matrix.browser }}
-        run: node scripts/ci/homepage-browser.mjs
+          PROMO_BROWSER: ${{ matrix.browser }}
+          PROMO_PAGE: ${{ inputs.page }}
+        run: node "scripts/ci/$PROMO_PAGE-browser.mjs"
