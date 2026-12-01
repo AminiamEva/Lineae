@@ -15,6 +15,7 @@ jobs:
     outputs:
       web: ${{ steps.select.outputs.web }}
       homepage: ${{ steps.select.outputs.homepage }}
+      donate: ${{ steps.select.outputs.donate }}
       windows: ${{ steps.select.outputs.windows }}
       native: ${{ steps.select.outputs.native }}
       desktop: ${{ steps.select.outputs.desktop }}
@@ -35,7 +36,15 @@ jobs:
   homepage:
     needs: changes
     if: needs.changes.outputs.homepage == 'true'
-    uses: ./.github/workflows/homepage-ci.yml
+    uses: ./.github/workflows/promo-ci.yml
+    with:
+      page: homepage
+  donate:
+    needs: changes
+    if: needs.changes.outputs.donate == 'true'
+    uses: ./.github/workflows/promo-ci.yml
+    with:
+      page: donate
   web:
     needs:
       - changes
@@ -71,6 +80,7 @@ jobs:
       - changes
       - web
       - homepage
+      - donate
       - native
       - desktop
       - windows

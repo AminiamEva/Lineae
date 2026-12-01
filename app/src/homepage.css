@@ -215,7 +215,9 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
 }
 @keyframes blink{50%{opacity:0}}
 .typeset-strip .arrow{font-family:var(--font-text);font-size:20px;color:var(--ink-3);padding:0 6px}
-.typeset-strip .out{padding:22px 24px;font-size:1.25em;overflow-x:auto}
+.typeset-strip .out{padding:22px 24px;font-size:1.25em;overflow-x:auto;display:grid;align-items:center}
+.typeset-strip .out > span{grid-area:1 / 1}
+#heroFormulaSizer{visibility:hidden}
 .typeset-strip .out .katex{font-size:1.05em !important}
 .typeset-strip .out .fallback{font-family:var(--font-text);font-size:13px;color:var(--ink-3)}
 
