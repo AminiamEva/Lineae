@@ -234,12 +234,27 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     let first=0, oldEnd=before.length, newEnd=doc.content.length;
     while(first<oldEnd && first<newEnd && same(before[first],doc.content[first])) first++;
     while(oldEnd>first && newEnd>first && same(before[oldEnd-1],doc.content[newEnd-1])) {oldEnd--;newEnd--;}
+    // Removing a display with a trailing source comment collapses its empty
+    // afterDisplay node into the paragraph retaining the formula comments.
+    // Only the formula-owned bytes change; the trailing comment stays put.
+    if(oldEnd===first+2 && newEnd===first+1 && before[first]?.type==='mathBlock' &&
+       before[first+1]?.attrs?.afterDisplay && typingGap(before[first+1]) && typingGap(doc.content[first])) {
+      const owner=projection.blocks.find(block=>block.index===first && block.count===1);
+      const preserved=owner && mathBodyChanges(owner,[doc.content[first]]);
+      if(preserved)return preserved;
+    }
     if(oldEnd===first && before[first]?.type==='paragraph' && doc.content.slice(first,newEnd).every(typingGap)){
       const next=projection.blocks.find(b=>b.index===first && b.count===1);
       if(next){
         const eol=eolAt(projection.text,next.from);
         return [{from:next.from,to:next.from,insert:(eol+eol).repeat(newEnd-first)}];
       }
+    }
+    const mathOwner=projection.blocks.find(block=>first>=block.index && oldEnd<=block.index+block.count);
+    if(mathOwner) {
+      const nodes=doc.content.slice(mathOwner.index,mathOwner.index+mathOwner.count+doc.content.length-before.length);
+      const preserved=mathBodyChanges(mathOwner,nodes);
+      if(preserved)return preserved;
     }
     const block=projection.blocks.find(block=>ownsEditedRange(block,first,oldEnd));
     if (!block) {
@@ -258,7 +273,7 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     if (JSON.stringify(nodes) === block.snapshot) continue;
     const typed=editProse && !block.editable && nodes.length===1
       ?typedProseChange(block,JSON.parse(block.snapshot)[0],nodes[0]):null;
-    const patch = typed ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
+    const patch = typed ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
       headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
@@ -726,9 +741,13 @@ function theoremParagraphChanges(block,nodes) {
 
 function mathBodyChanges(block,nodes) {
   const previous=JSON.parse(block.snapshot);
-  if(previous.length===1 && previous[0].type==='mathBlock' && nodes.length===1 && typingGap(nodes[0])) {
+  if(previous[0]?.type==='mathBlock' && previous.slice(1).every(typingGap) && nodes.length && nodes.every(typingGap)) {
     const comments=mathSourceComments(block.raw);
-    if(comments)return minimalChange(block.raw,comments,block.from);
+    if(comments) {
+      const span=[...sourceStructure(block.raw)].find(token=>token.kind==='displayMath');
+      if(span)return minimalChange(block.raw,block.raw.slice(0,span.index)+
+        mathSourceComments(span.latex)+block.raw.slice(span.end),block.from);
+    }
   }
   if(!block.editable||!nodes.length||nodes.length!==previous.length||
       nodes[0].type!=='mathBlock'||previous[0].type!=='mathBlock')return null;

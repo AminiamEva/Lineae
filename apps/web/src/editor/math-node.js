@@ -47,8 +47,8 @@ const fieldSpelling = new WeakMap();
 function containedMathLatex(previous, value, field, {inline}) {
   const cached = fieldSpelling.get(field);
   const normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, {inline});
-  if (!normalizedOld) return null;
   if(normalizedOld===value)return previous;
+  if (!normalizedOld) return mathSourceComments(previous)?value+previous:null;
   const edit = containedMathEdit(previous, normalizedOld, value, {inline});
   if (!edit) return null;
   if (normalizeWithScratch(edit.latex, {inline}) !== value) return null;
@@ -1038,8 +1038,11 @@ export const MathNode = Node.create({
           pointerFocus++;
           const previous=node.isBlock ? TextSelection.findFrom(editor.state.doc.resolve(position),-1,true) : null;
           const comments=node.isBlock && mathSourceComments(node.attrs.latex);
+          const following=editor.state.doc.nodeAt(position+node.nodeSize);
+          const end=position+node.nodeSize+(comments && following?.type.name==='paragraph' &&
+            following.attrs.afterDisplay && !following.content.size?following.nodeSize:0);
           const tr=comments
-            ? editor.state.tr.replaceWith(position,position+node.nodeSize,editor.schema.nodes.paragraph.create())
+            ? editor.state.tr.replaceWith(position,end,editor.schema.nodes.paragraph.create())
                 .setMeta('lineae-math-delete',true)
             : editor.state.tr.delete(position,position+node.nodeSize);
           tr.setSelection(previous ? previous.map(tr.doc,tr.mapping) : TextSelection.near(tr.doc.resolve(position),-1));

@@ -262,6 +262,18 @@ const focused = [
       exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
 ];
 
+
+const commentFormula='\\[x+ % Keep mathematical rationale\ny\\]';
+for(const [suffix,source] of [
+ ['crlf',body(commentFormula).replaceAll('\n','\r\n')],
+ ['neighbors',body('% Before formula\n\n'+commentFormula+'\n\n% After formula')],
+ ['line-end',body(commentFormula+' % End-of-line rationale')],
+]) {
+ const formula=suffix==='crlf'?commentFormula.replaceAll('\n','\r\n'):commentFormula;
+ const comment=suffix==='crlf'?'% Keep mathematical rationale\r\n':'% Keep mathematical rationale\n';
+ focused.push({name:'math-comment-delete-'+suffix,source,steps:[exp([{op:'focus',index:0},key('End'),key('Shift+Home'),key('Backspace'),key('Backspace')],source.replace(formula,comment))]});
+}
+
 function corpusCases(){
   const corpus=path.join(root,'Lineae-hybrid-final-acceptance/test-results/lua-corpus-audit/user-provided/corpus');
   const rows=fs.readFileSync(path.join(evidenceDir,'corpus-features.jsonl'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
