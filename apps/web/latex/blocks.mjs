@@ -317,6 +317,12 @@ export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
   const textEnvironment=importTextEnvironment(block,source=>importBlocks(source,{groups:true,environmentDepth:(options.environmentDepth??0)+1}));
   if(textEnvironment)return textEnvironment;
+  const theorem=theoremParts(block);
+  if(theorem) {
+    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(importBlocks);
+    if (!content.some(node => node.type === 'raw'))
+      return {type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title},content:content.length?content:[{type:'paragraph'}]};
+  }
   const wrapped = unwrapParagraphWrappers(block);
   const text = wrapped.text;
   if (!text) return null;
@@ -389,7 +395,8 @@ export function importBlock(block, options={}) {
       const ends = tabular.rows[0].rules.includes('\\hline') && tabular.trailing.includes('\\hline');
       const all = ends && tabular.rows.every(row=>row.rules.includes('\\hline'));
       const vertical = tabular.columns.startsWith('|') && tabular.columns.endsWith('|');
-      const borderMode = all && vertical ? 'grid' : all ? 'horizontal' : ends && vertical ? 'outer' : null;
+      const borderMode = all && vertical ? 'grid' : all ? 'horizontal'
+        : ends && vertical ? 'outer' : ends ? 'ends' : null;
       return {
         type: 'table',
         attrs: {
@@ -397,7 +404,9 @@ export function importBlock(block, options={}) {
           trailingRules: tabular.trailing,
           columnLayout: JSON.stringify(tabular.columnLayout?.boundaries??[]),
           columnRules: tabular.columnLayout?.boundaries?.some(boundary=>boundary.rules>0||boundary.at) || false,
-          arrayStretch: Number.isFinite(arrayStretch) ? arrayStretch : null,
+          // An authored `\arraystretch{1}` is the default the serializer omits;
+          // folding it to null keeps canonical re-imports node-identical.
+          arrayStretch: Number.isFinite(arrayStretch) && arrayStretch !== 1 ? arrayStretch : null,
           caption: tableFloat.caption,
           shortCaption: tableFloat.shortCaption,
           captionStarred: tableFloat.captionStarred,
@@ -436,7 +445,8 @@ export function importBlock(block, options={}) {
     const ends = table.rows[0].rules.includes('\\hline') && table.trailing.includes('\\hline');
     const all = ends && table.rows.every(row=>row.rules.includes('\\hline'));
     const vertical = table.columns.startsWith('|') && table.columns.endsWith('|');
-    const borderMode = all && vertical ? 'grid' : all ? 'horizontal' : ends && vertical ? 'outer' : null;
+    const borderMode = all && vertical ? 'grid' : all ? 'horizontal'
+      : ends && vertical ? 'outer' : ends ? 'ends' : null;
     return {
       type: 'table',
       attrs: { atomicTabular:true, columns: table.columns, booktabs, borderMode,
@@ -456,6 +466,9 @@ export function importBlock(block, options={}) {
   }
   const indentation = /^\\(noindent|indent)(?![A-Za-z])[ \t]*/.exec(text);
   const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups);
+  // A block whose only bytes are comments has no AST content. Keep it Raw so
+  // canonical regeneration preserves the comment instead of dropping it.
+  if (content && !content.length && /%/.test(text)) return rawNode(block);
   if (content) {
     const attrs = {
       ...wrapped.attrs,
@@ -552,6 +565,11 @@ function importSegment(block,options) {
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
     else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)));
     cursor = end;
+    // The line ending after a structural command belongs to the separator the
+    // canonical serializer re-creates; leaving it on the remainder would
+    // double it (and drift one byte) on full regeneration.
+    if(block[cursor]==='\r'&&block[cursor+1]==='\n')cursor+=2;
+    else if(block[cursor]==='\n'||block[cursor]==='\r')cursor+=1;
   }
   append(importBlock(block.slice(cursor),options));
   return nodes;
@@ -573,7 +591,8 @@ export function importBlocks(block, options={}) {
     const node=importBlock(styled.body);
     if(node?.type==='table')return [{...node,attrs:{...node.attrs,...styled.attrs}}];
   }
-  const listing = /^\\begin\{lstlisting\}(?:\[language=([A-Za-z0-9+_-]+)\])?\r?\n([\s\S]*?)\r?\n\\end\{lstlisting\}$/.exec(block.trim());
-  if (listing) return [{type:'codeBlock',attrs:{language:listing[1]??null},content:listing[2]?[{type:'text',text:listing[2]}]:[]}];
+  const listingSource=block.trim();
+  const listing = /^\\begin\{lstlisting\}(?:\[language=([A-Za-z0-9+_-]+)\])?\r?\n([\s\S]*?)\r?\n\\end\{lstlisting\}$/.exec(listingSource);
+  if (listing) return [{type:'codeBlock',attrs:{language:listing[1]??null,listingSource},content:listing[2]?[{type:'text',text:listing[2]}]:[]}];
   return splitParagraphs(block).flatMap(part=>importSegment(part,options));
 }

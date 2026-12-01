@@ -1372,6 +1372,15 @@ editor.registerPlugin(new Plugin({
     // A plugin may append transactions before Tiptap emits the original update.
     // Its extra document changes have no authority over the approved source range.
     if(state!==editor.state && this.getState(state) && !transaction.doc.eq(state.doc))return refuseStandaloneWriteback();
+    // Source-mode edits debounce their preview re-import. A rich edit inside
+    // that window was built against a stale document: flush the pending
+    // source so the editor reloads the current bytes, then refuse this one.
+    // The next attempt patches cleanly instead of drifting into a rebuild.
+    if(syncPending&&!sourceView.hidden){
+      sourceView.flush();
+      if(syncPending)sourceView.error(t('源码有待应用的修改，已尝试刷新预览；请重新执行此操作','Source changes are pending. The preview was refreshed; please repeat the action.'));
+      return false;
+    }
     if(projectDocument.composition){
       const project=projectExplorer.model;
       const verified=transaction.getMeta('nativeProjectDraft');

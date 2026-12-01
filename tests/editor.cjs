@@ -2930,6 +2930,14 @@ A & B \\
     assert.doesNotMatch(await paper.locator('p').first().textContent(),/shi/);
     await paper.locator('.tex-interchar-glue').first().waitFor({state:'attached'});
     await clickIme.detach();
+    // CDP IME input never emits compositionend, so ProseMirror's own
+    // composing flag can outlive the commit on Windows and swallow the next
+    // keydown. Close the composition the way a real IME would before typing.
+    await paper.evaluate(element=>{
+      const view=element.editor.view;
+      if(view.composing)element.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'是'}));
+    });
+    await page.waitForFunction(()=>!document.querySelector('.ProseMirror')?.editor?.view?.composing);
     await page.keyboard.press('Control+0');
     assert.equal(await page.locator('input[type=range]').inputValue(),'100');
     await importSource(' ');
@@ -2938,6 +2946,9 @@ A & B \\
       await paper.locator('p').first().click();
       await page.keyboard.insertText(prefix);
       await page.keyboard.press('Space');
+      await paper.locator('ol').first().waitFor({timeout:5000}).catch(async()=>{
+        assert.fail(JSON.stringify(prefix)+' did not convert to a list; paragraph='+JSON.stringify(await paper.locator('p').first().textContent()));
+      });
       assert.equal(await paper.locator('ol').getAttribute('data-label-style'),style);
       await page.keyboard.press('Backspace');
       assert.equal(await paper.locator('ol').count(),0);

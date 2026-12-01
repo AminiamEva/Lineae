@@ -46,12 +46,26 @@ export function addReference(text, path, command = 'input', beforeIndex) {
   const offset = before ? before.start : text.length - document.end.length;
   const newline = text.includes('\r\n') ? '\r\n' : '\n';
   const directive = '\\' + command + '{' + path.replace(/\.tex$/, '') + '}';
-  return text.slice(0, offset) + newline + directive + newline + text.slice(offset);
+  // Do not add a break the text already has on either side: inserting a
+  // padded directive next to an existing line ending would leave a blank line.
+  const lead = !offset || /[\r\n]/.test(text[offset - 1]) ? '' : newline;
+  const trail = offset >= text.length || /[\r\n]/.test(text[offset]) ? '' : newline;
+  return text.slice(0, offset) + lead + directive + trail + text.slice(offset);
 }
 export function removeReference(text, index) {
   const reference = includeEdges(text)[index];
   if (!reference || reference.status !== 'literal') return text;
-  return text.slice(0, reference.start) + text.slice(directiveEnd(reference));
+  let start = reference.start, end = directiveEnd(reference);
+  // A directive alone on its line owns that line: remove its ending too so
+  // the deletion does not leave the two surrounding breaks as a blank line.
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  if (!text.slice(lineStart, start).replace(/\r/g, '').trim()) {
+    while (end < text.length && (text[end] === ' ' || text[end] === '\t')) end++;
+    if (text.startsWith('\r\n', end)) end += 2;
+    else if (text[end] === '\n' || text[end] === '\r') end += 1;
+    start = lineStart;
+  }
+  return text.slice(0, start) + text.slice(end);
 }
 export function setReferenceKind(text, index, command) {
   const reference = includeEdges(text)[index];

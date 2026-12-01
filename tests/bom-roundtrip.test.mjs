@@ -98,3 +98,23 @@ test('BOM child files compose with an editable first region', () => {
   assert.equal(region.doc.content[0].type, 'heading');
   assert.equal(region.doc.content[1].type, 'paragraph');
 });
+
+test('BOM survives the EOL matrix across edit, revert and save', async () => {
+  for (const eol of ['\n', '\r\n', '\r']) {
+    const doc = ['\\documentclass{article}', '\\begin{document}', 'First.', '', 'Second.', '\\end{document}', ''].join(eol);
+    const {disk, adapter} = fixture({'main.tex': withBom(doc)});
+    const project = await new Project(adapter).open();
+    const file = project.file(project.mainFileId);
+    assert.equal(file.hadBom, true, 'BOM detected for ' + JSON.stringify(eol));
+    assert.equal(file.draft, doc, 'draft is BOM-free and byte-identical for ' + JSON.stringify(eol));
+    project.edit(file.id, doc.replace('First.', 'First. plus'));
+    await project.save(file.id);
+    assert.deepEqual([...disk.get('main.tex')], [...withBom(doc.replace('First.', 'First. plus'))],
+      'saved bytes keep BOM, EOLs and the local edit for ' + JSON.stringify(eol));
+    // Undo of the edit is a revert to the saved draft; saving re-emits the BOM.
+    project.edit(file.id, doc);
+    await project.save(file.id);
+    assert.deepEqual([...disk.get('main.tex')], [...withBom(doc)],
+      'reverting the edit restores the exact original bytes for ' + JSON.stringify(eol));
+  }
+});
