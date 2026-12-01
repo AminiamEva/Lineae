@@ -1453,7 +1453,8 @@ editor.registerPlugin(new Plugin({
         if (table?.attrs?.atomicTabular && nextTable && table.sameMarkup(nextTable)) {
           const cellEdit = from.depth >= 4 && to.depth === from.depth &&
             from.parent.type.name === 'paragraph' && from.parent.sameMarkup(to.parent) &&
-            from.parent.textContent !== to.parent.textContent;
+            // Formula atoms can change without changing paragraph textContent.
+            !from.parent.eq(to.parent);
           // Keep the source projection current across a row edit and its undo,
           // so the next keystroke still maps to the author's original cell.
           if (cellEdit || table.childCount !== nextTable.childCount) {
