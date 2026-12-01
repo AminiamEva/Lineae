@@ -137,3 +137,13 @@ test('L25: escapeText fallback characters are all valid single-token escapes',()
   const hostile='a{b}c%d$e&f#g_h~i^j\\k';
   assert.equal(blocks(escapeText(hostile))[0].content.map(part=>part.text).join(''),hostile,'every escaped character re-imports as itself');
 });
+test('L26: unknown environments survive a canonical re-import cycle as Raw bytes',()=>{
+  const source='\\begin{future}[opt]{arg}\npayload {a} % comment\n\\end{future}\n\nAfter.\n';
+  const once=blocks(source);
+  assert.deepEqual(once.map(node=>node.type),['raw','paragraph'],'unknown environment stays Raw');
+  const canonical=serialize({type:'doc',content:once});
+  assert.equal(canonical,'\\begin{future}[opt]{arg}\npayload {a} % comment\n\\end{future}\n\nAfter.\n\n','canonical export keeps the Raw payload and settles separators once');
+  const twice=blocks(canonical);
+  assert.deepEqual(twice.map(node=>node.type),['raw','paragraph'],'the canonical form re-imports to the same tier');
+  assert.equal(serialize({type:'doc',content:twice}),canonical,'the cycle is a byte fixpoint');
+});
