@@ -18,3 +18,11 @@ for(const eol of ['\n','\r\n'])for(const length of [1,80,2048])for(const comment
   assert.equal(result.draft.slice(patch.from+patch.insert.length),original.slice(patch.to));
  });
 }
+
+for(const eol of ['\n','\r\n'])test('append a formula paragraph preserves author bytes '+JSON.stringify(eol),()=>{
+ const original=('\\documentclass{article}\n% header\n\\begin{document}\nFirst $x$.\n% tail\n\\end{document}\n').replaceAll('\n',eol);
+ const before=doc(original),after=structuredClone(before);after.content.push(...importBlocks('New $y$.'));
+ const result=structuralProseDraft(original,before,after);assert.ok(result,'new paragraph has a verified source patch');
+ const expected=original.replace('\\end{document}',eol+'New $y$.'+eol+eol+'\\end{document}');assert.equal(result.draft,expected);
+ assert.equal(result.changes[0].from,result.changes[0].to,'insertion cannot replace existing bytes');
+});

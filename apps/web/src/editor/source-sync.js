@@ -232,10 +232,25 @@ export function structuralProseDraft(text,before,after,options) {
   let first=0,left=old.length,right=next.length;
   while(first<left&&first<right&&same(old[first],next[first]))first++;
   while(left>first&&right>first&&same(old[left-1],next[right-1])){left--;right--;}
-  if(first===left||first===right)return null;
+  if(first===right)return null;
   if([...old.slice(first,left),...next.slice(first,right)].some(n=>n.type!=='paragraph'))return null;
   const projection=sourceProjection(text,before,options);
   if(!projection)return null;
+  if(first===left){
+    // A newly inserted paragraph owns an insertion point, never a neighbor's
+    // source spelling or comments. Keep the existing bytes on both sides.
+    const following=projection.blocks.find(b=>b.index===first&&b.count===1);
+    const parsed=parseDocument(text,options);
+    const at=following?.from??(first===old.length?text.length-parsed.end.length:null);
+    if(!Number.isInteger(at))return null;
+    const eol=eolAt(text,at),prefix=text.slice(0,at);
+    const gap=prefix.endsWith(eol+eol)?'':prefix.endsWith(eol)?eol:eol+eol;
+    const insert=gap+next.slice(first,right).map(serialize).join('').replaceAll('\n',eol);
+    const draft=text.slice(0,at)+insert+text.slice(at);
+    if([...sourceStructure(draft)].some(token=>token.kind==='invalid'))return null;
+    const projected=sourceProjection(draft,after,options);
+    return projected?{draft,changes:[{from:at,to:at,insert}],projection:projected}:null;
+  }
   let canonical='',map=[],protectedRanges=[];
   for(let i=first;i<left;i++){
     const block=projection.blocks.find(b=>b.index===i&&b.count===1);
