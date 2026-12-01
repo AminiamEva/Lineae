@@ -1024,6 +1024,15 @@ editor.on('transaction', () => { headingMenu.value = String(editor.getAttributes
 button('itemize',withNativeTextCommand('toggleBulletList',()=>editor.chain().focus().toggleBulletList().run()));
 button('enumerate',withNativeTextCommand('toggleOrderedList',()=>editor.chain().focus().toggleOrderedList().run()));
 button('▦',()=>insertDefaultTable());
+// Table selection can prevent the browser default mousedown focus change.
+// Explicitly hand the keyboard back before it selects a neighboring cell.
+editor.view.dom.addEventListener('pointerdown', event => {
+  if(event.button!==0 || event.composedPath().some(node=>node?.tagName==='MATH-FIELD'))return;
+  const field=document.activeElement;
+  if(field?.tagName!=='MATH-FIELD' || !editor.view.dom.contains(field) || !event.target.closest?.('td,th'))return;
+  field.dispatchEvent(new Event('lineae-flush-math-input'));
+  editor.view.focus();
+},true);
 document.addEventListener('focusin', event => {
   if (event.target.closest?.('.delimiter-input-embedded')) return;
   const field=event.composedPath().find(element=>element?.tagName==='MATH-FIELD');
