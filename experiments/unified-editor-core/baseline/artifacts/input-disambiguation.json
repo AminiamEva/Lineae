@@ -1,0 +1,107 @@
+[
+ {
+  "chunk": "汉字输入",
+  "t": 4791.399999976158,
+  "active": "tiptap ProseMirror ProseMirror-focused has-document-caret",
+  "doc": "\"汉字输入\"",
+  "sel": {
+   "from": 5,
+   "to": 5,
+   "empty": true
+  },
+  "events": [
+   {
+    "t": 1786.7999999821186,
+    "kind": "mutation",
+    "text": "汉字输入"
+   }
+  ]
+ },
+ {
+  "chunk": "yingyu ",
+  "t": 7812.5,
+  "active": "tiptap ProseMirror ProseMirror-focused has-document-caret",
+  "doc": "\"汉字输入yingyu \"",
+  "sel": {
+   "from": 12,
+   "to": 12,
+   "empty": true
+  },
+  "events": [
+   {
+    "t": 4805.5999999940395,
+    "kind": "mutation",
+    "text": "汉字输入yingyu "
+   },
+   {
+    "t": 4819.299999982119,
+    "kind": "mutation",
+    "text": "汉字输入yingyu "
+   }
+  ]
+ },
+ {
+  "chunk": "wenzi 测试",
+  "t": 10836.5,
+  "active": "tiptap ProseMirror ProseMirror-focused has-document-caret",
+  "doc": "\"汉字输入yingyu wenzi 测试\"",
+  "sel": {
+   "from": 20,
+   "to": 20,
+   "empty": true
+  },
+  "events": [
+   {
+    "t": 7831.899999976158,
+    "kind": "mutation",
+    "text": "汉字输入yingyu wenzi 测试"
+   },
+   {
+    "t": 7845.699999988079,
+    "kind": "mutation",
+    "text": "汉字输入yingyu wenzi 测试"
+   }
+  ]
+ },
+ {
+  "chunk": "更多中文内容继续输入",
+  "t": 13857.899999976158,
+  "active": "tiptap ProseMirror ProseMirror-focused has-document-caret",
+  "doc": "\"汉字输入yingyu wenzi 测试更多中文内容继续输入\"",
+  "sel": {
+   "from": 30,
+   "to": 30,
+   "empty": true
+  },
+  "events": [
+   {
+    "t": 10849.899999976158,
+    "kind": "mutation",
+    "text": "汉字输入yingyu wenzi 测试更多中文内容继续输入"
+   }
+  ]
+ },
+ {
+  "chunk": "another latin sentence here",
+  "t": 14875.299999982119,
+  "active": "tiptap ProseMirror ProseMirror-focused has-document-caret",
+  "doc": "\"汉字输入yingyu wenzi 测试更多中文内容继续输入another latin sentence here\"",
+  "sel": {
+   "from": 57,
+   "to": 57,
+   "empty": true
+  },
+  "events": [
+   {
+    "t": 13870.5,
+    "kind": "mutation",
+    "text": " 测试更多中文内容继续输入another latin sentence here"
+   },
+   {
+    "t": 13892.399999976158,
+    "kind": "mutation",
+    "text": " 测试更多中文内容继续输入another latin sentence here"
+   }
+  ]
+ }
+]
