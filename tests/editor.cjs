@@ -2965,10 +2965,12 @@ A & B \\
       // unapplied while ProseMirror treats it as composition input. Retry
       // until the settled text reaches the document state and an input-rules
       // pass converts it: compositionend flushes the pending DOM diff and
-      // makes the rules re-evaluate the text before the cursor.
+      // makes the rules re-evaluate the text before the cursor. The late IME
+      // space can trail a text-input fallback space, leaving a double space
+      // that no marker rule matches, so collapse it with Backspace first.
       await page.keyboard.press('Space');
       let reinserted=false;
-      for(let attempt=0;attempt<10;attempt++){
+      for(let attempt=0;attempt<12;attempt++){
         await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,120)));
         if(await paper.locator('ol').count()) break;
         const status=await page.evaluate(([prefix,fallback])=>{
@@ -2978,12 +2980,15 @@ A & B \\
             view.dom.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
             return 'composing';
           }
-          const spaced=view.state.doc.textContent.endsWith(prefix+' ')||view.dom.textContent.endsWith(prefix+' ');
-          if(!spaced&&!fallback) return 'bare';
+          const stateText=view.state.doc.textContent,domText=view.dom.textContent;
+          if(stateText.endsWith(prefix+'  ')||domText.endsWith(prefix+'  ')) return 'double';
+          if(!stateText.endsWith(prefix+' ')&&!domText.endsWith(prefix+' ')) return fallback?'settled':'wait';
           view.dom.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
           return 'settled';
         },[prefix,reinserted]);
-        if(status==='bare'){
+        if(status==='double'){
+          await page.keyboard.press('Backspace');
+        }else if(status==='wait'&&attempt>=4){
           reinserted=true;
           await page.keyboard.insertText(' ');
         }
