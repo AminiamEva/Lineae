@@ -10,12 +10,76 @@ const server = createServer(async (request, response) => {
   const path = resolve(root, '.' + pathname);
   if (!path.startsWith(root + sep)) return response.writeHead(403).end();
   try {
-    response.setHeader('Content-Type', { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml' }[extname(path)] ?? 'application/octet-stream');
+    response.setHeader('Content-Type', { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.json': 'application/json' }[extname(path)] ?? 'application/octet-stream');
     response.end(await readFile(path));
   } catch {
     response.writeHead(404).end();
   }
 });
+
+async function checkImportedCircuit(browser, url) {
+  const original = (await readFile(resolve(__dirname, 'fixtures/circuitikz/external-lc.tex'), 'utf8')).trimEnd();
+  const source = ['\\documentclass{article}', '\\usepackage{amsmath,circuitikz}', '\\begin{document}', original, '\\end{document}'].join('\n');
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-US' });
+  try {
+    await page.goto(url, { waitUntil: 'networkidle' });
+    const launcher = page.locator('#start-page[open] [data-start-action=back]');
+    if (await launcher.isVisible()) await launcher.click();
+    await page.locator('#file').setInputFiles({ name: 'external-lc.tex', mimeType: 'text/plain', buffer: Buffer.from(source) });
+    const drawing = page.locator('.document-image-tikz');
+    await drawing.locator('svg').waitFor({ timeout: 60000 });
+    const circuitSource = () => page.locator('.ProseMirror').evaluate(element =>
+      element.editor.getJSON().content.find(node => node.type === 'documentImage')?.attrs?.tikzSource);
+    const canvas = page.locator('.tikz-canvas');
+    const inductors = page.locator('.tikz-layer-items use[href="#path_cute-inductor"]');
+    const open = async () => {
+      await drawing.dblclick();
+      await inductors.nth(1).waitFor({ state: 'visible' });
+    };
+    const pan = async () => {
+      const box = await canvas.boundingBox();
+      const before = await inductors.nth(1).boundingBox();
+      await page.locator('button[data-tool=pan]').click();
+      await page.mouse.move(box.x + 38, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x - 8, box.y + box.height / 2 + 24, { steps: 6 });
+      await page.mouse.up();
+      const after = await inductors.nth(1).boundingBox();
+      assert.ok(Math.abs(after.x - before.x + 46) < 1 && Math.abs(after.y - before.y - 24) < 1,
+        'the visible component follows the drag even when the pointer leaves the canvas');
+      assert.equal(await canvas.evaluate(svg => svg.classList.contains('is-panning')), false);
+      const transforms = await canvas.locator(':scope > g').evaluateAll(layers => layers.map(layer => layer.getAttribute('transform')));
+      assert.equal(new Set(transforms).size, 1, 'grid, items and overlays receive the same transform');
+    };
+
+    await open();
+    const view = await canvas.boundingBox();
+    for (const symbol of await inductors.all()) {
+      const box = await symbol.boundingBox();
+      assert.ok(box.x >= view.x && box.x + box.width <= view.x + view.width, 'both imported inductors fit in the viewport');
+    }
+    await pan();
+    await page.locator('.tikz-finish').click();
+    assert.equal(await circuitSource(), original, 'panning an imported drawing preserves its exact source');
+
+    await open();
+    await pan();
+    await page.locator('button[data-tool=select]').click();
+    const l2 = await inductors.nth(1).boundingBox();
+    await page.mouse.click(l2.x + l2.width / 2, l2.y + l2.height / 2);
+    const props = page.locator('.tikz-property-panel label');
+    assert.equal(await props.filter({ hasText: /^Label$/ }).locator('input,textarea').inputValue(), 'L_2');
+    const scale = props.filter({ hasText: /^Scale$/ }).locator('input');
+    await scale.fill('1.1');
+    await scale.press('Tab');
+    await page.locator('.tikz-finish').click();
+    const expected = original.replace('l={$L_2$}]', 'l={$L_2$}, /tikz/circuitikz/bipoles/length=1.54cm]');
+    assert.equal(await circuitSource(), expected);
+    await drawing.locator('svg').waitFor({ timeout: 60000 });
+  } finally {
+    await page.close();
+  }
+}
 
 (async () => {
   await new Promise(done => server.listen(0, '127.0.0.1', done));
@@ -180,15 +244,17 @@ const server = createServer(async (request, response) => {
     await page.locator('.tikz-window').waitFor({ state: 'visible' });
     await page.waitForFunction(() => document.querySelectorAll('.tikz-layer-items > [data-uid]').length > 0);
     assert.ok(await page.locator('.tikz-layer-items > [data-uid]').count() > 0, 'double-click opens the CircuiTikZ editor with the current drawing');
-    const origin = await page.evaluate(() => {
+    const fitted = await page.evaluate(() => {
       const layer = document.querySelector('.tikz-layer-items');
       const canvas = document.querySelector('.tikz-canvas').getBoundingClientRect();
-      const match = /translate\(([\d.]+),([\d.]+)\)/.exec(layer.getAttribute('transform') || '');
-      return match ? { x: Number(match[1]), y: Number(match[2]), w: canvas.width, h: canvas.height } : null;
+      const artwork = [...layer.querySelectorAll('use')].map(symbol => symbol.getBoundingClientRect());
+      return artwork.length > 0 && artwork.every(box => box.left >= canvas.left && box.right <= canvas.right &&
+        box.top >= canvas.top && box.bottom <= canvas.bottom);
     });
-    assert.ok(origin && Math.abs(origin.x - origin.w / 2) < 2 && Math.abs(origin.y - origin.h / 2) < 2, 'editor centers the world origin');
+    assert.ok(fitted, 'editor fits the imported circuit artwork in the viewport');
     await page.locator('.tikz-exit').click();
     assert.deepEqual(errors, [], 'TikZ editor has no page errors');
+    await checkImportedCircuit(browser, `http://127.0.0.1:${server.address().port}`);
     console.log('TikZ editor browser regressions passed');
   } finally {
     await browser.close();

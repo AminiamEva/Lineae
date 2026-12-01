@@ -1,7 +1,7 @@
 // Pure TikZ export (testable in Node).
 export const PX_PER_CM = 37.7952755906;
 
-export function exportTikz(items, { environment = [], ctikzset = [] } = {}) {
+export function exportTikz(items, { environment = [], ctikzset = [], origin = null } = {}) {
   const xs = items.flatMap(item => {
     if (item.kind === 'wire') return item.pts.map(point => point.x);
     if (item.kind === 'path') return [item.start?.x ?? item.x, item.end?.x ?? item.x].filter(Number.isFinite);
@@ -14,8 +14,9 @@ export function exportTikz(items, { environment = [], ctikzset = [] } = {}) {
     if (item.bbox) { const box = item.bbox(); return [box.y, box.y + box.h]; }
     return [item.y];
   }).filter(Number.isFinite);
-  const minX = xs.length ? Math.min(...xs) : 0;
-  const minY = ys.length ? Math.min(...ys) : 0;
+  // Imported drawings supply their original origin. New drawings use the content bounds.
+  const minX = origin?.x ?? (xs.length ? Math.min(...xs) : 0);
+  const minY = origin?.y ?? (ys.length ? Math.min(...ys) : 0);
   // TikZ coordinates are centimetres.  Do not bake the export width into
   // every coordinate: circuitikz components keep their own physical size
   // (bipoles/length, transistor dimensions, etc.), and the surrounding
