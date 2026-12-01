@@ -33,9 +33,24 @@ const knotPicture = String.raw`\begin{tikzpicture}
   \end{scope}
 \end{tikzpicture}`;
 const knotDocument = `\\documentclass[tikz]{standalone}\n${knotLibraries}\n\\begin{document}\n${knotPicture}\n\\end{document}`;
-(async()=>{await new Promise(d=>server.listen(0,'127.0.0.1',d));const browser=await chromium.launch({headless:true});try{const page=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});await page.waitForTimeout(700);await page.locator('.ribbon-tabs [data-group=insert]').click();await page.getByRole('button',{name:'TikZ',exact:true}).click();
+(async()=>{await new Promise(d=>server.listen(0,'127.0.0.1',d));const browser=await chromium.launch({headless:true});try{const page=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US',colorScheme:'dark'});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});await page.waitForTimeout(700);await page.locator('.ribbon-tabs [data-group=insert]').click();await page.getByRole('button',{name:'TikZ',exact:true}).click();
 const libraries=page.locator('.tikz-studio-libraries');const code=page.locator('.tikz-studio-code');const status=page.locator('.tikz-studio-status');
 await page.locator('.tikz-studio-window').waitFor({state:'visible'});await page.locator('.tikz-studio-preview svg').waitFor({state:'visible',timeout:120000});
+await page.locator('html[data-theme="dark"]').waitFor({state:'attached'});
+const previewBackground = () => page.locator('.tikz-studio-preview-wrap').evaluate(pane => getComputedStyle(pane).backgroundColor);
+const white = 'rgb(255, 255, 255)', black = 'rgb(0, 0, 0)';
+assert.equal(await previewBackground(), white, 'the TikZ preview has a white background in dark mode');
+const paint = await page.locator('.tikz-studio-preview svg').evaluate(svg => ({
+  strokes: [...svg.querySelectorAll('path, line, rect, circle')].filter(node => !node.closest('defs')).map(node => getComputedStyle(node).stroke),
+  lettering: [...svg.querySelectorAll('use, text')].filter(node => !node.closest('defs')).map(node => getComputedStyle(node).fill),
+}));
+assert.ok(paint.strokes.includes(black), 'default strokes remain black in dark mode');
+assert.ok(paint.lettering.includes(black), 'default lettering remains black in dark mode');
+assert.ok(paint.strokes.includes('rgb(0, 0, 255)'), 'the sample keeps its explicit blue stroke');
+await page.emulateMedia({colorScheme:'light'});
+await page.locator('html[data-theme="light"]').waitFor({state:'attached'});
+assert.equal(await previewBackground(), white, 'the TikZ preview also has a white background in light mode');
+
 // Each successful render replaces the SVG, including a cached redraw.
 async function previousSvg(){return page.locator('.tikz-studio-preview svg').elementHandle();}
 async function waitForRedraw(previous){
