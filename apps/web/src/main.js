@@ -1554,11 +1554,15 @@ editor.on('update', ({transaction}) => {
   if(!mathChanges?.length&&!usesSourceProjection())return;
   const changes = mathChanges?.length?mathChanges:richSourceChanges(projection,editor.getJSON(),{editProse:true});
   if (!changes?.length) return;
+  const editIndex=standaloneParagraphEdit(transaction);
+  const editOrigin=projection?.editOrigin?.index===editIndex?projection.editOrigin:
+    {text:importedSource,snapshot:importedSnapshot,index:editIndex};
   sourceView.applyChanges(changes);
   importedSource = sourceView.value;
   importedSnapshot = JSON.stringify(editor.getJSON());
   documentParts = parseDocument(importedSource,{fragment:projectFileKind==='tex'});
   projection = sourceProjection(importedSource,editor.getJSON(), {fragment:projectFileKind === 'tex'});
+  if(projection)projection.editOrigin=editOrigin;
   projectExplorer?.changed();
   sourceView.error('');
 });

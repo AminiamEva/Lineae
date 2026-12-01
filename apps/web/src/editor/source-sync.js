@@ -185,6 +185,22 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index) {
 }
 
 export function standaloneParagraphDraft(text,projection,snapshot,before,after,index) {
+  // Rendering loses delimiter and whitespace provenance. Keep the original
+  // bytes across a sequence of rich edits so deleting inserted text can
+  // recover them. A source edit/re-import creates a fresh projection.
+  const current=JSON.stringify(before);
+  const origin=projection?.text===text && snapshot===current
+    ? (projection.editOrigin?.index===index?projection.editOrigin:{text,snapshot:current,index}) : null;
+  if(origin && JSON.stringify(after)===origin.snapshot) {
+    return {draft:origin.text,changes:minimalChange(text,origin.text,0),
+      projection:sourceProjection(origin.text,after)};
+  }
+  const prepared=prepareStandaloneParagraph(text,projection,snapshot,before,after,index);
+  if(origin && prepared?.projection)prepared.projection={...prepared.projection,editOrigin:origin};
+  return prepared;
+}
+
+function prepareStandaloneParagraph(text,projection,snapshot,before,after,index) {
   const changes=standaloneTextChanges(text,projection,snapshot,before,after,index);
   if(!changes)return null;
   const draft=changes.reduceRight((value,{from,to,insert})=>value.slice(0,from)+insert+value.slice(to),text);
@@ -209,6 +225,8 @@ export function standaloneParagraphDraft(text,projection,snapshot,before,after,i
 
 export function richSourceChanges(projection, doc, {editProse=false}={}) {
   if (!projection) return null;
+  if(projection.editOrigin?.snapshot===JSON.stringify(doc))
+    return minimalChange(projection.text,projection.editOrigin.text,0);
   if (doc.content.length !== projection.count) {
     const before = projection.blocks.flatMap(block => JSON.parse(block.snapshot));
     const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
