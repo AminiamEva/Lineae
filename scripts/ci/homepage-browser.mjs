@@ -24,13 +24,24 @@ async function verifyHomepage(page) {
   await page.reload();
   const source = page.locator('#heroSrc');
   const sourceViewport = page.locator('.typeset-strip .src');
+  const formula = page.locator('#heroFormula');
+  const formulaViewport = page.locator('.typeset-strip .out');
+  const formulaHeight = await formulaViewport.evaluate(el => el.offsetHeight);
+  assert.equal(await formula.textContent(), '', 'the preview starts empty');
+  const visibleFormulas = new Set();
   assert.equal(await sourceViewport.evaluate(el => getComputedStyle(el).overflowX), 'hidden');
   for (let elapsed = 0; elapsed < 10_000; elapsed += 100) {
     if ((await source.textContent()).endsWith('\\]')) break;
     await page.clock.runFor(100);
+    const visibleFormula = await formula.textContent();
+    assert.ok((await source.textContent()).slice(3).startsWith(visibleFormula));
+    if (visibleFormula) visibleFormulas.add(visibleFormula);
   }
   const completeSource = await source.textContent();
   assert.ok(completeSource.endsWith('\\]'), 'the first round finishes');
+  const completeFormula = completeSource.slice(3, -3);
+  assert.ok(visibleFormulas.size > 3, 'the preview updates as the source is typed');
+  assert.equal(await formula.textContent(), completeFormula);
   const scroll = await sourceViewport.evaluate(el => ({
     left: el.scrollLeft,
     end: el.scrollWidth - el.clientWidth,
@@ -39,16 +50,25 @@ async function verifyHomepage(page) {
   assert.equal(scroll.left, scroll.end, 'the source follows the latest characters');
   await page.clock.runFor(2800);
   assert.equal(await source.textContent(), completeSource, 'the completed source stays visible during the pause');
+  assert.equal(await formula.textContent(), completeFormula);
   await page.clock.runFor(200);
   const partialSource = await source.textContent();
   assert.ok(partialSource && partialSource !== completeSource && completeSource.startsWith(partialSource),
     'characters are removed from the end after three seconds');
   assert.ok(await sourceViewport.evaluate(el => el.scrollLeft === el.scrollWidth - el.clientWidth),
     'the viewport follows the end while the source is erased');
+  const erasedFormulas = new Set();
   for (let elapsed = 0; elapsed < 3000 && await source.textContent(); elapsed += 50) {
     await page.clock.runFor(50);
+    const visibleFormula = await formula.textContent();
+    assert.ok((await source.textContent()).slice(3).startsWith(visibleFormula));
+    if (visibleFormula) erasedFormulas.add(visibleFormula);
   }
+  assert.ok(erasedFormulas.size > 3, 'the preview removes completed stages as the source is erased');
   assert.equal(await source.textContent(), '', 'the erase animation clears the line');
+  assert.equal(await formula.textContent(), '');
+  assert.equal(await formulaViewport.evaluate(el => el.offsetHeight), formulaHeight,
+    'the preview keeps the same height when empty');
   assert.equal(await sourceViewport.evaluate(el => el.scrollLeft), 0);
   await page.clock.runFor(900);
   assert.equal(await source.textContent(), '', 'the source stays empty during the pause');
@@ -62,6 +82,7 @@ async function verifyHomepage(page) {
   await page.reload();
   await page.clock.runFor(5000);
   assert.equal(await source.textContent(), completeSource, 'reduced motion shows the full source without typing');
+  assert.equal(await formula.textContent(), completeFormula, 'reduced motion shows the full preview');
   assert.ok(await sourceViewport.evaluate(el => el.scrollWidth === el.clientWidth),
     'the full static source wraps within mobile width');
 }
