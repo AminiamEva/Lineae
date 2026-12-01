@@ -2410,10 +2410,16 @@ async function engineStorageKey(name,bytes,handle) {
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   return 'lineae:document-engine:'+name+':'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
 }
-async function openStandalone(file,handle) {
+async function readStandalone(file) {
   const bytes=new Uint8Array(await file.arrayBuffer());
   const hadBom=bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF;
-  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  let text;
+  try {text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+  catch {throw new DOMException(t('文件编码不受支持，请选择 UTF-8 文件','Unsupported file encoding. Select a UTF-8 file.'),'EncodingError');}
+  return {bytes,hadBom,text};
+}
+async function openStandalone(file,handle,contents) {
+  const {bytes,hadBom,text}=contents??await readStandalone(file);
   const key=await engineStorageKey(file.name,bytes,handle).catch(()=>null);
   load(text);
   standaloneHadBom=hadBom;
@@ -2450,6 +2456,8 @@ async function newDocument(text=DEFAULT_DOCUMENT_SOURCE) {
   startPage?.finish();
 }
 function reportFileError(error){
+  const kind=({EncodingError:'encoding',NotFoundError:'missing',NotAllowedError:'permission',SecurityError:'permission'})[error?.name]??'read';
+  document.querySelector('#status').dataset.fileError=kind;
   const message=String(error?.message??error);
   if(startPage?.open)startPage.report(message);
   else {
@@ -2459,20 +2467,28 @@ function reportFileError(error){
   }
 }
 async function openDocument() {
+  let selected=false;
   try {
     const [handle]=await window.showOpenFilePicker({types:[{description:'LaTeX',accept:{'text/plain':['.tex']}}],multiple:false});
+    selected=true;
     const file=await handle.getFile();
+    const contents=await readStandalone(file);
     if(window.lineaeDesktop||startPage?.open){if(!approveDocumentReplacement())return true;}
     else if(projectExplorer?.active&&!projectExplorer.close())return true;
-    await openStandalone(file,handle);
+    await openStandalone(file,handle,contents);
     return true;
   } catch(error) {
+    if(selected){reportFileError(error);return true;}
     if(error?.name==='AbortError')return true;
     if(window.lineaeDesktop||startPage?.open){
       reportFileError(error);
       return Boolean(window.lineaeDesktop)||!['SecurityError','NotAllowedError'].includes(error?.name);
     }
     console.warn(t('打开','Open'),error);
+    if(!['SecurityError','NotAllowedError'].includes(error?.name)){
+      reportFileError(error);
+      return true;
+    }
     return false;
   }
 }
