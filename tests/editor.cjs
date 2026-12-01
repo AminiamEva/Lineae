@@ -2964,6 +2964,11 @@ A & B \\
       // picker, not to text input; the text-insertion path reaches the same
       // DOM input pipeline and always lands the trailing space.
       await page.keyboard.insertText(' ');
+      // When that space still arrives as IME input, ProseMirror skips
+      // handleTextInput; a compositionend makes the input rules re-evaluate
+      // the settled text (a no-op once the rule already converted it).
+      await paper.evaluate(element=>element.editor.view.dom.dispatchEvent(
+        new CompositionEvent('compositionend',{bubbles:true,data:''})));
       await paper.locator('ol').first().waitFor({timeout:5000}).catch(async()=>{
         assert.fail(JSON.stringify(prefix)+' did not convert to a list; paragraph='+JSON.stringify(await paper.locator('p').first().textContent()));
       });
