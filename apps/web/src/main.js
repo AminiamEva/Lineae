@@ -375,6 +375,10 @@ class PaperTableView extends Table.options.View {
     return super.ignoreMutation(mutation);
   }
   syncEnvironment(node){
+    // TableView recalculates/clears its inline width on every node update.
+    // Restore the source-declared width after that calculation, including
+    // selection-only updates which do not emit an editor document update.
+    syncTabularxWidths(this.table,node.attrs.tabularx);
     this.table.toggleAttribute('data-longtable',Boolean(node.attrs.longtable));
     this.table.lineaeSections=node.attrs.longtable?.sections;
     this.table.toggleAttribute('data-atomic-tabular',Boolean(node.attrs.atomicTabular));

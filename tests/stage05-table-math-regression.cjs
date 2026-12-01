@@ -1,11 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const assert=require('node:assert/strict');
 const {setTimeout: delay} = require('node:timers/promises');
 const root = path.resolve(__dirname, '../..');
 const evidenceDir=process.env.STAGE06_EVIDENCE;
 if(!evidenceDir)throw Error('STAGE06_EVIDENCE required');
-const product = process.env.STAGE05_APP || path.join(root, 'tmp/s05');
+const product = process.env.STAGE05_APP || path.resolve(__dirname,'..');
 const {chromium} = require(path.join(product, 'node_modules/playwright'));
 const {revealToolbar, setIndentOnSave} = require(path.join(product, 'tests/workspace-ui-helpers.cjs'));
 const {createServer} = require('node:http');
@@ -25,7 +26,7 @@ const long = `\\begin{longtable}{ll}\n\\toprule\nFirst head & Field${rowTerm}\n\
 const wrapForms = [x=>`Inline $${x}$ end.`,x=>`Inline \\(${x}\\) end.`,x=>`\\[${x}\\]`,x=>`\\begin{equation}${x}\\label{eq:f}\\end{equation}`,x=>`\\begin{equation*}${x}\\end{equation*}`,x=>`\\begin{align}a&=1\\label{eq:a}\\\\\nb&=${x}\\notag\\end{align}`,x=>`\\begin{align*}a&=1\\\\\nb&=${x}\\end{align*}`,x=>`\\begin{gather}a=1\\\\\nb=${x}\\end{gather}`,x=>`\\[\\begin{aligned}a&=1\\\\b&=${x}\\end{aligned}\\]`,x=>`\\begin{equation}\\begin{split}a&=1\\\\b&=${x}\\end{split}\\end{equation}`];
 const terms = [r`x`,r`\frac{a}{b}+x`,r`\sqrt{\frac{a}{b}}+x`,r`\int_0^1 t^2\,dt+x`,r`\sum_{i=0}^n i+x`,r`\lim_{t\to0}\sin(t)+x`,r`a_2^{n+1}+x`,r`\left(\frac{1}{2}\right)+x`,r`\widehat{\mathbf{v}}+x`,r`\operatorname{rank}(A)+x`,r`\text{rate}+x`,r`\begin{pmatrix}1&2\\3&4\end{pmatrix}+x`,r`\begin{bmatrix}a&b\\c&d\end{bmatrix}+x`,r`\begin{matrix}1&2\\3&4\end{matrix}+x`,r`\begin{cases}1&t>0\\0&t=0\end{cases}+x`,r`\begin{array}{cc}1&2\\3&4\end{array}+x`];
 const rowsForCross = (lhs,rhs) => table([`alpha & $${lhs}$${rowTerm}`,`$${rhs}$ & delta${rowTerm}`]);
-const seeds = [101, 743, 20261130, 4294967291, 1701];
+const seeds = [101, 743, 20261130, 4294967291, 1701,...(process.env.STAGE06_EXTRA?[2,17,31,59,97,173,307,601,997,20261201]:[])];
 function rng(seed) {
   let state=seed>>>0;
   return length=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return Math.floor(state/4294967296*length);};
@@ -285,7 +286,7 @@ function corpusCases(){
 function layoutCases(){
   return ['formulas','columns','columns-no-p','columns-no-span','long-base','cjk-table'].map(name=>{
     const fixture=name.startsWith('columns-')?'columns':name;
-    let source=fs.readFileSync(path.join("C:\\Users\\vertin\\Documents\\ChatGPT\\Latex\\reports\\stage-05-20261130\\evidence",'engine',fixture,'main.tex'),'utf8');
+    let source=fs.readFileSync(path.join(path.join(root,'reports/stage-05-20261130/evidence'),'engine',fixture,'main.tex'),'utf8');
     if(name==='columns-no-p')source=source.replace('Xlp{2cm}', 'Xll');
     if(name==='columns-no-span')source=source.replace(r`\multicolumn{3}{c}{Groups}`, 'Groups & Second & Third');
     return {name,family:'layout',source,steps:[exp([{op:'layout',name:name+'-document'}],source),
@@ -355,6 +356,45 @@ async function run(){
             step.model=await state(page);
             step.pass=s.wanted===null?null:actual===s.wanted&&(s.steps.at(-1)?.op!=='save'||step.actionOutput===s.wanted);
           }
+          const last=result.steps.at(-1);
+          const stateBefore=await state(page);
+          if(q.name==='table-fixed-add-column') {
+            assert.equal(actual,q.source.replace('{lr}','{llr}').replace('alpha & beta','alpha &  & beta').replace('gamma & delta','gamma &  & delta'));
+            assert.deepEqual(stateBefore.cells.map(row=>row.length),[3,3]);
+          }
+          if(q.name==='table-matrix-reopen') {
+            assert.equal(stateBefore.raws,0);assert.equal(stateBefore.cells.length,2);
+            assert.equal(stateBefore.fields.length,1);assert.match(actual,/\\begin\{pmatrix\}1&2\\\\3&4\\end\{pmatrix\}/);
+          }
+          if(q.name==='table-merge-save'||q.name==='table-split-save') {
+            const merged=q.name==='table-merge-save';
+            const content=merged?'\\multirow{2}{*}{alpha\n\ngamma}':'alpha\n\ngamma';
+            assert.equal(actual,q.source.replace('alpha & beta',content+' & beta').replace('gamma & delta',' & delta'));
+            assert.equal(stateBefore.raws,0);assert.equal(stateBefore.cells.length,2);
+            assert.equal(stateBefore.cells[0][0].text,'alphagamma');
+            assert.equal(stateBefore.cells[0][0].rowSpan,merged?2:1);
+          }
+          if(q.name==='math-parens-raw') {
+            assert.equal(stateBefore.raws,0);assert.deepEqual(stateBefore.formulas,['f(x)']);
+            assert.equal(stateBefore.fields.length,1);
+          }
+          if(mode==='layout'&&q.name.startsWith('columns'))for(const step of result.steps) {
+            const box=step.actionOutput;
+            assert.ok(Math.abs(box.tables[0].rect[2]-box.editor[2])<1,'tabularx must retain declared full width');
+          }
+          const saved=await snapshot(page,true);
+          assert.equal(saved,actual,'additional save must preserve all bytes');
+          await action(page,{op:'reopen'});
+          const reopened=await snapshot(page);
+          assert.equal(reopened,actual,'save -> other document -> Open -> save must preserve all bytes');
+          const reopenedState=await state(page);
+          assert.deepEqual(reopenedState.formulas,stateBefore.formulas,'reopened formula model');
+          assert.deepEqual(reopenedState.cells,stateBefore.cells,'reopened cells and spans');
+          result.roundTrip={saved_sha256:sha(saved),reopened_sha256:sha(reopened),state:reopenedState};
+          if(mode!=='cross'||q.name.includes('743')) {
+            result.screenshot=mode+(process.env.STAGE05_LABEL||'')+'-'+q.name+'-'+trial+'-reopened.png';
+            await page.screenshot({path:path.join(evidenceDir,result.screenshot)});
+          }
           result.status=result.steps.some(x=>x.pass===false)?'DIFF':result.steps.some(x=>x.pass===true)?'PASS':'OBSERVED';
         }catch(error){result.status='ERROR';result.errors.push(error.stack);}
         result.errors.push(...errors);
@@ -365,7 +405,7 @@ async function run(){
           const wanted=expected?.match(/\$([^$]+)\$/g)?.map(x=>x.slice(1,-1));
           const passed=first?.actual===expected && first?.model.formulas[ix]===wanted?.[ix];
           result.accepted=passed;
-        } else result.accepted=result.status==='PASS';
+        } else result.accepted=!result.errors.length && ['PASS','OBSERVED'].includes(result.status);
         if(!result.accepted)failures++;
         result.final=actual??null;
         result.final_sha256=typeof actual==='string'?sha(actual):null;

@@ -872,6 +872,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   background:Canvas; color:CanvasText; font:12px/1.4 system-ui; pointer-events:none;
 }
 .document-page .ProseMirror .tableWrapper { width:max-content; max-width:100%; }
+.document-page .ProseMirror .tableWrapper:has(> table[data-tabularx]) { width:100%; }
 .document-page .ProseMirror > .tableWrapper { margin-inline:auto; margin-block:0; }
 /* A caption widget is the existing sibling that marks a table float; a bare
    tabular has none and keeps zero block margin. \textfloatsep/\intextsep/
