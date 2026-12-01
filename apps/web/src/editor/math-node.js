@@ -691,6 +691,7 @@ export const MathNode = Node.create({
         if(historySelections.size>64)historySelections.delete(historySelections.keys().next().value);
       }
       field.addEventListener('lineae-before-math-history',()=>{
+        flushField();
         rememberSelection();
         applyingHistory=true;
       });

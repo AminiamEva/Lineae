@@ -328,7 +328,9 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     // afterDisplay node into the paragraph retaining the formula comments.
     // Only the formula-owned bytes change; the trailing comment stays put.
     if(oldEnd===first+2 && newEnd===first+1 && before[first]?.type==='mathBlock' &&
-       before[first+1]?.attrs?.afterDisplay && typingGap(before[first+1]) && typingGap(doc.content[first])) {
+       ((before[first+1]?.attrs?.afterDisplay && typingGap(before[first+1])) ||
+        (before[first+1]?.type==='raw' && /^(?:\s*%[^\r\n]*)+\s*$/.test(before[first+1].attrs.source))) &&
+       typingGap(doc.content[first])) {
       const owner=projection.blocks.find(block=>block.index===first && block.count===1);
       const preserved=owner && mathBodyChanges(owner,[doc.content[first]]);
       if(preserved)return preserved;

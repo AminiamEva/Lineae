@@ -13,6 +13,8 @@ import {importBlocks} from '../apps/web/latex/blocks.mjs';
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
+  'source-fidelity/adjacent-minipage.tex', // opaque minipage beside editable prose
+  'unknown-env/original-opaque.tex',      // unknown environment stays Raw
   'project-acceptance/main.tex',          // \input/\bibliography machine directives stay Raw
   'tex-compat/macros/macros-renewcommand.tex',     // \renewcommand at body level
   'robustness/verbatim-block.tex',        // literal environments stay Raw between structured prose
