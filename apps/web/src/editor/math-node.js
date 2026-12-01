@@ -1043,8 +1043,8 @@ export const MathNode = Node.create({
             following.attrs.afterDisplay && !following.content.size?following.nodeSize:0);
           const tr=comments
             ? editor.state.tr.replaceWith(position,end,editor.schema.nodes.paragraph.create())
-                .setMeta('lineae-math-delete',true)
             : editor.state.tr.delete(position,position+node.nodeSize);
+          tr.setMeta('lineae-math-delete',true);
           tr.setSelection(previous ? previous.map(tr.doc,tr.mapping) : TextSelection.near(tr.doc.resolve(position),-1));
           editor.view.focus();
           editor.view.dispatch(tr.scrollIntoView());

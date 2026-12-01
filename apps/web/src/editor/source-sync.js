@@ -273,7 +273,7 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     if (JSON.stringify(nodes) === block.snapshot) continue;
     const typed=editProse && !block.editable && nodes.length===1
       ?typedProseChange(block,JSON.parse(block.snapshot)[0],nodes[0]):null;
-    const patch = typed ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
+    const patch = typed ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
       headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
@@ -741,13 +741,10 @@ function theoremParagraphChanges(block,nodes) {
 
 function mathBodyChanges(block,nodes) {
   const previous=JSON.parse(block.snapshot);
-  if(previous[0]?.type==='mathBlock' && previous.slice(1).every(typingGap) && nodes.length && nodes.every(typingGap)) {
-    const comments=mathSourceComments(block.raw);
-    if(comments) {
-      const span=[...sourceStructure(block.raw)].find(token=>token.kind==='displayMath');
-      if(span)return minimalChange(block.raw,block.raw.slice(0,span.index)+
-        mathSourceComments(span.latex)+block.raw.slice(span.end),block.from);
-    }
+  if(previous[0]?.type==='mathBlock' && previous.slice(1).every(typingGap) && nodes.every(typingGap)) {
+    const span=[...sourceStructure(block.raw)].find(token=>token.kind==='displayMath');
+    if(span)return minimalChange(block.raw,block.raw.slice(0,span.index)+
+      mathSourceComments(span.latex)+block.raw.slice(span.end),block.from);
   }
   if(!block.editable||!nodes.length||nodes.length!==previous.length||
       nodes[0].type!=='mathBlock'||previous[0].type!=='mathBlock')return null;
@@ -763,6 +760,31 @@ function mathBodyChanges(block,nodes) {
   const body=spelling.latex.slice(leading.length,spelling.latex.length-trailing.length);
   const latex=mathSourceComments(after.attrs.latex)?after.attrs.latex:after.attrs.latex.trim();
   return minimalChange(body,latex,block.from+spelling.start+leading.length);
+}
+
+function inlineMathRemovalChanges(block,nodes) {
+  const [before]=JSON.parse(block.snapshot),[after]=nodes;
+  if(block.count!==1||nodes.length!==1||before?.type!=='paragraph'||after?.type!=='paragraph')return null;
+  const tokens=[...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath');
+  const indices=(before.content??[]).flatMap((node,index)=>node.type==='math'?[index]:[]);
+  if(tokens.length!==indices.length)return null;
+  for(const [ordinal,index] of indices.entries()){
+    const restored=structuredClone(before),content=[];
+    restored.content.splice(index,1);
+    for(const node of restored.content){
+      const last=content.at(-1);
+      if(node.type==='text'&&last?.type==='text'&&JSON.stringify(node.marks)===JSON.stringify(last.marks))last.text+=node.text;
+      else content.push(node);
+    }
+    restored.content=content;
+    if(!content.length)delete restored.content;
+    const normalized=structuredClone(after);
+    if(!normalized.content?.length)delete normalized.content;
+    if(JSON.stringify(restored)!==JSON.stringify(normalized))continue;
+    const token=tokens[ordinal];
+    return [{from:block.from+token.index,to:block.from+token.end,insert:mathSourceComments(token.latex)}];
+  }
+  return null;
 }
 
 function inlineMathChanges(block,nodes) {
