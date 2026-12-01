@@ -232,7 +232,7 @@ export function structuralProseDraft(text,before,after,options) {
   let first=0,left=old.length,right=next.length;
   while(first<left&&first<right&&same(old[first],next[first]))first++;
   while(left>first&&right>first&&same(old[left-1],next[right-1])){left--;right--;}
-  if(first===right)return null;
+  if(first===left&&first===right)return null;
   if([...old.slice(first,left),...next.slice(first,right)].some(n=>n.type!=='paragraph'))return null;
   // Inline formula/formatting commands have their own authoring path. Only
   // paragraph boundaries and hard breaks belong to this structural patch.
@@ -240,6 +240,24 @@ export function structuralProseDraft(text,before,after,options) {
   if(left-first===right-first&&breaks(old.slice(first,left))===breaks(next.slice(first,right)))return null;
   const projection=sourceProjection(text,before,options);
   if(!projection)return null;
+  if(first===right){
+    if(old.slice(first,left).some(n=>n.content?.length))return null;
+    const changes=[];
+    for(let index=first;index<left;index++){
+      const block=projection.blocks.find(b=>b.index===index&&b.count===1);
+      if(!block)return null;
+      // An empty paragraph may own an indentation directive, but never the
+      // comments or surrounding list bytes. Inspect tokens outside comments.
+      const local=[...sourceStructure(block.raw)].filter(t=>t.kind==='command'&&
+        t.topLevel&&/^\\(?:noindent|indent)$/.test(t.value));
+      const remainder=local.reduceRight((s,t)=>s.slice(0,t.index)+s.slice(t.end),block.raw);
+      if(remainder.replace(/%[^\r\n]*/g,'').trim())return null;
+      changes.push(...local.map(t=>({from:block.from+t.index,to:block.from+t.end,insert:''})));
+    }
+    const draft=changes.reduceRight((s,c)=>s.slice(0,c.from)+s.slice(c.to),text);
+    const projected=sourceProjection(draft,after,options);
+    return projected?{draft,changes,projection:projected}:null;
+  }
   if(first===left){
     // A newly inserted paragraph owns an insertion point, never a neighbor's
     // source spelling or comments. Keep the existing bytes on both sides.

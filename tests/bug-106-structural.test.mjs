@@ -33,3 +33,9 @@ test('formula-only insertion stays in the existing math authoring path',()=>{
  after.content[0].content.push({type:'math',attrs:{latex:'\\frac{\\placeholder{}}{\\placeholder{}}',delimiter:'$'}});
  assert.equal(structuralProseDraft(original,before,after),null);
 });
+
+for(const eol of ['\n','\r\n'])for(const command of ['\\noindent','\\indent'])for(const comment of ['','% keep \\noindent in a comment\n'])test('remove empty paragraph only '+JSON.stringify({eol,command,comment}),()=>{
+ const original=('\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}\\item 2\\begin{enumerate}\\item 3\\begin{enumerate}\\item 4\\end{enumerate}\\end{enumerate}\\end{enumerate}\n\n'+command+'\n\\end{document}\n').replace('\\item 4','\\item 4\n'+comment).replaceAll('\n',eol);
+ const before=doc(original),after=structuredClone(before);assert.equal(after.content.at(-1).type,'paragraph');after.content.pop();
+ const patch=structuralProseDraft(original,before,after);assert.ok(patch);assert.equal(patch.draft,original.replace(eol+eol+command+eol,eol+eol+eol));
+});
