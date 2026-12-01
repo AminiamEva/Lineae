@@ -26,3 +26,10 @@ for(const eol of ['\n','\r\n'])test('append a formula paragraph preserves author
  const expected=original.replace('\\end{document}',eol+'New $y$.'+eol+eol+'\\end{document}');assert.equal(result.draft,expected);
  assert.equal(result.changes[0].from,result.changes[0].to,'insertion cannot replace existing bytes');
 });
+
+test('formula-only insertion stays in the existing math authoring path',()=>{
+ const original='\\documentclass{article}\n\\begin{document}\nCommands\n\\end{document}\n';
+ const before=doc(original),after=structuredClone(before);
+ after.content[0].content.push({type:'math',attrs:{latex:'\\frac{\\placeholder{}}{\\placeholder{}}',delimiter:'$'}});
+ assert.equal(structuralProseDraft(original,before,after),null);
+});

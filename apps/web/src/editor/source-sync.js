@@ -234,6 +234,10 @@ export function structuralProseDraft(text,before,after,options) {
   while(left>first&&right>first&&same(old[left-1],next[right-1])){left--;right--;}
   if(first===right)return null;
   if([...old.slice(first,left),...next.slice(first,right)].some(n=>n.type!=='paragraph'))return null;
+  // Inline formula/formatting commands have their own authoring path. Only
+  // paragraph boundaries and hard breaks belong to this structural patch.
+  const breaks=nodes=>nodes.reduce((count,n)=>count+(n.content??[]).filter(c=>c.type==='hardBreak').length,0);
+  if(left-first===right-first&&breaks(old.slice(first,left))===breaks(next.slice(first,right)))return null;
   const projection=sourceProjection(text,before,options);
   if(!projection)return null;
   if(first===left){
