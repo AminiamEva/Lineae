@@ -326,53 +326,94 @@
     revealEls.forEach(function (el) { el.classList.add("in"); });
   }
 
-  /* ================= hero: type the source line ================= */
+  /* ================= hero: synchronized source and formula ================= */
 
   var heroSrc = document.getElementById("heroSrc");
-  var SRC_TEXT = "\\[ \\hat{f}(\\xi) = \\int_{-\\infty}^{\\infty} f(x)\\,e^{-2\\pi i x \\xi}\\,\\mathrm{d}x \\]";
+  function renderFormula(tex, element) {
+    if (!tex) {
+      element.replaceChildren();
+      return;
+    }
+    if (window.katex) {
+      try {
+        window.katex.render(tex, element, { displayMode: true });
+        return;
+      } catch (err) { /* fall through */ }
+    }
+    var fallback = document.createElement("span");
+    fallback.className = "fallback";
+    fallback.textContent = tex;
+    element.replaceChildren(fallback);
+  }
+
   if (heroSrc) {
-    if (reducedMotion) {
-      heroSrc.textContent = SRC_TEXT;
-    } else {
-      var sourceViewport = heroSrc.parentElement;
-      var i = 0;
-      var tick = function () {
+    var heroFormula = document.getElementById("heroFormula");
+    var formulaSizer = document.getElementById("heroFormulaSizer");
+    var sourceViewport = heroSrc.parentElement;
+    var sourcePrefix = "\\[ ";
+    var formulaParts = [
+      "\\hat{f}", "(", "\\xi", ")", " =", " \\int", "_{-\\infty}", "^{\\infty}",
+      " f", "(x)", "\\,e", "^{-2\\pi i x \\xi}", "\\,\\mathrm{d}", "x"
+    ];
+    var tex = "";
+    // Each frame ends at a valid TeX prefix, so incomplete commands never flash as errors.
+    var frames = [{ end: 0, tex: "" }];
+    formulaParts.forEach(function (part) {
+      tex += part;
+      frames.push({ end: sourcePrefix.length + tex.length, tex: tex });
+    });
+    var sourceText = sourcePrefix + tex + " \\]";
+    var i = reducedMotion ? sourceText.length : 0;
+    var currentFrame = reducedMotion ? frames.length - 1 : 0;
+    heroSrc.textContent = sourceText.slice(0, i);
+
+    function renderPreview() {
+      renderFormula(tex, formulaSizer);
+      renderFormula(frames[currentFrame].tex, heroFormula);
+    }
+    renderPreview();
+    var promoKatex = document.getElementById("promoKatex");
+    if (!window.katex && promoKatex) promoKatex.addEventListener("load", renderPreview, { once: true });
+
+    function renderSource() {
+      heroSrc.textContent = sourceText.slice(0, i);
+      var frame = currentFrame;
+      if (frame < frames.length - 1 && i === frames[frame + 1].end) {
+        frame += 1;
+      } else if (i < frames[frame].end) {
+        frame -= 1;
+      }
+      if (frame !== currentFrame) {
+        currentFrame = frame;
+        renderFormula(frames[frame].tex, heroFormula);
+      }
+      sourceViewport.scrollLeft = sourceViewport.scrollWidth;
+    }
+
+    if (!reducedMotion) {
+      function typeNext() {
         i += 1;
-        heroSrc.textContent = SRC_TEXT.slice(0, i);
-        sourceViewport.scrollLeft = sourceViewport.scrollWidth;
-        if (i < SRC_TEXT.length) {
-          var ch = SRC_TEXT[i - 1];
+        renderSource();
+        if (i < sourceText.length) {
+          var ch = sourceText[i - 1];
           var delay = ch === "\\" ? 90 : ch === " " ? 40 : 26 + Math.random() * 40;
-          window.setTimeout(tick, delay);
+          window.setTimeout(typeNext, delay);
         } else {
-          i = 0;
-          window.setTimeout(tick, 3000);
+          window.setTimeout(eraseNext, 3000);
         }
-      };
-      window.setTimeout(tick, 500);
+      }
+      function eraseNext() {
+        i -= 1;
+        renderSource();
+        if (i > 0) {
+          window.setTimeout(eraseNext, 24);
+        } else {
+          window.setTimeout(typeNext, 1000);
+        }
+      }
+      window.setTimeout(typeNext, 500);
     }
   }
-
-  /* ================= KaTeX rendering with graceful fallback ================= */
-
-  function renderFormulas() {
-    document.querySelectorAll(".tex-render").forEach(function (el) {
-      var tex = el.getAttribute("data-tex") || "";
-      if (window.katex) {
-        try {
-          window.katex.render(tex, el, { throwOnError: false, displayMode: true });
-          return;
-        } catch (err) { /* fall through */ }
-      }
-      var fb = document.createElement("span");
-      fb.className = "fallback";
-      fb.textContent = tex;
-      el.replaceChildren(fb);
-    });
-  }
-  renderFormulas();
-  var promoKatex = document.getElementById("promoKatex");
-  if (!window.katex && promoKatex) promoKatex.addEventListener("load", renderFormulas, { once: true });
 
   /* ================= copy build commands ================= */
 
