@@ -16,6 +16,14 @@ import { containedMathEdit } from './math-align.mjs';
 let scratchField = null;
 function normalizeWithScratch(latex, {inline}) {
   if (typeof document === 'undefined') return null;
+  // MathLive retains an outer alignment environment across replaceAll.
+  // Recreate the disposable model so one manuscript cannot normalize the
+  // next formula inside a stale align/array container.
+  if(scratchField?.isConnected) {
+    const fresh=document.createElement('math-field');
+    scratchField.replaceWith(fresh);
+    scratchField=fresh;
+  }
   if (!scratchField?.isConnected) {
     const host = document.createElement('span');
     host.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
