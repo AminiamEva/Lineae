@@ -1,5 +1,5 @@
 import {blinkCaret} from '../editor/caret-motion.js';
-import {paragraphHit,paragraphLineEdge,paragraphSelectionRows} from '../typesetting/rtex/paragraph-geometry.mjs';
+import {paragraphHit,paragraphLineEdge,paragraphSelectionRows,printedGlyphOffset} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {nativeEditMetrics,textBoundary} from './native-edit-metrics.mjs';
 import {snapshotDraft} from './native-draft-ink.mjs';
 import {cellPoint,editingBlock,tableAnchor,tableFor} from './native-table-edit.mjs';
@@ -469,6 +469,18 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       panel.scrollTop+=delta;
     };
   }
+  let liveMathBlocks=[];
+  function formulaBlocks(active){
+    if(!active || active.parentElement!==editor)return [];
+    const displays=active.matches('.math-display')?[active]:
+      [active.previousElementSibling,active.nextElementSibling].filter(el=>el?.matches('.math-display'));
+    if(!displays.length)return active.matches('p') && active.querySelector('math-field')?[active]:[];
+    const group=new Set([active,...displays]);
+    for(const display of displays)
+      for(const neighbour of [display.previousElementSibling,display.nextElementSibling])
+        if(neighbour?.matches('p'))group.add(neighbour);
+    return [...group];
+  }
   function position(){
     if(block&&!editor.contains(block)){hideRemovedInk();block=selectedBlock();anchor=null;pin=null;}
     const scale=page.currentCSSZoom||page.getBoundingClientRect().width/page.offsetWidth;
@@ -483,7 +495,12 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const box=current.getBoundingClientRect();
     const paper=sheet.getBoundingClientRect();
     let shiftX=box.left-paper.left,shiftY=box.top-paper.top;
+    const group=formulaBlocks(block);
+    const sameGroup=group.length>0 && group.length===liveMathBlocks.length && group.every(el=>liveMathBlocks.includes(el));
+    liveMathBlocks=group;
+    main.classList.toggle('native-formula-edit',group.length>0);
     const bounds=block?.getBoundingClientRect();
+    const shown=group.length?group.map(el=>el.getBoundingClientRect()):[bounds];
     let target=reference?.stop,point;
     if(target && bounds){
       point=reference.point??boundary(block,reference.offset,scale,reference.exact);
@@ -497,6 +514,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     }
     // Invert the *applied* CSS translation, not successive measurement
     // deltas. Scrolling, zoom changes and re-entering a page are idempotent.
+    if(sameGroup){shiftX=0;shiftY=0;}
     const applied=getComputedStyle(page).translate.split(' ').map(parseFloat);
     const x=(Number.isFinite(applied[0])?applied[0]:0)+shiftX/scale;
     const y=(Number.isFinite(applied[1])?applied[1]:0)+shiftY/scale;
@@ -506,17 +524,22 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const viewport=panel.getBoundingClientRect(),host=main.getBoundingClientRect();
     // A paragraph may span two native sheets. A one-sheet clip used to cut
     // off the parts of that live paragraph above or below the caret's page.
-    const top=Math.max(bounds.top+shiftY-1,viewport.top),bottom=Math.min(bounds.bottom+shiftY+1,viewport.bottom);
+    // A display and the prose it split share one mounted editing surface.
+    // Keep their ink and click targets together until the user leaves it.
+
+    const top=Math.max(Math.min(...shown.map(r=>r.top))+shiftY-1,viewport.top);
+    const bottom=Math.min(Math.max(...shown.map(r=>r.bottom))+shiftY+1,viewport.bottom);
     const gutter=block.matches('h1,h2,h3')?32*scale:2;
     const left=Math.max(bounds.left+shiftX-gutter,box.left,viewport.left),right=Math.min(bounds.right+shiftX+2,box.right,viewport.left+panel.clientWidth);
     main.style.setProperty('--native-edit-clip','inset('+(top-host.top)+'px '+(host.right-right)+'px '+(host.bottom-bottom)+'px '+(left-host.left)+'px)');
-    if(reference?.exact){
+    if(reference?.exact && !group.length){
       mask(null);confirmedCaret(target,paragraph,parseFloat(getComputedStyle(block).lineHeight)*scale||16,point.rise);
     }else{clearExact();mask(paragraph??null);}
   }
   // A paragraph leaving the editing plane remains visible until the page
   // that contains its replacement has actually been painted.
-  const pendingRows=new Map();
+  const pendingRows=new Map(),draftTargets=new WeakMap();
+  const draftClusters=new Intl.Segmenter(undefined,{granularity:'grapheme'});
   function discard(element){
     const pending=pendingRows.get(element);
     if(!pending)return;
@@ -547,6 +570,17 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const node=currentNode(element);
     return Boolean(node && paragraph.entry.node.eq(node));
   }
+  function formulaNeighbour(element){
+    return element.matches('.math-display') || element.matches('p') &&
+      (element.querySelector('math-field') || element.previousElementSibling?.matches('.math-display') ||
+       element.nextElementSibling?.matches('.math-display'));
+  }
+  function hasReplacementInk(owner,element){
+    if(!painted(owner) || !matches(owner,element))return false;
+    // A source span can already describe the left half while its TeX row
+    // still paints the whole pre-split paragraph.
+    return !formulaNeighbour(element) || owner.entry.text===null || Boolean(owner.stops);
+  }
   function settlePending(){
     if(paintedDocument && paintedDocument===editor.editor?.state.doc){
       for(const [old,covers] of removedInk){
@@ -565,7 +599,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
         });
       if(!element.isConnected && pending.owner && !mountedElement(pending.owner.entry)?.isConnected && !removedInk.has(pending.owner))
         removedInk.set(pending.owner,pending.masks.splice(0));
-      if(!element.isConnected || fullyPainted || (painted(paragraph)&&matches(paragraph,element))){
+      if(!element.isConnected || hasReplacementInk(paragraph,element) || (fullyPainted && !formulaNeighbour(element))){
         discard(element);
       }else if(pending.owner!==paragraph || pending.stamp!==revision){
         for(const mask of pending.masks)mask.remove();
@@ -578,7 +612,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   function retainText(previous){
     if(!previous?.isConnected || !previous.matches('p,h1,h2,h3,h4,h5,h6,pre,figcaption,.math-display,.tableWrapper,table'))return;
     const owner=paragraphFor(previous);
-    if(painted(owner)&&matches(owner,previous)){discard(previous);return;}
+    if(hasReplacementInk(owner,previous)){discard(previous);return;}
     for(const field of previous.querySelectorAll('math-field'))field.flushPendingLayout?.();
     const bounds=previous.getBoundingClientRect();
     const sheets=pages.querySelectorAll('[data-native-page],[data-pdf-page]');
@@ -605,7 +639,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const y=boundary(previous,node?.content.size??0,scale).y+delta;
     const last=visible.find(({box})=>y>=box.top && y<=box.bottom)??visible.at(-1);
     const end=last?.box.height?{page:Number(last.element.dataset.nativePage??last.element.dataset.pdfPage),y:(y-last.box.top)/last.box.height}:null;
-    const ink=snapshotDraft(previous,visible,metrics,delta);
+    const ink=snapshotDraft(previous,visible,metrics,delta,draftTargets);
     discard(previous);
     if(ink.length || owner){
       const sheetNumbers=new Set(owner?.rows.map(r=>r.page));
@@ -798,6 +832,45 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     readBrowserCaret();
     if(!followFrame)followFrame=requestAnimationFrame(()=>{followFrame=0;followCaret();});
   });
+  function draftHit(sheet,x,y){
+    const inside=r=>r.width>0 && r.height>0 && x>=r.left && x<=r.right && y>=r.top && y<=r.bottom;
+    const range=document.createRange(),view=editor.editor.view;
+    // Pending ink is intentionally inert. Route a click through its recorded
+    // source only while the same field or text slice is still mounted.
+    for(const [element,pending] of pendingRows){
+      if(!element.matches("p,.math-display"))continue;
+      for(const group of pending.ink){
+        if(group.parentElement!==sheet || !editor.contains(element))continue;
+        for(const ink of group.children){
+          const target=draftTargets.get(ink),box=ink.getBoundingClientRect();
+          if(!target)continue;
+          if(target.field){
+            if(inside(box) && element.contains(target.field) && target.field.value===target.latex)
+              return {element,field:target.field,x:(x-box.left)/box.width,y:(y-box.top)/box.height};
+            continue;
+          }
+          const {source,start}=target,copy=ink.firstChild;
+          if(!source || !element.contains(source) || copy?.nodeType!==Node.TEXT_NODE ||
+             source.data.slice(start,start+copy.length)!==copy.data)continue;
+          // CJK layout decorations can have zero line-height while their
+          // shaped glyphs remain visible outside the containing span.
+          range.selectNodeContents(copy);
+          if(!inside(range.getBoundingClientRect()))continue;
+          const at=view.posAtDOM(element,0);
+          for(const {index,segment} of draftClusters.segment(copy.data)){
+            range.setStart(copy,index);range.setEnd(copy,index+segment.length);
+            const rect=range.getBoundingClientRect();
+            if(!inside(rect))continue;
+            const right=x>=rect.left+rect.width/2;
+            const end=getComputedStyle(ink).direction==='rtl'?!right:right;
+            const pos=view.posAtDOM(source,start+index+(end?segment.length:0));
+            if(view.state.doc.resolve(pos).parent.isTextblock)return {element,offset:pos-at};
+          }
+        }
+      }
+    }
+    return null;
+  }
   function verifiedHit(pageNumber,x,y){
     if(sheetFor(pageNumber)?.dataset.paintRevision!==String(revision))return null;
     const hit=paragraphHit(layout,pageNumber,x,y);
@@ -805,7 +878,74 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const owner=layout.byElement.get(hit.element),element=mountedElement(owner.entry);
     if(!element?.isConnected)return null;
     if(hit.table)return matches(owner,element)?{...hit,element}:null;
-    return editingText(element)===hit.text?{...hit,element}:null;
+    if(editingText(element)===hit.text)return {...hit,element};
+    // The still-painted paragraph can have become two live halves around
+    // an inserted display. Prove the surviving inline contents and their
+    // mapped owner before using an offset from that older frame.
+    const view=editor.editor?.view, old=owner.entry.node;
+    const pos=positions?.owns(layout)?positions.position(owner):null;
+    if(!Number.isInteger(pos)||old?.type.name!=='paragraph'||old.textContent!==hit.text)return null;
+    const left=view.state.doc.nodeAt(pos);
+    if(!left?.sameMarkup(old))return null;
+    const mathAt=pos+left.nodeSize,math=view.state.doc.nodeAt(mathAt);
+    if(math?.type.name!=='mathBlock')return null;
+    const rightAt=mathAt+math.nodeSize,right=view.state.doc.nodeAt(rightAt);
+    if(!right?.sameMarkup(old)||!old.content.cut(0,left.content.size).eq(left.content))return null;
+    const onLeft=hit.offset<=left.content.size;
+    if(!onLeft && !old.content.cut(left.content.size).eq(right.content))return null;
+    const live=onLeft?left:right,offset=onLeft?hit.offset:hit.offset-left.content.size;
+    if(offset<0||offset>live.content.size)return null;
+    return {...hit,element:view.nodeDOM(onLeft?pos:rightAt),text:live.textContent,offset};
+  }
+  // A mixed line has no prose-only caret stops. Match the actual printed
+  // glyphs to the mounted field and text runs before addressing either one.
+  function mixedGlyphHit(pageNumber,x,y){
+    if(sheetFor(pageNumber)?.dataset.paintRevision!==String(revision))return null;
+    const hits=(layout?.byPage.get(pageNumber)??[]).filter(({paragraph,row})=>
+      (paragraph.entry.text===null || !paragraph.stops) && y>=row.top && y<=row.bottom && x>=row.left && x<=row.right);
+    if(hits.length!==1)return null;
+    const {paragraph,row}=hits[0],element=mountedElement(paragraph.entry);
+    if(!element || !matches(paragraph,element))return null;
+    const glyph=row.glyphs.find(g=>x>=g.left && x<=g.right);
+    if(!glyph)return null;
+    const normalize=s=>s.normalize('NFKC').replace(/[\s\u200b\u2060\ufeff]/gu,'');
+    const records=[];
+    const add=(text,target)=>{
+      for(const char of normalize(text))records.push({char,...target});
+    };
+    const fields=[...element.querySelectorAll('math-field')];
+    function addField(field){
+      const base=field?.shadowRoot?.querySelector('.ML__base');
+      if(!base)return;
+      const walker=document.createTreeWalker(base,NodeFilter.SHOW_TEXT);
+      for(let text; (text=walker.nextNode());){
+        let offset=0;
+        for(const char of text.data){
+          add(char,{field,text,offset,end:offset+char.length});
+          offset+=char.length;
+        }
+      }
+    }
+    const node=paragraph.entry.node;
+    if(node.type.name==='mathBlock')addField(fields.shift());
+    else if(node.isTextblock && node.content.content.every(n=>n.isText||n.type.name==='math')){
+      node.forEach((child,start)=>{
+        if(!child.isText){addField(fields.shift());return;}
+        for(const char of child.text){
+          add(char,{offset:start,end:start+char.length});
+          start+=char.length;
+        }
+      });
+    }else return null;
+    // A display split may leave the old suffix on the page. Limit this
+    // exception to glyphs inside the proved, still-mounted left paragraph.
+    const allowSuffix=node.isTextblock && paragraph.entry.text!==null &&
+      element.nextElementSibling?.matches('.math-display');
+    const offset=printedGlyphOffset(paragraph.rows,glyph,records.map(r=>r.char),normalize,allowSuffix);
+    const fraction=(x-glyph.left)/(glyph.right-glyph.left);
+    if(offset===null || !Number.isFinite(fraction))return null;
+    const record=records[offset];
+    return {...record,element,fraction};
   }
   main.addEventListener('pointerdown',event=>{
     if(!block || event.button!==0 || !document.body.classList.contains('native-tex-rich-edit'))return;
@@ -813,7 +953,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(block.contains(event.target)&&!block.textContent.trim())return;
     if(event.target.closest('math-field,button,input,img,[contenteditable=false]'))return;
     const range=document.createRange();
-    range.selectNodeContents(block);
+    const clickedBlock=event.target.closest('p,.math-display');
+    range.selectNodeContents(liveMathBlocks.includes(clickedBlock)?clickedBlock:block);
     if([...range.getClientRects()].some(r=>event.clientX>=r.left-2 && event.clientX<=r.right+2 &&
       event.clientY>=r.top-2 && event.clientY<=r.bottom+2))return;
     // Restoring Document from Split may focus the editor before the click.
@@ -855,7 +996,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(document.body.classList.contains('native-tex-rich-edit'))update();
     },
     painted(){settlePending();update();},
-    hit:verifiedHit,
+    hit:verifiedHit,draftHit,
+    retainActive(){if(block)retainText(block);},
+    mixedGlyphHit,
     focusCell(hit){
       const table=tableFor(hit.element),box=canvas(hit.row.page)?.getBoundingClientRect();
       if(!table||!box)return false;
@@ -872,6 +1015,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     update:schedule,measureTypographyChange,
     clear(retain=false){
       browserMovedCaret=false;
+      liveMathBlocks=[];main.classList.remove('native-formula-edit');
       if(retain)retainText(block);
       else for(const element of pendingRows.keys())discard(element);
       cancelAnimationFrame(followFrame);followFrame=0;

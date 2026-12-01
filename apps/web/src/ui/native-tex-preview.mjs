@@ -26,7 +26,7 @@ import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.m
 // Native LaTeX output is the primary page. The opt-in native input mode sends
 // supported keys, caret and IME through this surface into ProseMirror; the old
 // JS-formatted page and MathLive inputs stay available as the migration fallback.
-export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,createRichPositionIndex,focusRichPage,focusRichOffset,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,showTextCommands,history}) {
+export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
   const button=document.createElement('button');
@@ -233,7 +233,11 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(awaitingReplacement && !frame && stamp<0)return;
     awaitingReplacement=false;
     const captured=richSources.get(stamp),owners=captured?.owners;
-    if(geometryStamp===token&&geometryOwners===owners){overlay.painted();return;}
+    // The pixels can outlive their source snapshot in the revision cache.
+    // Keep the mapped owners of this exact painted layout until it changes.
+    if(geometryStamp===token && (geometryOwners===owners || (token && !captured))){
+      overlay.painted();return;
+    }
     geometryStamp=token;geometryOwners=owners;
     let paintedOwners=owners;
     if(frame?.warm && owners){
@@ -1665,9 +1669,30 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(richPage.contains(document.activeElement))document.activeElement.blur();
     leaveRichEditor(true);void refresh();
   }
-  let closingEmpty=false;
+  let closingEmpty=false,pressedPaper=null;
   panel.addEventListener('lineae-native-paper-blank',dismissRichEdit);
   panel.addEventListener('pointerdown',event=>{
+    pressedPaper=null;
+    const surface=event.target.closest?.('canvas'),sheet=surface?.parentElement;
+    const draft=event.button===0 && sheet && isDocumentMode?.() && overlay?.draftHit(sheet,event.clientX,event.clientY);
+    if(draft){
+      const page=Number(sheet.dataset.nativePage??sheet.dataset.pdfPage??1);
+      if(richEditing)overlay.retainActive();
+      showRichEditor(page);overlay.reveal(draft.element);
+      if(draft.field){
+        const rect=draft.field.shadowRoot?.querySelector('.ML__latex')?.getBoundingClientRect();
+        if(rect)focusRichMath(draft.field,{left:rect.left+rect.width*draft.x,top:rect.top+rect.height*draft.y});
+      }else focusRichOffset(draft.element,draft.offset,event.shiftKey);
+      overlay.update();event.preventDefault();event.stopPropagation();return;
+    }
+    if(event.button===0 && richEditing && sheet && overlay && isDocumentMode?.()){
+      // Blur and refresh can replace the layout between pointerdown and
+      // click. Remember the visible hit only for this exact document.
+      const rect=surface.getBoundingClientRect(),page=Number(sheet.dataset.nativePage??sheet.dataset.pdfPage??1);
+      const x=(event.clientX-rect.left)/rect.width,y=(event.clientY-rect.top)/rect.height;
+      const hit=overlay.hit(page,x,y),glyph=hit?null:overlay.mixedGlyphHit(page,x,y);
+      if(hit || glyph)pressedPaper={surface,doc:richEditor.editor.state.doc,x:event.clientX,y:event.clientY,hit,glyph};
+    }
     closingEmpty=event.button===0 && richEditing && canStartText?.();
     if(event.button===0 && richEditing)dismissRichEdit();
   },true);
@@ -1680,10 +1705,25 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const sheet=canvas.closest('[data-native-page],[data-pdf-page]');
       const page=Number(sheet?.dataset.nativePage??sheet?.dataset.pdfPage??1);
       const x=(event.clientX-box.left)/box.width,y=(event.clientY-box.top)/box.height;
-      const hit=overlay.hit(page,x,y);
+      const press=pressedPaper;pressedPaper=null;
+      const remembered=press?.surface===canvas && press.doc===richEditor.editor.state.doc &&
+        Math.hypot(press.x-event.clientX,press.y-event.clientY)<=2;
+      const hit=remembered && press.hit?.element?.isConnected?press.hit:overlay.hit(page,x,y);
       if(hit && focusRichOffset){
         showRichEditor(page);overlay.reveal(hit.element,undefined,undefined,hit);
         if(hit.table?overlay.focusCell(hit):focusRichOffset(hit.element,hit.offset)){overlay.update();return;}
+      }
+      const glyph=remembered && press.glyph?.element?.isConnected && (!press.glyph.field || press.glyph.text?.isConnected)
+        ?press.glyph:overlay.mixedGlyphHit(page,x,y);
+      if(glyph){
+        showRichEditor(page);overlay.reveal(glyph.element);
+        if(glyph.field){
+          const range=document.createRange();
+          range.setStart(glyph.text,glyph.offset);range.setEnd(glyph.text,glyph.end);
+          const rect=range.getBoundingClientRect();
+          if(rect.width && rect.height && focusRichMath(glyph.field,{
+            left:rect.left+rect.width*glyph.fraction,top:rect.top+rect.height/2}))return;
+        }else if(focusRichOffset(glyph.element,glyph.fraction<.5?glyph.offset:glyph.end))return;
       }
       const block=focusRichPage(page,x,y,canStartText?.(),candidate=>{
         showRichEditor(page);overlay.reveal(candidate);

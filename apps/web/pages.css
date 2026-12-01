@@ -477,10 +477,12 @@ body.native-tex-hybrid:not(.native-tex-rich-edit) main { visibility:visible; cli
 body.native-tex-rich-edit main { z-index:11; visibility:visible;
   clip-path:var(--native-edit-clip,inset(100%)); }
 .native-tex-rich-edit main .document-page { translate:var(--native-edit-shift,0 0); }
+body.native-tex-rich-edit main .document-page { color:#202124; }
 /* Only the active glyphs and editing marks overlay the real paper. An opaque
    copy of the whole rich sheet used to erase ink from neighbouring lines. */
 body.native-tex-rich-edit main :is(.document-page,.document-sheet) { background:transparent; box-shadow:none; }
 body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
+body.native-tex-rich-edit main.native-formula-edit .document-page { background:white; }
 /* TeX accumulates fractional glyph advances. Integer pixel hinting in a
    Linux WebView otherwise moves the end of a word and changes soft wraps. */
 .native-tex-hybrid .document-page .ProseMirror { text-rendering:geometricPrecision; }
@@ -493,7 +495,7 @@ body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
 }
 /* The clip also borders ink from adjacent lines. A paragraph split must
    never paint that neighbouring DOM ink on top of the native canvas. */
-body.native-tex-rich-edit .ProseMirror:has([data-native-live-block])
+body.native-tex-rich-edit main:not(.native-formula-edit) .ProseMirror:has([data-native-live-block])
   :is(p,h1,h2,h3,h4,h5,h6,pre,figure,.tableWrapper,.math-display):not([data-native-live-block],[data-native-live-block] *,:has([data-native-live-block])) {
   /* Hidden visibility invalidates a DOM selection endpoint in an adjacent
      paragraph. Keep it selectable when replacing a range across Enter. */
@@ -643,7 +645,7 @@ math-field {
 [data-math-view].ProseMirror-selectednode .math-drag-handle { opacity:1; }
 .math-drag-handle:active { cursor:grabbing; }
 .math-display .math-drag-handle { position:absolute; left:0; top:50%; transform:translateY(-50%); }
-.math-inline .math-drag-handle { position:absolute!important; left:-2px!important; right:auto!important; top:50%!important; bottom:auto!important; transform:translate(-100%,-50%)!important; z-index:0!important; }
+.math-inline .math-drag-handle { position:absolute!important; left:-2px!important; right:auto!important; top:0!important; bottom:auto!important; transform:translate(-100%,-100%)!important; z-index:0!important; }
 .editor-context-menu { position:fixed; z-index:30; width:220px; max-height:calc(100vh - 16px); overflow:auto; padding:5px; border-radius:12px; background:light-dark(#fffffff5,#29292df5); box-shadow:0 5px 24px #0003; backdrop-filter:blur(12px); border:1px solid light-dark(#ddd,#555); }
 .editor-context-menu button { display:block; width:100%; border-radius:7px; background:transparent; text-align:left; padding:6px 10px; }
 .editor-context-menu button:focus { outline:0; background:var(--control-hover); }

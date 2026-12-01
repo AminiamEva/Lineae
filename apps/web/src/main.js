@@ -55,7 +55,7 @@ import {installDocumentStatus} from './ui/document-status.mjs';
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
-import { structuralProseDraft, sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, matchesParagraphGap } from './editor/source-sync.js';
+import { structuralProseDraft, sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace } from './editor/source-workspace.js';
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
@@ -715,7 +715,7 @@ const Shortcuts = Extension.create({
       if(position<0)return false;
       const field=this.editor.view.nodeDOM(position)?.querySelector('math-field');
       if(!field)return false;
-      field.focus();
+      focusMathKeyboard(field);
       field.executeCommand(forward?'moveToMathfieldStart':'moveToMathfieldEnd');
       return true;
     };
@@ -1311,7 +1311,10 @@ function applyEditorHistory(command,field) {
   if(!field)return editor.commands[command]();
   field.dispatchEvent(new Event('lineae-before-math-history'));
   try {return editor.commands[command]();}
-  finally {field.dispatchEvent(new Event('lineae-after-math-history'));}
+  finally {
+    field.dispatchEvent(new Event('lineae-after-math-history'));
+    if(!field.isConnected && document.activeElement===document.body)editor.view.focus();
+  }
 }
 paper.addEventListener('focusin', () => { if (!sourceView.hidden && syncPending) sourceView.flush(); syncUndoButtons(); });
 function usesSourceProjection() {
@@ -1463,6 +1466,16 @@ editor.registerPlugin(new Plugin({
       if([...sourceStructure(importedSource)].some(token=>token.kind==='invalid'))return refuseStandaloneWriteback();
       const structural=structuralProseDraft(importedSource,transaction.before.toJSON(),transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
       if(structural){transaction.setMeta('standaloneParagraph',structural);return true;}
+    }
+    const insertedMath=transaction.getMeta('lineae-insert-math');
+    if(insertedMath==='display' && sourceView.hidden && !projectExplorer?.active && importedSource!==null){
+      if(transaction.before===state.doc && importedSnapshot===JSON.stringify(transaction.before.toJSON()) &&
+          applyStandaloneSourcePatch(transaction))return true;
+      // A display splitting a source-backed paragraph must preserve its two
+      // text owners. Do not fall back to generating a new document here.
+      if(state.selection.$from.depth===1 &&
+          state.selection.$from.parent.type.name==='paragraph' &&
+          transaction.doc.childCount===state.doc.childCount+2)return refuseStandaloneWriteback();
     }
     if(!usesSourceProjection()) {
       if((transaction.getMeta('lineae-table-columns') || transaction.getMeta('lineae-table-structure') || transaction.getMeta('lineae-math-delete')) && importedSource!==null)
@@ -2133,6 +2146,10 @@ function source() {
   // Viewing an imported document must not repair its TeX or serialize visual
   // wrapping. Safe rich edits already update this source and its snapshot.
   if (untouched) return importedSource;
+  if(importedSnapshot && projection?.text===importedSource){
+    const local=standaloneInlineInsertionSource(projection,JSON.parse(importedSnapshot),document);
+    if(local!==null)return local;
+  }
   return exportDocument(documentParts,serialize(document),{chineseTypesetting:true});
 }
 savedSource=source();
@@ -4588,10 +4605,18 @@ function newNativeMath(text,display,numbering){
   const node=editor.schema.nodes[display?'mathBlock':'math'].create({latex:text,display,delimiter});
   return {node,open,close,initial:empty?.from16??operator?.to16??text.length};
 }
+function focusRichMath(field,point){
+  if(!field.isConnected || !editor.view.dom.contains(field))return false;
+  focusMathKeyboard(field);
+  const position=field.getOffsetFromPoint?.(point.left,point.top);
+  if(Number.isInteger(position)&&position>=0)field.position=position;
+  return true;
+}
 ctexControl=installEnableCtex({getSource:ctexEffectiveSource,setEnabled:updateCtexEnabled});
 nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:desktopEngineToggle()||nativeWorkspaceRequested(),documentZoom:Number(zoom.value),
   richEditor:editor.view.dom,
   createRichPositionIndex:()=>nativeParagraphIndex(editor),
+  focusRichMath,
   focusRichOffset:(element,offset,extend=false)=>{
     if(!editor.view.dom.contains(element))return false;
     const pos=editor.view.posAtDOM(element,0),node=editor.state.doc.resolve(pos).parent;
@@ -4621,19 +4646,23 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
       }
     }
     if(!block)return null;
+    // Revealing the editing overlay can move the block relative to its page.
+    // Preserve the point within that block for both prose and math.
+    const before=block.getBoundingClientRect();
     show(block);
-    const aligned=sheet.getBoundingClientRect();
-    const point={left:aligned.left+x*aligned.width,top:aligned.top+y*aligned.height};
+    const aligned=block.getBoundingClientRect();
+    const point={left:aligned.left+left-before.left,top:aligned.top+top-before.top};
     const field=document.elementFromPoint(point.left,point.top)?.closest('math-field')??
       (block.matches('.math-display')?block.querySelector('math-field'):null);
     if(field && block.contains(field)){
-      field.focus();
-      const position=field.getOffsetFromPoint?.(left,top);
-      if(Number.isInteger(position)&&position>=0)field.position=position;
+      focusRichMath(field,point);
       return;
     }
-    const hit=editor.view.posAtCoords({left,top});
-    if(hit)editor.view.dispatch(editor.state.tr.setSelection(Selection.near(editor.state.doc.resolve(hit.pos))).setMeta('addToHistory',false));
+    const hit=editor.view.posAtCoords(point);
+    if(!hit)return;
+    const resolved=editor.state.doc.resolve(hit.pos);
+    if(!resolved.parent.isTextblock || editor.view.nodeDOM(resolved.before())!==block)return;
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,hit.pos)).setMeta('addToHistory',false));
     editor.view.focus();
   },
   isDocumentMode:()=>sourceView.hidden&&!startPage?.open,
@@ -5185,7 +5214,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const to=anchor===head?from:model&&richSlotPosition(model,formula.math.atoms,head.owner,head.hit);
     if(from==null||to==null||!isCurrent())return;
     beforeFocus?.();
-    field.focus();
+    focusMathKeyboard(field);
     if(from===to)field.position=from;
     else field.selection={ranges:[[Math.min(from,to),Math.max(from,to)]],direction:from<to?'forward':'backward'};
     return {field};

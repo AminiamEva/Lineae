@@ -14,7 +14,7 @@ function copyTypography(ink,style){
 // Keep completed edits visible while TeX is working. These fragments come
 // from the *laid-out* editable DOM; a second paragraph layout would wrap and
 // clip the text differently. No element here accepts input.
-export function snapshotDraft(block,sheets,measure,baselineShift=0) {
+export function snapshotDraft(block,sheets,measure,baselineShift=0,targets) {
   if(!block?.isConnected)return [];
   // Native canvases snap to device pixels. Decorations are positioned in the
   // enclosing sheet, whose CSS edges can still be fractional at this zoom.
@@ -65,7 +65,7 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
       }
     }
   }
-  function paintText(text,rect,parent,wholeJustifiedLine=false) {
+  function paintText(text,rect,parent,wholeJustifiedLine=false,source=null,start=0) {
     if(!text || !rect.height || !rect.width)return;
     const style=getComputedStyle(parent);
     const fontBox=measure(parent,editingCluster(text,0).segment);
@@ -88,6 +88,7 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
     ink.style.transform='scale('+scale+') translateY(-'+fontBox.aboveLine+'px)';
     ink.textContent=text;
     place.group.append(ink);
+    if(source)targets?.set(ink,{source,start});
   }
   const onlyText=block.firstChild?.nodeType===Node.TEXT_NODE &&
     [...block.childNodes].slice(1).every(n=>n.nodeType===Node.ELEMENT_NODE && n.matches('br.ProseMirror-trailingBreak'));
@@ -100,12 +101,12 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
     const style=getComputedStyle(node.parentElement);
     const emit=(start,end)=>{
       range.setStart(node,from+start);range.setEnd(node,from+end);
-      paintText(text.slice(start,end),range.getBoundingClientRect(),node.parentElement);
+      paintText(text.slice(start,end),range.getBoundingClientRect(),node.parentElement,false,node,from+start);
     };
     if(!style.textAlign.startsWith('justify')){emit(0,text.length);return;}
     if((onlyText || (from>0 && to<node.length)) && style.direction==='ltr'){
       range.setStart(node,from);range.setEnd(node,to);
-      paintText(text,range.getBoundingClientRect(),node.parentElement,true);return;
+      paintText(text,range.getBoundingClientRect(),node.parentElement,true,node,from);return;
     }
     // Justification is computed for the entire line. A detached span loses
     // the extra space between words and between Han glyphs. Retain the
@@ -190,6 +191,7 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
       // at a different pixel size when the user leaves the field.
       Object.assign(glyphs.style,{position:'absolute',top:'0',left:'0',margin:'0',zoom:String(scale)});
       shadow.append(glyphs);
+      targets?.set(copy,{field:node,latex:node.value});
     }else{
       copy=node.cloneNode(false);
       copy.removeAttribute('id');

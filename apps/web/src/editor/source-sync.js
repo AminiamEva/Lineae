@@ -523,9 +523,12 @@ function typedProseChange(block,before,after) {
 // Verify the original bytes and both inline halves before inserting the break.
 function paragraphSplitChange(projection,block,original,parts) {
   if(block.count!==1 || parts.length<2 || original?.type!=='paragraph' ||
-      parts.some(node=>node.type!=='paragraph') || block.snapshot!==JSON.stringify([original]))return null;
+      block.snapshot!==JSON.stringify([original]))return null;
+  const splitByDisplay=parts.length===3 && parts[0].type==='paragraph' &&
+    parts[1].type==='mathBlock' && parts[2].type==='paragraph';
+  if(!splitByDisplay && parts.some(node=>node.type!=='paragraph'))return null;
   const joined=[];
-  for(const part of parts)for(const child of part.content??[]){
+  for(const part of parts.filter(node=>node.type==='paragraph'))for(const child of part.content??[]){
     const last=joined.at(-1);
     if(child.type==='text' && last?.type==='text' && JSON.stringify(last.marks)===JSON.stringify(child.marks)){
       joined[joined.length-1]={...last,text:last.text+child.text};
@@ -609,6 +612,25 @@ function plainParagraphJoin(projection,selected,joined,index) {
   if(!matchesParagraphGap(gap,selected.slice(1,-1))||
      importBlocks(replacement).map(serialize).join('')!==serialize(joined))return null;
   return minimalChange(a+gap+b,replacement,from-a.length);
+}
+
+// Preserve the author's surrounding source when the only edit is one appended
+// or inserted inline math atom. Serialize the atom itself so live MathLive
+// placeholders never acquire a spelling in the saved document.
+export function standaloneInlineInsertionSource(projection,before,after) {
+  if(!projection || before.content.length!==after.content.length ||
+      JSON.stringify(before.attrs)!==JSON.stringify(after.attrs))return null;
+  const index=after.content.findIndex((node,i)=>JSON.stringify(node)!==JSON.stringify(before.content[i]));
+  const original=before.content[index], edited=after.content[index];
+  if(original?.type!=='paragraph' || edited?.type!=='paragraph')return null;
+  const oldCount=original.content?.filter(node=>node.type==='math').length??0;
+  const fields=edited.content?.filter(node=>node.type==='math')??[];
+  if(fields.length!==oldCount+1)return null;
+  const patches=richSourceChanges(projection,after);
+  if(patches?.length!==1)return null;
+  const [{from,to,insert}]=patches;
+  if(from!==to || !fields.some(node=>serialize(node)===insert))return null;
+  return projection.text.slice(0,from)+insert+projection.text.slice(to);
 }
 
 // The plain rich view normally serializes structural changes. A formula-only

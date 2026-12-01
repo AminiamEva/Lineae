@@ -162,6 +162,28 @@ export function paragraphHit(frame,page,x,y) {
     upstream:paragraph.stops.get(offset).upstream?.row===row};
 }
 
+// Resolve one printed glyph against model characters. A TeX soft hyphen
+// ends a physical row without consuming an authored character.
+export function printedGlyphOffset(rows,target,characters,normalize,allowSuffix=false){
+  let offset=0,hit=null;
+  for(const row of rows){
+    for(const glyph of row.glyphs){
+      if(allowSuffix && offset===characters.length)continue;
+      const chars=[...normalize(glyph.char)];
+      if(chars.length===1 && chars[0]==='-' && characters[offset]!=='-' &&
+         glyph===row.glyphs.at(-1) && row!==rows.at(-1))continue;
+      if(glyph===target && chars.length===1){
+        hit=offset;
+        if(allowSuffix && characters[offset]===chars[0])return hit;
+      }
+      for(const char of chars){
+        if(char!==characters[offset++])return null;
+      }
+    }
+  }
+  return offset===characters.length?hit:null;
+}
+
 // Wrap boundaries belong to the end of one line and the start of the next.
 export function paragraphLineEdge(stops,row,end) {
   let edge=null;

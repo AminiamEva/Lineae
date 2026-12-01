@@ -325,6 +325,7 @@ export function insertFormula(editor, display = false, latex = '', range, onFocu
   const chain = editor.chain();
   if (range) chain.insertContentAt(range, content);
   else chain.insertContent(content);
+  if (display) chain.setMeta('lineae-insert-math', 'display');
   chain.run();
   focusFormula(editor, id, onFocus);
 }
@@ -651,7 +652,11 @@ export const MathNode = Node.create({
       handle.dataset.enTitle = 'Drag formula';
       handle.draggable = true;
       handle.dataset.dragHandle = '';
-      handle.addEventListener('mousedown', () => editor.commands.setNodeSelection(getPos()));
+      // Let Chromium start dragging the original grip before a selection
+      // transaction can redraw it. ProseMirror resolves the draggable node
+      // from the actual dragstart target. A simple click selects the atom.
+      handle.addEventListener('mousedown', event => event.stopPropagation());
+      handle.addEventListener('click', () => editor.commands.setNodeSelection(getPos()));
       dom.addEventListener('dragstart', () => {
         editor.view.dispatch(closeHistory(editor.state.tr));
       });
@@ -740,8 +745,6 @@ export const MathNode = Node.create({
       let pointerFocus = 0;
       let leftDuringFocus = false;
       let scriptCleanupQueued = false;
-      let escaping = false;
-      let escapingTimer = 0;
       let lastFieldValue;
       function commitField() {
         if (!field.isConnected || !field._mathfield) return;
@@ -766,39 +769,32 @@ export const MathNode = Node.create({
         // Transfer the last keystroke before the outer selection moves.
         if (lastFieldValue !== undefined && lastFieldValue !== field.value) commitField();
       }
-      const clearEscape=()=>{
-        escaping=false;
-        document.removeEventListener('pointerdown',clearEscape,true);
-      };
       const finish = backward => {
         pointerFocus++;
         commitUnclosedFences(field);
         clearEmptyScripts(field);
         flushField();
-        escaping = true;
-        document.addEventListener('pointerdown',clearEscape,true);
-        clearTimeout(escapingTimer);
-        escapingTimer = setTimeout(clearEscape, 700);
+        leftDuringFocus = Boolean(field._mathfield?.focusBlurInProgress);
         field.blur();
         leaveFormula(editor,getPos(),node,backward);
-        // Pagination may re-render sheets around the caret. Keep the rich
-        // editor focused instead of letting MathLive's blur path win the race.
-        let attempts=0;
-        const settleFocus=()=>{
-          const active=editor.view.dom.ownerDocument.activeElement;
-          if(!escaping||editor.isDestroyed||active!==field&&active!==field.ownerDocument.body)return;
-          editor.view.focus();
-          if(++attempts<4)requestAnimationFrame(settleFocus);
-        };
-        requestAnimationFrame(settleFocus);
       };
       const ambiguous = {
         '_': ['moveToSubscript', '\\_'],
         '^': ['moveToSuperscript', '\\text{ˆ}'],
         '/': [['insert', '\\frac{#@}{#?}'], '/'],
       };
+      let coveredGlyph = null;
+      field.addEventListener('pointerup', event => {
+        if(event.button===0 && field.isConnected && mathPointerField===field)focusMathKeyboard(field);
+        const glyph=coveredGlyph;
+        coveredGlyph=null;
+        if (!glyph || glyph.pointer!==event.pointerId || !field.selectionIsCollapsed ||
+            Math.hypot(event.clientX-glyph.x,event.clientY-glyph.y)>2) return;
+        const offset=field._mathfield?.model.offsetOf(glyph.atom);
+        if (Number.isInteger(offset) && offset>=0) field.position=offset;
+      },true);
       field.addEventListener('pointerdown', event => {
-        escaping = false;
+        coveredGlyph=null;
         pendingKey = null;
         pendingDollar = false;
         replacedOperator = null;
@@ -817,8 +813,29 @@ export const MathNode = Node.create({
             const candidate=model.at(i);
             if(String(candidate?.id)===target.dataset.atomId) { atom=candidate; break; }
           }
-          for (;atom;atom=atom.parent) {
-            if(atom.type!=='genfrac') continue;
+          // A structure's layout span can cover a child glyph (notably a
+          // denominator). Use the visible leaf and its real model boundary.
+          // Keep the native drag and range-selection path intact.
+          if(atom && target.querySelector('[data-atom-id]')){
+            const leaves=[...target.querySelectorAll('[data-atom-id]')].filter(leaf=>{
+              if(!leaf.textContent.trim() || leaf.querySelector('[data-atom-id]'))return false;
+              const r=leaf.getBoundingClientRect();
+              return event.clientX>=r.left && event.clientX<=r.right && event.clientY>=r.top && event.clientY<=r.bottom;
+            });
+            if(leaves.length===1){
+              const leaf=leaves[0],rect=leaf.getBoundingClientRect();
+              for(let offset=0;offset<=field.lastOffset;offset++){
+                const child=model.at(offset);
+                if(String(child?.id)!==leaf.dataset.atomId)continue;
+                const right=event.clientX>=rect.left+rect.width/2;
+                const after=getComputedStyle(leaf).direction==='rtl'?!right:right;
+                const boundary=after?child:child.leftSibling;
+                if(boundary)coveredGlyph={atom:boundary,pointer:event.pointerId,x:event.clientX,y:event.clientY};
+                break;
+              }
+            }
+          }
+          if(!coveredGlyph && atom?.type==='genfrac') {
             const box=field.shadowRoot?.querySelector('[data-atom-id="'+atom.id+'"]')?.getBoundingClientRect();
             if(box && Math.abs(event.clientX-box.right)<=Math.max(3,box.height*.1) &&
                 event.clientY>=box.top && event.clientY<=box.bottom) {
@@ -838,12 +855,6 @@ export const MathNode = Node.create({
       field.addEventListener('focus', () => {
         lastFieldValue ??= field.value;
         leftDuringFocus = false;
-        if (escaping) {
-          queueMicrotask(() => {
-            if (escaping && field.ownerDocument.activeElement !== editor.view.dom) editor.view.focus();
-          });
-          return;
-        }
         field.setAttribute('data-lineae-editing','');
       });
       function finishBlur() {
@@ -855,7 +866,7 @@ export const MathNode = Node.create({
       field.addEventListener('lineae-close-math-command', finishBlur);
       field.addEventListener('compositionstart', () => enterEmptyOperatorBody(field), true);
       field.addEventListener('blur', event => {
-        if (event.relatedTarget || escaping) {
+        if (event.relatedTarget || leftDuringFocus) {
           pointerFocus++;
           if (field._mathfield?.focusBlurInProgress) leftDuringFocus = true;
         }
@@ -884,6 +895,9 @@ export const MathNode = Node.create({
       field.addEventListener('lineae-commit-fences', () => commitUnclosedFences(field));
 
       field.addEventListener('input', commitField);
+      // MathLive's keyboard sink can notify input before its model changes.
+      // Commit the completed key before a subsequent command can reverse it.
+      field.addEventListener('keyup', event => { if (!event.isComposing) flushField(); });
       field.addEventListener('lineae-flush-math-input', flushField);
       let leavingStructure = false;
       field.addEventListener('lineae-leave-formula',()=>finish(false));
@@ -1174,10 +1188,6 @@ export const MathNode = Node.create({
         },
         stopEvent: event => !['dragstart','dragend','dragover','dragenter','dragleave','drop'].includes(event.type) && event.target !== handle,
         ignoreMutation: () => true,
-        destroy() {
-          document.removeEventListener('pointerdown',clearEscape,true);
-          clearTimeout(escapingTimer);
-        },
       };
     };
   },
