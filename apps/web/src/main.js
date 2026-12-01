@@ -2287,6 +2287,8 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
 }
 async function prepareExplicitSave(options={}) {
   if (sourceView.composing || editor.view.composing || !confirmMathPlaceholders()) return null;
+  if(sourceView.hidden)for(const field of editor.view.dom.querySelectorAll('math-field'))
+    field.dispatchEvent(new Event('lineae-flush-math-input'));
   const readDraft=()=>sourceView.hidden ? source() : sourceView.value;
   const original=readDraft();
   const project=projectExplorer?.model;

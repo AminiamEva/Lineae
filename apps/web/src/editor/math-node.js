@@ -720,7 +720,9 @@ export const MathNode = Node.create({
       function commitField() {
         if (!field.isConnected || !field._mathfield) return;
         const position = getPos();
-        if (!Number.isInteger(position) || editor.state.doc.nodeAt(position) !== node) return;
+        // ProseMirror may reuse a node view for an equal replacement node.
+        // Its object identity is not an editing version; its content is.
+        if (!Number.isInteger(position) || !editor.state.doc.nodeAt(position)?.eq(node)) return;
         const value = editedFieldValue(field, node.attrs.latex);
         const inline = !node.isBlock;
         const latex = containedMathLatex(node.attrs.latex, value, field, {inline}) ??
@@ -856,6 +858,7 @@ export const MathNode = Node.create({
       field.addEventListener('lineae-commit-fences', () => commitUnclosedFences(field));
 
       field.addEventListener('input', commitField);
+      field.addEventListener('lineae-flush-math-input', flushField);
       let leavingStructure = false;
       field.addEventListener('lineae-leave-formula',()=>finish(false));
       field.addEventListener('lineae-math-newline',()=>{if(node.isBlock){field.focus();addDisplayLine(field);}});
