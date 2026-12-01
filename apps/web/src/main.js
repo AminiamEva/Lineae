@@ -1325,7 +1325,9 @@ function applyStandaloneSourcePatch(transaction) {
   if(syncPending || !projection || projection.text!==importedSource)return false;
   const after=transaction.doc.toJSON();
   const changes=richSourceChanges(projection,after);
-  if(!changes?.length)return false;
+  // Deleting a newly inserted empty formula can return exactly to the
+  // imported document. Its valid source patch is empty, not a refusal.
+  if(!changes || (!changes.length && JSON.stringify(after)!==importedSnapshot))return false;
   const draft=changes.reduceRight((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),importedSource);
   const next=sourceProjection(draft,after);
   if(!next)return false;
