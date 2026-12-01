@@ -1,0 +1,21 @@
+\begin{tikzpicture}[transform shape, scale=1.2]
+	% Paths, nodes and wires:
+	\node[ground](N1) at (3, 7){} node[anchor=south] at (N1.text){$\text{AI GND}$};
+	\draw (3.75, 6.25) to[american voltage source, /tikz/circuitikz/bipoles/length=1.12cm, l={$U$}] (3.75, 6);
+	\draw (3, 7) to[european resistor, /tikz/circuitikz/bipoles/length=1.12cm, l={$R_0$}] (9, 7);
+	\draw (3.75, 5) to[european resistor, /tikz/circuitikz/bipoles/length=1.12cm, l={$R_1$}] (5, 5);
+	\draw (5, 5) to[cute inductor, l={$L_1$}] (6.5, 5);
+	\draw (6.5, 5) to[capacitor, /tikz/circuitikz/bipoles/length=1.12cm, l={$C_1$}] (7.75, 5);
+	\draw (8, 7) to[capacitor, /tikz/circuitikz/bipoles/length=1.12cm, l={$C$}] (8, 5);
+	\draw (8, 5) to[capacitor, /tikz/circuitikz/bipoles/length=1.12cm, l={$C_2$}] (9.25, 5);
+	\draw (9.25, 5) to[cute inductor, l={$L_2$}] (10.5, 5);
+	\draw (3.75, 7) to[short] (3.75, 6.25);
+	\draw (3.75, 6) to[short] (3.75, 5);
+	\draw (9, 7) to[short] (10.5, 7);
+	\draw (10.5, 7) to[short] (10.5, 5);
+	\node[circ] at (3.75, 7){};
+	\node[circ](N2) at (8, 7){} node[anchor=south] at (N2.north){$\text{AI 1}$};
+	\node[circ] at (8, 5){};
+	\draw (7.75, 5) to[short] (8, 5);
+	\node[circ](N3) at (3.75, 5){} node[anchor=north east] at (N3.text){$\text{AI 0}$};
+\end{tikzpicture}

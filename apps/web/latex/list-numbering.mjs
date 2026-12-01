@@ -58,9 +58,8 @@ export function listMarker(match) {
   return {start,labelStyle:suffix==='dot' ? (style==='decimal'?null:style) : style+'-'+suffix};
 }
 
-// In a shaped CJK line the browser uses a nonbreaking space for a typed
-// trailing space. The input rule consumes it together with the marker.
-export const markerInput = /^([(（]?)([1-9１-９][0-9０-９]{0,8}|[A-Za-zＡ-Ｚａ-ｚ]{1,15}|[甲乙丙丁戊己庚辛壬癸]|[一二三四五六七八九]?(?:十[一二三四五六七八九]?)?|[①-⑳])([.．、)）]?)[ \u00a0　]$/u;
+// Chromium may insert a non-breaking space after a list marker in contenteditable.
+export const markerInput = /^([(（]?)([1-9１-９][0-9０-９]{0,8}|[A-Za-zＡ-Ｚａ-ｚ]{1,15}|[甲乙丙丁戊己庚辛壬癸]|[一二三四五六七八九]?(?:十[一二三四五六七八九]?)?|[①-⑳])([.．、)）]?)[ \u00A0\u3000]$/u;
 
 function markerStyle(style) {
   if (!style) return null;

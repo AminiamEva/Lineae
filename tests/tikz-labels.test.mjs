@@ -74,17 +74,49 @@ test('import keeps default path label and node label position', () => {
 
 test('import/export preserves tikzpicture options, ctikzset and component extras', () => {
   const editor = importer();
-  editor.importTikz(String.raw`\begin{tikzpicture}[transform shape, scale=1.2]
+  const original = String.raw`\begin{tikzpicture}[transform shape, scale=1.2]
 \ctikzset{voltages=american}
 \draw (0,0) to[capacitor, /tikz/circuitikz/bipoles/length=1.12cm, l={$C_1$}] (2,0);
-\end{tikzpicture}`);
+\end{tikzpicture}`;
+  editor.importTikz(original);
   assert.deepEqual(editor.tikzEnvironment, ['transform shape', 'scale=1.2']);
   assert.deepEqual(editor.tikzCtikzset, ['voltages=american']);
   const capacitor = editor.items.find(item => item.def?.tikz === 'capacitor');
   assert.match(capacitor.toTikZ(v => v, v => v), /\/tikz\/circuitikz\/bipoles\/length=1\.12cm/);
-  const code = editor.exportCode();
-  assert.match(code, /^\\ctikzset\{voltages=american\}\n\\begin\{tikzpicture\}\[transform shape, scale=1\.2\]/);
-  assert.match(code, /to\[capacitor, \/tikz\/circuitikz\/bipoles\/length=1\.12cm, l=\$C_1\$\]/);
+  assert.equal(capacitor.scaleValue, 0.8);
+  assert.equal(editor.exportCode(), original);
+  capacitor.scaleValue = 1.1;
+  assert.equal(editor.exportCode(), original.replace('1.12cm', '1.54cm'));
+});
+
+test('scaling an imported inductor patches one option and keeps the original circuit', () => {
+  const original = readFileSync(new URL('./fixtures/circuitikz/external-lc.tex', import.meta.url), 'utf8')
+    .trimEnd().replace(/\r?\n/g, '\r\n');
+  const editor = importer();
+  editor.importTikz(original);
+  assert.equal(editor.items.length, 18);
+  assert.equal(editor.exportCode(), original);
+
+  const l1 = editor.items.find(item => item.label === 'L_1');
+  const l2 = editor.items.find(item => item.label === 'L_2');
+  const leads = l2.adjustPoints();
+  l2.selected = true;
+  assert.equal(editor.exportCode(), original, 'selecting a component keeps the source');
+  l2.scaleValue = 1.1;
+  const expected = original.replace('l={$L_2$}]', 'l={$L_2$}, /tikz/circuitikz/bipoles/length=1.54cm]');
+  assert.equal(editor.exportCode(), expected);
+  assert.equal(l1.scaleValue, 1);
+  assert.deepEqual(l2.adjustPoints(), leads);
+
+  const reopened = importer();
+  reopened.importTikz(expected);
+  assert.equal(reopened.items.find(item => item.label === 'L_2').scaleValue, 1.1);
+  assert.equal(reopened.exportCode(), expected);
+
+  l2.label = 'other';
+  const regenerated = editor.exportCode();
+  assert.match(regenerated, /\\draw \(5,5\) to\[cute inductor, l=\$L_1\$\] \(6\.5,5\);/);
+  assert.match(regenerated, /\\draw \(9\.25,5\) to\[cute inductor, l=\$other\$, \/tikz\/circuitikz\/bipoles\/length=1\.54cm\] \(10\.5,5\);/);
 });
 
 test('import reads name= options and named-anchor coordinates', () => {

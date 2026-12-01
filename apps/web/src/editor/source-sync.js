@@ -138,6 +138,13 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index) {
       const apply=(draft,changes)=>changes.reduceRight((value,{from,to,insert})=>
         value.slice(0,from)+insert+value.slice(to),draft);
       const draft=apply(text,prior);
+      // The reconciled draft must re-import to exactly the drifted tree;
+      // otherwise every offset computed below would describe different bytes.
+      // Edge horizontal space is compared trimmed (a TeX import cannot carry
+      // it across a paragraph edge) and empty typing paragraphs have no bytes.
+      const reimported=parseDocument(draft)?.blocks.flatMap(importBlocks);
+      const shape=nodes=>nodes.filter(node=>!empty(node)).map(node=>serialize(node).trim()).join('\n\n');
+      if(!reimported||shape(reimported)!==shape(before.content))return null;
       const changes=standaloneTextChanges(draft,null,JSON.stringify(before),before,after,index);
       return changes ? minimalChange(text,apply(draft,changes),0) : null;
     }
@@ -165,7 +172,12 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index) {
     sourceProjection(text,{...before,content:nodes});
   const block=base?.blocks.find(b=>sourceIndex>=b.index && sourceIndex<b.index+b.count);
   if(!block || text.slice(block.from,block.to)!==block.raw ||
-      block.snapshot!==JSON.stringify(nodes.slice(block.index,block.index+block.count)))return null;
+      block.snapshot!==JSON.stringify(nodes.slice(block.index,block.index+block.count)) ||
+      // A freshly computed projection derives snapshots from the assumed doc;
+      // prove the raw bytes really import to the nodes the offsets describe
+      // (edge horizontal space compared trimmed, as above).
+      importBlocks(block.raw).map(node=>serialize(node).trim()).join('\n\n')!==
+        nodes.slice(block.index,block.index+block.count).map(node=>serialize(node).trim()).join('\n\n'))return null;
   // Compare content without the serializer's two-byte paragraph separator.
   // Preserve both source trivia and literal spaces typed by the user.
   if(block.count===1 && block.editable && !block.spelling) {

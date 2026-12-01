@@ -2940,6 +2940,14 @@ A & B \\
     assert.doesNotMatch(await paper.locator('p').first().textContent(),/shi/);
     await paper.locator('.tex-interchar-glue').first().waitFor({state:'attached'});
     await clickIme.detach();
+    // CDP IME input never emits compositionend, so ProseMirror's own
+    // composing flag can outlive the commit on Windows and swallow the next
+    // keydown. Close the composition the way a real IME would before typing.
+    await paper.evaluate(element=>{
+      const view=element.editor.view;
+      if(view.composing)element.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'是'}));
+    });
+    await page.waitForFunction(()=>!document.querySelector('.ProseMirror')?.editor?.view?.composing);
     await page.keyboard.press('Control+0');
     assert.equal(await page.locator('input[type=range]').inputValue(),'100');
     await importSource(' ');
@@ -2947,7 +2955,57 @@ A & B \\
     for (const [prefix,style] of [['a.','lower-alpha'],['AA.','upper-alpha'],['IV.','upper-roman'],['甲','cjk-heavenly-stem-bare'],['二、','cjk-ideographic-comma']]) {
       await paper.locator('p').first().click();
       await page.keyboard.insertText(prefix);
+      // CDP insertText starts a composition for CJK markers (and can leave
+      // ProseMirror composing after a commit, since it never emits
+      // compositionend). Close it once it lands and wait until the marker is
+      // synced into the document, or the next space keydown is swallowed and
+      // no list rule can fire.
+      await page.waitForFunction(prefix=>{
+        const editor=document.querySelector('.ProseMirror')?.editor;
+        if(!editor)return false;
+        const view=editor.view;
+        if(view.composing){
+          view.dom.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+          return false;
+        }
+        return editor.state.doc.textContent.endsWith(prefix);
+      },prefix,{polling:100,timeout:5000});
+      // A keydown space after CJK text can be routed to the Windows IME
+      // candidate picker, and a space that does land may sit in the DOM
+      // unapplied while ProseMirror treats it as composition input. Retry
+      // until the settled text reaches the document state and an input-rules
+      // pass converts it: compositionend flushes the pending DOM diff and
+      // makes the rules re-evaluate the text before the cursor. The late IME
+      // space can trail a text-input fallback space, leaving a double space
+      // that no marker rule matches, so collapse it with Backspace first.
       await page.keyboard.press('Space');
+      let reinserted=false;
+      for(let attempt=0;attempt<12;attempt++){
+        await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,120)));
+        if(await paper.locator('ol').count()) break;
+        const status=await page.evaluate(([prefix,fallback])=>{
+          const view=document.querySelector('.ProseMirror')?.editor?.view;
+          if(!view) return 'missing';
+          if(view.composing){
+            view.dom.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+            return 'composing';
+          }
+          const stateText=view.state.doc.textContent,domText=view.dom.textContent;
+          if(stateText.endsWith(prefix+'  ')||domText.endsWith(prefix+'  ')) return 'double';
+          if(!stateText.endsWith(prefix+' ')&&!domText.endsWith(prefix+' ')) return fallback?'settled':'wait';
+          view.dom.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+          return 'settled';
+        },[prefix,reinserted]);
+        if(status==='double'){
+          await page.keyboard.press('Backspace');
+        }else if(status==='wait'&&attempt>=4){
+          reinserted=true;
+          await page.keyboard.insertText(' ');
+        }
+      }
+      await paper.locator('ol').first().waitFor({timeout:5000}).catch(async()=>{
+        assert.fail(JSON.stringify(prefix)+' did not convert to a list; paragraph='+JSON.stringify(await paper.locator('p').first().textContent()));
+      });
       assert.equal(await paper.locator('ol').getAttribute('data-label-style'),style);
       await page.keyboard.press('Backspace');
       assert.equal(await paper.locator('ol').count(),0);

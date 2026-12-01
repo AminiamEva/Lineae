@@ -23,19 +23,41 @@ export function setSerializationClass(name) { serializationClass = (name || 'art
 // the blank line before the next block (or the environment's trailer), but
 // source-backed spans exclude it, so the parent restores it when missing.
 const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','listItem']);
+// Compose one child of a block container. Canonical separators own the edge
+// EOLs at block boundaries: a Raw child keeps its inner bytes but not edge
+// runs the re-import would re-attribute to the separator (that drift made a
+// canonical document stop being a parse fixpoint).
+function canonicalChild(parent,child,index,children) {
+  let value = serialize(child);
+  // A paragraph that directly follows display math (no blank line) owns the
+  // single separator newline: shrink the math's canonical trailing blank run.
+  if (child.type === 'mathBlock' && children[index+1]?.attrs?.afterDisplay && value.endsWith('\n\n')) return value.slice(0,-1);
+  if (!BLOCK_PARENTS.has(parent.type)) return value;
+  // TeX drops horizontal space at paragraph edges on import, so a composed
+  // paragraph cannot carry it in canonical form: trim it here or each export
+  // would drift once. Direct node serialization keeps edges for the byte
+  // proofs the split paths rely on.
+  if (child.type === 'paragraph') {
+    value = value.replace(/^[ \t]+/, '').replace(/([ \t]+)(\r?\n(?:\r?\n)?)$/, '$2');
+  }
+  const blank = /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value);
+  if (child.type !== 'raw') {
+    if (blank) return value;
+    const ending = value.match(/\r?\n[ \t]*$/)?.[0];
+    return value + (ending ? (ending.startsWith('\r\n') ? '\r\n' : '\n') : '\n\n');
+  }
+  const leading = index > 0 ? /^[ \t]*(?:\r?\n[ \t]*)+/ : /(?:)/;
+  // A last raw child keeps its exact bytes (region docs round-trip verbatim);
+  // the full-document assembly owns the separator before \end{document}.
+  if (index === children.length-1) return value.replace(leading, '');
+  const trailing = value.match(/(?:[ \t]*\r?\n[ \t]*)+$/)?.[0] ?? '';
+  const crlf = trailing ? /\r\n/.test(trailing) : /\r\n/.test(value);
+  const body = value.replace(leading, '').replace(/(?:[ \t]*\r?\n[ \t]*)+$/, '');
+  return body + (crlf ? '\r\n\r\n' : '\n\n');
+}
 export function serialize(node) {
   const content = (node.content ?? []).map((child,index,children) => {
-    const value = serialize(child);
-    if (child.type === 'mathBlock' && children[index+1]?.attrs?.afterDisplay && value.endsWith('\n\n')) return value.slice(0,-1);
-    const blank = /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value);
-    // Raw owns its exact bytes, but a parent owns the separator after a raw
-    // block when composing nodes, so Raw alone never normalizes its EOLs.
-    if (!blank && ((BLOCK_PARENTS.has(node.type) && child.type !== 'raw') ||
-        (child.type === 'raw' && index < children.length-1))) {
-      const ending = value.match(/\r?\n[ \t]*$/)?.[0];
-      return value + (ending ? (ending.startsWith('\r\n') ? '\r\n' : '\n') : '\n\n');
-    }
-    return value;
+    return canonicalChild(node,child,index,children);
   }).join('');
   if (node.type === 'text') {
     const command = node.marks?.find(mark => mark.type === 'textCommand')?.attrs?.name;
@@ -44,7 +66,10 @@ export function serialize(node) {
     let value = count && Number.isInteger(count) && glyph.repeat(count)===node.text
       ? ('\\' + command + '{}').repeat(count) : escapeText(node.text);
     if(node.marks?.some(mark=>mark.type==='breakableWord'))value=breakableWordSource(node.text)??value;
-    for (const mark of node.marks ?? []) {
+    // Wrap in a fixed mark order so nesting (and therefore the bytes) does not
+    // flip between canonicalizations of the same content.
+    const orderedMarks = [...(node.marks ?? [])].sort((a,b)=>String(a.type).localeCompare(String(b.type)));
+    for (const mark of orderedMarks) {
       if (mark.type === 'bold') value = '\\textbf{' + value + '}';
       if (mark.type === 'italic') value = '\\textit{' + value + '}';
       if (mark.type === 'strike') value = '\\sout{' + value + '}';
@@ -79,6 +104,18 @@ export function serialize(node) {
     case 'theoremBlock': return '\\begin{'+node.attrs.kind+'}'+(node.attrs.title?'['+node.attrs.title+']':'')+'\n'+content.trimEnd()+'\n\\end{'+node.attrs.kind+'}\n\n';
     case 'codeBlock': {
       const language=node.attrs?.language;
+      // A real lstlisting import owns its wrapper bytes: unchanged content
+      // returns the saved source verbatim (CRLF, option spelling included);
+      // edited content splices into the same wrapper.
+      const saved=node.attrs?.listingSource;
+      const listed=typeof saved==='string'
+        ? /^\\begin\{lstlisting\}(?:\[([^\]]*)\])?(\r?\n)([\s\S]*?)\r?\n\\end\{lstlisting\}$/.exec(saved) : null;
+      if(listed) {
+        const body=(node.content??[]).map(child=>child.text??'').join('');
+        const blank=listed[2]==='\r\n'?'\r\n\r\n':'\n\n';
+        if(listed[3]===body)return saved+blank;
+        return '\\begin{lstlisting}'+(listed[1]!==undefined?'['+listed[1]+']':'')+listed[2]+body+listed[2]+'\\end{lstlisting}'+blank;
+      }
       if(language==='tikz') return (node.content??[]).map(child=>child.text??'').join('')+'\n\n';
       const option=/^[A-Za-z0-9+_-]+$/.test(language??'') ? '[language='+language+']' : '';
       return '\\begin{lstlisting}'+option+'\n'+(node.content??[]).map(child=>child.text??'').join('')+'\n\\end{lstlisting}\n\n';
@@ -180,9 +217,12 @@ export function serialize(node) {
       if (node.attrs.leftRule && !columns.startsWith('|')) columns='|'+columns;
       if (node.attrs.middleVerticalRule) columns=columns.replace(/([lcr])(?=[lcr])/g,'$1|');
       let body = '';
-      const customRules = !border && (node.attrs.topRule || node.attrs.bottomRule || node.attrs.midRuleMode !== 'none');
+      // An absent midRuleMode is not a custom-rule editor choice: only an
+      // explicit non-'none' value suppresses the booktabs path.
+      const customRules = !border && (node.attrs.topRule || node.attrs.bottomRule ||
+        (node.attrs.midRuleMode !== undefined && node.attrs.midRuleMode !== 'none'));
       node.content.forEach((row, index) => {
-        if (border === 'grid' || border === 'horizontal' || (border==='outer' && index===0)) body += '\\hline\n';
+        if (border === 'grid' || border === 'horizontal' || ((border==='outer'||border==='ends') && index===0)) body += '\\hline\n';
         if (!border && !customRules && node.attrs.booktabs && index === 0) body += '\\toprule\n';
         if (customRules && index === 0 && node.attrs.topRule) body += '\\toprule\n';
         body += richTableRow(row,occupied,serialize);
@@ -211,7 +251,9 @@ export function serialize(node) {
     case 'tableRow': return (node.content??[]).map(cell => serialize(cell)).join(' & ') + ' \\\\\n';
     case 'tableCell':
     case 'tableHeader': {
-      const value = (node.content ?? []).map(serialize).join('').trim();
+      // A hard break inside a cell is a cell line break: `\\` there would end
+      // the table row, so use the \newline command the import accepts back.
+      const value = (node.content ?? []).map(serialize).join('').trim().replace(/\\\\\n/g,'\\newline ');
       return wrapCell(value,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
     }
     default: return content;

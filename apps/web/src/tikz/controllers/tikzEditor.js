@@ -3,30 +3,42 @@
 //   controllers (canvas/zoom) + snapDrag (grid & terminal snapping) + components.
 import { CanvasController } from './canvasController.js';
 import { PX_PER_CM, SnapController } from './snapDrag.js';
-import { NodeSymbol, PathComponent, OpenComponent, RectComponent, TextItem, Wire, GroupComponent } from '../components/components.js';
+import { NodeSymbol, PathComponent, OpenComponent, RectComponent, TextItem, Wire, GroupComponent,
+  BIPOLE_LENGTH_CM, BIPOLE_LENGTH_OPTION, bipoleScaleOption } from '../components/components.js';
 import { parseLibrary, BASIC_COMPONENTS, GROUP_LABELS } from '../components/symbols-meta.js';
 import { exportTikz } from './exportController.js';
 import { confirmDialog } from '../../editor/dialog.js';
 
 // Split a TikZ option list on top-level commas, respecting braces and brackets.
 // Labels can contain \textcolor[HTML]{rrggbb}{$...$}, so a naive split breaks.
-function splitTikzOptions(text) {
+// Keep the trimmed options' offsets within the list for in-place source edits.
+function tikzOptionRanges(text) {
   const parts = [];
   let braces = 0, brackets = 0, start = 0;
+  const append = end => {
+    const raw = text.slice(start, end);
+    const trimmed = raw.trimStart();
+    const value = trimmed.trimEnd();
+    const from = end - trimmed.length;
+    if (value) parts.push({ from, to: from + value.length, value });
+  };
   for (let index = 0; index < text.length; index++) {
     const char = text[index];
-    if (char === '{') braces++;
+    if (char === '\\') index++;
+    else if (char === '{') braces++;
     else if (char === '}') braces = Math.max(0, braces - 1);
     else if (char === '[') brackets++;
     else if (char === ']') brackets = Math.max(0, brackets - 1);
     else if (char === ',' && braces === 0 && brackets === 0) {
-      parts.push(text.slice(start, index));
+      append(index);
       start = index + 1;
     }
   }
-  parts.push(text.slice(start));
-  return parts.map(part => part.trim()).filter(Boolean);
+  append(text.length);
+  return parts;
 }
+
+function splitTikzOptions(text) { return tikzOptionRanges(text).map(option => option.value); }
 
 // Return the content between the balanced pair that starts at `index`.
 function readBalanced(text, index, open, close) {
@@ -149,7 +161,16 @@ export class TikzEditor {
     const clone = it => ({ ...it, pts: it.pts?.map(q => ({ ...q })) });
     return this.items.map(clone);
   }
-  snapshotKey() { return JSON.stringify(this.snapshot()); }
+  snapshotKey(ignoreImportedScale = false) {
+    const state = this.snapshot();
+    // Reset patchable scale values here to detect edits that require a full export.
+    if (ignoreImportedScale) {
+      for (const item of state) {
+        if (this.importedDrawing?.paths.has(item.uid)) item.scaleValue = item.importedScaleValue;
+      }
+    }
+    return JSON.stringify(state, (key, value) => key === 'selected' ? undefined : value);
+  }
   isDirty() { return this.baseline !== undefined && this.snapshotKey() !== this.baseline; }
   pushHistory() { this.history.push(this.snapshot()); if (this.history.length > 50) this.history.shift(); this.future = []; }
   restore(snap) {
@@ -171,7 +192,7 @@ export class TikzEditor {
     this.loadSymbolArtwork().then(() => {
       if (initialCode) this.importTikz(initialCode);
       this.baseline = this.snapshotKey();
-      this.canvas.fit();
+      this.canvas.fit(this.contentBBox());
       this.render();
     });
   }
@@ -182,17 +203,19 @@ export class TikzEditor {
   }
 
   importTikz(source) {
-    const text = String(source || '').replace(/^\s*\\resizebox\{[^{}]*\}\{!\}\{%?/, '').replace(/%\}\s*$/, '');
+    const original = String(source || '');
+    // Mask comments and, below, \ctikzset commands with whitespace so option
+    // offsets still point into the original source.
+    const text = original.replace(/\\[^\r\n]|%[^\r\n]*/g, token => token[0] === '%' ? ' '.repeat(token.length) : token);
     const begin = /\\begin\{(?:tikzpicture|circuitikz)\}(?:\[([^\]]*)\])?/.exec(text);
-    this.tikzEnvironment = begin?.[1]
-      ? begin[1].split(',').map(option => option.trim()).filter(Boolean)
-      : [];
+    this.tikzEnvironment = splitTikzOptions(begin?.[1] ?? '');
     this.tikzCtikzset = [...text.matchAll(/\\ctikzset\{([^{}]*)\}/g)]
       .map(match => match[1].trim()).filter(Boolean);
-    const body = text
-      .replace(/^[\s\S]*?\\begin\{(?:tikzpicture|circuitikz)\}(?:\[[^\]]*\])?/, '')
+    const bodyStart = begin ? begin.index + begin[0].length : 0;
+    const body = text.slice(bodyStart)
       .replace(/\\end\{(?:tikzpicture|circuitikz)\}[\s\S]*$/, '')
-      .replace(/\\ctikzset\{[^{}]*\}\s*/g, '');
+      .replace(/\\ctikzset\{[^{}]*\}/g, command => command.replace(/[^\r\n]/g, ' '));
+    this.importedDrawing = { source: original, paths: new Map() };
     this.items = [];
     this.unparsed = [];
     const coordinates = new Map();
@@ -206,7 +229,7 @@ export class TikzEditor {
       if (dot > 0 && anchors.has(value.slice(0, dot))) return anchors.get(value.slice(0, dot));
       const match = /^([+-]?\d*\.?\d+)\s*,\s*([+-]?\d*\.?\d+)$/.exec(value);
       if (!match) return null;
-      return { x: Number(match[1]) * scale + 60, y: -Number(match[2]) * scale + 60 };
+      return { x: Number(match[1]) * scale, y: -Number(match[2]) * scale };
     };
     const defs = this.componentDefs || BASIC_COMPONENTS;
     const findDef = style => defs.find(def => def.tikz === style) || defs.find(def => def.name === style) || null;
@@ -364,7 +387,8 @@ export class TikzEditor {
           index = group.end - 1;
         } else if (segment.startsWith('to', index) && segment[index + 2] === '[') {
           const group = readBalanced(segment, index + 2, '[', ']');
-          tokens.push({ style: group.content });
+          // Record the start of this option list in the original source.
+          tokens.push({ style: group.content, from: bodyStart + match.index + match[0].length + index + 3 });
           index = group.end - 1;
         }
       }
@@ -372,11 +396,12 @@ export class TikzEditor {
       let style = null;
       let added = false;
       for (const token of tokens) {
-        if (token.style !== undefined) { style = token.style; continue; }
+        if (token.style !== undefined) { style = token; continue; }
         const point = pointOf(token.coordinate);
         if (!point) { previous = null; style = null; continue; }
         if (previous) {
-          const options = splitTikzOptions(String(style || ''));
+          const optionRanges = tikzOptionRanges(style?.style ?? '');
+          const options = optionRanges.map(option => option.value);
           const def = options.length ? findDef(options[0]) : null;
           if (def && ['path', 'open', 'rect'].includes(def.kind)) {
             const item = def.kind === 'open' ? new OpenComponent(def, previous.x, previous.y)
@@ -415,6 +440,13 @@ export class TikzEditor {
               kept.push(option);
             }
             item.options = kept.slice(1);
+            if (item.kind === 'path') {
+              const length = options.map(option => BIPOLE_LENGTH_OPTION.exec(option)).findLast(Boolean);
+              const lengthCm = parseTikzLength(length?.[1]?.trim().replace(/^\{([\s\S]*)\}$/, '$1'));
+              if (lengthCm > 0) item.scaleValue = Number((lengthCm / BIPOLE_LENGTH_CM).toFixed(6));
+              item.importedScaleValue = item.scaleValue;
+              this.importedDrawing.paths.set(item.uid, { from: style.from, options: optionRanges });
+            }
             this.items.push(item);
           } else {
             this.items.push(new Wire([{ ...previous }, { ...point }]));
@@ -426,14 +458,41 @@ export class TikzEditor {
       }
       if (!added) this.unparsed.push(`\\draw ${segment};`);
     }
+    this.importedDrawing.snapshot = this.snapshotKey(true);
+    this.importedDrawing.environment = JSON.stringify(this.envSettings);
     this.recomputeSnap?.();
     this.render?.();
   }
 
+  exportImportedDrawing() {
+    // Reuse the imported text for scale-only edits to tracked bipoles. This
+    // preserves comments, whitespace, and TikZ syntax outside the edited options.
+    const drawing = this.importedDrawing;
+    if (!drawing || drawing.snapshot !== this.snapshotKey(true) || drawing.environment !== JSON.stringify(this.envSettings)) return null;
+    const changes = [];
+    for (const item of this.items) {
+      const path = drawing.paths.get(item.uid);
+      if (!path || item.scaleValue === item.importedScaleValue) continue;
+      const length = path.options.findLast(option => BIPOLE_LENGTH_OPTION.test(option.value));
+      const update = bipoleScaleOption(item.scaleValue);
+      if (length) changes.push({ from: path.from + length.from, to: path.from + length.to, insert: update });
+      else {
+        const end = path.from + path.options.at(-1).to;
+        changes.push({ from: end, to: end, insert: ', ' + update });
+      }
+    }
+    // Apply edits from the end of the source so earlier offsets stay valid.
+    return changes.sort((a, b) => b.from - a.from).reduce(
+      (text, { from, to, insert }) => text.slice(0, from) + insert + text.slice(to), drawing.source);
+  }
+
   exportCode() {
+    const imported = this.exportImportedDrawing();
+    if (imported !== null) return imported;
     const environment = [...new Set([...(this.tikzEnvironment || []), ...this.environmentOptions()])];
     const ctikzset = [...new Set([...(this.tikzCtikzset || []), ...this.environmentPreamble()])];
-    let code = exportTikz(this.items, { environment, ctikzset });
+    const origin = this.importedDrawing ? { x: 0, y: 0 } : null;
+    let code = exportTikz(this.items, { environment, ctikzset, origin });
     if (this.unparsed?.length) {
       code = code.replace(/\\end\{tikzpicture\}\s*$/, this.unparsed.join('\n') + '\n\\end{tikzpicture}');
     }
@@ -522,16 +581,11 @@ export class TikzEditor {
     o.querySelectorAll('.tikz-tools button').forEach(b => b.onclick = () => this.useTool(b.dataset.tool));
     this.buildTree();
 
-    let pan = null;
-    this.svg.addEventListener('pointerdown', e => {
-      if (e.button === 1 || e.button === 2) { pan = { x: e.clientX, y: e.clientY, vx: this.canvas.view.x, vy: this.canvas.view.y }; e.preventDefault(); return; }
-      this.pointerDown(e);
-    });
-    this.svg.addEventListener('pointermove', e => {
-      if (pan) { this.canvas.view.x = pan.vx + (e.clientX - pan.x); this.canvas.view.y = pan.vy + (e.clientY - pan.y); this.canvas.apply(); return; }
-      this.pointerMove(e);
-    });
-    this.svg.addEventListener('pointerup', e => { pan = null; this.pointerUp(e); });
+    this.svg.addEventListener('pointerdown', event => this.pointerDown(event));
+    this.svg.addEventListener('pointermove', event => this.pointerMove(event));
+    this.svg.addEventListener('pointerup', event => this.pointerUp(event));
+    this.svg.addEventListener('pointercancel', event => this.endPan(event.pointerId));
+    this.svg.addEventListener('lostpointercapture', event => this.endPan(event.pointerId));
     this.svg.addEventListener('contextmenu', e => e.preventDefault());
     this.svg.addEventListener('dblclick', () => { if (this.tool === 'wire') this.finishWire(); });
     this.svg.addEventListener('keydown', e => {
@@ -702,7 +756,7 @@ export class TikzEditor {
     if (tool === 'undo') return this.undo();
     if (tool === 'redo') return this.redo();
     if (tool === 'clear') { this.pushHistory(); this.items = []; this.selected = null; this.selection = []; this.recomputeSnap(); this.render(); return; }
-    if (tool === 'fit') { this.canvas.fit(); return; }
+    if (tool === 'fit') { this.canvas.fit(this.contentBBox()); return; }
     this.tool = tool; this.placingDef = null; this.wirePts = []; this.wirePlacingDirection = { x: 1, y: 0 }; this._wirePreviewPath = [];
     this.svg.style.cursor = tool === 'pan' ? 'grab' : tool === 'eraser' ? 'not-allowed' : 'crosshair';
     this.overlay.querySelectorAll('.tikz-tools button').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
@@ -721,12 +775,14 @@ export class TikzEditor {
   }
   deleteSelected() { if (this.selection.length > 1) { this.pushHistory(); this.items = this.items.filter(item => !this.selection.includes(item)); this.selection = []; this.selected = null; this.recomputeSnap(); this.render(); } else this.erase(this.selected); }
 
-  contentBBox() {
-    const xs = this.items.flatMap(i => i.kind === 'wire' ? i.pts.map(p => p.x) : [i.x]);
-    const ys = this.items.flatMap(i => i.kind === 'wire' ? i.pts.map(p => p.y) : [i.y]);
-    const w = xs.length ? Math.max(...xs) - Math.min(0, ...xs) : 0;
-    const h = ys.length ? Math.max(...ys) - Math.min(0, ...ys) : 0;
-    return { w, h };
+  contentBBox(items = this.items) {
+    const boxes = items.map(item => item.bbox?.()).filter(Boolean);
+    if (!boxes.length) return null;
+    const x = Math.min(...boxes.map(box => box.x));
+    const y = Math.min(...boxes.map(box => box.y));
+    const right = Math.max(...boxes.map(box => box.x + box.w));
+    const bottom = Math.max(...boxes.map(box => box.y + box.h));
+    return { x, y, w: right - x, h: bottom - y };
   }
 
   recomputeSnap() {
@@ -759,13 +815,17 @@ export class TikzEditor {
 
   // ---------- pointer interaction ----------
   pointerDown(e) {
-    const raw = this.canvas.toWorld(e.clientX, e.clientY);
+    if (this._pan) return;
     if (this.tool === 'pan' || e.button === 1 || e.button === 2) {
-      this._pan = { x: e.clientX, y: e.clientY, vx: this.canvas.view.x, vy: this.canvas.view.y };
+      const point = this.canvas.toViewport(e.clientX, e.clientY);
+      this._pan = { pointerId: e.pointerId, point, x: this.canvas.view.x, y: this.canvas.view.y };
+      // Keep receiving this drag's events when the pointer leaves the SVG.
+      this.svg.setPointerCapture(e.pointerId);
       this.svg.classList.add('is-panning');
       e.preventDefault();
       return;
     }
+    const raw = this.canvas.toWorld(e.clientX, e.clientY);
     if (this.tool === 'eraser') {
       const target = e.target?.closest?.('[data-uid]');
       const item = target ? this.items.find(candidate => String(candidate.uid) === target.getAttribute('data-uid')) : this.hitTest(raw);
@@ -850,13 +910,15 @@ export class TikzEditor {
   }
 
   pointerMove(e) {
-    const raw = this.canvas.toWorld(e.clientX, e.clientY);
     if (this._pan) {
-      this.canvas.view.x = this._pan.vx + (e.clientX - this._pan.x);
-      this.canvas.view.y = this._pan.vy + (e.clientY - this._pan.y);
+      if (this._pan.pointerId !== e.pointerId) return;
+      const point = this.canvas.toViewport(e.clientX, e.clientY);
+      this.canvas.view.x = this._pan.x + point.x - this._pan.point.x;
+      this.canvas.view.y = this._pan.y + point.y - this._pan.point.y;
       this.canvas.apply();
       return;
     }
+    const raw = this.canvas.toWorld(e.clientX, e.clientY);
     if (this._resize) {
       const p = this.snapEnabled ? this.snap.snap(raw) : raw;
       if (this._resize.method === 'setAdjustPoint') this._resize.item[this._resize.method](this._resize.key, p);
@@ -902,8 +964,14 @@ export class TikzEditor {
     this.canvas.setGhost([]);
   }
 
-  pointerUp() {
-    if (this._pan) { this._pan = null; this.svg.classList.remove('is-panning'); return; }
+  endPan(pointerId) {
+    if (this._pan?.pointerId !== pointerId) return;
+    this._pan = null;
+    this.svg.classList.remove('is-panning');
+  }
+
+  pointerUp(event) {
+    if (this._pan) { this.endPan(event.pointerId); return; }
     if (this._drag || this._resize) this.pushHistory();
     this._drag = null; this._resize = null; this._wirePreview = null; this._wirePreviewPath = []; this._guides = null; this._lastSnap = null;
     this.render();
@@ -1090,15 +1158,17 @@ export class TikzEditor {
     this._skipPropertyPanel = false;
   }
 
-  selectionBBox() {
-    const boxes = this.selection.map(item => item.bbox?.()).filter(Boolean);
-    if (!boxes.length) return null;
-    const x = Math.min(...boxes.map(box => box.x));
-    const y = Math.min(...boxes.map(box => box.y));
-    const right = Math.max(...boxes.map(box => box.x + box.w));
-    const bottom = Math.max(...boxes.map(box => box.y + box.h));
-    return { x, y, w: right - x, h: bottom - y };
+  setComponentScale(items, input) {
+    const value = Math.max(.1, Math.min(10, Number(input.value) || 1));
+    input.value = String(value);
+    if (items.every(item => item.scaleValue === value)) return;
+    this.pushHistory();
+    for (const item of items) item.scaleValue = value;
+    this.recomputeSnap();
+    this.refreshProperties();
   }
+
+  selectionBBox() { return this.contentBBox(this.selection); }
 
   groupSelection() {
     if (this.selection.length < 2) return;
@@ -1400,7 +1470,8 @@ export class TikzEditor {
       const same = this.selection.every(item => item.scaleValue === this.selection[0].scaleValue);
       scale.value = same ? String(this.selection[0].scaleValue || 1) : '';
       scale.placeholder = this.t('批量设置', 'Set all');
-      scale.onchange = () => { const value = Math.max(.1, Math.min(10, Number(scale.value) || 1)); for (const item of this.selection) item.scaleValue = value; this.recomputeSnap(); this.refreshProperties(); };
+      const items = [...this.selection];
+      scale.onchange = () => this.setComponentScale(items, scale);
       this.propertyField(shared, 'Scale', scale);
     }
     if (this.selection.every(item => 'lineWidth' in item)) {
@@ -1486,7 +1557,7 @@ export class TikzEditor {
     this.propertyButton(rotation, 'Flip V', () => this.mutateSelected(item => { item.flipY = !item.flipY; }));
     const scale = document.createElement('input');
     scale.type = 'number'; scale.min = '0.1'; scale.max = '10'; scale.step = '0.05'; scale.value = String(p.scaleValue || 1);
-    scale.onchange = () => { p.scaleValue = Math.max(.1, Math.min(10, Number(scale.value) || 1)); this.recomputeSnap(); this.refreshProperties(); };
+    scale.onchange = () => this.setComponentScale([p], scale);
     this.propertyField(manipulation, 'Scale', scale);
     const positionGrid = document.createElement('div');
     positionGrid.className = 'tikz-prop-grid cols-2';

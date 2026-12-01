@@ -52,6 +52,11 @@ export function splitEditableBoundaries(blocks,doc){
   return blocks.flatMap(block=>{
     if(block.editable||block.count<2)return [block];
     const nodes=doc.content.slice(block.index,block.index+block.count);
+    // Source-isolated tables are patched only as a whole-block unit when a
+    // node's spelling needs mapping; verbatim boundaries around them stay
+    // splittable so neighbouring prose remains editable.
+    const isolated=nodes.some(node=>node.type==='table'&&
+      (node.attrs?.tblr||node.attrs?.longtable||node.attrs?.tabularx||node.attrs?.atomicTabular));
     const matches=[];let cursor=0;
     let displays,nextDisplay;
     for(const node of nodes){
@@ -81,8 +86,18 @@ export function splitEditableBoundaries(blocks,doc){
         }
       }
       if(start<0){
-        const tail=block.raw.slice(cursor),body=tail.trim();
-        spelling=paragraphSpelling(body,canonical,[node]);
+        if(isolated)return [block];
+        // Locate a mid-segment paragraph by anchoring on the next node found
+        // verbatim. The gap must then map onto this paragraph alone.
+        const following=nodes.slice(nodes.indexOf(node)+1)
+          .map(next=>serialize(next).trim()).filter(Boolean)
+          .map(next=>block.raw.indexOf(next,cursor)).filter(at=>at>=0).sort((a,b)=>a-b)[0];
+        const tail=block.raw.slice(cursor,following??block.raw.length),body=tail.trim();
+        // Equivalently-spelled prose (\emph ↔ \textit, unicode glyphs) keeps
+        // its own source map; the split stays non-editable so typing goes
+        // through the spelling-preserving prose patch instead of a rewrite.
+        spelling=paragraphSpelling(body,canonical,[node]) ??
+          (node.type==='paragraph'?proseSpelling(body,canonical,node.content):null);
         if(!spelling)break;
         start=cursor+tail.length-tail.trimStart().length;length=body.length;
       }
@@ -103,7 +118,7 @@ export function splitEditableBoundaries(blocks,doc){
       const from=index?matches[index].start:0;
       const to=matches[index+1]?.start??boundary;
       return {spelling:match.spelling,from:block.from+from,to:block.from+to,index:block.index+index,count:1,
-        raw:block.raw.slice(from,to),editable:node.type!=='raw'&&!match.sourceMapped,snapshot:JSON.stringify([node])};
+        raw:block.raw.slice(from,to),editable:node.type!=='raw'&&!match.sourceMapped&&!match.spelling?.prose,snapshot:JSON.stringify([node])};
     });
     if(partial)parts.push({...block,from:block.from+boundary,index:block.index+matches.length,
       count:nodes.length-matches.length,raw:block.raw.slice(boundary),snapshot:JSON.stringify(nodes.slice(matches.length))});

@@ -232,8 +232,30 @@ test('input survives at every split position around unchanged inline atoms and o
   }
 });
 
-test('an edit next to an end-of-line comment remains visible and cannot erase the comment',()=>{
-  const saved=schema.nodes.doc.create(null,[p('alpha'),p('tail')]).toJSON();
+test('D9: the drift chain patches a provable split drift and keeps following keys aligned',()=>{
+  const raw='\\begin{document}\r\nalpha beta\r\n\r\nneighbor\r\n\\end{document}\r\n';
+  const doc=words=>schema.nodes.doc.create(null,words.map(p)).toJSON();
+  const saved=doc(['alpha beta','neighbor']);
+  const split=doc(['alpha',' beta','neighbor']);
+  const typed=doc(['alpha','X beta','neighbor']);
+  const result=standaloneParagraphDraft(raw,sourceProjection(raw,saved),JSON.stringify(saved),split,typed,1);
+  assert.ok(result,'a proven split drift reconciles before the key is placed');
+  assert.equal(result.draft,raw.replace('alpha beta','alpha\r\n\r\nX beta'));
+});
+test('D9: a split drift without a source separator falls back to a proven block rewrite',()=>{
+  const raw='\\begin{document}\r\nalpha beta\r\n\r\nneighbor\r\n\\end{document}\r\n';
+  const doc=words=>schema.nodes.doc.create(null,words.map(p)).toJSON();
+  const saved=doc(['alpha beta','neighbor']);
+  const split=doc(['alpha','beta','neighbor']);
+  const typed=doc(['alpha','Xbeta','neighbor']);
+  const result=standaloneParagraphDraft(raw,sourceProjection(raw,saved),JSON.stringify(saved),split,typed,1);
+  assert.ok(result,'the rewrite is re-import-proven, so it may mirror the tree exactly');
+  // The synthesized body uses the canonical LF paragraph separator; the
+  // untouched neighbor keeps the file's CRLF bytes.
+  assert.equal(result.draft,'\\begin{document}\r\nalpha\n\nXbeta\r\n\r\nneighbor\r\n\\end{document}\r\n');
+  assert.equal(result.changes.length>0,true);
+});
+test('an edit next to an end-of-line comment remains visible and cannot erase the comment',()=>{  const saved=schema.nodes.doc.create(null,[p('alpha'),p('tail')]).toJSON();
   const source='\\begin{document}\r\nalpha% keep verbatim\r\n\r\ntail\r\n\\end{document}\r\n';
   const typed=schema.nodes.doc.create(null,[p('alphaZ'),p('tail')]).toJSON();
   const result=standaloneParagraphDraft(source,sourceProjection(source,saved),JSON.stringify(saved),saved,typed,0);
