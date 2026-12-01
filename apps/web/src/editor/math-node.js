@@ -27,6 +27,9 @@ function normalizeWithScratch(latex, {inline}) {
   }
   scratchField.setAttribute('default-mode', inline ? 'inline-math' : 'math');
   scratchField.value = mathEditorSource(latex, {inline});
+  // A newly assigned field returns its verbatim input until the root is
+  // edited. Compare the same serialization used by an edited live field.
+  if(scratchField._mathfield?.model) scratchField._mathfield.model.root.verbatimLatex=undefined;
   return scratchField.value;
 }
 
@@ -37,6 +40,7 @@ function containedMathLatex(previous, value, field, {inline}) {
   const cached = fieldSpelling.get(field);
   const normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, {inline});
   if (!normalizedOld) return null;
+  if(normalizedOld===value)return previous;
   const edit = containedMathEdit(previous, normalizedOld, value, {inline});
   if (!edit) return null;
   if (normalizeWithScratch(edit.latex, {inline}) !== value) return null;

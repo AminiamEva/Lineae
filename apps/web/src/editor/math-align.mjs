@@ -11,13 +11,16 @@ import {mathDocumentSource} from '../../latex/math-environments.mjs';
 // result by re-normalizing it (scratch MathLive field); any mismatch falls
 // back to the full canonical value, so this can only ever shrink the patch.
 
-const mathToken = /\\[a-zA-Z]+|\\[\s\S]|\s+|[{}^_&+\-*/=<>|:!(),[\]]|[\s\S]/g;
+const mathToken = /\\[a-zA-Z]+|\\[\s\S]|%[^\r\n]*(?:\r\n|\r|\n|$)|\s+|[{}^_&+\-*/=<>|:!(),[\]]|[\s\S]/g;
 
 function tokenize(latex) {
   const tokens = [];
   let match;
   mathToken.lastIndex = 0;
-  while ((match = mathToken.exec(latex))) tokens.push({text: match[0], from: match.index, to: match.index + match[0].length});
+  while ((match = mathToken.exec(latex))) {
+    if(match[0].startsWith('%'))continue;
+    tokens.push({text: match[0], from: match.index, to: match.index + match[0].length});
+  }
   return tokens;
 }
 
