@@ -224,6 +224,47 @@ function prepareStandaloneParagraph(text,projection,snapshot,before,after,index)
   return {draft,changes,projection:sourceProjection(draft,after)};
 }
 
+// Structural prose edits own only their changed canonical interval. Map its
+// endpoints back to author bytes; never serialize untouched top-level blocks.
+export function structuralProseDraft(text,before,after,options) {
+  if([...sourceStructure(text)].some(token=>token.kind==='invalid'))return null;
+  const old=before.content,next=after.content,same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  let first=0,left=old.length,right=next.length;
+  while(first<left&&first<right&&same(old[first],next[first]))first++;
+  while(left>first&&right>first&&same(old[left-1],next[right-1])){left--;right--;}
+  if(first===left||first===right)return null;
+  if([...old.slice(first,left),...next.slice(first,right)].some(n=>n.type!=='paragraph'))return null;
+  const projection=sourceProjection(text,before,options);
+  if(!projection)return null;
+  let canonical='',map=[],protectedRanges=[];
+  for(let i=first;i<left;i++){
+    const block=projection.blocks.find(b=>b.index===i&&b.count===1);
+    if(!block)return null;
+    const body=serialize(old[i]).slice(0,-2),spelling=proseSpelling(block.raw,body,old[i].content);
+    if(!spelling)return null;
+    const offsets=Array.from({length:body.length+1},(_,j)=>{
+      const offset=spelling.map[spelling.start+j];
+      return Number.isInteger(offset)?block.from+offset:null;
+    });
+    if(i>first){canonical+='\n\n';map.push(null,offsets[0]);}
+    for(let j=0;j<offsets.length;j++)map[canonical.length+j]=offsets[j];
+    canonical+=body;
+    protectedRanges.push(...[...spelling.comments,...spelling.protectedRanges].map(r=>({from:block.from+r.from,to:block.from+r.to})));
+  }
+  const replacement=next.slice(first,right).map(n=>serialize(n).slice(0,-2)).join('\n\n');
+  const [edit]=minimalChange(canonical,replacement,0),from=map[edit.from],to=map[edit.to];
+  if(!Number.isInteger(from)||!Number.isInteger(to)||from>to)return null;
+  if(protectedRanges.some(r=>from<r.to&&to>r.from && !(from<=r.from&&to>=r.to)))return null;
+  // A comment between paragraphs has no visible owner and cannot be deleted.
+  if(text.slice(from,to).includes('%'))return null;
+  const changes=[{from,to,insert:edit.insert.replaceAll('\n',eolAt(text,from))}];
+  const draft=text.slice(0,from)+changes[0].insert+text.slice(to);
+  const parsed=parseDocument(draft,options);
+  if(!parsed || [...sourceStructure(draft)].some(token=>token.kind==='invalid'))return null;
+  const projected=sourceProjection(draft,after,options);
+  return projected?{draft,changes,projection:projected}:null;
+}
+
 export function richSourceChanges(projection, doc, {editProse=false}={}) {
   if (!projection) return null;
   if(projection.editOrigin?.snapshot===JSON.stringify(doc))

@@ -55,7 +55,7 @@ import {installDocumentStatus} from './ui/document-status.mjs';
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
-import { sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, matchesParagraphGap } from './editor/source-sync.js';
+import { structuralProseDraft, sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace } from './editor/source-workspace.js';
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
@@ -1446,6 +1446,14 @@ editor.registerPlugin(new Plugin({
     const verified=transaction.getMeta('standaloneParagraph');
     if(verified)return !syncPending&&transaction.before===state.doc&&verified.projection?.text===verified.draft;
     if(sourceView.hidden&&prepareNativeParagraphHistory(transaction))return true;
+    // An untouched raw environment must not choose a less capable edit path.
+    // Share the verified local patch before routing by document-wide node kinds.
+    if(sourceView.hidden && !projectExplorer?.active && importedSource!==null &&
+        !syncPending && transaction.before===state.doc && standaloneParagraphEdit(transaction)<0) {
+      if([...sourceStructure(importedSource)].some(token=>token.kind==='invalid'))return refuseStandaloneWriteback();
+      const structural=structuralProseDraft(importedSource,transaction.before.toJSON(),transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
+      if(structural){transaction.setMeta('standaloneParagraph',structural);return true;}
+    }
     if(!usesSourceProjection()) {
       if((transaction.getMeta('lineae-table-columns') || transaction.getMeta('lineae-table-structure') || transaction.getMeta('lineae-math-delete')) && importedSource!==null)
         return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
@@ -1471,6 +1479,14 @@ editor.registerPlugin(new Plugin({
       }
       const index=standaloneParagraphEdit(transaction);
       if (index<0) {
+        // Never let an unverified prose structure fall through to whole-file serialization.
+        const oldProse=transaction.before.content.content, newProse=transaction.doc.content.content;
+        let firstChanged=0, oldEnd=oldProse.length, newEnd=newProse.length;
+        while(firstChanged<oldEnd && firstChanged<newEnd && oldProse[firstChanged].eq(newProse[firstChanged]))firstChanged++;
+        while(oldEnd>firstChanged && newEnd>firstChanged && oldProse[oldEnd-1].eq(newProse[newEnd-1])){oldEnd--;newEnd--;}
+        const changedProse=[...oldProse.slice(firstChanged,oldEnd),...newProse.slice(firstChanged,newEnd)];
+        if(importedSource!==null && !syncPending && changedProse.length && changedProse.every(n=>n.type.name==='paragraph') &&
+          (oldEnd-firstChanged!==newEnd-firstChanged || changedProse.some(n=>n.content.content.some(c=>c.type.name==='hardBreak'))))return refuseStandaloneWriteback();
         // Attribute-only edits (image/table panels, heading labels) must still
         // patch the imported source. Accept only when the patch system proves
         // the writeback; otherwise refuse instead of drifting into a full
