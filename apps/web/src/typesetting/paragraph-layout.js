@@ -34,6 +34,15 @@ function elementTranslateY(element){
   return parts.length>1?Number.parseFloat(parts[1])||0:0;
 }
 const metricCache=new Map();
+// XeTeX SimSun sidebearings at 12pt, normalized to em.
+const simsunPunctuation={
+  '（':{left:6.796875/12,right:0,leftShrink:5.0625/12,rightShrink:0},
+  '，':{left:0,right:8.671875/12,leftShrink:0,rightShrink:7.21875/12},
+  '）':{left:0,right:6.796875/12,leftShrink:0,rightShrink:5.0625/12},
+  '。':{left:0,right:7.734375/12,leftShrink:0,rightShrink:6.09375/12},
+  '“':{left:5.625/12,right:0,leftShrink:3.984375/12,rightShrink:0},
+  '”':{left:0,right:5.8125/12,leftShrink:0,rightShrink:4.21875/12},
+};
 if(typeof document!=='undefined'){document.fonts?.addEventListener('loadingdone',()=>metricCache.clear());document.fonts?.ready.then(()=>metricCache.clear());}
 function browserMeasure(text,style){
   const font=style.font||[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
@@ -131,7 +140,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
     } else if(!metric&&chinese&&isCjkPunctuation(value)){
       const font=[local.fontStyle,local.fontWeight,local.fontSize,cjkFamily].join(' ');context.font=font;
       const metrics=context.measureText(value),localEm=parseFloat(local.fontSize),weight=Number(local.fontWeight)>=600?'bold':'regular';
-      const calibrated=options.punctuationMetrics?.[value]??(calibratedFont?fandolPunctuation[weight][value]:null);
+      const calibrated=options.punctuationMetrics?.[value]??(calibratedFont?fandolPunctuation[weight][value]:/SimSun/i.test(cjkFamily)?simsunPunctuation[value]:null);
       const {before,after,boxWidth}=punctuationMetrics({character:value,style:punctStyle,calibrated,metrics,em:localEm,opening:isOpening(value),closing:isClosing(value)});
       const punctRatio=isMiddlePunct(value)?punctStyle.mixedPunctRatio:punctStyle.fixedPunctRatio;
       const beforeShrink=calibrated?.leftShrink==null?Math.min(localEm/2,before):calibrated.leftShrink*localEm*punctRatio;

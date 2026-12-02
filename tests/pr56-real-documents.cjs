@@ -566,6 +566,27 @@ async function fanoParagraphMathWidths(page) {
   });
 }
 
+async function fanoL1Line(page) {
+  return page.evaluate(() => {
+    const paragraph = [...document.querySelectorAll('.ProseMirror p')].find(element => element.textContent.includes('为使Fano'));
+    const math = [...(paragraph?.querySelectorAll('math-field') ?? [])].find(field => field.value === 'L_1');
+    if (!paragraph || !math) return null;
+    const centre = rect => rect.top + rect.height / 2;
+    const characterCentre = character => {
+      const walk = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const offset = walk.currentNode.data.indexOf(character);
+        if (offset < 0) continue;
+        const range = document.createRange();
+        range.setStart(walk.currentNode, offset); range.setEnd(walk.currentNode, offset + 1);
+        return centre(range.getBoundingClientRect());
+      }
+      return null;
+    };
+    return { math: centre(math.getBoundingClientRect()), inductor: characterCentre('感'), carry: characterCentre('携') };
+  });
+}
+
 async function casesGeometry(page) {
   return page.evaluate(() => {
     const result = [];
@@ -745,6 +766,7 @@ const xeFanoCaptionLines = {
         first.casesGeometry = /\\begin\{cases\}/.test(original) ? await casesGeometry(page) : [];
         first.paragraphLineBreaks = document.endsWith('_Fano.tex') ? await paragraphLineBreaks(page) : [];
         first.paragraphMathWidths = document.endsWith('_Fano.tex') ? await fanoParagraphMathWidths(page) : [];
+        first.fanoL1Line = document.endsWith('_Fano.tex') && process.env.PR56_REAL_ENGINE === 'xelatex' ? await fanoL1Line(page) : null;
         first.captionFonts = document.endsWith('_Fano.tex') && process.env.PR56_REAL_ENGINE === 'xelatex' ? await captionFonts(page, cdp) : [];
         first.tableCaptionFonts = document.endsWith('_Fano.tex') && process.env.PR56_REAL_ENGINE === 'xelatex' ? await captionFonts(page, cdp, '.table-caption-text') : [];
         first.tableCaptionLabelFonts = document.endsWith('_Fano.tex') && process.env.PR56_REAL_ENGINE === 'xelatex' ? await captionFonts(page, cdp, '.table-caption-label') : [];
@@ -899,6 +921,11 @@ const xeFanoCaptionLines = {
                 assert.deepEqual(paragraph.lines, expected,
                   `${document}: paragraph ${index} differs from the XeLaTeX reference line breaks`);
               }
+              const l1Line = first.fanoL1Line;
+              assert.ok(l1Line && l1Line.inductor != null && l1Line.carry != null,
+                `${document}: standalone L_1 line probe was not found`);
+              assert.ok(Math.abs(l1Line.math - l1Line.inductor) < 6 && Math.abs(l1Line.math - l1Line.carry) > 6,
+                `${document}: standalone L_1 must end the 由于电感 line, before 携带一个: ${JSON.stringify(l1Line)}`);
               const tableCaption = first.captionGeometry[0];
               assert.equal(tableCaption.placement, 'H', `${document}: table caption lost its [H] placement`);
               const tableCaptionAbove = 14 * 96 / 72.27;
