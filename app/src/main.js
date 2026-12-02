@@ -421,14 +421,46 @@
   var carousel = document.getElementById("heroCarousel");
   if (carousel) {
     var carouselTrack = carousel.querySelector(".carousel-track");
+    var carouselSlides = carouselTrack.children;
+    var carouselTimer = 0;
+
+    var stopCarousel = function () {
+      clearInterval(carouselTimer);
+      carouselTimer = 0;
+    };
+
+    var stepCarousel = function (direction) {
+      var width = carouselTrack.clientWidth;
+      var current = Math.round(carouselTrack.scrollLeft / width);
+      var target = (current + direction + carouselSlides.length) % carouselSlides.length;
+      var wraps = direction > 0 ? target < current : target > current;
+      carouselTrack.scrollTo({
+        left: target * width,
+        behavior: wraps || reducedMotion ? "auto" : "smooth",
+      });
+    };
+
+    var startCarousel = function () {
+      stopCarousel();
+      if (reducedMotion || !carouselSlides.length) return;
+      carouselTimer = setInterval(function () {
+        if (!document.hidden) stepCarousel(1);
+      }, 18000);
+    };
+
     carousel.querySelectorAll("[data-carousel]").forEach(function (button) {
       button.addEventListener("click", function () {
-        carouselTrack.scrollBy({
-          left: (button.dataset.carousel === "next" ? 1 : -1) * carouselTrack.clientWidth,
-          behavior: reducedMotion ? "auto" : "smooth",
-        });
+        stepCarousel(button.dataset.carousel === "next" ? 1 : -1);
+        startCarousel();
       });
     });
+    carousel.addEventListener("pointerenter", stopCarousel);
+    carousel.addEventListener("pointerleave", startCarousel);
+    carousel.addEventListener("focusin", stopCarousel);
+    carousel.addEventListener("focusout", function (event) {
+      if (!carousel.contains(event.relatedTarget)) startCarousel();
+    });
+    startCarousel();
   }
 
   /* ================= copy build commands ================= */
