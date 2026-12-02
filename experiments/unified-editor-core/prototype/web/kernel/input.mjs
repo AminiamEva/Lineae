@@ -115,6 +115,22 @@ export class InputSurface {
             e.preventDefault();
             this.handlers.onSelectAll?.();
             return;
+          case 'home':
+            e.preventDefault();
+            this.handlers.onMove?.(0, 0, e.shiftKey, 'document-start');
+            return;
+          case 'end':
+            e.preventDefault();
+            this.handlers.onMove?.(0, 0, e.shiftKey, 'document-end');
+            return;
+          case 'arrowleft':
+            e.preventDefault();
+            this.handlers.onMove?.(-1, 0, e.shiftKey, 'word');
+            return;
+          case 'arrowright':
+            e.preventDefault();
+            this.handlers.onMove?.(1, 0, e.shiftKey, 'word');
+            return;
         }
         return;
       }
@@ -149,11 +165,11 @@ export class InputSurface {
           return;
         case 'Home':
           e.preventDefault();
-          this.handlers.onMove?.(0, 0, e.shiftKey, e.ctrlKey ? 'document' : 'line-start');
+          this.handlers.onMove?.(0, 0, e.shiftKey, 'line-start');
           return;
         case 'End':
           e.preventDefault();
-          this.handlers.onMove?.(0, 0, e.shiftKey, e.ctrlKey ? 'document' : 'line-end');
+          this.handlers.onMove?.(0, 0, e.shiftKey, 'line-end');
           return;
         case 'PageUp':
         case 'PageDown':

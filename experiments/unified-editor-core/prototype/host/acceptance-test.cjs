@@ -313,7 +313,8 @@ async function main() {
   await until(() => {
     const ed = window.__lineae.editor;
     const geom = [...ed.geometries.values()][0];
-    return geom && geom.revision === ed.engine.sourceRevision && geom.sourceText.includes('Z');
+    return geom && geom.frame !== 'predicted'
+      && geom.revision === ed.engine.sourceRevision && geom.sourceText.includes('Z');
   }, 'authoritative geometry for edit');
   s = await st();
   check('14 warm/authoritative geometry applied', s.rows.length > 0 && (await st()).src.includes('Z'));

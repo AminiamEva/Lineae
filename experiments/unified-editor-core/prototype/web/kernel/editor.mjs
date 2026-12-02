@@ -8,6 +8,7 @@ import { Session } from './session.mjs';
 import { Renderer } from './renderer.mjs';
 import { InputSurface } from './input.mjs';
 import { ParagraphGeometry, sp2px } from './geometry.mjs';
+import { predictGeometry } from './predict.mjs';
 import { escapeText, unescapeText, bodySpans, byteLen, sliceBytes, spliceBytes } from './projection.mjs';
 
 export const DEFAULT_SOURCE = String.raw`\documentclass[10pt]{article}
@@ -298,7 +299,7 @@ export class Editor {
     this.applyMirrorEdits(srcEdits, anchor);
     const sel = typeof selectionAfter === 'function' ? selectionAfter() : selectionAfter;
     if (sel) this.model.setSelection(sel.anchor, sel.head);
-    this.updateGeometriesAfterEdit();
+    this.updateGeometriesAfterEdit(ops);
     await this.pushEditsToEngine(srcEdits);
     return true;
   }
@@ -359,11 +360,32 @@ export class Editor {
     } catch { /* engine down */ }
   }
 
-  // Fast local caret/selection refresh after a model edit, before any
-  // engine response: keep the same geometry but update caret offsets.
-  updateGeometriesAfterEdit() {
-    // Geometry is text-dependent; mark dirty so the next warm/authoritative
-    // update rebuilds. Until then, keep caret on the last known stops.
+  // Local draft relayout after a model edit, before any engine response:
+  // reflow each touched paragraph with learned glyph advances so the caret
+  // rides on fresh predicted rows instead of stale pre-edit stops. Warm
+  // and authoritative frames replace the prediction when they arrive.
+  updateGeometriesAfterEdit(ops) {
+    const pars = new Set();
+    for (const op of ops) {
+      if (op.fromPos) { pars.add(op.fromPos.par); pars.add(op.toPos.par); }
+      else if (op.parId != null) pars.add(op.parId);
+    }
+    const measure = (slot, fontId) => this.renderer.measureAdvance(fontId, slot);
+    for (const parId of pars) {
+      const par = this.model.par(parId);
+      if (!par) continue;
+      const prev = this.geometries.get(parId);
+      if (!prev || prev.sourceText === par.text) continue;
+      const geom = predictGeometry(parId, par.text, prev, measure);
+      if (!geom) continue;
+      const oldRange = prev.yRange();
+      const newRange = geom.yRange();
+      const top = Math.min(oldRange.top, newRange.top) - 4;
+      const bottom = Math.max(oldRange.bottom, newRange.bottom) + 4;
+      this.geometries.set(parId, geom);
+      this.renderer.setDraft({ rows: geom.rows, x: geom.x, sourceRevision: this.engine.sourceRevision });
+      this.renderer.repaintBand(top, bottom, this.model.parIndex(parId) + 1);
+    }
     this.paintCaret();
   }
 
@@ -491,7 +513,7 @@ export class Editor {
     const after = typeof sel === 'function' ? sel() : sel;
     if (after) this.model.setSelection(after.anchor, after.head);
     this.applyMirrorEdits(srcEdits, anchor);
-    this.updateGeometriesAfterEdit();
+    this.updateGeometriesAfterEdit(step.inverse);
     this.pushEditsToEngine(srcEdits);
   }
 
@@ -513,7 +535,7 @@ export class Editor {
     const after = typeof sel === 'function' ? sel() : sel;
     if (after) this.model.setSelection(after.anchor, after.head);
     this.applyMirrorEdits(srcEdits, anchor);
-    this.updateGeometriesAfterEdit();
+    this.updateGeometriesAfterEdit(step.inverse);
     this.pushEditsToEngine(srcEdits);
   }
 
@@ -548,10 +570,12 @@ export class Editor {
       pos = this.stepLine(head, dy);
     } else if (kind === 'line-start' || kind === 'line-end') {
       pos = this.stepLineEdge(head, kind);
-    } else if (kind === 'document') {
+    } else if (kind === 'document-start' || kind === 'document-end') {
       const first = this.model.paragraphs[0];
       const last = this.model.paragraphs[this.model.paragraphs.length - 1];
-      pos = dx < 0 || dy < 0 ? { par: first.id, off: 0 } : { par: last.id, off: last.text.length };
+      pos = kind === 'document-start'
+        ? { par: first.id, off: 0 }
+        : { par: last.id, off: last.text.length };
     } else {
       pos = head;
     }
@@ -723,6 +747,8 @@ export class Editor {
     this.renderer.setDraft(null);
     this.buildAllGeometries();
     for (const geom of this.geometries.values()) geom.revision = e.versions.source_revision;
+    // The page display lists supersede every held warm update.
+    this.pendingWarm.clear();
     this.renderer.paint();
     this.paintCaret();
     this.setStatus(`layout v${e.versions.layout_version} rev${e.versions.source_revision} (${e.wall_ms}ms)`);
@@ -747,7 +773,11 @@ export class Editor {
   applyWarmGeometry(parId, e, fragment) {
     const par = this.model.par(parId);
     if (!par) return;
-    const oldGeom = this.geometries.get(parId);
+    const cur = this.geometries.get(parId);
+    // Never downgrade: authoritative rows for the current text are the
+    // strongest frame there is; a warm re-emit of the same text is noise.
+    if (cur?.frame === 'authoritative' && cur.sourceText === par.text) return;
+    const oldGeom = cur;
     const geom = new ParagraphGeometry(parId, par.text);
     if (!geom.buildFromParagraphDl(e, fragment, fragment.page ?? 1)) return;
     if (!geom.coversText()) {

@@ -83,11 +83,16 @@ export class ParagraphGeometry {
     this.rows = [];
     this.offsets = new Map(); // source offset -> {x, y, row, offset}
     this.revision = 0;
+    // Frame provenance: 'predicted' (local relayout), 'warm' (engine
+    // paragraph update), 'authoritative' (page display list). Stronger
+    // frames replace weaker ones; never downgrade.
+    this.frame = 'authoritative';
   }
 
   buildFromPageDl(dl, parId, page) {
     this.page = page;
     this.revision = 0;
+    this.frame = 'authoritative';
     const lines = (dl.lines ?? []).filter(l => l.par === parId);
     if (!lines.length) return false;
     this.x = sp2px(lines[0].x);
@@ -107,6 +112,7 @@ export class ParagraphGeometry {
   buildFromParagraphDl(paragraphUpdate, fragment, page) {
     this.page = page;
     this.revision = paragraphUpdate.versions.source_revision;
+    this.frame = 'warm';
     const dl = paragraphUpdate.dl;
     const baselines = (fragment?.baselines ?? []).map(sp2px);
     this.x = sp2px(fragment?.x ?? 0);
@@ -146,13 +152,39 @@ export class ParagraphGeometry {
     }
     // Paragraph end (and the only stop for an empty paragraph). Offset 0 is
     // covered by the first glyph's stop, which lands after the indent.
+    this.attachEndStop();
+  }
+
+  // The paragraph end stop lives in the LAST row's caret stops (not just
+  // the offsets map) so line-end navigation, hit-test and click-at-end
+  // behave identically across frame kinds. Trailing whitespace produces no
+  // glyph in TeX, so its stop sits at the last glyph's advance edge. The
+  // stop is synthetic (marked `end`) and must not count as glyph coverage
+  // in coversText: a stale display list may still map only a text prefix.
+  attachEndStop() {
     const lastRow = this.rows[this.rows.length - 1];
-    if (lastRow) {
-      const last = lastRow.glyphs[lastRow.glyphs.length - 1];
-      const endOffset = this.sourceText.length;
-      const endX = last ? this.x + last.x + last.advance : this.x;
-      this.offsets.set(endOffset, { x: endX, y: lastRow.y, row: lastRow, offset: endOffset });
+    if (!lastRow) return;
+    const endOffset = this.sourceText.length;
+    const lastStop = lastRow.caretStops[lastRow.caretStops.length - 1];
+    if (lastStop && lastStop.offset >= endOffset) return;
+    const last = lastRow.glyphs[lastRow.glyphs.length - 1];
+    const localX = last ? last.x + last.advance : 0;
+    lastRow.caretStops.push({ offset: endOffset, x: localX, end: true });
+    this.offsets.set(endOffset, { x: this.x + localX, y: lastRow.y, row: lastRow, offset: endOffset });
+  }
+
+  // Adopt pre-built rows (local line-wrap prediction) and index their
+  // caret stops the same way engine-built rows are indexed, so caret,
+  // hit-test and selection semantics are identical across frame kinds.
+  adoptRows(rows) {
+    this.rows = rows;
+    this.offsets.clear();
+    for (const row of rows) {
+      for (const stop of row.caretStops) {
+        this.offsets.set(stop.offset, { x: this.x + stop.x, y: row.y, row, offset: stop.offset });
+      }
     }
+    this.attachEndStop();
   }
 
   // A display list is only valid for this paragraph if its glyphs map onto
@@ -165,7 +197,9 @@ export class ParagraphGeometry {
     for (const row of this.rows) {
       for (const g of row.glyphs) if (g.len <= 0) return false;
     }
-    const stops = this.rows.flatMap(r => r.caretStops);
+    // Glyph-derived stops only: the synthetic paragraph end stop always
+    // carries sourceText.length and must not mask a short glyph run.
+    const stops = this.rows.flatMap(r => r.caretStops).filter(s => !s.end);
     if (!stops.length) return false;
     for (let i = 1; i < stops.length; i++) {
       if (stops[i].offset < stops[i - 1].offset) return false;

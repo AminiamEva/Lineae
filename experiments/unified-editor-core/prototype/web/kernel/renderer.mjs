@@ -40,6 +40,20 @@ export class Renderer {
     return Promise.allSettled([...this.fonts.values()].map(f => f.promise));
   }
 
+  // Measured px advance of a code point in a registered font, for local
+  // line-wrap prediction of characters the engine has not typeset yet.
+  // Measured at a large size and scaled down: this Chromium rounds canvas
+  // text advances to integers for FontFace-loaded CFF fonts.
+  measureAdvance(fontId, slot) {
+    const rec = this.fonts.get(String(fontId));
+    const sizePx = rec ? sp2px(rec.designSize) : FALLBACK_SIZE_PX;
+    const MEASURE_PX = 256;
+    const font = rec && rec.loaded ? `${MEASURE_PX}px "${rec.family}"` : `${MEASURE_PX}px serif`;
+    if (!this.measureCtx) this.measureCtx = document.createElement('canvas').getContext('2d');
+    this.measureCtx.font = font;
+    return this.measureCtx.measureText(String.fromCodePoint(slot)).width * sizePx / MEASURE_PX;
+  }
+
   registerFonts(dl) {
     if (!dl?.fonts) return;
     for (const [id, entry] of Object.entries(dl.fonts)) {
