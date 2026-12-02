@@ -498,6 +498,7 @@ body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
 html:has(body.native-tex-primary-open) { overflow:hidden; }
 .native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native-article-sections] > h1 {
   font-size:var(--native-ctex-section);
+  text-rendering:geometricPrecision;
 }
 #native-tex-preview[data-primary=true]:not([data-split]) .native-tex-pages { overflow:visible; }
 #native-tex-toggle[data-engine=lua] { background:var(--control-selected); color:var(--control-ink); }
