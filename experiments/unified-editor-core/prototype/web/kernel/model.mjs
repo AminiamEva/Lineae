@@ -111,10 +111,13 @@ export class DocModel {
     const { parId, from, textLength, tail, middles, head } = data;
     const inv = this.applyDelete(parId, from, from + textLength);
     if (!inv) return null;
-    const body = [tail, ...middles, head].join('\n');
+    // Paragraph space has no separator characters: concatenate the segments
+    // and recreate the boundaries with splits (a leading empty tail simply
+    // means the first split lands at `from`).
+    const segments = [tail, ...middles, head];
+    const body = segments.join('');
     const inv2 = this.applyInsert(parId, from, body);
     if (!inv2) return null;
-    const segments = [tail, ...middles, head];
     let cursor = parId;
     let off = from + tail.length;
     for (let i = 0; i < segments.length - 1; i++) {
@@ -181,8 +184,39 @@ export class DocModel {
   transact(ops, selectionAfter = null) {
     const inverse = this.applyOps(ops);
     if (!inverse) return false;
-    this.undoStack.push({ inverse, selectionAfter });
+    const selectionBefore = this.selection;
+    const step = { inverse, selectionAfter, selectionBefore, ops };
+    if (!this.coalesceTyping(step, ops)) this.undoStack.push(step);
     this.redoStack.length = 0;
+    return true;
+  }
+
+  // Continuous typing forms one undo group: a single-char insertion at the
+  // caret right where the previous typing insertion ended merges into that
+  // step, so undo removes the whole run (platform-standard behavior).
+  // A step is a typing group iff it was created by a single-char
+  // replace-range; its inverse may already span several chars.
+  coalesceTyping(step, ops) {
+    if (ops.length !== 1 || ops[0].op !== 'replace-range' || ops[0].text.length !== 1) return false;
+    const op = ops[0];
+    const prev = this.undoStack[this.undoStack.length - 1];
+    if (!prev || prev.inverse.length !== 1) return false;
+    const prevOps = prev.ops;
+    if (!prevOps || prevOps.length !== 1
+        || prevOps[0].op !== 'replace-range' || prevOps[0].text.length !== 1) return false;
+    const inv = prev.inverse[0];
+    // The previous step's inverse of a pure insert run is a replace-to-empty
+    // ending at the insertion point.
+    if (inv.op !== 'replace' || inv.text !== '') return false;
+    if (inv.parId !== op.fromPos.par || inv.to !== op.fromPos.off) return false;
+    const prevAfter = typeof prev.selectionAfter === 'function' ? prev.selectionAfter() : prev.selectionAfter;
+    const cur = step.selectionBefore;
+    if (!prevAfter || prevAfter.anchor.par !== cur.anchor.par || prevAfter.anchor.off !== cur.anchor.off
+        || prevAfter.head.par !== cur.head.par || prevAfter.head.off !== cur.head.off) return false;
+    inv.to += 1;
+    // Redo must place the caret after the whole run; undo before it.
+    prev.selectionAfter = step.selectionAfter;
+    prev.undoSelection = prev.selectionBefore;
     return true;
   }
 
@@ -197,8 +231,8 @@ export class DocModel {
     if (!step) return null;
     const inverse = this.applyOps(step.inverse);
     if (!inverse) { this.undoStack.push(step); return null; }
-    this.redoStack.push({ inverse, selectionAfter: step.selectionAfter });
-    return step.selectionAfter;
+    this.redoStack.push({ inverse, selectionAfter: step.selectionAfter, undoSelection: step.undoSelection });
+    return step.undoSelection ?? step.selectionAfter;
   }
 
   redo() {
@@ -206,7 +240,7 @@ export class DocModel {
     if (!step) return null;
     const inverse = this.applyOps(step.inverse);
     if (!inverse) { this.redoStack.push(step); return null; }
-    this.undoStack.push({ inverse, selectionAfter: step.selectionAfter });
+    this.undoStack.push({ inverse, selectionAfter: step.selectionAfter, undoSelection: step.undoSelection });
     return step.selectionAfter;
   }
 

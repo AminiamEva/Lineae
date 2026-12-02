@@ -124,8 +124,8 @@ export class ParagraphGeometry {
     const allSlots = lineData.flatMap(l => l.glyphItems).map(it => it[2]);
     const glyphMap = mapGlyphsToSource(this.sourceText, allSlots);
     let gi = 0;
-    this.rows = lineData.map(ld => {
-      const row = new Row(this.parId, this.rows.length);
+    this.rows = lineData.map((ld, li) => {
+      const row = new Row(this.parId, li);
       row.x = ld.x;
       row.y = ld.baseline;
       row.h = sp2px(ld.line.h);
@@ -153,6 +153,28 @@ export class ParagraphGeometry {
       const endX = last ? this.x + last.x + last.advance : this.x;
       this.offsets.set(endOffset, { x: endX, y: lastRow.y, row: lastRow, offset: endOffset });
     }
+  }
+
+  // A display list is only valid for this paragraph if its glyphs map onto
+  // the full source text. A stale dl (compiled from older source) maps only
+  // a prefix of the text or leaves glyphs unmatched, producing caret stops
+  // that end short of the text length.
+  coversText() {
+    if (this.sourceText === '') return this.offsets.has(0);
+    if (!this.rows.length) return false;
+    for (const row of this.rows) {
+      for (const g of row.glyphs) if (g.len <= 0) return false;
+    }
+    const stops = this.rows.flatMap(r => r.caretStops);
+    if (!stops.length) return false;
+    for (let i = 1; i < stops.length; i++) {
+      if (stops[i].offset < stops[i - 1].offset) return false;
+    }
+    // Trailing whitespace produces no glyphs; require coverage of the
+    // non-whitespace text only.
+    const effective = this.sourceText.replace(/\s+$/, '').length;
+    return stops[0].offset === 0
+      && stops[stops.length - 1].offset === effective;
   }
 
   // Caret geometry for a source offset inside this paragraph.

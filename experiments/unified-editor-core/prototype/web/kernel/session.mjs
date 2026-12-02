@@ -5,16 +5,30 @@ export class Session {
   constructor(url = `ws://${location.host}/ws`) {
     this.ws = new WebSocket(url);
     this.nextId = 1;
-    this.pending = new Map(); // cmd name -> {resolve, reject, timer}
+    this.pending = new Map(); // cmd name -> {resolve, reject, timer, id}
+    this.byId = new Map(); // message id -> cmd name (host replies correlate by id)
     this.chains = new Map(); // cmd name -> Promise tail (serializes same-cmd sends)
     this.listeners = new Map();
     this.ws.addEventListener('message', ev => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === 'host-reply' && msg.id != null) {
+        const key = this.byId.get(msg.id);
+        const entry = key != null ? this.pending.get(key) : null;
+        if (entry && entry.id === msg.id) {
+          this.pending.delete(key);
+          this.byId.delete(msg.id);
+          clearTimeout(entry.timer);
+          if (msg.ok === false) entry.reject(new Error(msg.error ?? `host error: ${key}`));
+          else entry.resolve({ reply: key, result: msg });
+        }
+        return;
+      }
       if (msg.type === 'rtex' && msg.payload?.reply) {
         const entry = this.pending.get(msg.payload.reply);
         if (entry) {
           this.pending.delete(msg.payload.reply);
+          this.byId.delete(entry.id);
           clearTimeout(entry.timer);
           entry.resolve(msg.payload);
           return;
@@ -27,6 +41,7 @@ export class Session {
           if (oldest) {
             const [key, err] = oldest;
             this.pending.delete(key);
+            this.byId.delete(err.id);
             clearTimeout(err.timer);
             err.reject(new Error(msg.payload.message ?? `rtex error: ${key}`));
           }
@@ -57,12 +72,15 @@ export class Session {
     const attempt = () => {
       if (this.ws.readyState !== 1) return Promise.reject(new Error('ws not open'));
       return new Promise((resolve, reject) => {
+        const id = this.nextId++;
         const timer = setTimeout(() => {
           this.pending.delete(key);
+          this.byId.delete(id);
           reject(new Error(`rtex reply timeout: ${key}`));
         }, timeoutMs);
-        this.pending.set(key, { resolve, reject, timer });
-        this.ws.send(JSON.stringify({ id: this.nextId++, ...obj }));
+        this.pending.set(key, { resolve, reject, timer, id });
+        this.byId.set(id, key);
+        this.ws.send(JSON.stringify({ id, ...obj }));
       });
     };
     const prev = this.chains.get(key) ?? Promise.resolve();

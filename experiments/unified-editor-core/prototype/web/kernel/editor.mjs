@@ -31,6 +31,8 @@ export class Editor {
       onInsert: t => this.typeText(t),
       onReplaceComposition: t => this.replaceComposition(t),
       onCancelComposition: n => this.cancelComposition(n),
+      onCompositionStart: () => { this.compStart = this.model.cursor(); },
+      onCompositionEnd: () => { this.compStart = null; },
       onDeleteBackward: (kind) => this.deleteBackward(kind),
       onDeleteForward: (kind) => this.deleteForward(kind),
       onEnter: () => this.splitAtCaret(),
@@ -126,16 +128,24 @@ export class Editor {
   buildModelFromSource() {
     const spans = bodySpans(this.engine.spans);
     this.bodyParIds = spans.map(s => s.id);
-    this.model.paragraphs = spans.map((s, i) => ({
-      id: i + 1,
-      text: unescapeText(sliceBytes(this.source, s.range.start, s.range.end))
-        .replace(/\n+$/, '')
-        .replace(/\n/g, ' '),
-    }));
+    if (spans.length === 0) {
+      // rtex reports no Body unit for an empty body; the kernel model keeps
+      // one empty paragraph between preamble and trailer.
+      const { start } = this.emptyBodyRegion();
+      this.model.paragraphs = [{ id: 1, text: '' }];
+      this.srcBounds = [{ start, end: start }];
+    } else {
+      this.model.paragraphs = spans.map((s, i) => ({
+        id: i + 1,
+        text: unescapeText(sliceBytes(this.source, s.range.start, s.range.end))
+          .replace(/\n+$/, '')
+          .replace(/\n/g, ' '),
+      }));
+      this.recomputeBounds(spans[0].range.start);
+    }
     this.model.nextParId = this.model.paragraphs.length + 1;
     this.model.undoStack.length = 0;
     this.model.redoStack.length = 0;
-    this.srcBounds = spans.map(s => ({ start: s.range.start, end: s.range.end }));
     this.model.selection = { anchor: { par: 1, off: 0 }, head: { par: 1, off: 0 } };
     this.buildAllGeometries();
   }
@@ -148,36 +158,79 @@ export class Editor {
       if (dl) {
         // Page display lists number paragraphs 1..N among body paragraphs;
         // spans/placements use global unit ids (bodyParIds[i]).
-        if (geom.buildFromPageDl(dl, i + 1, 1)) this.geometries.set(par.id, geom);
+        if (geom.buildFromPageDl(dl, i + 1, 1) && geom.coversText()) {
+          this.geometries.set(par.id, geom);
+        }
       }
     }
     this.paintCaret();
   }
 
-  // -- source bounds maintenance (synchronous, no engine round trip) --
-  // start/end are UTF-8 byte offsets; deltas are byte deltas.
+  // -- source bounds maintenance --
+  // start/end are UTF-8 byte offsets. Bounds are recomputed wholesale from
+  // the model after every batch (recomputeBounds): engine spans include a
+  // trailing '\n' per paragraph, so incremental bookkeeping drifts and is
+  // not worth the fragility.
 
   applySourceEdit(start, end, text) {
     this.source = spliceBytes(this.source, start, end, text);
-    const delta = byteLen(text) - (end - start);
-    for (const b of this.srcBounds) {
-      if (b.start >= end) { b.start += delta; b.end += delta; }
-      else if (b.end > start) { b.end += delta; }
-    }
     this.updateSourcePanel();
+  }
+
+  // Exact per-paragraph bounds: bound[i] covers exactly the escaped text
+  // bytes of paragraphs[i]; consecutive paragraphs are separated by '\n\n'
+  // in the source. The anchor (paragraph 1's text start) never moves under
+  // body edits, so it is stable across transactions.
+  recomputeBounds(anchor) {
+    const bounds = [];
+    let pos = anchor;
+    for (const p of this.model.paragraphs) {
+      const len = byteLen(escapeText(p.text));
+      bounds.push({ start: pos, end: pos + len });
+      pos += len + 2;
+    }
+    this.srcBounds = bounds;
+  }
+
+  // rtex never emits a Body span for an empty document body, so a single
+  // empty model paragraph is the consistent state for a blank document.
+  emptyBodyRegion() {
+    const all = this.engine.spans;
+    let start = 0;
+    for (const s of all) if (s.kind === 'Preamble') start = Math.max(start, s.range.end);
+    let end = null;
+    for (const s of all) if (s.kind === 'Trailer') {
+      end = end == null ? s.range.start : Math.min(end, s.range.start);
+    }
+    return { start, end: end ?? start };
   }
 
   reconcileSpans() {
     const spans = bodySpans(this.engine.spans);
+    if (spans.length === 0 && this.model.paragraphs.length === 1
+        && this.model.paragraphs[0].text === '') {
+      const start = this.srcBounds.length ? this.srcBounds[0].start : this.emptyBodyRegion().start;
+      this.bodyParIds = [];
+      this.srcBounds = [{ start, end: start }];
+      return;
+    }
+    if (spans.length === 0) return; // keep local bounds until a Body appears
+    // Spans computed before the engine compiled the current source are
+    // stale. Revision counters lag pipelined edits, so judge by content:
+    // the spans must describe exactly the current model text.
+    const spanText = spans.map(s =>
+      unescapeText(sliceBytes(this.source, s.range.start, s.range.end))
+        .replace(/\n+$/, '').replace(/\n/g, ' '));
+    const modelText = this.model.paragraphs.map(p => p.text);
+    if (spanText.length !== modelText.length
+        || !spanText.every((t, i) => t === modelText[i])) return;
     if (spans.length !== this.model.paragraphs.length) {
       console.warn('[editor] span count mismatch; rebuilding model from source');
       this.buildModelFromSource();
       return;
     }
     this.bodyParIds = spans.map(s => s.id);
-    this.srcBounds = this.model.paragraphs.map((p, i) => ({
-      start: spans[i].range.start, end: spans[i].range.end,
-    }));
+    this.recomputeBounds(this.srcBounds[0]?.start ?? spans[0].range.start);
   }
 
   updateSourcePanel() {
@@ -239,10 +292,10 @@ export class Editor {
       await this.rebuildSourceFromModel();
       return true;
     }
-    const preIndex = new Map(this.model.paragraphs.map((p, i) => [p.id, i]));
+    const anchor = this.srcBounds[0]?.start ?? 0;
     const ok = this.model.transact(ops, selectionAfter);
     if (!ok) return false;
-    this.applyMirrorEdits(ops, srcEdits, preIndex);
+    this.applyMirrorEdits(srcEdits, anchor);
     const sel = typeof selectionAfter === 'function' ? selectionAfter() : selectionAfter;
     if (sel) this.model.setSelection(sel.anchor, sel.head);
     this.updateGeometriesAfterEdit();
@@ -250,52 +303,16 @@ export class Editor {
     return true;
   }
 
-  // Apply pre-mutation source edits to the mirror, keeping srcBounds
-  // structurally aligned with the model (split/merge/replace-range create
-  // and remove entries) so parIndex lookups stay valid before the next
-  // spans reply arrives.
-  applyMirrorEdits(ops, srcEdits, preIndex) {
-    const bounds = this.srcBounds;
-    const ids = new Array(bounds.length);
-    for (const [id, i] of preIndex) ids[i] = id;
-    const pos = () => {
-      preIndex.clear();
-      ids.forEach((id, i) => { if (id != null) preIndex.set(id, i); });
-    };
-    const items = ops.map((op, i) => ({ op, e: srcEdits[i] }))
-      .sort((a, b) => a.e.start - b.e.start);
+  // Apply pre-mutation source edits to the mirror in source order, then
+  // recompute exact per-paragraph bounds from the model.
+  applyMirrorEdits(srcEdits, anchor) {
+    const items = srcEdits.map(e => e).sort((a, b) => a.start - b.start);
     let shift = 0;
-    for (const { op, e } of items) {
-      const s0 = shift;
-      this.applySourceEdit(e.start + s0, e.end + s0, e.text);
-      shift += e.text.length - (e.end - e.start);
-      if (op.op === 'split') {
-        const idx = preIndex.get(op.parId);
-        if (idx == null) continue;
-        const p = e.start + s0;
-        bounds.splice(idx + 1, 0, { start: p + 2, end: bounds[idx].end });
-        bounds[idx].end = p + 2;
-        const newId = this.model.paragraphs[idx + 1]?.id;
-        if (newId != null) ids.splice(idx + 1, 0, newId);
-        pos();
-      } else if (op.op === 'merge') {
-        const idx = preIndex.get(op.parId);
-        if (idx == null || idx <= 0) continue;
-        bounds[idx - 1].end = bounds[idx].end;
-        bounds.splice(idx, 1);
-        ids.splice(idx, 1);
-        pos();
-      } else if (op.op === 'replace-range') {
-        let iA = preIndex.get(op.fromPos.par);
-        let iB = preIndex.get(op.toPos.par);
-        if (iA == null || iB == null || iA === iB) continue;
-        if (iA > iB) [iA, iB] = [iB, iA];
-        bounds[iA].end = bounds[iB].end;
-        bounds.splice(iA + 1, iB - iA);
-        ids.splice(iA + 1, iB - iA);
-        pos();
-      }
+    for (const e of items) {
+      this.applySourceEdit(e.start + shift, e.end + shift, e.text);
+      shift += byteLen(e.text) - (e.end - e.start);
     }
+    this.recomputeBounds(anchor);
   }
 
   async pushEditsToEngine(edits) {
@@ -323,13 +340,16 @@ export class Editor {
   }
 
   async rebuildSourceFromModel() {
-    try { await this.syncSpans(); } catch { /* keep current spans */ }
-    const spans = bodySpans(this.engine.spans);
-    const preamble = spans.length ? sliceBytes(this.source, 0, spans[0].range.start) : this.source;
-    const last = spans[spans.length - 1];
-    const trailer = last ? sliceBytes(this.source, last.range.end, byteLen(this.source)) : '';
+    const b = this.srcBounds;
+    if (!b.length) return;
+    // Bounds cover exactly the paragraph text; the body is text + '\n\n'.
+    const bodyStart = b[0].start;
+    const bodyEnd = b[b.length - 1].end;
+    const preamble = sliceBytes(this.source, 0, bodyStart);
+    const trailer = sliceBytes(this.source, bodyEnd + 2, byteLen(this.source));
     const body = this.model.paragraphs.map(p => escapeText(p.text)).join('\n\n');
     this.source = preamble + body + '\n\n' + trailer;
+    this.recomputeBounds(bodyStart);
     this.updateSourcePanel();
     try {
       await this.engine.setDocument(this.source);
@@ -383,6 +403,12 @@ export class Editor {
     const head = this.model.cursor();
     const par = this.model.par(head.par);
     if (!par) return;
+    const [from, to] = this.model.ordered(this.model.selection.anchor, this.model.selection.head);
+    if (from.par !== to.par || from.off !== to.off) {
+      this.transact([{ op: 'replace-range', fromPos: from, toPos: to, text: '' }],
+        { anchor: from, head: from });
+      return;
+    }
     if (head.off === 0) {
       if (this.model.parIndex(head.par) === 0) return;
       const prevIdx = this.model.parIndex(head.par) - 1;
@@ -391,16 +417,22 @@ export class Editor {
         { anchor: { par: prev.id, off: prev.text.length }, head: { par: prev.id, off: prev.text.length } });
       return;
     }
-    let from = head.off - 1;
-    if (kind === 'word') from = this.wordBoundaryBackward(head.par, head.off);
-    this.transact([{ op: 'replace-range', fromPos: { par: head.par, off: from }, toPos: head, text: '' }],
-      { anchor: { par: head.par, off: from }, head: { par: head.par, off: from } });
+    let f = head.off - 1;
+    if (kind === 'word') f = this.wordBoundaryBackward(head.par, head.off);
+    this.transact([{ op: 'replace-range', fromPos: { par: head.par, off: f }, toPos: head, text: '' }],
+      { anchor: { par: head.par, off: f }, head: { par: head.par, off: f } });
   }
 
   deleteForward(kind) {
     const head = this.model.cursor();
     const par = this.model.par(head.par);
     if (!par) return;
+    const [from, to] = this.model.ordered(this.model.selection.anchor, this.model.selection.head);
+    if (from.par !== to.par || from.off !== to.off) {
+      this.transact([{ op: 'replace-range', fromPos: from, toPos: to, text: '' }],
+        { anchor: from, head: from });
+      return;
+    }
     if (head.off >= par.text.length) {
       const idx = this.model.parIndex(head.par);
       if (idx >= this.model.paragraphs.length - 1) return;
@@ -408,9 +440,9 @@ export class Editor {
         { anchor: head, head });
       return;
     }
-    let to = head.off + 1;
-    if (kind === 'word') to = this.wordBoundaryForward(head.par, head.off);
-    this.transact([{ op: 'replace-range', fromPos: head, toPos: { par: head.par, off: to }, text: '' }],
+    let t = head.off + 1;
+    if (kind === 'word') t = this.wordBoundaryForward(head.par, head.off);
+    this.transact([{ op: 'replace-range', fromPos: head, toPos: { par: head.par, off: t }, text: '' }],
       { anchor: head, head });
   }
 
@@ -451,14 +483,14 @@ export class Editor {
       this.rebuildSourceFromModel();
       return;
     }
-    const preIndex = new Map(this.model.paragraphs.map((p, i) => [p.id, i]));
     const srcEdits = step.inverse.map(op => this.sourceEditForOp(op));
     if (srcEdits.some(e => e == null)) { this.rebuildSourceFromModel(); return; }
+    const anchor = this.srcBounds[0]?.start ?? 0;
     const sel = this.model.undo();
     if (!sel) return;
     const after = typeof sel === 'function' ? sel() : sel;
     if (after) this.model.setSelection(after.anchor, after.head);
-    this.applyMirrorEdits(step.inverse, srcEdits, preIndex);
+    this.applyMirrorEdits(srcEdits, anchor);
     this.updateGeometriesAfterEdit();
     this.pushEditsToEngine(srcEdits);
   }
@@ -473,14 +505,14 @@ export class Editor {
       this.rebuildSourceFromModel();
       return;
     }
-    const preIndex = new Map(this.model.paragraphs.map((p, i) => [p.id, i]));
     const srcEdits = step.inverse.map(op => this.sourceEditForOp(op));
     if (srcEdits.some(e => e == null)) { this.rebuildSourceFromModel(); return; }
+    const anchor = this.srcBounds[0]?.start ?? 0;
     const sel = this.model.redo();
     if (!sel) return;
     const after = typeof sel === 'function' ? sel() : sel;
     if (after) this.model.setSelection(after.anchor, after.head);
-    this.applyMirrorEdits(step.inverse, srcEdits, preIndex);
+    this.applyMirrorEdits(srcEdits, anchor);
     this.updateGeometriesAfterEdit();
     this.pushEditsToEngine(srcEdits);
   }
@@ -553,8 +585,22 @@ export class Editor {
   }
 
   stepLine(head, dy) {
+    const par = this.model.par(head.par);
+    if (!par) return head;
     const geom = this.geometries.get(head.par);
-    if (!geom) return head;
+    // Stale geometry (text changed, layout not yet applied) must not drive
+    // navigation: fall back to model-based paragraph movement.
+    if (!geom || geom.sourceText !== par.text) {
+      const idx = this.model.parIndex(head.par);
+      if (dy < 0 && idx > 0) {
+        const prev = this.model.paragraphs[idx - 1];
+        return { par: prev.id, off: prev.text.length };
+      }
+      if (dy > 0 && idx < this.model.paragraphs.length - 1) {
+        return { par: this.model.paragraphs[idx + 1].id, off: 0 };
+      }
+      return head;
+    }
     const cur = geom.caretAt(head.off);
     if (!cur) return head;
     const rows = geom.rows;
@@ -593,8 +639,14 @@ export class Editor {
   }
 
   stepLineEdge(head, kind) {
+    const par = this.model.par(head.par);
+    if (!par) return head;
     const geom = this.geometries.get(head.par);
-    if (!geom) return head;
+    if (!geom || geom.sourceText !== par.text) {
+      return kind === 'line-start'
+        ? { par: head.par, off: 0 }
+        : { par: head.par, off: par.text.length };
+    }
     const cur = geom.caretAt(head.off);
     if (!cur) return head;
     const stops = cur.row.caretStops;
@@ -645,8 +697,13 @@ export class Editor {
         : 0;
       if (d < bestD) { bestD = d; bestGeom = geom; }
     }
-    if (!bestGeom) return null;
-    const hit = bestGeom.hitTest(x, pageY);
+    if (!bestGeom) {
+      // Empty document (no laid-out paragraph geometry): the only valid
+      // caret position is the start of the first paragraph.
+      const first = this.model.paragraphs[0];
+      return first ? { par: first.id, off: 0 } : null;
+    }
+    const hit = bestGeom.hitTest(x - pageGeom.x, pageY);
     return { par: bestGeom.parId, off: hit.offset };
   }
 
@@ -665,6 +722,7 @@ export class Editor {
     if (pages.length) this.renderer.setPages(pages);
     this.renderer.setDraft(null);
     this.buildAllGeometries();
+    for (const geom of this.geometries.values()) geom.revision = e.versions.source_revision;
     this.renderer.paint();
     this.paintCaret();
     this.setStatus(`layout v${e.versions.layout_version} rev${e.versions.source_revision} (${e.wall_ms}ms)`);
@@ -692,6 +750,14 @@ export class Editor {
     const oldGeom = this.geometries.get(parId);
     const geom = new ParagraphGeometry(parId, par.text);
     if (!geom.buildFromParagraphDl(e, fragment, fragment.page ?? 1)) return;
+    if (!geom.coversText()) {
+      // The warm dl was compiled from older source: its glyphs don't map
+      // onto the current text. Never apply it — caret stops derived from it
+      // would be garbage. The engine re-emits warm updates on later
+      // compiles, so the paragraph catches up with the next valid frame.
+      this.pendingWarm.set(e.par_id, e);
+      return;
+    }
     this.geometries.set(parId, geom);
     const oldRange = oldGeom?.yRange() ?? geom.yRange();
     const newRange = geom.yRange();

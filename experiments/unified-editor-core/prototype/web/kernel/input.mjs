@@ -23,14 +23,21 @@ export class InputSurface {
     root.appendChild(this.ta);
     this.composing = false;
     this.compositionText = '';
+    this.pastePoller = null;
     this.bind();
   }
 
   bind() {
     const ta = this.ta;
+    // The canvas is not a text sink: any keypress before the first click
+    // focuses the hidden textarea so keyboard editing works immediately.
+    window.addEventListener('keydown', () => {
+      if (!this.focused) this.focus();
+    }, { capture: true });
     ta.addEventListener('focus', () => this.handlers.onFocus?.());
     ta.addEventListener('blur', () => this.handlers.onBlur?.());
     ta.addEventListener('input', () => {
+      this.pastePoller?.cancel();
       if (this.composing) return; // handled by compositionupdate
       const v = ta.value;
       if (v.length) {
@@ -39,13 +46,16 @@ export class InputSurface {
       }
     });
     ta.addEventListener('compositionstart', () => {
+      this.pastePoller?.cancel();
       this.composing = true;
       this.compositionText = '';
+      this.handlers.onCompositionStart?.();
     });
-    ta.addEventListener('compositionupdate', () => {
-      const v = ta.value;
-      // The textarea accumulates the composing string; the delta since the
-      // last update is what the IME appended/changed.
+    ta.addEventListener('compositionupdate', (e) => {
+      // e.data is the authoritative composition string; the textarea's
+      // value only catches up after the event, so reading it here lags one
+      // update behind and misses the first insertion.
+      const v = e.data ?? '';
       if (v.length > this.compositionText.length && v.startsWith(this.compositionText)) {
         this.handlers.onInsert?.(v.slice(this.compositionText.length));
       } else if (v !== this.compositionText) {
@@ -53,7 +63,10 @@ export class InputSurface {
       }
       this.compositionText = v;
     });
-    ta.addEventListener('compositionend', (e) => {
+    ta.addEventListener('compositionend', () => {
+      // On cancel Chromium has already emptied the textarea before this
+      // event, so a shorter value means the preview must be removed from
+      // the model; an equal value (real commit) keeps it.
       const v = ta.value;
       if (v.length < this.compositionText.length && this.compositionText.startsWith(v)) {
         this.handlers.onDeleteBackward?.('char', this.compositionText.length - v.length);
@@ -63,6 +76,7 @@ export class InputSurface {
       this.composing = false;
       this.compositionText = '';
       ta.value = '';
+      this.handlers.onCompositionEnd?.();
     });
     ta.addEventListener('keydown', (e) => {
       if (this.composing) {
@@ -72,6 +86,7 @@ export class InputSurface {
           this.composing = false;
           this.compositionText = '';
           ta.value = '';
+          this.handlers.onCompositionEnd?.();
           e.preventDefault();
         }
         return; // let the IME handle everything else
@@ -88,10 +103,10 @@ export class InputSurface {
             this.handlers.onRedo?.();
             return;
           case 'x':
-            if (!e.shiftKey) { e.preventDefault(); this.handlers.onCut?.(); return; }
+            if (!e.shiftKey) { this.nativeClipboard('cut'); return; }
             break;
           case 'c':
-            if (!e.shiftKey) { e.preventDefault(); this.handlers.onCopy?.(); return; }
+            if (!e.shiftKey) { this.nativeClipboard('copy'); return; }
             break;
           case 'v':
             if (!e.shiftKey) return; // paste goes through the paste event
@@ -156,22 +171,55 @@ export class InputSurface {
     ta.addEventListener('paste', (e) => {
       e.preventDefault();
       const text = e.clipboardData?.getData('text/plain') ?? '';
-      this.handlers.onPaste?.(text);
-    });
-    ta.addEventListener('copy', (e) => {
-      const text = this.handlers.onCopy?.() ?? null;
-      if (text !== null) {
-        e.preventDefault();
-        e.clipboardData?.setData('text/plain', text);
+      if (text) {
+        this.handlers.onPaste?.(text);
+        return;
       }
+      // Clipboard transports can propagate asynchronously (e.g. X11), and
+      // writeText may not have landed yet when the paste event fires. Poll
+      // the async Clipboard API briefly; any further input activity cancels
+      // the poller so a late insert can't land in a moved-on document.
+      this.pastePoller?.cancel();
+      const poller = {
+        cancelled: false,
+        cancel() { this.cancelled = true; if (this.pastePoller === this) this.pastePoller = null; },
+      };
+      this.pastePoller = poller;
+      let tries = 0;
+      const poll = () => {
+        if (poller.cancelled) return;
+        tries++;
+        navigator.clipboard?.readText?.().then(t => {
+          if (poller.cancelled) return;
+          if (t) { poller.cancel(); this.handlers.onPaste?.(t); return; }
+          if (tries < 20) setTimeout(poll, 50);
+        }).catch(() => {
+          if (!poller.cancelled && tries < 20) setTimeout(poll, 50);
+        });
+      };
+      poll();
     });
-    ta.addEventListener('cut', (e) => {
-      const text = this.handlers.onCut?.() ?? null;
-      if (text !== null) {
-        e.preventDefault();
-        e.clipboardData?.setData('text/plain', text);
-      }
-    });
+  }
+
+  // Copy/cut: the hidden textarea holds no DOM selection, so a native
+  // Ctrl+C default copy has nothing to copy. Write the kernel's selection
+  // text through the async Clipboard API (user activation is present), and
+  // additionally seed the textarea selection so browsers without
+  // clipboard-write still get a native copy.
+  nativeClipboard(action) {
+    const text = action === 'cut' ? this.handlers.onCut?.() : this.handlers.onCopy?.();
+    if (text === null || text === undefined) { this.focus(); return; }
+    navigator.clipboard?.writeText?.(text).catch(() => {});
+    this.ta.value = text;
+    this.ta.select();
+    const clear = () => {
+      this.ta.removeEventListener('copy', clear);
+      this.ta.removeEventListener('cut', clear);
+      if (this.ta.value === text) this.ta.value = '';
+    };
+    this.ta.addEventListener('copy', clear);
+    this.ta.addEventListener('cut', clear);
+    setTimeout(() => { if (this.ta.value === text) this.ta.value = ''; }, 250);
   }
 
   focus() {
