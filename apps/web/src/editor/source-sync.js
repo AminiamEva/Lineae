@@ -10,7 +10,7 @@ import {sourceStructure} from '../../latex/source-structure.mjs';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
-import {parseTableFloat} from '../../latex/table-floats.mjs';
+import {parseTableFloat,sizeCommand} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
 
 // This is a projection of the authoritative source, not a second document.
@@ -521,7 +521,7 @@ function plainTableChanges(block,nodes) {
 // float table patch only the wrapper command spans. Regenerating the float from
 // the canonical serializer would also reorder wrapper commands and rewrite
 // their spelling; and a float whose wrapper cannot be proven safe is refused.
-const floatAttrKeys = ['caption','shortCaption','captionStarred','label','placement','centered','arrayStretch'];
+const floatAttrKeys = ['caption','shortCaption','captionStarred','label','placement','centered','arrayStretch','fontSize'];
 function floatCaptionSource(attrs, eol) {
   if (attrs.captionStarred || attrs.caption != null || attrs.shortCaption != null) {
     const star = attrs.captionStarred ? '*' : '';
@@ -552,21 +552,25 @@ function tableFloatAttrChanges(block,nodes) {
   const centering=after.attrs.centered?'\\centering'+eolAtHere(Math.max(bodyStart-1,0)):null;
   const stretch=Number.isFinite(after.attrs.arrayStretch)
     ?'\\renewcommand{\\arraystretch}{'+after.attrs.arrayStretch+'}'+eolAtHere(Math.max(bodyStart-1,0)):null;
+  const sizeText=sizeCommand(after.attrs.fontSize);
+  const size=sizeText!=null?sizeText+eolAtHere(Math.max(bodyStart-1,0)):null;
   const bodyLead=/^[\r\n][ \t]*/.exec(float.body)?.[0].length??0;
   const anchor=()=>bodyStart+(spans.get('centering')?.to??bodyLead);
   const inserts=new Map();
-  const replace=(command,next)=>{
+  const replace=(command,next,at=anchor())=>{
     const span=spans.get(command);
     if(span){
       const existing=block.raw.slice(bodyStart+span.from,bodyStart+span.to);
       if(existing!==(next??''))edits.push({from:bodyStart+span.from,to:bodyStart+span.to,insert:next??''});
     }else if(next){
-      const at=anchor();
       inserts.set(at,[...(inserts.get(at)??[]),next]);
     }
   };
-  // Canonical wrapper order: \centering, stretch, \caption, \label.
+  // Canonical wrapper order: \centering, size, stretch, \caption, \label.
   replace('centering',centering);
+  // A new size declaration goes immediately before the tabular so the caption
+  // keeps its own font, matching the imported spelling.
+  replace('size',size,bodyStart+float.body.indexOf('\\begin{tabular}'));
   replace('arraystretch',stretch);
   replace('caption',caption);
   replace('label',label);

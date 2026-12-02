@@ -412,6 +412,7 @@ export function importBlock(block, options={}) {
           // An authored `\arraystretch{1}` is the default the serializer omits;
           // folding it to null keeps canonical re-imports node-identical.
           arrayStretch: Number.isFinite(arrayStretch) && arrayStretch !== 1 ? arrayStretch : null,
+          fontSize: tableFloat.fontSize,
           caption: tableFloat.caption,
           shortCaption: tableFloat.shortCaption,
           captionStarred: tableFloat.captionStarred,

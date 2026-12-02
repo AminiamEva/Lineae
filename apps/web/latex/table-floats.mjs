@@ -53,7 +53,7 @@ export function parseTableFloat(source) {
   const body=source.slice(bodyStart,closing.index);
   const result={source,environment:opening[1],open:source.slice(0,bodyStart),body,
     close:source.slice(closing.index),placement,caption:null,shortCaption:null,
-    captionStarred:false,label:null,centered:false,
+    captionStarred:false,label:null,centered:false,fontSize:null,
     placementFrom,placementTo,commands:[],other:0};
   let cursor=0,inTabular=false;
   for(const token of sourceStructure(body)) {
@@ -69,6 +69,33 @@ export function parseTableFloat(source) {
       result.centered=true;
       const tail=/[\r\n][ \t]*/.exec(body.slice(token.end))?.[0]??'';
       result.commands.push({command:'centering',from:token.index,to:token.end+tail.length});
+      continue;
+    }
+    // A size declaration before the tabular applies to the table only; the
+    // caption keeps its own font (the caption package resets it).
+    if(/^\\(?:small|footnotesize|scriptsize)$/.test(token.value)&&token.kind==='command'){
+      if(result.fontSize)return null;
+      result.fontSize=token.value.slice(1);
+      const tail=/[\r\n][ \t]*/.exec(body.slice(token.end))?.[0]??'';
+      result.commands.push({command:'size',from:token.index,to:token.end+tail.length});
+      continue;
+    }
+    // The pt spelling sizeCommand writes must read back as the same size, or a
+    // saved 10pt table would reopen as Raw.
+    if(token.value==='\\fontsize'&&token.kind==='command'){
+      if(result.fontSize)return null;
+      const first=argument(body,skipTrivia(body,token.end));
+      const second=first&&argument(body,skipTrivia(body,first.end));
+      const selectfont=second?skipTrivia(body,second.end):-1;
+      if(second&&/^\d+(?:\.\d+)?pt$/.test(first.value.trim())&&body.startsWith('\\selectfont',selectfont)) {
+        result.fontSize=first.value.trim();
+        const end=selectfont+'\\selectfont'.length;
+        const tail=/[\r\n][ \t]*/.exec(body.slice(end))?.[0]??'';
+        result.commands.push({command:'size',from:token.index,to:end+tail.length});
+        cursor=end;
+        continue;
+      }
+      result.other++;
       continue;
     }
     if(token.value==='\\renewcommand'||token.value==='\\setlength') {
@@ -137,6 +164,14 @@ export function parseTableFloat(source) {
   return result;
 }
 
+// The named sizes the table view can render, plus the UI's explicit pt forms.
+export function sizeCommand(value) {
+  if (value == null || value === '') return null;
+  if (/^(?:small|footnotesize|scriptsize)$/.test(value)) return '\\' + value;
+  if (/^\d+(?:\.\d+)?pt$/.test(value)) return '\\fontsize{' + value + '}{' + (Number.parseFloat(value) * 1.2).toFixed(1) + 'pt}\\selectfont';
+  return null;
+}
+
 function captionCommand(attrs) {
   const caption = attrs.caption ?? null;
   const short = attrs.shortCaption || null;
@@ -164,9 +199,15 @@ export function serializeSourceFloat(attrs, tabular) {
     else if (command.command === 'arraystretch')
       text = attrs.arrayStretch == null || Number(attrs.arrayStretch) === 1
         ? '' : '\\renewcommand{\\arraystretch}{' + attrs.arrayStretch + '}' + tail;
+    else if (command.command === 'size') {
+      const size = sizeCommand(attrs.fontSize);
+      text = size === null ? null : (attrs.fontSize ? size + tail : '');
+    }
     if (text !== null && text !== raw) edits.push({from: command.from, to: command.to, text});
   }
   const additions = [];
+  const size = sizeCommand(attrs.fontSize);
+  if (size !== null && attrs.fontSize && !has('size')) additions.push(size + '\n');
   if (attrs.arrayStretch != null && Number(attrs.arrayStretch) !== 1 && !has('arraystretch'))
     additions.push('\\renewcommand{\\arraystretch}{' + attrs.arrayStretch + '}\n');
   if (attrs.centered && !has('centering')) additions.push('\\centering\n');
