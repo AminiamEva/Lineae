@@ -60,6 +60,12 @@
     <nav>
       <p class="side-group">入门</p>
       <a href="#quick-start">快速开始</a>
+      <p class="side-group">界面与交互</p>
+      <a href="#sidebar">左侧边栏</a>
+      <a href="#split">分屏</a>
+      <a href="#status-bar">底部栏</a>
+      <a href="#float-toolbar">悬停工具条</a>
+      <a href="#context-menu">右键菜单</a>
       <p class="side-group">功能参考</p>
       <a href="#file"><span class="n">01</span>文件</a>
       <a href="#home"><span class="n">02</span>主页</a>
@@ -103,6 +109,70 @@
           <p class="note"><strong>保存：</strong>「文件 → 另存为」写出 <code>.tex</code>；需要连同图片、文献一起带走时用「文件 → 下载项目 .zip」。网页版不会把文档上传到服务器。</p>
         </li>
       </ol>
+    </section>
+
+    <section>
+      <h2 id="interface">界面与交互</h2>
+      <p class="lead">顶栏之外，还有几处常用界面：左侧边栏、分屏、底部栏，以及选中公式时浮出的工具条和随处可用的右键菜单。</p>
+
+      <section id="sidebar">
+        <h3>左侧边栏</h3>
+        <figure>
+          <img src="media/sidebar.png" alt="左侧边栏：文件树列出 main.tex、sections/intro.tex 与 refs.bib，下方是大纲">
+          <figcaption>左侧边栏：文件树、文件引用、大纲与文献，随当前工程或文档更新。</figcaption>
+        </figure>
+        <p>点底部栏最左侧的按钮展开或收起侧边栏。四个分区都可以折叠：<b>文件树</b>列出工程文件，点击切换，右键可以新建、删除或设为主文档；<b>文件引用</b>列出 <code>\input</code> / <code>\include</code> 关系；<b>大纲</b>按标题层级列出全文，点击跳转；<b>文献</b>管理 BibTeX 文献库。</p>
+        <p class="hint">单文件文档也可以打开侧边栏看大纲；「引用 → 大纲」会直接展开它。</p>
+      </section>
+
+      <section id="split">
+        <h3>分屏</h3>
+        <figure>
+          <img src="media/split-view.png" alt="分屏：左侧是 main.tex 源码，右侧是同一文档的排版预览，底部栏的「分栏」处于选中状态">
+          <figcaption>「分栏」把源码与排版预览并排：左侧改源码，右侧即时更新。</figcaption>
+        </figure>
+        <p>底部栏右侧的「正文 / 源码 / 分栏」切换编辑方式。分栏时预览只读，滚动与光标位置相互跟随；拖动中间的分隔线可以调整比例。按 <kbd>Esc</kbd> 回到纯源码，再点「正文」回到页面编辑。</p>
+        <p class="hint">窄屏下分栏会改为源码、预览二选一，用工具栏上的「文档预览」按钮切换。</p>
+      </section>
+
+      <section id="status-bar">
+        <h3>底部栏</h3>
+        <figure>
+          <img src="media/status-bar.png" alt="底部栏：左侧是文件树、搜索、页码与字数，右侧是主题、缩放、分页与编辑模式">
+          <figcaption>底部栏：左边看位置与统计，右边调外观与编辑模式。</figcaption>
+        </figure>
+        <dl class="ref">
+          <dt>位置与统计</dt>
+          <dd>最左侧是文件树与搜索按钮；接着是当前页码（共几页），以及全文或选区的字数与字符数。</dd>
+          <dt>当前环境</dt>
+          <dd>显示光标所在的环境：正文、标题、表格、行内公式或行间公式；在公式里还会带上分式、根式等位置。</dd>
+          <dt>状态</dt>
+          <dd>中间显示保存与编译等提示，例如「正在保存」「已保存」「编译失败」。</dd>
+          <dt>右侧</dt>
+          <dd>主题（浅色 / 深色 / 跟随系统）、缩放 50%–300%、「分页 / 连续流」，以及「正文 / 源码 / 分栏」。</dd>
+        </dl>
+      </section>
+
+      <section id="float-toolbar">
+        <h3>悬停工具条</h3>
+        <figure>
+          <img src="media/math-hoverbar.png" alt="选中公式 a²+b²=c² 后，上方浮出配色、框、下划线、字号、数学字体与重音工具条">
+          <figcaption>在公式里选中内容，工具条浮在选区上方；点选即写回 LaTeX。</figcaption>
+        </figure>
+        <p>在公式中选中一段内容（或整个公式），选区上方会出现工具条：19 种 xcolor 基础颜色与调色盘、<code>\boxed</code>、<code>\underline</code>、数学字号样式、<code>\mathbf</code> / <code>\mathbb</code> 等数学字体、重音，以及清除字体样式。再次点击下划线或字体按钮即可取消。</p>
+        <p class="note">在矩阵里选中一片区域时，颜色按单元格分别写入，不会破坏 <code>&amp;</code> 与 <code>\\</code>。</p>
+        <p class="hint">取消选区后，工具条自动消失。</p>
+      </section>
+
+      <section id="context-menu">
+        <h3>右键菜单</h3>
+        <figure>
+          <img src="media/context-menu.png" alt="在矩阵上右键：插入或删除矩阵行列、切换括号、自定义定界符">
+          <figcaption>矩阵上的右键菜单：增删行列、更换括号与定界符。</figcaption>
+        </figure>
+        <p>你可以探索我们的右键菜单。它会按点中的对象给出操作：在矩阵上可以增删行列、切换圆括号 / 方括号 / 花括号 / 竖线，或自定义左右定界符；在表格上可以增删行列与删除表格；在图片上可以裁剪或编辑 TikZ。</p>
+        <p class="hint">菜单也包含撤销、重做、剪切、复制、粘贴文本与全选；用方向键选择，<kbd>Esc</kbd> 关闭。</p>
+      </section>
     </section>
 
     <section>
