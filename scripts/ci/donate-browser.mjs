@@ -6,7 +6,7 @@ async function verifyDonate(page) {
   assert.equal(await page.title(), '向Lineae捐款');
   assert.equal(await page.locator('.donate-hero h1').innerText(), '向Lineae捐款');
   assert.equal(await page.locator('.site-nav a.nav-link').count(), 1, 'the donate header links only to the documentation');
-  assert.equal(await page.locator('.site-nav a.nav-link').getAttribute('href'), '/docs/documentation/');
+  assert.equal(await page.locator('.site-nav a.nav-link').getAttribute('href'), '/docs/');
   assert.equal(await page.locator('.site-nav a.nav-link').innerText(), '文档');
   assert.equal(await page.locator('.site-head .brand').getAttribute('href'), '/homepage/', 'the donate logo links to the homepage');
   assert.equal(await page.locator('.site-nav a[href="#philosophy"], .site-nav a[href="#features"]').count(), 0);
