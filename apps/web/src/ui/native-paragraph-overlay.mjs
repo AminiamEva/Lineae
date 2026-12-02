@@ -1,5 +1,5 @@
 import {blinkCaret} from '../editor/caret-motion.js';
-import {paragraphHit,paragraphLineEdge,paragraphSelectionRows} from '../typesetting/rtex/paragraph-geometry.mjs';
+import {paragraphHit,paragraphLineEdge,paragraphRowHit,paragraphSelectionRows} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {nativeEditMetrics,textBoundary} from './native-edit-metrics.mjs';
 import {snapshotDraft} from './native-draft-ink.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
@@ -10,12 +10,13 @@ const fontSizeMark=mark=>mark.type.name==='textStyle'&&mark.attrs.fontSize;
 // The document model and the IME always own the same mounted editable node.
 // The paper owns confirmed pixels. A dirty paragraph temporarily owns its ink
 // and masks only its old native rows until both representations match again.
-export function nativeParagraphOverlay(editor, panel, pages, framePending, selectOffset) {
+export function nativeParagraphOverlay(editor, panel, pages, framePending, selectOffset, proseGeometry=false) {
   const page=editor.closest('.document-page'),main=page.closest('main');
   const metrics=nativeEditMetrics(editor.ownerDocument);
   let number=1, anchor=null, block=null, frame=0, layout=null, revision=-1, composing=false;
   let pin=null, paintedDocument=null, clickedBoundary=null;
   let waitingForPaper=false,followPastedCaret=false;
+  let followProse=false,verticalColumn=null;
   let maskOwner=null, maskPage=0, marker=null, finishMark=null, masks=[];
   const removedInk=new Map();
   const rangeBoxes=[];
@@ -145,7 +146,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   // transaction. Their old pixels still belong to the painted revision.
   // A view-only remount at an unchanged document position retains its ink.
   const removedNodes=new MutationObserver(records=>{
-    if(!layout || !document.body.classList.contains('native-tex-rich-edit'))return;
+    if(proseGeometry || !layout || !document.body.classList.contains('native-tex-rich-edit'))return;
     function removed(element){
       const owner=layout.byElement.get(element);
       if(owner && !mountedElement(owner.entry)?.isConnected && !removedInk.has(owner)){
@@ -166,7 +167,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   function paintRange(){
     const view=editor.editor?.view,selection=view?.state.selection;
     if(!selection || selection.empty || selection.node || !layout){if(rangeState)clearRange();return;}
-    const nativeActive=main.classList.contains('native-ink-confirmed');
+    const nativeActive=proseGeometry || main.classList.contains('native-ink-confirmed');
     if(rangeState?.selection===selection && rangeState.doc===view.state.doc && rangeState.layout===layout &&
        rangeState.block===block && rangeState.nativeActive===nativeActive && rangeBoxes.every(box=>box.isConnected) &&
        ![...rangeState.unpainted].some(n=>sheetFor(n)?.dataset.paintRevision===String(revision)))return;
@@ -177,6 +178,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       const element=view.nodeDOM(pos);
       if(!element || element===block&&!nativeActive)return false;
       const owner=paragraphFor(element);
+      if(proseGeometry && !proseElement(owner))return false;
       if(!owner || !matches(owner,element))return false;
       const from=Math.max(0,selection.from-pos-1),to=Math.min(node.content.size,selection.to-pos-1);
       for(const row of paragraphSelectionRows(owner,from,to,from===0&&to===node.content.size)){
@@ -206,10 +208,12 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       const last=sheetFor(end.row.page);
       if(last && last.dataset.paintRevision===String(revision)){
         if(finishMark.parentElement!==last)last.append(finishMark);
-        const scale=page.currentCSSZoom||1,size=parseFloat(getComputedStyle(block).fontSize)*scale;
+        const scale=page.currentCSSZoom||1;
+        const size=proseGeometry ? (end.row.bottom-end.row.top)*last.clientHeight :
+          parseFloat(getComputedStyle(block).fontSize)*scale;
         finishMark.style.left='calc('+end.x*100+'% + '+3*scale+'px)';
         finishMark.style.top='calc('+end.y*100+'% + '+markCenter(0,size)+'px)';
-        finishMark.style.fontSize=height*.55+'px';
+        finishMark.style.fontSize=(proseGeometry?size:height)*.55+'px';
       }else finishMark.remove();
     }else {finishMark?.remove();finishMark=null;}
     main.classList.add('native-ink-confirmed');
@@ -366,6 +370,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!forward.upstream)return forward;
     if(clickedBoundary?.element===block && clickedBoundary.offset===offset)
       return clickedBoundary.upstream?forward.upstream:forward;
+    if(proseGeometry)return forward;
     const point=boundary(block,offset,scale,true);
     function distance(stop){
       const sheet=canvas(stop.row.page)?.getBoundingClientRect();
@@ -420,7 +425,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     // Latin article. Measure the preceding lines once on either side of
     // that font change. Keep the edited line at its new paper coordinate
     // and preserve its viewport position during that document-wide reflow.
-    if(!document.body.classList.contains('native-tex-rich-edit') || !block?.matches('p') || !block.isConnected)return;
+    if(proseGeometry || !document.body.classList.contains('native-tex-rich-edit') || !block?.matches('p') || !block.isConnected)return;
     const first=block.parentElement.firstElementChild;
     if(first===block || !first?.matches('p') || !first.textContent)return;
     const scale=page.currentCSSZoom||1;
@@ -436,7 +441,49 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       panel.scrollTop+=delta;
     };
   }
+  function translateEditor(shiftX,shiftY,scale){
+    // Invert the applied translation so scroll, zoom and re-entry are idempotent.
+    const applied=getComputedStyle(page).translate.split(' ').map(parseFloat);
+    const x=(Number.isFinite(applied[0])?applied[0]:0)+shiftX/scale;
+    const y=(Number.isFinite(applied[1])?applied[1]:0)+shiftY/scale;
+    const shift=x.toFixed(4)+'px '+y.toFixed(4)+'px';
+    if(page.style.getPropertyValue('--native-edit-shift')!==shift)page.style.setProperty('--native-edit-shift',shift);
+  }
+  function proseElement(paragraph){
+    const view=editor.editor?.view;
+    if(!paintedDocument || paintedDocument!==view?.state.doc || !paragraph?.stops?.size ||
+       paragraph.entry.node?.type.name!=='paragraph')return null;
+    const element=mountedElement(paragraph.entry);
+    return element?.parentElement===editor && matches(paragraph,element)?element:null;
+  }
+  function positionProse(){
+    const view=editor.editor?.view,selection=view?.state.selection;
+    if(!selection || composing || view.composing)return;
+    const owner=paragraphFor(block),offset=selection.$head.parentOffset;
+    if(!proseElement(owner) || !owner.stops.has(offset)){clearExact();return;}
+    const stop=physicalStop(owner,offset,1),row=stop.row;
+    const sheet=sheetFor(row.page),box=sheet?.getBoundingClientRect();
+    if(!box?.height){clearExact();return;}
+    const top=box.top+row.top*box.height,bottom=box.top+row.bottom*box.height;
+    if(followProse && view.hasFocus()){
+      followProse=false;
+      keepCaretInView(top,bottom);
+    }
+    if(sheet.dataset.paintRevision!==String(revision)){clearExact();return;}
+    const paper=canvas(row.page)?.getBoundingClientRect();
+    if(!paper?.width){clearExact();return;}
+    if(view.hasFocus()){
+      // Move the hidden browser caret solely to anchor the native IME window.
+      const caret=view.coordsAtPos(selection.head);
+      translateEditor(paper.left+stop.x*paper.width-caret.left,
+        paper.top+row.bottom*paper.height-caret.bottom,page.currentCSSZoom||1);
+    }
+    if(selection.empty && view.hasFocus()){
+      confirmedCaret(stop,owner,(row.bottom-row.top)*paper.height,(stop.y-row.top)*paper.height);
+    }else clearExact();
+  }
   function position(){
+    if(proseGeometry){positionProse();return;}
     if(waitingForPaper)return;
     if(block&&!editor.contains(block)){hideRemovedInk();block=selectedBlock();anchor=null;pin=null;}
     const scale=page.currentCSSZoom||page.getBoundingClientRect().width/page.offsetWidth;
@@ -463,13 +510,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(point && Number.isFinite(anchor.x))shiftX=box.left+anchor.x*box.width-point.x;
       shiftY=box.top+anchor.y*box.height-(point?.top??anchor.block.getBoundingClientRect().top);
     }
-    // Invert the *applied* CSS translation, not successive measurement
-    // deltas. Scrolling, zoom changes and re-entering a page are idempotent.
-    const applied=getComputedStyle(page).translate.split(' ').map(parseFloat);
-    const x=(Number.isFinite(applied[0])?applied[0]:0)+shiftX/scale;
-    const y=(Number.isFinite(applied[1])?applied[1]:0)+shiftY/scale;
-    const shift=x.toFixed(4)+'px '+y.toFixed(4)+'px';
-    if(page.style.getPropertyValue('--native-edit-shift')!==shift)page.style.setProperty('--native-edit-shift',shift);
+    translateEditor(shiftX,shiftY,scale);
     if(!bounds)return;
     const viewport=panel.getBoundingClientRect(),host=main.getBoundingClientRect();
     // A paragraph may span two native sheets. A one-sheet clip used to cut
@@ -615,6 +656,11 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   function update(){
     if(waitingForPaper || !document.body.classList.contains('native-tex-rich-edit'))return;
     const next=selectedBlock();
+    if(proseGeometry){
+      block=next;
+      positionProse();paintRange();
+      return;
+    }
     if(next && block!==next){
       const previous=block,adjacent=previous?.nextElementSibling===next;
       const previousParagraph=paragraphFor(previous);
@@ -660,6 +706,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   }
   function followCaret(){
     if(waitingForPaper || !document.body.classList.contains('native-tex-rich-edit')||!editor.contains(document.activeElement))return;
+    if(proseGeometry){followProse=true;schedule();return;}
     const selection=document.getSelection();
     if(!selection?.rangeCount||!editor.contains(selection.focusNode))return;
     const range=selection.getRangeAt(0).cloneRange();
@@ -704,7 +751,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(block?.contains(event.target) || event.target.contains(document.activeElement))update();
   });
   function beginDraft(){
-    if(waitingForPaper || !document.body.classList.contains('native-tex-rich-edit'))return;
+    if(proseGeometry || waitingForPaper || !document.body.classList.contains('native-tex-rich-edit'))return;
     pinCurrent();
     clickedBoundary=null;
     clearExact();mask(paragraphFor(block)??null);
@@ -721,6 +768,14 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(head<0||anchor<0||(previous.head===head&&previous.anchor===anchor)||(!dom.isCollapsed&&previous.anchor!==anchor))return;
     const at=view.state.doc.resolve(head);
     if(at.depth&&at.parent.isTextblock)selectOffset(view.nodeDOM(at.before()),at.parentOffset,!dom.isCollapsed);
+  }
+  function adjacentProseRow(stop,direction){
+    let nearest=null,distance=Infinity;
+    for(const [page,rows] of layout.byPage)for(const entry of rows){
+      const gap=direction*(page-stop.row.page+entry.row.baseline-stop.row.baseline);
+      if(gap>0 && gap<distance){nearest=entry;distance=gap;}
+    }
+    return nearest;
   }
   page.addEventListener('beforeinput',()=>{readBrowserCaret();beginDraft();},true);
   page.addEventListener('keydown',event=>{
@@ -751,18 +806,32 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       // after the next native frame or key. Publish the actual DOM endpoint.
       browserMovedCaret=true;
     }
-    if((event.key!=='Home' && event.key!=='End') || event.defaultPrevented || event.ctrlKey || event.altKey ||
+    const vertical=proseGeometry && (event.key==='ArrowUp'||event.key==='ArrowDown');
+    if(!vertical)verticalColumn=null;
+    if((!vertical && event.key!=='Home' && event.key!=='End') || event.defaultPrevented || event.ctrlKey || event.altKey ||
         event.metaKey || event.target!==editor || !selectOffset || !document.body.classList.contains('native-tex-rich-edit'))return;
     const view=editor.editor.view, head=view.state.selection.$head;
     const element=selectedBlock(), paragraph=paragraphFor(element);
+    // Visual motion waits for the current rtex rows rather than navigating hidden DOM wraps.
+    if(proseGeometry){
+      event.preventDefault();event.stopPropagation();
+      if(!proseElement(paragraph))return;
+    }
     if(view.composing || !paragraph?.stops?.has(head.parentOffset) || !matches(paragraph,element))return;
     if(element!==block)update();
     const scale=page.currentCSSZoom||1;
-    const {row}=physicalStop(paragraph,head.parentOffset,scale);
+    const stop=physicalStop(paragraph,head.parentOffset,scale),{row}=stop;
     if(sheetFor(row.page)?.dataset.paintRevision!==String(revision))return;
-    const edge=paragraphLineEdge(paragraph.stops,row,event.key==='End');
-    if(edge && selectOffset(element,edge.offset,event.shiftKey)){
-      clickedBoundary={element,...edge};
+    let target=element,edge;
+    if(vertical){
+      verticalColumn??=stop.x;
+      const next=adjacentProseRow(stop,event.key==='ArrowDown'?1:-1);
+      target=proseElement(next?.paragraph);
+      if(target)edge=paragraphRowHit(next.paragraph,next.row,verticalColumn);
+    }else edge=paragraphLineEdge(paragraph.stops,row,event.key==='End');
+    if(edge && selectOffset(target,edge.offset,event.shiftKey)){
+      clickedBoundary={element:target,...edge};
+      if(proseGeometry)followProse=true;
       event.preventDefault();
       event.stopPropagation();
       schedule();
@@ -776,6 +845,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   page.addEventListener('input',schedule);
   editor.editor?.on('transaction',({transaction})=>{
     if(!transaction.docChanged || !document.body.classList.contains('native-tex-hybrid'))return;
+    if(proseGeometry){
+      clickedBoundary=null;verticalColumn=null;followProse=true;schedule();
+      return;
+    }
     // shortcut: Limit immediate paste ink by size and block count, tune when retained ink is budgeted by visible rows.
     const paste=transaction.getMeta('uiEvent')==='paste' && (
       transaction.doc.childCount!==transaction.before.childCount || transaction.steps.some(step=>step.slice?.size>=2048));
@@ -822,12 +895,14 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   return {
     begin(pageNumber){
       number=pageNumber||1;block=null;anchor=null;pin=null;
+      if(proseGeometry)main.classList.add('native-rtex-prose');
       document.body.classList.add('native-tex-rich-edit');
       position();
     },
     reveal(target,y,x,hit=null){
       block=target??selectedBlock()??editor.firstElementChild;
       discard(block);pin=null;clickedBoundary=hit;
+      verticalColumn=null;
       anchor=Number.isFinite(y)?{block,y,x}:null;
       position();schedule();
     },
@@ -863,22 +938,30 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     },
     hit(page,x,y){
       if(sheetFor(page)?.dataset.paintRevision!==String(revision))return null;
+      if(proseGeometry && (composing || editor.editor?.view.composing || !paintedDocument ||
+        paintedDocument!==editor.editor?.view.state.doc))return null;
       const hit=paragraphHit(layout,page,x,y);
       if(!hit)return null;
-      const element=mountedElement(layout.byElement.get(hit.element).entry);
+      const owner=layout.byElement.get(hit.element);
+      if(proseGeometry){
+        const element=proseElement(owner);
+        return element && {...hit,element};
+      }
+      const element=mountedElement(owner.entry);
       return element?.isConnected && editingText(element)===hit.text ? {...hit,element}:null;
     },
     update:schedule,measureTypographyChange,resumeDraft,
     waitingForLayout:()=>waitingForPaper,
     clear(retain=false){
-      browserMovedCaret=false;
-      if(retain)retainText(block);
+      browserMovedCaret=false;followProse=false;verticalColumn=null;
+      if(retain && !proseGeometry)retainText(block);
       else for(const element of pendingRows.keys())discard(element);
       cancelAnimationFrame(followFrame);followFrame=0;
       cancelAnimationFrame(frame);frame=0;anchor=null;pin=null;block=null;composing=false;clearExact();mask(null);
       clearRange();
       if(!retain)clearRemovedInk();
       main.style.removeProperty('--native-edit-clip');page.style.removeProperty('--native-edit-shift');
+      main.classList.remove('native-rtex-prose');
       document.body.classList.remove('native-tex-rich-edit');
     }
   };

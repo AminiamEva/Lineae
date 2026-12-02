@@ -165,7 +165,7 @@ async function testFormulaDraft(page){
 // Exercise the shipped editor entry point. The bridge transports real rtex
 // display lists and recorded font resources. Editing, transactions, source
 // snapshots and the DOM handoff all run through the production application.
-async function testDesktopDocument(browser, origin, initial, inputSource=source) {
+async function testDesktopDocument(browser, origin, initial, inputSource=source, proseGeometry=false) {
   const page=await browser.newPage({viewport:{width:1280,height:900}});
   const prose=inputSource!==source;
   const errors=[], events=[], fonts=new Map();
@@ -243,7 +243,7 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
     let releaseEditor;
     const startup=new Promise(resolve=>{releaseEditor=resolve;});
     await page.route('**/editor.mjs',async route=>{await startup;await route.continue();},{times:1});
-    await page.goto(origin,{waitUntil:'commit'});
+    await page.goto(origin+(proseGeometry?'/?rtex-prose-geometry=1':''),{waitUntil:'commit'});
     try{
       await page.locator('header .open').waitFor({state:'attached'});
       assert.equal(await page.locator('header .open').isVisible(),false,'The initial paint must not expose the unassembled File controls');
@@ -256,13 +256,13 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
     const sheet=page.locator('#native-tex-preview [data-native-page]').first();
     await sheet.locator('canvas').waitFor();
     assert.deepEqual(seen.find(f=>f.opening)?.paths,['main.tex'],'The production snapshot supplies source ownership');
-    function paperGlyph(spelling, occurrence=0, glyphIndex=-1, advance=.8) {
+    function paperGlyph(spelling, occurrence=0, glyphIndex=-1, advance=.8, line=0) {
       const bytes=Buffer.from(liveSource);
       const owner=published.spans.filter(span=>bytes.subarray(span.range.start,span.range.end).toString().trim()===spelling)[occurrence];
       assert.ok(owner,'No native source span for '+spelling);
       const frag=published.placements.find(p=>p.par_id===owner.id).fragments[0];
       const dl=published.pages[frag.page].dl;
-      const row=dl.lines.find(l=>Math.abs(l.x-frag.xs[0])<=64&&Math.abs(l.y-frag.baselines[0])<=64);
+      const row=dl.lines.find(l=>Math.abs(l.x-frag.xs[line])<=64&&Math.abs(l.y-frag.baselines[line])<=64);
       const glyph=row.items.filter(it=>it[0]==='g').at(glyphIndex);
       return {
         canvas:page.locator('#native-tex-preview [data-native-page="'+frag.page+'"] canvas'),
@@ -270,12 +270,77 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
         y:(glyph[5]-row.h/2)/dl.page_height,
       };
     }
-    async function paperPoint(spelling, occurrence=0, glyphIndex=-1,advance=.8) {
-      const {canvas,x,y}=paperGlyph(spelling,occurrence,glyphIndex,advance);
+    async function paperPoint(spelling, occurrence=0, glyphIndex=-1,advance=.8,line=0) {
+      const {canvas,x,y}=paperGlyph(spelling,occurrence,glyphIndex,advance,line);
       return canvas.evaluate((element,{x,y})=>{
         const box=element.getBoundingClientRect();
         return {x:box.left+x*box.width,y:box.top+y*box.height};
       },{x,y});
+    }
+    if(proseGeometry){
+      await expect.poll(()=>paintedSourceAfter(0)).toBe(inputSource);
+      await page.locator('.document-status input[type=range]').evaluate(zoom=>{
+        zoom.value='122';zoom.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      const cjk=geometryProse,first=await paperPoint(cjk,0,2),second=await paperPoint(cjk,0,6);
+      const selection=()=>doc.evaluate(el=>{
+        const {anchor,head,$head}=el.editor.state.selection;
+        return {focused:el===document.activeElement,block:$head.index(0),offset:$head.parentOffset,size:Math.abs(anchor-head)};
+      });
+      const canvas=sheet.locator('canvas');
+      const ink=()=>canvas.evaluate(c=>c.toDataURL());
+      const overlays=page.locator('.native-draft-mask,.native-pending-prose');
+      const caret=sheet.locator('.native-rich-caret');
+      await page.mouse.move(first.x,first.y);
+      await page.mouse.down();
+      await page.mouse.move(second.x,second.y);
+      await page.mouse.up();
+      assert.deepEqual(await selection(),{focused:true,block:2,offset:7,size:4});
+      await expect(sheet.locator('.native-rich-range')).toHaveCount(1);
+      await page.mouse.click(first.x,first.y);
+      await expect(caret).toHaveCount(1);
+      const down=await paperPoint(cjk,0,2,.8,1);
+      await page.keyboard.press('ArrowDown');
+      await expect.poll(async()=>Math.abs((await caret.boundingBox()).y+
+        (await caret.boundingBox()).height/2-down.y)).toBeLessThan(8);
+      await page.keyboard.press('ArrowUp');
+      assert.deepEqual(await selection(),{focused:true,block:2,offset:3,size:0});
+      await page.keyboard.press('End');
+      assert.ok((await selection()).offset>3,'End uses the last stop on the rtex line');
+      await page.mouse.click(first.x,first.y);
+      const original=await ink(),before=revision;
+      let release;
+      holdUpdate=new Promise(resolve=>{release=resolve;});
+      try{
+        await page.keyboard.press('Enter');
+        await page.keyboard.insertText('新增的文字');
+        await expect(doc.locator('p').nth(2)).toHaveText(/^新增的文字/);
+        await expect(page.locator('main.native-rtex-prose')).toHaveCSS('opacity','0');
+        await expect(overlays).toHaveCount(0);
+        await expect(caret).toHaveCount(0);
+        assert.equal(await ink(),original,'A pending split leaves the exact paper pixels intact');
+      }finally{holdUpdate=null;release();}
+      await expect.poll(()=>paintedSourceAfter(before),{timeout:45000}).toContain('新增的文字');
+      await expect(caret).toHaveCount(1);
+      await expect(overlays).toHaveCount(0);
+      assert.notEqual(await ink(),original,'The replacement ink must come from a real rtex frame');
+      const afterSplit=revision;
+      await page.keyboard.press('Backspace');
+      await expect(doc.locator('p').nth(2)).toHaveText(/^新增的文中/);
+      await expect.poll(()=>paintedSourceAfter(afterSplit),{timeout:45000}).toContain('新增的文中');
+      const afterDelete=revision;
+      await page.keyboard.press('Control+z');
+      await expect(doc.locator('p').nth(2)).toHaveText(/^新增的文字/);
+      await expect.poll(()=>paintedSourceAfter(afterDelete),{timeout:45000}).toContain('新增的文字');
+      const beforeIme=revision,previousInk=await ink();
+      const cdp=await page.context().newCDPSession(page);
+      await cdp.send('Input.imeSetComposition',{text:'han',selectionStart:3,selectionEnd:3});
+      await expect(doc.locator('p').nth(2)).toHaveText(/^新增的文字han/);
+      assert.equal(await ink(),previousInk,'IME preedit must stay off the TeX paper');
+      assert.equal(revision,beforeIme,'Preedit must stay out of source revisions');
+      await expect(overlays).toHaveCount(0);
+      assert.deepEqual(errors,[]);
+      return;
     }
     if(prose){
       await expect.poll(()=>paintedSourceAfter(0)).toBe(inputSource);
@@ -1043,8 +1108,20 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
   }finally{await page.close();}
 }
 
+const geometryProse='中'.repeat(215)+String.raw`{\fontsize{36}{44}\selectfont `+'中'.repeat(7)+'}'+'中'.repeat(150);
+const geometrySource=[
+  String.raw`\documentclass[a4paper,10pt]{article}`,
+  String.raw`\usepackage[UTF8,scheme=plain,fontset=fandol]{ctex}`,
+  String.raw`\begin{document}`,
+  'Mirror line.',
+  String.raw`\section{标题}`,
+  geometryProse,
+  '其余也是',
+  String.raw`\end{document}`,
+].join('\r\n\r\n');
+
 (async()=>{
-  const onlyProse=process.argv.includes('--prose'),app=process.argv.includes('--app');
+  const onlyProse=process.argv.includes('--prose'),app=process.argv.includes('--app'),onlyGeometry=process.argv.includes('--rtex-prose');
   const web=resolve('apps/web');
   const server=createServer(async(req,res)=>{
     const pathname=new URL(req.url,'http://localhost').pathname;
@@ -1061,6 +1138,8 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
   try {
     browser=await chromium.launch(process.env.LINEAE_EDGE==='1'?{channel:'msedge'}:{});
     const origin='http://127.0.0.1:'+server.address().port;
+    if(app || onlyGeometry)await testDesktopDocument(browser,origin,await capture(geometrySource),geometrySource,true);
+    if(onlyGeometry)return;
     if(onlyProse||app){
       const {DEFAULT_DOCUMENT_SOURCE}=await import('../apps/web/src/editor/default-document.mjs');
       const defaultBody=await capture(DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','Default size.\n\\end{document}'));

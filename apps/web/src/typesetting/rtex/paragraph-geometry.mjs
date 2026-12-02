@@ -149,14 +149,18 @@ export function paragraphHit(frame,page,x,y) {
   const hits=inside.length?inside:near;
   if(hits.length!==1) return null;
   const {paragraph,row}=hits[0];
-  if(!paragraph.stops) return null;
+  const hit=paragraphRowHit(paragraph,row,x);
+  return hit && {...hit,element:paragraph.entry.element,text:paragraph.entry.text};
+}
+
+export function paragraphRowHit(paragraph,row,x){
+  if(!paragraph.stops)return null;
   let offset=null, distance=Infinity;
   for(const [pos,stop] of paragraph.stops) {
     const candidate=stop.row===row?stop:stop.upstream?.row===row?stop.upstream:null;
     if(candidate && Math.abs(candidate.x-x)<distance){offset=pos;distance=Math.abs(candidate.x-x);}
   }
-  return offset===null?null:{element:paragraph.entry.element,text:paragraph.entry.text,offset,
-    upstream:paragraph.stops.get(offset).upstream?.row===row};
+  return offset===null?null:{offset,upstream:paragraph.stops.get(offset).upstream?.row===row};
 }
 
 // Wrap boundaries belong to the end of one line and the start of the next.

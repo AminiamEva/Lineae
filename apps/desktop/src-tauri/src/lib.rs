@@ -249,7 +249,10 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         && std::env::args_os().any(|arg| arg == "--lineae-native-workspace-smoke");
     let native_input_review = cfg!(debug_assertions)
         && std::env::args_os().any(|arg| arg == "--lineae-native-workspace");
-    let entry = if native_smoke {
+    let rtex_prose = std::env::args_os().any(|arg| arg == "--lineae-rtex-prose-geometry");
+    let entry = if rtex_prose {
+        "index.html?native-workspace=1&rtex-prose-geometry=1"
+    } else if native_smoke {
         "index.html?native-only-acceptance=1"
     } else if native_input_review {
         "index.html?native-workspace=1"

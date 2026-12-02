@@ -195,7 +195,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     reflow?.();
     overlay?.painted();
   }
-  const overlay=engineToggle&&richPage?nativeParagraphOverlay(richEditor,panel,pages,()=>!current(),focusRichOffset):null;
+  const proseGeometry=new URLSearchParams(location.search).get('rtex-prose-geometry')==='1';
+  const overlay=engineToggle&&richPage?nativeParagraphOverlay(richEditor,panel,pages,()=>!current(),focusRichOffset,proseGeometry):null;
   const richSources=new Map();
   const futureFrames=[];
   let geometryStamp=null,geometryOwners=null,lastSpans=null,boundDocument=null,awaitingReplacement=false;
@@ -247,7 +248,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       }));
     }
     overlay.present(frame?paragraphFrame(frame.layout,frame.pages,paintedOwners,frame.warm):null,stamp,
-      frame?.warm ? null : captured?.doc);
+      frame?.warm && !proseGeometry ? null : captured?.doc);
   }
   function resetParagraphFrames(retain=false){
     richSources.clear();futureFrames.length=0;geometryStamp=null;geometryOwners=null;lastSpans=null;boundDocument=null;
@@ -1242,6 +1243,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     }))syncEditMetrics(getSource());
     if(richEditing){
       exportButton.disabled=true;
+      if(proseGeometry)return captureRichFrame();
       if(richRefreshFrame===null)
         richRefreshFrame=requestAnimationFrame(()=>{richRefreshFrame=null;void captureRichFrame();});
       return;
@@ -1617,15 +1619,46 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     leaveRichEditor(true);void refresh();
   }
   let closingEmpty=false;
+  let prosePointer=null;
+  function proseHit(canvas,event){
+    const sheet=canvas?.closest('[data-native-page]');
+    if(!sheet || !pages.contains(sheet))return null;
+    const box=canvas.getBoundingClientRect();
+    return overlay.hit(Number(sheet.dataset.nativePage),(event.clientX-box.left)/box.width,(event.clientY-box.top)/box.height);
+  }
   panel.addEventListener('lineae-native-paper-blank',dismissRichEdit);
   panel.addEventListener('pointerdown',event=>{
+    const canvas=event.target.closest?.('canvas');
+    if(proseGeometry && overlay && isDocumentMode() && event.button===0 && canvas && pages.contains(canvas)){
+      event.preventDefault();
+      const hit=proseHit(canvas,event);
+      if(hit){
+        showRichEditor();
+        if(focusRichOffset(hit.element,hit.offset,event.shiftKey)){
+          overlay.reveal(hit.element,undefined,undefined,hit);
+          prosePointer=event.pointerId;pages.setPointerCapture(event.pointerId);
+        }
+      }else if(!richEditing && canStartText?.() && richEditor.firstElementChild?.matches('p')){
+        showRichEditor();focusRichOffset(richEditor.firstElementChild,0);
+      }
+      return;
+    }
     closingEmpty=event.button===0 && richEditing && canStartText?.();
     if(event.button===0 && richEditing)dismissRichEdit();
   },true);
+  pages.addEventListener('pointermove',event=>{
+    if(event.pointerId!==prosePointer || !(event.buttons&1))return;
+    const hit=proseHit(document.elementFromPoint(event.clientX,event.clientY)?.closest('canvas'),event);
+    if(hit && focusRichOffset(hit.element,hit.offset,true))overlay.reveal(hit.element,undefined,undefined,hit);
+  });
+  pages.addEventListener('lostpointercapture',event=>{
+    if(event.pointerId===prosePointer)prosePointer=null;
+  });
   pages.addEventListener('click',event=>{
     const canvas=event.target.closest?.('canvas');
     if(!engineToggle||event.button!==0||!canvas)return;
     if(richEditor && isDocumentMode()){
+      if(proseGeometry)return;
       if(richEditing||closingEmpty){closingEmpty=false;return;}
       const box=canvas.getBoundingClientRect();
       const sheet=canvas.closest('[data-native-page],[data-pdf-page]');
