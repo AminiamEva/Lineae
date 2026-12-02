@@ -481,6 +481,8 @@ body.native-tex-rich-edit main { z-index:11; visibility:visible;
    copy of the whole rich sheet used to erase ink from neighbouring lines. */
 body.native-tex-rich-edit main :is(.document-page,.document-sheet) { background:transparent; box-shadow:none; }
 body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
+/* LuaTeX keeps fractional advances, including small body fonts on Linux. */
+.native-tex-hybrid .document-page .ProseMirror > p { text-rendering:geometricPrecision; }
 .native-tex-hybrid .document-page .ProseMirror[data-native-song] {
   --tex-cjk-font-family:"FandolSong";
   font-family:var(--tex-font-family,"Latin Modern Roman"),"FandolSong",serif;

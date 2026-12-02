@@ -1066,6 +1066,16 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
       frame=requestAnimationFrame(()=>{
         frame=0;
+        const {doc,selection:{$head}}=editor.state;
+        const paragraph=$head.parent;
+        // Sentence glue can change a short focused line before pagination has an idle turn.
+        if(engineProfile.engine==='lualatex' && !composingText && !editor.view.composing && doc!==lastLayoutDoc &&
+            editor.view.hasFocus() && $head.depth===1 && paragraph.type.name==='paragraph' &&
+            paragraph.childCount===1 && paragraph.firstChild.isText && !paragraph.firstChild.marks.length &&
+            /[.!?:][)\]"']*[ \t]/.test(paragraph.textContent)){
+          if(updateParagraphInPlace())return;
+          paragraphLayout.layout(paragraphPreamble,$head.before());
+        }
         if(window.requestIdleCallback)idleLayout=window.requestIdleCallback(()=>{
           idleLayout=null;
           layout();

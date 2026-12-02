@@ -291,8 +291,12 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
         return [el===document.activeElement,head.index(0),head.parentOffset];
       });
       const point=(text,offset)=>text.evaluate((el,index)=>{
+        const nodes=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+        let node;
+        while((node=nodes.nextNode()) && index>=node.length)index-=node.length;
+        if(!node)throw Error('The text boundary is missing');
         const range=document.createRange();
-        range.setStart(el.firstChild,index);range.collapse(true);
+        range.setStart(node,index);range.collapse(true);
         const box=range.getBoundingClientRect();
         return {x:box.left,y:(box.top+box.bottom)/2};
       },offset);
@@ -306,6 +310,13 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
       const body=doc.locator('p').nth(1);
       let release;
       holdUpdate=new Promise(resolve=>{release=resolve;});
+      const idle=await page.evaluateHandle(()=>{
+        const request=window.requestIdleCallback;
+        let resume;
+        const busy=new Promise(resolve=>{resume=resolve;});
+        window.requestIdleCallback=(callback,options)=>request.call(window,deadline=>busy.then(()=>callback(deadline)),options);
+        return ()=>{window.requestIdleCallback=request;resume();};
+      });
       let live,displacement;
       try{
         const firstFrame=await page.evaluateHandle(()=>{
@@ -321,10 +332,11 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
         await page.waitForFunction(read=>read(),firstFrame);
         assert.deepEqual(await firstFrame.evaluate(read=>read()),[edited,'1'],'The first input frame must show the edit without TeX');
         await firstFrame.dispose();
+        await expect(body.locator('.tex-word-glue').filter({hasText:/^ *$/})).toHaveCount(1);
         live=await point(body,offset);
         await page.mouse.click(neighbor.x,neighbor.y);
         assert.deepEqual(await selection(),[true,2,next.length]);
-        const copy=sheet.locator('.native-pending-prose').getByText(edited,{exact:true});
+        const copy=sheet.locator('.native-pending-prose').filter({hasText:edited});
         const retained=await point(copy,offset);
         await page.mouse.click(retained.x,retained.y);
         assert.deepEqual(await selection(),[true,1,offset],'Clicking retained ink must restore the exact live caret while TeX is still blocked');
@@ -332,7 +344,11 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
         displacement=movement(live,retained);
         assert.ok(displacement<=2 && movement(retained,await point(body,offset))<=2,'Visible text moved during focus handoff');
         await expect(sheet).toHaveAttribute('data-paint-revision',String(before));
-      }finally{holdUpdate=null;release();}
+      }finally{
+        await idle.evaluate(resume=>resume());
+        await idle.dispose();
+        holdUpdate=null;release();
+      }
       const expected=inputSource.replace('\r\n'+original+'\r\n\r\n'+next,'\r\n'+edited+'\r\n\r\n'+next);
       await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toBe(expected);
       await expect(sheet.locator('.native-pending-prose,.native-draft-mask')).toHaveCount(0);
@@ -342,7 +358,8 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
       const caret=await sheet.locator('.native-rich-caret').boundingBox();
       assert.ok(Math.abs(caret.x-native.x)<=1,'The confirmed caret belongs to the same glyph in rtex');
       const confirmation={x:confirmed.x-live.x,y:confirmed.y-live.y};
-      assert.ok(Math.abs(confirmation.y)<=2,'The baseline moved when TeX took over the unchanged line '+JSON.stringify(confirmation));
+      assert.ok(Math.max(Math.abs(confirmation.x),Math.abs(confirmation.y))<=2,
+        'The sentence spacing or baseline moved when TeX took over the line '+JSON.stringify(confirmation));
       assert.deepEqual(await selection(),[true,1,offset]);
       const editedRevision=revision;
       await page.keyboard.press('ControlOrMeta+z');

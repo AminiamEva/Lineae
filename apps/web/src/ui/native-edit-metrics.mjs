@@ -1,7 +1,7 @@
 // Range rectangles describe a font box, not an alphabetic baseline. Measure
 // the browser's actual font fallback and half-leading outside the editable DOM.
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
-const fontProperties=['fontStretch','fontVariant','fontVariationSettings','fontFeatureSettings','fontOpticalSizing','fontKerning'];
+const fontProperties=['fontStretch','fontVariant','fontVariationSettings','fontFeatureSettings','fontOpticalSizing','fontKerning','textRendering'];
 export function editingCluster(text,index){
   if(index<0||index>=text.length)return null;
   const unit=text.charCodeAt(index);
@@ -20,17 +20,21 @@ export function nativeEditMetrics(doc) {
   line.append(sample,baseline);
   const range=doc.createRange();
   const context=doc.createElement('canvas').getContext('2d');
+  doc.fonts?.addEventListener('loading',()=>cache.clear());
   doc.fonts?.addEventListener('loadingdone',()=>cache.clear());
   return (element,character='M')=>{
     const style=getComputedStyle(element);
     const font=[style.fontStyle,style.fontWeight,style.fontSize+'/'+style.lineHeight,style.fontFamily].join(' ');
     const lang=element.closest('[lang]')?.lang??doc.documentElement.lang;
-    const key=[font,...fontProperties.map(p=>style[p]),lang,character].join('|');
-    if(cache.has(key)){
+    const scale=element.currentCSSZoom||1;
+    const key=[font,scale,...fontProperties.map(p=>style[p]),lang,character].join('|');
+    if(doc.fonts?.status!=='loading' && cache.has(key)){
       const result=cache.get(key);cache.delete(key);cache.set(key,result);
       return result;
     }
     line.style.font=font;
+    // Font hinting can change the baseline at a fractional zoom.
+    line.style.zoom=String(scale/(doc.body.currentCSSZoom||1));
     for(const property of fontProperties)line.style[property]=style[property];
     line.lang=lang;
     sample.data=character||'M';
@@ -40,11 +44,12 @@ export function nativeEditMetrics(doc) {
     context.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
     context.fontStretch=style.fontStretch;
     context.fontKerning=style.fontKerning;
-    const result={aboveRange:y-range.getBoundingClientRect().top,aboveLine:y-line.getBoundingClientRect().top,ex,
+    context.textRendering=style.textRendering;
+    const result={aboveRange:(y-range.getBoundingClientRect().top)/scale,aboveLine:(y-line.getBoundingClientRect().top)/scale,ex:ex/scale,
       inkAscent:context.measureText(character||'M').actualBoundingBoxAscent};
     line.remove();
     if(cache.size>=256)cache.delete(cache.keys().next().value);
-    cache.set(key,result);
+    if(doc.fonts?.status!=='loading')cache.set(key,result);
     return result;
   };
 }
@@ -86,7 +91,10 @@ export function textBoundary(element,offset) {
     const rect=range.getBoundingClientRect();
     range.collapse(!end);
     const caret=range.getBoundingClientRect();
-    const point=rect.height?{x:caret.height?caret.left:end?rect.right:rect.left,top:rect.top,
+    // A collapsed caret can be on the preceding visual line at a soft wrap.
+    const sameLine=caret.height && Math.min(caret.bottom,rect.bottom)-Math.max(caret.top,rect.top)>Math.min(caret.height,rect.height)/2;
+    const trailing=!sameLine && end !== (getComputedStyle(node.parentElement).direction==='rtl');
+    const point=rect.height?{x:sameLine?caret.left:trailing?rect.right:rect.left,top:rect.top,
       element:node.parentElement,char:cluster.segment}:null;
     if(!end)return point??last;
     last=point;left=0;

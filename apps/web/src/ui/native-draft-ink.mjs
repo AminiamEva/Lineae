@@ -4,7 +4,7 @@ import {editingCluster} from './native-edit-metrics.mjs';
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 const eastAsian=/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u3000-\u303f\uff00-\uffef]/u;
 const fontProperties=['fontFamily','fontSize','fontStyle','fontWeight','fontStretch','fontVariant','fontFeatureSettings','fontKerning',
-  'fontVariationSettings','fontOpticalSizing','lineHeight','letterSpacing','wordSpacing','color','textDecoration','direction','textTransform'];
+  'fontVariationSettings','fontOpticalSizing','textRendering','lineHeight','letterSpacing','wordSpacing','color','textDecoration','direction','textTransform'];
 
 function copyTypography(ink,style){
   // CSSOM can return an empty font shorthand for a fully resolved math font.
