@@ -34,6 +34,15 @@ function elementTranslateY(element){
   return parts.length>1?Number.parseFloat(parts[1])||0:0;
 }
 const metricCache=new Map();
+// MathLive renders TeX's medmuskip/thickmuskip as fixed glue, so a justified
+// line must resize those registers too instead of only clipping the wrapper.
+const mathSpacing=new WeakMap();
+function resizeMathSpacing(field,ratio){
+  if(!field?._mathfield||mathSpacing.get(field)===ratio)return;
+  mathSpacing.set(field,ratio);
+  field.registers.medmuskip={glue:{dimension:Math.max(0,4+ratio*(ratio<0?4:2)),unit:'mu'}};
+  field.registers.thickmuskip={glue:{dimension:5*(1+Math.max(0,ratio)),unit:'mu'}};
+}
 // XeTeX SimSun sidebearings at 12pt, normalized to em.
 const simsunPunctuation={
   '（':{left:6.796875/12,right:0,leftShrink:5.0625/12,rightShrink:0},
@@ -714,6 +723,7 @@ export function installParagraphLayout(editor,profile){
         const last=lineNumber===plan.lines.length-1;
         for(let index=line.start;index<line.end;index++){
           const item=items[index];
+          if(item.mathWidth!==null&&item.mathWidth!==undefined)resizeMathSpacing(editor.view.nodeDOM(item.from)?.querySelector('math-field'),last?0:line.ratio);
           if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined){
             // TeX keeps inline math as nodes in the paragraph list, so its
             // internal atom glue is part of the line's stretch and shrink.
