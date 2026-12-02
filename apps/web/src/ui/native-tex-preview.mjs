@@ -207,7 +207,14 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     boundDocument=snapshot.richDocument;
     richSources.set(revision,{owners,doc:boundDocument});
     while(richSources.size>5)richSources.delete(richSources.keys().next().value);
+    renderer.resume();
+    if(mode==='pdf' && pdfWanted?.revision===revision && canPresent(revision))void fallback(null,revision);
     syncParagraphFrame();
+  }
+  function canPresent(revision){
+    if(!overlay || !isDocumentMode())return true;
+    const binding=richSources.get(revision);
+    return Boolean(binding && (!binding.doc || binding.doc===richEditor.editor.state.doc));
   }
   function recordSource(reply,snapshot){
     if(!overlay)return;
@@ -864,7 +871,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     renderedRevision=revision;pdfRendered=revision;if(!terminal&&revision>=sourceRevision)error='';
     renderStatus();syncParagraphFrame();syncPageGuides();onPageFrame?.();
   },onError:failure=>{if(active&&mode==='pdf')fail(failure);}});
-  const renderer=installNativePages({host:pages,
+  const renderer=installNativePages({host:pages,canPresent,
     paragraphIndent:()=>{
       if(!engineToggle||!richEditor)return 0;
       const style=getComputedStyle(richEditor),value=style.getPropertyValue('--tex-paragraph-indent').trim();
@@ -1125,9 +1132,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     pdfAttempt=flight;renderStatus();
     try {
       const live=()=>active&&attempt===generation&&flight.sessionId===session;
-      while(live()&&pdfWanted&&!pdfWanted.done) {
+      while(live()&&pdfWanted&&!pdfWanted.done&&canPresent(pdfWanted.revision)) {
         const target=pdfWanted;
-        const current=()=>live()&&target===pdfWanted;
+        const current=()=>live()&&target===pdfWanted&&canPresent(target.revision);
         try {
           const args={sessionId:flight.sessionId,sourceRevision:target.revision};
           let bytes,registeredLayout;
@@ -1145,7 +1152,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           bytes??=await invoke('native_tex_render_pdf',args);
           if(!current())continue;
           const views=await pdf.show(bytes,target.revision,current);
-          if(current()&&views){
+          if(!current())continue;
+          if(views){
             observation=null;
             renderer.reset({clear:false});
             pdfGeometryAvailable=Boolean(registeredLayout&&
@@ -1155,7 +1163,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           }
         }catch(problem){
           if(attempt!==generation||flight.sessionId!==session)return;
-          if(problem?.code!=='revision_mismatch'&&target===pdfWanted){fail(problem);return;}
+          if(!current())continue;
+          if(problem?.code!=='revision_mismatch'){fail(problem);return;}
         }
         target.done=true;
       }
@@ -1303,9 +1312,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   function applyEvent(event) {
     // Successful complete deltas can still be the base of a newer page.
     // An obsolete diagnostic has no such role and must not disable input.
-    if(event.versions?.source_revision<sourceRevision &&
-        (event.event==='Diagnostics' || event.status==='error' ||
-          event.event==='LayoutUpdate' && event.compile?.state!=='Ok'))return;
+    const eventRevision=event.versions?.source_revision;
+    const diagnostic=event.event==='Diagnostics' || event.status==='error' ||
+      event.event==='LayoutUpdate' && event.compile?.state!=='Ok';
+    if(diagnostic && (eventRevision<sourceRevision || richSources.has(eventRevision)&&!canPresent(eventRevision)))return;
     if(event.event==='SessionFailure'){terminal=true;fail(event.failure);return;}
     if(event.event==='ParagraphUpdate'&&event.status==='error'){
       error=event.diagnostics?.map(item=>item.message??String(item)).join('\n').slice(0,2400)||

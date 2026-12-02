@@ -169,7 +169,7 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
   const page=await browser.newPage({viewport:{width:1280,height:900}});
   const prose=inputSource!==source;
   const errors=[], events=[], fonts=new Map();
-  let revision=0, liveSource='', published=null,holdUpdate=null;
+  let revision=0, liveSource='', published=null,holdUpdate=null,waitForUpdate=null;
   const seen=[],sources=new Map();
   let fontMap;
   const locate=name=>execFileSync(join(process.env.RTEX_TEXLIVE_BIN,process.platform==='win32'?'kpsewhich.exe':'kpsewhich'),
@@ -186,6 +186,7 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
     await page.exposeFunction('nativeTestCommand',async(command,args={})=>{
       if(command==='native_tex_open'||command==='native_tex_update'){
         if(holdUpdate)await holdUpdate;
+        if(command==='native_tex_update')await waitForUpdate?.(args.source);
         const next=++revision;
         liveSource=args.source;
         sources.set(next,args.source);
@@ -366,6 +367,52 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
       await page.locator('input#file').setInputFiles({name:'prose-saved.tex',mimeType:'text/plain',buffer:saved});
       await expect.poll(()=>paintedSourceAfter(savedRevision),{timeout:60000}).toBe(expected);
       assert.deepEqual(await doc.locator('p').allTextContents(),[original,edited,next]);
+      {
+        const prior=revision, target=await paperPoint(edited), other=await paperPoint(next);
+        let releaseObsolete,releaseLatest,requested='',latestRequested=false;
+        const obsolete=new Promise(resolve=>{releaseObsolete=resolve;});
+        const latest=new Promise(resolve=>{releaseLatest=resolve;});
+        waitForUpdate=text=>{
+          if(!requested){requested=text;return obsolete;}
+          latestRequested=true;return latest;
+        };
+        try{
+          await page.mouse.click(target.x,target.y);
+          await page.keyboard.press('End');
+          await page.keyboard.insertText('Q');
+          await expect.poll(()=>requested).toContain(edited+'Q');
+          await page.keyboard.press('Backspace');
+          await page.mouse.click(other.x,other.y);
+          await expect(body).toHaveText(edited);
+          releaseObsolete();
+          await expect.poll(()=>latestRequested,{timeout:60000}).toBe(true);
+          await expect.poll(()=>events.length).toBe(0);
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+          const dl=Object.values(published.pages)[0].dl;
+          const row=dl.lines.find(line=>line.items.some(glyph=>glyph[0]==='g'&&glyph[2]===81));
+          assert.ok(row,'The obsolete result contains the erased glyph');
+          const glyph=row.items.find(item=>item[0]==='g'&&item[2]===81);
+          const box=await sheet.locator('canvas').boundingBox();
+          const png=await page.screenshot({scale:'css',caret:'hide',clip:{
+            x:Math.ceil(box.x+glyph[4]*box.width/dl.page_width)+1,
+            y:Math.floor(box.y+(glyph[5]-row.h)*box.height/dl.page_height),
+            width:Math.floor(glyph[6]*box.width/dl.page_width)-2,
+            height:Math.ceil((row.h+row.d)*box.height/dl.page_height),
+          }});
+          const ink=await page.evaluate(async data=>{
+            const image=await createImageBitmap(await(await fetch('data:image/png;base64,'+data)).blob());
+            const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+            const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);image.close();
+            const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+            let dark=0;
+            for(let i=0;i<pixels.length;i+=4)if(pixels[i]<100&&pixels[i+1]<100&&pixels[i+2]<100)dark++;
+            return dark;
+          },png.toString('base64'));
+          const painted=Number(await sheet.getAttribute('data-paint-revision'));
+          assert.deepEqual({ink,painted},{ink:0,painted:prior},'A late compile must not flash an erased glyph onto the page');
+        }finally{waitForUpdate=null;releaseObsolete();releaseLatest();}
+        await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toBe(expected);
+      }
       assert.deepEqual(errors,[]);
       console.log('PASS: plain prose on real rtex pages at 144%, first input frame, undo/redo, exact save and reopen.');
       console.log('Movement in CSS px',JSON.stringify({retained:displacement,confirmed:confirmation}));

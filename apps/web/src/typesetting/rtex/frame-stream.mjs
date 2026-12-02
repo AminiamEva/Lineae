@@ -3,31 +3,41 @@ import {completePageDeltas} from './page-deltas.mjs';
 // rtex transmits changes relative to the preceding complete layout. Consume
 // every delta in wire order, but give the painter only the newest complete
 // image. Preparing fonts or a bitmap never grants permission to publish it.
-export function nativeFrameStream({layout,paragraph,onError}) {
+export function nativeFrameStream({layout,paragraph,onError,canPresent=()=>true}) {
   const deltas=completePageDeltas();
   let full=null,warm=null,active=null,scheduled=false;
+  const ready=item=>item && canPresent(item.message.versions.source_revision);
+  const candidate=()=>ready(full)?full:ready(warm)?warm:null;
   function schedule(){
-    if(scheduled||active||(!full&&!warm))return;
+    if(scheduled||active||!candidate())return;
     scheduled=true;
     queueMicrotask(paint);
   }
   async function paint(){
     scheduled=false;
-    const item=full??warm;
+    const item=candidate();
     if(!item||active)return;
     if(item===full)full=null;else warm=null;
     const job={item};
     active=job;
-    const current=()=>active===job;
+    const current=()=>active===job && ready(item);
     try{
       if(item.pages)await layout(item.message,item.pages,current);
       else await paragraph(item.message,current);
     }catch(error){if(current())onError(error,item.message.versions.source_revision);}
     finally{
-      if(current()){active=null;schedule();}
+      if(active===job){
+        active=null;
+        // A font can arrive after a text edit. Keep the assembled pages for a same-source rebind.
+        if(!ready(item)){
+          if(item.pages)full??=item;else warm??=item;
+        }
+        schedule();
+      }
     }
   }
   return {
+    resume:schedule,
     accept(message){
       if(message.event==='LayoutUpdate'){
         let pages;
