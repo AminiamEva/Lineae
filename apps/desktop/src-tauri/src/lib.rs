@@ -256,6 +256,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         "index.html?native-only-acceptance=1"
     } else if native_input_review {
         "index.html?native-workspace=1"
+    } else if option_env!("LINEAE_RTEX_PROSE_DEFAULT") == Some("1") {
+        "index.html?rtex-prose-geometry=1"
     } else {
         "index.html"
     };

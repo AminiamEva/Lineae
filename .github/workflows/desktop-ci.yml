@@ -78,6 +78,7 @@ jobs:
       - name: Build Windows packages
         if: ${{ !inputs.checks_only }}
         env:
+          LINEAE_RTEX_PROSE_DEFAULT: ${{ github.ref == 'refs/heads/experiment/single-layout-authority' && '1' || '0' }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
         run: npm --prefix apps/desktop run tauri build
