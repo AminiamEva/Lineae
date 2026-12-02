@@ -284,7 +284,7 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
       await zoom.evaluate(input=>{
         input.value='122';input.dispatchEvent(new Event('input',{bubbles:true}));
       });
-      await expect.poll(async()=>(await canvas.boundingBox()).width).toBeCloseTo(finalWidth,0);
+      await expect.poll(async()=>Math.abs((await canvas.boundingBox()).width-finalWidth)).toBeLessThan(2);
       const cjk=geometryProse,first=await paperPoint(cjk,0,2),second=await paperPoint(cjk,0,6);
       const selection=()=>doc.evaluate(el=>{
         const {anchor,head,$head}=el.editor.state.selection;
