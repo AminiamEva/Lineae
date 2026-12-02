@@ -8,6 +8,7 @@ import { rememberAsset, resolveImageAsset, onAssetsChanged } from './project-ass
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
 import { captionMetrics, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
+import { layoutScale } from '../typesetting/layout-geometry.js';
 
 const rasterTypes = new Set(['image/png','image/jpeg','image/jpg','image/pjpeg','image/webp','image/gif','image/avif']);
 let suppressImageClickUntil = 0;
@@ -525,16 +526,27 @@ export const DocumentImage = Node.create({
         const position=getPos();
         if(typeof position==='number') editor.view.dispatch(closeHistory(editor.state.tr).setNodeMarkup(position,undefined,{...node.attrs,...patch}));
       }
+      let cancelResize;
       function startResize(direction,event) {
-        if(event.button!==0)return;
+        if(event.button!==0||cancelResize)return;
         event.preventDefault();event.stopPropagation();
+        const handle=event.currentTarget;
+        const {pointerId}=event;
+        const expected=node;
+        const wrap=node.attrs.wrap;
         const startRect=imageFrame.getBoundingClientRect();
         const pageWidth=editor.view.dom.getBoundingClientRect().width||startRect.width;
         const startX=event.clientX,startY=event.clientY;
         const startWidth=startRect.width,startHeight=startRect.height||1;
-        let changed=false;
-        let resizeFactor=null;
+        if(!startWidth)return;
+        const edge=/^l$/i.test(node.attrs.wrapSide)?'left':'right';
+        const anchorOffset=wrap?(dom.getBoundingClientRect()[edge]-startRect[edge])/layoutScale(dom):0;
+        const session=new AbortController();
+        const {signal}=session;
+        let resized;
+        const showDimensions=(width,wrapWidth)=>window.dispatchEvent(new CustomEvent('lineae-image-resize',{detail:{width,wrapWidth}}));
         const move=pointer=>{
+          if(pointer.pointerId!==pointerId)return;
           const dx=pointer.clientX-startX,dy=pointer.clientY-startY;
           const horizontal=direction.includes('e')?dx:direction.includes('w')?-dx:0;
           const vertical=direction.includes('s')?dy:direction.includes('n')?-dy:0;
@@ -542,28 +554,40 @@ export const DocumentImage = Node.create({
           if(!horizontal&&vertical)width=startWidth*(startHeight+vertical)/startHeight;
           width=Math.max(24,Math.min(pageWidth,width));
           const factor=Math.max(.03,Math.min(1,width/pageWidth));
-          const resized=factor.toFixed(3)+'\\textwidth';
-          if(node.attrs.wrap){
-            dom.style.width=`${factor*100}%`;
-            imageFrame.style.width=node.attrs.width?relativeImageWidth(node.attrs.width,resized):'100%';
+          resized=factor.toFixed(3)+'\\textwidth';
+          if(wrap){
+            // Keep the float's layout box fixed while the image preview changes size.
+            imageFrame.style.transformOrigin=`${edge} top`;
+            imageFrame.style.transform=`translateX(${anchorOffset}px) scale(${width/startWidth})`;
           }else{
             imageFrame.style.width=`${factor*100}%`;
+            image.style.width='100%';
+            image.style.height='';
           }
-          image.style.width='100%';
-          image.style.height='';
-          window.dispatchEvent(new CustomEvent('lineae-image-resize',{detail:{width:node.attrs.wrap?(node.attrs.width??resized):resized,wrapWidth:node.attrs.wrap?resized:undefined}}));
-          resizeFactor=factor;
-          changed=true;
+          showDimensions(resized,wrap?resized:undefined);
         };
-        const finish=()=>{
-          window.removeEventListener('pointermove',move);
-          window.removeEventListener('pointerup',finish);
-          if(!changed||resizeFactor===null)return;
-          const width=resizeFactor.toFixed(3)+'\\textwidth';
-          update(node.attrs.wrap?{width,wrapWidth:width,height:null}:{width,height:null},node);
+        const finish=commit=>{
+          session.abort();
+          cancelResize=null;
+          if(handle.hasPointerCapture(pointerId))handle.releasePointerCapture(pointerId);
+          if(!resized)return;
+          if(wrap){
+            imageFrame.style.transform='';
+            imageFrame.style.transformOrigin='';
+          }
+          if(commit&&node===expected){
+            update(wrap?{width:resized,wrapWidth:resized,height:null}:{width:resized,height:null},expected);
+          }else if(!destroyed){
+            if(!wrap)refresh();
+            showDimensions(node.attrs.width,wrap?node.attrs.wrapWidth:undefined);
+          }
         };
-        window.addEventListener('pointermove',move);
-        window.addEventListener('pointerup',finish,{once:true,capture:true});
+        cancelResize=()=>finish(false);
+        handle.setPointerCapture(pointerId);
+        dom.addEventListener('dragstart',event=>event.preventDefault(),{capture:true,signal});
+        handle.addEventListener('pointermove',move,{signal});
+        handle.addEventListener('pointerup',pointer=>{if(pointer.pointerId===pointerId)finish(true);},{signal});
+        handle.addEventListener('lostpointercapture',pointer=>{if(pointer.pointerId===pointerId)finish(false);},{signal});
       }
 
       const size=document.createElement('button');
@@ -799,7 +823,7 @@ export const DocumentImage = Node.create({
       });
       layoutObserver.observe(dom);
       refresh();
-      return {dom,stopEvent:event=>button.contains(event.target)||controls.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
+      return {dom,stopEvent:event=>button.contains(event.target)||controls.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
     };
   },
 });

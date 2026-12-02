@@ -1,0 +1,39 @@
+\documentclass{article}
+\usepackage{mathtools}
+\usepackage{amscd}
+
+\newenvironment{mymatrix}{\begin{pmatrix}}{\end{pmatrix}}
+
+\begin{document}
+The inline formula $a+b$ is editable.
+
+\[
+\begin{psmallmatrix}
+  a & b \\ % Keep this comment when editing in Source mode.
+  c & d
+\end{psmallmatrix}
+\]
+
+This paragraph stays editable between opaque formulas.
+
+\[
+\sum_{\begin{subarray}{c}
+  i>0 \\ j>0
+\end{subarray}} a_{ij}
+\]
+
+\[
+\begin{CD}
+  A @>>> B \\
+  @VVV @VVV \\
+  C @>>> D
+\end{CD}
+\]
+
+\[
+\begin{mymatrix} a & b \\ c & d \end{mymatrix}
+\]
+
+The following displayed equation is still editable.
+\begin{equation} a=b \end{equation}
+\end{document}

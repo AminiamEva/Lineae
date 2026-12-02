@@ -49,6 +49,17 @@ test('native matrix row and column commands preserve the current cell inside a f
   assert.equal(expandMatrix(snapshot,snapshot.slots.find(slot=>slot.raw==='x'),1,'column'),null);
 });
 
+test('common matrix and cases cells keep their environment after a local edit',()=>{
+  for(const name of ['matrix','pmatrix','bmatrix','Bmatrix','vmatrix','Vmatrix','cases']){
+    const source='\\begin{'+name+'}a&b\\\\c&d\\end{'+name+'}';
+    const math=projectMath(source);
+    assert.equal(math.supported,true,name);
+    const slot=math.slots.find(slot=>slot.role==='nucleus'&&slot.raw==='b');
+    const result=applySlotEdit(math,{slotId:slot.id,from16:0,to16:1,insert:'z'});
+    assert.deepEqual(result.patch,{from:source.indexOf('&b')+1,to:source.indexOf('&b')+2,insert:'z'},name);
+  }
+});
+
 test('a native nested hit follows MathLive ancestry rather than the first fraction',()=>{
   const snapshot=projectMath(String.raw`\frac{\frac{7}{}}{c}`);
   const den=snapshot.slots.find(slot=>slot.role==='denominator'&&slot.raw==='');
@@ -246,6 +257,16 @@ test('aligned and gathered rows preserve separate owners and their original row 
       assert.ok(math.projection.includes('\\def\\LineaeNativeCell'));
     }
   }
+});
+
+test('native alignment slots preserve starred row breaks and explicit row spacing',()=>{
+  const source='\\begin{aligned}a&=b\\\\*[6pt]\r\nc&=d\\end{aligned}';
+  const math=projectMath(source);
+  assert.equal(math.supported,true);
+  const slot=math.slots.find(slot=>slot.role==='nucleus'&&slot.raw==='d');
+  const result=applySlotEdit(math,{slotId:slot.id,from16:0,to16:1,insert:'e'});
+  assert.equal(result.source,source.replace('=d','=e'));
+  assert.equal(projectMath(source.replace('6pt','\\jot')).supported,false);
 });
 
 const field = (snapshot, role, raw) => snapshot.slots.find(s => s.role === role && (raw === undefined || s.raw === raw));

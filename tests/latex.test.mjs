@@ -416,7 +416,7 @@ test('parses extended math environments as math blocks', () => {
   for (const environment of [
     ['alignat', '\\begin{alignat}{2}\na&=b & c&=d\n\\end{alignat}'],
     ['eqnarray', '\\begin{eqnarray}\na&=&b\n\\end{eqnarray}'],
-    ['smallmatrix', '\\begin{smallmatrix}\na&b\\\\c&d\n\\end{smallmatrix}'],
+    ['smallmatrix', '\\[\\begin{smallmatrix}\na&b\\\\c&d\n\\end{smallmatrix}\\]'],
   ]) {
     const [name, body] = environment;
     const source = '\\documentclass{article}\n\\begin{document}\n\n' + body + '\n\n\\end{document}\n';
@@ -429,7 +429,8 @@ test('parses extended math environments as math blocks', () => {
 test('exports title and math structures with the required outer commands', () => {
   const parts = parseDocument('\\documentclass{article}\n\\title{Example}\n\\begin{document}\n\\end{document}\n');
   const cases = String.raw`\begin{cases}1&x>0\\0&x\le0\end{cases}`;
-  const body = serialize(importBlocks(cases)[0]);
+  assert.deepEqual(importBlocks(cases),[{type:'raw',attrs:{source:cases}}]);
+  const body = serialize(importBlocks('\\[' + cases + '\\]')[0]);
   assert.ok(body.startsWith('\\[' + cases + '\\]'));
   const source = exportDocument(parts, body);
   assert.match(source, /\\begin\{document\}\n\\maketitle/);
@@ -447,6 +448,20 @@ test('uses side limits for inline operators without changing the source', () => 
   assert.equal(mathDocumentSource(editing, source, { inline:true }), source);
   assert.equal(mathEditorSource('\\displaystyle{\\lim_{x\\to0}f(x)}', { inline:true }),
     '\\displaystyle{\\lim_{x\\to0}f(x)}');
+});
+
+test('alignment row edits preserve untouched tags, comments and literal row spacing', () => {
+  const source='\\begin{alignat}{1}a&=b\\label{first}\\\\*[6pt]\r\n'+
+    'c&=d\\notag\\\\\r\ne&=f\\tag*{Last}% \\tag{fake}\r\n\\end{alignat}';
+  const editing=mathEditorSource(source);
+  assert.equal(mathDocumentSource(editing,source),source);
+  assert.equal(mathDocumentSource(editing.replace('c&=d','c&=x'),source),source.replace('c&=d','c&=x'));
+  const inserted=mathDocumentSource(editing.replace('c&=d','g&=h\\\\\r\nc&=d'),source);
+  assert.deepEqual(numberedMathRows({latex:inserted}),[
+    {index:0,label:'first'}, {index:1,label:null}, {index:2,label:null,unnumbered:true},
+    {index:3,label:null,tag:'Last',tagStar:true},
+  ]);
+  assert.equal(mathDocumentSource(mathEditorSource(inserted).replace('g&=h\\\\\r\n',''),inserted),source);
 });
 
 test('counts numbered alignment rows while skipping nested matrices and suppressed rows', () => {

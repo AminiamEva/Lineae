@@ -14,6 +14,7 @@ import {importTabularx,importLongtable} from './tabularx.mjs';
 import {importTextEnvironment} from './text-environments.mjs';
 import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
+import {displayEnvironment,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
 
 let namedSizes = namedFontSizes('');
 export function setNamedFontSizes(sizes) { namedSizes = sizes; }
@@ -36,14 +37,32 @@ function importedTableCells(row,specs,layout) {
 const rawNode = source => ({type:'raw', attrs:{source}});
 
 function inlineContent(text, groups=false) {
-  const parsed = parseInline(text,0,{groups});
+  let parsed;
+  if (text.includes('\\begin{math}')) {
+    parsed = [];
+    let cursor = 0;
+    for (const token of sourceStructure(text)) {
+      if (!token.topLevel || token.kind !== 'begin' || token.value !== '\\begin{math}') continue;
+      const close = environmentEnd(text, token.index, 'math');
+      const prefix = parseInline(text.slice(cursor, token.index), 0, {groups});
+      if (!close || !prefix) return null;
+      parsed.push(...prefix, {math: text.slice(token.end, close.start), delimiters: ['math']});
+      cursor = close.end;
+    }
+    const suffix = parseInline(text.slice(cursor), 0, {groups});
+    if (!suffix) return null;
+    parsed.push(...suffix);
+  } else parsed = parseInline(text,0,{groups});
   if (!parsed) return null;
   function convert(parts, marks = []) {
     return parts.flatMap(part => {
       if (typeof part === 'string') return part ? [{ type: 'text', text: part, marks }] : [];
       if (part.textCommand) return [{ type: 'text', text: textCommands[part.textCommand], marks: [...marks, { type: 'textCommand', attrs: { name: part.textCommand } }] }];
       if (part.lipsum !== undefined) return [{ type: 'lipsum', attrs: { range: part.lipsum } }];
-      if (part.math !== undefined) return [{ type: 'math', attrs: { latex: part.math, display: false, delimiter: part.delimiters[0] } }];
+      if (part.math !== undefined) {
+        if (!supportedMathBody(part.math)) throw new Error('Unsupported math environment');
+        return [{ type: 'math', attrs: { latex: part.math, display: false, delimiter: part.delimiters[0] } }];
+      }
       if (part.ref !== undefined) return [{ type: 'ref', attrs: { key: part.ref, ...part.referenceAttrs, ...(part.equation && {equation:true}) } }];
       if (part.cite !== undefined) return [{ type: 'cite', attrs: { key: part.cite, ...part.referenceAttrs } }];
       if (part.footnote !== undefined) return [{ type: 'footnote', attrs: { text: part.footnote } }];
@@ -349,9 +368,13 @@ export function importBlock(block, options={}) {
     const content=parseDocument(body,{fragment:true})?.blocks.flatMap(raw=>importBlocks(raw))??[];
     return {type:'multiColumn',attrs:{count,starred},content:content.length?content:[{type:'paragraph'}]};
   }
-  const math = text.match(/^\\\[([\s\S]*?)\\\]$/) ?? text.match(/^\$\$([\s\S]*?)\$\$$/) ?? text.match(/^\\begin\{equation\*?\}([\s\S]*?)\\end\{equation\*?\}$/);
+  const wrappedMath = /^\\begin\{(equation\*?|displaymath)\}/.exec(text);
+  const wrappedEnd = wrappedMath && environmentEnd(text, 0, wrappedMath[1]);
+  const math = text.match(/^\\\[([\s\S]*?)\\\]$/) ?? text.match(/^\$\$([\s\S]*?)\$\$$/) ??
+    (wrappedEnd?.end === text.length && [null, text.slice(wrappedMath[0].length, wrappedEnd.start)]);
   if (math) {
-    const delimiter = text.startsWith('$$') ? '$$' : text.match(/^\\begin\{(equation\*?)\}/)?.[1] ?? '\\[';
+    const delimiter = text.startsWith('$$') ? '$$' : wrappedMath?.[1] ?? '\\[';
+    if (!supportedMathBody(math[1])) return rawNode(block);
     const candidate = delimiter === 'equation' ? /(?<!\\)\\label\{([^{}\s]+)\}(\s*)$/.exec(math[1]) : null;
     const sameLine = candidate ? math[1].slice(math[1].lastIndexOf('\n',candidate.index-1)+1,candidate.index) : '';
     const trailing = /(^|[^\\])(?:\\\\)*%/.test(sameLine) ? null : candidate;
@@ -366,8 +389,12 @@ export function importBlock(block, options={}) {
     return { type: 'mathBlock', attrs: { latex, display: true, delimiter,
       ...(label && {label}), ...(labelSource && {labelSource}), ...(leading && {labelBefore:true}) } };
   }
-  const environment = text.match(/^\\begin\{(align\*?|alignat\*?|flalign\*?|xalignat\*?|xxalignat\*?|IEEEeqnarray|eqnarray\*?|gather\*?|multline\*?|multlined|displaymath|math|split|aligned|alignedat|gathered|cases|dcases|drcases|rcases|[pbBvV]?matrix|[pbBvV]?smallmatrix|array|darray|subarray|empheq)\}([\s\S]*?)\\end\{\1\}$/);
-  if (environment) return { type: 'mathBlock', attrs: { latex: text, display: true } };
+  const environment = displayEnvironment(text);
+  if (environment) {
+    const close = environmentEnd(text, 0, environment);
+    return close?.end === text.length && supportedDisplayBody(environment, text.slice(environment.length + 8, close.start))
+      ? { type: 'mathBlock', attrs: { latex: text, display: true } } : rawNode(block);
+  }
   const quote = text.match(/^\\begin\{quote\}([\s\S]*?)\\end\{quote\}$/);
   if (quote) {
     const content = paragraphs(quote[1]);
@@ -537,6 +564,7 @@ function importSegment(block,options) {
     const environment=token.kind==='begin'?
       (/^\\begin\{([^{}\r\n]+)\}$/.exec(token.value)?.[1]??null):null;
     const closing=environment&&environmentEnd(block,token.index,environment);
+    if(environment==='math'&&closing&&supportedMathBody(block.slice(token.end,closing.start)))continue;
     if(closing) {
       const prefix=block.slice(cursor,token.index);
       const start=prefix.trim()?token.index:cursor;
@@ -553,10 +581,18 @@ function importSegment(block,options) {
       if(cursor>end)nodes.push(rawNode(block.slice(end,cursor)));
       continue;
     }
+    if (token.kind==='inlineMath' && !supportedMathBody(token.latex)) {
+      append(importBlock(block.slice(cursor,token.index),options));
+      append(rawNode(block.slice(token.index,token.end)));
+      cursor=token.end;
+      continue;
+    }
     if (token.kind==='displayMath') {
       const before=importBlock(block.slice(cursor,token.index),options);
       append(before);
-      append({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}},token.end);
+      if (supportedMathBody(token.latex))
+        append({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}},token.end);
+      else append(rawNode(block.slice(token.index, token.end)));
       cursor=token.end;
       continue;
     }
