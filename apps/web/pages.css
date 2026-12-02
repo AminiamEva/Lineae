@@ -678,6 +678,32 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 @font-face { font-family:"Latin Modern Roman"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman12-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman12-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman12-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 17"; src:url("./assets/fonts/latin-modern/lmroman17-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 17"; src:url("./assets/fonts/latin-modern/lmroman12-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 17"; src:url("./assets/fonts/latin-modern/lmroman12-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 17"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 9"; src:url("./assets/fonts/latin-modern/lmroman9-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 9"; src:url("./assets/fonts/latin-modern/lmroman9-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 9"; src:url("./assets/fonts/latin-modern/lmroman9-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 9"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 8"; src:url("./assets/fonts/latin-modern/lmroman8-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 8"; src:url("./assets/fonts/latin-modern/lmroman8-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 8"; src:url("./assets/fonts/latin-modern/lmroman8-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 8"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 7"; src:url("./assets/fonts/latin-modern/lmroman7-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 7"; src:url("./assets/fonts/latin-modern/lmroman7-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 7"; src:url("./assets/fonts/latin-modern/lmroman7-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 7"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 6"; src:url("./assets/fonts/latin-modern/lmroman6-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 6"; src:url("./assets/fonts/latin-modern/lmroman6-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 6"; src:url("./assets/fonts/latin-modern/lmroman7-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 6"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 5"; src:url("./assets/fonts/latin-modern/lmroman5-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 5"; src:url("./assets/fonts/latin-modern/lmroman5-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 5"; src:url("./assets/fonts/latin-modern/lmroman7-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 5"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman Caps"; src:url("./assets/fonts/latin-modern/lmromancaps10-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Mono"; src:url("./assets/fonts/latin-modern/lmmono10-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Math"; src:url("./vendor/mp-tikz-wasm/bundles/otf-fonts/files/fonts/opentype/public/lm-math/latinmodern-math.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
@@ -688,6 +714,18 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 /* TeX takes ASCII math relations (< > = + /) from the text font cmr12, not the
    symbol font; the Lineae subsets omit < > so fall back to the same design. */
 @font-face { font-family:"Latin Modern Roman 12 ASCII"; src:url("./assets/fonts/latin-modern/lmroman12-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0020-007E; }
+
+/* XeLaTeX picks the Latin Modern optical size face from the requested size
+   (eu1lmr.fd); --tex-optical-* is only set for xelatex pages, and a missing
+   var makes the whole declaration inherit, leaving other engines untouched. */
+[data-tex-size="5"] { font-family:var(--tex-optical-5),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="6"] { font-family:var(--tex-optical-6),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="7"] { font-family:var(--tex-optical-7),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="8"] { font-family:var(--tex-optical-8),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="9"] { font-family:var(--tex-optical-9),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="10"] { font-family:var(--tex-optical-10),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="12"] { font-family:var(--tex-optical-12),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="17"] { font-family:var(--tex-optical-17),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
 
 .document-page {
   --page-gap:24px;
@@ -1848,6 +1886,11 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .document-page .ProseMirror [data-tex-paragraph] .math-inline math-field { margin-block: -.35em; }
 .tex-paragraph-break{display:block;height:0;line-height:0;pointer-events:none;}
 .tex-interchar-glue{display:inline-block;height:0;text-indent:0;pointer-events:none;}
+/* XeLaTeX metrics measure a sized line from its glyph ink, not from a CSS font
+   box, so the run must not raise the line box; a .tex-line-strut then sets the
+   TeX interline ascent (see paragraph-layout.js). Other engines keep the CSS box. */
+[data-tex-engine="xelatex"] [data-tex-size]{line-height:0;}
+.tex-line-strut{display:inline-block;width:0;height:0;vertical-align:baseline;pointer-events:none;}
 .document-page .ProseMirror p[data-tex-paragraph] :is(.tex-interchar-glue,.math-inline,.ref-node,.cite-node){white-space:nowrap;}
 .tex-discretionary-hyphen::before{content:"-";}
 

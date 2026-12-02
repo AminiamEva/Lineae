@@ -175,6 +175,34 @@ const ZIHAO_TEX = {
 };
 const STANDARD_BASELINE = { 10: 12, 11: 13.6, 12: 14.5 };
 const STANDARD_INDENT = { 10: 15, 11: 17, 12: 18 };
+// size10/11/12.clo: the named size commands by class option, in TeX points.
+const CLASS_SIZE_TABLES = {
+  10: { tiny: 5, scriptsize: 7, footnotesize: 8, small: 9, normalsize: 10, large: 12, Large: 14.4, LARGE: 17.28, huge: 20.74, Huge: 24.88 },
+  11: { tiny: 6, scriptsize: 8, footnotesize: 9, small: 10, normalsize: 10.95, large: 12, Large: 14.4, LARGE: 17.28, huge: 20.74, Huge: 24.88 },
+  12: { tiny: 6, scriptsize: 8, footnotesize: 10, small: 10.95, normalsize: 12, large: 14.4, Large: 17.28, LARGE: 20.74, huge: 24.88, Huge: 24.88 },
+};
+// ctex-c5size.clo / ctex-cs4size.clo redefine the named sizes from zihao values.
+// ctex only ships these two tables; scheme=chinese picks zihao 5 unless a class
+// size option (which selects the standard tables) or zihao option overrides it.
+const CTEX_SIZE_TABLES = {
+  5: { tiny: '7', scriptsize: '-6', footnotesize: '6', small: '-5', normalsize: '5', large: '-4', Large: '-3', LARGE: '-2', huge: '2', Huge: '1' },
+  '-4': { tiny: '-6', scriptsize: '6', footnotesize: '-5', small: '5', normalsize: '-4', large: '-3', Large: '-2', LARGE: '2', huge: '-1', Huge: '1' },
+};
+
+export function namedFontSizes(preamble = '') {
+  const options = (/\\documentclass(?:\[([^\]]*)\])?/.exec(preamble)?.[1] ?? '')
+    .split(',').map(option => option.trim());
+  const explicitSize = options.includes('12pt') ? 12 : options.includes('11pt') ? 11 : options.includes('10pt') ? 10 : null;
+  const chinese = resolveChineseProfile({ preamble });
+  const zihao = chinese.scheme === 'chinese' ? String(chinese.zihao) : null;
+  const ctexTable = zihao && (chinese.zihaoExplicit ? CTEX_SIZE_TABLES[zihao]
+    : explicitSize === null ? CTEX_SIZE_TABLES['5'] : null);
+  const base = CLASS_SIZE_TABLES[explicitSize ?? 10];
+  return Object.fromEntries(Object.keys(base).map(name => [
+    name,
+    Number((ctexTable ? ZIHAO_TEX[ctexTable[name]] : base[name]).toFixed(4)),
+  ]));
+}
 
 export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const match = /\\documentclass(?:\[([^\]]*)\])?\{([^{}]+)\}/.exec(preamble);

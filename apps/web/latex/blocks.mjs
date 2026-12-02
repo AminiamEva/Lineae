@@ -13,6 +13,10 @@ import {importTblr,environmentEnd,trivia} from './tblr.mjs';
 import {importTabularx,importLongtable} from './tabularx.mjs';
 import {importTextEnvironment} from './text-environments.mjs';
 import {tableStyleParts} from './table-styles.mjs';
+import {namedFontSizes} from './typeset-layout.mjs';
+
+let namedSizes = namedFontSizes('');
+export function setNamedFontSizes(sizes) { namedSizes = sizes; }
 
 function importedTableCells(row,specs,layout) {
   return row.cells.map((cell,index) => {
@@ -52,6 +56,7 @@ function inlineContent(text, groups=false) {
         return convert(part.children, [...marks, mark]);
       }
       const attrs = part.points ? { fontSize: part.points + 'pt' } :
+        part.attribute === 'size' ? (namedSizes[part.value] === undefined ? null : { fontSize: namedSizes[part.value] + 'pt' }) :
         part.attribute === 'color' ? { color: part.value } :
         part.attribute === 'background' ? { backgroundColor: part.value } :
         part.attribute === 'face' ? { fontFamily: part.value } : null;

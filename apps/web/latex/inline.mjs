@@ -1,5 +1,6 @@
 export const fontFamilies = { Georgia: '\\rmfamily', Arial: '\\sffamily', monospace: '\\ttfamily' };
-export const fontSizes = { 1: '\\scriptsize', 2: '\\small', 3: '\\normalsize', 4: '\\large', 5: '\\Large', 6: '\\LARGE', 7: '\\Huge' };
+const namedSizeCommands = new Set(['tiny', 'scriptsize', 'footnotesize', 'small', 'normalsize', 'large', 'Large', 'LARGE', 'huge', 'Huge']);
+const sizeDeclarationPattern = new RegExp('^\\\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])(?:[ \\t]|\\r?\\n[ \\t]*)?');
 export const lipsumAt=source=>/^\\lipsum(?![A-Za-z])(?:\[([^\]]*)\])?/.exec(source);
 
 const textSymbols = {
@@ -101,6 +102,16 @@ export function parseInline(source, depth = 0, options = {}) {
       cursor+=reference.end;continue;
     }
 
+    // A size declaration applies from here to the end of the current group.
+    const sizeDeclaration = rest.match(sizeDeclarationPattern);
+    if (sizeDeclaration) {
+      const children = parseInline(rest.slice(sizeDeclaration[0].length), depth + 1, options);
+      if (!children) return null;
+      nodes.push({ attribute: 'size', value: sizeDeclaration[1], children });
+      cursor = source.length;
+      continue;
+    }
+
     const emphasis = rest.match(/^\\(textbf|textit|emph|textsl|sout|underline)\{/);
     const underline = rest.match(/^\\(uline|uuline|uwave)\{/);
     const circled = rest.match(/^\\textcircled\{/);
@@ -110,10 +121,10 @@ export function parseInline(source, depth = 0, options = {}) {
     const fontCommand = rest.match(/^\\(texttt|textsf|textrm)\{/);
     const color = rest.match(/^\\textcolor\[HTML\]\{([0-9a-f]{6})\}\{/i);
     const background = rest.match(/^\\colorbox\[HTML\]\{([0-9a-f]{6})\}\{/i);
-    const points = rest.match(/^\{\\fontsize\{(\d{1,2})\}\{\d{1,2}\}\\selectfont /);
-    const group = rest.match(/^\{(\\[A-Za-z]+) /);
+    const points = rest.match(/^\{\\fontsize\{([\d.]+)(?:pt)?\}\{[\d.]+(?:pt)?\}\\selectfont(?:[ \t]|\r?\n[ \t]*)?/);
+    const group = rest.match(/^\{(\\[A-Za-z]+)(?:[ \t]|\r?\n[ \t]*)/);
     const family = group && Object.keys(fontFamilies).find(key => fontFamilies[key] === group[1]);
-    const size = group && Object.keys(fontSizes).find(key => fontSizes[key] === group[1]);
+    const size = group && namedSizeCommands.has(group[1].slice(1)) ? group[1].slice(1) : undefined;
     if (!emphasis && !underline && !circled && !plain && !style && !script && !fontCommand && !color && !background && !family && !size && !points) return null;
     const start = (emphasis ?? underline ?? circled ?? plain ?? style ?? script ?? fontCommand ?? color ?? background ?? points ?? group)[0].length;
     let balance = 1;
