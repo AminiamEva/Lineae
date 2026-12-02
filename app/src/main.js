@@ -22,6 +22,7 @@
       "nav.previews": "Screenshots",
       "nav.tech": "Tech",
       "nav.start": "Get started",
+      "nav.docs": "Docs",
       "nav.donate": "Donate",
       "cta.try": "Try online ↗",
       "cta.try2": "Try online",
