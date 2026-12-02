@@ -105,6 +105,7 @@ html[data-theme="dark"] .brand .logo-dark{display:block}
   padding:6px 2px;border-bottom:1px solid transparent;transition:border-color .2s var(--ease);
 }
 .site-nav a.nav-link:hover{border-bottom-color:var(--ink)}
+.site-nav a.nav-link[href^="#"]{color:var(--ink-3)}
 .head-actions{display:flex;align-items:center;gap:10px}
 .icon-btn{
   display:inline-flex;align-items:center;justify-content:center;
