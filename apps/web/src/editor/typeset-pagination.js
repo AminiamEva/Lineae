@@ -6,6 +6,7 @@ import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
 import {appendPageRegionGuides} from '../ui/page-region-guides.mjs';
 import { planPagination, planTableRows } from '../../latex/typeset-layout.mjs';
+import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { setHeadingBase } from '../../latex/blocks.mjs';
 import { readPageFurniture, pageFurnitureText, furnitureSlots } from '../../latex/page-furniture.mjs';
@@ -186,6 +187,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
   let frame = 0;
   let profile = engineProfile.documentStyle();
+  let displayFrame = null;
   let furniture = readPageFurniture();
   let layoutBody = '';
   let maketitle = false;
@@ -403,6 +405,50 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     sheetCount = count;
   }
 
+  // A class-native XeLaTeX document wraps the current paragraph at the class
+  // \linewidth, so the page frame must carry the class page registers rather
+  // than the article-10pt display metrics. update() captures the display
+  // values main.js derived from readPageSetup before this override; every
+  // other engine or preamble keeps them.
+  function frameValues(values) {
+    for (const [name, value] of Object.entries(values)) {
+      if (value) page.style.setProperty('--' + name, value);
+      else page.style.removeProperty('--' + name);
+    }
+  }
+
+  function applyFrame() {
+    const layout = profile?.pageLayout;
+    const context = profile?.paragraphContext;
+    const setup = readPageSetup(paragraphPreamble);
+    const classFrame = engineProfile.engine === 'xelatex' && context?.frame === 'class' && layout &&
+      (layout.paper === null ? profile.rawClassName === 'minimal' : layout.paper === setup.paper);
+    if (!classFrame) {
+      if (displayFrame) frameValues(displayFrame);
+      editable.style.removeProperty('column-gap');
+      return;
+    }
+    const texPx = 96 / 72.27;
+    const px = value => (value * texPx).toFixed(4) + 'px';
+    // Pages mode shows the current column; flow mode splits the text block
+    // with the class \columnsep. minimal.cls has no paper: show its kernel
+    // text block with the 1in origin on every side.
+    const contentWidth = layout.paper === null || mode === 'flow' ? layout.textWidth : layout.columnWidth;
+    const width = layout.paper === null ? layout.textWidth + layout.leftMargin + layout.rightMargin : layout.paperWidth;
+    const height = layout.paper === null ? layout.textHeight + 2 * layout.topMargin : layout.paperHeight;
+    const bottom = layout.paper === null ? layout.topMargin : layout.paperHeight - layout.topMargin - layout.textHeight;
+    frameValues({
+      'page-width': px(width),
+      'page-height': px(height),
+      'page-margin-top': px(layout.topMargin),
+      'page-margin-right': px(Math.max(0, width - layout.leftMargin - contentWidth)),
+      'page-margin-bottom': px(Math.max(0, bottom)),
+      'page-margin-left': px(layout.leftMargin),
+    });
+    if (layout.twocolumn) editable.style.columnGap = px(layout.columnSep);
+    else editable.style.removeProperty('column-gap');
+  }
+
   function applyProfile(preamble) {
     paragraphPreamble=preamble;
     profile = engineProfile.documentStyle(preamble);
@@ -492,6 +538,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       reportCjkPrecision(show ? (fonts.cjk || family) : null);
     }
     else reportCjkPrecision?.(null);
+    applyFrame();
   }
 
   function layoutFlow() {
@@ -1171,6 +1218,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       repaginate();
     },
     update(preamble, body = '') {
+      const capture = name => page.style.getPropertyValue(name);
+      displayFrame = {
+        'page-width': capture('--page-width'),
+        'page-height': capture('--page-height'),
+        'page-margin-top': capture('--page-margin-top'),
+        'page-margin-right': capture('--page-margin-right'),
+        'page-margin-bottom': capture('--page-margin-bottom'),
+        'page-margin-left': capture('--page-margin-left'),
+      };
       layoutBody = body;
       applyProfile(preamble);
       repaginate();
@@ -1193,6 +1249,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     },
     setMode(next) {
       mode = next === 'flow' ? 'flow' : 'pages';
+      applyFrame();
       repaginate();
       return mode;
     },

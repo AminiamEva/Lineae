@@ -1,6 +1,6 @@
 const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
-import { classDeclaration } from './counter-profile.mjs';
+import { classDeclaration, texDeclarations } from './counter-profile.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -305,6 +305,32 @@ function headingParameters(baseClassName, metrics) {
   };
 }
 
+// Local line-box context for the current paragraph. Only a class declaration
+// the browser can trust may drive the page frame and the breaker: an unknown
+// class/size keeps the display fallback, and geometry.sty (or a runtime
+// \geometry) owns the text block. Everything else (macro preamble, packages,
+// language options) is opaque to this context and stays in Source.
+const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook']);
+function paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline) {
+  const source = texDeclarations(preamble);
+  const geometry = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b[^}]*\}/.test(source) || /\\geometry\s*\{/.test(source);
+  const frame = declaration.present && classSizeAuthoritative && !geometry &&
+    FRAME_CLASSES.has(rawClassName) ? 'class' : 'display';
+  return {
+    frame,
+    lineWidth: cssPoints(pageLayout.columnWidth),
+    columnSep: cssPoints(pageLayout.columnSep),
+    parIndent: cssPoints(indent),
+    baselineSkip: cssPoints(baseline),
+    // Class defaults for the remaining local paragraph skips; left/right
+    // indent and family/series/shape stay with the editable DOM and marks.
+    leftIndent: '0pt',
+    rightIndent: '0pt',
+    beforeSkip: '0pt',
+    afterSkip: '0pt',
+  };
+}
+
 export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const declaration = classDeclaration(preamble);
   const options = declaration.options;
@@ -395,6 +421,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     pageStyle: pagestyle || defaultStyle,
     twoside,
     pageLayout,
+    paragraphContext: paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline),
     indentFirst: chineseScheme ? chinese.autoindent : /\\usepackage(?:\[[^\]]*\])?\{[^}]*indentfirst\b/.test(preamble),
     fonts,
     classPresent: declaration.present,

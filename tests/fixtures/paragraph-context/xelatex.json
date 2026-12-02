@@ -1,0 +1,893 @@
+{
+  "engine": "xelatex",
+  "version": "XeTeX 3.141592653-2.6-0.999998 (TeX Live 2026)",
+  "cases": {
+    "article-a4paper+12pt": {
+      "class": "article",
+      "options": "a4paper,12pt",
+      "params": {
+        "textwidth": 390.0,
+        "columnwidth": 390.0,
+        "parindent": 18.0,
+        "baselineskip": 14.5,
+        "twocolumn": 0
+      },
+      "paragraphs": [
+        {
+          "source": "Please examine how bold \\textbf{words stay aligned} and italic \\textit{shapes keep their width} plus monospaced \\texttt{inline code samples} remain faithful to the class line width. A second sentence adds enough ordinary text to force a third and a fourth line, so the current paragraph is measured without any horizontal indentation at its start.",
+          "rows": [
+            {
+              "text": "Please examine how bold words stay aligned and italic shapes keep their",
+              "baseline": 140.742,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Bold",
+                "LMRoman12-Italic",
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.417,
+              "top": 127.149,
+              "bottom": 144.197
+            },
+            {
+              "text": "width plus monospaced inline code samples remain faithful to the class",
+              "baseline": 155.188,
+              "size": 11.955,
+              "fonts": [
+                "LMMono12-Regular",
+                "LMRoman12-Italic",
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.427,
+              "top": 141.714,
+              "bottom": 158.906
+            },
+            {
+              "text": "line width. A second sentence adds enough ordinary text to force a third and",
+              "baseline": 169.634,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.428,
+              "top": 156.16,
+              "bottom": 172.981
+            },
+            {
+              "text": "a fourth line, so the current paragraph is measured without any horizontal",
+              "baseline": 184.08,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.44,
+              "top": 170.606,
+              "bottom": 187.427
+            },
+            {
+              "text": "indentation at its start.",
+              "baseline": 198.526,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 223.022,
+              "top": 185.052,
+              "bottom": 201.873
+            }
+          ]
+        },
+        {
+          "source": "The following paragraph keeps the class parindent at its opening line and adds enough ordinary text to wrap onto two more lines. Its baseline grid continues the same rhythm established above, and the closing sentence leaves a short final line for comparison.",
+          "rows": [
+            {
+              "text": "The following paragraph keeps the class parindent at its opening line",
+              "baseline": 212.971,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 120.817,
+              "right": 491.428,
+              "top": 199.497,
+              "bottom": 216.318
+            },
+            {
+              "text": "and adds enough ordinary text to wrap onto two more lines. Its baseline",
+              "baseline": 227.417,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.428,
+              "top": 213.943,
+              "bottom": 230.764
+            },
+            {
+              "text": "grid continues the same rhythm established above, and the closing sentence",
+              "baseline": 241.863,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.44,
+              "top": 228.389,
+              "bottom": 245.21
+            },
+            {
+              "text": "leaves a short final line for comparison.",
+              "baseline": 256.309,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 303.397,
+              "top": 242.835,
+              "bottom": 259.656
+            }
+          ]
+        },
+        {
+          "source": "A short third paragraph closes the sample.",
+          "rows": [
+            {
+              "text": "A short third paragraph closes the sample.",
+              "baseline": 270.755,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 120.817,
+              "right": 339.92,
+              "top": 257.281,
+              "bottom": 274.102
+            }
+          ]
+        }
+      ]
+    },
+    "report-a4paper+12pt": {
+      "class": "report",
+      "options": "a4paper,12pt",
+      "params": {
+        "textwidth": 390.0,
+        "columnwidth": 390.0,
+        "parindent": 18.0,
+        "baselineskip": 14.5,
+        "twocolumn": 0
+      },
+      "paragraphs": [
+        {
+          "source": "Please examine how bold \\textbf{words stay aligned} and italic \\textit{shapes keep their width} plus monospaced \\texttt{inline code samples} remain faithful to the class line width. A second sentence adds enough ordinary text to force a third and a fourth line, so the current paragraph is measured without any horizontal indentation at its start.",
+          "rows": [
+            {
+              "text": "Please examine how bold words stay aligned and italic shapes keep their",
+              "baseline": 140.742,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Bold",
+                "LMRoman12-Italic",
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.417,
+              "top": 127.149,
+              "bottom": 144.197
+            },
+            {
+              "text": "width plus monospaced inline code samples remain faithful to the class",
+              "baseline": 155.188,
+              "size": 11.955,
+              "fonts": [
+                "LMMono12-Regular",
+                "LMRoman12-Italic",
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.427,
+              "top": 141.714,
+              "bottom": 158.906
+            },
+            {
+              "text": "line width. A second sentence adds enough ordinary text to force a third and",
+              "baseline": 169.634,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.428,
+              "top": 156.16,
+              "bottom": 172.981
+            },
+            {
+              "text": "a fourth line, so the current paragraph is measured without any horizontal",
+              "baseline": 184.08,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.44,
+              "top": 170.606,
+              "bottom": 187.427
+            },
+            {
+              "text": "indentation at its start.",
+              "baseline": 198.526,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 223.022,
+              "top": 185.052,
+              "bottom": 201.873
+            }
+          ]
+        },
+        {
+          "source": "The following paragraph keeps the class parindent at its opening line and adds enough ordinary text to wrap onto two more lines. Its baseline grid continues the same rhythm established above, and the closing sentence leaves a short final line for comparison.",
+          "rows": [
+            {
+              "text": "The following paragraph keeps the class parindent at its opening line",
+              "baseline": 212.971,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 120.817,
+              "right": 491.428,
+              "top": 199.497,
+              "bottom": 216.318
+            },
+            {
+              "text": "and adds enough ordinary text to wrap onto two more lines. Its baseline",
+              "baseline": 227.417,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.428,
+              "top": 213.943,
+              "bottom": 230.764
+            },
+            {
+              "text": "grid continues the same rhythm established above, and the closing sentence",
+              "baseline": 241.863,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 491.44,
+              "top": 228.389,
+              "bottom": 245.21
+            },
+            {
+              "text": "leaves a short final line for comparison.",
+              "baseline": 256.309,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 102.884,
+              "right": 303.397,
+              "top": 242.835,
+              "bottom": 259.656
+            }
+          ]
+        },
+        {
+          "source": "A short third paragraph closes the sample.",
+          "rows": [
+            {
+              "text": "A short third paragraph closes the sample.",
+              "baseline": 270.755,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 120.817,
+              "right": 339.92,
+              "top": 257.281,
+              "bottom": 274.102
+            }
+          ]
+        }
+      ]
+    },
+    "book-a4paper+12pt": {
+      "class": "book",
+      "options": "a4paper,12pt",
+      "params": {
+        "textwidth": 390.0,
+        "columnwidth": 390.0,
+        "parindent": 18.0,
+        "baselineskip": 14.5,
+        "twocolumn": 0
+      },
+      "paragraphs": [
+        {
+          "source": "Please examine how bold \\textbf{words stay aligned} and italic \\textit{shapes keep their width} plus monospaced \\texttt{inline code samples} remain faithful to the class line width. A second sentence adds enough ordinary text to force a third and a fourth line, so the current paragraph is measured without any horizontal indentation at its start.",
+          "rows": [
+            {
+              "text": "Please examine how bold words stay aligned and italic shapes keep their",
+              "baseline": 138.624,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Bold",
+                "LMRoman12-Italic",
+                "LMRoman12-Regular"
+              ],
+              "left": 81.963,
+              "right": 470.495,
+              "top": 125.031,
+              "bottom": 142.079
+            },
+            {
+              "text": "width plus monospaced inline code samples remain faithful to the class",
+              "baseline": 153.07,
+              "size": 11.955,
+              "fonts": [
+                "LMMono12-Regular",
+                "LMRoman12-Italic",
+                "LMRoman12-Regular"
+              ],
+              "left": 81.963,
+              "right": 470.494,
+              "top": 139.596,
+              "bottom": 156.788
+            },
+            {
+              "text": "line width. A second sentence adds enough ordinary text to force a third and",
+              "baseline": 167.516,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 81.963,
+              "right": 470.507,
+              "top": 154.042,
+              "bottom": 170.863
+            },
+            {
+              "text": "a fourth line, so the current paragraph is measured without any horizontal",
+              "baseline": 181.961,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 81.963,
+              "right": 470.519,
+              "top": 168.487,
+              "bottom": 185.308
+            },
+            {
+              "text": "indentation at its start.",
+              "baseline": 196.407,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 81.963,
+              "right": 202.089,
+              "top": 182.933,
+              "bottom": 199.754
+            }
+          ]
+        },
+        {
+          "source": "The following paragraph keeps the class parindent at its opening line and adds enough ordinary text to wrap onto two more lines. Its baseline grid continues the same rhythm established above, and the closing sentence leaves a short final line for comparison.",
+          "rows": [
+            {
+              "text": "The following paragraph keeps the class parindent at its opening line",
+              "baseline": 210.853,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 99.895,
+              "right": 470.506,
+              "top": 197.379,
+              "bottom": 214.2
+            },
+            {
+              "text": "and adds enough ordinary text to wrap onto two more lines. Its baseline",
+              "baseline": 225.299,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 81.963,
+              "right": 470.507,
+              "top": 211.825,
+              "bottom": 228.646
+            },
+            {
+              "text": "grid continues the same rhythm established above, and the closing sentence",
+              "baseline": 239.745,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 81.963,
+              "right": 470.519,
+              "top": 226.271,
+              "bottom": 243.092
+            },
+            {
+              "text": "leaves a short final line for comparison.",
+              "baseline": 254.191,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 81.963,
+              "right": 282.464,
+              "top": 240.717,
+              "bottom": 257.538
+            }
+          ]
+        },
+        {
+          "source": "A short third paragraph closes the sample.",
+          "rows": [
+            {
+              "text": "A short third paragraph closes the sample.",
+              "baseline": 268.636,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ],
+              "left": 99.895,
+              "right": 318.998,
+              "top": 255.162,
+              "bottom": 271.983
+            }
+          ]
+        }
+      ]
+    },
+    "minimal-default": {
+      "class": "minimal",
+      "options": null,
+      "params": {
+        "textwidth": 469.75499,
+        "columnwidth": 469.75499,
+        "parindent": 20.0,
+        "baselineskip": 12.0,
+        "twocolumn": 0
+      },
+      "paragraphs": [
+        {
+          "source": "Please examine how bold \\textbf{words stay aligned} and italic \\textit{shapes keep their width} plus monospaced \\texttt{inline code samples} remain faithful to the class line width. A second sentence adds enough ordinary text to force a third and a fourth line, so the current paragraph is measured without any horizontal indentation at its start.",
+          "rows": [
+            {
+              "text": "Please examine how bold words stay aligned and italic shapes keep their width plus monospaced inline",
+              "baseline": 81.963,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Bold",
+                "LMRoman10-Italic",
+                "LMRoman10-Regular"
+              ],
+              "left": 72.0,
+              "right": 540.0,
+              "top": 70.675,
+              "bottom": 85.111
+            },
+            {
+              "text": "code samples remain faithful to the class line width. A second sentence adds enough ordinary text to force",
+              "baseline": 93.918,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Regular"
+              ],
+              "left": 72.0,
+              "right": 539.998,
+              "top": 82.69,
+              "bottom": 97.066
+            },
+            {
+              "text": "a third and a fourth line, so the current paragraph is measured without any horizontal indentation at its",
+              "baseline": 105.873,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ],
+              "left": 72.0,
+              "right": 539.993,
+              "top": 94.645,
+              "bottom": 108.762
+            },
+            {
+              "text": "start.",
+              "baseline": 117.828,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ],
+              "left": 72.0,
+              "right": 95.332,
+              "top": 106.6,
+              "bottom": 120.717
+            }
+          ]
+        },
+        {
+          "source": "The following paragraph keeps the class parindent at its opening line and adds enough ordinary text to wrap onto two more lines. Its baseline grid continues the same rhythm established above, and the closing sentence leaves a short final line for comparison.",
+          "rows": [
+            {
+              "text": "The following paragraph keeps the class parindent at its opening line and adds enough ordinary text to",
+              "baseline": 129.783,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ],
+              "left": 91.925,
+              "right": 539.993,
+              "top": 118.555,
+              "bottom": 132.672
+            },
+            {
+              "text": "wrap onto two more lines. Its baseline grid continues the same rhythm established above, and the closing",
+              "baseline": 141.738,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ],
+              "left": 72.0,
+              "right": 539.993,
+              "top": 130.51,
+              "bottom": 144.627
+            },
+            {
+              "text": "sentence leaves a short final line for comparison.",
+              "baseline": 153.694,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ],
+              "left": 72.0,
+              "right": 282.33,
+              "top": 142.466,
+              "bottom": 156.583
+            }
+          ]
+        },
+        {
+          "source": "A short third paragraph closes the sample.",
+          "rows": [
+            {
+              "text": "A short third paragraph closes the sample.",
+              "baseline": 165.649,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ],
+              "left": 91.925,
+              "right": 278.505,
+              "top": 154.421,
+              "bottom": 168.538
+            }
+          ]
+        }
+      ]
+    },
+    "extarticle-8pt": {
+      "class": "extarticle",
+      "options": "8pt",
+      "params": {
+        "textwidth": 330.0,
+        "columnwidth": 330.0,
+        "parindent": 12.0,
+        "baselineskip": 9.5,
+        "twocolumn": 0
+      },
+      "paragraphs": [
+        {
+          "source": "Please examine how bold \\textbf{words stay aligned} and italic \\textit{shapes keep their width} plus monospaced \\texttt{inline code samples} remain faithful to the class line width. A second sentence adds enough ordinary text to force a third and a fourth line, so the current paragraph is measured without any horizontal indentation at its start.",
+          "rows": [
+            {
+              "text": "Please examine how bold words stay aligned and italic shapes keep their width plus",
+              "baseline": 133.768,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Bold",
+                "LMRoman8-Italic",
+                "LMRoman8-Regular"
+              ],
+              "left": 140.742,
+              "right": 469.509,
+              "top": 124.714,
+              "bottom": 136.215
+            },
+            {
+              "text": "monospaced inline code samples remain faithful to the class line width. A second sen-",
+              "baseline": 143.233,
+              "size": 7.97,
+              "fonts": [
+                "LMMono8-Regular",
+                "LMRoman8-Regular"
+              ],
+              "left": 140.742,
+              "right": 469.503,
+              "top": 134.267,
+              "bottom": 145.783
+            },
+            {
+              "text": "tence adds enough ordinary text to force a third and a fourth line, so the current paragraph",
+              "baseline": 152.697,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 140.742,
+              "right": 469.509,
+              "top": 143.731,
+              "bottom": 155.024
+            },
+            {
+              "text": "is measured without any horizontal indentation at its start.",
+              "baseline": 162.162,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 140.742,
+              "right": 361.02,
+              "top": 153.196,
+              "bottom": 164.489
+            }
+          ]
+        },
+        {
+          "source": "The following paragraph keeps the class parindent at its opening line and adds enough ordinary text to wrap onto two more lines. Its baseline grid continues the same rhythm established above, and the closing sentence leaves a short final line for comparison.",
+          "rows": [
+            {
+              "text": "The following paragraph keeps the class parindent at its opening line and adds enough",
+              "baseline": 171.626,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 152.697,
+              "right": 469.509,
+              "top": 162.66,
+              "bottom": 173.953
+            },
+            {
+              "text": "ordinary text to wrap onto two more lines. Its baseline grid continues the same rhythm",
+              "baseline": 181.091,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 140.742,
+              "right": 469.517,
+              "top": 172.125,
+              "bottom": 183.418
+            },
+            {
+              "text": "established above, and the closing sentence leaves a short final line for comparison.",
+              "baseline": 190.555,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 140.742,
+              "right": 447.926,
+              "top": 181.589,
+              "bottom": 192.882
+            }
+          ]
+        },
+        {
+          "source": "A short third paragraph closes the sample.",
+          "rows": [
+            {
+              "text": "A short third paragraph closes the sample.",
+              "baseline": 200.02,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 152.697,
+              "right": 311.151,
+              "top": 191.054,
+              "bottom": 202.347
+            }
+          ]
+        }
+      ]
+    },
+    "extbook-a4paper+8pt+twocolumn": {
+      "class": "extbook",
+      "options": "a4paper,8pt,twocolumn",
+      "params": {
+        "textwidth": 452.0,
+        "columnwidth": 221.0,
+        "parindent": 8.0,
+        "baselineskip": 9.5,
+        "twocolumn": 1
+      },
+      "paragraphs": [
+        {
+          "source": "Please examine how bold \\textbf{words stay aligned} and italic \\textit{shapes keep their width} plus monospaced \\texttt{inline code samples} remain faithful to the class line width. A second sentence adds enough ordinary text to force a third and a fourth line, so the current paragraph is measured without any horizontal indentation at its start.",
+          "rows": [
+            {
+              "text": "Please examine how bold words stay aligned and italic",
+              "baseline": 134.765,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Bold",
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 278.226,
+              "top": 125.711,
+              "bottom": 137.212
+            },
+            {
+              "text": "shapeskeeptheirwidth plus monospaced inline code",
+              "baseline": 144.229,
+              "size": 7.97,
+              "fonts": [
+                "LMMono8-Regular",
+                "LMRoman8-Italic",
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 278.226,
+              "top": 135.263,
+              "bottom": 146.779
+            },
+            {
+              "text": "samples remain faithful to the class line width. A second",
+              "baseline": 153.694,
+              "size": 7.97,
+              "fonts": [
+                "LMMono8-Regular",
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 278.221,
+              "top": 144.728,
+              "bottom": 156.244
+            },
+            {
+              "text": "sentence adds enough ordinary text to force a third and a",
+              "baseline": 163.158,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 278.226,
+              "top": 154.192,
+              "bottom": 165.485
+            },
+            {
+              "text": "fourth line, so the current paragraph is measured without",
+              "baseline": 172.623,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 278.226,
+              "top": 163.657,
+              "bottom": 174.95
+            },
+            {
+              "text": "any horizontal indentation at its start.",
+              "baseline": 182.087,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 200.637,
+              "top": 173.121,
+              "bottom": 184.414
+            }
+          ]
+        },
+        {
+          "source": "The following paragraph keeps the class parindent at its opening line and adds enough ordinary text to wrap onto two more lines. Its baseline grid continues the same rhythm established above, and the closing sentence leaves a short final line for comparison.",
+          "rows": [
+            {
+              "text": "The following paragraph keeps the class parindent at its",
+              "baseline": 191.552,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 66.022,
+              "right": 278.226,
+              "top": 182.586,
+              "bottom": 193.879
+            },
+            {
+              "text": "opening line and adds enough ordinary text to wrap onto",
+              "baseline": 201.016,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 278.234,
+              "top": 192.05,
+              "bottom": 203.343
+            },
+            {
+              "text": "two more lines. Its baseline grid continues the same rhythm",
+              "baseline": 210.481,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 278.234,
+              "top": 201.515,
+              "bottom": 212.808
+            },
+            {
+              "text": "established above, and the closing sentence leaves a short",
+              "baseline": 219.945,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 278.226,
+              "top": 210.979,
+              "bottom": 222.272
+            },
+            {
+              "text": "final line for comparison.",
+              "baseline": 229.41,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 58.052,
+              "right": 150.051,
+              "top": 220.444,
+              "bottom": 231.737
+            }
+          ]
+        },
+        {
+          "source": "A short third paragraph closes the sample.",
+          "rows": [
+            {
+              "text": "A short third paragraph closes the sample.",
+              "baseline": 238.874,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ],
+              "left": 66.022,
+              "right": 224.476,
+              "top": 229.908,
+              "bottom": 241.201
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
