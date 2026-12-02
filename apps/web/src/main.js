@@ -601,9 +601,9 @@ function typeHybridHeading(view,from,to,text){
 }
 function splitNativeBlankLine(editor) {
   const {empty,$from}=editor.state.selection;
-  if(!empty || $from.depth!==1 || $from.parent.type.name!=='paragraph' || editor.view.composing ||
-     !editor.view.dom.closest('main.native-rtex-prose') ||
-     $from.parentOffset!==0 && $from.parentOffset!==$from.parent.content.size)return false;
+  const type=$from.parent.type.name,atEnd=$from.parentOffset===$from.parent.content.size;
+  const makesBlank=type==='paragraph' && ($from.parentOffset===0||atEnd) || type==='heading' && atEnd;
+  if(!empty || $from.depth!==1 || !makesBlank || editor.view.composing || !editor.view.dom.closest('main.native-rtex-prose'))return false;
   const left=$from.before();
   return editor.chain().splitBlock().command(({tr})=>{
     for(const position of [left,tr.selection.$head.before()]){
@@ -1290,13 +1290,15 @@ paper.addEventListener('focusin', () => { if (!sourceView.hidden && syncPending)
 function usesSourceProjection() {
   return !sourceView.hidden || (projectExplorer?.active && projectFileKind==='tex') || requiresSourceProjection(editor.state.doc);
 }
-function splitsTopLevelParagraph({steps,before,doc}) {
+function splitsTopLevelTextblock({steps,before,doc}) {
   const [step,...attrs]=steps;
   if(!step?.structure || attrs.some(attr=>attr.attr!=='blankLine' || attr.value!==true) || step.from!==step.to ||
       step.slice?.openStart!==1 || step.slice.openEnd!==1 || doc.childCount!==before.childCount+1)return false;
   const at=before.resolve(step.from);
-  return at.depth===1 && at.parent.type.name==='paragraph' &&
-    step.slice.content.content.every(node=>node.type.name==='paragraph');
+  const type=at.parent.type.name;
+  const [left,right]=step.slice.content.content;
+  return at.depth===1 && (type==='paragraph'||type==='heading'&&at.parentOffset===at.parent.content.size) &&
+    step.slice.content.childCount===2 && left.type===at.parent.type && right.type.name==='paragraph';
 }
 function applyStandaloneSourcePatch(transaction) {
   if(syncPending || !projection || projection.text!==importedSource)return false;
@@ -1425,7 +1427,7 @@ editor.registerPlugin(new Plugin({
     if(verified)return !syncPending&&transaction.before===state.doc&&verified.projection?.text===verified.draft;
     if(sourceView.hidden&&prepareNativeParagraphHistory(transaction))return true;
     if(!usesSourceProjection()) {
-      if(importedSource!==null && splitsTopLevelParagraph(transaction) &&
+      if(importedSource!==null && splitsTopLevelTextblock(transaction) &&
           importedSnapshot===JSON.stringify(transaction.before.toJSON()) && applyStandaloneSourcePatch(transaction))return true;
       const diff=transaction.before.content.findDiffStart(transaction.doc.content);
       if(importedSource!==null && diff!==null){

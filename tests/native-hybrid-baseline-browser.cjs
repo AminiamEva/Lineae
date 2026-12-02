@@ -268,6 +268,7 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
         canvas:page.locator('#native-tex-preview [data-native-page="'+frag.page+'"] canvas'),
         x:(glyph[4]+advance*glyph[6])/dl.page_width,
         y:(glyph[5]-row.h/2)/dl.page_height,
+        bottom:(row.y+row.d)/dl.page_height,
       };
     }
     async function paperPoint(spelling, occurrence=0, glyphIndex=-1,advance=.8,line=0) {
@@ -380,6 +381,27 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
       await page.keyboard.insertText('填入空行');
       await expect.poll(async()=>(await paintedSourceAfter(beforeFill)).replaceAll('\r\n','\n'),{timeout:45000})
         .toContain('\\strut\n\n填入空行\n\n\\strut\n\n\\section{标题}');
+      const heading='\\section{标题}',headingBottom=paperGlyph(heading).bottom;
+      const prefixInk=()=>canvas.evaluate((element,bottom)=>{
+        const crop=document.createElement('canvas');
+        crop.width=element.width;
+        crop.height=Math.ceil(element.height*bottom)+2;
+        crop.getContext('2d').drawImage(element,0,0);
+        return crop.toDataURL();
+      },headingBottom);
+      const beforeHeading=revision,priorInk=await prefixInk();
+      const at=await paperPoint(heading);
+      await page.mouse.click(at.x,at.y);
+      holdUpdate=new Promise(resolve=>{release=resolve;});
+      try{
+        await page.keyboard.press('Enter');
+        await expect(doc.locator('h1 + p')).toHaveAttribute('data-blank-line','true');
+        await page.keyboard.press('Enter');await page.keyboard.press('Enter');
+        assert.equal(await prefixInk(),priorInk,'The previous paragraphs and title stay intact during repeated Enter');
+      }finally{holdUpdate=null;release();}
+      await expect.poll(async()=>(await paintedSourceAfter(beforeHeading)).replaceAll('\r\n','\n'),{timeout:45000})
+        .toContain(heading+'\n\n\\strut\n\n\\strut\n\n\\strut\n\n');
+      assert.equal(await prefixInk(),priorInk,'New blank rows below the title do not repaint earlier ink elsewhere');
       await expect(overlays).toHaveCount(0);
       assert.deepEqual(errors,[]);
       return;

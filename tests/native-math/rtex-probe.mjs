@@ -230,7 +230,15 @@ async function probe(source,label,out,rtex,texbin,structured=false) {
     assert.equal(update.status,'ok',JSON.stringify(update.diagnostics));
     if(label==='lf'){
       const overlay=warmRows(update,layout,new Map([[initial.page,initial]]));
-      assert.ok(overlay?.get(initial.page)?.size,'Real warm rows must align with the converged page placements');
+      assert.equal(overlay,null,'Filling the denominator moves the following row');
+      send({cmd:'request_layout'});
+      const complete=await waitFor(message=>message.event==='LayoutUpdate'&&
+        message.versions?.source_revision===result.source_revision&&message.convergence?.state==='Converged',
+      'complete page after the formula changes height',since);
+      assert.equal(complete.compile?.state,'Ok');
+      assert.ok(records.slice(since).some(message=>message.event==='LayoutUpdate'&&
+        message.versions?.source_revision===result.source_revision&&message.pages_changed.some(
+          page=>page.dl.math_owners?.fields.some(field=>field.owner===owner&&field.role==='den'&&!field.empty))));
     }
     const nonempty=denominator(update.dl,false,owner);
     assert.ok(update.dl.math_owners.glyphs.some(glyph=>glyph.owner===owner &&

@@ -31,6 +31,10 @@ export function warmRows(update, layout, pages) {
       if(!match||rows.has(match.index)||newRows.has(row)||!line||
         !simple(line.items)||!simple(match.line.items))return null;
       const oldLine=match.line;
+      // The warm capture can keep old placements after a line grows.
+      // A complete page is needed to move the surrounding lines with it.
+      if(y!==oldY || !Number.isSafeInteger(oldLine.h) || !Number.isSafeInteger(oldLine.d) ||
+         line.h!==oldLine.h || line.d!==oldLine.d)return null;
       rows.set(match.index,{line,dx:x-line.x,dy:y-line.y});
       if(oldLine.unit)units.get(next.page).add(oldLine.unit);
       newRows.add(row);
