@@ -108,7 +108,14 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
       if(dom.nodeType===3)dom=dom.parentElement;
       runs.push({from:text.length,to:text.length+child.text.length,style:getComputedStyle(dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom)});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
-    else if(child.isInline){const dom=editor.view.nodeDOM(from),mathLayout=profile.engine==='xelatex'&&child.type.name==='math'?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize)):null;atoms.set(text.length,{from,kind:child.type.name,simpleMath:child.type.name==='math'&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});text+='\ufffc'.repeat(child.nodeSize);}
+    else if(child.isInline){
+      const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
+      const mathLayout=profile.engine==='xelatex'&&math&&!(options.cjkMath&&containsCjk(child.attrs.latex))
+        ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize)):null;
+      atoms.set(text.length,{from,kind:child.type.name,simpleMath:math&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,
+        width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});
+      text+='\ufffc'.repeat(child.nodeSize);
+    }
   });
   const styleAt=offset=>runs.find(run=>offset>=run.from&&offset<run.to)?.style??style;
   const width=(value,offset)=>{
@@ -151,10 +158,11 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
     }
     if(value==='\ufffc'){
       const atom=atoms.get(at);if(atom)emit({type:'box',width:atom.mathWidth??atom.width/zoom,stretch:atom.mathStretch,shrink:atom.mathShrink,from,to:from+atom.size,simpleMath:metric&&atom.simpleMath,mathWidth:atom.mathWidth});
+      if(profile.engine==='xelatex'&&atom?.kind==='math')spaceFactor=1000;
       if(!metric&&atom?.kind==='math'&&cjkChar(pieces[n+1]?.[0]??'')){
         const localEm=parseFloat(local.fontSize)||em;
         const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-        if(glue.width||glue.stretch||glue.shrink){if(!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+atom.size,to:from+atom.size});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+atom.size,to:from+atom.size,cjk:true});}
+        if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'?options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+atom.size,to:from+atom.size});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+atom.size,to:from+atom.size,cjk:true});}
       }
       continue;
     }
@@ -262,7 +270,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
         if(options.checkSingle&&!trailing)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
       }else if(!refOutgoing&&mixed){
         const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-        if(glue.width||glue.stretch||glue.shrink){if(!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
+        if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'&&nextMath?options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
       }else if(!refOutgoing&&(valueCjk||isCjkPunctuation(value))&&(nextCjk||isCjkPunctuation(next))){
         const glue=cjkCjkGlue(localEm,local);
         emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});

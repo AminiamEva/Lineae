@@ -99,6 +99,8 @@ module.exports=async function checkV2(context,url) {
     await set('\\begin{itemize}\n    \\item x\n\\end{itemize}');
     const unfolded=await read();await page.locator('.cm-foldGutter .cm-gutterElement').filter({hasText:'⌄'}).first().click();
     equal(await page.locator('.cm-foldPlaceholder').count(),1,'environment folds');equal(await read(),unfolded,'fold does not change bytes');
+    equal(await page.locator('[data-source-action="figure"][data-en="Figure"]').count(),1,'one localized Figure action');
+    equal(await page.locator('button[data-source-action="figure"],button[data-en="Image"]').count(),1,'no duplicate image insertion action');
     for(const [name,group] of [['itemize','insert'],['enumerate','insert'],['equation','math'],['align','math'],['figure','insert'],['▦','insert']]) {
       await set('');await revealToolbar(page); await page.locator('[data-group='+group+']').click();
       const control=page.locator('[data-source-action="'+name+'"]').filter({visible:true});

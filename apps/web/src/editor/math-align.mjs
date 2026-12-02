@@ -11,7 +11,7 @@ import {mathDocumentSource} from '../../latex/math-environments.mjs';
 // result by re-normalizing it (scratch MathLive field); any mismatch falls
 // back to the full canonical value, so this can only ever shrink the patch.
 
-const mathToken = /\\[a-zA-Z]+|\\[\s\S]|\s+|[{}^_&+\-*/=<>|:!(),[\]]|[\s\S]/g;
+const mathToken = /\\[a-zA-Z]+|\\[\s\S]|%[^\r\n]*|\s+|[{}^_&+\-*/=<>|:!(),[\]]|[\s\S]/g;
 
 function tokenize(latex) {
   const tokens = [];

@@ -40,9 +40,11 @@
 
    扩展 `tests/fixtures/chinese/math-mixed.tex`、`cjkmath.tex` 及现有 paragraph/native-math 测试，覆盖中文、英文、中英混排与数学相邻，长/短前行、多行前行、公式后单双空行、10/11/12pt 和直接字面量 skip。验收只看当前段落的断行位置、行宽、baseline、top/bottom、高度、编号占位与连续局部编辑不跳动；近似帧到 engine 帧不得累积偏移，不把整页或整篇 PDF 一致性作为本块门槛。
 
-8. **用同一张 64 项矩阵完成局部验收，防止降级漏项或能力虚报。** 范围仅限前述模块已有测试、`tests/display-math-blocks.test.mjs`、`tests/native-math-source.test.mjs`、`tests/native-math-warm-pages.test.mjs`、`tests/tex-compat-parse.test.mjs`、`tests/compat-matrix.test.mjs` 和上述中英 fixture；扩展而不是替换现有断言。每个“常见最小编辑/布局”ID 至少有一个导入—局部编辑—导出或明确既有能力保留用例，并覆盖相邻段落局部几何；每个“仅参数”ID 至少有参数接受、参数不足回退和 stale/approximate 帧测试；每个 opaque ID 至少有字节保真和 Source 支持等级断言。E171 必须分别记录“标准且现有路径可编辑”与“定义不明回退”两种证据，不得重复计数或漏掉原 ID。
+8. **用同一张 64 项矩阵完成局部验收，防止降级漏项或能力虚报。** 范围仅限前述模块已有测试、`tests/display-math-blocks.test.mjs`、`tests/native-math-source.test.mjs`、`tests/native-math-warm-pages.test.mjs`、`tests/tex-compat-parse.test.mjs`、`tests/compat-matrix.test.mjs` 和上述中英 fixture；扩展而不是替换现有断言。每个“常见最小编辑/布局”ID 至少有一个导入—局部编辑—导出或明确既有能力保留用例，并覆盖相邻段落局部几何；每个“仅参数”ID 至少有参数接受、参数不足回退和 stale/approximate 帧测试；每个 opaque ID 至少有字节保真和 Source 支持等级断言。E171 分别记录标准 mathtools 环境和定义不明环境的证据，两种情况均按保真回退 Source 验收，原 ID 只计一次。
 
    最终在 article/report/book 的现有复用路径各跑一组中文、英文和 CJK–Latin–math 邻接样本，只验证当前段落和局部补丁，不增加文档类骨架、完整计数器或全局引用验收。常见结构可用最小 XeLaTeX 行盒/坐标作基准，仅参数项只核对其度量来源与降级，opaque 项只验字节和明确降级。支持矩阵必须如实写 structured/parameter-only/opaque，不能用“导入成 mathBlock”或一次完整 PDF 渲染冒充编辑能力；全矩阵核对 64/64 后才算本块完成。
+
+   本次验收保留原清单 64 个 ID。实际支持为 structured 36、parameter-only 2、opaque 26。E171 的标准定义已通过 TeX Live 2025 的 XeLaTeX 编译，随附 MathLive 0.108.0 和原生编辑器均无可编辑路径。E629 的最小样本同样回退 Source。P356 和 P635 有字面量参数通道。P038、P212、P354 及 6 个仅参数环境在缺少可信 XeLaTeX 行盒时回退，预导言中的宏包声明保留原样。现有 rtex 实时帧由 LuaLaTeX 生成，浏览器校准与本机 XeLaTeX 行盒基准分别验证。
 
 ## Agent 执行要求
 

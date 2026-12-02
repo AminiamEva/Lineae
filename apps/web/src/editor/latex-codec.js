@@ -180,7 +180,7 @@ export function serialize(node) {
       const latex = withoutPlaceholders(node.attrs.latex);
       const delimiter = node.attrs.delimiter;
       if (delimiter === '$$') return '$$' + latex + '$$\n\n';
-      if (delimiter === 'equation' || delimiter === 'equation*') {
+      if (delimiter === 'equation' || delimiter === 'equation*' || delimiter === 'displaymath') {
         const labelRun = node.attrs.label ? serializeHeadingLabel(node.attrs) : '';
         const body = labelRun ? (node.attrs.labelBefore ? labelRun + latex : latex + labelRun) : latex;
         return '\\begin{' + delimiter + '}' + body + '\\end{' + delimiter + '}\n\n';
@@ -191,6 +191,7 @@ export function serialize(node) {
     case 'math': {
       const latex = withoutPlaceholders(node.attrs.latex);
       const prefix=node.attrs.breakBefore?'\\newline\n':'';
+      if (node.attrs.delimiter === 'math') return prefix + '\\begin{math}' + latex + '\\end{math}';
       if (node.attrs.delimiter === '\\(') return prefix + '\\(' + latex + '\\)';
       return prefix + (node.attrs.display ? '\\[' + latex + '\\]' : '$' + inlineMathBody(latex,'$') + '$');
     }

@@ -125,6 +125,49 @@ test('ordinary inline math remains inline',()=>{
   const [p]=importBlocks(String.raw`A $x$ B \(y\) C`);
   assert.equal(p.type,'paragraph');assert.deepEqual(p.content.filter(n=>n.type==='math').map(n=>n.attrs.latex),['x','y']);
 });
+
+test('math and displaymath retain their original delimiters and source owners',()=>{
+  const body='Chinese 中文 \\begin{math}x% \\end{math}\r\n+y\\end{math} English.\n'+
+    '\\begin{displaymath}\r\nz\\end{displaymath}\nAfter.';
+  const source=wrap(body);
+  const doc={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
+  const [before,display,after]=doc.content;
+  const inline=before.content.find(node=>node.type==='math');
+  assert.equal(inline.attrs.delimiter,'math');
+  assert.equal(serialize(inline),'\\begin{math}x% \\end{math}\r\n+y\\end{math}');
+  assert.equal(display.attrs.delimiter,'displaymath');
+  assert.equal(serialize(display),'\\begin{displaymath}\r\nz\\end{displaymath}\n\n');
+  assert.equal(after.attrs.afterDisplay,true);
+  const projection=sourceProjection(source,doc);
+  assert.ok(projection);
+  assert.deepEqual(richSourceChanges(projection,doc),[]);
+});
+
+test('invalid alignment parameters and unsupported nested environments stay in Source',()=>{
+  for(const latex of [
+    '\\begin{alignat*}{\\count}a&=b\\end{alignat*}',
+    '\\begin{equation}\\begin{align}a&=b\\end{align}\\end{equation}',
+    '\\[\\begin{cases*}a&b\\end{cases*}\\]',
+    '\\[\\begin{array}{p{2cm}}a\\end{array}\\]',
+  ]){
+    assert.deepEqual(importBlocks(latex),[{type:'raw',attrs:{source:latex}}]);
+  }
+});
+
+test('psmallmatrix and subarray preserve the whole formula for Source editing',()=>{
+  for(const [preamble,math] of [
+    ['\\usepackage{mathtools}', '\\begin{psmallmatrix}a&b\\\\c&d\\end{psmallmatrix}'],
+    ['', '\\begin{psmallmatrix}a&b\\\\c&d\\end{psmallmatrix}'],
+    ['\\usepackage{amsmath}', '\\begin{subarray}{c}a\\\\b\\end{subarray}'],
+  ]){
+    const formula='\\['+math+'\\]';
+    const source=wrap('Before. '+formula+' English 中文。').replace('\\begin{document}',preamble+'\n\\begin{document}');
+    const doc={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
+    assert.deepEqual(doc.content.map(node=>node.type),['paragraph','raw','paragraph']);
+    assert.equal(doc.content[1].attrs.source,formula);
+    assert.deepEqual(richSourceChanges(sourceProjection(source,doc),doc),[]);
+  }
+});
 test('line break optional spacing is not a display opener',()=>{
   for(const source of [String.raw`A\\[6pt]B`,String.raw`A\\[0.5em]B`]) {
     const nodes=importBlocks(source);assert.equal(nodes.length,1);assert.equal(nodes[0].type,'paragraph');

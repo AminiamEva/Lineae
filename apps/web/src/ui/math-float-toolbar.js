@@ -295,6 +295,23 @@ export function clearMathFont(latex) {
   return changed ? result : latex;
 }
 
+export function selectionHoverVisibility(bar, isOverSelection, show) {
+  let visibilityTimer = null;
+  const cancel = () => { clearTimeout(visibilityTimer); visibilityTimer = null; };
+  const isHovered = () => bar.matches(':hover') || isOverSelection();
+  bar.addEventListener('pointerenter', cancel);
+  return () => {
+    if (isHovered()) { cancel(); show(); }
+    else if (!bar.hidden && visibilityTimer === null) {
+      // Give the pointer time to cross the gap between the selection and toolbar.
+      visibilityTimer = setTimeout(() => {
+        visibilityTimer = null;
+        if (!isHovered()) bar.hidden = true;
+      }, 150);
+    }
+  };
+}
+
 export function installMathFloatToolbar({ editor }) {
   const bar = document.createElement('div');
   bar.className = 'math-float-toolbar';
@@ -483,27 +500,17 @@ export function installMathFloatToolbar({ editor }) {
     current = null;
   }
 
-  let visibilityTimer = 0;
   const selectedDom = () => {
     if (!current) return null;
     if (current.partial) return current.field;
     return current.dom ?? editor.view.nodeDOM(current.pos);
   };
-  // The toolbar only appears while the pointer is over the selected content (or
-  // the toolbar itself); a short grace period lets the pointer reach it.
+  const syncHover = selectionHoverVisibility(bar,
+    () => selectedDom()?.matches(':hover'),
+    () => position(bar, selectedDom().getBoundingClientRect()));
   function syncVisibility() {
-    clearTimeout(visibilityTimer);
-    const target = selectedDom();
-    if (!current || !target?.isConnected) { bar.hidden = true; return; }
-    if (target.matches(':hover') || bar.matches(':hover')) {
-      const rect = target.getBoundingClientRect();
-      if (rect) position(bar, rect);
-      return;
-    }
-    visibilityTimer = setTimeout(() => {
-      const still = selectedDom();
-      if (!bar.matches(':hover') && !still?.matches(':hover')) bar.hidden = true;
-    }, 150);
+    if (selectedDom()?.isConnected) syncHover();
+    else bar.hidden = true;
   }
 
   function showPartial(detail) {
@@ -596,7 +603,6 @@ export function installMathFloatToolbar({ editor }) {
   const onPointerMove = () => { if (current) syncVisibility(); };
   document.addEventListener('pointerover', onPointerMove, true);
   document.addEventListener('pointerout', onPointerMove, true);
-  bar.addEventListener('pointerenter', () => clearTimeout(visibilityTimer));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(true); });
   editor.on('selectionUpdate', update);
   editor.on('blur', () => { setTimeout(() => { if (!bar.matches(':hover') && performance.now() >= holdToolbarUntil) bar.hidden = true; }, 150); });

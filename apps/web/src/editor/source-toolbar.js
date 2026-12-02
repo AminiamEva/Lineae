@@ -6,7 +6,6 @@ export function installSourceToolbar({groups, source, rich, heading}) {
   const disabled = new Map();
   const templates = {...toolbarSnippets,
     '▦':environmentSnippet('table'), figure:environmentSnippet('figure'),
-    Image:environmentSnippet('figure'), '图片':environmentSnippet('figure'),
     code:'\\texttt{${1}}', quote:environmentSnippet('quote'), hr:'\\hrule',
     toc:'\\tableofcontents', 'equation label':'\\label{eq:${1}}',
     'align*':environmentSnippet('align*'),

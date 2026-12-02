@@ -1,9 +1,8 @@
-// Word-like floating toolbar for a plain-text selection. Mirrors the math
-// float toolbar's fixed positioning and outside/Escape/scroll dismissal, but
-// appears as soon as a non-empty text selection exists in the rich editor.
 import { t } from './i18n.mjs';
 import { icon } from '../editor/icons.js';
 import { installFormatControls } from '../editor/format-controls.js';
+import { measureSelection } from '../editor/selection-motion.js';
+import { selectionHoverVisibility } from './math-float-toolbar.js';
 
 export function installTextFloatToolbar({ editor, actions = {}, applyStyle, isUnavailable = () => false }) {
   const bar = document.createElement('div');
@@ -14,6 +13,7 @@ export function installTextFloatToolbar({ editor, actions = {}, applyStyle, isUn
   const pressed = new Map();
   let built = false;
   let dragging = false;
+  let pointer;
 
   const makeButton = (iconName, zh, en, action, toggle) => {
     const control = document.createElement('button');
@@ -72,6 +72,7 @@ export function installTextFloatToolbar({ editor, actions = {}, applyStyle, isUn
   }
 
   function hide() { bar.hidden = true; }
+  function dismiss() { pointer = null; hide(); }
 
   function position() {
     bar.hidden = false;
@@ -88,31 +89,57 @@ export function installTextFloatToolbar({ editor, actions = {}, applyStyle, isUn
     bar.style.left = left + 'px';
   }
 
-  function update() {
-    if (dragging) return;
-    const selection = editor.state.selection;
-    if (isUnavailable() || selection.empty || selection.node || !editor.view.hasFocus()) return hide();
+  const syncHover = selectionHoverVisibility(bar, () => {
+    if (bar.contains(document.activeElement)) return true;
+    if (!pointer || !editor.view.dom.contains(pointer.target)) return false;
+    const native = document.getSelection();
+    if (!native?.rangeCount || !editor.view.dom.contains(native.anchorNode) ||
+        !editor.view.dom.contains(native.focusNode)) return false;
+    const { rects } = measureSelection(editor.view, native, { left: 0, top: 0 }, 1);
+    return rects.some(({ x, y, width, height, object }) => !object &&
+      pointer.clientX >= x && pointer.clientX <= x + width &&
+      pointer.clientY >= y && pointer.clientY <= y + height);
+  }, () => {
+    if (!bar.hidden) return;
     if (!built) { build(); built = true; }
     syncPressed();
     position();
+  });
+
+  function update() {
+    if (dragging) return;
+    const selection = editor.state.selection;
+    if (isUnavailable() || selection.empty || selection.node ||
+        (!editor.view.hasFocus() && !bar.contains(document.activeElement))) return hide();
+    syncHover();
   }
 
   editor.on('selectionUpdate', update);
   editor.on('transaction', ({ transaction }) => {
     if (bar.hidden) return;
-    if (transaction.selectionSet) update();
-    else syncPressed();
+    if (transaction.selectionSet) {
+      update();
+      if (!bar.hidden) position();
+    }
+    if (!bar.hidden) syncPressed();
   });
+  const trackPointer = event => { pointer = event; update(); };
+  document.addEventListener('pointermove', trackPointer, true);
+  document.addEventListener('pointerout', event => {
+    if (!event.relatedTarget) { pointer = null; update(); }
+  }, true);
   document.addEventListener('pointerdown', event => {
     if (bar.contains(event.target)) return;
-    hide();
-    dragging = Boolean(event.target.closest?.('.ProseMirror'));
+    dismiss();
+    dragging = editor.view.dom.contains(event.target);
   }, true);
-  document.addEventListener('pointerup', () => {
+  document.addEventListener('pointerup', event => {
     if (!dragging) return;
     dragging = false;
+    pointer = event;
     setTimeout(update, 0); // ProseMirror commits the new selection on mouseup
   }, true);
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
-  window.addEventListener('scroll', hide, true);
+  document.addEventListener('pointercancel', () => { dragging = false; dismiss(); }, true);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') dismiss(); });
+  window.addEventListener('scroll', dismiss, true);
 }

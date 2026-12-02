@@ -20,6 +20,46 @@ export function texDimension(value,em=16){
  if(!match)return null;
  return Number(match[1])*({sp:96/72.27/65536,pt:96/72.27,pc:12*96/72.27,in:96,bp:96/72,cm:96/2.54,mm:96/25.4,em,ex:em*.430556}[match[2]]);
 }
+
+export function xeMathOptions(preamble) {
+ const tokens=[...sourceStructure(preamble)].filter(token=>token.topLevel&&token.kind==='command');
+ if(tokens.some(token=>/^\\(?:if[A-Za-z]*|PassOptionsToPackage)$/.test(token.value)))return {};
+ const classOptions=new Set(),amsOptions=new Set();
+ for(const token of tokens){
+  if(!/^\\(?:documentclass|usepackage|RequirePackage)$/.test(token.value))continue;
+  const declaration=/^\s*(?:\[([^\]]*)\]\s*)?\{([\w,-]+(?:\s*,\s*[\w-]+)*)\}/.exec(preamble.slice(token.end));
+  if(!declaration)continue;
+  const [,options='',names]=declaration;
+  const target=token.value==='\\documentclass'?classOptions:names.split(',').some(name=>name.trim()==='amsmath')?amsOptions:null;
+  if(target)for(const key of options.split(','))target.add(key.trim());
+ }
+ const option=(set,on,off)=>set.has(on)===set.has(off)?undefined:set.has(on);
+ const numbering=amsOptions.has('leqno')||amsOptions.has('reqno')?amsOptions:classOptions;
+ return {numberOnLeft:option(numbering,'leqno','reqno'),intLimits:option(amsOptions,'intlimits','nointlimits')};
+}
+
+const displayDimensions=['linewidth','abovedisplayskip','belowdisplayskip','abovedisplayshortskip','belowdisplayshortskip'];
+export function xeDisplayParameters(size, declarations='') {
+ const lengths={linewidth:null,abovedisplayskip:null,belowdisplayskip:null,abovedisplayshortskip:null,belowdisplayshortskip:null};
+ if([10,11,12].includes(size)){
+  lengths.abovedisplayskip=texDimension(size+'pt');
+  lengths.belowdisplayskip=lengths.abovedisplayskip;
+  lengths.abovedisplayshortskip=0;
+  lengths.belowdisplayshortskip=texDimension(size===10?'6pt':'6.5pt');
+ }
+ for(const token of sourceStructure(declarations)){
+  if(!token.topLevel||token.kind!=='command')continue;
+  if(/^\\if[A-Za-z]*$/.test(token.value))return Object.fromEntries(displayDimensions.map(name=>[name,null]));
+  const rest=declarations.slice(token.end);
+  const wrapped=token.value==='\\setlength'||token.value==='\\addtolength';
+  const name=wrapped?/^\s*\{\\([a-z]+)\}/.exec(rest)?.[1]:token.value.slice(1);
+  if(!displayDimensions.includes(name))continue;
+  const value=(wrapped?/^\s*\{\\[a-z]+\}\s*\{([^{}]*)\}/.exec(rest)?.[1]
+   : /^[ \t]*=?[ \t]*([^\r\n%\\{}]*)/.exec(rest)?.[1])?.trim();
+  lengths[name]=!value||token.value==='\\addtolength'||/\b(?:em|ex)\b/.test(value)?null:texDimension(value.replace(/^\+/,''));
+ }
+ return lengths;
+}
 function stripComments(source){
  return String(source??'').replace(/(?<!\\)%[^\r\n]*/g,'');
 }
