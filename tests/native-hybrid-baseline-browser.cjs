@@ -430,6 +430,32 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
         }finally{waitForUpdate=null;releaseObsolete();releaseLatest();}
         await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toBe(expected);
       }
+      {
+        const prior=revision,target=await paperPoint(edited);
+        let releaseUpdate,waitingFor='',typed='a';
+        waitForUpdate=text=>{
+          waitingFor=text;
+          return new Promise(resolve=>{releaseUpdate=resolve;});
+        };
+        try{
+          await page.mouse.click(target.x,target.y);
+          await page.keyboard.press('End');
+          await page.keyboard.insertText(typed);
+          await expect.poll(()=>waitingFor).toContain(edited+typed);
+          for(const letter of 'bcdefgh'){
+            await page.keyboard.insertText(letter);
+            typed+=letter;
+            releaseUpdate();
+            await expect.poll(()=>waitingFor,{timeout:60000}).toContain(edited+typed);
+            await expect.poll(()=>events.length).toBe(0);
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            await expect(sheet).toHaveAttribute('data-paint-revision',String(prior));
+            assert.ok(await sheet.locator('.native-draft-mask').count()>0,'The displayed revision still needs its mask');
+          }
+        }finally{waitForUpdate=null;releaseUpdate?.();}
+        await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toBe(expected.replace(edited,edited+typed));
+        await expect(sheet.locator('.native-draft-mask')).toHaveCount(0);
+      }
       assert.deepEqual(errors,[]);
       console.log('PASS: plain prose on real rtex pages at 144%, first input frame, undo/redo, exact save and reopen.');
       console.log('Movement in CSS px',JSON.stringify({retained:displacement,confirmed:confirmation}));

@@ -207,7 +207,13 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const owners=bindRichSpans(snapshot.richBindings,lastSpans);
     boundDocument=snapshot.richDocument;
     richSources.set(revision,{owners,doc:boundDocument});
-    while(richSources.size>5)richSources.delete(richSources.keys().next().value);
+    // Intermediate replies may never paint. The visible rows still need their owners.
+    const shown=renderer.paragraphLayout();
+    const painted=[shown?.revision,shown?.layout.versions.source_revision,pdfRendered];
+    for(const key of richSources.keys()){
+      if(richSources.size<=5)break;
+      if(!painted.includes(key))richSources.delete(key);
+    }
     renderer.resume();
     if(mode==='pdf' && pdfWanted?.revision===revision && canPresent(revision))void fallback(null,revision);
     syncParagraphFrame();
