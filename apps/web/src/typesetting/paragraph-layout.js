@@ -39,6 +39,8 @@ const metricCache=new Map();
 const mathSpacing=new WeakMap();
 function resizeMathSpacing(field,ratio){
   if(!field?._mathfield||mathSpacing.get(field)===ratio)return;
+  // Zero-ratio fields keep MathLive's own TeX defaults unless a previous line stretched them.
+  if(ratio===0&&!mathSpacing.has(field))return;
   mathSpacing.set(field,ratio);
   field.registers.medmuskip={glue:{dimension:Math.max(0,4+ratio*(ratio<0?4:2)),unit:'mu'}};
   field.registers.thickmuskip={glue:{dimension:5*(1+Math.max(0,ratio)),unit:'mu'}};
