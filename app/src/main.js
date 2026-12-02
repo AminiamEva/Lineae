@@ -27,7 +27,7 @@
       "cta.try2": "Try online",
       "cta.donate": "Donate",
       "aria.github": "GitHub repository",
-      "hero.tagline": "<span class=\"thin\">Write LaTeX</span> like an ordinary document.",
+      "hero.tagline": "<span class=\"dim\">Write LaTeX</span> like an ordinary document.",
       "hero.sub1": "Lineae is dedicated to bringing a more convenient editing experience to native .tex files — combining raw LaTeX typesetting with a Word-like editing experience.",
       "hero.sub2": "You may not appreciate the weight of that statement, so let's put it another way:",
       "hero.sub3": "We have equivalently re-created a Word for LaTeX.",
