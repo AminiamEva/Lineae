@@ -5,7 +5,9 @@ async function verifyDonate(page) {
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   assert.equal(await page.title(), '向Lineae捐款');
   assert.equal(await page.locator('.donate-hero h1').innerText(), '向Lineae捐款');
-  assert.equal(await page.locator('.site-nav a.nav-link').count(), 0, 'the donate header has no redundant home nav item');
+  assert.equal(await page.locator('.site-nav a.nav-link').count(), 1, 'the donate header links only to the documentation');
+  assert.equal(await page.locator('.site-nav a.nav-link').getAttribute('href'), '/docs/documentation/');
+  assert.equal(await page.locator('.site-nav a.nav-link').innerText(), '文档');
   assert.equal(await page.locator('.site-head .brand').getAttribute('href'), '/homepage/', 'the donate logo links to the homepage');
   assert.equal(await page.locator('.site-nav a[href="#philosophy"], .site-nav a[href="#features"]').count(), 0);
   const cards = await page.locator('.tier').evaluateAll(nodes => nodes.map(node => {
@@ -35,6 +37,7 @@ async function verifyDonate(page) {
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.equal(await page.title(), 'Donate to Lineae!');
   assert.equal(await page.locator('.donate-hero h1').innerText(), 'Donate to Lineae!');
+  assert.equal(await page.locator('.site-nav a.nav-link').innerText(), 'Docs');
   assert.match(await page.locator('.donate-notice').innerText(), /Afdian/);
   assert.equal(await page.locator('.foot-links a[href="/donate/"]').innerText(), 'Donate');
 }
