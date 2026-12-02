@@ -15,6 +15,8 @@ const articleHeadings = size => ({
 });
 const headings10 = articleHeadings({ part: 20.74, partBaseline: 25, section: 14.4, sectionBaseline: 18, subsection: 12, subsectionBaseline: 14, subsubsection: 10, subsubsectionBaseline: 12 });
 const headings12 = articleHeadings({ part: 24.88, partBaseline: 30, section: 17.28, sectionBaseline: 22, subsection: 14.4, subsectionBaseline: 18, subsubsection: 12, subsubsectionBaseline: 14.5 });
+const pageLetter10 = { paper: 'letter', orientation: 'portrait', twocolumn: false, twoside: false, authoritative: true, paperWidth: 614.295, paperHeight: 794.97, textWidth: 345, textHeight: 550, columnWidth: 345, columnSep: 10, leftMargin: 134.27, rightMargin: 134.27, topMargin: 125.27 };
+const pageLetter12 = { ...pageLetter10, textWidth: 390, textHeight: 548.5, columnWidth: 390, leftMargin: 111.27, rightMargin: 112.27, topMargin: 126.27 };
 
 test('derives XeLaTeX article and ctex typography profiles', () => {
   const fonts = { serif: null, mono: null, cjk: null, cjkBold: null, cjkItalic: null, cjkBoldItalic: null, cjkFeatures: {}, cjkHei: null, fontset: null };
@@ -29,6 +31,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: css(12),
     lineHeight: css(12),
     paragraphIndent: css(15),
+    pageLayout: pageLetter10,
     classSize: 10,
     classSizeAuthoritative: true,
     headingParameters: headings10,
@@ -49,6 +52,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: css(14.4),
     lineHeight: css(14.5),
     paragraphIndent: css(18),
+    pageLayout: pageLetter12,
     classSize: 12,
     classSizeAuthoritative: true,
     headingParameters: headings12,
@@ -69,6 +73,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: '12.0000pt',
     lineHeight: css(10.5 * BP * 1.2 * 1.3),
     paragraphIndent: css(2 * 10.5 * BP),
+    pageLayout: pageLetter10,
     classSize: 10,
     classSizeAuthoritative: true,
     headingParameters: headings10,
@@ -89,6 +94,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: css(14.4),
     lineHeight: css(14.5 * 1.3),
     paragraphIndent: css(24),
+    pageLayout: pageLetter12,
     classSize: 12,
     classSizeAuthoritative: true,
     headingParameters: headings12,
@@ -139,6 +145,7 @@ test('derives pdfLaTeX typography profile with font package detection', () => {
     titleDateFontSize: '11.9552pt',
     lineHeight: '11.9552pt',
     paragraphIndent: '14.9440pt',
+    pageLayout: pageLetter10,
     classSize: 10,
     classSizeAuthoritative: true,
     headingParameters: headings10,

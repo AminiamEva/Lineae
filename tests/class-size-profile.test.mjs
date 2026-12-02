@@ -120,17 +120,17 @@ test('named D rows resolve through the six-class size table', () => {
     ['D113', 'report', null], ['D153', 'article', '10pt,a4paper'],
     ['D176', 'article', 'letterpaper, 10pt'], ['D188', 'book', '10pt,letterpaper'],
     ['D192', 'book', 'a4paper,10pt'], ['D210', 'extarticle', '12pt'],
-    ['D211', 'extbook', 'a4paper,8pt,twocolumn'], ['D242', 'report', '10pt,a4paper'],
+    ['D211', 'extbook', 'a4paper,8pt,twocolumn', 8], ['D242', 'report', '10pt,a4paper'],
     ['D243', 'report', '11pt'],
   ];
-  for (const [id, className, optionsRaw] of rows) {
+  for (const [id, className, optionsRaw, twocolumnIndent] of rows) {
     const sizeOption = optionsRaw?.split(',').map(part => part.trim())
       .find(part => /^\d+(?:\.\d+)?pt$/.test(part)) ?? null;
     const profile = typesetProfile(declaration(className, optionsRaw));
     const expected = fixture.classes[className][sizeOption ?? 'default'].params.normal;
     assert.equal(profile.fontSize, css(expected.size), id);
     assert.equal(profile.lineHeight, css(expected.baseline), id);
-    assert.equal(profile.paragraphIndent, css(expected.indent), id);
+    assert.equal(profile.paragraphIndent, css(twocolumnIndent ?? expected.indent), id);
   }
 });
 
