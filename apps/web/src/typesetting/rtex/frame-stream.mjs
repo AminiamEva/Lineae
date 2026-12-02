@@ -43,7 +43,8 @@ export function nativeFrameStream({layout,paragraph,onError,canPresent=()=>true}
         let pages;
         try{pages=deltas.apply(message,-1);}
         catch(error){onError(error,message.versions.source_revision);return;}
-        if(!pages)return;
+        // rtex can stamp an older background pass with the latest source revision.
+        if(!pages || message.convergence?.state==='Stale')return;
         // A full layout can be the base for a later warm paragraph. Recheck
         // that paragraph after publishing the base, even if its font load
         // was already in flight when this delta arrived.

@@ -1347,7 +1347,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         error=detail||error||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
       } else {
         if(mode==='canvas')renderer.accept(event);
-        else if(event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);
+        else if(event.event==='LayoutUpdate'&&event.convergence?.state!=='Stale')void fallback(null,event.versions.source_revision);
       }
     } else if(event.event==='Diagnostics' && event.items?.length) {
       error=event.items.map(item=>item.message??String(item)).join('\n').slice(0,2400);

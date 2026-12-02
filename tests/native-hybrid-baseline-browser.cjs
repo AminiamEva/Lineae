@@ -403,6 +403,31 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
         .toContain(heading+'\n\n\\strut\n\n\\strut\n\n\\strut\n\n');
       assert.equal(await prefixInk(),priorInk,'New blank rows below the title do not repaint earlier ink elsewhere');
       await expect(overlays).toHaveCount(0);
+
+      const tail='其余也是';
+      await page.locator('#native-tex-preview').evaluate((panel,y)=>{
+        const view=panel.getBoundingClientRect();
+        panel.scrollTop+=y-view.top-view.height/2;
+      },(await paperPoint(tail)).y);
+      const last=await paperPoint(tail);
+      await page.mouse.click(last.x,last.y);
+      const {block:lastBlock,focused,offset}=await selection();
+      assert.ok(focused && offset===tail.length,'The last text row is in the viewport and selected');
+      const beforeEnd=revision;
+      const previousPaper=await ink();
+      for(let i=0;i<3;i++)await page.keyboard.press('Enter');
+      await expect.poll(async()=>(await paintedSourceAfter(beforeEnd)).replaceAll('\r\n','\n'),{timeout:45000})
+        .toContain('其余也是\n\n\\strut\n\n\\strut\n\n\\strut\n\n\\end{document}');
+      await expect(caret).toHaveCount(1);
+      assert.equal((await selection()).block,lastBlock+3);
+      let caretY=(await caret.boundingBox()).y;
+      for(let block=lastBlock+2;block>lastBlock;block--){
+        await page.keyboard.press('ArrowUp');
+        assert.equal((await selection()).block,block);
+        await expect.poll(async()=>(await caret.boundingBox()).y).toBeLessThan(caretY-5);
+        caretY=(await caret.boundingBox()).y;
+      }
+      assert.equal(await ink(),previousPaper,'Terminal blank rows add caret positions without moving existing glyphs');
       assert.deepEqual(errors,[]);
       return;
     }

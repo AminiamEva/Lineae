@@ -24,6 +24,21 @@ test('a newer editing transaction withholds obsolete ink without losing the delt
   wanted=4;stream.resume();await turn();assert.deepEqual(painted,[[2,3],[4,3]]);
 });
 
+test('a stale pass tagged with the current source revision feeds the delta base without repainting',async()=>{
+  const painted=[];
+  const stream=nativeFrameStream({onError:assert.fail,
+    layout(_frame,pages){painted.push([...pages.values()].map(p=>p.ink));}});
+  stream.accept(layout(1,2,[1,2]));await turn();
+  const stale={...layout(2,2,[1]),convergence:{state:'Stale',pending_since:2}};
+  stream.accept(stale);await turn();
+  assert.deepEqual(painted,[[1,1]]);
+
+  const ready={...layout(2,2,[2]),convergence:{state:'Converged'}};
+  ready.versions.layout_version=3;
+  stream.accept(ready);await turn();
+  assert.deepEqual(painted,[[1,1],[2,2]]);
+});
+
 test('a withheld font cannot replay intermediate sheets or discard an earlier delta',async()=>{
   let release;
   const blocked=new Promise(resolve=>{release=resolve;});

@@ -511,21 +511,23 @@ impl Messages {
         match event {
             "LayoutUpdate" => {
                 let revision = integer(&message["versions"], "source_revision")?;
-                // Older fixture/protocol frames without a version cannot grant PDF access.
-                if let Ok(version) = integer(&message["versions"], "layout_version") {
-                    if self.latest_layout.map_or(true, |latest| (revision, version) >= latest) {
-                        self.latest_layout = Some((revision, version));
-                    }
-                    if let Some(path) = message["pdf_fallback"].as_str().filter(|path| !path.is_empty()) {
-                        self.layout_pdfs.insert((revision, version), PathBuf::from(path));
-                        while self.layout_pdfs.len() > 8 {
-                            self.layout_pdfs.pop_first();
+                if message["convergence"]["state"] != "Stale" {
+                    // Older fixture/protocol frames without a version cannot grant PDF access.
+                    if let Ok(version) = integer(&message["versions"], "layout_version") {
+                        if self.latest_layout.map_or(true, |latest| (revision, version) >= latest) {
+                            self.latest_layout = Some((revision, version));
+                        }
+                        if let Some(path) = message["pdf_fallback"].as_str().filter(|path| !path.is_empty()) {
+                            self.layout_pdfs.insert((revision, version), PathBuf::from(path));
+                            while self.layout_pdfs.len() > 8 {
+                                self.layout_pdfs.pop_first();
+                            }
                         }
                     }
-                }
-                self.layout_revision = Some(self.layout_revision.unwrap_or(0).max(revision));
-                if self.revision.is_some_and(|current| revision >= current) {
-                    self.layout_deadline = None;
+                    self.layout_revision = Some(self.layout_revision.unwrap_or(0).max(revision));
+                    if self.revision.is_some_and(|current| revision >= current) {
+                        self.layout_deadline = None;
+                    }
                 }
                 if let Some(pages) = message.get("pages_changed").and_then(Value::as_array) {
                     for page in pages {
@@ -1567,7 +1569,8 @@ pub async fn native_tex_poll(state: State<'_, NativeTexSessions>, session_id: St
 fn public_event(mut event: Value) -> Value {
     // Publish PDF availability while keeping host paths in the native session.
     if event["event"] == "LayoutUpdate" {
-        let available = event["pdf_fallback"].as_str().is_some_and(|path| !path.is_empty());
+        let available = event["convergence"]["state"] != "Stale"
+            && event["pdf_fallback"].as_str().is_some_and(|path| !path.is_empty());
         event["pdf_fallback_registered"] = json!(available);
         event["pdf_fallback"] = Value::Null;
     } else if event["event"] == "PdfExported" {
@@ -2498,6 +2501,30 @@ mod tests {
         assert!(!messages.fonts.contains_key("file:/tex/latinmodern-math.otf#0"));
         assert!(messages.fonts.contains_key("file:/tex/cjk.ttc#2"));
         assert!(!messages.fonts.contains_key("file:/tex/cjk.ttc#1"));
+    }
+
+    #[test]
+    fn stale_layout_keeps_the_current_revision_pending() {
+        let deadline = Instant::now() + LAYOUT_TIMEOUT;
+        let mut messages = Messages {
+            revision: Some(2), layout_revision: Some(1),
+            layout_deadline: Some(deadline), ..Default::default()
+        };
+        let mut frame = json!({"event": "LayoutUpdate", "versions": {"source_revision": 2, "layout_version": 2},
+            "convergence": {"state": "Stale", "pending_since": 2}, "pdf_fallback": "build/previous.pdf"});
+        messages.receive(frame.clone(), 100).unwrap();
+        assert_eq!(messages.layout_revision, Some(1));
+        assert_eq!(messages.layout_deadline, Some(deadline));
+        assert!(messages.layout_pdfs.is_empty());
+        assert_eq!(messages.events.front(), Some(&frame));
+        assert_eq!(public_event(frame.clone())["pdf_fallback_registered"], false);
+
+        frame["convergence"]["state"] = json!("Converged");
+        frame["versions"]["layout_version"] = json!(3);
+        messages.receive(frame, 100).unwrap();
+        assert_eq!(messages.layout_revision, Some(2));
+        assert_eq!(messages.layout_deadline, None);
+        assert_eq!(messages.latest_layout, Some((2, 3)));
     }
 
     #[test]
