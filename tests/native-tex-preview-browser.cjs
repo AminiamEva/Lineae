@@ -719,7 +719,7 @@ const server=createServer(async(req,res)=>{
       await page.mouse.down();
       await page.mouse.move(styledBounds.x+8050000*scale,styledBounds.y+9250000*scale,{steps:8});
       await page.mouse.up();
-      await page.locator('[data-format-attribute=fontSize]').evaluate(control=>{
+      await page.locator('.ribbon [data-format-attribute=fontSize]').evaluate(control=>{
         control.value='18pt';control.dispatchEvent(new Event('change',{bubbles:true}));
       });
       const resizedWithinStyle=styledSource.replace('Styled','{\\fontsize{18}{22}\\selectfont St}yled')
@@ -1854,7 +1854,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press(mod+'+a');
       await revealToolbar(page);
       await page.locator('[data-group=home]').click();
-      await page.locator('[data-format-attribute=fontSize]').selectOption('16pt');
+      await page.locator('.ribbon [data-format-attribute=fontSize]').selectOption('16pt');
       const resized='\\RequirePackage{fix-cm}\n'+workspaceSource.replace('Native document.','{\\fontsize{16}{20}\\selectfont Native document.}');
       await page.waitForFunction(expected=>nativeProbe.source===expected,resized);
       await page.keyboard.press(mod+'+z');
