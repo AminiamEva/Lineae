@@ -5,6 +5,8 @@ import {snapshotDraft} from './native-draft-ink.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
 import {markCenter,paragraphEndMarker} from '../editor/paragraph-marks.mjs';
 
+const fontSizeMark=mark=>mark.type.name==='textStyle'&&mark.attrs.fontSize;
+
 // The document model and the IME always own the same mounted editable node.
 // The paper owns confirmed pixels. A dirty paragraph temporarily owns its ink
 // and masks only its old native rows until both representations match again.
@@ -13,7 +15,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   const metrics=nativeEditMetrics(editor.ownerDocument);
   let number=1, anchor=null, block=null, frame=0, layout=null, revision=-1, composing=false;
   let pin=null, paintedDocument=null, clickedBoundary=null;
-  let waitingForPaper=false;
+  let waitingForPaper=false,followPastedCaret=false;
   let maskOwner=null, maskPage=0, marker=null, finishMark=null, masks=[];
   const removedInk=new Map();
   const rangeBoxes=[];
@@ -316,8 +318,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(paragraph){
       const view=editor.editor?.view,selection=view?.state.selection,head=selection?.$head;
       const sizeRange=selection && !selection.empty && !selection.node && head.depth &&
-        view.nodeDOM(head.before())===block && head.parent.content.content.some(
-          child=>child.marks.some(mark=>mark.type.name==='textStyle'&&mark.attrs.fontSize));
+        view.nodeDOM(head.before())===block && head.parent.content.content.some(child=>child.marks.some(fontSizeMark));
       const offset=selectionOffset(block)??(sizeRange?head.parentOffset:null);
       const old=paragraph.entry.text,live=editingText(block);
       const sameNode=!paragraph.entry.node || head?.parent===paragraph.entry.node || head?.parent.eq(paragraph.entry.node);
@@ -487,7 +488,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   // that contains its replacement has actually been painted.
   const pendingRows=new Map();
   // Keep the last complete page while TeX resolves an edit that can reflow it.
-  function waitForPaper(){
+  function waitForPaper(paste){
+    followPastedCaret ||= paste;
     if(waitingForPaper)return;
     waitingForPaper=true;
     main.setAttribute('data-native-layout-waiting','');
@@ -496,10 +498,25 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   }
   function resumeDraft(){
     if(!waitingForPaper)return;
-    waitingForPaper=false;
+    waitingForPaper=false;followPastedCaret=false;
     main.removeAttribute('data-native-layout-waiting');
     block=selectedBlock();anchor=null;pin=null;
+    page.dispatchEvent(new Event('lineae-native-layout-ready'));
     schedule();
+  }
+  function settlePaperWait(){
+    const view=editor.editor?.view;
+    if(!waitingForPaper || !paintedDocument || paintedDocument!==view?.state.doc)return;
+    if(followPastedCaret && editor===document.activeElement){
+      const stop=paragraphFor(selectedBlock())?.stops?.get(view.state.selection.$head.parentOffset);
+      const sheet=stop&&sheetFor(stop.row.page),box=sheet?.getBoundingClientRect();
+      if(box?.height){
+        const y=box.top+stop.y*box.height;
+        keepCaretInView(y,y);
+        if(sheet.dataset.paintRevision!==String(revision))return;
+      }
+    }
+    resumeDraft();
   }
   function discard(element){
     const pending=pendingRows.get(element);
@@ -661,10 +678,14 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!pin && !paragraphFor(block) && index>=0 && index+1!==number && sheetFor(index+1)){
       number=index+1;anchor=null;position();
     }
-    const rect=range.getBoundingClientRect(),view=panel.getBoundingClientRect();
+    const rect=range.getBoundingClientRect();
+    keepCaretInView(rect.top,rect.bottom);
+  }
+  function keepCaretInView(caretTop,caretBottom){
+    const view=panel.getBoundingClientRect();
     const top=view.top+(parseFloat(getComputedStyle(panel).scrollPaddingTop)||0)+8;
-    if(rect.bottom>view.bottom-8)panel.scrollTop+=rect.bottom-view.bottom+8;
-    else if(rect.top<top)panel.scrollTop+=rect.top-top;
+    if(caretBottom>view.bottom-8)panel.scrollTop+=caretBottom-view.bottom+8;
+    else if(caretTop<top)panel.scrollTop+=caretTop-top;
   }
   function schedule(){
     if(frame||!document.body.classList.contains('native-tex-rich-edit'))return;
@@ -755,7 +776,17 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   page.addEventListener('input',schedule);
   editor.editor?.on('transaction',({transaction})=>{
     if(!transaction.docChanged || !document.body.classList.contains('native-tex-hybrid'))return;
-    if(layout && transaction.steps.some(step=>step.mark?.type.name==='textStyle'&&step.mark.attrs.fontSize))waitForPaper();
+    // shortcut: Limit immediate paste ink by size and block count, tune when retained ink is budgeted by visible rows.
+    const paste=transaction.getMeta('uiEvent')==='paste' && (
+      transaction.doc.childCount!==transaction.before.childCount || transaction.steps.some(step=>step.slice?.size>=2048));
+    if(layout && (paste || transaction.steps.some((step,index)=>{
+      if(step.mark && fontSizeMark(step.mark))return true;
+      // With a collapsed selection, the toolbar's chosen size first appears on inserted text.
+      const inserted=step.slice?.content.firstChild;
+      const size=inserted?.isText && inserted.marks.find(fontSizeMark)?.attrs.fontSize;
+      return size && Number.isInteger(step.from) &&
+        size!==transaction.docs[index].resolve(step.from).marks().find(fontSizeMark)?.attrs.fontSize;
+    })))waitForPaper(paste);
     if(waitingForPaper || !document.body.classList.contains('native-tex-rich-edit'))return;
     // A paste, undo or paragraph split can change more than the selection's
     // destination. Process all affected blocks before the next key or paint.
@@ -802,11 +833,11 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     },
     present(next,stamp,doc=null){
       layout=next;revision=stamp;paintedDocument=doc;
-      if(stamp<0 || doc && doc===editor.editor?.state.doc)resumeDraft();
+      if(stamp<0)resumeDraft();else settlePaperWait();
       settlePending();
       if(document.body.classList.contains('native-tex-rich-edit'))update();
     },
-    painted(){settlePending();update();},
+    painted(){settlePaperWait();settlePending();update();},
     draftHit(sheet,point){
       const pageNumber=Number(sheet?.dataset.nativePage??sheet?.dataset.pdfPage);
       for(const [element,{ink,resume}] of [...pendingRows].reverse()){

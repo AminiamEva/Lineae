@@ -177,7 +177,7 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
   async function paintedSourceAfter(previous){
     const number=await page.evaluate(()=>{
       const panel=document.querySelector('#native-tex-preview');
-      return panel?.dataset.state==='current' ? Number(panel.querySelector('[data-native-page]')?.dataset.paintRevision) : 0;
+      return panel?.dataset.state==='current' ? Number(panel.querySelector('[data-native-page][data-paint-revision]')?.dataset.paintRevision) : 0;
     });
     return number>previous && sources.get(number)===liveSource ? liveSource : '';
   }
@@ -489,7 +489,80 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
         const undoRevision=revision;
         await page.keyboard.press('ControlOrMeta+Shift+z');
         await expect.poll(()=>paintedSourceAfter(undoRevision),{timeout:60000}).toBe(resizedSource);
+        await doc.evaluate(el=>el.editor.commands.setTextSelection(1));
+        await font.selectOption('24pt');
+        const beforeTyping=revision;
+        holdUpdate=new Promise(resolve=>{release=resolve;});
+        try{
+          await page.keyboard.insertText('New');
+          await expect(doc.locator('p').first()).toHaveText('New'+original);
+          await expect(main).toHaveCSS('opacity','0');
+          await expect(sheet).toHaveAttribute('data-paint-revision',String(beforeTyping));
+          await expect(sheet.locator('.native-draft-mask,.native-pending-prose')).toHaveCount(0);
+        }finally{holdUpdate=null;release();}
+        await expect.poll(()=>paintedSourceAfter(beforeTyping),{timeout:60000}).toContain('\\fontsize{24}{29}\\selectfont New');
         console.log('PASS: 36pt TeX glyphs and selection share the same geometry, with exact paint through resize and history.');
+      }
+      {
+        const prior=revision;
+        await page.locator('input#file').setInputFiles({name:'prose-paste.tex',mimeType:'text/plain',buffer:Buffer.from(inputSource)});
+        await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toBe(inputSource);
+        await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+        const words='ordinary draft reading continues with several different words for an exact break. ';
+        const paragraphs=Array.from({length:26},(_,i)=>'Pasted line '+(i+1)+'. '+words.repeat(4).trim());
+        const long=[words.repeat(130).trim()+' '];
+        const preview=page.locator('#native-tex-preview'),main=doc.locator('xpath=ancestor::main');
+        await page.evaluate(()=>{
+          window.hiddenPasteLayouts=0;
+          window.addEventListener('lineae-before-layout',()=>{
+            if(document.querySelector('main[data-native-layout-waiting]'))window.hiddenPasteLayouts++;
+          });
+        });
+        let pastedSource;
+        for(const [lines,toolbar] of [[paragraphs,false],[paragraphs,true],[long,false]]){
+          await preview.evaluate(el=>{el.scrollTop=0;});
+          const target=await paperPoint(original,0,0,.1);
+          await page.mouse.click(target.x,target.y);
+          assert.deepEqual(await selection(),[true,0,0]);
+          const insert=lines.join('\r\n');
+          const undoTo=liveSource,earlier=revision;
+          let requested='',release;
+          const held=new Promise(resolve=>{release=resolve;});
+          waitForUpdate=text=>{requested=text;return held;};
+          try{
+            if(toolbar){
+              await page.evaluate(text=>navigator.clipboard.writeText(text),insert);
+              await page.getByRole('button',{name:/^(Paste|粘贴)$/}).click();
+            }else{
+              await doc.evaluate((el,text)=>{
+                const clipboardData=new DataTransfer();clipboardData.setData('text/plain',text);
+                el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+              },insert);
+            }
+            await expect.poll(()=>requested).toContain(lines.at(-1));
+            await expect(main).toHaveCSS('opacity','0');
+            await expect(preview.locator('[data-native-page]')).toHaveCount(1);
+            await expect(preview.locator('.native-draft-mask,.native-pending-prose')).toHaveCount(0);
+            assert.equal(await page.evaluate(()=>window.hiddenPasteLayouts),0);
+            assert.deepEqual(await doc.locator('p').allTextContents(),[
+              ...lines.slice(0,-1),lines.at(-1)+original,original,next,
+            ]);
+          }finally{waitForUpdate=null;release();}
+          await expect.poll(()=>paintedSourceAfter(earlier),{timeout:60000}).toBe(requested);
+          assert.ok(Object.keys(published.pages).length>1);
+          await expect(main).not.toHaveAttribute('data-native-layout-waiting','');
+          const caret=preview.locator('.native-rich-caret');
+          await expect(caret).toBeInViewport();
+          assert.ok(Number(await caret.evaluate(el=>el.parentElement.dataset.nativePage))>1);
+          if(lines===paragraphs){
+            if(toolbar)assert.equal(liveSource,pastedSource,'Keyboard and ribbon paste produce the same TeX paragraph breaks');
+            else pastedSource=liveSource;
+          }
+          const pasted=revision;
+          await page.keyboard.press('ControlOrMeta+z');
+          await expect.poll(()=>paintedSourceAfter(pasted),{timeout:60000}).toBe(undoTo);
+        }
+        console.log('PASS: large plain pastes paint real TeX line breaks, share paragraph boundaries across paste routes and undo in one step.');
       }
       assert.deepEqual(errors,[]);
       console.log('PASS: plain prose on real rtex pages at 144%, first input frame, undo/redo, exact save and reopen.');

@@ -107,13 +107,17 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
 
   const pasteContent = content => editor.chain().focus().setMeta('uiEvent','paste').insertContent(content).run();
   function insertPlain(text) {
+    if(document.body.classList.contains('native-tex-hybrid')){
+      editor.view.focus();
+      return editor.view.pasteText(text);
+    }
     const lines = text.replace(/\r\n?/g,'\n').split('\n');
     const content = [];
     lines.forEach((line,index) => {
       if (index) content.push({type:'hardBreak'});
       if (line) content.push({type:'text',text:line});
     });
-    if (content.length) pasteContent(content);
+    return content.length>0 && pasteContent(content);
   }
 
   function mergeHtml(html) {
@@ -161,9 +165,7 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
     const {html,text} = await read();
     if (editor.state.doc!==doc || !editor.state.selection.eq(selection) || getField() || getSource()?.hasFocus) return false;
     if (mode === 'text') {
-      if (!text) return false;
-      insertPlain(text);
-      return true;
+      return Boolean(text) && insertPlain(text);
     }
     const internal = internalClipboard && (
       (text && internalClipboard.text === text) ||
@@ -182,9 +184,7 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
       pasteContent(html);
       return true;
     }
-    if (!text) return false;
-    insertPlain(text);
-    return true;
+    return Boolean(text) && insertPlain(text);
   }
 
   return {copy, cut: () => copy({cut:true}), paste};
