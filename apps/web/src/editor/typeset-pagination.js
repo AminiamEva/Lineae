@@ -1068,13 +1068,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         frame=0;
         const {doc,selection:{$head}}=editor.state;
         const paragraph=$head.parent;
-        // Sentence glue can change a short focused line before pagination has an idle turn.
+        // shortcut: Shape a single focused line before paint, extend when multiline shaping fits the input frame.
         if(engineProfile.engine==='lualatex' && !composingText && !editor.view.composing && doc!==lastLayoutDoc &&
             editor.view.hasFocus() && $head.depth===1 && paragraph.type.name==='paragraph' &&
             paragraph.childCount===1 && paragraph.firstChild.isText && !paragraph.firstChild.marks.length &&
             /[.!?:][)\]"']*[ \t]/.test(paragraph.textContent)){
-          if(updateParagraphInPlace())return;
-          paragraphLayout.layout(paragraphPreamble,$head.before());
+          const position=$head.before(),element=editor.view.nodeDOM(position);
+          if(element?.nodeType===1 && element.clientHeight<=Math.ceil(parseFloat(getComputedStyle(element).lineHeight))){
+            paragraphLayout.layout(paragraphPreamble,position);
+          }
         }
         if(window.requestIdleCallback)idleLayout=window.requestIdleCallback(()=>{
           idleLayout=null;

@@ -993,6 +993,8 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
       const frame=paragraphFrame(captured,pages,owners);
       const overlay=nativeParagraphOverlay(editor,panel,panel,()=>false);
       overlay.present(frame,captured.versions.source_revision);
+      const baselineProbe=document.createElement('span');
+      baselineProbe.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
       const results=[];
       for(const zoom of [1,1.22,1.34]){
         document.querySelector('.document-page').style.zoom=zoom;
@@ -1016,10 +1018,11 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
           function editingPoint(){
             const range=document.getSelection().getRangeAt(0);
             const rect=range.getBoundingClientRect(),box=sheet.querySelector('canvas').getBoundingClientRect();
-            const ctx=document.createElement('canvas').getContext('2d'),style=getComputedStyle(e.element);
-            ctx.font=style.fontStyle+' '+style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+            e.element.append(baselineProbe);
+            const baseline=baselineProbe.getBoundingClientRect().bottom;
+            baselineProbe.remove();
             return Math.max(Math.abs(rect.left-box.left-box.width*stop.x),
-              Math.abs(rect.top+ctx.measureText('Mg').fontBoundingBoxAscent*zoom-box.top-box.height*stop.y));
+              Math.abs(baseline-box.top-box.height*stop.y));
           }
           const error=Math.max(pos(),editingPoint());
           for(let i=0;i<8;i++)overlay.present(frame,captured.versions.source_revision);
