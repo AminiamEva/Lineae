@@ -279,15 +279,17 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
     }
     if(proseGeometry){
       await expect.poll(()=>paintedSourceAfter(0)).toBe(inputSource);
-      await page.locator('.document-status input[type=range]').evaluate(zoom=>{
-        zoom.value='122';zoom.dispatchEvent(new Event('input',{bubbles:true}));
+      const canvas=sheet.locator('canvas'),zoom=page.locator('.document-status input[type=range]');
+      const finalWidth=(await canvas.boundingBox()).width*122/Number(await zoom.inputValue());
+      await zoom.evaluate(input=>{
+        input.value='122';input.dispatchEvent(new Event('input',{bubbles:true}));
       });
+      await expect.poll(async()=>(await canvas.boundingBox()).width).toBeCloseTo(finalWidth,0);
       const cjk=geometryProse,first=await paperPoint(cjk,0,2),second=await paperPoint(cjk,0,6);
       const selection=()=>doc.evaluate(el=>{
         const {anchor,head,$head}=el.editor.state.selection;
         return {focused:el===document.activeElement,block:$head.index(0),offset:$head.parentOffset,size:Math.abs(anchor-head)};
       });
-      const canvas=sheet.locator('canvas');
       const ink=()=>canvas.evaluate(c=>c.toDataURL());
       const overlays=page.locator('.native-draft-mask,.native-pending-prose');
       const caret=sheet.locator('.native-rich-caret');
@@ -329,7 +331,7 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
       await expect(doc.locator('p').nth(2)).toHaveText(/^新增的文中/);
       await expect.poll(()=>paintedSourceAfter(afterSplit),{timeout:45000}).toContain('新增的文中');
       const afterDelete=revision;
-      await page.keyboard.press('Control+z');
+      await page.keyboard.press('ControlOrMeta+z');
       await expect(doc.locator('p').nth(2)).toHaveText(/^新增的文字/);
       await expect.poll(()=>paintedSourceAfter(afterDelete),{timeout:45000}).toContain('新增的文字');
       const beforeIme=revision,previousInk=await ink();
