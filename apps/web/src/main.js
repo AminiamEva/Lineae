@@ -6099,6 +6099,7 @@ const tikzButton=groupButton(insert,['TikZ','TikZ'],()=>{
   }catch(error){ console.error(error); alert('TikZ editor failed: '+(error?.message||error)); }
 });
 import { installMathFloatToolbar } from './ui/math-float-toolbar.js';
+import { installTextFloatToolbar } from './ui/text-float-toolbar.js';
 const files=header.querySelector('.tools');
 const attachFolder=groupButton(files,['关联资源目录','Attach asset folder'],()=>{
   const picker=document.createElement('input');
@@ -6224,7 +6225,7 @@ function applyNativeFormatPainter({marks,textStyle,paragraph:attributes}){
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,source,draft,change,projected));
 }
-homeRibbon=buildHomeRibbon(home,{documentClass:documentClassFromSource(documentParts.start),actions:{
+const homeActions={
   copy:()=>clipboard.copy().catch(reportClipboardError),
   cut:()=>clipboard.cut().catch(reportClipboardError),
   paste:mode=>clipboard.paste(mode).catch(reportClipboardError),
@@ -6275,7 +6276,8 @@ homeRibbon=buildHomeRibbon(home,{documentClass:documentClassFromSource(documentP
     return editor.chain().focus().setHeading({level,command:null}).updateAttributes('heading',{command}).run();
   },
   find:documentFind.show,
-}});
+};
+homeRibbon=buildHomeRibbon(home,{documentClass:documentClassFromSource(documentParts.start),actions:homeActions});
 formatPainter=installFormatPainter(editor,{button:homeRibbon.refs.formatPainter,getField:activeMath,
   prepareCapture:()=>!nativeTexPreview.hasNativeTextFocus?.()||nativeTexPreview.useTextSelection(),
   applyNative:applyNativeFormatPainter});
@@ -6683,6 +6685,8 @@ installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:m
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
 installMathFloatToolbar({ editor });
+installTextFloatToolbar({editor,actions:homeActions,applyStyle:applyTextStyle,
+  isUnavailable:()=>Boolean(activeMath())||Boolean(nativeTexPreview.hasNativeTextFocus?.())});
 function restoreSettingsFocus() {
   // Native dialog focus restoration does not redraw CodeMirror's DOM selection.
   if (sourceView.editorView?.hasFocus) sourceView.focus();
