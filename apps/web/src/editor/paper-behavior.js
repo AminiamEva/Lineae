@@ -395,16 +395,13 @@ function paperFormatting(editor = null) {
     return !boundary.textOffset && boundary.nodeBefore?.type.name === 'math' ? position : null;
   }
 
-  function holdPreeditDOM(view) {
-    // A browser can create a new text node after the math atom for the first
-    // syllable. If ProseMirror reparses the paragraph before the next syllable,
-    // the IME can lose that node. Give the native input session exclusive
-    // ownership of the DOM until it commits, then replay its mutation records.
+  function holdPreeditDOM(view,prose=false) {
+    // Reparsing the editable text while composing can detach the IME's text node.
     const records = [];
     const observer = new MutationObserver(changes => records.push(...changes));
     view.domObserver.stop();
     observer.observe(view.dom, {subtree:true, childList:true, characterData:true, characterDataOldValue:true});
-    preeditDOM = {observer, records};
+    preeditDOM = {observer, records, prose:prose?view.state:null};
   }
 
   function releasePreeditDOM(view) {
@@ -448,6 +445,28 @@ function paperFormatting(editor = null) {
       view.dispatch(view.state.tr.setMeta(plugin, true));
     });
   }
+  function finishInterruptedProse(view,event) {
+    const original=preeditDOM?.prose;
+    if(!original || event.isComposing || !event.isTrusted || !event.cancelable ||
+       event.inputType!=='insertText' || !event.data)return false;
+    // Ordinary input can resume without compositionend after Chromium loses
+    // its native preedit range. The document still has the original selection.
+    const selection=view.state.selection;
+    const sameRange=original.doc===view.state.doc && original.selection.eq(selection);
+    if(sameRange){
+      event.preventDefault();
+      view.docView.markDirty(selection.$from.before(1),selection.$to.after(1));
+    }
+    preeditDOM.observer.disconnect();
+    preeditDOM=null;
+    view.domObserver.start();
+    view.dom.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:event.data}));
+    if(!sameRange)return false;
+    const {from,to}=view.state.selection;
+    const insert=()=>view.state.tr.insertText(event.data,from,to);
+    if(!view.someProp('handleTextInput',handler=>handler(view,from,to,event.data,insert)))view.dispatch(insert());
+    return true;
+  }
   const plugin = new Plugin({
     view: () => ({ destroy() {
       preeditDOM?.observer.disconnect();
@@ -481,7 +500,13 @@ function paperFormatting(editor = null) {
           return false;
         },
         beforeinput(view,event) {
-          if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
+          if(finishInterruptedProse(view,event))return true;
+          if(composing && !preeditDOM && event.inputType==='insertCompositionText'){
+            const {$head}=view.state.selection;
+            const prose=!session && $head.depth===1 && ['paragraph','heading'].includes($head.parent.type.name) &&
+              view.dom.closest('main.native-rtex-prose')!==null;
+            if(session || prose)holdPreeditDOM(view,prose);
+          }
           return false;
         },
         compositionupdate(_view,event) {
@@ -696,6 +721,7 @@ export const PaperBehavior = Extension.create({
         },
         explicitIndent: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.explicitIndent==='true',renderHTML:({explicitIndent})=>explicitIndent?{'data-explicit-indent':'true'}:{}},
         afterDisplay: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.afterDisplay==='true',renderHTML:({afterDisplay})=>afterDisplay?{'data-after-display':'true'}:{}},
+        blankLine: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.blankLine==='true',renderHTML:({blankLine})=>blankLine?{'data-blank-line':'true'}:{}},
         indentLevel: {
           default: 0,
           parseHTML: element => Number(element.dataset.indentLevel) || 0,

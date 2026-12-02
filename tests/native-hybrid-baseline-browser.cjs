@@ -293,6 +293,23 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
       const ink=()=>canvas.evaluate(c=>c.toDataURL());
       const overlays=page.locator('.native-draft-mask,.native-pending-prose');
       const caret=sheet.locator('.native-rich-caret');
+      const title=await paperPoint('\\section{标题}');
+      await page.mouse.click(title.x,title.y);
+      assert.deepEqual(await selection(),{focused:true,block:1,offset:2,size:0});
+      await expect(caret).toHaveCount(1);
+      await page.keyboard.press('Shift+Home');
+      assert.deepEqual(await selection(),{focused:true,block:1,offset:0,size:2});
+      const number=await paperPoint('\\section{标题}',0,0,.5);
+      const highlight=sheet.locator('.native-rich-range');
+      await expect.poll(async()=>(await highlight.boundingBox())?.x??0).toBeGreaterThan(number.x);
+      const short=await paperPoint('Mirror line.',0,0,.2);
+      const paperBox=await canvas.boundingBox();
+      await page.mouse.move(short.x,short.y);
+      await page.mouse.down();
+      await page.mouse.move(paperBox.x+paperBox.width-8,short.y);
+      await page.mouse.up();
+      assert.deepEqual(await selection(),{focused:true,block:0,offset:12,size:12},
+        'The endpoint snaps to the line end even past the last glyph');
       await page.mouse.move(first.x,first.y);
       await page.mouse.down();
       await page.mouse.move(second.x,second.y);
@@ -340,6 +357,29 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
       await expect(doc.locator('p').nth(2)).toHaveText(/^新增的文字han/);
       assert.equal(await ink(),previousInk,'IME preedit must stay off the TeX paper');
       assert.equal(revision,beforeIme,'Preedit must stay out of source revisions');
+      await page.waitForTimeout(400); // Let the compilation badge debounce expire.
+      await expect(page.locator('.document-status-compile')).toBeHidden();
+      await cdp.send('Input.insertText',{text:'汉'});
+      await page.keyboard.type('xyz');
+      await expect(doc.locator('p').nth(2)).toHaveText(/^新增的文字汉xyz中/);
+      await expect.poll(()=>paintedSourceAfter(beforeIme),{timeout:45000}).toContain('新增的文字汉xyz中');
+      await expect(page.locator('.document-status-compile')).toBeHidden();
+      const beforeBlank=revision;
+      const end=await paperPoint('Mirror line.');
+      await page.mouse.click(end.x,end.y);
+      for(let i=0;i<3;i++)await page.keyboard.press('Enter');
+      assert.deepEqual(await selection(),{focused:true,block:3,offset:0,size:0});
+      await expect.poll(async()=>(await paintedSourceAfter(beforeBlank)).match(/\\strut\b/g)?.length??0,
+        {timeout:45000}).toBe(3);
+      await expect(caret).toHaveCount(1);
+      const third=(await caret.boundingBox()).y;
+      await page.keyboard.press('ArrowUp');
+      assert.equal((await selection()).block,2);
+      await expect.poll(async()=>(await caret.boundingBox()).y).toBeLessThan(third-5);
+      const beforeFill=revision;
+      await page.keyboard.insertText('填入空行');
+      await expect.poll(async()=>(await paintedSourceAfter(beforeFill)).replaceAll('\r\n','\n'),{timeout:45000})
+        .toContain('\\strut\n\n填入空行\n\n\\strut\n\n\\section{标题}');
       await expect(overlays).toHaveCount(0);
       assert.deepEqual(errors,[]);
       return;

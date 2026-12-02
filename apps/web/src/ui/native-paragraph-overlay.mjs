@@ -181,13 +181,15 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(proseGeometry && !proseElement(owner))return false;
       if(!owner || !matches(owner,element))return false;
       const from=Math.max(0,selection.from-pos-1),to=Math.min(node.content.size,selection.to-pos-1);
-      for(const row of paragraphSelectionRows(owner,from,to,from===0&&to===node.content.size)){
+      const blank=proseGeometry && node.attrs.blankLine && node.content.size===0 &&
+        selection.from<=pos && selection.to>=pos+node.nodeSize;
+      for(const row of paragraphSelectionRows(owner,from,to,blank||!proseGeometry&&from===0&&to===node.content.size)){
         const sheet=sheetFor(row.page);
         if(!sheet || sheet.dataset.paintRevision!==String(revision)){rangeState.unpainted.add(row.page);continue;}
         const box=document.createElement('span');
         box.className='native-rich-range';box.setAttribute('aria-hidden','true');
         Object.assign(box.style,{left:row.left*100+'%',top:row.top*100+'%',
-          width:(row.right-row.left)*100+'%',height:(row.bottom-row.top)*100+'%'});
+          width:blank?'2px':(row.right-row.left)*100+'%',height:(row.bottom-row.top)*100+'%'});
         sheet.append(box);rangeBoxes.push(box);
       }
       return false;
@@ -452,7 +454,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   function proseElement(paragraph){
     const view=editor.editor?.view;
     if(!paintedDocument || paintedDocument!==view?.state.doc || !paragraph?.stops?.size ||
-       paragraph.entry.node?.type.name!=='paragraph')return null;
+       !['paragraph','heading'].includes(paragraph.entry.node?.type.name))return null;
     const element=mountedElement(paragraph.entry);
     return element?.parentElement===editor && matches(paragraph,element)?element:null;
   }
@@ -936,11 +938,11 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       schedule();
       return true;
     },
-    hit(page,x,y){
+    hit(page,x,y,dragging=false){
       if(sheetFor(page)?.dataset.paintRevision!==String(revision))return null;
       if(proseGeometry && (composing || editor.editor?.view.composing || !paintedDocument ||
         paintedDocument!==editor.editor?.view.state.doc))return null;
-      const hit=paragraphHit(layout,page,x,y);
+      const hit=paragraphHit(layout,page,x,y,proseGeometry?(dragging?'drag':'line'):'ink');
       if(!hit)return null;
       const owner=layout.byElement.get(hit.element);
       if(proseGeometry){

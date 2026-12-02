@@ -5,7 +5,7 @@ const space = c => Boolean(c && /\s/u.test(c));
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
 
-function rowGeometry(record, page) {
+function rowGeometry(record, page, blankLine) {
   if(record.geometry?.page===page)return record.geometry;
   const {line,dx,dy,dl}=record,w=dl.page_width,h=dl.page_height;
   if (!(w>0 && h>0)) return null;
@@ -23,7 +23,10 @@ function rowGeometry(record, page) {
       left=Math.min(left,(item[1]+dx)/w);right=Math.max(right,(item[1]+dx+item[3])/w);
     }
   }
-  if (!Number.isFinite(left)) return null;
+  if (!Number.isFinite(left)) {
+    if(!blankLine || line.items.length || line.h+line.d<=0)return null;
+    left=right=record.x/w;
+  }
   record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs};
   return record.geometry;
 }
@@ -34,6 +37,10 @@ function rowGeometry(record, page) {
 function caretStops(rows,entry) {
   if (!entry || entry.text===null) return null;
   const text=entry.text;
+  if(text==='' && entry.node?.attrs?.blankLine && rows.length===1 && !rows[0].glyphs.length){
+    const [row]=rows;
+    return new Map([[0,{row,x:row.origin,y:row.baseline}]]);
+  }
   const glyphs=rows.flatMap(row=>row.glyphs.map(g=>({g,row})));
   let skip=0;
   if (entry.heading) {
@@ -48,6 +55,7 @@ function caretStops(rows,entry) {
   let offset=0;
   for(let i=skip;i<glyphs.length;i++) {
     const {g,row}=glyphs[i];
+    const beforeSpace=offset;
     while(space(text[offset])) offset++;
     let consumed=g.char.length,end=g;
     if (!g.char || !text.startsWith(g.char,offset)) {
@@ -66,13 +74,20 @@ function caretStops(rows,entry) {
     // Both ends of a soft wrap have the same UTF-16 offset, especially in
     // Chinese without spaces. Keep both physical insertion positions.
     const at={row,x:g.left,y:g.y};
+    for(let j=beforeSpace;j<offset;j++){
+      if(!stops.has(j))stops.set(j,stops.get(beforeSpace)??at);
+    }
     const previous=stops.get(offset);
     if(previous && previous.row!==row)at.upstream=previous;
     stops.set(offset,at);
     offset+=consumed;
     stops.set(offset,{row,x:end.right,y:end.y});
   }
-  while(space(text[offset])) offset++;
+  const end=stops.get(offset);
+  while(space(text[offset])){
+    offset++;
+    if(end)stops.set(offset,end);
+  }
   if(segments)for(const pos of stops.keys()){
     if(pos<text.length && segments.containing(pos)?.index!==pos)stops.delete(pos);
   }
@@ -118,7 +133,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
         // A display entered in vertical mode is preceded by TeX's empty
         // paragraph line. Its placement is real, but it owns no painted ink.
         if(entry.node?.type.name==='mathBlock' && row?.line.items.length===0)continue;
-        const geometry=row && rowGeometry(row,frag.page);
+        const geometry=row && rowGeometry(row,frag.page,entry.node?.attrs?.blankLine);
         if (!geometry) {valid=false;break;}
         rows.push(geometry);
       }
@@ -142,13 +157,30 @@ export function paragraphFrame(layout, pages, owners, warm) {
   return {byElement,byPage,byPosition};
 }
 
-export function paragraphHit(frame,page,x,y) {
-  const near=(frame?.byPage.get(page)??[]).filter(({row})=>
+export function paragraphHit(frame,page,x,y,mode='ink') {
+  const rows=frame?.byPage.get(page)??[];
+  if(mode!=='ink'){
+    let nearest=null,vertical=Infinity,horizontal=Infinity,center=Infinity;
+    for(const entry of rows){
+      const {row,paragraph}=entry;
+      const dy=Math.max(0,row.top-y,y-row.bottom);
+      if(dy>vertical || mode==='line' && dy>.003 || !paragraph.stops?.size)continue;
+      const dx=Math.max(0,row.left-x,x-row.right),middle=Math.abs(y-(row.top+row.bottom)/2);
+      if(dy===vertical && (dx>horizontal || dx===horizontal && middle>=center))continue;
+      nearest=entry;vertical=dy;horizontal=dx;center=middle;
+    }
+    if(!nearest)return null;
+    return rowHit(nearest,x);
+  }
+  const near=rows.filter(({row})=>
     x>=row.left-.003 && x<=row.right+.003 && y>=row.top-.002 && y<=row.bottom+.002);
   const inside=near.filter(({row})=>x>=row.left&&x<=row.right&&y>=row.top&&y<=row.bottom);
   const hits=inside.length?inside:near;
   if(hits.length!==1) return null;
-  const {paragraph,row}=hits[0];
+  return rowHit(hits[0],x);
+}
+
+function rowHit({paragraph,row},x){
   const hit=paragraphRowHit(paragraph,row,x);
   return hit && {...hit,element:paragraph.entry.element,text:paragraph.entry.text};
 }
@@ -158,7 +190,8 @@ export function paragraphRowHit(paragraph,row,x){
   let offset=null, distance=Infinity;
   for(const [pos,stop] of paragraph.stops) {
     const candidate=stop.row===row?stop:stop.upstream?.row===row?stop.upstream:null;
-    if(candidate && Math.abs(candidate.x-x)<distance){offset=pos;distance=Math.abs(candidate.x-x);}
+    const gap=candidate?Math.abs(candidate.x-x):Infinity;
+    if(gap<distance || candidate && gap===distance && candidate.x<=x){offset=pos;distance=gap;}
   }
   return offset===null?null:{offset,upstream:paragraph.stops.get(offset).upstream?.row===row};
 }

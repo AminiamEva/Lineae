@@ -225,6 +225,18 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     let first=0, oldEnd=before.length, newEnd=doc.content.length;
     while(first<oldEnd && first<newEnd && same(before[first],doc.content[first])) first++;
     while(oldEnd>first && newEnd>first && same(before[oldEnd-1],doc.content[newEnd-1])) {oldEnd--;newEnd--;}
+    if(oldEnd===first && newEnd>first){
+      const lines=doc.content.slice(first,newEnd);
+      if(lines.every(node=>node.type==='paragraph' && !node.content?.length && node.attrs?.blankLine)){
+        const next=projection.blocks.find(b=>b.index===first && b.count===1);
+        if(!next && first!==before.length)return null;
+        const {text}=projection;
+        const at=next?.from??text.length-(parseDocument(text,{fragment:true})?.end.length??0);
+        const eol=eolAt(text,at);
+        const prefix=next || /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(text.slice(0,at))?'':eol+eol;
+        return [{from:at,to:at,insert:prefix+lines.map(node=>serialize(node).replaceAll('\n',eol)).join('')}];
+      }
+    }
     if(oldEnd===first && before[first]?.type==='paragraph' && doc.content.slice(first,newEnd).every(typingGap)){
       const next=projection.blocks.find(b=>b.index===first && b.count===1);
       if(next){

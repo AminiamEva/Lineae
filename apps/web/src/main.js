@@ -599,6 +599,21 @@ function typeHybridHeading(view,from,to,text){
   hashHeading={doc:view.state.doc,pos:from};
   return true;
 }
+function splitNativeBlankLine(editor) {
+  const {empty,$from}=editor.state.selection;
+  if(!empty || $from.depth!==1 || $from.parent.type.name!=='paragraph' || editor.view.composing ||
+     !editor.view.dom.closest('main.native-rtex-prose') ||
+     $from.parentOffset!==0 && $from.parentOffset!==$from.parent.content.size)return false;
+  const left=$from.before();
+  return editor.chain().splitBlock().command(({tr})=>{
+    for(const position of [left,tr.selection.$head.before()]){
+      const node=tr.doc.nodeAt(position);
+      if(node?.type.name==='paragraph' && !node.content.size && !node.attrs.blankLine)
+        tr.setNodeAttribute(position,'blankLine',true);
+    }
+    return true;
+  }).run();
+}
 const Shortcuts = Extension.create({
   name:'documentShortcuts',
   addProseMirrorPlugins:()=>[new Plugin({props:{
@@ -792,7 +807,8 @@ const Shortcuts = Extension.create({
         }
         return false;
       },
-      Enter:()=>Boolean(projectExplorer?.active && this.editor.state.selection.empty && this.editor.state.selection.$from.parentOffset===this.editor.state.selection.$from.parent.content.size && exitProjectHeading(this.editor))||applyCodeFenceLanguage(this.editor)||exitEmptyListItem(this.editor),
+      Enter:()=>Boolean(projectExplorer?.active && this.editor.state.selection.empty && this.editor.state.selection.$from.parentOffset===this.editor.state.selection.$from.parent.content.size && exitProjectHeading(this.editor))||
+        splitNativeBlankLine(this.editor)||applyCodeFenceLanguage(this.editor)||exitEmptyListItem(this.editor),
       Tab:()=>{
         if(this.editor.isActive('table'))return false;
         if (this.editor.isActive('codeBlock')) {
@@ -1275,8 +1291,8 @@ function usesSourceProjection() {
   return !sourceView.hidden || (projectExplorer?.active && projectFileKind==='tex') || requiresSourceProjection(editor.state.doc);
 }
 function splitsTopLevelParagraph({steps,before,doc}) {
-  const [step]=steps;
-  if(steps.length!==1 || !step.structure || step.from!==step.to ||
+  const [step,...attrs]=steps;
+  if(!step?.structure || attrs.some(attr=>attr.attr!=='blankLine' || attr.value!==true) || step.from!==step.to ||
       step.slice?.openStart!==1 || step.slice.openEnd!==1 || doc.childCount!==before.childCount+1)return false;
   const at=before.resolve(step.from);
   return at.depth===1 && at.parent.type.name==='paragraph' &&

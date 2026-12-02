@@ -1054,13 +1054,15 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     }else if(primary)button.textContent=active?t('退出原生文档','Leave native document'):t('原生文档','Native document');
     else button.textContent=active?t('关闭 LuaLaTeX 预览','Close LuaLaTeX preview'):t('LuaLaTeX 预览（实验）','LuaLaTeX preview (experimental)');
     panel.dataset.state=error?'error':ready?'current':active?'stale':'off';
-    onStatusChange?.(active?error:'',active&&!error&&!ready&&exporting!==generation);
+    const compiling=opening || updating===generation || session!==null && renderedRevision!==sourceRevision;
+    onStatusChange?.(active?error:'',active&&!terminal&&!error&&compiling&&exporting!==generation);
     panel.dataset.renderer=mode;
     panel.dataset.editing=String(nativeEditing&&acceptsInput());
     status.textContent=error?t('原生预览不可用：','Native preview unavailable: ')+error:
       opening?t('正在启动 LuaLaTeX…','Starting LuaLaTeX…'):
       exporting===generation?t('正在导出已确认版本的 PDF…','Exporting the confirmed PDF revision…'):
-      current()?t('已显示源码修订 ','Showing source revision ')+sourceRevision+(mode==='pdf'?' · PDF':''):
+      ready?t('已显示源码修订 ','Showing source revision ')+sourceRevision+(mode==='pdf'?' · PDF':''):
+      composing()?t('正在输入…','Composing…'):
       t('排版中；现有画面可能过期。编辑可以继续。','Typesetting; the last frame may be stale. Editing can continue.');
   }
   function relocalize() {
@@ -1620,11 +1622,11 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   let closingEmpty=false;
   let prosePointer=null;
-  function proseHit(canvas,event){
+  function proseHit(canvas,event,dragging=false){
     const sheet=canvas?.closest('[data-native-page]');
     if(!sheet || !pages.contains(sheet))return null;
     const box=canvas.getBoundingClientRect();
-    return overlay.hit(Number(sheet.dataset.nativePage),(event.clientX-box.left)/box.width,(event.clientY-box.top)/box.height);
+    return overlay.hit(Number(sheet.dataset.nativePage),(event.clientX-box.left)/box.width,(event.clientY-box.top)/box.height,dragging);
   }
   panel.addEventListener('lineae-native-paper-blank',dismissRichEdit);
   panel.addEventListener('pointerdown',event=>{
@@ -1636,7 +1638,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         showRichEditor();
         if(focusRichOffset(hit.element,hit.offset,event.shiftKey)){
           overlay.reveal(hit.element,undefined,undefined,hit);
-          prosePointer=event.pointerId;pages.setPointerCapture(event.pointerId);
+          prosePointer={id:event.pointerId,canvas,hit};pages.setPointerCapture(event.pointerId);
         }
       }else if(!richEditing && canStartText?.() && richEditor.firstElementChild?.matches('p')){
         showRichEditor();focusRichOffset(richEditor.firstElementChild,0);
@@ -1646,13 +1648,22 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     closingEmpty=event.button===0 && richEditing && canStartText?.();
     if(event.button===0 && richEditing)dismissRichEdit();
   },true);
+  function extendProseSelection(event){
+    if(event.pointerId!==prosePointer?.id)return;
+    const canvas=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-native-page] canvas')??prosePointer.canvas;
+    const hit=proseHit(canvas,event,true),previous=prosePointer.hit;
+    if(!hit || hit.element===previous.element && hit.offset===previous.offset && hit.upstream===previous.upstream)return;
+    if(focusRichOffset(hit.element,hit.offset,true)){
+      prosePointer.canvas=canvas;prosePointer.hit=hit;
+      overlay.reveal(hit.element,undefined,undefined,hit);
+    }
+  }
   pages.addEventListener('pointermove',event=>{
-    if(event.pointerId!==prosePointer || !(event.buttons&1))return;
-    const hit=proseHit(document.elementFromPoint(event.clientX,event.clientY)?.closest('canvas'),event);
-    if(hit && focusRichOffset(hit.element,hit.offset,true))overlay.reveal(hit.element,undefined,undefined,hit);
+    if(event.buttons&1)extendProseSelection(event);
   });
+  pages.addEventListener('pointerup',extendProseSelection);
   pages.addEventListener('lostpointercapture',event=>{
-    if(event.pointerId===prosePointer)prosePointer=null;
+    if(event.pointerId===prosePointer?.id)prosePointer=null;
   });
   pages.addEventListener('click',event=>{
     const canvas=event.target.closest?.('canvas');

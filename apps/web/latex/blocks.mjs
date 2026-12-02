@@ -465,13 +465,16 @@ export function importBlock(block, options={}) {
     };
   }
   const indentation = /^\\(noindent|indent)(?![A-Za-z])[ \t]*/.exec(text);
-  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups);
+  const inline=indentation ? text.slice(indentation[0].length) : text;
+  const blankLine=inline==='\\strut';
+  const content=blankLine ? [] : inlineContent(inline,options.groups);
   // A block whose only bytes are comments has no AST content. Keep it Raw so
   // canonical regeneration preserves the comment instead of dropping it.
   if (content && !content.length && /%/.test(text)) return rawNode(block);
   if (content) {
     const attrs = {
       ...wrapped.attrs,
+      ...(blankLine && {blankLine:true}),
       ...(indentation && {
         indent: indentation[1] === 'indent',
         ...(indentation[1] === 'indent' && {explicitIndent:true}),

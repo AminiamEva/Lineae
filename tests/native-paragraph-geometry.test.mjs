@@ -6,7 +6,7 @@ import {paragraphFrame,paragraphHit,paragraphLineEdge,paragraphSelectionRows} fr
 import {completePageDeltas} from '../apps/web/src/typesetting/rtex/page-deltas.mjs';
 import {changedTextblocks} from '../apps/web/src/editor/changed-textblocks.mjs';
 import {EditorState,TextSelection} from '@tiptap/pm/state';
-import {sourceProjection,requiresSourceProjection,standaloneParagraphDraft} from '../apps/web/src/editor/source-sync.js';
+import {sourceProjection,requiresSourceProjection,richSourceChanges,standaloneParagraphDraft} from '../apps/web/src/editor/source-sync.js';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {projectDocumentEdits} from '../apps/web/src/project/include-document.mjs';
@@ -119,6 +119,37 @@ test('ambiguous native rows are never assigned; an exact warm replacement uses i
   assert.equal(geometry.stops.get(1).x,.242);assert.equal(geometry.stops.get(1).y,.25);
   const ambiguous=new Map([[1,{dl:{...dl,lines:[line,{...line}]}}]]);
   assert.equal(paragraphFrame(layout,ambiguous,owners).byElement.size,0);
+});
+
+test('explicit empty lines round-trip and remain independently editable in CRLF source',()=>{
+  const source='% author comment\r\n\\begin{document}\r\nOne.\r\n\r\nTwo.\r\n\\end{document}\r\n';
+  const before={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
+  const blank={type:'paragraph',attrs:{blankLine:true},content:[]};
+  const after={...before,content:[before.content[0],blank,blank,before.content[1]]};
+  const apply=(text,changes)=>changes.reduceRight((s,p)=>s.slice(0,p.from)+p.insert+s.slice(p.to),text);
+  const marked=apply(source,richSourceChanges(sourceProjection(source,before),after));
+  assert.equal(marked,source.replace('Two.','\\strut\r\n\r\n\\strut\r\n\r\nTwo.'));
+  assert.deepEqual(parseDocument(marked).blocks.flatMap(importBlocks),after.content);
+  const typed={...after,content:after.content.map((node,i)=>i===2?{...node,content:[{type:'text',text:'Here'}]}:node)};
+  const edit=standaloneParagraphDraft(marked,sourceProjection(marked,after),JSON.stringify(after),after,typed,2);
+  assert.equal(edit?.draft,marked.replace('\\strut\r\n\r\nTwo.','Here\r\n\r\nTwo.'));
+});
+
+test('a native line margin hits the final collapsed space and an empty strut line has its own stop',()=>{
+  const first={element:{},text:'A  '};
+  const blank={element:{},text:'',node:{type:{name:'paragraph'},attrs:{blankLine:true}}};
+  const lines=[
+    {x:20000,y:40000,h:10000,d:2000,items:[['g',1,65,0,20000,40000,10000]]},
+    {x:20000,y:54000,h:10000,d:2000,items:[]},
+  ];
+  const placements=lines.map((row,i)=>({par_id:i+1,
+    fragments:[{page:1,first_line:1,last_line:1,xs:[row.x],baselines:[row.y]}]}));
+  const frame=paragraphFrame({placements},new Map([[1,{dl:{lines,page_width:100000,page_height:100000}}]]),
+    new Map([[1,first],[2,blank]]));
+  assert.equal(paragraphHit(frame,1,.92,.36),null);
+  assert.equal(paragraphHit(frame,1,.92,.36,'line')?.offset,3);
+  assert.equal(paragraphHit(frame,1,.92,.5,'drag')?.element,blank.element);
+  assert.equal(frame.byElement.get(blank.element).stops.get(0).y,.54);
 });
 
 test('typing into an interior blank inserts bytes without replacing either adjacent paragraph',()=>{
