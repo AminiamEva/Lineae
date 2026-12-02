@@ -1612,6 +1612,13 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const sheet=canvas.closest('[data-native-page],[data-pdf-page]');
       const page=Number(sheet?.dataset.nativePage??sheet?.dataset.pdfPage??1);
       const x=(event.clientX-box.left)/box.width,y=(event.clientY-box.top)/box.height;
+      const point={left:event.clientX,top:event.clientY};
+      const draft=overlay.draftHit(sheet,point);
+      if(draft){
+        showRichEditor(page);
+        if(overlay.focusDraft(draft,point))return;
+        leaveRichEditor(true);
+      }
       const hit=overlay.hit(page,x,y);
       if(hit && focusRichOffset){
         showRichEditor(page);overlay.reveal(hit.element,undefined,undefined,hit);

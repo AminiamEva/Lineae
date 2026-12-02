@@ -565,7 +565,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(ink.length || owner){
       const sheetNumbers=new Set(owner?.rows.map(r=>r.page));
       for(const item of ink)sheetNumbers.add(Number(item.parentElement.dataset.nativePage??item.parentElement.dataset.pdfPage));
-      pendingRows.set(previous,{ink,masks:coverRows(owner),pages:sheetNumbers,owner,stamp:revision,end});
+      // shortcut: Same-sheet plain text at the captured zoom, extend when retained ink tracks reflow across sheets or zooms.
+      const resume=previous===block && pin?.element===previous && !delta && node?.type.name==='paragraph' &&
+        node.childCount===1 && node.firstChild.isText && !node.firstChild.marks.length ? {node,pin:{...pin},scale} : null;
+      pendingRows.set(previous,{ink,masks:coverRows(owner),pages:sheetNumbers,owner,stamp:revision,end,resume});
     }
   }
   function update(){
@@ -777,6 +780,29 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(document.body.classList.contains('native-tex-rich-edit'))update();
     },
     painted(){settlePending();update();},
+    draftHit(sheet,point){
+      const pageNumber=Number(sheet?.dataset.nativePage??sheet?.dataset.pdfPage);
+      for(const [element,{ink,resume}] of [...pendingRows].reverse()){
+        if(resume?.pin.page!==pageNumber || resume.scale!==(page.currentCSSZoom||1))continue;
+        const group=ink.find(part=>part.parentElement===sheet);
+        if(!group || !currentNode(element)?.eq(resume.node))continue;
+        if([...group.children].some(part=>{
+          if(part.firstChild?.nodeType!==Node.TEXT_NODE)return false;
+          const box=part.getBoundingClientRect();
+          return point.left>=box.left && point.left<=box.right && point.top>=box.top && point.top<=box.bottom;
+        }))return {element,...resume};
+      }
+      return null;
+    },
+    focusDraft({element,node,pin:origin},point){
+      block=element;pin=origin;
+      position();
+      const view=editor.editor.view,start=view.posAtDOM(element,0),pos=view.posAtCoords(point)?.pos;
+      if(!Number.isInteger(pos) || pos<start || pos>start+node.content.size || !selectOffset?.(element,pos-start))return false;
+      discard(element);
+      schedule();
+      return true;
+    },
     hit(page,x,y){
       if(sheetFor(page)?.dataset.paintRevision!==String(revision))return null;
       const hit=paragraphHit(layout,page,x,y);

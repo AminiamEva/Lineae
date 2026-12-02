@@ -165,8 +165,9 @@ async function testFormulaDraft(page){
 // Exercise the shipped editor entry point. The bridge transports real rtex
 // display lists and recorded font resources. Editing, transactions, source
 // snapshots and the DOM handoff all run through the production application.
-async function testDesktopDocument(browser, origin, initial) {
+async function testDesktopDocument(browser, origin, initial, inputSource=source) {
   const page=await browser.newPage({viewport:{width:1280,height:900}});
+  const prose=inputSource!==source;
   const errors=[], events=[], fonts=new Map();
   let revision=0, liveSource='', published=null,holdUpdate=null;
   const seen=[],sources=new Map();
@@ -188,10 +189,10 @@ async function testDesktopDocument(browser, origin, initial) {
         const next=++revision;
         liveSource=args.source;
         sources.set(next,args.source);
-        const replay={command,next,paths:args.spanPaths,hasSource:args.source.includes('Caption'),
+        const replay={command,next,paths:args.spanPaths,opening:args.source===inputSource,
           bodyEnd:args.source.split('\\begin{document}').at(-1).slice(-105),compiled:false};
         seen.push(replay);
-        const measured=liveSource===source?initial:await capture(liveSource);
+        const measured=liveSource===inputSource?initial:await capture(liveSource);
         replay.compiled=true;
         for(const p of Object.values(measured.pages))for(const f of Object.values(p.dl.fonts)){
           if(f.filename)fonts.set('file:'+f.filename+'#'+(f.subfont??0),f.filename);
@@ -248,13 +249,13 @@ async function testDesktopDocument(browser, origin, initial) {
     }finally{releaseEditor();}
     await page.locator('header #toolbar-collapse').waitFor();
     const doc=page.locator('.document-page .ProseMirror');
-    await page.locator('input#file').setInputFiles({name:'coordinates.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
-    await doc.getByText('Caption',{exact:true}).first().waitFor({state:'attached'});
+    await page.locator('input#file').setInputFiles({name:'coordinates.tex',mimeType:'text/plain',buffer:Buffer.from(inputSource)});
+    await doc.getByText(prose?'Mirror line.':'Caption',{exact:true}).first().waitFor({state:'attached'});
     await page.locator('#native-tex-toggle').click();
     const sheet=page.locator('#native-tex-preview [data-native-page]').first();
     await sheet.locator('canvas').waitFor();
-    assert.deepEqual(seen.find(f=>f.hasSource)?.paths,['main.tex'],'The production snapshot supplies source ownership');
-    function paperGlyph(spelling, occurrence=0, glyphIndex=-1) {
+    assert.deepEqual(seen.find(f=>f.opening)?.paths,['main.tex'],'The production snapshot supplies source ownership');
+    function paperGlyph(spelling, occurrence=0, glyphIndex=-1, advance=.8) {
       const bytes=Buffer.from(liveSource);
       const owner=published.spans.filter(span=>bytes.subarray(span.range.start,span.range.end).toString().trim()===spelling)[occurrence];
       assert.ok(owner,'No native source span for '+spelling);
@@ -264,16 +265,111 @@ async function testDesktopDocument(browser, origin, initial) {
       const glyph=row.items.filter(it=>it[0]==='g').at(glyphIndex);
       return {
         canvas:page.locator('#native-tex-preview [data-native-page="'+frag.page+'"] canvas'),
-        x:(glyph[4]+.8*glyph[6])/dl.page_width,
+        x:(glyph[4]+advance*glyph[6])/dl.page_width,
         y:(glyph[5]-row.h/2)/dl.page_height,
       };
     }
-    async function paperPoint(spelling, occurrence=0, glyphIndex=-1) {
-      const {canvas,x,y}=paperGlyph(spelling,occurrence,glyphIndex);
+    async function paperPoint(spelling, occurrence=0, glyphIndex=-1,advance=.8) {
+      const {canvas,x,y}=paperGlyph(spelling,occurrence,glyphIndex,advance);
       return canvas.evaluate((element,{x,y})=>{
         const box=element.getBoundingClientRect();
         return {x:box.left+x*box.width,y:box.top+y*box.height};
       },{x,y});
+    }
+    if(prose){
+      await expect.poll(()=>paintedSourceAfter(0)).toBe(inputSource);
+      await page.locator('.document-status input[type=range]').evaluate(zoom=>{
+        zoom.value='144';zoom.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      await expect.poll(()=>sheet.locator('canvas').evaluate(canvas=>canvas.getBoundingClientRect().width)).toBeGreaterThan(800);
+      const original='Mirror line.',next='The neighbor stays.';
+      const edited=original+' considerably longer text';
+      const offset=edited.indexOf('longer');
+      const selection=()=>doc.evaluate(el=>{
+        const head=el.editor.state.selection.$head;
+        return [el===document.activeElement,head.index(0),head.parentOffset];
+      });
+      const point=(text,offset)=>text.evaluate((el,index)=>{
+        const range=document.createRange();
+        range.setStart(el.firstChild,index);range.collapse(true);
+        const box=range.getBoundingClientRect();
+        return {x:box.left,y:(box.top+box.bottom)/2};
+      },offset);
+      const movement=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
+      const second=await paperPoint(original,1);
+      const neighbor=await paperPoint(next);
+      await page.mouse.click(second.x,second.y);
+      await expect(page.locator('main.native-ink-confirmed')).toHaveCount(1);
+      assert.deepEqual(await selection(),[true,1,original.length]);
+      const before=revision;
+      const body=doc.locator('p').nth(1);
+      let release;
+      holdUpdate=new Promise(resolve=>{release=resolve;});
+      let live,displacement;
+      try{
+        const firstFrame=await page.evaluateHandle(()=>{
+          let result;
+          const editor=document.querySelector('.document-page .ProseMirror');
+          editor.addEventListener('input',()=>requestAnimationFrame(()=>{
+            result=[editor.querySelectorAll(':scope > p')[1].textContent,
+              getComputedStyle(editor.closest('main')).opacity];
+          }),{once:true});
+          return ()=>result;
+        });
+        await page.keyboard.insertText(edited.slice(original.length));
+        await page.waitForFunction(read=>read(),firstFrame);
+        assert.deepEqual(await firstFrame.evaluate(read=>read()),[edited,'1'],'The first input frame must show the edit without TeX');
+        await firstFrame.dispose();
+        live=await point(body,offset);
+        await page.mouse.click(neighbor.x,neighbor.y);
+        assert.deepEqual(await selection(),[true,2,next.length]);
+        const copy=sheet.locator('.native-pending-prose').getByText(edited,{exact:true});
+        const retained=await point(copy,offset);
+        await page.mouse.click(retained.x,retained.y);
+        assert.deepEqual(await selection(),[true,1,offset],'Clicking retained ink must restore the exact live caret while TeX is still blocked');
+        await expect(copy).toHaveCount(0);
+        displacement=movement(live,retained);
+        assert.ok(displacement<=2 && movement(retained,await point(body,offset))<=2,'Visible text moved during focus handoff');
+        await expect(sheet).toHaveAttribute('data-paint-revision',String(before));
+      }finally{holdUpdate=null;release();}
+      const expected=inputSource.replace('\r\n'+original+'\r\n\r\n'+next,'\r\n'+edited+'\r\n\r\n'+next);
+      await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toBe(expected);
+      await expect(sheet.locator('.native-pending-prose,.native-draft-mask')).toHaveCount(0);
+      await expect(page.locator('main.native-ink-confirmed')).toHaveCount(1);
+      const confirmed=await point(body,offset);
+      const native=await paperPoint(edited,0,edited.slice(0,offset).replaceAll(' ','').length,0);
+      const caret=await sheet.locator('.native-rich-caret').boundingBox();
+      assert.ok(Math.abs(caret.x-native.x)<=1,'The confirmed caret belongs to the same glyph in rtex');
+      const confirmation={x:confirmed.x-live.x,y:confirmed.y-live.y};
+      assert.ok(Math.abs(confirmation.y)<=2,'The baseline moved when TeX took over the unchanged line '+JSON.stringify(confirmation));
+      assert.deepEqual(await selection(),[true,1,offset]);
+      const editedRevision=revision;
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(()=>paintedSourceAfter(editedRevision),{timeout:60000}).toBe(inputSource);
+      const undoRevision=revision;
+      await page.keyboard.press('ControlOrMeta+Shift+z');
+      await expect.poll(()=>paintedSourceAfter(undoRevision),{timeout:60000}).toBe(expected);
+      await page.evaluate(async()=>{
+        const root=await navigator.storage.getDirectory();
+        const file=await root.getFileHandle('prose-saved.tex',{create:true});
+        window.showSaveFilePicker=async()=>file;
+      });
+      await page.keyboard.press('ControlOrMeta+s');
+      await expect(page.locator('#status')).toHaveText(/^(Saved|已保存)$/);
+      const saved=Buffer.from(await page.evaluate(async()=>{
+        const root=await navigator.storage.getDirectory();
+        const file=await (await root.getFileHandle('prose-saved.tex')).getFile();
+        return Array.from(new Uint8Array(await file.arrayBuffer()));
+      }));
+      assert.deepEqual(saved,Buffer.from(expected),'Save retains the exact CRLF source, including the first occurrence and UTF-8 comment');
+      const savedRevision=revision;
+      await page.locator('input#file').setInputFiles({name:'prose-saved.tex',mimeType:'text/plain',buffer:saved});
+      await expect.poll(()=>paintedSourceAfter(savedRevision),{timeout:60000}).toBe(expected);
+      assert.deepEqual(await doc.locator('p').allTextContents(),[original,edited,next]);
+      assert.deepEqual(errors,[]);
+      console.log('PASS: plain prose on real rtex pages at 144%, first input frame, undo/redo, exact save and reopen.');
+      console.log('Movement in CSS px',JSON.stringify({retained:displacement,confirmed:confirmation}));
+      return;
     }
     let coords=await paperPoint('rj',1);
     await page.mouse.click(coords.x,coords.y);
@@ -750,8 +846,7 @@ async function testDesktopDocument(browser, origin, initial) {
 }
 
 (async()=>{
-  const captured=await capture();
-  assert.ok(Object.keys(captured.pages).length>=3,'Real paragraph must wrap across pages');
+  const onlyProse=process.argv.includes('--prose'),app=process.argv.includes('--app');
   const web=resolve('apps/web');
   const server=createServer(async(req,res)=>{
     const pathname=new URL(req.url,'http://localhost').pathname;
@@ -767,6 +862,16 @@ async function testDesktopDocument(browser, origin, initial) {
   let browser;
   try {
     browser=await chromium.launch(process.env.LINEAE_EDGE==='1'?{channel:'msedge'}:{});
+    const origin='http://127.0.0.1:'+server.address().port;
+    if(onlyProse||app){
+      const input=(await fs.readFile('tests/fixtures/native-prose.tex','utf8')).replace(/\r?\n/g,'\r\n');
+      const first=await capture(input);
+      assert.equal(Object.keys(first.pages).length,1);
+      await testDesktopDocument(browser,origin,first,input);
+    }
+    if(onlyProse)return;
+    const captured=await capture();
+    assert.ok(Object.keys(captured.pages).length>=3,'Real paragraph must wrap across pages');
     const page=await browser.newPage({viewport:{width:900,height:850}});
     await page.goto('http://127.0.0.1:'+server.address().port+'/harness');
     const result=await page.evaluate(async({captured,source,raw})=>{
@@ -874,7 +979,7 @@ async function testDesktopDocument(browser, origin, initial) {
     assert.ok(result.indentError<.1,'Pending first line used its previous indent: '+result.indentError);
     await testDraftPixels(page);
     await testFormulaDraft(page);
-    if(process.argv.includes('--app'))await testDesktopDocument(browser,'http://127.0.0.1:'+server.address().port,captured);
+    if(app)await testDesktopDocument(browser,origin,captured);
     console.log('PASS: actual LuaLaTeX spans, repeated lines and empty paragraphs, marks, wraps and page crossings, native caret X, IME, stale frames');
   }finally{await browser?.close();server.closeAllConnections();await new Promise(done=>server.close(done));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
