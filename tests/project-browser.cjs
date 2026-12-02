@@ -55,7 +55,7 @@ async function clickOpenProject(page) {
     await page.locator('#project-toggle').click();
     await page.locator('#project-new').click();
     await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='main.tex');
-    assert.match(await page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text()),/\\documentclass(?:\[a4paper\])?\{article\}[\s\S]*\\begin\{document\}/);
+    assert.match(await page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text()),/\\documentclass\[a4paper,10pt\]\{article\}[\s\S]*\\begin\{document\}/);
     assert.equal(await page.locator('#project-new').isHidden(),true,'New/Open project is hidden while a project is open');
     await page.locator('[data-source-mode="split"]').click();
     const splitPage=page.locator('.tex-preview .document-page');
