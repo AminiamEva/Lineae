@@ -65,8 +65,12 @@ export class DocModel {
     return { op: 'merge', parId: newPar.id };
   }
 
-  // Same-paragraph replace. Inverse swaps the ranges.
+  // Same-paragraph replace. Inverse swaps the ranges. Multi-line text is a
+  // paste composite (paragraphs never hold embedded newlines).
   applyReplace(parId, from, to, text) {
+    if (text.includes('\n')) {
+      return this.applyPaste({ par: parId, off: from }, { par: parId, off: to }, text);
+    }
     const p = this.par(parId);
     if (!p || from < 0 || to > p.text.length || from > to) return null;
     const removed = p.text.slice(from, to);
@@ -77,7 +81,9 @@ export class DocModel {
   // Replace [fromPos, toPos) with text; cross-paragraph ranges merge the
   // boundary paragraphs. Inverse is a live "replace-range-undo" op: the
   // undo-time splits create paragraph ids that cannot be known in advance.
+  // Multi-line text is a paste composite.
   applyReplaceRange(fromPos, toPos, text) {
+    if (text.includes('\n')) return this.applyPaste(fromPos, toPos, text);
     const [from, to] = this.ordered(fromPos, toPos);
     if (from.par === to.par) {
       return this.applyReplace(from.par, from.off, to.off, text);
@@ -136,6 +142,79 @@ export class DocModel {
     };
   }
 
+  // Paste composite: replace [fromPos, toPos) with text, splitting at '\n'
+  // so no paragraph ever holds an embedded newline. One composite inverse
+  // ('paste-undo') keeps undo/redo atomic; its own inverse is a plain
+  // replace-range whose redo re-splits with fresh ids (the same trick as
+  // replace-range-undo).
+  applyPaste(fromPos, toPos, text) {
+    const [from, to] = this.ordered(fromPos, toPos);
+    const idxF = this.parIndex(from.par);
+    const idxT = this.parIndex(to.par);
+    const first = this.par(from.par);
+    const last = this.par(to.par);
+    if (!first || !last || idxF < 0 || idxT < idxF) return null;
+    if (from.off < 0 || from.off > first.text.length) return null;
+    if (to.off < 0 || to.off > last.text.length) return null;
+    // Original span, as segments for the undo's re-splits.
+    const segments = idxF === idxT
+      ? [first.text.slice(from.off, to.off)]
+      : [first.text.slice(from.off),
+         ...this.paragraphs.slice(idxF + 1, idxT).map(p => p.text),
+         last.text.slice(0, to.off)];
+    const lines = text.split('\n');
+    if (idxF === idxT) {
+      if (!this.applyReplace(from.par, from.off, to.off, lines[0])) return null;
+    } else {
+      if (!this.applyReplaceRange(fromPos, toPos, lines[0])) return null;
+    }
+    let par = from.par;
+    let off = from.off + lines[0].length;
+    const created = [];
+    for (let i = 1; i < lines.length; i++) {
+      const splitInv = this.applySplit(par, off);
+      if (!splitInv) return null;
+      par = splitInv.parId;
+      created.push(par);
+      this.applyInsert(par, 0, lines[i]);
+      off = lines[i].length;
+    }
+    return {
+      op: 'paste-undo',
+      parId: from.par,
+      from: from.off,
+      textLength: text.length,
+      created,
+      segments,
+    };
+  }
+
+  applyPasteUndo(data) {
+    const { parId, from, textLength, created, segments } = data;
+    const p = this.par(parId);
+    if (!p) return null;
+    for (let i = created.length - 1; i >= 0; i--) {
+      if (!this.applyMerge(created[i])) return null;
+    }
+    const delInv = this.applyDelete(parId, from, from + textLength);
+    if (!delInv) return null;
+    this.applyInsert(parId, from, segments.join(''));
+    let cursor = parId;
+    let off = from + segments[0].length;
+    for (let i = 0; i < segments.length - 1; i++) {
+      const splitInv = this.applySplit(cursor, off);
+      if (!splitInv) return null;
+      cursor = splitInv.parId;
+      off = segments[i + 1].length;
+    }
+    return {
+      op: 'paste',
+      fromPos: { par: parId, off: from },
+      toPos: { par: cursor, off: segments[segments.length - 1].length },
+      text: delInv.text,
+    };
+  }
+
   applyMerge(parId) {
     const idx = this.parIndex(parId);
     if (idx <= 0) return null;
@@ -158,6 +237,8 @@ export class DocModel {
       case 'replace': return this.applyReplace(op.parId, op.from, op.to, op.text);
       case 'replace-range': return this.applyReplaceRange(op.fromPos, op.toPos, op.text);
       case 'replace-range-undo': return this.applyReplaceRangeUndo(op);
+      case 'paste': return this.applyPaste(op.fromPos, op.toPos, op.text);
+      case 'paste-undo': return this.applyPasteUndo(op);
       default: return null;
     }
   }

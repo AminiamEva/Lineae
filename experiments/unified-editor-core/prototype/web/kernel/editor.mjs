@@ -42,7 +42,7 @@ export class Editor {
       onRedo: () => this.redo(),
       onCopy: () => this.copySelection(),
       onCut: () => this.cutSelection(),
-      onPaste: t => this.typeText(t),
+      onPaste: t => this.pasteText(t),
       onSelectAll: () => this.selectAll(),
       onFocus: () => this.paintCaret(),
       onBlur: () => this.paintCaret(),
@@ -153,16 +153,33 @@ export class Editor {
 
   buildAllGeometries() {
     this.geometries.clear();
-    for (const [i, par] of this.model.paragraphs.entries()) {
+    const dl = this.engine.pages.get(1)?.dl;
+    // Page display lists number paragraphs among TeX paragraphs, which
+    // exclude empty paragraphs; count the ordinal over non-empty model
+    // paragraphs only so empties can never shift later mappings.
+    let k = 0;
+    for (const par of this.model.paragraphs) {
       const geom = new ParagraphGeometry(par.id, par.text);
-      const dl = this.engine.pages.get(1)?.dl;
-      if (dl) {
-        // Page display lists number paragraphs 1..N among body paragraphs;
-        // spans/placements use global unit ids (bodyParIds[i]).
-        if (geom.buildFromPageDl(dl, i + 1, 1) && geom.coversText()) {
-          this.geometries.set(par.id, geom);
-        }
+      if (par.text === '') continue;
+      k++;
+      if (dl && geom.buildFromPageDl(dl, k, 1) && geom.coversText()) {
+        this.geometries.set(par.id, geom);
       }
+    }
+    // Paragraphs the page dl omits (empty paragraphs emit no lines) still
+    // occupy a baseline skip and need caret/hit geometry; anchor them below
+    // the nearest preceding paragraph that has real geometry.
+    for (let i = 0; i < this.model.paragraphs.length; i++) {
+      const par = this.model.paragraphs[i];
+      if (this.geometries.has(par.id)) continue;
+      let anchor = null;
+      for (let j = i - 1; j >= 0; j--) {
+        anchor = this.geometries.get(this.model.paragraphs[j].id);
+        if (anchor) break;
+      }
+      const geom = new ParagraphGeometry(par.id, par.text);
+      geom.buildEmpty(anchor, 'authoritative');
+      this.geometries.set(par.id, geom);
     }
     this.paintCaret();
   }
@@ -218,19 +235,21 @@ export class Editor {
     if (spans.length === 0) return; // keep local bounds until a Body appears
     // Spans computed before the engine compiled the current source are
     // stale. Revision counters lag pipelined edits, so judge by content:
-    // the spans must describe exactly the current model text.
+    // the spans must describe exactly the current model text. TeX collapses
+    // empty paragraphs — the engine reports no span and no dl line for
+    // them — so alignment is over the model's non-empty paragraphs only.
     const spanText = spans.map(s =>
       unescapeText(sliceBytes(this.source, s.range.start, s.range.end))
         .replace(/\n+$/, '').replace(/\n/g, ' '));
-    const modelText = this.model.paragraphs.map(p => p.text);
+    const modelText = this.model.paragraphs.map(p => p.text).filter(t => t !== '');
     if (spanText.length !== modelText.length
         || !spanText.every((t, i) => t === modelText[i])) return;
-    if (spans.length !== this.model.paragraphs.length) {
-      console.warn('[editor] span count mismatch; rebuilding model from source');
-      this.buildModelFromSource();
-      return;
+    const byIndex = new Array(this.model.paragraphs.length).fill(null);
+    let j = 0;
+    for (let i = 0; i < this.model.paragraphs.length; i++) {
+      if (this.model.paragraphs[i].text !== '') byIndex[i] = spans[j++].id;
     }
-    this.bodyParIds = spans.map(s => s.id);
+    this.bodyParIds = byIndex;
     this.recomputeBounds(this.srcBounds[0]?.start ?? spans[0].range.start);
   }
 
@@ -273,6 +292,16 @@ export class Editor {
         const start = b[iFrom].start + byteLen(escapeText(this.model.par(from.par).text.slice(0, from.off)));
         const end = b[iTo].start + byteLen(escapeText(this.model.par(to.par).text.slice(0, to.off)));
         return { start, end, text: escapeText(op.text) };
+      }
+      case 'paste': {
+        // The composite's paragraph splits project to '\n\n' separators.
+        const [from, to] = this.model.ordered(op.fromPos, op.toPos);
+        const iFrom = this.model.parIndex(from.par);
+        const iTo = this.model.parIndex(to.par);
+        if (iFrom < 0 || iTo < 0) return null;
+        const start = b[iFrom].start + byteLen(escapeText(this.model.par(from.par).text.slice(0, from.off)));
+        const end = b[iTo].start + byteLen(escapeText(this.model.par(to.par).text.slice(0, to.off)));
+        return { start, end, text: escapeText(op.text.split('\n').join('\n\n')) };
       }
       default:
         return null;
@@ -369,16 +398,47 @@ export class Editor {
     for (const op of ops) {
       if (op.fromPos) { pars.add(op.fromPos.par); pars.add(op.toPos.par); }
       else if (op.parId != null) pars.add(op.parId);
+      if (op.op === 'paste') {
+        // The composite creates paragraphs after fromPos.par; predict them
+        // too so the caret rides on fresh rows immediately after the paste.
+        const idx = this.model.parIndex(op.fromPos.par);
+        for (let i = idx; i < this.model.paragraphs.length; i++) {
+          pars.add(this.model.paragraphs[i].id);
+        }
+      }
     }
     const measure = (slot, fontId) => this.renderer.measureAdvance(fontId, slot);
     for (const parId of pars) {
       const par = this.model.par(parId);
       if (!par) continue;
       const prev = this.geometries.get(parId);
-      if (!prev || prev.sourceText === par.text) continue;
-      const geom = predictGeometry(parId, par.text, prev, measure);
+      if (prev && prev.sourceText === par.text) continue;
+      // Metric source: the paragraph's own pre-edit geometry when it has
+      // glyphs, else the nearest neighbor with glyphs (empty paragraphs and
+      // freshly created paragraphs have none of their own).
+      let metrics = prev && prev.rows.some(r => r.glyphs.length) ? prev : null;
+      let startY;
+      if (!metrics) {
+        const idx = this.model.parIndex(parId);
+        for (let j = idx - 1; j >= 0 && !metrics; j--) {
+          const g = this.geometries.get(this.model.paragraphs[j].id);
+          if (g?.rows.some(r => r.glyphs.length)) metrics = g;
+        }
+        for (let j = idx + 1; j < this.model.paragraphs.length && !metrics; j++) {
+          const g = this.geometries.get(this.model.paragraphs[j].id);
+          if (g?.rows.some(r => r.glyphs.length)) metrics = g;
+        }
+        if (!metrics) continue; // nothing on the page to learn from
+        const ownRow = prev?.rows[prev.rows.length - 1];
+        const anchorLast = metrics.rows[metrics.rows.length - 1];
+        const gap = metrics.lineGap ?? (metrics.rows.length >= 2
+          ? metrics.rows[1].y - metrics.rows[0].y
+          : anchorLast.h + anchorLast.d);
+        startY = ownRow ? ownRow.y : anchorLast.y + gap;
+      }
+      const geom = predictGeometry(parId, par.text, metrics, measure, startY);
       if (!geom) continue;
-      const oldRange = prev.yRange();
+      const oldRange = (prev ?? geom).yRange();
       const newRange = geom.yRange();
       const top = Math.min(oldRange.top, newRange.top) - 4;
       const bottom = Math.max(oldRange.bottom, newRange.bottom) + 4;
@@ -400,6 +460,22 @@ export class Editor {
       return { anchor: pos, head: pos };
     };
     return this.transact([op], after);
+  }
+
+  // Paste: one atomic transaction, even for multi-line text. Newlines
+  // become paragraph splits inside the model's paste composite; the caret
+  // lands after the last pasted line.
+  pasteText(text) {
+    if (!text) return;
+    const [from, to] = this.model.ordered(this.model.selection.anchor, this.model.selection.head);
+    const lines = text.split('\n');
+    const after = () => {
+      const pos = lines.length === 1
+        ? { par: from.par, off: from.off + lines[0].length }
+        : { par: this.model.nextParId - 1, off: lines[lines.length - 1].length };
+      return { anchor: pos, head: pos };
+    };
+    return this.transact([{ op: 'paste', fromPos: from, toPos: to, text }], after);
   }
 
   replaceComposition(text) {
@@ -498,7 +574,7 @@ export class Editor {
   undo() {
     if (!this.model.canUndo()) return;
     const step = this.model.undoStack[this.model.undoStack.length - 1];
-    if (step.inverse.some(op => op.op === 'replace-range-undo')) {
+    if (step.inverse.some(op => op.op === 'replace-range-undo' || op.op === 'paste-undo')) {
       const sel = this.model.undo();
       const after = typeof sel === 'function' ? sel() : sel;
       if (after) this.model.setSelection(after.anchor, after.head);

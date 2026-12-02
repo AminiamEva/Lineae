@@ -116,13 +116,36 @@ export class ParagraphGeometry {
     const dl = paragraphUpdate.dl;
     const baselines = (fragment?.baselines ?? []).map(sp2px);
     this.x = sp2px(fragment?.x ?? 0);
-    if (!dl) return false;
+    if (!dl || !(dl.lines ?? []).length) return false;
     this.buildRows((dl.lines ?? []).map((line, li) => ({
       line,
       glyphItems: (line.items ?? []).filter(it => it[0] === 'g'),
       baseline: baselines[li] ?? baselines[baselines.length - 1] ?? 0,
       x: this.x,
     })));
+    return true;
+  }
+
+  // Empty paragraphs emit no display-list lines (the page dl skips them),
+  // yet they still occupy one baseline skip and need caret/hit geometry.
+  // Synthesize one empty row anchored below the previous paragraph's last
+  // baseline — or at the origin when nothing is known — inheriting metrics
+  // (h/d, line gap, wrap width, indent) so predictions from this geometry
+  // stay accurate.
+  buildEmpty(anchorGeom, frame = 'authoritative') {
+    this.frame = frame;
+    const rows = anchorGeom?.rows ?? [];
+    const lastRow = rows[rows.length - 1];
+    const row = new Row(this.parId, 0);
+    row.h = lastRow?.h ?? 10;
+    row.d = lastRow?.d ?? 3.33;
+    const lineGap = anchorGeom?.lineGap
+      ?? (rows.length >= 2 ? rows[1].y - rows[0].y : row.h + row.d);
+    row.y = lastRow ? lastRow.y + lineGap : rows[0]?.y ?? 0;
+    this.x = anchorGeom?.x ?? 0;
+    this.wrapWidth = anchorGeom?.wrapWidth;
+    this.lineGap = anchorGeom?.lineGap ?? lineGap;
+    this.adoptRows([row]);
     return true;
   }
 

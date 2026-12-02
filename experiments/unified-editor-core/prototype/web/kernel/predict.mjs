@@ -48,11 +48,14 @@ export function splitToSlots(text) {
 const SPACE = 0x20;
 
 // Build predicted rows for `text` (the paragraph's post-edit text) from
-// the paragraph's pre-edit geometry. `measure(slot, fontId)` returns a px
-// advance for a slot the pre-edit rows have never seen (new characters);
-// it must not throw. Returns a ParagraphGeometry with frame 'predicted',
-// or null when the pre-edit geometry carries no usable metrics.
-export function predictGeometry(parId, text, prevGeom, measure) {
+// a metric source geometry (the paragraph's pre-edit geometry, or the
+// nearest neighbor's when the paragraph had none). `measure(slot, fontId)`
+// returns a px advance for a slot the source rows have never seen (new
+// characters); it must not throw. `startY` overrides the first baseline
+// (for paragraphs predicted from a neighbor's metrics). Returns a
+// ParagraphGeometry with frame 'predicted', or null when the metric source
+// carries no usable rows.
+export function predictGeometry(parId, text, prevGeom, measure, startY) {
   if (!prevGeom || !prevGeom.rows.length) return null;
   const table = new Map(); // 'slot|fontId' -> px advance
   const pairs = new Map(); // 'prevSlot|slot' -> px gap (kern/glue) between them
@@ -101,7 +104,7 @@ export function predictGeometry(parId, text, prevGeom, measure) {
 
   const rows = [];
   let li = 0;
-  let y = row0.y;
+  let y = startY ?? row0.y;
   let x = indent;
   let cur = [];
   let off = 0;
