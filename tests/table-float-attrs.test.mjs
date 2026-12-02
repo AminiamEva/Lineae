@@ -105,6 +105,28 @@ test('setlength spelling of arraystretch is recognized and patched', () => {
   assert.deepEqual(edits, [{from: ctx.text.indexOf('\\setlength'), to: ctx.text.indexOf('\\setlength') + '\\setlength{\\arraystretch}{1.5}\n'.length, insert: '\\renewcommand{\\arraystretch}{2}\n'}]);
 });
 
+test('size declaration before the tabular imports as fontSize and patches in place', () => {
+  const sized = '\\begin{table}[h]\n\\centering\n\\small\n\\caption{T}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}\n';
+  const ctx = setup(sized);
+  assert.equal(ctx.doc.content[0].attrs.fontSize, 'small');
+  const span = {from: ctx.text.indexOf('\\small'), to: ctx.text.indexOf('\\small') + '\\small\n'.length};
+  assert.deepEqual(edit(ctx, a => { a.fontSize = 'scriptsize'; }), [{...span, insert: '\\scriptsize\n'}]);
+  assert.deepEqual(edit(ctx, a => { a.fontSize = '10pt'; }),
+    [{...span, insert: '\\fontsize{10pt}{12.0pt}\\selectfont\n'}]);
+  assert.deepEqual(edit(ctx, a => { a.fontSize = null; }), [{...span, insert: ''}]);
+  assert.deepEqual(edit(ctx, a => { a.fontSize = 'small'; }), []);
+});
+
+test('size added to a bare float lands before the tabular', () => {
+  const bare = setup('\\begin{table}\n\\caption{T}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}\n');
+  assert.deepEqual(edit(bare, a => { a.fontSize = 'footnotesize'; }),
+    [{from: bare.text.indexOf('\\begin{tabular}'), to: bare.text.indexOf('\\begin{tabular}'), insert: '\\footnotesize\n'}]);
+});
+
+test('a duplicate size declaration keeps the float opaque', () => {
+  assert.equal(parseTableFloat('\\begin{table}\n\\small\n\\footnotesize\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}\n'), null);
+});
+
 test('cell edits inside floats with bare arraystretch stay single-span', () => {
   const withStretch = '\\begin{table}\n\\centering\n\\renewcommand{\\arraystretch}{1.5}\n\\caption{T}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}\n';
   const ctx = setup(withStretch);
@@ -115,7 +137,8 @@ test('cell edits inside floats with bare arraystretch stay single-span', () => {
 });
 
 test('unchanged floats produce no edits even when source is not canonical', () => {
-  for (const source of [FLOAT, '\\begin{table}\n\\centering\n\\renewcommand{\\arraystretch}{1.5}\n\\caption{T}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}\n']) {
+  for (const source of [FLOAT, '\\begin{table}\n\\centering\n\\renewcommand{\\arraystretch}{1.5}\n\\caption{T}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}\n',
+    '\\begin{table}[h]\n\\centering\n\\small\n\\caption{T}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}\n']) {
     const ctx = setup(source);
     assert.deepEqual(richSourceChanges(ctx.projection, structuredClone(ctx.doc)), []);
   }
