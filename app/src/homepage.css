@@ -28,7 +28,7 @@ html[data-localizing] body{visibility:hidden}
   color-scheme: light;
 }
 html[data-theme="dark"]{
-  --ink:   oklch(0.92 0.01 120);
+  --ink:   oklch(0.9 0.01 120);
   --paper: oklch(0.3 0.01 120);
   --line:  oklch(0.45 0.01 120);
   --ink-3: oklch(0.64 0.01 120);
@@ -179,11 +179,10 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
 /* ---------- hero ---------- */
 .hero{padding:clamp(72px,12vh,140px) clamp(16px,4vw,48px) clamp(64px,10vh,120px);text-align:center}
 .hero-inner{max-width:1080px;margin:0 auto}
-.hero h1{
-  font-size:clamp(40px,7.2vw,104px);line-height:1.12;letter-spacing:-.015em;
-  font-weight:700;text-wrap:balance;margin:22px 0 30px;
+.hero .hero-tagline{
+  font-size:clamp(21px,3.7vw,42px);line-height:1.35;letter-spacing:-.01em;
+  font-weight:700;text-wrap:balance;margin:16px 0 0;
 }
-.hero h1 .thin{font-weight:400;color:var(--ink-3)}
 .hero-sub{max-width:40em;margin:0 auto;font-size:clamp(19px,1.5vw,22px);color:var(--accent-ink)}
 .hero-sub p + p{margin-top:.6em}
 .hero-sub strong{color:var(--accent-ink);font-weight:700}
@@ -198,6 +197,35 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
   content:"";width:5px;height:5px;border-radius:50%;background:var(--ink-3);
   margin:0 18px;flex:none;
 }
+
+/* wordmark, pronunciation and the swipeable feature strip */
+.hero-wordmark img{height:clamp(64px,9vw,112px);width:auto;margin:0 auto}
+.hero-wordmark .logo-dark{display:none}
+html[data-theme="dark"] .hero-wordmark .logo-light{display:none}
+html[data-theme="dark"] .hero-wordmark .logo-dark{display:block}
+.hero-phonetic{margin-top:10px;font-size:16px;letter-spacing:.12em;color:var(--ink-3)}
+.hero-tagline .dim{color:var(--accent-ink)}
+.hero-carousel{
+  position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;gap:14px;margin-top:34px;text-align:left;
+}
+.carousel-track{
+  display:flex;overflow-x:auto;scroll-snap-type:x mandatory;
+  scrollbar-width:none;border:1px solid var(--line);background:var(--paper);
+}
+.carousel-track::-webkit-scrollbar{display:none}
+.carousel-slide{flex:0 0 100%;scroll-snap-align:center;margin:0}
+.carousel-slide img{display:block;width:100%;height:auto}
+.carousel-slide figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:10px 2.5% 12px}
+.carousel-slide .cap-title{font-weight:700;font-size:17px}
+.carousel-slide .cap-note{font-family:var(--font-text);font-size:13.5px;color:var(--ink-3);text-align:right}
+.carousel-arrow{
+  width:42px;height:42px;padding:0 0 3px;flex:none;
+  border-radius:50%;border:1px solid var(--ink);background:var(--paper);color:var(--ink);
+  font-size:22px;line-height:1;
+  transition:background .2s var(--ease),color .2s var(--ease);
+}
+.carousel-arrow:hover,.carousel-arrow:focus-visible{background:var(--ink);color:var(--paper)}
 
 /* typeset strip: source -> rendered, the signature detail */
 .typeset-strip{
@@ -348,6 +376,12 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
   .menu-toggle{display:block}
   .head-actions .btn{display:none}
   .foot-inner{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .hero-carousel{grid-template-columns:minmax(0,1fr);gap:0}
+  .carousel-arrow{position:absolute;top:38%;z-index:1}
+  .carousel-arrow.prev{left:8px}
+  .carousel-arrow.next{right:8px}
 }
 @media (max-width:420px){
   .site-head{gap:10px;padding-inline:12px}
