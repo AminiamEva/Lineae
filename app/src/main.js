@@ -27,9 +27,7 @@
       "cta.try2": "Try online",
       "cta.donate": "Donate",
       "aria.github": "GitHub repository",
-      "hero.kicker": "An open-source WYSIWYG LaTeX editor",
-      "hero.l1": "Write LaTeX",
-      "hero.l2": "like an ordinary document.",
+      "hero.tagline": "<span class=\"thin\">Write LaTeX</span> like an ordinary document.",
       "hero.sub1": "Lineae is dedicated to bringing a more convenient editing experience to native .tex files — combining raw LaTeX typesetting with a Word-like editing experience.",
       "hero.sub2": "You may not appreciate the weight of that statement, so let's put it another way:",
       "hero.sub3": "We have equivalently re-created a Word for LaTeX.",
@@ -118,7 +116,6 @@
   if (typeof promoLocales !== "undefined") Object.assign(I18N, promoLocales);
   I18N.zh = {
     "doc.title": document.title,
-    "hero.kicker": "开源 LaTeX 可视化编辑器",
     "ui.language": "显示语言",
     "ui.appearance": "外观",
     "ui.system": "跟随系统",
