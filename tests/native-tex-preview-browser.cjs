@@ -222,8 +222,9 @@ const server=createServer(async(req,res)=>{
           const style=getComputedStyle(el);
           return [parseFloat(style.fontSize),parseFloat(style.lineHeight),style.fontFamily];
         });
-        assert.ok(Math.abs(metrics[0]-14)<0.02,'Generated ctex uses 10.5bp text');
-        assert.ok(Math.abs(metrics[1]-21.84)<0.02,'The active line uses the ctex baseline spacing');
+        const pixelsPerTexPoint=96/72.27;
+        assert.ok(Math.abs(metrics[0]-10*pixelsPerTexPoint)<0.02,'The built-in ctex template uses 10pt text');
+        assert.ok(Math.abs(metrics[1]-12*1.3*pixelsPerTexPoint)<0.02,'The active line uses the 10pt ctex baseline spacing');
         assert.match(metrics[2],/FandolSong/);
         const bodyTextPoint=await rich.evaluate(el=>{
           const range=document.createRange();
