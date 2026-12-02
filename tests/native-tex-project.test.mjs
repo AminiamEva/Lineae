@@ -10,12 +10,13 @@ import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.m
 
 test('opening the built-in document sends the native host its exact startup sheet',()=>{
   assert.match(DEFAULT_DOCUMENT_SOURCE,/^\\documentclass\[a4paper,10pt\]\{article\}/);
-  const expected=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','\\thispagestyle{empty}\\null\n\\end{document}');
+  const expected=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','\\thispagestyle{empty}\n\n\\strut\n\n\\end{document}');
   assert.equal(expected,readFileSync(new URL('../apps/desktop/src-tauri/src/default-writing-paper.tex',import.meta.url),'utf8'));
   for(const source of [DEFAULT_DOCUMENT_SOURCE,DEFAULT_DOCUMENT_SOURCE.replace('\n\n\\end','\n\n\n\\end')]){
     const snapshot={source,mainFile:'main.tex',signature:source,files:[]};
     const staged=withEmptyWritingPaper(snapshot);
     assert.equal(staged.source,expected);
+    assert.equal(Buffer.from(staged.source).subarray(staged.writingLine.start,staged.writingLine.end).toString(),'\\strut');
     assert.equal(staged.signature,source);
     assert.equal(snapshot.source,source);
   }
@@ -33,7 +34,8 @@ test('empty writing paper preserves authored preamble, dependencies and source b
   const paper=withEmptyWritingPaper(snapshot);
   assert.equal(paper.signature,snapshot.signature);
   assert.ok(paper.source.startsWith(source.slice(0,source.lastIndexOf('\\end{document}'))));
-  assert.ok(paper.source.includes('\\thispagestyle{empty}\\null'));
+  assert.ok(paper.source.includes('\\thispagestyle{empty}\r\n\\strut'));
+  assert.equal(Buffer.from(paper.source).subarray(paper.writingLine.start,paper.writingLine.end).toString(),'\\strut');
   assert.ok(paper.source.endsWith('\r\n\\end{document} % keep\r\n'));
   assert.equal(new TextDecoder().decode(Uint8Array.from(paper.files[0].bytes)),paper.source);
   assert.equal(paper.files[1],asset);

@@ -205,7 +205,17 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     return [...new Set([snapshot.mainFile,...(snapshot.editablePaths??[]),...(snapshot.richBindings?.keys()??[])].filter(Boolean))];
   }
   function bindDocument(revision,snapshot){
-    const owners=bindRichSpans(snapshot.richBindings,lastSpans);
+    let bindings=snapshot.richBindings;
+    const doc=snapshot.richDocument,node=doc?.firstChild,view=richEditor?.editor?.view;
+    if(proseGeometry && snapshot.writingLine && doc===view?.state.doc && doc?.childCount===1 &&
+        node?.type.name==='paragraph' && !node.content.size){
+      const element=view.nodeDOM(0);
+      if(element){
+        bindings=new Map(bindings);
+        bindings.set(snapshot.mainFile,[{...snapshot.writingLine,element,node,position:0,text:'',writingLine:true}]);
+      }
+    }
+    const owners=bindRichSpans(bindings,lastSpans);
     boundDocument=snapshot.richDocument;
     richSources.set(revision,{owners,doc:boundDocument});
     // Intermediate replies may never paint. The visible rows still need their owners.
@@ -247,7 +257,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         return previous && entry && previous.element===entry.element && previous.node===entry.node;
       }));
     }
-    overlay.present(frame?paragraphFrame(frame.layout,frame.pages,paintedOwners,frame.warm):null,stamp,
+    overlay.present(frame?paragraphFrame(frame.layout,frame.pages,paintedOwners,frame.warm,proseGeometry):null,stamp,
       frame?.warm && !proseGeometry ? null : captured?.doc);
   }
   function resetParagraphFrames(retain=false){
@@ -1636,11 +1646,11 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const hit=proseHit(canvas,event);
       if(hit){
         showRichEditor();
-        if(focusRichOffset(hit.element,hit.offset,event.shiftKey)){
+        if(focusRichOffset(hit.element,hit.liveOffset,event.shiftKey)){
           overlay.reveal(hit.element,undefined,undefined,hit);
           prosePointer={id:event.pointerId,canvas,hit};pages.setPointerCapture(event.pointerId);
         }
-      }else if(!richEditing && canStartText?.() && richEditor.firstElementChild?.matches('p')){
+      }else if(canStartText?.() && richEditor.firstElementChild?.matches('p')){
         showRichEditor();focusRichOffset(richEditor.firstElementChild,0);
       }
       return;
@@ -1653,7 +1663,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const canvas=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-native-page] canvas')??prosePointer.canvas;
     const hit=proseHit(canvas,event,true),previous=prosePointer.hit;
     if(!hit || hit.element===previous.element && hit.offset===previous.offset && hit.upstream===previous.upstream)return;
-    if(focusRichOffset(hit.element,hit.offset,true)){
+    if(focusRichOffset(hit.element,hit.liveOffset,true)){
       prosePointer.canvas=canvas;prosePointer.hit=hit;
       overlay.reveal(hit.element,undefined,undefined,hit);
     }

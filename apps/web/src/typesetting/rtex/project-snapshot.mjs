@@ -13,8 +13,8 @@ const cachedAttachments=new WeakMap();
 const hex=buffer=>Array.from(new Uint8Array(buffer),byte=>byte.toString(16).padStart(2,'0')).join('');
 const digestHex=async buffer=>hex(await crypto.subtle.digest('SHA-256',buffer));
 const endDocument='\\end{document}';
-const defaultEmptyBody=DEFAULT_DOCUMENT_SOURCE.slice(0,DEFAULT_DOCUMENT_SOURCE.indexOf(endDocument)).trimEnd();
-const defaultWritingPaper=DEFAULT_DOCUMENT_SOURCE.replace(endDocument,'\\thispagestyle{empty}\\null\n'+endDocument);
+const defaultEnd=DEFAULT_DOCUMENT_SOURCE.indexOf(endDocument);
+const defaultEmptyBody=DEFAULT_DOCUMENT_SOURCE.slice(0,defaultEnd).trimEnd();
 
 // An empty body can produce no TeX shipout. Supply writing paper only to
 // the renderer. Keep the signature, source bindings and saved bytes keyed
@@ -30,12 +30,17 @@ export function withEmptyWritingPaper(snapshot) {
   // The native host recognises its built-in writing sheet byte for byte.
   // Custom preambles can ship pages themselves and need the guarded form.
   const isDefault=source.slice(0,end).trimEnd()===defaultEmptyBody&&source.slice(end).trimEnd()===endDocument;
-  const paper=isDefault?defaultWritingPaper:source.slice(0,end)+'\\ifnum\\ReadonlyShipoutCounter=0\\relax\\ifdim\\pagetotal=0pt\\relax'+
-    '\\ifvmode\\thispagestyle{empty}\\null\\fi\\fi\\fi'+document.eol+source.slice(end);
+  const head=isDefault?DEFAULT_DOCUMENT_SOURCE.slice(0,defaultEnd)+'\\thispagestyle{empty}\n\n':
+    source.slice(0,end)+'\\ifnum\\ReadonlyShipoutCounter=0\\relax\\ifdim\\pagetotal=0pt\\relax'+
+    '\\ifvmode\\thispagestyle{empty}'+document.eol;
+  const line='\\strut';
+  const paper=head+line+(isDefault?'\n\n'+DEFAULT_DOCUMENT_SOURCE.slice(defaultEnd):
+    document.eol+'\\fi\\fi\\fi'+document.eol+source.slice(end));
   const files=snapshot.files?.some(file=>file.path===snapshot.mainFile)
     ?snapshot.files.map(file=>file.path===snapshot.mainFile?{...file,bytes:Array.from(encoder.encode(paper))}:file)
     :snapshot.files;
-  return {...snapshot,source:paper,files};
+  const start=encoder.encode(head).length;
+  return {...snapshot,source:paper,files,writingLine:{start,end:start+line.length}};
 }
 
 // A standalone document may reference files from the user's attached folder.

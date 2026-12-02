@@ -34,7 +34,7 @@ const prose=new Schema({nodes:{doc:{content:'paragraph+'},paragraph:{content:'in
   math:{inline:true,group:'inline',attrs:{latex:{},display:{default:false},delimiter:{default:'$'}}},
   cite:{inline:true,group:'inline',attrs:{key:{},command:{},starred:{},sourceCommand:{}}},
   hardBreak:{inline:true,group:'inline'}
-},marks:{italic:{}}});
+},marks:{italic:{},textCommand:{attrs:{name:{}}}}});
 const p=text=>schema.nodes.paragraph.create(null,text?schema.text(text):null);
 test('grouped undo and redo restore the exact authoring bytes, including after a history branch or eviction',()=>{
   const history=new StandaloneSourceHistory();
@@ -119,6 +119,27 @@ test('ambiguous native rows are never assigned; an exact warm replacement uses i
   assert.equal(geometry.stops.get(1).x,.242);assert.equal(geometry.stops.get(1).y,.25);
   const ambiguous=new Map([[1,{dl:{...dl,lines:[line,{...line}]}}]]);
   assert.equal(paragraphFrame(layout,ambiguous,owners).byElement.size,0);
+});
+
+test('confirmed prose stays editable on both sides of inline TeX and through typographic quotes',()=>{
+  const text=(value,marks)=>prose.text(value,marks);
+  const logo=prose.marks.textCommand.create({name:'LaTeX'});
+  const formula=prose.nodes.math.create({latex:'x+y'});
+  const cases=[
+    [[text('前'),text('LaTeX',[logo]),text('后')],'前LATEX后','前LaTeX后',[0,1,6,7]],
+    [[text('前'),formula,text('后')],'前x+y后',null,[0,1,2,3]],
+    [[text("``甲''—")],'“甲”—',"``甲''—",[0,2,3,5,6]],
+  ];
+  for(const [content,drawn,model,boundaries] of cases){
+    const node=prose.nodes.paragraph.create(null,content),element={};
+    const items=[...drawn].map((char,i)=>['g',1,char.codePointAt(0),0,10+i*10,50,10]);
+    const dl={page_width:100,page_height:100,lines:[{x:10,y:50,h:10,d:3,items}]};
+    const fragments=[{page:1,first_line:1,last_line:1,xs:[10],baselines:[50]}];
+    const owners=new Map([[1,{element,node,text:model}]]);
+    const frame=paragraphFrame({placements:[{par_id:1,fragments}]},new Map([[1,{dl}]]),owners,null,true);
+    assert.deepEqual([...frame.byElement.get(element).stops.keys()],boundaries);
+    assert.equal(paragraphHit(frame,1,items.at(-1)[4]/100+.09,.45,'line').offset,node.content.size);
+  }
 });
 
 test('explicit empty lines round-trip and remain independently editable in CRLF source',()=>{

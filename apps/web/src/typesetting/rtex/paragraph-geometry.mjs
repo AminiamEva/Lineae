@@ -1,6 +1,9 @@
 // rtex placement IDs refer to source spans. Display-list line.par and line.unit
 // belong to the output routine and are deliberately never treated as source IDs.
-const ligatures = new Map([...'\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06'].map((c,i) => [c,['ff','fi','fl','ffi','ffl','st','st'][i]]));
+const texSpellings=new Map([
+  ['ﬀ','ff'],['ﬁ','fi'],['ﬂ','fl'],['ﬃ','ffi'],['ﬄ','ffl'],['ﬅ','st'],['ﬆ','st'],
+  ['“','``'],['”',"''"],['‘','`'],['’',"'"],['–','--'],['—','---'],
+]);
 const space = c => Boolean(c && /\s/u.test(c));
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
@@ -18,7 +21,7 @@ function rowGeometry(record, page, blankLine) {
       const start=(x+dx)/w,end=(x+dx+advance)/w;
       left=Math.min(left,start,end);right=Math.max(right,start,end);
       const char=Number.isInteger(code)&&code>=0&&code<=0x10ffff ? String.fromCodePoint(code) : '';
-      glyphs.push({char:ligatures.get(char)??char,left:start,right:end,y:(y+dy)/h});
+      glyphs.push({char,left:start,right:end,y:(y+dy)/h});
     } else if (item[0]==='r') {
       left=Math.min(left,(item[1]+dx)/w);right=Math.max(right,(item[1]+dx+item[3])/w);
     }
@@ -31,46 +34,31 @@ function rowGeometry(record, page, blankLine) {
   return record.geometry;
 }
 
-// Only map caret boundaries if the glyph sequence of this *already owned*
-// paragraph accounts for the text. A non-bijective shaping cluster has no
-// inferred interior caret; the mounted editor handles that case.
-function caretStops(rows,entry) {
-  if (!entry || entry.text===null) return null;
-  const text=entry.text;
-  if(text==='' && entry.node?.attrs?.blankLine && rows.length===1 && !rows[0].glyphs.length){
-    const [row]=rows;
-    return new Map([[0,{row,x:row.origin,y:row.baseline}]]);
-  }
-  const glyphs=rows.flatMap(row=>row.glyphs.map(g=>({g,row})));
-  let skip=0;
-  if (entry.heading) {
-    const label=entry.element.getAttribute?.('data-section-number')??'';
-    if (label && glyphs.slice(0,[...label].length).map(({g})=>g.char).join('')===label) skip=[...label].length;
-  }
-  const stops=new Map();
-  // Keep selection addresses in the original UTF-16 spelling. LuaTeX can
-  // compose an accented cluster into one glyph, or output several glyphs for
-  // one editing unit. Neither result introduces an interior caret stop.
-  const segments=/[^\x00-\x7f]/.test(text)?segmenter.segment(text):null;
-  let offset=0;
-  for(let i=skip;i<glyphs.length;i++) {
+// Match authored UTF-16 boundaries to the measured glyphs of a proven owner.
+function textRun(glyphs,text,segments,from,to,first,last,stops){
+  let offset=from,i=first;
+  for(;i<last && offset<to;i++){
     const {g,row}=glyphs[i];
     const beforeSpace=offset;
-    while(space(text[offset])) offset++;
-    let consumed=g.char.length,end=g;
-    if (!g.char || !text.startsWith(g.char,offset)) {
+    while(offset<to && space(text[offset]))offset++;
+    if(offset===to)break;
+    const alias=texSpellings.get(g.char);
+    let consumed=g.char && text.startsWith(g.char,offset)?g.char.length:
+      alias && text.startsWith(alias,offset)?alias.length:0,end=g;
+    if(!consumed){
       if (g.char==='-' && glyphs[i+1]?.row!==row && offset>0) continue;
       const authored=segments?.containing(offset);
       if(!g.char || authored?.index!==offset)return null;
       const normalized=authored.segment.normalize('NFD');
       let drawn=g.char.normalize('NFD');
-      while(drawn.length<normalized.length && glyphs[i+1]?.row===row){
+      while(drawn.length<normalized.length && i+1<last && glyphs[i+1]?.row===row){
         end=glyphs[++i].g;
         drawn=(drawn+end.char).normalize('NFD');
       }
       if(drawn!==normalized)return null;
       consumed=authored.segment.length;
     }
+    if(offset+consumed>to)return null;
     // Both ends of a soft wrap have the same UTF-16 offset, especially in
     // Chinese without spaces. Keep both physical insertion positions.
     const at={row,x:g.left,y:g.y};
@@ -84,14 +72,73 @@ function caretStops(rows,entry) {
     stops.set(offset,{row,x:end.right,y:end.y});
   }
   const end=stops.get(offset);
-  while(space(text[offset])){
+  while(offset<to && space(text[offset])){
     offset++;
     if(end)stops.set(offset,end);
+  }
+  return offset===to?i:null;
+}
+
+function suffixStart(glyphs,text,segments,from,first){
+  let offset=text.length,i=glyphs.length;
+  while(offset>from){
+    if(space(text[offset-1])){offset--;continue;}
+    if(--i<first)return null;
+    const {g,row}=glyphs[i],alias=texSpellings.get(g.char);
+    if(g.char && text.endsWith(g.char,offset))offset-=g.char.length;
+    else if(alias && text.endsWith(alias,offset))offset-=alias.length;
+    else if(g.char!=='-' || glyphs[i+1]?.row===row){
+      const cluster=segments?.containing(offset-1);
+      if(!cluster || cluster.index+cluster.segment.length!==offset ||
+          cluster.segment.normalize('NFC')!==g.char.normalize('NFC'))return null;
+      offset=cluster.index;
+    }
+  }
+  return offset===from?i:null;
+}
+
+function caretStops(rows,entry,proseGeometry){
+  let text=entry.text;
+  const gaps=[];
+  if(proseGeometry && entry.node?.isTextblock){
+    entry.node.forEach((child,offset)=>{
+      const logo=child.isText&&child.marks.some(mark=>mark.type.name==='textCommand'&&
+        ['LaTeX','TeX'].includes(mark.attrs.name)&&child.text===mark.attrs.name);
+      if(logo || !child.isText && child.isLeaf && child.type.name!=='hardBreak')gaps.push([offset,offset+child.nodeSize]);
+    });
+    if(gaps.length)text=entry.node.textBetween(0,entry.node.content.size,'',leaf=>leaf.type.name==='hardBreak'?'\n':'\ufffc');
+  }
+  if(text===null || entry.node?.isTextblock && text.length!==entry.node.content.size)return null;
+  if(text==='' && (entry.writingLine || entry.node?.attrs?.blankLine) && rows.length===1 && !rows[0].glyphs.length){
+    const [row]=rows;
+    return new Map([[0,{row,x:row.origin,y:row.baseline}]]);
+  }
+  const glyphs=rows.flatMap(row=>row.glyphs.map(g=>({g,row})));
+  let skip=0;
+  if(entry.heading){
+    const label=entry.element.getAttribute?.('data-section-number')??'';
+    if(label && glyphs.slice(0,[...label].length).map(({g})=>g.char).join('')===label)skip=[...label].length;
+  }
+  const stops=new Map(),segments=/[^\x00-\x7f]/.test(text)?segmenter.segment(text):null;
+  if(!gaps.length){
+    if(textRun(glyphs,text,segments,0,text.length,skip,glyphs.length,stops)!==glyphs.length)return null;
+  }else{
+    // shortcut: Verify text outside the opaque runs, extend when rtex captures inline owners.
+    const from=gaps[0][0],to=gaps.at(-1)[1];
+    const prefix=textRun(glyphs,text,segments,0,from,skip,glyphs.length,stops);
+    if(prefix===null)return null;
+    const suffix=suffixStart(glyphs,text,segments,to,prefix);
+    if(suffix===null || textRun(glyphs,text,segments,to,text.length,suffix,glyphs.length,stops)!==glyphs.length)return null;
+    if(gaps.length===1 && prefix<suffix){
+      const first=glyphs[prefix],last=glyphs[suffix-1];
+      if(!stops.has(from))stops.set(from,{row:first.row,x:first.g.left,y:first.g.y});
+      if(!stops.has(to))stops.set(to,{row:last.row,x:last.g.right,y:last.g.y});
+    }
   }
   if(segments)for(const pos of stops.keys()){
     if(pos<text.length && segments.containing(pos)?.index!==pos)stops.delete(pos);
   }
-  return stops.size && offset===text.length ? stops : null;
+  return stops.size ? (gaps.length?new Map([...stops].sort((a,b)=>a[0]-b[0])):stops) : null;
 }
 
 // Range endpoints are ProseMirror content offsets. A wrapped boundary can
@@ -114,7 +161,7 @@ export function paragraphSelectionRows(paragraph,from,to,whole=false){
   return [...lines.values()].filter(box=>box.right>box.left);
 }
 
-export function paragraphFrame(layout, pages, owners, warm) {
+export function paragraphFrame(layout, pages, owners, warm, proseGeometry=false) {
   const byElement=new Map(),byPage=new Map(),byPosition=new Map(),indices=new Map();
   if (!layout || !owners?.size) return {byElement,byPage,byPosition};
   for(const place of layout.placements??[]) {
@@ -133,7 +180,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
         // A display entered in vertical mode is preceded by TeX's empty
         // paragraph line. Its placement is real, but it owns no painted ink.
         if(entry.node?.type.name==='mathBlock' && row?.line.items.length===0)continue;
-        const geometry=row && rowGeometry(row,frag.page,entry.node?.attrs?.blankLine);
+        const geometry=row && rowGeometry(row,frag.page,entry.writingLine||entry.node?.attrs?.blankLine);
         if (!geometry) {valid=false;break;}
         rows.push(geometry);
       }
@@ -144,7 +191,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
     // alignment is only needed for a hit or the active selection.
     let stops;
     const paragraph={entry,rows,get stops(){
-      if(stops===undefined)stops=caretStops(rows,entry);
+      if(stops===undefined)stops=caretStops(rows,entry,proseGeometry);
       return stops;
     }};
     byElement.set(entry.element,paragraph);

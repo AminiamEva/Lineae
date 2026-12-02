@@ -428,6 +428,24 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
         caretY=(await caret.boundingBox()).y;
       }
       assert.equal(await ink(),previousPaper,'Terminal blank rows add caret positions without moving existing glyphs');
+
+      const firstBlank=await caret.boundingBox();
+      const tailStart=await paperPoint(tail,0,0,.2),tailEnd=await paperPoint(tail);
+      const unpaintedEdit=revision;
+      holdUpdate=new Promise(resolve=>{release=resolve;});
+      try{
+        await page.mouse.click(tailStart.x,tailStart.y);
+        await page.keyboard.insertText('前');
+        await page.mouse.click(firstBlank.x,firstBlank.y+firstBlank.height/2);
+        assert.deepEqual(await selection(),{focused:true,block:lastBlock+1,offset:0,size:0});
+        await expect(caret).toHaveCount(1);
+        await page.mouse.click(tailEnd.x,tailEnd.y);
+        assert.deepEqual(await selection(),{focused:true,block:lastBlock,offset:tail.length+1,size:0});
+        await page.keyboard.insertText('后');
+        await expect(doc.locator('p').filter({hasText:'前其余也是后'})).toHaveCount(1);
+        assert.equal(await ink(),previousPaper,'Clicks use the old rtex pixels while transactions update the current text');
+      }finally{holdUpdate=null;release();}
+      await expect.poll(()=>paintedSourceAfter(unpaintedEdit),{timeout:45000}).toContain('前其余也是后');
       assert.deepEqual(errors,[]);
       return;
     }
@@ -1031,7 +1049,7 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source,
       await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.textContent)).toBe('');
       const toggle=page.locator('#native-tex-toggle');
       if(await toggle.getAttribute('data-engine')!=='lua')await toggle.click();
-      await expect.poll(()=>paintedSourceAfter(previousFile),{timeout:60000}).toContain('\\thispagestyle{empty}\\null');
+      await expect.poll(()=>paintedSourceAfter(previousFile),{timeout:60000}).toContain('\\thispagestyle{empty}\n\n\\strut');
       await page.locator('.document-status input[type=range]').evaluate(zoom=>{
         zoom.value='144';zoom.dispatchEvent(new Event('input',{bubbles:true}));
       });

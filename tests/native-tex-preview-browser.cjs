@@ -114,7 +114,7 @@ const server=createServer(async(req,res)=>{
         assert.equal(await desktopPage.locator('html').evaluate(el=>getComputedStyle(el).overflow),'hidden');
         assert.equal(await desktopPage.locator('body').evaluate(body=>body.classList.contains('native-tex-primary-open')),true);
         const source=await desktopPage.evaluate(()=>nativeProbe.source);
-        assert.ok(source.includes('\\thispagestyle{empty}\\null'));
+        assert.ok(source.includes('\\thispagestyle{empty}\n\n\\strut'));
         assert.equal(await preview.locator('h2').isVisible(),false);
         assert.equal(await preview.locator('#native-tex-close').isVisible(),false);
         await engine.click();
@@ -381,7 +381,7 @@ const server=createServer(async(req,res)=>{
             await preview.locator('.native-indent-marks path').first().waitFor({state:'attached'});
           }
         }
-        assert.equal(await desktopPage.evaluate(()=>nativeProbe.source.includes('\\thispagestyle{empty}\\null')),false);
+        assert.equal(await desktopPage.evaluate(()=>nativeProbe.source.includes('\\thispagestyle{empty}\n\n\\strut')),false);
       }finally{
         await desktopPage.close();
       }
