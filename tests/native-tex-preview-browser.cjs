@@ -370,9 +370,9 @@ const server=createServer(async(req,res)=>{
               const original=nativeProbe.layout;
               nativeProbe.layout=()=>{
                 const frame=original();
-                // Mock only the line geometry; 21bp is the measured ctex indent.
+                // A 10pt ctex article indents its first line by 20 TeX points.
                 const line=frame.pages_changed[0].dl.lines[0];
-                line.x=line.items[0][4]-Math.round(21*65781.76);
+                line.x=line.items[0][4]-20*65536;
                 return frame;
               };
             });
