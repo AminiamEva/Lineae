@@ -714,7 +714,12 @@ export function installParagraphLayout(editor,profile){
         const last=lineNumber===plan.lines.length-1;
         for(let index=line.start;index<line.end;index++){
           const item=items[index];
-          if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined)entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(item.mathWidth!==null&&item.mathWidth!==undefined?{style:'width:'+item.mathWidth+'px'}:{})}));
+          if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined){
+            // TeX keeps inline math as nodes in the paragraph list, so its
+            // internal atom glue is part of the line's stretch and shrink.
+            const mathWidth=item.mathWidth===null||item.mathWidth===undefined?item.mathWidth:item.mathWidth+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch));
+            entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(mathWidth!==null&&mathWidth!==undefined?{style:'width:'+mathWidth+'px'}:{})}));
+          }
           // The CJK punctuation font splits ascent/descent differently from the
           // paragraph strut; inheriting its line-height deepens every such line.
           if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
