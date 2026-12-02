@@ -92,11 +92,60 @@
 <!-- ============ hero ============ -->
 <section class="hero ruled">
   <div class="hero-inner">
-    <p class="kicker" data-i18n="hero.kicker">An open-source WYSIWYG LaTeX editor</p>
-    <h1>
-      <span data-i18n="hero.l1">像写普通文档一样</span><br>
-      <span class="thin" data-i18n="hero.l2">写 LaTeX。</span>
-    </h1>
+    <div class="hero-wordmark">
+      <img class="logo-light" src="./assets/lineae-new-light.png" alt="Lineæ">
+      <img class="logo-dark" src="./assets/lineae-new-dark.png" alt="Lineæ">
+    </div>
+    <p class="hero-phonetic"><span lang="la-fonipa">/ˈliː.ne.ae/</span></p>
+    <h1 class="hero-tagline"><span data-i18n="hero.l1">像写普通文档一样</span><span data-i18n="hero.l2">写 LaTeX。</span></h1>
+    <div class="hero-carousel" id="heroCarousel">
+      <button class="carousel-arrow prev" type="button" data-carousel="prev" aria-label="上一张" data-i18n-aria="ui.prev">‹</button>
+      <div class="carousel-track">
+        <figure class="carousel-slide">
+          <img src="./assets/overview.png" width="2048" height="1237" alt="Lineæ 编辑一篇带数学符号的 LaTeX 文档" data-i18n-alt="alt.1">
+          <figcaption>
+            <span class="cap-title" data-i18n="cap.1">在排好版的页面上直接书写</span>
+            <span class="cap-note" data-i18n="detail.1">概览</span>
+          </figcaption>
+        </figure>
+        <figure class="carousel-slide">
+          <img src="./assets/document-editing.webp" width="1610" height="981" alt="正文与表格的所见即所得编辑" data-i18n-alt="alt.2a" loading="lazy">
+          <figcaption>
+            <span class="cap-title" data-i18n="cap.2">正文与公式，都在原地</span>
+            <span class="cap-note" data-i18n="detail.2">正文与公式</span>
+          </figcaption>
+        </figure>
+        <figure class="carousel-slide">
+          <img src="./assets/source-switching.webp" width="1610" height="981" alt="在文档视图与 LaTeX 源码之间切换" data-i18n-alt="alt.3" loading="lazy">
+          <figcaption>
+            <span class="cap-title" data-i18n="cap.3">视觉编辑，原生 LaTeX</span>
+            <span class="cap-note" data-i18n="detail.3">文档、源码、分屏</span>
+          </figcaption>
+        </figure>
+        <figure class="carousel-slide">
+          <img src="./assets/circuit-editing.webp" width="1372" height="804" alt="CircuiTikZ 电路图可视化设计器" data-i18n-alt="alt.4a" loading="lazy">
+          <figcaption>
+            <span class="cap-title" data-i18n="cap.4">TikZ 与电路图</span>
+            <span class="cap-note">circuittikz · tikz</span>
+          </figcaption>
+        </figure>
+        <figure class="carousel-slide">
+          <img src="./assets/project-editing.webp" width="1610" height="981" alt="多文件 LaTeX 项目的文件树与编辑" data-i18n-alt="alt.5" loading="lazy">
+          <figcaption>
+            <span class="cap-title" data-i18n="cap.5">多文件项目</span>
+            <span class="cap-note" data-i18n="detail.4">项目</span>
+          </figcaption>
+        </figure>
+        <figure class="carousel-slide">
+          <img src="./assets/typesetting-fidelity.webp" width="1200" height="690" alt="Lineæ 编辑视图与编译后 PDF 的并排对照" data-i18n-alt="alt.6" loading="lazy">
+          <figcaption>
+            <span class="cap-title" data-i18n="cap.6">朝着保真排版</span>
+            <span class="cap-note" data-i18n="detail.5">排版还原</span>
+          </figcaption>
+        </figure>
+      </div>
+      <button class="carousel-arrow next" type="button" data-carousel="next" aria-label="下一张" data-i18n-aria="ui.next">›</button>
+    </div>
     <div class="hero-sub">
       <p data-i18n="hero.sub1">Lineae 致力于为原生的 .tex 提供更加便捷的编辑体验，将原始的 LaTeX 排版与 Word 一般的编辑体验融会贯通。</p>
       <p data-i18n="hero.sub2">你可能无法理解这句话的分量，我们换个说法：</p>

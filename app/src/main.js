@@ -92,7 +92,7 @@
       "start.copy": "Copy",
       "nav.home": "Home",
       "donate.title": "Donate to Lineae!",
-      "donate.p1": "Lineae is in its early development. Your donation mainly funds tokens for the developers. As the project grows, more of the funds will go toward server maintenance.",
+      "donate.p1": "Lineae is in its early development. Your donation will be used to support code maintenance. As the project grows, more of the funds will go toward server maintenance.",
       "donate.p2": "Your donation is what we need to keep Lineae thriving!",
       "donate.notice": "Lineae currently accepts donations only through Afdian.",
       "donate.monthly": "Monthly",
@@ -127,7 +127,9 @@
     "ui.open": "打开菜单",
     "ui.close": "关闭菜单",
     "ui.copied": "已复制 ✓",
-    "ui.copyFailed": "复制失败"
+    "ui.copyFailed": "复制失败",
+    "ui.prev": "上一张",
+    "ui.next": "下一张"
   };
   Object.assign(I18N.en, {
     "ui.language": "Display language",
@@ -138,7 +140,9 @@
     "ui.open": "Open menu",
     "ui.close": "Close menu",
     "ui.copied": "Copied ✓",
-    "ui.copyFailed": "Copy failed"
+    "ui.copyFailed": "Copy failed",
+    "ui.prev": "Previous screenshot",
+    "ui.next": "Next screenshot"
   });
 
   var localizedAttributes = {
@@ -413,6 +417,21 @@
       }
       window.setTimeout(typeNext, 500);
     }
+  }
+
+  /* ================= hero carousel ================= */
+
+  var carousel = document.getElementById("heroCarousel");
+  if (carousel) {
+    var carouselTrack = carousel.querySelector(".carousel-track");
+    carousel.querySelectorAll("[data-carousel]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        carouselTrack.scrollBy({
+          left: (button.dataset.carousel === "next" ? 1 : -1) * carouselTrack.clientWidth,
+          behavior: reducedMotion ? "auto" : "smooth",
+        });
+      });
+    });
   }
 
   /* ================= copy build commands ================= */
