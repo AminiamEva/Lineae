@@ -5,9 +5,9 @@ import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
 import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
 import {appendPageRegionGuides} from '../ui/page-region-guides.mjs';
-import { planPagination, planTableRows } from '../../latex/typeset-layout.mjs';
+import { planPagination, planTableRows, namedFontSizes } from '../../latex/typeset-layout.mjs';
 import { setSerializationClass } from './latex-codec.js';
-import { setHeadingBase } from '../../latex/blocks.mjs';
+import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
 import { readPageFurniture, pageFurnitureText, furnitureSlots } from '../../latex/page-furniture.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
@@ -414,6 +414,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.dataset.frontmatter = String(/\\frontmatter/.test(preamble));
     setSerializationClass(profile.baseClassName);
     setHeadingBase(profile.baseClassName === 'book' || profile.baseClassName === 'report' ? 'chapter' : null);
+    setNamedFontSizes(namedFontSizes(preamble));
     page.dataset.pageStyle = furniture.style === 'fancy' ? 'fancy' : profile.pageStyle;
     page.dataset.twoside = String(Boolean(profile.twoside));
     page.style.setProperty('--page-head-rule-width', furniture.rules.headWidth);
@@ -484,6 +485,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       page.style.setProperty('--tex-mono-font-family', fonts.mono
         ? stack(fonts.mono, 'Latin Modern Mono') : '"Latin Modern Mono"');
       page.style.removeProperty('--tex-math-font-family');
+    }
+    const opticalClasses=['5','6','7','8','9','10','12','17'];
+    for (const cls of opticalClasses) {
+      const family=engineProfile.engine==='xelatex'
+        ? (fonts.serif?stack(fonts.serif,defaultLatin):(cls==='10'?'"Latin Modern Roman"':'"Latin Modern Roman '+cls+'"'))
+        : null;
+      if (family)page.style.setProperty('--tex-optical-'+cls,family);
+      else page.style.removeProperty('--tex-optical-'+cls);
     }
     if (reportCjkPrecision && engineProfile.cjk?.assess) {
       const family = page.style.getPropertyValue('--tex-cjk-font-family');

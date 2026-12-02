@@ -112,7 +112,8 @@ import { readDelimiterPair } from './editor/delimiter-input.js';
 import { serialize, importBlocks, parseTableFloat, setSerializationClass } from './editor/latex-codec.js';
 import {TblrSource} from './editor/tblr-extension.js';
 import {TabularxSource,syncTabularxWidths} from './editor/tabularx-extension.js';
-import { setHeadingBase } from '../latex/blocks.mjs';
+import { setHeadingBase, setNamedFontSizes } from '../latex/blocks.mjs';
+import { namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import CodeBlock from '@tiptap/extension-code-block';
@@ -152,6 +153,12 @@ const cssSize = value => {
   const px=/^([\d.]+)px$/i.exec(value??'');
   return px?Math.round(Number(px[1])*.75)+'pt':(value||null);
 };
+// Latin Modern optical size picked by XeLaTeX for a requested size (<a-b> in eu1lmr.fd).
+const opticalClass = value => {
+  const pt=Number.parseFloat(value);
+  if(!Number.isFinite(pt))return null;
+  return pt<5.5?'5':pt<6.5?'6':pt<7.5?'7':pt<8.5?'8':pt<9.5?'9':pt<11?'10':pt<15?'12':'17';
+};
 const TextStyle = Mark.create({
   name:'textStyle',
   addAttributes:()=>({
@@ -161,11 +168,15 @@ const TextStyle = Mark.create({
     fontSize:{default:null,parseHTML:element=>cssSize(element.style.fontSize)},
   }),
   parseHTML:()=>[{tag:'span[data-text-style]'}],
-  renderHTML:({HTMLAttributes})=>['span',{
-    'data-text-style':'',
-    style:Object.entries(HTMLAttributes).filter(([,v])=>v).map(([key,value])=>
-      key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+':'+value).join(';'),
-  },0],
+  renderHTML:({HTMLAttributes,mark})=>{
+    const optical=opticalClass(mark.attrs.fontSize);
+    return ['span',{
+      ...(optical?{'data-tex-size':optical}:{}),
+      'data-text-style':'',
+      style:Object.entries(HTMLAttributes).filter(([,v])=>v).map(([key,value])=>
+        key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+':'+value).join(';'),
+    },0];
+  },
 });
 const Underline = Mark.create({
   name:'underline',
@@ -2091,6 +2102,7 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   const documentClass = documentClassFromSource(parsed.start);
   setSerializationClass(documentClass);
   setHeadingBase(documentClass === 'book' || documentClass === 'report' ? 'chapter' : null);
+  setNamedFontSizes(namedFontSizes(parsed.start));
   // Project include fragments have no preamble; keep the class of the main file.
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.
