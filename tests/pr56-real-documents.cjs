@@ -566,6 +566,66 @@ async function fanoParagraphMathWidths(page) {
   });
 }
 
+async function fanoJustifiedRightEdges(page) {
+  return page.evaluate(() => {
+    const paragraph = [...document.querySelectorAll('.ProseMirror p')].find(element => element.textContent.includes('为使Fano'));
+    if (!paragraph) return null;
+    const style = getComputedStyle(paragraph), box = paragraph.getBoundingClientRect();
+    const contentRight = box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+    const entries = [];
+    const centre = rect => (rect.top + rect.bottom) / 2;
+    const walk = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const text = walk.currentNode;
+      if (text.parentElement.closest('math-field,.ProseMirror-widget')) continue;
+      const punctuation = text.parentElement.closest('.tex-cjk-punctuation');
+      for (let offset = 0; offset < text.length; offset++) {
+        if (!text.data[offset].trim()) continue;
+        const range = document.createRange();
+        range.setStart(text, offset); range.setEnd(text, offset + 1);
+        const rect = range.getBoundingClientRect();
+        if (!rect.width && !rect.height) continue;
+        const right = punctuation
+          ? punctuation.getBoundingClientRect().right + parseFloat(getComputedStyle(punctuation).marginRight)
+          : rect.right;
+        entries.push({ centre: centre(rect), right });
+      }
+    }
+    for (const field of paragraph.querySelectorAll('math-field')) {
+      const rect = field.getBoundingClientRect();
+      entries.push({ centre: centre(rect), right: field.parentElement.getBoundingClientRect().right });
+    }
+    const lines = [];
+    for (const entry of entries.sort((a, b) => a.centre - b.centre)) {
+      let line = lines.find(item => Math.abs(item.centre - entry.centre) < 6);
+      if (!line) lines.push(line = { centre: entry.centre, right: -Infinity });
+      line.right = Math.max(line.right, entry.right);
+    }
+    return { contentRight, lines: lines.map(line => line.right) };
+  });
+}
+
+async function fanoL1Line(page) {
+  return page.evaluate(() => {
+    const paragraph = [...document.querySelectorAll('.ProseMirror p')].find(element => element.textContent.includes('为使Fano'));
+    const math = [...(paragraph?.querySelectorAll('math-field') ?? [])].find(field => field.value === 'L_1');
+    if (!paragraph || !math) return null;
+    const centre = rect => rect.top + rect.height / 2;
+    const characterCentre = character => {
+      const walk = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const offset = walk.currentNode.data.indexOf(character);
+        if (offset < 0) continue;
+        const range = document.createRange();
+        range.setStart(walk.currentNode, offset); range.setEnd(walk.currentNode, offset + 1);
+        return centre(range.getBoundingClientRect());
+      }
+      return null;
+    };
+    return { math: centre(math.getBoundingClientRect()), inductor: characterCentre('感'), carry: characterCentre('携') };
+  });
+}
+
 async function casesGeometry(page) {
   return page.evaluate(() => {
     const result = [];
@@ -745,6 +805,8 @@ const xeFanoCaptionLines = {
         first.casesGeometry = /\\begin\{cases\}/.test(original) ? await casesGeometry(page) : [];
         first.paragraphLineBreaks = document.endsWith('_Fano.tex') ? await paragraphLineBreaks(page) : [];
         first.paragraphMathWidths = document.endsWith('_Fano.tex') ? await fanoParagraphMathWidths(page) : [];
+        first.fanoL1Line = document.endsWith('_Fano.tex') && process.env.PR56_REAL_ENGINE === 'xelatex' ? await fanoL1Line(page) : null;
+        first.fanoJustifiedRightEdges = document.endsWith('_Fano.tex') && process.env.PR56_REAL_ENGINE === 'xelatex' ? await fanoJustifiedRightEdges(page) : null;
         first.captionFonts = document.endsWith('_Fano.tex') && process.env.PR56_REAL_ENGINE === 'xelatex' ? await captionFonts(page, cdp) : [];
         first.tableCaptionFonts = document.endsWith('_Fano.tex') && process.env.PR56_REAL_ENGINE === 'xelatex' ? await captionFonts(page, cdp, '.table-caption-text') : [];
         first.tableCaptionLabelFonts = document.endsWith('_Fano.tex') && process.env.PR56_REAL_ENGINE === 'xelatex' ? await captionFonts(page, cdp, '.table-caption-label') : [];
@@ -899,6 +961,20 @@ const xeFanoCaptionLines = {
                 assert.deepEqual(paragraph.lines, expected,
                   `${document}: paragraph ${index} differs from the XeLaTeX reference line breaks`);
               }
+              const l1Line = first.fanoL1Line;
+              assert.ok(l1Line && l1Line.inductor != null && l1Line.carry != null,
+                `${document}: standalone L_1 line probe was not found`);
+              assert.ok(Math.abs(l1Line.math - l1Line.inductor) < 6 && Math.abs(l1Line.math - l1Line.carry) > 6,
+                `${document}: standalone L_1 must end the 由于电感 line, before 携带一个: ${JSON.stringify(l1Line)}`);
+              const rightEdges = first.fanoJustifiedRightEdges;
+              assert.equal(rightEdges?.lines.length, 4, `${document}: justified paragraph right edges were not measured`);
+              const justified = rightEdges.lines.slice(0, -1);
+              // SimSun advances round to whole CSS pixels, so a justified line
+              // can sit about one glyph-width fraction past the nominal margin.
+              justified.forEach((right, index) => assert.ok(Math.abs(right - rightEdges.contentRight) <= 2,
+                `${document}: justified line ${index + 1} ends at ${right}px, margin ${rightEdges.contentRight}px`));
+              assert.ok(Math.max(...justified) - Math.min(...justified) <= .5,
+                `${document}: justified lines do not share a right edge: ${JSON.stringify(justified)}`);
               const tableCaption = first.captionGeometry[0];
               assert.equal(tableCaption.placement, 'H', `${document}: table caption lost its [H] placement`);
               const tableCaptionAbove = 14 * 96 / 72.27;

@@ -34,6 +34,26 @@ function elementTranslateY(element){
   return parts.length>1?Number.parseFloat(parts[1])||0:0;
 }
 const metricCache=new Map();
+// MathLive renders TeX's medmuskip/thickmuskip as fixed glue, so a justified
+// line must resize those registers too instead of only clipping the wrapper.
+const mathSpacing=new WeakMap();
+function resizeMathSpacing(field,ratio){
+  if(!field?._mathfield||mathSpacing.get(field)===ratio)return;
+  // Zero-ratio fields keep MathLive's own TeX defaults unless a previous line stretched them.
+  if(ratio===0&&!mathSpacing.has(field))return;
+  mathSpacing.set(field,ratio);
+  field.registers.medmuskip={glue:{dimension:Math.max(0,4+ratio*(ratio<0?4:2)),unit:'mu'}};
+  field.registers.thickmuskip={glue:{dimension:5*(1+Math.max(0,ratio)),unit:'mu'}};
+}
+// XeTeX SimSun sidebearings at 12pt, normalized to em.
+const simsunPunctuation={
+  '（':{left:6.796875/12,right:0,leftShrink:5.0625/12,rightShrink:0},
+  '，':{left:0,right:8.671875/12,leftShrink:0,rightShrink:7.21875/12},
+  '）':{left:0,right:6.796875/12,leftShrink:0,rightShrink:5.0625/12},
+  '。':{left:0,right:7.734375/12,leftShrink:0,rightShrink:6.09375/12},
+  '“':{left:5.625/12,right:0,leftShrink:3.984375/12,rightShrink:0},
+  '”':{left:0,right:5.8125/12,leftShrink:0,rightShrink:4.21875/12},
+};
 if(typeof document!=='undefined'){document.fonts?.addEventListener('loadingdone',()=>metricCache.clear());document.fonts?.ready.then(()=>metricCache.clear());}
 function browserMeasure(text,style){
   const font=style.font||[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
@@ -131,7 +151,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
     } else if(!metric&&chinese&&isCjkPunctuation(value)){
       const font=[local.fontStyle,local.fontWeight,local.fontSize,cjkFamily].join(' ');context.font=font;
       const metrics=context.measureText(value),localEm=parseFloat(local.fontSize),weight=Number(local.fontWeight)>=600?'bold':'regular';
-      const calibrated=options.punctuationMetrics?.[value]??(calibratedFont?fandolPunctuation[weight][value]:null);
+      const calibrated=options.punctuationMetrics?.[value]??(calibratedFont?fandolPunctuation[weight][value]:/SimSun/i.test(cjkFamily)?simsunPunctuation[value]:null);
       const {before,after,boxWidth}=punctuationMetrics({character:value,style:punctStyle,calibrated,metrics,em:localEm,opening:isOpening(value),closing:isClosing(value)});
       const punctRatio=isMiddlePunct(value)?punctStyle.mixedPunctRatio:punctStyle.fixedPunctRatio;
       const beforeShrink=calibrated?.leftShrink==null?Math.min(localEm/2,before):calibrated.leftShrink*localEm*punctRatio;
@@ -705,7 +725,13 @@ export function installParagraphLayout(editor,profile){
         const last=lineNumber===plan.lines.length-1;
         for(let index=line.start;index<line.end;index++){
           const item=items[index];
-          if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined)entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(item.mathWidth!==null&&item.mathWidth!==undefined?{style:'width:'+item.mathWidth+'px'}:{})}));
+          if(item.mathWidth!==null&&item.mathWidth!==undefined)resizeMathSpacing(editor.view.nodeDOM(item.from)?.querySelector('math-field'),last?0:line.ratio);
+          if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined){
+            // TeX keeps inline math as nodes in the paragraph list, so its
+            // internal atom glue is part of the line's stretch and shrink.
+            const mathWidth=item.mathWidth===null||item.mathWidth===undefined?item.mathWidth:item.mathWidth+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch));
+            entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(mathWidth!==null&&mathWidth!==undefined?{style:'width:'+mathWidth+'px'}:{})}));
+          }
           // The CJK punctuation font splits ascent/descent differently from the
           // paragraph strut; inheriting its line-height deepens every such line.
           if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
