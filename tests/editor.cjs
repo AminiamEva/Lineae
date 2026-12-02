@@ -910,8 +910,8 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.ok(literals.includes('/') && !literals.includes('frac'),literals);
     await revealToolbar(page); await page.locator('[data-group=home]').click();
     await paper.locator(':scope > p').first().click({clickCount:3,position:{x:4,y:8}});
-    await page.locator('select[data-format-attribute="fontSize"]').selectOption('18pt');
-    assert.equal(await page.locator('select[data-format-attribute="fontSize"]').inputValue(),'18pt');
+    await page.locator('.ribbon select[data-format-attribute="fontSize"]').selectOption('18pt');
+    assert.equal(await page.locator('.ribbon select[data-format-attribute="fontSize"]').inputValue(),'18pt');
 
     const fixtures={
       'text/text-paragraphs.tex':'Same paragraph, new line.',
@@ -1451,7 +1451,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     });
     assert.equal(cjkSpacing.spans,4,'CJK/Latin boundaries use the token inter-character glue');
     assert.ok(cjkSpacing.gaps.every(gap=>gap>=3),'CJK and Latin text keep the xeCJK gap: '+JSON.stringify(cjkSpacing));
-    const fontSelect=page.locator('select[data-format-attribute="fontFamily"]');
+    const fontSelect=page.locator('.ribbon select[data-format-attribute="fontFamily"]');
     assert.ok(await fontSelect.locator('option').count()>=10,'The toolbar offers a broad font list');
     const fontPreviews=await fontSelect.locator('option').evaluateAll(options=>options.map(option=>({
       value:option.value,font:option.style.fontFamily,
@@ -1589,7 +1589,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.equal(await page.locator('[data-group=home]').textContent(),'主頁');
     assert.equal(await page.locator('.doc-title').getAttribute('data-placeholder'),'標題');
     assert.equal(await page.locator('.table-select-handle').getAttribute('aria-label'),'選擇表格');
-    assert.equal(await page.locator('.document-find [data-action=replace]').textContent(),'替換');
+    assert.equal(await page.locator('.document-find [data-action=replace]').getAttribute('aria-label'),'替換');
     assert.equal(await page.locator('.tex-divider').getAttribute('aria-label'),'LaTeX / 預覽');
     await page.getByRole('button',{name:'↶',exact:true}).hover();
     await page.waitForFunction(()=>document.querySelector('.lineae-tooltip')?.textContent.includes('撤銷'));

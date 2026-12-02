@@ -1,4 +1,5 @@
 import { t } from '../ui/i18n.mjs';
+import { icon } from './icons.js';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
@@ -57,19 +58,23 @@ export function installDocumentFind(editor,{reveal,focusDocument}={}) {
   panel.className = 'document-find';
   panel.setAttribute('role', 'search');
   panel.hidden = true;
+  const top = document.createElement('div');
+  top.className = 'document-find-top';
   const input = document.createElement('input');
   input.type = 'search';
   const status = document.createElement('output');
   status.setAttribute('aria-live', 'polite');
-  const next = document.createElement('button');
+  const iconButton = iconName => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'document-find-button';
+    button.append(icon(iconName));
+    return button;
+  };
+  const next = iconButton('chevronDown');
   next.type = 'submit';
-  next.textContent = '↓';
-  const previous = document.createElement('button');
-  previous.type = 'button';
-  previous.textContent = '↑';
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.textContent = '×';
+  const previous = iconButton('chevronUp');
+  const close = iconButton('close');
   const toggleRow = document.createElement('div');
   toggleRow.className = 'document-find-options';
   const caseButton = document.createElement('button');
@@ -89,14 +94,13 @@ export function installDocumentFind(editor,{reveal,focusDocument}={}) {
   row.className = 'document-find-row';
   const replacement = document.createElement('input');
   replacement.type = 'search';
-  const replace = document.createElement('button');
-  replace.type = 'button';
+  const replace = iconButton('replace');
   replace.dataset.action = 'replace';
-  const replaceAll = document.createElement('button');
-  replaceAll.type = 'button';
+  const replaceAll = iconButton('replaceAll');
   replaceAll.dataset.action = 'replace-all';
   row.append(replacement, replace, replaceAll);
-  panel.append(input, toggleRow, status, previous, next, close, row);
+  top.append(input, toggleRow, status, previous, next, close);
+  panel.append(top, row);
   document.body.append(panel);
 
   function invalidPattern() {
@@ -226,11 +230,21 @@ export function installDocumentFind(editor,{reveal,focusDocument}={}) {
     input.placeholder = findLabel;
     replacement.setAttribute('aria-label', t('替换为','Replace with'));
     replacement.placeholder = t('替换为','Replace with');
-    replace.textContent = t('替换','Replace');
-    replaceAll.textContent = t('全部替换','Replace all');
-    previous.setAttribute('aria-label', t('上一处','Previous match'));
-    next.setAttribute('aria-label', t('下一处','Next match'));
-    close.setAttribute('aria-label', t('关闭查找','Close find'));
+    const replaceLabel = t('替换','Replace');
+    replace.title = replaceLabel;
+    replace.setAttribute('aria-label', replaceLabel);
+    const replaceAllLabel = t('全部替换','Replace all');
+    replaceAll.title = replaceAllLabel;
+    replaceAll.setAttribute('aria-label', replaceAllLabel);
+    const previousLabel = t('上一处','Previous match');
+    previous.title = previousLabel;
+    previous.setAttribute('aria-label', previousLabel);
+    const nextLabel = t('下一处','Next match');
+    next.title = nextLabel;
+    next.setAttribute('aria-label', nextLabel);
+    const closeLabel = t('关闭查找','Close find');
+    close.title = closeLabel;
+    close.setAttribute('aria-label', closeLabel);
     const caseLabelText = t('区分大小写','Match case');
     const regexLabelText = t('使用正则表达式','Use regular expression');
     caseButton.title = caseLabelText;

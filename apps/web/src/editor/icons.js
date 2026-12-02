@@ -100,6 +100,8 @@ const paths = {
   link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
   template:'M5 3h11l3 3v15H5zM16 3v4h4M8 12h8M8 16h5',
   replace:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3',
+  replaceAll:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3M6 21h12',
+  close:'M6 6l12 12M18 6 6 18',
   selectObjects:'M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5zM9 9h6v6H9z',
   stylePane:'M5 4v16M9 7h10M9 12h10M9 17h7',
   superscript:'M3 5h7M6.5 5v9M18 5v5m-3-2.5 3 3 3-3',
