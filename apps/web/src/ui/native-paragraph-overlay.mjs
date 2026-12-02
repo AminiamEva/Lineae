@@ -4,7 +4,6 @@ import {nativeEditMetrics,textBoundary} from './native-edit-metrics.mjs';
 import {snapshotDraft} from './native-draft-ink.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
 import {markCenter,paragraphEndMarker} from '../editor/paragraph-marks.mjs';
-import {Mapping} from '@tiptap/pm/transform';
 
 const fontSizeMark=mark=>mark.type.name==='textStyle'&&mark.attrs.fontSize;
 
@@ -35,7 +34,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   function paragraphFor(element) {
     const captured=layout?.byElement.get(element);
     const view=editor.editor?.view;
-    if(proseGeometry && paintedDocument!==view?.state.doc && proseDocument===view?.state.doc &&
+    if(proseMapping && paintedDocument!==view?.state.doc && proseDocument===view?.state.doc &&
        layout && editor.contains(element)){
       const start=view.posAtDOM(element,0);
       const origin=(proseInverse??=proseMapping.invert()).map(start,-1);
@@ -188,7 +187,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       const owner=paragraphFor(element);
       if(proseGeometry ? prosePlacement(owner)?.element!==element : !matches(owner,element))return false;
       const origin=proseGeometry?owner.entry.position:pos;
-      const inverse=proseGeometry?(proseInverse??=proseMapping.invert()):null;
+      const inverse=proseMapping?(proseInverse??=proseMapping.invert()):null;
       const from=Math.max(0,(inverse?.map(selection.from,-1)??selection.from)-origin-1);
       const to=Math.min(owner.entry.node?.content.size??node.content.size,(inverse?.map(selection.to,1)??selection.to)-origin-1);
       const blank=proseGeometry && node.attrs.blankLine && node.content.size===0 &&
@@ -463,11 +462,11 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   }
   function prosePlacement(paragraph){
     const view=editor.editor?.view;
-    if(!proseMapping || proseDocument!==view?.state.doc || !paragraph?.stops?.size)return null;
+    if(!paintedDocument || proseDocument!==view?.state.doc || !paragraph?.stops?.size)return null;
     const {position,node}=paragraph.entry;
     if(!Number.isInteger(position) || !node?.isTextblock)return null;
-    const start=proseMapping.map(position+1,-1);
-    const end=proseMapping.map(position+node.nodeSize-1,1);
+    const from=position+1,to=position+node.nodeSize-1;
+    const start=proseMapping?.map(from,-1)??from,end=proseMapping?.map(to,1)??to;
     const $start=view.state.doc.resolve(start);
     // A split, join or removed paragraph has no single surviving textblock.
     if(!$start.depth || $start.parent.type!==node.type || $start.parentOffset!==0 || end!==$start.end())return null;
@@ -479,9 +478,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!selection || composing || view.composing)return;
     const owner=paragraphFor(block),placement=prosePlacement(owner);
     if(!placement || placement.element!==block){clearExact();return;}
-    const origin=(proseInverse??=proseMapping.invert()).mapResult(selection.head,-1);
-    const offset=origin.pos-owner.entry.position-1;
-    if(origin.deletedAcross || !owner.stops.has(offset)){clearExact();return;}
+    const origin=proseMapping?(proseInverse??=proseMapping.invert()).mapResult(selection.head,-1):null;
+    const offset=(origin?.pos??selection.head)-owner.entry.position-1;
+    if(origin?.deletedAcross || !owner.stops.has(offset)){clearExact();return;}
     const stop=physicalStop(owner,offset,1),row=stop.row;
     const sheet=sheetFor(row.page),box=sheet?.getBoundingClientRect();
     if(!box?.height){clearExact();return;}
@@ -868,7 +867,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!transaction.docChanged || !document.body.classList.contains('native-tex-hybrid'))return;
     if(proseGeometry){
       if(proseDocument===transaction.before){
-        proseMapping.appendMapping(transaction.mapping);
+        if(proseMapping)proseMapping.appendMapping(transaction.mapping);
+        else proseMapping=transaction.mapping.slice();
         proseDocument=transaction.doc;proseInverse=null;
       }
       clickedBoundary=null;verticalColumn=null;followProse=true;schedule();
@@ -933,7 +933,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     },
     present(next,stamp,doc=null){
       if(proseGeometry && doc!==paintedDocument){
-        proseDocument=doc;proseMapping=doc?new Mapping():null;proseInverse=null;
+        proseDocument=doc;proseMapping=null;proseInverse=null;
       }
       layout=next;revision=stamp;paintedDocument=doc;
       if(stamp<0)resumeDraft();else settlePaperWait();
@@ -973,9 +973,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(proseGeometry){
         const placement=prosePlacement(owner);
         if(!placement)return null;
-        const head=proseMapping.mapResult(owner.entry.position+1+hit.offset,-1);
-        if(head.deletedAcross || head.pos<placement.start || head.pos>placement.end)return null;
-        return {...hit,element:placement.element,liveOffset:head.pos-placement.start};
+        const point=owner.entry.position+1+hit.offset;
+        const head=proseMapping?.mapResult(point,-1),pos=head?.pos??point;
+        if(head?.deletedAcross || pos<placement.start || pos>placement.end)return null;
+        return {...hit,element:placement.element,liveOffset:pos-placement.start};
       }
       const element=mountedElement(owner.entry);
       return element?.isConnected && editingText(element)===hit.text ? {...hit,element}:null;
