@@ -1,5 +1,6 @@
 const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
+import { classDeclaration } from './counter-profile.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -177,9 +178,9 @@ const STANDARD_BASELINE = { 10: 12, 11: 13.6, 12: 14.5 };
 const STANDARD_INDENT = { 10: 15, 11: 17, 12: 18 };
 
 export function typesetProfile(preamble = '', activeFonts, engineOverride) {
-  const match = /\\documentclass(?:\[([^\]]*)\])?\{([^{}]+)\}/.exec(preamble);
-  const options = (match?.[1] ?? '').split(',').map(option => option.trim()).filter(Boolean);
-  const rawClassName = (match?.[2] ?? 'article').trim().toLowerCase();
+  const declaration = classDeclaration(preamble);
+  const options = declaration.options;
+  const rawClassName = declaration.present ? declaration.rawClassName.toLowerCase() : 'article';
   const className = rawClassName;
   const chinese = resolveChineseProfile({ preamble });
   const baseClassName = chinese.enabled ? chinese.baseClassName : rawClassName;
@@ -247,6 +248,9 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     twoside,
     indentFirst: chineseScheme ? chinese.autoindent : /\\usepackage(?:\[[^\]]*\])?\{[^}]*indentfirst\b/.test(preamble),
     fonts,
+    classPresent: declaration.present,
+    classOptionsRaw: declaration.classOptionsRaw,
+    unsupportedClassOptions: declaration.unsupportedClassOptions,
   };
 }
 

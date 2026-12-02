@@ -24,6 +24,9 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     twoside: false,
     indentFirst: false,
     fonts,
+    classPresent: true,
+    classOptionsRaw: null,
+    unsupportedClassOptions: [],
   });
   assert.deepEqual(typesetProfile('\\documentclass[12pt]{article}\\pagestyle{empty}'), {
     className: 'article',
@@ -38,6 +41,9 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     twoside: false,
     indentFirst: false,
     fonts,
+    classPresent: true,
+    classOptionsRaw: '12pt',
+    unsupportedClassOptions: [],
   });
   assert.deepEqual(typesetProfile('\\documentclass[fontset=fandol]{ctexart}'), {
     className: 'article',
@@ -52,6 +58,9 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     twoside: false,
     indentFirst: true,
     fonts: { ...fonts, cjk: 'FandolSong', cjkHei: 'FandolHei', fontset: 'fandol' },
+    classPresent: true,
+    classOptionsRaw: 'fontset=fandol',
+    unsupportedClassOptions: [],
   });
   assert.deepEqual(typesetProfile('\\documentclass[12pt]{ctexart}'), {
     className: 'article',
@@ -66,6 +75,9 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     twoside: false,
     indentFirst: true,
     fonts: {...fonts,cjk:'FandolSong',cjkHei:'FandolHei'},
+    classPresent: true,
+    classOptionsRaw: '12pt',
+    unsupportedClassOptions: [],
   });
   assert.equal(typesetProfile('\\documentclass[11pt]{article}').titleDateFontSize, css(12));
   assert.equal(typesetProfile('\\documentclass[zihao=-4]{ctexart}').titleDateFontSize, '15.0000pt');
@@ -110,6 +122,9 @@ test('derives pdfLaTeX typography profile with font package detection', () => {
     twoside: false,
     indentFirst: false,
     fonts,
+    classPresent: true,
+    classOptionsRaw: null,
+    unsupportedClassOptions: [],
   });
   // lmodern package detected
   const lmodern = typesetProfile('\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}', undefined, 'pdflatex');
