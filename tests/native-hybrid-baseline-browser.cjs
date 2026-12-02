@@ -456,6 +456,41 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
         await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toBe(expected.replace(edited,edited+typed));
         await expect(sheet.locator('.native-draft-mask')).toHaveCount(0);
       }
+      {
+        const prior=revision,beforeSize=liveSource,target=await paperPoint(original,0,0,.15);
+        const font=page.locator('[data-format-attribute="fontSize"]'),main=doc.locator('xpath=ancestor::main');
+        await page.mouse.click(target.x,target.y);
+        await expect(font).toHaveValue('10pt');
+        await doc.evaluate(el=>el.editor.commands.setTextSelection({from:1,to:7}));
+        let release;
+        holdUpdate=new Promise(resolve=>{release=resolve;});
+        try{
+          await font.selectOption('36pt');
+          await expect(doc.locator('p').first().locator('[data-text-style]')).toHaveText('Mirror');
+          await expect(main).toHaveCSS('opacity','0');
+          await expect(sheet).toHaveAttribute('data-paint-revision',String(prior));
+          await expect(sheet.locator('.native-draft-mask,.native-pending-prose')).toHaveCount(0);
+        }finally{holdUpdate=null;release();}
+        await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toContain('\\fontsize{36}{44}\\selectfont Mirror');
+        await expect(main).toHaveCSS('opacity','0');
+        const dl=published.pages[1].dl;
+        const sized=dl.lines.flatMap(line=>line.items).filter(item=>item[0]==='g'&&Math.abs(dl.fonts[item[1]]?.size/65536-36)<.01);
+        assert.equal(sized.map(item=>String.fromCodePoint(item[2])).join(''),'Mirror');
+        const range=await sheet.locator('.native-rich-range').evaluate(element=>{
+          const box=element.getBoundingClientRect(),paper=element.parentElement.querySelector('canvas').getBoundingClientRect();
+          return {left:box.left-paper.left,right:box.right-paper.left,scale:paper.width};
+        });
+        const first=sized[0],last=sized.at(-1);
+        assert.ok(Math.abs(range.left-first[4]*range.scale/dl.page_width)<1);
+        assert.ok(Math.abs(range.right-(last[4]+last[6])*range.scale/dl.page_width)<1);
+        const resizedRevision=revision,resizedSource=liveSource;
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect.poll(()=>paintedSourceAfter(resizedRevision),{timeout:60000}).toBe(beforeSize);
+        const undoRevision=revision;
+        await page.keyboard.press('ControlOrMeta+Shift+z');
+        await expect.poll(()=>paintedSourceAfter(undoRevision),{timeout:60000}).toBe(resizedSource);
+        console.log('PASS: 36pt TeX glyphs and selection share the same geometry, with exact paint through resize and history.');
+      }
       assert.deepEqual(errors,[]);
       console.log('PASS: plain prose on real rtex pages at 144%, first input frame, undo/redo, exact save and reopen.');
       console.log('Movement in CSS px',JSON.stringify({retained:displacement,confirmed:confirmation}));
@@ -954,6 +989,11 @@ async function testDesktopDocument(browser, origin, initial, inputSource=source)
     browser=await chromium.launch(process.env.LINEAE_EDGE==='1'?{channel:'msedge'}:{});
     const origin='http://127.0.0.1:'+server.address().port;
     if(onlyProse||app){
+      const {DEFAULT_DOCUMENT_SOURCE}=await import('../apps/web/src/editor/default-document.mjs');
+      const defaultBody=await capture(DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','Default size.\n\\end{document}'));
+      const defaultPage=defaultBody.pages[1].dl;
+      const firstGlyph=defaultPage.lines[0].items.find(item=>item[0]==='g');
+      assert.equal(defaultPage.fonts[firstGlyph[1]].size,10*65536,'The default ctex document typesets at 10 TeX points');
       const input=(await fs.readFile('tests/fixtures/native-prose.tex','utf8')).replace(/\r?\n/g,'\r\n');
       const first=await capture(input);
       assert.equal(Object.keys(first.pages).length,1);

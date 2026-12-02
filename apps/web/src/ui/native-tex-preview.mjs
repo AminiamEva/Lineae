@@ -1013,6 +1013,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   function renderStatus() {
     // Changing the preview controls can move the page and its IME anchor.
     if(inputComposition&&!inputComposition.ended)return;
+    if(error)overlay?.resumeDraft();
     if(foldsDirty&&nativeEditing&&acceptsInput()&&current()&&observation)refreshFoldView();
     exportButton.disabled=!current();
     targetButton.disabled=!acceptsInput()||!current()||!hasGeometry()||targeting===generation;
@@ -1328,6 +1329,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       error=event.diagnostics?.map(item=>item.message??String(item)).join('\n').slice(0,2400)||
         t('LuaLaTeX 增量排版失败；修正源码后重试。','LuaLaTeX incremental compilation failed; correct the source and retry.');
     } else if(event.event==='LayoutUpdate' || event.event==='ParagraphUpdate') {
+      if(event.event==='ParagraphUpdate'&&overlay?.waitingForLayout())return;
       if(event.event==='LayoutUpdate' && recordedVersions && (event.versions.source_revision<recordedVersions.source_revision ||
           event.versions.source_revision===recordedVersions.source_revision && event.versions.layout_version<recordedVersions.layout_version))return;
       if(event.event==='LayoutUpdate'&&event.compile?.state==='Ok'){

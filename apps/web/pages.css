@@ -548,7 +548,7 @@ body:has(.document-page[data-formatting-marks=true]) .native-pending-indent {
   background:linear-gradient(#80808094,#80808094) left center / 100% 1px no-repeat;
 }
 .native-tex-caret { position:absolute; width:2px; background:var(--control-paper-ink); pointer-events:none; }
-body.native-tex-rich-edit main.native-ink-confirmed { opacity:0; }
+body.native-tex-rich-edit main:is(.native-ink-confirmed,[data-native-layout-waiting]) { opacity:0; }
 .native-draft-mask { position:absolute; z-index:1; background:white; pointer-events:none; }
 :is([data-native-page],[data-pdf-page]) > :is(.native-indent-marks,.native-rich-caret,.native-rich-endmark,.native-draft-mask,.native-rich-range,.native-tex-selection,.native-tex-caret) {
   translate:var(--native-raster-x,0px) var(--native-raster-y,0px);
