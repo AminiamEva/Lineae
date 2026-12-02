@@ -52,7 +52,12 @@ for (const [className, cases] of Object.entries(fixture.classes)) {
         assert.equal(headings[name].series, 'bold', `${label} ${name} series`);
       };
       probe('part', CHAPTERED.has(className) ? 'Huge' : 'huge');
-      if (CHAPTERED.has(className)) probe('chapter', 'Huge');
+      if (CHAPTERED.has(className)) {
+        probe('chapter', 'Huge');
+        // \@makechapterhead prints its "Chapter N" label at \huge.
+        close(headings.chapter.labelSize, entry.params.huge.size, `${label} chapter label size`);
+        close(headings.chapter.labelBaseline, entry.params.huge.baseline, `${label} chapter label baseline`);
+      }
       else assert.ok(!('chapter' in headings), label);
       probe('section', 'Large');
       probe('subsection', 'large');

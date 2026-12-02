@@ -46,7 +46,7 @@ import {nativeAttachedSnapshot,nativeProjectSnapshot} from './typesetting/rtex/p
 import {stagedRasterPath} from './typesetting/rtex/raster-assets.mjs';
 import {installSettingsPanel} from './ui/settings-panel.js';
 import { buildHomeRibbon } from './ui/home-ribbon.js';
-import { activeStyleKey, documentClassFromSource } from './ui/style-presets.mjs';
+import { activeStyleKey, documentClassFromSource, isChapteredDocument } from './ui/style-presets.mjs';
 import { buildRibbonGroups } from './ui/ribbon-groups.js';
 import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js';
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
@@ -2090,7 +2090,7 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   // initial \chapter -> heading conversion.
   const documentClass = documentClassFromSource(parsed.start);
   setSerializationClass(documentClass);
-  setHeadingBase(documentClass === 'book' || documentClass === 'report' ? 'chapter' : null);
+  setHeadingBase(isChapteredDocument(documentClass) ? 'chapter' : null);
   // Project include fragments have no preamble; keep the class of the main file.
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.

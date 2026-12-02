@@ -9,6 +9,7 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 export { importBlock, importBlocks };
 import {serializeSourceFloat} from '../../latex/table-floats.mjs';
 export {parseTableFloat} from '../../latex/table-floats.mjs';
+import {isChapteredClass} from '../../latex/counter-profile.mjs';
 import {serializeTblr,serializeSourceTable} from '../../latex/tblr.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
@@ -133,10 +134,13 @@ export function serialize(node) {
       return body+'\n\n';
     }
     case 'heading': {
-      const chaptered = serializationClass === 'book' || serializationClass === 'report';
+      const chaptered = isChapteredClass(serializationClass);
       const names = chaptered ? ['chapter','section','subsection'] : ['section','subsection','subsubsection'];
-      const name = node.attrs.command === 'part' ? 'part'
-        : node.attrs.command === 'chapter' ? 'chapter'
+      const command = node.attrs.command;
+      // Keep the imported command: level alone clamps a book/report
+      // subsubsection (level 4) onto \subsection.
+      const name = command === 'part' || command === 'chapter' ? command
+        : ['section','subsection','subsubsection'].includes(command) ? command
         : names[Math.min(Math.max(node.attrs.level,1),3)-1];
       const short = node.attrs.shortTitle ? '[' + node.attrs.shortTitle + ']' : '';
       const label = serializeHeadingLabel(node.attrs);

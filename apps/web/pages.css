@@ -1910,6 +1910,44 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 }
 .document-page .ProseMirror h1[data-heading-command="part"]::before { display: block; }
 .document-page .ProseMirror [data-heading-runin="true"] { margin-block-end: 0; }
+/* XeLaTeX standard-class heading boxes: size, baseline and \@startsection
+   before/after skips from the class profile. Only the current heading's local
+   box; numbering, openings and page styles stay with the outline hint and the
+   engine. */
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]) {
+  font-weight: 700;
+  text-indent: 0;
+}
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="part"]:not([data-heading-style="true"]) {
+  font-size: var(--tex-heading-part-size, 1.44em);
+  line-height: var(--tex-heading-part-baseline, 1.2);
+  margin-block: var(--tex-heading-part-before, 4ex) var(--tex-heading-part-after, 3ex);
+}
+.document-page[data-engine="xelatex"] .ProseMirror > h1[data-heading-command="chapter"]:not([data-heading-style="true"]) {
+  margin: 0 0 var(--tex-heading-chapter-after, 39.8506pt);
+  padding-top: var(--tex-chapter-top-padding, 64.7572pt);
+  font-size: var(--tex-heading-chapter-size, 24.7871pt);
+  line-height: var(--tex-heading-chapter-baseline, 29.8879pt);
+}
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="section"]:not([data-heading-style="true"]) {
+  font-size: var(--tex-heading-section-size, 1.44em);
+  line-height: var(--tex-heading-section-baseline, 1.2);
+  margin-block: var(--tex-heading-section-before, 3.5ex) var(--tex-heading-section-after, 2.3ex);
+}
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="subsection"]:not([data-heading-style="true"]) {
+  font-size: var(--tex-heading-subsection-size, 1.2em);
+  line-height: var(--tex-heading-subsection-baseline, 1.2);
+  margin-block: var(--tex-heading-subsection-before, 3.25ex) var(--tex-heading-subsection-after, 1.5ex);
+}
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="subsubsection"]:not([data-heading-style="true"]) {
+  font-size: var(--tex-heading-subsubsection-size, 1em);
+  line-height: var(--tex-heading-subsubsection-baseline, 1.2);
+  margin-block: var(--tex-heading-subsubsection-before, 3.25ex) var(--tex-heading-subsubsection-after, 1.5ex);
+}
+/* TeX discards glue above the first box of a page. */
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]):first-child {
+  margin-top: 0;
+}
 .document-page .ProseMirror :is(h1,h2,h3)[data-after-indent="true"] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: var(--tex-paragraph-indent) !important; }
 .document-page .ProseMirror :is(h1,h2,h3)[data-after-indent="false"] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: 0 !important; }
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolSong-Regular.woff2") format("woff2");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}

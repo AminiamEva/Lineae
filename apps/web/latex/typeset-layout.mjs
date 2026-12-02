@@ -1,6 +1,6 @@
 const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
-import { classDeclaration, texDeclarations } from './counter-profile.mjs';
+import { classDeclaration, isChapteredClass, texDeclarations } from './counter-profile.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -192,7 +192,6 @@ const TEXT_SIZES = {
 const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [] };
 const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal' };
 const MINIMAL_METRICS = { normal: 10, baseline: 12, indent: 20 };
-const CHAPTERED_CLASSES = new Set(['report', 'book', 'extbook']);
 
 // Class page geometry from size1x.clo/bk1x.clo and extsizes size*.clo, in TeX
 // points: the onecolumn \textwidth cap, \topskip, \headheight, \headsep and
@@ -290,7 +289,7 @@ function classPageLayout(baseClassName, size, metrics, options, authoritative) {
 // is its magnitude.
 function headingParameters(baseClassName, metrics) {
   if (!metrics) return null;
-  const chaptered = CHAPTERED_CLASSES.has(baseClassName);
+  const chaptered = isChapteredClass(baseClassName);
   const style = (size, before, after) => ({
     size: metrics[size],
     baseline: size === 'normal' ? metrics.baseline : metrics[size + 'Baseline'],
@@ -298,7 +297,8 @@ function headingParameters(baseClassName, metrics) {
   });
   return {
     part: chaptered ? style('Huge', null, null) : style('huge', '4ex', '3ex'),
-    ...(chaptered ? { chapter: style('Huge', '50pt', '40pt') } : {}),
+    // \@makechapterhead prints "Chapter N" at \huge, then the title at \Huge.
+    ...(chaptered ? { chapter: { ...style('Huge', '50pt', '40pt'), labelSize: metrics.huge, labelBaseline: metrics.hugeBaseline } } : {}),
     section: style('Large', '3.5ex', '2.3ex'),
     subsection: style('large', '3.25ex', '1.5ex'),
     subsubsection: style('normal', '3.25ex', '1.5ex'),

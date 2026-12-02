@@ -1,5 +1,11 @@
 // Read only declarative counter formats. Unknown macros stay outside this model.
 import { chineseNumber } from './chinese-numbering.mjs';
+// The one chapter capability for import, serialization, style cards, heading
+// base and local layout. ctex classes map to their base class before use.
+const CHAPTERED_CLASSES = /^(?:book|report|ctexbook|ctexrep|extbook)$/;
+export function isChapteredClass(className) {
+  return CHAPTERED_CLASSES.test(String(className ?? '').trim().toLowerCase());
+}
 export function texDeclarations(source='') {
   return source.replace(/\\[%{}]|%[^\r\n]*/g, token=>token[0]==='%'?'':token);
 }
@@ -60,7 +66,7 @@ export function classDeclaration(preamble=''){
 export function counterProfile(preamble=''){
   const source=texDeclarations(preamble);
   const declaration=classDeclaration(preamble);
-  const className=declaration.rawClassName??'article',chapters=/^(?:book|report|ctexbook|ctexrep|extbook)$/.test(className);
+  const className=declaration.rawClassName??'article',chapters=isChapteredClass(className);
   const options=declaration.options;
   const formats={part:'\\Roman{part}'},names={chapter:'Chapter',appendix:'Appendix',part:'Part'},resets={equation:chapters?'chapter':null,figure:chapters?'chapter':null,table:chapters?'chapter':null};
   for(const command of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)){
