@@ -46,7 +46,14 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
     [menu.dataset.tooltipZh,menu.dataset.tooltipEn] = definition.labels;
     menu.setAttribute('aria-label',t(...definition.labels));
     for (const value of definition.values) appendOption(menu,definition.attribute,value);
-    menu.addEventListener('change',() => { if (!unavailable()) applyStyle({[definition.attribute]:menu.value}); });
+    menu.addEventListener('change',() => {
+      if (unavailable()) return;
+      // Choosing the document's own size back means "no override": null keeps
+      // the textStyle mark free of a redundant \fontsize.
+      const value = definition.attribute === 'fontSize' && menu.value === selectionTypography(editor).defaultFontSize
+        ? null : menu.value;
+      applyStyle({[definition.attribute]:value});
+    });
     menus.set(definition.attribute,menu);
     parent.append(menu);
   }
