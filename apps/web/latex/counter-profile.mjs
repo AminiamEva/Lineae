@@ -60,7 +60,7 @@ export function classDeclaration(preamble=''){
 export function counterProfile(preamble=''){
   const source=texDeclarations(preamble);
   const declaration=classDeclaration(preamble);
-  const className=declaration.rawClassName??'article',chapters=/^(?:book|report|ctexbook|ctexrep)$/.test(className);
+  const className=declaration.rawClassName??'article',chapters=/^(?:book|report|ctexbook|ctexrep|extbook)$/.test(className);
   const options=declaration.options;
   const formats={part:'\\Roman{part}'},names={chapter:'Chapter',appendix:'Appendix',part:'Part'},resets={equation:chapters?'chapter':null,figure:chapters?'chapter':null,table:chapters?'chapter':null};
   for(const command of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)){

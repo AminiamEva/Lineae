@@ -174,8 +174,46 @@ const ZIHAO_TEX = {
   '-3': 15 * BP_TO_TEX, 3: 16 * BP_TO_TEX, '-2': 18 * BP_TO_TEX, 2: 22 * BP_TO_TEX,
   '-1': 24 * BP_TO_TEX, 1: 26 * BP_TO_TEX, '-0': 36 * BP_TO_TEX, 0: 42 * BP_TO_TEX,
 };
-const STANDARD_BASELINE = { 10: 12, 11: 13.6, 12: 14.5 };
-const STANDARD_INDENT = { 10: 15, 11: 17, 12: 18 };
+// Normalsize/baselineskip/parindent and \large..\Huge sizes in TeX points,
+// from the current TeX Live class files. article/report/book use size1x.clo
+// (book's bk1x.clo has the same font sizes); extsizes reuse the standard
+// 10/11/12 tables and add 8/9/14/17/20; minimal.cls sets only \normalsize and
+// leaves \parindent at the kernel's 20pt.
+const TEXT_SIZES = {
+  8: { normal: 8, baseline: 9.5, indent: 12, large: 10, largeBaseline: 10.95, Large: 10.95, LargeBaseline: 12, huge: 14.4, hugeBaseline: 18, Huge: 17.28, HugeBaseline: 22 },
+  9: { normal: 9, baseline: 10.95, indent: 14, large: 10, largeBaseline: 12, Large: 10.95, LargeBaseline: 13, huge: 14.4, hugeBaseline: 18, Huge: 17.28, HugeBaseline: 22 },
+  10: { normal: 10, baseline: 12, indent: 15, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
+  11: { normal: 10.95, baseline: 13.6, indent: 17, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
+  12: { normal: 12, baseline: 14.5, indent: 18, large: 14.4, largeBaseline: 18, Large: 17.28, LargeBaseline: 22, huge: 24.88, hugeBaseline: 30, Huge: 24.88, HugeBaseline: 30 },
+  14: { normal: 14.4, baseline: 17, indent: 21.6, large: 17.28, largeBaseline: 22, Large: 20.74, LargeBaseline: 25, huge: 29.86, hugeBaseline: 35, Huge: 35.83, HugeBaseline: 40 },
+  17: { normal: 17.28, baseline: 22, indent: 25.92, large: 20.74, largeBaseline: 25, Large: 24.88, LargeBaseline: 30, huge: 35.83, hugeBaseline: 41, Huge: 42.99, HugeBaseline: 52 },
+  20: { normal: 20.74, baseline: 25, indent: 31.11, large: 24.88, largeBaseline: 30, Large: 29.86, LargeBaseline: 35, huge: 42.99, hugeBaseline: 52, Huge: 51.59, HugeBaseline: 63 },
+};
+const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [] };
+const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal' };
+const MINIMAL_METRICS = { normal: 10, baseline: 12, indent: 20 };
+const CHAPTERED_CLASSES = new Set(['report', 'book', 'extbook']);
+
+// Class heading styles: \part is \huge in article-like classes and \Huge in
+// chaptered ones; chapter titles are \Huge with 50pt/40pt skips. A negative
+// \@startsection before skip only marks a display heading, so the local skip
+// is its magnitude.
+function headingParameters(baseClassName, metrics) {
+  if (!metrics) return null;
+  const chaptered = CHAPTERED_CLASSES.has(baseClassName);
+  const style = (size, before, after) => ({
+    size: metrics[size],
+    baseline: size === 'normal' ? metrics.baseline : metrics[size + 'Baseline'],
+    series: 'bold', before, after,
+  });
+  return {
+    part: chaptered ? style('Huge', null, null) : style('huge', '4ex', '3ex'),
+    ...(chaptered ? { chapter: style('Huge', '50pt', '40pt') } : {}),
+    section: style('Large', '3.5ex', '2.3ex'),
+    subsection: style('large', '3.25ex', '1.5ex'),
+    subsubsection: style('normal', '3.25ex', '1.5ex'),
+  };
+}
 
 export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const declaration = classDeclaration(preamble);
@@ -190,15 +228,25 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const linespread = explicitSpread ?? (chineseScheme ? 1.3 : 1);
   const explicit = readFontsize(preamble);
   const baselineskip = readBaselineskip(preamble);
-  const classSize = options.includes('12pt') ? 12 : options.includes('11pt') ? 11 : options.includes('10pt') ? 10 : null;
+  const classGroup = CLASS_GROUPS[baseClassName] ?? null;
+  const sizeOption = option => /^\d+(?:\.\d+)?pt$/.test(option) ? Number.parseFloat(option) : null;
+  // The last valid size option wins, as class options are processed in order.
+  const classSize = [...options].reverse().map(sizeOption)
+    .find(size => size !== null && (CLASS_SIZES[classGroup] ?? []).includes(size)) ?? null;
   const effectiveClassSize = classSize ?? 10;
-  const standardBaseline = STANDARD_BASELINE[effectiveClassSize] ?? 12;
-  const standardIndent = STANDARD_INDENT[effectiveClassSize] ?? 15;
+  // An unknown class or a size-like option the class does not implement leaves
+  // the 10pt display fallback, which must not pose as a legal class size.
+  const classSizeAuthoritative = declaration.present && classGroup !== null &&
+    !(classSize === null && options.some(option => sizeOption(option) !== null));
+  const metrics = classGroup === 'minimal' ? MINIMAL_METRICS
+    : classGroup ? TEXT_SIZES[effectiveClassSize] : TEXT_SIZES[10];
+  const standardBaseline = metrics.baseline;
+  const standardIndent = metrics.indent;
   const zihao = chinese.zihao == null ? null : String(chinese.zihao).trim();
   const zihaoFalse = zihao !== null && /^(?:false|none)$/i.test(zihao);
   const zihaoSize = zihao && !zihaoFalse && chinese.zihaoExplicit ? ZIHAO_TEX[zihao] ?? null : null;
   // Standard title dates use \large. CTeX's two Chinese size tables redefine it.
-  let titleDateSize = effectiveClassSize === 12 ? 14.4 : 12;
+  let titleDateSize = metrics.large ?? metrics.normal;
   if (zihaoSize === ZIHAO_TEX['-4']) titleDateSize = ZIHAO_TEX['-3'];
   else if (zihaoSize === ZIHAO_TEX[5] || (chineseScheme && classSize === null && !zihaoFalse)) titleDateSize = ZIHAO_TEX['-4'];
 
@@ -224,13 +272,15 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     baseline = size * 1.2 * linespread;
     indent = standardIndent;
   } else {
-    size = effectiveClassSize;
+    size = metrics.normal;
     baseline = standardBaseline * linespread;
     indent = standardIndent;
   }
   if (baselineskip) baseline = baselineskip;
 
   const pagestyle = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1)?.[1]?.trim();
+  const headings = classGroup && classGroup !== 'minimal'
+    ? headingParameters(baseClassName, metrics) : null;
   const twoside = options.includes('oneside') ? false : options.includes('twoside') || baseClassName === 'book';
   // book.cls starts in headings, and ctex's heading machinery selects headings
   // for article-like classes; report (ctexrep included) keeps plain.
@@ -244,6 +294,9 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     titleDateFontSize: cssPoints(titleDateSize),
     lineHeight: cssPoints(baseline),
     paragraphIndent: cssPoints(indent),
+    classSize: effectiveClassSize,
+    classSizeAuthoritative,
+    headingParameters: headings,
     pageStyle: pagestyle || defaultStyle,
     twoside,
     indentFirst: chineseScheme ? chinese.autoindent : /\\usepackage(?:\[[^\]]*\])?\{[^}]*indentfirst\b/.test(preamble),
