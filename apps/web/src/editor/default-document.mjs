@@ -2,7 +2,7 @@ import {MARGIN_PRESETS} from '../../latex/geometry.mjs';
 import {LUA_CTEX_FONTSET} from '../../latex/ctex-source.mjs';
 export function createDefaultDocument() {
   return [
-    '\\documentclass[a4paper]{article}',
+    '\\documentclass[a4paper,10pt]{article}',
     '\\usepackage[margin=' + MARGIN_PRESETS.normal + ']{geometry}',
     '\\usepackage{amsmath}',
     LUA_CTEX_FONTSET,

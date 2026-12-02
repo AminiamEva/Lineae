@@ -13,7 +13,7 @@ import {indentStroke,markCenter} from '../../editor/paragraph-marks.mjs';
 
 // Strict read-only full-page adapter. No browser font fallback or inferred
 // glyph positions: a page is shown only when all its resources are exact.
-export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile}) {
+export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile,canPresent}) {
   let generation=0,zoom=.75,revision=-1,layoutVersion=-1;
   let fonts=new FontStore();
   const imageResources=new Map(),imageLoads=new Map();
@@ -555,7 +555,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       cancelAnimationFrame(frame);
       paintVisible();
   }
-  const stream=nativeFrameStream({layout,onError,
+  const stream=nativeFrameStream({layout,onError,canPresent,
     async paragraph(message,current){
       if(warm && (message.versions.source_revision<=warm.revision || message.par_id!==warm.update.par_id))return;
       const overlay=warmRows(message,complete,pages);
@@ -565,7 +565,9 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         if(!current())return;
         warm={pages:overlay,dl:message.dl,revision:message.versions.source_revision,update:message};
         host.dataset.warmRevision=String(warm.revision);
-        ownership=null;clearCaret();showFileBoundaries([]);showFoldedFiles([],false);redraw();
+        ownership=null;clearCaret();showFileBoundaries([]);showFoldedFiles([],false);
+        cancelAnimationFrame(frame);
+        paintVisible();
       } catch {/* Complete layout will handle unsupported resources. */}
     }
   });
@@ -626,7 +628,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   function paragraphLayout(){
     return complete && {layout:complete,pages,warm,revision:warm?.revision??revision};
   }
-  return {paragraphLayout,blockAnchor,accept:stream.accept,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+  return {paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
     delete entry.dom.dataset.paintRevision;
     entry.dom.style.width=entry.dl.page_width*CSS_PER_SP*zoom+'px';
     entry.dom.style.height=entry.dl.page_height*CSS_PER_SP*zoom+'px';

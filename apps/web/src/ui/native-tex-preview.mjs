@@ -185,7 +185,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     richEditor.toggleAttribute('data-native-song',autoSong);
     if(autoSong&&!songRequested&&document.fonts){
       songRequested=true;
-      for(const weight of [400,700])void document.fonts.load(weight+' 14px FandolSong','文').catch(()=>{});
+      for(const weight of [400,700])void document.fonts.load(weight+' 14px FandolSong','文')
+        .then(()=>overlay?.update()).catch(()=>{});
     }
     richEditor.toggleAttribute('data-native-ctex',Boolean(metrics));
     if(metrics){
@@ -206,8 +207,21 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const owners=bindRichSpans(snapshot.richBindings,lastSpans);
     boundDocument=snapshot.richDocument;
     richSources.set(revision,{owners,doc:boundDocument});
-    while(richSources.size>5)richSources.delete(richSources.keys().next().value);
+    // Intermediate replies may never paint. The visible rows still need their owners.
+    const shown=renderer.paragraphLayout();
+    const painted=[shown?.revision,shown?.layout.versions.source_revision,pdfRendered];
+    for(const key of richSources.keys()){
+      if(richSources.size<=5)break;
+      if(!painted.includes(key))richSources.delete(key);
+    }
+    renderer.resume();
+    if(mode==='pdf' && pdfWanted?.revision===revision && canPresent(revision))void fallback(null,revision);
     syncParagraphFrame();
+  }
+  function canPresent(revision){
+    if(!overlay || !isDocumentMode())return true;
+    const binding=richSources.get(revision);
+    return Boolean(binding && (!binding.doc || binding.doc===richEditor.editor.state.doc));
   }
   function recordSource(reply,snapshot){
     if(!overlay)return;
@@ -864,7 +878,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     renderedRevision=revision;pdfRendered=revision;if(!terminal&&revision>=sourceRevision)error='';
     renderStatus();syncParagraphFrame();syncPageGuides();onPageFrame?.();
   },onError:failure=>{if(active&&mode==='pdf')fail(failure);}});
-  const renderer=installNativePages({host:pages,
+  const renderer=installNativePages({host:pages,canPresent,
     paragraphIndent:()=>{
       if(!engineToggle||!richEditor)return 0;
       const style=getComputedStyle(richEditor),value=style.getPropertyValue('--tex-paragraph-indent').trim();
@@ -999,6 +1013,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   function renderStatus() {
     // Changing the preview controls can move the page and its IME anchor.
     if(inputComposition&&!inputComposition.ended)return;
+    if(error)overlay?.resumeDraft();
     if(foldsDirty&&nativeEditing&&acceptsInput()&&current()&&observation)refreshFoldView();
     exportButton.disabled=!current();
     targetButton.disabled=!acceptsInput()||!current()||!hasGeometry()||targeting===generation;
@@ -1125,9 +1140,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     pdfAttempt=flight;renderStatus();
     try {
       const live=()=>active&&attempt===generation&&flight.sessionId===session;
-      while(live()&&pdfWanted&&!pdfWanted.done) {
+      while(live()&&pdfWanted&&!pdfWanted.done&&canPresent(pdfWanted.revision)) {
         const target=pdfWanted;
-        const current=()=>live()&&target===pdfWanted;
+        const current=()=>live()&&target===pdfWanted&&canPresent(target.revision);
         try {
           const args={sessionId:flight.sessionId,sourceRevision:target.revision};
           let bytes,registeredLayout;
@@ -1145,7 +1160,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           bytes??=await invoke('native_tex_render_pdf',args);
           if(!current())continue;
           const views=await pdf.show(bytes,target.revision,current);
-          if(current()&&views){
+          if(!current())continue;
+          if(views){
             observation=null;
             renderer.reset({clear:false});
             pdfGeometryAvailable=Boolean(registeredLayout&&
@@ -1155,7 +1171,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           }
         }catch(problem){
           if(attempt!==generation||flight.sessionId!==session)return;
-          if(problem?.code!=='revision_mismatch'&&target===pdfWanted){fail(problem);return;}
+          if(!current())continue;
+          if(problem?.code!=='revision_mismatch'){fail(problem);return;}
         }
         target.done=true;
       }
@@ -1303,14 +1320,16 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   function applyEvent(event) {
     // Successful complete deltas can still be the base of a newer page.
     // An obsolete diagnostic has no such role and must not disable input.
-    if(event.versions?.source_revision<sourceRevision &&
-        (event.event==='Diagnostics' || event.status==='error' ||
-          event.event==='LayoutUpdate' && event.compile?.state!=='Ok'))return;
+    const eventRevision=event.versions?.source_revision;
+    const diagnostic=event.event==='Diagnostics' || event.status==='error' ||
+      event.event==='LayoutUpdate' && event.compile?.state!=='Ok';
+    if(diagnostic && (eventRevision<sourceRevision || richSources.has(eventRevision)&&!canPresent(eventRevision)))return;
     if(event.event==='SessionFailure'){terminal=true;fail(event.failure);return;}
     if(event.event==='ParagraphUpdate'&&event.status==='error'){
       error=event.diagnostics?.map(item=>item.message??String(item)).join('\n').slice(0,2400)||
         t('LuaLaTeX 增量排版失败；修正源码后重试。','LuaLaTeX incremental compilation failed; correct the source and retry.');
     } else if(event.event==='LayoutUpdate' || event.event==='ParagraphUpdate') {
+      if(event.event==='ParagraphUpdate'&&overlay?.waitingForLayout())return;
       if(event.event==='LayoutUpdate' && recordedVersions && (event.versions.source_revision<recordedVersions.source_revision ||
           event.versions.source_revision===recordedVersions.source_revision && event.versions.layout_version<recordedVersions.layout_version))return;
       if(event.event==='LayoutUpdate'&&event.compile?.state==='Ok'){
@@ -1612,6 +1631,13 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const sheet=canvas.closest('[data-native-page],[data-pdf-page]');
       const page=Number(sheet?.dataset.nativePage??sheet?.dataset.pdfPage??1);
       const x=(event.clientX-box.left)/box.width,y=(event.clientY-box.top)/box.height;
+      const point={left:event.clientX,top:event.clientY};
+      const draft=overlay.draftHit(sheet,point);
+      if(draft){
+        showRichEditor(page);
+        if(overlay.focusDraft(draft,point))return;
+        leaveRichEditor(true);
+      }
       const hit=overlay.hit(page,x,y);
       if(hit && focusRichOffset){
         showRichEditor(page);overlay.reveal(hit.element,undefined,undefined,hit);

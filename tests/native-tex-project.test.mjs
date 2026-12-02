@@ -9,6 +9,7 @@ import {projectMixedSnapshot,textEdit} from '../apps/web/src/editor/native-text/
 import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
 
 test('opening the built-in document sends the native host its exact startup sheet',()=>{
+  assert.match(DEFAULT_DOCUMENT_SOURCE,/^\\documentclass\[a4paper,10pt\]\{article\}/);
   const expected=DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','\\thispagestyle{empty}\\null\n\\end{document}');
   assert.equal(expected,readFileSync(new URL('../apps/desktop/src-tauri/src/default-writing-paper.tex',import.meta.url),'utf8'));
   for(const source of [DEFAULT_DOCUMENT_SOURCE,DEFAULT_DOCUMENT_SOURCE.replace('\n\n\\end','\n\n\n\\end')]){

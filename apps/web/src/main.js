@@ -4552,7 +4552,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
       else editor.view.domObserver.flush();
       projectExplorer.changed();
       const active=project.activeFileId,{file,composition,wrapFragment}=nativeProjectEntry(project);
-      const {path,draft}=project.file(active), doc=editor.state.doc, composingView=projectDocument.composition;
+      const {path,draft}=project.file(active), doc=sourceView.hidden?editor.state.doc:null, composingView=projectDocument.composition;
       const sourceMap=projection;
       const snapshot=await nativeProjectSnapshot(project,{useModelAssets:true,includeGeneratedInputs:true,
         entryFileId:file.id,wrapFragment});
@@ -4562,7 +4562,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
         path,source:draft,projection:sourceMap,composition:composingView,
         prefix:wrapFragment?snapshot.fragment?.start:''
       }) : null;
-      return {...snapshot,richBindings,richDocument:richBindings ? doc : null,
+      return {...snapshot,richBindings,richDocument:doc,
         editablePaths:new Set(composition.regions.map(region=>region.path))};
     }
     if(projectFileKind==='bib')throw new Error(t('请打开 .tex 文档。','Open a .tex document.'));

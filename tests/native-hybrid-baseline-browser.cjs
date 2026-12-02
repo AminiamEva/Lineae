@@ -165,10 +165,11 @@ async function testFormulaDraft(page){
 // Exercise the shipped editor entry point. The bridge transports real rtex
 // display lists and recorded font resources. Editing, transactions, source
 // snapshots and the DOM handoff all run through the production application.
-async function testDesktopDocument(browser, origin, initial) {
+async function testDesktopDocument(browser, origin, initial, inputSource=source) {
   const page=await browser.newPage({viewport:{width:1280,height:900}});
+  const prose=inputSource!==source;
   const errors=[], events=[], fonts=new Map();
-  let revision=0, liveSource='', published=null,holdUpdate=null;
+  let revision=0, liveSource='', published=null,holdUpdate=null,waitForUpdate=null;
   const seen=[],sources=new Map();
   let fontMap;
   const locate=name=>execFileSync(join(process.env.RTEX_TEXLIVE_BIN,process.platform==='win32'?'kpsewhich.exe':'kpsewhich'),
@@ -176,7 +177,7 @@ async function testDesktopDocument(browser, origin, initial) {
   async function paintedSourceAfter(previous){
     const number=await page.evaluate(()=>{
       const panel=document.querySelector('#native-tex-preview');
-      return panel?.dataset.state==='current' ? Number(panel.querySelector('[data-native-page]')?.dataset.paintRevision) : 0;
+      return panel?.dataset.state==='current' ? Number(panel.querySelector('[data-native-page][data-paint-revision]')?.dataset.paintRevision) : 0;
     });
     return number>previous && sources.get(number)===liveSource ? liveSource : '';
   }
@@ -185,13 +186,14 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.exposeFunction('nativeTestCommand',async(command,args={})=>{
       if(command==='native_tex_open'||command==='native_tex_update'){
         if(holdUpdate)await holdUpdate;
+        if(command==='native_tex_update')await waitForUpdate?.(args.source);
         const next=++revision;
         liveSource=args.source;
         sources.set(next,args.source);
-        const replay={command,next,paths:args.spanPaths,hasSource:args.source.includes('Caption'),
+        const replay={command,next,paths:args.spanPaths,opening:args.source===inputSource,
           bodyEnd:args.source.split('\\begin{document}').at(-1).slice(-105),compiled:false};
         seen.push(replay);
-        const measured=liveSource===source?initial:await capture(liveSource);
+        const measured=liveSource===inputSource?initial:await capture(liveSource);
         replay.compiled=true;
         for(const p of Object.values(measured.pages))for(const f of Object.values(p.dl.fonts)){
           if(f.filename)fonts.set('file:'+f.filename+'#'+(f.subfont??0),f.filename);
@@ -248,13 +250,13 @@ async function testDesktopDocument(browser, origin, initial) {
     }finally{releaseEditor();}
     await page.locator('header #toolbar-collapse').waitFor();
     const doc=page.locator('.document-page .ProseMirror');
-    await page.locator('input#file').setInputFiles({name:'coordinates.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
-    await doc.getByText('Caption',{exact:true}).first().waitFor({state:'attached'});
+    await page.locator('input#file').setInputFiles({name:'coordinates.tex',mimeType:'text/plain',buffer:Buffer.from(inputSource)});
+    await doc.getByText(prose?'Mirror line.':'Caption',{exact:true}).first().waitFor({state:'attached'});
     await page.locator('#native-tex-toggle').click();
     const sheet=page.locator('#native-tex-preview [data-native-page]').first();
     await sheet.locator('canvas').waitFor();
-    assert.deepEqual(seen.find(f=>f.hasSource)?.paths,['main.tex'],'The production snapshot supplies source ownership');
-    function paperGlyph(spelling, occurrence=0, glyphIndex=-1) {
+    assert.deepEqual(seen.find(f=>f.opening)?.paths,['main.tex'],'The production snapshot supplies source ownership');
+    function paperGlyph(spelling, occurrence=0, glyphIndex=-1, advance=.8) {
       const bytes=Buffer.from(liveSource);
       const owner=published.spans.filter(span=>bytes.subarray(span.range.start,span.range.end).toString().trim()===spelling)[occurrence];
       assert.ok(owner,'No native source span for '+spelling);
@@ -264,16 +266,308 @@ async function testDesktopDocument(browser, origin, initial) {
       const glyph=row.items.filter(it=>it[0]==='g').at(glyphIndex);
       return {
         canvas:page.locator('#native-tex-preview [data-native-page="'+frag.page+'"] canvas'),
-        x:(glyph[4]+.8*glyph[6])/dl.page_width,
+        x:(glyph[4]+advance*glyph[6])/dl.page_width,
         y:(glyph[5]-row.h/2)/dl.page_height,
       };
     }
-    async function paperPoint(spelling, occurrence=0, glyphIndex=-1) {
-      const {canvas,x,y}=paperGlyph(spelling,occurrence,glyphIndex);
+    async function paperPoint(spelling, occurrence=0, glyphIndex=-1,advance=.8) {
+      const {canvas,x,y}=paperGlyph(spelling,occurrence,glyphIndex,advance);
       return canvas.evaluate((element,{x,y})=>{
         const box=element.getBoundingClientRect();
         return {x:box.left+x*box.width,y:box.top+y*box.height};
       },{x,y});
+    }
+    if(prose){
+      await expect.poll(()=>paintedSourceAfter(0)).toBe(inputSource);
+      await page.locator('.document-status input[type=range]').evaluate(zoom=>{
+        zoom.value='144';zoom.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      await expect.poll(()=>sheet.locator('canvas').evaluate(canvas=>canvas.getBoundingClientRect().width)).toBeGreaterThan(800);
+      const original='Mirror line.',next='The neighbor stays.';
+      const edited=original+' considerably longer text';
+      const offset=edited.indexOf('longer');
+      const selection=()=>doc.evaluate(el=>{
+        const head=el.editor.state.selection.$head;
+        return [el===document.activeElement,head.index(0),head.parentOffset];
+      });
+      const point=(text,offset)=>text.evaluate((el,index)=>{
+        const nodes=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+        let node;
+        while((node=nodes.nextNode()) && index>=node.length)index-=node.length;
+        if(!node)throw Error('The text boundary is missing');
+        const range=document.createRange();
+        range.setStart(node,index);range.collapse(true);
+        const box=range.getBoundingClientRect();
+        return {x:box.left,y:(box.top+box.bottom)/2};
+      },offset);
+      const movement=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
+      const second=await paperPoint(original,1);
+      const neighbor=await paperPoint(next);
+      await page.mouse.click(second.x,second.y);
+      await expect(page.locator('main.native-ink-confirmed')).toHaveCount(1);
+      assert.deepEqual(await selection(),[true,1,original.length]);
+      const before=revision;
+      const body=doc.locator('p').nth(1);
+      let release;
+      holdUpdate=new Promise(resolve=>{release=resolve;});
+      const idle=await page.evaluateHandle(()=>{
+        const request=window.requestIdleCallback;
+        let resume;
+        const busy=new Promise(resolve=>{resume=resolve;});
+        window.requestIdleCallback=(callback,options)=>request.call(window,deadline=>busy.then(()=>callback(deadline)),options);
+        return ()=>{window.requestIdleCallback=request;resume();};
+      });
+      let live,displacement;
+      try{
+        const firstFrame=await page.evaluateHandle(()=>{
+          let result;
+          const editor=document.querySelector('.document-page .ProseMirror');
+          editor.addEventListener('input',()=>requestAnimationFrame(()=>{
+            result=[editor.querySelectorAll(':scope > p')[1].textContent,
+              getComputedStyle(editor.closest('main')).opacity];
+          }),{once:true});
+          return ()=>result;
+        });
+        await page.keyboard.insertText(edited.slice(original.length));
+        await page.waitForFunction(read=>read(),firstFrame);
+        assert.deepEqual(await firstFrame.evaluate(read=>read()),[edited,'1'],'The first input frame must show the edit without TeX');
+        await firstFrame.dispose();
+        await expect(body.locator('.tex-word-glue').filter({hasText:/^ *$/})).toHaveCount(1);
+        live=await point(body,offset);
+        await page.mouse.click(neighbor.x,neighbor.y);
+        assert.deepEqual(await selection(),[true,2,next.length]);
+        const copy=sheet.locator('.native-pending-prose').filter({hasText:edited});
+        const retained=await point(copy,offset);
+        await page.mouse.click(retained.x,retained.y);
+        assert.deepEqual(await selection(),[true,1,offset],'Clicking retained ink must restore the exact live caret while TeX is still blocked');
+        await expect(copy).toHaveCount(0);
+        displacement=movement(live,retained);
+        assert.ok(displacement<=2 && movement(retained,await point(body,offset))<=2,'Visible text moved during focus handoff');
+        await expect(sheet).toHaveAttribute('data-paint-revision',String(before));
+      }finally{
+        await idle.evaluate(resume=>resume());
+        await idle.dispose();
+        holdUpdate=null;release();
+      }
+      const expected=inputSource.replace('\r\n'+original+'\r\n\r\n'+next,'\r\n'+edited+'\r\n\r\n'+next);
+      await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toBe(expected);
+      await expect(sheet.locator('.native-pending-prose,.native-draft-mask')).toHaveCount(0);
+      await expect(page.locator('main.native-ink-confirmed')).toHaveCount(1);
+      const confirmed=await point(body,offset);
+      const native=await paperPoint(edited,0,edited.slice(0,offset).replaceAll(' ','').length,0);
+      const caret=await sheet.locator('.native-rich-caret').boundingBox();
+      assert.ok(Math.abs(caret.x-native.x)<=1,'The confirmed caret belongs to the same glyph in rtex');
+      const confirmation={x:confirmed.x-live.x,y:confirmed.y-live.y};
+      assert.ok(Math.max(Math.abs(confirmation.x),Math.abs(confirmation.y))<=2,
+        'The sentence spacing or baseline moved when TeX took over the line '+JSON.stringify(confirmation));
+      assert.deepEqual(await selection(),[true,1,offset]);
+      const editedRevision=revision;
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(()=>paintedSourceAfter(editedRevision),{timeout:60000}).toBe(inputSource);
+      const undoRevision=revision;
+      await page.keyboard.press('ControlOrMeta+Shift+z');
+      await expect.poll(()=>paintedSourceAfter(undoRevision),{timeout:60000}).toBe(expected);
+      await page.evaluate(async()=>{
+        const root=await navigator.storage.getDirectory();
+        const file=await root.getFileHandle('prose-saved.tex',{create:true});
+        window.showSaveFilePicker=async()=>file;
+      });
+      await page.keyboard.press('ControlOrMeta+s');
+      await expect(page.locator('#status')).toHaveText(/^(Saved|已保存)$/);
+      const saved=Buffer.from(await page.evaluate(async()=>{
+        const root=await navigator.storage.getDirectory();
+        const file=await (await root.getFileHandle('prose-saved.tex')).getFile();
+        return Array.from(new Uint8Array(await file.arrayBuffer()));
+      }));
+      assert.deepEqual(saved,Buffer.from(expected),'Save retains the exact CRLF source, including the first occurrence and UTF-8 comment');
+      const savedRevision=revision;
+      await page.locator('input#file').setInputFiles({name:'prose-saved.tex',mimeType:'text/plain',buffer:saved});
+      await expect.poll(()=>paintedSourceAfter(savedRevision),{timeout:60000}).toBe(expected);
+      assert.deepEqual(await doc.locator('p').allTextContents(),[original,edited,next]);
+      {
+        const prior=revision, target=await paperPoint(edited), other=await paperPoint(next);
+        let releaseObsolete,releaseLatest,requested='',latestRequested=false;
+        const obsolete=new Promise(resolve=>{releaseObsolete=resolve;});
+        const latest=new Promise(resolve=>{releaseLatest=resolve;});
+        waitForUpdate=text=>{
+          if(!requested){requested=text;return obsolete;}
+          latestRequested=true;return latest;
+        };
+        try{
+          await page.mouse.click(target.x,target.y);
+          await page.keyboard.press('End');
+          await page.keyboard.insertText('Q');
+          await expect.poll(()=>requested).toContain(edited+'Q');
+          await page.keyboard.press('Backspace');
+          await page.mouse.click(other.x,other.y);
+          await expect(body).toHaveText(edited);
+          releaseObsolete();
+          await expect.poll(()=>latestRequested,{timeout:60000}).toBe(true);
+          await expect.poll(()=>events.length).toBe(0);
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+          const dl=Object.values(published.pages)[0].dl;
+          const row=dl.lines.find(line=>line.items.some(glyph=>glyph[0]==='g'&&glyph[2]===81));
+          assert.ok(row,'The obsolete result contains the erased glyph');
+          const glyph=row.items.find(item=>item[0]==='g'&&item[2]===81);
+          const box=await sheet.locator('canvas').boundingBox();
+          const png=await page.screenshot({scale:'css',caret:'hide',clip:{
+            x:Math.ceil(box.x+glyph[4]*box.width/dl.page_width)+1,
+            y:Math.floor(box.y+(glyph[5]-row.h)*box.height/dl.page_height),
+            width:Math.floor(glyph[6]*box.width/dl.page_width)-2,
+            height:Math.ceil((row.h+row.d)*box.height/dl.page_height),
+          }});
+          const ink=await page.evaluate(async data=>{
+            const image=await createImageBitmap(await(await fetch('data:image/png;base64,'+data)).blob());
+            const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+            const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);image.close();
+            const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+            let dark=0;
+            for(let i=0;i<pixels.length;i+=4)if(pixels[i]<100&&pixels[i+1]<100&&pixels[i+2]<100)dark++;
+            return dark;
+          },png.toString('base64'));
+          const painted=Number(await sheet.getAttribute('data-paint-revision'));
+          assert.deepEqual({ink,painted},{ink:0,painted:prior},'A late compile must not flash an erased glyph onto the page');
+        }finally{waitForUpdate=null;releaseObsolete();releaseLatest();}
+        await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toBe(expected);
+      }
+      {
+        const prior=revision,target=await paperPoint(edited);
+        let releaseUpdate,waitingFor='',typed='a';
+        waitForUpdate=text=>{
+          waitingFor=text;
+          return new Promise(resolve=>{releaseUpdate=resolve;});
+        };
+        try{
+          await page.mouse.click(target.x,target.y);
+          await page.keyboard.press('End');
+          await page.keyboard.insertText(typed);
+          await expect.poll(()=>waitingFor).toContain(edited+typed);
+          for(const letter of 'bcdefgh'){
+            await page.keyboard.insertText(letter);
+            typed+=letter;
+            releaseUpdate();
+            await expect.poll(()=>waitingFor,{timeout:60000}).toContain(edited+typed);
+            await expect.poll(()=>events.length).toBe(0);
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            await expect(sheet).toHaveAttribute('data-paint-revision',String(prior));
+            assert.ok(await sheet.locator('.native-draft-mask').count()>0,'The displayed revision still needs its mask');
+          }
+        }finally{waitForUpdate=null;releaseUpdate?.();}
+        await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toBe(expected.replace(edited,edited+typed));
+        await expect(sheet.locator('.native-draft-mask')).toHaveCount(0);
+      }
+      {
+        const prior=revision,beforeSize=liveSource,target=await paperPoint(original,0,0,.15);
+        const font=page.locator('[data-format-attribute="fontSize"]'),main=doc.locator('xpath=ancestor::main');
+        await page.mouse.click(target.x,target.y);
+        await expect(font).toHaveValue('10pt');
+        await doc.evaluate(el=>el.editor.commands.setTextSelection({from:1,to:7}));
+        let release;
+        holdUpdate=new Promise(resolve=>{release=resolve;});
+        try{
+          await font.selectOption('36pt');
+          await expect(doc.locator('p').first().locator('[data-text-style]')).toHaveText('Mirror');
+          await expect(main).toHaveCSS('opacity','0');
+          await expect(sheet).toHaveAttribute('data-paint-revision',String(prior));
+          await expect(sheet.locator('.native-draft-mask,.native-pending-prose')).toHaveCount(0);
+        }finally{holdUpdate=null;release();}
+        await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toContain('\\fontsize{36}{44}\\selectfont Mirror');
+        await expect(main).toHaveCSS('opacity','0');
+        const dl=published.pages[1].dl;
+        const sized=dl.lines.flatMap(line=>line.items).filter(item=>item[0]==='g'&&Math.abs(dl.fonts[item[1]]?.size/65536-36)<.01);
+        assert.equal(sized.map(item=>String.fromCodePoint(item[2])).join(''),'Mirror');
+        const range=await sheet.locator('.native-rich-range').evaluate(element=>{
+          const box=element.getBoundingClientRect(),paper=element.parentElement.querySelector('canvas').getBoundingClientRect();
+          return {left:box.left-paper.left,right:box.right-paper.left,scale:paper.width};
+        });
+        const first=sized[0],last=sized.at(-1);
+        assert.ok(Math.abs(range.left-first[4]*range.scale/dl.page_width)<1);
+        assert.ok(Math.abs(range.right-(last[4]+last[6])*range.scale/dl.page_width)<1);
+        const resizedRevision=revision,resizedSource=liveSource;
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect.poll(()=>paintedSourceAfter(resizedRevision),{timeout:60000}).toBe(beforeSize);
+        const undoRevision=revision;
+        await page.keyboard.press('ControlOrMeta+Shift+z');
+        await expect.poll(()=>paintedSourceAfter(undoRevision),{timeout:60000}).toBe(resizedSource);
+        await doc.evaluate(el=>el.editor.commands.setTextSelection(1));
+        await font.selectOption('24pt');
+        const beforeTyping=revision;
+        holdUpdate=new Promise(resolve=>{release=resolve;});
+        try{
+          await page.keyboard.insertText('New');
+          await expect(doc.locator('p').first()).toHaveText('New'+original);
+          await expect(main).toHaveCSS('opacity','0');
+          await expect(sheet).toHaveAttribute('data-paint-revision',String(beforeTyping));
+          await expect(sheet.locator('.native-draft-mask,.native-pending-prose')).toHaveCount(0);
+        }finally{holdUpdate=null;release();}
+        await expect.poll(()=>paintedSourceAfter(beforeTyping),{timeout:60000}).toContain('\\fontsize{24}{29}\\selectfont New');
+        console.log('PASS: 36pt TeX glyphs and selection share the same geometry, with exact paint through resize and history.');
+      }
+      {
+        const prior=revision;
+        await page.locator('input#file').setInputFiles({name:'prose-paste.tex',mimeType:'text/plain',buffer:Buffer.from(inputSource)});
+        await expect.poll(()=>paintedSourceAfter(prior),{timeout:60000}).toBe(inputSource);
+        await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+        const words='ordinary draft reading continues with several different words for an exact break. ';
+        const paragraphs=Array.from({length:26},(_,i)=>'Pasted line '+(i+1)+'. '+words.repeat(4).trim());
+        const long=[words.repeat(130).trim()+' '];
+        const preview=page.locator('#native-tex-preview'),main=doc.locator('xpath=ancestor::main');
+        await page.evaluate(()=>{
+          window.hiddenPasteLayouts=0;
+          window.addEventListener('lineae-before-layout',()=>{
+            if(document.querySelector('main[data-native-layout-waiting]'))window.hiddenPasteLayouts++;
+          });
+        });
+        let pastedSource;
+        for(const [lines,toolbar] of [[paragraphs,false],[paragraphs,true],[long,false]]){
+          await preview.evaluate(el=>{el.scrollTop=0;});
+          const target=await paperPoint(original,0,0,.1);
+          await page.mouse.click(target.x,target.y);
+          assert.deepEqual(await selection(),[true,0,0]);
+          const insert=lines.join('\r\n');
+          const undoTo=liveSource,earlier=revision;
+          let requested='',release;
+          const held=new Promise(resolve=>{release=resolve;});
+          waitForUpdate=text=>{requested=text;return held;};
+          try{
+            if(toolbar){
+              await page.evaluate(text=>navigator.clipboard.writeText(text),insert);
+              await page.getByRole('button',{name:/^(Paste|粘贴)$/}).click();
+            }else{
+              await doc.evaluate((el,text)=>{
+                const clipboardData=new DataTransfer();clipboardData.setData('text/plain',text);
+                el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+              },insert);
+            }
+            await expect.poll(()=>requested).toContain(lines.at(-1));
+            await expect(main).toHaveCSS('opacity','0');
+            await expect(preview.locator('[data-native-page]')).toHaveCount(1);
+            await expect(preview.locator('.native-draft-mask,.native-pending-prose')).toHaveCount(0);
+            assert.equal(await page.evaluate(()=>window.hiddenPasteLayouts),0);
+            assert.deepEqual(await doc.locator('p').allTextContents(),[
+              ...lines.slice(0,-1),lines.at(-1)+original,original,next,
+            ]);
+          }finally{waitForUpdate=null;release();}
+          await expect.poll(()=>paintedSourceAfter(earlier),{timeout:60000}).toBe(requested);
+          assert.ok(Object.keys(published.pages).length>1);
+          await expect(main).not.toHaveAttribute('data-native-layout-waiting','');
+          const caret=preview.locator('.native-rich-caret');
+          await expect(caret).toBeInViewport();
+          assert.ok(Number(await caret.evaluate(el=>el.parentElement.dataset.nativePage))>1);
+          if(lines===paragraphs){
+            if(toolbar)assert.equal(liveSource,pastedSource,'Keyboard and ribbon paste produce the same TeX paragraph breaks');
+            else pastedSource=liveSource;
+          }
+          const pasted=revision;
+          await page.keyboard.press('ControlOrMeta+z');
+          await expect.poll(()=>paintedSourceAfter(pasted),{timeout:60000}).toBe(undoTo);
+        }
+        console.log('PASS: large plain pastes paint real TeX line breaks, share paragraph boundaries across paste routes and undo in one step.');
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS: plain prose on real rtex pages at 144%, first input frame, undo/redo, exact save and reopen.');
+      console.log('Movement in CSS px',JSON.stringify({retained:displacement,confirmed:confirmation}));
+      return;
     }
     let coords=await paperPoint('rj',1);
     await page.mouse.click(coords.x,coords.y);
@@ -750,8 +1044,7 @@ async function testDesktopDocument(browser, origin, initial) {
 }
 
 (async()=>{
-  const captured=await capture();
-  assert.ok(Object.keys(captured.pages).length>=3,'Real paragraph must wrap across pages');
+  const onlyProse=process.argv.includes('--prose'),app=process.argv.includes('--app');
   const web=resolve('apps/web');
   const server=createServer(async(req,res)=>{
     const pathname=new URL(req.url,'http://localhost').pathname;
@@ -767,6 +1060,21 @@ async function testDesktopDocument(browser, origin, initial) {
   let browser;
   try {
     browser=await chromium.launch(process.env.LINEAE_EDGE==='1'?{channel:'msedge'}:{});
+    const origin='http://127.0.0.1:'+server.address().port;
+    if(onlyProse||app){
+      const {DEFAULT_DOCUMENT_SOURCE}=await import('../apps/web/src/editor/default-document.mjs');
+      const defaultBody=await capture(DEFAULT_DOCUMENT_SOURCE.replace('\\end{document}','Default size.\n\\end{document}'));
+      const defaultPage=defaultBody.pages[1].dl;
+      const firstGlyph=defaultPage.lines[0].items.find(item=>item[0]==='g');
+      assert.equal(defaultPage.fonts[firstGlyph[1]].size,10*65536,'The default ctex document typesets at 10 TeX points');
+      const input=(await fs.readFile('tests/fixtures/native-prose.tex','utf8')).replace(/\r?\n/g,'\r\n');
+      const first=await capture(input);
+      assert.equal(Object.keys(first.pages).length,1);
+      await testDesktopDocument(browser,origin,first,input);
+    }
+    if(onlyProse)return;
+    const captured=await capture();
+    assert.ok(Object.keys(captured.pages).length>=3,'Real paragraph must wrap across pages');
     const page=await browser.newPage({viewport:{width:900,height:850}});
     await page.goto('http://127.0.0.1:'+server.address().port+'/harness');
     const result=await page.evaluate(async({captured,source,raw})=>{
@@ -798,6 +1106,8 @@ async function testDesktopDocument(browser, origin, initial) {
       const frame=paragraphFrame(captured,pages,owners);
       const overlay=nativeParagraphOverlay(editor,panel,panel,()=>false);
       overlay.present(frame,captured.versions.source_revision);
+      const baselineProbe=document.createElement('span');
+      baselineProbe.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
       const results=[];
       for(const zoom of [1,1.22,1.34]){
         document.querySelector('.document-page').style.zoom=zoom;
@@ -821,10 +1131,11 @@ async function testDesktopDocument(browser, origin, initial) {
           function editingPoint(){
             const range=document.getSelection().getRangeAt(0);
             const rect=range.getBoundingClientRect(),box=sheet.querySelector('canvas').getBoundingClientRect();
-            const ctx=document.createElement('canvas').getContext('2d'),style=getComputedStyle(e.element);
-            ctx.font=style.fontStyle+' '+style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+            e.element.append(baselineProbe);
+            const baseline=baselineProbe.getBoundingClientRect().bottom;
+            baselineProbe.remove();
             return Math.max(Math.abs(rect.left-box.left-box.width*stop.x),
-              Math.abs(rect.top+ctx.measureText('Mg').fontBoundingBoxAscent*zoom-box.top-box.height*stop.y));
+              Math.abs(baseline-box.top-box.height*stop.y));
           }
           const error=Math.max(pos(),editingPoint());
           for(let i=0;i<8;i++)overlay.present(frame,captured.versions.source_revision);
@@ -874,7 +1185,7 @@ async function testDesktopDocument(browser, origin, initial) {
     assert.ok(result.indentError<.1,'Pending first line used its previous indent: '+result.indentError);
     await testDraftPixels(page);
     await testFormulaDraft(page);
-    if(process.argv.includes('--app'))await testDesktopDocument(browser,'http://127.0.0.1:'+server.address().port,captured);
+    if(app)await testDesktopDocument(browser,origin,captured);
     console.log('PASS: actual LuaLaTeX spans, repeated lines and empty paragraphs, marks, wraps and page crossings, native caret X, IME, stale frames');
   }finally{await browser?.close();server.closeAllConnections();await new Promise(done=>server.close(done));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

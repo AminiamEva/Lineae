@@ -481,6 +481,8 @@ body.native-tex-rich-edit main { z-index:11; visibility:visible;
    copy of the whole rich sheet used to erase ink from neighbouring lines. */
 body.native-tex-rich-edit main :is(.document-page,.document-sheet) { background:transparent; box-shadow:none; }
 body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
+/* LuaTeX keeps fractional advances, including small body fonts on Linux. */
+.native-tex-hybrid .document-page .ProseMirror > p { text-rendering:geometricPrecision; }
 .native-tex-hybrid .document-page .ProseMirror[data-native-song] {
   --tex-cjk-font-family:"FandolSong";
   font-family:var(--tex-font-family,"Latin Modern Roman"),"FandolSong",serif;
@@ -496,6 +498,7 @@ body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
 html:has(body.native-tex-primary-open) { overflow:hidden; }
 .native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native-article-sections] > h1 {
   font-size:var(--native-ctex-section);
+  text-rendering:geometricPrecision;
 }
 #native-tex-preview[data-primary=true]:not([data-split]) .native-tex-pages { overflow:visible; }
 #native-tex-toggle[data-engine=lua] { background:var(--control-selected); color:var(--control-ink); }
@@ -546,7 +549,7 @@ body:has(.document-page[data-formatting-marks=true]) .native-pending-indent {
   background:linear-gradient(#80808094,#80808094) left center / 100% 1px no-repeat;
 }
 .native-tex-caret { position:absolute; width:2px; background:var(--control-paper-ink); pointer-events:none; }
-body.native-tex-rich-edit main.native-ink-confirmed { opacity:0; }
+body.native-tex-rich-edit main:is(.native-ink-confirmed,[data-native-layout-waiting]) { opacity:0; }
 .native-draft-mask { position:absolute; z-index:1; background:white; pointer-events:none; }
 :is([data-native-page],[data-pdf-page]) > :is(.native-indent-marks,.native-rich-caret,.native-rich-endmark,.native-draft-mask,.native-rich-range,.native-tex-selection,.native-tex-caret) {
   translate:var(--native-raster-x,0px) var(--native-raster-y,0px);

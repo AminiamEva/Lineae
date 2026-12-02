@@ -39,7 +39,7 @@ const server=createServer(async(req,res)=>{
   await page.locator('.project-tree').dispatchEvent('contextmenu',{bubbles:true,cancelable:true,clientX:70,clientY:180});
   await page.locator('#project-context-menu [role=menuitem]').filter({hasText:/^(New file|新建文件)$/}).click();await createTreeEntry(page,'new.tex');
   const template=await page.evaluate(async()=>(await (await folder.getFileHandle('new.tex')).getFile()).text());
-  assert.match(template,/margin=2\.2cm/);assert.match(template,/indentfirst/);assert.match(template,/documentclass\[a4paper\]/);
+  assert.match(template,/margin=2\.2cm/);assert.match(template,/indentfirst/);assert.match(template,/documentclass\[a4paper,10pt\]/);
   await paper.click();await page.keyboard.insertText('New file body.');await page.keyboard.press('Control+s');
   await page.waitForFunction(()=>document.querySelector('#project-explorer>[role=status]').textContent==='Saved');
   await page.locator('.project-file[data-path="main.tex"]').click();

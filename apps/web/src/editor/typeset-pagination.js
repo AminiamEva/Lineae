@@ -174,6 +174,7 @@ function paragraphLines(editor, element, block, pageRect, zoom) {
 
 export function installTypesetPagination(page, paper, meta, editor, engineProfile, reportCjkPrecision) {
   const editable = paper.querySelector('.ProseMirror');
+  const waitingForNative=()=>page.closest('[data-native-layout-waiting]')!==null;
   const paragraphLayout=installParagraphLayout(editor,engineProfile);
   let paragraphPreamble='';
   const sheets = document.createElement('div');
@@ -551,6 +552,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
   function layout() {
     frame = 0;
+    if(waitingForNative())return;
     if (composingText || editor.view.composing || !editable.isConnected || !page.getClientRects().length) {
       deferredLayout = true;
       return;
@@ -1057,6 +1059,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
 
   function schedule() {
+    if(waitingForNative())return;
     // The mounted paragraph can paint immediately. Measure the underlying
     // whole-document flow once the browser has time after that paint.
     if(document.body.classList.contains('native-tex-rich-edit')){
@@ -1066,6 +1069,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
       frame=requestAnimationFrame(()=>{
         frame=0;
+        if(waitingForNative())return;
+        const {doc,selection:{$head}}=editor.state;
+        const paragraph=$head.parent;
+        // shortcut: Shape a single focused line before paint, extend when multiline shaping fits the input frame.
+        if(engineProfile.engine==='lualatex' && !composingText && !editor.view.composing && doc!==lastLayoutDoc &&
+            editor.view.hasFocus() && $head.depth===1 && paragraph.type.name==='paragraph' &&
+            paragraph.childCount===1 && paragraph.firstChild.isText && !paragraph.firstChild.marks.length &&
+            /[.!?:][)\]"']*[ \t]/.test(paragraph.textContent)){
+          const position=$head.before(),element=editor.view.nodeDOM(position);
+          if(element?.nodeType===1 && element.clientHeight<=Math.ceil(parseFloat(getComputedStyle(element).lineHeight))){
+            paragraphLayout.layout(paragraphPreamble,position);
+          }
+        }
         if(window.requestIdleCallback)idleLayout=window.requestIdleCallback(()=>{
           idleLayout=null;
           layout();
@@ -1158,6 +1174,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   mutations.observe(editable, { subtree: true, childList: true, characterData: true });
   mutations.observe(meta, { subtree: true, childList: true, characterData: true });
   editable.addEventListener('lineae-caption-layout', repaginate);
+  page.addEventListener('lineae-native-layout-ready',repaginate);
   document.fonts?.addEventListener('loadingdone', repaginate);
 
   return {

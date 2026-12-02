@@ -7,6 +7,23 @@ const layout=(revision,total,changed)=>({event:'LayoutUpdate',
   pages_changed:changed.map(page=>({page,ink:revision}))});
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 
+test('a newer editing transaction withholds obsolete ink without losing the deltas',async()=>{
+  let wanted=1,release;
+  const pending=new Promise(done=>{release=done;});
+  const painted=[];
+  const stream=nativeFrameStream({onError:assert.fail,canPresent:n=>n===wanted,
+    async layout(frame,pages,current){
+      if(frame.versions.source_revision===1)await pending;
+      if(current())painted.push([...pages.values()].map(p=>p.ink));
+    }});
+  stream.accept(layout(1,2,[1,2]));await turn();
+  wanted=3;release();await turn();assert.deepEqual(painted,[]);
+  stream.accept(layout(2,2,[1]));await turn();assert.deepEqual(painted,[]);
+  stream.accept(layout(3,2,[2]));await turn();assert.deepEqual(painted,[[2,3]]);
+  stream.accept(layout(4,2,[1]));await turn();assert.equal(painted.length,1);
+  wanted=4;stream.resume();await turn();assert.deepEqual(painted,[[2,3],[4,3]]);
+});
+
 test('a withheld font cannot replay intermediate sheets or discard an earlier delta',async()=>{
   let release;
   const blocked=new Promise(resolve=>{release=resolve;});

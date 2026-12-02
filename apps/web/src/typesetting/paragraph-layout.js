@@ -119,7 +119,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
       const space=measure(' ',local),em=parseFloat(local.fontSize),skip=options.spaceSkip;
       const factor = options.frenchSpacing ? 1 : spaceFactor / 1000;
       const extra = spaceFactor >= 2000 && !options.frenchSpacing;
-      emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length});
+      emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space});
       continue;
     }
     const jfmBox = metric && profile.cjk.box(metric, value, em);
@@ -696,15 +696,21 @@ export function installParagraphLayout(editor,profile){
         if(content)break;
         plan.lines.pop();
       }
-      if(plan.lines.length===1&&!containsCjk(node.textContent)){
+      const singleLatinLine=plan.lines.length===1&&!containsCjk(node.textContent);
+      const liveProse=profile.engine==='lualatex' && document.body.classList.contains('native-tex-hybrid') &&
+        node.type.name==='paragraph' && element.parentElement===editor.view.dom &&
+        node.childCount===1 && node.firstChild.isText && !node.firstChild.marks.length;
+      if(singleLatinLine && !liveProse){
         if(active.length)consume(1);
         return false;
       }
-      entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
+      if(!singleLatinLine)entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
       for(const [lineNumber,line] of plan.lines.entries()){
         const last=lineNumber===plan.lines.length-1;
         for(let index=line.start;index<line.end;index++){
           const item=items[index];
+          if(singleLatinLine && (item.type!=='glue' || item.spaceWidth===undefined || item.to===item.from ||
+            Math.abs(item.width/(item.to-item.from)-item.spaceWidth)<.01))continue;
           if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined)entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(item.mathWidth!==null&&item.mathWidth!==undefined?{style:'width:'+item.mathWidth+'px'}:{})}));
           // The CJK punctuation font splits ascent/descent differently from the
           // paragraph strut; inheriting its line-height deepens every such line.
