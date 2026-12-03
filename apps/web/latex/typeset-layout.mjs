@@ -305,6 +305,79 @@ function headingParameters(baseClassName, metrics) {
   };
 }
 
+// Class-source sizes for the abstract, in TeX points: \small font size and
+// baselineskip, \topsep / \partopsep of the normalsize list and \topsep at
+// \small (size8/9/10/11/12.clo and extsizes size*.clo).
+const ABSTRACT_SIZES = {
+  8: { small: 7, smallBaseline: 8, topsep: 6, partopsep: 2, topsepSmall: 3 },
+  9: { small: 8, smallBaseline: 9, topsep: 6, partopsep: 2, topsepSmall: 3 },
+  10: { small: 9, smallBaseline: 11, topsep: 8, partopsep: 2, topsepSmall: 4 },
+  11: { small: 10, smallBaseline: 12, topsep: 9, partopsep: 3, topsepSmall: 6 },
+  12: { small: 11, smallBaseline: 13.6, topsep: 10, partopsep: 3, topsepSmall: 9 },
+  14: { small: 12, smallBaseline: 14, topsep: 12, partopsep: 4, topsepSmall: 9 },
+  17: { small: 14, smallBaseline: 17, topsep: 14, partopsep: 5, topsepSmall: 10 },
+  20: { small: 17, smallBaseline: 22, topsep: 16, partopsep: 6, topsepSmall: 12 },
+};
+
+// article.cls/report.cls/extarticle.cls abstract: the titlepage option branch
+// puts an own-page, full-width abstract on the normal body grid; onecolumn
+// wraps it in \small quotation; twocolumn uses \section*. book/extbook/
+// minimal define no abstract, so their layout is null (the block stays Raw).
+// `normal` is the resolved \normalsize (ctex's 10.5bp differs from 10pt).
+function abstractLayout(baseClassName, classSize, metrics, normal, options, twocolumn, linespread, indent, headings) {
+  if (!['article', 'report', 'extarticle'].includes(baseClassName)) return null;
+  const data = ABSTRACT_SIZES[classSize];
+  if (!data) return null;
+  const option = options.filter(value => /^(?:titlepage|notitlepage)$/.test(value)).at(-1) ?? null;
+  const titlepage = option === 'titlepage' || (option === null && baseClassName === 'report');
+  const kind = titlepage ? 'titlepage' : twocolumn ? 'section' : 'quotation';
+  if (kind === 'section') {
+    return {
+      kind,
+      size: metrics.normal,
+      baseline: metrics.baseline * linespread,
+      parindent: indent,
+      margin: 0,
+      titleSize: headings?.section.size ?? metrics.Large,
+      titleBaseline: (headings?.section.baseline ?? metrics.LargeBaseline) * linespread,
+      titleAlign: 'left',
+      before: 3.5 * 0.431 * normal,
+      titleGap: 2.3 * 0.431 * normal,
+      after: 0,
+    };
+  }
+  if (kind === 'titlepage') {
+    return {
+      kind,
+      size: metrics.normal,
+      baseline: metrics.baseline * linespread,
+      parindent: indent,
+      margin: 0,
+      titleSize: metrics.normal,
+      titleBaseline: metrics.baseline * linespread,
+      titleAlign: 'center',
+      before: data.topsep + data.partopsep,
+      titleGap: data.topsep + data.partopsep,
+      after: 0,
+    };
+  }
+  // \small quotation: \leftmargini of the normalsize list (2.5em onecolumn,
+  // 2em twocolumn), \listparindent 1.5em of \small, and the -.5em title gap.
+  return {
+    kind: 'quotation',
+    size: data.small,
+    baseline: data.smallBaseline * linespread,
+    parindent: 1.5 * data.small,
+    margin: normal * (twocolumn ? 2 : 2.5),
+    titleSize: data.small,
+    titleBaseline: data.smallBaseline * linespread,
+    titleAlign: 'center',
+    before: data.topsep + data.partopsep,
+    titleGap: normal - 0.5 * data.small,
+    after: data.topsepSmall + data.partopsep,
+  };
+}
+
 // Local line-box context for the current paragraph. Only a class declaration
 // the browser can trust may drive the page frame and the breaker: an unknown
 // class/size keeps the display fallback, and geometry.sty (or a runtime
@@ -403,6 +476,9 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     ? headingParameters(baseClassName, metrics) : null;
   const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative);
   const twoside = pageLayout.twoside;
+  const abstract = classSizeAuthoritative
+    ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings)
+    : null;
   // book.cls starts in headings, and ctex's heading machinery selects headings
   // for article-like classes; report (ctexrep included) keeps plain.
   const defaultStyle = baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
@@ -418,6 +494,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     classSize: effectiveClassSize,
     classSizeAuthoritative,
     headingParameters: headings,
+    abstractLayout: abstract,
     pageStyle: pagestyle || defaultStyle,
     twoside,
     pageLayout,

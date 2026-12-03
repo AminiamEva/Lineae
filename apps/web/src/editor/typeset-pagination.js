@@ -489,7 +489,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // In twocolumn the chapter head is a top float: no \topskip above it and
     // no interline glue before the label line, so the head rises by that grid.
     // The label line is one 0.69444em ascender ("Chapter 1" in LM bold).
-    const chapterFloat=xelatexHeadings&&profile.pageLayout?.twocolumn
+    const chapterFloat=xelatexHeadings?.chapter&&profile.pageLayout?.twocolumn
       ?chapterTopSkip+Number(xelatexHeadings.chapter.labelBaseline)-.69444*Number(xelatexHeadings.chapter.labelSize)
       :0;
     page.style.setProperty('--tex-chapter-top-padding',(55+chapterTopSkip-chapterFloat)*texPx+'px');
@@ -520,6 +520,25 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         }
       }
     }
+    // Class abstract local paragraph context. Only the XeLaTeX page consumes
+    // it; every other engine keeps the previous abstract presentation.
+    const abstractFields=['size','baseline','parindent','margin','title-size','title-baseline','title-gap','before','after','title-align'];
+    for(const field of abstractFields)page.style.removeProperty(`--tex-abstract-${field}`);
+    const abstract=engineProfile.engine==='xelatex'?profile.abstractLayout:null;
+    if(abstract){
+      page.dataset.abstractKind=abstract.kind;
+      page.style.setProperty('--tex-abstract-size',cssPt(abstract.size));
+      page.style.setProperty('--tex-abstract-baseline',cssPt(abstract.baseline));
+      page.style.setProperty('--tex-abstract-parindent',cssPt(abstract.parindent));
+      page.style.setProperty('--tex-abstract-margin',cssPt(abstract.margin));
+      page.style.setProperty('--tex-abstract-title-size',cssPt(abstract.titleSize));
+      page.style.setProperty('--tex-abstract-title-baseline',cssPt(abstract.titleBaseline));
+      page.style.setProperty('--tex-abstract-title-gap',cssPt(abstract.titleGap));
+      page.style.setProperty('--tex-abstract-before',cssPt(abstract.before));
+      page.style.setProperty('--tex-abstract-after',cssPt(abstract.after));
+      page.style.setProperty('--tex-abstract-title-align',abstract.titleAlign);
+    }
+    else delete page.dataset.abstractKind;
     if (profile.latinFeatures) {
       const {kerning, ligatures} = profile.latinFeatures;
       // ProseMirror's editing stylesheet disables liga via the lower-level

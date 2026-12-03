@@ -668,7 +668,7 @@ export const PaperBehavior = Extension.create({
       attributes:{
         latexEnvironment:{
           default:null,
-          parseHTML:element=>['abstract','center'].includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
+          parseHTML:element=>['abstract','center','titlepage'].includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
           renderHTML:({latexEnvironment})=>latexEnvironment?{'data-latex-environment':latexEnvironment}:{},
         },
         environmentSource:{

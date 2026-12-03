@@ -213,27 +213,148 @@ test('E019 keeps the document boundary and normal paragraphs flat', () => {
   assert.equal(serialize(nodes[1]).trim(), 'Plain $x+1$ paragraph.');
 });
 
-test('E078 keeps abstract source and article/report/extarticle editing', () => {
+test('E078 imports abstract only in classes that define it', () => {
   const abstract = '\\begin{abstract}\r\nSimple $x$ text.\r\n\\end{abstract}';
-  for (const className of ['article', 'report', 'extarticle']) {
-    const nodes = importBlocks(abstract);
+  for (const className of ['article', 'report', 'extarticle', 'ctexart']) {
+    const nodes = importBlocks(abstract, {documentClass: className});
     assert.equal(nodes.length, 1);
     assert.equal(nodes[0].type, 'blockquote');
     assert.equal(nodes[0].attrs.latexEnvironment, 'abstract');
     assert.equal(serialize(nodes[0]), abstract);
   }
-  // The class gating (book/extbook/minimal stay Raw) lands in step 6; the
-  // source bytes are already authoritative for every class.
+  // The classless import used by project regions keeps the legacy capability.
+  const legacy = importBlocks(abstract);
+  assert.equal(legacy.length, 1);
+  assert.equal(legacy[0].type, 'blockquote');
+  assert.equal(serialize(legacy[0]), abstract);
+  // book/extbook/minimal define no abstract: source stays Raw, byte for byte.
   for (const className of ['book', 'extbook', 'minimal']) {
-    const nodes = importBlocks(abstract);
+    const nodes = importBlocks(abstract, {documentClass: className});
+    assert.equal(nodes.length, 1);
+    assert.equal(nodes[0].type, 'raw');
     assert.equal(serialize(nodes[0]), abstract);
     const source = parseDocument(wrap(className, abstract));
+    const content = source.blocks.flatMap(block => importBlocks(block, {documentClass: className}));
+    assert.equal(content[1].type, 'raw');
+    assert.equal(serialize(content[1]), abstract);
     assert.equal(source.start + source.blocks.join('') + source.end, wrap(className, abstract));
   }
 });
 
+test('E078 abstract layout follows class, D180 and column options', () => {
+  const article = typesetProfile('\\documentclass{article}').abstractLayout;
+  assert.equal(article.kind, 'quotation');
+  assert.equal(article.margin, 25);
+  assert.equal(article.parindent, 13.5);
+  const d180 = typesetProfile('\\documentclass[titlepage]{article}').abstractLayout;
+  assert.equal(d180.kind, 'titlepage');
+  assert.equal(d180.margin, 0);
+  assert.equal(d180.parindent, 15);
+  assert.equal(d180.before, 10);
+  // The last titlepage/notitlepage option wins, as class options run in order.
+  assert.equal(typesetProfile('\\documentclass[titlepage,notitlepage]{article}').abstractLayout.kind, 'quotation');
+  assert.equal(typesetProfile('\\documentclass[notitlepage,titlepage]{article}').abstractLayout.kind, 'titlepage');
+  // report defaults to the titlepage branch; notitlepage gives quotation.
+  assert.equal(typesetProfile('\\documentclass{report}').abstractLayout.kind, 'titlepage');
+  assert.equal(typesetProfile('\\documentclass[notitlepage]{report}').abstractLayout.kind, 'quotation');
+  // twocolumn uses \section* instead of the \small quotation.
+  const twocolumn = typesetProfile('\\documentclass[twocolumn]{article}').abstractLayout;
+  assert.equal(twocolumn.kind, 'section');
+  assert.equal(twocolumn.margin, 0);
+  assert.equal(twocolumn.parindent, 10);
+  assert.equal(twocolumn.titleAlign, 'left');
+  assert.ok(Math.abs(twocolumn.before - 3.5 * 0.431 * 10) < 1e-9);
+  // extarticle follows article; book/extbook/minimal define no abstract.
+  assert.equal(typesetProfile('\\documentclass[8pt]{extarticle}').abstractLayout.kind, 'quotation');
+  assert.equal(typesetProfile('\\documentclass{extarticle}').abstractLayout.size, 9);
+  for (const className of ['book', 'extbook', 'minimal']) {
+    assert.equal(typesetProfile(`\\documentclass{${className}}`).abstractLayout, null);
+  }
+});
+
+test('E258 imports titlepage in the five non-minimal classes only', () => {
+  const source = '\\begin{titlepage}\r\n\\noindent Text $x$ with \\textbf{bold} and \\textit{italic}.\r\n\\end{titlepage}';
+  for (const className of ['article', 'report', 'book', 'extarticle', 'extbook', 'ctexart']) {
+    const nodes = importBlocks(source, {documentClass: className});
+    assert.equal(nodes.length, 1);
+    assert.equal(nodes[0].type, 'blockquote');
+    assert.equal(nodes[0].attrs.latexEnvironment, 'titlepage');
+    assert.equal(serialize(nodes[0]), source);
+  }
+  // minimal, unknown and classless imports keep the opaque source.
+  for (const options of [{documentClass: 'minimal'}, {documentClass: 'fooclass'}, undefined]) {
+    const nodes = importBlocks(source, options);
+    assert.equal(nodes.length, 1);
+    assert.equal(nodes[0].type, 'raw');
+    assert.equal(serialize(nodes[0]), source);
+  }
+});
+
+test('E258 empty titlepage and leading comments survive round-trips', () => {
+  for (const className of ['article', 'book']) {
+    for (const body of ['', '\r\n', '% author block\r\n\\noindent Text.']) {
+      const source = `\\begin{titlepage}${body}\\end{titlepage}`;
+      const nodes = importBlocks(source, {documentClass: className});
+      assert.equal(nodes.length, 1);
+      assert.equal(nodes[0].type, 'blockquote');
+      assert.equal(serialize(nodes[0]), source);
+    }
+  }
+});
+
+test('E258 unsafe titlepage commands stay protected and byte-identical', () => {
+  const source = '\\begin{titlepage}\r\n\\unknownmacro{x} and \\textbf{fine}\r\n\\end{titlepage}';
+  const nodes = importBlocks(source, {documentClass: 'article'});
+  assert.equal(nodes.length, 1);
+  assert.equal(nodes[0].type, 'blockquote');
+  assert.ok(nodes[0].attrs.environmentSource.parts.some(part => part.protected));
+  assert.equal(serialize(nodes[0]), source);
+});
+
+test('E258 editing a safe titlepage paragraph changes only the target source', () => {
+  const body = '\\begin{titlepage}\r\n\\noindent Body $x^2$ with \\textbf{bold}.\r\n\r\nSecond paragraph.\r\n\\end{titlepage}';
+  const source = wrap('article', body);
+  const document = {
+    type: 'doc',
+    content: parseDocument(source).blocks.flatMap(block => importBlocks(block, {documentClass: 'article'})),
+  };
+  const projection = sourceProjection(source, document);
+  const container = document.content.find(node => node.type === 'blockquote');
+  assert.ok(container);
+  assert.equal(container.attrs.latexEnvironment, 'titlepage');
+  const first = container.content[0];
+  first.content[0].text = 'Edited ';
+  const edits = richSourceChanges(projection, document);
+  assert.ok(edits);
+  const actual = edits.toReversed().reduce((text, edit) =>
+    text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
+  assert.equal(actual, source.replace('Body ', 'Edited '));
+});
+
+test('E258 leading vspace stays in source and \\noindent styles the paragraph', () => {
+  const body = '\\begin{titlepage}\r\n\\begin{center}Title\\end{center}\r\n\\vspace{1.5em}\r\n\\noindent Body text with $x$.\r\n\\end{titlepage}';
+  const source = wrap('article', body);
+  const document = {
+    type: 'doc',
+    content: parseDocument(source).blocks.flatMap(block => importBlocks(block, {documentClass: 'article'})),
+  };
+  const projection = sourceProjection(source, document);
+  const container = document.content.find(node => node.type === 'blockquote');
+  assert.equal(container.attrs.latexEnvironment, 'titlepage');
+  const paragraph = container.content.find(node => node.type === 'paragraph');
+  // The leading \vspace sits in the source gap; the paragraph itself is
+  // canonical and keeps \noindent as an indent=false attribute.
+  assert.equal(paragraph.attrs?.indent, false);
+  paragraph.content[0].text = paragraph.content[0].text.replace('Body', 'Edited');
+  const edits = richSourceChanges(projection, document);
+  assert.ok(edits);
+  const actual = edits.toReversed().reduce((text, edit) =>
+    text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
+  assert.equal(actual, source.replace('Body', 'Edited'));
+  assert.ok(actual.includes('\\vspace{1.5em}\r\n\\noindent Edited text'));
+});
+
 for (const [id, name] of [
-  ['E258', 'titlepage'],
   ['E390', 'titlingpage'],
   ['E451', 'appendices'],
   ['E503', 'appendix'],

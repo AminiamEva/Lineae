@@ -1950,6 +1950,30 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 }
 .document-page .ProseMirror :is(h1,h2,h3)[data-after-indent="true"] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: var(--tex-paragraph-indent) !important; }
 .document-page .ProseMirror :is(h1,h2,h3)[data-after-indent="false"] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: 0 !important; }
+/* XeLaTeX class abstract: quotation (onecolumn \small), \section* (twocolumn)
+   and the titlepage branch. Sizes and skips come from the class profile; the
+   page break, page style and numbering stay with XeLaTeX. */
+.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:0; margin-block:var(--tex-abstract-before,0) var(--tex-abstract-after,0); }
+.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"]::before {
+  display:block; content:attr(data-abstract-name); font-weight:700;
+  text-align:var(--tex-abstract-title-align,center);
+  font-size:var(--tex-abstract-title-size,1em); line-height:var(--tex-abstract-title-baseline,normal);
+  margin:0 0 var(--tex-abstract-title-gap,0);
+}
+.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] > p {
+  margin:0; font-size:var(--tex-abstract-size,1em); line-height:var(--tex-abstract-baseline,normal);
+  margin-inline:var(--tex-abstract-margin,0);
+}
+.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] > p[data-indent="true"] { text-indent:var(--tex-abstract-parindent,0); }
+/* \section* leaves \@afterindentfalse: the following paragraph is not indented. */
+.document-page[data-engine="xelatex"][data-abstract-kind="section"] .ProseMirror blockquote[data-latex-environment="abstract"] > p:first-child:not([data-explicit-indent="true"]) { text-indent:0; }
+/* The titlepage branch's centered title list ends with \@noparlist: its first
+   body paragraph is not indented either. */
+.document-page[data-engine="xelatex"][data-abstract-kind="titlepage"] .ProseMirror blockquote[data-latex-environment="abstract"] > p:first-child:not([data-explicit-indent="true"]) { text-indent:0; }
+/* Standard titlepage environment: ordinary body paragraphs on the full text
+   width; \newpage, \thispagestyle{empty} and \setcounter stay with XeLaTeX. */
+.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] { margin:0; }
+.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolSong-Regular.woff2") format("woff2");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:700;src:url("./assets/fonts/fandol/FandolSong-Bold.woff2") format("woff2");font-display:swap;ascent-override:113.3%;descent-override:29.5%;line-gap-override:0%;}
 @font-face{font-family:"FandolHei";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolHei-Regular.otf") format("opentype");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}

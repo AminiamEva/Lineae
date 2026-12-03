@@ -27,6 +27,16 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
   const fonts = { serif: null, mono: null, cjk: null, cjkBold: null, cjkItalic: null, cjkBoldItalic: null, cjkFeatures: {}, cjkHei: null, fontset: null };
   const css = value => `${(value * 72 / 72.27).toFixed(4)}pt`;
   const BP = 72.27 / 72;
+  const abstract10 = {
+    kind: 'quotation', size: 9, baseline: 11, parindent: 13.5, margin: 25,
+    titleSize: 9, titleBaseline: 11, titleAlign: 'center',
+    before: 10, titleGap: 5.5, after: 6,
+  };
+  const abstract12 = {
+    kind: 'quotation', size: 11, baseline: 13.6, parindent: 16.5, margin: 30,
+    titleSize: 11, titleBaseline: 13.6, titleAlign: 'center',
+    before: 13, titleGap: 6.5, after: 12,
+  };
   assert.deepEqual(typesetProfile('\\documentclass{article}'), {
     className: 'article',
     rawClassName: 'article',
@@ -41,6 +51,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     classSize: 10,
     classSizeAuthoritative: true,
     headingParameters: headings10,
+    abstractLayout: abstract10,
     pageStyle: 'plain',
     twoside: false,
     indentFirst: false,
@@ -63,6 +74,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     classSize: 12,
     classSizeAuthoritative: true,
     headingParameters: headings12,
+    abstractLayout: abstract12,
     pageStyle: 'empty',
     twoside: false,
     indentFirst: false,
@@ -85,6 +97,12 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     classSize: 10,
     classSizeAuthoritative: true,
     headingParameters: headings10,
+    abstractLayout: {
+      kind: 'quotation', size: 9, baseline: 11 * 1.3, parindent: 13.5,
+      margin: 10.5 * BP * 2.5,
+      titleSize: 9, titleBaseline: 11 * 1.3, titleAlign: 'center',
+      before: 10, titleGap: 10.5 * BP - 4.5, after: 6,
+    },
     pageStyle: 'headings',
     twoside: false,
     indentFirst: true,
@@ -107,6 +125,11 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     classSize: 12,
     classSizeAuthoritative: true,
     headingParameters: headings12,
+    abstractLayout: {
+      kind: 'quotation', size: 11, baseline: 13.6 * 1.3, parindent: 16.5, margin: 30,
+      titleSize: 11, titleBaseline: 13.6 * 1.3, titleAlign: 'center',
+      before: 13, titleGap: 6.5, after: 12,
+    },
     pageStyle: 'headings',
     twoside: false,
     indentFirst: true,
@@ -159,6 +182,11 @@ test('derives pdfLaTeX typography profile with font package detection', () => {
     classSize: 10,
     classSizeAuthoritative: true,
     headingParameters: headings10,
+    abstractLayout: {
+      kind: 'quotation', size: 9, baseline: 11, parindent: 13.5, margin: 25,
+      titleSize: 9, titleBaseline: 11, titleAlign: 'center',
+      before: 10, titleGap: 5.5, after: 6,
+    },
     pageStyle: 'plain',
     twoside: false,
     indentFirst: false,
