@@ -291,6 +291,71 @@ test('editing beside a Raw complex environment never rewrites its bytes', () => 
   assert.ok(actual.includes(body));
 });
 
+test('step-8 matrix: all 83 D rows resolve through typesetProfile', () => {
+  // Expectations are derived here from the class name and the raw option text
+  // only, so this doubles as the step-1 ID -> profile traceability matrix.
+  const CLASS_GROUP = {article: 'standard', report: 'standard', book: 'standard', minimal: 'minimal',
+    extarticle: 'ext', extbook: 'ext'};
+  const CLASS_SIZES = {standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: []};
+  const NORMAL_SIZE = {8: 8, 9: 9, 10: 10, 11: 10.95, 12: 12, 14: 14.4, 17: 17.28, 20: 20.74};
+  assert.equal(classRows.length, 83);
+  assert.equal(new Set(classRows.map(row => row[0])).size, 83);
+  for (const [id, className, optionsRaw, unsupported] of classRows) {
+    const options = optionsRaw === null ? [] : optionsRaw.split(',').map(value => value.trim()).filter(Boolean);
+    const group = CLASS_GROUP[className];
+    const sizeOptions = options.map(value => /^\d+(?:\.\d+)?pt$/.test(value) ? Number.parseFloat(value) : null)
+      .filter(value => value !== null);
+    const legalSizes = sizeOptions.filter(size => CLASS_SIZES[group].includes(size));
+    const classSize = legalSizes.length ? legalSizes.at(-1) : 10;
+    const authoritative = !(legalSizes.length === 0 && sizeOptions.length > 0);
+    const minimal = className === 'minimal';
+    const twocolumn = options.filter(value => /^(?:onecolumn|twocolumn)$/.test(value)).at(-1) === 'twocolumn';
+    const sideOption = options.filter(value => /^(?:oneside|twoside)$/.test(value)).at(-1);
+    const twoside = sideOption ? sideOption === 'twoside' : className === 'book' || className === 'extbook';
+    const paperOption = options.filter(value => /^(?:a4|a5|letter)paper$/.test(value)).at(-1);
+    const orientation = options.filter(value => /^(?:landscape|portrait)$/.test(value)).at(-1);
+    const profile = typesetProfile(declarationLine(className, optionsRaw));
+    assert.equal(profile.rawClassName, className, id);
+    assert.equal(profile.classSize, classSize, id);
+    assert.equal(profile.classSizeAuthoritative, authoritative, id);
+    assert.deepEqual(profile.unsupportedClassOptions, unsupported, id);
+    assert.equal(profile.paragraphContext.frame, authoritative ? 'class' : 'display', id);
+    assert.equal(profile.pageLayout.paper,
+      minimal ? null : paperOption ? paperOption.replace('paper', '') : 'letter', id);
+    assert.equal(profile.pageLayout.orientation,
+      minimal ? null : orientation === 'landscape' ? 'landscape' : 'portrait', id);
+    assert.equal(profile.pageLayout.twocolumn, minimal ? false : twocolumn, id);
+    assert.equal(profile.pageLayout.twoside, minimal ? false : twoside, id);
+    // leqno/fleqn only feed the current display; minimal and non-authoritative
+    // rows keep the display fallback instead of claiming class math state.
+    assert.deepEqual(profile.displayMath, authoritative && !minimal ? {
+      numberSide: options.includes('leqno') ? 'left' : 'right',
+      align: options.includes('fleqn') ? 'left' : 'center',
+      indent: NORMAL_SIZE[classSize] * (twocolumn && !minimal ? 2 : 2.5),
+    } : null, id);
+    // The standard abstract exists only in article/report/extarticle.
+    if (!authoritative || !['article', 'report', 'extarticle'].includes(className)) {
+      assert.equal(profile.abstractLayout, null, id);
+    } else {
+      const option = options.filter(value => /^(?:titlepage|notitlepage)$/.test(value)).at(-1) ?? null;
+      const titlepage = option === 'titlepage' || (option === null && className === 'report');
+      assert.equal(profile.abstractLayout.kind,
+        titlepage ? 'titlepage' : twocolumn ? 'section' : 'quotation', id);
+    }
+    // Chapter boxes exist only in the chaptered classes; book starts headings
+    // (extbook's default page style is recorded as a known finding, not here).
+    if (minimal) {
+      assert.equal(profile.headingParameters, null, id);
+    } else {
+      assert.ok(profile.headingParameters, id);
+      assert.equal('chapter' in profile.headingParameters,
+        ['report', 'book', 'extbook'].includes(className), id);
+    }
+    if (className === 'book') assert.equal(profile.pageStyle, 'headings', id);
+    else if (className !== 'extbook') assert.equal(profile.pageStyle, 'plain', id);
+  }
+});
+
 test('a missing class declaration is reported, not invented', () => {
   const source = '\\begin{document}\r\nBody.\r\n\\end{document}\r\n';
   const declaration = classDeclaration(source);
