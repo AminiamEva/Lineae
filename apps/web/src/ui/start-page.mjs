@@ -1,6 +1,6 @@
 import {icon} from '../editor/icons.js';
 import {getLanguage,t} from './i18n.mjs';
-import {listDocumentTemplates} from './start-templates.mjs';
+import {listTexTemplates,texTemplateCard} from './tex-templates.mjs';
 
 export function installStartPage({createDocument,openFile,importFile,openProject,createProject,onClose,onShow}) {
   const dialog = document.createElement('dialog');
@@ -85,15 +85,10 @@ export function installStartPage({createDocument,openFile,importFile,openProject
 
   let busy = false;
   function renderTemplates() {
-    const catalog = listDocumentTemplates();
+    const catalog = listTexTemplates();
     templates.replaceChildren(...catalog.map(template=>{
-      const tile = document.createElement('button');
-      tile.type = 'button';
-      tile.className = 'start-template';
+      const tile = texTemplateCard(template,()=>run(async()=>createDocument(await template.loadSource())));
       tile.disabled = busy;
-      tile.dataset.template = template.id;
-      tile.append(icon('sourceFile'),t(template.name.zh,template.name.en));
-      tile.addEventListener('click',()=>run(async()=>createDocument(await template.loadSource())));
       return tile;
     }));
     empty.hidden = catalog.length>0;

@@ -9,12 +9,17 @@ const root=resolve('apps/web');
 const server=createServer(async(req,res)=>{
  const path=resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
  if(!path.startsWith(root+sep))return res.writeHead(403).end();
- try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html'}[extname(path)]??'application/octet-stream');res.end(await readFile(path));}catch{res.writeHead(404).end();}
+ try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png'}[extname(path)]??'application/octet-stream');res.end(await readFile(path));}catch{res.writeHead(404).end();}
 });
+async function templateCards(container){
+ const cards=container.locator('[data-template-id]');
+ await cards.locator('img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+ return cards.evaluateAll(nodes=>nodes.map(card=>[card.dataset.templateId,card.textContent,card.querySelector('img').getAttribute('src')]));
+}
 (async()=>{
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
+  const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-US'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('.ProseMirror').waitFor();
   await page.locator('.ProseMirror').click();await page.keyboard.insertText('Document typing');await page.waitForTimeout(1100);
@@ -35,12 +40,20 @@ const server=createServer(async(req,res)=>{
   assert.equal(await start.isVisible(),false,'The browser launches the editor');
   await page.locator('#open-start-page').click();
   await start.waitFor();
-  assert.equal(await start.locator('[data-template]').count(),0);
-  assert.equal(await start.locator('.start-library-empty').isVisible(),true);
+  const catalog=await templateCards(start);
+  assert.deepEqual(catalog.map(([id,,cover])=>[id,cover]),[
+    ['report-xetex','assets/templates/report-xetex.png'],['book-xetex','assets/templates/book-xetex.png'],
+  ]);
   await page.keyboard.press('Escape');
   await start.waitFor({state:'hidden'});
   assert.match(await page.locator('.cm-content').textContent(),/Document typing/,'Leaving the start page preserves the source workspace');
   await page.locator('#open-start-page').click();
+  page.once('dialog',d=>d.accept());await start.locator('[data-template-id=book-xetex]').click();
+  await start.waitFor({state:'hidden'});
+  await revealToolbar(page);await page.locator('[data-source-mode=source]').click();
+  const book=await readFile(resolve(root,'templates/bare-book-xetex.tex'),'utf8');
+  assert.equal(await page.locator('.cm-content').evaluate(content=>Array.from(content.children,line=>line.textContent).join('\n')),book.replace(/\r\n/g,'\n'));
+  await revealToolbar(page);await page.locator('[data-group=files]').click();await page.locator('#open-start-page').click();
   page.once('dialog',d=>d.accept());await start.locator('[data-start-action=new-project]').click();
   await start.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('.project-file[data-path="main.tex"]'));
@@ -64,6 +77,14 @@ const server=createServer(async(req,res)=>{
   await page.locator('.include-row [aria-label="Remove reference (keep file)"]').click();
   await page.waitForFunction(()=>!document.querySelector('[data-project-region][data-file-path="chapter.tex"]'));
   assert.equal(await page.locator('.project-file[data-path="chapter.tex"]').count(),1);
+  await page.locator('.project-tree').click({button:'right'});await page.getByRole('menuitem',{name:/^(新建文件|New file)$/}).click();
+  await page.locator('[data-add-files-tab=template]').click();
+  const addFiles=page.locator('.add-files-dialog');
+  assert.deepEqual(await templateCards(addFiles),catalog,'Both entry points show the same names and compiled covers');
+  await addFiles.locator('[data-template-id=report-xetex]').click();
+  await page.locator('.project-file[data-path="report.tex"]').waitFor();
+  const report=await readFile(resolve(root,'templates/bare-report-xetex.tex'),'utf8');
+  assert.equal(await page.evaluate(async()=>(await (await folder.getFileHandle('report.tex')).getFile()).text()),report);
   await page.locator('#sidebar-includes>summary').click();await page.locator('#settings-open').click();
   assert.equal(await page.locator('[data-setting="interface.sidebar.includes"]').isChecked(),false,'Section state is stored in YAML');await page.locator('#settings-close').click();
   const ribbonBox=await page.locator('.floating-toolbar').boundingBox(),sidebarBox=await page.locator('#project-explorer').boundingBox();
