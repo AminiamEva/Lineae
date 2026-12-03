@@ -168,6 +168,12 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     assert.equal(await statusBar.locator('input[type=range]').inputValue(),'100');
     await standalone.keyboard.press('ArrowLeft');
     await waitForStatus('.document-status-words','4 words');
+    // A compilation notice can arrive while the narrow status bar is visible.
+    const compileNotice = statusBar.locator('.document-status-compile');
+    await compileNotice.evaluate(notice => {
+      notice.hidden = false;
+      notice.textContent = 'Compilation failed';
+    });
     // 358 CSS pixels also exercises the space left by a classic scrollbar on a 375px window.
     for (const width of [375,358]) {
       await standalone.setViewportSize({width,height:800});
@@ -180,8 +186,13 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
         return [word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
           tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)];
       });
-      assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible at ${width}px`);
+      assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible with a notice at ${width}px`);
+      assert.ok(await compileNotice.isVisible(), `The notice remains visible at ${width}px`);
     }
+    await compileNotice.evaluate(notice => {
+      notice.hidden = true;
+      notice.textContent = '';
+    });
     await standalone.setViewportSize({width:1440,height:950});
 
     await standalone.waitForTimeout(400);

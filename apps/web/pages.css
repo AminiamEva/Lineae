@@ -462,6 +462,17 @@ main { padding:125px 24px 60px; overflow:auto; }
   .document-status .document-zoom button { width:17px; padding-inline:2px; }
   .document-zoom output { min-width:26px; }
 }
+@media (max-width:420px) {
+  .document-status-notices {
+    position:absolute;
+    inset:auto auto calc(100% + 4px) 0;
+    min-width:0;
+    max-width:100%;
+    padding:2px 6px;
+    border-radius:7px;
+    background:var(--control-surface);
+  }
+}
 @media (max-width:390px) {
   .document-zoom output {
     position:absolute; width:1px; min-width:0; height:1px;
