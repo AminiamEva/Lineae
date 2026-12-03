@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { planPagination, planTableRows } from '../apps/web/latex/typeset-layout.mjs';
+import { exportDocument, packageDeclarations } from '../apps/web/latex/packages.mjs';
 import { wrapLineWidthAt } from '../apps/web/src/typesetting/paragraph-layout.js';
 
 const typesetProfile = getTypesettingProfile('xelatex').documentStyle;
@@ -268,10 +269,90 @@ test('derives pdfLaTeX typography profile with font package detection', () => {
   // newtxtext package detected
   const newtx = typesetProfile('\\documentclass{article}\n\\usepackage{newtxtext,newtxmath}', undefined, 'pdflatex');
   assert.equal(newtx.fonts.serif, 'Times New Roman');
-  // helvet+courier: only mono mapped
+  // helvet+courier: helvet fills the sans slot, courier the mono slot
   const hc = typesetProfile('\\documentclass{article}\n\\usepackage{helvet}\n\\usepackage{courier}', undefined, 'pdflatex');
   assert.equal(hc.fonts.serif, null);
+  assert.equal(hc.fonts.sans, 'Helvetica');
   assert.equal(hc.fonts.mono, 'Courier');
+  // helvet alone no longer poses as a mono font
+  const helvet = typesetProfile('\\documentclass{article}\n\\usepackage{helvet}', undefined, 'pdflatex');
+  assert.equal(helvet.fonts.sans, 'Helvetica');
+  assert.equal(helvet.fonts.mono, null);
+});
+
+test('XeLaTeX keeps legacy font packages as literal parameters', () => {
+  // 2 encoding + 13 Roman/default + 22 sans/mono + 4 wrapper IDs from the
+  // Block 1C audit; options are asserted in their original spelling.
+  const cases = [
+    ['P006', 'inputenc', 'utf8'],
+    ['P022', 'lmodern', null],
+    ['P114', 'bookman', null],
+    ['P136', 'courier', null],
+    ['P179', 'helvet', 'scaled=0.92'],
+    ['P197', 'helvet', null],
+    ['P206', 'times', null],
+    ['P234', 'helvet', 'scaled'],
+    ['P239', 'libertine', null],
+    ['P321', 'palatino', null],
+    ['P366', 'Baskervaldx', 'osf'],
+    ['P394', 'charter', null],
+    ['P404', 'cochineal', null],
+    ['P468', 'helvet', 'scaled=.92'],
+    ['P525', 'libertine', 'tt=false'],
+    ['P550', 'noto-mono', 'scale=0.85'],
+    ['P584', 'tgpagella', null],
+    ['P632', 'AlegreyaSans', null],
+    ['P666', 'baskervillef', null],
+    ['P667', 'bera', null],
+    ['P668', 'beramono', null],
+    ['P669', 'beramono', 'scaled=.85'],
+    ['P735', 'cabin', 'scale=.95,type1'],
+    ['P806', 'fourier-otf', null],
+    ['P854', 'gillius', 'default'],
+    ['P860', 'helvet', 'scaled=.90'],
+    ['P861', 'helvet', 'scaled=0.95'],
+    ['P902', 'inconsolata', 'varqu,varl,var0'],
+    ['P905', 'inputenx', 'utf8'],
+    ['P907', 'lato', 'defaultsans'],
+    ['P912', 'libertine', 'lf,semibold'],
+    ['P913', 'libertinus', null],
+    ['P918', 'lucida-otf', 'TT={Scale=MatchLowercase,FakeStretch=0.88}'],
+    ['P919', 'luximono', null],
+    ['P974', 'plex-otf', 'usefilenames, DefaultFeatures={Ligatures=Common}'],
+    ['P992', 'roboto', null],
+    ['P1010', 'sourcecodepro', 'scale=0.9'],
+    ['P1011', 'sourcesanspro', 'type1,sfdefault,scale=1'],
+    ['P1039', 'tgheros', null],
+    ['P1077', 'zi4', 'scaled=.98,varqu,varl'],
+    ['P1078', 'zi4', 'varqu,varl'],
+  ];
+  assert.equal(cases.length, 41);
+  for (const [id, name, options] of cases) {
+    const line = options === null ? `\\usepackage{${name}}` : `\\usepackage[${options}]{${name}}`;
+    const preamble = `\\documentclass{article}\n${line}`;
+    const record = packageDeclarations(preamble).find(entry => entry.name === name);
+    assert.ok(record, `${id}: ${name} is not recorded`);
+    assert.equal(record.optionsRaw, options, `${id}: option spelling changed`);
+    // None of these packages repaints a browser role under XeLaTeX: lmodern
+    // is already the default optical-size stack, the others are Type1 or
+    // commercial faces that must never be replaced by a platform font
+    // (Times New Roman, Palatino, Courier).
+    const fonts = typesetProfile(preamble).fonts;
+    assert.equal(fonts.serif, null, `${id}: serif must stay unmapped`);
+    assert.equal(fonts.sans, null, `${id}: sans must stay unmapped`);
+    assert.equal(fonts.mono, null, `${id}: mono must stay unmapped`);
+    assert.equal(fonts.source.serif, null, `${id}: no package provenance may be claimed`);
+  }
+  // pdfLaTeX-only table entries must not leak into the XeLaTeX profile.
+  for (const name of ['mathpazo', 'mathptmx', 'newtxtext', 'newtxmath']) {
+    assert.equal(typesetProfile(`\\documentclass{article}\n\\usepackage{${name}}`).fonts.serif, null,
+      `${name} must not map a system serif under XeLaTeX`);
+  }
+  // Braced wrapper options and CRLF preambles survive an unedited export.
+  const wrapper = '\\documentclass{article}\n\\usepackage[TT={Scale=MatchLowercase,FakeStretch=0.88}]{lucida-otf}\n\\usepackage[usefilenames, DefaultFeatures={Ligatures=Common}]{plex-otf}';
+  assert.equal(exportDocument({ start: wrapper, end: '\\end{document}\n', eol: '\n' }, '', {}), wrapper + '\\end{document}\n');
+  const crlf = '\\documentclass{article}\r\n\\usepackage[scaled=.92]{helvet}\r\n';
+  assert.equal(exportDocument({ start: crlf, end: '\\end{document}\r\n', eol: '\r\n' }, '', {}), crlf + '\\end{document}\r\n');
 });
 
 test('parses CJK bold/italic faces and honours fontset=none', () => {

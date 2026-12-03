@@ -142,9 +142,14 @@ const PDFTEX_FONT_PACKAGES = {
   tgtermes: { serif: 'TeX Gyre Termes' },
   tgbonum: { serif: 'TeX Gyre Bonum' },
   tgscho: { serif: 'TeX Gyre Schola' },
-  helvet: { mono: 'Courier' },
+  helvet: { sans: 'Helvetica' },
   courier: { mono: 'Courier' },
 };
+
+// XeLaTeX loads these packages as Type1 or commercial faces, never as the
+// registered webfonts, so none of them maps a CSS family there: lmodern is
+// already the default optical-size stack, and the rest keep their literal
+// options in the source instead of painting a platform font.
 
 function readFonts(preamble, options, activeFonts, engine) {
   const fontsetValue = ctexFontsetOption(preamble, options);
@@ -208,9 +213,11 @@ function readFonts(preamble, options, activeFonts, engine) {
     source.mono = monoRole ? 'setmonofont' : null;
     source.cjk = cjkMain ? 'setCJKmainfont' : fontset ? 'fontset' : cjkFallback ? 'ctex-default' : null;
     latinFeatures = engine === 'xelatex' ? latinFeaturesFor(records) : null;
-    if (!serif && !mono && !cjk) {
-      // pdfLaTeX uses \usepackage{fontpackage} instead of fontspec.
-      // Detect common font packages and map them to CSS font families.
+    // pdfLaTeX uses \usepackage{fontpackage} instead of fontspec. XeLaTeX
+    // keeps every such package as a parameter: its faces are Type1 or
+    // commercial and cannot repaint the browser stack.
+    if (engine !== 'xelatex' && !serif && !mono && !cjk) {
+      // Detect packages and map them to CSS font families.
       // Strip comments and %-escaped percent signs before matching.
       const clean = preamble.replace(/(?<!\\)%.*/g, '').replace(/\\%/g, '%');
       const used = [...Object.entries(PDFTEX_FONT_PACKAGES)]
@@ -218,6 +225,8 @@ function readFonts(preamble, options, activeFonts, engine) {
       const packages = Object.assign({}, ...used.map(([, value]) => value));
       serif = packages.serif ?? null;
       mono = packages.mono ?? null;
+      const packageSans = packages.sans ?? null;
+      if (!sans && packageSans) { sans = packageSans; source.sans = 'package'; }
       if (serif) source.serif = 'package';
       if (mono) source.mono = 'package';
     }
