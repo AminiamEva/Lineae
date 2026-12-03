@@ -7,6 +7,7 @@ import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { listMarkerCSS } from '../../latex/list-numbering.mjs';
+import {clean} from '../../latex/tblr.mjs';
 import { t } from '../ui/i18n.mjs';
 import { generalTikzPreviewWidget, openTikzStudio, tikzStagingFromPreamble, setTikzPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
@@ -962,10 +963,34 @@ export const PaperBehavior = Extension.create({
             : {},
         },
       },
+    }, {
+      types: ['listItem'],
+      attributes: {
+        itemLabel: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.itemLabel ?? null,
+          renderHTML: attributes => attributes.itemLabel == null ? {} : {'data-item-label':attributes.itemLabel},
+        },
+      },
     }];
   },
   addProseMirrorPlugins() {
     const captionWidgets = new Map();
+    const itemLabels=doc=>{
+      const decorations=[];
+      doc.descendants((node,position)=>{
+        if(node.type.name!=='listItem'||!node.attrs.itemLabel)return;
+        decorations.push(Decoration.widget(position+2,()=>{
+          const label=document.createElement('span');
+          label.className='tex-item-label';
+          renderCaptionPreview(label,clean(node.attrs.itemLabel));
+          for(const field of label.querySelectorAll('math-field'))field.tabIndex=-1;
+          return label;
+        },{side:-1,key:'tex-item-label:'+node.attrs.itemLabel,ignoreSelection:true,stopEvent:()=>true}));
+      });
+      return DecorationSet.create(doc,decorations);
+    };
     return [
       paperFormatting(this.editor),
       tikzBackspaceSelectionPlugin(),
@@ -988,6 +1013,13 @@ export const PaperBehavior = Extension.create({
         state: {
           init: (_, state) => numberedHeadings(state.doc),
           apply: (transaction, previous) => transaction.docChanged ? numberedHeadings(transaction.doc) : previous,
+        },
+        props: { decorations(state) { return this.getState(state); } },
+      }),
+      new Plugin({
+        state: {
+          init: (_, state) => itemLabels(state.doc),
+          apply: (transaction, previous) => transaction.docChanged ? itemLabels(transaction.doc) : previous,
         },
         props: { decorations(state) { return this.getState(state); } },
       }),

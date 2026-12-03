@@ -458,6 +458,23 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
       assert.ok(Math.abs(local[0][1]-7*96/72.27)<.01,name);
       assert.ok(Math.abs(local[1][1]-size*96/72.27)<.01,name);
     }
+    const labeledList='\\begin{itemize}\n\\item[$\\bar{\\lambda}$:] First.\n'+
+      '\\item[$T$:] Second.\n\\item[$\\sigma$:] Third.\n\\item Default.\n\\end{itemize}';
+    await openTex('math-item-labels','\\documentclass{article}\n\\begin{document}\n'+labeledList+'\n\\end{document}\n');
+    const labels=page.locator('.ProseMirror li[data-item-label]');
+    await labels.first().waitFor();
+    assert.equal(await labels.count(),3);
+    const item=labels.last();
+    assert.equal(await item.locator('.tex-item-label math-field').evaluate(field=>field.value),'\\sigma');
+    assert.equal(await item.locator('.tex-item-label math-field').getAttribute('read-only'),'');
+    assert.equal(await item.evaluate(li=>getComputedStyle(li,'::marker').content),'none');
+    assert.equal(await labels.first().evaluate(li=>li.parentElement.lastElementChild.hasAttribute('data-item-label')),false);
+    await item.locator('p').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('X');
+    await page.locator('[data-source-mode="source"]').click();
+    const body=await page.locator('.cm-content').textContent();
+    assert.match(body,/\\item\[\$\\sigma\$:\] Third\.X/);
     assert.deepEqual(errors, []);
     console.log('PASS: exact bidirectional math editing, safe multiline deletion, nested structures, row hints, toolbar view memory');
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW==='1')

@@ -2,8 +2,7 @@ import {localizedLabel,localizedPlaceholder} from '../ui/localized-control.mjs';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { askText } from './dialog.js';
-import { imageWidthPattern, relativeImageWidth, tikzLooksCircuit } from '../../latex/images.mjs';
+import { relativeImageWidth, tikzLooksCircuit } from '../../latex/images.mjs';
 import { rememberAsset, resolveImageAsset, onAssetsChanged } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
@@ -395,9 +394,6 @@ export const DocumentImage = Node.create({
       };
       captionText.addEventListener('input',measureCaption);
       captionText.addEventListener('click',()=>captionText.focus());
-      const controls=document.createElement('div');
-      controls.className='document-image-controls';
-      controls.hidden=true;
       const cropLayer=document.createElement('div');
       cropLayer.className='image-crop-layer';
       cropLayer.hidden=true;
@@ -590,17 +586,6 @@ export const DocumentImage = Node.create({
         handle.addEventListener('lostpointercapture',pointer=>{if(pointer.pointerId===pointerId)finish(false);},{signal});
       }
 
-      const size=document.createElement('button');
-      size.type='button';
-      localizedLabel(size,'图片宽度','Image width');
-      controls.append(size);
-      dom.addEventListener('mouseenter',()=>{controls.hidden=false;});
-      dom.addEventListener('mouseleave',()=>{controls.hidden=true;});
-      size.addEventListener('click',async()=>{
-        const expected=node;
-        const width=await askText(t('图片宽度，例如 0.5\\linewidth 或 6cm','Image width, e.g. 0.5\\linewidth or 6cm'),node.attrs.width??'');
-        if(width!==null && (!width || imageWidthPattern.test(width))) update({width:width||null},expected);
-      });
       const showResourceState=()=>{
         dom.dataset.resourceState=resourceState;
         image.hidden=resourceState!=='ready';
@@ -737,7 +722,7 @@ export const DocumentImage = Node.create({
         dom.style.border=node.attrs.border ? `${node.attrs.borderWidth||'0.4pt'} solid ${node.attrs.borderColor||'#000000'}` : '';
         dom.style.background=node.attrs.background||'';
         if(node.attrs.captionPosition==='above') dom.insertBefore(caption,imageFrame);
-        else dom.insertBefore(caption,controls);
+        else dom.append(caption);
         requestAnimationFrame(measureCaption);
       };
       image.addEventListener('load',()=>{if(!destroyed && previewURL && image.currentSrc===previewURL){resourceState='ready';showResourceState();refresh();}});
@@ -762,7 +747,7 @@ export const DocumentImage = Node.create({
       });
       imageFrame.addEventListener('mousedown',event=>{
         if(event.button!==0||cropping||node.attrs.tikzSource)return;
-        if(event.target.closest?.('.image-resize-handle, .image-crop-layer, .document-image-controls'))return;
+        if(event.target.closest?.('.image-resize-handle, .image-crop-layer'))return;
         const startPos=getPos();
         if(typeof startPos!=='number')return;
         event.preventDefault();event.stopPropagation();
@@ -806,7 +791,7 @@ export const DocumentImage = Node.create({
         document.addEventListener('mousemove',move,true);
         document.addEventListener('mouseup',finish,{once:true,capture:true});
       });
-      dom.append(imageFrame,resourceStatus,button,caption,controls);
+      dom.append(imageFrame,resourceStatus,button,caption);
       const captionObserver=new ResizeObserver(()=>requestAnimationFrame(measureCaption));
       captionObserver.observe(caption);
       document.fonts?.ready.then(()=>{if(dom.isConnected)requestAnimationFrame(measureCaption);});
@@ -823,7 +808,7 @@ export const DocumentImage = Node.create({
       });
       layoutObserver.observe(dom);
       refresh();
-      return {dom,stopEvent:event=>button.contains(event.target)||controls.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
+      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
     };
   },
 });

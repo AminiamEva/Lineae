@@ -1,6 +1,7 @@
 import {getTextBetween,getTextSerializersFromSchema} from '@tiptap/core';
 import {getLanguage,t} from './i18n.mjs';
 import {readingPageNumber} from '../typesetting/rtex/page-window.mjs';
+import {sourceDiagnostics} from '../editor/source-diagnostics.mjs';
 
 function statistics(text,words,graphemes) {
   let wordCount=0;
@@ -27,7 +28,7 @@ function visiblePage({viewport,sheets,trimBottom=0,hasFolds=false}) {
   return number===null?null:{number,total:sheets.length};
 }
 
-export function installDocumentStatus({editor,sourceView,paper,main,getNative}) {
+export function installDocumentStatus({editor,sourceView,paper,main,getNative,getSource,openProblems}) {
   const metrics=document.createElement('div');
   metrics.className='document-status-metrics';
   const page=document.createElement('span');
@@ -47,11 +48,16 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
   compilation.className='document-status-compile';
   compilation.setAttribute('role','status');
   compilation.hidden=true;
-  notices.append(compilation);
+  const problems=document.createElement('button');
+  problems.type='button';
+  problems.className='document-status-problems';
+  problems.hidden=true;
+  problems.addEventListener('click',openProblems);
+  notices.append(compilation,problems);
 
   const textOptions={blockSeparator:'\n',textSerializers:getTextSerializersFromSchema(editor.schema)};
   let language,numberFormat,wordSegmenter,graphemeSegmenter,frame=0;
-  let countedDoc,total,selectionText,selected;
+  let countedDoc,total,selectionText,selected,richProblems=[];
   let blockStatistics=new WeakMap();
   let compileTimer=0,compiling=false,compileVisible=false,compileError='';
   function updateCompilation() {
@@ -111,7 +117,27 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
     if(countedDoc!==fullDocument){
       countedDoc=fullDocument;
       total=code?statistics(code.doc.toString(),wordSegmenter,graphemeSegmenter):countDocument(doc);
+      if(!code) richProblems=sourceDiagnostics(getSource());
     }
+    const diagnostics=code?sourceView.diagnostics:richProblems;
+    const errors=diagnostics.filter(entry=>entry.severity==='error').length;
+    const warnings=diagnostics.length-errors;
+    const errorCount=numberFormat.format(errors), warningCount=numberFormat.format(warnings);
+    const errorLabel=t(errorCount+' 个错误',errorCount+(errors===1?' error':' errors'));
+    const warningLabel=t(warningCount+' 个警告',warningCount+(warnings===1?' warning':' warnings'));
+    const label=[errors&&errorLabel,warnings&&warningLabel].filter(Boolean).join(' · ');
+    if(problems.textContent!==label){
+      const count=(text,severity)=>{
+        const node=document.createElement('span');
+        node.dataset.severity=severity;
+        node.textContent=text;
+        return node;
+      };
+      problems.replaceChildren(...[errors&&count(errorLabel,'error'),
+        errors&&warnings&&' · ',warnings&&count(warningLabel,'warning')].filter(Boolean));
+      problems.title=t('查看源码问题','Show source problems');
+    }
+    problems.hidden=!label;
     let activeText;
     if(code){
       const ranges=code.selection.ranges.filter(range=>!range.empty);

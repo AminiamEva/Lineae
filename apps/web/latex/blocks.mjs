@@ -5,7 +5,7 @@ import { parseTable } from './tables.mjs';
 import { parseImageBlock, tikzLooksCircuit } from './images.mjs';
 import { theoremParts } from './theorem.mjs';
 import { listStyleForLabel, bulletMarker } from './list-numbering.mjs';
-import {sourceStructure} from './source-structure.mjs';
+import {groupEnd,sourceStructure} from './source-structure.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
 import {parseTableFloat} from './table-floats.mjs';
@@ -130,22 +130,33 @@ function matchingListEnd(text, start, env) {
 }
 
 function splitListItems(body) {
-  const pattern = /\\item\b|\\begin\{(itemize|enumerate|description)\}|\\end\{(itemize|enumerate|description)\}/g;
   const items = [];
-  let depth = 0;
-  let start = null;
-  let match;
-  while ((match = pattern.exec(body))) {
-    const token = match[0];
-    if (token.startsWith('\\begin')) { depth++; continue; }
-    if (token.startsWith('\\end')) { depth = Math.max(0, depth - 1); continue; }
-    if (depth !== 0) continue;
-    if (start === null && body.slice(0,match.index).trim()) return null;
-    if (start !== null) items.push({from:start,to:match.index});
-    start = match.index + token.length;
+  let item;
+  for (const token of sourceStructure(body)) {
+    if (!token.topLevel || token.kind !== 'command' || token.value !== '\\item' || token.index < (item?.from ?? 0)) continue;
+    if (!item && trivia(body) !== token.index) return null;
+    if (item) items.push({...item, to:token.index});
+    const start = trivia(body,token.end);
+    item = {from:token.end, label:null};
+    if (body[start] !== '[' || [...sourceStructure(body.slice(token.end,start))].some(t=>t.kind==='blank')) continue;
+    // TeX's delimited argument ends at the first unbraced closing bracket.
+    const delimiter = /%[^\r\n]*|\\[\s\S]|[{\]]/g;
+    delimiter.lastIndex = start+1;
+    for (let match; (match=delimiter.exec(body));) {
+      if (match[0] === ']') {
+        item = {from:delimiter.lastIndex,label:body.slice(start+1,match.index)};
+        break;
+      }
+      if (match[0] === '{') {
+        const end=groupEnd(body,match.index);
+        if (end<0) return null;
+        delimiter.lastIndex=end;
+      }
+    }
+    if (item.label === null) return null;
   }
-  if (start === null) return null;
-  items.push({from:start,to:body.length});
+  if (!item) return null;
+  items.push({...item,to:body.length});
   return items;
 }
 
@@ -210,17 +221,12 @@ function parseListBlock(text,location) {
   if (!items) return null;
   const content = [];
   for (const item of items) {
-    let from=open[0].length+item.from;
-    let body=text.slice(from,open[0].length+item.to);
-    let term = '';
-    if (env === 'description') {
-      const match = body.match(/^\s*\[([^\]]*)\]/);
-      if (match) { term = match[1]; body = body.slice(match[0].length); from+=match[0].length; }
-    }
+    const from=open[0].length+item.from;
+    const body=text.slice(from,open[0].length+item.to);
     const parts = itemParts(body,location&&{...location,offset:location.offset+from,path:[...location.path,content.length]});
     if (!parts) return null;
-    if (env === 'description') content.push({ type: 'descriptionItem', attrs: { term }, content: parts });
-    else content.push({ type: 'listItem', content: parts });
+    if (env === 'description') content.push({ type: 'descriptionItem', attrs: { term:item.label??'' }, content: parts });
+    else content.push({ type: 'listItem', ...(item.label!==null&&{attrs:{itemLabel:item.label}}), content: parts });
   }
   if (!content.length) return null;
   const attrs = {};
