@@ -22,14 +22,13 @@
       "nav.previews": "Screenshots",
       "nav.tech": "Tech",
       "nav.start": "Get started",
+      "nav.docs": "Docs",
       "nav.donate": "Donate",
       "cta.try": "Try online ↗",
       "cta.try2": "Try online",
       "cta.donate": "Donate",
       "aria.github": "GitHub repository",
-      "hero.kicker": "An open-source WYSIWYG LaTeX editor",
-      "hero.l1": "Write LaTeX",
-      "hero.l2": "like an ordinary document.",
+      "hero.tagline": "<span class=\"dim\">Write LaTeX</span> like an ordinary document.",
       "hero.sub1": "Lineae is dedicated to bringing a more convenient editing experience to native .tex files — combining raw LaTeX typesetting with a Word-like editing experience.",
       "hero.sub2": "You may not appreciate the weight of that statement, so let's put it another way:",
       "hero.sub3": "We have equivalently re-created a Word for LaTeX.",
@@ -92,7 +91,7 @@
       "start.copy": "Copy",
       "nav.home": "Home",
       "donate.title": "Donate to Lineae!",
-      "donate.p1": "Lineae is in its early development. Your donation mainly funds tokens for the developers. As the project grows, more of the funds will go toward server maintenance.",
+      "donate.p1": "Lineae is in its early development. Your donation will be used to support code maintenance. As the project grows, more of the funds will go toward server maintenance.",
       "donate.p2": "Your donation is what we need to keep Lineae thriving!",
       "donate.notice": "Lineae currently accepts donations only through Afdian.",
       "donate.monthly": "Monthly",
@@ -118,7 +117,6 @@
   if (typeof promoLocales !== "undefined") Object.assign(I18N, promoLocales);
   I18N.zh = {
     "doc.title": document.title,
-    "hero.kicker": "开源 LaTeX 可视化编辑器",
     "ui.language": "显示语言",
     "ui.appearance": "外观",
     "ui.system": "跟随系统",
@@ -127,7 +125,9 @@
     "ui.open": "打开菜单",
     "ui.close": "关闭菜单",
     "ui.copied": "已复制 ✓",
-    "ui.copyFailed": "复制失败"
+    "ui.copyFailed": "复制失败",
+    "ui.prev": "上一张",
+    "ui.next": "下一张"
   };
   Object.assign(I18N.en, {
     "ui.language": "Display language",
@@ -138,7 +138,9 @@
     "ui.open": "Open menu",
     "ui.close": "Close menu",
     "ui.copied": "Copied ✓",
-    "ui.copyFailed": "Copy failed"
+    "ui.copyFailed": "Copy failed",
+    "ui.prev": "Previous screenshot",
+    "ui.next": "Next screenshot"
   });
 
   var localizedAttributes = {
@@ -413,6 +415,53 @@
       }
       window.setTimeout(typeNext, 500);
     }
+  }
+
+  /* ================= hero carousel ================= */
+
+  var carousel = document.getElementById("heroCarousel");
+  if (carousel) {
+    var carouselTrack = carousel.querySelector(".carousel-track");
+    var carouselSlides = carouselTrack.children;
+    var carouselTimer = 0;
+
+    var stopCarousel = function () {
+      clearInterval(carouselTimer);
+      carouselTimer = 0;
+    };
+
+    var stepCarousel = function (direction) {
+      var width = carouselTrack.clientWidth;
+      var current = Math.round(carouselTrack.scrollLeft / width);
+      var target = (current + direction + carouselSlides.length) % carouselSlides.length;
+      var wraps = direction > 0 ? target < current : target > current;
+      carouselTrack.scrollTo({
+        left: target * width,
+        behavior: wraps || reducedMotion ? "auto" : "smooth",
+      });
+    };
+
+    var startCarousel = function () {
+      stopCarousel();
+      if (reducedMotion || !carouselSlides.length) return;
+      carouselTimer = setInterval(function () {
+        if (!document.hidden) stepCarousel(1);
+      }, 18000);
+    };
+
+    carousel.querySelectorAll("[data-carousel]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        stepCarousel(button.dataset.carousel === "next" ? 1 : -1);
+        startCarousel();
+      });
+    });
+    carousel.addEventListener("pointerenter", stopCarousel);
+    carousel.addEventListener("pointerleave", startCarousel);
+    carousel.addEventListener("focusin", stopCarousel);
+    carousel.addEventListener("focusout", function (event) {
+      if (!carousel.contains(event.relatedTarget)) startCarousel();
+    });
+    startCarousel();
   }
 
   /* ================= copy build commands ================= */

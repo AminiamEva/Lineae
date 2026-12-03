@@ -1,14 +1,16 @@
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
 import {installParagraphLayout} from '../typesetting/paragraph-layout.js';
+import {xeDisplayParameters,xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
+import {displayEnvironment} from '../../latex/math-environments.mjs';
 import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
 import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
 import {appendPageRegionGuides} from '../ui/page-region-guides.mjs';
-import { planPagination, planTableRows } from '../../latex/typeset-layout.mjs';
+import { planPagination, planTableRows, namedFontSizes } from '../../latex/typeset-layout.mjs';
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
-import { setHeadingBase } from '../../latex/blocks.mjs';
+import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
 import { readPageFurniture, pageFurnitureText, furnitureSlots } from '../../latex/page-furniture.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
@@ -83,13 +85,34 @@ function unscaledRect(element, pageRect, zoom) {
 // \belowdisplayskip, so the last display's depth hangs below the text block
 // instead of counting against \vsize. Text lines are covered by the planner's
 // fixed tolerance; displays (braces, subscripts) descend by the glyph depth.
-function glyphDepth(element) {
+function glyphDepth(element, zoom, engine) {
+  if(engine==='xelatex'){
+    const content=element.querySelector('math-field')?.shadowRoot;
+    const upper=content?.querySelector('.ML__strut');
+    const lower=content?.querySelector('.ML__strut--bottom');
+    if(upper&&lower){
+      const baseline=upper.getBoundingClientRect().bottom;
+      return Math.max(0,(lower.getBoundingClientRect().bottom-baseline)/zoom);
+    }
+  }
   const style = getComputedStyle(element);
   const context = document.createElement('canvas').getContext('2d');
   context.font = '1000px ' + style.fontFamily;
   const metrics = context.measureText('gjpqy');
   const units = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent ?? 0;
   return units * parseFloat(style.fontSize) / 1000;
+}
+
+function finalLineRight(element) {
+  const range=document.createRange();
+  range.selectNodeContents(element);
+  const lastBreak=Array.from(element.querySelectorAll('.tex-paragraph-break, br:not(.ProseMirror-trailingBreak)')).at(-1);
+  if(lastBreak)range.setStartAfter(lastBreak);
+  const boxes=Array.from(range.getClientRects()).filter(rect=>rect.width>0&&rect.height>0);
+  const last=boxes.at(-1);
+  if(!last)return null;
+  const mid=(last.top+last.bottom)/2;
+  return Math.max(...boxes.filter(rect=>rect.top<mid&&rect.bottom>mid).map(rect=>rect.right));
 }
 
 function paragraphLines(editor, element, block, pageRect, zoom) {
@@ -457,9 +480,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.dataset.rawDocumentClass = profile.rawClassName;
     page.dataset.indentFirst = String(profile.indentFirst);
     page.dataset.engine = engineProfile.engine;
+    for (const math of paper.querySelectorAll('[data-math-view]')) {
+      math.refreshMathOptions?.();
+      math.refreshNumbers?.();
+    }
     page.dataset.frontmatter = String(/\\frontmatter/.test(preamble));
     setSerializationClass(profile.baseClassName);
     setHeadingBase(isChapteredClass(profile.baseClassName) ? 'chapter' : null);
+    setNamedFontSizes(namedFontSizes(preamble));
     page.dataset.pageStyle = furniture.style === 'fancy' ? 'fancy' : profile.pageStyle;
     page.dataset.twoside = String(Boolean(profile.twoside));
     page.style.setProperty('--page-head-rule-width', furniture.rules.headWidth);
@@ -544,7 +572,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // XeLaTeX; every other engine keeps the previous display presentation.
     const displayMath=engineProfile.engine==='xelatex'?profile.displayMath:null;
     if(displayMath){
-      page.dataset.displayMathNumberSide=displayMath.numberSide;
+      const {numberOnLeft}=xeMathOptions(preamble);
+      page.dataset.displayMathNumberSide=numberOnLeft===undefined?displayMath.numberSide:numberOnLeft?'left':'right';
       page.dataset.displayMathAlign=displayMath.align;
       page.style.setProperty('--tex-math-indent',cssPt(displayMath.indent));
     }else{
@@ -599,6 +628,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       page.style.setProperty('--tex-mono-font-family', fonts.mono
         ? stack(fonts.mono, 'Latin Modern Mono') : '"Latin Modern Mono"');
       page.style.removeProperty('--tex-math-font-family');
+    }
+    const opticalClasses=['5','6','7','8','9','10','12','17'];
+    for (const cls of opticalClasses) {
+      const family=engineProfile.engine==='xelatex'
+        ? (fonts.serif?stack(fonts.serif,defaultLatin):(cls==='10'?'"Latin Modern Roman"':'"Latin Modern Roman '+cls+'"'))
+        : null;
+      if (family)page.style.setProperty('--tex-optical-'+cls,family);
+      else page.style.removeProperty('--tex-optical-'+cls);
     }
     if (reportCjkPrecision && engineProfile.cjk?.assess) {
       const family = page.style.getPropertyValue('--tex-cjk-font-family');
@@ -766,14 +803,36 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const sectionMetrics=new Map();
     const classSize=Number(/\\documentclass\s*\[[^\]]*?\b(10|11|12)pt\b/.exec(paragraphPreamble)?.[1]??10);
     const topSkip=classSize*96/72.27;
-    // TeX takes the short display skips (0pt above, 6.5pt below at 12pt) when the
-    // line before the display ends at least 2em short of the text width.
     const pageWidthPx=sheets.firstElementChild.getBoundingClientRect().width/zoom;
     const contentRight=pageWidthPx-parseFloat(computed.paddingRight);
     children.forEach((element,index)=>{
       if(!element.matches('.math-display'))return;
       const previous=children[index-1];
       let short=false;
+      if(engineProfile.engine==='xelatex'){
+        const local=(previous?.tagName==='P'?children[index-2]:previous)?.getAttribute('data-raw-source');
+        const params=xeDisplayParameters(/^(?:article|report|book)$/.test(profile.rawClassName)?classSize:null,
+          local?JSON.parse(local):'');
+        const rect=element.getBoundingClientRect();
+        const linewidth=params.linewidth??rect.width/zoom;
+        const field=element.querySelector('math-field');
+        const formula=(field?.shadowRoot?.querySelector('.ML__base')??field)?.getBoundingClientRect();
+        const right=previous?.tagName==='P'?finalLineRight(previous):null;
+        const em=parseFloat(getComputedStyle(element).fontSize)||16;
+        // shortcut: MathLive provides approximate display width, use XeTeX box coordinates when available.
+        const indent=(linewidth-(formula?.width??rect.width)/zoom)/2;
+        const leftNumber=element.querySelector('.math-equation-numbers')?.style.left;
+        short=!leftNumber&&!displayEnvironment(element.dataset.latex??'')&&
+          (right===null||indent>(right-rect.left)/zoom+2*em);
+        const above=params[short?'abovedisplayshortskip':'abovedisplayskip'];
+        const below=params[short?'belowdisplayshortskip':'belowdisplayskip'];
+        element.style.marginBlockStart=index&&above!==null?above+'px':'';
+        element.style.marginBlockEnd=below!==null?below+'px':'';
+        element.dataset.displaySkip=short?'short':'long';
+        return;
+      }
+      element.style.removeProperty('margin-block-start');
+      element.style.removeProperty('margin-block-end');
       if(previous?.tagName==='P'&&previous.textContent.trim()){
         const range=document.createRange();
         range.selectNodeContents(previous);
@@ -867,7 +926,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         height: element.tagName === 'P' && !element.textContent ? 0 : rect.height,
         keepWithNext: /^H[1-3]$/.test(element.tagName) || captionGroup,
         keepWithPrevious: element.matches('.math-display'),
-        hang: element.matches('.math-display') ? glyphDepth(element) : 0,
+        hang: element.matches('.math-display') ? glyphDepth(element,zoom,engineProfile.engine) : 0,
         atomicTable: texBox && !longtable,
         // Only longtables and authored rich tables take a row plan. The
         // authored (marker-less) case keeps the editor's optional continuation

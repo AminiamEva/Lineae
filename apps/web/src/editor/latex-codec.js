@@ -86,7 +86,7 @@ export function serialize(node) {
         if (/^#[\da-f]{6}$/i.test(mark.attrs.color ?? '')) value='\\textcolor[HTML]{'+mark.attrs.color.slice(1)+'}{'+value+'}';
         if (/^#[\da-f]{6}$/i.test(mark.attrs.backgroundColor ?? '')) value='\\colorbox[HTML]{'+mark.attrs.backgroundColor.slice(1)+'}{'+value+'}';
         const size=Number.parseFloat(mark.attrs.fontSize);
-        if(size>=6 && size<=72)value='{\\fontsize{'+size+'}{'+Math.ceil(size*1.2)+'}\\selectfont '+value+'}';
+        if(size>=4 && size<=72)value='{\\fontsize{'+size+'}{'+Math.ceil(size*1.2)+'}\\selectfont '+value+'}';
         const family={
           'Latin Modern Roman':'\\rmfamily','Georgia':'\\rmfamily','Times New Roman':'\\rmfamily',
           'Cambria':'\\rmfamily','Palatino Linotype':'\\rmfamily','SimSun':'\\rmfamily','Songti SC':'\\rmfamily',
@@ -176,7 +176,8 @@ export function serialize(node) {
       const body = node.content.some(child => child.type === 'bulletList' || child.type === 'orderedList')
         ? content.replace(/\n\n(?=\\begin\{)/, '\n')
         : content;
-      return '\\item ' + body.trim() + '\n';
+      const label=node.attrs?.itemLabel;
+      return '\\item' + (label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
     }
     case 'descriptionList': return '\\begin{description}\n' + content + '\\end{description}\n\n';
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';
@@ -184,7 +185,7 @@ export function serialize(node) {
       const latex = withoutPlaceholders(node.attrs.latex);
       const delimiter = node.attrs.delimiter;
       if (delimiter === '$$') return '$$' + latex + '$$\n\n';
-      if (delimiter === 'equation' || delimiter === 'equation*') {
+      if (delimiter === 'equation' || delimiter === 'equation*' || delimiter === 'displaymath') {
         const labelRun = node.attrs.label ? serializeHeadingLabel(node.attrs) : '';
         const body = labelRun ? (node.attrs.labelBefore ? labelRun + latex : latex + labelRun) : latex;
         return '\\begin{' + delimiter + '}' + body + '\\end{' + delimiter + '}\n\n';
@@ -195,6 +196,7 @@ export function serialize(node) {
     case 'math': {
       const latex = withoutPlaceholders(node.attrs.latex);
       const prefix=node.attrs.breakBefore?'\\newline\n':'';
+      if (node.attrs.delimiter === 'math') return prefix + '\\begin{math}' + latex + '\\end{math}';
       if (node.attrs.delimiter === '\\(') return prefix + '\\(' + latex + '\\)';
       return prefix + (node.attrs.display ? '\\[' + latex + '\\]' : '$' + inlineMathBody(latex,'$') + '$');
     }

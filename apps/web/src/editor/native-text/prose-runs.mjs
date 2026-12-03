@@ -80,7 +80,7 @@ export function markedRuns(text,offset=0,marks=[],inline,styles=[]) {
     }
     const rest=text.slice(cursor);
     const color=htmlColor.exec(rest);
-    const size=/^\{\\fontsize\{\d{1,2}\}\{\d{1,2}\}\\selectfont /.exec(rest);
+    const size=/^\{\\fontsize\{\d{1,3}(?:\.\d+)?\}\{\d{1,3}(?:\.\d+)?\}\\selectfont /.exec(rest);
     const declaration=/^\{(\\[A-Za-z]+) /.exec(rest);
     const groupedStyle=size?'size':
       familyCommands.has(declaration?.[1])?'family':null;

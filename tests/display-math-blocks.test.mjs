@@ -125,6 +125,49 @@ test('ordinary inline math remains inline',()=>{
   const [p]=importBlocks(String.raw`A $x$ B \(y\) C`);
   assert.equal(p.type,'paragraph');assert.deepEqual(p.content.filter(n=>n.type==='math').map(n=>n.attrs.latex),['x','y']);
 });
+
+test('math and displaymath retain their original delimiters and source owners',()=>{
+  const body='Chinese 中文 \\begin{math}x% \\end{math}\r\n+y\\end{math} English.\n'+
+    '\\begin{displaymath}\r\nz\\end{displaymath}\nAfter.';
+  const source=wrap(body);
+  const doc={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
+  const [before,display,after]=doc.content;
+  const inline=before.content.find(node=>node.type==='math');
+  assert.equal(inline.attrs.delimiter,'math');
+  assert.equal(serialize(inline),'\\begin{math}x% \\end{math}\r\n+y\\end{math}');
+  assert.equal(display.attrs.delimiter,'displaymath');
+  assert.equal(serialize(display),'\\begin{displaymath}\r\nz\\end{displaymath}\n\n');
+  assert.equal(after.attrs.afterDisplay,true);
+  const projection=sourceProjection(source,doc);
+  assert.ok(projection);
+  assert.deepEqual(richSourceChanges(projection,doc),[]);
+});
+
+test('invalid alignment parameters and unsupported nested environments stay in Source',()=>{
+  for(const latex of [
+    '\\begin{alignat*}{\\count}a&=b\\end{alignat*}',
+    '\\begin{equation}\\begin{align}a&=b\\end{align}\\end{equation}',
+    '\\[\\begin{cases*}a&b\\end{cases*}\\]',
+    '\\[\\begin{array}{p{2cm}}a\\end{array}\\]',
+  ]){
+    assert.deepEqual(importBlocks(latex),[{type:'raw',attrs:{source:latex}}]);
+  }
+});
+
+test('psmallmatrix and subarray preserve the whole formula for Source editing',()=>{
+  for(const [preamble,math] of [
+    ['\\usepackage{mathtools}', '\\begin{psmallmatrix}a&b\\\\c&d\\end{psmallmatrix}'],
+    ['', '\\begin{psmallmatrix}a&b\\\\c&d\\end{psmallmatrix}'],
+    ['\\usepackage{amsmath}', '\\begin{subarray}{c}a\\\\b\\end{subarray}'],
+  ]){
+    const formula='\\['+math+'\\]';
+    const source=wrap('Before. '+formula+' English 中文。').replace('\\begin{document}',preamble+'\n\\begin{document}');
+    const doc={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
+    assert.deepEqual(doc.content.map(node=>node.type),['paragraph','raw','paragraph']);
+    assert.equal(doc.content[1].attrs.source,formula);
+    assert.deepEqual(richSourceChanges(sourceProjection(source,doc),doc),[]);
+  }
+});
 test('line break optional spacing is not a display opener',()=>{
   for(const source of [String.raw`A\\[6pt]B`,String.raw`A\\[0.5em]B`]) {
     const nodes=importBlocks(source);assert.equal(nodes.length,1);assert.equal(nodes[0].type,'paragraph');
@@ -373,4 +416,22 @@ test('nested list edits preserve item commands, list options and adjacent identi
   const expected=[{from:at,to:at,insert:'X'}];
   assert.deepEqual(standaloneMathChanges(projection,after),expected);
   assert.deepEqual(richSourceChanges(projection,after),expected);
+});
+
+test('itemize labels stay out of paragraph content and survive local edits',()=>{
+  const source=wrap('\\begin{itemize}\r\n\\item[$\\sigma$:] Body.\r\n'+
+    '\\item % keep \\item in this comment\n[{[interval]}] Next.\r\n'+
+    '\\item[] Empty label.\r\n\\item Default bullet.\r\n\\end{itemize}');
+  const original={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
+  const [list]=original.content;
+  assert.equal(list.type,'bulletList');
+  assert.deepEqual(list.content.map(item=>item.attrs?.itemLabel),['$\\sigma$:','{[interval]}','',undefined]);
+  assert.equal(list.content[0].content[0].content[0].text,'Body.');
+  assert.match(serialize(list),/\\item\[\$\\sigma\$:\] Body\./);
+  const edited=structuredClone(original);
+  edited.content[0].content[1].content[0].content[0].text='New.';
+  const at=source.indexOf('Next.');
+  assert.deepEqual(richSourceChanges(sourceProjection(source,original),edited),[{from:at+2,to:at+4,insert:'w'}]);
+  const malformed='\\begin{itemize}\n\\item[missing closing bracket\n\\end{itemize}';
+  assert.deepEqual(importBlocks(malformed),[{type:'raw',attrs:{source:malformed}}]);
 });

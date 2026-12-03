@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="darkreader-lock">
+<script>
+(function(){
+  var preference;
+  try{preference=localStorage.getItem('lineae-docs-appearance');}catch(e){}
+  if(preference!=='dark'&&preference!=='light')preference='system';
+  var theme=preference==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):preference;
+  document.documentElement.dataset.theme=theme;
+  document.documentElement.dataset.themePreference=preference;
+  document.querySelector('meta[name="color-scheme"]').content=theme;
+})();
+</script>
+<title>文档 — Lineæ</title>
+<meta name="description" content="Lineæ 文档：三分钟上手，按顶栏顺序的功能参考，以及常见问题。">
+<link rel="icon" type="image/png" sizes="256x256" href="media/lineae-logo.png">
+<link rel="stylesheet" href="./documentation.css">
+</head>
+<body id="top">
+
+<a class="skip" href="#content">跳到正文</a>
+
+<header class="site-head">
+  <a class="brand" href="/homepage/" aria-label="Lineæ 主页">
+    <img class="logo-light" src="media/lineae-new-light.png" alt="Lineæ">
+    <img class="logo-dark" src="media/lineae-new-dark.png" alt="Lineæ">
+  </a>
+  <nav class="site-nav" id="siteNav" aria-label="主导航">
+    <a class="nav-link" href="/donate/">捐献</a>
+  </nav>
+  <div class="head-actions">
+    <details class="appearance-picker" id="appearancePicker">
+      <summary class="icon-btn" id="themeToggle" aria-label="外观 · 跟随系统">
+        <svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      </summary>
+      <div class="picker-options">
+        <button type="button" data-appearance="system" aria-current="true">跟随系统</button>
+        <button type="button" data-appearance="light">浅色</button>
+        <button type="button" data-appearance="dark">深色</button>
+      </div>
+    </details>
+    <a class="icon-btn" href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener" aria-label="GitHub">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+    </a>
+    <button class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="siteNav" aria-label="打开菜单"><span></span></button>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="side" aria-label="文档目录">
+    <nav>
+      <p class="side-group">入门</p>
+      <a href="#quick-start">快速开始</a>
+      <p class="side-group">界面与交互</p>
+      <a href="#sidebar">左侧边栏</a>
+      <a href="#split">分屏</a>
+      <a href="#status-bar">底部栏</a>
+      <a href="#float-toolbar">悬停工具条</a>
+      <a href="#context-menu">右键菜单</a>
+      <p class="side-group">功能参考</p>
+      <a href="#file"><span class="n">01</span>文件</a>
+      <a href="#home"><span class="n">02</span>主页</a>
+      <a href="#insert"><span class="n">03</span>插入</a>
+      <a href="#layout"><span class="n">04</span>布局</a>
+      <a href="#format"><span class="n">05</span>格式</a>
+      <a href="#reference"><span class="n">06</span>引用</a>
+      <a href="#math"><span class="n">07</span>数学</a>
+      <a href="#header-footer"><span class="n">08</span>页眉页脚</a>
+      <p class="side-group">帮助</p>
+      <a href="#faq">常见问题</a>
+    </nav>
+  </aside>
+
+  <main id="content">
+    <p class="kicker">Documentation</p>
+    <h1>文档</h1>
+
+    <section id="quick-start">
+      <h2>快速开始</h2>
+      <ol class="steps">
+        <li>
+          <h3>打开 Lineae</h3>
+          <p>网页版直接访问 <a class="link" href="https://lineae.aminiam.com/" target="_blank" rel="noopener">lineae.aminiam.com</a>，无需安装。也可以在 <a class="link" href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载桌面版（Windows x64、macOS Apple 芯片）。</p>
+        </li>
+        <li>
+          <h3>新建文档</h3>
+          <p>在顶栏点「文件 → 启动页」，选「新建空白文档」，就得到一张 A4 页面。已有 <code>.tex</code> 用「打开 .tex」，多文件项目用「新建工程」或「打开工程」。</p>
+          <figure>
+            <img src="media/start-page.png" alt="启动页：新建空白文档、打开 .tex、打开工程、新建工程">
+            <figcaption>启动页：新建空白文档、打开已有 <code>.tex</code>，或管理多文件工程。</figcaption>
+          </figure>
+        </li>
+        <li>
+          <h3>敲下第一段</h3>
+          <p>直接点击页面输入。中文和 English 混排会按版心即时排版；输入 <code>$</code> 进入行内公式，按 <kbd>→</kbd> 或点击公式外回到正文。</p>
+          <figure>
+            <img src="media/first-paragraph.png" alt="正文按排版结果即时显示，行内公式 E=mc² 与文字一起排版">
+            <figcaption>正文直接就是排版后的样子，行内公式参与断行与字距。</figcaption>
+          </figure>
+          <p class="note"><strong>保存：</strong>「文件 → 另存为」写出 <code>.tex</code>；需要连同图片、文献一起带走时用「文件 → 下载项目 .zip」。网页版不会把文档上传到服务器。</p>
+        </li>
+      </ol>
+    </section>
+
+    <section>
+      <h2 id="interface">界面与交互</h2>
+      <p class="lead">顶栏之外，还有几处常用界面：左侧边栏、分屏、底部栏，以及选中公式时浮出的工具条和随处可用的右键菜单。</p>
+
+      <section id="sidebar">
+        <h3>左侧边栏</h3>
+        <figure>
+          <img src="media/sidebar.png" alt="左侧边栏：文件树列出 main.tex、sections/intro.tex 与 refs.bib，下方是大纲">
+          <figcaption>左侧边栏：文件树、文件引用、大纲与文献，随当前工程或文档更新。</figcaption>
+        </figure>
+        <p>点底部栏最左侧的按钮展开或收起侧边栏。四个分区都可以折叠：<b>文件树</b>列出工程文件，点击切换，右键可以新建、删除或设为主文档；<b>文件引用</b>列出 <code>\input</code> / <code>\include</code> 关系；<b>大纲</b>按标题层级列出全文，点击跳转；<b>文献</b>管理 BibTeX 文献库。</p>
+        <p class="hint">单文件文档也可以打开侧边栏看大纲；「引用 → 大纲」会直接展开它。</p>
+      </section>
+
+      <section id="split">
+        <h3>分屏</h3>
+        <figure>
+          <img src="media/split-view.png" alt="分屏：左侧是 main.tex 源码，右侧是同一文档的排版预览，底部栏的「分栏」处于选中状态">
+          <figcaption>「分栏」把源码与排版预览并排：左侧改源码，右侧即时更新。</figcaption>
+        </figure>
+        <p>底部栏右侧的「正文 / 源码 / 分栏」切换编辑方式。分栏时预览只读，滚动与光标位置相互跟随；拖动中间的分隔线可以调整比例。按 <kbd>Esc</kbd> 回到纯源码，再点「正文」回到页面编辑。</p>
+        <p class="hint">窄屏下分栏会改为源码、预览二选一，用工具栏上的「文档预览」按钮切换。</p>
+      </section>
+
+      <section id="status-bar">
+        <h3>底部栏</h3>
+        <figure>
+          <img src="media/status-bar.png" alt="底部栏：左侧是文件树、搜索、页码与字数，右侧是主题、缩放、分页与编辑模式">
+          <figcaption>底部栏：左边看位置与统计，右边调外观与编辑模式。</figcaption>
+        </figure>
+        <dl class="ref">
+          <dt>位置与统计</dt>
+          <dd>最左侧是文件树与搜索按钮；接着是当前页码（共几页），以及全文或选区的字数与字符数。</dd>
+          <dt>当前环境</dt>
+          <dd>显示光标所在的环境：正文、标题、表格、行内公式或行间公式；在公式里还会带上分式、根式等位置。</dd>
+          <dt>状态</dt>
+          <dd>中间显示保存与编译等提示，例如「正在保存」「已保存」「编译失败」。</dd>
+          <dt>右侧</dt>
+          <dd>主题（浅色 / 深色 / 跟随系统）、缩放 50%–300%、「分页 / 连续流」，以及「正文 / 源码 / 分栏」。</dd>
+        </dl>
+      </section>
+
+      <section id="float-toolbar">
+        <h3>悬停工具条</h3>
+        <figure>
+          <img src="media/math-hoverbar.png" alt="选中公式 a²+b²=c² 后，上方浮出配色、框、下划线、字号、数学字体与重音工具条">
+          <figcaption>在公式里选中内容，工具条浮在选区上方；点选即写回 LaTeX。</figcaption>
+        </figure>
+        <p>在公式中选中一段内容（或整个公式），选区上方会出现工具条：19 种 xcolor 基础颜色与调色盘、<code>\boxed</code>、<code>\underline</code>、数学字号样式、<code>\mathbf</code> / <code>\mathbb</code> 等数学字体、重音，以及清除字体样式。再次点击下划线即可取消，字体用 × 清除。</p>
+        <p class="note">在矩阵里选中一片区域时，颜色按单元格分别写入，不会破坏 <code>&amp;</code> 与 <code>\\</code>。</p>
+        <p class="hint">取消选区后，工具条自动消失。</p>
+      </section>
+
+      <section id="context-menu">
+        <h3>右键菜单</h3>
+        <figure>
+          <img src="media/context-menu.png" alt="在矩阵上右键：插入或删除矩阵行列、切换括号、自定义定界符">
+          <figcaption>矩阵上的右键菜单：增删行列、更换括号与定界符。</figcaption>
+        </figure>
+        <p>你可以探索我们的右键菜单。它会按点中的对象给出操作：在矩阵上可以增删行列、切换圆括号 / 方括号 / 花括号 / 竖线，或自定义左右定界符；在表格上可以增删行列与删除表格；在图片上可以裁剪或编辑 TikZ。</p>
+        <p class="hint">菜单也包含撤销、重做、剪切、复制、粘贴文本与全选；用方向键选择，<kbd>Esc</kbd> 关闭。</p>
+      </section>
+    </section>
+
+    <section>
+      <h2 id="features">功能参考</h2>
+      <p class="lead">下面按编辑器顶栏从左到右的顺序组织：文件、主页、插入、布局、格式、引用、数学、页眉页脚。</p>
+
+      <section id="file">
+        <h3>文件</h3>
+        <figure>
+          <img src="media/ribbon-file.png" alt="「文件」标签页：文档、项目、资源与下载三组">
+          <figcaption>「文件」标签页：文档、项目、资源与下载。</figcaption>
+        </figure>
+        <dl class="ref">
+          <dt>文档</dt>
+          <dd><b>启动页</b>新建空白文档；<b>打开 .tex</b> 导入已有单文件文档，包括从 Overleaf 下载的源文件；<b>另存为</b>把当前文档写回 <code>.tex</code>。</dd>
+          <dt>项目</dt>
+          <dd>打开工程 / 新建工程：一个主文件加若干子文件共享同一套资源，适合论文、书籍这类多文件项目。</dd>
+          <dt>资源与下载</dt>
+          <dd><b>关联资源目录</b>导入图片、文献等资源；<b>下载项目 .zip</b> 打包全部源文件和资源，交给本地 TeX 编译。</dd>
+        </dl>
+        <p class="hint">导入不会改写原文件：Lineae 认识的结构进入可视化编辑，暂不支持的命令原样留在源码里，可随时切到「源码」模式接着改。</p>
+      </section>
+
+      <section id="home">
+        <h3>主页</h3>
+        <figure>
+          <img src="media/ribbon-home.png" alt="「主页」标签页：剪贴板、字体、段落、样式、编辑">
+          <figcaption>「主页」标签页：日常编辑最常用的字符与段落工具。</figcaption>
+        </figure>
+        <dl class="ref">
+          <dt>剪贴板</dt>
+          <dd>粘贴（保留源格式、合并格式或只保留文本）、剪切、复制、格式刷、撤销与重做。</dd>
+          <dt>字体</dt>
+          <dd>字体、字号、加粗、斜体、下划线、删除线、上下标、高亮、清除格式。字号按 LaTeX 的相对字号（<code>\small</code>、<code>\large</code> 等）或 <code>\fontsize</code> 写回源码。</dd>
+          <dt>段落</dt>
+          <dd>项目符号、编号、缩进、行距、段前段后间距、排序、四种对齐、段落底纹与边框。</dd>
+          <dt>样式</dt>
+          <dd>正文、标题 1–3，对应 <code>section</code>、<code>subsection</code>、<code>subsubsection</code>；书籍与报告类文档会改用章标题。</dd>
+          <dt>编辑</dt>
+          <dd>在文档中查找文字。</dd>
+        </dl>
+      </section>
+
+      <section id="insert">
+        <h3>插入</h3>
+        <p>从左到右是<strong>页面与文字 → 表格 → 插图 → 公式</strong>。</p>
+        <figure>
+          <img src="media/ribbon-insert.png" alt="「插入」标签页：页面与文字、表格、插图、公式">
+          <figcaption>「插入」标签页。</figcaption>
+        </figure>
+        <dl class="ref">
+          <dt>页面与文字</dt>
+          <dd>分页、代码块、<code>itemize</code> 与 <code>enumerate</code> 列表。</dd>
+          <dt>表格</dt>
+          <dd>插入表格后，顶栏出现「表格」页：增删行列、合并拆分、<code>booktabs</code> 三线表、题注、边框与线宽。</dd>
+          <dt>插图</dt>
+          <dd><b>图片</b>把本地图片插入为 <code>figure</code> 浮动体；此外有<b>子图</b>、<code>figure</code> 环境、<b>TikZ</b> 与 <b>CircuiTikZ</b>。图片页可设宽度、题注、浮动策略与文字环绕。</dd>
+          <dt>公式</dt>
+          <dd>「$」插入行内公式，「$$」插入独立公式（<code>equation</code>）。</dd>
+        </dl>
+        <figure>
+          <img src="media/table-document.png" alt="导入的论文表格按 XeLaTeX 的列宽、线宽与题注位置排版">
+          <figcaption>打开含表格的 <code>.tex</code>：列宽、三线表与题注位置按 XeLaTeX 结果排版；光标进入表格时顶栏自动切到「表格」页。</figcaption>
+        </figure>
+        <figure>
+          <img src="media/tikz-studio.png" alt="TikZ / CircuiTikZ 画布：左侧元件栏，中间网格画布">
+          <figcaption>点「插入 → TikZ」打开画布，从左侧元件栏放置图形；「插入」写回文档，之后仍可再次编辑。</figcaption>
+        </figure>
+      </section>
+
+      <section id="layout">
+        <h3>布局</h3>
+        <dl class="ref">
+          <dt>页面设置</dt>
+          <dd>A4 / A5 / Letter / Legal、纵向与横向、常规与自定义边距。</dd>
+          <dt>分栏</dt>
+          <dd>1–4 栏（<code>twocolumn</code> 与 <code>multicol</code>），可应用到选区。</dd>
+          <dt>段落</dt>
+          <dd>增加或减少段落、列表的缩进。</dd>
+        </dl>
+      </section>
+
+      <section id="format">
+        <h3>格式</h3>
+        <dl class="ref">
+          <dt>文字</dt>
+          <dd>加粗、斜体、下划线、删除线、等宽、上下标、小型大写、字符边框与清除格式。</dd>
+          <dt>段落</dt>
+          <dd>左对齐、居中、右对齐、两端对齐，以及引用与水平线。</dd>
+          <dt>列表</dt>
+          <dd><code>itemize</code> / <code>enumerate</code> 的各种标记，包括天干、中文数字与带圈数字。</dd>
+          <dt>排版标志</dt>
+          <dd>插入 <code>\LaTeX</code> 与 <code>\TeX</code> 标志。</dd>
+        </dl>
+      </section>
+
+      <section id="reference">
+        <h3>引用</h3>
+        <dl class="ref">
+          <dt>交叉引用</dt>
+          <dd><code>label</code>、<code>ref</code>、<code>refs</code>、<code>eqref</code>，并在编辑时预览编号。</dd>
+          <dt>引文与脚注</dt>
+          <dd><code>cite</code> 插入文献引用（支持 BibTeX / BibLaTeX 文献库），<code>fn</code> 插入脚注。</dd>
+          <dt>目录与大纲</dt>
+          <dd>插入 <code>toc</code> 目录、打开大纲面板，以及短标题。</dd>
+          <dt>文档信息</dt>
+          <dd><code>title</code>、<code>author</code>、<code>date</code>，用于封面与页眉。</dd>
+        </dl>
+      </section>
+
+      <section id="math">
+        <h3>数学</h3>
+        <figure>
+          <img src="media/ribbon-math.png" alt="「数学」标签页：公式、公式结构、运算符、对齐环境">
+          <figcaption>「数学」标签页。</figcaption>
+        </figure>
+        <dl class="ref">
+          <dt>公式</dt>
+          <dd>行内与独立公式、<code>equation</code>、公式标号、公式内换行，以及退出公式。</dd>
+          <dt>公式结构</dt>
+          <dd>分式、根式、<code>\left</code> / <code>\right</code> 定界符、矩阵与 <code>cases</code>。</dd>
+          <dt>运算符</dt>
+          <dd>求和、积分、连乘、二重/三重积分与环路积分。</dd>
+          <dt>对齐环境</dt>
+          <dd><code>align</code> 与 <code>align*</code>。</dd>
+        </dl>
+        <figure>
+          <img src="media/math-document.png" alt="行内公式 E=mc² 与独立公式 a²+b²=c² 按 XeLaTeX 排版">
+          <figcaption>行内公式跟着文字走，独立公式单独成行；可以直接敲 LaTeX 命令，也可以用方向键在分式、矩阵中移动光标。</figcaption>
+        </figure>
+      </section>
+
+      <section id="header-footer">
+        <h3>页眉页脚</h3>
+        <dl class="ref">
+          <dt>设置</dt>
+          <dd>启用页眉页脚、奇偶页不同，作用范围可选全文或本节。</dd>
+          <dt>内容</dt>
+          <dd>页眉与页脚各自分左、中、右三段，可插入动态字段 <code>\thepage</code>、<code>\leftmark</code>、<code>\rightmark</code>。</dd>
+          <dt>分隔线</dt>
+          <dd>设置页眉下的分隔线。</dd>
+        </dl>
+      </section>
+    </section>
+
+    <section id="faq" class="faq">
+      <h2>常见问题</h2>
+
+      <h3>和 Overleaf 上的文档兼容吗？</h3>
+      <p>Lineae 直接读写原生 <code>.tex</code>。打开已有文件后，支持的结构进入可视化编辑，暂不支持的命令原样保留，可在源码模式修改；导出的 <code>.tex</code> 或项目 zip 可以直接拿回 Overleaf 编译。注意：经过可视化编辑的源码写法可能被规范化，不保证逐字不变。</p>
+
+      <h3>支持中文排版吗？</h3>
+      <p>支持。中文按 ctex 文档类与选项（例如 <code>ctexart</code>）和字体设置排版；中西混排的断行、标点压缩、行距与字号都以 XeLaTeX 的实际编译结果为基准。原文若使用自定义中文字体或 xeCJK 设置，请保留导言区对应命令。</p>
+
+      <h3>能直接导出 PDF 吗？需要安装 TeX 吗？</h3>
+      <p>编辑和排版在浏览器里完成，不需要本地 TeX。导出的是 <code>.tex</code> 或项目 <code>.zip</code>，用本地 XeLaTeX 编译成 PDF。桌面版目前同样不含编译与 PDF 预览，见 <a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/desktop-preview.md" target="_blank" rel="noopener">desktop-preview</a> 的 Deferred 清单。</p>
+
+      <h3>文档存在哪里？会上传吗？</h3>
+      <p>网页版没有账号和云端存储：文件由你在本地打开、另存或打包下载，编辑内容只存在于当前页面。只有你主动从链接导入资源时，浏览器才会请求那个链接。</p>
+
+      <h3>为什么和编译出的 PDF 仍有细微差别？</h3>
+      <p>渲染以真实 XeLaTeX 输出校准，但仍在完善中：复杂宏包、浮动体位置等可能与编译结果不同。已知差异与精度记录在 <a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/dual-engine/ACCURACY_MATRIX.md" target="_blank" rel="noopener">Accuracy matrix</a> 与 <a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/KNOWN_ISSUES.md" target="_blank" rel="noopener">Known issues</a>。</p>
+    </section>
+  </main>
+</div>
+
+<footer class="site-foot">
+  <div class="foot-inner">
+    <div>
+      <a class="brand" href="/homepage/" aria-label="Lineæ 主页">
+        <img class="logo-light" src="media/lineae-new-light.png" alt="Lineæ">
+        <img class="logo-dark" src="media/lineae-new-dark.png" alt="Lineæ">
+      </a>
+      <p class="foot-tag">Write naturally. Typeset beautifully.</p>
+    </div>
+    <nav class="foot-links" aria-label="页脚导航">
+      <a href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/AminiamEva/Lineae/issues" target="_blank" rel="noopener">Issues</a>
+      <a href="https://github.com/AminiamEva/Lineae/blob/main/docs/IMPLEMENTATION_ROADMAP.md" target="_blank" rel="noopener">路线图</a>
+      <a href="https://github.com/AminiamEva/Lineae/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">参与贡献</a>
+      <a href="./" aria-current="page">文档</a>
+      <a href="/donate/">捐献</a>
+      <a href="#top">回到顶部 ↑</a>
+    </nav>
+    <p class="foot-fine">
+      © 2026 Lineæ contributors · 许可证 <a href="https://github.com/AminiamEva/Lineae/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0-only</a>，第三方组件保留其各自许可证。<br>
+      电路图编辑器改造自 <a href="https://github.com/Circuit2TikZ/CircuiTikZ-Designer" target="_blank" rel="noopener">CircuiTikZ-Designer</a>；浏览器内 TikZ 预览使用 <a href="https://github.com/jmckalex/mp-tikz-wasm" target="_blank" rel="noopener">mp-tikz-wasm</a>。本页截图素材来自 Lineæ 仓库 <span class="mono">docs/media</span>。
+    </p>
+    <!-- Site registration -->
+  </div>
+</footer>
+
+<script>
+(function(){
+  var picker=document.getElementById('appearancePicker');
+  var toggle=document.getElementById('themeToggle');
+  var buttons=picker.querySelectorAll('[data-appearance]');
+  var labels={system:'跟随系统',light:'浅色',dark:'深色'};
+  function apply(preference){
+    var theme=preference==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):preference;
+    document.documentElement.dataset.theme=theme;
+    document.documentElement.dataset.themePreference=preference;
+    try{localStorage.setItem('lineae-docs-appearance',preference);}catch(e){}
+    for(var i=0;i<buttons.length;i++){
+      if(buttons[i].dataset.appearance===preference)buttons[i].setAttribute('aria-current','true');
+      else buttons[i].removeAttribute('aria-current');
+    }
+    toggle.setAttribute('aria-label','外观 · '+labels[preference]);
+  }
+  apply(document.documentElement.dataset.themePreference||'system');
+  for(var i=0;i<buttons.length;i++){
+    buttons[i].addEventListener('click',function(){
+      apply(this.dataset.appearance);
+      picker.open=false;
+      toggle.focus();
+    });
+  }
+  document.addEventListener('click',function(e){
+    if(picker.open&&!picker.contains(e.target))picker.open=false;
+  });
+
+  var menuToggle=document.getElementById('menuToggle');
+  var siteNav=document.getElementById('siteNav');
+  function setMenu(open){
+    siteNav.classList.toggle('open',open);
+    menuToggle.setAttribute('aria-expanded',String(open));
+    menuToggle.setAttribute('aria-label',open?'关闭菜单':'打开菜单');
+  }
+  menuToggle.addEventListener('click',function(){setMenu(!siteNav.classList.contains('open'));});
+  siteNav.addEventListener('click',function(e){if(e.target.closest('a'))setMenu(false);});
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'&&siteNav.classList.contains('open')){setMenu(false);menuToggle.focus();}
+  });
+  document.addEventListener('click',function(e){
+    if(siteNav.classList.contains('open')&&!siteNav.contains(e.target)&&!menuToggle.contains(e.target))setMenu(false);
+  });
+})();
+(function(){
+  if(!('IntersectionObserver' in window))return;
+  var links=Array.prototype.slice.call(document.querySelectorAll('.side nav a'));
+  var sections=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1));});
+  function setActive(link){
+    for(var i=0;i<links.length;i++)links[i].removeAttribute('aria-current');
+    if(link)link.setAttribute('aria-current','true');
+  }
+  var observer=new IntersectionObserver(function(){
+    var index=0;
+    for(var i=0;i<sections.length;i++){
+      if(sections[i]&&sections[i].getBoundingClientRect().top<=90)index=i;
+    }
+    if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-2)index=sections.length-1;
+    setActive(links[index]);
+  },{rootMargin:'-70px 0px -55% 0px'});
+  sections.forEach(function(el){if(el)observer.observe(el);});
+})();
+</script>
+</body>
+</html>

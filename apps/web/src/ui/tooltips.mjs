@@ -51,7 +51,6 @@ export function installTooltips(root, {
   tip.hidden = true;
   tip.style.position = 'fixed';
   tip.style.pointerEvents = 'none';
-  tip.style.zIndex = '80';
   tip.style.maxWidth = 'min(320px, 60vw)';
   tip.style.background = 'Canvas';
   tip.style.color = 'CanvasText';
@@ -82,6 +81,7 @@ export function installTooltips(root, {
     if (!text) { hide(); return; }
     if (active && active !== control) active.removeAttribute?.('aria-describedby');
     active = control;
+    tip.style.zIndex = control.closest('.text-float-toolbar') ? '1301' : '80';
     control.setAttribute?.('aria-describedby', id);
     tip.textContent = text;
     tip.hidden = false;

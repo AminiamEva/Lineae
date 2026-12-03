@@ -11,6 +11,15 @@ async function verifyHomepage(page) {
   await page.locator('[data-language=ja]').click();
   assert.equal(await page.locator('html').getAttribute('lang'), 'ja');
   assert.equal(await page.locator('.site-nav a[href="/donate/"]').textContent(), '寄付');
+  assert.deepEqual(
+    await page.locator('.site-nav > a').evaluateAll(links => links.map(link => link.getAttribute('href'))),
+    ['#philosophy', '#features', '#previews', '#tech', '#start', '/docs/', '/donate/'],
+    'the header lists the sections, then docs and donate, and nothing else'
+  );
+  const navColors = await page.locator('.site-nav a.nav-link').evaluateAll(links => links.map(link => getComputedStyle(link).color));
+  assert.equal(new Set(navColors.slice(0, 5)).size, 1, 'section links share one colour');
+  assert.equal(navColors[5], navColors[6], 'docs and donate share the primary ink colour');
+  assert.notEqual(navColors[0], navColors[5], 'section links are lighter than the page links');
   assert.equal(await page.locator('.hero-cta a[href="/donate/"]').textContent(), '寄付');
   assert.equal(await page.locator('.foot-links a[href="/donate/"]').textContent(), '寄付');
   await page.locator('#themeToggle').click();

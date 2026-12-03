@@ -351,3 +351,33 @@ test('a wrapfigure does not narrow a later paragraph that it does not touch', ()
   assert.equal(wrapLineWidthAt(0, options), 500);
   assert.equal(wrapLineWidthAt(5, options), 500);
 });
+
+test('resolves named size commands the way XeLaTeX does', async () => {
+  const { namedFontSizes } = await import('../apps/web/latex/typeset-layout.mjs');
+  // ctex scheme=chinese redefines the names from zihao 5 (\Large = -3 = 15.0562pt,
+  // verified against LMRoman17 in a real ctexart PDF).
+  assert.equal(namedFontSizes(String.raw`\documentclass{ctexart}`).Large, 15.0562);
+  assert.equal(namedFontSizes(String.raw`\documentclass{ctexart}`).Huge, 26.0975);
+  // an explicit class size option selects the standard size10/11/12.clo tables.
+  assert.equal(namedFontSizes(String.raw`\documentclass[10pt]{article}`).Large, 14.4);
+  assert.equal(namedFontSizes(String.raw`\documentclass[12pt]{ctexart}`).large, 14.4);
+});
+
+test('interline extras follow TeX baselineskip and lineskip', async () => {
+  const { interlineExtras } = await import('../apps/web/src/typesetting/paragraph-layout.js');
+  const pt = 96 / 72.27;
+  // \setbox/\typeout on a 12pt ctexart: body hbox H=9.312pt D=2.28pt,
+  // {\fontsize{24}{29}\selectfont ...} H=18.6pt D=4.2pt, \lineskip=1pt.
+  const lines = [
+    { height: 9.312 * pt, depth: 2.28 * pt },
+    { height: 18.6 * pt, depth: 4.2 * pt },
+    { height: 18.6 * pt, depth: 4.2 * pt },
+    { height: 9.312 * pt, depth: 2.28 * pt },
+  ];
+  const extras = interlineExtras(lines, { lineHeight: 18.85004 * pt, lineskip: 1 * pt, firstDepth: 2.28 * pt });
+  const close = (a, b) => Math.abs(a - b) < 0.01;
+  assert.ok(close(extras[0], 0));
+  assert.ok(close(extras[1], (2.28 + 18.6 + 1) * pt - 18.85004 * pt));
+  assert.ok(close(extras[2], (4.2 + 18.6 + 1) * pt - 18.85004 * pt));
+  assert.ok(close(extras[3], 0));
+});

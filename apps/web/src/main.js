@@ -112,7 +112,8 @@ import { readDelimiterPair } from './editor/delimiter-input.js';
 import { serialize, importBlocks, parseTableFloat, setSerializationClass } from './editor/latex-codec.js';
 import {TblrSource} from './editor/tblr-extension.js';
 import {TabularxSource,syncTabularxWidths} from './editor/tabularx-extension.js';
-import { setHeadingBase } from '../latex/blocks.mjs';
+import { setHeadingBase, setNamedFontSizes } from '../latex/blocks.mjs';
+import { namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import CodeBlock from '@tiptap/extension-code-block';
@@ -152,6 +153,12 @@ const cssSize = value => {
   const px=/^([\d.]+)px$/i.exec(value??'');
   return px?Math.round(Number(px[1])*.75)+'pt':(value||null);
 };
+// Latin Modern optical size picked by XeLaTeX for a requested size (<a-b> in eu1lmr.fd).
+const opticalClass = value => {
+  const pt=Number.parseFloat(value);
+  if(!Number.isFinite(pt))return null;
+  return pt<5.5?'5':pt<6.5?'6':pt<7.5?'7':pt<8.5?'8':pt<9.5?'9':pt<11?'10':pt<15?'12':'17';
+};
 const TextStyle = Mark.create({
   name:'textStyle',
   addAttributes:()=>({
@@ -161,11 +168,15 @@ const TextStyle = Mark.create({
     fontSize:{default:null,parseHTML:element=>cssSize(element.style.fontSize)},
   }),
   parseHTML:()=>[{tag:'span[data-text-style]'}],
-  renderHTML:({HTMLAttributes})=>['span',{
-    'data-text-style':'',
-    style:Object.entries(HTMLAttributes).filter(([,v])=>v).map(([key,value])=>
-      key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+':'+value).join(';'),
-  },0],
+  renderHTML:({HTMLAttributes,mark})=>{
+    const optical=opticalClass(mark.attrs.fontSize);
+    return ['span',{
+      ...(optical?{'data-tex-size':optical}:{}),
+      'data-text-style':'',
+      style:Object.entries(HTMLAttributes).filter(([,v])=>v).map(([key,value])=>
+        key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+':'+value).join(';'),
+    },0];
+  },
 });
 const Underline = Mark.create({
   name:'underline',
@@ -2091,6 +2102,7 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   const documentClass = documentClassFromSource(parsed.start);
   setSerializationClass(documentClass);
   setHeadingBase(isChapteredDocument(documentClass) ? 'chapter' : null);
+  setNamedFontSizes(namedFontSizes(parsed.start));
   // Project include fragments have no preamble; keep the class of the main file.
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.
@@ -2976,7 +2988,10 @@ document.addEventListener('keydown', event => {
 
 const footer=document.createElement('footer');footer.className='document-status';
 const statusItems=document.createElement('div');statusItems.className='document-status-items';
-documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview});
+documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview,
+  getSource:()=>projectFileKind==='bib'?'':source(),
+  openProblems:()=>{if(sourceView.hidden)setSourceMode(true);else sourceView.focusProblems();},
+});
 const saveProgress=document.createElement('span');
 saveProgress.className='document-status-save';
 saveProgress.setAttribute('role','status');
@@ -6051,7 +6066,7 @@ const tabs=document.createElement('nav');tabs.className='ribbon-tabs';
 const home=document.createElement('div');home.className='tools';
 const insert=document.createElement('div');insert.className='tools';
 groupButton(insert,['分页','New page'],()=>nativeTexPreview.hasNativeTextFocus?.()?insertNativePageBreak():structureCommands.newpage());
-groupButton(insert,['图片','Image'],()=>insertDocumentImage());
+groupButton(insert,['图片','Figure'],()=>insertDocumentImage(),'figure');
 groupButton(insert,['子图','Subfigure'],()=>nativeParagraphFormattingActive()?insertNativeImages(true):insertSubfigures(editor));
 const codeLanguageButton=groupButton(insert,['代码块','Code block'],editCodeBlockLanguage);
 async function editCodeBlockLanguage(){
@@ -6090,6 +6105,7 @@ const tikzButton=groupButton(insert,['TikZ','TikZ'],()=>{
   }catch(error){ console.error(error); alert('TikZ editor failed: '+(error?.message||error)); }
 });
 import { installMathFloatToolbar } from './ui/math-float-toolbar.js';
+import { installTextFloatToolbar } from './ui/text-float-toolbar.js';
 const files=header.querySelector('.tools');
 const attachFolder=groupButton(files,['关联资源目录','Attach asset folder'],()=>{
   const picker=document.createElement('input');
@@ -6215,7 +6231,7 @@ function applyNativeFormatPainter({marks,textStyle,paragraph:attributes}){
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,source,draft,change,projected));
 }
-homeRibbon=buildHomeRibbon(home,{documentClass:documentClassFromSource(documentParts.start),actions:{
+const homeActions={
   copy:()=>clipboard.copy().catch(reportClipboardError),
   cut:()=>clipboard.cut().catch(reportClipboardError),
   paste:mode=>clipboard.paste(mode).catch(reportClipboardError),
@@ -6266,7 +6282,8 @@ homeRibbon=buildHomeRibbon(home,{documentClass:documentClassFromSource(documentP
     return editor.chain().focus().setHeading({level,command:null}).updateAttributes('heading',{command}).run();
   },
   find:documentFind.show,
-}});
+};
+homeRibbon=buildHomeRibbon(home,{documentClass:documentClassFromSource(documentParts.start),actions:homeActions});
 formatPainter=installFormatPainter(editor,{button:homeRibbon.refs.formatPainter,getField:activeMath,
   prepareCapture:()=>!nativeTexPreview.hasNativeTextFocus?.()||nativeTexPreview.useTextSelection(),
   applyNative:applyNativeFormatPainter});
@@ -6669,11 +6686,12 @@ function syncImageTab(){
 editor.on('selectionUpdate',syncImageTab);
 editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageTab();});
 ribbon.append(tabs,files,home,insert,layoutGroup,tableGroup,formatGroup,referenceGroup,mathGroup,imagePanel.panel,subfigurePanel.panel,headerFooterPanel.panel);header.append(ribbon);tools.remove();
-groupButton(insert,'figure',()=>insertDocumentImage());
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
 installMathFloatToolbar({ editor });
+installTextFloatToolbar({editor,actions:homeActions,applyStyle:applyTextStyle,
+  isUnavailable:()=>Boolean(activeMath())||Boolean(nativeTexPreview.hasNativeTextFocus?.())});
 function restoreSettingsFocus() {
   // Native dialog focus restoration does not redraw CodeMirror's DOM selection.
   if (sourceView.editorView?.hasFocus) sourceView.focus();

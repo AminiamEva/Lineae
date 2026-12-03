@@ -34,7 +34,28 @@ function elementTranslateY(element){
   return parts.length>1?Number.parseFloat(parts[1])||0:0;
 }
 const metricCache=new Map();
-if(typeof document!=='undefined'){document.fonts?.addEventListener('loadingdone',()=>metricCache.clear());document.fonts?.ready.then(()=>metricCache.clear());}
+const ascentCache=new Map();
+// MathLive renders TeX's medmuskip/thickmuskip as fixed glue, so a justified
+// line must resize those registers too instead of only clipping the wrapper.
+const mathSpacing=new WeakMap();
+function resizeMathSpacing(field,ratio){
+  if(!field?._mathfield||mathSpacing.get(field)===ratio)return;
+  // Zero-ratio fields keep MathLive's own TeX defaults unless a previous line stretched them.
+  if(ratio===0&&!mathSpacing.has(field))return;
+  mathSpacing.set(field,ratio);
+  field.registers.medmuskip={glue:{dimension:Math.max(0,4+ratio*(ratio<0?4:2)),unit:'mu'}};
+  field.registers.thickmuskip={glue:{dimension:5*(1+Math.max(0,ratio)),unit:'mu'}};
+}
+// XeTeX SimSun sidebearings at 12pt, normalized to em.
+const simsunPunctuation={
+  '（':{left:6.796875/12,right:0,leftShrink:5.0625/12,rightShrink:0},
+  '，':{left:0,right:8.671875/12,leftShrink:0,rightShrink:7.21875/12},
+  '）':{left:0,right:6.796875/12,leftShrink:0,rightShrink:5.0625/12},
+  '。':{left:0,right:7.734375/12,leftShrink:0,rightShrink:6.09375/12},
+  '“':{left:5.625/12,right:0,leftShrink:3.984375/12,rightShrink:0},
+  '”':{left:0,right:5.8125/12,leftShrink:0,rightShrink:4.21875/12},
+};
+if(typeof document!=='undefined'){document.fonts?.addEventListener('loadingdone',()=>{metricCache.clear();ascentCache.clear();});document.fonts?.ready.then(()=>{metricCache.clear();ascentCache.clear();});}
 function browserMeasure(text,style){
   const font=style.font||[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');
   const id=font+'|'+style.letterSpacing+'|'+text;
@@ -42,21 +63,72 @@ function browserMeasure(text,style){
   context.font=font;const width=context.measureText(text).width+Math.max(0,text.length-1)*(parseFloat(style.letterSpacing)||0);
   if(metricCache.size>10000)metricCache.clear();metricCache.set(id,width);return width;
 }
+// Glyph ink, the box TeX uses for a line's height and depth (hbox H/D).
+// Measured at 1000px and scaled: canvas rounds bbox values to whole pixels, and
+// a rounded ascent is a 0.3px error on every sized line.
+function inkMetrics(text,{fontStyle,fontWeight,fontSize,fontFamily}){
+  if(!context)return null;
+  const size=parseFloat(fontSize)||16,key='ink|'+fontStyle+fontWeight+size+fontFamily+'|'+text;
+  if(metricCache.has(key))return metricCache.get(key);
+  const scale=size/1000;
+  context.font=[fontStyle,fontWeight,'1000px',fontFamily].join(' ');
+  const measured=context.measureText(text);
+  const box={a:measured.actualBoundingBoxAscent*scale,d:measured.actualBoundingBoxDescent*scale};
+  if(metricCache.size>10000)metricCache.clear();metricCache.set(key,box);return box;
+}
+// The ascent the browser actually lays out for a body-font line. Chrome rounds
+// the used font ascent to whole pixels, so canvas metrics cannot predict it.
+function naturalLineAscent(element,probe){
+  const style=getComputedStyle(element);
+  const key=[style.fontFamily,style.fontStyle,style.fontWeight,style.fontSize,style.lineHeight,probe].join('|');
+  if(ascentCache.has(key))return ascentCache.get(key);
+  const line=document.createElement('span'),baseline=document.createElement('i');
+  line.style.cssText='position:fixed;visibility:hidden;white-space:pre;top:0;left:0;';
+  for(const prop of ['fontFamily','fontStyle','fontSize','fontWeight','lineHeight'])line.style[prop]=style[prop];
+  baseline.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+  line.append(document.createTextNode(probe),baseline);
+  document.body.append(line);
+  const ascent=baseline.getBoundingClientRect().top-line.getBoundingClientRect().top;
+  line.remove();
+  if(ascentCache.size>200)ascentCache.clear();
+  ascentCache.set(key,ascent);
+  return ascent;
+}
 function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,measure=browserMeasure){
   const runs=[],atoms=new Map(),style=getComputedStyle(element),zoom=layoutScale(element.closest('.document-page'));let text='';
   node.forEach((child,offset)=>{
     const from=start+1+offset;
     if(child.isText){
-      const point=editor.view.domAtPos(from,1),dom=point.node.nodeType===3?point.node.parentElement:point.node;
+      // domAtPos at a child's first position is a boundary and returns the
+      // block plus a child offset, not the child's own rendered node. Descend
+      // to that node (skipping the widget spans our decorations insert) so a
+      // sized run measures with its own font instead of the block's.
+      const point=editor.view.domAtPos(from,1);let dom=point.node;
+      if(dom.nodeType===1){let rendered=dom.childNodes[point.offset];while(rendered?.nodeType===1&&rendered.classList?.contains('ProseMirror-widget'))rendered=rendered.nextSibling;if(rendered)dom=rendered;}
+      if(dom.nodeType===3)dom=dom.parentElement;
       runs.push({from:text.length,to:text.length+child.text.length,style:getComputedStyle(dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom)});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
-    else if(child.isInline){const dom=editor.view.nodeDOM(from),mathLayout=profile.engine==='xelatex'&&child.type.name==='math'?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize)):null;atoms.set(text.length,{from,kind:child.type.name,simpleMath:child.type.name==='math'&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});text+='\ufffc'.repeat(child.nodeSize);}
+    else if(child.isInline){
+      const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
+      const mathLayout=profile.engine==='xelatex'&&math&&!(options.cjkMath&&containsCjk(child.attrs.latex))
+        ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize)):null;
+      atoms.set(text.length,{from,kind:child.type.name,simpleMath:math&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,
+        width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});
+      text+='\ufffc'.repeat(child.nodeSize);
+    }
   });
   const styleAt=offset=>runs.find(run=>offset>=run.from&&offset<run.to)?.style??style;
   const width=(value,offset)=>{
     let result=0;for(const run of runs){const from=Math.max(offset,run.from),to=Math.min(offset+value.length,run.to);if(to>from)result+=measure(value.slice(from-offset,to-offset),run.style);}return result;
   };
-  const items=[];const emit=item=>items.push(item);let spaceFactor=1000;
+  const items=[];const emit=item=>{
+    if(item.type==='box'&&context&&item.mathWidth==null){
+      const offset=item.from-start-1,source=text.slice(offset,offset+(item.to-item.from)),local=styleAt(offset);
+      const ink=source&&!source.includes('\ufffc')?inkMetrics(source,local):null;
+      if(ink){item.inkAsc=ink.a;item.inkDesc=ink.d;}
+    }
+    items.push(item);
+  };let spaceFactor=1000;
   const chinese=containsCjk(text),baseline=options.baselineSkipPx??(parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2);
   const cjkFamily=(node.type.name==='heading'&&style.getPropertyValue('--tex-heading-cjk-family'))||style.getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'FandolSong';
   const em=parseFloat(style.fontSize)||16;
@@ -86,10 +158,11 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
     }
     if(value==='\ufffc'){
       const atom=atoms.get(at);if(atom)emit({type:'box',width:atom.mathWidth??atom.width/zoom,stretch:atom.mathStretch,shrink:atom.mathShrink,from,to:from+atom.size,simpleMath:metric&&atom.simpleMath,mathWidth:atom.mathWidth});
+      if(profile.engine==='xelatex'&&atom?.kind==='math')spaceFactor=1000;
       if(!metric&&atom?.kind==='math'&&cjkChar(pieces[n+1]?.[0]??'')){
         const localEm=parseFloat(local.fontSize)||em;
         const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-        if(glue.width||glue.stretch||glue.shrink){if(!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+atom.size,to:from+atom.size});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+atom.size,to:from+atom.size,cjk:true});}
+        if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'?options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+atom.size,to:from+atom.size});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+atom.size,to:from+atom.size,cjk:true});}
       }
       continue;
     }
@@ -131,7 +204,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
     } else if(!metric&&chinese&&isCjkPunctuation(value)){
       const font=[local.fontStyle,local.fontWeight,local.fontSize,cjkFamily].join(' ');context.font=font;
       const metrics=context.measureText(value),localEm=parseFloat(local.fontSize),weight=Number(local.fontWeight)>=600?'bold':'regular';
-      const calibrated=options.punctuationMetrics?.[value]??(calibratedFont?fandolPunctuation[weight][value]:null);
+      const calibrated=options.punctuationMetrics?.[value]??(calibratedFont?fandolPunctuation[weight][value]:/SimSun/i.test(cjkFamily)?simsunPunctuation[value]:null);
       const {before,after,boxWidth}=punctuationMetrics({character:value,style:punctStyle,calibrated,metrics,em:localEm,opening:isOpening(value),closing:isClosing(value)});
       const punctRatio=isMiddlePunct(value)?punctStyle.mixedPunctRatio:punctStyle.fixedPunctRatio;
       const beforeShrink=calibrated?.leftShrink==null?Math.min(localEm/2,before):calibrated.leftShrink*localEm*punctRatio;
@@ -197,7 +270,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
         if(options.checkSingle&&!trailing)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
       }else if(!refOutgoing&&mixed){
         const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-        if(glue.width||glue.stretch||glue.shrink){if(!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
+        if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'&&nextMath?options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
       }else if(!refOutgoing&&(valueCjk||isCjkPunctuation(value))&&(nextCjk||isCjkPunctuation(next))){
         const glue=cjkCjkGlue(localEm,local);
         emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});
@@ -516,6 +589,22 @@ function layoutXeTableCaption(caption,options,profile,metric,measure){
 function widget(position,classes,width=0){
   return Decoration.widget(position,()=>{const span=document.createElement('span');span.className=classes;span.contentEditable='false';span.setAttribute('aria-hidden','true');if(width){span.style.width=Math.max(0,width)+'px';if(width<0)span.style.marginLeft=width+'px';}return span;},{side:-1,key:classes+position+':'+width,ignoreSelection:true});
 }
+// side:1 keeps the strut after the previous line's break widget, which shares
+// its position; the margin is in the key because ProseMirror reuses DOM by key.
+function lineStrut(position,ascent,lineNumber){
+  return Decoration.widget(position,()=>{const span=document.createElement('span');span.className='tex-line-strut';span.contentEditable='false';span.setAttribute('aria-hidden','true');span.style.marginTop=ascent.toFixed(2)+'px';return span;},{side:1,key:'strut'+lineNumber+':'+position+':'+ascent.toFixed(2),ignoreSelection:true});
+}
+// TeX's interline glue (TeXbook p.79; LaTeX \lineskiplimit=0pt, \lineskip=1pt):
+// the baseline distance is max(\baselineskip, depth(prev)+height(this)+\lineskip).
+// Returned values are the extra ascent a line needs over its natural line box.
+export function interlineExtras(lines,{lineHeight,lineskip,firstDepth}){
+  let previousDepth=firstDepth;const extras=[];
+  for(const {height,depth} of lines){
+    extras.push(Math.max(0,previousDepth+height+lineskip-lineHeight));
+    previousDepth=depth;
+  }
+  return extras;
+}
 export function wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom=1}){
   const top=elementTop+line*lineHeight,bottom=top+lineHeight;
   let available=baseWidth;
@@ -709,11 +798,42 @@ export function installParagraphLayout(editor,profile){
         return false;
       }
       entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
+      // XeLaTeX measures a line from its glyph ink; sizes runs collapse their
+      // CSS line box (pages.css), so each line's TeX ascent comes from a strut.
+      const vertical=profile.engine==='xelatex'&&context?(()=>{
+        const cjkFamily=(isHeading&&style.getPropertyValue('--tex-heading-cjk-family'))||style.getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'FandolSong';
+        const cjkFont={fontStyle:style.fontStyle,fontWeight:style.fontWeight,fontSize:style.fontSize,fontFamily:cjkFamily};
+        const firstDepth=inkMetrics('中',cjkFont)?.d??0;
+        const ink=plan.lines.map(line=>{
+          let height=0,depth=0;
+          for(let index=line.start;index<line.end;index++){
+            const item=items[index];
+            if(item.inkAsc===undefined)continue;
+            if(item.inkAsc>height)height=item.inkAsc;
+            if(item.inkDesc>depth)depth=item.inkDesc;
+          }
+          return {height,depth:height?depth:firstDepth};
+        });
+        // LaTeX \lineskip is 1pt (96/72.27 px) with \lineskiplimit 0pt.
+        return {extras:interlineExtras(ink,{lineHeight:lineHeightLayout,lineskip:96/72.27,firstDepth}),probe:containsCjk(node.textContent)?'中':'x'};
+      })():null;
+      let strutSignature='';
       for(const [lineNumber,line] of plan.lines.entries()){
         const last=lineNumber===plan.lines.length-1;
+        if(vertical&&vertical.extras[lineNumber]>0.05){
+          const extra=vertical.extras[lineNumber],first=items[line.start];
+          entries.push(lineStrut(first.type==='glue'?Math.max(first.from,first.to):first.from,naturalLineAscent(element,vertical.probe)+extra,lineNumber));
+          strutSignature+=lineNumber+':'+extra.toFixed(2)+',';
+        }
         for(let index=line.start;index<line.end;index++){
           const item=items[index];
-          if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined)entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(item.mathWidth!==null&&item.mathWidth!==undefined?{style:'width:'+item.mathWidth+'px'}:{})}));
+          if(item.mathWidth!==null&&item.mathWidth!==undefined)resizeMathSpacing(editor.view.nodeDOM(item.from)?.querySelector('math-field'),last?0:line.ratio);
+          if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined){
+            // TeX keeps inline math as nodes in the paragraph list, so its
+            // internal atom glue is part of the line's stretch and shrink.
+            const mathWidth=item.mathWidth===null||item.mathWidth===undefined?item.mathWidth:item.mathWidth+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch));
+            entries.push(Decoration.node(item.from,item.to,{...(item.simpleMath?{class:'tex-simple-math'}:{}),...(mathWidth!==null&&mathWidth!==undefined?{style:'width:'+mathWidth+'px'}:{})}));
+          }
           // The CJK punctuation font splits ascent/descent differently from the
           // paragraph strut; inheriting its line-height deepens every such line.
           if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
@@ -738,7 +858,7 @@ export function installParagraphLayout(editor,profile){
           if(!end.forced)entries.push(widget(end.to,'tex-paragraph-break'));
         }
       }
-      signature+='|'+start+':'+baseWidth+':'+wraps.map(w=>w.remaining+','+w.width.toFixed(1)+','+w.columnsep.toFixed(1)+','+w.overhang.toFixed(1)+','+w.side+','+w.marginTop.toFixed(2)+','+w.marginBottom.toFixed(2)).join(';')+':'+items.map(item=>item.punctuation && metric ? [item.width,item.before,item.after,item.font].join('/') : item.width.toFixed(3)).join(',')+':'+plan.lines.map(line=>line.end+','+line.ratio.toFixed(5)).join(';');
+      signature+='|'+start+':'+baseWidth+':'+wraps.map(w=>w.remaining+','+w.width.toFixed(1)+','+w.columnsep.toFixed(1)+','+w.overhang.toFixed(1)+','+w.side+','+w.marginTop.toFixed(2)+','+w.marginBottom.toFixed(2)).join(';')+':'+items.map(item=>item.punctuation && metric ? [item.width,item.before,item.after,item.font].join('/') : item.width.toFixed(3)).join(',')+':'+plan.lines.map(line=>line.end+','+line.ratio.toFixed(5)).join(';')+'|'+strutSignature;
       if(active.length)consume(plan.lines.length);
       return false;
     };
