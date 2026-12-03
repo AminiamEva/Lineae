@@ -6,6 +6,7 @@ import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 import {sourceProjection, richSourceChanges} from '../apps/web/src/editor/source-sync.js';
+import {writeGlobalColumns} from '../apps/web/latex/columns.mjs';
 
 // ID, class, verbatim option slice (null when the corpus line has no [...]),
 // and the options the local XeLaTeX profile must leave opaque/Source.
@@ -160,6 +161,134 @@ test('editing the body never rewrites an opaque class declaration', () => {
     text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
   assert.equal(actual, source.replace('First.', 'Edited.'));
   assert.ok(actual.includes('\\documentclass[draft, pdftex, a4paper, 12pt, openbib,]{article}'));
+});
+
+test('D093/D174/D244 leqno/fleqn only feed the current display layout', () => {
+  // leqno moves the number to the left margin; fleqn starts the display at
+  // \mathindent = \leftmargini. Both leave the page and paragraph registers.
+  const plainArticle = typesetProfile('\\documentclass{article}');
+  assert.deepEqual(plainArticle.displayMath, {numberSide: 'right', align: 'center', indent: 25});
+  const d174 = typesetProfile('\\documentclass[fleqn]{article}');
+  assert.deepEqual(d174.displayMath, {numberSide: 'right', align: 'left', indent: 25});
+  assert.deepEqual(d174.pageLayout, plainArticle.pageLayout);
+  assert.deepEqual(d174.paragraphContext, plainArticle.paragraphContext);
+  const d093 = typesetProfile('\\documentclass[leqno,12pt]{article}');
+  assert.deepEqual(d093.displayMath, {numberSide: 'left', align: 'center', indent: 30});
+  assert.deepEqual(d093.pageLayout, typesetProfile('\\documentclass[12pt]{article}').pageLayout);
+  const d244 = typesetProfile('\\documentclass[12pt, a4paper, oneside, fleqn]{report}');
+  assert.deepEqual(d244.displayMath, {numberSide: 'right', align: 'left', indent: 30});
+  assert.deepEqual(d244.pageLayout,
+    typesetProfile('\\documentclass[12pt, a4paper, oneside]{report}').pageLayout);
+  // twocolumn takes \leftmargini 2em of the class normalsize.
+  assert.deepEqual(typesetProfile('\\documentclass[twocolumn,fleqn]{article}').displayMath,
+    {numberSide: 'right', align: 'left', indent: 20});
+  const eleven = typesetProfile('\\documentclass[11pt,fleqn]{article}').displayMath;
+  assert.ok(Math.abs(eleven.indent - 27.375) < 1e-9);
+  // minimal declares no math options and an unknown class is not trusted.
+  assert.equal(typesetProfile('\\documentclass[fleqn]{minimal}').displayMath, null);
+  assert.deepEqual(typesetProfile('\\documentclass[fleqn]{minimal}').unsupportedClassOptions, ['fleqn']);
+  assert.equal(typesetProfile('\\documentclass[fleqn]{foobar}').displayMath, null);
+  assert.equal(typesetProfile('\\documentclass[9pt,fleqn]{article}').displayMath, null);
+});
+
+test('opaque paper spellings keep the class default, never a mapping', () => {
+  // D160/D178/D195: the unknown spelling is ignored exactly like XeLaTeX
+  // ignores it; the profile equals the same class without the spelling and
+  // the option stays reported. No fallback poses as support for it.
+  for (const [source, base, option] of [
+    ['\\documentclass[12pt,lettersize,twoside]{article}', '\\documentclass[12pt,twoside]{article}', 'lettersize'],
+    ['\\documentclass[paper=a4]{article}', '\\documentclass{article}', 'paper=a4'],
+    ['\\documentclass[letter,12pt]{book}', '\\documentclass[12pt]{book}', 'letter'],
+  ]) {
+    const profile = typesetProfile(source);
+    assert.deepEqual(profile.unsupportedClassOptions, [option], source);
+    assert.deepEqual(profile.pageLayout, typesetProfile(base).pageLayout, source);
+    assert.deepEqual(profile.displayMath, typesetProfile(base).displayMath, source);
+    assert.equal(writeGlobalColumns(source, 1), source, source);
+  }
+  // D161: 9pt keeps the 10pt display fallback marked non-authoritative and
+  // never borrows the extsizes 9pt page table.
+  const nine = typesetProfile('\\documentclass[9pt,letterpaper]{article}');
+  assert.equal(nine.classSize, 10);
+  assert.equal(nine.classSizeAuthoritative, false);
+  assert.equal(nine.displayMath, null);
+  assert.deepEqual(nine.unsupportedClassOptions, ['9pt']);
+  assert.equal(nine.pageLayout.textWidth, 345);
+  assert.notEqual(nine.pageLayout.textWidth,
+    typesetProfile('\\documentclass[9pt]{extarticle}').pageLayout.textWidth);
+});
+
+test('opaque package/macro options are never mapped onto page parameters', () => {
+  // D043/D087/D114/D151/D152: the unknown spelling contributes nothing; the
+  // rest of the declaration keeps serving the current paragraph.
+  for (const [source, base, option] of [
+    ['\\documentclass[headsepline]{book}', '\\documentclass{book}', 'headsepline'],
+    ['\\documentclass[11pt,table,a4paper]{article}', '\\documentclass[11pt,a4paper]{article}', 'table'],
+    ['\\documentclass[a4paper,BCOR=8.25mm]{report}', '\\documentclass[a4paper]{report}', 'BCOR=8.25mm'],
+    ['\\documentclass[\\fsc]{article}', '\\documentclass{article}', '\\fsc'],
+    ['\\documentclass[\\papertype]{article}', '\\documentclass{article}', '\\papertype'],
+  ]) {
+    const profile = typesetProfile(source);
+    assert.deepEqual(profile.unsupportedClassOptions, [option], source);
+    assert.deepEqual(profile.pageLayout, typesetProfile(base).pageLayout, source);
+    assert.equal(profile.classOptionsRaw,
+      /\[([^\]]*)\]/.exec(source)[1], source);
+  }
+  // D170: a4paper and 12pt still apply beside pdftex/openbib and the empty
+  // trailing option, which stay in the raw slice only.
+  const d170 = typesetProfile('\\documentclass[draft, pdftex, a4paper, 12pt, openbib,]{article}');
+  assert.equal(d170.pageLayout.paper, 'a4');
+  assert.equal(d170.classSize, 12);
+  assert.deepEqual(d170.unsupportedClassOptions, ['pdftex', 'openbib']);
+  assert.equal(d170.classOptionsRaw, 'draft, pdftex, a4paper, 12pt, openbib,');
+});
+
+test('language options keep source order and are never normalized', () => {
+  const raw = 'british,american,australian,canadian,newzealand,en-GG,en-JE,en-IM,en-MT,en-IE';
+  const source = `\\documentclass[${raw}]{article}`;
+  const declaration = classDeclaration(source);
+  assert.equal(declaration.classOptionsRaw, raw);
+  assert.deepEqual(declaration.options, raw.split(','));
+  assert.deepEqual(declaration.unsupportedClassOptions, raw.split(','));
+  assert.equal(writeGlobalColumns(source, 1), source);
+  const profile = typesetProfile(source);
+  assert.deepEqual(profile.pageLayout, typesetProfile('\\documentclass{article}').pageLayout);
+  assert.equal(profile.displayMath.align, 'center');
+  // D171: regional spellings keep their order and add nothing to the page.
+  const regional = 'en-GB,en-US,en-AU';
+  const d171 = typesetProfile(`\\documentclass[${regional}]{article}`);
+  assert.equal(d171.classOptionsRaw, regional);
+  assert.deepEqual(d171.unsupportedClassOptions, regional.split(','));
+  assert.deepEqual(d171.pageLayout, typesetProfile('\\documentclass{article}').pageLayout);
+  // D173: english beside valid a4paper/10pt stays raw; the valid options act.
+  const d173 = typesetProfile('\\documentclass[english,a4paper,10pt]{article}');
+  assert.equal(d173.classOptionsRaw, 'english,a4paper,10pt');
+  assert.deepEqual(d173.unsupportedClassOptions, ['english']);
+  assert.deepEqual(d173.pageLayout, typesetProfile('\\documentclass[a4paper,10pt]{article}').pageLayout);
+  // D169: draft alone is a known option and changes no local parameter.
+  const d169 = typesetProfile('\\documentclass[draft]{article}');
+  assert.deepEqual(d169.unsupportedClassOptions, []);
+  assert.deepEqual(d169.pageLayout, typesetProfile('\\documentclass{article}').pageLayout);
+});
+
+test('editing beside a Raw complex environment never rewrites its bytes', () => {
+  const body = '\\begin{titlingpage}\r\n\\centering TITLE $x$\r\n\\end{titlingpage}';
+  const source = `\\documentclass{article}\r\n\\begin{document}\r\nBefore.\r\n\r\n${body}\r\n\r\nAfter.\r\n\\end{document}\r\n`;
+  const content = parseDocument(source).blocks
+    .flatMap(block => importBlocks(block, {documentClass: 'article'}));
+  const document = {type: 'doc', content};
+  assert.deepEqual(content.map(node => node.type), ['paragraph', 'raw', 'paragraph']);
+  const projection = sourceProjection(source, document);
+  const raw = projection.blocks.find(block => block.raw.includes('titlingpage'));
+  assert.equal(raw.editable, false);
+  document.content[2].content[0].text = 'Edited.';
+  const edits = richSourceChanges(projection, document);
+  assert.ok(edits);
+  assert.ok(edits.every(edit => edit.from >= projection.blocks[2].from));
+  const actual = edits.toReversed().reduce((text, edit) =>
+    text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
+  assert.equal(actual, source.replace('After.', 'Edited.'));
+  assert.ok(actual.includes(body));
 });
 
 test('a missing class declaration is reported, not invented', () => {

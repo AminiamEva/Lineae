@@ -378,6 +378,19 @@ function abstractLayout(baseClassName, classSize, metrics, normal, options, twoc
   };
 }
 
+// fleqn.clo sets \mathindent to \leftmargini (2.5em of the class normalsize,
+// 2em in twocolumn) and starts every display at it; leqno.clo moves the
+// equation number to the left margin. These are the only local display
+// parameters the existing layout consumes: counters, \eqref and the global
+// math state stay with XeLaTeX.
+function displayMathLayout(metrics, options, twocolumn) {
+  return {
+    numberSide: options.includes('leqno') ? 'left' : 'right',
+    align: options.includes('fleqn') ? 'left' : 'center',
+    indent: metrics.normal * (twocolumn ? 2 : 2.5),
+  };
+}
+
 // Local line-box context for the current paragraph. Only a class declaration
 // the browser can trust may drive the page frame and the breaker: an unknown
 // class/size keeps the display fallback, and geometry.sty (or a runtime
@@ -479,6 +492,8 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const abstract = classSizeAuthoritative
     ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings)
     : null;
+  const displayMath = classSizeAuthoritative && classGroup !== 'minimal'
+    ? displayMathLayout(metrics, options, pageLayout.twocolumn) : null;
   // book.cls starts in headings, and ctex's heading machinery selects headings
   // for article-like classes; report (ctexrep included) keeps plain.
   const defaultStyle = baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
@@ -495,6 +510,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     classSizeAuthoritative,
     headingParameters: headings,
     abstractLayout: abstract,
+    displayMath,
     pageStyle: pagestyle || defaultStyle,
     twoside,
     pageLayout,

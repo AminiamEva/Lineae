@@ -539,6 +539,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       page.style.setProperty('--tex-abstract-title-align',abstract.titleAlign);
     }
     else delete page.dataset.abstractKind;
+    // fleqn/leqno change only the current display's local layout: \mathindent,
+    // number side and alignment. The equation counter and references stay with
+    // XeLaTeX; every other engine keeps the previous display presentation.
+    const displayMath=engineProfile.engine==='xelatex'?profile.displayMath:null;
+    if(displayMath){
+      page.dataset.displayMathNumberSide=displayMath.numberSide;
+      page.dataset.displayMathAlign=displayMath.align;
+      page.style.setProperty('--tex-math-indent',cssPt(displayMath.indent));
+    }else{
+      delete page.dataset.displayMathNumberSide;
+      delete page.dataset.displayMathAlign;
+      page.style.removeProperty('--tex-math-indent');
+    }
     if (profile.latinFeatures) {
       const {kerning, ligatures} = profile.latinFeatures;
       // ProseMirror's editing stylesheet disables liga via the lower-level

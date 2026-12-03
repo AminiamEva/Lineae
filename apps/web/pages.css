@@ -1974,6 +1974,14 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
    width; \newpage, \thispagestyle{empty} and \setcounter stay with XeLaTeX. */
 .document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] { margin:0; }
 .document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+/* fleqn starts the current display at the class \mathindent; leqno moves the
+   number to the left margin. Only these local display parameters change: the
+   equation counter and references stay with XeLaTeX. */
+.document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display { justify-content:flex-start; padding-inline-start:var(--tex-math-indent,2.5em); }
+.document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:3em; }
+.document-page[data-engine="xelatex"][data-display-math-align="left"][data-display-math-number-side="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:0; }
+.document-page[data-engine="xelatex"][data-display-math-number-side="left"] .ProseMirror .math-equation-numbers { left:.4em; right:auto; }
+.document-page[data-engine="xelatex"][data-display-math-number-side="left"] .ProseMirror .math-equation-numbers > span { place-items:center start; }
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolSong-Regular.woff2") format("woff2");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:700;src:url("./assets/fonts/fandol/FandolSong-Bold.woff2") format("woff2");font-display:swap;ascent-override:113.3%;descent-override:29.5%;line-gap-override:0%;}
 @font-face{font-family:"FandolHei";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolHei-Regular.otf") format("opentype");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
