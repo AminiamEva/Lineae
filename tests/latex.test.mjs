@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parseDocument } from '../apps/web/latex/document.mjs';
 import { parseInline } from '../apps/web/latex/inline.mjs';
-import { exportDocument, resolvePackages } from '../apps/web/latex/packages.mjs';
+import { exportDocument, packageDeclarations, packageDiagnostics, resolvePackages } from '../apps/web/latex/packages.mjs';
+import { resolveEngine, tikzRuntime } from '../apps/web/src/typesetting/engine-resolution.mjs';
 import { alignmentLabelRange, appendAlignmentPair, mathDocumentSource, mathEditorSource, numberedMathRows } from '../apps/web/latex/math-environments.mjs';
 
 test('alignment label commands map only the requested numbered row',()=>{
@@ -590,4 +592,126 @@ test('a tabular pasted directly after text is split into paragraph and table', a
   assert.deepEqual(nodes.map(node=>node.type),['paragraph','table']);
   assert.equal(nodes[0].content[0].text,'Before.');
   assert.equal(nodes[1].content.length,2);
+});
+
+const classification = JSON.parse(readFileSync(new URL('./fixtures/xelatex-1c/classification.json', import.meta.url), 'utf8'));
+
+test('classifies every audited 1C package and environment exactly once', () => {
+  const doc = readFileSync(new URL('../docs/xelatex-documentclass-audit/02-work-breakdown.md', import.meta.url), 'utf8');
+  const between = (from, to) => {
+    const start = doc.indexOf(from);
+    return doc.slice(start, doc.indexOf(to, start));
+  };
+  const pRows = [...between('#### 宏包（160 项）', '#### 环境（15 项）').matchAll(/^\| (P\d+) \| `([^`]*)` \| ([^|]*?) \| \d+ \| \d+ \|$/gm)]
+    .map(m => [m[1], m[2], m[3].trim() === '—' ? null : m[3].trim().replace(/^`|`$/g, '')]);
+  const eRows = [...between('#### 环境（15 项）', '### 块 1D').matchAll(/^\| (E\d+) \| `([^`]*)` \| \d+ \| \d+ \|$/gm)]
+    .map(m => [m[1], m[2]]);
+  assert.equal(pRows.length, 160);
+  assert.equal(eRows.length, 15);
+  assert.deepEqual(classification.packages.map(r => [r.id, r.name, r.options]), pRows);
+  assert.deepEqual(classification.environments.map(r => [r.id, r.name]), eRows);
+
+  const rows = [...classification.packages, ...classification.environments];
+  assert.equal(new Set(rows.map(r => r.id)).size, 175, 'each audited ID appears once');
+  const categorySteps = { '常见最小布局': [2, 3, 6], '仅参数': [5, 7], 'opaque': [8] };
+  for (const row of rows) assert.ok(categorySteps[row.category]?.includes(row.step), row.id);
+  const counts = list => ({
+    minimal: list.filter(r => r.category === '常见最小布局').length,
+    params: list.filter(r => r.category === '仅参数').length,
+    opaque: list.filter(r => r.category === 'opaque').length,
+  });
+  assert.deepEqual({ packages: counts(classification.packages), environments: counts(classification.environments) },
+    { packages: { minimal: 7, params: 77, opaque: 76 }, environments: { minimal: 9, params: 2, opaque: 4 } });
+  assert.deepEqual(classification.counts, { packages: { minimal: 7, params: 77, opaque: 76 }, environments: { minimal: 9, params: 2, opaque: 4 } });
+});
+
+test('reads each audited package declaration lexically without interpreting it', () => {
+  for (const row of classification.packages) {
+    const declaration = '\\usepackage' + (row.options === null ? '' : '[' + row.options + ']') + '{' + row.name + '}';
+    const source = '\\documentclass{article}\n' + declaration + '\n\\begin{document}\n';
+    const records = packageDeclarations(source);
+    assert.equal(records.length, 1, row.id + ' ' + declaration);
+    const [record] = records;
+    assert.deepEqual([record.name, record.optionsRaw], [row.name, row.options], row.id);
+    assert.equal(source.slice(record.from, record.to), declaration, row.id + ' keeps its source range');
+    const opaque = row.id === 'P903';
+    assert.equal(record.opaque, opaque, row.id + ' keeps literal options readable');
+    const diagnostics = packageDiagnostics(source);
+    assert.equal(diagnostics.length, opaque ? 1 : 0, row.id);
+    if (opaque) {
+      assert.deepEqual(Object.keys(diagnostics[0]), ['key', 'value', 'reason']);
+      assert.match(diagnostics[0].reason, /not interpreted by the frontend/);
+    }
+  }
+});
+
+test('keeps declaration records identical across line endings and lexical traps', () => {
+  const lines = [
+    '\\documentclass{article}',
+    '\\usepackage[utf8]{inputenc,fontenc}',
+    '% \\usepackage{commented}',
+    '\\RequirePackage{fix-cm}',
+    '\\% \\usepackage{after-escaped-percent}',
+    '{\\usepackage{hidden-in-group}}',
+    '\\newcommand{\\fake}{\\usepackage{hidden-in-macro}}',
+    '\\newif\\ifdraft',
+    '\\ifdraft\\usepackage{draftwatermark}\\fi',
+    '\\usepackage{graphicx}',
+    '\\begin{document}',
+    '\\usepackage{body}',
+  ];
+  const tuples = text => packageDeclarations(text).map(r => [r.name, r.optionsRaw, r.opaque]);
+  const expected = [
+    ['inputenc', 'utf8', false], ['fontenc', 'utf8', false], ['fix-cm', null, false],
+    ['after-escaped-percent', null, false], ['draftwatermark', null, true], ['graphicx', null, false],
+  ];
+  assert.deepEqual(tuples(lines.join('\n')), expected);
+  assert.deepEqual(tuples(lines.join('\r\n')), expected);
+  const conditional = packageDiagnostics(lines.join('\r\n'));
+  assert.deepEqual(conditional.map(d => d.key), ['draftwatermark']);
+  assert.match(conditional[0].reason, /conditional.*not interpreted by the frontend/);
+  const dynamic = packageDeclarations('\\documentclass{article}\n\\usepackage{\\pkgname}\n\\usepackage{after}');
+  assert.deepEqual(dynamic.map(r => [r.name, r.opaque]), [['\\pkgname', true], ['after', false]]);
+  assert.match(packageDiagnostics('\\usepackage{\\pkgname}')[0].reason, /list is not literal.*not interpreted by the frontend/);
+});
+
+test('keeps raw option spelling including comments, line breaks and nested groups', () => {
+  const source = '\\documentclass{article}\r\n\\usepackage % note\r\n [activate={true,nocompatibility},\r\n final, tracking=false]\r\n {microtype}\r\n\\begin{document}\r\n';
+  const [record] = packageDeclarations(source);
+  assert.equal(record.name, 'microtype');
+  assert.equal(record.optionsRaw, 'activate={true,nocompatibility},\r\n final, tracking=false');
+  assert.equal(record.opaque, false);
+  assert.equal(source.slice(record.from, record.to),
+    '\\usepackage % note\r\n [activate={true,nocompatibility},\r\n final, tracking=false]\r\n {microtype}');
+});
+
+test('keeps the audited preamble byte-for-byte through an untouched round trip', () => {
+  for (const eol of ['\n', '\r\n']) {
+    const declarations = classification.packages.map(row =>
+      '\\usepackage' + (row.options === null ? '' : '[' + row.options + ']') + '{' + row.name + '}');
+    const preamble = ['\\documentclass{article}', '% audited 1C package declarations', ...declarations].join(eol) + eol;
+    const body = '中文段落与 English mixed.' + eol + eol + 'Second paragraph.' + eol;
+    const source = preamble + '\\begin{document}' + eol + body + '\\end{document}' + eol;
+    const parsed = parseDocument(source);
+    assert.ok(parsed, 'opens with the audited preamble');
+    assert.equal(parsed.eol, eol);
+    assert.equal(parsed.blocks.join(''), body);
+    assert.equal(exportDocument(parsed, parsed.blocks.join('')), source);
+    const exported = exportDocument(parsed, '\\includegraphics{plot.png}' + eol);
+    for (const declaration of declarations) assert.ok(exported.includes(declaration), declaration);
+    assert.ok(exported.includes('\\usepackage{graphicx}'));
+  }
+});
+
+test('keeps fontspec and unicode-math out of Xe engine evidence', () => {
+  for (const source of ['\\usepackage{fontspec}', '\\usepackage[no-math]{fontspec}', '\\usepackage{unicode-math}']) {
+    const result = resolveEngine({ source });
+    assert.deepEqual([result.evidence, result.resolvedEngine], [[], 'lualatex'], source);
+  }
+  assert.equal(tikzRuntime('\\usepackage{fontspec}'), 'unicode');
+  assert.equal(tikzRuntime('\\usepackage{unicode-math}'), 'unicode');
+  assert.equal(tikzRuntime('\\usepackage{xeCJK}'), 'unsupported-xe');
+  const cjk = resolveEngine({ source: '\\usepackage[fallback]{xeCJK}' });
+  assert.deepEqual(cjk.evidence.map(e => [e.engine, e.detail]), [['xelatex', 'xeCJK']]);
+  assert.equal(cjk.resolvedEngine, 'xelatex');
 });

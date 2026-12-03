@@ -1,5 +1,6 @@
 import { theoremNames } from './theorem.mjs';
 import { analyzeCtexSource, LUA_CTEX_FONTSET } from './ctex-source.mjs';
+import { sourceStructure, groupEnd } from './source-structure.mjs';
 
 // Each rule describes a feature emitted by the editor or recognized in source.
 // Dependencies are added only when that feature appears in the document body.
@@ -49,6 +50,103 @@ function declaredPackages(preamble) {
     /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g,
   );
   return new Set(Array.from(declarations).flatMap(match => match[1].split(',').map(name => name.trim())));
+}
+
+const packageCommands = new Set(['\\usepackage', '\\RequirePackage']);
+
+function skipTrivia(source, index) {
+  const trivia = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
+  trivia.lastIndex = index;
+  trivia.exec(source);
+  return trivia.lastIndex;
+}
+
+// Declaration arguments are opaque data: blank them out for the structural
+// scan so \verb, \if... or braces inside them cannot derail later declarations.
+function maskedForScan(source) {
+  // Same-length view with comments blanked, so commented-out declarations
+  // never trigger masking of real source.
+  const visible = source.replace(/\\[\\%]|%[^\r\n]*/g, match => match.startsWith('%') ? ' '.repeat(match.length) : match);
+  let masked = source;
+  const pattern = /\\(?:usepackage|RequirePackage)\s*\[?/g;
+  for (let match; (match = pattern.exec(source));) {
+    if (visible[match.index] !== '\\') continue;
+    let cursor = match.index + match[0].length - (match[0].endsWith('[') ? 1 : 0);
+    if (source[cursor] === '[') {
+      const close = groupEnd(source, cursor);
+      if (close < 0) return masked;
+      masked = masked.slice(0, cursor + 1) + masked.slice(cursor + 1, close - 1).replace(/[^\r\n]/g, ' ') + masked.slice(close - 1);
+      pattern.lastIndex = close;
+      cursor = skipTrivia(source, close);
+    }
+    if (source[cursor] !== '{') continue;
+    const close = groupEnd(source, cursor);
+    if (close < 0) return masked;
+    masked = masked.slice(0, cursor + 1) + masked.slice(cursor + 1, close - 1).replace(/[^\r\n]/g, ' ') + masked.slice(close - 1);
+    pattern.lastIndex = close;
+  }
+  return masked;
+}
+
+// Lexical package declarations for analysis and diagnostics. Records keep the
+// exact option spelling and source range; nothing here is expanded or executed.
+export function packageDeclarations(preamble = '') {
+  const text = String(preamble || '');
+  const masked = maskedForScan(text);
+  const records = [];
+  let condition = 0, skipOperand = false;
+  const push = (name, optionsRaw, from, to, opaque, reason) => records.push({ name, optionsRaw, from, to, opaque, reason });
+  for (const token of sourceStructure(masked)) {
+    if (token.kind === 'invalid') break;
+    if (token.kind === 'begin' && token.topLevel && token.value === '\\begin{document}') break;
+    if (token.kind !== 'command') continue;
+    const { value, index, end } = token;
+    if (skipOperand) { skipOperand = false; continue; }
+    if (value === '\\endinput') break;
+    if (value === '\\newif') { skipOperand = true; continue; }
+    // An \if... named command opens a conditional unless its argument is a
+    // braced etoolbox-style test, which never takes a \fi.
+    if (/^\\if/.test(value)) {
+      if (masked[skipTrivia(masked, end)] !== '{') condition++;
+      continue;
+    }
+    if (value === '\\fi') { condition = Math.max(0, condition - 1); continue; }
+    if (!packageCommands.has(value) || !token.topLevel) continue;
+    let cursor = skipTrivia(masked, end), optionsRaw = null, optionsOpaque = false;
+    if (masked[cursor] === '[') {
+      const optionEnd = groupEnd(masked, cursor);
+      if (optionEnd < 0) continue;
+      optionsRaw = text.slice(cursor + 1, optionEnd - 1);
+      optionsOpaque = /[\\#]/.test(optionsRaw);
+      cursor = skipTrivia(masked, optionEnd);
+    }
+    if (masked[cursor] !== '{') continue;
+    const listEnd = groupEnd(masked, cursor);
+    if (listEnd < 0) continue;
+    const list = text.slice(cursor + 1, listEnd - 1);
+    if (/[\\#{}]/.test(list)) {
+      push(list.trim(), optionsRaw, index, listEnd, true, 'Package list is not literal; not interpreted by the frontend.');
+      continue;
+    }
+    const reason = condition ? 'Declared under a conditional; not interpreted by the frontend.'
+      : optionsOpaque ? 'Options are not literal; not interpreted by the frontend.' : null;
+    for (const part of list.split(',')) {
+      const name = part.trim();
+      if (name) push(name, optionsRaw, index, listEnd, Boolean(reason), reason);
+    }
+  }
+  return records;
+}
+
+export function packageDiagnostics(preamble = '') {
+  const seen = new Set();
+  return packageDeclarations(preamble).flatMap(record => {
+    if (!record.opaque) return [];
+    const key = record.name + '\u0000' + (record.optionsRaw ?? '');
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ key: record.name, value: record.optionsRaw ?? '', reason: record.reason }];
+  });
 }
 
 export function resolvePackages(preamble, body, { chineseTypesetting=false } = {}) {
