@@ -22,7 +22,6 @@ for (const raw of [
   '\\newcommand{\\example}[1]{\r\n  \\section{#1}\n}\r\n',
   '\\renewcommand\\example[1]{\\par \\textbf{#1}}\n',
   '\\dirtree{%\r\n.1 root.\n.2 \\section{literal}.\r\n}\n',
-  '\\begin{minipage}{.5\\textwidth}\r\n\\section{Inside}\n\n\\begin{minipage}{2cm}X\\end{minipage}\r\n\\end{minipage}\n',
   '\\begin{future}\n\\begin{other}\r\n\\section{Keep}\n\\end{other}\n\\end{future}',
 ]) {
   test('raw import and serialization preserve every byte: ' + JSON.stringify(raw.slice(0,45)), () => {
@@ -41,7 +40,6 @@ for (const raw of [
 
 for (const raw of [
   '\\begin{future}\r\n\\begin{future}\n\\section{Protected}\r\n\\end{future}\n\\end{future}',
-  '\\begin{minipage}{5cm}\n% \\end{minipage}\r\n\\begin{other}\n\\end{other}\r\n\\end{minipage}',
   '\\newcommand{\\example}{\r\n\\begin{future}\n\n\\section{Protected}\n\\end{future}\r\n}',
   '\\renewcommand{\\example}[1]{\\section{#1}\\par #1}',
   '\\dirtree{\n.1 \\section{Protected}.\r\n}',

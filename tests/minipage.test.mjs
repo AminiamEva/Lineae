@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 import {savedBoxCommand,savedBoxRegisters} from '../apps/web/latex/text-environments.mjs';
+import {parseDocument} from '../apps/web/latex/document.mjs';
+import {richSourceChanges,sourceProjection} from '../apps/web/src/editor/source-sync.js';
 
 const first = source => importBlocks(source)[0];
 
@@ -33,6 +35,22 @@ test('lists inside a minipage keep their own nodes', () => {
   assert.equal(box.content[0].type, 'bulletList');
   assert.equal(box.content[0].content.length, 2);
   assert.equal(serialize(box), source);
+});
+
+test('minipage preserves mixed newlines, nested boxes and protected source during a neighboring edit', () => {
+  const box='\\begin{minipage}{.5\\textwidth}\r\n% \\end{minipage}\r\n\\begin{other}\n\\end{other}\r\n\n\\begin{minipage}{2cm}X\\end{minipage}\n\\end{minipage}';
+  const source='\\documentclass{article}\r\n\\begin{document}\nBefore.\r\n\n'+box+'\r\n\nAfter.\n\\end{document}';
+  const doc={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
+  assert.equal(doc.content[1].attrs.latexEnvironment,'minipage');
+  assert.match(doc.content[1].content.find(node=>node.type==='raw').attrs.source,/\\begin\{other\}/);
+  assert.equal(serialize(doc.content[1]).trimEnd(),box);
+  const projection=sourceProjection(source,doc);
+  assert.deepEqual(richSourceChanges(projection,doc),[]);
+  doc.content[0].content[0].text='Edited.';
+  const [{from,to,insert}]=richSourceChanges(projection,doc);
+  assert.equal(source.slice(0,from)+insert+source.slice(to),source.replace('Before.','Edited.'));
+  doc.content.splice(1,1);
+  assert.equal(richSourceChanges(projection,doc),null);
 });
 
 test('minipage* is unresolved and lrbox preserves its declaration while resolving usebox', () => {
