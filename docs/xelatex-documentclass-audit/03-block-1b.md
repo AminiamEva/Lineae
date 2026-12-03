@@ -32,7 +32,7 @@
 
 6. **把复杂扩展和自定义环境明确交给 opaque/Source 与 XeLaTeX。** 对步骤 1 的 12 个 opaque 环境，以及所有无法取得可信局部参数的 E157、E165、E281、E314、E514、E616，复用 `blocks.mjs` 的 `rawNode`、`source-sync.js` 的源码边界和现有 Source 编辑，不读取语料定义去生成专用 AST，也不凭 `mat`、`case`、`impeqn` 等名字推断矩阵、编号或定理语义。P121 `amsxtra`、P355 `amsgen` 只表示其未被现有模型支持的命令内容 opaque，不要把整篇文档或前导区变成 Raw；P640 `amsymb` 保留原名及 XeLaTeX 缺包诊断，绝不静默替换。
 
-   opaque 单元应是能保持源码归属的最小完整环境/公式，前后普通中英文段落仍走现有 paragraph/source 路径。没有新的结构化预览时显示明确 Source 降级；已有 XeLaTeX 预览可以照常展示 engine 结果，但这不提升支持等级。测试只要求：原始字节、注释、混合 EOL、前导区和相邻内容完整往返，局部 Source 编辑只改目标范围，降级状态可见且再次导入不变成伪结构化节点；**不要求编译或比对完整 PDF，不要求 MathLive/AST/渲染复刻**。
+   opaque 单元应是能保持源码归属的最小完整环境/公式，前后普通中英文段落仍走现有 paragraph/source 路径。验证原始字节、注释、混合 EOL、前导区和相邻内容完整往返，局部 Source 编辑只改目标范围。按[阶段一共用 opaque 验收](03-block-1a.md#7-把特殊选项和复杂环境固定在-opaquesource-边界杜绝静默映射)用可编译样本核对行内及展示公式占位和相邻断行；未定义环境走编译失败验收。保留已有 MathLive/AST 支持边界。
 
 7. **统一当前段落中 CJK–Latin–数学邻接的断行、基线和 display 边界。** 范围仅限 `apps/web/src/typesetting/paragraph-layout.js`、`paragraph-parameters.mjs`、`apps/web/src/editor/typeset-pagination.js`、`apps/web/latex/typeset-layout.mjs`、`math-node.js` 和现有公式 CSS，不修改 xeCJK/fontspec 所属块，不改 LuaLaTeX。复用 `paragraph-layout.js:184-200` 的 CJK/math glue 和 `paragraph-parameters.mjs:78-129` 已解析的 `cjkMath`，把行内数学视为当前段落已有原子盒，修正中文 `$x$` English、English `$x$` 中文、CJK–Latin–math 连续邻接时的胶水与可断点；不另建数学内 CJK 字体系统，无法确定的字体度量使用 engine 行盒或明确近似状态。
 
@@ -42,7 +42,7 @@
 
 8. **用同一张 64 项矩阵完成局部验收，防止降级漏项或能力虚报。** 范围仅限前述模块已有测试、`tests/display-math-blocks.test.mjs`、`tests/native-math-source.test.mjs`、`tests/native-math-warm-pages.test.mjs`、`tests/tex-compat-parse.test.mjs`、`tests/compat-matrix.test.mjs` 和上述中英 fixture；扩展而不是替换现有断言。每个“常见最小编辑/布局”ID 至少有一个导入—局部编辑—导出或明确既有能力保留用例，并覆盖相邻段落局部几何；每个“仅参数”ID 至少有参数接受、参数不足回退和 stale/approximate 帧测试；每个 opaque ID 至少有字节保真和 Source 支持等级断言。E171 分别记录标准 mathtools 环境和定义不明环境的证据，两种情况均按保真回退 Source 验收，原 ID 只计一次。
 
-   最终在 article/report/book 的现有复用路径各跑一组中文、英文和 CJK–Latin–math 邻接样本，只验证当前段落和局部补丁，不增加文档类骨架、完整计数器或全局引用验收。常见结构可用最小 XeLaTeX 行盒/坐标作基准，仅参数项只核对其度量来源与降级，opaque 项只验字节和明确降级。支持矩阵必须如实写 structured/parameter-only/opaque，不能用“导入成 mathBlock”或一次完整 PDF 渲染冒充编辑能力；全矩阵核对 64/64 后才算本块完成。
+   最终在 article/report/book 的现有复用路径各跑一组中文、英文和 CJK–Latin–math 邻接样本，验证当前段落及 opaque 影响的断行和分页，不增加文档类骨架、完整计数器或全局引用验收。常见结构可用最小 XeLaTeX 行盒/坐标作基准，仅参数项只核对其度量来源与降级，opaque 项还要验字节保真、明确状态和权威占位。支持矩阵必须如实写 structured/parameter-only/opaque，不能用“导入成 mathBlock”或一次完整 PDF 渲染冒充编辑能力；全矩阵核对 64/64 后才算本块完成。
 
    本次验收保留原清单 64 个 ID。实际支持为 structured 36、parameter-only 2、opaque 26。E171 的标准定义已通过 TeX Live 2025 的 XeLaTeX 编译，随附 MathLive 0.108.0 和原生编辑器均无可编辑路径。E629 的最小样本同样回退 Source。P356 和 P635 有字面量参数通道。P038、P212、P354 及 6 个仅参数环境在缺少可信 XeLaTeX 行盒时回退，预导言中的宏包声明保留原样。现有 rtex 实时帧由 LuaLaTeX 生成，浏览器校准与本机 XeLaTeX 行盒基准分别验证。
 
@@ -50,5 +50,5 @@
 
 - 严格按步骤 1 到 8 顺序完成；每一步再拆成可验证的小子任务，每个子任务完成后立即运行对应源码、局部行盒与 XeLaTeX 参数测试，确认无已知 bug、无回归后才进入下一子任务，当前步骤全部通过后才进入下一步。
 - 单任务只修改该步骤列出的窄范围及被它直接破坏的测试/fixture；不做无关重构，不增加新 UI，不修改 LuaLaTeX，不抢先实现其他块职责，不用静默改包名、猜自定义环境或 Raw 丢弃内容来制造“通过”。
-- 必须完成整个工作流并逐项核对 64 个 ID，但不得把任务重新扩大为完整宏包、MathLive/AST、TeX 计数器、宏展开、全局分页或 PDF 复刻；常见项验证局部编辑与行盒，仅参数项验证最小参数和回退，opaque 只验字节保真与明确 Source 降级。遇到不完整支持必须如实记录，不能把近似或未实现对齐写成完成。
+- 必须完成整个工作流并逐项核对 64 个 ID，但不得把任务重新扩大为完整宏包、MathLive/AST、TeX 计数器、宏展开、自建全局分页引擎或 PDF 复刻；常见项验证局部编辑与行盒，仅参数项验证最小参数和回退，opaque 按共用规则验源码保真、排版状态和权威占位。遇到不完整支持必须如实记录，不能把近似或未实现对齐写成完成。
 - 每完成一个块后重新打开并通读 `docs/xelatex-documentclass-audit/workflow.md`，核对该块要求与 ID；本块结束后也要复读 workflow.md，再开始后续块。

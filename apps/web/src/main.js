@@ -290,11 +290,17 @@ const Raw = Node.create({
   }}],
   // HTML parsers normalize literal CRLF text; JSON in an attribute preserves it.
   renderHTML:({node})=>{
-    const float=parseTableFloat(node.attrs.source);
-    return ['pre',{'data-raw':'','data-raw-source':JSON.stringify(node.attrs.source),contenteditable:'false',
+    const source=node.attrs.source;
+    const float=parseTableFloat(source);
+    const opaque=/^\s*\\begin\{(?:abstract|titlepage|titlingpage|appendices|appendix|frontmatter|onecolabstract)\}/.test(source);
+    const attrs={'data-raw':'','data-raw-source':JSON.stringify(source),contenteditable:'false',
       ...(float && {'data-table-float':float.environment,'data-table-placement':float.placement,
         'data-table-caption':float.caption,'data-table-label':float.label,'data-table-centered':String(float.centered)}),
-    },node.attrs.source];
+    };
+    if(!opaque)return ['pre',attrs,source];
+    return ['pre',attrs,['span',{'data-opaque-source':''},source],
+      ['span',{'data-opaque-status':''},'Not rendered',
+        ['span',{'data-opaque-unavailable':''},' · XeLaTeX layout unavailable']]];
   },
 });
 const DescriptionList = Node.create({
