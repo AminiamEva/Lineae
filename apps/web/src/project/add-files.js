@@ -1,6 +1,7 @@
 import { t } from '../ui/i18n.mjs';
 import { popIn } from '../ui/motion.mjs';
 import { icon } from '../editor/icons.js';
+import { texTemplateCard } from '../ui/tex-templates.mjs';
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -155,22 +156,7 @@ export function openAddFilesDialog({
       empty.textContent = t('暂无可用模板。', 'No templates are available.');
       templatePanel.append(empty);
     } else {
-      for (const template of templates) {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'add-files-template';
-        card.dataset.templateId = template.id;
-        const cover = document.createElement('img');
-        cover.className = 'add-files-template-cover';
-        cover.src = template.cover;
-        cover.alt = '';
-        const cardName = document.createElement('span');
-        cardName.className = 'add-files-template-name';
-        cardName.textContent = t(template.name.zh, template.name.en);
-        card.append(cover, cardName);
-        card.addEventListener('click', () => submitTemplate(template));
-        templateGrid.append(card);
-      }
+      for (const template of templates) templateGrid.append(texTemplateCard(template, submitTemplate));
       templatePanel.append(templateGrid);
     }
 
@@ -215,6 +201,7 @@ export function openAddFilesDialog({
       create.disabled = value;
       cancel.disabled = value;
       for (const tab of Object.values(tabs)) tab.disabled = value;
+      for (const card of templateGrid.children) card.disabled = value;
     }
 
     function updateCreateState() {

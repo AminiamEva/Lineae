@@ -467,6 +467,21 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     const item=labels.last();
     assert.equal(await item.locator('.tex-item-label math-field').evaluate(field=>field.value),'\\sigma');
     assert.equal(await item.locator('.tex-item-label math-field').getAttribute('read-only'),'');
+    const labelLayout=await labels.locator('.tex-item-label').evaluateAll(elements=>elements.map(label=>{
+      const formula=label.querySelector('math-field').getBoundingClientRect();
+      const range=document.createRange();
+      range.selectNode(label.lastChild);
+      const colon=range.getBoundingClientRect();
+      const midpoint=(colon.top+colon.bottom)/2;
+      const text=range.toString();
+      range.setStart(label.nextSibling,0);
+      range.setEnd(label.nextSibling,1);
+      const body=range.getBoundingClientRect();
+      return {text,inline:colon.left>=formula.right-0.5&&midpoint>formula.top&&midpoint<formula.bottom,
+        beforeBody:colon.right<body.left&&midpoint>body.top&&midpoint<body.bottom};
+    }));
+    assert.deepEqual(labelLayout,Array.from({length:3},()=>({text:':',inline:true,beforeBody:true})),
+      'Each colon follows its formula on the first line of the list item');
     assert.equal(await item.evaluate(li=>getComputedStyle(li,'::marker').content),'none');
     assert.equal(await labels.first().evaluate(li=>li.parentElement.lastElementChild.hasAttribute('data-item-label')),false);
     await item.locator('p').click();
