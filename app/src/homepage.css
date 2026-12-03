@@ -200,7 +200,7 @@ html[data-theme="dark"] .icon-btn .ic-sun{display:block}
 }
 
 /* wordmark, pronunciation and the swipeable feature strip */
-.hero-wordmark img{height:clamp(96px,13.5vw,168px);width:auto;margin:0 auto;object-fit:contain}
+.hero-wordmark img{height:clamp(128px,18vw,224px);width:auto;margin:0 auto;object-fit:contain}
 .hero-wordmark .logo-dark{display:none}
 html[data-theme="dark"] .hero-wordmark .logo-light{display:none}
 html[data-theme="dark"] .hero-wordmark .logo-dark{display:block}
