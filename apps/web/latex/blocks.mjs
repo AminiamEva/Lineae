@@ -9,9 +9,10 @@ import {groupEnd,sourceStructure} from './source-structure.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
 import {parseTableFloat} from './table-floats.mjs';
-import {importTblr,environmentEnd,trivia} from './tblr.mjs';
-import {importTabularx,importLongtable} from './tabularx.mjs';
+import {importTblr,environmentEnd,trivia,delimiters} from './tblr.mjs';
+import {importTabularx,importLongtable,importExtendedTabular} from './tabularx.mjs';
 import {importTextEnvironment} from './text-environments.mjs';
+import {bodyColorContext,colorHex,mixedColor,standaloneColorDeclaration} from './colors.mjs';
 import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
 import {displayEnvironment,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
@@ -36,7 +37,7 @@ function importedTableCells(row,specs,layout) {
 
 const rawNode = source => ({type:'raw', attrs:{source}});
 
-function inlineContent(text, groups=false) {
+function inlineContent(text, groups=false, colors) {
   let parsed;
   if (text.includes('\\begin{math}')) {
     parsed = [];
@@ -44,15 +45,15 @@ function inlineContent(text, groups=false) {
     for (const token of sourceStructure(text)) {
       if (!token.topLevel || token.kind !== 'begin' || token.value !== '\\begin{math}') continue;
       const close = environmentEnd(text, token.index, 'math');
-      const prefix = parseInline(text.slice(cursor, token.index), 0, {groups});
+      const prefix = parseInline(text.slice(cursor, token.index), 0, {groups,colors});
       if (!close || !prefix) return null;
       parsed.push(...prefix, {math: text.slice(token.end, close.start), delimiters: ['math']});
       cursor = close.end;
     }
-    const suffix = parseInline(text.slice(cursor), 0, {groups});
+    const suffix = parseInline(text.slice(cursor), 0, {groups,colors});
     if (!suffix) return null;
     parsed.push(...suffix);
-  } else parsed = parseInline(text,0,{groups});
+  } else parsed = parseInline(text,0,{groups,colors});
   if (!parsed) return null;
   function convert(parts, marks = []) {
     return parts.flatMap(part => {
@@ -61,13 +62,19 @@ function inlineContent(text, groups=false) {
       if (part.lipsum !== undefined) return [{ type: 'lipsum', attrs: { range: part.lipsum } }];
       if (part.math !== undefined) {
         if (!supportedMathBody(part.math)) throw new Error('Unsupported math environment');
-        return [{ type: 'math', attrs: { latex: part.math, display: false, delimiter: part.delimiters[0] } }];
+        return [{ type: 'math', attrs: { latex: part.math, display: false, delimiter: part.delimiters[0] },
+          ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')}) }];
       }
       if (part.ref !== undefined) return [{ type: 'ref', attrs: { key: part.ref, ...part.referenceAttrs, ...(part.equation && {equation:true}) } }];
       if (part.cite !== undefined) return [{ type: 'cite', attrs: { key: part.cite, ...part.referenceAttrs } }];
       if (part.footnote !== undefined) return [{ type: 'footnote', attrs: { text: part.footnote } }];
       if (part.label !== undefined) return [{ type: 'label', attrs: { key: part.label, ...part.referenceAttrs } }];
-      if (part.hardBreak) return [{ type: 'hardBreak' }];
+      if (part.hardBreak) return [{ type: 'hardBreak', ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')}) }];
+      if(part.latexStyle){
+        const previous=marks.find(mark=>mark.type==='latexStyle');
+        return convert(part.children,[...marks.filter(mark=>mark!==previous),
+          {type:'latexStyle',attrs:{stack:[...(previous?.attrs.stack??[]),part.latexStyle]}}]);
+      }
       const type = { strong: 'bold', em: 'italic', u: 'underline', strike: 'strike', code: 'code', sup: 'superscript', sub: 'subscript', textsc: 'smallcaps', fbox: 'boxed', circled: 'circled' }[part.tag];
       if (type) {
         const mark = type === 'underline' && part.underlineStyle
@@ -114,19 +121,28 @@ function heading(name, star, short, title, label, labelSource) {
   };
 }
 
-function matchingListEnd(text, start, env) {
-  const pattern = /\\(begin|end)\{(itemize|enumerate|description)\}/g;
-  pattern.lastIndex = start;
-  let depth = 0;
-  let match;
-  while ((match = pattern.exec(text))) {
-    if (match[1] === 'begin') depth++;
-    else {
-      depth--;
-      if (depth === 0) return match.index;
-    }
+const LIST_ENVIRONMENTS = new Set(['itemize','enumerate','description']);
+
+// Options are split at top-level commas only, so braced values such as
+// label={[a,b]} stay one option. Unknown options are kept verbatim; dropping
+// an enumitem key would silently change the user's list.
+function splitListOptions(raw) {
+  if (raw == null) return {label:null,start:null,extra:[]};
+  const commas = delimiters(raw, [','], true);
+  if (!commas) return null;
+  const result = {label:null,start:null,extra:[]};
+  let cursor = 0;
+  for (const comma of [...commas, {index:raw.length,end:raw.length}]) {
+    const token = raw.slice(cursor, comma.index).trim();
+    cursor = comma.end;
+    if (!token) continue;
+    const label = /^label\s*=\s*([\s\S]+)$/.exec(token);
+    if (label) { result.label = label[1].trim(); continue; }
+    const start = /^start\s*=\s*([1-9]\d*)$/.exec(token);
+    if (start) { result.start = Number(start[1]); continue; }
+    result.extra.push(token);
   }
-  return -1;
+  return result;
 }
 
 function splitListItems(body) {
@@ -191,38 +207,55 @@ function itemParts(content,location) {
     parts.push(...nodes);
     return true;
   }
-  const pattern = /\\begin\{(itemize|enumerate|description)\}/g;
-  let match;
-  while ((match = pattern.exec(content))) {
-    if(!append(cursor,match.index))return null;
-    const end = matchingListEnd(content, match.index, match[1]);
-    if (end < 0) return null;
-    const close = '\\end{' + match[1] + '}';
-    const nested = parseListBlock(content.slice(match.index, end + close.length),location&&{
-      ...location,offset:location.offset+match.index,path:[...location.path,parts.length],
+  for (const token of sourceStructure(content)) {
+    if (!token.topLevel) continue;
+    if (token.kind === 'displayMath') {
+      if (!append(cursor, token.index)) return null;
+      const nodes = importBlocks(content.slice(token.index, token.end));
+      if (nodes.length !== 1) return null;
+      parts.push(nodes[0]);
+      cursor = token.end;
+      continue;
+    }
+    if (token.kind !== 'begin') continue;
+    const name = /^\\begin\{([^{}]+)\}$/.exec(token.value)?.[1];
+    if (!LIST_ENVIRONMENTS.has(name)) continue;
+    const close = environmentEnd(content, token.index, name);
+    if (!close) return null;
+    if (!append(cursor, token.index)) return null;
+    const nested = parseListBlock(content.slice(token.index, close.end), location && {
+      ...location, offset: location.offset + token.index, path: [...location.path, parts.length],
     });
     if (!nested) return null;
     parts.push(nested);
-    cursor = end + close.length;
-    pattern.lastIndex = cursor;
+    cursor = close.end;
   }
   if(!append(cursor,content.length))return null;
   return parts.length ? parts : [{ type: 'paragraph' }];
 }
 
 function parseListBlock(text,location) {
-  const open = text.match(/^\\begin\{(itemize|enumerate|description)\}(?:\[([^\]]*)\])?/);
+  const open = /^\\begin\{(itemize|enumerate|description)\}/.exec(text);
   if (!open) return null;
   const env = open[1];
   const close = '\\end{' + env + '}';
   const end = text.lastIndexOf(close);
   if (end < open[0].length || text.slice(end + close.length).trim()) return null;
-  const items = splitListItems(text.slice(open[0].length, end));
+  let header = open[0].length, option = null;
+  if (text[header] === '[') {
+    const optionEnd = groupEnd(text, header);
+    if (optionEnd < 0) return null;
+    option = text.slice(header + 1, optionEnd - 1);
+    header = optionEnd;
+  }
+  const options = splitListOptions(option);
+  if (!options) return null;
+  const items = splitListItems(text.slice(header, end));
   if (!items) return null;
   const content = [];
   for (const item of items) {
-    const from=open[0].length+item.from;
-    const body=text.slice(from,open[0].length+item.to);
+    const from=header+item.from;
+    const body=text.slice(from,header+item.to);
     const parts = itemParts(body,location&&{...location,offset:location.offset+from,path:[...location.path,content.length]});
     if (!parts) return null;
     if (env === 'description') content.push({ type: 'descriptionItem', attrs: { term:item.label??'' }, content: parts });
@@ -230,16 +263,21 @@ function parseListBlock(text,location) {
   }
   if (!content.length) return null;
   const attrs = {};
-  const option = open[2]?.match(/label\s*=\s*([^,]+)/)?.[1]?.trim();
-  if (option) {
+  const extra = [...options.extra];
+  if (options.label) {
     if (env === 'enumerate') {
-      const style=listStyleForLabel(option);
+      const style=listStyleForLabel(options.label);
       if (style) attrs.labelStyle=style;
-    } else if (env === 'itemize') attrs.marker = bulletMarker(option);
+      else extra.unshift('label=' + options.label);
+    } else if (env === 'itemize') attrs.marker = bulletMarker(options.label);
+    else extra.unshift('label=' + options.label);
   }
-  const start = open[2]?.match(/(?:^|,)\s*start\s*=\s*([1-9]\d*)\s*(?:,|$)/)?.[1];
-  if (env === 'enumerate' && start) attrs.start = Number(start);
-  if (env === 'description') return { type: 'descriptionList', content };
+  if (options.start) {
+    if (env === 'enumerate') attrs.start = options.start;
+    else extra.push('start=' + options.start);
+  }
+  if (extra.length) attrs.extraOptions = extra;
+  if (env === 'description') return { type: 'descriptionList', ...(options.extra.length&&{attrs}), content };
   return { type: env === 'itemize' ? 'bulletList' : 'orderedList', attrs, content };
 }
 
@@ -345,7 +383,7 @@ export function multicolParts(source){
 
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
-  const textEnvironment=importTextEnvironment(block,source=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1}),{documentClass:options.documentClass});
+  const textEnvironment=importTextEnvironment(block,(source,colors)=>importBlocks(source,{...options,colors,groups:true,environmentDepth:(options.environmentDepth??0)+1}),options);
   if(textEnvironment)return textEnvironment;
   const theorem=theoremParts(block);
   if(theorem) {
@@ -356,6 +394,7 @@ export function importBlock(block, options={}) {
   const wrapped = unwrapParagraphWrappers(block);
   const text = wrapped.text;
   if (!text) return null;
+  if(standaloneColorDeclaration(text,options.colors))return {type:'layoutCommand',attrs:{command:text}};
   const image = parseImageBlock(block);
   if (image) return image;
   const title = headingAt(text,0,headingBase);
@@ -414,6 +453,10 @@ export function importBlock(block, options={}) {
   if(tblr)return tblr;
   const tabularx=importTabularx(block,inlineContent);
   if(tabularx)return tabularx;
+  if(options.engine!=='lualatex'&&options.engine!=='pdflatex'){
+    const extended=importExtendedTabular(block,text=>inlineContent(text,false,options.colors),options.colors);
+    if(extended)return extended;
+  }
   const tableFloat = parseTableFloat(text);
   if (tableFloat) {
     if (tableFloat.other) return rawNode(block);
@@ -504,13 +547,14 @@ export function importBlock(block, options={}) {
     };
   }
   const indentation = /^\\(noindent|indent)(?![A-Za-z])[ \t]*/.exec(text);
-  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups);
+  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups,options.colors);
   // A block whose only bytes are comments has no AST content. Keep it Raw so
   // canonical regeneration preserves the comment instead of dropping it.
   if (content && !content.length && /%/.test(text)) return rawNode(block);
   if (content) {
     const attrs = {
       ...wrapped.attrs,
+      ...(options.colors?.explicit&&{paragraphColor:colorHex(mixedColor(options.colors.current,options.colors))}),
       ...(indentation && {
         indent: indentation[1] === 'indent',
         ...(indentation[1] === 'indent' && {explicitIndent:true}),
@@ -577,6 +621,8 @@ function importSegment(block,options) {
       if(prefix.trim()) {
         const before=trivia(prefix)===prefix.length?rawNode(prefix):importBlock(prefix,options);
         append(before);
+        const colors=bodyColorContext(prefix,options.colors);
+        if(colors!==options.colors)options={...options,colors};
       }
       // Whitespace remains owned by the original environment source. Comments
       // between environments stay opaque rather than being discarded as text.
@@ -626,7 +672,11 @@ function importSegment(block,options) {
 export function importBlocks(block, options={}) {
   if (Array.from(sourceStructure(block)).some(token => token.kind === 'invalid')) return [rawNode(block)];
   if((options.environmentDepth??0)>32)return [rawNode(block)];
-  const textEnvironment=importTextEnvironment(block,source=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1}),{documentClass:options.documentClass});
+  if(options.engine!=='lualatex'&&options.engine!=='pdflatex'&&/^\s*\\noindent(?![A-Za-z])/.test(block)){
+    const table=importExtendedTabular(block,text=>inlineContent(text,false,options.colors),options.colors);
+    if(table)return [table];
+  }
+  const textEnvironment=importTextEnvironment(block,(source,colors)=>importBlocks(source,{...options,colors,groups:true,environmentDepth:(options.environmentDepth??0)+1}),options);
   if(textEnvironment)return [textEnvironment];
   const theorem=theoremParts(block);
   if(theorem) {

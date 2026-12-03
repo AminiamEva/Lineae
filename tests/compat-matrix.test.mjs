@@ -138,6 +138,7 @@ test('XeLaTeX package parameters consume literal options and preserve unmapped A
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
+  'environments/step7-boxes.tex',
   'chinese/math-mixed.tex',                // literal skip assignments remain Source text
   'project-acceptance/main.tex',          // \input/\bibliography machine directives stay Raw
   'tex-compat/macros/macros-renewcommand.tex',     // \renewcommand at body level

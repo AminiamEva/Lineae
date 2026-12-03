@@ -17,7 +17,8 @@ export const TabularxSource=Extension.create({
     default:null,
     parseHTML:element=>{try{return JSON.parse(element.getAttribute('data-tabularx-source'));}catch{return null;}},
     renderHTML:({tabularx})=>tabularx?{'data-tabularx':'','data-tabularx-source':JSON.stringify(tabularx),
-      style:'table-layout:fixed;'+(cssWidth(tabularx.widthCSS)?'width:'+cssWidth(tabularx.widthCSS):'')}:{},
+      style:tabularx.environment?'table-layout:auto;width:max-content':
+        'table-layout:fixed;'+(cssWidth(tabularx.widthCSS)?'width:'+cssWidth(tabularx.widthCSS):'')}:{},
   }}}];},
 });
 
@@ -25,14 +26,17 @@ export const TabularxSource=Extension.create({
 // that existing view; X columns use the remaining width, without a new NodeView.
 export function syncTabularxWidths(table,metadata) {
   if(!metadata){
+    table.lineaeStandardTable=null;
     if(table.hasAttribute('data-tabularx')) {
       table.style.removeProperty('width');table.style.removeProperty('table-layout');
       table.querySelectorAll(':scope > colgroup > col').forEach(col=>col.style.removeProperty('width'));
     }
-    delete table.dataset.tabularx;return;
+    delete table.dataset.tabularx;delete table.dataset.standardTabular;return;
   }
-  table.dataset.tabularx='';table.style.tableLayout='fixed';
-  const width=cssWidth(metadata.widthCSS);if(width)table.style.width=width;
+  table.dataset.tabularx='';table.style.tableLayout=metadata.environment?'auto':'fixed';
+  table.style.width=metadata.environment?'max-content':cssWidth(metadata.widthCSS);
+  table.lineaeStandardTable=metadata.environment?metadata:null;
+  table.toggleAttribute('data-standard-tabular',Boolean(metadata.environment));
   [...table.querySelectorAll(':scope > colgroup > col')].forEach((col,i)=>{
     // The document stylesheet resets col widths with !important for ordinary
     // tables. Source-declared tabularx widths must override that reset locally.

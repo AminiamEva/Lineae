@@ -3,11 +3,12 @@ import {group,trivia,clean,environmentEnd,delimiters,importSourceTable} from './
 import {parseTableFloat} from './table-floats.mjs';
 import {parseTable} from './tables.mjs';
 import {wrapCell,readGroup} from './table-spans.mjs';
+import {tableColorAt} from './colors.mjs';
 
 const alignments={l:'left',c:'center',r:'right'};
 const dimension=/^(?:\d+(?:\.\d+)?|\.\d+)(?:pt|px|cm|mm|in|em|ex)$/;
 function relativeWidth(value) {
-  const match=/^(\d+(?:\.\d+)?|\.\d+)?\\textwidth$/.exec(clean(value));
+  const match=/^(\d+(?:\.\d+)?|\.\d+)?\\(?:textwidth|linewidth)$/.exec(clean(value));
   return match?Number(match[1]??1):null;
 }
 function widthCSS(value,total='\\textwidth') {
@@ -15,7 +16,7 @@ function widthCSS(value,total='\\textwidth') {
   if(fraction!==null&&parent>0)return Number((100*fraction/parent).toFixed(6))+'%';
   return dimension.test(text)?text:null;
 }
-function declaration(source,unsupported) {
+function declaration(source,unsupported,colors) {
   const result={};let known=true;
   for(const token of sourceStructure(source)) {
     if(!token.topLevel||token.kind!=='command')continue;
@@ -26,13 +27,19 @@ function declaration(source,unsupported) {
       case '\\arraybackslash':break;
       case '\\bfseries':result.fontWeight='700';break;
       case '\\itshape':result.fontStyle='italic';break;
+      case '\\columncolor':{
+        const column=tableColorAt(source,token.index,'columncolor',colors);
+        if(!column||source[trivia(source,column.end)]==='[')known=false;
+        else result.backgroundColor=column.color;
+        break;
+      }
       default:known=false;
     }
   }
   if(!known)unsupported.push('>{'+source+'}');
   return result;
 }
-function parseColumns(preamble,total,unsupported) {
+function parseColumns(preamble,total,unsupported,{standard=false,colors}={}) {
   const specs=[],gaps=[],vertical=[],starts=[],ends=[];let prefix='',style={};
   for(let i=0;i<preamble.length;) {
     i=trivia(preamble,i);if(i===preamble.length)break;
@@ -40,14 +47,17 @@ function parseColumns(preamble,total,unsupported) {
     if(token==='|'){vertical.push(specs.length);continue;}
     if(['>','<','@','!'].includes(token)) {
       const start=trivia(preamble,i),arg=group(preamble,start);if(!arg)return null;i=arg.end;
-      if(token==='>'){prefix+=preamble.slice(tokenStart,arg.end);Object.assign(style,declaration(arg.value,unsupported));}
-      else if(token==='@'){gaps.push({column:specs.length,source:arg.value});if(clean(arg.value))unsupported.push('@{'+arg.value+'}');}
-      else unsupported.push(token+'{'+arg.value+'}');
+      if(token==='>'){prefix+=preamble.slice(tokenStart,arg.end);Object.assign(style,declaration(arg.value,unsupported,colors));}
+      else if(token==='@'||standard&&token==='!'){
+        const fill=standard&&token==='@'&&/^\\extracolsep\s*\{\s*\\fill\s*\}$/.test(clean(arg.value));
+        gaps.push({column:specs.length,source:arg.value,...(standard&&{replace:token==='@'}),...(fill&&{fill:true})});
+        if(clean(arg.value)&&!fill)unsupported.push(token+'{'+arg.value+'}');
+      }else if(!(standard&&token==='<'&&/^\\arraybackslash\s*$/.test(clean(arg.value))))unsupported.push(token+'{'+arg.value+'}');
       continue;
     }
-    if(!'Xlcrp'.includes(token))return null;
+    if(!(standard?'lcrpmb':'Xlcrp').includes(token))return null;
     let width=null;
-    if(token==='p') {
+    if('pmb'.includes(token)) {
       const arg=group(preamble,trivia(preamble,i));if(!arg)return null;
       width=arg.value;i=arg.end;
     }
@@ -66,26 +76,27 @@ export function parseTabularx(source) {
   return parseColumnTable(source,'tabularx');
 }
 
-function parseColumnTable(source,environment,{allowMultirow=false,trackRowSpans=environment==='tabularx'}={}) {
-  const opening=/^\s*\\begin\{(tabularx|tabular|longtable)\}/.exec(source);
+export function parseColumnTable(source,environment,{allowMultirow=false,trackRowSpans=environment==='tabularx',standard=false,colors}={}) {
+  const opening=/^\s*\\begin\{(tabularx|tabular\*?|longtable)\}/.exec(source);
   if(opening?.[1]!==environment)return null;
   if([...sourceStructure(source)].some(t=>t.kind==='invalid'))return null;
   const close=environmentEnd(source,opening[0].indexOf('\\begin'),environment);
   if(!close||source.slice(close.end).trim())return null;
-  const width=environment==='tabularx'?group(source,trivia(source,opening[0].length))
+  const width=environment==='tabularx'||environment==='tabular*'?group(source,trivia(source,opening[0].length))
     :{end:opening[0].length,value:'\\textwidth'};
   if(!width)return null;
   let at=trivia(source,width.end),position=null;
   if(source[at]==='['){const pos=group(source,at,'[',']');if(!pos)return null;position=pos.value;at=trivia(source,pos.end);}
+  if(standard&&position!==null&&!/^[tcb]$/.test(position.trim()))return null;
   const preamble=group(source,at);if(!preamble||preamble.end>close.start)return null;
   if(environment==='longtable' && (!/^(?:[lcr|\s]|p\{\d+(?:\.\d+)?(?:mm|cm|pt|in)\})+$/.test(preamble.value) || /\\(?:caption|kill|noalign)\b/.test(source.slice(preamble.end,close.start))))return null;
-  const unsupported=[],columns=parseColumns(preamble.value,width.value,unsupported);if(!columns)return null;
+  const unsupported=[],columns=parseColumns(preamble.value,width.value,unsupported,{standard,colors});if(!columns)return null;
   const {specs,gaps,vertical}=columns;
   if(environment==='tabular'&&(specs.some(spec=>spec.type==='X')||
     /\\(?:cline|cmidrule)(?![A-Za-z])/.test(source)||
     !allowMultirow&&/\\multirow(?![A-Za-z])/.test(source)))return null;
   const body=source.slice(preamble.end,close.start),tokens=delimiters(body,['&','\\\\']);if(!tokens)return null;
-  let from=0,cells=[],sectionStart=0;const rawRows=[],rowEnds=[],rules=[],sections={};
+  let from=0,cells=[],sectionStart=0;const rawRows=[],rowEnds=[],rules=[],sections={},rowColors=[];
   for(const token of [...tokens,{index:body.length,end:body.length,value:'end'}]) {
     if(token.index<from)continue;
     let begin=from;
@@ -95,6 +106,13 @@ function parseColumnTable(source,environment,{allowMultirow=false,trackRowSpans=
       // boundary: \midrule\endfirsthead and \bottomrule\endlastfoot are both
       // standard longtable idiom.
       for(;;) {
+        const paint=tableColorAt(body,begin,'rowcolor',colors);
+        if(paint){
+          begin=trivia(body,paint.end);
+          if(body[begin]==='[')return null;
+          rowColors[rawRows.length]=paint.color;
+          continue;
+        }
         if(environment==='longtable'){
           const marker=/^\\end(firsthead|head|foot|lastfoot)(?![a-zA-Z])/.exec(body.slice(begin));
           if(marker){
@@ -107,9 +125,9 @@ function parseColumnTable(source,environment,{allowMultirow=false,trackRowSpans=
           }
         }
         const rule=/^\\(toprule|midrule|bottomrule|hline)(?![A-Za-z])/.exec(body.slice(begin));
-        if(!rule||rule[1]==='hline'&&environment!=='tabular')break;
+        if(!rule||rule[1]==='hline'&&environment!=='tabular'&&environment!=='tabular*')break;
         const ruleStart=begin;begin=trivia(body,begin+rule[0].length);
-        let weight=rule[1]==='midrule'?'0.5pt':'0.8pt';
+        let weight=rule[1]==='hline'?'0.3985pt':rule[1]==='midrule'?'0.5pt':'0.8pt';
         if(body[begin]==='[') {
           const arg=group(body,begin,'[',']');if(!arg)return null;
           if(dimension.test(clean(arg.value)))weight=clean(arg.value);
@@ -149,13 +167,15 @@ function parseColumnTable(source,environment,{allowMultirow=false,trackRowSpans=
         continue;
       }
       let begin=trivia(raw.raw),end=Math.max(begin,trimmed),span=1,rowspan=1,spec=specs[column],override=null,spanRange,rowspanRange;
+      const cellPaint=tableColorAt(raw.raw,begin,'cellcolor',colors);
+      if(cellPaint)begin=Math.min(end,trivia(raw.raw,cellPaint.end));
       const command=/^\\multicolumn(?![A-Za-z])/.exec(raw.raw.slice(begin));
       if(command) {
         const count=group(raw.raw,trivia(raw.raw,begin+command[0].length));
         const format=count&&group(raw.raw,trivia(raw.raw,count.end));
         const text=format&&group(raw.raw,trivia(raw.raw,format.end));
         if(!text||clean(raw.raw.slice(text.end))||!/^\s*\d+\s*$/.test(count.value))return null;
-        span=Number(count.value);override=parseColumns(format.value,width.value,unsupported);
+        span=Number(count.value);override=parseColumns(format.value,width.value,unsupported,{standard,colors});
         if(!override||override.specs.length!==1)return null;spec=override.specs[0];
         // Patch only the third argument; keep the multicolumn wrapper intact.
         begin=trivia(raw.raw,trivia(raw.raw,format.end)+1);end=begin+raw.raw.slice(begin,text.end-1).trimEnd().length;
@@ -173,13 +193,17 @@ function parseColumnTable(source,environment,{allowMultirow=false,trackRowSpans=
          coveredUntil.slice(column,column+span).some(end=>end>r))return null;
       coveredUntil.fill(r+rowspan,column,column+span);
       const top=rules.findLast(rule=>rule.boundary===r),bottom=rules.findLast(rule=>rule.boundary===r+rowspan);
-      const css={verticalAlign:'top',...spec.style,
+      const css={verticalAlign:({m:'middle',b:'bottom'})[spec.type]??'top',...spec.style,
         borderTop:top?.css??'0px solid currentColor',borderBottom:bottom?.css??'0px solid currentColor',
         borderLeft:(override?override.vertical.includes(0):vertical.includes(column))?'0.4pt solid currentColor':'0px solid currentColor',
         borderRight:(override?override.vertical.includes(1):vertical.includes(column+span))?'0.4pt solid currentColor':'0px solid currentColor'};
+      const stripe=colors?.rowColors;
+      const rowPaint=rowColors[r]??(stripe&&r+1>=stripe.start?stripe.fills[(r+1)%2]:null);
+      if(cellPaint||rowPaint)css.backgroundColor=cellPaint?.color??rowPaint;
       if(spec.widthCSS)css.width=spec.widthCSS;
-      if((override?.gaps??gaps).some(g=>g.column===(override?0:column)&&!clean(g.source)))css.paddingLeft='0px';
-      if((override?.gaps??gaps).some(g=>g.column===(override?1:column+span)&&!clean(g.source)))css.paddingRight='0px';
+      const suppress=(override?.gaps??gaps).filter(g=>g.replace!==false&&(!clean(g.source)||g.fill));
+      if(suppress.some(g=>g.column===(override?0:column)))css.paddingLeft='0px';
+      if(suppress.some(g=>g.column===(override?1:column+span)))css.paddingRight='0px';
       const cell={text:raw.raw.slice(begin,end),from:raw.from+begin,to:raw.from+end,column,
         sourceStart:raw.from,sourceEnd,sourceDelimiter:raw.to,spanRange,rowspanRange,
         attrs:{colspan:span,rowspan,align:spec.align,tblrStyle:css}};
@@ -191,11 +215,14 @@ function parseColumnTable(source,environment,{allowMultirow=false,trackRowSpans=
     rows.push(row);
     sourceRows.push(slots);
   }
-  return {source,columns:specs.map(s=>alignments[s.type]?s.type:s.type==='p'?'p{'+s.width+'}':'l').join(''),
-    booktabs:rules.length>0,rows,sourceRows,rowEnds,unsupported,
+  return {source,columns:specs.map(s=>alignments[s.type]?s.type:'pmb'.includes(s.type)?s.type+'{'+s.width+'}':'l').join(''),
+    booktabs:rules.some(rule=>rule.name!=='hline'),rows,sourceRows,rowEnds,unsupported,
     columnStarts:columns.starts.map(start=>preamble.end-preamble.value.length-1+start),
     columnEnds:columns.ends.map(end=>preamble.end-preamble.value.length-1+end),
-    metadata:{...(Object.keys(sections).length?{sections}:{}),width:width.value,widthCSS:widthCSS(width.value),position,preamble:preamble.value,specs,gaps,rules}};
+    metadata:{...(Object.keys(sections).length?{sections}:{}),width:width.value,
+      widthCSS:standard&&!(environment==='tabular*'&&gaps.some(gap=>gap.fill))?null:widthCSS(width.value),
+      ...(standard&&{environment,boxWidth:environment==='tabular*'?widthCSS(width.value):null}),
+      position,preamble:preamble.value,specs,gaps,rules}};
 
 }
 
@@ -432,4 +459,25 @@ export function splitTableSourceRowspan(source,row,column,offset){
 
 export function importTabularx(source,inline) {
   return importSourceTable(source,inline,parseTabularx,'tabularx');
+}
+
+export function importExtendedTabular(source,inline,colors) {
+  const float=parseTableFloat(source);
+  if(float?.other)return null;
+  const opening=float&&[...sourceStructure(float.body)].find(t=>t.topLevel&&t.kind==='begin');
+  const noindent=!float&&/^\s*\\noindent(?![A-Za-z])\s*/.exec(source)?.[0].length||0;
+  const candidate=opening?float.body.slice(opening.index):source.slice(noindent);
+  const environment=/^\s*\\begin\{(tabular\*?)\}/.exec(candidate)?.[1];
+  if(!environment||environment==='tabular'&&!colors?.table&&!/^\s*\\begin\{tabular\}\s*(?:\[|\{[^\r\n]*[>!@<mb]\{)/.test(candidate))return null;
+  const imported=importSourceTable(source.slice(noindent),inline,text=>{
+    const table=parseColumnTable(text,environment,{standard:true,colors});
+    return table?.unsupported.length===0?table:null;
+  },'tabularx',environment);
+  if(imported&&noindent){
+    const saved=imported.attrs.tabularx;
+    saved.source=source;
+    saved.noindent=true;
+    for(const cell of saved.cells){cell.from+=noindent;cell.to+=noindent;}
+  }
+  return imported;
 }

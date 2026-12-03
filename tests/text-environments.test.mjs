@@ -45,9 +45,11 @@ test('abstract/center embedded among ordinary text are separate block nodes',()=
   const source=String.raw`Before.\begin{center}Middle\end{center}After.`;
   assert.deepEqual(importBlocks(source).map(n=>n.type),['paragraph','blockquote','paragraph']);
 });
-test('unknown commands and environments remain Raw children',()=>{
+test('unknown commands remain Raw while a supported minipage becomes a box',()=>{
   const source=String.raw`\begin{abstract}Known.\par\unknown{keep \par here}\par\begin{minipage}{2cm}opaque\end{minipage}\par End.\end{abstract}`;
-  const node=parse(source,'abstract');assert.equal(descendants(node).filter(n=>n.type==='raw').length,2);assert.equal(serialize(node),source);
+  const node=parse(source,'abstract');assert.equal(descendants(node).filter(n=>n.type==='raw').length,1);
+  const box=descendants(node).find(n=>n.attrs?.latexEnvironment==='minipage');
+  assert.ok(box);assert.equal(box.attrs.atomicBox,true);assert.equal(serialize(node),source);
 });
 test('macro definitions cannot spoof the outer closing token',()=>{
   const source=String.raw`\begin{center}\newcommand{\x}{\end{center}}\par Real.\end{center}`;

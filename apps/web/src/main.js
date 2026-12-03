@@ -10,6 +10,10 @@ import {documentMetadata,writeDocumentMetadata} from '../latex/document-metadata
 import {resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
 import {sourceStructure} from '../latex/source-structure.mjs';
+import {loadEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
+import {colorContext,bodyColorContext} from '../latex/colors.mjs';
+import {savedBoxCommand} from '../latex/text-environments.mjs';
+import {pictureNodeView} from './editor/picture-view.mjs';
 import {insertTableSourceColumn,insertTableSourceRow,mergeTableSourceCells,mergeTableSourceRows,removeTableSourceColumn,removeTableSourceRow,splitTableSourceCell,splitTableSourceRowspan} from '../latex/tabularx.mjs';
 import {editTblrColumn,editTblrRow,mergeTblrCells,mergeTblrRows,splitTblrCell} from '../latex/tblr.mjs';
 import {rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
@@ -178,6 +182,25 @@ const TextStyle = Mark.create({
     },0];
   },
 });
+const LatexStyle = Mark.create({
+  name:'latexStyle',inclusive:false,
+  addAttributes:()=>({stack:{default:[]}}),
+  parseHTML:()=>[{tag:'span[data-latex-style]',getAttrs:element=>{
+    try {
+      const stack=JSON.parse(element.dataset.latexStyle);
+      return Array.isArray(stack)&&stack.every(item=>typeof item?.before==='string'&&typeof item.after==='string')?{stack}:false;
+    } catch { return false; }
+  }}],
+  renderHTML:({mark})=>{
+    const style=Object.assign({},...mark.attrs.stack);
+    const ink=name=>/^#[\da-f]{6}$/i.test(style[name]??'')?style[name]:null;
+    const css=[];
+    if(ink('color'))css.push('color:'+ink('color'));
+    if(ink('backgroundColor'))css.push('background-color:'+ink('backgroundColor'),'padding:0.3em');
+    if(ink('borderColor'))css.push('border:0.4pt solid '+ink('borderColor'));
+    return ['span',{'data-latex-style':JSON.stringify(mark.attrs.stack),style:css.join(';')},0];
+  },
+});
 const Underline = Mark.create({
   name:'underline',
   addAttributes:()=>({
@@ -282,6 +305,7 @@ const TheoremBlock = Node.create({
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
   addAttributes:()=>({source:{default:''}}),
+  addNodeView:()=>pictureNodeView,
   parseHTML:()=>[{tag:'pre[data-raw]',priority:1000,getAttrs:element=>{
     try {
       const source=JSON.parse(element.getAttribute('data-raw-source'));
@@ -292,11 +316,17 @@ const Raw = Node.create({
   renderHTML:({node})=>{
     const source=node.attrs.source;
     const float=parseTableFloat(source);
-    const opaque=/^\s*\\begin\{(?:abstract|titlepage|titlingpage|appendices|appendix|frontmatter|onecolabstract)\}/.test(source);
+    const opening=/^\s*\\begin\{([^{}]+)\}/.exec(source);
+    const name=opening?.[1];
+    const opaque=/^(?:abstract|titlepage|titlingpage|appendices|appendix|frontmatter|onecolabstract)$/.test(name);
     const attrs={'data-raw':'','data-raw-source':JSON.stringify(source),contenteditable:'false',
       ...(float && {'data-table-float':float.environment,'data-table-placement':float.placement,
         'data-table-caption':float.caption,'data-table-label':float.label,'data-table-centered':String(float.centered)}),
     };
+    if(name==='picture')return ['pre',{...attrs,'data-kernel-picture':''},
+      ['span',{'data-picture-source':''},source],['span',{'data-picture-preview':'',role:'img','aria-label':'LaTeX picture'}]];
+    if(savedBoxCommand(source))return ['pre',{...attrs,'data-kernel-savebox':''},
+      ['span',{'data-savebox-source':''},source],['span',{'data-savebox-preview':''}]];
     if(!opaque)return ['pre',attrs,source];
     return ['pre',attrs,['span',{'data-opaque-source':''},source],
       ['span',{'data-opaque-status':''},'Not rendered',
@@ -879,7 +909,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection,PaperBehavior,TextStyle,TextCommand,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref,Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection,PaperBehavior,TextStyle,LatexStyle,TextCommand,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref,Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -933,6 +963,13 @@ function syncTableAttributes() {
     const table = dom?.tagName === 'TABLE' ? dom : dom?.querySelector?.('table');
     if (!table) return;
     syncTabularxWidths(table,node.attrs.tabularx);
+    const floatSource=node.attrs.floatSource?.open??node.attrs.tabularx?.source??node.attrs.tblr?.source;
+    const floatEnvironment=/^\s*\\begin\{(table\*?)\}/.exec(floatSource??'')?.[1];
+    if(floatEnvironment)table.dataset.floatEnvironment=floatEnvironment;
+    else delete table.dataset.floatEnvironment;
+    table.toggleAttribute('data-float-centered',Boolean(floatEnvironment&&node.attrs.centered));
+    if(node.attrs.placement)table.dataset.placement=node.attrs.placement;
+    else delete table.dataset.placement;
     if(node.attrs.tblr)table.dataset.tblr='';
     else delete table.dataset.tblr;
     if (node.attrs.columns) table.dataset.columns = node.attrs.columns;
@@ -962,7 +999,11 @@ function syncTableAttributes() {
     table.style.setProperty('--table-line-width',node.attrs.ruleWidth??node.attrs.borderWidth??'0.4pt');
     table.style.setProperty('--table-array-stretch',String(node.attrs.arrayStretch??1));
     const fontSizes={small:'0.9em',footnotesize:'0.8em',scriptsize:'0.7em'};
-    table.style.setProperty('--table-font-size',fontSizes[node.attrs.fontSize]??node.attrs.fontSize??'inherit');
+    const name=node.attrs.fontSize;
+    const named=Object.hasOwn(fontSizes,name);
+    table.style.setProperty('--table-font-size',named?'var(--tex-table-'+name+'-size,'+fontSizes[name]+')':name??'inherit');
+    table.style.setProperty('--table-line-height',named?'var(--tex-table-'+name+'-line-height,var(--tex-line-height))':'');
+    table.style.setProperty('--table-latin-family',named?'var(--tex-table-'+name+'-family,var(--tex-font-family))':'');
     table.style.setProperty('--table-scale',String(node.attrs.tableScale??1));
     if(node.attrs.columnLayout)table.dataset.columnLayout=node.attrs.columnLayout;
     else delete table.dataset.columnLayout;
@@ -2105,7 +2146,9 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   // The book/report heading mapping must be active before blocks are imported;
   // applyProfile() runs later, during pagination, which is too late for the
   // initial \chapter -> heading conversion.
-  const documentClass = documentClassFromSource(parsed.start);
+  const context = projectFileKind==='tex' && activeEngine==='xelatex'
+    ? projectLayoutPreamble(projectExplorer?.model,parsed.start,activeEngine) : parsed.start;
+  const documentClass = documentClassFromSource(context);
   setSerializationClass(documentClass);
   setHeadingBase(isChapteredDocument(documentClass) ? 'chapter' : null);
   setNamedFontSizes(namedFontSizes(parsed.start));
@@ -2113,7 +2156,15 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.
   documentParts=parsed;
-  const content=parsed.blocks.flatMap(block=>importBlocks(block,{documentClass}));
+  const environmentDefinitions=activeEngine==='xelatex'?loadEnvironmentDefinitions(context,{
+    readFile:path=>projectExplorer?.model?.files?.get(path)?.draft,
+  }):{packages:[],definitions:new Map()};
+  let colors=activeEngine==='xelatex'?colorContext(context,environmentDefinitions.packages):null;
+  const content=parsed.blocks.flatMap(block=>{
+    const nodes=importBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
+    colors=bodyColorContext(block,colors);
+    return nodes;
+  });
   // A leading break has no text position of its own. Keep an editable line
   // on the first sheet without adding anything to the imported source.
   if(content[0]?.type==='pageBreak')content.unshift({type:'paragraph'});

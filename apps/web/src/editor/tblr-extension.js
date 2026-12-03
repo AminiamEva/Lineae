@@ -7,6 +7,7 @@ function cellCSS(style) {
   const css=[];
   for(const [key,value] of Object.entries(style??{})) {
     const valid=key==='verticalAlign'?['top','middle','bottom'].includes(value)
+      :key==='backgroundColor'?/^#[\da-f]{6}$/i.test(value)
       :key==='fontWeight'?['400','700'].includes(value)
       :key==='fontStyle'?['normal','italic'].includes(value)
       :key==='width'?/^(?:\d+(?:\.\d+)?|\.\d+)(?:%|px|pt|cm|mm|in|em|ex)$/.test(value)

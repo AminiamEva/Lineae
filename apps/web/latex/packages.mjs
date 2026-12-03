@@ -7,7 +7,7 @@ const dependencies = [
   { name: 'ulem', pattern: /\\(?:sout|uline|uuline|uwave|dashuline|dotuline)\b/ },
   { name: 'amsmath', pattern: /\\(?:begin\{(?:align|alignat|flalign|gather|multline|equation|split|aligned|alignedat|gathered|cases|[pbBvV]?(?:small)?matrix)\*?\}|(?:dfrac|tfrac|text|operatorname|eqref)\b)/, satisfies: ['mathtools'] },
   { name: 'mathtools', pattern: /\\begin\{(?:[dr]cases|drcases|multlined|[pbBvV]smallmatrix)\*?\}/ },
-  { name: 'xcolor', pattern: /\\(?:textcolor|colorbox|fcolorbox|definecolor)\b/ },
+  { name: 'xcolor', pattern: /\\(?:textcolor|colorbox|fcolorbox|definecolor|colorlet)\b/, satisfies:['xxcolor','tikz','pgf','tcolorbox'] },
   { name: 'ragged2e', pattern: /\\justifying\b/ },
   { name: 'booktabs', pattern: /\\(?:toprule|midrule|bottomrule|cmidrule)\b/ },
   { name: 'multirow', pattern: /\\multirow\b/ },
@@ -56,6 +56,8 @@ export function resolvePackages(preamble, body, { chineseTypesetting=false } = {
   const source = withoutComments(body);
   const required=dependencies.filter(rule => {
     if (existing.has(rule.name) || !rule.pattern.test(source)) return false;
+    if(rule.name==='xcolor'&&existing.has('color')&&
+        !/\\(?:colorlet\b|(?:textcolor|colorbox|fcolorbox)\s*\[HTML\]|definecolor\s*\{[^{}]*\}\s*\{HTML\})/i.test(source))return false;
     const alternative = rule.satisfies?.some(name => existing.has(name));
     return !alternative || Boolean(rule.onlyUrl?.test(source));
   });

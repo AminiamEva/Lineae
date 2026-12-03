@@ -8,6 +8,52 @@ function skipTrivia(source, index) {
   return pattern.lastIndex;
 }
 
+export function* staticCommands(source,{definitions=false}={}) {
+  let conditional = 0, groups = 0, skip = 0;
+  for (const token of sourceStructure(source)) {
+    if (!token.topLevel || token.index < skip || !['command','definition'].includes(token.kind)) continue;
+    const name = token.value.slice(1);
+    const next = skipTrivia(source, token.end);
+    if (name === 'newif' || name === 'let' || /^(?:[gex]?def)$/.test(name)) {
+      if(definitions&&!conditional&&!groups&&name==='def')yield token;
+      const target = /^\\(?:[A-Za-z]+|[^\r\n])/.exec(source.slice(next));
+      if (target) {
+        skip = skipTrivia(source, next + target[0].length);
+        if (name === 'let') {
+          if (source[skip] === '=') skip = skipTrivia(source, skip+1);
+          skip += /^\\(?:[A-Za-z]+|[^\r\n])/.exec(source.slice(skip))?.[0].length ?? 1;
+        } else if (name !== 'newif') {
+          const replacement = /^(?:\\[^\r\n]|[^\\{%])*/.exec(source.slice(skip))[0];
+          skip += replacement.length;
+        }
+      }
+    } else if (name === 'fi') conditional = Math.max(0, conditional-1);
+    else if (/^if(?:$|[A-Za-z])/.test(name) &&
+        !/^(?:ifthenelse|ifboolexpr|ifdef|ifcsdef|ifundef|ifcsundef|if(?:cs)?defempty|ifstrequal|ifblank|ifstrempty|ifbool|iftoggle|ifnumcomp|ifdimcomp)$/.test(name)) {
+      conditional++;
+      if (/^(?:ifdefined|ifx|ifcat|if)$/.test(name)) {
+        let start=next;
+        const operands=name==='ifdefined'?1:2;
+        for(let i=0;i<operands;i++){
+          const operand=/^(?:\\[A-Za-z]+|\\[\s\S]|[\s\S])/.exec(source.slice(start));
+          if(!operand)break;
+          skip=start+operand[0].length;
+          start=skipTrivia(source,skip);
+        }
+      }
+    }
+    else if (!conditional && /^(?:begingroup|bgroup)$/.test(name)) groups++;
+    else if (!conditional && /^(?:endgroup|egroup)$/.test(name)) groups=Math.max(0,groups-1);
+    else if (!conditional && !groups) {
+      yield token;
+      if (source[next] === '[') {
+        const end = groupEnd(source,next);
+        skip = end < 0 ? source.length : end;
+      }
+    }
+  }
+}
+
 export function groupEnd(source, index) {
   const stack = [source[index]];
   const pattern = /%[^\r\n]*|\\[\s\S]|[{}\[\]]/g;

@@ -39,6 +39,7 @@ const ignoredPattern = /^\\(?:noindent|indent|smallskip|medskip|bigskip|newpage|
 
 import {referenceAt} from './reference-commands.mjs';
 import {group as balancedGroup} from './tblr.mjs';
+import {colorHex,inlineColorCommand,mixedColor,texColor} from './colors.mjs';
 
 export function parseInline(source, depth = 0, options = {}) {
   if (depth > 40) return null;
@@ -46,6 +47,36 @@ export function parseInline(source, depth = 0, options = {}) {
   let cursor = 0;
   while (cursor < source.length) {
     const rest = source.slice(cursor);
+    const scoped=options.colors&&rest[0]==='{'&&balancedGroup(rest,0);
+    const parsedStyle=options.colors&&inlineColorCommand(scoped?scoped.value:rest);
+    if(parsedStyle&&(!scoped||parsedStyle.command==='color'&&parsedStyle.end===scoped.value.length)&&
+        (options.colors.xxcolor||parsedStyle.model!=='HTML'||!['textcolor','colorbox'].includes(parsedStyle.command))){
+      const context=options.colors,pass=parsedStyle.command==='textpdfrender'&&context.pdfrender;
+      if(parsedStyle.command==='textpdfrender'&&!pass)return null;
+      const color=pass?null:texColor(parsedStyle.spec,context,parsedStyle.model);
+      const border=parsedStyle.frame===null?null:texColor(parsedStyle.frame,context,parsedStyle.model);
+      if(!pass&&(!color||parsedStyle.frame!==null&&!border))return null;
+      const foreground=parsedStyle.command==='color'||parsedStyle.command==='textcolor';
+      const children=parseInline(parsedStyle.body,depth+1,foreground?{...options,colors:{...context,current:color}}:options);
+      if(!children?.length)return null;
+      nodes.push({latexStyle:{id:depth+':'+cursor,
+        before:(scoped?'{':'')+parsedStyle.prefix,after:parsedStyle.suffix+(scoped?'}':''),
+        ...(foreground?{color:colorHex(mixedColor(color,context))}:pass?{}:{backgroundColor:colorHex(color)}),
+        ...(border&&{borderColor:colorHex(border)})},children});
+      cursor+=scoped?scoped.end:parsedStyle.end;
+      continue;
+    }
+    const pdfContent=scoped?scoped.value:rest;
+    const pdfDeclaration=options.colors?.pdfrender&&/^\\pdfrender\s*\{/.exec(pdfContent);
+    if(pdfDeclaration){
+      const settings=balancedGroup(pdfContent,pdfDeclaration[0].length-1);
+      if(!settings)return null;
+      const children=parseInline(pdfContent.slice(settings.end),depth+1,options);
+      if(!children?.length)return null;
+      nodes.push({latexStyle:{id:depth+':'+cursor,before:(scoped?'{':'')+pdfContent.slice(0,settings.end),after:scoped?'}':''},children});
+      cursor+=scoped?scoped.end:rest.length;
+      continue;
+    }
     if(options.groups && rest[0]==='{') {
       const arg=balancedGroup(rest,0);if(!arg)return null;
       const children=parseInline(arg.value,depth+1,options);if(!children)return null;

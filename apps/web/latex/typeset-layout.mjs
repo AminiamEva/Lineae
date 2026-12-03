@@ -1,6 +1,7 @@
 const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
 import { classDeclaration, isChapteredClass, texDeclarations } from './counter-profile.mjs';
+import { staticCommands } from './source-structure.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -163,6 +164,36 @@ function readFontsize(preamble) {
   const size = Number.parseFloat(match[1]);
   const baseline = Number.parseFloat(match[2]);
   return Number.isFinite(size) && Number.isFinite(baseline) ? { size, baseline } : null;
+}
+
+function staticFontDeclarations(preamble) {
+  const source = texDeclarations(preamble);
+  let spread = null, font = null, baseline = null, indent = null, pendingFont = null;
+  for (const {value, end} of staticCommands(source)) {
+    const argument = source.slice(end);
+    if (value === '\\linespread' || value === '\\renewcommand') {
+      const match = value === '\\linespread' ? /^\s*\{(\d*\.?\d+)\}/.exec(argument)
+        : /^\*?\s*(?:\{\s*\\baselinestretch\s*\}|\\baselinestretch)\s*\{(\d*\.?\d+)\}/.exec(argument);
+      const factor = Number(match?.[1]);
+      if (factor > 0) spread = factor;
+    } else if (value === '\\fontsize') {
+      const match = /^\s*\{(\d*\.?\d+)\s*(?:pt)?\}\s*\{(\d*\.?\d+)\s*(?:pt)?\}/.exec(argument);
+      pendingFont = match && {size:Number(match[1]),baseline:Number(match[2])};
+    } else if (value === '\\selectfont') {
+      if (pendingFont) font = pendingFont;
+      baseline = null;
+    } else if (/^\\(?:baselineskip|parindent|setlength)$/.test(value)) {
+      const match = value === '\\setlength'
+        ? /^\s*\{\s*\\(baselineskip|parindent)\s*\}\s*\{\s*([+-]?\d*\.?\d+)\s*pt\s*\}/.exec(argument)
+        : [null,value.slice(1),/^\s*=?\s*([+-]?\d*\.?\d+)\s*pt(?![a-z+*/-]|\s*(?:[+*/-]|plus\b|minus\b))/.exec(argument)?.[1]];
+      if (match?.[2] === undefined) continue;
+      if (match[1] === 'parindent') indent = Number(match[2]);
+      else baseline = Number(match[2]);
+    }
+  }
+  // The kernel selects \normalsize at \begin{document}.
+  const documentStart = /\\begin\{document\}\s*$/.test(source);
+  return {spread, indent, font:documentStart ? null : font, baseline:documentStart ? null : baseline};
 }
 
 // ctex zihao sizes are declared in big points; convert to TeX points so the
@@ -378,6 +409,36 @@ function abstractLayout(baseClassName, classSize, metrics, normal, options, twoc
   };
 }
 
+// Kernel list glue from size8/9/10/11/12.clo (extsizes for 8/9pt) and the
+// leftmargini..vi em factors from article.cls. Nested levels reuse the
+// normalsize em, so depth is not tied to the browser's font-size inheritance.
+const LIST_GLUE = {
+  8: {topsep:6, partopsep:2, itemsep:3, parsep:3},
+  9: {topsep:6, partopsep:2, itemsep:3.5, parsep:3.5},
+  10: {topsep:8, partopsep:2, itemsep:4, parsep:4},
+  11: {topsep:9, partopsep:3, itemsep:4.5, parsep:4.5},
+  12: {topsep:10, partopsep:3, itemsep:5, parsep:5},
+  14: {topsep:12, partopsep:4, itemsep:6, parsep:6},
+  17: {topsep:14, partopsep:5, itemsep:7, parsep:7},
+  20: {topsep:16, partopsep:6, itemsep:8, parsep:8},
+};
+
+function listGeometry(classGroup, classSize, metrics, twocolumn) {
+  if (!classGroup || classGroup === 'minimal') return null;
+  const glue = LIST_GLUE[classSize];
+  if (!glue) return null;
+  const em = metrics.normal;
+  const factors = twocolumn ? [2, 2.2, 1.87, 1.7, 1, 1] : [2.5, 2.2, 1.87, 1.7, 1, 1];
+  return {
+    leftmargins: factors.map(factor => cssPoints(em * factor)),
+    labelsep: cssPoints(em * 0.5),
+    topsep: cssPoints(glue.topsep),
+    partopsep: cssPoints(glue.partopsep),
+    itemsep: cssPoints(glue.itemsep),
+    parsep: cssPoints(glue.parsep),
+  };
+}
+
 // fleqn.clo sets \mathindent to \leftmargini (2.5em of the class normalsize,
 // 2em in twocolumn) and starts every display at it; leqno.clo moves the
 // equation number to the left margin. These are the only local display
@@ -446,6 +507,22 @@ export function namedFontSizes(preamble = '') {
   ]));
 }
 
+export function namedTableFontMetrics(preamble, classSize) {
+  const baselines = {
+    10: { small: 11, footnotesize: 9.5, scriptsize: 8 },
+    11: { small: 12, footnotesize: 11, scriptsize: 9.5 },
+    12: { small: 13.6, footnotesize: 12, scriptsize: 9.5 },
+  }[classSize];
+  if (!baselines) return {};
+  const sizes = namedFontSizes(preamble);
+  const spread = readLinespread(preamble) ?? (resolveChineseProfile({preamble}).scheme === 'chinese' ? 1.3 : 1);
+  return Object.fromEntries(Object.entries(baselines).map(([name, baseline]) => {
+    const size = sizes[name];
+    const line = size === CLASS_SIZE_TABLES[classSize][name] ? baseline : size * 1.2;
+    return [name, { size: cssPoints(size), lineHeight: cssPoints(line * spread), opticalSize: size <= 9 ? Math.max(7, Math.round(size)) : 10 }];
+  }));
+}
+
 export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const declaration = classDeclaration(preamble);
   const options = declaration.options;
@@ -454,11 +531,12 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const chinese = resolveChineseProfile({ preamble });
   const baseClassName = chinese.enabled ? chinese.baseClassName : rawClassName;
   const fonts = readFonts(preamble, options, activeFonts);
-  const explicitSpread = readLinespread(preamble);
+  const staticFonts = !engineOverride || engineOverride === 'xelatex' ? staticFontDeclarations(preamble) : null;
+  const explicitSpread = staticFonts ? staticFonts.spread : readLinespread(preamble);
   const chineseScheme = chinese.scheme === 'chinese';
   const linespread = explicitSpread ?? (chineseScheme ? 1.3 : 1);
-  const explicit = readFontsize(preamble);
-  const baselineskip = readBaselineskip(preamble);
+  const explicit = staticFonts ? staticFonts.font : readFontsize(preamble);
+  const baselineskip = staticFonts ? staticFonts.baseline : readBaselineskip(preamble);
   const classGroup = CLASS_GROUPS[baseClassName] ?? null;
   const sizeOption = option => /^\d+(?:\.\d+)?pt$/.test(option) ? Number.parseFloat(option) : null;
   // The last valid size option wins, as class options are processed in order.
@@ -512,6 +590,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   // twocolumn is active; the ctex scheme computes its own indent later.
   const twocolumn = options.filter(option => /^(?:onecolumn|twocolumn)$/.test(option)).at(-1) === 'twocolumn';
   if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
+  if (staticFonts?.indent != null && !chinese.enabled) indent = staticFonts.indent;
 
   const pagestyle = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1)?.[1]?.trim();
   const headings = classGroup && classGroup !== 'minimal'
@@ -550,6 +629,176 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     classOptionsRaw: declaration.classOptionsRaw,
     unsupportedClassOptions: declaration.unsupportedClassOptions,
   };
+}
+
+// Kernel list geometry for the current class size. This stays outside the
+// profile object so existing profile snapshots keep their exact shape.
+export function setspaceBaseline(preamble,profile,factor) {
+  const current=staticFontDeclarations(preamble).spread ??
+    (resolveChineseProfile({preamble}).scheme==='chinese'?1.3:1);
+  const baseline=Number.parseFloat(profile.lineHeight)/current;
+  return Number.isFinite(factor)&&factor>0&&factor<=20 ? baseline*factor : null;
+}
+
+export function listGeometryFor(preamble = '', engineOverride) {
+  const profile = typesetProfile(preamble, undefined, engineOverride);
+  if (!profile.classSizeAuthoritative) return null;
+  const classGroup = CLASS_GROUPS[profile.baseClassName] ?? null;
+  const metrics = classGroup === 'minimal' ? MINIMAL_METRICS
+    : classGroup ? TEXT_SIZES[profile.classSize] : TEXT_SIZES[10];
+  return listGeometry(classGroup, profile.classSize, metrics, profile.pageLayout.twocolumn);
+}
+
+// LaTeX's single-column queues, after paragraph and caption boxes have been measured.
+export function planFloatColumn(items,geometry,{topnumber=2,bottomnumber=1,totalnumber=3,topfraction=.7,bottomfraction=.3,
+  textfraction=.2,floatpagefraction=.5,floatsep=12*96/72.27,textfloatsep=20*96/72.27,intextsep=12*96/72.27,
+  dbltopnumber=2,dbltopfraction=.7,dblfloatpagefraction=.5,dblfloatsep=floatsep,dbltextfloatsep=textfloatsep,
+  floatPageSep=8*96/72.27,dblFloatPageSep=floatPageSep}={}){
+  const {pageHeight,pageGap,marginTop,marginBottom,columns=1}=geometry,body=pageHeight-marginTop-marginBottom;
+  if(!(body>0)||items.some(item=>!Number.isFinite(item.height)||item.height<0))return null;
+  if(columns===1&&!items.some(item=>item.kind&&item.placement!=='H'))return null;
+  const top=[],bottom=[],inline=[],positions=[],columnAt=[],used={top:0,bottom:0};
+  const lastPlace=new Map();
+  const pitch=pageHeight+pageGap;
+  let space=body,total=totalnumber,text=0,pages=0,column=0,wideHeight=0,deferred=[];
+  const place=(item,y,at=column)=>{positions[item.index]=y;columnAt[item.index]=at;};
+  const nextColumn=()=>{
+    if(++column===columns){column=0;pages++;wideHeight=0;}
+    space=body-wideHeight;
+  };
+  const insert=(item,where,limit,ratio,force)=>{
+    const queue=where==='top'?top:bottom,sep=queue.length?floatsep:textfloatsep;
+    if((!force&&limit<=queue.length)||
+        (!force&&item.height>=body*ratio-used[where])||
+        item.height+sep+Math.max(text,force?0:textfraction*body)>=space)return false;
+    queue.push(item);
+    used[where]+=item.height+sep;space-=item.height+sep;total--;
+    lastPlace.set(item.kind,where);
+    return true;
+  };
+  const spans=item=>columns===2&&item.span;
+  const places=item=>(item.placement||(spans(item)?'tp':'tbp')).replace(/\s+/g,'').replace(/^(!?)h$/,'$1ht');
+  const queue=(item,here=true)=>{
+    const placement=places(item);
+    const force=placement.includes('!'),prior=lastPlace.get(item.kind);
+    if(!spans(item)&&prior!=='deferred'&&(force||total>0)){
+      if(here&&prior!=='bottom'&&placement.includes('h')&&item.height+intextsep+Math.max(text,force?0:textfraction*body)<space&&
+          item.height+text+2*intextsep<=space){
+        inline.push({...item,before:intextsep,after:intextsep});
+        text+=item.height+2*intextsep;total--;lastPlace.set(item.kind,'here');
+        return;
+      }
+      if(prior!=='bottom'&&prior!=='here'&&placement.includes('t')&&insert(item,'top',topnumber,topfraction,force))return;
+      if(placement.includes('b')&&insert(item,'bottom',bottomnumber,bottomfraction,force))return;
+    }
+    lastPlace.set(item.kind,'deferred');
+    deferred.push(item);
+  };
+  const ship=()=>{
+    let y=pages*pitch+marginTop+wideHeight;
+    for(const [index,item] of top.entries()){
+      place(item,y);y+=item.height+(index===top.length-1?textfloatsep:floatsep);
+    }
+    for(const [index,item] of inline.entries()){
+      if(index===0)y+=item.startInset??0;
+      y+=item.before??0;
+      place(item,y);y+=item.height+(item.after??0);
+    }
+    y=pages*pitch+pageHeight-marginBottom-used.bottom+(bottom.length?textfloatsep:0);
+    for(const item of bottom){place(item,y);y+=item.height+floatsep;}
+    nextColumn();
+    top.length=bottom.length=inline.length=text=0;
+    total=totalnumber;used.top=used.bottom=0;lastPlace.clear();
+  };
+  const floatPage=(clear,wide=false)=>{
+    const hold=new Set(),batch=[];
+    let height=0;
+    const room=body-(wide?0:wideHeight),naturalSep=wide?dblFloatPageSep:floatPageSep;
+    for(const item of deferred){
+      const size=item.height+(batch.length?naturalSep:0);
+      if(hold.has(item.kind)||Boolean(spans(item))!==wide||(!clear&&!places(item).includes('p'))||height+size>room){
+        hold.add(item.kind);continue;
+      }
+      batch.push(item);height+=size;
+    }
+    if(!batch.length||!clear&&height<=room*(wide?dblfloatpagefraction:floatpagefraction))return false;
+    const fil=(room-height)/(2*batch.length);
+    let y=pages*pitch+marginTop+(wide?0:wideHeight)+fil;
+    for(const item of batch){place(item,y,wide?0:column);y+=item.height+naturalSep+2*fil;}
+    if(wide)pages++;else nextColumn();
+    const placed=new Set(batch);
+    deferred=deferred.filter(item=>!placed.has(item));
+    return true;
+  };
+  const startWide=()=>{
+    if(columns===1||column!==0)return;
+    while(floatPage(false,true)){}
+    const hold=new Set(),pending=[];
+    let count=0,y=pages*pitch+marginTop;
+    for(const item of deferred){
+      const placement=places(item),force=placement.includes('!');
+      const sep=count?dblfloatsep:dbltextfloatsep;
+      if(!spans(item)||hold.has(item.kind)||!placement.includes('t')||
+          !force&&count>=dbltopnumber||
+          item.height>=body*(force?1:dbltopfraction)-wideHeight||item.height+sep>=space){
+        hold.add(item.kind);pending.push(item);continue;
+      }
+      place(item,y,0);y+=item.height+dblfloatsep;
+      wideHeight+=item.height+sep;space-=item.height+sep;count++;
+    }
+    deferred=pending;
+  };
+  const clearFloats=()=>{
+    if(column!==0)nextColumn();
+    while(deferred.length){
+      if(spans(deferred[0])){if(column!==0)nextColumn();floatPage(true,true);}
+      else floatPage(true);
+    }
+  };
+  for(const item of items){
+    if(item.height>body)return null;
+    if(item.kind&&item.placement!=='H'){
+      if(!/^!?[htbp]+$/.test(places(item))||item.height>=body)return null;
+      queue(item);continue;
+    }
+    // A column ends at the last baseline plus the TeX glyph depth. CSS
+    // includes the unused part of the line box past that depth.
+    const trailingLeading=item.text?3:0;
+    while(item.height+text>space+trailingLeading||item.forceBreak&&(inline.length||item.forceBreak==='clear'&&column!==0)){
+      ship();
+      if(item.forceBreak==='clear')clearFloats();
+      else {
+        startWide();
+        while(floatPage(false)){if(column===0)startWide();}
+      }
+      const remaining=deferred;deferred=[];
+      for(const pending of remaining)queue(pending,false);
+    }
+    inline.push(item);text+=item.height;
+  }
+  if(inline.length||top.length||bottom.length)ship();
+  if(column!==0)nextColumn();
+  clearFloats();
+  return {positions,columnAt,pageCount:Math.max(1,pages)};
+}
+
+export function kernelFloatParameters(preamble,classSize=10){
+  const pt=96/72.27;
+  const result=classSize===12?{floatsep:14*pt,intextsep:14*pt,dblfloatsep:14*pt,floatPageSep:10*pt}:{};
+  for(const token of staticCommands(preamble)){
+    const argumentsAt=token.index+token.value.length;
+    if(token.value==='\\setcounter'){
+      const match=/^\s*\{(topnumber|bottomnumber|totalnumber|dbltopnumber)\}\s*\{\s*(\d+)\s*\}/.exec(preamble.slice(argumentsAt));
+      if(match)result[match[1]]=Number(match[2]);
+    }else if(token.value==='\\renewcommand'){
+      const match=/^\s*\{?\s*\\((?:dbl)?topfraction|bottomfraction|textfraction|(?:dbl)?floatpagefraction)\s*\}?\s*\{\s*((?:0?(?:\.\d+)|[01]))\s*\}/.exec(preamble.slice(argumentsAt));
+      if(match)result[match[1]]=Number(match[2]);
+    }else if(token.value==='\\setlength'){
+      const match=/^\s*\{\s*\\((?:dbl)?(?:text)?floatsep|intextsep)\s*\}\s*\{\s*(\d*\.?\d+)\s*(pt|bp|cm|mm|in)(?=\s|\})/.exec(preamble.slice(argumentsAt));
+      if(match)result[match[1]]=Number(match[2])*{pt,bp:96/72,cm:96/2.54,mm:96/25.4,in:96}[match[3]];
+    }
+  }
+  return result;
 }
 
 export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginBottom }) {
