@@ -710,6 +710,38 @@ export const PaperBehavior = Extension.create({
           renderHTML: ({lineSpacing}) => lineSpacing && lineSpacing !== 1
             ? { 'data-line-spacing': String(lineSpacing), style: `line-height:${lineSpacing}` } : {},
         },
+        // Font state a leading declaration leaves for this paragraph. The
+        // importer fills it, the export ignores it (source-backed bytes own
+        // the declaration), and CSS/Canvas/line breaking read this one copy.
+        texDeclaration: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => {
+            try {
+              const saved = JSON.parse(element.dataset.texDeclaration ?? 'null');
+              if (!saved || typeof saved !== 'object') return null;
+              const length = /^\d+(?:\.\d+)?(?:pt|px|em|rem|%)$/;
+              const clean = {};
+              if (length.test(saved.fontSize ?? '')) clean.fontSize = saved.fontSize;
+              if (length.test(saved.lineHeight ?? '')) clean.lineHeight = saved.lineHeight;
+              if (saved.fontWeight === 'bold' || saved.fontWeight === 'normal') clean.fontWeight = saved.fontWeight;
+              if (saved.fontStyle === 'italic' || saved.fontStyle === 'normal') clean.fontStyle = saved.fontStyle;
+              if (saved.fontFamily === 'mono') clean.fontFamily = saved.fontFamily;
+              return Object.keys(clean).length ? clean : null;
+            } catch { return null; }
+          },
+          renderHTML: ({texDeclaration}) => {
+            if (!texDeclaration) return {};
+            const style = [
+              texDeclaration.fontSize && `font-size:${texDeclaration.fontSize}`,
+              texDeclaration.lineHeight && `line-height:${texDeclaration.lineHeight}`,
+              texDeclaration.fontWeight && `font-weight:${texDeclaration.fontWeight}`,
+              texDeclaration.fontStyle && `font-style:${texDeclaration.fontStyle}`,
+              texDeclaration.fontFamily === 'mono' && 'font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace',
+            ].filter(Boolean).join(';');
+            return { 'data-tex-declaration': JSON.stringify(texDeclaration), ...(style && {style}) };
+          },
+        },
         spaceBefore: {
           default: null,
           parseHTML: element => element.dataset.spaceBefore ?? null,

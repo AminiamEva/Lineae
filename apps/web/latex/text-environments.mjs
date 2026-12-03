@@ -1,5 +1,6 @@
 import {sourceStructure} from './source-structure.mjs';
 import {group,trivia,environmentEnd} from './tblr.mjs';
+import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inline.mjs';
 
 // Only the class files that define an environment may import it: article,
 // report and the extsizes extarticle have abstract; the five non-minimal
@@ -17,8 +18,9 @@ function environmentAllowed(name,documentClass) {
   return allowed.has(String(documentClass).toLowerCase());
 }
 
+// quote plus the environment forms LaTeX defines for font declarations.
 function textEnvironmentAt(source,start,includeQuote,documentClass) {
-  const open=/^\\begin\{(abstract|center|quote|titlepage)\}/.exec(source.slice(start));
+  const open=/^\\begin\{(abstract|center|quote|titlepage|small|footnotesize|scriptsize|large|sl|itshape|bfseries|ttfamily|em)\}/.exec(source.slice(start));
   if(!open||open[1]==='quote'&&!includeQuote||!environmentAllowed(open[1],documentClass))return null;
   const close=environmentEnd(source,start,open[1]);
   return close?{name:open[1],bodyStart:start+open[0].length,bodyEnd:close.start,end:close.end}:null;
@@ -26,30 +28,51 @@ function textEnvironmentAt(source,start,includeQuote,documentClass) {
 
 // These declarations are retained in the source, not approximated as CSS.
 // Only leading declarations are separated from a paragraph. A declaration in
-// the middle of unsupported text keeps that entire fragment Raw.
+// the middle of unsupported text keeps that entire fragment Raw. The size
+// declarations among them are reported as steps so the paragraph can carry
+// their effect; the rest (\zihao, lengths, vspace) stay layout-only bytes.
+const strippedDeclaration=/^\\(zihao\*?|setlength|addtolength|fontsize|selectfont|vspace\*?|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])/;
+const sizeName=/^(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)$/;
 function contentStart(source,start,end) {
   let cursor=trivia(source,start);
+  const steps=[];
   while(cursor<end) {
-    const command=/^\\(zihao\*?|setlength|addtolength|fontsize|selectfont|vspace\*?|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])/.exec(source.slice(cursor));
+    const command=strippedDeclaration.exec(source.slice(cursor));
     if(!command)break;
     let next=trivia(source,cursor+command[0].length);
     const count=/^(setlength|addtolength|fontsize)$/.test(command[1])?2:/^(zihao|vspace)/.test(command[1])?1:0;
     let valid=true;
     for(let i=0;i<count;i++){const arg=group(source,next);if(!arg||arg.end>end){valid=false;break;}next=trivia(source,arg.end);}
     if(!valid)break;
+    if(sizeName.test(command[1]))steps.push({size:{name:command[1]}});
+    else if(command[1]==='selectfont')steps.push({selectfont:true});
+    else if(command[1]==='fontsize'){
+      // \fontsize alone selects nothing; only a following \selectfont does.
+      const sizeArg=group(source,trivia(source,cursor+command[0].length));
+      const baselineArg=sizeArg&&group(source,trivia(source,sizeArg.end));
+      const select=/^\\selectfont(?![A-Za-z])/.exec(source.slice(next));
+      if(baselineArg&&select&&next+select[0].length<=end) {
+        steps.push({size:{pt:Number.parseFloat(sizeArg.value),baseline:Number.parseFloat(baselineArg.value)}});
+        next=trivia(source,next+select[0].length);
+      }
+    }
     cursor=next;
   }
-  return Math.min(cursor,end);
+  return {start:Math.min(cursor,end),steps};
 }
 
-export function importTextEnvironment(source,importChildren,{includeQuote=false,documentClass=null}={}) {
+export function importTextEnvironment(source,importChildren,{includeQuote=false,documentClass=null,declaration=null}={}) {
   const start=source.length-source.trimStart().length,env=textEnvironmentAt(source,start,includeQuote,documentClass);
   if(!env || source.slice(env.end).trim() || [...sourceStructure(source)].some(t=>t.kind==='invalid'))return null;
+  const step=declarationEnvironments.get(env.name);
+  const childDeclaration=step?applyDeclaration(declaration??neutralDeclaration(),step):declaration;
   const content=[],parts=[];
   const append=(from,to,layout=true)=>{
-    if(layout)from=contentStart(source,from,to);
+    let partDeclaration=childDeclaration;
+    if(layout){const stripped=contentStart(source,from,to);from=stripped.start;
+      partDeclaration=stripped.steps.reduce((state,delta)=>applyDeclaration(state,delta),childDeclaration);}
     if(!source.slice(from,to).trim())return;
-    const nodes=importChildren(source.slice(from,to));
+    const nodes=importChildren(source.slice(from,to),partDeclaration);
     if(!nodes.length)return;
     // Snapshot values, never aliases into the editable AST. A nested container
     // already owns its source; storing its full snapshot again grows exponentially.

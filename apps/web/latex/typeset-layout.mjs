@@ -520,10 +520,20 @@ function paragraphContext(preamble, declaration, rawClassName, classSizeAuthorit
 }
 
 // size10/11/12.clo: the named size commands by class option, in TeX points.
+// \@ixpt..\@xxvpt are the decimal constants of latex.ltx (small in size12.clo
+// is \@xipt = 10.95, not 11; verified against a real 12pt \typeout).
 const CLASS_SIZE_TABLES = {
   10: { tiny: 5, scriptsize: 7, footnotesize: 8, small: 9, normalsize: 10, large: 12, Large: 14.4, LARGE: 17.28, huge: 20.74, Huge: 24.88 },
   11: { tiny: 6, scriptsize: 8, footnotesize: 9, small: 10, normalsize: 10.95, large: 12, Large: 14.4, LARGE: 17.28, huge: 20.74, Huge: 24.88 },
   12: { tiny: 6, scriptsize: 8, footnotesize: 10, small: 10.95, normalsize: 12, large: 14.4, Large: 17.28, LARGE: 20.74, huge: 24.88, Huge: 24.88 },
+};
+// The baselineskip half of the same \fontsize pairs. \selectfont multiplies
+// this by the current \baselinestretch, which a preamble \linespread sets
+// (verified: \linespread{2} turns 14.5 into 29.0 and 13.6 into 27.2).
+const CLASS_BASELINE_TABLES = {
+  10: { tiny: 6, scriptsize: 8, footnotesize: 9.5, small: 11, normalsize: 12, large: 14, Large: 18, LARGE: 22, huge: 25, Huge: 30 },
+  11: { tiny: 7, scriptsize: 9.5, footnotesize: 11, small: 12, normalsize: 13.6, large: 14, Large: 18, LARGE: 22, huge: 25, Huge: 30 },
+  12: { tiny: 7, scriptsize: 9.5, footnotesize: 12, small: 13.6, normalsize: 14.5, large: 18, Large: 22, LARGE: 25, huge: 30, Huge: 30 },
 };
 // ctex-c5size.clo / ctex-cs4size.clo redefine the named sizes from zihao values.
 // ctex only ships these two tables; scheme=chinese picks zihao 5 unless a class
@@ -542,10 +552,26 @@ export function namedFontSizes(preamble = '') {
   const ctexTable = zihao && (chinese.zihaoExplicit ? CTEX_SIZE_TABLES[zihao]
     : explicitSize === null ? CTEX_SIZE_TABLES['5'] : null);
   const base = CLASS_SIZE_TABLES[explicitSize ?? 10];
-  return Object.fromEntries(Object.keys(base).map(name => [
+  const baselineTable = CLASS_BASELINE_TABLES[explicitSize ?? 10];
+  // ctex sets \linespread{1.3} in the chinese scheme; an explicit preamble
+  // \linespread replaces it. \selectfont applies it to every named size.
+  const linespread = readLinespread(preamble) ?? (chinese.scheme === 'chinese' ? 1.3 : 1);
+  const sizes = Object.fromEntries(Object.keys(base).map(name => [
     name,
     Number((ctexTable ? ZIHAO_TEX[ctexTable[name]] : base[name]).toFixed(4)),
   ]));
+  // \ctex_set_font_size:Nnn declares the baseline as size*6/5.
+  const baselines = Object.fromEntries(Object.keys(base).map(name => {
+    const baseline = ctexTable ? ZIHAO_TEX[ctexTable[name]] * 1.2 : baselineTable[name];
+    return [name, Number((baseline * linespread).toFixed(4))];
+  }));
+  // Non-enumerable: existing callers deep-compare or JSON-serialize the size
+  // map, while the paragraph declaration snapshot reads these two.
+  Object.defineProperties(sizes, {
+    baselines: {value: baselines},
+    linespread: {value: linespread},
+  });
+  return sizes;
 }
 
 export function typesetProfile(preamble = '', activeFonts, engineOverride) {

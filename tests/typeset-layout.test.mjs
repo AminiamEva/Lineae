@@ -421,6 +421,30 @@ test('resolves named size commands the way XeLaTeX does', async () => {
   assert.equal(namedFontSizes(String.raw`\documentclass[12pt]{ctexart}`).large, 14.4);
 });
 
+test('named sizes expose the baselineskip half and the linespread factor without changing the size map', async () => {
+  const { namedFontSizes } = await import('../apps/web/latex/typeset-layout.mjs');
+  // The size12.clo \fontsize pairs, verified in the step-3 XeLaTeX run
+  // (\small 10.95/13.6, \footnotesize 10/12, \scriptsize 8/9.5).
+  const sizes = namedFontSizes(String.raw`\documentclass[12pt]{article}`);
+  assert.deepEqual(sizes.baselines, {tiny:7,scriptsize:9.5,footnotesize:12,small:13.6,normalsize:14.5,large:18,Large:22,LARGE:25,huge:30,Huge:30});
+  assert.equal(sizes.linespread, 1);
+  // Non-enumerable so existing callers keep deep-comparing and serializing the
+  // plain name-to-points map.
+  assert.ok(!Object.keys(sizes).includes('baselines') && !Object.keys(sizes).includes('linespread'));
+  assert.ok(!JSON.stringify(sizes).includes('baselines'));
+  // \linespread replaces the stretch \selectfont applies to every baseline
+  // (real ctexart: 14.5pt -> 29.0pt and 13.6pt -> 27.20001pt at \linespread{2}).
+  const spread = namedFontSizes(String.raw`\documentclass[12pt]{article}` + '\n' + String.raw`\linespread{1.5}`);
+  assert.equal(spread.linespread, 1.5);
+  assert.equal(spread.baselines.small, 20.4);
+  assert.equal(spread.baselines.normalsize, 21.75);
+  // ctex zihao baselines are size*6/5 times the chinese-scheme \linespread{1.3}.
+  const ctex = namedFontSizes(String.raw`\documentclass{ctexart}`);
+  assert.equal(ctex.linespread, 1.3);
+  assert.equal(ctex.baselines.normalsize, 16.4414);
+  assert.equal(ctex.baselines.small, 14.0926);
+});
+
 test('interline extras follow TeX baselineskip and lineskip', async () => {
   const { interlineExtras } = await import('../apps/web/src/typesetting/paragraph-layout.js');
   const pt = 96 / 72.27;
