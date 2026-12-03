@@ -219,3 +219,67 @@ test('canonical exports of declaration paragraphs re-import to the same marks',(
   assert.equal(again.type,'paragraph');
   assert.deepEqual(again.content,node.content);
 });
+
+// E704/E760: the babel language environments are source-backed scopes. The
+// language is metadata for the paragraph layout; the bytes stay untouched and
+// an unknown language stays Raw.
+test('english and otherlanguage environments carry a language scope',()=>{
+  const source=String.raw`\begin{english}This paragraph is inside English.\end{english}`;
+  const node=parse(source,'english');
+  assert.equal(node.attrs.environmentSource.language,'english');
+  assert.equal(serialize(node),source);
+  for(const [body,language] of [
+    [String.raw`\begin{otherlanguage}{french}Texte français.\end{otherlanguage}`,'french'],
+    [String.raw`\begin{otherlanguage}{UKenglish}British text.\end{otherlanguage}`,'english'],
+    [String.raw`\begin{otherlanguage}[variant=british]{english}Text.\end{otherlanguage}`,'english'],
+  ]){
+    const parsed=parse(body,'otherlanguage');
+    assert.equal(parsed.attrs.environmentSource.language,language,body);
+    assert.equal(serialize(parsed),body);
+    assert.equal(serialize(JSON.parse(JSON.stringify(parsed))),body);
+  }
+});
+
+test('an unknown or missing otherlanguage argument stays Raw',()=>{
+  for(const source of [String.raw`\begin{otherlanguage}{klingon}Text.\end{otherlanguage}`,String.raw`\begin{otherlanguage}Text.\end{otherlanguage}`]){
+    const nodes=importBlocks(source);
+    assert.equal(nodes[0].type,'raw',source);
+    assert.equal(serialize(nodes[0]),source);
+  }
+});
+
+test('leading line-breaking assignments belong to the part, not the text',()=>{
+  const source=String.raw`\begin{english}\tolerance=300 \lefthyphenmin=4
+This optimization stays.\end{english}`;
+  const node=parse(source,'english');
+  assert.deepEqual(node.attrs.environmentSource.parts[0].parameters,{tolerance:300,leftHyphenMin:4});
+  assert.equal(node.content[0].content.map(n=>n.text).join(''),'This optimization stays.');
+  assert.equal(serialize(node),source);
+  node.content[0].content[0].text='This optimisation stays.';
+  assert.equal(serialize(node),source.replace('optimization','optimisation'));
+  const clone=JSON.parse(JSON.stringify(node));
+  assert.deepEqual(clone.attrs.environmentSource.parts[0].parameters,{tolerance:300,leftHyphenMin:4});
+  assert.equal(serialize(clone),source.replace('optimization','optimisation'));
+});
+
+test('each environment part keeps its own line-breaking prefix',()=>{
+  const source='\\begin{english}\\tolerance=300\r\nFirst paragraph.\r\n\r\n\\hyphenpenalty=100\r\nSecond paragraph.\r\n\\end{english}';
+  const node=parse(source,'english');
+  assert.deepEqual(node.attrs.environmentSource.parts.map(p=>p.parameters),[{tolerance:300},{hyphenPenalty:100}]);
+  assert.equal(serialize(node),source);
+  node.content[1].content[0].text='Second paragraph edited.';
+  assert.equal(serialize(node),source.replace('Second paragraph.','Second paragraph edited.'));
+});
+
+test('a language environment nests and leaving it restores the outer scope',()=>{
+  const source=String.raw`\begin{otherlanguage}{french}\begin{english}English inside.\end{english}\end{otherlanguage}`;
+  const node=parse(source,'otherlanguage');
+  assert.equal(node.attrs.environmentSource.language,'french');
+  const inner=node.content[0];
+  assert.equal(inner.type,'blockquote');
+  assert.equal(inner.attrs.environmentSource.language,'english');
+  node.content[0].content[0].content[0].text='English INSIDE.';
+  assert.equal(serialize(node),source.replace('inside','INSIDE'));
+  // A plain quote has no language and stays canonical.
+  assert.equal(importBlocks(String.raw`\begin{quote}Plain.\end{quote}`)[0].attrs?.environmentSource,undefined);
+});

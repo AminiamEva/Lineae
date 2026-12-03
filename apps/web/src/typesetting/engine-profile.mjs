@@ -1,7 +1,7 @@
 import {luaCjk} from './lua-jfm.mjs';
 import {luaDocumentStyle} from './lua-english.mjs';
 import {typesetProfile} from '../../latex/typeset-layout.mjs';
-import {ctexIntercharStretch, paragraphParameters, usesCtex} from './paragraph-parameters.mjs';
+import {ctexIntercharStretch, microtypeParameters, paragraphParameters, resolveLanguageOptions, usesCtex} from './paragraph-parameters.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {fandolPairs} from './fandol-pairs.mjs';
 import {fandolPunctuation} from './fandol-punctuation.mjs';
@@ -13,6 +13,11 @@ const xe = Object.freeze({
   paragraphParameters(preamble) {
     const options = paragraphParameters(preamble);
     options.ctexDefaultStretch = usesCtex(preamble) && !/\blinestretch\s*=/.test(preamble);
+    const language = resolveLanguageOptions(preamble);
+    options.language = language.language;
+    options.hyphenation = language.hyphenation;
+    options.languageDiagnostics = language.diagnostics;
+    options.microtype = microtypeParameters(preamble);
     return options;
   },
   cjk:Object.freeze({

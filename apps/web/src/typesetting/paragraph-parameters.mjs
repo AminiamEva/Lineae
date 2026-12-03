@@ -245,14 +245,117 @@ export function resolveCjkOptions(source,layoutProfile={},base=null){
  return options;
 }
 
-export function paragraphParameters(source){
+const PARAGRAPH_DEFAULTS={pretolerance:100,tolerance:200,linePenalty:10,hyphenPenalty:50,adjDemerits:10000,doubleHyphenDemerits:10000,finalHyphenDemerits:5000,leftHyphenMin:2,rightHyphenMin:3,spaceSkip:null,emergency:undefined,frenchSpacing:false};
+// Assignments found in `source` win, `base` (a resolved preamble result) fills
+// what the source leaves out, defaults fill the rest. With base=null the source
+// is the whole preamble and the last assignment wins, as before.
+export function paragraphParameters(source,base=null){
  const text=stripComments(source);
- const number=(name,fallback)=>{const matches=[...text.matchAll(new RegExp('\\\\'+name+'\\s*(?:=\\s*)?(-?\\d+)\\b','g'))];return matches.length?Number(matches.at(-1)[1]):fallback;};
+ const read=name=>{const matches=[...text.matchAll(new RegExp('\\\\'+name+'\\s*(?:=\\s*)?(-?\\d+)\\b','g'))];return matches.length?Number(matches.at(-1)[1]):undefined;};
  const dimension='-?(?:\\d*\\.)?\\d+\\s*(?:sp|pt|pc|in|bp|cm|mm|em|ex)';
- const glue=name=>{const assignment=new RegExp('\\\\'+name+'\\s*(?:=\\s*)?('+dimension+')(?:\\s+plus\\s+('+dimension+'))?(?:\\s+minus\\s+('+dimension+'))?','g');const match=[...text.matchAll(assignment)].at(-1);return match?{width:match[1],stretch:match[2]??'0pt',shrink:match[3]??'0pt'}:null;};
- const exceptions=new Map();for(const match of text.matchAll(/\\hyphenation\s*\{([^}]*)\}/g))for(const entry of match[1].trim().split(/\s+/))exceptions.set(entry.replaceAll('-','').toLowerCase(),entry.split('-'));
+ const glue=name=>{const assignment=new RegExp('\\\\'+name+'\\s*(?:=\\s*)?('+dimension+')(?:\\s+plus\\s+('+dimension+'))?(?:\\s+minus\\s+('+dimension+'))?','g');const match=[...text.matchAll(assignment)].at(-1);return match?{width:match[1],stretch:match[2]??'0pt',shrink:match[3]??'0pt'}:undefined;};
+ const exceptions=new Map(base?.exceptions??[]);for(const match of text.matchAll(/\\hyphenation\s*\{([^}]*)\}/g))for(const entry of match[1].trim().split(/\s+/))exceptions.set(entry.replaceAll('-','').toLowerCase(),entry.split('-'));
  const spacing=[...text.matchAll(/\\(nonfrenchspacing|frenchspacing)\b/g)].at(-1)?.[1];
- return {frenchSpacing:spacing==='frenchspacing',pretolerance:number('pretolerance',100),tolerance:number('tolerance',200),linePenalty:number('linepenalty',10),hyphenPenalty:number('hyphenpenalty',50),adjDemerits:number('adjdemerits',10000),doubleHyphenDemerits:number('doublehyphendemerits',10000),finalHyphenDemerits:number('finalhyphendemerits',5000),leftHyphenMin:number('lefthyphenmin',2),rightHyphenMin:number('righthyphenmin',3),spaceSkip:glue('spaceskip'),emergency:glue('emergencystretch')?.width,exceptions};
+ const value=(key,found)=>found!==undefined?found:base?.[key]!==undefined?base[key]:PARAGRAPH_DEFAULTS[key];
+ const emergencyGlue=glue('emergencystretch');
+ const result={...(base??{})};
+ for(const [key,name] of Object.entries({pretolerance:'pretolerance',tolerance:'tolerance',linePenalty:'linepenalty',hyphenPenalty:'hyphenpenalty',adjDemerits:'adjdemerits',doubleHyphenDemerits:'doublehyphendemerits',finalHyphenDemerits:'finalhyphendemerits',leftHyphenMin:'lefthyphenmin',rightHyphenMin:'righthyphenmin'}))result[key]=value(key,read(name));
+ result.frenchSpacing=spacing===undefined?value('frenchSpacing',undefined):spacing==='frenchspacing';
+ result.spaceSkip=value('spaceSkip',glue('spaceskip'));
+ result.emergency=value('emergency',emergencyGlue?.width);
+ result.exceptions=exceptions;
+ return result;
+}
+
+// babel/polyglossia names that select the same pattern set. All English
+// variants map to the one hyphenation dictionary the browser layout has; every
+// other language is named only so its paragraphs switch hyphenation off
+// instead of quietly applying English patterns.
+const LANGUAGE_ALIASES=new Map([
+ ['english','english'],['american','english'],['usenglish','english'],['ukenglish','english'],['british','english'],['canadian','english'],['australian','english'],['newzealand','english'],
+ ['german','german'],['ngerman','ngerman'],
+ ['french','french'],['francais','french'],
+ ['spanish','spanish'],['italian','italian'],['portuguese','portuguese'],['portuges','portuguese'],['brazilian','brazilian'],['catalan','catalan'],['polish','polish'],['russian','russian'],['greek','greek'],['latin','latin'],
+]);
+const NON_LANGUAGE_OPTIONS=new Set(['nil','activeacute','es-tabla']);
+export function canonicalLanguage(value){
+ return LANGUAGE_ALIASES.get(stripBraces(String(value??'')).trim().toLowerCase())??null;
+}
+
+// Main language of the document from babel (main=<lang>, else the last
+// language; the first load wins) or polyglossia (\setmainlanguage /
+// \setdefaultlanguage). Options that are not languages are reported, never
+// guessed; a declared non-English language turns hyphenation off because only
+// the English dictionary exists. No language package keeps the TeX default
+// English patterns.
+export function resolveLanguageOptions(source){
+ const text=stripComments(source);
+ const diagnostics=[];
+ const tokens=[...sourceStructure(text)].filter(token=>token.topLevel&&token.kind==='command');
+ const loads=[];
+ for(const token of tokens){
+  if(token.value!=='\\usepackage'&&token.value!=='\\RequirePackage')continue;
+  const declaration=/^\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}/.exec(text.slice(token.end));
+  if(!declaration)continue;
+  const names=declaration[2].split(',').map(name=>name.trim());
+  for(const name of ['babel','polyglossia'])if(names.includes(name))loads.push({name,options:declaration[1]??''});
+ }
+ const load=loads[0];
+ if(!load)return {language:null,hyphenation:'english',diagnostics};
+ if(loads.length>1)diagnostics.push({key:load.name,value:loads[1].options,reason:'additional language package load ignored'});
+ let language=null,unsupported=false;
+ if(load.name==='babel'){
+  let main,last;
+  for(const option of splitTopLevel(load.options)){
+   const equal=option.indexOf('=');
+   if(equal>=0){
+    const key=option.slice(0,equal).trim().toLowerCase(),raw=option.slice(equal+1);
+    if(key==='main'){
+     const canonical=canonicalLanguage(raw);
+     if(canonical)main=canonical;
+     else{unsupported=true;diagnostics.push({key:'babel',value:option,reason:'unknown main language'});}
+    }else diagnostics.push({key:'babel',value:option,reason:'option not read as a language'});
+    continue;
+   }
+   const canonical=canonicalLanguage(option);
+   if(canonical)last=canonical;
+   else if(NON_LANGUAGE_OPTIONS.has(option.trim().toLowerCase()))diagnostics.push({key:'babel',value:option,reason:'not a language'});
+   else{unsupported=true;diagnostics.push({key:'babel',value:option,reason:'unknown language; English hyphenation not applied'});}
+  }
+  language=main??last??null;
+  if(!language&&!unsupported)diagnostics.push({key:'babel',value:load.options,reason:'no main language declared; TeX default patterns'});
+ }else{
+  for(const token of tokens){
+   if(token.value!=='\\setmainlanguage'&&token.value!=='\\setdefaultlanguage')continue;
+   const argument=/^\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/.exec(text.slice(token.end));
+   if(!argument)continue;
+   const canonical=canonicalLanguage(argument[1]);
+   if(canonical)language=canonical;
+   else{unsupported=true;diagnostics.push({key:token.value.slice(1),value:argument[1],reason:'unknown language'});}
+  }
+  if(!language&&!unsupported)diagnostics.push({key:'polyglossia',value:'',reason:'no main language declared'});
+ }
+ if(language&&language!=='english')diagnostics.push({key:'language',value:language,reason:'no hyphenation patterns for this language; English patterns not applied'});
+ return {language,hyphenation:language?(language==='english'?'english':'none'):unsupported?'none':'english',diagnostics};
+}
+
+// microtype is parameters only: expansion/spacing/kerning and the full
+// protrusion/tracking algorithms have no calibrated browser metric, so every
+// option string is preserved verbatim and reported, with no layout effect.
+export function microtypeParameters(source){
+ const text=stripComments(source);
+ const options=[];
+ for(const token of sourceStructure(text)){
+  if(!token.topLevel||token.kind!=='command')continue;
+  if(token.value!=='\\usepackage'&&token.value!=='\\RequirePackage')continue;
+  const declaration=/^\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}/.exec(text.slice(token.end));
+  if(!declaration)continue;
+  if(!declaration[2].split(',').some(name=>name.trim()==='microtype'))continue;
+  options.push(declaration[1]??'');
+ }
+ const diagnostics=options.slice(1).map(raw=>({key:'microtype',value:raw,reason:'additional load ignored'}));
+ if(options.length)diagnostics.push({key:'microtype',value:options[0],reason:'protrusion/tracking/expansion need a calibrated metric; parameters preserved, no browser effect'});
+ return {declared:options.length>0,options,effect:'none',diagnostics};
 }
 // space is the current face's normal interword advance. For the calibrated
 // Latin Modern face its extra-space dimension is one third of that advance.
