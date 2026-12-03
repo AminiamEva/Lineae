@@ -417,3 +417,21 @@ test('nested list edits preserve item commands, list options and adjacent identi
   assert.deepEqual(standaloneMathChanges(projection,after),expected);
   assert.deepEqual(richSourceChanges(projection,after),expected);
 });
+
+test('itemize labels stay out of paragraph content and survive local edits',()=>{
+  const source=wrap('\\begin{itemize}\r\n\\item[$\\sigma$:] Body.\r\n'+
+    '\\item % keep \\item in this comment\n[{[interval]}] Next.\r\n'+
+    '\\item[] Empty label.\r\n\\item Default bullet.\r\n\\end{itemize}');
+  const original={type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)};
+  const [list]=original.content;
+  assert.equal(list.type,'bulletList');
+  assert.deepEqual(list.content.map(item=>item.attrs?.itemLabel),['$\\sigma$:','{[interval]}','',undefined]);
+  assert.equal(list.content[0].content[0].content[0].text,'Body.');
+  assert.match(serialize(list),/\\item\[\$\\sigma\$:\] Body\./);
+  const edited=structuredClone(original);
+  edited.content[0].content[1].content[0].content[0].text='New.';
+  const at=source.indexOf('Next.');
+  assert.deepEqual(richSourceChanges(sourceProjection(source,original),edited),[{from:at+2,to:at+4,insert:'w'}]);
+  const malformed='\\begin{itemize}\n\\item[missing closing bracket\n\\end{itemize}';
+  assert.deepEqual(importBlocks(malformed),[{type:'raw',attrs:{source:malformed}}]);
+});

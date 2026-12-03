@@ -172,7 +172,8 @@ export function serialize(node) {
       const body = node.content.some(child => child.type === 'bulletList' || child.type === 'orderedList')
         ? content.replace(/\n\n(?=\\begin\{)/, '\n')
         : content;
-      return '\\item ' + body.trim() + '\n';
+      const label=node.attrs?.itemLabel;
+      return '\\item' + (label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
     }
     case 'descriptionList': return '\\begin{description}\n' + content + '\\end{description}\n\n';
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';

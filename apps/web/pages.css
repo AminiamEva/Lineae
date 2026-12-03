@@ -155,10 +155,7 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-image .document-caption-text:focus { background:var(--control-hover); }
 .document-image { position:relative; }
 .document-image.ProseMirror-selectednode { outline:2px solid var(--control-focus); outline-offset:2px; }
-.document-image-controls { position:absolute; inset:0 0 auto auto; display:flex; gap:4px; opacity:0; }
-.document-image:hover .document-image-controls,.document-image:focus-within .document-image-controls { opacity:1; }
-.document-image.is-cropping .image-resize-handle,
-.document-image.is-cropping .document-image-controls { display:none; }
+.document-image.is-cropping .image-resize-handle { display:none; }
 .image-crop-layer { position:absolute; inset:0; z-index:9; pointer-events:none; }
 .image-crop-mask { position:absolute; background:rgba(16,21,30,.55); pointer-events:none; }
 .image-crop-box { position:absolute; border:1px dashed #fff; box-shadow:0 0 0 1px rgba(0,0,0,.65); pointer-events:none; }
@@ -261,6 +258,11 @@ main { padding:125px 24px 60px; overflow:auto; }
   pointer-events:none;
 }
 .ProseMirror li.list-item-selected[data-selected-marker]::before { content:attr(data-selected-marker); }
+.ProseMirror :is(ul,ol) > li[data-item-label] { position:relative; list-style:none; counter-increment:list-item 0; }
+.ProseMirror li[data-item-label]::marker,
+.ProseMirror li.list-item-selected[data-item-label]::before { content:none; }
+.tex-item-label { position:absolute; inset-inline-end:100%; inset-block-start:0; white-space:nowrap; pointer-events:none; }
+.tex-item-label math-field { font-size:inherit; vertical-align:baseline; min-width:0; padding:0; border:0; }
 .ProseMirror table { border-collapse:collapse; table-layout:auto; width:100%; }
 .ProseMirror td table { min-width:30em !important; }
 .ProseMirror td col { min-width:0 !important; }
