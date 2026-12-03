@@ -985,7 +985,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror > .math-display:first-child { margin-top:0; }
 .document-page .ProseMirror code,.document-page .ProseMirror pre { font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace; }
 /* The editing chip's padding and font line box widen/raise justified lines; XeLaTeX line boxes use only the class metrics. */
-.document-page[data-engine="xelatex"] .ProseMirror code { padding:0; line-height:0; }
+.document-page[data-engine="xelatex"] .ProseMirror code:not(pre code) { padding:0; line-height:0; }
 
 /* Header/footer contextual tab ------------------------------------------ */
 .header-footer-tools {
