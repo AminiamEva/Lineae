@@ -94,6 +94,43 @@ function assertStable(before,after,label){
    assertStable(evidence[0],(await page.evaluate(measure))[0],key+' selection');
    console.log('PASS paragraph context '+key);
   }
+  const opaque=points=>Bk+'begin{appendices}\r\n'+Bk+'vspace*{'+points+'pt}\r\nInside.\r\n'+Bk+'end{appendices}';
+  const source=Bk+'documentclass{article}\r\n'+Bk+'usepackage{appendix}\r\n'+Bk+'begin{document}\r\nBefore-small.\r\n\r\n'+opaque(10)+'\r\n\r\nAfter-small.\r\n\r\n'+Bk+'bigskip\r\nBefore-large.\r\n\r\n'+opaque(150)+'\r\n\r\nAfter-large.\r\n'+Bk+'end{document}\r\n';
+  const openOpaque=text=>page.locator('input#file').setInputFiles({name:'opaque-spacing.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+  await openOpaque(source);
+  const raw=page.locator('.ProseMirror pre[data-raw]').filter({hasText:'appendices'});
+  await raw.last().locator('[data-opaque-status]').waitFor();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-opaque-positioned]').length===2);
+  assert.deepEqual(await raw.allInnerTexts(),['Not rendered','Not rendered']);
+  assert.equal(await raw.first().locator('[data-opaque-source]').isVisible(),false);
+  assert.equal(JSON.parse(await raw.last().getAttribute('data-raw-source')),opaque(150));
+  const geometry=await page.evaluate(()=>{
+    const zoom=parseFloat(getComputedStyle(document.querySelector('.document-page')).zoom)||1;
+    return [...document.querySelectorAll('.ProseMirror > p')].map(p=>p.getBoundingClientRect().top/zoom);
+  });
+  // XeLaTeX 2025 PDF word origins in bp, measured with pdftotext -bbox.
+  const reference=[126.735144,160.608144,184.518144,357.868144];
+  for(let index=1;index<reference.length;index++){
+    assert.ok(Math.abs((geometry[index]-geometry[0])-(reference[index]-reference[0])*4/3)<.12,
+      'XeLaTeX neighboring paragraph y at '+index+' '+JSON.stringify(geometry));
+  }
+  await page.locator('[data-source-mode=source]').click();
+  const sourceText=(await page.locator('.cm-line').allTextContents()).join('\n');
+  assert.equal(sourceText,source.replaceAll('\r\n','\n'));
+  await page.locator('.cm-line').filter({hasText:'150pt'}).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.insertText(Bk+'vspace*{30pt}');
+  await page.locator('[data-source-mode=body]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-opaque-positioned]').length===2);
+  const editedHeight=await raw.last().evaluate(node=>node.offsetHeight)-await raw.first().evaluate(node=>node.offsetHeight);
+  assert.ok(Math.abs(editedHeight-20*96/72.27)<1);
+  await openOpaque(source.replace('{150pt}','{900pt}'));
+  await page.locator('[data-source-mode=body]').click();
+  await raw.last().locator('[data-opaque-unavailable]').waitFor();
+  assert.equal(await raw.last().innerText(),'Not rendered · XeLaTeX layout unavailable');
+  assert.equal(await page.locator('[data-opaque-positioned]').count(),0);
+  console.log('PASS opaque appendix spacing, Source preservation, and page overflow fallback');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

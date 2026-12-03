@@ -3,7 +3,7 @@
 ## 逐步修复方案
 
 1. **先统一不透明区域边界，保证复杂宏内容不影响相邻正文的安全编辑。**
-   - **分类口径**：本块只使用三种支持级别。**常见最小编辑/布局**指当前源文件中的普通段落、文字标记、行内/展示公式沿用 article 已有编辑能力，并且只映射静态可证明的当前段落行盒参数；**仅参数**指只读取定位或局部排版直接需要的类/包名、字面选项和前导区上下文；**opaque** 指整个调用、定义或环境保持 Raw/Source，不在 JS 中解释其语义。分类限制的是富投影，不限制真实 XeLaTeX 在既有受信临时快照中执行；opaque 两侧的已支持正文不能因此被跳过。全块共计 9 个常见最小编辑/布局、2 个仅参数、107 个 opaque，合计 118 个原 ID。
+   - **分类口径**：本块只使用三种支持级别。**常见最小编辑/布局**指当前源文件中的普通段落、文字标记、行内/展示公式沿用 article 已有编辑能力，并且只映射静态可证明的当前段落行盒参数；**仅参数**指只读取定位或局部排版直接需要的类/包名、字面选项和前导区上下文；**opaque** 指整个调用、定义或环境保持 Raw/Source，不在 JS 中解释其语义。分类限制的是富投影，不限制真实 XeLaTeX 在既有受信临时快照中执行；opaque 两侧的已支持正文保持可编辑，全部 opaque 项执行阶段一共用验收。全块共计 9 个常见最小编辑/布局、2 个仅参数、107 个 opaque，合计 118 个原 ID。
    - **目标与 ID 分类**：先保护注释、写文件和标签/编辑文件宏，再处理其他功能。下列每项均为 **opaque/Source**，不是待实现的 JS 语义：
 
      | ID | 原始项 | 选项 | 分类与局部行为 |
@@ -82,7 +82,7 @@
    - **标准边界**：真实行为分别以 [`etoolbox`](https://mirrors.ctan.org/macros/latex/contrib/etoolbox/etoolbox.pdf)、[`calc`](https://mirrors.ctan.org/macros/latex/required/tools/calc.pdf)、[`xstring`](https://mirrors.ctan.org/macros/generic/xstring/xstring-en.pdf)、[`iftex`](https://mirrors.ctan.org/macros/generic/iftex/iftex.pdf)、[`ifthen`](https://mirrors.ctan.org/macros/latex/base/ifthen.pdf) 等实际安装版本为准。XeLaTeX 产生 PDF 不代表 `\ifpdf` 为真；本块不做引擎条件剪枝，不求值 draft/final，不执行 `\ifthenelse`，也不把 calc 中缀表达式变成 JS 算术。
    - **真实源码差异**：`apps/web/latex/blocks.mjs:467-487` 已支持 `\indent`/`\noindent` 并将未知命令 Raw 化，适合作为工具调用边界。`apps/web/latex/typeset-layout.mjs:144-165,179-250` 已读取静态 linespread、baselineskip、fontsize、font 和 indent；`apps/web/src/typesetting/paragraph-parameters.mjs:191-198` 已读取数字 penalty、tolerance 和 glue，但当前正则会扫描整段文本，尚未证明赋值不在条件、宏定义或无关作用域内。`apps/web/src/project/dependencies.mjs:9-13,28-56,97-103` 虽有既有 `\iffalse` 防误建边保护，却不是完整条件栈，不能据此宣布支持条件求值。
    - **窄修改范围**：只收紧 `apps/web/latex/typeset-layout.mjs`、`apps/web/src/typesetting/paragraph-parameters.mjs` 的现有 XeLaTeX 静态参数读取，并在 `apps/web/latex/blocks.mjs` 复用现有 paragraph attrs/Raw 回退；测试放入 `tests/raw-source.test.mjs`、`tests/latex.test.mjs`、`tests/native-paragraph-geometry.test.mjs`、`tests/project-dependencies.test.mjs`。不改通用包解析器，不改 `engine-profile.mjs` 的 Lua 分支，不新增表达式求值器。
-   - **最小 DSL 上限**：只接受当前文件前导区或当前段落明确作用域内的直接字面量赋值，并映射到已有 `fontSize`、`lineHeight`、`paragraphIndent`、行宽、skip、indent 和整数 penalty 字段。可证明的形式限于无宏、无参数替换、无条件的 `\setlength`/直接 dimension 或整数赋值，以及已有 `\fontsize{数字}{数字}\selectfont`、`\linespread{数字}`；`em/ex` 只能使用已经确定的当前字体上下文。凡经过 etoolbox/calc/xstring/if*、本地宏包、循环、钩子或未知宏得到的值均不映射，保留 Raw 并给 `opaque-layout` 诊断。换行、宽度或分页的真实结果仍由 XeLaTeX 决定，不增加“完整对齐”断言。
+   - **最小 DSL 上限**：只接受当前文件前导区或当前段落明确作用域内的直接字面量赋值，并映射到已有 `fontSize`、`lineHeight`、`paragraphIndent`、行宽、skip、indent 和整数 penalty 字段。可证明的形式限于无宏、无参数替换、无条件的 `\setlength`/直接 dimension 或整数赋值，以及已有 `\fontsize{数字}{数字}\selectfont`、`\linespread{数字}`；`em/ex` 只能使用已经确定的当前字体上下文。凡经过 etoolbox/calc/xstring/if*、本地宏包、循环、钩子或未知宏得到的值均不映射，保留 Raw 并给 `opaque-layout` 诊断。换行、宽度或分页由 XeLaTeX 决定，并按[阶段一共用 opaque 验收](03-block-1a.md#7-把特殊选项和复杂环境固定在-opaquesource-边界杜绝静默映射)核对受影响内容；只产生日志或副作用的零空间结构也要验收不额外占位。
    - **顺序验证**：先证明每个工具/条件 ID 的声明、选项和调用原样往返，再证明其中伪赋值不会污染当前段落 DSL；之后分别验证合法静态 linewidth/skip/indent/font/baselineskip/penalty 的最小映射，以及 opaque 两侧英文、中文、混排和公式仍能局部编辑。`fp` 的负号/等号/空格、`lcg` 的范围选项和全部条件两端均不得改写。适用的 XeLaTeX smoke 只核对真实日志、成功或真实错误及生成物隔离，不伪造 JS 分支输出。
 
 4. **本地/自定义宏包只定位当前快照所需资源，包体及其定义全部 opaque。**

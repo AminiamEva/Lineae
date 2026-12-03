@@ -406,6 +406,12 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror .toc-block[data-toc-chapters="false"] .toc-entry[data-toc-command="section"] { margin-top:1em; }
 
 .ProseMirror pre[data-raw] { white-space:pre-wrap; background:light-dark(#f4f4f6,#333); font:12px/1.5 monospace; padding:.5em; }
+.ProseMirror [data-opaque-status],
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-source] { display:none; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-status] { display:inline; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] { position:relative; box-sizing:border-box; margin:0; padding:0; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-opaque-status] { position:absolute; inset:.3em auto auto .6em; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-opaque-unavailable] { display:none; }
 .document-status {
   position:fixed;
   inset:auto 6px var(--document-status-offset);
