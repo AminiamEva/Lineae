@@ -18,13 +18,28 @@ const headings12 = articleHeadings({ part: 24.88, partBaseline: 30, section: 17.
 const pageLetter10 = { paper: 'letter', orientation: 'portrait', twocolumn: false, twoside: false, authoritative: true, paperWidth: 614.295, paperHeight: 794.97, textWidth: 345, textHeight: 550, columnWidth: 345, columnSep: 10, leftMargin: 134.27, rightMargin: 134.27, topMargin: 125.27 };
 const pageLetter12 = { ...pageLetter10, textWidth: 390, textHeight: 548.5, columnWidth: 390, leftMargin: 111.27, rightMargin: 112.27, topMargin: 126.27 };
 const cssPt = value => `${(value * 72 / 72.27).toFixed(4)}pt`;
+// The empty font contract: no declaration filled any role.
+const emptyFonts = () => ({
+  serif: null, sans: null, mono: null, cjk: null,
+  shapes: {
+    serif: { bold: null, italic: null, boldItalic: null },
+    sans: { bold: null, italic: null, boldItalic: null },
+    mono: { bold: null, italic: null, boldItalic: null },
+    cjk: { bold: null, italic: null, boldItalic: null },
+  },
+  cjkBold: null, cjkItalic: null, cjkBoldItalic: null,
+  cjkSans: null, cjkMono: null, cjkFeatures: {}, cjkHei: null, fontset: null,
+  scale: { serif: null, sans: null, mono: null, cjk: null },
+  source: { serif: null, sans: null, mono: null, cjk: null },
+  latinFeatures: null,
+});
 const contextOf = (line, indent, baseline, frame = 'class') => ({
   frame, lineWidth: cssPt(line), columnSep: cssPt(10), parIndent: cssPt(indent), baselineSkip: cssPt(baseline),
   leftIndent: '0pt', rightIndent: '0pt', beforeSkip: '0pt', afterSkip: '0pt',
 });
 
 test('derives XeLaTeX article and ctex typography profiles', () => {
-  const fonts = { serif: null, mono: null, cjk: null, cjkBold: null, cjkItalic: null, cjkBoldItalic: null, cjkFeatures: {}, cjkHei: null, fontset: null };
+  const fonts = emptyFonts();
   const css = value => `${(value * 72 / 72.27).toFixed(4)}pt`;
   const BP = 72.27 / 72;
   const abstract10 = {
@@ -109,7 +124,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     pageStyle: 'headings',
     twoside: false,
     indentFirst: true,
-    fonts: { ...fonts, cjk: 'FandolSong', cjkHei: 'FandolHei', fontset: 'fandol' },
+    fonts: { ...fonts, cjk: 'FandolSong', cjkHei: 'FandolHei', fontset: 'fandol', source: { ...fonts.source, cjk: 'fontset' } },
     classPresent: true,
     classOptionsRaw: 'fontset=fandol',
     unsupportedClassOptions: [],
@@ -137,7 +152,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     pageStyle: 'headings',
     twoside: false,
     indentFirst: true,
-    fonts: {...fonts,cjk:'FandolSong',cjkHei:'FandolHei'},
+    fonts: {...fonts,cjk:'FandolSong',cjkHei:'FandolHei',source:{...fonts.source,cjk:'ctex-default'}},
     classPresent: true,
     classOptionsRaw: '12pt',
     unsupportedClassOptions: [],
@@ -169,8 +184,48 @@ test('reads fontspec, ctex, linespread and fontsize declarations', () => {
   assert.equal(sized.engine, 'xelatex');
 });
 
+test('reads four font shapes, optical sizes, scale and declaration provenance', () => {
+  const profile = typesetProfile([
+    '\\documentclass{article}',
+    '\\usepackage{fontspec}',
+    '\\setmainfont[BoldFont=lmroman10-bold.otf,ItalicFont=lmroman10-italic.otf,BoldItalicFont=lmroman10-bolditalic.otf,Scale=1.2]{lmroman12-regular.otf}',
+    '\\setsansfont{lmsans10-regular.otf}',
+    '\\setmonofont[Scale=MatchLowercase]{lmmono10-regular.otf}',
+    '\\setCJKmainfont[BoldFont=FandolSong-Bold.otf]{FandolSong-Regular.otf}',
+  ].join('\n'));
+  assert.equal(profile.fonts.serif, 'Latin Modern Roman 12');
+  assert.equal(profile.fonts.sans, 'Latin Modern Sans');
+  assert.equal(profile.fonts.mono, 'Latin Modern Mono');
+  assert.equal(profile.fonts.cjk, 'FandolSong');
+  assert.deepEqual(profile.fonts.shapes.serif, {
+    bold: 'Latin Modern Roman', italic: 'Latin Modern Roman', boldItalic: 'Latin Modern Roman',
+  });
+  assert.deepEqual(profile.fonts.shapes.cjk, { bold: 'FandolSong', italic: null, boldItalic: null });
+  assert.equal(profile.fonts.scale.serif, 1.2);
+  assert.equal(profile.fonts.scale.mono, null);
+  assert.deepEqual(profile.fonts.source, {
+    serif: 'setmainfont', sans: 'setsansfont', mono: 'setmonofont', cjk: 'setCJKmainfont',
+  });
+  // No Kerning/Ligatures declaration: the profile keeps the DOM defaults.
+  assert.ok(!('latinFeatures' in profile));
+
+  const repeated = typesetProfile('\\documentclass{ctexart}\n\\setCJKmainfont{First}\n\\setCJKmainfont[BoldFont=Second Bold]{Second}');
+  assert.equal(repeated.fonts.cjk, 'Second');
+  assert.equal(repeated.fonts.cjkBold, 'Second Bold');
+  assert.equal(repeated.fonts.cjkHei, 'Second Bold');
+
+  const declared = typesetProfile([
+    '\\documentclass{article}',
+    '\\defaultfontfeatures{Kerning=Off}',
+    '\\setmainfont[Ligatures=NoCommon]{lmroman12-regular.otf}',
+  ].join('\n'));
+  assert.deepEqual(declared.latinFeatures, { kerning: 'none', ligatures: 'no-common-ligatures' });
+  const tex = typesetProfile('\\documentclass{article}\n\\setmainfont[Ligatures=TeX]{lmroman10-regular.otf}');
+  assert.ok(!('latinFeatures' in tex));
+});
+
 test('derives pdfLaTeX typography profile with font package detection', () => {
-  const fonts = { serif: null, mono: null, cjk: null, cjkBold: null, cjkItalic: null, cjkBoldItalic: null, cjkFeatures: {}, cjkHei: null, fontset: null };
+  const fonts = emptyFonts();
   // Default pdfLaTeX (no font package) uses Computer Modern fallback
   assert.deepEqual(typesetProfile('\\documentclass{article}', undefined, 'pdflatex'), {
     className: 'article',
@@ -204,6 +259,9 @@ test('derives pdfLaTeX typography profile with font package detection', () => {
   const lmodern = typesetProfile('\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}', undefined, 'pdflatex');
   assert.equal(lmodern.fonts.serif, 'Latin Modern Roman');
   assert.equal(lmodern.fonts.mono, 'Latin Modern Mono');
+  assert.equal(lmodern.fonts.source.serif, 'package');
+  // pdfLaTeX never emits Kerning/Ligatures feature switches.
+  assert.ok(!('latinFeatures' in lmodern));
   // mathpazo package detected
   const mathpazo = typesetProfile('\\documentclass{article}\n\\usepackage{mathpazo}', undefined, 'pdflatex');
   assert.equal(mathpazo.fonts.serif, 'Palatino');

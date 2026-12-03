@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fontspecDeclarations, createFontMeasurement, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
+import {fontspecDeclarations, createFontMeasurement, fontResolution, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
 
 const xe={engine:'xelatex',version:1}, lua={engine:'lualatex',version:1};
 const style={font:'13px "Latin Modern Roman"', fontFamily:'"Latin Modern Roman"', letterSpacing:'normal'};
@@ -49,6 +49,35 @@ test('reads literal font names and OpenType options on either side of the name',
     {command:'setmainjfont',name:'FandolSong-Regular.otf',options:'JFM=quanjiao'},
   ]);
 });
+test('reads CJK sans/mono families, family-defining commands and top-level fontspec',()=>{
+  const source=[
+    String.raw`\setCJKsansfont[BoldFont=FandolHei-Bold.otf]{FandolHei-Regular.otf}`,
+    String.raw`\setCJKmonofont{FandolSong-Regular.woff2}`,
+    String.raw`\setCJKfamilyfont{zhsong}[BoldFont=FandolSong-Bold.woff2]{FandolSong-Regular.woff2}[ItalicFont=Italic]`,
+    String.raw`\newCJKfontfamily[bold]\songti[BoldFont=B]{S}[FallBack=FB]`,
+    String.raw`\newfontfamily\myfam[Scale=1.2]{lmroman12-regular.otf}[Ligatures=NoCommon]`,
+    String.raw`\newfontfamily{\braced}{lmroman10-regular.otf}`,
+    String.raw`\fontspec[Kerning=Off]{lmroman10-regular.otf}`,
+  ].join('\n');
+  assert.deepEqual(fontspecDeclarations(source,'xelatex'),[
+    {command:'setCJKsansfont',name:'FandolHei-Regular.otf',options:'BoldFont=FandolHei-Bold.otf'},
+    {command:'setCJKmonofont',name:'FandolSong-Regular.woff2',options:''},
+    {command:'setCJKfamilyfont',family:'zhsong',name:'FandolSong-Regular.woff2',options:'BoldFont=FandolSong-Bold.woff2,ItalicFont=Italic'},
+    {command:'newCJKfontfamily',family:'songti',name:'S',options:'bold,BoldFont=B'},
+    {command:'newfontfamily',family:'myfam',name:'lmroman12-regular.otf',options:'Scale=1.2,Ligatures=NoCommon'},
+    {command:'newfontfamily',family:'braced',name:'lmroman10-regular.otf',options:''},
+    {command:'fontspec',name:'lmroman10-regular.otf',options:'Kerning=Off'},
+  ]);
+  // The engine branch and \begin{document} also gate the new commands.
+  assert.deepEqual(fontspecDeclarations(
+    '\\ifXeTeX\\newfontfamily\\xe{FandolSong-Regular.woff2}\\fi\\newfontfamily\\all{S}','lualatex'),
+    [{command:'newfontfamily',family:'all',name:'S',options:''}]);
+  assert.deepEqual(fontspecDeclarations('\\fontspec{A}\n\\begin{document}\n\\fontspec{B}'),
+    [{command:'fontspec',name:'A',options:''}]);
+  // A non-command family argument or an unbalanced group stays unrecorded.
+  assert.deepEqual(fontspecDeclarations('\\newfontfamily{notacmd}{S}'),[]);
+  assert.deepEqual(fontspecDeclarations('\\setCJKfamilyfont{zhsong}{unclosed'),[]);
+});
 test('switching engine in either direction or changing profile version requires a fresh measurement',()=>{
   const {metrics,count}=fixture();
   for(const [i,profile] of [xe,lua,xe,{...xe,version:2}].entries()){
@@ -81,4 +110,88 @@ test('font file, fontspec features, browser face identity and run features isola
   assert.equal(count(),5);
   metrics.clear();metrics.measure(office,off);
   assert.equal(count(),6);
+});
+
+test('resolves declared families and four shapes against registered faces only',()=>{
+  const faces=[
+    {family:'Latin Modern Roman 12',style:'normal',weight:'400',status:'loaded'},
+    {family:'Latin Modern Roman 12',style:'normal',weight:'700',status:'loaded'},
+    {family:'Latin Modern Roman 12',style:'italic',weight:'400',status:'loaded'},
+    {family:'FandolSong',style:'normal',weight:'400',status:'loaded'},
+    {family:'FandolSong',style:'normal',weight:'700',status:'loaded'},
+    {family:'KaiTi',style:'normal',weight:'400',status:'loaded'},
+    {family:'Loading Serif',style:'normal',weight:'400',status:'loading'},
+  ];
+  const contract={
+    serif:'Latin Modern Roman 12', sans:'Latin Modern Sans', mono:null, cjk:'FandolSong',
+    shapes:{serif:{bold:null,italic:null,boldItalic:null},sans:{bold:null,italic:null,boldItalic:null},
+      mono:{bold:null,italic:null,boldItalic:null},cjk:{bold:'FandolSong',italic:'KaiTi',boldItalic:null}},
+    cjkFeatures:{}, scale:{serif:1,sans:null,mono:null,cjk:1},
+    source:{serif:'setmainfont',sans:'setsansfont',mono:null,cjk:'setCJKmainfont'},
+  };
+  const {roles,diagnostics}=fontResolution(contract,faces);
+  assert.equal(roles.serif.shapes.regular.status,'loaded');
+  assert.equal(roles.serif.shapes.bold.status,'loaded');
+  assert.equal(roles.serif.shapes.italic.status,'loaded');
+  assert.equal(roles.serif.shapes.boldItalic.status,'missing');
+  // The family's own bold face wins over the explicitly declared one.
+  assert.equal(roles.cjk.shapes.bold.status,'loaded');
+  // Only a missing shape falls back to its explicitly declared same-role face.
+  assert.equal(roles.cjk.shapes.italic.status,'declared');
+  assert.equal(roles.cjk.shapes.boldItalic.status,'missing');
+  // A platform font with the same name is never the declared font.
+  assert.equal(roles.sans.shapes.regular.status,'missing');
+  assert.ok(diagnostics.some(d=>d.key==='font:sans'&&d.value==='Latin Modern Sans'));
+  assert.ok(diagnostics.some(d=>d.key==='shape:serif:boldItalic'&&d.value==='Latin Modern Roman 12'));
+  assert.ok(diagnostics.some(d=>d.key==='shape:cjk:boldItalic'));
+  assert.ok(!diagnostics.some(d=>d.key==='font:serif'));
+  // A declared face that is still loading reports provisional widths.
+  const loading=fontResolution({...contract,serif:'Loading Serif'},faces);
+  assert.equal(loading.roles.serif.shapes.regular.status,'unloaded');
+  assert.ok(loading.diagnostics.some(d=>d.key==='shape:serif:regular'&&/loadingdone/.test(d.reason)));
+  // Recorded but unapplied Scale and unexpanded fallback chains stay visible.
+  const scaled=fontResolution({...contract,scale:{serif:1.2,sans:null,mono:null,cjk:null},
+    cjkFeatures:{FallBack:'FandolSong-Bold.otf'}},faces);
+  assert.ok(scaled.diagnostics.some(d=>d.key==='scale:serif'&&d.value==='1.2'));
+  assert.ok(scaled.diagnostics.some(d=>d.key==='cjk-fallback'&&d.value==='FandolSong-Bold.otf'));
+  assert.equal(fontResolution(undefined,faces),null);
+});
+
+test('local font declarations keep their source and report diagnostics',()=>{
+  const declared=[
+    {command:'newfontfamily',family:'myfam',name:'lmroman12-regular.otf',options:''},
+    {command:'setCJKfamilyfont',family:'zhsong',name:'FandolSong-Regular.woff2',options:''},
+    {command:'setmainfont',name:'lmroman10-regular.otf',options:''},
+  ];
+  const {diagnostics}=fontResolution({cjkFeatures:{}}, [], declared);
+  assert.ok(diagnostics.some(d=>d.key==='newfontfamily'&&d.value==='myfam'));
+  assert.ok(diagnostics.some(d=>d.key==='setCJKfamilyfont'&&d.value==='zhsong'));
+  assert.ok(!diagnostics.some(d=>d.key==='setmainfont'));
+});
+
+test('select resolves the profile contract and face status invalidates cached widths',()=>{
+  const face={family:'FandolSong',style:'normal',weight:'400',status:'loading'};
+  const faces=new Set([face]);
+  const calls=[];
+  const metrics=createFontMeasurement({font:'',measureText(text){calls.push(text);return {width:text.length};}},faces);
+  const profile={engine:'xelatex',version:2,fonts:{
+    cjk:'FandolSong',
+    shapes:{serif:{bold:null,italic:null,boldItalic:null},sans:{bold:null,italic:null,boldItalic:null},
+      mono:{bold:null,italic:null,boldItalic:null},cjk:{bold:null,italic:null,boldItalic:null}},
+    cjkFeatures:{},scale:{serif:null,sans:null,mono:null,cjk:null},source:{cjk:'setCJKmainfont'},
+  }};
+  const cjkStyle={...style,font:'13px "FandolSong"',fontFamily:'"FandolSong"'};
+  const first=metrics.select(profile,'');
+  assert.equal(first.roles.cjk.shapes.regular.status,'unloaded');
+  metrics.measure(office,cjkStyle);
+  face.status='loaded';
+  assert.equal(metrics.select(profile,'').roles.cjk.shapes.regular.status,'loaded');
+  metrics.measure(office,cjkStyle);
+  metrics.measure(office,cjkStyle);
+  assert.equal(calls.filter(text=>text===office).length,2);
+  // The size is part of the width cache key.
+  metrics.measure(office,{...cjkStyle,font:'26px "FandolSong"'});
+  assert.equal(calls.filter(text=>text===office).length,3);
+  // A profile without the font contract keeps the plain measurement API.
+  assert.equal(metrics.select(xe,tex),null);
 });

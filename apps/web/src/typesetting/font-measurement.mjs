@@ -1,6 +1,9 @@
 import {groupEnd, sourceStructure} from '../../latex/source-structure.mjs';
 
-const declarations = new Set(['setmainfont','setsansfont','setmonofont','setCJKmainfont','setmainjfont','defaultfontfeatures']);
+const declarations = new Set(['setmainfont','setsansfont','setmonofont','setCJKmainfont','setCJKsansfont','setCJKmonofont','setmainjfont','defaultfontfeatures','fontspec']);
+// Declarations that also name a family: \setCJKfamilyfont{family}[opts]{font},
+// \newCJKfontfamily[opts]\cmd[opts]{font}, \newfontfamily\cmd[opts]{font}[opts].
+const familyDeclarations = new Set(['setCJKfamilyfont','newCJKfontfamily','newfontfamily']);
 const engines = new Map([['\\ifXeTeX','xelatex'],['\\ifLuaTeX','lualatex'],['\\ifxetex','xelatex'],['\\ifluatex','lualatex']]);
 
 // Only literal, top-level declarations in an active engine branch. Keep the
@@ -20,7 +23,7 @@ export function fontspecDeclarations(source, engine) {
     }
     if (value === '\\fi') { branches.pop(); continue; }
     const command = value.slice(1);
-    if (!declarations.has(command) || branches.some(active => !active)) continue;
+    if ((!declarations.has(command) && !familyDeclarations.has(command)) || branches.some(active => !active)) continue;
     let pos = end;
     function argument(open) {
       while (/\s/.test(source[pos] ?? 'x')) pos++;
@@ -30,6 +33,37 @@ export function fontspecDeclarations(source, engine) {
       const text = source.slice(pos+1,next-1).trim();
       pos = next;
       return text;
+    }
+    // The control sequence argument of \newfontfamily / \newCJKfontfamily.
+    function controlSequence() {
+      const braced = argument('{');
+      if (braced !== null) return braced.startsWith('\\') ? braced.slice(1).trim() : null;
+      while (/\s/.test(source[pos] ?? 'x')) pos++;
+      const match = /^\\(?:[A-Za-z]+|.)/.exec(source.slice(pos));
+      if (!match) return null;
+      pos += match[0].length;
+      return match[0].slice(1);
+    }
+    if (familyDeclarations.has(command)) {
+      let family, before, name, after;
+      if (command === 'setCJKfamilyfont') {
+        family = argument('{');
+        before = argument('[');
+        name = argument('{');
+        after = argument('[');
+      } else if (command === 'newCJKfontfamily') {
+        before = argument('[');
+        family = controlSequence();
+        before = [before, argument('[')].filter(Boolean).join(',');
+        name = argument('{');
+      } else {
+        family = controlSequence();
+        before = argument('[');
+        name = argument('{');
+        after = argument('[');
+      }
+      if (family && name !== null) result.push({command,family,name,options:[before,after].filter(Boolean).join(',')});
+      continue;
     }
     const before = argument('['), name = argument('{');
     if (name !== null) result.push({command,name,options:[before,argument('[')].filter(Boolean).join(',')});
@@ -150,6 +184,92 @@ export function xeMathWidth12(source,em) {
   return xeMathLayout12(source,em)?.width??null;
 }
 
+// Resolve the declared font contract against the faces the browser actually
+// registered. A platform font with the same name is not the declared font:
+// only FontFaceSet entries count. A missing shape may use its explicitly
+// declared same-role face; an absent or unloaded one stays unresolved.
+const shapeSlots = {
+  regular: {weight: 400, style: 'normal'},
+  bold: {weight: 700, style: 'normal'},
+  italic: {weight: 400, style: 'italic'},
+  boldItalic: {weight: 700, style: 'italic'},
+};
+const faceWeight = value => {
+  const text = String(value ?? '').trim().toLowerCase();
+  if (text === 'bold') return 700;
+  const number = Number.parseFloat(text);
+  return Number.isFinite(number) ? number : 400;
+};
+const faceStyle = value => /italic|oblique/i.test(value ?? '') ? 'italic' : 'normal';
+const faceFamily = value => String(value ?? '').replace(/["']/g,'').trim().toLowerCase();
+
+export function fontResolution(fonts, faces = [], declared = []) {
+  if (!fonts) return null;
+  const registered = new Map();
+  for (const face of faces) {
+    const family = faceFamily(face?.family);
+    if (!registered.has(family)) registered.set(family, []);
+    registered.get(family).push(face);
+  }
+  const pick = (list, {weight, style}) => {
+    const candidates = list.filter(face => faceStyle(face.style) === style &&
+      (weight >= 600 ? faceWeight(face.weight) >= 600 : faceWeight(face.weight) < 600));
+    const loaded = candidates.find(face => face.status === 'loaded');
+    if (loaded) return {status: 'loaded', face: {family: loaded.family, weight: loaded.weight, style: loaded.style}};
+    return candidates.length ? {status: 'unloaded', face: {family: candidates[0].family, weight: candidates[0].weight, style: candidates[0].style}} : null;
+  };
+  const roles = {};
+  const diagnostics = [];
+  const rolesOf = [['serif',fonts.serif],['sans',fonts.sans],['mono',fonts.mono],['cjk',fonts.cjk],
+    ['cjkSans',fonts.cjkSans],['cjkMono',fonts.cjkMono]];
+  for (const [role, family] of rolesOf) {
+    if (!family) continue;
+    const list = registered.get(faceFamily(family)) ?? [];
+    const shapes = {};
+    for (const [shape, slot] of Object.entries(shapeSlots)) {
+      let resolved = pick(list, slot);
+      if (!resolved && shape !== 'regular') {
+        const explicit = fonts.shapes?.[role]?.[shape];
+        if (explicit && faceFamily(explicit) !== faceFamily(family)) {
+          const declaredList = registered.get(faceFamily(explicit)) ?? [];
+          resolved = pick(declaredList, slot) ?? pick(declaredList, shapeSlots.regular);
+          if (resolved?.status === 'loaded') resolved = {status: 'declared', face: resolved.face};
+          else if (!resolved) diagnostics.push({key: 'shape:' + role + ':' + shape, value: explicit,
+            reason: 'the declared ' + shape + ' face is not registered in the browser'});
+        }
+      }
+      if (!resolved) {
+        resolved = {status: 'missing'};
+        if (list.length) diagnostics.push({key: 'shape:' + role + ':' + shape, value: family,
+          reason: 'the declared family registers no loaded ' + shape + ' face'});
+      } else if (resolved.status === 'unloaded') {
+        diagnostics.push({key: 'shape:' + role + ':' + shape, value: family,
+          reason: 'the declared face has not finished loading; widths stay provisional until loadingdone'});
+      }
+      shapes[shape] = resolved;
+    }
+    if (!list.length) diagnostics.push({key: 'font:' + role, value: family,
+      reason: 'the declared family is not registered in the browser; widths fall back to the editor stack'});
+    const scale = fonts.scale?.[role];
+    if (scale != null && scale !== 1) diagnostics.push({key: 'scale:' + role, value: String(scale),
+      reason: 'fontspec Scale is recorded but not applied to browser painting and measurement yet'});
+    roles[role] = {family, source: fonts.source?.[role] ?? null, scale: scale ?? null, shapes};
+  }
+  const fallback = Object.entries(fonts.cjkFeatures ?? {}).find(([key]) => /^fallback$/i.test(key));
+  if (fallback) diagnostics.push({key: 'cjk-fallback', value: String(fallback[1]),
+    reason: 'xeCJK character fallback chains stay in the source and are not expanded in browser layout'});
+  // Local families and switches are kept for fidelity; they do not repaint
+  // the current paragraph.
+  for (const record of declared) {
+    if (record.command === 'setCJKfamilyfont' || record.command === 'newCJKfontfamily' ||
+        record.command === 'newfontfamily' || record.command === 'fontspec') {
+      diagnostics.push({key: record.command, value: record.family ?? record.name,
+        reason: 'local font declarations stay in the source; browser layout does not expand them'});
+    }
+  }
+  return {roles, diagnostics};
+}
+
 export function createFontMeasurement(context, fontFaces = [], document = null) {
   const widths = new Map(), canvasFonts = new Map(), faceIds = new WeakMap();
   let sequence = 0, namespace, lastPreamble, lastEngine, declared, fixedLatinFace, probe;
@@ -166,13 +286,17 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
       lastEngine = profile.engine;
     }
     // A FontFace can be replaced by another file with identical CSS descriptors.
-    const faces = Array.from(fontFaces, face => {
+    const faceList = Array.from(fontFaces);
+    const faces = faceList.map(face => {
       if (!faceIds.has(face)) faceIds.set(face,++sequence);
       return [faceIds.get(face),face.status,face.family,face.style,face.weight,face.stretch,
         face.unicodeRange,face.featureSettings,face.variationSettings];
     });
     const next = JSON.stringify([profile.engine,profile.version,declared,faces]);
     if (namespace !== next) {clear(); namespace = next;}
+    // Resolve the same contract the paint stack uses, so callers can tell
+    // resolved widths from provisional ones.
+    return fontResolution(profile.fonts, faceList, declared);
   }
   function canvasWidth(text,font) {
     let measurement = canvasFonts.get(font);
@@ -197,9 +321,10 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
     if (lastEngine === 'lualatex') context.fontKerning = fontKerning || 'auto';
     else if (context.fontKerning !== 'auto') context.fontKerning = 'auto';
     let advance;
-    // Xe keeps its calibrated Canvas path. Canvas has no general OpenType feature-settings API. Let the same browser
-    // shaper measure an unwrapped inline for styles with explicit overrides.
-    if (lastEngine === 'lualatex' && document && (fontKerning === 'none' ||
+    // Canvas has no general OpenType feature-settings API. Let the same browser
+    // shaper measure an unwrapped inline for styles with explicit overrides;
+    // without overrides the calibrated Canvas path stays in charge.
+    if (document && (fontKerning === 'none' ||
         [fontFeatureSettings,fontVariantLigatures,fontVariationSettings].some(value => value && value !== 'normal'))) {
       if (!probe) {
         probe=document.createElement('span');
@@ -210,7 +335,7 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
       Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings});
       // LayoutUnit rounds to 1/64 CSS px. Retain subpixel OpenType advances
       // before summing many shaped fragments at the target optical size.
-      const scale = lastEngine === 'lualatex' && fontVariationSettings === 'normal' && fixedLatinFace ? 64 : 1;
+      const scale = fontVariationSettings === 'normal' && fixedLatinFace ? 64 : 1;
       if (scale !== 1) probe.style.fontSize = (parseFloat(style.fontSize)*scale) + 'px';
       probe.textContent=text;
       advance=probe.getBoundingClientRect().width/scale;

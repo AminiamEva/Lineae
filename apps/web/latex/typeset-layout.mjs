@@ -1,6 +1,7 @@
 const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
 import { classDeclaration, isChapteredClass, texDeclarations } from './counter-profile.mjs';
+import { fontspecDeclarations } from '../src/typesetting/font-measurement.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -29,22 +30,23 @@ const ctexHeiFontsets = {
 
 // fontspec accepts either a family name or a font file name. Map the Latin
 // Modern files that ship with TeX distributions back to their family name so
-// the editor uses the installed system font instead of a file path.
+// the editor uses the installed system font instead of a file path. The
+// optical instances keep their design size: XeLaTeX picks lmroman12 at 12pt,
+// and pages.css serves each size as its own @font-face family.
+const LATIN_MODERN_OPTICAL = new Set(['5', '6', '7', '8', '9', '12', '17']);
 function fontFamily(raw) {
   if (!raw) return null;
   let name = raw.trim().replace(/^["']+|["']+$/g, '').replace(/^\{|\}$/g, '').trim();
   name = name.replace(/^.*[\\/]/, '');
   const base = name.replace(/\.(?:otf|ttf|ttc|woff2?)$/i, '');
-  if (/^lmroman/i.test(base)) return 'Latin Modern Roman';
+  if (/^lmroman/i.test(base)) {
+    const size = /^lmroman(\d+)/i.exec(base)?.[1];
+    return size && LATIN_MODERN_OPTICAL.has(size) ? `Latin Modern Roman ${size}` : 'Latin Modern Roman';
+  }
   if (/^lmmono/i.test(base)) return 'Latin Modern Mono';
   if (/^lmsans/i.test(base)) return 'Latin Modern Sans';
   return base.replace(/-(?:regular|bold|italic|bolditalic|medium|light|book)$/i, '')
     .replace(/[_-]+/g, ' ').trim() || null;
-}
-
-function commandArgument(source, command) {
-  const match = new RegExp('\\\\' + command + '\\s*(?:\\[[^\\]]*\\]\\s*)?\\{([^{}]*)\\}').exec(source);
-  return match?.[1] ?? null;
 }
 
 function ctexFontsetOption(preamble, options) {
@@ -73,16 +75,57 @@ function stripOptionBraces(value) {
   return text.startsWith('{') && text.endsWith('}') ? text.slice(1, -1).trim() : text;
 }
 
-function fontOptions(source, command) {
-  const match = new RegExp('\\\\' + command + '\\s*\\[([^\\]]*)\\]\\s*\\{').exec(source);
+function parseFontOptions(text) {
   const options = {};
-  if (!match) return options;
-  for (const part of splitFontOptions(match[1])) {
+  for (const part of splitFontOptions(text ?? '')) {
     const equal = part.indexOf('=');
     if (equal < 0) options[part.trim()] = true;
     else options[part.slice(0, equal).trim()] = stripOptionBraces(part.slice(equal + 1));
   }
   return options;
+}
+
+function fontOptions(source, command) {
+  const match = new RegExp('\\\\' + command + '\\s*\\[([^\\]]*)\\]\\s*\\{').exec(source);
+  return match ? parseFontOptions(match[1]) : {};
+}
+
+// fontspec's Ligatures=Common/NoCommon and Kerning=On/Off have CSS
+// equivalents. \defaultfontfeatures updates the defaults; each \setmainfont
+// resets to them. Return null unless a declaration states one explicitly, so
+// documents that never mention the features keep the editor's own defaults.
+function latinFeaturesFor(records) {
+  const defaults = {kerning: 'normal', ligatures: 'normal'};
+  let features = {...defaults}, explicit = false;
+  const apply = (target, text) => {
+    for (const part of splitFontOptions(text ?? '')) {
+      const equal = part.indexOf('=');
+      if (equal < 0) continue;
+      const key = part.slice(0, equal).trim(), value = stripOptionBraces(part.slice(equal + 1));
+      if (key === 'Kerning' && /^(?:On|Off)$/i.test(value)) target.kerning = value.toLowerCase() === 'off' ? 'none' : 'normal';
+      else if (key === 'Ligatures' && /^(?:Common|NoCommon)$/i.test(value)) target.ligatures = value.toLowerCase() === 'nocommon' ? 'no-common-ligatures' : 'normal';
+      else continue;
+      explicit = true;
+    }
+  };
+  for (const record of records) {
+    if (record.command === 'defaultfontfeatures' && !record.options) apply(defaults, record.name);
+    if (record.command === 'setmainfont') {features = {...defaults}; apply(features, record.options);}
+  }
+  return explicit ? features : null;
+}
+
+function numericScale(value) {
+  const number = Number.parseFloat(value);
+  return Number.isFinite(number) && number > 0 ? number : null;
+}
+
+function shapeFamilies(options) {
+  return {
+    bold: fontFamily(options.BoldFont),
+    italic: fontFamily(options.ItalicFont),
+    boldItalic: fontFamily(options.BoldItalicFont),
+  };
 }
 
 // pdfLaTeX font packages and their corresponding CSS font families.
@@ -103,42 +146,101 @@ const PDFTEX_FONT_PACKAGES = {
   courier: { mono: 'Courier' },
 };
 
-function readFonts(preamble, options, activeFonts) {
-  const family = command => fontFamily(activeFonts ? activeFonts[command] : commandArgument(preamble, command));
+function readFonts(preamble, options, activeFonts, engine) {
   const fontsetValue = ctexFontsetOption(preamble, options);
   const fontset = fontsetValue ? ctexFontsets[fontsetValue] ?? null : null;
-  const cjkOptions = fontOptions(preamble, 'setCJKmainfont');
   const hasCtex = /\\documentclass(?:\[[^\]]*\])?\{ctex|\\usepackage(?:\[[^\]]*\])?\{[^}]*ctex/.test(preamble);
   // fontset=none must not be overridden by the ctex Fandol default.
   const cjkFallback = fontsetValue === 'none' ? null : hasCtex ? 'FandolSong' : null;
   const heiFallback = fontsetValue === 'none' ? null : ctexHeiFontsets[fontsetValue] ?? (hasCtex ? 'FandolHei' : null);
-  // XeLaTeX uses fontspec commands (\setmainfont, \setmonofont, \setCJKmainfont).
-  let serif = family('setmainfont');
-  let mono = family('setmonofont');
-  const cjk = family('setCJKmainfont');
-  if (!serif && !mono && !cjk) {
-    // pdfLaTeX uses \usepackage{fontpackage} instead of fontspec.
-    // Detect common font packages and map them to CSS font families.
-    // Strip comments and %-escaped percent signs before matching.
-    const clean = preamble.replace(/(?<!\\)%.*/g, '').replace(/\\%/g, '%');
-    const used = [...Object.entries(PDFTEX_FONT_PACKAGES)]
-      .filter(([name]) => new RegExp('\\\\usepackage(?:\\[[^\\]]*\\])?\\{(?:[^{},]*,\\s*)*' + name + '(?:\\s*,[^{}]*)*\\}').test(clean));
-    const fonts = Object.assign({}, ...used.map(([, v]) => v));
-    serif = fonts.serif ?? null;
-    mono = fonts.mono ?? null;
+  const emptyShapes = () => ({bold: null, italic: null, boldItalic: null});
+  const shapes = {serif: emptyShapes(), sans: emptyShapes(), mono: emptyShapes(), cjk: emptyShapes()};
+  const scale = {serif: null, sans: null, mono: null, cjk: null};
+  // Which input filled each role: a fontspec declaration, the ctex fontset,
+  // ctex's own Fandol default, or a pdfLaTeX font package.
+  const source = {serif: null, sans: null, mono: null, cjk: null};
+  let serif = null, sans = null, mono = null, cjk = null, cjkSans = null, cjkMono = null;
+  let cjkFeatures = {}, latinFeatures = null;
+  if (activeFonts) {
+    // LuaLaTeX: luaDocumentStyle supplies the active engine branch.
+    const family = command => fontFamily(activeFonts[command]);
+    cjkFeatures = fontOptions(preamble, 'setCJKmainfont');
+    Object.assign(shapes.cjk, shapeFamilies(cjkFeatures));
+    serif = family('setmainfont');
+    sans = family('setsansfont');
+    mono = family('setmonofont');
+    cjk = family('setCJKmainfont');
+    cjkSans = family('setCJKsansfont');
+    cjkMono = family('setCJKmonofont');
+    source.serif = serif ? 'setmainfont' : null;
+    source.sans = sans ? 'setsansfont' : null;
+    source.mono = mono ? 'setmonofont' : null;
+    source.cjk = cjk ? 'setCJKmainfont' : fontset ? 'fontset' : cjkFallback ? 'ctex-default' : null;
+  } else {
+    // XeLaTeX keeps the last literal declaration per role in source order;
+    // the scanner already dropped inactive engine branches and local groups.
+    const records = fontspecDeclarations(preamble, engine === 'pdflatex' ? 'pdflatex' : 'xelatex');
+    const role = command => {
+      const record = records.filter(entry => entry.command === command).at(-1);
+      if (!record) return null;
+      const declared = parseFontOptions(record.options);
+      return {family: fontFamily(record.name), ...shapeFamilies(declared), scale: numericScale(declared.Scale), options: declared};
+    };
+    const main = role('setmainfont'), sansRole = role('setsansfont'), monoRole = role('setmonofont');
+    const cjkMain = role('setCJKmainfont'), cjkSansRole = role('setCJKsansfont'), cjkMonoRole = role('setCJKmonofont');
+    serif = main?.family ?? null;
+    sans = sansRole?.family ?? null;
+    mono = monoRole?.family ?? null;
+    cjk = cjkMain?.family ?? null;
+    cjkSans = cjkSansRole?.family ?? null;
+    cjkMono = cjkMonoRole?.family ?? null;
+    if (main) Object.assign(shapes.serif, {bold: main.bold, italic: main.italic, boldItalic: main.boldItalic});
+    if (sansRole) Object.assign(shapes.sans, {bold: sansRole.bold, italic: sansRole.italic, boldItalic: sansRole.boldItalic});
+    if (monoRole) Object.assign(shapes.mono, {bold: monoRole.bold, italic: monoRole.italic, boldItalic: monoRole.boldItalic});
+    if (cjkMain) Object.assign(shapes.cjk, {bold: cjkMain.bold, italic: cjkMain.italic, boldItalic: cjkMain.boldItalic});
+    cjkFeatures = cjkMain?.options ?? {};
+    scale.serif = main?.scale ?? null;
+    scale.sans = sansRole?.scale ?? null;
+    scale.mono = monoRole?.scale ?? null;
+    scale.cjk = cjkMain?.scale ?? null;
+    source.serif = main ? 'setmainfont' : null;
+    source.sans = sansRole ? 'setsansfont' : null;
+    source.mono = monoRole ? 'setmonofont' : null;
+    source.cjk = cjkMain ? 'setCJKmainfont' : fontset ? 'fontset' : cjkFallback ? 'ctex-default' : null;
+    latinFeatures = engine === 'xelatex' ? latinFeaturesFor(records) : null;
+    if (!serif && !mono && !cjk) {
+      // pdfLaTeX uses \usepackage{fontpackage} instead of fontspec.
+      // Detect common font packages and map them to CSS font families.
+      // Strip comments and %-escaped percent signs before matching.
+      const clean = preamble.replace(/(?<!\\)%.*/g, '').replace(/\\%/g, '%');
+      const used = [...Object.entries(PDFTEX_FONT_PACKAGES)]
+        .filter(([name]) => new RegExp('\\\\usepackage(?:\\[[^\\]]*\\])?\\{(?:[^{},]*,\\s*)*' + name + '(?:\\s*,[^{}]*)*\\}').test(clean));
+      const packages = Object.assign({}, ...used.map(([, value]) => value));
+      serif = packages.serif ?? null;
+      mono = packages.mono ?? null;
+      if (serif) source.serif = 'package';
+      if (mono) source.mono = 'package';
+    }
   }
   return {
     serif,
+    sans,
     mono,
     cjk: cjk ?? fontset ?? cjkFallback,
-    cjkBold: fontFamily(cjkOptions.BoldFont),
-    cjkItalic: fontFamily(cjkOptions.ItalicFont),
-    cjkBoldItalic: fontFamily(cjkOptions.BoldItalicFont),
-    cjkFeatures: cjkOptions,
+    shapes,
+    cjkBold: shapes.cjk.bold,
+    cjkItalic: shapes.cjk.italic,
+    cjkBoldItalic: shapes.cjk.boldItalic,
+    cjkSans,
+    cjkMono,
+    cjkFeatures,
     // Heading CJK face: explicit sans family, then the main font's BoldFont
     // (ctex's bold face), then the fontset's hei family.
-    cjkHei: family('setCJKsansfont') ?? fontFamily(cjkOptions.BoldFont) ?? heiFallback,
+    cjkHei: cjkSans ?? shapes.cjk.bold ?? heiFallback,
     fontset: fontsetValue,
+    scale,
+    source,
+    latinFeatures,
   };
 }
 
@@ -451,9 +553,10 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const options = declaration.options;
   const rawClassName = declaration.present ? declaration.rawClassName.toLowerCase() : 'article';
   const className = rawClassName;
+  const engine = engineOverride || 'xelatex';
   const chinese = resolveChineseProfile({ preamble });
   const baseClassName = chinese.enabled ? chinese.baseClassName : rawClassName;
-  const fonts = readFonts(preamble, options, activeFonts);
+  const fonts = readFonts(preamble, options, activeFonts, engine);
   const explicitSpread = readLinespread(preamble);
   const chineseScheme = chinese.scheme === 'chinese';
   const linespread = explicitSpread ?? (chineseScheme ? 1.3 : 1);
@@ -530,7 +633,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     className: baseClassName,
     rawClassName,
     baseClassName,
-    engine: engineOverride || 'xelatex',
+    engine,
     fontSize: cssPoints(size),
     titleDateFontSize: cssPoints(titleDateSize),
     lineHeight: cssPoints(baseline),
@@ -546,6 +649,9 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     paragraphContext: paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline),
     indentFirst: chineseScheme ? chinese.autoindent : /\\usepackage(?:\[[^\]]*\])?\{[^}]*indentfirst\b/.test(preamble),
     fonts,
+    // Only an explicit Kerning/Ligatures declaration changes the DOM feature
+    // settings; an absent declaration keeps the browser defaults untouched.
+    ...(engine === 'xelatex' && fonts.latinFeatures ? {latinFeatures: fonts.latinFeatures} : {}),
     classPresent: declaration.present,
     classOptionsRaw: declaration.classOptionsRaw,
     unsupportedClassOptions: declaration.unsupportedClassOptions,

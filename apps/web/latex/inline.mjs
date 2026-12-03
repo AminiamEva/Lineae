@@ -1,4 +1,4 @@
-export const fontFamilies = { Georgia: '\\rmfamily', Arial: '\\sffamily', monospace: '\\ttfamily' };
+export const fontFamilies = { 'Latin Modern Roman': '\\rmfamily', 'Latin Modern Sans': '\\sffamily', monospace: '\\ttfamily' };
 const namedSizeCommands = new Set(['tiny', 'scriptsize', 'footnotesize', 'small', 'normalsize', 'large', 'Large', 'LARGE', 'huge', 'Huge']);
 const sizeDeclarationPattern = new RegExp('^\\\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])(?:[ \\t]|\\r?\\n[ \\t]*)?');
 export const lipsumAt=source=>/^\\lipsum(?![A-Za-z])(?:\[([^\]]*)\])?/.exec(source);
@@ -164,7 +164,7 @@ export function parseInline(source, depth = 0, options = {}) {
       tag: emphasis ? { textbf: 'strong', textit: 'em', emph: 'em', textsl: 'em', sout: 'strike', underline: 'u' }[emphasis[1]] : monospace ? 'code' : undefined,
       points: points?.[1],
       attribute: fontCommand && !monospace ? 'face' : color ? 'color' : background ? 'background' : family ? 'face' : size ? 'size' : null,
-      value: fontCommand && !monospace ? { textsf: 'Arial', textrm: 'Georgia' }[fontCommand[1]] : color ? '#' + color[1] : background ? '#' + background[1] : family || size,
+      value: fontCommand && !monospace ? { textsf: 'Latin Modern Sans', textrm: 'Latin Modern Roman' }[fontCommand[1]] : color ? '#' + color[1] : background ? '#' + background[1] : family || size,
       children,
     });
     cursor += end;
