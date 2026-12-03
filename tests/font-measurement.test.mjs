@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fontspecDeclarations, createFontMeasurement, fontResolution, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
+import {fontspecDeclarations, createFontMeasurement, fontResolution, mathFontDeclaration, mathFontContract, xeMathLayout12, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
 
 const xe={engine:'xelatex',version:1}, lua={engine:'lualatex',version:1};
 const style={font:'13px "Latin Modern Roman"', fontFamily:'"Latin Modern Roman"', letterSpacing:'normal'};
@@ -42,6 +42,73 @@ test('XeLaTeX simple math boxes use the default Computer Modern TFM advances',()
   assert.equal(xeMathWidth12('\\frac{a}{b}',em),null);
   assert.equal(xeMathWidth12('x^2',em),null);
   assert.equal(xeMathWidth12('C',10*96/72.27),null);
+});
+test('math font declarations record packages, raw options and literal math faces',()=>{
+  const source=[
+    String.raw`\usepackage[slash-delimiter=ascii,nabla=literal]{unicode-math}`,
+    String.raw`\setmathfont{Latin Modern Math}`,
+    String.raw`\setmathfont[range={\mathcal,\mathbfscr},Scale=1.1]{XITS Math}`,
+    String.raw`\usepackage{amsmath,stix2}\usepackage{mathtools}`,
+    String.raw`\setmathsfont(Digits,Latin)[Numbers={Lining,Proportional}]{Minion Pro}[Scale=0.9]`,
+    String.raw`\usepackage{mathspec}`,
+    String.raw`\begin{document}\usepackage{unicode-math}\end{document}`,
+  ].join('\n');
+  assert.deepEqual(mathFontDeclaration(source,'xelatex'),[
+    {kind:'package',name:'unicode-math',options:'slash-delimiter=ascii,nabla=literal'},
+    {kind:'face',command:'setmathfont',name:'Latin Modern Math',options:''},
+    {kind:'face',command:'setmathfont',name:'XITS Math',options:'range={\\mathcal,\\mathbfscr},Scale=1.1'},
+    {kind:'package',name:'stix2',options:''},
+    {kind:'face',command:'setmathsfont',name:'Minion Pro',options:'Numbers={Lining,Proportional},Scale=0.9'},
+    {kind:'package',name:'mathspec',options:''},
+  ]);
+  // Engine branches gate the record; a macro body or the document body does not.
+  assert.deepEqual(mathFontDeclaration(
+    '\\ifXeTeX\\usepackage{unicode-math}\\else\\usepackage{mathspec}\\fi','lualatex'),
+    [{kind:'package',name:'mathspec',options:''}]);
+  assert.deepEqual(mathFontDeclaration('\\newcommand{\\mathsetup}{\\usepackage{unicode-math}}'),[]);
+  assert.deepEqual(mathFontDeclaration('\\usepackage{unicode-math}'),[{kind:'package',name:'unicode-math',options:''}]);
+});
+test('math font contract resolves registered faces and keeps mathspec separate',()=>{
+  assert.equal(mathFontContract('', 'xelatex', []),null);
+  assert.equal(mathFontContract('\\usepackage{amsmath}', 'xelatex', []),null);
+  const lm={family:'Latin Modern Math',status:'loaded'};
+  const plain=mathFontContract('\\usepackage{unicode-math}', 'xelatex', [lm]);
+  assert.deepEqual({package:plain.package,options:plain.options,face:plain.face,status:plain.status},
+    {package:'unicode-math',options:'',face:'Latin Modern Math',status:'loaded'});
+  assert.ok(plain.diagnostics.some(d=>d.key==='math:package'&&d.value==='unicode-math'&&/MATH table/.test(d.reason)));
+  assert.ok(plain.diagnostics.some(d=>d.key==='math:face'&&d.value==='Latin Modern Math'&&/paint stack/.test(d.reason)));
+  // P1062 keeps the raw option text; slash and nabla are not redefined.
+  const p1062=mathFontContract('\\usepackage[slash-delimiter=ascii,nabla=literal]{unicode-math}','xelatex',[lm]);
+  assert.equal(p1062.options,'slash-delimiter=ascii,nabla=literal');
+  assert.ok(p1062.diagnostics.some(d=>d.key==='math:options'&&d.value==='slash-delimiter=ascii,nabla=literal'&&/not redefined/.test(d.reason)));
+  // A literal \setmathfont wins over the implied face; range= declarations do not.
+  const declared=mathFontContract('\\usepackage{unicode-math}\n\\setmathfont[range={\\mathcal}]{Range Face}\n\\setmathfont{Declared Math}','xelatex',[]);
+  assert.equal(declared.face,'Declared Math');
+  assert.equal(declared.status,'missing');
+  assert.ok(declared.diagnostics.some(d=>d.key==='math:face'&&d.value==='Declared Math'&&/not registered/.test(d.reason)));
+  // stix2 implies its own face; mathspec stays unresolved without a literal face.
+  const stix=mathFontContract('\\usepackage{stix2}','xelatex',[]);
+  assert.equal(stix.face,'STIX Two Math');
+  assert.equal(stix.status,'missing');
+  const spec=mathFontContract('\\usepackage{mathspec}','xelatex',[]);
+  assert.equal(spec.face,null);
+  assert.equal(spec.status,'unresolved');
+  assert.ok(spec.diagnostics.some(d=>d.key==='math:face'&&d.value==='mathspec'&&/text font/.test(d.reason)));
+  // A registered face that is still loading stays provisional.
+  const loading=mathFontContract('\\usepackage{unicode-math}','xelatex',[{family:'Latin Modern Math',status:'loading'}]);
+  assert.equal(loading.status,'unloaded');
+  // Only the first loaded package selects the contract; the rest stay in source.
+  const both=mathFontContract('\\usepackage{mathspec}\\usepackage{unicode-math}','xelatex',[lm]);
+  assert.equal(both.package,'mathspec');
+  assert.ok(both.diagnostics.some(d=>d.key==='math:package-extra'&&d.value==='unicode-math'));
+});
+test('declared math packages suppress the fixed Computer Modern tables',()=>{
+  const em=12*96/72.27;
+  const contract=mathFontContract('\\usepackage{unicode-math}','xelatex',[]);
+  assert.ok(Math.abs(xeMathWidth12('C',em)-9.26823*96/72.27)<.0002);
+  assert.ok(xeMathLayout12('C',em)?.width>0);
+  assert.equal(xeMathWidth12('C',em,contract),null);
+  assert.equal(xeMathLayout12('C',em,contract),null);
 });
 test('reads literal font names and OpenType options on either side of the name',()=>{
   assert.deepEqual(fontspecDeclarations(tex),[

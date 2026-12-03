@@ -1,4 +1,4 @@
-import {createFontMeasurement,xeMathLayout12,xeMathWidth12} from './font-measurement.mjs';
+import {createFontMeasurement,mathFontContract,xeMathLayout12,xeMathWidth12} from './font-measurement.mjs';
 import {layoutScale,lineBoxAscent} from './layout-geometry.js';
 import {fandolPairs} from './fandol-pairs.mjs';
 import {fandolPunctuation} from './fandol-punctuation.mjs';
@@ -111,7 +111,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
     else if(child.isInline){
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
       const mathLayout=profile.engine==='xelatex'&&math&&!(options.cjkMath&&containsCjk(child.attrs.latex))
-        ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize)):null;
+        ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize),options.mathFont):null;
       atoms.set(text.length,{from,kind:child.type.name,simpleMath:math&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,
         width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});
       text+='\ufffc'.repeat(child.nodeSize);
@@ -297,7 +297,7 @@ function layoutXeCaption(dom,options,profile,metric,measure){
   captionText.normalize();
   if(!containsCjk(captionText.textContent))return;
   const em=parseFloat(getComputedStyle(captionText).fontSize);
-  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em)===null))return;
+  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em,options.mathFont)===null))return;
   const segments=[],textPositions=new Map(),mathPositions=new Map();
   let size=0;
   for(const child of [...captionText.childNodes]){
@@ -450,7 +450,7 @@ function layoutXeTableCaption(caption,options,profile,metric,measure){
   captionText.normalize();
   if(!containsCjk(captionText.textContent))return;
   const em=parseFloat(getComputedStyle(captionText).fontSize);
-  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em)===null))return;
+  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em,options.mathFont)===null))return;
   const segments=[],textPositions=new Map(),mathPositions=new Map();
   let size=0;
   for(const child of [...captionText.childNodes]){
@@ -681,6 +681,10 @@ export function installParagraphLayout(editor,profile){
     const cjkOptions=resolveCjkOptions(preamble,chineseProfile);
     if(declarations.declarations.length)cjkOptions.cjkClassify=declarations.classify;
     const entries=[],options={...profile.paragraphParameters(preamble),...cjkOptions};let signature=preamble;
+    // A declared unicode-math/mathspec/stix2 setup keeps the browser-measured
+    // field widths: the fixed 12pt Computer Modern tables would be pseudo-CM.
+    if(profile.engine==='xelatex')options.mathFont=mathFontContract(preamble,profile.engine,
+      globalThis.document?.fonts?[...document.fonts]:[]);
     const page=editor.view.dom.closest('.document-page');
     const intextsepText=page?getComputedStyle(page).getPropertyValue('--image-intextsep').trim():'';
     const intextsep=intextsepText?cssLengthPx(intextsepText):cssLengthPx('12pt');
