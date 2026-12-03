@@ -1,5 +1,6 @@
 const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
+import { classDeclaration, isChapteredClass, texDeclarations } from './counter-profile.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -173,8 +174,249 @@ const ZIHAO_TEX = {
   '-3': 15 * BP_TO_TEX, 3: 16 * BP_TO_TEX, '-2': 18 * BP_TO_TEX, 2: 22 * BP_TO_TEX,
   '-1': 24 * BP_TO_TEX, 1: 26 * BP_TO_TEX, '-0': 36 * BP_TO_TEX, 0: 42 * BP_TO_TEX,
 };
-const STANDARD_BASELINE = { 10: 12, 11: 13.6, 12: 14.5 };
-const STANDARD_INDENT = { 10: 15, 11: 17, 12: 18 };
+// Normalsize/baselineskip/parindent and \large..\Huge sizes in TeX points,
+// from the current TeX Live class files. article/report/book use size1x.clo
+// (book's bk1x.clo has the same font sizes); extsizes reuse the standard
+// 10/11/12 tables and add 8/9/14/17/20; minimal.cls sets only \normalsize and
+// leaves \parindent at the kernel's 20pt.
+const TEXT_SIZES = {
+  8: { normal: 8, baseline: 9.5, indent: 12, large: 10, largeBaseline: 10.95, Large: 10.95, LargeBaseline: 12, huge: 14.4, hugeBaseline: 18, Huge: 17.28, HugeBaseline: 22 },
+  9: { normal: 9, baseline: 10.95, indent: 14, large: 10, largeBaseline: 12, Large: 10.95, LargeBaseline: 13, huge: 14.4, hugeBaseline: 18, Huge: 17.28, HugeBaseline: 22 },
+  10: { normal: 10, baseline: 12, indent: 15, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
+  11: { normal: 10.95, baseline: 13.6, indent: 17, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
+  12: { normal: 12, baseline: 14.5, indent: 18, large: 14.4, largeBaseline: 18, Large: 17.28, LargeBaseline: 22, huge: 24.88, hugeBaseline: 30, Huge: 24.88, HugeBaseline: 30 },
+  14: { normal: 14.4, baseline: 17, indent: 21.6, large: 17.28, largeBaseline: 22, Large: 20.74, LargeBaseline: 25, huge: 29.86, hugeBaseline: 35, Huge: 35.83, HugeBaseline: 40 },
+  17: { normal: 17.28, baseline: 22, indent: 25.92, large: 20.74, largeBaseline: 25, Large: 24.88, LargeBaseline: 30, huge: 35.83, hugeBaseline: 41, Huge: 42.99, HugeBaseline: 52 },
+  20: { normal: 20.74, baseline: 25, indent: 31.11, large: 24.88, largeBaseline: 30, Large: 29.86, LargeBaseline: 35, huge: 42.99, hugeBaseline: 52, Huge: 51.59, HugeBaseline: 63 },
+};
+const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [] };
+const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal' };
+const MINIMAL_METRICS = { normal: 10, baseline: 12, indent: 20 };
+
+// Class page geometry from size1x.clo/bk1x.clo and extsizes size*.clo, in TeX
+// points: the onecolumn \textwidth cap, \topskip, \headheight, \headsep and
+// \footskip. \textheight is the largest whole number of baselineskip lines
+// that fits above the 2in+1.5in margins, plus \topskip; \@settopoint truncates
+// the computed margins to whole points (see the page-layout fixture).
+const IN = 72.27;
+const PAPER_POINTS = {
+  letter: { width: 8.5 * IN, height: 11 * IN },
+  a4: { width: 210 * IN / 25.4, height: 297 * IN / 25.4 },
+  a5: { width: 148 * IN / 25.4, height: 210 * IN / 25.4 },
+};
+const STANDARD_PAGE_METRICS = {
+  10: { cap: 345, topSkip: 10, headHeight: 12, headSep: 25, footSkip: 30 },
+  11: { cap: 360, topSkip: 11, headHeight: 12, headSep: 25, footSkip: 30 },
+  12: { cap: 390, topSkip: 12, headHeight: 12, headSep: 25, footSkip: 30 },
+};
+const BOOK_PAGE_METRICS = {
+  10: { cap: 345, topSkip: 10, headHeight: 12, headSep: .25 * IN, footSkip: .35 * IN },
+  11: { cap: 360, topSkip: 11, headHeight: 12, headSep: .275 * IN, footSkip: .38 * IN },
+  12: { cap: 390, topSkip: 12, headHeight: 12, headSep: .275 * IN, footSkip: 30 },
+};
+const EXT_PAGE_METRICS = {
+  8: { cap: 330, topSkip: 9, headHeight: 12, headSep: 25, footSkip: 30 },
+  9: { cap: 330, topSkip: 9, headHeight: 12, headSep: 25, footSkip: 30 },
+  10: STANDARD_PAGE_METRICS[10],
+  11: STANDARD_PAGE_METRICS[11],
+  12: STANDARD_PAGE_METRICS[12],
+  14: { cap: 430, topSkip: 14, headHeight: 14, headSep: 25, footSkip: 30 },
+  17: { cap: 480, topSkip: 17, headHeight: 17, headSep: 30, footSkip: 35 },
+  20: { cap: 480, topSkip: 20, headHeight: 20, headSep: 30, footSkip: 35 },
+};
+
+// extbook loads book's bk1x.clo for 10/11/12pt and extsizes size*.clo for the
+// other sizes.
+function classPageMetrics(baseClassName, size) {
+  if (baseClassName === 'book') return BOOK_PAGE_METRICS[size] ?? null;
+  if (baseClassName === 'extbook') return (BOOK_PAGE_METRICS[size] ?? EXT_PAGE_METRICS[size]) ?? null;
+  if (baseClassName === 'extarticle') return EXT_PAGE_METRICS[size] ?? null;
+  return STANDARD_PAGE_METRICS[size] ?? null;
+}
+
+function round5(value) {
+  return Math.round(value * 1e5) / 1e5;
+}
+
+function classPageLayout(baseClassName, size, metrics, options, authoritative) {
+  if (baseClassName === 'minimal') {
+    // minimal.cls sets no paper and no page margins; the kernel keeps 1in as
+    // the text origin, 6.5in/8in as the text block and 20pt parindent.
+    const textWidth = 6.5 * IN;
+    return {
+      paper: null, orientation: null, twocolumn: false, twoside: false, authoritative,
+      paperWidth: 0, paperHeight: 0,
+      textWidth: round5(textWidth), textHeight: round5(8 * IN),
+      columnWidth: round5(textWidth), columnSep: 0,
+      leftMargin: round5(IN), rightMargin: round5(IN), topMargin: round5(IN),
+    };
+  }
+  const geometry = classPageMetrics(baseClassName, size) ?? STANDARD_PAGE_METRICS[10];
+  const paperOption = options.filter(option => /^(?:a4|a5|letter)paper$/.test(option)).at(-1);
+  const paper = paperOption ? paperOption.replace('paper', '') : 'letter';
+  const orientation = options.filter(option => /^(?:landscape|portrait)$/.test(option)).at(-1) === 'landscape'
+    ? 'landscape' : 'portrait';
+  const twocolumn = options.filter(option => /^(?:onecolumn|twocolumn)$/.test(option)).at(-1) === 'twocolumn';
+  const sideOption = options.filter(option => /^(?:oneside|twoside)$/.test(option)).at(-1);
+  const twoside = sideOption ? sideOption === 'twoside' : baseClassName === 'book' || baseClassName === 'extbook';
+  const papers = PAPER_POINTS[paper];
+  const paperWidth = orientation === 'landscape' ? papers.height : papers.width;
+  const paperHeight = orientation === 'landscape' ? papers.width : papers.height;
+  const textWidth = Math.trunc(Math.min(paperWidth - 2 * IN, geometry.cap * (twocolumn ? 2 : 1)) + 1e-9);
+  const lines = Math.floor((paperHeight - 3.5 * IN) / metrics.baseline + 1e-9);
+  const textHeight = lines * metrics.baseline + geometry.topSkip;
+  const columnSep = 10;
+  const columnWidth = twocolumn ? (textWidth - columnSep) / 2 : textWidth;
+  const oddsidemargin = Math.trunc((paperWidth - textWidth) * (twoside ? .4 : .5) - IN);
+  const evensidemargin = Math.trunc(paperWidth - 2 * IN - textWidth - oddsidemargin);
+  const topmargin = Math.trunc((paperHeight - 2 * IN - geometry.headHeight - geometry.headSep - textHeight - geometry.footSkip) / 2);
+  return {
+    paper, orientation, twocolumn, twoside, authoritative,
+    paperWidth: round5(paperWidth), paperHeight: round5(paperHeight),
+    textWidth: round5(textWidth), textHeight: round5(textHeight),
+    columnWidth: round5(columnWidth), columnSep,
+    // Odd pages place the text block at leftMargin; twoside documents swap the
+    // two side margins on even pages. topMargin is the body top below the head.
+    leftMargin: round5(IN + oddsidemargin),
+    rightMargin: round5(IN + evensidemargin),
+    topMargin: round5(IN + topmargin + geometry.headHeight + geometry.headSep),
+  };
+}
+
+// Class heading styles: \part is \huge in article-like classes and \Huge in
+// chaptered ones; chapter titles are \Huge with 50pt/40pt skips. A negative
+// \@startsection before skip only marks a display heading, so the local skip
+// is its magnitude.
+function headingParameters(baseClassName, metrics) {
+  if (!metrics) return null;
+  const chaptered = isChapteredClass(baseClassName);
+  const style = (size, before, after) => ({
+    size: metrics[size],
+    baseline: size === 'normal' ? metrics.baseline : metrics[size + 'Baseline'],
+    series: 'bold', before, after,
+  });
+  return {
+    part: chaptered ? style('Huge', null, null) : style('huge', '4ex', '3ex'),
+    // \@makechapterhead prints "Chapter N" at \huge, then the title at \Huge.
+    ...(chaptered ? { chapter: { ...style('Huge', '50pt', '40pt'), labelSize: metrics.huge, labelBaseline: metrics.hugeBaseline } } : {}),
+    section: style('Large', '3.5ex', '2.3ex'),
+    subsection: style('large', '3.25ex', '1.5ex'),
+    subsubsection: style('normal', '3.25ex', '1.5ex'),
+  };
+}
+
+// Class-source sizes for the abstract, in TeX points: \small font size and
+// baselineskip, \topsep / \partopsep of the normalsize list and \topsep at
+// \small (size8/9/10/11/12.clo and extsizes size*.clo).
+const ABSTRACT_SIZES = {
+  8: { small: 7, smallBaseline: 8, topsep: 6, partopsep: 2, topsepSmall: 3 },
+  9: { small: 8, smallBaseline: 9, topsep: 6, partopsep: 2, topsepSmall: 3 },
+  10: { small: 9, smallBaseline: 11, topsep: 8, partopsep: 2, topsepSmall: 4 },
+  11: { small: 10, smallBaseline: 12, topsep: 9, partopsep: 3, topsepSmall: 6 },
+  12: { small: 11, smallBaseline: 13.6, topsep: 10, partopsep: 3, topsepSmall: 9 },
+  14: { small: 12, smallBaseline: 14, topsep: 12, partopsep: 4, topsepSmall: 9 },
+  17: { small: 14, smallBaseline: 17, topsep: 14, partopsep: 5, topsepSmall: 10 },
+  20: { small: 17, smallBaseline: 22, topsep: 16, partopsep: 6, topsepSmall: 12 },
+};
+
+// article.cls/report.cls/extarticle.cls abstract: the titlepage option branch
+// puts an own-page, full-width abstract on the normal body grid; onecolumn
+// wraps it in \small quotation; twocolumn uses \section*. book/extbook/
+// minimal define no abstract, so their layout is null (the block stays Raw).
+// `normal` is the resolved \normalsize (ctex's 10.5bp differs from 10pt).
+function abstractLayout(baseClassName, classSize, metrics, normal, options, twocolumn, linespread, indent, headings) {
+  if (!['article', 'report', 'extarticle'].includes(baseClassName)) return null;
+  const data = ABSTRACT_SIZES[classSize];
+  if (!data) return null;
+  const option = options.filter(value => /^(?:titlepage|notitlepage)$/.test(value)).at(-1) ?? null;
+  const titlepage = option === 'titlepage' || (option === null && baseClassName === 'report');
+  const kind = titlepage ? 'titlepage' : twocolumn ? 'section' : 'quotation';
+  if (kind === 'section') {
+    return {
+      kind,
+      size: metrics.normal,
+      baseline: metrics.baseline * linespread,
+      parindent: indent,
+      margin: 0,
+      titleSize: headings?.section.size ?? metrics.Large,
+      titleBaseline: (headings?.section.baseline ?? metrics.LargeBaseline) * linespread,
+      titleAlign: 'left',
+      before: 3.5 * 0.431 * normal,
+      titleGap: 2.3 * 0.431 * normal,
+      after: 0,
+    };
+  }
+  if (kind === 'titlepage') {
+    return {
+      kind,
+      size: metrics.normal,
+      baseline: metrics.baseline * linespread,
+      parindent: indent,
+      margin: 0,
+      titleSize: metrics.normal,
+      titleBaseline: metrics.baseline * linespread,
+      titleAlign: 'center',
+      before: data.topsep + data.partopsep,
+      titleGap: data.topsep + data.partopsep,
+      after: 0,
+    };
+  }
+  // \small quotation: \leftmargini of the normalsize list (2.5em onecolumn,
+  // 2em twocolumn), \listparindent 1.5em of \small, and the -.5em title gap.
+  return {
+    kind: 'quotation',
+    size: data.small,
+    baseline: data.smallBaseline * linespread,
+    parindent: 1.5 * data.small,
+    margin: normal * (twocolumn ? 2 : 2.5),
+    titleSize: data.small,
+    titleBaseline: data.smallBaseline * linespread,
+    titleAlign: 'center',
+    before: data.topsep + data.partopsep,
+    titleGap: normal - 0.5 * data.small,
+    after: data.topsepSmall + data.partopsep,
+  };
+}
+
+// fleqn.clo sets \mathindent to \leftmargini (2.5em of the class normalsize,
+// 2em in twocolumn) and starts every display at it; leqno.clo moves the
+// equation number to the left margin. These are the only local display
+// parameters the existing layout consumes: counters, \eqref and the global
+// math state stay with XeLaTeX.
+function displayMathLayout(metrics, options, twocolumn) {
+  return {
+    numberSide: options.includes('leqno') ? 'left' : 'right',
+    align: options.includes('fleqn') ? 'left' : 'center',
+    indent: metrics.normal * (twocolumn ? 2 : 2.5),
+  };
+}
+
+// Local line-box context for the current paragraph. Only a class declaration
+// the browser can trust may drive the page frame and the breaker: an unknown
+// class/size keeps the display fallback, and geometry.sty (or a runtime
+// \geometry) owns the text block. Everything else (macro preamble, packages,
+// language options) is opaque to this context and stays in Source.
+const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook']);
+function paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline) {
+  const source = texDeclarations(preamble);
+  const geometry = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b[^}]*\}/.test(source) || /\\geometry\s*\{/.test(source);
+  const frame = declaration.present && classSizeAuthoritative && !geometry &&
+    FRAME_CLASSES.has(rawClassName) ? 'class' : 'display';
+  return {
+    frame,
+    lineWidth: cssPoints(pageLayout.columnWidth),
+    columnSep: cssPoints(pageLayout.columnSep),
+    parIndent: cssPoints(indent),
+    baselineSkip: cssPoints(baseline),
+    // Class defaults for the remaining local paragraph skips; left/right
+    // indent and family/series/shape stay with the editable DOM and marks.
+    leftIndent: '0pt',
+    rightIndent: '0pt',
+    beforeSkip: '0pt',
+    afterSkip: '0pt',
+  };
+}
+
 // size10/11/12.clo: the named size commands by class option, in TeX points.
 const CLASS_SIZE_TABLES = {
   10: { tiny: 5, scriptsize: 7, footnotesize: 8, small: 9, normalsize: 10, large: 12, Large: 14.4, LARGE: 17.28, huge: 20.74, Huge: 24.88 },
@@ -205,9 +447,9 @@ export function namedFontSizes(preamble = '') {
 }
 
 export function typesetProfile(preamble = '', activeFonts, engineOverride) {
-  const match = /\\documentclass(?:\[([^\]]*)\])?\{([^{}]+)\}/.exec(preamble);
-  const options = (match?.[1] ?? '').split(',').map(option => option.trim()).filter(Boolean);
-  const rawClassName = (match?.[2] ?? 'article').trim().toLowerCase();
+  const declaration = classDeclaration(preamble);
+  const options = declaration.options;
+  const rawClassName = declaration.present ? declaration.rawClassName.toLowerCase() : 'article';
   const className = rawClassName;
   const chinese = resolveChineseProfile({ preamble });
   const baseClassName = chinese.enabled ? chinese.baseClassName : rawClassName;
@@ -217,15 +459,25 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const linespread = explicitSpread ?? (chineseScheme ? 1.3 : 1);
   const explicit = readFontsize(preamble);
   const baselineskip = readBaselineskip(preamble);
-  const classSize = options.includes('12pt') ? 12 : options.includes('11pt') ? 11 : options.includes('10pt') ? 10 : null;
+  const classGroup = CLASS_GROUPS[baseClassName] ?? null;
+  const sizeOption = option => /^\d+(?:\.\d+)?pt$/.test(option) ? Number.parseFloat(option) : null;
+  // The last valid size option wins, as class options are processed in order.
+  const classSize = [...options].reverse().map(sizeOption)
+    .find(size => size !== null && (CLASS_SIZES[classGroup] ?? []).includes(size)) ?? null;
   const effectiveClassSize = classSize ?? 10;
-  const standardBaseline = STANDARD_BASELINE[effectiveClassSize] ?? 12;
-  const standardIndent = STANDARD_INDENT[effectiveClassSize] ?? 15;
+  // An unknown class or a size-like option the class does not implement leaves
+  // the 10pt display fallback, which must not pose as a legal class size.
+  const classSizeAuthoritative = declaration.present && classGroup !== null &&
+    !(classSize === null && options.some(option => sizeOption(option) !== null));
+  const metrics = classGroup === 'minimal' ? MINIMAL_METRICS
+    : classGroup ? TEXT_SIZES[effectiveClassSize] : TEXT_SIZES[10];
+  const standardBaseline = metrics.baseline;
+  const standardIndent = metrics.indent;
   const zihao = chinese.zihao == null ? null : String(chinese.zihao).trim();
   const zihaoFalse = zihao !== null && /^(?:false|none)$/i.test(zihao);
   const zihaoSize = zihao && !zihaoFalse && chinese.zihaoExplicit ? ZIHAO_TEX[zihao] ?? null : null;
   // Standard title dates use \large. CTeX's two Chinese size tables redefine it.
-  let titleDateSize = effectiveClassSize === 12 ? 14.4 : 12;
+  let titleDateSize = metrics.large ?? metrics.normal;
   if (zihaoSize === ZIHAO_TEX['-4']) titleDateSize = ZIHAO_TEX['-3'];
   else if (zihaoSize === ZIHAO_TEX[5] || (chineseScheme && classSize === null && !zihaoFalse)) titleDateSize = ZIHAO_TEX['-4'];
 
@@ -251,14 +503,26 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     baseline = size * 1.2 * linespread;
     indent = standardIndent;
   } else {
-    size = effectiveClassSize;
+    size = metrics.normal;
     baseline = standardBaseline * linespread;
     indent = standardIndent;
   }
   if (baselineskip) baseline = baselineskip;
+  // The class files set \parindent to 1em of the class normalsize when
+  // twocolumn is active; the ctex scheme computes its own indent later.
+  const twocolumn = options.filter(option => /^(?:onecolumn|twocolumn)$/.test(option)).at(-1) === 'twocolumn';
+  if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
 
   const pagestyle = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1)?.[1]?.trim();
-  const twoside = options.includes('oneside') ? false : options.includes('twoside') || baseClassName === 'book';
+  const headings = classGroup && classGroup !== 'minimal'
+    ? headingParameters(baseClassName, metrics) : null;
+  const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative);
+  const twoside = pageLayout.twoside;
+  const abstract = classSizeAuthoritative
+    ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings)
+    : null;
+  const displayMath = classSizeAuthoritative && classGroup !== 'minimal'
+    ? displayMathLayout(metrics, options, pageLayout.twocolumn) : null;
   // book.cls starts in headings, and ctex's heading machinery selects headings
   // for article-like classes; report (ctexrep included) keeps plain.
   const defaultStyle = baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
@@ -271,10 +535,20 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     titleDateFontSize: cssPoints(titleDateSize),
     lineHeight: cssPoints(baseline),
     paragraphIndent: cssPoints(indent),
+    classSize: effectiveClassSize,
+    classSizeAuthoritative,
+    headingParameters: headings,
+    abstractLayout: abstract,
+    displayMath,
     pageStyle: pagestyle || defaultStyle,
     twoside,
+    pageLayout,
+    paragraphContext: paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline),
     indentFirst: chineseScheme ? chinese.autoindent : /\\usepackage(?:\[[^\]]*\])?\{[^}]*indentfirst\b/.test(preamble),
     fonts,
+    classPresent: declaration.present,
+    classOptionsRaw: declaration.classOptionsRaw,
+    unsupportedClassOptions: declaration.unsupportedClassOptions,
   };
 }
 

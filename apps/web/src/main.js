@@ -46,7 +46,7 @@ import {nativeAttachedSnapshot,nativeProjectSnapshot} from './typesetting/rtex/p
 import {stagedRasterPath} from './typesetting/rtex/raster-assets.mjs';
 import {installSettingsPanel} from './ui/settings-panel.js';
 import { buildHomeRibbon } from './ui/home-ribbon.js';
-import { activeStyleKey, documentClassFromSource } from './ui/style-presets.mjs';
+import { activeStyleKey, documentClassFromSource, isChapteredDocument } from './ui/style-presets.mjs';
 import { buildRibbonGroups } from './ui/ribbon-groups.js';
 import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js';
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
@@ -2101,13 +2101,13 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   // initial \chapter -> heading conversion.
   const documentClass = documentClassFromSource(parsed.start);
   setSerializationClass(documentClass);
-  setHeadingBase(documentClass === 'book' || documentClass === 'report' ? 'chapter' : null);
+  setHeadingBase(isChapteredDocument(documentClass) ? 'chapter' : null);
   setNamedFontSizes(namedFontSizes(parsed.start));
   // Project include fragments have no preamble; keep the class of the main file.
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.
   documentParts=parsed;
-  const content=parsed.blocks.flatMap(block=>importBlocks(block));
+  const content=parsed.blocks.flatMap(block=>importBlocks(block,{documentClass}));
   // A leading break has no text position of its own. Keep an editable line
   // on the first sheet without adding anything to the imported source.
   if(content[0]?.type==='pageBreak')content.unshift({type:'paragraph'});
@@ -3659,14 +3659,17 @@ function nativeProsePosition(paragraph,from,to){
   const range=nativeEditorRange({doc:editor.state.doc,projection,composition,file,paragraph,from,to});
   return range?{range,project,composition,file}:null;
 }
-function refreshNativeTextEnvironment(tr,position,sourceBlock,source,change){
-  return refreshNativeTextEnvironmentChanges(tr,position,sourceBlock,source,[change]);
+function refreshNativeTextEnvironment(tr,position,sourceBlock,source,change,documentClass){
+  return refreshNativeTextEnvironmentChanges(tr,position,sourceBlock,source,[change],documentClass);
 }
-function refreshNativeTextEnvironmentChanges(tr,position,sourceBlock,source,changes){
+function refreshNativeTextEnvironmentChanges(tr,position,sourceBlock,source,changes,documentClass){
   if(!sourceBlock||changes.some(change=>change.from<sourceBlock.from||change.to>sourceBlock.to))return false;
   const raw=changes.reduce((value,change)=>value.slice(0,change.from-sourceBlock.from)+
     change.insert+value.slice(change.to-sourceBlock.from),source.slice(sourceBlock.from,sourceBlock.to));
-  const [parsed,...rest]=importBlocks(raw);
+  // Import with the same capability the block was loaded with: the main
+  // document uses its own class; project regions and other classless paths
+  // keep the legacy import.
+  const [parsed,...rest]=importBlocks(raw,documentClass?{documentClass}:undefined);
   const node=tr.doc.nodeAt(position);
   if(rest.length||parsed?.type!=='blockquote'||node?.type.name!=='blockquote')return false;
   const verified=tr.doc.type.schema.nodeFromJSON(parsed);
@@ -4862,7 +4865,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     tr.split(range.from,1,[{type:editor.schema.nodes.paragraph}]);
     const next=range.from+2;
     if(text)tr.insertText(text,next);
-    if(environment&&!refreshNativeTextEnvironment(tr,parent,range.match.sourceBlock,paragraph.source,change))return null;
+    if(environment&&!refreshNativeTextEnvironment(tr,parent,range.match.sourceBlock,paragraph.source,change,composition?null:documentClassFromSource(documentParts?.start??'')))return null;
     tr.setSelection(TextSelection.create(tr.doc,next+text.length));
     const offset=change.from+insert.length;
     if(columns)return commitNativeContainerDraft(state,tr,target,paragraph,change,offset);
@@ -4930,7 +4933,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const tr=state.tr.insertText(text,left.range.from,right.range.from);
     const insert=serialize({type:'text',text}),offset=from+insert.length;
     const change={from,to,insert};
-    if(environment&&!refreshNativeTextEnvironment(tr,start.before(depth),left.range.match.sourceBlock,source,change))return null;
+    if(environment&&!refreshNativeTextEnvironment(tr,start.before(depth),left.range.match.sourceBlock,source,change,left.composition?null:documentClassFromSource(documentParts?.start??'')))return null;
     tr.setSelection(TextSelection.create(tr.doc,left.range.from+text.length));
     const draft=source.slice(0,from)+insert+source.slice(to);
     if(columns)return commitNativeContainerDraft(state,tr,left,first.paragraph,change,offset);

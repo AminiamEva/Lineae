@@ -7,10 +7,36 @@ import { wrapLineWidthAt } from '../apps/web/src/typesetting/paragraph-layout.js
 
 const typesetProfile = getTypesettingProfile('xelatex').documentStyle;
 
+const articleHeadings = size => ({
+  part: { size: size.part, baseline: size.partBaseline, series: 'bold', before: '4ex', after: '3ex' },
+  section: { size: size.section, baseline: size.sectionBaseline, series: 'bold', before: '3.5ex', after: '2.3ex' },
+  subsection: { size: size.subsection, baseline: size.subsectionBaseline, series: 'bold', before: '3.25ex', after: '1.5ex' },
+  subsubsection: { size: size.subsubsection, baseline: size.subsubsectionBaseline, series: 'bold', before: '3.25ex', after: '1.5ex' },
+});
+const headings10 = articleHeadings({ part: 20.74, partBaseline: 25, section: 14.4, sectionBaseline: 18, subsection: 12, subsectionBaseline: 14, subsubsection: 10, subsubsectionBaseline: 12 });
+const headings12 = articleHeadings({ part: 24.88, partBaseline: 30, section: 17.28, sectionBaseline: 22, subsection: 14.4, subsectionBaseline: 18, subsubsection: 12, subsubsectionBaseline: 14.5 });
+const pageLetter10 = { paper: 'letter', orientation: 'portrait', twocolumn: false, twoside: false, authoritative: true, paperWidth: 614.295, paperHeight: 794.97, textWidth: 345, textHeight: 550, columnWidth: 345, columnSep: 10, leftMargin: 134.27, rightMargin: 134.27, topMargin: 125.27 };
+const pageLetter12 = { ...pageLetter10, textWidth: 390, textHeight: 548.5, columnWidth: 390, leftMargin: 111.27, rightMargin: 112.27, topMargin: 126.27 };
+const cssPt = value => `${(value * 72 / 72.27).toFixed(4)}pt`;
+const contextOf = (line, indent, baseline, frame = 'class') => ({
+  frame, lineWidth: cssPt(line), columnSep: cssPt(10), parIndent: cssPt(indent), baselineSkip: cssPt(baseline),
+  leftIndent: '0pt', rightIndent: '0pt', beforeSkip: '0pt', afterSkip: '0pt',
+});
+
 test('derives XeLaTeX article and ctex typography profiles', () => {
   const fonts = { serif: null, mono: null, cjk: null, cjkBold: null, cjkItalic: null, cjkBoldItalic: null, cjkFeatures: {}, cjkHei: null, fontset: null };
   const css = value => `${(value * 72 / 72.27).toFixed(4)}pt`;
   const BP = 72.27 / 72;
+  const abstract10 = {
+    kind: 'quotation', size: 9, baseline: 11, parindent: 13.5, margin: 25,
+    titleSize: 9, titleBaseline: 11, titleAlign: 'center',
+    before: 10, titleGap: 5.5, after: 6,
+  };
+  const abstract12 = {
+    kind: 'quotation', size: 11, baseline: 13.6, parindent: 16.5, margin: 30,
+    titleSize: 11, titleBaseline: 13.6, titleAlign: 'center',
+    before: 13, titleGap: 6.5, after: 12,
+  };
   assert.deepEqual(typesetProfile('\\documentclass{article}'), {
     className: 'article',
     rawClassName: 'article',
@@ -20,10 +46,20 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: css(12),
     lineHeight: css(12),
     paragraphIndent: css(15),
+    pageLayout: pageLetter10,
+    paragraphContext: contextOf(345, 15, 12),
+    classSize: 10,
+    classSizeAuthoritative: true,
+    headingParameters: headings10,
+    abstractLayout: abstract10,
+    displayMath: { numberSide: 'right', align: 'center', indent: 25 },
     pageStyle: 'plain',
     twoside: false,
     indentFirst: false,
     fonts,
+    classPresent: true,
+    classOptionsRaw: null,
+    unsupportedClassOptions: [],
   });
   assert.deepEqual(typesetProfile('\\documentclass[12pt]{article}\\pagestyle{empty}'), {
     className: 'article',
@@ -34,10 +70,20 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: css(14.4),
     lineHeight: css(14.5),
     paragraphIndent: css(18),
+    pageLayout: pageLetter12,
+    paragraphContext: contextOf(390, 18, 14.5),
+    classSize: 12,
+    classSizeAuthoritative: true,
+    headingParameters: headings12,
+    abstractLayout: abstract12,
+    displayMath: { numberSide: 'right', align: 'center', indent: 30 },
     pageStyle: 'empty',
     twoside: false,
     indentFirst: false,
     fonts,
+    classPresent: true,
+    classOptionsRaw: '12pt',
+    unsupportedClassOptions: [],
   });
   assert.deepEqual(typesetProfile('\\documentclass[fontset=fandol]{ctexart}'), {
     className: 'article',
@@ -48,10 +94,25 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: '12.0000pt',
     lineHeight: css(10.5 * BP * 1.2 * 1.3),
     paragraphIndent: css(2 * 10.5 * BP),
+    pageLayout: pageLetter10,
+    paragraphContext: contextOf(345, 2 * 10.5 * BP, 10.5 * BP * 1.2 * 1.3, 'display'),
+    classSize: 10,
+    classSizeAuthoritative: true,
+    headingParameters: headings10,
+    abstractLayout: {
+      kind: 'quotation', size: 9, baseline: 11 * 1.3, parindent: 13.5,
+      margin: 10.5 * BP * 2.5,
+      titleSize: 9, titleBaseline: 11 * 1.3, titleAlign: 'center',
+      before: 10, titleGap: 10.5 * BP - 4.5, after: 6,
+    },
+    displayMath: { numberSide: 'right', align: 'center', indent: 25 },
     pageStyle: 'headings',
     twoside: false,
     indentFirst: true,
     fonts: { ...fonts, cjk: 'FandolSong', cjkHei: 'FandolHei', fontset: 'fandol' },
+    classPresent: true,
+    classOptionsRaw: 'fontset=fandol',
+    unsupportedClassOptions: [],
   });
   assert.deepEqual(typesetProfile('\\documentclass[12pt]{ctexart}'), {
     className: 'article',
@@ -62,10 +123,24 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: css(14.4),
     lineHeight: css(14.5 * 1.3),
     paragraphIndent: css(24),
+    pageLayout: pageLetter12,
+    paragraphContext: contextOf(390, 24, 14.5 * 1.3, 'display'),
+    classSize: 12,
+    classSizeAuthoritative: true,
+    headingParameters: headings12,
+    abstractLayout: {
+      kind: 'quotation', size: 11, baseline: 13.6 * 1.3, parindent: 16.5, margin: 30,
+      titleSize: 11, titleBaseline: 13.6 * 1.3, titleAlign: 'center',
+      before: 13, titleGap: 6.5, after: 12,
+    },
+    displayMath: { numberSide: 'right', align: 'center', indent: 30 },
     pageStyle: 'headings',
     twoside: false,
     indentFirst: true,
     fonts: {...fonts,cjk:'FandolSong',cjkHei:'FandolHei'},
+    classPresent: true,
+    classOptionsRaw: '12pt',
+    unsupportedClassOptions: [],
   });
   assert.equal(typesetProfile('\\documentclass[11pt]{article}').titleDateFontSize, css(12));
   assert.equal(typesetProfile('\\documentclass[zihao=-4]{ctexart}').titleDateFontSize, '15.0000pt');
@@ -106,10 +181,24 @@ test('derives pdfLaTeX typography profile with font package detection', () => {
     titleDateFontSize: '11.9552pt',
     lineHeight: '11.9552pt',
     paragraphIndent: '14.9440pt',
+    pageLayout: pageLetter10,
+    paragraphContext: contextOf(345, 15, 12),
+    classSize: 10,
+    classSizeAuthoritative: true,
+    headingParameters: headings10,
+    abstractLayout: {
+      kind: 'quotation', size: 9, baseline: 11, parindent: 13.5, margin: 25,
+      titleSize: 9, titleBaseline: 11, titleAlign: 'center',
+      before: 10, titleGap: 5.5, after: 6,
+    },
+    displayMath: { numberSide: 'right', align: 'center', indent: 25 },
     pageStyle: 'plain',
     twoside: false,
     indentFirst: false,
     fonts,
+    classPresent: true,
+    classOptionsRaw: null,
+    unsupportedClassOptions: [],
   });
   // lmodern package detected
   const lmodern = typesetProfile('\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}', undefined, 'pdflatex');

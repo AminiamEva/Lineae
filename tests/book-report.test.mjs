@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import { toRoman, displayPageNumber } from '../apps/web/latex/document-numbering.mjs';
 import { importBlock, setHeadingBase } from '../apps/web/latex/blocks.mjs';
 import { serialize, setSerializationClass } from '../apps/web/src/editor/latex-codec.js';
+import { isChapteredClass } from '../apps/web/latex/counter-profile.mjs';
+import { documentClassFromSource, isChapteredDocument } from '../apps/web/src/ui/style-presets.mjs';
+
+// The app wires the chapter base from the normalized document class, exactly
+// like main.js load() before importing blocks.
+function headingBaseFor(source) {
+  const documentClass = documentClassFromSource(source);
+  setSerializationClass(documentClass);
+  setHeadingBase(isChapteredDocument(documentClass) ? 'chapter' : null);
+  return documentClass;
+}
 
 test('roman + mainmatter restart numbering', () => {
   assert.equal(toRoman(1), 'i'); assert.equal(toRoman(4), 'iv'); assert.equal(toRoman(9), 'ix');
@@ -55,4 +66,73 @@ test('book/report: \\part imports and round-trips as a level-1 heading', () => {
 
 test('matter commands retain their complete source spelling',()=>{
  for(const matter of ['front','main','back'])assert.equal(serialize(importBlock('\\'+matter+'matter')).trim(),'\\'+matter+'matter');
+});
+
+test('extbook keeps the full chapter hierarchy, including level-4 subsubsection', () => {
+  for (const kind of ['book', 'report', 'extbook']) {
+    setHeadingBase('chapter');
+    setSerializationClass(kind);
+    for (const [name, level] of [['chapter', 1], ['section', 2], ['subsection', 3], ['subsubsection', 4]]) {
+      const node = importBlock(`\\${name}{${name}}`);
+      assert.equal(node.type, 'heading', kind);
+      assert.equal(node.attrs.level, level, `${kind} ${name}`);
+      assert.equal(node.attrs.command, name);
+      assert.equal(serialize(node), `\\${name}{${name}}\n\n`, `${kind} ${name}`);
+    }
+    setHeadingBase(null);
+  }
+  setSerializationClass('article');
+});
+
+test('starred headings keep short titles and labels through chaptered round-trips', () => {
+  for (const kind of ['book', 'report', 'extbook']) {
+    setHeadingBase('chapter');
+    setSerializationClass(kind);
+    for (const source of [
+      '\\chapter*[短]{长标题}\\label{ch:long}',
+      '\\section*[Short]{Long Title}\\label{sec:long}',
+      '\\subsubsection*[短]{细节}\\label{sub:x}',
+    ]) {
+      const node = importBlock(source);
+      assert.equal(node.type, 'heading', kind);
+      assert.equal(node.attrs.numbered, false);
+      assert.equal(serialize(node), source + '\n\n', kind);
+    }
+    setHeadingBase(null);
+  }
+  setSerializationClass('article');
+});
+
+test('only chaptered classes activate the chapter heading base', () => {
+  const classes = [
+    ['\\documentclass{book}', true], ['\\documentclass{report}', true],
+    ['\\documentclass{extbook}', true], ['\\documentclass{ctexbook}', true],
+    ['\\documentclass{ctexrep}', true], ['\\documentclass{article}', false],
+    ['\\documentclass{extarticle}', false], ['\\documentclass{minimal}', false],
+  ];
+  for (const [preamble, chaptered] of classes) {
+    headingBaseFor(preamble);
+    assert.equal(isChapteredClass(documentClassFromSource(preamble)), chaptered, preamble);
+    const section = importBlock('\\section{Heading}');
+    assert.equal(section.attrs.level, chaptered ? 2 : 1, preamble);
+    assert.equal(serialize(section), '\\section{Heading}\n\n', preamble);
+    // An unknown \chapter outside chaptered classes never becomes level 2.
+    const chapter = importBlock('\\chapter{Chap}');
+    assert.equal(chapter.attrs.level, 1, preamble);
+  }
+  setHeadingBase(null);
+  setSerializationClass('article');
+});
+
+test('matter commands round-trip under every class serializer', () => {
+  for (const kind of ['article', 'extarticle', 'minimal', 'book', 'report', 'extbook', 'ctexbook', 'ctexrep']) {
+    setSerializationClass(kind);
+    for (const matter of ['front', 'main', 'back']) {
+      const node = importBlock('\\' + matter + 'matter');
+      assert.equal(node.type, 'matterStart', kind);
+      assert.equal(node.attrs.matter, matter);
+      assert.equal(serialize(node), '\\' + matter + 'matter\n\n', kind);
+    }
+  }
+  setSerializationClass('article');
 });

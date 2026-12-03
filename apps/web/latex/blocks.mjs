@@ -345,7 +345,7 @@ export function multicolParts(source){
 
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
-  const textEnvironment=importTextEnvironment(block,source=>importBlocks(source,{groups:true,environmentDepth:(options.environmentDepth??0)+1}));
+  const textEnvironment=importTextEnvironment(block,source=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1}),{documentClass:options.documentClass});
   if(textEnvironment)return textEnvironment;
   const theorem=theoremParts(block);
   if(theorem) {
@@ -626,7 +626,7 @@ function importSegment(block,options) {
 export function importBlocks(block, options={}) {
   if (Array.from(sourceStructure(block)).some(token => token.kind === 'invalid')) return [rawNode(block)];
   if((options.environmentDepth??0)>32)return [rawNode(block)];
-  const textEnvironment=importTextEnvironment(block,source=>importBlocks(source,{groups:true,environmentDepth:(options.environmentDepth??0)+1}));
+  const textEnvironment=importTextEnvironment(block,source=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1}),{documentClass:options.documentClass});
   if(textEnvironment)return [textEnvironment];
   const theorem=theoremParts(block);
   if(theorem) {

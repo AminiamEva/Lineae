@@ -1,13 +1,14 @@
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
-import {counterProfile} from '../../latex/counter-profile.mjs';
+import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
 import {installParagraphLayout} from '../typesetting/paragraph-layout.js';
-import {xeDisplayParameters} from '../typesetting/paragraph-parameters.mjs';
+import {xeDisplayParameters,xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {displayEnvironment} from '../../latex/math-environments.mjs';
 import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
 import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
 import {appendPageRegionGuides} from '../ui/page-region-guides.mjs';
 import { planPagination, planTableRows, namedFontSizes } from '../../latex/typeset-layout.mjs';
+import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
 import { readPageFurniture, pageFurnitureText, furnitureSlots } from '../../latex/page-furniture.mjs';
@@ -209,6 +210,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
   let frame = 0;
   let profile = engineProfile.documentStyle();
+  let displayFrame = null;
   let furniture = readPageFurniture();
   let layoutBody = '';
   let maketitle = false;
@@ -426,6 +428,50 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     sheetCount = count;
   }
 
+  // A class-native XeLaTeX document wraps the current paragraph at the class
+  // \linewidth, so the page frame must carry the class page registers rather
+  // than the article-10pt display metrics. update() captures the display
+  // values main.js derived from readPageSetup before this override; every
+  // other engine or preamble keeps them.
+  function frameValues(values) {
+    for (const [name, value] of Object.entries(values)) {
+      if (value) page.style.setProperty('--' + name, value);
+      else page.style.removeProperty('--' + name);
+    }
+  }
+
+  function applyFrame() {
+    const layout = profile?.pageLayout;
+    const context = profile?.paragraphContext;
+    const setup = readPageSetup(paragraphPreamble);
+    const classFrame = engineProfile.engine === 'xelatex' && context?.frame === 'class' && layout &&
+      (layout.paper === null ? profile.rawClassName === 'minimal' : layout.paper === setup.paper);
+    if (!classFrame) {
+      if (displayFrame) frameValues(displayFrame);
+      editable.style.removeProperty('column-gap');
+      return;
+    }
+    const texPx = 96 / 72.27;
+    const px = value => (value * texPx).toFixed(4) + 'px';
+    // Pages mode shows the current column; flow mode splits the text block
+    // with the class \columnsep. minimal.cls has no paper: show its kernel
+    // text block with the 1in origin on every side.
+    const contentWidth = layout.paper === null || mode === 'flow' ? layout.textWidth : layout.columnWidth;
+    const width = layout.paper === null ? layout.textWidth + layout.leftMargin + layout.rightMargin : layout.paperWidth;
+    const height = layout.paper === null ? layout.textHeight + 2 * layout.topMargin : layout.paperHeight;
+    const bottom = layout.paper === null ? layout.topMargin : layout.paperHeight - layout.topMargin - layout.textHeight;
+    frameValues({
+      'page-width': px(width),
+      'page-height': px(height),
+      'page-margin-top': px(layout.topMargin),
+      'page-margin-right': px(Math.max(0, width - layout.leftMargin - contentWidth)),
+      'page-margin-bottom': px(Math.max(0, bottom)),
+      'page-margin-left': px(layout.leftMargin),
+    });
+    if (layout.twocolumn) editable.style.columnGap = px(layout.columnSep);
+    else editable.style.removeProperty('column-gap');
+  }
+
   function applyProfile(preamble) {
     paragraphPreamble=preamble;
     profile = engineProfile.documentStyle(preamble);
@@ -440,7 +486,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     page.dataset.frontmatter = String(/\\frontmatter/.test(preamble));
     setSerializationClass(profile.baseClassName);
-    setHeadingBase(profile.baseClassName === 'book' || profile.baseClassName === 'report' ? 'chapter' : null);
+    setHeadingBase(isChapteredClass(profile.baseClassName) ? 'chapter' : null);
     setNamedFontSizes(namedFontSizes(preamble));
     page.dataset.pageStyle = furniture.style === 'fancy' ? 'fancy' : profile.pageStyle;
     page.dataset.twoside = String(Boolean(profile.twoside));
@@ -460,11 +506,81 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.dataset.classSize=String(classSize);
     const texPx=96/72.27;
     page.style.setProperty('--table-caption-intextsep',/\\setlength\s*\{\\intextsep\}/.test(preamble)?'var(--image-intextsep)':classSize===12?'14pt':'var(--image-intextsep)');
-    // Standard classes place chapter text on fixed 25/30pt baseline grids,
-    // after topskip + 50pt. Compensate the browser's centered line strut.
-    page.style.setProperty('--tex-chapter-top-padding',(55+classSize)*texPx+'px');
-    page.style.setProperty('--tex-chapter-label-size',(classSize===12?24.88:20.74)*texPx+'px');
-    page.style.setProperty('--tex-chapter-label-line-height',(classSize===12?30:25)*texPx+'px');
+    // Standard classes place chapter text on a fixed baseline grid after
+    // \topskip + 50pt; compensate the browser's centered line strut. XeLaTeX
+    // takes the real class size (8/9pt topskip is 9pt) and the class label
+    // metrics; the LuaLaTeX branch keeps its existing display numbers.
+    const cssPt=value=>(value*72/72.27).toFixed(4)+'pt';
+    const xelatexHeadings=engineProfile.engine==='xelatex'?profile.headingParameters:null;
+    const chapterSize=xelatexHeadings?Number(profile.classSize):classSize;
+    const chapterTopSkip=chapterSize===8||chapterSize===9?9:chapterSize;
+    // In twocolumn the chapter head is a top float: no \topskip above it and
+    // no interline glue before the label line, so the head rises by that grid.
+    // The label line is one 0.69444em ascender ("Chapter 1" in LM bold).
+    const chapterFloat=xelatexHeadings?.chapter&&profile.pageLayout?.twocolumn
+      ?chapterTopSkip+Number(xelatexHeadings.chapter.labelBaseline)-.69444*Number(xelatexHeadings.chapter.labelSize)
+      :0;
+    page.style.setProperty('--tex-chapter-top-padding',(55+chapterTopSkip-chapterFloat)*texPx+'px');
+    page.style.setProperty('--tex-chapter-label-size',(chapterSize===12?24.88:20.74)*texPx+'px');
+    page.style.setProperty('--tex-chapter-label-line-height',(chapterSize===12?30:25)*texPx+'px');
+    const headingCommands=['part','chapter','section','subsection','subsubsection'];
+    for(const command of headingCommands)for(const field of ['size','baseline','before','after'])
+      page.style.removeProperty(`--tex-heading-${command}-${field}`);
+    if(xelatexHeadings){
+      // \@startsection skips resolve against the normalsize ex before the
+      // heading font switches; Latin Modern's x-height is 0.431em.
+      const headingSkip=value=>{
+        const match=/^([\d.]+)(pt|ex)$/.exec(value??'');
+        if(!match)return null;
+        return match[2]==='ex'
+          ?(Number(match[1])*0.431*Number.parseFloat(profile.fontSize)).toFixed(4)+'pt'
+          :cssPt(Number(match[1]));
+      };
+      for(const [command,values] of Object.entries(xelatexHeadings)){
+        page.style.setProperty(`--tex-heading-${command}-size`,cssPt(values.size));
+        page.style.setProperty(`--tex-heading-${command}-baseline`,cssPt(values.baseline));
+        // \part in a chaptered class fills its own page; keep the display skips.
+        page.style.setProperty(`--tex-heading-${command}-before`,headingSkip(values.before)??'4ex');
+        page.style.setProperty(`--tex-heading-${command}-after`,headingSkip(values.after)??'3ex');
+        if(values.labelSize){
+          page.style.setProperty('--tex-chapter-label-size',cssPt(values.labelSize));
+          page.style.setProperty('--tex-chapter-label-line-height',cssPt(values.labelBaseline));
+        }
+      }
+    }
+    // Class abstract local paragraph context. Only the XeLaTeX page consumes
+    // it; every other engine keeps the previous abstract presentation.
+    const abstractFields=['size','baseline','parindent','margin','title-size','title-baseline','title-gap','before','after','title-align'];
+    for(const field of abstractFields)page.style.removeProperty(`--tex-abstract-${field}`);
+    const abstract=engineProfile.engine==='xelatex'?profile.abstractLayout:null;
+    if(abstract){
+      page.dataset.abstractKind=abstract.kind;
+      page.style.setProperty('--tex-abstract-size',cssPt(abstract.size));
+      page.style.setProperty('--tex-abstract-baseline',cssPt(abstract.baseline));
+      page.style.setProperty('--tex-abstract-parindent',cssPt(abstract.parindent));
+      page.style.setProperty('--tex-abstract-margin',cssPt(abstract.margin));
+      page.style.setProperty('--tex-abstract-title-size',cssPt(abstract.titleSize));
+      page.style.setProperty('--tex-abstract-title-baseline',cssPt(abstract.titleBaseline));
+      page.style.setProperty('--tex-abstract-title-gap',cssPt(abstract.titleGap));
+      page.style.setProperty('--tex-abstract-before',cssPt(abstract.before));
+      page.style.setProperty('--tex-abstract-after',cssPt(abstract.after));
+      page.style.setProperty('--tex-abstract-title-align',abstract.titleAlign);
+    }
+    else delete page.dataset.abstractKind;
+    // fleqn/leqno change only the current display's local layout: \mathindent,
+    // number side and alignment. The equation counter and references stay with
+    // XeLaTeX; every other engine keeps the previous display presentation.
+    const displayMath=engineProfile.engine==='xelatex'?profile.displayMath:null;
+    if(displayMath){
+      const {numberOnLeft}=xeMathOptions(preamble);
+      page.dataset.displayMathNumberSide=numberOnLeft===undefined?displayMath.numberSide:numberOnLeft?'left':'right';
+      page.dataset.displayMathAlign=displayMath.align;
+      page.style.setProperty('--tex-math-indent',cssPt(displayMath.indent));
+    }else{
+      delete page.dataset.displayMathNumberSide;
+      delete page.dataset.displayMathAlign;
+      page.style.removeProperty('--tex-math-indent');
+    }
     if (profile.latinFeatures) {
       const {kerning, ligatures} = profile.latinFeatures;
       // ProseMirror's editing stylesheet disables liga via the lower-level
@@ -528,6 +644,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       reportCjkPrecision(show ? (fonts.cjk || family) : null);
     }
     else reportCjkPrecision?.(null);
+    applyFrame();
   }
 
   function layoutFlow() {
@@ -1042,7 +1159,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     chapterPages = new Set();
     // Only chaptered classes open chapters; in article an h1 is a section and
     // must keep the document page style.
-    const chaptered = profile.baseClassName === 'book' || profile.baseClassName === 'report';
+    const chaptered = isChapteredClass(profile.baseClassName);
     // unscaledRect is relative to the paper origin. A heading just above the
     // body margin still belongs to that sheet, including subpixel rounding.
     const chapterPage = element => Math.min(plan.pageCount - 1, Math.max(0,
@@ -1229,6 +1346,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       repaginate();
     },
     update(preamble, body = '') {
+      const capture = name => page.style.getPropertyValue(name);
+      displayFrame = {
+        'page-width': capture('--page-width'),
+        'page-height': capture('--page-height'),
+        'page-margin-top': capture('--page-margin-top'),
+        'page-margin-right': capture('--page-margin-right'),
+        'page-margin-bottom': capture('--page-margin-bottom'),
+        'page-margin-left': capture('--page-margin-left'),
+      };
       layoutBody = body;
       applyProfile(preamble);
       repaginate();
@@ -1251,6 +1377,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     },
     setMode(next) {
       mode = next === 'flow' ? 'flow' : 'pages';
+      applyFrame();
       repaginate();
       return mode;
     },

@@ -1,9 +1,25 @@
 import {sourceStructure} from './source-structure.mjs';
 import {group,trivia,environmentEnd} from './tblr.mjs';
 
-function textEnvironmentAt(source,start,includeQuote) {
-  const open=/^\\begin\{(abstract|center|quote)\}/.exec(source.slice(start));
-  if(!open||open[1]==='quote'&&!includeQuote)return null;
+// Only the class files that define an environment may import it: article,
+// report and the extsizes extarticle have abstract; the five non-minimal
+// classes have titlepage. ctexbook/ctexrep arrive already mapped to book/report
+// by documentClassFromSource, so the sets name the canonical classes only.
+// A classless call keeps the legacy abstract import (existing callers and
+// fragments have no class context) and rejects titlepage, which stays Raw.
+const ABSTRACT_CLASSES=new Set(['article','report','extarticle','ctexart']);
+const TITLEPAGE_CLASSES=new Set(['article','report','book','extarticle','extbook','ctexart']);
+
+function environmentAllowed(name,documentClass) {
+  if(name!=='abstract'&&name!=='titlepage')return true;
+  if(!documentClass)return name==='abstract';
+  const allowed=name==='abstract'?ABSTRACT_CLASSES:TITLEPAGE_CLASSES;
+  return allowed.has(String(documentClass).toLowerCase());
+}
+
+function textEnvironmentAt(source,start,includeQuote,documentClass) {
+  const open=/^\\begin\{(abstract|center|quote|titlepage)\}/.exec(source.slice(start));
+  if(!open||open[1]==='quote'&&!includeQuote||!environmentAllowed(open[1],documentClass))return null;
   const close=environmentEnd(source,start,open[1]);
   return close?{name:open[1],bodyStart:start+open[0].length,bodyEnd:close.start,end:close.end}:null;
 }
@@ -14,10 +30,10 @@ function textEnvironmentAt(source,start,includeQuote) {
 function contentStart(source,start,end) {
   let cursor=trivia(source,start);
   while(cursor<end) {
-    const command=/^\\(zihao\*?|setlength|addtolength|fontsize|selectfont|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])/.exec(source.slice(cursor));
+    const command=/^\\(zihao\*?|setlength|addtolength|fontsize|selectfont|vspace\*?|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])/.exec(source.slice(cursor));
     if(!command)break;
     let next=trivia(source,cursor+command[0].length);
-    const count=/^(setlength|addtolength|fontsize)$/.test(command[1])?2:command[1].startsWith('zihao')?1:0;
+    const count=/^(setlength|addtolength|fontsize)$/.test(command[1])?2:/^(zihao|vspace)/.test(command[1])?1:0;
     let valid=true;
     for(let i=0;i<count;i++){const arg=group(source,next);if(!arg||arg.end>end){valid=false;break;}next=trivia(source,arg.end);}
     if(!valid)break;
@@ -26,8 +42,8 @@ function contentStart(source,start,end) {
   return Math.min(cursor,end);
 }
 
-export function importTextEnvironment(source,importChildren,{includeQuote=false}={}) {
-  const start=source.length-source.trimStart().length,env=textEnvironmentAt(source,start,includeQuote);
+export function importTextEnvironment(source,importChildren,{includeQuote=false,documentClass=null}={}) {
+  const start=source.length-source.trimStart().length,env=textEnvironmentAt(source,start,includeQuote,documentClass);
   if(!env || source.slice(env.end).trim() || [...sourceStructure(source)].some(t=>t.kind==='invalid'))return null;
   const content=[],parts=[];
   const append=(from,to,layout=true)=>{
