@@ -136,9 +136,24 @@ const CJK_DEFAULTS={
 
 // Resolves xeCJK/ctex CJK parameters to evaluable expressions. Later
 // declarations win; unknown keys are reported but never skip TeX layout.
-export function resolveCjkOptions(source,layoutProfile={}){
+// With `base` (a resolved preamble result) the source is a paragraph-level
+// overlay: its declarations win over the base, diagnostics accumulate and the
+// base stays untouched. A value that cannot be evaluated keeps the base value
+// and is reported instead of being guessed.
+export function resolveCjkOptions(source,layoutProfile={},base=null){
  const text=stripComments(source);
- const options={
+ const options=base?{
+  ...base,
+  cjkGlue:{...base.cjkGlue},
+  cjkEcGlue:{...base.cjkEcGlue},
+  punctOverrides:{
+   ...base.punctOverrides,
+   kaiMingPunct:new Set(base.punctOverrides?.kaiMingPunct??KAI_MING_PUNCT),
+   longPunct:new Set(base.punctOverrides?.longPunct??LONG_PUNCT),
+   middlePunct:new Set(base.punctOverrides?.middlePunct??MIDDLE_PUNCT),
+  },
+  diagnostics:[...(base.diagnostics??[])],
+ }:{
   ...CJK_DEFAULTS,
   cjkGlue:{...CJK_DEFAULTS.cjkGlue},
   cjkEcGlue:{...CJK_DEFAULTS.cjkEcGlue},
@@ -148,10 +163,12 @@ export function resolveCjkOptions(source,layoutProfile={}){
   scheme:layoutProfile?.scheme??'plain',
   diagnostics:[],
  };
- if(layoutProfile?.linestretch!==undefined&&layoutProfile?.linestretch!==null)options.linestretch=`${layoutProfile.linestretch}\\ccwd`;
- if(layoutProfile?.linespread!==undefined&&layoutProfile?.linespread!==null)options.linespread=layoutProfile.linespread;
- if(layoutProfile?.space==='true')options.cjkSpace=true;
- if(layoutProfile?.punct){const style=normalizePunctStyle(layoutProfile.punct);if(style)options.punctStyle=style;}
+ if(!base){
+  if(layoutProfile?.linestretch!==undefined&&layoutProfile?.linestretch!==null)options.linestretch=`${layoutProfile.linestretch}\\ccwd`;
+  if(layoutProfile?.linespread!==undefined&&layoutProfile?.linespread!==null)options.linespread=layoutProfile.linespread;
+  if(layoutProfile?.space==='true')options.cjkSpace=true;
+  if(layoutProfile?.punct){const style=normalizePunctStyle(layoutProfile.punct);if(style)options.punctStyle=style;}
+ }
 
  const applyKey=(key,value)=>{
   const name=String(key??'').trim();

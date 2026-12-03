@@ -270,7 +270,10 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
         if(options.checkSingle&&!trailing)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
       }else if(!refOutgoing&&mixed){
         const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-        if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'&&nextMath?options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
+        // xeCJK's default \CJKecglue is a plain space, so a break there is legal;
+        // only an explicit tie (~/\nobreakspace) carries the \penalty10000.
+        const tie=profile.engine==='xelatex'?(nextMath?options.cjkEcGlue.tie:options.cjkEcGlueTouched&&options.cjkEcGlue.tie):!options.ctex||options.cjkEcGlueTouched;
+        if(glue.width||glue.stretch||glue.shrink){if(tie)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
       }else if(!refOutgoing&&(valueCjk||isCjkPunctuation(value))&&(nextCjk||isCjkPunctuation(next))){
         const glue=cjkCjkGlue(localEm,local);
         emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});
@@ -685,7 +688,6 @@ export function installParagraphLayout(editor,profile){
     // calibration below, which was verified against a real XeLaTeX box dump.
     if(profile.engine==='xelatex'&&/SimSun/i.test(family??''))options.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
     const metric = profile.cjk.assess?.(preamble, family).metric;
-    const supportsCjk = metric || profile.cjk.supports?.(options, family);
     const pending=[];
     function anchorWrap(wrap,lineHeight,paragraph){
       // Keep the float's natural box.  Any line it partially overlaps is still
@@ -749,7 +751,11 @@ export function installParagraphLayout(editor,profile){
         elementRect.width/zoom-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth);
       const displayContinuation=profile.engine==='xelatex'&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
       const indent=displayContinuation?0:parseFloat(style.textIndent)||0;
-      const classBaseline=topLevel&&node.type.name==='paragraph'?cssLengthPx(classFrame.baselineSkip):0;
+      // TeX takes the interline glue (and the glue's 0.08\baselineskip) from
+      // the \baselineskip at \par, so a paragraph-level declaration snapshot
+      // replaces the class frame value and the computed style carries it.
+      const localBaseline=topLevel&&node.type.name==='paragraph'&&node.attrs?.texDeclaration?.lineHeight;
+      const classBaseline=topLevel&&node.type.name==='paragraph'&&!localBaseline?cssLengthPx(classFrame.baselineSkip):0;
       const lineHeightLayout=classBaseline||parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2||16;
       const lineHeight=lineHeightLayout*zoom;
       const active=pending.filter(wrap=>wrap.remaining===null||wrap.remaining>0);

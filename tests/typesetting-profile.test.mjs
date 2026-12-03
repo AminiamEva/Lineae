@@ -21,6 +21,15 @@ test('conflict or auto cannot silently obtain a layout',()=>{
   assert.throws(()=>getTypesettingProfile('auto'),TypeError);
 });
 
+test('Xe cjk support now names the paragraph rules, not one style or family',()=>{
+  const xe=getTypesettingProfile('xelatex');
+  assert.equal(xe.capabilities.cjk,'xecjk-paragraph');
+  // All six punct styles and parsed custom glues are consumed by the layout;
+  // the family only selects the metric source, so neither gates support.
+  assert.equal(xe.cjk.supports({punctStyle:'CCT',cjkGlueTouched:true},'SimSun'),true);
+  assert.equal(xe.cjk.supports({},'Latin Modern Roman'),true);
+});
+
 test('Xe ctex default inter-character stretch follows the column, including beside a float',()=>{
   const xe=getTypesettingProfile('xelatex');
   const em=14, baseline=21.84, width=458.28125;
