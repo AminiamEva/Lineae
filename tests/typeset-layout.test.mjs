@@ -2,11 +2,48 @@ import {getTypesettingProfile} from '../apps/web/src/typesetting/engine-profile.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { planPagination, planTableRows } from '../apps/web/latex/typeset-layout.mjs';
+import { kernelFloatParameters, planFloatColumn, planPagination, planTableRows, listGeometryFor } from '../apps/web/latex/typeset-layout.mjs';
 import { exportDocument, packageDeclarations } from '../apps/web/latex/packages.mjs';
 import { wrapLineWidthAt } from '../apps/web/src/typesetting/paragraph-layout.js';
 
 const typesetProfile = getTypesettingProfile('xelatex').documentStyle;
+
+test('one-column floats use the top, bottom and deferred queues without reordering the same type',()=>{
+  const geometry={pageHeight:300,pageGap:20,marginTop:30,marginBottom:30};
+  const items=[
+    {index:0,height:15},
+    {index:1,height:30,kind:'figure',placement:'t'},
+    {index:2,height:25,kind:'table',placement:'b'},
+    {index:3,height:25,kind:'table',placement:'t'},
+    {index:4,height:15},
+    {index:5,height:30,kind:'figure',placement:'p'},
+  ];
+  const plan=planFloatColumn(items,geometry,{floatsep:12,textfloatsep:20});
+  assert.deepEqual(plan.positions.slice(0,3),[80,30,245]);
+  assert.equal(plan.positions[4],95);
+  assert.equal(plan.pageCount,2);
+  assert.ok(plan.positions[3]>320&&plan.positions[5]>plan.positions[3]);
+  assert.deepEqual(kernelFloatParameters(String.raw`\setcounter{topnumber}{1}\renewcommand{\topfraction}{.6}`),
+    {topnumber:1,topfraction:.6});
+});
+
+test('two-column output keeps author order and reserves a starred float above both columns on the next sheet',()=>{
+  const geometry={pageHeight:300,pageGap:20,marginTop:30,marginBottom:30,columns:2};
+  const items=[
+    {index:0,height:15,text:true},
+    {index:1,height:48,kind:'table',span:true,placement:'t'},
+    {index:2,height:15,text:true,forceBreak:true},
+    {index:3,height:15,text:true,forceBreak:true},
+    {index:4,height:15,text:true,forceBreak:true},
+  ];
+  const plan=planFloatColumn(items,geometry,{dbltextfloatsep:20});
+  assert.deepEqual(plan.positions,[30,350,30,418,418]);
+  assert.deepEqual(plan.columnAt,[0,0,1,0,1]);
+  assert.equal(plan.pageCount,2);
+  const bottomOnly=planFloatColumn(items.map(item=>item.span?{...item,placement:'b'}:item),geometry);
+  assert.equal(bottomOnly.pageCount,3);
+  assert.equal(bottomOnly.positions[1],766);
+});
 
 const articleHeadings = size => ({
   part: { size: size.part, baseline: size.partBaseline, series: 'bold', before: '4ex', after: '3ex' },
@@ -543,4 +580,29 @@ test('interline extras follow TeX baselineskip and lineskip', async () => {
   assert.ok(close(extras[1], (2.28 + 18.6 + 1) * pt - 18.85004 * pt));
   assert.ok(close(extras[2], (4.2 + 18.6 + 1) * pt - 18.85004 * pt));
   assert.ok(close(extras[3], 0));
+});
+
+test('kernel list geometry follows the class size and column mode', () => {
+  const ten = listGeometryFor('\\documentclass{article}');
+  assert.equal(ten.leftmargins[0], '24.9066pt');
+  assert.equal(ten.leftmargins[1], '21.9178pt');
+  assert.equal(ten.leftmargins[2], '18.6301pt');
+  assert.equal(ten.leftmargins[3], '16.9365pt');
+  assert.equal(ten.topsep, '7.9701pt');
+  assert.equal(ten.partopsep, '1.9925pt');
+  assert.equal(ten.itemsep, '3.9851pt');
+  assert.equal(ten.parsep, '3.9851pt');
+  assert.equal(ten.labelsep, '4.9813pt');
+  const eleven = listGeometryFor('\\documentclass[11pt]{article}');
+  assert.equal(eleven.leftmargins[0], '27.2727pt');
+  assert.equal(eleven.topsep, '8.9664pt');
+  assert.equal(eleven.itemsep, '4.4832pt');
+  const twelve = listGeometryFor('\\documentclass[12pt]{article}');
+  assert.equal(twelve.leftmargins[0], '29.8879pt');
+  assert.equal(twelve.topsep, '9.9626pt');
+  assert.equal(twelve.itemsep, '4.9813pt');
+  const two = listGeometryFor('\\documentclass[twocolumn]{article}');
+  assert.equal(two.leftmargins[0], '19.9253pt');
+  assert.equal(two.leftmargins[1], '21.9178pt');
+  assert.equal(listGeometryFor('\\documentclass{minimal}'), null);
 });

@@ -7,6 +7,22 @@ import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 import {sourceProjection, richSourceChanges} from '../apps/web/src/editor/source-sync.js';
 import {writeGlobalColumns} from '../apps/web/latex/columns.mjs';
+import {readPageSetup} from '../apps/web/latex/geometry.mjs';
+
+test('XeLaTeX uses stock class declaration order for conflicting page options',()=>{
+  const options='legalpaper,a4paper,landscape,portrait,twocolumn,onecolumn,twoside,oneside,openany,openright';
+  const source='\\documentclass['+options+']{book}';
+  const {pageLayout,classOptionsRaw}=typesetProfile(source);
+  assert.equal(classOptionsRaw,options);
+  assert.equal(pageLayout.paper,'legal');
+  assert.equal(pageLayout.orientation,'landscape');
+  assert.equal(pageLayout.twocolumn,true);
+  assert.equal(pageLayout.twoside,true);
+  assert.equal(counterProfile(source,'xelatex').openRight,false);
+  assert.equal(readPageSetup(source,'xelatex').paper,'legal');
+  assert.equal(readPageSetup(source,'xelatex').orientation,'landscape');
+  assert.equal(readPageSetup(source,'lualatex').paper,'a4');
+});
 
 // ID, class, verbatim option slice (null when the corpus line has no [...]),
 // and the options the local XeLaTeX profile must leave opaque/Source.
@@ -445,9 +461,9 @@ test('E078 abstract layout follows class, D180 and column options', () => {
   assert.equal(d180.margin, 0);
   assert.equal(d180.parindent, 15);
   assert.equal(d180.before, 10);
-  // The last titlepage/notitlepage option wins, as class options run in order.
+  // notitlepage is declared after titlepage in the stock classes.
   assert.equal(typesetProfile('\\documentclass[titlepage,notitlepage]{article}').abstractLayout.kind, 'quotation');
-  assert.equal(typesetProfile('\\documentclass[notitlepage,titlepage]{article}').abstractLayout.kind, 'titlepage');
+  assert.equal(typesetProfile('\\documentclass[notitlepage,titlepage]{article}').abstractLayout.kind, 'quotation');
   // report defaults to the titlepage branch; notitlepage gives quotation.
   assert.equal(typesetProfile('\\documentclass{report}').abstractLayout.kind, 'titlepage');
   assert.equal(typesetProfile('\\documentclass[notitlepage]{report}').abstractLayout.kind, 'quotation');

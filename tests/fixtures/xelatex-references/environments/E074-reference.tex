@@ -1,0 +1,11 @@
+\documentclass{ctexart}
+\usepackage{verbatim}
+\newenvironment{reference}{\comment}{\endcomment}
+\begin{document}
+\section{One}\label{a}English 中文 mixed.
+\begin{reference}
+	\label{inside}Not typeset 不应出现.
+\end{reference}
+\section{Two}\label{b}
+See \ref{a} and \ref{b}.
+\end{document}

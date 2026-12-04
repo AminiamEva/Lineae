@@ -16,6 +16,21 @@ const edit=(source,mutate)=>{
   return changes===null?null:changes.toReversed().reduce((s,e)=>s.slice(0,e.from)+e.insert+s.slice(e.to),source);
 };
 test('synthetic contains one tabularx symbol table',()=>assert.equal(fixture.tables.length,1));
+test('standard tabular positions and paragraph columns preserve the source',()=>{
+  const source=String.raw`\begin{tabular}[b]{@{}p{20pt}>{\bfseries}m{30pt}b{25pt}@{}} English&中文&Mixed $x$\\\end{tabular}`;
+  const node=table(source);
+  assert.equal(node.attrs.tabularx.position,'b');
+  assert.deepEqual(node.content[0].content.map(cell=>cell.attrs.tblrStyle.verticalAlign),['top','middle','bottom']);
+  assert.equal(serialize(node),source);
+  assert.equal(edit(wrap(source),t=>{t.content[0].content[0].content[0].content[0].text='Edited';}),wrap(source.replace('English','Edited')));
+});
+test('tabular star distinguishes stretchable intercolumn glue from a natural-width row',()=>{
+  const source=String.raw`\begin{tabular*}{150pt}[t]{l@{\extracolsep{\fill}}r}A & B\end{tabular*}`;
+  assert.equal(table(source).attrs.tabularx.widthCSS,'150pt');
+  assert.equal(table(source.replace(String.raw`@{\extracolsep{\fill}}`,'' )).attrs.tabularx.widthCSS,null);
+  const floating=String.raw`\begin{table*}[t]\centering `+source+String.raw`\caption{Caption}\end{table*}`;
+  assert.equal(serialize(table(floating)),floating);
+});
 for(const form of ['source','inner'])test('synthetic symbol table '+form,()=>{
   const entry=fixture.tables[0],source=entry[form],node=table(source),meta=node.attrs.tabularx;
   assert.equal(node.content.length,entry.expectedRows);

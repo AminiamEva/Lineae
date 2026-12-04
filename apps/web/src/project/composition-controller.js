@@ -11,7 +11,7 @@ export function createCompositionController(port){
     // Native hit testing can address every typeset occurrence. Its editing
     // model keeps one owner region per file so either hit writes the same file.
     const repeated=port.nativeWorkspace?.()?'first':'all';
-    const composed=port.session.compose(project,project.activeFileId,{repeated});
+    const composed=port.session.compose(project,project.activeFileId,{repeated,engine:port.engine?.()});
     if(composed.issues.length){port.report(composed.issues.join('; '));return;}
     if(composed.regions.length>1)port.present(composed);
   }

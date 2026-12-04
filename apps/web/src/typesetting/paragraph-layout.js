@@ -66,7 +66,7 @@ function browserMeasure(text,style){
 // Glyph ink, the box TeX uses for a line's height and depth (hbox H/D).
 // Measured at 1000px and scaled: canvas rounds bbox values to whole pixels, and
 // a rounded ascent is a 0.3px error on every sized line.
-function inkMetrics(text,{fontStyle,fontWeight,fontSize,fontFamily}){
+export function inkMetrics(text,{fontStyle,fontWeight,fontSize,fontFamily}){
   if(!context)return null;
   const size=parseFloat(fontSize)||16,key='ink|'+fontStyle+fontWeight+size+fontFamily+'|'+text;
   if(metricCache.has(key))return metricCache.get(key);

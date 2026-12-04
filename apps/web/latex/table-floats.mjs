@@ -55,19 +55,17 @@ export function parseTableFloat(source) {
     close:source.slice(closing.index),placement,caption:null,shortCaption:null,
     captionStarred:false,label:null,centered:false,fontSize:null,
     placementFrom,placementTo,commands:[],other:0};
-  let cursor=0,inTabular=false;
+  let cursor=0;
   for(const token of sourceStructure(body)) {
     if(!token.topLevel)continue;
-    if(/^\\begin\{(?:tabular|tabularx|tblr)\}$/.test(token.value)){inTabular=true;continue;}
-    if(/^\\end\{(?:tabular|tabularx|tblr)\}$/.test(token.value)){inTabular=false;continue;}
-    if(inTabular)continue;
+    if(/^\\begin\{(?:tabular\*?|tabularx|tblr)\}$/.test(token.value))continue;
     if(token.index<cursor)continue;
     // Only the wrapper commands above are understood; any other top-level
     // structure (stray groups, math, definitions, foreign environments)
     // keeps the float opaque so its bytes can never be normalized.
     if(token.value==='\\centering'&&token.kind==='command'){
       result.centered=true;
-      const tail=/[\r\n][ \t]*/.exec(body.slice(token.end))?.[0]??'';
+      const tail=/^(?:\r\n|\r|\n)[ \t]*/.exec(body.slice(token.end))?.[0]??'';
       result.commands.push({command:'centering',from:token.index,to:token.end+tail.length});
       continue;
     }
@@ -76,7 +74,7 @@ export function parseTableFloat(source) {
     if(/^\\(?:small|footnotesize|scriptsize)$/.test(token.value)&&token.kind==='command'){
       if(result.fontSize)return null;
       result.fontSize=token.value.slice(1);
-      const tail=/[\r\n][ \t]*/.exec(body.slice(token.end))?.[0]??'';
+      const tail=/^(?:\r\n|\r|\n)[ \t]*/.exec(body.slice(token.end))?.[0]??'';
       result.commands.push({command:'size',from:token.index,to:token.end+tail.length});
       continue;
     }
@@ -90,7 +88,7 @@ export function parseTableFloat(source) {
       if(second&&/^\d+(?:\.\d+)?pt$/.test(first.value.trim())&&body.startsWith('\\selectfont',selectfont)) {
         result.fontSize=first.value.trim();
         const end=selectfont+'\\selectfont'.length;
-        const tail=/[\r\n][ \t]*/.exec(body.slice(end))?.[0]??'';
+        const tail=/^(?:\r\n|\r|\n)[ \t]*/.exec(body.slice(end))?.[0]??'';
         result.commands.push({command:'size',from:token.index,to:end+tail.length});
         cursor=end;
         continue;
@@ -105,7 +103,7 @@ export function parseTableFloat(source) {
       const first=argument(body,skipTrivia(body,nameEnd));
       const second=first&&argument(body,skipTrivia(body,first.end));
       if(second && first.value.trim()==='\\arraystretch') {
-        const tail=/[\r\n][ \t]*/.exec(body.slice(second.end))?.[0];
+        const tail=/^(?:\r\n|\r|\n)[ \t]*/.exec(body.slice(second.end))?.[0];
         result.commands.push({command:'arraystretch',from:token.index,to:second.end+(tail?.length??0)});
         cursor=second.end;
         continue;
@@ -131,7 +129,7 @@ export function parseTableFloat(source) {
             // it in place instead of inserting a duplicate.
             const stretchMatch=/\\(?:renewcommand|setlength)\s*\{\\arraystretch\}\s*\{[^{}]*\}/.exec(inner);
             if(stretchMatch) {
-              const tail=/[\r\n][ \t]*/.exec(inner.slice(stretchMatch.index+stretchMatch[0].length))?.[0]??'';
+              const tail=/^(?:\r\n|\r|\n)[ \t]*/.exec(inner.slice(stretchMatch.index+stretchMatch[0].length))?.[0]??'';
               result.commands.push({command:'arraystretch',
                 from:token.index+1+stretchMatch.index,
                 to:token.index+1+stretchMatch.index+stretchMatch[0].length+tail.length});
@@ -154,7 +152,7 @@ export function parseTableFloat(source) {
     }
     const value=argument(body,start);
     if(!value)return null;
-    const tail=/[\r\n][ \t]*/.exec(body.slice(value.end))?.[0]??'';
+    const tail=/^(?:\r\n|\r|\n)[ \t]*/.exec(body.slice(value.end))?.[0]??'';
     result.commands.push({command:caption?'caption':'label',from:token.index,to:value.end+tail.length});
     cursor=value.end;
     if(caption && result.caption===null) {

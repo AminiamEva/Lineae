@@ -656,6 +656,8 @@ export const DocumentImage = Node.create({
         dom.dataset.captionNumbered=caption.dataset.captionNumbered;
         dom.dataset.centered=String(node.attrs.centered);        dom.dataset.figure=String(Boolean(node.attrs.figure));
         dom.dataset.placement=node.attrs.placement??'';
+        if(node.attrs.figureSource)dom.dataset.floatEnvironment=/^\s*\\begin\{figure\*\}/.test(node.attrs.figureSource)?'figure*':'figure';
+        else delete dom.dataset.floatEnvironment;
         dom.dataset.wrap=String(Boolean(node.attrs.wrap));
         dom.dataset.wrapSide=node.attrs.wrapSide??'r';
         dom.dataset.wrapOverhang=node.attrs.wrapOverhang??'';

@@ -11,7 +11,7 @@ const xe = Object.freeze({
   capabilities:Object.freeze({resolution:'supported', browserLayout:'supported', cjk:'xecjk-paragraph', english:'supported'}),
   documentStyle:typesetProfile, englishHyphenation,
   paragraphParameters(preamble) {
-    const options = paragraphParameters(preamble);
+    const options = paragraphParameters(preamble, null, true);
     options.ctexDefaultStretch = usesCtex(preamble) && !/\blinestretch\s*=/.test(preamble);
     const language = resolveLanguageOptions(preamble);
     options.language = language.language;

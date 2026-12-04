@@ -1,4 +1,5 @@
 import {projectPath} from '../../project/paths.mjs';
+import {attachedPackagePaths} from '../../project/reference-paths.mjs';
 import {projectDependencies} from '../../editor/project-zip.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../../editor/default-document.mjs';
@@ -40,13 +41,14 @@ export function withEmptyWritingPaper(snapshot) {
 
 // A standalone document may reference files from the user's attached folder.
 // Stage only dependencies already present as immutable, selected File objects.
-export async function nativeAttachedSnapshot(source,attachments) {
+export async function nativeAttachedSnapshot(source,attachments,engine) {
   const mainFile='main.tex',files=[],manifest=[];
   const pending=attachments.length?projectDependencies(source):[],used=new Set(),portable=new Set();
   const known=new Map(attachments.filter(([path])=>{
     try{return path!==mainFile&&projectPath(path)===path;}
     catch{return false;}
   }));
+  if(engine==='xelatex'&&known.size)pending.push(...attachedPackagePaths(source,mainFile,known));
   let total=encoder.encode(source).byteLength;
   if(total>limits.maxSourceBytes)throw new RangeError('Document source exceeds snapshot limit');
   for(let index=0;index<pending.length;index++){
@@ -73,7 +75,11 @@ export async function nativeAttachedSnapshot(source,attachments) {
     }
     files.push({path,bytes:resource.bytes});
     manifest.push([path,resource.digest]);
-    if(tex)pending.push(...projectDependencies(new TextDecoder().decode(Uint8Array.from(resource.bytes))));
+    if(tex){
+      const child=new TextDecoder().decode(Uint8Array.from(resource.bytes));
+      pending.push(...projectDependencies(child));
+      if(engine==='xelatex')pending.push(...attachedPackagePaths(child,path,known));
+    }
   }
   files.sort((left,right)=>left.path.localeCompare(right.path,'en'));
   manifest.sort(([left],[right])=>left.localeCompare(right,'en'));

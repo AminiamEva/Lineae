@@ -1,0 +1,22 @@
+\documentclass{ctexart}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\newcommand{\bibname}{References}
+\newenvironment{references}
+{\titleformat{\section}[hang]{\normalfont\large\bfseries}{}{0cm}{}%
+\setcounter{footnote}{0}%
+\renewcommand{\thefootnote}{\alph{footnote}}%
+\phantomsection
+\addcontentsline{toc}{section}{\bibname}%
+\section*{\bibname}}
+{}
+\begin{document}
+\tableofcontents
+Text\footnote{first} 中文\footnote{second}.
+
+\begin{references}
+	English 中文 mixed.
+	\footnote{third}
+\end{references}
+After.
+\end{document}

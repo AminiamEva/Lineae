@@ -23,6 +23,19 @@ export function setSerializationClass(name) { serializationClass = (name || 'art
 // the blank line before the next block (or the environment's trailer), but
 // source-backed spans exclude it, so the parent restores it when missing.
 const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','listItem']);
+function styledInline(children,depth=0){
+  let source='';
+  for(let index=0;index<children.length;){
+    const style=children[index].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth];
+    if(!style){source+=serialize(children[index++]);continue;}
+    const id=JSON.stringify(style);
+    let end=index+1;
+    while(end<children.length&&JSON.stringify(children[end].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth])===id)end++;
+    source+=style.before+styledInline(children.slice(index,end),depth+1)+style.after;
+    index=end;
+  }
+  return source;
+}
 // Compose one child of a block container. Canonical separators own the edge
 // EOLs at block boundaries: a Raw child keeps its inner bytes but not edge
 // runs the re-import would re-attribute to the separator (that drift made a
@@ -40,6 +53,11 @@ function canonicalChild(parent,child,index,children) {
   if (child.type === 'paragraph') {
     value = value.replace(/^[ \t]+/, '').replace(/([ \t]+)(\r?\n(?:\r?\n)?)$/, '$2');
   }
+  if(child.attrs?.environmentSource){
+    const body=value.trimEnd();
+    const eol=/\r\n|\r|\n/.exec(body)?.[0]??'\n';
+    return body+eol+eol;
+  }
   const blank = /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value);
   if (child.type !== 'raw') {
     if (blank) return value;
@@ -50,13 +68,14 @@ function canonicalChild(parent,child,index,children) {
   // A last raw child keeps its exact bytes (region docs round-trip verbatim);
   // the full-document assembly owns the separator before \end{document}.
   if (index === children.length-1) return value.replace(leading, '');
-  const trailing = value.match(/(?:[ \t]*\r?\n[ \t]*)+$/)?.[0] ?? '';
-  const crlf = trailing ? /\r\n/.test(trailing) : /\r\n/.test(value);
   const body = value.replace(leading, '').replace(/(?:[ \t]*\r?\n[ \t]*)+$/, '');
+  const crlf = /\r\n/.test(body);
   return body + (crlf ? '\r\n\r\n' : '\n\n');
 }
 export function serialize(node) {
-  const content = (node.content ?? []).map((child,index,children) => {
+  const content = (node.content??[]).some(child=>child.marks?.some(mark=>mark.type==='latexStyle'))
+    ? styledInline(node.content)
+    : (node.content ?? []).map((child,index,children) => {
     return canonicalChild(node,child,index,children);
   }).join('');
   if (node.type === 'text') {
@@ -164,12 +183,14 @@ export function serialize(node) {
     case 'horizontalRule': return '\\hrule\n\n';
     case 'bulletList': {
       const marker = bulletLabel(node.attrs.marker);
-      const open = marker ? '\\begin{itemize}[label=' + marker + ']' : '\\begin{itemize}';
+      const options = [marker && 'label=' + marker, ...(node.attrs.extraOptions??[])].filter(Boolean);
+      const open = '\\begin{itemize}' + (options.length ? '['+options.join(',')+']' : '');
       return open + '\n' + content + '\\end{itemize}\n\n';
     }
     case 'orderedList': {
       const label = listLabel(node.attrs.labelStyle);
-      const options = [label && 'label=' + label, node.attrs.start > 1 && 'start=' + node.attrs.start].filter(Boolean);
+      const options = [label && 'label=' + label, node.attrs.start > 1 && 'start=' + node.attrs.start,
+        ...(node.attrs.extraOptions??[])].filter(Boolean);
       const open = '\\begin{enumerate}' + (options.length ? '['+options.join(',')+']' : '');
       return open + '\n' + content + '\\end{enumerate}\n\n';
     }
@@ -180,7 +201,11 @@ export function serialize(node) {
       const label=node.attrs?.itemLabel;
       return '\\item' + (label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
     }
-    case 'descriptionList': return '\\begin{description}\n' + content + '\\end{description}\n\n';
+    case 'descriptionList': {
+      const options = node.attrs?.extraOptions??[];
+      const open = '\\begin{description}' + (options.length ? '['+options.join(',')+']' : '');
+      return open + '\n' + content + '\\end{description}\n\n';
+    }
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';
     case 'mathBlock': {
       const latex = withoutPlaceholders(node.attrs.latex);

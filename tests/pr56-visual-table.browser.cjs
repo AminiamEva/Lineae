@@ -11,6 +11,7 @@ const { readFile } = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
 const { resolve, extname, sep } = require('node:path');
 const assert = require('node:assert/strict');
+const { openXeReference } = require('./xe-reference-page.cjs');
 
 const root = resolve('apps/web');
 const server = createServer(async (request, response) => {
@@ -241,6 +242,50 @@ function checkTable(table, name, expectedMath) {
     // The absolute strut / rule geometry is recorded, not enforced: Step 5
     // calibrates it against these XeLaTeX coordinates.
     console.log(`[table] pdfRulesCss=${JSON.stringify(reference.rules.map(rule => ({ y: rule.yCss, x: rule.x, xMax: rule.xMax, width: rule.width })))}`);
+    const command=String.fromCharCode(92);
+    const smallTable=(groups,caption)=>{
+      const block=[
+        '$t/'+command+'mathrm{s}$ & '+Array(10).fill('1200').join(' & '),
+        '$p_1/'+command+'mathrm{Pa}$ & '+Array(10).fill('0.0048').join(' & '),
+        '$p_2/'+command+'mathrm{Pa}$ & '+Array(10).fill('0.0048').join(' & '),
+      ].map(row=>row+' '+command.repeat(2)).join('\n');
+      return [
+        command+'begin{table}[H]',command+'centering',command+'small',
+        command+'renewcommand{'+command+'arraystretch}{0.7}',command+'caption{'+caption+'}',
+        command+'begin{tabular}{lrrrrrrrrrr}',command+'toprule',
+        Array(groups).fill(block).join('\n'+command+'midrule\n'),
+        command+'bottomrule',command+'end{tabular}',command+'end{table}',
+      ].join('\n');
+    };
+    const sizedSource=[
+      command+'documentclass[12pt]{article}',command+'usepackage{geometry,caption,booktabs,float}',
+      command+'usepackage[UTF8,fontset=fandol]{ctex}',command+'geometry{a4paper,margin=1.2cm}',
+      command+'begin{document}', '表格前的普通段落。', '',
+      smallTable(6,'第一组数据'), '', smallTable(2,'第二组数据'), '', '表格后的普通段落。',
+      command+'end{document}',
+    ].join('\n');
+    await openXeReference(page,`http://127.0.0.1:${server.address().port}`);
+    await page.locator('input[type=file]').first().setInputFiles({
+      name:'sized-booktabs.tex',mimeType:'text/plain',buffer:Buffer.from(sizedSource),
+    });
+    const small=page.locator('.ProseMirror table[data-table-font-size=small]');
+    await small.nth(1).waitFor();
+    await page.evaluate(async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame);});
+    const sized=await small.evaluateAll(nodes=>nodes.map(node=>{
+      const rect=node.getBoundingClientRect();
+      const zoom=parseFloat(getComputedStyle(node.closest('.document-page')).zoom)||1;
+      return {height:rect.height/zoom,width:rect.width/zoom,top:rect.top/zoom,bottom:rect.bottom/zoom,
+        pitch:node.rows[1].getBoundingClientRect().height/zoom,font:parseFloat(getComputedStyle(node).fontSize)};
+    }));
+    const texToCss=96/72.27;
+    for(const [index,table] of sized.entries()){
+      assert.ok(Math.abs(table.font-10.95*texToCss)<.02,JSON.stringify(table));
+      assert.ok(Math.abs(table.pitch-17.68004*.7*texToCss)<.05,JSON.stringify(table));
+      assert.ok(Math.abs(table.height-[260.27032,87.63678][index]*texToCss)<.35,JSON.stringify(table));
+      assert.ok(Math.abs(table.width-464.85739*texToCss)<2,JSON.stringify(table));
+    }
+    assert.ok(Math.abs(sized[1].top-sized[0].bottom-76.845)<.5,JSON.stringify(sized));
+    console.log('PASS XeLaTeX small booktabs font, dimensions and consecutive H spacing');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

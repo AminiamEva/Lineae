@@ -22,8 +22,14 @@ module.exports=async function(context,url){
       assert.equal(await node.getAttribute('data-tooltip'),ref.source);
     }
     assert.equal(await page.locator('[data-ref-view="tab:target"]').getAttribute('data-reference-state'),'resolved');
-    assert.deepEqual(await page.locator('[data-ref-view="sec:target"]').allTextContents(),['1','?']);
-    assert.equal(await page.locator('[data-ref-view="sec:target"]').last().getAttribute('data-reference-state'),'page-unavailable');
+    await page.waitForFunction(()=>{
+      const nodes=[...document.querySelectorAll('[data-ref-view="sec:target"]')];
+      return nodes.length===2&&nodes.at(-1).dataset.referenceState==='resolved';
+    });
+    const sectionRefs=page.locator('[data-ref-view="sec:target"]');
+    assert.equal((await sectionRefs.allTextContents())[0],'1');
+    assert.match((await sectionRefs.allTextContents())[1],/^(?:\d+|[ivxlcdm]+)$/);
+    assert.equal(await sectionRefs.last().getAttribute('data-reference-state'),'resolved');
     assert.equal(await page.locator('[data-ref-view=absent]').getAttribute('data-reference-state'),'missing');
     assert.equal(await page.locator('[data-cite-view=synthetic-demo-citation]').getAttribute('data-reference-state'),'missing');
     const missingColor=await page.locator('[data-cite-view=synthetic-demo-citation]').evaluate(el=>getComputedStyle(el).color);

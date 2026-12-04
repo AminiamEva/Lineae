@@ -1,5 +1,6 @@
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
+import {textEnvironmentNames} from '../../latex/text-environments.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import { Extension } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
@@ -669,7 +670,7 @@ export const PaperBehavior = Extension.create({
       attributes:{
         latexEnvironment:{
           default:null,
-          parseHTML:element=>['abstract','center','titlepage'].includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
+          parseHTML:element=>textEnvironmentNames().includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
           renderHTML:({latexEnvironment})=>latexEnvironment?{'data-latex-environment':latexEnvironment}:{},
         },
         environmentSource:{
@@ -679,10 +680,30 @@ export const PaperBehavior = Extension.create({
           },
           renderHTML:({environmentSource})=>environmentSource?{'data-environment-source':JSON.stringify(environmentSource)}:{},
         },
+        environmentParameters:{
+          default:null,
+          parseHTML:element=>{
+            try{const values=JSON.parse(element.dataset.environmentParameters??'null');return Array.isArray(values)&&values.every(value=>typeof value==='string')?values:null;}
+            catch{return null;}
+          },
+          renderHTML:({environmentParameters})=>environmentParameters?{'data-environment-parameters':JSON.stringify(environmentParameters)}:{},
+        },
+          environmentColor:{
+            default:null,
+            parseHTML:element=>/^#[\da-f]{6}$/i.test(element.dataset.environmentColor??'')?element.dataset.environmentColor:null,
+            renderHTML:({environmentColor})=>/^#[\da-f]{6}$/i.test(environmentColor??'')
+              ?{'data-environment-color':environmentColor,style:'color:'+environmentColor}:{},
+          },
       },
     },{
       types: ['paragraph'],
       attributes: {
+          paragraphColor:{
+            default:null,
+            parseHTML:element=>/^#[\da-f]{6}$/i.test(element.dataset.paragraphColor??'')?element.dataset.paragraphColor:null,
+            renderHTML:({paragraphColor})=>/^#[\da-f]{6}$/i.test(paragraphColor??'')
+              ?{'data-paragraph-color':paragraphColor,style:'color:'+paragraphColor}:{},
+          },
         align: {
           default: null,
           parseHTML: element => ['left','center','right','justify'].includes(element.dataset.align) ? element.dataset.align : null,
@@ -852,6 +873,17 @@ export const PaperBehavior = Extension.create({
           default: null,
           parseHTML: element => element.dataset.placement ?? null,
           renderHTML: attributes => attributes.placement ? { 'data-placement': attributes.placement } : {},
+        },
+        floatSource: {
+          default:null,
+          parseHTML:element=>{
+            try {
+              const value=JSON.parse(element.dataset.tableFloatSource??'null');
+              return typeof value?.open==='string'&&typeof value.body==='string'&&typeof value.close==='string'&&
+                Array.isArray(value.commands)?value:null;
+            } catch { return null; }
+          },
+          renderHTML:({floatSource})=>floatSource?{'data-table-float-source':JSON.stringify(floatSource)}:{},
         },
         centered: {
           default: false,

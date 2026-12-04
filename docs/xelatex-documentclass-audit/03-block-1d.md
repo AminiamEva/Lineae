@@ -1,197 +1,89 @@
-# 块 1D：局部编辑、参数保留与不透明源码逐步修复方案
+# 块 1D：XeLaTeX 项目组合、工具宏与本地宏包逐步修复方案
 
 ## 逐步修复方案
 
-1. **先统一不透明区域边界，保证复杂宏内容不影响相邻正文的安全编辑。**
-   - **分类口径**：本块只使用三种支持级别。**常见最小编辑/布局**指当前源文件中的普通段落、文字标记、行内/展示公式沿用 article 已有编辑能力，并且只映射静态可证明的当前段落行盒参数；**仅参数**指只读取定位或局部排版直接需要的类/包名、字面选项和前导区上下文；**opaque** 指整个调用、定义或环境保持 Raw/Source，不在 JS 中解释其语义。分类限制的是富投影，不限制真实 XeLaTeX 在既有受信临时快照中执行；opaque 两侧的已支持正文保持可编辑，全部 opaque 项执行阶段一共用验收。全块共计 9 个常见最小编辑/布局、2 个仅参数、107 个 opaque，合计 118 个原 ID。
-   - **目标与 ID 分类**：先保护注释、写文件和标签/编辑文件宏，再处理其他功能。下列每项均为 **opaque/Source**，不是待实现的 JS 语义：
+1. **先统一不透明源码扫描边界，保证项目宏包不会破坏无损往返。**
+   - **目标与清单**：让 **P028 `comment`（无选项）、P226 `filecontents`（无选项）、E137 `comment`** 及其包定义产生的逐字区域，在富文本解析、依赖扫描和 ZIP 快照中使用同一词法规则；`filecontents` 与 `filecontents*` 环境也作为本步配套行为测试（后者环境 ID 属其他块，不虚列为本块分配 ID）。正文中的英文、中文和中英混排仍复用 article 的段落与数学编辑。
+   - **修改范围**：只改 `apps/web/latex/source-structure.mjs`、`apps/web/src/project/dependencies.mjs`、`apps/web/src/editor/project-zip.mjs` 及对应 `tests/raw-source.test.mjs`、`tests/project-dependencies.test.mjs`、`tests/latex.test.mjs`、`tests/native-tex-project.test.mjs`；不在序列化器中展开宏。
+   - **标准行为**：`comment` 环境内容被丢弃，起止命令应独占一行且不能随意添加前导空格，自定义注释环境由声明决定，见 [`comment` 官方手册](https://mirrors.ctan.org/macros/latex/contrib/comment/comment.pdf)。`filecontents`/`filecontents*` 逐行写文件，星号形式不写生成头；现代 LaTeX 内核已接管旧包功能，`overwrite` 才对应旧包的覆盖行为，见 [`filecontents` 官方手册](https://mirrors.ctan.org/macros/latex/contrib/filecontents/filecontents.pdf) 和 [LaTeX 内核 `source2e`](https://mirrors.ctan.org/macros/latex/base/source2e.pdf)。
+   - **当前差异**：`apps/web/latex/source-structure.mjs:2,44-64` 只把 verbatim/listing/minted 当字面环境，未知语法虽不展开，但 comment/filecontents 内的假花括号和假环境仍能干扰结构；`apps/web/src/project/dependencies.mjs:14-15,46-52,115` 虽已固定屏蔽 comment/filecontents，却只用 `indexOf` 找首个结束标记，既没有统一的整行边界，也不识别声明产生的自定义环境；`apps/web/src/editor/project-zip.mjs:17-33` 又只屏蔽三种代码环境，三套规则不一致。`apps/web/latex/blocks.mjs:32,316-487,578-598` 与 `apps/web/src/editor/latex-codec.js:201` 已有 raw 原样往返基础。
+   - **修复与测试**：抽取一个不解释宏、不猜测自定义语义的共享扫描辅助，按精确源码范围屏蔽已确定的字面区域；无有效声明的自定义环境继续 raw，不全局硬编码为 comment。逐字节测试 LF、CRLF、混合 EOL、BOM、百分号注释、未闭合环境、环境内伪 `\begin{document}`/中文/English/混合文本；编辑相邻段落和公式只 patch 邻居，raw 删除或歧义编辑仍拒绝，未修改文档仍由 `apps/web/src/main.js:2054-2061` 返回原始源码。代表样本做真实 XeLaTeX PDF 对照，并完成导入—导出—再导入逐字节回归。
 
-     | ID | 原始项 | 选项 | 分类与局部行为 |
-     |---|---|---|---|
-     | P028 | `comment` | — | opaque/Source；包声明及注释体原样保留 |
-     | P226 | `filecontents` | — | opaque/Source；不在 JS 中写文件 |
-     | P068 | `catchfilebetweentags` | — | opaque/Source；不模拟标签抽取 |
-     | P788 | `filebetweentags` | — | opaque/Source；不猜测本地 expl3 定义 |
-     | P774 | `editfile` | — | opaque/Source；不模拟读入、替换或输出 |
-     | E137 | `comment` | — | opaque/Source；仅确定安全词法范围，内部不可富编辑 |
-     | E287 | `preamble` | — | opaque/Source；不把名字解释为前导区 |
-     | E347 | `latexonly` | — | opaque/Source；不求值包含条件 |
-     | E384 | `htmlonly` | — | opaque/Source；不在 JS 中丢弃正文 |
-     | E444 | `thisone` | — | opaque/Source；不按名字推断 includecomment |
-     | E458 | `countedcomment` | — | opaque/Source；不执行 before/after 或计数 |
-     | E529 | `notthisone` | — | opaque/Source；不按名字推断 excludecomment |
-     | E572 | `conditional` | — | opaque/Source；不求值条件 |
-     | E618 | `redcomment` | — | opaque/Source；不复制字体、分组或钩子 |
-     | E662 | `allversions*` | — | opaque/Source；不模拟全局赋值和保留列表 |
+2. **建立 subfiles 主文件—子文件关系，不把子文件前导区复制进正文。**
+   - **目标与清单**：完整覆盖 **D001 `subfiles` 选项 `../../../include/open-logic-section`、D003 `subfiles` 选项 `../../../include/open-logic-chapter`、D021 `subfiles` 选项 `../../include/open-logic-part`、D286 `subfiles` 选项 `../../include/open-logic-section`、D287 `subfiles` 选项 `../include/open-logic-part`、P167 `subfiles`（无选项）**，支持字面量 `\subfile`、`\subfileinclude`，子文件可独立用 XeLaTeX 编译，主文件组合编辑仍逐文件回写。
+   - **修改范围**：只改 `apps/web/src/project/dependencies.mjs`、`reference-paths.mjs`、`include-operations.mjs`、`include-document.mjs`、`project.mjs` 与项目组合测试；不新增按钮或编辑 UI。
+   - **标准行为**：子文件的 `\documentclass[主文件]{subfiles}` 用主文件前导区独立编译；由主文件读入时忽略子文件 `\begin{document}` 之前内容及 `\end{document}` 之后内容，`\subfile` 基于 input，`\subfileinclude` 基于 include；主文件相对路径以 `/` 分隔且 `.tex` 可省，见 [`subfiles` 官方手册](https://mirrors.ctan.org/macros/latex/contrib/subfiles/subfiles.pdf)。
+   - **当前差异**：`apps/web/src/project/dependencies.mjs:86-144` 只记录 input/include 等普通边，完全没有 subfiles 类选项和两条命令；`apps/web/src/project/include-operations.mjs:5-24` 只暴露 input/include；`apps/web/src/project/project.mjs:60-75` 会把任何含 documentclass 的子文件列为主文件候选。已有 `apps/web/src/project/include-document.mjs:24-111` 的区域所有权和漂移拒绝必须复用，不能扁平化后整体序列化。
+   - **修复与测试**：增加 subfile 边种类、主文件字面路径解析和子文件 body 区域，主前导区仅供原生 XeLaTeX 会话使用；无法解析、循环、重复包含和外部路径保持诊断。现有 include 面板继续展示可用信息，不为其添加新控件。测试逐一覆盖六个 D 路径及 P167，验证主/子独立真实 XeLaTeX PDF 的文本与分页、章节 include 清页语义、英文/中文/混排正文和数学跨文件编辑只改所属文件，子文件选项、前导注释及 CRLF 不变；每个文件均完成导入—导出—再导入逐字节回归。
 
-   - **标准边界**：标准 `comment` 的排除环境有整行起止约束，`includecomment`、`excludecomment`、`specialcomment` 和 `processcomment` 的真实行为由声明决定，见 [`comment` 手册](https://mirrors.ctan.org/macros/latex/contrib/comment/comment.pdf)；本块只利用可证明的字面边界保护源码，复杂或自定义 comment 环境一律 opaque。`filecontents`/`filecontents*` 的真实写入、生成头和 `overwrite` 行为交 XeLaTeX，见 [`filecontents` 手册](https://mirrors.ctan.org/macros/latex/contrib/filecontents/filecontents.pdf) 与 [`source2e`](https://mirrors.ctan.org/macros/latex/base/source2e.pdf)。P788、P774 以语料中的本地 `.sty` 为准，不编造 CTAN 别名或外部手册。
-   - **真实源码差异**：`apps/web/latex/source-structure.mjs:2,44-104` 只把 verbatim/listing/minted 当字面环境；`apps/web/src/project/dependencies.mjs:14-15,46-52,115` 另外硬编码 comment/filecontents，但用首个 `indexOf` 结束；`apps/web/src/editor/project-zip.mjs:17-33` 又只屏蔽前三种代码环境。同一环境因此在富文本、资源定位和 ZIP 依赖中可能得到不同范围。`apps/web/latex/blocks.mjs:316-327,467-487,578-598` 已有未知块 Raw 和无效结构回退，`apps/web/src/editor/latex-codec.js:201` 已按 `attrs.source` 原样序列化，无需另建宏 AST。
-   - **窄修改范围**：只在 `apps/web/latex/source-structure.mjs` 暴露不解释语义的 opaque 范围/屏蔽辅助，并让 `apps/web/src/project/dependencies.mjs`、`apps/web/src/editor/project-zip.mjs` 复用；`apps/web/latex/blocks.mjs` 仅接入必要的环境 Raw 边界。测试只扩 `tests/raw-source.test.mjs`、`tests/comment-editing.test.mjs`、`tests/project-dependencies.test.mjs`、`tests/latex.test.mjs`。不执行 comment 钩子，不分析本地宏定义，不跟进标签命令建立资源边。
-   - **顺序验证**：先测范围扫描，再测 Raw 导入导出，最后测相邻段落局部 patch。逐项覆盖表内 15 个 ID，并回归未分配独立 ID 的 `filecontents*`；包含 LF、CRLF、混合 EOL、BOM、百分号、伪花括号、伪 `\begin{document}`、伪 input、未闭合环境及中文、English、`中文 English` 和公式。无法安全定界时仅最小可疑块退 Source 并给出 `opaque-unbounded` 诊断，不能猜结束位置；可定界的相邻普通段落仍可编辑。未修改内容导入—导出—再导入逐字节相同，Raw 内部不安全编辑拒绝，编译前后作者 `.tex/.sty` 和资源字节不变。
+3. **按 standalone 类和选项保留独立裁剪及主文档包含语义。**
+   - **目标与清单**：覆盖 **D004 `standalone` 选项 `varwidth=true, border=2pt`、D026 `standalone`（无选项）、D284 `standalone` 选项 `border=5mm`、D285 `standalone` 选项 `tikz`**；独立编译得到宏包规定的页面，主文档组合时不把类选项误当正文格式，也不重写选项空格。
+   - **修改范围**：只改 `apps/web/src/project/include-document.mjs`、`apps/web/src/project/input-support.mjs`、`apps/web/src/typesetting/rtex/project-snapshot.mjs` 及组合/原生快照测试；复用 article 文字与数学编辑，不做 standalone 专用 UI。
+   - **标准行为**：当前类默认 crop、`border=0pt`；`border` 可给四边留白，`varwidth=true` 用 varwidth 恢复段落并采用自然宽度，`tikz` 等价于加载 TikZ、`multi=tikzpicture` 且关闭 varwidth，见 [`standalone` 官方手册](https://mirrors.ctan.org/macros/latex/contrib/standalone/standalone.pdf)。主文档加载 standalone 包时，子文件额外前导区被跳过，主文档须提供所需设置；独立裁剪与子文件包含不是同一动作。
+   - **当前差异**：`apps/web/src/project/input-support.mjs:14-36` 会为普通 input/include 找到的完整子文档插入带 Lineae 标记的 docmute，无法区分 standalone/subfiles 已自行处理前导区的情形；`apps/web/latex/packages.mjs:78-104` 的导出注入也不应改写这些前导区。`apps/web/src/typesetting/rtex/project-snapshot.mjs:85-107` 已明确原生项目快照只读，适合禁止生成物回写。
+   - **修复与测试**：对 standalone 子文件跳过 docmute 自动注入，只把正文区域映射到现有组合文档，独立原生编译则保留完整文件；不为浏览器模拟裁剪而修改源码。四个 ID 分别断言精确选项和默认 crop/0pt、`2pt`、`5mm`、varwidth 与 TikZ 多页行为；真实 XeLaTeX 对照 PDF 页框、段落换行和 TikZ 页数，并测试中文、English、`中文 English` 与公式邻接编辑后前导区和全部字节不变，完成导入—导出—再导入逐字节回归。
 
-2. **只为当前文件提取 subfiles/standalone 的最小类与前导区上下文，不建立完整项目组合引擎。**
-   - **目标与 ID 分类**：9 个 D 项均为 **常见最小编辑/布局**，即当前文件正文继续已有段落和公式编辑；其中类选项只做下表所列参数提取。P167、P332 为 **仅参数**，只保留包声明，不扩展包含语义。
+4. **接入 standalone 包和 import 的目录相对包含，不扩大文件系统权限。**
+   - **目标与清单**：覆盖 **P332 `standalone`（无选项）、P519 `import`（无选项）**，识别普通 `\input` 下的 standalone 子文件及 `\import`、`\subimport`、`\inputfrom`、`\subinputfrom`、`\includefrom`、`\subincludefrom`，让被导入文件内部的普通 input/graphics 等引用按 import 目录上下文解析。
+   - **修改范围**：只改 `apps/web/src/project/dependencies.mjs`、`reference-paths.mjs`、`include-operations.mjs`、`include-document.mjs` 和依赖/组合测试；保留现有 include 操作及面板，不新增命令选择器。
+   - **标准行为**：standalone 包通过 input 跳过子文件前导区，主文件加载所需宏包；import 的两参数命令切换被读文件的相对查找目录，subimport 以当前 import 路径为基址，星号形式如今忽略星号，见 [`standalone`](https://mirrors.ctan.org/macros/latex/contrib/standalone/standalone.pdf) 与 [`import` 官方手册](https://mirrors.ctan.org/macros/latex/contrib/import/import.pdf)。
+   - **当前差异**：`apps/web/src/project/reference-paths.mjs:3-51` 只有“当前文件目录优先、项目根目录其次”的单一解析；`apps/web/src/project/include-operations.mjs:5-11` 没有 import 边和目录栈。若只增加正则，会在嵌套 subimport 中把同名文件连错；若把 full-path 当授权，又会绕过项目路径限制。
+   - **修复与测试**：在依赖边保存来源文件和 import 目录上下文，仅对项目内字面路径构图；动态参数、绝对路径、越界 `..` 和未决路径原样保留并诊断，绝不读取宿主任意目录。测试六条命令、嵌套/同名文件、缺失目标、循环与重复包含、include 清页语义，以及既有插入/删除/改路径/排序操作的 CRLF 精确 patch；中英文及 CJK–Latin 混排正文和公式回写所属文件，原始参数空格及注释不变。代表项目对照真实 XeLaTeX PDF 文本/分页，并完成每个文件的导入—导出—再导入逐字节回归。
 
-     | ID | 文档类/宏包 | 原始选项 | 分类 | 提取上限 |
-     |---|---|---|---|---|
-     | D001 | `subfiles` | `../../../include/open-logic-section` | 常见最小编辑/布局 | 字面主文件路径及当前段落所需静态前导参数 |
-     | D003 | `subfiles` | `../../../include/open-logic-chapter` | 常见最小编辑/布局 | 同上 |
-     | D021 | `subfiles` | `../../include/open-logic-part` | 常见最小编辑/布局 | 同上 |
-     | D286 | `subfiles` | `../../include/open-logic-section` | 常见最小编辑/布局 | 同上 |
-     | D287 | `subfiles` | `../include/open-logic-part` | 常见最小编辑/布局 | 同上 |
-     | D004 | `standalone` | `varwidth=true, border=2pt` | 常见最小编辑/布局 | 精确保留选项；不模拟裁剪或自然宽度 |
-     | D026 | `standalone` | — | 常见最小编辑/布局 | 仅当前类/前导区上下文 |
-     | D284 | `standalone` | `border=5mm` | 常见最小编辑/布局 | 精确保留 `5mm`；不模拟页框 |
-     | D285 | `standalone` | `tikz` | 常见最小编辑/布局 | 精确保留 `tikz`；不复制 TikZ/multi 行为 |
-     | P167 | `subfiles` | — | 仅参数 | 包名、原始声明和 source range |
-     | P332 | `standalone` | — | 仅参数 | 包名、原始声明和 source range |
+5. **让 comment 的默认、自定义和特殊环境由真实声明决定，未知自定义环境保持 raw。**
+   - **目标与清单**：除 **P028、E137 `comment`** 外，逐一覆盖 **E287 `preamble`、E347 `latexonly`、E384 `htmlonly`、E444 `thisone`、E458 `countedcomment`、E529 `notthisone`、E572 `conditional`、E618 `redcomment`、E662 `allversions*`**；这些名字只是语料实例，必须读取对应文件中的 `\includecomment`、`\excludecomment`、`\specialcomment`、`\processcomment` 或本地宏定义，不得按名字猜为显示/隐藏。
+   - **修改范围**：只改共享词法范围分析、`apps/web/latex/blocks.mjs` 的 raw 边界和 `tests/comment-editing.test.mjs` 等针对性测试；不在 JavaScript 执行 comment 的 before/after 命令，不把未知环境自动变可编辑文本。
+   - **标准行为与真实定义**：`\includecomment` 与 `\excludecomment` 分别定义包含/排除环境，`\specialcomment{name}{before}{after}` 默认包含并可再由 `\excludecomment` 关闭，before/after 由 TeX 在块前后执行；包含环境的起止行本身不产生分组，旧接口 `\processcomment` 提供逐行处理，见 [`comment` 官方手册](https://mirrors.ctan.org/macros/latex/contrib/comment/comment.pdf)。语料中 E444 `thisone` 由 `\includecomment` 包含，E529 `notthisone` 与 E572 `conditional` 由 `\excludecomment` 丢弃；E458 `countedcomment` 在 `comm_test.tex` 的 `\specialcomment` 中把 `\ProcessCutFile` 置空并逐行计数，旧样本 `comm_test_l.tex` 还用 `\processcomment`，二者都丢弃原内容并在结束后输出删除行数。E618 `redcomment` 的 `\specialcomment` 实际使用 `\em\Large` 和 `\tiny`，`comm_bug.tex` 另有显式分组而 `comm_test_ivo.tex` 没有，名字不表示红色。
+   - **其余本地定义与证据**：E287 在 `data/paper/ctan/ctan-floatrow/package/floatrow/frsample06.tex` 是普通 `\newenvironment{preamble}`，以分组、颜色/粗体标签、左 skip 增加 `1em` 和结束 `vskip2ex` 排版内容，不是注释或文件前导区，按 [floatrow](https://mirrors.ctan.org/macros/latex/contrib/floatrow/floatrow.pdf) 及样本定义核对。E347/E384 的定义提供者是 `data/paper/ctan/ctan-fontenc/package/base/ltnews.cls`：没有 `html.sty` 时以空 `\newenvironment{latexonly}{}{}` 包含正文，并 `\excludecomment{htmlonly}` 丢弃后者；正文样本是 `ltnews13.tex`、`ltnews14.tex`，同时核对 [LaTeX News 类源码](https://mirrors.ctan.org/macros/latex/base/ltnews.cls) 与 [源文件](https://mirrors.ctan.org/macros/latex/base/ltnews13.tex)。E662 在 `data/paper/ctan/ctan-seminar/package/seminar/latex/seminar.sty` 由 `allversions*` 的 `\@bsphack\globaldefs=1` / `\@esphack` 定义，使环境内赋值/定义全局化且环境本身不输出“所有版本”正文，并参与 seminar 的 slidesonly/xcomment 保留列表；以该实现和 [seminar 文档](https://mirrors.ctan.org/macros/latex/contrib/seminar/doc/seminar-doc.pdf) 为准。
+   - **当前差异**：`apps/web/latex/source-structure.mjs:82-104` 只保护三类 newcommand 定义并检查普通环境嵌套；`apps/web/latex/blocks.mjs:525-548` 能把未知顶层环境保留 raw，但尚不知道 comment 声明造成的任意文本边界。`apps/web/src/project/dependencies.mjs:14-15,104-118` 只固定跳过名为 `comment` 的环境，会把 E444/E458 等声明环境里的伪依赖当真实边。
+   - **修复与测试**：为每个实际样本保存“声明证据＋环境精确范围”，对 comment 家族采用整行起止边界；排除环境和 countedcomment 的不透明内容不得建边，include/special 环境正文仅在可安全解析时投影，否则 raw，before/after 和本地定义始终保真。逐一断言上述十个 E ID 的包含、排除、计数、字体/分组、左缩进、htmlonly 丢弃和全局赋值语义，覆盖伪花括号、伪 input、嵌套非法片段、中文/English/CJK–Latin 混排、CRLF 和相邻编辑。兼容样本以真实 XeLaTeX PDF 对照并完成导入—导出—再导入逐字节回归；原始 ltnews 文件另加载 `lua-unicode-math`，若 XeLaTeX 真实失败必须保存错误日志，只用保留同类定义的独立 XeLaTeX fixture 验证 PDF，不得伪造成功或改跑 LuaLaTeX。
 
-   - **标准边界**：subfiles 的主文件选项和 standalone 的选项语义分别见 [`subfiles` 手册](https://mirrors.ctan.org/macros/latex/contrib/subfiles/subfiles.pdf) 与 [`standalone` 手册](https://mirrors.ctan.org/macros/latex/contrib/standalone/standalone.pdf)，供原生 XeLaTeX 使用。这里不实现 `\subfile`、`\subfileinclude`、主从正文拼接、独立/主文档双模式、清页、crop、varwidth 或 TikZ 多页语义，也不把 standalone 包变成 input/include 组合规则。
-   - **真实源码差异**：`apps/web/src/project/page-context.mjs:3-8` 对任何非项目主文件都直接采用 `project.mainFileId` 的前导区，既没有读取 subfiles 自己的主文件选项，也会把 standalone 当前文件错误套到全局主文件。`apps/web/latex/typeset-layout.mjs:179-250` 虽能提取类名和选项，却只按现有字号/字体/baseline 规则给未知类默认 profile，没有 subfiles 主前导区来源，也不应假装理解 standalone 页面选项。`apps/web/src/project/input-support.mjs:13-35` 会对任意完整被子文档自动注入 docmute，未识别已经由 subfiles/standalone 处理的声明。另一方面，`apps/web/src/project/reference-paths.mjs:6-24` 已有项目内字面相对路径解析，`apps/web/src/typesetting/rtex/project-snapshot.mjs:147-151` 对完整当前文档保持原源码，均须复用而非重写。
-   - **窄修改范围**：只改 `apps/web/src/project/page-context.mjs`、`apps/web/src/project/reference-paths.mjs`、`apps/web/latex/typeset-layout.mjs` 和 `apps/web/src/project/input-support.mjs` 中上述分支；测试落在 `tests/project-composition.test.mjs`、`tests/project-input-support.test.mjs`、`tests/latex.test.mjs`、`tests/native-tex-project.test.mjs`。不改 `include-operations.mjs`，不增加 subfile/import 边，不改项目面板。
-   - **最小修复**：仅当 subfiles 选项是项目内字面相对路径时，从当前文件目录取已属于项目的唯一主文件草稿，抽取其 `parseDocument(...).start` 与当前文件已有的静态局部声明，形成只读排版上下文；不递归展开主文件的 input/include/import，不读取宏生成路径，不把上下文写回任何文件。standalone 使用当前文件自己的前导区，`border`、`varwidth`、`tikz` 只作为保留参数。已有 subfiles/standalone 处理链不再被自动 docmute 改写；其余既有 input/include 行为不在本块扩大。缺失、多个候选、非字面、绝对或越界路径返回 `unresolved-context`/`unsafe-path`，不得静默改用无关的项目主文件。
-   - **顺序验证**：先逐 ID 断言类名、选项原文和主文件路径，再验证当前文件的中英文、混排正文及数学邻接编辑只 patch 当前文件；随后验证撤销/重做、外部漂移拒绝、前导注释与 CRLF/BOM 不变。完整当前文件的 XeLaTeX smoke 继续使用原生类和包，日志只用于证明真实执行及诊断，不要求浏览器 PDF 文本、分页或页框对齐；每个未修改 fixture 均做逐字节往返。
+6. **隔离 filecontents 写文件与标签抽取，禁止编译生成物覆盖作者源码。**
+   - **目标与清单**：覆盖 **P226 `filecontents`、P068 `catchfilebetweentags`、P788 `filebetweentags`、P774 `editfile`**，并兼容内核/包提供的 `filecontents`、`filecontents*`；标签命令和编辑文件命令不在 JS 中模拟执行，项目原生编译只使用临时快照。
+   - **修改范围**：只改 `apps/web/src/project/dependencies.mjs`、`apps/web/src/typesetting/rtex/project-snapshot.mjs`、必要的原生会话边界测试；不把生成文件加入项目保存事务，不扩展绝对路径访问。
+   - **标准行为与真实定义**：filecontents 非星号形式生成带注释头的文件，星号形式不写头；旧包允许覆盖并解除前导区限制，现代内核保留兼容接口并以 `overwrite` 显式请求覆盖，见 [`filecontents` 手册](https://mirrors.ctan.org/macros/latex/contrib/filecontents/filecontents.pdf) 和 [`ltnews30`](https://www.latex-project.org/news/latex2e-news/ltnews30.pdf)。`catchfilebetweentags` 用 docstrip 标签或分隔字符串只抓取外部文件的一部分，并可控制是否保留 caught region 的注释，见 [`catchfilebetweentags` 官方手册](https://mirrors.ctan.org/macros/latex/contrib/catchfilebetweentags/catchfilebetweentags.pdf)。**P788、P774 不是可凭包名假定语义的 CTAN 标准包**：P788 在 `data/books/gitlab/hefferon-toc/src/slides/appendix/filebetweentags.sty` 是本地 expl3 实现，`\FileBetweenTags[file]{tag}` 用 `\file_get:nnN` 读取 `%<*tag>` 到 `%</tag>` 的区间并 trim 首尾空白，不是 catchfilebetweentags 的别名；P774 在 `data/books/github/open-source-property/modbook/editfile.sty` 以 `\long\def\editfile#1#2\endedit` 逐行读入文件到 `\edf@content`，执行替换/插入/删除指令后展开处理内容，**并不写回文件**。调用样本分别是同目录 `appendix.tex` 与 `test-editfile.tex`；不得混为普通 input，也不得编造外部手册。
+   - **当前差异**：`apps/web/src/project/dependencies.mjs:116-144` 不识别标签依赖；`apps/web/src/typesetting/rtex/project-snapshot.mjs:108-200` 虽完整暂存项目字节，却没有 filecontents 生成物策略。桌面 `apps/desktop/src-tauri/src/tex_session.rs:588-616,676-680,920-929` 已在临时项目根运行并使用独立 build 路径，这是应保留的隔离边界，而非把输出复制回草稿的理由。
+   - **修复与测试**：把 filecontents 环境视为源内不透明负载，把字面标签源文件作为只读原生输入；动态文件名保持未决，生成文件只存在于一次性快照/构建目录，保存项目仍以作者草稿为准，冲突和绝对路径明确失败。测试有/无星号、现代 `overwrite`、缺选项时已有文件、Unicode 文件名、英文/中文/CJK–Latin 混排内容和 `%`/伪环境；比较真实 XeLaTeX 生成字节与后续 input/tag PDF 输出，分别验证 P788 的标签区间/trim 和 P774 的读入—转换—输出且输入文件不被修改，并断言原始 TeX、`.sty` 和资源草稿在编译、保存及导入—导出—再导入后逐字节不变。
 
-3. **工具宏和条件宏全部默认 opaque，只收敛已有静态行盒参数映射。**
-   - **目标与 ID 分类**：下列 21 项逐一分类为 **opaque/Source**。包可以在真实 XeLaTeX 中加载，但 patching、算术、字符串、条件、随机数、钩子和 key=value 副作用都不进入 JS。
+7. **按 XeTeX 实际分支处理条件宏，绝不在 JS 中展开任意布尔表达式。**
+   - **目标与清单**：覆盖 **P069 `ifthen`、P306 `ifluatex`、P307 `ifpdf`、P308 `iftex`、P309 `ifxetex`、P607 `xifthen`、P900 `ifdraft`（均无选项）**；XeLaTeX 下由 XeTeX 身份和类/宏包 draft 状态决定原生分支，Lineae 静态图只采纳可证明的分支，其余保留条件两端。
+   - **修改范围**：只改 `apps/web/src/project/dependencies.mjs` 的保守条件扫描和测试；不实现 TeX 表达式求值器，不改 LuaLaTeX 路径。
+   - **标准行为**：`ifthen` 提供 `\ifthenelse` 等可测试条件，`xifthen` 扩展其表达式能力，见 [`ifthen` 手册](https://mirrors.ctan.org/macros/latex/base/ifthen.pdf) 与 [`xifthen` 手册](https://mirrors.ctan.org/macros/latex/contrib/xifthen/xifthen.pdf)；引擎判断应使用 [`iftex`](https://mirrors.ctan.org/macros/generic/iftex/iftex.pdf) 的实际 `\ifXeTeX`/`\ifLuaTeX` 语义，旧 `ifpdf/ifxetex/ifluatex` 是兼容接口；`ifdraft` 判断类 draft/final 状态，见 [`ifdraft` 手册](https://mirrors.ctan.org/macros/latex/contrib/oberdiek/ifdraft.pdf)。XeLaTeX 产生 PDF 不等于 `\ifpdf` 所表达的 pdfTeX 引擎身份。
+   - **当前差异**：`apps/web/src/project/dependencies.mjs:9-13,28-56,97-103` 只固定跳过 `\iffalse`、处理 `\newif`，把 ifpdf/ifluatex/ifxetex 名称列为 primitive 却没有完整分支栈；动态条件里的 include 容易误建边。`apps/web/latex/blocks.mjs:578-598` 的 raw 回退能保留未知条件正文，但不能据此声称已决定分支。
+   - **修复与测试**：仅对折常量 false、显式引擎真值和可证明类选项做图级剪枝；遇到 `\ifthenelse`、宏开关、未定义布尔或嵌套表达式时标为条件依赖并保留原文，原生 XeLaTeX 决定最终输出。逐 ID 测试 true/false 两端、draft/final、条件内本地宏包/input、注释与 CRLF；真实 XeLaTeX 日志和 PDF 验证引擎分支，英文/中文/CJK–Latin 混排邻接编辑不得改条件标记，并完成导入—导出—再导入逐字节回归，且既有 LuaLaTeX 测试零变化。
 
-     | ID | 宏包 | 原始选项 | 分类 |
-     |---|---|---|---|
-     | P042 | `etoolbox` | — | opaque/Source |
-     | P056 | `needspace` | — | opaque/Source |
-     | P061 | `calc` | — | opaque/Source |
-     | P075 | `fp` | `nomessages` | opaque/Source |
-     | P088 | `xspace` | — | opaque/Source |
-     | P147 | `etex` | — | opaque/Source |
-     | P211 | `afterpage` | — | opaque/Source |
-     | P269 | `xpatch` | — | opaque/Source |
-     | P295 | `fp` | — | opaque/Source |
-     | P339 | `xstring` | — | opaque/Source |
-     | P361 | `atveryend` | — | opaque/Source |
-     | P906 | `intcalc` | — | opaque/Source |
-     | P909 | `lcg` | `first=-1,last=1` | opaque/Source |
-     | P1071 | `xkeyval` | — | opaque/Source |
-     | P069 | `ifthen` | — | opaque/Source |
-     | P306 | `ifluatex` | — | opaque/Source |
-     | P307 | `ifpdf` | — | opaque/Source |
-     | P308 | `iftex` | — | opaque/Source |
-     | P309 | `ifxetex` | — | opaque/Source |
-     | P607 | `xifthen` | — | opaque/Source |
-     | P900 | `ifdraft` | — | opaque/Source |
+8. **为工具宏包建立“原生执行、源码不透明、邻文可编辑”的兼容层。**
+   - **目标与清单**：覆盖 **P042 `etoolbox`、P056 `needspace`、P061 `calc`、P075 `fp[nomessages]`、P088 `xspace`、P147 `etex`、P211 `afterpage`、P269 `xpatch`、P295 `fp`、P339 `xstring`、P361 `atveryend`、P906 `intcalc`、P909 `lcg[first=-1,last=1]`、P1071 `xkeyval`（除注明外均无选项）**。支持含义是 XeLaTeX 可加载执行、Lineae 不破坏调用，而不是用 JS 重写 patching、算术、分页钩子或随机数。
+   - **修改范围**：只改包声明/原始区域识别及 `tests/raw-source.test.mjs`、XeLaTeX 兼容 fixture；不把这些宏转成编辑器命令，不新增 UI。
+   - **标准行为**：以 [`etoolbox`](https://mirrors.ctan.org/macros/latex/contrib/etoolbox/etoolbox.pdf) 的列表/宏修补工具、[`xpatch`](https://mirrors.ctan.org/macros/latex/contrib/xpatch/xpatch.pdf) 的可追踪 patch 命令、[`xkeyval`](https://mirrors.ctan.org/macros/latex/contrib/xkeyval/xkeyval.pdf) 的 key=value 接口、[`calc`](https://mirrors.ctan.org/macros/latex/required/tools/calc.pdf) 的长度/计数中缀表达式、[`fp`](https://mirrors.ctan.org/macros/latex/contrib/fp/documentation.pdf) 的高精度定点运算、[`intcalc`](https://mirrors.ctan.org/macros/latex/contrib/intcalc/intcalc.pdf) 的可展开整数运算、[`xstring`](https://mirrors.ctan.org/macros/generic/xstring/xstring-en.pdf) 的字符串测试/替换/截取、[`lcg`](https://mirrors.ctan.org/macros/latex/contrib/lcg/lcg.pdf) 的伪随机整数、[`needspace`](https://mirrors.ctan.org/macros/latex/contrib/needspace/needspace.pdf) 的剩余页高条件分页、[`afterpage`](https://mirrors.ctan.org/macros/latex/required/tools/afterpage.pdf) 的次页钩子、[`atveryend`](https://mirrors.ctan.org/macros/latex/contrib/atveryend/atveryend.pdf) 的文档末尾钩子、[`xspace`](https://mirrors.ctan.org/macros/latex/required/tools/xspace.pdf) 的宏后条件空格和 [e-TeX 手册](https://mirrors.ctan.org/systems/doc/etex/etex_man.pdf) 的引擎扩展为准；`nomessages` 只控制 fp 消息，`first=-1,last=1` 是 lcg 范围，不能丢失负号、等号或选项空格。
+   - **当前差异**：`apps/web/latex/source-structure.mjs:82-87` 只让三类宏定义保持不透明，`apps/web/latex/blocks.mjs:316-487` 对工具调用通常 raw；`apps/web/latex/packages.mjs:47-52,78-104` 虽能读包名并在导出时补包，却没有这些包选项/调用语义。现状不能安全富投影任意宏，但已足够作为不可知执行边界，不能再加一套不完整 TeX 解释器。
+   - **修复与测试**：保留包声明、宏定义、patch、长度/算术表达式、钩子及随机调用的精确 raw 范围，只投影其两侧已支持正文；遇到可证明为纯文本的局部命令也先 raw，待其他块有专门可逆节点再处理。逐 ID 和选项做邻接英文/中文/CJK–Latin 混排文本及数学编辑、CRLF/BOM/注释和导入—导出—再导入逐字节回归；每包至少一个真实 XeLaTeX smoke fixture 验证加载、代表命令与 PDF 输出，`fp[nomessages]` 比较日志、lcg 验证范围、afterpage/atveryend/needspace 检查页行为，全部无伪造 JS 输出。
 
-   - **标准边界**：真实行为分别以 [`etoolbox`](https://mirrors.ctan.org/macros/latex/contrib/etoolbox/etoolbox.pdf)、[`calc`](https://mirrors.ctan.org/macros/latex/required/tools/calc.pdf)、[`xstring`](https://mirrors.ctan.org/macros/generic/xstring/xstring-en.pdf)、[`iftex`](https://mirrors.ctan.org/macros/generic/iftex/iftex.pdf)、[`ifthen`](https://mirrors.ctan.org/macros/latex/base/ifthen.pdf) 等实际安装版本为准。XeLaTeX 产生 PDF 不代表 `\ifpdf` 为真；本块不做引擎条件剪枝，不求值 draft/final，不执行 `\ifthenelse`，也不把 calc 中缀表达式变成 JS 算术。
-   - **真实源码差异**：`apps/web/latex/blocks.mjs:467-487` 已支持 `\indent`/`\noindent` 并将未知命令 Raw 化，适合作为工具调用边界。`apps/web/latex/typeset-layout.mjs:144-165,179-250` 已读取静态 linespread、baselineskip、fontsize、font 和 indent；`apps/web/src/typesetting/paragraph-parameters.mjs:191-198` 已读取数字 penalty、tolerance 和 glue，但当前正则会扫描整段文本，尚未证明赋值不在条件、宏定义或无关作用域内。`apps/web/src/project/dependencies.mjs:9-13,28-56,97-103` 虽有既有 `\iffalse` 防误建边保护，却不是完整条件栈，不能据此宣布支持条件求值。
-   - **窄修改范围**：只收紧 `apps/web/latex/typeset-layout.mjs`、`apps/web/src/typesetting/paragraph-parameters.mjs` 的现有 XeLaTeX 静态参数读取，并在 `apps/web/latex/blocks.mjs` 复用现有 paragraph attrs/Raw 回退；测试放入 `tests/raw-source.test.mjs`、`tests/latex.test.mjs`、`tests/native-paragraph-geometry.test.mjs`、`tests/project-dependencies.test.mjs`。不改通用包解析器，不改 `engine-profile.mjs` 的 Lua 分支，不新增表达式求值器。
-   - **最小 DSL 上限**：只接受当前文件前导区或当前段落明确作用域内的直接字面量赋值，并映射到已有 `fontSize`、`lineHeight`、`paragraphIndent`、行宽、skip、indent 和整数 penalty 字段。可证明的形式限于无宏、无参数替换、无条件的 `\setlength`/直接 dimension 或整数赋值，以及已有 `\fontsize{数字}{数字}\selectfont`、`\linespread{数字}`；`em/ex` 只能使用已经确定的当前字体上下文。凡经过 etoolbox/calc/xstring/if*、本地宏包、循环、钩子或未知宏得到的值均不映射，保留 Raw 并给 `opaque-layout` 诊断。换行、宽度或分页由 XeLaTeX 决定，并按[阶段一共用 opaque 验收](03-block-1a.md#7-把特殊选项和复杂环境固定在-opaquesource-边界杜绝静默映射)核对受影响内容；只产生日志或副作用的零空间结构也要验收不额外占位。
-   - **顺序验证**：先证明每个工具/条件 ID 的声明、选项和调用原样往返，再证明其中伪赋值不会污染当前段落 DSL；之后分别验证合法静态 linewidth/skip/indent/font/baselineskip/penalty 的最小映射，以及 opaque 两侧英文、中文、混排和公式仍能局部编辑。`fp` 的负号/等号/空格、`lcg` 的范围选项和全部条件两端均不得改写。适用的 XeLaTeX smoke 只核对真实日志、成功或真实错误及生成物隔离，不伪造 JS 分支输出。
+9. **解析项目内字面本地/自定义宏包，让完整快照中的 XeLaTeX 执行真实定义。**
+   - **目标与清单**：覆盖全部相对或裸名本地包：**P053 `../../../../sty/conc`、P054 `../../../../sty/linalgjh`、P055 `../linalgjh`、P072 `linalgjh`、P076 `directories`、P082 `../../../../computingfonts`、P083 `../../../../contentmacros`、P089 `../../linalgjh`、P099 `../clp_macros`、P112 `../clp_multi_macrosS`、P113 `../templates/myStyle`、P126 `../../../sty/conc`、P127 `../../../sty/linalgjh`、P133 `../../../computingfonts`、P134 `../../../contentmacros`、P137 `myStyle`、P142 `../../../../grammar`、P153 `linlib`、P159 `../templates/beamerthemekit`、P168 `../dash`、P169 `../presentation`、P170 `../presentationfonts`、P193 `clp_notes_header`、P222 `clp_multi_macros`、P246 `mystyle`、P247 `pack`、P280 `clp_problems_header`、P315 `modbook` 选项 `chapternotenums`、P333 `styles/fcla-math`、P344 `../../grammar`、P345 `../clp_header`、P346 `../sty/linalgjh`、P534 `MathStyle`、P541 `myInformation`、P542 `mymacros_common`、P543 `mymacros_english_paper`、P553 `PaperStyle` 选项 `long`、P560 `preamble`、P602 `unique` 选项 `unq`、P615 `../../../linalgjh`、P616 `../../clp_macros`、P617 `../../clp_multi_macrosS`、P618 `../../stubs/tex/presentationfonts`、P619 `../../templates/myStyle`、P620 `../clp_multi_macros`、P621 `../computingfonts`、P622 `../ibl`、P751 `conc`、P768 `diffyqssetup`、P920 `LyryxLinAlgStyle`、P921 `LyryxMathStyle`、P942 `modbook`、P946 `mymacros`、P956 `onlyforexternal`、P957 `onlyformain`、P1001 `shortcuts`、P1014 `styles/elevenadjust`、P1015 `styles/fcla-archetype`、P1016 `styles/fcla-developer`、P1017 `styles/fcla-switches`、P1018 `styles/tenadjust`、P1019 `styles/twelveadjust`、P1037 `templates/beamerthemekit`**；除显式选项外均无选项。
+   - **修改范围**：只改 `apps/web/src/project/dependencies.mjs`、`reference-paths.mjs`、`project.mjs`、原生项目快照及依赖测试；不把 `.sty/.cls` 变成第二套可富编辑文档，不展开其中宏。
+   - **标准行为**：`\usepackage`/`\RequirePackage` 由 TeX 按当前输入路径和 TeX 搜索规则寻找 `.sty`，路径名与大小写、选项都是源语义，见 [LaTeX 内核 `source2e` 的类与包加载实现](https://mirrors.ctan.org/macros/latex/base/source2e.pdf)；import 目录还会改变嵌套查找上下文，见 [`import` 手册](https://mirrors.ctan.org/macros/latex/contrib/import/import.pdf)。项目内包只需随完整项目进入 XeLaTeX，自定义环境/宏的实际含义由包定义决定。
+   - **当前差异**：`apps/web/src/project/dependencies.mjs:116-144` 不把 usepackage/RequirePackage 建成资源边；`apps/web/src/project/paths.mjs:1-26` 将 `.sty/.cls` 归为 resource，`apps/web/src/project/project.mjs:35-46,163-164` 也不把它们当普通 TeX 草稿扫描。另一方面 `apps/web/src/typesetting/rtex/project-snapshot.mjs:103-105,168-200` 已优先暂存字符串草稿并覆盖所有项目文件，因此无需 JS 宏展开。
+   - **修复与测试**：为字面包声明记录解析状态、来源目录和 import 上下文，先按 TeX 相对路径查项目内 `.sty`，未找到则标记由 TeX 搜索链处理；禁止把裸名一律改成根目录文件。保留大小写、`../` 数量及 P315/P553/P602 选项原文，保存和导出不得自动补/删包。按上述每个 ID 建参数化路径断言，并用代表项目验证本地包内英文/中文/CJK–Latin 混排宏、公式、自定义环境、循环/缺失包及 import 嵌套；真实 XeLaTeX 在完整快照中编译并核对 PDF 文本/公式，完成导入—导出—再导入回归，源码与资源字节编译前后完全一致。
 
-4. **本地/自定义宏包只定位当前快照所需资源，包体及其定义全部 opaque。**
-   - **目标与 ID 分类**：下列 63 项全部为 **opaque/Source**。除表中显式选项外均无选项；路径大小写、`../` 层数和选项空格必须保留。
+10. **对占位、模板、参数化和宿主绝对路径宏包只保留与诊断，不猜测或提权。**
+    - **目标与清单**：覆盖 **P614 `...`、P623 `/home/moose/Downloads/LaTeX-examples/presentations/Bachelor-Final-Presentation/templates/myStyle`、P624 `/home/moose/GitHub/LaTeX-examples/presentations/Gute-Frage-Schluesselqualifikation/templates/myStyle`、P625 `\lablstpackages`、P626 `#1`、P627 `#2` 选项 `#1`、P628 `<<nameref>>`（除 P627 外无选项）**；它们是语料中的占位符、模板/noweb 标记、宏参数或绝对宿主路径，不是可统一解析的项目文件名。
+    - **修改范围**：只改 `apps/web/latex/packages.mjs` 的声明保留、`apps/web/src/project/reference-paths.mjs` 的未决状态及测试；不执行宏、不读取绝对路径、不自动清理“无效”声明。
+    - **标准行为**：TeX 会在真实宏展开后尝试包加载，但 Lineae 的词法层不能安全复现任意 catcode、参数替换或模板生成，包/选项加载规则以 [`source2e`](https://mirrors.ctan.org/macros/latex/base/source2e.pdf) 为准；项目文件访问仍受现有快照路径校验约束，不能以 XeLaTeX 兼容为名扩大信任边界。
+    - **当前差异**：`apps/web/src/project/reference-paths.mjs:44-51` 已把含反斜线、花括号、`#`、`%` 的引用标 pending，且 `:3-24` 拒绝绝对路径和根外逃逸；`apps/web/latex/packages.mjs:47-52` 只针对字面声明。差异在于后续新包分析若把这些名字规范化，会把 P627 的 `#1` 选项或 P623/P624 的完整路径破坏，甚至误当可读取文件。
+    - **修复与测试**：保留完整声明 source slice，分别标记 placeholder、macro/template 和 external-absolute；它们不生成项目边、不触发自动包注入，在 rich/source 切换后仍原样出现。七个 ID 逐项测试 LF/CRLF、相邻注释、英文/中文/CJK–Latin 混排正文与数学编辑、导入—导出—再导入逐字节回归；合法代表项目对照真实 XeLaTeX PDF，缺文件时报告真实 XeLaTeX 错误，绝不因本机恰好存在 `/home/moose/...` 而读入或回写。
 
-     | ID | 本地包路径或裸名 | 选项 | 分类 |
-     |---|---|---|---|
-     | P053 | `../../../../sty/conc` | — | opaque/Source |
-     | P054 | `../../../../sty/linalgjh` | — | opaque/Source |
-     | P055 | `../linalgjh` | — | opaque/Source |
-     | P072 | `linalgjh` | — | opaque/Source |
-     | P076 | `directories` | — | opaque/Source |
-     | P082 | `../../../../computingfonts` | — | opaque/Source |
-     | P083 | `../../../../contentmacros` | — | opaque/Source |
-     | P089 | `../../linalgjh` | — | opaque/Source |
-     | P099 | `../clp_macros` | — | opaque/Source |
-     | P112 | `../clp_multi_macrosS` | — | opaque/Source |
-     | P113 | `../templates/myStyle` | — | opaque/Source |
-     | P126 | `../../../sty/conc` | — | opaque/Source |
-     | P127 | `../../../sty/linalgjh` | — | opaque/Source |
-     | P133 | `../../../computingfonts` | — | opaque/Source |
-     | P134 | `../../../contentmacros` | — | opaque/Source |
-     | P137 | `myStyle` | — | opaque/Source |
-     | P142 | `../../../../grammar` | — | opaque/Source |
-     | P153 | `linlib` | — | opaque/Source |
-     | P159 | `../templates/beamerthemekit` | — | opaque/Source |
-     | P168 | `../dash` | — | opaque/Source |
-     | P169 | `../presentation` | — | opaque/Source |
-     | P170 | `../presentationfonts` | — | opaque/Source |
-     | P193 | `clp_notes_header` | — | opaque/Source |
-     | P222 | `clp_multi_macros` | — | opaque/Source |
-     | P246 | `mystyle` | — | opaque/Source |
-     | P247 | `pack` | — | opaque/Source |
-     | P280 | `clp_problems_header` | — | opaque/Source |
-     | P315 | `modbook` | `chapternotenums` | opaque/Source |
-     | P333 | `styles/fcla-math` | — | opaque/Source |
-     | P344 | `../../grammar` | — | opaque/Source |
-     | P345 | `../clp_header` | — | opaque/Source |
-     | P346 | `../sty/linalgjh` | — | opaque/Source |
-     | P534 | `MathStyle` | — | opaque/Source |
-     | P541 | `myInformation` | — | opaque/Source |
-     | P542 | `mymacros_common` | — | opaque/Source |
-     | P543 | `mymacros_english_paper` | — | opaque/Source |
-     | P553 | `PaperStyle` | `long` | opaque/Source |
-     | P560 | `preamble` | — | opaque/Source |
-     | P602 | `unique` | `unq` | opaque/Source |
-     | P615 | `../../../linalgjh` | — | opaque/Source |
-     | P616 | `../../clp_macros` | — | opaque/Source |
-     | P617 | `../../clp_multi_macrosS` | — | opaque/Source |
-     | P618 | `../../stubs/tex/presentationfonts` | — | opaque/Source |
-     | P619 | `../../templates/myStyle` | — | opaque/Source |
-     | P620 | `../clp_multi_macros` | — | opaque/Source |
-     | P621 | `../computingfonts` | — | opaque/Source |
-     | P622 | `../ibl` | — | opaque/Source |
-     | P751 | `conc` | — | opaque/Source |
-     | P768 | `diffyqssetup` | — | opaque/Source |
-     | P920 | `LyryxLinAlgStyle` | — | opaque/Source |
-     | P921 | `LyryxMathStyle` | — | opaque/Source |
-     | P942 | `modbook` | — | opaque/Source |
-     | P946 | `mymacros` | — | opaque/Source |
-     | P956 | `onlyforexternal` | — | opaque/Source |
-     | P957 | `onlyformain` | — | opaque/Source |
-     | P1001 | `shortcuts` | — | opaque/Source |
-     | P1014 | `styles/elevenadjust` | — | opaque/Source |
-     | P1015 | `styles/fcla-archetype` | — | opaque/Source |
-     | P1016 | `styles/fcla-developer` | — | opaque/Source |
-     | P1017 | `styles/fcla-switches` | — | opaque/Source |
-     | P1018 | `styles/tenadjust` | — | opaque/Source |
-     | P1019 | `styles/twelveadjust` | — | opaque/Source |
-     | P1037 | `templates/beamerthemekit` | — | opaque/Source |
-
-   - **标准边界**：`\usepackage`/`\RequirePackage` 的真实搜索和选项处理由 TeX 完成，见 [`source2e`](https://mirrors.ctan.org/macros/latex/base/source2e.pdf)。Lineae 不解析 `.sty/.cls` 为第二套富文本文档，不展开宏，不推导自定义环境，不把裸名一律改写成项目根路径，也不递归建立本地包依赖图。
-   - **真实源码差异**：`apps/web/src/project/dependencies.mjs:116-144` 当前不把包声明建成资源边，但这不妨碍完整项目原生预览，因为 `apps/web/src/typesetting/rtex/project-snapshot.mjs:103-105,127-200` 已暂存全部项目成员，且字符串草稿优先于磁盘。真正缺口在 `apps/web/src/editor/project-zip.mjs:17-33` 与 `nativeAttachedSnapshot` 所用的依赖列表：只列 input/include/graphics/bibliography 时，当前单文件引用的已附加本地 `.sty` 可能不会进入快照。`apps/web/src/project/paths.mjs` 已把 `.sty/.cls` 当资源，无需改变其编辑权限。
-   - **窄修改范围**：只扩 `apps/web/src/editor/project-zip.mjs` 的当前 TeX 字面资源列举和 `apps/web/src/project/reference-paths.mjs` 的 `.sty` 候选解析；完整项目快照继续原样使用 `apps/web/src/typesetting/rtex/project-snapshot.mjs`，只补 `tests/project-dependencies.test.mjs`、`tests/native-tex-project.test.mjs` 和 `tests/raw-source.test.mjs`。不为本地包增加组合节点、宏展开、包选项处理或 UI。
-   - **最小修复**：仅从当前 `.tex` 的静态 `\usepackage`/`\RequirePackage` 声明定位已经附加或已经属于项目的字面 `.sty`；当前目录优先、既有项目根回退保持不变，歧义、缺失、动态和根外路径不读取并报告 `unresolved-resource`。本地包内容作为 opaque 原生输入进入快照，真实 XeLaTeX 决定语义。保存和导出不得自动补、删、改名或规范化这些声明。
-   - **顺序验证**：先对 63 个 ID 逐项做精确路径/选项和 Source 往返断言，再做当前目录、根回退、大小写、同名歧义、缺失和越界测试；随后验证包含本地宏调用的文件中，两侧中英文、混排与公式邻接编辑只改调用外正文。原生 smoke 验证快照实际包含所选资源、真实宏包错误原样返回，且编译/保存/再导入后 `.tex`、`.sty` 和其他资源草稿逐字节不变；不要求解释包内每种宏或对照完整 PDF。
-
-5. **import、占位符、模板参数和宿主绝对路径只保留并诊断，不扩大文件访问。**
-   - **目标与 ID 分类**：下列 8 项全部为 **opaque/Source**；它们不产生可编辑的项目组合语义。
-
-     | ID | 原始项 | 选项 | 分类与诊断 |
-     |---|---|---|---|
-     | P519 | `import` | — | opaque/Source；`unsupported-import`，不建立目录栈 |
-     | P614 | `...` | — | opaque/Source；`placeholder-resource` |
-     | P623 | `/home/moose/Downloads/LaTeX-examples/presentations/Bachelor-Final-Presentation/templates/myStyle` | — | opaque/Source；`external-absolute`，不读取 |
-     | P624 | `/home/moose/GitHub/LaTeX-examples/presentations/Gute-Frage-Schluesselqualifikation/templates/myStyle` | — | opaque/Source；`external-absolute`，不读取 |
-     | P625 | `\lablstpackages` | — | opaque/Source；`dynamic-resource`，不展开 |
-     | P626 | `#1` | — | opaque/Source；`dynamic-resource`，不替换 |
-     | P627 | `#2` | `#1` | opaque/Source；包名和选项都保留，不替换 |
-     | P628 | `<<nameref>>` | — | opaque/Source；`template-resource`，不运行 noweb |
-
-   - **真实源码差异**：`apps/web/src/project/include-operations.mjs:5-24` 只支持既有 input/include，没有 import 目录栈；本块不添加它。`apps/web/src/project/reference-paths.mjs:6-24,44-51` 已拒绝绝对路径和根外逃逸，并把反斜线、花括号、`#`、`%` 标 pending，但 `...` 与 `<<nameref>>` 仍可能被当成普通字面值。`apps/web/latex/packages.mjs:47-52` 会为包识别 trim/拆分声明，却没有路径状态；其导出写回应继续以原前导区为底，不得重排这些声明。
-   - **窄修改范围**：只补 `apps/web/src/project/reference-paths.mjs` 的 placeholder/template 状态和 `apps/web/latex/packages.mjs` 的声明保留回归；测试放入 `tests/project-dependencies.test.mjs`、`tests/raw-source.test.mjs`、`tests/native-tex-project.test.mjs`。不改 `include-operations.mjs`，不实现 `\import`、`\subimport`、`\inputfrom`、`\subinputfrom`、`\includefrom` 或 `\subincludefrom`，不增加文件选择器。
-   - **最小修复**：完整保留声明 source slice 和选项，未决项不生成资源边、不触发自动包注入；import 命令及参数留 Raw，由原生 XeLaTeX 在已有项目快照中处理。绝对路径即使宿主恰好存在也绝不读取或回写，越界 `..`、宏参数和模板标记同样失败关闭。诊断沿用现有 Source/项目问题与原生错误通道，不新增 UI。
-   - **顺序验证**：逐 ID 验证 LF/CRLF、相邻注释、包名与选项原文，以及导入—导出—再导入字节相同；再验证相邻中文、English、混排和公式编辑不影响声明。使用适配器读取计数证明 P623/P624 没有宿主访问，使用缺失/动态路径证明没有猜测候选；真实 XeLaTeX 缺文件时保留其错误，不把失败改写成成功，也不转跑 LuaLaTeX。
-
-6. **最后只贯通局部回写、字节保真、生成物隔离和全清单顺序回归。**
-   - **目标**：将前述最小上下文和 opaque 范围接入现有 source projection；支持区域保持 article 式文字、粗斜体及行内/展示公式编辑，opaque 区域内部只读/Source，周围可证明安全的普通段落不跳过。保存只改当前编辑范围所属的源文件，不把继承前导区、组合显示文本或编译生成物写回作者文件。
-   - **真实源码差异与复用边界**：`apps/web/src/editor/source-sync.js:38-95,150-217,220-262` 已有 source range、Raw 快照、最小区间 patch 和不安全编辑拒绝；`apps/web/src/project/include-document.mjs:85-111` 已有按文件聚合、倒序 patch、重复包含和漂移保护，本块不扩展其包含语义。`apps/web/src/main.js:2280-2289` 保存前仍经过 `projectInputSource`，必须证明第 2 步不会给 subfiles/standalone 留下标记注入。`apps/web/src/typesetting/rtex/project-snapshot.mjs:85-107,168-200` 保证快照不保存项目，`apps/desktop/src-tauri/src/tex_session.rs:585-616,647-680` 已在临时项目根暂存并运行，这些隔离边界只验证、不改写。
-   - **窄修改范围**：若前面测试暴露回写缺口，只改 `apps/web/src/editor/source-sync.js` 的对应 Raw 邻接 patch 和 `apps/web/src/main.js` 的现有保存调用；`project-snapshot.mjs` 与桌面 Rust 不为本块新增功能。综合验证只扩上述既有测试及 `tests/project-composition.test.mjs`、`tests/project-input-support.test.mjs`、`tests/native-tex-project.test.mjs`，不增加“宏展开导出”。
-   - **顺序验证**：严格先跑每步新增单元测试，再跑 `raw-source`、`comment-editing`、`latex`、`project-dependencies`、`project-composition`、`project-input-support`、`native-tex-project` 和受影响的既有回归；全部通过后才做端到端矩阵。矩阵逐一核销 9 个 D、99 个 P、10 个 E，检查分类恰好为 9 个常见最小编辑/布局、2 个仅参数、107 个 opaque，ID 不重复、不缺失，路径与选项和 `02-work-breakdown.md` 一致。
-   - **统一验收**：每个 ID 至少有原始字节、Source/Rich 切换及明确分类断言；每个可局部编辑样本覆盖英文、中文、CJK–Latin 混排和公式，保存后除目标 source range 外字节不变，撤销/重做和外部漂移不产生错文件写入。每个未修改样本完成导入—导出—再导入逐字节比较，覆盖 LF、CRLF、适用的混合 EOL/BOM。真实 XeLaTeX 只在既有受信临时快照中做 smoke 和错误诊断，`filecontents` 等生成物只能留在快照/构建目录；编译、预览、保存、撤销后作者源码与资源字节一致。缺工具或原生编译失败要报告真实状态，不得跳过、伪造成功或以完整 PDF 对齐为验收条件。
+11. **最后贯通保存、源码同步、组合撤销与 XeLaTeX 全矩阵回归。**
+    - **目标**：将前述类、包、环境和本地宏包关系统一到现有 source projection；支持区域内继续 article 式段落/粗斜体/行内与展示公式编辑，raw 区域只读保护，保存只改所属源文件，不增加 UI，不触改 LuaLaTeX。
+    - **修改范围**：只改 `apps/web/src/editor/source-sync.js`、必要的 `apps/web/src/main.js` 保存调用和综合测试；序列化继续使用 `apps/web/src/editor/latex-codec.js:201` 的 raw source，不新增“宏展开导出”。
+    - **标准行为**：subfiles/standalone/import 的包含语义分别以 [`subfiles`](https://mirrors.ctan.org/macros/latex/contrib/subfiles/subfiles.pdf)、[`standalone`](https://mirrors.ctan.org/macros/latex/contrib/standalone/standalone.pdf)、[`import`](https://mirrors.ctan.org/macros/latex/contrib/import/import.pdf) 手册为最终原生对照；编辑器的职责是无损投影而不是替代 TeX，未支持结构必须保持原始源码。
+    - **当前差异**：`apps/web/src/editor/source-sync.js:16,38-217,220-262,730-790` 已有精确块映射、局部 patch 和不安全编辑拒绝；`apps/web/src/project/include-document.mjs:85-111`、`document-session.mjs:19-75` 已有所有者回写、rebase 和撤销验证。`apps/web/src/main.js:2072-2124,2279-2305` 的加载/保存仍可能经 `projectInputSource`，而 `apps/web/src/project/input-support.mjs:14-36` 的 docmute 修改必须受第 2–4 步约束；不得把整个组合文档序列化回每个文件。
+    - **修复与测试**：逐步执行并串联所有既有 `raw-source`、`comment-editing`、`include-operations`、`project-input-support`、`project-composition` 回归；新增端到端矩阵逐一核销本块 9 个 D、全部 P 和 10 个 E，包括每种路径/选项、缺失/动态/绝对路径、LF/CRLF/混合 EOL、英文、中文、CJK–Latin 混排、数学、重复包含、循环、撤销/重做、外部漂移和保存冲突。每个可编译代表项目用真实 XeLaTeX 比较日志、PDF 文本/页框/图形及生成文件隔离；每个文本相关用例完成导入—导出—再导入逐字节回归，每个不可安全投影项目证明字节往返和明确诊断，任何 raw 邻接编辑不得改变其宏包声明、注释或前导区。
 
 ## Agent 执行要求
 
-- 严格按 1→6 顺序拆成顺序子任务；每次只执行当前步骤列出的窄文件范围，不改无关代码，不增加 UI，不修改任何 LuaLaTeX 专用逻辑、Lua native session 或 Lua 断言基线。
-- 当前子任务必须完成实现、针对性测试、相关既有回归和适用的导入—导出—再导入逐字节验证，全部通过且无已知缺陷后才能开始下一步；不得跳过失败、放宽断言、删除语料或用“后续再修”推进。
-- 不得合并、省略或抽样代替任一已分配 D/P/E ID、原始路径和选项；每项必须落入“常见最小编辑/布局、仅参数、opaque/Source”之一。opaque 是本方案的正式完成状态，不得借实现之名重新引入完整 TeX 语义。
-- 每步先核对权威手册、实际 TeX Live 版本和对应语料定义，再改代码；P788、P774 及其他本地包以实际源文件为准。英文、中文、中英混排和数学都要测试，所有写回以原始字节和当前文件所有权为准。
-- 禁止在 JS 中执行任意宏、展开 input/include/import、求值条件、实现 filecontents 写文件或解释本地 `.sty` 语义；禁止读取绝对路径、根外路径或扩大现有文件权限。真实语义和副作用只交既有受信 XeLaTeX 临时会话，生成物不得回写作者项目。
-- 不恢复“完整 PDF 语义对齐”或“全套项目引擎”目标；验收只看局部编辑不跳、字节保真、最小静态 DSL、生成物隔离和明确诊断。真实 XeLaTeX 失败必须保留日志，不得伪造成功或改跑 LuaLaTeX。
-- 完成整个工作流程，不走捷径；每完成一个分块后重新打开并阅读 `docs/xelatex-documentclass-audit/workflow.md`，核对下一步要求后才继续。
+- 严格按上述 1→11 顺序拆成顺序子任务；每次只执行当前步骤列出的文件范围，不改无关代码，不增加 UI，不修改任何 LuaLaTeX 专用逻辑或桌面 Lua native session。
+- 当前子任务必须完成实现、单元/集成测试、导入—导出—再导入逐字节回归、适用的真实 XeLaTeX PDF 对照和全部相关既有回归，全部通过且无已知缺陷后，才能开始下一子任务；不得跳过失败、放宽断言或用“后续再修”推进。
+- 不得合并、省略或抽样代替任一已分配 D/P/E ID、路径和选项；自定义、动态、占位、外部绝对路径及暂不支持项目也必须完成本方案要求的兼容保护、诊断与无损保留。
+- 每步先核对权威手册、实际 TeX Live 版本和对应语料定义，再改代码；英文、中文及中英混排正文与数学都要测试。所有编辑以原始字节和各文件所有权为准，禁止在 JS 中模拟任意 TeX 宏展开，禁止编译生成物回写作者项目。
+- 完成整个大型工作流程，不走捷径；每完成一个分块后重新打开并阅读 `docs/xelatex-documentclass-audit/workflow.md`，核对下一步要求后才继续。

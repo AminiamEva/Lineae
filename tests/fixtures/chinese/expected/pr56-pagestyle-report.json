@@ -148,8 +148,8 @@
  ],
  "fonts": [
   {
-   "name": "UCILHJ+LMRoman12-Bold-Identity-H",
-   "prefix": "UCILHJ",
+   "name": "USFIKU+LMRoman12-Bold-Identity-H",
+   "prefix": "USFIKU",
    "base": "LMRoman12-Bold",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -158,8 +158,8 @@
    "unicode": true
   },
   {
-   "name": "IYFXJY+FandolSong-Bold-Identity-H",
-   "prefix": "IYFXJY",
+   "name": "ALRYYB+FandolSong-Bold-Identity-H",
+   "prefix": "ALRYYB",
    "base": "FandolSong-Bold",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -168,8 +168,8 @@
    "unicode": false
   },
   {
-   "name": "HGYDJN+FandolSong-Regular-Identity-H",
-   "prefix": "HGYDJN",
+   "name": "RXXCJU+FandolSong-Regular-Identity-H",
+   "prefix": "RXXCJU",
    "base": "FandolSong-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -178,8 +178,8 @@
    "unicode": false
   },
   {
-   "name": "IKRVBA+LMRoman10-Regular-Identity-H",
-   "prefix": "IKRVBA",
+   "name": "OWFEZX+LMRoman10-Regular-Identity-H",
+   "prefix": "OWFEZX",
    "base": "LMRoman10-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -194,7 +194,7 @@
     "text": "Chapter 1",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "UCILHJ+LMRoman12",
+    "family": "USFIKU+LMRoman12",
     "size": 31,
     "x": 70.5,
     "y": 155.25
@@ -203,7 +203,7 @@
     "text": "第一章",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "IYFXJY+FandolSong",
+    "family": "ALRYYB+FandolSong",
     "size": 37,
     "x": 70.5,
     "y": 215.25
@@ -212,7 +212,7 @@
     "text": "第一章正文。",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "HGYDJN+FandolSong",
+    "family": "RXXCJU+FandolSong",
     "size": 15,
     "x": 92.25,
     "y": 293.25
@@ -221,7 +221,7 @@
     "text": "1",
     "bold": false,
     "font": "LMRoman10-Regular",
-    "family": "IKRVBA+LMRoman10",
+    "family": "OWFEZX+LMRoman10",
     "size": 15,
     "x": 332.25,
     "y": 901.5
