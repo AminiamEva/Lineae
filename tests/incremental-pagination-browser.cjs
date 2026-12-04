@@ -1,0 +1,295 @@
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const {openXeReference}=require('./xe-reference-page.cjs');
+
+function compareLayout(actual,expected){
+  assert.equal(actual.pageCount,expected.pageCount);
+  for(const key of ['boundaries','headings','sheets'])assert.deepEqual(actual[key],expected[key],key);
+  const coordinates=(a,b)=>{
+    assert.equal(a.length,b.length);
+    for(const [i,value] of a.entries())assert.ok(Math.abs(value-b[i])<=1/64,`${i}: ${value} != ${b[i]}`);
+  };
+  coordinates(actual.blocks.flatMap(({top,height})=>[top,height]),expected.blocks.flatMap(({top,height})=>[top,height]));
+  coordinates(actual.translations,expected.translations);
+  assert.deepEqual(actual.breaks.map(({index,page})=>[index,page]),expected.breaks.map(({index,page})=>[index,page]));
+  coordinates(actual.breaks.map(({space})=>space),expected.breaks.map(({space})=>space));
+}
+
+async function verifyPagination(url='http://127.0.0.1:8000/'){
+  const browser=await chromium.launch();
+  try{
+    const page=await browser.newPage({viewport:{width:1440,height:1050}});
+    await openXeReference(page,url);
+    await page.evaluate(()=>{
+      const paper=document.querySelector('.document-page');
+      paper.dataset.paginationProbe='';
+      window.plans=[];
+      paper.addEventListener('lineae-pagination-probe',event=>window.plans.push(event.detail));
+    });
+    const preamble=String.raw`\documentclass[openright]{book}
+\usepackage{amsmath,fancyhdr}
+\pagestyle{fancy}
+\fancyhead[L]{\leftmark}
+\fancyfoot[C]{\thepage}
+\begin{document}
+\chapter{First}
+
+`;
+    const tail=String.raw`
+
+\[x^2=1\]
+
+\newpage
+
+\section{Middle}
+
+\begin{tabular}{cc}
+One & Two \\
+Three & Four
+\end{tabular}
+
+\chapter{Last}
+
+Last paragraph.
+\end{document}`;
+    const initial='Ordinary paragraph.';
+    const settled=()=>page.evaluate(async()=>{
+      await document.fonts.ready;
+      for(let count=0,last=-1;count<5;){
+        await new Promise(requestAnimationFrame);
+        const current=window.plans.length;
+        count=current===last?count+1:0;
+        last=current;
+      }
+      return window.plans.at(-1);
+    });
+    const load=async text=>{
+      const before=await page.evaluate(()=>window.plans.length);
+      await page.locator('input[type=file]').first().setInputFiles({name:'pagination.tex',mimeType:'text/plain',buffer:Buffer.from(preamble+text+tail)});
+      await page.waitForFunction(count=>window.plans.slice(count).filter(plan=>plan.pageCount>=3).length>=2,before);
+      return settled();
+    };
+    const baseline=await load(initial);
+    assert.ok(baseline.boundaries.some(([,kind])=>kind===true));
+    assert.ok(baseline.boundaries.some(([,kind])=>kind==='odd'));
+    assert.equal(baseline.work.full,1);
+    assert.ok(baseline.work.planned.at(-1)>=baseline.blocks.length);
+    assert.equal(baseline.work.measured,baseline.blocks.length);
+    compareLayout(await load(initial),baseline);
+    compareLayout(await load('Ordinary sentence.'),baseline);
+    const grown=await load(initial+' Several words on the same theme.'.repeat(18));
+    assert.ok(grown.blocks[1].height>baseline.blocks[1].height);
+    compareLayout(await load(initial),baseline);
+
+    const prose=String.raw`\documentclass{article}
+\begin{document}
+Early paragraph.
+
+\newpage
+
+Ordinary paragraph.
+
+\newpage
+
+Later paragraph.
+\end{document}`;
+    const begin=async full=>{
+      await page.locator('.document-page').evaluate((element,full)=>{
+        element.toggleAttribute('data-pagination-full',full);
+        window.plans=[];
+      },full);
+      await page.locator('input[type=file]').first().setInputFiles({name:'prose.tex',mimeType:'text/plain',buffer:Buffer.from(prose)});
+      await page.waitForFunction(()=>window.plans.filter(plan=>plan.pageCount===3).length>=2);
+      await settled();
+    };
+    const edit=async (word,invalidateFonts=false)=>{
+      await page.locator('.ProseMirror').evaluate((root,{word,invalidateFonts})=>{
+        window.plans=[];
+        if(invalidateFonts)document.fonts.dispatchEvent(new Event('loadingdone'));
+        const view=root.editor.view;
+        const paragraph=root.querySelectorAll(':scope > p')[1];
+        const start=view.posAtDOM(paragraph,0);
+        view.dispatch(view.state.tr.insertText(word.trimEnd()+' paragraph.',start,start+paragraph.textContent.length));
+      },{word,invalidateFonts});
+      await page.waitForFunction(()=>window.plans.length>0);
+      return settled();
+    };
+    await begin(false);
+    const local=await edit('Custom');
+    assert.equal(local.work.full,0);
+    assert.deepEqual(local.work.planned,[]);
+    assert.equal(local.work.measured,1);
+    await begin(true);
+    const full=await edit('Custom');
+    assert.equal(full.work.full,1);
+    compareLayout(local,full);
+    const longer='A moderately long revised passage with additional words. '.repeat(12);
+    await begin(false);
+    const resized=await edit(longer);
+    assert.equal(resized.work.full,0);
+    assert.equal(resized.work.measured,1);
+    assert.equal(resized.pageCount,3);
+    assert.equal(resized.work.planned.length,1);
+    await begin(true);
+    compareLayout(resized,await edit(longer));
+    await begin(false);
+    const overflow=await edit(longer.repeat(8));
+    assert.ok(overflow.pageCount>3);
+    assert.equal(overflow.work.full,0);
+    assert.equal(overflow.work.measured,1);
+    const rewritten=await edit(longer.repeat(8).replace('additional','particular'));
+    assert.ok(rewritten.work.planned.length,'replacing text around a page-break widget replans its segment');
+    const reduced=await edit('Custom');
+    assert.equal(reduced.work.full,0);
+    assert.equal(reduced.work.measured,1);
+    compareLayout(reduced,full);
+    await begin(true);
+    compareLayout(overflow,await edit(longer.repeat(8)));
+
+    await begin(false);
+    await page.evaluate(()=>{
+      window.plans=[];
+      const view=document.querySelector('.ProseMirror').editor.view;
+      view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.near(view.state.doc.resolve(2))));
+    });
+    await settled();
+    assert.equal(await page.evaluate(()=>window.plans.length),0,'selection decorations do not trigger layout');
+    const fresh=await edit('Current',true);
+    assert.equal(fresh.work.full,1,'a font epoch invalidates the previous measurements');
+
+    const {readPageFurniture,writePageFurniture,LEFTMARK_FIELD}=await import('../apps/web/latex/page-furniture.mjs');
+    const original=String.raw`\documentclass{article}
+\usepackage{fancyhdr}
+\begin{document}
+`;
+    const state=readPageFurniture(original);
+    state.headerEnabled=true;
+    state.header.left={odd:'Initial',even:'Initial'};
+    state.header.right={odd:LEFTMARK_FIELD,even:LEFTMARK_FIELD};
+    const headerSource=writePageFurniture(original,state)+String.raw`\section{Before}
+
+First.
+
+\newpage
+
+\section{Middle}
+
+Second.
+\end{document}`;
+    await page.locator('input[type=file]').first().setInputFiles({name:'header.tex',mimeType:'text/plain',buffer:Buffer.from(headerSource)});
+    await page.locator('.document-page-header-left').first().waitFor();
+    await settled();
+    await page.evaluate(()=>{
+      window.plans=[];
+      const root=document.querySelector('.ProseMirror'),view=root.editor.view;
+      const heading=root.querySelectorAll('h1,h2,h3')[1],start=view.posAtDOM(heading,0);
+      view.dispatch(view.state.tr.insertText('Center',start,start+heading.textContent.length));
+    });
+    await page.waitForFunction(()=>window.plans.length>0);
+    const marked=await settled();
+    assert.equal(marked.work.full,0);
+    assert.equal(marked.work.measured,1);
+    assert.match(await page.locator('.document-sheet[data-physical-page="2"] .document-page-header-right').textContent(),/Center/);
+    await page.evaluate(()=>{
+      window.sheets=[...document.querySelectorAll('.document-sheet')];
+      document.querySelector('[data-group="headerFooter"]').click();
+      window.plans=[];
+      const input=document.querySelector('.hf-cell input[data-region="header"][data-slot="left"][data-parity="odd"]');
+      input.value='Updated';
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await page.waitForFunction(()=>document.querySelector('.document-page-header-left')?.textContent==='Updated');
+    const furniture=await settled();
+    assert.equal(furniture.work.full,0);
+    assert.equal(furniture.work.measured,0);
+    assert.equal(await page.evaluate(()=>window.sheets.every((sheet,index)=>sheet===document.querySelectorAll('.document-sheet')[index])),true);
+
+    await begin(false);
+    await page.evaluate(()=>{
+      window.jobs=[];
+      window.requestIdleCallback=callback=>window.jobs.push(callback);
+      window.cancelIdleCallback=()=>{};
+      const root=document.querySelector('.ProseMirror');
+      const view=root.editor.view;
+      view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.near(view.state.doc.resolve(1))));
+      root.closest('main').scrollTop=0;
+      window.plans=[];
+      window.changeRemote=text=>{
+        const paragraph=[...root.querySelectorAll('p')].at(-1);
+        const position=view.posAtDOM(paragraph,0);
+        view.dispatch(view.state.tr.insertText(text,position,position+paragraph.textContent.indexOf(' ')));
+      };
+      window.changeRemote('Distant');
+    });
+    await page.waitForFunction(()=>window.jobs.length>=1);
+    await page.evaluate(()=>window.changeRemote('Remote'));
+    await page.waitForFunction(()=>window.jobs.length>=2);
+    await page.evaluate(()=>window.jobs[0]());
+    assert.equal(await page.evaluate(()=>window.plans.length),0,'a stale idle task never commits');
+    assert.equal(await page.locator('.document-sheet').count(),3);
+    await page.evaluate(()=>{
+      const main=document.querySelector('.ProseMirror').closest('main');
+      main.scrollTop=main.scrollHeight;
+      main.dispatchEvent(new Event('scroll'));
+    });
+    await page.waitForFunction(()=>window.plans.length>0);
+    assert.equal((await settled()).work.full,0);
+
+    await begin(false);
+    await page.evaluate(()=>{
+      const root=document.querySelector('.ProseMirror'),view=root.editor.view;
+      view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.near(view.state.doc.resolve(1))));
+      root.closest('main').scrollTop=0;
+      window.jobs=[];
+      window.plans=[];
+      const paragraph=root.querySelectorAll(':scope > p')[2],position=view.posAtDOM(paragraph,0);
+      view.dispatch(view.state.tr.insertText('Far',position,position+5));
+    });
+    await page.waitForFunction(()=>window.jobs.length>0);
+    await page.evaluate(()=>{
+      const view=document.querySelector('.ProseMirror').editor.view;
+      view.dispatch(view.state.tr.insertText('Near',1,6));
+    });
+    await page.waitForFunction(()=>window.plans.length===1&&window.jobs.length>=2);
+    const immediate=await page.evaluate(()=>window.plans[0].work);
+    assert.equal(immediate.full,0);
+    assert.equal(immediate.measured,1);
+    await page.evaluate(()=>window.jobs.at(-1)());
+    await page.waitForFunction(()=>window.plans.length===2);
+    assert.equal((await settled()).work.full,0);
+
+    const pages=Array.from({length:14},(_,i)=>`Page text ${i+1}.`).join('\n\n\\newpage\n\n');
+    await page.locator('input[type=file]').first().setInputFiles({name:'many-pages.tex',mimeType:'text/plain',
+      buffer:Buffer.from(writePageFurniture(original,state)+pages+'\n\\end{document}')});
+    await page.locator('.document-page[data-page-count="14"]').waitFor();
+    await settled();
+    const beforeScroll=await page.evaluate(()=>{
+      const root=document.querySelector('.ProseMirror');
+      const main=root.closest('main');
+      const view=root.editor.view;
+      view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.near(view.state.doc.resolve(1))));
+      window.originalProse=[...root.children];
+      return main.scrollHeight;
+    });
+    await page.evaluate(()=>document.querySelector('[data-physical-page="12"]').scrollIntoView({block:'start'}));
+    await page.waitForFunction(()=>document.querySelector('.document-status-page')?.dataset.short==='12/14');
+    const windowed=await page.evaluate(()=>{
+      const root=document.querySelector('.ProseMirror'),last=document.querySelector('.document-sheet[data-physical-page="12"]');
+      return {unchanged:window.originalProse.every((element,index)=>element===root.children[index]),
+        height:root.closest('main').scrollHeight,count:document.querySelectorAll('.document-sheet').length,
+        parity:last?.dataset.parity,header:last?.querySelector('.document-page-header-left')?.textContent,
+        caretPinned:Boolean(document.querySelector('.document-sheet[data-physical-page="1"]'))};
+    });
+    assert.ok(windowed.count<=7);
+    assert.ok(windowed.unchanged,'scrolling leaves continuous prose in place');
+    assert.ok(windowed.caretPinned,'the page containing the selection stays mounted');
+    assert.equal(windowed.height,beforeScroll);
+    assert.equal(windowed.parity,'even');
+    assert.equal(windowed.header,'Initial');
+    await page.emulateMedia({media:'print'});
+    await page.waitForFunction(()=>document.querySelectorAll('.document-sheet').length===14);
+  }finally{await browser.close();}
+}
+
+if(require.main===module)verifyPagination().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={verifyPagination,compareLayout};
