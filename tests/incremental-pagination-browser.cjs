@@ -157,6 +157,90 @@ Later paragraph.
     const fresh=await edit('Current',true);
     assert.equal(fresh.work.full,1,'a font epoch invalidates the previous measurements');
 
+    const liveText='测量记录包含中文、数字和多组对照数据。'.repeat(7);
+    await page.locator('input[type=file]').first().setInputFiles({name:'live-wrap.tex',mimeType:'text/plain',
+      buffer:Buffer.from(`\\documentclass{article}\n\\usepackage[UTF8,fontset=fandol]{ctex}\n\\begin{document}\n${liveText}\n\n${liveText}\n\\end{document}`)});
+    await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror p[data-tex-paragraph]').length===2);
+    await settled();
+    for(const compose of [true,false]){
+      const during=await page.locator('.ProseMirror').evaluate((root,compose)=>{
+        const view=root.editor.view,paragraph=root.querySelector('p'),start=view.posAtDOM(paragraph,0)+3;
+        const token='kjhjkhkjh'.repeat(28);
+        view.focus();
+        view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.near(view.state.doc.resolve(start))));
+        if(compose)root.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+        view.dispatch(view.state.tr.insertText(token,start));
+        const [edited,untouched]=root.querySelectorAll('p');
+        const snapshot={overflow:edited.scrollWidth-edited.clientWidth,edited:getComputedStyle(edited).whiteSpace,
+          untouched:getComputedStyle(untouched).whiteSpace,retained:edited===paragraph};
+        view.dispatch(view.state.tr.delete(start,start+token.length));
+        if(compose)root.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+        return snapshot;
+      },compose);
+      assert.ok(during.overflow<=1,`overflow during ${compose?'composition':'ordinary input'}: ${during.overflow}`);
+      assert.match(during.edited,/^(pre-wrap|break-spaces)$/);
+      assert.equal(during.untouched,'nowrap');
+      if(compose)assert.ok(during.retained,'composition keeps the paragraph DOM');
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ProseMirror p')).whiteSpace==='nowrap');
+    }
+    const ime=await page.context().newCDPSession(page);
+    const preedit='kjhjkhkjh'.repeat(28);
+    await ime.send('Input.imeSetComposition',{text:preedit,selectionStart:preedit.length,selectionEnd:preedit.length});
+    await page.waitForFunction(text=>document.querySelector('.ProseMirror p').textContent.includes(text),preedit);
+    assert.ok(await page.locator('.ProseMirror p').first().evaluate(paragraph=>
+      paragraph.scrollWidth<=paragraph.clientWidth+1&&paragraph.closest('.ProseMirror').editor.view.composing));
+    await ime.send('Input.insertText',{text:'中'});
+    await page.waitForFunction(expected=>{
+      const paragraph=document.querySelector('.ProseMirror p');
+      return paragraph.textContent===expected&&getComputedStyle(paragraph).whiteSpace==='nowrap';
+    },liveText.slice(0,3)+'中'+liveText.slice(3));
+    await ime.detach();
+
+    const displaySource=String.raw`\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+Short text.
+\[x^2=1\]
+
+\begin{equation}a=b\end{equation}
+`+Array.from({length:8},(_,index)=>`\\newpage\n\nPage ${index+2}.\n\n`).join('')+'\\end{document}';
+    const editDisplayLead=async (text,full)=>{
+      await page.locator('.document-page').evaluate((paper,full)=>{
+        paper.toggleAttribute('data-pagination-full',full);
+        window.plans=[];
+      },full);
+      await page.locator('input[type=file]').first().setInputFiles({name:'display-lead.tex',mimeType:'text/plain',buffer:Buffer.from(displaySource)});
+      await page.waitForFunction(()=>window.plans.filter(plan=>plan.pageCount===9).length>=2);
+      await settled();
+      assert.equal(await page.locator('.math-display').first().getAttribute('data-display-skip'),'short');
+      await page.locator('.ProseMirror').evaluate((root,text)=>{
+        window.plans=[];
+        const view=root.editor.view,paragraph=root.querySelector('p'),start=view.posAtDOM(paragraph,0);
+        window.numberNode=root.querySelector('[data-equation-value="1"]');
+        view.dispatch(view.state.tr.insertText(text,start,start+paragraph.textContent.length));
+      },text);
+      await page.waitForFunction(()=>window.plans.length>0);
+      return settled();
+    };
+    const sameSkip=await editDisplayLead('New text.',false);
+    assert.equal(sameSkip.work.full,0);
+    assert.equal(sameSkip.work.measured,1);
+    assert.deepEqual(sameSkip.work.planned,[]);
+    assert.ok(await page.evaluate(()=>window.numberNode&&window.numberNode===document.querySelector('[data-equation-value="1"]')));
+    await page.locator('.ProseMirror').evaluate(root=>{
+      const view=root.editor.view;
+      view.state.doc.forEach((node,position)=>{
+        if(node.type.name==='mathBlock'&&!node.attrs.latex.includes('x^2'))view.dispatch(view.state.tr.insert(position,node));
+      });
+    });
+    await page.locator('[data-equation-value="2"]').waitFor({state:'attached'});
+    const wider='Wide words and wide letters fill more of the line.';
+    const changedSkip=await editDisplayLead(wider,false);
+    assert.equal(changedSkip.work.full,1);
+    assert.equal(await page.locator('.math-display').first().getAttribute('data-display-skip'),'long');
+    compareLayout(changedSkip,await editDisplayLead(wider,true));
+    await page.locator('.document-page').evaluate(paper=>paper.removeAttribute('data-pagination-full'));
+
     const caption=String.raw`对照电路的电阻 $R_1$ 和电容 $C_2$，记录不同频率下的振幅和相位。`.repeat(5);
     const mixedSource=String.raw`\documentclass{article}
 \usepackage[UTF8,fontset=fandol]{ctex}
@@ -198,6 +282,7 @@ $R_1$ & $C_2$
       await page.waitForFunction(()=>document.querySelectorAll('.document-image').length===10&&
         window.plans.filter(plan=>plan.work.full&&plan.blocks.length>20).length>=2);
       await settled();
+      assert.equal(await page.locator('.document-image > figcaption[data-caption-name="图"] > .document-caption-label[data-caption-name="图"]').count(),10);
       await page.locator('.ProseMirror').evaluate(root=>{
         window.plans=[];
         const view=root.editor.view;
@@ -215,6 +300,7 @@ $R_1$ & $C_2$
     for(const kind of ['documentImage','table']){
       const changed=await page.locator('.ProseMirror').evaluate((root,kind)=>{
         window.plans=[];
+        window.unchangedCaptionFields=[...root.querySelectorAll('.document-image:not(:first-of-type) .document-caption-text math-field')];
         const {editor}=root,view=editor.view;
         let target;
         view.state.doc.forEach((node,position)=>{
@@ -230,6 +316,8 @@ $R_1$ & $C_2$
       assert.match(await page.locator(captionText).first().textContent(),/补充说明。/);
       await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full));
       await settled();
+      assert.ok(await page.evaluate(()=>window.unchangedCaptionFields.length>0&&
+        window.unchangedCaptionFields.every(field=>field.isConnected)),'unchanged image captions retain their preview fields');
       const captionWork=await page.evaluate(()=>window.plans.map(plan=>plan.work.tex?.captions??0));
       assert.equal(Math.max(...captionWork),1,`editing a ${kind} caption only reshapes that caption (${captionWork})`);
     }
@@ -237,6 +325,59 @@ $R_1$ & $C_2$
     assert.ok(fullReport.work.measured>20);
     assert.equal(fullReport.work.tex.captions,11);
     compareLayout(cachedReport,fullReport);
+    await page.locator('.document-page').evaluate(paper=>paper.removeAttribute('data-pagination-full'));
+
+    const wrapText='测量两个电阻并比较不同频率下的读数。';
+    const wrapFigure=side=>String.raw`\begin{wrapfigure}[9]{${side}}{.2\linewidth}
+\includegraphics[width=\linewidth]{plot.png}
+\end{wrapfigure}
+`;
+    const editWrap=async (index,full,replacement,second=-1,shortFirst=false)=>{
+      const wrapSource=String.raw`\documentclass{article}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{graphicx,wrapfig}
+\begin{document}
+`+wrapFigure('r')+Array.from({length:12},(_,i)=>
+        (i===second?wrapFigure('l'):'')+`${i} ${i===0&&shortFirst?'短段。':wrapText.repeat(14)}`).join('\n\n')+'\n\\end{document}';
+      await page.locator('.document-page').evaluate((paper,full)=>{
+        paper.toggleAttribute('data-pagination-full',full);
+        window.plans=[];
+      },full);
+      await page.locator('input[type=file]').first().setInputFiles({name:'wrap-report.tex',mimeType:'text/plain',buffer:Buffer.from(wrapSource)});
+      await page.waitForFunction(count=>document.querySelectorAll('figure[data-wrap="true"]').length===count&&
+        window.plans.filter(plan=>plan.work.full).length>=2,second<0?1:2);
+      await settled();
+      await page.locator('.ProseMirror').evaluate((root,{index,replacement})=>{
+        window.plans=[];
+        const view=root.editor.view,paragraph=root.querySelectorAll(':scope > p')[index],start=view.posAtDOM(paragraph,0);
+        view.dispatch(view.state.tr.insertText(replacement,start,start+paragraph.textContent.length));
+      },{index,replacement});
+      await page.waitForFunction(()=>window.plans.length>0);
+      return settled();
+    };
+    for(const index of [0,10]){
+      const longer=wrapText.repeat(19);
+      const cached=await editWrap(index,false,longer);
+      assert.equal(cached.work.tex.paragraphs,1);
+      assert.equal(cached.work.measured,1);
+      compareLayout(cached,await editWrap(index,true,longer));
+    }
+    const spill=await editWrap(0,false,'短段。');
+    assert.ok(spill.work.tex.paragraphs>1,'changed wrap carry-over requires reflow');
+    compareLayout(spill,await editWrap(0,true,'短段。'));
+    for(const index of [0,3,6,10]){
+      const longer=wrapText.repeat(19);
+      const cached=await editWrap(index,false,longer,6);
+      assert.equal(cached.work.tex.paragraphs,1,`independent wraps reuse paragraph layout at ${index}`);
+      assert.equal(cached.work.measured,1);
+      compareLayout(cached,await editWrap(index,true,longer,6));
+    }
+    const reachesNext=await editWrap(0,false,'短段。',1);
+    assert.ok(reachesNext.work.tex.paragraphs>1,'editing a wrap into the next figure requires reflow');
+    compareLayout(reachesNext,await editWrap(0,true,'短段。',1));
+    const overlapping=await editWrap(10,false,wrapText.repeat(19),1,true);
+    assert.ok(overlapping.work.tex.paragraphs>1,'existing overlapping wraps use full layout');
+    compareLayout(overlapping,await editWrap(10,true,wrapText.repeat(19),1,true));
     await page.locator('.document-page').evaluate(paper=>paper.removeAttribute('data-pagination-full'));
 
     const {readPageFurniture,writePageFurniture,LEFTMARK_FIELD}=await import('../apps/web/latex/page-furniture.mjs');
@@ -413,13 +554,34 @@ Second.
     assert.ok(prevented,'editing is blocked in a page waiting for layout');
     await page.waitForTimeout(180);
     await page.waitForFunction(()=>window.jobs.length>0);
-    await page.evaluate(()=>window.jobs.at(-1)({timeRemaining:()=>50}));
+    const staged=await page.evaluate(()=>{
+      window.jobs.at(-1)({timeRemaining:()=>50});
+      const root=document.querySelector('.ProseMirror'),view=root.editor.view;
+      const stateFor=number=>{
+        const paragraph=[...root.querySelectorAll('p')].find(element=>element.textContent===`Page text ${number}.`);
+        const pos=view.posAtDOM(paragraph,0);
+        view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.near(view.state.doc.resolve(pos))));
+        return {visible:getComputedStyle(paragraph).visibility==='visible',
+          editable:root.dispatchEvent(new InputEvent('beforeinput',{inputType:'insertText',data:'X',bubbles:true,cancelable:true}))};
+      };
+      return {early:stateFor(2),late:stateFor(12),finished:window.plans.length};
+    });
+    assert.deepEqual(staged,{early:{visible:true,editable:true},late:{visible:false,editable:false},finished:0});
     await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full===1));
     const longPlan=await page.evaluate(()=>window.plans.find(plan=>plan.work.full===1));
     assert.ok(longPlan.work.measured<longPlan.blocks.length,'unchanged blocks reuse their measurements');
     await rendering.waitFor({state:'detached'});
     await page.emulateMedia({media:'print'});
     await page.waitForFunction(()=>document.querySelectorAll('.document-sheet').length===14);
+    await page.emulateMedia({media:'screen'});
+    await page.locator('.document-page').evaluate(paper=>paper.setAttribute('data-pagination-full',''));
+    await page.locator('input[type=file]').first().setInputFiles({name:'mixed-report.tex',mimeType:'text/plain',buffer:Buffer.from(report)});
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='Page text 1.');
+    await settled();
+    await editFirst('A longer passage that changes the paragraph height. '.repeat(14));
+    await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full===1));
+    const reference=await settled();
+    compareLayout({...longPlan,sheets:[]},{...reference,sheets:[]});
   }finally{await browser.close();}
 }
 

@@ -709,22 +709,25 @@ export const MathNode = Node.create({
       dom.append(handle, field);
       const numbers = document.createElement('span');
       numbers.className = 'math-equation-numbers';
+      let numberSignature;
       function renderNumbers() {
         if (!node.isBlock) return;
         const left=mathOptions().numberOnLeft===true;
+        const rows = documentNumbers(editor.state.doc).objects.get(getPos())?.rows??numberedMathRows(node.attrs);
+        const labels=rows.map(row=>row.tag!==undefined
+          ?['tag',row.tagStar?row.tag:'('+row.tag+')']
+          :row.unnumbered?[]:['number',row.number==null?null:String(row.number)]);
+        const signature=JSON.stringify([left,labels]);
+        if(signature===numberSignature)return;
+        numberSignature=signature;
         numbers.style.left=left?'.4em':'';
         numbers.style.right=left?'auto':'';
-        const rows = documentNumbers(editor.state.doc).objects.get(getPos())?.rows??numberedMathRows(node.attrs);
-        dom.dataset.numbered = String(rows.some(row => row.tag !== undefined || !row.unnumbered));
-        numbers.replaceChildren(...rows.map(row => {
+        dom.dataset.numbered = String(labels.some(([kind])=>kind!==undefined));
+        numbers.replaceChildren(...labels.map(([kind,value]) => {
           const number = document.createElement('span');
-          if (row.tag !== undefined) {
-            number.className = 'math-equation-tag';
-            number.textContent = row.tagStar ? row.tag : '(' + row.tag + ')';
-          } else if (!row.unnumbered) {
-            number.className = 'math-equation-number';
-            if(row.number!==undefined&&row.number!==null)number.dataset.equationValue=row.number;
-          }
+          if(kind)number.className='math-equation-'+kind;
+          if(kind==='tag')number.textContent=value;
+          else if(kind==='number'&&value!==null)number.dataset.equationValue=value;
           return number;
         }));
       }
