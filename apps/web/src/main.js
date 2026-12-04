@@ -2435,18 +2435,19 @@ function showSaveNotice(status,text){
   },3200);
 }
 async function saveDocument(saveAs=false) {
+  if(replacingDocument)return;
   if(savingFile){
     const status=document.querySelector('#status');
     status.hidden=false;status.textContent=t('正在保存，请稍候','Save in progress');
     return;
   }
-  const projectSave=projectExplorer?.active&&!saveAs;
-  const snapshot=projectSave?null:await prepareExplicitSave();
-  if(!projectSave&&!snapshot)return;
   savingFile=true;
   saveProgress.textContent=t('正在保存…','Saving…');
   saveProgress.hidden=false;
   try {
+    const projectSave=projectExplorer?.active&&!saveAs;
+    const snapshot=projectSave?null:await prepareExplicitSave();
+    if(!projectSave&&!snapshot)return;
     if(projectSave)await projectExplorer.save();
     else await writeDocument(snapshot,saveAs);
   }finally{
@@ -2536,9 +2537,10 @@ async function readStandalone(file) {
   catch {throw new DOMException(t('文件编码不受支持，请选择 UTF-8 文件','Unsupported file encoding. Select a UTF-8 file.'),'EncodingError');}
   return {bytes,hadBom,text};
 }
-async function openStandalone(file,handle,contents) {
+async function openStandalone(file,handle,contents,ask=true) {
   const {bytes,hadBom,text}=contents??await readStandalone(file);
   const key=await engineStorageKey(file.name,bytes,handle).catch(()=>null);
+  if(!await approveDocumentReplacement(ask))return;
   load(text);
   standaloneHadBom=hadBom;
   fileHandle=handle;filename=file.name;hasSavedFile=true;standaloneKey=key;preferenceError=key?'':t('文档偏好无法保存','Document preference cannot be saved');
@@ -2548,11 +2550,26 @@ async function openStandalone(file,handle,contents) {
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
   startPage?.finish();
 }
-function approveDocumentReplacement() {
-  if (editor.view.composing || sourceView.composing) return false;
-  if (projectExplorer?.active) return projectExplorer.close();
-  return (sourceView.hidden?source():sourceView.value)===savedSource ||
-    confirm(t('放弃当前文档的未保存修改？','Discard unsaved changes in the current document?'));
+let replacingDocument=false;
+function canLeaveDocument(){
+  return !savingFile&&!editor.view.composing&&!sourceView.composing;
+}
+async function withDocumentReplacement(action){
+  if(replacingDocument||projectExplorer?.busy||!canLeaveDocument())return;
+  replacingDocument=true;
+  try{return await action();}
+  finally{replacingDocument=false;}
+}
+async function approveDocumentReplacement(ask=true) {
+  if(!canLeaveDocument())return false;
+  const question=t('放弃当前文档的未保存修改？','Discard unsaved changes in the current document?');
+  if(projectExplorer?.active){
+    return projectExplorer.close(()=>!ask||!standaloneSession||standaloneSession.text===standaloneSession.savedSource||confirm(question));
+  }
+  const draft=sourceView.hidden?source():sourceView.value;
+  const generation=documentGeneration;
+  if(ask&&draft!==savedSource&&!await confirm(question))return false;
+  return canLeaveDocument()&&generation===documentGeneration&&draft===(sourceView.hidden?source():sourceView.value);
 }
 function useBlankDocumentSource(){
   blankTitleGeneration=documentGeneration;
@@ -2564,8 +2581,11 @@ function useBlankDocumentSource(){
   projection=null;
   savedSource=source();
 }
-async function newDocument(text=DEFAULT_DOCUMENT_SOURCE) {
-  if(!approveDocumentReplacement())return;
+function newDocument(text=DEFAULT_DOCUMENT_SOURCE) {
+  return withDocumentReplacement(()=>replaceWithNewDocument(text));
+}
+async function replaceWithNewDocument(text) {
+  if(!await approveDocumentReplacement())return;
   if(!sourceView.hidden)setSourceMode(false,{focus:false});
   filename='lineae.tex';fileHandle=null;hasSavedFile=false;
   standaloneKey=null;standaloneChoice='auto';preferenceError='';standaloneHadBom=false;
@@ -2586,16 +2606,18 @@ function reportFileError(error){
     status.textContent=message;
   }
 }
-async function openDocument() {
+function openDocument() {
+  // A competing request was handled; do not launch a second fallback picker.
+  return withDocumentReplacement(pickDocument).then(result=>result??true);
+}
+async function pickDocument() {
   let selected=false;
   try {
     const [handle]=await window.showOpenFilePicker({types:[{description:'LaTeX',accept:{'text/plain':['.tex']}}],multiple:false});
     selected=true;
     const file=await handle.getFile();
     const contents=await readStandalone(file);
-    if(window.lineaeDesktop||startPage?.open){if(!approveDocumentReplacement())return true;}
-    else if(projectExplorer?.active&&!projectExplorer.close())return true;
-    await openStandalone(file,handle,contents);
+    await openStandalone(file,handle,contents,Boolean(window.lineaeDesktop||startPage?.open));
     return true;
   } catch(error) {
     if(selected){reportFileError(error);return true;}
@@ -2628,9 +2650,7 @@ window.addEventListener('beforeunload',event=>{
   event.returnValue='';
 });
 async function importSelectedFile(file){
-  if(window.lineaeDesktop||startPage?.open){if(!approveDocumentReplacement())return;}
-  else if(projectExplorer?.active&&!projectExplorer.close())return;
-  try {await openStandalone(file,null);}
+  try {await withDocumentReplacement(()=>openStandalone(file,null,undefined,Boolean(window.lineaeDesktop||startPage?.open)));}
   catch(error){reportFileError(error);}
 }
 document.querySelector('#file').addEventListener('change',event=>{
@@ -5608,6 +5628,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
     else {const parsed=parseDocument(file.draft,{fragment:true});const offset=parsed?.start.length??0;sourceView.select(offset,offset);}
   },
   applyChanges:changes => sourceView.applyChanges(changes),
+  canOpen:()=>!replacingDocument&&canLeaveDocument(),
   approveOpen:newOrOpen => (sourceView.hidden?source():sourceView.value) === savedSource || confirm(newOrOpen
     ? t('保留当前单文件草稿并新建或打开工程？','Keep the current single-file draft and create or open a project?')
     : t('保留当前单文件草稿并打开工程？','Keep the current single-file draft and open a project?')),
@@ -6942,14 +6963,11 @@ if(window.lineaeDesktop){
     'window-bottom':()=>desktop.windowAction('bottom'),
   };
   const reportDesktopError=reportFileError;
-  let leavingDesktop=false;
-  async function leaveDesktop(quit){
-    if(leavingDesktop)return;
-    leavingDesktop=true;
-    try{
-      if(!approveDocumentReplacement())return;
+  function leaveDesktop(quit){
+    return withDocumentReplacement(async()=>{
+      if(!await approveDocumentReplacement())return;
       if(quit)await desktop.quitApp();else await desktop.closeWindow();
-    }finally{leavingDesktop=false;}
+    });
   }
   desktop.onMenuAction(action=>{
     if(startPage.open&&!['new','open','open-project','close-window','quit'].includes(action))return;
@@ -6964,7 +6982,7 @@ if(window.lineaeDesktop){
     openingFromFinder=true;
     try{
       for(let selected; (selected=await desktop.takeFinderDocument());){
-        if(approveDocumentReplacement())await openStandalone(selected.file,selected.handle);
+        await withDocumentReplacement(()=>openStandalone(selected.file,selected.handle));
       }
     }catch(error){reportDesktopError(error);}
     finally{openingFromFinder=false;}
