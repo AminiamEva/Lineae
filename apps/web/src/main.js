@@ -6,7 +6,7 @@ import {decodeProse} from './editor/native-text/prose-runs.mjs';
 import {tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
 import {nativeMathCommandNames,nativeOperatorBody,projectMath} from './editor/native-math/source.mjs';
 import {nativeMathContext} from './editor/native-math/resolve.mjs';
-import {documentMetadata,writeDocumentMetadata} from '../latex/document-metadata.mjs';
+import {documentMetadata,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
 import {resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
 import {sourceStructure} from '../latex/source-structure.mjs';
@@ -1991,7 +1991,28 @@ let importedSnapshot=null;
 function readMeta(key) {
   return documentMetadata(documentParts.start,key)?.value??'';
 }
+let blankTitleGeneration=-1,titleContextCache=null;
+function nativeTitleContext(){
+  const project=projectExplorer?.model,doc=editor.state.doc;
+  const file=project?.file(project.activeFileId);
+  if(project&&file?.id!==project.mainFileId)return null;
+  const id=documentGeneration+'/'+(file?.path??'');
+  if(titleContextCache?.doc===doc&&titleContextCache.id===id&&titleContextCache.draft===file?.draft&&
+      titleContextCache.imported===importedSource)return titleContextCache;
+  const model=nativeTitleSource(source());
+  return titleContextCache={doc,id,model,draft:file?.draft,imported:importedSource,
+    createdBlank:!project&&blankTitleGeneration===documentGeneration};
+}
+function commitNativeTitle(owner,key,value){
+  const current=nativeTitleContext();
+  if(!current?.model||owner.id!==current.id||owner.model.source!==current.model.source)return false;
+  const escaped=key==='date'&&value==='\\today'?value:serialize({type:'text',text:value});
+  if((current.model.fields[key]?.value??'')===escaped)return true;
+  const edit=writeNativeTitleField(current.model,key,escaped,current.createdBlank);
+  return edit?applyMetadataEdit(current.model.source,edit):false;
+}
 async function editMetadata(key,label) {
+  if(nativeTexPreview?.openMetadata?.(key))return;
   const raw=readMeta(key);
   const current=key==='date'&&raw==='\\today'?raw:metaDisplay(raw);
   const value=await askText(label,current);
@@ -2002,18 +2023,17 @@ function writeMeta(key,value) {
   const before=sourceView.hidden?source():sourceView.value;
   const edited=writeDocumentMetadata(before,key,escaped);
   if(!edited||edited.draft===before){renderMeta();return;}
-  if(projectDocument.composition){
-    editIncludeSource(text=>text===before?edited.draft:text,projectDocument.composition.rootId);
-    return;
-  }
-  if(!sourceView.hidden){sourceView.applyChanges([edited.change]);sourceView.flush();return;}
+  if(!applyMetadataEdit(before,edited)){refuseStandaloneWriteback();renderMeta();}
+}
+function applyMetadataEdit(before,edited) {
+  if(projectDocument.composition)
+    return editIncludeSource(text=>text===before?edited.draft:text,projectDocument.composition.rootId);
+  if(!sourceView.hidden){sourceView.applyChanges([edited.change]);sourceView.flush();return true;}
   const {state}=editor;
   const tr=state.tr.setDocAttribute('layoutPreamble',edited.preamble);
   if(edited.addMaketitle)tr.insert(0,editor.schema.nodes.layoutCommand.create({command:'\\maketitle'}));
   const projected=sourceProjection(edited.draft,tr.doc.toJSON());
-  if(!projected||!dispatchNativeParagraphChange(state,tr,before,edited.draft,edited.change,projected)){
-    refuseStandaloneWriteback();renderMeta();
-  }
+  return Boolean(projected&&dispatchNativeParagraphChange(state,tr,before,edited.draft,edited.change,projected));
 }
 function persistCitationState() {
   const paths = projectDependencies(source()).filter(path => path.endsWith('.bib'));
@@ -2535,6 +2555,8 @@ function approveDocumentReplacement() {
     confirm(t('放弃当前文档的未保存修改？','Discard unsaved changes in the current document?'));
 }
 function useBlankDocumentSource(){
+  blankTitleGeneration=documentGeneration;
+  titleContextCache=null;
   // A blank sheet has no authored bytes to round-trip. Let the regular
   // serializer own its first edits, including native composition.
   importedSource=null;
@@ -3005,7 +3027,7 @@ function completionActions(completionField,completionNative) {
       if(!nativeTexPreview.useTextSelection()&&!(canStartNativeText()&&nativeTexPreview.hasNativeTextFocus()))return;
       try{await action();}
       catch(error){sourceView.error(error?.message??String(error));}
-      if(input.isConnected&&input.closest('#native-tex-preview')?.dataset.editing==='true')input.focus({preventScroll:true});
+      if(!nativeTexPreview.editingMetadata?.()&&input.isConnected&&input.closest('#native-tex-preview')?.dataset.editing==='true')input.focus({preventScroll:true});
     }]));
   }
   const actions = Object.fromEntries(Object.entries(formulaCommands).map(([name, latex]) =>
@@ -4615,6 +4637,20 @@ function focusRichMath(field,point){
 ctexControl=installEnableCtex({getSource:ctexEffectiveSource,setEnabled:updateCtexEnabled});
 nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:desktopEngineToggle()||nativeWorkspaceRequested(),documentZoom:Number(zoom.value),
   richEditor:editor.view.dom,
+  titleContext:nativeTitleContext,commitTitle:commitNativeTitle,
+  titleBodyParagraph:()=>{
+    if(projectExplorer?.active||!nativeTitleContext()?.model?.onlyTitle)return null;
+    const {state}=editor;
+    if(state.doc.firstChild?.type.name!=='layoutCommand'||state.doc.firstChild.attrs.command!=='\\maketitle')return null;
+    if(state.doc.childCount===1){
+      const tr=state.tr.insert(state.doc.content.size,editor.schema.nodes.paragraph.create());
+      const draft=source(),verified=sourceProjection(draft,tr.doc.toJSON());
+      if(!verified)return null;
+      editor.view.dispatch(tr.setMeta('addToHistory',false).setMeta('standaloneParagraph',{draft,changes:[],projection:verified}));
+    }
+    const tail=editor.state.doc.lastChild;
+    return tail.type.name==='paragraph'&&!tail.content.size?editor.view.nodeDOM(editor.state.doc.content.size-tail.nodeSize):null;
+  },
   createRichPositionIndex:()=>nativeParagraphIndex(editor),
   focusRichMath,
   focusRichOffset:(element,offset,extend=false)=>{

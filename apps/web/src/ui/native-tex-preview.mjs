@@ -3,6 +3,7 @@ import {suppliedBibliography} from '../typesetting/rtex/supplied-bibliography.mj
 import {nativeEventOrder,nativeLayoutDelivery} from '../typesetting/rtex/frame-stream.mjs';
 import {CSS_PER_SP} from '../typesetting/rtex/page-pixels.mjs';
 import {bindRichSpans} from '../typesetting/rtex/rich-source-map.mjs';
+import {installNativeTitleBlock} from './native-title-block.mjs';
 import {nativeParagraphOverlay} from './native-paragraph-overlay.mjs';
 import {ctexEditStyle} from '../typesetting/rtex/ctex-edit-style.mjs';
 import {stagedRaster} from '../typesetting/rtex/raster-assets.mjs';
@@ -26,7 +27,7 @@ import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.m
 // Native LaTeX output is the primary page. The opt-in native input mode sends
 // supported keys, caret and IME through this surface into ProseMirror; the old
 // JS-formatted page and MathLive inputs stay available as the migration fallback.
-export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,showTextCommands,history}) {
+export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
   const button=document.createElement('button');
@@ -200,6 +201,18 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   const overlay=engineToggle&&richPage?nativeParagraphOverlay(richEditor,panel,pages,()=>!current(),focusRichOffset,
     createRichPositionIndex?.()):null;
+  const titleBlock=overlay&&titleContext?installNativeTitleBlock({pages,context:titleContext,commit:commitTitle,
+    metrics:initialPageMetrics,fontSize:()=>parseFloat(getComputedStyle(richEditor).fontSize),
+    enabled:()=>active&&primary&&isDocumentMode()&&!panel.hidden&&!headerFooterMode,
+    leaveBody:()=>{if(richEditing)leaveRichEditor(true);},
+    restore:owner=>{
+      if(owner.id!==titleContext()?.id||!isDocumentMode())return;
+      // The editor maps its selection through the metadata transaction.
+      // Resume the native paper at that selection when a text block exists.
+      const selection=richEditor.editor.state.selection;
+      if(selection.$head.parent.isTextblock)richEditor.editor.view.focus();
+    },
+  }):null;
   const richSources=new Map();
   const futureFrames=[];
   let geometryStamp=null,geometryOwners=null,lastSpans=null,boundDocument=null,awaitingReplacement=false;
@@ -210,7 +223,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   function bindDocument(revision,snapshot){
     const owners=bindRichSpans(snapshot.richBindings,lastSpans);
     boundDocument=snapshot.richDocument;
-    richSources.set(revision,{owners,doc:boundDocument});
+    richSources.set(revision,{owners,doc:boundDocument,source:snapshot.authoredSource,
+      spans:lastSpans?.[snapshot.mainFile]});
     while(richSources.size>5)richSources.delete(richSources.keys().next().value);
     renderer.resume();
     if(mode==='pdf' && pdfWanted?.revision===revision && canPresent(revision))void fallback(null,revision);
@@ -233,6 +247,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(awaitingReplacement && !frame && stamp<0)return;
     awaitingReplacement=false;
     const captured=richSources.get(stamp),owners=captured?.owners;
+    titleBlock?.present(frame,captured && canPresent(stamp) && !cropsOutputPage(captured.source)?captured:null);
     // The pixels can outlive their source snapshot in the revision cache.
     // Keep the mapped owners of this exact painted layout until it changes.
     if(geometryStamp===token && (geometryOwners===owners || (token && !captured))){
@@ -1063,6 +1078,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       t('排版中；现有画面可能过期。编辑可以继续。','Typesetting; the last frame may be stale. Editing can continue.');
   }
   function relocalize() {
+    titleBlock?.localize();
+    if(active)syncParagraphFrame();
     heading.textContent=t('LuaLaTeX 原生排版预览','Native LuaLaTeX preview');
     notice.textContent=t('此处显示 LuaLaTeX 输出。已核对位置的文字和公式可直接编辑。',
       'This view shows LuaLaTeX output. Text and formulas with verified positions can be edited here.');
@@ -1079,6 +1096,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     renderStatus();
   }
   async function stop() {
+    titleBlock?.reset();
     leaveRichEditor();
     generation++;captureAgain=false;pollEpoch++;eventOrder.reset();layoutDelivery.reset();liveSession=null;active=false;opening=false;error='';capturing=null;terminal=false;
     clearTimeout(timer);clearTimeout(pollTimer);
@@ -1253,7 +1271,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const input=getSnapshot?await getSnapshot():{source:getSource(),mainFile:'main.tex'};
     const snapshot=getSnapshot&&engineToggle?withEmptyWritingPaper(input):input;
     const bibliography=suppliedBibliography(snapshot);
-    return {...snapshot,signature:snapshot.signature??snapshot.source,bibliography,
+    return {...snapshot,authoredSource:input.source,signature:snapshot.signature??snapshot.source,bibliography,
       compilerSource:bibliography?bibliography.compileText(snapshot.source):snapshot.source,
       compilerFiles:bibliography?.files??snapshot.files};
   }
@@ -1267,6 +1285,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(!isDocumentMode() || doc===richEditor?.editor?.state.doc)syncEditMetrics(snapshot.source);
   }
   function refresh(transaction) {
+    if(transaction?.docChanged)titleBlock?.invalidate();
     if(transaction?.docChanged && getSource && needsHanMetrics() && transaction.steps.some(step=>{
       const fragment=step.slice?.content;
       return fragment && /\p{Script=Han}/u.test(fragment.textBetween(0,fragment.size,' ',node=>node.attrs.latex??''));
@@ -1640,6 +1659,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     document.body.classList.toggle('native-tex-primary-open',active&&primary&&acceptsInput());
     document.body.classList.toggle('native-tex-hybrid',Boolean(active&&primary&&engineToggle&&richPage&&acceptsInput()));
     if(!acceptsInput()){
+      titleBlock?.reset();
       leaveRichEditor();
       input.blur();draftInput=null;queuedInput.length=0;
       if(!observation)lastTarget=null;
@@ -1673,6 +1693,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   panel.addEventListener('lineae-native-paper-blank',dismissRichEdit);
   panel.addEventListener('pointerdown',event=>{
     pressedPaper=null;
+    if(event.target.closest?.('.native-title-hit'))return;
     const surface=event.target.closest?.('canvas'),sheet=surface?.parentElement;
     const draft=event.button===0 && sheet && isDocumentMode?.() && overlay?.draftHit(sheet,event.clientX,event.clientY);
     if(draft){
@@ -1724,6 +1745,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           if(rect.width && rect.height && focusRichMath(glyph.field,{
             left:rect.left+rect.width*glyph.fraction,top:rect.top+rect.height/2}))return;
         }else if(focusRichOffset(glyph.element,glyph.fraction<.5?glyph.offset:glyph.end))return;
+      }
+      if(titleBlock?.bodyAnchor(page,x,y)){
+        const tail=titleBodyParagraph?.();
+        if(tail){showRichEditor(page);overlay.reveal(tail,y);focusRichOffset(tail,0);overlay.update();return;}
       }
       const block=focusRichPage(page,x,y,canStartText?.(),candidate=>{
         showRichEditor(page);overlay.reveal(candidate);
@@ -1839,8 +1864,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   relocalize();syncPaperMargins();renderer.setZoom(zoomPercent/100);pdf.setZoom(zoomPercent/100);
   return {
     refresh,documentChanged,relocalize,syncPaperMargins,headerFooterUsesNativePaper,
+    openMetadata:key=>titleBlock?.open(key),editingMetadata:()=>titleBlock?.active(),
     setHeaderFooterMode(value){
       headerFooterMode=value;
+      if(value)titleBlock?.reset();else syncParagraphFrame();
       panel.classList.toggle('header-footer-mode',value);
       if(value&&headerFooterUsesNativePaper()){
         if(document.activeElement===input)input.blur();

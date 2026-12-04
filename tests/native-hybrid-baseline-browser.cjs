@@ -290,6 +290,131 @@ async function testDesktopDocument(browser, origin, initial) {
         return {x:box.left+x*box.width,y:box.top+y*box.height};
       },{x,y});
     }
+    if(process.argv.includes('--title-block')){
+      await freshPage();
+      const hit=key=>sheet.locator('.native-title-hit[data-field="'+key+'"]').first();
+      const field=page.locator('.native-title-input');
+      const inField=async key=>{
+        await expect(field).toBeFocused();
+        await expect(field).toHaveAttribute('aria-label',await hit(key).getAttribute('aria-label'));
+      };
+      await expect(hit('title')).toBeVisible();await expect(hit('author')).toBeVisible();
+      await hit('title').click();await inField('title');
+      await field.dispatchEvent('compositionstart',{data:''});
+      await field.fill('候选');
+      await field.dispatchEvent('keydown',{key:'Enter',isComposing:true,keyCode:229});
+      await field.dispatchEvent('compositionend',{data:'候选'});
+      await field.dispatchEvent('keydown',{key:'Enter'});
+      await inField('title');
+      await field.dispatchEvent('keyup',{key:'Enter'});
+      await field.press('Escape');
+      await expect(field).toBeHidden();
+      await hit('author').click();await field.fill('First author');await field.press('Enter');
+      await expect.poll(()=>liveSource).toContain('\\author{First author}');
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      assert.match(liveSource,/\\title\{\}/);
+      assert.equal(liveSource.match(/\\maketitle\b/g).length,1);
+      await hit('title').click();await field.fill('标题 Title');
+      let release;
+      holdUpdate=new Promise(done=>{release=done;});
+      try{
+        await field.press('Enter');await expect(field).toBeFocused();await expect(field).toHaveValue('First author');
+        await field.fill('草稿 Author');
+      }finally{holdUpdate=null;release();}
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\title{标题 Title}');
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      await expect(field).toBeFocused();await expect(field).toHaveValue('草稿 Author');
+      await field.press('Escape');
+      await hit('author').click();await expect(field).toHaveValue('First author');
+      await field.fill('');await field.press('Enter');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\author{}');
+      await expect(hit('author')).toHaveText(/作者|Author/,{timeout:30000});
+      await hit('date').click();await expect(field).toBeFocused();
+      const today=await field.inputValue();assert.ok(today.length);
+      await field.fill('Discard date');await field.press('Escape');
+      await hit('date').click();await expect(field).toHaveValue(today);await field.press('Enter');
+      assert.ok(!liveSource.includes('\\date{'));
+      await hit('date').click();await field.fill('2026 QA');await field.press('Enter');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\date{2026 QA}');
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      await hit('title').click();await expect(field).toHaveValue('标题 Title');
+      await field.press('Enter');await expect(field).toBeFocused();await expect(field).toHaveValue('');
+      await field.press('Enter');await expect(field).toBeHidden();
+      const bounds=await sheet.boundingBox(),dateBox=await hit('date').boundingBox();
+      await page.mouse.click(bounds.x+bounds.width*.34,dateBox.y+dateBox.height*4);
+      await expect(doc).toBeFocused();
+      await page.keyboard.insertText('Body QA');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('Body QA');
+      await page.keyboard.type('\\');
+      const menu=page.locator('.command-menu input');await expect(menu).toBeFocused();
+      await menu.fill('title');await menu.press('Enter');await inField('title');
+      await field.fill('Command title');await field.press('Enter');await expect(field).toBeFocused();
+      await field.fill('Author QA');await field.press('Enter');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\author{Author QA}');
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      const saved=liveSource;
+      await doc.press('ControlOrMeta+z');
+      await expect.poll(()=>liveSource,{timeout:30000}).toBe(saved.replace('\\author{Author QA}','\\author{}'));
+      await doc.press('ControlOrMeta+Shift+z');
+      await expect.poll(()=>liveSource,{timeout:30000}).toBe(saved);
+      await expect(hit('title')).toBeVisible({timeout:30000});
+      await hit('title').click();await field.fill('');await field.press('Enter');await field.press('Escape');
+      await expect(hit('title')).toHaveText(/标题|Title/,{timeout:30000});
+      await doc.press('ControlOrMeta+z');
+      await expect.poll(()=>liveSource,{timeout:30000}).toBe(saved);
+      for(const name of ['title','author','date','maketitle'])assert.equal(saved.match(new RegExp('\\\\'+name+'\\b','g')).length,1);
+      assert.match(saved,/\\title\{Command title\}/);assert.match(saved,/Body QA/);
+      await hit('title').click();await field.fill('Unsaved');
+      await page.locator('[data-source-mode=split]').click();await expect(field).toBeHidden();await expect(hit('title')).toHaveCount(0);
+      await page.locator('[data-source-mode=source]').click();
+      assert.match(await page.locator('.cm-content').innerText(),/\\title\{Command title\}/);
+      await page.locator('[data-source-mode=body]').click();
+      await expect(hit('title')).toBeVisible({timeout:30000});
+      // Use a real browser file handle in the isolated test origin. Only the
+      // OS picker is substituted; the application writes and closes the file.
+      await page.evaluate(()=>{
+        window.showSaveFilePicker=async()=>(await navigator.storage.getDirectory()).getFileHandle('saved.tex',{create:true});
+      });
+      await page.locator('.ribbon-tabs [data-group=files]').click();
+      await page.locator('[data-tool=saveAs]').click();
+      const bytes=async()=>page.evaluate(async()=>{
+        const dir=await navigator.storage.getDirectory();
+        for await(const [name,handle] of dir)if(name==='saved.tex')return (await handle.getFile()).text();
+        return '';
+      });
+      await expect.poll(bytes).toBe(saved);
+      await page.locator('input#file').setInputFiles({name:'saved.tex',mimeType:'text/plain',buffer:Buffer.from(await bytes())});
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      await hit('author').click();await expect(field).toHaveValue('Author QA');await field.press('Escape');
+      const loadFixture=async text=>{
+        const old=revision;
+        await page.locator('input#file').setInputFiles({name:'date.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+        await expect.poll(()=>paintedSourceAfter(old),{timeout:30000}).toBe(text);
+      };
+      const dynamic=saved.replace('\\date{2026 QA}','\\date{\\today}');
+      await loadFixture(dynamic);
+      await hit('date').click();assert.notEqual(await field.inputValue(),'\\today');await field.press('Enter');
+      await page.locator('[data-source-mode=source]').click();
+      assert.match(await page.locator('.cm-content').innerText(),/\\date\{\\today\}/);
+      await page.locator('[data-source-mode=body]').click();
+      const hidden=dynamic.replace('\\today','');
+      await loadFixture(hidden);await expect(hit('date')).toHaveCount(0);
+      const zoom=page.locator('.document-status input[type=range]');
+      await zoom.fill('100');await hit('title').click();await expect(field).toHaveValue('Command title');
+      await field.press('Escape');
+      // Import an ink-only title block with no trailing paragraph in the
+      // rich model. A click alone must preserve its exact source.
+      const bare='\\documentclass{article}\n\\title{Reopened}\n\\begin{document}\n\\maketitle\n\\end{document}\n';
+      await loadFixture(bare);await expect(hit('date')).toBeVisible({timeout:30000});
+      const reopenedSheet=await sheet.boundingBox(),reopenedDate=await hit('date').boundingBox();
+      await page.mouse.click(reopenedSheet.x+reopenedSheet.width/2,reopenedDate.y+5*reopenedDate.height);
+      await expect(doc).toBeFocused();assert.equal(liveSource,bare);
+      await page.keyboard.insertText('Reopened body');
+      await expect.poll(()=>liveSource,{timeout:30000}).toMatch(/\\maketitle\s+Reopened body\s+\\end\{document\}/);
+      assert.deepEqual(errors,[]);
+      console.log('PASS Lua paper: placeholders, author first, title handoff during reflow, cancel, clearing, date, body click, command, modes and reimport');
+      return;
+    }
     if(process.argv.includes('--lines-and-cells')){
       await require('./native-hybrid-lines-and-cells.cjs')({page,doc,sheet,paperPoint,paintedSourceAfter,
         frame:()=>published,revision:()=>revision,

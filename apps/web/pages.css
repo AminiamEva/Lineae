@@ -2072,3 +2072,22 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 @media (prefers-reduced-transparency:reduce) {
   .start-page { background:light-dark(#fafbfe,#272a33); -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
+
+/* LuaLaTeX owns the printed ink. Only a missing field paints a prompt. */
+#native-tex-preview .native-title-hit {
+  position:absolute; z-index:2; transform:translate(-50%,-50%); cursor:text;
+  border:0; min-width:1ch; padding:0; margin:0; border-radius:4px;
+  background:transparent; color:rgba(30,30,30,.38); text-align:center;
+  font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
+  line-height:1; white-space:nowrap;
+}
+#native-tex-preview .native-title-hit:hover,#native-tex-preview .native-title-hit:focus-visible {
+  background:rgba(120,135,145,.12);
+}
+.native-title-input {
+  position:fixed; z-index:100; transform:translate(-50%,-50%); box-sizing:border-box;
+  padding:.1em .25em; margin:0; border:0; border-radius:4px; outline:1px solid #a2aab2;
+  color:#151515; background:#fff; text-align:center;
+  font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
+}
+.native-title-notice { position:fixed; z-index:100; inset:auto 1em 3em auto; padding:.6em; background:Canvas; color:CanvasText; }
