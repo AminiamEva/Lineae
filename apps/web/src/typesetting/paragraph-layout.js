@@ -1,4 +1,4 @@
-import {createFontMeasurement,xeMathLayout12,xeMathWidth12} from './font-measurement.mjs';
+import {createFontMeasurement,mathFontContract,xeMathLayout12,xeMathWidth12} from './font-measurement.mjs';
 import {layoutScale,lineBoxAscent} from './layout-geometry.js';
 import {fandolPairs} from './fandol-pairs.mjs';
 import {fandolPunctuation} from './fandol-punctuation.mjs';
@@ -111,7 +111,7 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
     else if(child.isInline){
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
       const mathLayout=profile.engine==='xelatex'&&math&&!(options.cjkMath&&containsCjk(child.attrs.latex))
-        ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize)):null;
+        ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize),options.mathFont):null;
       atoms.set(text.length,{from,kind:child.type.name,simpleMath:math&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,
         width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});
       text+='\ufffc'.repeat(child.nodeSize);
@@ -234,7 +234,9 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
       if(after)emit({type:'glue',width:after,stretch:0,shrink:afterShrink,from:from+value.length,to:from+value.length,cjk:true});
       // 行尾禁则: an opening punctuation may not end a line.
       if(rules.noBreakAfter&&pieces[n+1]&&!/^\s*$/.test(pieces[n+1][0]))emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
-    }else if(/^[A-Za-z]{5,}$/.test(value)){
+    }else if(options.hyphenation!=='none'&&/^[A-Za-z]{5,}$/.test(value)){
+      // Only the English dictionary exists; any other declared language turns
+      // hyphenation off instead of quietly applying English patterns.
       const exception=options.exceptions.get(value.toLowerCase());
       const parts=exception?exception.map((part,i)=>value.slice(exception.slice(0,i).join('').length,exception.slice(0,i+1).join('').length)):profile.englishHyphenation(value,{leftMin:options.leftHyphenMin,rightMin:options.rightHyphenMin});let position=0;
       for(let i=0;i<parts.length;i++){
@@ -270,7 +272,10 @@ function tokensFor(editor,node,start,element,options,profile,metric,lineWidth,me
         if(options.checkSingle&&!trailing)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
       }else if(!refOutgoing&&mixed){
         const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-        if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'&&nextMath?options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
+        // xeCJK's default \CJKecglue is a plain space, so a break there is legal;
+        // only an explicit tie (~/\nobreakspace) carries the \penalty10000.
+        const tie=profile.engine==='xelatex'?(nextMath?options.cjkEcGlue.tie:options.cjkEcGlueTouched&&options.cjkEcGlue.tie):!options.ctex||options.cjkEcGlueTouched;
+        if(glue.width||glue.stretch||glue.shrink){if(tie)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
       }else if(!refOutgoing&&(valueCjk||isCjkPunctuation(value))&&(nextCjk||isCjkPunctuation(next))){
         const glue=cjkCjkGlue(localEm,local);
         emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});
@@ -292,7 +297,7 @@ function layoutXeCaption(dom,options,profile,metric,measure){
   captionText.normalize();
   if(!containsCjk(captionText.textContent))return;
   const em=parseFloat(getComputedStyle(captionText).fontSize);
-  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em)===null))return;
+  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em,options.mathFont)===null))return;
   const segments=[],textPositions=new Map(),mathPositions=new Map();
   let size=0;
   for(const child of [...captionText.childNodes]){
@@ -445,7 +450,7 @@ function layoutXeTableCaption(caption,options,profile,metric,measure){
   captionText.normalize();
   if(!containsCjk(captionText.textContent))return;
   const em=parseFloat(getComputedStyle(captionText).fontSize);
-  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em)===null))return;
+  if([...captionText.querySelectorAll('math-field')].some(field=>xeMathWidth12(field.value,em,options.mathFont)===null))return;
   const segments=[],textPositions=new Map(),mathPositions=new Map();
   let size=0;
   for(const child of [...captionText.childNodes]){
@@ -679,6 +684,10 @@ export function installParagraphLayout(editor,profile){
     const cjkOptions=resolveCjkOptions(preamble,chineseProfile);
     if(declarations.declarations.length)cjkOptions.cjkClassify=declarations.classify;
     const entries=[],options={...profile.paragraphParameters(preamble),...cjkOptions};let signature=preamble;
+    // A declared unicode-math/mathspec/stix2 setup keeps the browser-measured
+    // field widths: the fixed 12pt Computer Modern tables would be pseudo-CM.
+    if(profile.engine==='xelatex')options.mathFont=mathFontContract(preamble,profile.engine,
+      globalThis.document?.fonts?[...document.fonts]:[]);
     const page=editor.view.dom.closest('.document-page');
     const intextsepText=page?getComputedStyle(page).getPropertyValue('--image-intextsep').trim():'';
     const intextsep=intextsepText?cssLengthPx(intextsepText):cssLengthPx('12pt');
@@ -688,7 +697,6 @@ export function installParagraphLayout(editor,profile){
     // calibration below, which was verified against a real XeLaTeX box dump.
     if(profile.engine==='xelatex'&&/SimSun/i.test(family??''))options.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
     const metric = profile.cjk.assess?.(preamble, family).metric;
-    const supportsCjk = metric || profile.cjk.supports?.(options, family);
     const pending=[];
     const cacheCaptions=profile.engine==='xelatex'&&!page?.hasAttribute('data-pagination-full')&&
       !editor.view.dom.querySelector('.document-image[data-wrap="true"]');
@@ -751,7 +759,7 @@ export function installParagraphLayout(editor,profile){
       wrap.dom.dataset.wrapStart='0';
       wrap.marginTop=marginTop;wrap.marginBottom=marginBottom;
     }
-    const visit=(node,start)=>{
+    const visit=(node,start,scope={parameters:{}})=>{
       if(node.type.name==='documentImage'){
         const dom=editor.view.nodeDOM(start);
         if(dom&&profile.engine==='xelatex'&&!node.attrs.wrap){
@@ -775,7 +783,11 @@ export function installParagraphLayout(editor,profile){
         elementRect.width/zoom-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth);
       const displayContinuation=profile.engine==='xelatex'&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
       const indent=displayContinuation?0:parseFloat(style.textIndent)||0;
-      const classBaseline=topLevel&&node.type.name==='paragraph'?cssLengthPx(classFrame.baselineSkip):0;
+      // TeX takes the interline glue (and the glue's 0.08\baselineskip) from
+      // the \baselineskip at \par, so a paragraph-level declaration snapshot
+      // replaces the class frame value and the computed style carries it.
+      const localBaseline=topLevel&&node.type.name==='paragraph'&&node.attrs?.texDeclaration?.lineHeight;
+      const classBaseline=topLevel&&node.type.name==='paragraph'&&!localBaseline?cssLengthPx(classFrame.baselineSkip):0;
       const lineHeightLayout=classBaseline||parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2||16;
       const lineHeight=lineHeightLayout*zoom;
       const active=pending.filter(wrap=>wrap.remaining===null||wrap.remaining>0);
@@ -805,11 +817,15 @@ export function installParagraphLayout(editor,profile){
         if(active.length)consume(estimate());
         return false;
       }
+      // The nearest source-backed environment contributes its babel language
+      // and its part's leading line-breaking parameters; everything else comes
+      // from the document snapshot.
+      const scoped={...options,...scope.parameters,...(scope.language?{hyphenation:scope.language==='english'?'english':'none'}:{})};
       if(work)work.paragraphs++;
-      const {items}=tokensFor(editor,node,start,element,{...options,linewidthPx:baseWidth,parindentPx:indent,baselineSkipPx:classBaseline||undefined},profile,metric,baseWidth,measure);
+      const {items}=tokensFor(editor,node,start,element,{...scoped,linewidthPx:baseWidth,parindentPx:indent,baselineSkipPx:classBaseline||undefined},profile,metric,baseWidth,measure);
       const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
-      const wrapOptions=wraps.length?{...options,tolerance:9999}:options;
-      const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,texFinalPass:profile.texFinalPass,emergencyStretch:options.emergency?texDimension(options.emergency,parseFloat(style.fontSize)):0});
+      const wrapOptions=wraps.length?{...scoped,tolerance:9999}:scoped;
+      const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
       if(!plan){if(active.length)consume(estimate());return false;}
       // The token stream ends with infinite glue and a forced penalty. If the
       // optimizer leaves them on a trailing line with no text, rendering a
@@ -890,9 +906,37 @@ export function installParagraphLayout(editor,profile){
       if(active.length)consume(plan.lines.length);
       return false;
     };
+    // Environment scope comes from the source-backed blockquote itself; parts
+    // carry the assignments that led their content, so leaving the blockquote
+    // restores the outer scope with no extra stack.
+    const partScope=(node,index,scope)=>{
+      const saved=node.attrs?.environmentSource;
+      const part=saved?.parts?.find(part=>index>=part.index&&index<part.index+part.count);
+      return part?.parameters?{language:scope.language,parameters:{...scope.parameters,...part.parameters}}:scope;
+    };
+    const enterScope=(block,scope)=>{
+      const saved=block.attrs?.environmentSource;
+      return saved?{language:saved.language??scope.language,parameters:scope.parameters}:scope;
+    };
+    const walk=(node,start,scope)=>{
+      node.forEach((child,offset,index)=>{
+        const at=start+1+offset,childScope=partScope(node,index,scope);
+        if(child.type.name==='blockquote')walk(child,at,enterScope(child,childScope));
+        else if(child.type.name==='paragraph'||child.type.name==='heading'||child.isLeaf)visit(child,at,childScope);
+        else walk(child,at,childScope);
+      });
+    };
     if(paragraphPosition!==null){
       const {doc}=editor.state,node=doc.nodeAt(paragraphPosition);
-      visit(node,paragraphPosition);
+      let scope={parameters:{}};
+      const position=doc.resolve(paragraphPosition);
+      for(let depth=0;depth<=position.depth;depth++){
+        const ancestor=position.node(depth);
+        if(ancestor.type.name!=='blockquote')continue;
+        const part=ancestor.attrs?.environmentSource?.parts?.find(part=>position.index(depth)>=part.index&&position.index(depth)<part.index+part.count);
+        scope={language:ancestor.attrs?.environmentSource?.language??scope.language,parameters:{...scope.parameters,...part?.parameters}};
+      }
+      visit(node,paragraphPosition,scope);
       const end=paragraphPosition+node.nodeSize,previous=key.getState(editor.state);
       const replaced=previous.find(paragraphPosition,end).filter(d=>d.from>=paragraphPosition&&d.to<=end);
       const next=previous.remove(replaced).add(doc,entries);
@@ -904,7 +948,7 @@ export function installParagraphLayout(editor,profile){
       return;
     }
     wrappedParagraphs=new WeakSet();
-    editor.state.doc.descendants(visit);
+    walk(editor.state.doc,-1,{parameters:{}});
     if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget')){
       layoutCaption(caption,caption.querySelector(':scope > .table-caption-text'),
         caption.querySelector(':scope > .table-caption-label'),()=>layoutXeTableCaption(caption,{...options},profile,metric,measure));

@@ -142,6 +142,7 @@ const EXPECTED_MIXED = new Set([
   'chinese/toc-default-book.tex',         // \typeout machine directives stay Raw
   'chinese/toc-default-report.tex',       // \typeout machine directives stay Raw
   'chinese/toc-structure.tex',            // \typeout machine directives stay Raw
+  'chinese/xelatex-1c-matrix.tex',        // LIENAE \typeout probe block stays Raw
   'xelatex-references/environments/E074-reference.tex', // custom comment-based environment stays Raw
   'xelatex-references/environments/E324-refcontext.tex', // bibliography scope stays source-backed
   'xelatex-references/environments/E619-references.tex', // custom bibliography stays source-backed

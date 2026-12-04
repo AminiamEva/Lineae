@@ -1,5 +1,7 @@
 import {sourceStructure,staticCommands} from './source-structure.mjs';
 import {group,trivia,environmentEnd} from './tblr.mjs';
+import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inline.mjs';
+import {canonicalLanguage} from '../src/typesetting/paragraph-parameters.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
 import {fullwidthOptions} from './fullwidth.mjs';
 import {supportedMathBody} from './math-environments.mjs';
@@ -46,7 +48,14 @@ const TEXT_ENVIRONMENTS=new Map([
   ['tightcenter',{definition:'tightcenter'}],
   ['color',{optional:1,arguments:1,color:true}],
   ['colormixin',{arguments:1,color:true}],
+  // babel language scopes: otherlanguage must name a known language, otherwise
+  // it stays Raw like any unsupported environment.
+  ['english',{}],
+  ['otherlanguage',{optional:1,arguments:1,language:true}],
 ]);
+// \begin{small}, \begin{em}, ... are groups around the same font declaration
+// the inline parser already understands.
+for(const name of declarationEnvironments.keys())TEXT_ENVIRONMENTS.set(name,{});
 
 function environmentAllowed(name,documentClass) {
   const config=TEXT_ENVIRONMENTS.get(name);
@@ -89,7 +98,9 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     bodyStart=argument.end;
   }
   const close=environmentEnd(source,start,open[1]);
-  return close?{name:open[1],bodyStart,bodyEnd:close.start,end:close.end,atomic:Boolean(config.atomic),
+  const language=open[1]==='english'?'english':config.language?canonicalLanguage(parameters.at(-1)??''):null;
+  if(config.language&&!language)return null;
+  return close?{name:open[1],language,bodyStart,bodyEnd:close.start,end:close.end,atomic:Boolean(config.atomic),
     ...((config.provider||config.atomic||config.color)&&{parameters})}:null;
 }
 
@@ -132,27 +143,56 @@ export function textEnvironmentNames() {
 
 // These declarations are retained in the source, not approximated as CSS.
 // Only leading declarations are separated from a paragraph. A declaration in
-// the middle of unsupported text keeps that entire fragment Raw.
+// the middle of unsupported text keeps that entire fragment Raw. The size
+// declarations among them are reported as steps so the paragraph can carry
+// their effect; the rest (\zihao, lengths, vspace) stay layout-only bytes.
+const strippedDeclaration=/^\\(zihao\*?|setlength|addtolength|fontsize|selectfont|vspace\*?|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])/;
+const sizeName=/^(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)$/;
+// Leading numeric line-breaking assignments take effect for this part only; the
+// names match paragraphParameters keys so the layout can overlay them.
+const lineBreakingDeclaration=/^\\(pretolerance|tolerance|linepenalty|hyphenpenalty|adjdemerits|doublehyphendemerits|finalhyphendemerits|lefthyphenmin|righthyphenmin)(?![A-Za-z])\s*(?:=\s*)?(-?\d+)/;
+const PARAMETER_KEYS={pretolerance:'pretolerance',tolerance:'tolerance',linepenalty:'linePenalty',hyphenpenalty:'hyphenPenalty',adjdemerits:'adjDemerits',doublehyphendemerits:'doubleHyphenDemerits',finalhyphendemerits:'finalHyphenDemerits',lefthyphenmin:'leftHyphenMin',righthyphenmin:'rightHyphenMin'};
 function contentStart(source,start,end) {
   let cursor=trivia(source,start);
+  const steps=[],parameters={};
   while(cursor<end) {
-    const command=/^\\(zihao\*?|setlength|addtolength|fontsize|selectfont|vspace\*?|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])/.exec(source.slice(cursor));
+    const parameter=lineBreakingDeclaration.exec(source.slice(cursor));
+    if(parameter){
+      parameters[PARAMETER_KEYS[parameter[1]]]=Number(parameter[2]);
+      cursor=trivia(source,cursor+parameter[0].length);
+      continue;
+    }
+    const command=strippedDeclaration.exec(source.slice(cursor));
     if(!command)break;
     let next=trivia(source,cursor+command[0].length);
     const count=/^(setlength|addtolength|fontsize)$/.test(command[1])?2:/^(zihao|vspace)/.test(command[1])?1:0;
     let valid=true;
     for(let i=0;i<count;i++){const arg=group(source,next);if(!arg||arg.end>end){valid=false;break;}next=trivia(source,arg.end);}
     if(!valid)break;
+    if(sizeName.test(command[1]))steps.push({size:{name:command[1]}});
+    else if(command[1]==='selectfont')steps.push({selectfont:true});
+    else if(command[1]==='fontsize'){
+      // \fontsize alone selects nothing; only a following \selectfont does.
+      const sizeArg=group(source,trivia(source,cursor+command[0].length));
+      const baselineArg=sizeArg&&group(source,trivia(source,sizeArg.end));
+      const select=/^\\selectfont(?![A-Za-z])/.exec(source.slice(next));
+      if(baselineArg&&select&&next+select[0].length<=end) {
+        steps.push({size:{pt:Number.parseFloat(sizeArg.value),baseline:Number.parseFloat(baselineArg.value)}});
+        next=trivia(source,next+select[0].length);
+      }
+    }
     cursor=next;
   }
-  return Math.min(cursor,end);
+  return {start:Math.min(cursor,end),steps,parameters};
 }
 
-export function importTextEnvironment(source,importChildren,{includeQuote=false,documentClass=null,environmentDefinitions,colors}={}) {
+export function importTextEnvironment(source,importChildren,{includeQuote=false,documentClass=null,declaration=null,environmentDefinitions,colors}={}) {
   const start=source.length-source.trimStart().length,env=textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions);
   if(!env || source.slice(env.end).trim() || [...sourceStructure(source)].some(t=>t.kind==='invalid'))return null;
   if(env.name==='spacing'&&!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(env.parameters[0]?.trim()))return null;
   if(env.name==='fullwidth'&&fullwidthOptions(env.parameters[0])===null)return null;
+  const step=declarationEnvironments.get(env.name);
+  const childDeclaration=step?applyDeclaration(declaration??neutralDeclaration(),step):declaration;
   let ink=null,scope=colors;
   if(env.name==='color'||env.name==='colormixin'){
     if(!scope||env.name==='colormixin'&&!scope.xxcolor||environmentDefinitions?.definitions.has(env.name))return null;
@@ -167,16 +207,19 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
   }
   const content=[],parts=[];
   const append=(from,to,layout=true)=>{
-    if(layout)from=contentStart(source,from,to);
+    let partDeclaration=childDeclaration,parameters=null;
+    if(layout){const stripped=contentStart(source,from,to);from=stripped.start;
+      partDeclaration=stripped.steps.reduce((state,delta)=>applyDeclaration(state,delta),childDeclaration);
+      if(Object.keys(stripped.parameters).length)parameters=stripped.parameters;}
     if(!source.slice(from,to).trim())return;
     const raw=source.slice(from,to);
-    const nodes=importChildren(raw,scope);
+    const nodes=importChildren(raw,partDeclaration??undefined,scope??undefined);
     scope=bodyColorContext(raw,scope);
     if(!nodes.length)return;
     // Snapshot values, never aliases into the editable AST. A nested container
     // already owns its source; storing its full snapshot again grows exponentially.
     const original=nodes.map(n=>n.attrs?.environmentSource?{type:'raw',attrs:{source:n.attrs.environmentSource.source}}:structuredClone(n));
-    parts.push({from,to,index:content.length,count:nodes.length,nodes:original,protected:nodes.some(n=>n.type==='raw')});content.push(...nodes);
+    parts.push({from,to,index:content.length,count:nodes.length,nodes:original,protected:nodes.some(n=>n.type==='raw'),...(parameters&&{parameters})});content.push(...nodes);
   };
   const body=source.slice(env.bodyStart,env.bodyEnd);
   let cursor=env.bodyStart;
@@ -201,7 +244,7 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
   return {type:'blockquote',attrs:{latexEnvironment:env.name,
     ...(env.atomic&&{atomicBox:true}),
     ...(env.parameters&&{environmentParameters:env.parameters}),...(ink&&{environmentColor:ink}),
-    environmentSource:{source,name:env.name,parts,count:content.length}},content};
+    environmentSource:{source,name:env.name,...(env.language&&{language:env.language}),parts,count:content.length}},content};
 }
 
 export function serializeTextEnvironment(node,serialize) {

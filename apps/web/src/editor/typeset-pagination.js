@@ -807,6 +807,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       editor.view.dom.style.fontKerning = kerning;
       editor.view.dom.style.fontVariantLigatures = profile.latinFeatures.ligatures;
     }
+    else if (engineProfile.engine === 'xelatex') {
+      // prosemirror-view's editing stylesheet turns common ligatures off;
+      // XeLaTeX's default fontspec shaping keeps them and the Canvas
+      // measurement assumes them. Restore the shaping defaults for paint.
+      editor.view.dom.style.fontFeatureSettings = 'normal';
+      editor.view.dom.style.fontKerning = 'normal';
+      editor.view.dom.style.fontVariantLigatures = 'normal';
+    }
     else {
       editor.view.dom.style.removeProperty('font-feature-settings');
       editor.view.dom.style.removeProperty('font-kerning');

@@ -37,23 +37,31 @@ function importedTableCells(row,specs,layout) {
 
 const rawNode = source => ({type:'raw', attrs:{source}});
 
-function inlineContent(text, groups=false, colors) {
+function inlineContent(text, groups=false, options={}) {
+  const declaration = options.declaration ?? null;
+  const parse = (source, state) => parseInline(source, 0, {
+    groups, state, base: declaration, colors: options.colors,
+    namedSizes, linespread: namedSizes.linespread,
+    ...(options.track && {track: options.track}),
+  });
   let parsed;
   if (text.includes('\\begin{math}')) {
     parsed = [];
     let cursor = 0;
+    let state = declaration;
     for (const token of sourceStructure(text)) {
       if (!token.topLevel || token.kind !== 'begin' || token.value !== '\\begin{math}') continue;
       const close = environmentEnd(text, token.index, 'math');
-      const prefix = parseInline(text.slice(cursor, token.index), 0, {groups,colors});
+      const prefix = parse(text.slice(cursor, token.index), state);
       if (!close || !prefix) return null;
+      state = options.track?.end ?? state;
       parsed.push(...prefix, {math: text.slice(token.end, close.start), delimiters: ['math']});
       cursor = close.end;
     }
-    const suffix = parseInline(text.slice(cursor), 0, {groups,colors});
+    const suffix = parse(text.slice(cursor), state);
     if (!suffix) return null;
     parsed.push(...suffix);
-  } else parsed = parseInline(text,0,{groups,colors});
+  } else parsed = parse(text, declaration);
   if (!parsed) return null;
   function convert(parts, marks = []) {
     return parts.flatMap(part => {
@@ -93,6 +101,22 @@ function inlineContent(text, groups=false, colors) {
     });
   }
   try { return convert(parsed); } catch { return null; }
+}
+
+// The paragraph-start size/series/shape/family and the paragraph-end
+// baselineskip as CSS-ready strings; the paragraph carries them so the DOM,
+// the Canvas measurement and the TeX line breaking read one snapshot.
+// TeX takes the interline glue from the baselineskip in effect at \par.
+function declarationAttrs(base, end) {
+  const attrs={};
+  const size=base?.size?.pt!=null?Number(base.size.pt):base?.size?.name?namedSizes[base.size.name]:namedSizes.normalsize;
+  if(size!=null&&size!==namedSizes.normalsize)attrs.fontSize=size+'pt';
+  if(base?.bold)attrs.fontWeight='bold';
+  if(base?.italic)attrs.fontStyle='italic';
+  if(base?.family==='tt')attrs.fontFamily='mono';
+  const baseline=end?.baseline;
+  if(baseline!=null&&namedSizes.baselines&&baseline!==namedSizes.baselines.normalsize)attrs.lineHeight=baseline+'pt';
+  return Object.keys(attrs).length?attrs:null;
 }
 
 let headingBase = null;
@@ -383,7 +407,8 @@ export function multicolParts(source){
 
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
-  const textEnvironment=importTextEnvironment(block,(source,colors)=>importBlocks(source,{...options,colors,groups:true,environmentDepth:(options.environmentDepth??0)+1}),options);
+  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors});
+  const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return textEnvironment;
   const theorem=theoremParts(block);
   if(theorem) {
@@ -442,6 +467,12 @@ export function importBlock(block, options={}) {
   }
   const quote = text.match(/^\\begin\{quote\}([\s\S]*?)\\end\{quote\}$/);
   if (quote) {
+    // A quote that nests a font-declaration environment keeps its bytes through
+    // the source-backed container; a plain quote keeps the canonical form.
+    if (/\\begin\{(?:small|footnotesize|scriptsize|large|sl|itshape|bfseries|ttfamily|em)\}/.test(quote[1])) {
+      const backed=importTextEnvironment(block,importChildren,{includeQuote:true,documentClass:options.documentClass,declaration:options.declaration??null,environmentDefinitions:options.environmentDefinitions,colors:options.colors});
+      if(backed)return backed;
+    }
     const content = paragraphs(quote[1]);
     if (!content) return rawNode(block);
     return { type: 'blockquote', content: content.length ? content : [{ type: 'paragraph' }] };
@@ -454,7 +485,7 @@ export function importBlock(block, options={}) {
   const tabularx=importTabularx(block,inlineContent);
   if(tabularx)return tabularx;
   if(options.engine!=='lualatex'&&options.engine!=='pdflatex'){
-    const extended=importExtendedTabular(block,text=>inlineContent(text,false,options.colors),options.colors);
+    const extended=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors);
     if(extended)return extended;
   }
   const tableFloat = parseTableFloat(text);
@@ -547,13 +578,22 @@ export function importBlock(block, options={}) {
     };
   }
   const indentation = /^\\(noindent|indent)(?![A-Za-z])[ \t]*/.exec(text);
-  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups,options.colors);
+  const track = {};
+  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups,{declaration:options.declaration??null,track,colors:options.colors});
   // A block whose only bytes are comments has no AST content. Keep it Raw so
   // canonical regeneration preserves the comment instead of dropping it.
-  if (content && !content.length && /%/.test(text)) return rawNode(block);
+  if (content && !content.length) {
+    if (/%/.test(text)) return rawNode(block);
+    // Declaration-only lines produce no output in TeX. Keep their bytes as an
+    // invisible layout command instead of an empty paragraph. \noindent still
+    // needs its editable paragraph: it is the paragraph switch, not a declaration.
+    if (text.trim() && !/^\\(?:no)?indent(?![A-Za-z])/.test(text.trim())) return {type:'layoutCommand', attrs:{command:text.trim()}};
+  }
   if (content) {
+    const declaration=declarationAttrs(options.declaration??null,track.end);
     const attrs = {
       ...wrapped.attrs,
+      ...(declaration && {texDeclaration: declaration}),
       ...(options.colors?.explicit&&{paragraphColor:colorHex(mixedColor(options.colors.current,options.colors))}),
       ...(indentation && {
         indent: indentation[1] === 'indent',
@@ -680,11 +720,12 @@ function importSegment(block,options) {
 export function importBlocks(block, options={}) {
   if (Array.from(sourceStructure(block)).some(token => token.kind === 'invalid')) return [rawNode(block)];
   if((options.environmentDepth??0)>32)return [rawNode(block)];
+  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors});
   if(options.engine!=='lualatex'&&options.engine!=='pdflatex'&&/^\s*\\noindent(?![A-Za-z])/.test(block)){
-    const table=importExtendedTabular(block,text=>inlineContent(text,false,options.colors),options.colors);
+    const table=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors);
     if(table)return [table];
   }
-  const textEnvironment=importTextEnvironment(block,(source,colors)=>importBlocks(source,{...options,colors,groups:true,environmentDepth:(options.environmentDepth??0)+1}),options);
+  const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return [textEnvironment];
   const theorem=theoremParts(block);
   if(theorem) {
