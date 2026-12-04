@@ -2026,7 +2026,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         document.body.classList.contains('native-tex-hybrid') && children.length===doc.childCount &&
         children.every((el,i)=>el.parentNode===editable && el.tagName==='P' && doc.child(i).type.name==='paragraph' &&
           doc.child(i).content.content.every(child=>child.isText))){
-      singleSheet={width:editable.clientWidth,bodyBottom:lastBodyBottom};
+      singleSheet={width:editable.clientWidth,bodyBottom:pageHeight-marginBottom};
     }
     delete page.dataset.paginationMeasuring;
     if(reuse){
