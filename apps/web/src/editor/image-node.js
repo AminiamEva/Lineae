@@ -378,12 +378,22 @@ export const DocumentImage = Node.create({
       captionText.addEventListener('keydown',event=>{
         if(event.key==='Enter'){event.preventDefault();captionText.blur();}
       });
-      captionText.addEventListener('focus',()=>focusCaptionSource(captionText,node.attrs.caption??''));
+      let renderedCaption;
+      const renderCaption=()=>{
+        const source=node.attrs.caption??'';
+        if(source===renderedCaption)return;
+        renderCaptionPreview(captionText,source);
+        renderedCaption=source;
+      };
+      captionText.addEventListener('focus',()=>{
+        renderedCaption=undefined;
+        focusCaptionSource(captionText,node.attrs.caption??'');
+      });
       captionText.addEventListener('blur',()=>{
         const text=captionText.textContent.trim();
         if(text!==(node.attrs.caption??''))update({caption:text},node);
         else {
-          renderCaptionPreview(captionText,node.attrs.caption??'');
+          renderCaption();
           measureCaption();
           captionText.dispatchEvent(new CustomEvent('lineae-caption-layout',{bubbles:true}));
         }
@@ -636,7 +646,7 @@ export const DocumentImage = Node.create({
         }
         image.alt=node.attrs.path;
         syncHandleVisibility();
-        if(document.activeElement!==captionText)renderCaptionPreview(captionText,node.attrs.caption??'');
+        if(document.activeElement!==captionText)renderCaption();
         const captionEnabled=node.attrs.captionEnabled;
         caption.hidden=!captionEnabled;
         caption.dataset.captionNumbered=String(Boolean(captionEnabled && node.attrs.captionNumbered!==false));

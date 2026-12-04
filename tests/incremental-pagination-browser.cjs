@@ -299,6 +299,7 @@ $R_1$ & $C_2$
     for(const kind of ['documentImage','table']){
       const changed=await page.locator('.ProseMirror').evaluate((root,kind)=>{
         window.plans=[];
+        window.unchangedCaptionFields=[...root.querySelectorAll('.document-image:not(:first-of-type) .document-caption-text math-field')];
         const {editor}=root,view=editor.view;
         let target;
         view.state.doc.forEach((node,position)=>{
@@ -314,6 +315,8 @@ $R_1$ & $C_2$
       assert.match(await page.locator(captionText).first().textContent(),/补充说明。/);
       await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full));
       await settled();
+      assert.ok(await page.evaluate(()=>window.unchangedCaptionFields.length>0&&
+        window.unchangedCaptionFields.every(field=>field.isConnected)),'unchanged image captions retain their preview fields');
       const captionWork=await page.evaluate(()=>window.plans.map(plan=>plan.work.tex?.captions??0));
       assert.equal(Math.max(...captionWork),1,`editing a ${kind} caption only reshapes that caption (${captionWork})`);
     }
