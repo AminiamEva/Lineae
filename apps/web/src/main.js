@@ -131,7 +131,7 @@ import { Plugin, Selection, NodeSelection, TextSelection } from '@tiptap/pm/stat
 import {canSplit} from '@tiptap/pm/transform';
 import { DOMParser as ProseMirrorParser, Fragment } from '@tiptap/pm/model';
 import { CellSelection } from '@tiptap/pm/tables';
-import { parseDocument } from '../latex/document.mjs';
+import { parseDocument, replacePlainDocumentText } from '../latex/document.mjs';
 import { eolAt } from '../latex/eol.mjs';
 import { exportDocument } from '../latex/packages.mjs';
 import { alignmentLabelRange, appendAlignmentPair, displayEnvironment, numberedMathRows } from '../latex/math-environments.mjs';
@@ -1578,11 +1578,14 @@ editor.on('update', ({transaction}) => {
     }
   }
   if (paragraph && editor.state.doc.eq(transaction.doc)) {
+    const editedParts=activeEngine==='xelatex'&&projection?.text===importedSource&&
+      replacePlainDocumentText(documentParts,paragraph.changes);
     if(sourceView.value===importedSource)sourceView.applyChanges(paragraph.changes);
     importedSource=paragraph.draft;
     importedSnapshot=JSON.stringify(editor.getJSON());
+    verifiedRichSource={doc:editor.state.doc,text:importedSource};
     const previousPreamble=documentParts.start;
-    documentParts=parseDocument(importedSource,{fragment:projectFileKind==='tex'});
+    documentParts=editedParts||parseDocument(importedSource,{fragment:projectFileKind==='tex'});
     projection=paragraph.projection;
     if(documentParts.start!==previousPreamble){
       renderMeta();
@@ -1836,6 +1839,9 @@ function applyPageSetup(){
   documentPage.dataset.captionLanguage=chinese.scheme==='chinese'?'zh':'en';
   documentPage.dataset.figureName=chinese.names.figurename;
   documentPage.dataset.tableName=chinese.names.tablename;
+  for(const label of documentPage.querySelectorAll('.table-caption-label')){
+    if(label.dataset.captionName!==chinese.names.tablename)label.dataset.captionName=chinese.names.tablename;
+  }
   documentPage.dataset.abstractName=chinese.names.abstractname;
   documentPage.dataset.proofName=chinese.names.proofname;
   documentPage.dataset.contentsName=chinese.names.contentsname;
@@ -1967,6 +1973,7 @@ function scheduleDesktopTitle(){
 let documentGeneration=0;
 let importedSource=null;
 let importedSnapshot=null;
+let verifiedRichSource=null;
 function readMeta(key) {
   return documentMetadata(documentParts.start,key)?.value??'';
 }
@@ -2121,6 +2128,7 @@ typesetPagination?.setTableContinuation(config.value.interface.continuedTables);
 window.addEventListener('lineae-image-layout',()=>{typesetPagination?.refresh();syncImageTab?.();});
 function source() {
   if(projectDocument.composition)return projectExplorer.model.file(projectDocument.composition.rootId).draft;
+  if(verifiedRichSource?.doc===editor.state.doc&&verifiedRichSource.text===importedSource)return importedSource;
   const document=editor.getJSON();
   const untouched=importedSnapshot!==null && importedSnapshot===JSON.stringify(document);
   // Viewing an imported document must not repair its TeX or serialize visual
@@ -4591,7 +4599,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     return true;
   },
   focusRichPage:(page,x,y,empty,show)=>{
-    const sheet=documentPage.querySelectorAll('.document-sheet')[page-1]??documentPage;
+    const sheet=documentPage.querySelector('.document-sheets')?.children[page-1]??documentPage;
     const rect=sheet.getBoundingClientRect();
     const left=rect.left+x*rect.width,top=rect.top+y*rect.height;
     // When the capture has no semantic hit, only enter a visible text run.
@@ -6106,8 +6114,11 @@ function runNativeMathToolbarCommand(command,fallback){
   if(nativeTexPreview.hasNativeMathFocus?.())return nativeTexPreview.runMathCommand(command);
   return fallback();
 }
-groupButton(mathGroup,'frac',()=>runNativeMathToolbarCommand('frac',
-  ()=>insertMath(false,'\\frac{\\placeholder{}}{\\placeholder{}}')));
+groupButton(mathGroup,'frac',()=>runNativeMathToolbarCommand('frac',()=>{
+  const field=activeMath();
+  if(field)return runMathShortcut('frac',field,{repeat:false});
+  return insertMath(false,'\\frac{\\placeholder{}}{\\placeholder{}}');
+})).dataset.shortcut='math.frac';
 groupButton(mathGroup,['公式换行','Math line break'],()=>nativeTexPreview.hasNativeMathFocus?.()
   ?nativeTexPreview.runMathCommand('enterLine'):activeMath()?.dispatchEvent(new Event('lineae-math-newline')));
 groupButton(mathGroup,['退出公式','Exit formula'],()=>nativeTexPreview.hasNativeMathFocus?.()

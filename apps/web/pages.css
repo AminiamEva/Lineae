@@ -1128,10 +1128,16 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   --visible-page-gap:var(--page-gap);
 }
 .document-sheets { z-index:auto; gap:var(--visible-page-gap); }
-.document-sheet {
+:is(.document-sheet,.document-sheet-placeholder) {
   flex-basis:calc(var(--page-height,11in)
     - (var(--page-margin-top,44.027mm) - var(--visible-page-top))
     - (var(--page-margin-bottom,42.070mm) - var(--visible-page-bottom)));
+}
+.document-sheet-placeholder { flex-shrink:0; width:100%; }
+.document-page-rendering {
+  position:absolute; inset:0; z-index:8; display:grid; place-items:center;
+  background:light-dark(#f2f2f2d9,#222d); color:light-dark(#404040,#eee);
+  pointer-events:auto; cursor:wait;
 }
 .document-page-gap {
   position:absolute; z-index:3; inset:100% 0 auto; height:var(--visible-page-gap);

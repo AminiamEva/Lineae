@@ -8,19 +8,11 @@ cp app/donate/index.html "$site_root/donate/index.html"
 cp app/registration/beian.png "$site_root/beian.png"
 cp app/registration/footer.css "$site_root/site-registration.css"
 mkdir -p "$site_root/docs"
-cp -R docs/documentation/. "$site_root/docs/"
+cp -R app/docs/. "$site_root/docs/"
 
-homepage="$site_root/homepage/index.html"
-sed -i "s|./src/locales.js|./src/locales.js?v=${GITHUB_SHA}|; s|./src/main.js|./src/main.js?v=${GITHUB_SHA}|; s|./src/homepage.css|./src/homepage.css?v=${GITHUB_SHA}|" "$homepage"
-sed -i '/<!-- Site registration -->/r app/registration/footer.html' "$homepage"
-sed -i "/<\/head>/i\\  <link rel=\"stylesheet\" href=\"/site-registration.css?v=${GITHUB_SHA}\">" "$homepage"
-
-donate="$site_root/donate/index.html"
-sed -i "s|/homepage/src/locales.js|/homepage/src/locales.js?v=${GITHUB_SHA}|; s|/homepage/src/main.js|/homepage/src/main.js?v=${GITHUB_SHA}|; s|/homepage/src/homepage.css|/homepage/src/homepage.css?v=${GITHUB_SHA}|; s|/homepage/src/donate.css|/homepage/src/donate.css?v=${GITHUB_SHA}|" "$donate"
-sed -i '/<!-- Site registration -->/r app/registration/footer.html' "$donate"
-sed -i "/<\/head>/i\\  <link rel=\"stylesheet\" href=\"/site-registration.css?v=${GITHUB_SHA}\">" "$donate"
-
-docs="$site_root/docs/index.html"
-sed -i "s|./documentation.css|./documentation.css?v=${GITHUB_SHA}|" "$docs"
-sed -i '/<!-- Site registration -->/r app/registration/footer.html' "$docs"
-sed -i "/<\/head>/i\\  <link rel=\"stylesheet\" href=\"/site-registration.css?v=${GITHUB_SHA}\">" "$docs"
+for page in homepage donate docs; do
+  html="$site_root/$page/index.html"
+  sed -i -E "s#((href|src)=\"(\./|/homepage/)(src/)?((preferences|locales|main)\.js|(site-chrome|homepage|donate|documentation)\.css))\"#\1?v=${GITHUB_SHA}\"#g" "$html"
+  sed -i '/<!-- Site registration -->/r app/registration/footer.html' "$html"
+  sed -i "/<\/head>/i\\  <link rel=\"stylesheet\" href=\"/site-registration.css?v=${GITHUB_SHA}\">" "$html"
+done

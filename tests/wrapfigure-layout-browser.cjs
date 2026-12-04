@@ -19,7 +19,7 @@ const sentence = 'The quick brown fox jumps over the lazy dog while the typesett
 const paragraph = sentence.repeat(26);
 const source = (side, lines, overhang) => `\\documentclass{article}\\usepackage{wrapfig}\\usepackage{graphicx}\n\\begin{document}\n\\begin{wrapfigure}${lines}{${side}}${overhang}{0.2\\linewidth}\n\\includegraphics[width=\\linewidth]{plot.png}\n\\end{wrapfigure}\n${paragraph}\n\\end{document}\n`;
 
-async function checkResize(page, figure, side) {
+async function checkResize(page, figure, side, wrapped=true) {
   const edge = side === 'r' ? 'right' : 'left';
   const handle = figure.locator(`[data-resize-dir="${side === 'r' ? 'w' : 'e'}"]`);
   await figure.hover();
@@ -34,7 +34,7 @@ async function checkResize(page, figure, side) {
     return {
       width: rect.width, height: rect.height, edge: rect[edge], floatWidth: el.offsetWidth,
       text: [...range.getClientRects()].map(({ left, top, width }) => [left, top, width]),
-      sourceWidth: editor.editor.getJSON().content.find(node => node.type === 'documentImage').attrs.wrapWidth,
+      sourceWidth: editor.editor.getJSON().content.find(node => node.type === 'documentImage').attrs[el.dataset.wrap==='true'?'wrapWidth':'width'],
     };
   }, edge);
   const before = await snapshot();
@@ -55,11 +55,11 @@ async function checkResize(page, figure, side) {
   } finally {
     await page.mouse.up();
   }
-  await page.waitForFunction(() => document.querySelector('.document-image[data-wrap="true"] .document-image-frame').style.transform === '');
+  await page.waitForFunction(() => document.querySelector('.document-image .document-image-frame').style.transform === '');
   const committed = await snapshot();
-  assert.notEqual(committed.sourceWidth, before.sourceWidth, 'release commits the new wrap width');
+  assert.notEqual(committed.sourceWidth, before.sourceWidth, 'release commits the new figure width');
   assert.ok(Math.abs(committed.width - before.width - 48) < 2, 'release keeps the previewed size');
-  assert.ok(Math.abs(committed.edge - before.edge) < 1, 'the committed image stays anchored');
+  if(wrapped)assert.ok(Math.abs(committed.edge - before.edge) < 1, 'the committed image stays anchored');
   await page.waitForFunction(previous => {
     const range = document.createRange();
     range.selectNodeContents(document.querySelector('.ProseMirror p'));
@@ -188,6 +188,16 @@ async function checkResize(page, figure, side) {
       assert.ok(raw > data.n - 1, 'The float reaches into the last narrowed line');
       if (lines && !overhang) await checkResize(page, figure, side);
     }
+    const ordinary=`\\documentclass{article}\\usepackage{graphicx}\n\\begin{document}\n\\begin{figure}[h]\n\\includegraphics[width=0.2\\linewidth]{plot.png}\n\\end{figure}\n\n${paragraph}\n\\end{document}`;
+    await page.locator('input[type=file]').setInputFiles({name:'ordinary.tex',mimeType:'text/plain',buffer:Buffer.from(ordinary)});
+    const figure=page.locator('figure.document-image[data-wrap="false"]');
+    await figure.waitFor();
+    const chooser=page.waitForEvent('filechooser');
+    await figure.getByRole('button',{name:/plot\.png/}).click();
+    await (await chooser).setFiles({name:'plot.png',mimeType:'image/png',buffer:png});
+    await figure.locator('img').waitFor({state:'visible'});
+    await page.waitForTimeout(500);
+    await checkResize(page,figure,'l',false);
     assert.deepEqual(errors, []);
     console.log('PASS wrapfigure line count, narrowing and float anchoring');
   } finally {

@@ -894,6 +894,18 @@ async function verifySelectionGeometry(page, paper, importSource) {
       .every(element=>element.previousElementSibling?.hasAttribute('data-math')));
     assert.ok(glued,'A word joiner glues punctuation to the preceding formula');
 
+    // A split/join maps the paragraph decoration away while the text signature
+    // is unchanged, so the layout cache must not skip the restoring pass.
+    await paper.locator(':scope > p').last().click();
+    await page.keyboard.press('End');
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.hasAttribute('data-tex-paragraph'));
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Backspace');
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.hasAttribute('data-tex-paragraph'),
+      null,{timeout:4000});
+    assert.notEqual(await paper.locator(':scope > p').first().evaluate(p=>getComputedStyle(p).whiteSpace),
+      'break-spaces','Backspace after Enter restores the TeX line breaks');
+
     await importSource('First $x$ end\n\nDestination');
     await page.locator('.math-drag-handle').hover();
     await page.locator('.math-drag-handle').dragTo(paper.locator(':scope > p').last(),{targetPosition:{x:40,y:10}});
