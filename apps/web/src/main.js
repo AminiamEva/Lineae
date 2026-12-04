@@ -6111,8 +6111,11 @@ function runNativeMathToolbarCommand(command,fallback){
   if(nativeTexPreview.hasNativeMathFocus?.())return nativeTexPreview.runMathCommand(command);
   return fallback();
 }
-groupButton(mathGroup,'frac',()=>runNativeMathToolbarCommand('frac',
-  ()=>insertMath(false,'\\frac{\\placeholder{}}{\\placeholder{}}')));
+groupButton(mathGroup,'frac',()=>runNativeMathToolbarCommand('frac',()=>{
+  const field=activeMath();
+  if(field)return runMathShortcut('frac',field,{repeat:false});
+  return insertMath(false,'\\frac{\\placeholder{}}{\\placeholder{}}');
+})).dataset.shortcut='math.frac';
 groupButton(mathGroup,['公式换行','Math line break'],()=>nativeTexPreview.hasNativeMathFocus?.()
   ?nativeTexPreview.runMathCommand('enterLine'):activeMath()?.dispatchEvent(new Event('lineae-math-newline')));
 groupButton(mathGroup,['退出公式','Exit formula'],()=>nativeTexPreview.hasNativeMathFocus?.()
