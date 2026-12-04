@@ -246,18 +246,19 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     const longParagraph = Array.from({length:90},(_,index)=>paragraph(index)).join(' ');
     await load(latex(longParagraph));
     await standalone.waitForFunction(()=>document.querySelector('.pagination-line-break'));
-    const longCount = await sheets.count();
+    const slots=paper.locator('.document-sheets > [data-physical-page]');
+    const longCount = await slots.count();
     await gap.dblclick();
     const textFits = await paper.evaluate(el=>{
       const range=document.createRange();
       const prose=el.querySelector('.ProseMirror > p');
-      const pages=[...el.querySelectorAll('.document-sheet')].map(sheet=>sheet.getBoundingClientRect());
+      const pages=[...el.querySelectorAll('.document-sheets > [data-physical-page]')].map(sheet=>sheet.getBoundingClientRect());
       return [...prose.childNodes].filter(node=>node.nodeType===Node.TEXT_NODE).every(node=>{
         range.selectNodeContents(node);
         return [...range.getClientRects()].every(line=>pages.some(sheet=>line.top>=sheet.top-1&&line.bottom<=sheet.bottom+1));
       });
     });
-    assert.equal(await sheets.count(),longCount);
+    assert.equal(await slots.count(),longCount);
     assert.equal(textFits,true,'Automatically wrapped text stays within the compact pages');
     await load(latex('你好世界'));
     await waitForStatus('.document-status-words','2 words');

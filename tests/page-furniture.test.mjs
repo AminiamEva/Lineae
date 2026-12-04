@@ -2,8 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  readPageFurniture, writePageFurniture, pageFurnitureText, furnitureSlots,
+  readPageFurniture, writePageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey,
 } from '../apps/web/latex/page-furniture.mjs';
+
+test('only literal top-level furniture slots are ignored in the body layout key',()=>{
+  const source=String.raw`\fancyhead[L]{Chapter \leftmark}\setlength{\headheight}{16pt}`;
+  assert.equal(furnitureTextKey(source),furnitureTextKey(source.replace('Chapter','Section')));
+  assert.notEqual(furnitureTextKey(source),furnitureTextKey(source.replace('16pt','18pt')));
+  assert.notEqual(furnitureTextKey(source),furnitureTextKey(source.replace('Chapter',String.raw`\newgeometry{margin=1in}`)));
+  const hidden=String.raw`\ifdefined\x \fancyhead[L]{Chapter}\fi`;
+  assert.notEqual(furnitureTextKey(hidden),furnitureTextKey(hidden.replace('Chapter','Section')));
+});
 
 test('reads plain and empty page styles', () => {
   const plain = readPageFurniture('\\documentclass{article}');

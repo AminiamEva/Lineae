@@ -4591,7 +4591,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     return true;
   },
   focusRichPage:(page,x,y,empty,show)=>{
-    const sheet=documentPage.querySelectorAll('.document-sheet')[page-1]??documentPage;
+    const sheet=documentPage.querySelector('.document-sheets')?.children[page-1]??documentPage;
     const rect=sheet.getBoundingClientRect();
     const left=rect.left+x*rect.width,top=rect.top+y*rect.height;
     // When the capture has no semantic hit, only enter a visible text run.

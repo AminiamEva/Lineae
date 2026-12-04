@@ -1,4 +1,5 @@
 import { typesetProfile } from './typeset-layout.mjs';
+import {groupEnd,staticCommands} from './source-structure.mjs';
 
 const PAGE_TOKEN = '@@lineae-page@@';
 const LEFTMARK_TOKEN = '@@lineae-leftmark@@';
@@ -9,6 +10,20 @@ const SLOTS = ['left', 'center', 'right'];
 const REGIONS = ['header', 'footer'];
 
 const formattingCommands = /\\(?:slshape|upshape|itshape|scshape|bfseries|mdseries|rmfamily|sffamily|ttfamily|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)\b/g;
+
+export function furnitureTextKey(preamble){
+  let key='',from=0;
+  for(const token of staticCommands(preamble)){
+    if(!/^\\(?:fancyhead|fancyfoot|[lcr](?:head|foot))$/.test(token.value))continue;
+    const args=/^\s*(?:\[[^\]]*\]\s*)?\{/.exec(preamble.slice(token.end));
+    if(!args)continue;
+    const start=token.end+args[0].length,end=groupEnd(preamble,start-1);
+    if(end<0||!/^(?:[^\\{}%]|\\(?:thepage|leftmark|rightmark)\b)*$/.test(preamble.slice(start,end-1)))continue;
+    key+=preamble.slice(from,start);
+    from=end-1;
+  }
+  return key+preamble.slice(from);
+}
 
 function pageText(value) {
   return String(value ?? '')

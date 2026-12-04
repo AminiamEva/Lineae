@@ -165,8 +165,10 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
     counts.title=code?t('LaTeX 源码统计','LaTeX source statistics'):t('正文统计','Document text statistics');
 
     const nativePages=native?.statusPages?.();
+    // The stack retains a geometry slot per physical page, including unmounted paper surfaces.
+    const sheetSlots=paper.querySelector('.document-sheets')?.children??[];
     const surface=nativePages??(!paper.hidden&&(!code||sourceView.split)&&paper.dataset.pagination==='pages'?
-      {viewport:code?sourceView.previewHost:main,sheets:paper.querySelector('.document-sheets')?.children??[],hasFolds:Boolean(paper.dataset.skippedPages)}:null);
+      {viewport:code?sourceView.previewHost:main,sheets:sheetSlots,hasFolds:Boolean(paper.dataset.skippedPages)}:null);
     const current=surface&&visiblePage(surface);
     page.hidden=!current;
     if(current){
