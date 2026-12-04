@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseDocument } from '../apps/web/latex/document.mjs';
+import { parseDocument, replacePlainDocumentText } from '../apps/web/latex/document.mjs';
+
+test('plain paragraph edits preserve the full document split and mixed newlines',()=>{
+  const source='\\documentclass{article}\n\\begin{document}\r\nEnglish on\r\na second line.\n\nOther 中文.\r\n\\end{document}';
+  const parsed=parseDocument(source),from=source.indexOf('second');
+  const change={from,to:from+6,insert:'new'};
+  assert.deepEqual(replacePlainDocumentText(parsed,[change]),parseDocument(source.replace('second','new')));
+  assert.equal(replacePlainDocumentText(parsed,[{...change,insert:'\\par'}]),null);
+  assert.equal(replacePlainDocumentText(parsed,[{...change,to:source.indexOf('Other')}]),null);
+});
 import { parseInline } from '../apps/web/latex/inline.mjs';
 import { exportDocument, resolvePackages } from '../apps/web/latex/packages.mjs';
 import { alignmentLabelRange, appendAlignmentPair, mathDocumentSource, mathEditorSource, numberedMathRows } from '../apps/web/latex/math-environments.mjs';

@@ -620,7 +620,7 @@ export function installParagraphLayout(editor,profile){
   globalThis.document?.fonts?.addEventListener('loadingdone',fontMetrics.clear);
   editor.on('destroy',()=>{document.fonts?.removeEventListener('loadingdone',fontMetrics.clear);fontMetrics.dispose();});
   editor.view.dom.dataset.paragraphProfile=profile.engine;
-  let current='',lastSignature='',running=false,preferredX=null;
+  let current='',lastSignature='',running=false,preferredX=null,wrappedParagraphs=new WeakSet();
   editor.view.dom.addEventListener('pointerdown',()=>{preferredX=null;});
   editor.on('transaction',({transaction})=>{if(transaction.docChanged)preferredX=null;});
   editor.registerPlugin(new Plugin({key,state:{init:()=>DecorationSet.empty,apply(tr,previous){
@@ -753,6 +753,7 @@ export function installParagraphLayout(editor,profile){
       const lineHeightLayout=classBaseline||parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2||16;
       const lineHeight=lineHeightLayout*zoom;
       const active=pending.filter(wrap=>wrap.remaining===null||wrap.remaining>0);
+      if(active.length)wrappedParagraphs.add(node);
       for(const wrap of active){
         if(wrap.remaining===null)anchorWrap(wrap,lineHeightLayout,element);
       }
@@ -875,13 +876,14 @@ export function installParagraphLayout(editor,profile){
       }
       return;
     }
+    wrappedParagraphs=new WeakSet();
     editor.state.doc.descendants(visit);
     if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget'))
       layoutXeTableCaption(caption,{...options},profile,metric,measure);
     if(signature===lastSignature)return;lastSignature=signature;
     running=true;try{editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.create(editor.state.doc,entries)).setMeta('addToHistory',false));}finally{running=false;}
   }
-  return {layout, invalidate(){lastSignature='';}, setProfile(next) {
+  return {layout, isWrapped:node=>wrappedParagraphs.has(node), invalidate(){lastSignature='';}, setProfile(next) {
     if (profile === next) return;
     if(profile?.engine==='xelatex'&&next?.engine!=='xelatex')for(const caption of editor.view.dom.querySelectorAll('.document-image:not([data-subfigure="true"]) > figcaption,.table-caption-widget')){
       const captionText=caption.querySelector(':scope > .document-caption-text,:scope > .table-caption-text');

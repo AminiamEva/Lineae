@@ -131,7 +131,7 @@ import { Plugin, Selection, NodeSelection, TextSelection } from '@tiptap/pm/stat
 import {canSplit} from '@tiptap/pm/transform';
 import { DOMParser as ProseMirrorParser, Fragment } from '@tiptap/pm/model';
 import { CellSelection } from '@tiptap/pm/tables';
-import { parseDocument } from '../latex/document.mjs';
+import { parseDocument, replacePlainDocumentText } from '../latex/document.mjs';
 import { eolAt } from '../latex/eol.mjs';
 import { exportDocument } from '../latex/packages.mjs';
 import { alignmentLabelRange, appendAlignmentPair, displayEnvironment, numberedMathRows } from '../latex/math-environments.mjs';
@@ -1578,11 +1578,14 @@ editor.on('update', ({transaction}) => {
     }
   }
   if (paragraph && editor.state.doc.eq(transaction.doc)) {
+    const editedParts=activeEngine==='xelatex'&&projection?.text===importedSource&&
+      replacePlainDocumentText(documentParts,paragraph.changes);
     if(sourceView.value===importedSource)sourceView.applyChanges(paragraph.changes);
     importedSource=paragraph.draft;
     importedSnapshot=JSON.stringify(editor.getJSON());
+    verifiedRichSource={doc:editor.state.doc,text:importedSource};
     const previousPreamble=documentParts.start;
-    documentParts=parseDocument(importedSource,{fragment:projectFileKind==='tex'});
+    documentParts=editedParts||parseDocument(importedSource,{fragment:projectFileKind==='tex'});
     projection=paragraph.projection;
     if(documentParts.start!==previousPreamble){
       renderMeta();
@@ -1967,6 +1970,7 @@ function scheduleDesktopTitle(){
 let documentGeneration=0;
 let importedSource=null;
 let importedSnapshot=null;
+let verifiedRichSource=null;
 function readMeta(key) {
   return documentMetadata(documentParts.start,key)?.value??'';
 }
@@ -2121,6 +2125,7 @@ typesetPagination?.setTableContinuation(config.value.interface.continuedTables);
 window.addEventListener('lineae-image-layout',()=>{typesetPagination?.refresh();syncImageTab?.();});
 function source() {
   if(projectDocument.composition)return projectExplorer.model.file(projectDocument.composition.rootId).draft;
+  if(verifiedRichSource?.doc===editor.state.doc&&verifiedRichSource.text===importedSource)return importedSource;
   const document=editor.getJSON();
   const untouched=importedSnapshot!==null && importedSnapshot===JSON.stringify(document);
   // Viewing an imported document must not repair its TeX or serialize visual
