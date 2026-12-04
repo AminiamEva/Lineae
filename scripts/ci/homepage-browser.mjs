@@ -94,6 +94,56 @@ async function verifyHomepage(page) {
   assert.equal(await formula.textContent(), completeFormula, 'reduced motion shows the full preview');
   assert.ok(await sourceViewport.evaluate(el => el.scrollWidth === el.clientWidth),
     'the full static source wraps within mobile width');
+  await page.clock.resume();
+  await verifyDocumentationPreferences(page);
+}
+
+async function verifyDocumentationPreferences(page) {
+  const docs = await page.context().newPage();
+  const errors = [];
+  docs.on('pageerror', error => errors.push(error.message));
+  try {
+    assert.equal((await docs.goto(new URL('/docs/', page.url()).href)).status(), 200);
+    assert.equal(await docs.locator('html').getAttribute('lang'), 'ja');
+    assert.equal(await docs.locator('html').getAttribute('data-theme'), 'dark');
+    assert.equal(await docs.locator('#siteNav a').textContent(), '寄付');
+    assert.equal(await docs.locator('main').getAttribute('lang'), 'en');
+    assert.equal(await docs.locator('.foot-inner').evaluate(el => getComputedStyle(el).display), 'grid');
+    assert.match(await docs.locator('.guide-language-note').textContent(), /英語/);
+
+    await docs.locator('#langToggle').click();
+    assert.equal(await docs.locator('#languagePicker [data-language]:visible').count(), 5);
+    await docs.locator('[data-language=en]').click();
+    assert.equal(await docs.locator('h1').textContent(), 'Documentation');
+    assert.equal(await docs.locator('#quick-start h2').textContent(), 'Quick start');
+    assert.equal(await docs.locator('.side a[href="#header-footer"]').textContent(), '08Header & Footer');
+    assert.equal(await docs.locator('.guide-language-note').isHidden(), true);
+
+    await docs.locator('#themeToggle').click();
+    await docs.locator('[data-appearance=light]').click();
+    await page.waitForFunction(() => document.documentElement.lang === 'en' && document.documentElement.dataset.theme === 'light');
+    await docs.locator('#langToggle').click();
+    await docs.locator('[data-language=zh]').click();
+    assert.equal(await docs.locator('h1').textContent(), '文档');
+    assert.equal(await docs.locator('#quick-start h2').textContent(), '快速开始');
+
+    await docs.locator('#menuToggle').click();
+    await docs.locator('#siteNav a[href="/donate/"]').click();
+    await docs.waitForURL('**/donate/');
+    assert.equal(await docs.locator('html').getAttribute('lang'), 'zh-CN');
+    assert.equal(await docs.locator('html').getAttribute('data-theme'), 'light');
+
+    await docs.evaluate(() => {
+      localStorage.removeItem('lineae-promo-appearance');
+      localStorage.setItem('lineae-docs-appearance', 'dark');
+    });
+    await docs.reload();
+    assert.equal(await docs.locator('html').getAttribute('data-theme'), 'dark');
+    assert.equal(await docs.evaluate(() => localStorage.getItem('lineae-promo-appearance')), 'dark');
+    assert.deepEqual(errors, []);
+  } finally {
+    await docs.close();
+  }
 }
 
 await runPromoSuite('homepage', { locale: 'fr-FR', colorScheme: 'dark', viewport: { width: 320, height: 800 } }, verifyHomepage);

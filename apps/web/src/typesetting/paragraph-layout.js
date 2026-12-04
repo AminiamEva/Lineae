@@ -620,13 +620,16 @@ export function installParagraphLayout(editor,profile){
   globalThis.document?.fonts?.addEventListener('loadingdone',fontMetrics.clear);
   editor.on('destroy',()=>{document.fonts?.removeEventListener('loadingdone',fontMetrics.clear);fontMetrics.dispose();});
   editor.view.dom.dataset.paragraphProfile=profile.engine;
-  let current='',lastSignature='',running=false,preferredX=null,wrappedParagraphs=new WeakSet();
+  let current='',lastSignature='',running=false,preferredX=null,wrappedParagraphs=new WeakSet(),captionLayouts=new WeakMap();
   editor.view.dom.addEventListener('pointerdown',()=>{preferredX=null;});
   editor.on('transaction',({transaction})=>{if(transaction.docChanged)preferredX=null;});
   editor.registerPlugin(new Plugin({key,state:{init:()=>DecorationSet.empty,apply(tr,previous){
     const replacement=tr.getMeta(key);
     if(replacement)return replacement;
     const mapped=previous.map(tr.mapping,tr.doc);
+    // A split/join maps the node decoration away while the text signature stays
+    // the same, so the next layout pass would return early without restoring it.
+    if(tr.docChanged&&tr.steps.some(step=>step.structure))lastSignature='';
     if(!tr.docChanged || mapped===DecorationSet.empty || editor.view.composing ||
         !document.body.classList.contains('native-tex-rich-edit'))return mapped;
     // The formula edit changes no document positions. Keeping the line decorations
@@ -663,7 +666,7 @@ export function installParagraphLayout(editor,profile){
     const target=candidates.filter(item=>Math.abs(item.rect.top-nearest)<2).sort((a,b)=>a.distance-b.distance)[0];
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,event.shiftKey?selection.anchor:target.position,target.position)).scrollIntoView());return true;
   }}}));
-  function layout(preamble=current,paragraphPosition=null){
+  function layout(preamble=current,paragraphPosition=null,work=null){
     current=preamble;if(!profile||running||editor.view.composing)return;
     fontMetrics.select(profile,preamble);
     // Class-native XeLaTeX documents carry the trusted local line box in the
@@ -687,6 +690,26 @@ export function installParagraphLayout(editor,profile){
     const metric = profile.cjk.assess?.(preamble, family).metric;
     const supportsCjk = metric || profile.cjk.supports?.(options, family);
     const pending=[];
+    const cacheCaptions=profile.engine==='xelatex'&&!page?.hasAttribute('data-pagination-full')&&
+      !editor.view.dom.querySelector('.document-image[data-wrap="true"]');
+    function layoutCaption(caption,text,label,apply){
+      if(!text||!label)return;
+      if(!cacheCaptions){
+        if(work)work.captions++;
+        apply();
+        return;
+      }
+      const style=getComputedStyle(text),labelStyle=getComputedStyle(label,'::before');
+      const signature=[preamble,caption.clientWidth,caption.dataset.captionStyle,caption.dataset.captionNumbered,
+        label.dataset.captionName,label.dataset.captionValue,labelStyle.content,labelStyle.font,style.fontFamily,
+        style.fontSize,style.fontWeight,style.fontStyle,style.lineHeight,style.letterSpacing,family].join('\0');
+      const cached=captionLayouts.get(text);
+      if(cached?.signature===signature&&cached.children.length===text.childNodes.length&&
+          cached.children.every((child,index)=>child===text.childNodes[index]))return;
+      if(work)work.captions++;
+      apply();
+      captionLayouts.set(text,{signature,children:[...text.childNodes]});
+    }
     function anchorWrap(wrap,lineHeight,paragraph){
       // Keep the float's natural box.  Any line it partially overlaps is still
       // a wrapped line in TeX, so round up instead of trimming the float band.
@@ -731,8 +754,11 @@ export function installParagraphLayout(editor,profile){
     const visit=(node,start)=>{
       if(node.type.name==='documentImage'){
         const dom=editor.view.nodeDOM(start);
-        if(dom&&profile.engine==='xelatex'&&!node.attrs.wrap)
-          layoutXeCaption(dom,{...options},profile,metric,measure);
+        if(dom&&profile.engine==='xelatex'&&!node.attrs.wrap){
+          const caption=dom.querySelector(':scope > figcaption');
+          layoutCaption(caption,caption?.querySelector(':scope > .document-caption-text'),
+            caption?.querySelector(':scope > .document-caption-label'),()=>layoutXeCaption(dom,{...options},profile,metric,measure));
+        }
         if(node.attrs.wrap&&dom)pending.push({dom,attrs:node.attrs,position:start,remaining:null});
         return false;
       }
@@ -779,6 +805,7 @@ export function installParagraphLayout(editor,profile){
         if(active.length)consume(estimate());
         return false;
       }
+      if(work)work.paragraphs++;
       const {items}=tokensFor(editor,node,start,element,{...options,linewidthPx:baseWidth,parindentPx:indent,baselineSkipPx:classBaseline||undefined},profile,metric,baseWidth,measure);
       const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
       const wrapOptions=wraps.length?{...options,tolerance:9999}:options;
@@ -878,12 +905,15 @@ export function installParagraphLayout(editor,profile){
     }
     wrappedParagraphs=new WeakSet();
     editor.state.doc.descendants(visit);
-    if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget'))
-      layoutXeTableCaption(caption,{...options},profile,metric,measure);
+    if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget')){
+      layoutCaption(caption,caption.querySelector(':scope > .table-caption-text'),
+        caption.querySelector(':scope > .table-caption-label'),()=>layoutXeTableCaption(caption,{...options},profile,metric,measure));
+    }
     if(signature===lastSignature)return;lastSignature=signature;
     running=true;try{editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.create(editor.state.doc,entries)).setMeta('addToHistory',false));}finally{running=false;}
   }
-  return {layout, isWrapped:node=>wrappedParagraphs.has(node), invalidate(){lastSignature='';}, setProfile(next) {
+  function invalidate(){lastSignature='';captionLayouts=new WeakMap();}
+  return {layout, isWrapped:node=>wrappedParagraphs.has(node), invalidate, setProfile(next) {
     if (profile === next) return;
     if(profile?.engine==='xelatex'&&next?.engine!=='xelatex')for(const caption of editor.view.dom.querySelectorAll('.document-image:not([data-subfigure="true"]) > figcaption,.table-caption-widget')){
       const captionText=caption.querySelector(':scope > .document-caption-text,:scope > .table-caption-text');
@@ -895,7 +925,7 @@ export function installParagraphLayout(editor,profile){
       caption.querySelector(':scope > .document-caption-label,:scope > .table-caption-label')?.style.removeProperty('word-spacing');
       caption.style.removeProperty('--caption-label-sep');
     }
-    profile=next; lastSignature=''; fontMetrics.clear();
+    profile=next; invalidate(); fontMetrics.clear();
     editor.view.dom.dataset.paragraphProfile=next?.engine ?? 'unresolved';
     if (!next) editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.empty).setMeta('addToHistory',false));
   }};

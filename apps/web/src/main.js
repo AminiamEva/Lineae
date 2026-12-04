@@ -1839,6 +1839,9 @@ function applyPageSetup(){
   documentPage.dataset.captionLanguage=chinese.scheme==='chinese'?'zh':'en';
   documentPage.dataset.figureName=chinese.names.figurename;
   documentPage.dataset.tableName=chinese.names.tablename;
+  for(const label of documentPage.querySelectorAll('.table-caption-label')){
+    if(label.dataset.captionName!==chinese.names.tablename)label.dataset.captionName=chinese.names.tablename;
+  }
   documentPage.dataset.abstractName=chinese.names.abstractname;
   documentPage.dataset.proofName=chinese.names.proofname;
   documentPage.dataset.contentsName=chinese.names.contentsname;

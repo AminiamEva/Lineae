@@ -9,6 +9,9 @@ export function classify(paths,{full=false,main=false}={}){
   const categories=new Set();
   if(full||!paths?.length)all(full?'explicit complete validation':'empty or ambiguous diff');
   for(const path of paths??[]){
+    if(path.startsWith('app/docs/')){
+      categories.add('website-documentation');result.homepage=true;result.pages=true;continue;
+    }
     if(/^(README(?:\.[\w-]+)?\.md|LICENSE|CLA(?:\.[\w-]+)?\.md|CONTRIBUTING(?:\.[\w-]+)?\.md)$/.test(path)||/^docs\/.+\.(md|txt|png|jpe?g|webp|svg|pdf)$/.test(path)){
       categories.add('documentation');continue;
     }
