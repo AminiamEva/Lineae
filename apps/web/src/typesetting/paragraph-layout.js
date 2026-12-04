@@ -623,9 +623,38 @@ export function installParagraphLayout(editor,profile){
   const fontMetrics=createFontMeasurement(context,globalThis.document?.fonts,globalThis.document);
   const {measure}=fontMetrics;
   globalThis.document?.fonts?.addEventListener('loadingdone',fontMetrics.clear);
-  editor.on('destroy',()=>{document.fonts?.removeEventListener('loadingdone',fontMetrics.clear);fontMetrics.dispose();});
-  editor.view.dom.dataset.paragraphProfile=profile.engine;
-  let current='',lastSignature='',running=false,preferredX=null,wrappedParagraphs=new WeakSet(),captionLayouts=new WeakMap();
+  const editable=editor.view.dom;
+  const compositionStyle=document.createElement('style');
+  let composingParagraph=null,composingText=false;
+  editable.addEventListener('compositionstart',event=>{
+    if(event.target!==editable||profile?.engine!=='xelatex'||document.body.classList.contains('native-tex-rich-edit'))return;
+    const anchor=document.getSelection()?.anchorNode;
+    const paragraph=(anchor?.nodeType===Node.ELEMENT_NODE?anchor:anchor?.parentElement)?.closest('p[data-tex-paragraph]');
+    if(!paragraph||!editable.contains(paragraph))return;
+    composingText=true;
+    composingParagraph=paragraph;
+    // Change only CSS while the input method owns the editable DOM.
+    const path=[];
+    for(let node=paragraph;node!==editable;node=node.parentElement){
+      path.unshift('>:nth-child('+([...node.parentElement.children].indexOf(node)+1)+')');
+    }
+    const selector='#editor .ProseMirror'+path.join('');
+    compositionStyle.textContent=
+      selector+'{white-space:pre-wrap;overflow-wrap:anywhere;text-align:start}'+
+      selector+' :is(.tex-paragraph-break,.tex-discretionary-hyphen,.tex-interchar-glue,.tex-line-strut){display:none}'+
+      selector+' .tex-word-glue{white-space:inherit!important;word-spacing:normal!important;font-size:inherit!important;line-height:inherit!important}';
+    document.head.append(compositionStyle);
+  },true);
+  editable.addEventListener('compositionend',()=>{composingText=false;},true);
+  editable.addEventListener('focusout',event=>{if(!editable.contains(event.relatedTarget))composingText=false;});
+  editor.on('destroy',()=>{
+    compositionStyle.remove();
+    document.fonts?.removeEventListener('loadingdone',fontMetrics.clear);
+    fontMetrics.dispose();
+  });
+  editable.dataset.paragraphProfile=profile.engine;
+  let current='',lastSignature='',running=false,preferredX=null,wrappedParagraphs=new WeakSet(),wrapContexts=new WeakMap(),captionLayouts=new WeakMap();
+  let overlappingWraps=false;
   editor.view.dom.addEventListener('pointerdown',()=>{preferredX=null;});
   editor.on('transaction',({transaction})=>{if(transaction.docChanged)preferredX=null;});
   editor.registerPlugin(new Plugin({key,state:{init:()=>DecorationSet.empty,apply(tr,previous){
@@ -635,8 +664,9 @@ export function installParagraphLayout(editor,profile){
     // A split/join maps the node decoration away while the text signature stays
     // the same, so the next layout pass would return early without restoring it.
     if(tr.docChanged&&tr.steps.some(step=>step.structure))lastSignature='';
-    if(!tr.docChanged || mapped===DecorationSet.empty || editor.view.composing ||
-        !document.body.classList.contains('native-tex-rich-edit'))return mapped;
+    const native=document.body.classList.contains('native-tex-rich-edit');
+    if(!tr.docChanged||mapped===DecorationSet.empty||editor.view.composing||composingText||
+        (!native&&profile?.engine!=='xelatex'))return mapped;
     // The formula edit changes no document positions. Keeping the line decorations
     // until remeasurement prevents ProseMirror from remounting its active field.
     if(tr.getMeta('lineae-math-field-input'))return mapped;
@@ -644,6 +674,7 @@ export function installParagraphLayout(editor,profile){
     // through a split can hide the first character of the new line until idle.
     const expired=[];
     for(const [pos,node] of changedTextblocks(tr)){
+      if(!native&&node.type.name!=='paragraph')continue;
       const end=pos+node.nodeSize;
       expired.push(...mapped.find(pos,end).filter(d=>d.from>=pos && d.to<=end));
     }
@@ -671,8 +702,13 @@ export function installParagraphLayout(editor,profile){
     const target=candidates.filter(item=>Math.abs(item.rect.top-nearest)<2).sort((a,b)=>a.distance-b.distance)[0];
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,event.shiftKey?selection.anchor:target.position,target.position)).scrollIntoView());return true;
   }}}));
-  function layout(preamble=current,paragraphPosition=null,work=null){
+  function layout(preamble=current,paragraphPosition=null,work=null,previousNode=null){
     current=preamble;if(!profile||running||editor.view.composing)return;
+    if(composingParagraph&&!composingText&&(paragraphPosition===null||
+        editor.view.nodeDOM(paragraphPosition)===composingParagraph||!composingParagraph.isConnected)){
+      composingParagraph=null;
+      compositionStyle.remove();
+    }
     fontMetrics.select(profile,preamble);
     // Class-native XeLaTeX documents carry the trusted local line box in the
     // profile; everything else (geometry, ctex, unknown class, LuaLaTeX) keeps
@@ -698,6 +734,9 @@ export function installParagraphLayout(editor,profile){
     if(profile.engine==='xelatex'&&/SimSun/i.test(family??''))options.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
     const metric = profile.cjk.assess?.(preamble, family).metric;
     const pending=[];
+    const previousWrap=previousNode&&wrapContexts.get(previousNode);
+    if(previousNode&&wrappedParagraphs.has(previousNode)&&!previousWrap)return false;
+    let sameWrap=false;
     const cacheCaptions=profile.engine==='xelatex'&&!page?.hasAttribute('data-pagination-full')&&
       !editor.view.dom.querySelector('.document-image[data-wrap="true"]');
     function layoutCaption(caption,text,label,apply){
@@ -767,7 +806,10 @@ export function installParagraphLayout(editor,profile){
           layoutCaption(caption,caption?.querySelector(':scope > .document-caption-text'),
             caption?.querySelector(':scope > .document-caption-label'),()=>layoutXeCaption(dom,{...options},profile,metric,measure));
         }
-        if(node.attrs.wrap&&dom)pending.push({dom,attrs:node.attrs,position:start,remaining:null});
+        if(node.attrs.wrap&&dom){
+          if(pending.length)overlappingWraps=true;
+          pending.push({dom,attrs:node.attrs,position:start,remaining:null});
+        }
         return false;
       }
       if(!['paragraph','heading'].includes(node.type.name)||!node.content.size)return;
@@ -791,6 +833,7 @@ export function installParagraphLayout(editor,profile){
       const lineHeightLayout=classBaseline||parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2||16;
       const lineHeight=lineHeightLayout*zoom;
       const active=pending.filter(wrap=>wrap.remaining===null||wrap.remaining>0);
+      const incoming=active.map(wrap=>({...wrap}));
       if(active.length)wrappedParagraphs.add(node);
       for(const wrap of active){
         if(wrap.remaining===null)anchorWrap(wrap,lineHeightLayout,element);
@@ -836,6 +879,13 @@ export function installParagraphLayout(editor,profile){
         const content=items.slice(last.start,last.end).some(item=>item.type==='box'||(item.type==='glue'&&item.to>item.from&&item.stretch<1e10));
         if(content)break;
         plan.lines.pop();
+      }
+      if(active.length){
+        const geometry=wraps.map(({width,columnsep,overhang,remaining,marginTop,marginBottom})=>
+          [width,columnsep,overhang,remaining,marginTop,marginBottom].join(',')).join(';');
+        const outgoing=wraps.map(({remaining})=>Math.max(0,remaining-plan.lines.length)).join(',');
+        sameWrap=previousWrap?.geometry===geometry&&previousWrap.outgoing===outgoing;
+        wrapContexts.set(node,{incoming,geometry,outgoing});
       }
       if(plan.lines.length===1&&!containsCjk(node.textContent)){
         if(active.length)consume(1);
@@ -936,7 +986,9 @@ export function installParagraphLayout(editor,profile){
         const part=ancestor.attrs?.environmentSource?.parts?.find(part=>position.index(depth)>=part.index&&position.index(depth)<part.index+part.count);
         scope={language:ancestor.attrs?.environmentSource?.language??scope.language,parameters:{...scope.parameters,...part?.parameters}};
       }
+      if(previousWrap)pending.push(...previousWrap.incoming.map(wrap=>({...wrap})));
       visit(node,paragraphPosition,scope);
+      if(previousWrap&&!sameWrap)return false;
       const end=paragraphPosition+node.nodeSize,previous=key.getState(editor.state);
       const replaced=previous.find(paragraphPosition,end).filter(d=>d.from>=paragraphPosition&&d.to<=end);
       const next=previous.remove(replaced).add(doc,entries);
@@ -948,6 +1000,8 @@ export function installParagraphLayout(editor,profile){
       return;
     }
     wrappedParagraphs=new WeakSet();
+    wrapContexts=new WeakMap();
+    overlappingWraps=false;
     walk(editor.state.doc,-1,{parameters:{}});
     if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget')){
       layoutCaption(caption,caption.querySelector(':scope > .table-caption-text'),
@@ -957,7 +1011,7 @@ export function installParagraphLayout(editor,profile){
     running=true;try{editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.create(editor.state.doc,entries)).setMeta('addToHistory',false));}finally{running=false;}
   }
   function invalidate(){lastSignature='';captionLayouts=new WeakMap();}
-  return {layout, isWrapped:node=>wrappedParagraphs.has(node), invalidate, setProfile(next) {
+  return {layout, isWrapped:node=>wrappedParagraphs.has(node), hasOverlappingWraps:()=>overlappingWraps, invalidate, setProfile(next) {
     if (profile === next) return;
     if(profile?.engine==='xelatex'&&next?.engine!=='xelatex')for(const caption of editor.view.dom.querySelectorAll('.document-image:not([data-subfigure="true"]) > figcaption,.table-caption-widget')){
       const captionText=caption.querySelector(':scope > .document-caption-text,:scope > .table-caption-text');

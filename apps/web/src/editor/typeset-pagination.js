@@ -282,7 +282,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let committedProse=false;
   let docRevision=0,layoutEpoch=0,working=null;
   const viewport=page.closest('.tex-preview,main')??document.scrollingElement;
-  let editedPage=null,editedViewport=null,pendingPages=null,quietTimer=0,lastScroll=0;
+  let editedPage=null,editedViewport=null,pendingPages=null,quietTimer=0,lastScroll=0,projection=null;
   const viewportElement=()=>page.closest('.tex-preview,main')??viewport;
   const longReport=()=>engineProfile.engine==='xelatex'&&mode==='pages'&&sheetCount>5&&
     !document.body.classList.contains('native-tex-hybrid')&&!page.hasAttribute('data-project-folding');
@@ -311,7 +311,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const math=node.content.content.filter(child=>!child.isText);
       const oldMath=old.content.content.filter(child=>!child.isText);
       if(math.length!==oldMath.length||math.some((child,index)=>child!==oldMath[index]))valid=false;
-      edit={position};
+      edit={position,old};
     });
     return valid?edit:null;
   }
@@ -319,6 +319,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if(transaction.selectionSet)scheduleSheetWindow();
     if(!transaction.docChanged)return;
     docRevision++;
+    const interrupted=projection?.waiting;
+    const unpublished=pendingPages?.position;
     if(longReport()&&transaction.steps.every(step=>Number.isInteger(step.from)&&step.from>0&&step.to<transaction.before.content.size)){
       if(editedPage===null){
         const bounds=viewportElement().getBoundingClientRect();
@@ -332,6 +334,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       editedViewport=null;
       pendingPages=null;
       scheduleSheetWindow();
+    }
+    if(interrupted){
+      if(editedPage===null)pendingPages={from:0,through:-1,position:0};
+      else if(pendingPages?.through!==undefined){
+        pendingPages.through=Math.min(pendingPages.through,editedPage);
+        pendingPages.position=transaction.mapping.map(unpublished,-1);
+      }
+      scheduleSheetWindow();
+      schedule();
     }
     if(!incremental)return;
     const {before,doc}=transaction;
@@ -508,12 +519,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
 
   const paintedFurniture=new WeakMap();
-  function renderSheets(count,geometry){
+  function renderSheets(count,geometry,plannedHeadings){
     if(count!==sheetCount)ensureSheets(count);
     const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
     const pitch=geometry?geometry.pageHeight+geometry.pageGap:
       sheets.firstElementChild.getBoundingClientRect().height/zoom+(parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
-    const headings=[...editable.querySelectorAll('h1,h2,h3')].map(element=>({text:element.textContent,
+    const headings=plannedHeadings??[...editable.querySelectorAll('h1,h2,h3')].map(element=>({text:element.textContent,
       page:Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch))}));
     const frontmatter=page.dataset.frontmatter==='true';
     const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
@@ -565,8 +576,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     for(const index of wanted){
       const sheet=sheets.children[index];
-      const pending=!printAll&&!printMedia.matches&&pendingPages&&index>pendingPages.from&&
-        (index<pendingPages.visibleFrom||index>pendingPages.visibleTo);
+      const pending=!printAll&&!printMedia.matches&&pendingPages&&(pendingPages.through!==undefined
+        ?index>pendingPages.through:index>pendingPages.from&&
+          (index<pendingPages.visibleFrom||index>pendingPages.visibleTo));
       const indicator=sheet.querySelector(':scope > .document-page-rendering');
       if(pending&&!indicator){
         const label=document.createElement('div');
@@ -938,6 +950,25 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return true;
   }
 
+  function xeDisplaySpacing(element,previous,preceding,zoom){
+    const local=preceding?.getAttribute('data-raw-source');
+    const params=xeDisplayParameters(/^(?:article|report|book)$/.test(profile.rawClassName)?profile.classSize:null,
+      local?JSON.parse(local):'');
+    const rect=element.getBoundingClientRect();
+    const linewidth=params.linewidth??rect.width/zoom;
+    const field=element.querySelector('math-field');
+    const formula=(field?.shadowRoot?.querySelector('.ML__base')??field)?.getBoundingClientRect();
+    const right=previous?.tagName==='P'?finalLineRight(previous):null;
+    const em=parseFloat(getComputedStyle(element).fontSize)||16;
+    // shortcut: MathLive provides approximate display width, use XeTeX box coordinates when available.
+    const indent=(linewidth-(formula?.width??rect.width)/zoom)/2;
+    const leftNumber=element.querySelector('.math-equation-numbers')?.style.left;
+    const short=!leftNumber&&!displayEnvironment(element.dataset.latex??'')&&
+      (right===null||indent>(right-rect.left)/zoom+2*em);
+    return {skip:short?'short':'long',above:params[short?'abovedisplayshortskip':'abovedisplayskip'],
+      below:params[short?'belowdisplayshortskip':'belowdisplayskip']};
+  }
+
   function updateCachedParagraph(edit){
     if(!edit||!incremental||editable.clientWidth!==incremental.width||
         page.hasAttribute('data-pagination-full')||editor.state.doc.nodeAt(edit.position)!==edit.node)return false;
@@ -946,8 +977,17 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if(!measurement||measurement.fragmented||!element?.matches('p,h1,h2,h3')||
         element.querySelector('.pagination-line-break,.pagination-line-shift'))return false;
     if(node.type.name==='paragraph')paragraphLayout.layout(paragraphPreamble,position);
-    const height=element.getBoundingClientRect().height/layoutScale(page);
+    const zoom=layoutScale(page);
+    const height=element.getBoundingClientRect().height/zoom;
     if(Math.abs(height-measurement.block.height)>1/64)return false;
+    if(measurement.display){
+      const {display,preceding}=measurement;
+      if(display!==element.nextElementSibling)return false;
+      const {skip,above,below}=xeDisplaySpacing(display,element,preceding,zoom);
+      const sameMargin=(actual,expected)=>expected===null?actual==='':Math.abs(parseFloat(actual)-expected)<=1/64;
+      if(skip!==display.dataset.displaySkip||!sameMargin(display.style.marginBlockStart,above)||
+          !sameMargin(display.style.marginBlockEnd,below))return false;
+    }
     blockMeasurements.set(node,measurement);
     dirty=dirty.filter(entry=>entry!==edit);
     if(!dirty.length){editedPage=null;editedViewport=null;pendingPages=null;scheduleSheetWindow();}
@@ -968,6 +1008,30 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return true;
   }
   function layout(background=false) {
+    const steps=layoutSteps(background===true);
+    const revision=docRevision,epoch=layoutEpoch;
+    const job={
+      current:()=>revision===docRevision&&epoch===layoutEpoch,
+      waiting:false,
+      advance(finish=false){
+        if(projection!==job||!job.current())return;
+        if(job.waiting&&!finish&&(composingText||editor.view.composing)){
+          requestAnimationFrame(()=>job.advance());
+          return;
+        }
+        job.waiting=false;
+        do{
+          if(steps.next().done){if(projection===job)projection=null;return;}
+        }while(finish);
+        job.waiting=true;
+        requestAnimationFrame(()=>job.advance());
+      },
+    };
+    projection=job;
+    job.advance();
+  }
+
+  function* layoutSteps(background) {
     frame = 0;
     if (composingText || editor.view.composing || !editable.isConnected || !page.getClientRects().length) {
       deferredLayout = true;
@@ -1046,13 +1110,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     });
     const baseRules=[];
     const doubleColumn=engineProfile.engine==='xelatex'&&profile.pageLayout.twocolumn&&profile.classSizeAuthoritative;
+    const wraps=children.filter(element=>element.matches('.document-image[data-wrap="true"]'));
     // shortcut: reuse only the simple one-column flow, extend when other blocks expose their geometry dependencies.
     const cacheable=engineProfile.engine==='xelatex'&&!doubleColumn&&!compactPageSpace&&
       (page.dataset.globalColumns??'1')==='1'&&
       !document.body.classList.contains('native-tex-hybrid')&&!page.hasAttribute('data-project-folding')&&
       children.every(element=>element.parentElement===editable&&element.matches(
         'p,h1,h2,h3,.math-display,.page-break,[data-page-break],.table-caption-widget,'+
-        '.document-image:not([data-wrap="true"],[data-subfigure="true"]),'+
+        '.document-image:not([data-subfigure="true"]),'+
         '.tableWrapper:has(>table:is([data-atomic-tabular],[data-tabularx],[data-tblr],[data-column-layout]):not([data-longtable]))'));
     const focusElement=focused&&editor.view.nodeDOM(focused.position);
     const focusIndex=focusElement?children.indexOf(focusElement):-1;
@@ -1110,7 +1175,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     });
     paginationStyle.textContent=baseRules.join('\n');
     if(work)work.tex={paragraphs:0,captions:0};
-    paragraphLayout.layout(paragraphPreamble,reuse?focused.position:local?.position??null,work?.tex);
+    if(paragraphLayout.layout(paragraphPreamble,reuse?focused.position:local?.position??null,work?.tex,
+        reuse&&wraps.length?focused.old:null)===false){
+      natural=null;
+      return layout(background);
+    }
     const pageRect = page.getBoundingClientRect();
     const zoom = layoutScale(page);
     const computed = getComputedStyle(page);
@@ -1229,25 +1298,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const previous=children[index-1];
       let short=false;
       if(engineProfile.engine==='xelatex'){
-        const local=(previous?.tagName==='P'?children[index-2]:previous)?.getAttribute('data-raw-source');
-        const params=xeDisplayParameters(/^(?:article|report|book)$/.test(profile.rawClassName)?classSize:null,
-          local?JSON.parse(local):'');
-        const rect=element.getBoundingClientRect();
-        const linewidth=params.linewidth??rect.width/zoom;
-        const field=element.querySelector('math-field');
-        const formula=(field?.shadowRoot?.querySelector('.ML__base')??field)?.getBoundingClientRect();
-        const right=previous?.tagName==='P'?finalLineRight(previous):null;
-        const em=parseFloat(getComputedStyle(element).fontSize)||16;
-        // shortcut: MathLive provides approximate display width, use XeTeX box coordinates when available.
-        const indent=(linewidth-(formula?.width??rect.width)/zoom)/2;
-        const leftNumber=element.querySelector('.math-equation-numbers')?.style.left;
-        short=!leftNumber&&!displayEnvironment(element.dataset.latex??'')&&
-          (right===null||indent>(right-rect.left)/zoom+2*em);
-        const above=params[short?'abovedisplayshortskip':'abovedisplayskip'];
-        const below=params[short?'belowdisplayshortskip':'belowdisplayskip'];
+        const preceding=previous?.tagName==='P'?children[index-2]:previous;
+        const {skip,above,below}=xeDisplaySpacing(element,previous,preceding,zoom);
         element.style.marginBlockStart=index&&above!==null?above+'px':'';
         element.style.marginBlockEnd=below!==null?below+'px':'';
-        element.dataset.displaySkip=short?'short':'long';
+        element.dataset.displaySkip=skip;
         return;
       }
       element.style.removeProperty('margin-block-start');
@@ -1693,13 +1748,55 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const pageBreaks = [];
     const tocPaddings = [];
     const rules = [...baseRules];
+    // shortcut: publish at complete block boundaries in independent single-column flow, extend when other blocks expose their continuation state.
+    const progressive=background&&pendingPages&&cacheable&&!floats&&!maketitle&&!printMedia.matches&&
+      !isChapteredClass(profile.baseClassName)&&
+      children.length===editable.children.length&&children.every(element=>
+        element.matches('p,h1,h2,h3,.math-display,.page-break,[data-page-break]'));
+    function sizeSheets(){
+      const stackHeight=plan.pageCount*pitch-pageGap;
+      const editorTop=unscaledRect(editable,page.getBoundingClientRect(),zoom).top;
+      const editorHeight=Math.max(0,(plan.pageCount-1)*pitch+pageHeight-marginBottom-editorTop);
+      page.style.setProperty('--page-stack-height',displayLength(stackHeight,stackHeight-(plan.pageCount-1)*trimPitch-trimTop-trimBottom));
+      page.style.setProperty('--editor-min-height',displayLength(editorHeight,Math.max(0,editorHeight-(plan.pageCount-1)*trimPitch)));
+      page.dataset.pageCount=String(plan.pageCount);
+    }
     if(doubleColumn&&floats)page.dataset.columnShipout='';
     translations = Array(blocks.length).fill(0);
     let naturalGap = 0;
     let compactReduction = 0;
     let tableExtra = 0;
+    let published=false;
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
       const items = blockItems[blockIndex];
+      if(progressive&&blockIndex>0){
+        const first=items[0],prior=blockItems[blockIndex-1].at(-1);
+        const nextPage=sheetIndex(virtual[first].top+plan.translations[first]);
+        const priorTop=virtual[prior].top+plan.translations[prior];
+        if(nextPage>sheetIndex(priorTop)&&priorTop+virtual[prior].height<=nextPage*pitch&&
+            nextPage-1>(published?pendingPages.through:pendingPages.from)){
+          pendingPages.through=nextPage-1;
+          pendingPages.position=editor.view.posAtDOM(editable,blockIndex);
+          incremental=null;
+          delete page.dataset.paginationMeasuring;
+          setLineBreaks(pageBreaks.slice());
+          paginationStyle.textContent=rules.join('\n')+
+            `\n.document-page .ProseMirror > :nth-child(n+${blockIndex+1}){visibility:hidden}`;
+          if(!published){
+            const headings=children.flatMap((element,index)=>{
+              if(!element.matches('h1,h2,h3'))return [];
+              const item=blockItems[index][0];
+              return [{text:element.textContent,page:sheetIndex(virtual[item].top+plan.translations[item])}];
+            });
+            sizeSheets();
+            renderSheets(plan.pageCount,geometry,headings);
+            restoreScroll();
+          }
+          else renderSheetWindow();
+          published=true;
+          yield;
+        }
+      }
       if(doubleColumn&&floats){
         const first=items[0],target=floats.positions[first];
         const offset=target-virtual[first].top,physical=sheetIndex(target);
@@ -1838,13 +1935,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // Keep layout metadata off the contenteditable headings: writing data
     // attributes there makes ProseMirror re-observe the control during every
     // pagination pass and can detach a paragraph mid-click.
-    const stackHeight = plan.pageCount * pageHeight + (plan.pageCount - 1) * pageGap;
-    const editorTop = unscaledRect(editable, pageRect, zoom).top;
-    const lastBodyBottom = (plan.pageCount - 1) * pitch + pageHeight - marginBottom;
-    page.style.setProperty('--page-stack-height', displayLength(stackHeight,stackHeight-(plan.pageCount-1)*trimPitch-trimTop-trimBottom));
-    const editorHeight = Math.max(0,lastBodyBottom-editorTop);
-    page.style.setProperty('--editor-min-height', displayLength(editorHeight,Math.max(0,editorHeight-(plan.pageCount-1)*trimPitch)));
-    page.dataset.pageCount = String(plan.pageCount);
+    sizeSheets();
     editedPage=null;
     editedViewport=null;
     pendingPages=null;
@@ -1864,14 +1955,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     committedProse=Boolean(incremental);
     // shortcut: mixed reports can reuse same-height prose, extend after proving cross-block dependencies.
-    if(!incremental&&longReport()&&!doubleColumn&&!compactPageSpace&&
+    if(!incremental&&longReport()&&!doubleColumn&&!compactPageSpace&&!paragraphLayout.hasOverlappingWraps()&&
         !editable.querySelector('[data-project-region],[data-latex-environment="fullwidth"]')){
-      const byElement=new Map(children.map((element,index)=>[element,blocks[index]]));
+      const byElement=new Map(children.map((element,index)=>[element,index]));
       doc.forEach((node,position)=>{
         if(!mixedParagraph(node)||paragraphLayout.isWrapped(node))return;
-        const element=editor.view.nodeDOM(position),block=byElement.get(element);
-        if(!block||element.nextElementSibling?.matches('.math-display'))return;
-        blockMeasurements.set(node,{block,position,mixed:true,
+        const element=editor.view.nodeDOM(position),index=byElement.get(element),block=blocks[index];
+        if(!block)return;
+        const display=element.nextElementSibling?.matches('.math-display')?element.nextElementSibling:null;
+        blockMeasurements.set(node,{block,position,mixed:true,display,preceding:children[index-1],
           fragmented:Boolean(element.querySelector('.pagination-line-break,.pagination-line-shift'))});
       });
       incremental={width:editable.clientWidth,partition:null};
@@ -1895,9 +1987,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       settleLayout([editable,...children.slice(virtual[from].blockIndex,virtual[to-1].blockIndex+1)]);
     }
     else if(!reuse&&layoutPass===1)schedule(false,background===true);
-    natural=cacheable&&settled&&!page.hasAttribute('data-pagination-full')
+    // shortcut: reuse independent wraps, extend after proving geometry for overlapping wrap bands.
+    natural=cacheable&&settled&&!paragraphLayout.hasOverlappingWraps()&&!page.hasAttribute('data-pagination-full')
       ?{doc,children,blocks,rules:baseRules,width:editable.clientWidth}:null;
-    restoreScroll();
+    if(!published)restoreScroll();
     lastLayoutDoc = editor.state.doc;
     if(work){
       layoutEvidence={
@@ -1920,6 +2013,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
 
   function schedule(promote=false,background=false) {
+    if(projection?.waiting){
+      if(projection.current())return;
+      projection=null;
+    }
     if(engineProfile.engine==='xelatex'&&mode==='pages'&&!document.body.classList.contains('native-tex-rich-edit')){
       if(working&&working.revision===docRevision&&working.epoch===layoutEpoch&&!promote)return;
       cancelAnimationFrame(frame);
@@ -2014,6 +2111,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const widthChanged=previous?Math.abs(previous.width-next.width)>.5:false;
       const heightChanged=previous?Math.abs(previous.height-next.height)>.5:false;
       const changed=widthChanged||heightChanged||!previous;
+      if(projection?.waiting&&(target===editable&&widthChanged||target.matches('.math-display')&&changed)){
+        repaginate();
+        return;
+      }
       if(natural&&(widthChanged||heightChanged)){
         const pending=editedParagraph(editor.state.doc,natural.doc);
         if(widthChanged||!pending||target!==editable&&target!==editor.view.nodeDOM(pending.position))natural=null;
@@ -2085,10 +2186,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const selection=editor.state.selection;
     const from=paperIndex(editor.view.coordsAtPos(selection.from).top);
     const to=paperIndex(editor.view.coordsAtPos(selection.to).top);
-    for(const index of mountedSheets)if(index>=from&&index<=to&&sheets.children[index].hasAttribute('aria-busy')){
+    const unpublished=pendingPages.position!==undefined&&selection.to>=pendingPages.position;
+    if(unpublished||[...mountedSheets].some(index=>index>=from&&index<=to&&sheets.children[index].hasAttribute('aria-busy'))){
       event.preventDefault();
       event.stopImmediatePropagation();
-      return;
     }
   }
   for(const type of ['beforeinput','paste','cut','drop'])editable.addEventListener(type,protectRenderingSelection,true);
@@ -2097,9 +2198,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if(shortcut||['Enter','Backspace','Delete'].includes(event.key))protectRenderingSelection(event);
   },true);
   window.addEventListener('resize',scheduleSheetWindow);
-  window.addEventListener('beforeprint',()=>renderSheetWindow(true,true));
+  window.addEventListener('beforeprint',()=>{if(projection?.waiting)projection.advance(true);renderSheetWindow(true,true);});
   window.addEventListener('afterprint',scheduleSheetWindow);
-  printMedia.addEventListener('change',()=>renderSheetWindow(true));
+  printMedia.addEventListener('change',()=>{if(printMedia.matches&&projection?.waiting)projection.advance(true);renderSheetWindow(true);});
 
   return {
     setEngine(next) {
