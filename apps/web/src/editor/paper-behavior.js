@@ -95,7 +95,8 @@ function captionState(doc,widgets){
     let widget=widgets.get(key);
     if(!widget){widget=createCaptionWidget(captionText,numberText,node.attrs.placement);widgets.set(key,widget);}
     widget.update(captionText,numberText,node.attrs.placement);
-    decorations.push(Decoration.widget(position,()=>widget.dom,{side:-1,key}));
+    // A rebuilt widget cache must replace the old DOM even when its table number matches.
+    decorations.push(Decoration.widget(position,widget.dom,{side:-1}));
   });
   for(const [key,widget] of widgets)if(!used.has(key)){widget.destroy();widgets.delete(key);}
   return {set:decorations.length?DecorationSet.create(doc,decorations):null};
@@ -1009,6 +1010,11 @@ export const PaperBehavior = Extension.create({
   },
   addProseMirrorPlugins() {
     const captionWidgets = new Map();
+    // ProseMirror also destroys plugin views when the editor reconfigures its plugins.
+    this.editor.on('destroy',()=>{
+      for(const widget of captionWidgets.values())widget.destroy();
+      captionWidgets.clear();
+    });
     const itemLabels=doc=>{
       const decorations=[];
       doc.descendants((node,position)=>{
@@ -1032,14 +1038,6 @@ export const PaperBehavior = Extension.create({
           apply: (transaction, previous, _oldState, newState) => transaction.docChanged ? captionState(newState.doc, captionWidgets) : previous,
         },
         props: { decorations(state) { return this.getState(state).set; } },
-        view() {
-          return {
-            destroy() {
-              for (const widget of captionWidgets.values()) widget.destroy();
-              captionWidgets.clear();
-            },
-          };
-        },
       }),
       new Plugin({
         state: {

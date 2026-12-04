@@ -157,6 +157,88 @@ Later paragraph.
     const fresh=await edit('Current',true);
     assert.equal(fresh.work.full,1,'a font epoch invalidates the previous measurements');
 
+    const caption=String.raw`对照电路的电阻 $R_1$ 和电容 $C_2$，记录不同频率下的振幅和相位。`.repeat(5);
+    const mixedSource=String.raw`\documentclass{article}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{amsmath,graphicx}
+\title{Mixed report}
+\author{Lineae}
+\begin{document}
+\maketitle
+\section{Mixed report}
+
+调整段落长度，比较分页前后的几何坐标。
+\[x^2=1\]
+
+`+Array.from({length:10},(_,index)=>String.raw`第 ${index+1} 组实验的读数与拟合结果。`.repeat(20)+String.raw`
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.4\linewidth,height=1cm]{example.png}
+\caption{${caption}}
+\end{figure}
+
+\[R_1 C_2=1\]
+
+`).join('')+String.raw`\begin{table}[htbp]
+\centering
+\caption{${caption}}
+\begin{tabular}{cc}
+电阻 & 电容 \\
+$R_1$ & $C_2$
+\end{tabular}
+\end{table}
+\end{document}`;
+    const editMixedReport=async forceFull=>{
+      await page.locator('.document-page').evaluate((paper,force)=>{
+        paper.toggleAttribute('data-pagination-full',force);
+        window.plans=[];
+      },forceFull);
+      await page.locator('input[type=file]').first().setInputFiles({name:'caption-report.tex',mimeType:'text/plain',buffer:Buffer.from(mixedSource)});
+      await page.waitForFunction(()=>document.querySelectorAll('.document-image').length===10&&
+        window.plans.filter(plan=>plan.work.full&&plan.blocks.length>20).length>=2);
+      await settled();
+      await page.locator('.ProseMirror').evaluate(root=>{
+        window.plans=[];
+        const view=root.editor.view;
+        const paragraph=[...root.querySelectorAll(':scope > p')].find(node=>node.textContent.startsWith('调整段落'));
+        const start=view.posAtDOM(paragraph,0);
+        view.dispatch(view.state.tr.insertText('更长的中文段落会改变断行和下面公式的间距。'.repeat(9),start,start+2)
+          .setMeta('addToHistory',false));
+      });
+      await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full));
+      return settled();
+    };
+    const cachedReport=await editMixedReport(false);
+    assert.equal(cachedReport.work.measured,1);
+    assert.deepEqual(cachedReport.work.tex,{paragraphs:1,captions:0});
+    for(const kind of ['documentImage','table']){
+      const changed=await page.locator('.ProseMirror').evaluate((root,kind)=>{
+        window.plans=[];
+        const {editor}=root,view=editor.view;
+        let target;
+        view.state.doc.forEach((node,position)=>{
+          if(!target&&node.type.name===kind)target={node,position};
+        });
+        const {node,position}=target,caption=node.attrs.caption+'补充说明。';
+        if(kind==='table')editor.chain().setTextSelection(position+4).updateAttributes('table',{caption}).run();
+        else view.dispatch(view.state.tr.setNodeMarkup(position,null,{...node.attrs,caption}));
+        return view.state.doc.nodeAt(position)?.attrs.caption===caption;
+      },kind);
+      assert.ok(changed,`the ${kind} caption edit is accepted`);
+      const captionText=kind==='table'?'.table-caption-text':'.document-caption-text';
+      assert.match(await page.locator(captionText).first().textContent(),/补充说明。/);
+      await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full));
+      await settled();
+      const captionWork=await page.evaluate(()=>window.plans.map(plan=>plan.work.tex?.captions??0));
+      assert.equal(Math.max(...captionWork),1,`editing a ${kind} caption only reshapes that caption (${captionWork})`);
+    }
+    const fullReport=await editMixedReport(true);
+    assert.ok(fullReport.work.measured>20);
+    assert.equal(fullReport.work.tex.captions,11);
+    compareLayout(cachedReport,fullReport);
+    await page.locator('.document-page').evaluate(paper=>paper.removeAttribute('data-pagination-full'));
+
     const {readPageFurniture,writePageFurniture,LEFTMARK_FIELD}=await import('../apps/web/latex/page-furniture.mjs');
     const original=String.raw`\documentclass{article}
 \usepackage{fancyhdr}
@@ -333,6 +415,8 @@ Second.
     await page.waitForFunction(()=>window.jobs.length>0);
     await page.evaluate(()=>window.jobs.at(-1)({timeRemaining:()=>50}));
     await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full===1));
+    const longPlan=await page.evaluate(()=>window.plans.find(plan=>plan.work.full===1));
+    assert.ok(longPlan.work.measured<longPlan.blocks.length,'unchanged blocks reuse their measurements');
     await rendering.waitFor({state:'detached'});
     await page.emulateMedia({media:'print'});
     await page.waitForFunction(()=>document.querySelectorAll('.document-sheet').length===14);
