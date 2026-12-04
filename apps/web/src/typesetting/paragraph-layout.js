@@ -753,7 +753,12 @@ export function installParagraphLayout(editor,profile){
       const cached=captionLayouts.get(text);
       if(cached?.signature===signature&&cached.children.length===text.childNodes.length&&
           cached.children.every((child,index)=>child===text.childNodes[index]))return;
-      if(work)work.captions++;
+      if(work){
+        work.captions++;
+        const values=signature.split('\0');
+        (work.captionMisses??=[]).push(cached?cached.signature.split('\0').flatMap((value,index)=>
+          value===values[index]?[]:[[index,index===0?'preamble':value,index===0?'preamble':values[index]]]):'new');
+      }
       apply();
       captionLayouts.set(text,{signature,children:[...text.childNodes]});
     }

@@ -317,8 +317,9 @@ $R_1$ & $C_2$
       await settled();
       assert.ok(await page.evaluate(()=>window.unchangedCaptionFields.length>0&&
         window.unchangedCaptionFields.every(field=>field.isConnected)),'unchanged image captions retain their preview fields');
-      const captionWork=await page.evaluate(()=>window.plans.map(plan=>plan.work.tex?.captions??0));
-      assert.equal(Math.max(...captionWork),1,`editing a ${kind} caption only reshapes that caption (${captionWork})`);
+      const captionWork=await page.evaluate(()=>window.plans.map(plan=>plan.work.tex??{captions:0}));
+      assert.equal(Math.max(...captionWork.map(work=>work.captions)),1,
+        `editing a ${kind} caption only reshapes that caption (${JSON.stringify(captionWork)})`);
     }
     const fullReport=await editMixedReport(true);
     assert.ok(fullReport.work.measured>20);
