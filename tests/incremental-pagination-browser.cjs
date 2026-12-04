@@ -280,12 +280,60 @@ Second.
         parity:last?.dataset.parity,header:last?.querySelector('.document-page-header-left')?.textContent,
         caretPinned:Boolean(document.querySelector('.document-sheet[data-physical-page="1"]'))};
     });
-    assert.ok(windowed.count<=7);
+    assert.ok(windowed.count<=5,'the visible window uses one page of overscan on each side');
     assert.ok(windowed.unchanged,'scrolling leaves continuous prose in place');
     assert.ok(windowed.caretPinned,'the page containing the selection stays mounted');
     assert.equal(windowed.height,beforeScroll);
     assert.equal(windowed.parity,'even');
     assert.equal(windowed.header,'Initial');
+
+    const report=writePageFurniture(original,state)+pages+'\n\n\\[x^2=1\\]\n\\end{document}';
+    await page.locator('input[type=file]').first().setInputFiles({name:'mixed-report.tex',mimeType:'text/plain',buffer:Buffer.from(report)});
+    await page.locator('.math-display').waitFor();
+    await settled();
+    const editFirst=async (value,compose=false)=>page.locator('.ProseMirror').evaluate((root,{text,compose})=>{
+      const view=root.editor.view,paragraph=root.querySelector('p'),start=view.posAtDOM(paragraph,0);
+      window.plans=[];
+      view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.near(view.state.doc.resolve(start))));
+      root.closest('main').scrollTop=0;
+      if(compose)root.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+      view.dispatch(view.state.tr.insertText(text,start,start+paragraph.textContent.indexOf(' ')));
+      if(compose)root.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:text}));
+    },{text:value,compose});
+    await editFirst('Note');
+    await page.waitForFunction(()=>window.plans.length>0);
+    const mixedEdit=await settled();
+    assert.equal(mixedEdit.work.full,0);
+    assert.equal(mixedEdit.work.measured,1);
+    assert.deepEqual(mixedEdit.work.planned,[]);
+    await editFirst('Page',true);
+    await page.waitForFunction(()=>window.plans.length>0);
+    assert.equal((await settled()).work.full,0,'finishing composition keeps the long-document prose cache');
+
+    await page.evaluate(()=>{window.jobs=[];});
+    await editFirst('A longer passage that changes the paragraph height. '.repeat(14));
+    await page.waitForFunction(()=>Boolean(document.querySelector('.document-page-rendering')));
+    assert.equal(await page.locator('.document-sheet[data-physical-page="1"] [role="status"]').count(),0);
+    await page.evaluate(()=>document.querySelector('[data-physical-page="12"]').scrollIntoView({block:'start'}));
+    const rendering=page.locator('.document-sheet[data-physical-page="12"] .document-page-rendering');
+    await rendering.waitFor();
+    assert.ok(await rendering.evaluate(element=>{
+      const rect=element.getBoundingClientRect();
+      return document.elementFromPoint(rect.left+rect.width/2,rect.top+80)===element;
+    }),'the pending sheet intercepts pointer editing');
+    assert.equal(await page.evaluate(()=>window.plans.length),0,'scrolling into a stale page does not promote full layout to the foreground');
+    const prevented=await page.locator('.ProseMirror').evaluate(root=>{
+      const view=root.editor.view,paragraph=[...root.querySelectorAll('p')].find(element=>element.textContent==='Page text 12.');
+      const pos=view.posAtDOM(paragraph,0);
+      view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.near(view.state.doc.resolve(pos))));
+      return !root.dispatchEvent(new InputEvent('beforeinput',{inputType:'insertText',data:'X',bubbles:true,cancelable:true}));
+    });
+    assert.ok(prevented,'editing is blocked in a page waiting for layout');
+    await page.waitForTimeout(180);
+    await page.waitForFunction(()=>window.jobs.length>0);
+    await page.evaluate(()=>window.jobs.at(-1)({timeRemaining:()=>50}));
+    await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full===1));
+    await rendering.waitFor({state:'detached'});
     await page.emulateMedia({media:'print'});
     await page.waitForFunction(()=>document.querySelectorAll('.document-sheet').length===14);
   }finally{await browser.close();}

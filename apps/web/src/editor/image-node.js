@@ -535,7 +535,8 @@ export const DocumentImage = Node.create({
         const startX=event.clientX,startY=event.clientY;
         const startWidth=startRect.width,startHeight=startRect.height||1;
         if(!startWidth)return;
-        const edge=/^l$/i.test(node.attrs.wrapSide)?'left':'right';
+        const edge=wrap?(/^l$/i.test(node.attrs.wrapSide)?'left':'right'):
+          dom.dataset.align==='center'||dom.dataset.centered==='true'?'center':dom.dataset.align==='right'?'right':'left';
         const anchorOffset=wrap?(dom.getBoundingClientRect()[edge]-startRect[edge])/layoutScale(dom):0;
         const session=new AbortController();
         const {signal}=session;
@@ -551,15 +552,9 @@ export const DocumentImage = Node.create({
           width=Math.max(24,Math.min(pageWidth,width));
           const factor=Math.max(.03,Math.min(1,width/pageWidth));
           resized=factor.toFixed(3)+'\\textwidth';
-          if(wrap){
-            // Keep the float's layout box fixed while the image preview changes size.
-            imageFrame.style.transformOrigin=`${edge} top`;
-            imageFrame.style.transform=`translateX(${anchorOffset}px) scale(${width/startWidth})`;
-          }else{
-            imageFrame.style.width=`${factor*100}%`;
-            image.style.width='100%';
-            image.style.height='';
-          }
+          // Scaling only the preview keeps the float and its caption in flow until release.
+          imageFrame.style.transformOrigin=`${edge} top`;
+          imageFrame.style.transform=`translateX(${anchorOffset}px) scale(${width/startWidth})`;
           showDimensions(resized,wrap?resized:undefined);
         };
         const finish=commit=>{
@@ -567,14 +562,11 @@ export const DocumentImage = Node.create({
           cancelResize=null;
           if(handle.hasPointerCapture(pointerId))handle.releasePointerCapture(pointerId);
           if(!resized)return;
-          if(wrap){
-            imageFrame.style.transform='';
-            imageFrame.style.transformOrigin='';
-          }
+          imageFrame.style.transform='';
+          imageFrame.style.transformOrigin='';
           if(commit&&node===expected){
             update(wrap?{width:resized,wrapWidth:resized,height:null}:{width:resized,height:null},expected);
           }else if(!destroyed){
-            if(!wrap)refresh();
             showDimensions(node.attrs.width,wrap?node.attrs.wrapWidth:undefined);
           }
         };

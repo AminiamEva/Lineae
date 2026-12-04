@@ -46,3 +46,23 @@ function sliced(start, body) {
   blocks.push(body.slice(cursor));
   return { start, blocks };
 }
+
+export function replacePlainDocumentText(parsed,changes){
+  const [change]=changes;
+  if(changes.length!==1||change.from<parsed.start.length||/[\r\n\\%{}$]/.test(change.insert))return null;
+  let start=parsed.start.length;
+  for(const [index,block] of parsed.blocks.entries()){
+    const end=start+block.length;
+    if(change.from>=start&&change.to<=end&&block.trim()&&!/[\\%{}$]/.test(block)&&
+        !/[\r\n]/.test(block.slice(change.from-start,change.to-start))){
+      const replacement=block.slice(0,change.from-start)+change.insert+block.slice(change.to-start);
+      if(!replacement.trim()||/^\s*/.exec(block)[0]!==/^\s*/.exec(replacement)[0]||
+          /\s*$/.exec(block)[0]!==/\s*$/.exec(replacement)[0]||sliced('',replacement).blocks.length!==1)return null;
+      const blocks=parsed.blocks.slice();
+      blocks[index]=replacement;
+      return {...parsed,blocks};
+    }
+    start=end;
+  }
+  return null;
+}
