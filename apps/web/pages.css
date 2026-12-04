@@ -443,6 +443,8 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror .toc-block[data-toc-chapters="false"] .toc-entry[data-toc-command="section"] { margin-top:1em; }
 
 .ProseMirror pre[data-raw] { white-space:pre-wrap; background:light-dark(#f4f4f6,#333); font:12px/1.5 monospace; padding:.5em; }
+.ProseMirror [data-xelatex-opaque="discard"] { display:none; }
+.ProseMirror [data-comment-preview] { display:none; }
 .ProseMirror [data-picture-preview] { display:none; }
 .document-page .ProseMirror > pre[data-picture-visible] > [data-picture-source] { display:none; }
 .document-page .ProseMirror > pre[data-picture-visible] {
@@ -461,12 +463,21 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-page[data-engine="xelatex"] .ProseMirror > pre[data-savebox-visible] {
   font:inherit; margin:0 0 0 var(--tex-paragraph-indent); padding:0; background:none; white-space:nowrap;
 }
+.ProseMirror pre[data-xelatex-opaque="include"]:has([data-comment-preview]) { margin:0; padding:0; background:none; font:inherit; white-space:normal; }
+.ProseMirror pre[data-xelatex-opaque="include"]:has([data-comment-preview]) [data-opaque-status] { display:none; }
+.ProseMirror [data-xelatex-opaque="include"] [data-comment-preview],
+.ProseMirror [data-xelatex-opaque="include"] [data-comment-preview] > span { display:block; text-indent:var(--tex-paragraph-indent); }
 .ProseMirror [data-opaque-status],
 .document-page[data-engine="xelatex"] .ProseMirror [data-opaque-source] { display:none; }
 .document-page[data-engine="xelatex"] .ProseMirror [data-opaque-status] { display:inline; }
 .document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] { position:relative; box-sizing:border-box; margin:0; padding:0; }
 .document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-opaque-status] { position:absolute; inset:.3em auto auto .6em; }
 .document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-opaque-unavailable] { display:none; }
+.ProseMirror [data-appendices-preview] { display:none; }
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-opaque-positioned] { font:inherit; background:none; white-space:normal; }
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-opaque-positioned] [data-opaque-status] { display:none; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-appendices-preview] { display:block; padding-block-start:var(--appendices-space); }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-appendices-preview] > span { display:block; text-indent:var(--tex-paragraph-indent); }
 .document-status {
   position:fixed;
   inset:auto 6px var(--document-status-offset);
@@ -1676,7 +1687,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .ribbon[data-ribbon-page] :is(.ribbon-tabs,.tools) button:where(:hover:not(:disabled)) {
   background:var(--ribbon-control-hover);
 }
-.ribbon[data-ribbon-page] :is(.ribbon-tabs,.tools) button:is([aria-pressed="true"],[aria-expanded="true"]) {
+.ribbon[data-ribbon-page] :is(.ribbon-tabs,.tools) button:is([aria-pressed="true"],[aria-expanded="true"],.hf-switch[aria-checked="true"]) {
   background:var(--ribbon-control-active);
   color:var(--control-ink);
 }
@@ -2125,6 +2136,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
    number to the left margin. Only these local display parameters change: the
    equation counter and references stay with XeLaTeX. */
 .document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display { justify-content:flex-start; padding-inline-start:var(--tex-math-indent,2.5em); }
+.document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display math-field::part(container) { padding-inline-start:0; }
 .document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:3em; }
 .document-page[data-engine="xelatex"][data-display-math-align="left"][data-display-math-number-side="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:0; }
 .document-page[data-engine="xelatex"][data-display-math-number-side="left"] .ProseMirror .math-equation-numbers { left:.4em; right:auto; }

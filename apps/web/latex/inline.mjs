@@ -127,9 +127,19 @@ export function parseInline(source, depth = 0, options = {}) {
     if (footnote) { nodes.push({ footnote: footnote.content }); cursor += footnote.end; continue; }
 
     const reference=referenceAt(rest);
-    if(reference) {
-      const {kind,key,command,starred,sourceCommand}=reference;
-      nodes.push({[kind]:key,referenceAttrs:{command,starred,sourceCommand},...(command==='eqref'&&{equation:true})});
+    if(reference && ['ref','cite','label','link'].includes(reference.kind)) {
+      const {kind,key,keys,args,options,command,starred,sourceCommand}=reference;
+      if(kind==='link'){
+        const display=command==='href'?args[1]??args[0]:command==='url'?args[0]:
+          command==='hyperref'?args[0]:args[1]??args[0];
+        const target=command==='hyperref'?options[0]??'':key;
+        nodes.push({ref:key,referenceAttrs:{command,starred,sourceCommand,link:true,
+          display:display??'',target,...(options.length&&{options})}});
+      }else{
+        nodes.push({[kind]:key,referenceAttrs:{command,starred,sourceCommand,
+          ...(kind==='ref'&&keys&&{keys}),...(args.length>1&&{args}),...(options.length&&{options})},
+          ...(command==='eqref'&&{equation:true})});
+      }
       cursor+=reference.end;continue;
     }
 

@@ -1,0 +1,627 @@
+[
+  {
+    "id": "P005",
+    "pkg": "hyperref",
+    "options": ""
+  },
+  {
+    "id": "P021",
+    "pkg": "url",
+    "options": ""
+  },
+  {
+    "id": "P032",
+    "pkg": "xr",
+    "options": ""
+  },
+  {
+    "id": "P066",
+    "pkg": "cleveref",
+    "options": ""
+  },
+  {
+    "id": "P090",
+    "pkg": "aliascnt",
+    "options": ""
+  },
+  {
+    "id": "P092",
+    "pkg": "hyperref",
+    "options": "hidelinks"
+  },
+  {
+    "id": "P094",
+    "pkg": "zref-clever",
+    "options": ""
+  },
+  {
+    "id": "P095",
+    "pkg": "cleveref",
+    "options": "nameinlink"
+  },
+  {
+    "id": "P111",
+    "pkg": "xurl",
+    "options": ""
+  },
+  {
+    "id": "P130",
+    "pkg": "nameref",
+    "options": ""
+  },
+  {
+    "id": "P151",
+    "pkg": "hyperref",
+    "options": "pdftex"
+  },
+  {
+    "id": "P155",
+    "pkg": "varioref",
+    "options": ""
+  },
+  {
+    "id": "P157",
+    "pkg": "xr-hyper",
+    "options": ""
+  },
+  {
+    "id": "P158",
+    "pkg": "zref-xr",
+    "options": ""
+  },
+  {
+    "id": "P176",
+    "pkg": "fmtcount",
+    "options": ""
+  },
+  {
+    "id": "P192",
+    "pkg": "cleveref",
+    "options": "nameinlink,noabbrev"
+  },
+  {
+    "id": "P198",
+    "pkg": "hyperref",
+    "options": "colorlinks"
+  },
+  {
+    "id": "P218",
+    "pkg": "breakurl",
+    "options": ""
+  },
+  {
+    "id": "P221",
+    "pkg": "cleveref",
+    "options": "capitalise,noabbrev"
+  },
+  {
+    "id": "P235",
+    "pkg": "hyperref",
+    "options": "linktocpage"
+  },
+  {
+    "id": "P266",
+    "pkg": "url",
+    "options": "hyphens"
+  },
+  {
+    "id": "P279",
+    "pkg": "cleveref",
+    "options": "capitalize"
+  },
+  {
+    "id": "P301",
+    "pkg": "hypcap",
+    "options": ""
+  },
+  {
+    "id": "P302",
+    "pkg": "hypcap",
+    "options": "all"
+  },
+  {
+    "id": "P303",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue,citecolor=red"
+  },
+  {
+    "id": "P304",
+    "pkg": "hyperref",
+    "options": "raiselinks=true, bookmarks=true, bookmarksopenlevel=1, bookmarksopen=true, bookmarksnumbered=true, breaklinks, hyperindex=true, plainpages=false, pdfpagelabels=true, pdfborder={0 0 0.5}"
+  },
+  {
+    "id": "P305",
+    "pkg": "hyperref",
+    "options": "unicode=true"
+  },
+  {
+    "id": "P343",
+    "pkg": "zref-titleref",
+    "options": ""
+  },
+  {
+    "id": "P385",
+    "pkg": "bookmark",
+    "options": ""
+  },
+  {
+    "id": "P396",
+    "pkg": "chngcntr",
+    "options": ""
+  },
+  {
+    "id": "P398",
+    "pkg": "cleveref",
+    "options": "capitalize,nameinlink,noabbrev,nosort"
+  },
+  {
+    "id": "P399",
+    "pkg": "cleveref",
+    "options": "german"
+  },
+  {
+    "id": "P400",
+    "pkg": "cleveref",
+    "options": "german,nameinlink"
+  },
+  {
+    "id": "P401",
+    "pkg": "cleveref",
+    "options": "nameinlink, noabbrev,capitalise"
+  },
+  {
+    "id": "P402",
+    "pkg": "cleveref",
+    "options": "nameinlink,capitalize"
+  },
+  {
+    "id": "P403",
+    "pkg": "cleveref",
+    "options": "noabbrev,capitalize"
+  },
+  {
+    "id": "P471",
+    "pkg": "hypcap",
+    "options": "figure,table"
+  },
+  {
+    "id": "P472",
+    "pkg": "hyperref",
+    "options": "..."
+  },
+  {
+    "id": "P473",
+    "pkg": "hyperref",
+    "options": "bookmarks,bookmarksnumbered,hypertexnames=false,pdfpagelayout=OneColumn,colorlinks,hyperindex=false"
+  },
+  {
+    "id": "P474",
+    "pkg": "hyperref",
+    "options": "bookmarks=true, bookmarksdepth=subsection, bookmarksnumbered=true, breaklinks=true, colorlinks=true, linkcolor=blue, citecolor=magenta"
+  },
+  {
+    "id": "P475",
+    "pkg": "hyperref",
+    "options": "bookmarks=true, colorlinks=true, linkcolor=blue!50!black, citecolor=orange!50!black, urlcolor=orange!50!black, pdfencoding=unicode"
+  },
+  {
+    "id": "P476",
+    "pkg": "hyperref",
+    "options": "bookmarksnumbered, colorlinks, plainpages"
+  },
+  {
+    "id": "P477",
+    "pkg": "hyperref",
+    "options": "breaklinks,bookmarksopen,bookmarksnumbered"
+  },
+  {
+    "id": "P478",
+    "pkg": "hyperref",
+    "options": "colorlinks, hyperindex, plainpages=false, bookmarksopen, bookmarksnumbered, pdfusetitle,"
+  },
+  {
+    "id": "P479",
+    "pkg": "hyperref",
+    "options": "colorlinks, linkcolor=black,citecolor=blue, urlcolor=cyan, unicode, bookmarksnumbered"
+  },
+  {
+    "id": "P480",
+    "pkg": "hyperref",
+    "options": "colorlinks, linkcolor=Maroon, citecolor=ForestGreen, urlcolor=MidnightBlue"
+  },
+  {
+    "id": "P481",
+    "pkg": "hyperref",
+    "options": "colorlinks,breaklinks=true"
+  },
+  {
+    "id": "P482",
+    "pkg": "hyperref",
+    "options": "colorlinks,filecolor=Teal,citecolor=black, plainpages=false,breaklinks=true,urlcolor=DarkSlateBlue, linkcolor=DarkSlateBlue,baseurl=biblatex-chicago.pdf\\#"
+  },
+  {
+    "id": "P483",
+    "pkg": "hyperref",
+    "options": "colorlinks,urlcolor=blue,citecolor=black, plainpages=false,breaklinks=true"
+  },
+  {
+    "id": "P484",
+    "pkg": "hyperref",
+    "options": "colorlinks=false, pdfborder={0 0 0}"
+  },
+  {
+    "id": "P485",
+    "pkg": "hyperref",
+    "options": "colorlinks=true"
+  },
+  {
+    "id": "P486",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, citecolor=blue, linkcolor=blue, urlcolor=blue"
+  },
+  {
+    "id": "P487",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, hyperindex, linkcolor=blue, citecolor=, pagebackref=false, urlcolor=blue, linktocpage"
+  },
+  {
+    "id": "P488",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, linkcolor={blue!70!black}, citecolor={blue!70!black}, urlcolor={blue!80!black}"
+  },
+  {
+    "id": "P489",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, linkcolor=blue, citecolor=blue, pagebackref=true"
+  },
+  {
+    "id": "P490",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, linkcolor=Blue, citecolor=Blue, urlcolor=Blue, linktocpage = true, backref=page"
+  },
+  {
+    "id": "P491",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, linkcolor=blue, citecolor=purple, urlcolor=blue"
+  },
+  {
+    "id": "P492",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, linkcolor=blue!45!black, citecolor=blue!45!black, urlcolor=blue!45!black"
+  },
+  {
+    "id": "P493",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, linkcolor=teal, citecolor=-teal, pagebackref=true"
+  },
+  {
+    "id": "P494",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,allcolors=black"
+  },
+  {
+    "id": "P495",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,allcolors=blue"
+  },
+  {
+    "id": "P496",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue, urlcolor=blue,citecolor=blue"
+  },
+  {
+    "id": "P497",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue,citecolor=blue"
+  },
+  {
+    "id": "P498",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=black"
+  },
+  {
+    "id": "P499",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue"
+  },
+  {
+    "id": "P500",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue"
+  },
+  {
+    "id": "P501",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!45!black"
+  },
+  {
+    "id": "P502",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black"
+  },
+  {
+    "id": "P503",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue!55!black,citecolor=green!45!black,urlcolor=blue!55!black"
+  },
+  {
+    "id": "P504",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=linkBlue,citecolor=linkBlue,urlcolor=linkBlue"
+  },
+  {
+    "id": "P505",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,pagebackref=true"
+  },
+  {
+    "id": "P506",
+    "pkg": "hyperref",
+    "options": "hidelinks,backref=page"
+  },
+  {
+    "id": "P507",
+    "pkg": "hyperref",
+    "options": "hidelinks,hypertexnames=false,breaklinks=true"
+  },
+  {
+    "id": "P508",
+    "pkg": "hyperref",
+    "options": "hidelinks,unicode"
+  },
+  {
+    "id": "P509",
+    "pkg": "hyperref",
+    "options": "hypertexnames=false"
+  },
+  {
+    "id": "P510",
+    "pkg": "hyperref",
+    "options": "ocgcolorlinks"
+  },
+  {
+    "id": "P511",
+    "pkg": "hyperref",
+    "options": "pagebackref,colorlinks,citecolor=blue,linkcolor=magenta"
+  },
+  {
+    "id": "P512",
+    "pkg": "hyperref",
+    "options": "pdfpagelabels"
+  },
+  {
+    "id": "P513",
+    "pkg": "hyperref",
+    "options": "pdftex,citecolor=green,linkcolor=red"
+  },
+  {
+    "id": "P514",
+    "pkg": "hyperref",
+    "options": "pdftex,pdfpagelabels,bookmarks,hyperindex,hyperfigures"
+  },
+  {
+    "id": "P515",
+    "pkg": "hyperref",
+    "options": "unicode"
+  },
+  {
+    "id": "P516",
+    "pkg": "hyperref",
+    "options": "unicode=true,hidelinks,hypertexnames=false"
+  },
+  {
+    "id": "P604",
+    "pkg": "upref",
+    "options": ""
+  },
+  {
+    "id": "P613",
+    "pkg": "zref-check",
+    "options": ""
+  },
+  {
+    "id": "P634",
+    "pkg": "alphalph",
+    "options": ""
+  },
+  {
+    "id": "P746",
+    "pkg": "cleveref",
+    "options": "german,nameinlink, noabbrev,capitalise"
+  },
+  {
+    "id": "P747",
+    "pkg": "cleveref",
+    "options": "german,nameinlink,noabbrev"
+  },
+  {
+    "id": "P786",
+    "pkg": "fancyref",
+    "options": ""
+  },
+  {
+    "id": "P803",
+    "pkg": "footnotebackref",
+    "options": ""
+  },
+  {
+    "id": "P866",
+    "pkg": "hypdestopt",
+    "options": ""
+  },
+  {
+    "id": "P867",
+    "pkg": "hypdoc",
+    "options": ""
+  },
+  {
+    "id": "P868",
+    "pkg": "hypernat",
+    "options": ""
+  },
+  {
+    "id": "P869",
+    "pkg": "hyperref",
+    "options": "bookmarks,bookmarksopen,pdfstartview=FitH"
+  },
+  {
+    "id": "P870",
+    "pkg": "hyperref",
+    "options": "bookmarks=true,bookmarksopen=true,colorlinks=true,hyperfootnotes=false,filecolor=black,linkcolor=blue,urlcolor=blue,pdfauthor={Christian Tellechea},pdftitle={xstring},pdfsubject={package for strings of tokens},pdfkeywords={xstring,latex,string},pdfcreator={LaTeX}"
+  },
+  {
+    "id": "P871",
+    "pkg": "hyperref",
+    "options": "bookmarks=true,bookmarksopen=true,colorlinks=true,hyperfootnotes=false,filecolor=black,linkcolor=blue,urlcolor=blue,pdfauthor={Christian Tellechea},pdftitle={xstring},pdfsubject={package pour la manipulation de chaines de tokens},pdfkeywords={xstring,latex,tex,string,chaine},pdfcreator={LaTeX}"
+  },
+  {
+    "id": "P872",
+    "pkg": "hyperref",
+    "options": "breaklinks"
+  },
+  {
+    "id": "P873",
+    "pkg": "hyperref",
+    "options": "colorlinks = true, linkcolor = blue, urlcolor = blue, citecolor = blue, anchorcolor = blue"
+  },
+  {
+    "id": "P874",
+    "pkg": "hyperref",
+    "options": "colorlinks,"
+  },
+  {
+    "id": "P875",
+    "pkg": "hyperref",
+    "options": "colorlinks,allcolors=blue"
+  },
+  {
+    "id": "P876",
+    "pkg": "hyperref",
+    "options": "colorlinks,allcolors=blue,backref=page"
+  },
+  {
+    "id": "P877",
+    "pkg": "hyperref",
+    "options": "colorlinks,linktocpage"
+  },
+  {
+    "id": "P878",
+    "pkg": "hyperref",
+    "options": "colorlinks,urlcolor=blue"
+  },
+  {
+    "id": "P879",
+    "pkg": "hyperref",
+    "options": "colorlinks,urlcolor=blue,linkcolor=blue, filecolor=Teal"
+  },
+  {
+    "id": "P880",
+    "pkg": "hyperref",
+    "options": "colorlinks,urlcolor=DarkSlateGrey,citecolor=black, plainpages=false,breaklinks=true,linkcolor=DarkSlateGrey"
+  },
+  {
+    "id": "P881",
+    "pkg": "hyperref",
+    "options": "colorlinks,urlcolor=DarkSlateGrey,citecolor=MidnightBlue, plainpages=false,breaklinks=true,linkcolor=DarkSlateGrey, filecolor=Teal"
+  },
+  {
+    "id": "P882",
+    "pkg": "hyperref",
+    "options": "colorlinks,urlcolor=DarkSlateGrey,citecolor=MidnightBlue, plainpages=false,breaklinks=true,linkcolor=DarkSlateGrey,filecolor=Teal, baseurl=biblatex-chicago.pdf\\#"
+  },
+  {
+    "id": "P883",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, allcolors=blue"
+  },
+  {
+    "id": "P884",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, linkcolor=blue"
+  },
+  {
+    "id": "P885",
+    "pkg": "hyperref",
+    "options": "colorlinks=true, linkcolor=red, urlcolor=blue, citecolor=gray"
+  },
+  {
+    "id": "P886",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue,anchorcolor=blue,citecolor=blue,pagebackref,linktocpage"
+  },
+  {
+    "id": "P887",
+    "pkg": "hyperref",
+    "options": "colorlinks=true,linkcolor=blue,urlcolor=blue"
+  },
+  {
+    "id": "P888",
+    "pkg": "hyperref",
+    "options": "dvips,bookmarksopen"
+  },
+  {
+    "id": "P889",
+    "pkg": "hyperref",
+    "options": "linktocpage, hyperindex, plainpages=false, bookmarksopenlevel=1, bookmarksnumbered=false, pdfview=FitH, pdfstartview=FitH, unicode"
+  },
+  {
+    "id": "P890",
+    "pkg": "hyperref",
+    "options": "pagebackref=true,colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue"
+  },
+  {
+    "id": "P891",
+    "pkg": "hyperref",
+    "options": "pdftex, colorlinks=true"
+  },
+  {
+    "id": "P892",
+    "pkg": "hyperref",
+    "options": "pdftex, final, pdfstartview = FitV, linktocpage = false, breaklinks = true,"
+  },
+  {
+    "id": "P893",
+    "pkg": "hyperref",
+    "options": "pdftex,colorlinks=true"
+  },
+  {
+    "id": "P894",
+    "pkg": "hyperref",
+    "options": "pdftex,colorlinks=true,plainpages=false,pdfpagelabels,linktocpage"
+  },
+  {
+    "id": "P895",
+    "pkg": "hyperref",
+    "options": "pdftex,pagebackref=false,draft=false,pdfpagelabels=false,pdfstartview=FitH,pdfstartpage=1,bookmarks=true,pdfauthor={LiN},pdftitle={PD},pdfsubject={Titlei},pdfkeywords={words},unicode=true"
+  },
+  {
+    "id": "P896",
+    "pkg": "hyperref",
+    "options": "tex4ht"
+  },
+  {
+    "id": "P897",
+    "pkg": "hyperref",
+    "options": "unicode,bookmarks"
+  },
+  {
+    "id": "P898",
+    "pkg": "hyperref",
+    "options": "unicode,bookmarks,linktocpage=true, pagebackref=true"
+  },
+  {
+    "id": "P991",
+    "pkg": "refstyle",
+    "options": ""
+  },
+  {
+    "id": "P1054",
+    "pkg": "totcount",
+    "options": ""
+  },
+  {
+    "id": "P1079",
+    "pkg": "zref-vario",
+    "options": ""
+  }
+]

@@ -3,7 +3,7 @@ import {articleAppendicesBoxes} from '../../latex/opaque-layout.mjs';
 import {kernelPictureUnit} from '../../latex/picture.mjs';
 import {updateKernelPictures} from './picture-view.mjs';
 import {localEnvironmentRules,fullwidthBoundary,updateSavedBoxes} from './environment-layout.mjs';
-import {sourceStructure} from '../../latex/source-structure.mjs';
+import {sourceStructure,standardOpaquePresentation} from '../../latex/source-structure.mjs';
 import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
 import {inkMetrics,installParagraphLayout} from '../typesetting/paragraph-layout.js';
 import {texDimension,xeDisplayParameters,xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
@@ -434,9 +434,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const headerSlots = (plainTitlePage || plainChapter || emptyFirst) ? {} : furnitureSlots(furniture, 'header', pageNumber);
       const footerSlots = (plainTitlePage || plainChapter || emptyFirst) ? {} : furnitureSlots(furniture, 'footer', pageNumber);
       const header = furnitureElement('header', headerSlots, pageNumber,
-        Object.values(headerSlots).some(Boolean) || (!plainTitlePage && !emptyFirst && furniture.rules.headWidth !== '0pt'), marks);
+        Object.values(headerSlots).some(Boolean) || (furniture.headerEnabled && !plainTitlePage && !emptyFirst && furniture.rules.headWidth !== '0pt'), marks);
       const footer = furnitureElement('footer', footerSlots, pageNumber,
-        Object.values(footerSlots).some(Boolean) || (!plainTitlePage && !emptyFirst && furniture.rules.footWidth !== '0pt'), marks);
+        Object.values(footerSlots).some(Boolean) || (furniture.footerEnabled && !plainTitlePage && !emptyFirst && furniture.rules.footWidth !== '0pt'), marks);
       if (!emptyFirst) {
         if (furniture.style === 'fancy' && !plainTitlePage && !plainChapter) {
           if (header) sheet.append(header);
@@ -512,6 +512,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.dataset.rawDocumentClass = profile.rawClassName;
     page.dataset.indentFirst = String(profile.indentFirst);
     page.dataset.engine = engineProfile.engine;
+    const opaquePresentation=engineProfile.engine==='xelatex'?standardOpaquePresentation(preamble,layoutBody):null;
+    for(const raw of editable.querySelectorAll('[data-raw-zero-candidate]')){
+      const mode=opaquePresentation?.get(raw.dataset.rawZeroCandidate);
+      if(mode) raw.dataset.xelatexOpaque=mode;
+      else delete raw.dataset.xelatexOpaque;
+    }
     for (const math of paper.querySelectorAll('[data-math-view]')) {
       math.refreshMathOptions?.();
       math.refreshNumbers?.();
@@ -615,10 +621,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // XeLaTeX; every other engine keeps the previous display presentation.
     const displayMath=engineProfile.engine==='xelatex'?profile.displayMath:null;
     if(displayMath){
-      const {numberOnLeft}=xeMathOptions(preamble);
+      const {numberOnLeft,flushLeft,mathIndent}=xeMathOptions(preamble);
       page.dataset.displayMathNumberSide=numberOnLeft===undefined?displayMath.numberSide:numberOnLeft?'left':'right';
-      page.dataset.displayMathAlign=displayMath.align;
-      page.style.setProperty('--tex-math-indent',cssPt(displayMath.indent));
+      page.dataset.displayMathAlign=flushLeft?'left':displayMath.align;
+      page.style.setProperty('--tex-math-indent',mathIndent===undefined?cssPt(displayMath.indent):mathIndent+'px');
     }else{
       delete page.dataset.displayMathNumberSide;
       delete page.dataset.displayMathAlign;
@@ -813,7 +819,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // negative offset that shifts every visible block.
     const children=[],blockSelectors=[];
     elements.forEach((element,index)=>{
-      if(element.matches('[data-layout-command],[data-savebox-declaration]')&&getComputedStyle(element).display==='none')return;
+      if(element.matches('[data-layout-command],[data-raw-zero-candidate],[data-savebox-declaration]')&&getComputedStyle(element).display==='none')return;
       children.push(element);blockSelectors.push(selectors[index]);
     });
     const baseRules=[];
@@ -948,18 +954,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const topAdjustment=em-lineBoxAscent(first);
         const matches=boxes.every((box,index)=>{
           const element=children[index];
-          return (box.text.length+2)*em<element.clientWidth && (box.raw
+          return box.paragraphs.every(text=>(text.length+2)*em<element.clientWidth) && (box.raw
             ? element.hasAttribute('data-raw') && JSON.parse(element.dataset.rawSource).trim().replace(/\r\n/g,'\n')===box.raw.replace(/\r\n/g,'\n')
-            : element.tagName==='P' && element.textContent.trim()===box.text &&
+            : element.tagName==='P' && element.textContent.trim()===box.paragraphs[0] &&
               element.getBoundingClientRect().height/zoom<=baseline+.1);
         });
-        const end=topAdjustment+boxes.reduce((height,box)=>height+baseline+box.space*px,0);
+        const end=topAdjustment+boxes.reduce((height,box)=>height+baseline*box.paragraphs.length+box.space*px,0);
         if(matches && end<=bodyHeight){
           boxes.forEach((box,index)=>{
             const selector='.document-page .ProseMirror > '+blockSelectors[index];
             if(box.raw){
               children[index].setAttribute('data-opaque-positioned','');
-              baseRules.push(selector+'{height:'+(baseline+box.space*px)+'px}');
+              baseRules.push(selector+'{height:'+(baseline*box.paragraphs.length+box.space*px)+'px;--appendices-space:'+(box.space*px)+'px}');
             }else if(box.space || index===0){
               baseRules.push(selector+'{margin-block-start:'+(box.space*px+(index===0?topAdjustment:0))+'px}');
             }
@@ -1143,6 +1149,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         canMove: !longtable,
       };
       block.lines = element.tagName === 'P' ? paragraphLines(editor, element, block, pageRect, zoom) : null;
+      // shortcut: split paragraph-only fullwidth boxes, extend when nested blocks expose their breakpoints.
       if(!block.atomicTable&&element.dataset.latexEnvironment==='fullwidth'&&element.children.length&&
           [...element.children].every(child=>child.matches('p'))){
         const lines=[...element.children].flatMap(child=>{
@@ -1151,6 +1158,16 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             [{...childRect,position:editor.view.posAtDOM(child,0)}];
         });
         if(lines.length>1)block.lines=lines;
+        const local=getComputedStyle(element),baseline=parseFloat(local.lineHeight)||0;
+        const own=name=>parseFloat(local.getPropertyValue('--fullwidth-'+name))||0;
+        const first=element.firstElementChild;
+        const ascent=lineBoxAscent(first)+unscaledRect(first,pageRect,zoom).top-lines[0].top;
+        block.fullwidth={
+          minimum:Math.max(2*baseline,Math.min(rect.height,2*baseline+own('inner-top'))),
+          splitTop:Math.max(0,own('split-top')-ascent),
+          splitBottom:own('split-bottom'),
+          shift:own('twoside')===1?own('right')-own('left'):0,
+        };
       }
       if (element.matches('.toc-block')) {
         // The TOC is one atom in the document but its title and entries paginate
@@ -1183,7 +1200,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     children.forEach((element, index) => {
       if (element.matches('.page-break, [data-page-break]') && blocks[index + 1]) blocks[index + 1].forceBreak = true;
     });
-    const chapterProfile=counterProfile(paragraphPreamble);
+    const chapterProfile=counterProfile(paragraphPreamble,engineProfile.engine);
     if(chapterProfile.chapters){
       children.forEach((element,index)=>{
         if(element.dataset.headingCommand!=='chapter')return;
@@ -1208,7 +1225,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             blockIndex,
             lineIndex,
             position: line.position,
-            pageStartAdjustment:block.pageStartAdjustment,
+            pageStartAdjustment:block.fullwidth&&lineIndex>0?block.fullwidth.splitTop:block.pageStartAdjustment,
+            minimumRemaining:lineIndex===0?block.fullwidth?.minimum:0,
+            reserveBottom:block.fullwidth&&lineIndex>0&&lineIndex<block.lines.length-1?block.fullwidth.splitBottom:0,
             forceBreak: lineIndex === 0 && block.forceBreak,
             keepWithNext: (lineIndex === 0 && keepFirstPair) || lineIndex === block.lines.length - 2,
             keepWithPrevious: lineIndex === 1 && keepFirstPair,
@@ -1378,7 +1397,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const trimGap = Math.max(0,pageGap-10);
     const trimPitch = trimTop + trimBottom + trimGap;
     const sheetIndex = top => Math.min(plan.pageCount-1,Math.max(0,Math.floor((top+.01)/pitch)));
-    const facingShift=doubleColumn&&profile.pageLayout.twoside
+    const facingShift=profile.pageLayout.twoside
       ? (profile.pageLayout.rightMargin-profile.pageLayout.leftMargin)*96/72.27:0;
     const columnX=(column,physical)=>column*columnStride+(physical%2?facingShift:0);
     const compactOffset = top => trimTop + sheetIndex(top)*trimPitch;
@@ -1414,20 +1433,29 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const floatOffset=floats?floats.positions[items[0]]-virtual[items[0]].top:null;
       let previous = floatOffset??plan.translations[items[0]];
       let previousPage = sheetIndex(virtual[items[0]].top + tableExtra + previous);
+      const firstPage=previousPage;
       const distance = previous - naturalGap;
       const fullDistance = floats?distance:Math.max(0,distance);
       const compactDistance = fullDistance + compactReduction - previousPage*trimPitch;
-      if(previousPage%2===1&&children[blockIndex].dataset.latexEnvironment==='fullwidth'&&
+      const fullwidth=children[blockIndex].dataset.latexEnvironment==='fullwidth';
+      const x=fullwidth&&firstPage%2?facingShift:0;
+      if(previousPage%2===1&&fullwidth&&
           getComputedStyle(children[blockIndex]).getPropertyValue('--fullwidth-twoside').trim()==='1'){
         rules.push('.document-page .ProseMirror > '+blockSelectors[blockIndex]+'{--fullwidth-shift:var(--fullwidth-right)}');
       }
       translations[blockIndex] = distance;
-      if (Math.abs(fullDistance) > .01 || Math.abs(compactDistance) > .01) {
-        rules.push(`.document-page .ProseMirror > ${blockSelectors[blockIndex]}{translate:0 ${displayLength(fullDistance,compactDistance)}}`);
+      if (x || Math.abs(fullDistance) > .01 || Math.abs(compactDistance) > .01) {
+        rules.push(`.document-page .ProseMirror > ${blockSelectors[blockIndex]}{translate:${x}px ${displayLength(fullDistance,compactDistance)}}`);
       }
-      for (const itemIndex of items.slice(1)) {
+      for (const [lineIndex,itemIndex] of items.slice(1).entries()) {
         const desired = floats?floats.positions[itemIndex]-virtual[itemIndex].top:plan.translations[itemIndex];
         const nextPage = sheetIndex(virtual[itemIndex].top + tableExtra + desired);
+        const shift=fullwidth?(blocks[blockIndex].fullwidth?.shift??0)+facingShift:0;
+        if(shift&&(nextPage-firstPage)%2!==0){
+          const position=virtual[itemIndex].position,$from=editor.state.doc.resolve(position);
+          const to=Math.min($from.end(),virtual[items[lineIndex+2]]?.position??$from.end());
+          if(to>position)pageBreaks.push({position,to,shift:{x:shift*(nextPage%2?1:-1),y:0,compact:0}});
+        }
         const gap = desired - previous;
         if (gap > .01) {
           if (blocks[blockIndex].toc) {

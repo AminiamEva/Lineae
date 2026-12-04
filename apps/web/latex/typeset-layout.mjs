@@ -2,6 +2,7 @@ const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
 import { classDeclaration, isChapteredClass, texDeclarations } from './counter-profile.mjs';
 import { staticCommands } from './source-structure.mjs';
+import { standardClassPaper } from './geometry.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -232,6 +233,7 @@ const MINIMAL_METRICS = { normal: 10, baseline: 12, indent: 20 };
 const IN = 72.27;
 const PAPER_POINTS = {
   letter: { width: 8.5 * IN, height: 11 * IN },
+  legal: { width: 8.5 * IN, height: 14 * IN },
   a4: { width: 210 * IN / 25.4, height: 297 * IN / 25.4 },
   a5: { width: 148 * IN / 25.4, height: 210 * IN / 25.4 },
 };
@@ -269,7 +271,7 @@ function round5(value) {
   return Math.round(value * 1e5) / 1e5;
 }
 
-function classPageLayout(baseClassName, size, metrics, options, authoritative) {
+function classPageLayout(baseClassName, size, metrics, options, authoritative, stockXe, twocolumn) {
   if (baseClassName === 'minimal') {
     // minimal.cls sets no paper and no page margins; the kernel keeps 1in as
     // the text origin, 6.5in/8in as the text block and 20pt parindent.
@@ -283,12 +285,11 @@ function classPageLayout(baseClassName, size, metrics, options, authoritative) {
     };
   }
   const geometry = classPageMetrics(baseClassName, size) ?? STANDARD_PAGE_METRICS[10];
-  const paperOption = options.filter(option => /^(?:a4|a5|letter)paper$/.test(option)).at(-1);
+  const paperOption = stockXe ? standardClassPaper(options) : options.findLast(option => /^(?:a4|a5|letter)paper$/.test(option));
   const paper = paperOption ? paperOption.replace('paper', '') : 'letter';
-  const orientation = options.filter(option => /^(?:landscape|portrait)$/.test(option)).at(-1) === 'landscape'
+  const orientation = (stockXe ? options.includes('landscape') : options.findLast(option => /^(?:landscape|portrait)$/.test(option)) === 'landscape')
     ? 'landscape' : 'portrait';
-  const twocolumn = options.filter(option => /^(?:onecolumn|twocolumn)$/.test(option)).at(-1) === 'twocolumn';
-  const sideOption = options.filter(option => /^(?:oneside|twoside)$/.test(option)).at(-1);
+  const sideOption = stockXe&&options.includes('twoside') ? 'twoside' : options.findLast(option=>/^(?:oneside|twoside)$/.test(option));
   const twoside = sideOption ? sideOption === 'twoside' : baseClassName === 'book' || baseClassName === 'extbook';
   const papers = PAPER_POINTS[paper];
   const paperWidth = orientation === 'landscape' ? papers.height : papers.width;
@@ -355,11 +356,12 @@ const ABSTRACT_SIZES = {
 // wraps it in \small quotation; twocolumn uses \section*. book/extbook/
 // minimal define no abstract, so their layout is null (the block stays Raw).
 // `normal` is the resolved \normalsize (ctex's 10.5bp differs from 10pt).
-function abstractLayout(baseClassName, classSize, metrics, normal, options, twocolumn, linespread, indent, headings) {
+function abstractLayout(baseClassName, classSize, metrics, normal, options, twocolumn, linespread, indent, headings, stockXe) {
   if (!['article', 'report', 'extarticle'].includes(baseClassName)) return null;
   const data = ABSTRACT_SIZES[classSize];
   if (!data) return null;
-  const option = options.filter(value => /^(?:titlepage|notitlepage)$/.test(value)).at(-1) ?? null;
+  const option = (stockXe&&options.includes('notitlepage') ? 'notitlepage'
+    : options.findLast(value=>/^(?:titlepage|notitlepage)$/.test(value))) ?? null;
   const titlepage = option === 'titlepage' || (option === null && baseClassName === 'report');
   const kind = titlepage ? 'titlepage' : twocolumn ? 'section' : 'quotation';
   if (kind === 'section') {
@@ -529,7 +531,10 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const rawClassName = declaration.present ? declaration.rawClassName.toLowerCase() : 'article';
   const className = rawClassName;
   const chinese = resolveChineseProfile({ preamble });
-  const baseClassName = chinese.enabled ? chinese.baseClassName : rawClassName;
+  // standalone.cls loads article unless a different base is explicitly requested.
+  const standalone = (!engineOverride || engineOverride==='xelatex') && rawClassName==='standalone' &&
+    !options.some(option=>/^class\s*=/.test(option));
+  const baseClassName = standalone ? 'article' : chinese.enabled ? chinese.baseClassName : rawClassName;
   const fonts = readFonts(preamble, options, activeFonts);
   const staticFonts = !engineOverride || engineOverride === 'xelatex' ? staticFontDeclarations(preamble) : null;
   const explicitSpread = staticFonts ? staticFonts.spread : readLinespread(preamble);
@@ -539,9 +544,11 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const baselineskip = staticFonts ? staticFonts.baseline : readBaselineskip(preamble);
   const classGroup = CLASS_GROUPS[baseClassName] ?? null;
   const sizeOption = option => /^\d+(?:\.\d+)?pt$/.test(option) ? Number.parseFloat(option) : null;
-  // The last valid size option wins, as class options are processed in order.
-  const classSize = [...options].reverse().map(sizeOption)
-    .find(size => size !== null && (CLASS_SIZES[classGroup] ?? []).includes(size)) ?? null;
+  const sizes = CLASS_SIZES[classGroup] ?? [];
+  // The stock classes use unstarred \ProcessOptions, which runs declarations in class order.
+  const stockXe = (!engineOverride || engineOverride==='xelatex') && Boolean(CLASS_GROUPS[rawClassName]);
+  const classSize = (stockXe ? sizes.findLast(size=>options.includes(size+'pt'))
+    : options.map(sizeOption).findLast(size=>sizes.includes(size))) ?? null;
   const effectiveClassSize = classSize ?? 10;
   // An unknown class or a size-like option the class does not implement leaves
   // the 10pt display fallback, which must not pose as a legal class size.
@@ -588,20 +595,22 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   if (baselineskip) baseline = baselineskip;
   // The class files set \parindent to 1em of the class normalsize when
   // twocolumn is active; the ctex scheme computes its own indent later.
-  const twocolumn = options.filter(option => /^(?:onecolumn|twocolumn)$/.test(option)).at(-1) === 'twocolumn';
+  const twocolumn = stockXe ? options.includes('twocolumn')
+    : options.findLast(option=>/^(?:onecolumn|twocolumn)$/.test(option))==='twocolumn';
   if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
   if (staticFonts?.indent != null && !chinese.enabled) indent = staticFonts.indent;
 
   const pagestyle = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1)?.[1]?.trim();
   const headings = classGroup && classGroup !== 'minimal'
     ? headingParameters(baseClassName, metrics) : null;
-  const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative);
+  const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockXe,twocolumn);
   const twoside = pageLayout.twoside;
   const abstract = classSizeAuthoritative
-    ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings)
+    ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings, stockXe)
     : null;
   const displayMath = classSizeAuthoritative && classGroup !== 'minimal'
     ? displayMathLayout(metrics, options, pageLayout.twocolumn) : null;
+
   // book.cls starts in headings, and ctex's heading machinery selects headings
   // for article-like classes; report (ctexrep included) keeps plain.
   const defaultStyle = baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
@@ -816,6 +825,7 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
   const tolerance = 3;
   let translation = 0;
   let pageIndex = 0;
+  let fragmentStart = 0;
 
   for (let index = 0; index < blocks.length; index++) {
     const block = blocks[index];
@@ -824,8 +834,10 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     const pageStart=marginTop+(block.pageStartAdjustment??0);
     let bodyTop = pageIndex * pitch + pageStart;
     let bodyBottom = pageIndex * pitch + pageHeight - marginBottom;
+    if(pageIndex>fragmentStart)bodyBottom-=block.reserveBottom??0;
     const next = blocks[index + 1];
     let groupBottom = block.keepWithNext && next ? next.top + next.height + translation : bottom;
+    groupBottom=Math.max(groupBottom,top+(block.minimumRemaining??0));
     const groupHeight = groupBottom - top;
     const canMove = block.canMove !== false && block.height <= bodyHeight + tolerance && groupHeight <= bodyHeight + tolerance;
 
@@ -891,6 +903,7 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
       breaks.push({ index: breakIndex, space, page: pageIndex + 1 });
     }
 
+    if(block.minimumRemaining)fragmentStart=pageIndex;
     translations[index] = translation;
 
     // A single table, image, or paragraph can be taller than the body. Do not

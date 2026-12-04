@@ -11,7 +11,7 @@ const xe = Object.freeze({
   capabilities:Object.freeze({resolution:'supported', browserLayout:'supported', cjk:'fandol-quanjiao', english:'supported'}),
   documentStyle:typesetProfile, englishHyphenation,
   paragraphParameters(preamble) {
-    const options = paragraphParameters(preamble);
+    const options = paragraphParameters(preamble,true);
     options.ctexDefaultStretch = usesCtex(preamble) && !/\blinestretch\s*=/.test(preamble);
     return options;
   },

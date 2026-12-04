@@ -141,12 +141,12 @@ test('landscape swaps the class paper dimensions instead of rotating CSS', () =>
   assert.ok(!('rotation' in landscape) && !('transform' in landscape));
 });
 
-test('twoside defaults follow the class and the last side option wins', () => {
+test('twoside defaults follow the class and twoside is declared after oneside', () => {
   assert.equal(typesetProfile('\\documentclass{book}').twoside, true);
   assert.equal(typesetProfile('\\documentclass{extbook}').twoside, true);
   assert.equal(typesetProfile('\\documentclass[oneside]{extbook}').twoside, false);
   assert.equal(typesetProfile('\\documentclass[oneside,twoside]{article}').twoside, true);
-  assert.equal(typesetProfile('\\documentclass[twoside,oneside]{article}').twoside, false);
+  assert.equal(typesetProfile('\\documentclass[twoside,oneside]{article}').twoside, true);
   // D211: extbook a4paper + 8pt + twocolumn keeps its own size and column.
   const extbook = typesetProfile('\\documentclass[a4paper,8pt,twocolumn]{extbook}');
   assert.equal(extbook.classSize, 8);

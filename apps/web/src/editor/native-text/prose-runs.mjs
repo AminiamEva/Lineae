@@ -46,7 +46,7 @@ export function markedRuns(text,offset=0,marks=[],inline,styles=[]) {
       continue;
     }
     const reference=!marks.length&&text[cursor]==='\\'&&referenceAt(text,cursor);
-    if(reference){
+    if(reference&&['ref','cite','label'].includes(reference.kind)){
       runs.push({kind:'reference',type:reference.kind,key:reference.key,source:reference.sourceCommand,from16:start,to16:offset+reference.end});
       cursor=reference.end;
       continue;

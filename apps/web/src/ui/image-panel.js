@@ -392,12 +392,25 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     panel.dataset.tikz=String(tikzMode);
   }
   function update(patch){ if(attrs){attrs={...attrs,...patch};onUpdate?.(patch);} }
+  function exceedsWrapWidth(widthValue,wrapValue){
+    const w=dimensions(widthValue), r=dimensions(wrapValue);
+    if(w.number===''||r.number==='')return false;
+    const widthPx=pxFromValue(w.number,w.unit), wrapPx=pxFromValue(r.number,r.unit);
+    if(widthPx!==null&&wrapPx!==null)return widthPx>wrapPx;
+    // shortcut: without text width metrics only same-unit values are comparable
+    return w.unit===r.unit&&Number(w.number)>Number(r.number);
+  }
   function updateDimension(which){
     const number=which==='width'?width.number:height.number;
     const unit=which==='width'?width.unit:height.unit;
     if(number.value===''){update({[which]:null});return;}
     const synced=syncAspect(which);
-    update(synced??{[which]:number.value+unit.value});
+    const patch=synced??{[which]:number.value+unit.value};
+    if(which==='width'&&attrs?.wrap&&patch.width&&exceedsWrapWidth(patch.width,wrapWidth.value)){
+      patch.wrapWidth=patch.width;
+      wrapWidth.value=patch.width;
+    }
+    update(patch);
   }
   width.number.addEventListener('input',()=>updateDimension('width'));width.unit.addEventListener('change',()=>updateDimension('width'));
   height.number.addEventListener('input',()=>updateDimension('height'));height.unit.addEventListener('change',()=>updateDimension('height'));

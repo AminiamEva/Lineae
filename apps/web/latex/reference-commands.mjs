@@ -1,37 +1,174 @@
 import {group,trivia,clean} from './tblr.mjs';
 
-// Lexical parsing only. Dynamic keys and unsupported commands stay in Raw.
+// Lexical parsing only. A command is understood when its argument shape is
+// fixed; dynamic keys, unknown commands and unsupported option syntax stay
+// outside this table so the caller keeps the exact source in Raw.
+// `args` describes required braced groups in order:
+//   key   - one cleaned cross-reference key
+//   keys  - a comma-separated key list
+//   text  - verbatim balanced content (links, names, files)
+const COMMANDS = {
+  label:{kind:'label',args:['key'],star:false},
+  cite:{kind:'cite',args:['keys'],options:2},
+  ref:{kind:'ref',args:['key']},
+  pageref:{kind:'ref',args:['key']},
+  eqref:{kind:'ref',args:['key'],star:false},
+  autoref:{kind:'ref',args:['key']},
+  nameref:{kind:'ref',args:['key']},
+  Nameref:{kind:'ref',args:['key']},
+  vref:{kind:'ref',args:['key']},
+  Vref:{kind:'ref',args:['key']},
+  vpageref:{kind:'ref',args:['key']},
+  Vpageref:{kind:'ref',args:['key']},
+  fref:{kind:'ref',args:['key']},
+  Fref:{kind:'ref',args:['key']},
+  upref:{kind:'ref',args:['key']},
+  figref:{kind:'ref',args:['key']}, tabref:{kind:'ref',args:['key']},
+  secref:{kind:'ref',args:['key']}, chapref:{kind:'ref',args:['key']},
+  partref:{kind:'ref',args:['key']}, thmref:{kind:'ref',args:['key']},
+  lemref:{kind:'ref',args:['key']}, defref:{kind:'ref',args:['key']},
+  corref:{kind:'ref',args:['key']}, propref:{kind:'ref',args:['key']},
+  appref:{kind:'ref',args:['key']},
+  zlabel:{kind:'label',args:['key'],star:false},
+  zref:{kind:'ref',args:['key'],options:1},
+  ztitleref:{kind:'ref',args:['key']},
+  zcheck:{kind:'ref',args:['key']},
+  zvref:{kind:'ref',args:['key']},
+  Zvref:{kind:'ref',args:['key']},
+  zvpageref:{kind:'ref',args:['key']},
+  Zvpageref:{kind:'ref',args:['key']},
+  zvrefrange:{kind:'ref',args:['key','key']},
+  zvpagerefrange:{kind:'ref',args:['key','key']},
+  namecref:{kind:'ref',args:['key']},
+  labelcref:{kind:'ref',args:['keys']},
+  labelcpageref:{kind:'ref',args:['keys']},
+  cref:{kind:'ref',args:['keys']},
+  Cref:{kind:'ref',args:['keys']},
+  cpageref:{kind:'ref',args:['keys']},
+  Cpageref:{kind:'ref',args:['keys']},
+  zcref:{kind:'ref',args:['keys'],options:1},
+  zcpageref:{kind:'ref',args:['keys'],options:1},
+  crefrange:{kind:'ref',args:['key','key']},
+  Crefrange:{kind:'ref',args:['key','key']},
+  crefname:{kind:'definition',args:['text','text','text']},
+  Crefname:{kind:'definition',args:['text','text','text']},
+  newref:{kind:'definition',args:['text'],options:3},
+  externaldocument:{kind:'external',args:['text'],options:1},
+  zexternaldocument:{kind:'external',args:['text'],options:1},
+  href:{kind:'link',args:['text','text'],star:false},
+  url:{kind:'link',args:['text'],star:false},
+  hyperref:{kind:'link',args:['text'],options:1,star:false},
+  hyperlink:{kind:'link',args:['text','text'],star:false},
+  hypertarget:{kind:'link',args:['text','text'],star:false},
+};
+
+const REFERENCE_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'ref'));
+const LABEL_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'label'));
+const LINK_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'link'));
+
+// Balanced braced content without comment stripping: link URLs and names may
+// legitimately contain `%`. Escaped braces never change the balance.
+function rawGroup(source,index) {
+  if(source[index] !== '{') return null;
+  let depth=1;
+  for(let i=index+1;i<source.length;i++) {
+    if(source[i] === '\\') { i++; continue; }
+    if(source[i] === '{') depth++;
+    else if(source[i] === '}' && !--depth) return {value:source.slice(index+1,i),end:i+1};
+  }
+  return null;
+}
+
+function readArg(source,index,type) {
+  const parsed=type==='text' ? rawGroup(source,index) : groupAt(source,index);
+  if(!parsed) return null;
+  if(type==='key') {
+    const key=clean(parsed.value);
+    if(!key || /[\\{}]/.test(key)) return null;
+    return {value:key,key,from:index+1,to:parsed.end-1,end:parsed.end};
+  }
+  if(type==='keys') {
+    const value=clean(parsed.value);
+    const keys=value.split(',').map(key=>key.trim());
+    if(!value || /[\\{}]/.test(value) || keys.some(key=>!key)) return null;
+    return {value,keys,from:index+1,to:parsed.end-1,end:parsed.end};
+  }
+  const value=parsed.value;
+  return {value,from:index+1,to:parsed.end-1,end:parsed.end};
+}
+
+function groupAt(source,index) {
+  return group(source,index);
+}
+
 export function referenceAt(source,index=0) {
-  const match=/^\\(autoref|pageref|eqref|ref|cite|label)(?![A-Za-z])/.exec(source.slice(index));
-  if(!match)return null;
-  const command=match[1],kind=command==='cite'?'cite':command==='label'?'label':'ref';
+  const match=/^\\([A-Za-z]+)(?![A-Za-z])/.exec(source.slice(index));
+  if(!match) return null;
+  const command=match[1],spec=COMMANDS[command];
+  if(!spec) return null;
   let cursor=index+match[0].length;
   const starred=source[cursor]==='*';
-  if(starred){if(command==='label'||command==='eqref')return null;cursor++;}
+  if(starred) {
+    if(spec.star===false) return null;
+    cursor++;
+  }
   cursor=trivia(source,cursor);
-  if(kind==='cite')for(let n=0;n<2 && source[cursor]==='[';n++) {
-    const option=group(source,cursor,'[',']');if(!option)return null;
+  const options=[];
+  const optionCount=spec.options ?? 0;
+  for(let n=0;n<optionCount;n++) {
+    if(source[cursor]!=='[') break;
+    const option=group(source,cursor,'[',']');
+    if(!option) return null;
+    options.push(option.value);
     cursor=trivia(source,option.end);
   }
-  const arg=group(source,cursor);if(!arg)return null;
-  const key=clean(arg.value);
-  if(!key || /[\\{}]/.test(key) || (kind==='cite' && key.split(',').some(k=>!k.trim())))return null;
-  return {kind,command,key,starred,end:arg.end,keyFrom:cursor+1,keyTo:arg.end-1,
-    sourceCommand:source.slice(index,arg.end)};
+  const args=[];
+  for(const type of spec.args) {
+    const arg=readArg(source,cursor,type);
+    if(!arg) return null;
+    args.push(arg);
+    cursor=trivia(source,arg.end);
+  }
+  const first=args[0];
+  const key=spec.args[0]==='keys' ? first.value : first.key ?? first.value;
+  const keys=spec.args[0]==='keys' ? first.value : undefined;
+  return {
+    kind:spec.kind,command,key,keys,args:args.map(arg=>arg.value),options,starred,
+    end:args.at(-1).end,keyFrom:first.from,keyTo:first.to,
+    sourceCommand:source.slice(index,args.at(-1).end),
+  };
 }
 
 export function referenceCommand(attrs,kind='ref') {
-  if(kind!=='ref')return kind;
-  return ['ref','eqref','autoref','pageref'].includes(attrs.command)?attrs.command:attrs.equation?'eqref':'ref';
+  if(kind==='label') return LABEL_COMMANDS.has(attrs.command) ? attrs.command : 'label';
+  if(kind!=='ref') return kind;
+  return REFERENCE_COMMANDS.has(attrs.command)||LINK_COMMANDS.has(attrs.command) ? attrs.command : attrs.equation?'eqref':'ref';
+}
+
+function commandSource(command,starred,options,args) {
+  let out='\\'+command+(starred?'*':'');
+  for(const option of options??[]) out+='['+option+']';
+  for(const arg of args??[]) out+='{'+arg+'}';
+  return out;
 }
 
 export function serializeReference(attrs,kind='ref') {
   const command=referenceCommand(attrs,kind),saved=attrs.sourceCommand;
   const parsed=typeof saved==='string'?referenceAt(saved):null;
-  if(parsed && parsed.end===saved.length && parsed.kind===kind && parsed.command===command && parsed.starred===Boolean(attrs.starred)) {
-    if(parsed.key===attrs.key)return saved;
+  if(parsed && parsed.end===saved.length && (parsed.kind===kind||(parsed.kind==='link'&&kind==='ref')) &&
+      parsed.command===command && parsed.starred===Boolean(attrs.starred)) {
+    if(attrs.args && JSON.stringify(attrs.args)!==JSON.stringify(parsed.args))
+      return commandSource(command,parsed.starred,parsed.options,attrs.args);
+    if(attrs.keys!=null && attrs.keys!==parsed.key) {
+      const args=parsed.args.slice();
+      args[0]=attrs.keys;
+      return commandSource(command,parsed.starred,parsed.options,args);
+    }
+    if(parsed.key===attrs.key) return saved;
     return saved.slice(0,parsed.keyFrom)+attrs.key+saved.slice(parsed.keyTo);
   }
+  if(attrs.args!=null || attrs.keys!=null)
+    return commandSource(command,attrs.starred,attrs.options,attrs.args??[attrs.keys]);
   return '\\'+command+(attrs.starred?'*':'')+'{'+attrs.key+'}';
 }
 
@@ -40,6 +177,269 @@ export function serializeHeadingLabel(attrs) {
   const saved=attrs.labelSource,start=typeof saved==='string'?trivia(saved,0):0;
   const parsed=typeof saved==='string'?referenceAt(saved,start):null;
   return parsed?.kind==='label'
-    ? saved.slice(0,start)+serializeReference({key:attrs.label,sourceCommand:saved.slice(start,parsed.end)},'label')+saved.slice(parsed.end)
+    ? saved.slice(0,start)+serializeReference({key:attrs.label,command:parsed.command,sourceCommand:saved.slice(start,parsed.end)},'label')+saved.slice(parsed.end)
     : '\\label{'+attrs.label+'}';
+}
+
+const CLEVEREF_ENGLISH = {
+  chapter:['chapter','chapters'], section:['section','sections'], subsection:['subsection','subsections'],
+  subsubsection:['subsubsection','subsubsections'], part:['part','parts'], paragraph:['paragraph','paragraphs'],
+  equation:['equation','equations'], figure:['figure','figures'], table:['table','tables'],
+  page:['page','pages'], theorem:['theorem','theorems'], lemma:['lemma','lemmas'],
+  proposition:['proposition','propositions'], corollary:['corollary','corollaries'],
+  definition:['definition','definitions'], remark:['remark','remarks'], example:['example','examples'],
+  label:['item','items'],
+};
+const CLEVEREF_GERMAN = {
+  chapter:['Kapitel','Kapitel'], section:['Abschnitt','Abschnitte'], subsection:['Unterabschnitt','Unterabschnitte'],
+  subsubsection:['Unterunterabschnitt','Unterunterabschnitte'], part:['Teil','Teile'], paragraph:['Absatz','Abs\u00e4tze'],
+  equation:['Gleichung','Gleichungen'], figure:['Abbildung','Abbildungen'], table:['Tabelle','Tabellen'],
+  page:['Seite','Seiten'], theorem:['Satz','S\u00e4tze'], lemma:['Lemma','Lemmata'],
+  proposition:['Proposition','Propositionen'], corollary:['Korollar','Korollare'],
+  definition:['Definition','Definitionen'], remark:['Bemerkung','Bemerkungen'], example:['Beispiel','Beispiele'],
+  label:['Element','Elemente'],
+};
+
+const capitalize = value => value ? value[0].toUpperCase()+value.slice(1) : value;
+
+// Cleveref options are a package option list plus \crefname/\Crefname
+// declarations. Nested braces inside a declared name are read literally; a
+// macro-heavy name is kept as-is rather than expanded.
+export function cleverefConfig(preamble='') {
+  const source=preamble.replace(/\\[%{}]|%[^\r\n]*/g,token=>token[0]==='%'?'':token);
+  const options=[];
+  for(const match of source.matchAll(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{([^{}]*)\}/g)) {
+    if(!match[2].split(',').map(name=>name.trim()).includes('cleveref')) continue;
+    if(match[1]) options.push(...match[1].split(','));
+  }
+  const set=new Set(options.map(option=>option.trim().toLowerCase()).filter(Boolean));
+  const names={};
+  for(const match of source.matchAll(/\\([Cc]?refname)\s*\{([^{}]*)\}\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g)) {
+    const type=match[2].trim(), singular=match[3].trim(), plural=match[4].trim();
+    if(!type) continue;
+    const entry=names[type]??{};
+    if(match[1]==='Crefname') Object.assign(entry,{Singular:singular,Plural:plural});
+    else Object.assign(entry,{singular,plural,Singular:capitalize(singular),Plural:capitalize(plural)});
+    names[type]=entry;
+  }
+  return {capitalise:set.has('capitalise')||set.has('capitalize'),noabbrev:set.has('noabbrev'),
+    nameinlink:set.has('nameinlink'),nosort:set.has('nosort'),language:set.has('german')?'german':'english',names};
+}
+
+export function cleverefName(type,plural,config,capital=false) {
+  const override=config.names?.[type]??{};
+  if(capital && override.Plural!==undefined && plural) return override.Plural;
+  if(capital && override.Singular!==undefined && !plural) return override.Singular;
+  if(plural && override.plural!==undefined) return override.plural;
+  if(!plural && override.singular!==undefined) return override.singular;
+  const table=config.language==='german'?CLEVEREF_GERMAN:CLEVEREF_ENGLISH;
+  const pair=table[type]??[type,type+'s'];
+  const name=pair[plural?1:0];
+  return capital?capitalize(name):name;
+}
+
+const numeric = value => {
+  const match=/^(-?\d+(?:\.\d+)*)/.exec(String(value??''));
+  return match?match[1]:null;
+};
+
+function ordered(entries,config) {
+  if(config.nosort) return entries.slice();
+  return entries.slice().sort((a,b)=>{
+    const na=numeric(a.number),nb=numeric(b.number);
+    if(na===null||nb===null) return 0;
+    return na.localeCompare(nb,undefined,{numeric:true});
+  });
+}
+
+function runList(entries) {
+  const runs=[];
+  for(const entry of entries) {
+    const last=runs.at(-1);
+    if(last&&last.type===entry.type&&numeric(last.to)!==null&&numeric(entry.number)!==null) {
+      const previous=Number(numeric(last.to)),next=Number(numeric(entry.number));
+      if(next===previous+1) { last.to=entry.number; last.values.push(entry.number); continue; }
+    }
+    runs.push({type:entry.type,from:entry.number,to:entry.number,values:[entry.number]});
+  }
+  return runs;
+}
+// Two consecutive numbers read as "1 and 2"; three or more as a 1-3 range.
+function runText(run,language) {
+  if(run.values.length<=2) return joinNumbers(run.values,language);
+  return run.from+'\u2013'+run.to;
+}
+
+function joinNumbers(values,language='english') {
+  if(values.length<=1) return values[0]??'';
+  return values.slice(0,-1).join(', ')+(language==='german'?' und ':' and ')+values.at(-1);
+}
+
+// Format a resolved cleveref family reference. `entries` retain source order
+// unless sorting is allowed; `range` marks a two-key \crefrange pair.
+export function cleverefText(command,entries,config,range=false) {
+  const capital=/^C|^Name/.test(command)||config.capitalise;
+  const named=!/^label/.test(command);
+  const page=/pageref$|^Cpageref$/.test(command);
+  const entriesInOrder=ordered(entries,config);
+  if(command==='namecref'||command==='Namecref') {
+    if(!entriesInOrder.length) return '??';
+    return cleverefName(entriesInOrder[0].type,false,config,capital);
+  }
+  if(range&&entries.length>=2) {
+    const first=entries[0],last=entries.at(-1);
+    if(first.type===last.type&&first.number!=null&&last.number!=null)
+      return (named?cleverefName(first.type,true,config,capital)+' ':'')+first.number+'\u2013'+last.number;
+  }
+  const valid=entriesInOrder.filter(entry=>entry.number!=null);
+  if(!valid.length) return '??';
+  const joiner=config.language==='german'?' und ':' and ';
+  if(page) {
+    const numbers=valid.map(entry=>entry.page??'??');
+    return (named?(valid.length>1?cleverefName('page',true,config,capital):cleverefName('page',false,config,capital))+' ':'')+joinNumbers(numbers,config.language);
+  }
+  if(!named) return joinNumbers(runList(valid).map(run=>runText(run,config.language)),config.language);
+  const groups=[];
+  if(config.nosort) {
+    for(const entry of valid) {
+      const last=groups.at(-1);
+      if(last&&last[0].type===entry.type) last.push(entry);
+      else groups.push([entry]);
+    }
+  } else {
+    for(const entry of valid) {
+      let group=groups.find(item=>item[0].type===entry.type);
+      if(!group) { group=[]; groups.push(group); }
+      group.push(entry);
+    }
+  }
+  const rendered=groups.map(group=>{
+    const runs=runList(group);
+    const numbers=joinNumbers(runs.map(run=>runText(run,config.language)),config.language);
+    const plural=runs.length>1||runs[0].values.length>1;
+    const text=cleverefName(group[0].type,plural,config,capital)+' '+numbers;
+    return capital?capitalize(text):text;
+  });
+  const joined=rendered.length<=1?rendered[0]??'??':rendered.slice(0,-1).join(', ')+joiner+rendered.at(-1);
+  return joined;
+}
+
+// Hyperref link commands keep their arguments in source order. `\hyperref`
+// takes its destination from the optional argument, the others from a group.
+export function linkTarget(command,args,options=[]) {
+  switch(command) {
+    case 'href': return {href:args[0]??'',text:args[1]??args[0]??''};
+    case 'url': return {href:args[0]??'',text:args[0]??''};
+    case 'hyperref': return {label:options[0]??'',text:args[0]??''};
+    case 'hyperlink': return {anchor:args[0]??'',text:args[1]??''};
+    case 'hypertarget': return {anchor:args[0]??'',text:args[1]??''};
+    default: return null;
+  }
+}
+
+// XeLaTeX selects the xetex driver automatically. pdftex/dvips/luatex are
+// rejected by its hyperref, while tex4ht selects its real htex4ht driver. The
+// corpus `...` placeholder is unknown, not a working setting.
+export function hyperrefDriver(options=[]) {
+  const list=options.flatMap(option=>String(option).split(',')).map(option=>option.trim().toLowerCase()).filter(Boolean);
+  const driver=list.find(option=>/^(?:pdftex|dvips|tex4ht|xetex|luatex)$/.test(option))??null;
+  return {driver,conflict:Boolean(driver&&driver!=='xetex'&&driver!=='tex4ht'),unknown:list.includes('...')};
+}
+
+const VARIOREF_TEXT={
+  english:{same:'on the same page',next:'on the next page',previous:'on the previous page',page:page=>'on page '+page},
+  german:{same:'auf der gleichen Seite',next:'auf der n\u00e4chsten Seite',previous:'auf der vorherigen Seite',page:page=>'auf Seite '+page},
+  chinese:{same:'\u540c\u9875',next:'\u4e0b\u4e00\u9875',previous:'\u4e0a\u4e00\u9875',page:page=>'\u7b2c '+page+' \u9875'},
+};
+// zref-vario/varioref wording from the distance between two page slots.
+export function variorefText(name,number,target,current,language='english') {
+  const words=VARIOREF_TEXT[language]??VARIOREF_TEXT.english;
+  const base=[name,number].filter(Boolean).join(' ');
+  if(!target||current==null||target.value==null) return base;
+  const distance=target.value-current;
+  const suffix=distance===0?words.same:distance===1?words.next:distance===-1?words.previous:words.page(target.text);
+  return base?base+' '+suffix:suffix;
+}
+
+// zref reads an explicit property list rather than inferring from the key.
+export function zrefProperty(options) {
+  const list=(options??[]).flatMap(option=>String(option).split(',')).map(option=>option.trim().toLowerCase());
+  if(list.includes('page')) return 'page';
+  if(list.includes('title')||list.includes('titleref')) return 'title';
+  return 'number';
+}
+
+// External documents are declared in the preamble. The optional argument is a
+// key prefix (and, for xr-hyper, an optional URL in a second bracket pair);
+// the mandatory argument is a file name whose .aux is read only.
+export function externalDocuments(preamble='') {
+  const found=[];
+  for(const match of preamble.matchAll(/\\(z?externaldocument)(?![A-Za-z])\s*/g)) {
+    let cursor=match.index+match[0].length;
+    cursor=trivia(preamble,cursor);
+    const options=[];
+    for(let n=0;n<2&&preamble[cursor]==='[';n++) {
+      const option=group(preamble,cursor,'[',']');
+      if(!option) break;
+      options.push(option.value);
+      cursor=trivia(preamble,option.end);
+    }
+    const file=rawGroup(preamble,cursor);
+    if(!file) continue;
+    found.push({kind:'external',command:match[1],prefix:options[0]??'',url:options[1]??null,
+      file:file.value.trim(),options,end:file.end,source:preamble.slice(match.index,file.end)});
+    }
+  return found;
+}
+
+function zrefProperties(value) {
+  const properties={};
+  for(let cursor=0;cursor<value.length;) {
+    const match=/^\\([A-Za-z@]+)\s*\{/.exec(value.slice(cursor));
+    if(!match){cursor++;continue;}
+    const field=rawGroup(value,cursor+match[0].length-1);
+    if(!field) break;
+    properties[match[1]]=field.value;
+    cursor=field.end;
+  }
+  return properties;
+}
+
+// Parse the text labels written by hyperref/xr and zref-xr into a .aux file.
+// Only \newlabel and \zref@newlabel are imported; other auxiliary records stay
+// with the real compiler.
+export function externalAuxLabels(aux,prefix='') {
+  const labels=new Map();
+  for(const match of aux.matchAll(/\\newlabel\{([^{}\r\n]+)\}\{/g)) {
+    const start=match.index+match[0].length-1;
+    const outer=rawGroup(aux,start);
+    if(!outer) continue;
+    const fields=[];
+    let cursor=0;
+    while(cursor<outer.value.length&&fields.length<5) {
+      cursor=outer.value.indexOf('{',cursor);
+      if(cursor<0) break;
+      const field=rawGroup(outer.value,cursor);
+      if(!field) break;
+      fields.push(field.value);
+      cursor=field.end;
+    }
+    const key=prefix+match[1];
+    const anchor=fields[3]??null;
+    const type=anchor?anchor.split('.')[0]:null;
+    labels.set(key,{key,number:fields[0]??null,page:fields[1]??null,title:fields[2]??'',
+      anchor,type:type??'label',kind:'external',external:true});
+  }
+  for(const match of aux.matchAll(/\\zref@newlabel\{([^{}\r\n]+)\}\{/g)) {
+    const outer=rawGroup(aux,match.index+match[0].length-1);
+    if(!outer) continue;
+    const key=prefix+match[1],properties=zrefProperties(outer.value);
+    const label=labels.get(key)??{key,number:null,page:null,title:'',anchor:null,
+      type:'label',kind:'external',external:true};
+    labels.set(key,{...label,properties,
+      ...(properties.default!==undefined?{number:properties.default}:{}),
+      ...(properties.page!==undefined?{page:properties.page}:{}),
+      ...(properties.title!==undefined?{title:properties.title}:{})});
+  }
+  return [...labels.values()];
 }

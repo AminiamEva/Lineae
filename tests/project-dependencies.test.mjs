@@ -1,6 +1,44 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {dependencyMatchesPath,dependencySpelling,scanDependencies,resolveMetadata} from '../apps/web/src/project/dependencies.mjs';
+import {attachedPackagePaths,packageReferences} from '../apps/web/src/project/reference-paths.mjs';
+import {sourceDiagnostics} from '../apps/web/src/editor/source-diagnostics.mjs';
+
+test('1D attached package lookup preserves case and uses only literal, selected styles',()=>{
+ const source=[
+  '\\RequirePackage[long, opt={x]}]{PaperStyle, ./styles/mine, ../shared}',
+  '\\usepackage{root, paperstyle, ../../escape}',
+  '\\ifdefined\\ifxetex\\usepackage{conditional}\\fi',
+  '\\newcommand{\\fake}{\\usepackage{defined}}',
+  '% \\usepackage{commented}',
+ ].join('\r\n');
+ const files=new Map(['chapter/PaperStyle.sty','PaperStyle.sty','chapter/styles/mine.sty','shared.sty',
+  'root.sty','escape.sty','conditional.sty','defined.sty','commented.sty'].map(path=>[path,null]));
+ assert.deepEqual([...attachedPackagePaths(source,'chapter/main.tex',files)],
+  ['chapter/PaperStyle.sty','chapter/styles/mine.sty','shared.sty','root.sty']);
+ assert.deepEqual([...packageReferences(source,true)].map(({from,to})=>source.slice(from,to)),
+  ['PaperStyle','./styles/mine','../shared','root','paperstyle','../../escape']);
+});
+
+test('1D unsupported resources surface source ranges without generating attachment paths',()=>{
+ const examples=[
+  ['P519','import','','unsupported-import'],
+  ['P614','...','','placeholder-resource'],
+  ['P623','/home/moose/Downloads/LaTeX-examples/presentations/Bachelor-Final-Presentation/templates/myStyle','','external-absolute'],
+  ['P624','/home/moose/GitHub/LaTeX-examples/presentations/Gute-Frage-Schluesselqualifikation/templates/myStyle','','external-absolute'],
+  ['P625','\\lablstpackages','','dynamic-resource'],['P626','#1','','dynamic-resource'],
+  ['P627','#2','[#1]','dynamic-resource'],['P628','<<nameref>>','','template-resource'],
+ ];
+ for(const [id,path,options,code] of examples){
+  for(const eol of ['\n','\r\n']){
+   const source=['\\documentclass{article}','\\usepackage'+options+'{'+path+'}% keep','\\begin{document}','Body.','\\end{document}'].join(eol);
+   const [diagnostic]=sourceDiagnostics(source);
+   assert.equal(diagnostic.code,code,id);
+   assert.equal(source.slice(diagnostic.from,diagnostic.to),path,id);
+   assert.deepEqual([...attachedPackagePaths(source,'main.tex',new Map())],[],id);
+  }
+ }
+});
 test('literal dependency metadata excludes comments and verbatim and records pending macros',()=>{
  const scan=scanDependencies('% \\input{ignored}\n\\documentclass{article}\n\\input{sections/a}\n\\include{missing}\n\\addbibresource{refs.bib}\n\\includegraphics[width=2cm]{image}\n\\input{\\chapterpath}\n\\begin{verbatim}\n\\input{ignored}\n\\end{verbatim}');
  assert.equal(scan.document,true);assert.equal(scan.dependencies.length,5);
@@ -47,4 +85,23 @@ test('newif conditionals nest inside skipped iffalses',()=>{
 test('executed include after a macro definition is still seen',()=>{
   const source='\\newcommand{\\helper}{\\input{inner}}\n\\input{outer}';
   assert.deepEqual(scanDependencies(source).dependencies.map(d=>d.path),['outer']);
+});
+test('project and export scans agree on protected environment boundaries', async () => {
+ const {projectDependencies}=await import('../apps/web/src/editor/project-zip.mjs');
+ const names=['comment','filecontents','filecontents*','preamble','latexonly','htmlonly','thisone',
+  'countedcomment','notthisone','conditional','redcomment','allversions*'];
+ for(const name of names) {
+  const extra=name.startsWith('filecontents')?'{out.tex}':'';
+  const opening='\\begin{'+name+'}'+extra+'\r\n';
+  const source=opening+'\\input{hidden}\r\n'+(extra?'prefix ':'')+'\\end{'+name+'}'+
+    (extra?' \\input{discarded-suffix}':'')+'\n\\input{visible}';
+  assert.deepEqual(scanDependencies(source).dependencies.map(dep=>dep.path),['visible'],name);
+  assert.deepEqual(projectDependencies(source),['visible.tex'],name);
+ }
+ const unbounded='\\input{before}\n\\begin{comment}\n% \\end{comment}\r\n\\input{hidden}';
+ assert.deepEqual(scanDependencies(unbounded).dependencies.map(dep=>dep.path),['before']);
+ assert.deepEqual(projectDependencies(unbounded),['before.tex']);
+ const mismatched='\\begin{preamble}\\end{different}\n\\input{hidden}';
+ assert.deepEqual(scanDependencies(mismatched).dependencies,[]);
+ assert.deepEqual(projectDependencies(mismatched),[]);
 });

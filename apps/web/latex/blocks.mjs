@@ -607,6 +607,14 @@ function importSegment(block,options) {
   }
   for (const token of sourceStructure(block)) {
     if (!token.topLevel || token.index<cursor) continue;
+    if (token.kind==='opaque') {
+      const prefix=block.slice(cursor,token.index);
+      if (prefix.trim()) append(trivia(prefix)===prefix.length?rawNode(prefix):importBlock(prefix,options));
+      const end=token.end+(block.slice(token.end).match(/^\s*/)?.[0].length??0);
+      append(rawNode(block.slice(prefix.trim()?token.index:cursor,end)));
+      cursor=end;
+      continue;
+    }
     // The scanner keeps nested environments and literal content opaque. Split
     // any top-level environment from the surrounding text, even without a
     // preceding blank line (TeX does not require one). Unknown environments

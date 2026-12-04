@@ -1,5 +1,5 @@
 import {fullwidthOptions} from '../../latex/fullwidth.mjs';
-import {setspaceBaseline} from '../../latex/typeset-layout.mjs';
+import {listGeometryFor,setspaceBaseline} from '../../latex/typeset-layout.mjs';
 import {loadEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
 import {texDimension,xeDisplayParameters} from '../typesetting/paragraph-parameters.mjs';
 import {lineBoxAscent} from '../typesetting/layout-geometry.js';
@@ -94,6 +94,9 @@ export function localEnvironmentRules(editable,preamble,profile){
         'calc('+length(options.skipbelow,defaultSkip)+'px + var(--fullwidth-after,0px));'+
         '--fullwidth-left:'+left+'px;--fullwidth-right:'+right+'px;'+
         '--fullwidth-twoside:'+(profile.twoside&&options.twosidemode!==false&&options.nobreak!==true?1:0)+';'+
+        '--fullwidth-inner-top:'+length(options.innertopmargin,outer*.4)+'px;'+
+        '--fullwidth-split-top:'+length(options.splittopskip,(parseFloat(listGeometryFor(preamble,'xelatex')?.topsep)||0)*96/72)+'px;'+
+        '--fullwidth-split-bottom:'+length(options.splitbottomskip,0)+'px;'+
         '--fullwidth-atomic:'+(options.nobreak===true?1:0));
     }else if(name==='tightcenter'){
       rules.set(selector,'margin-block:'+outer*.25+'px');

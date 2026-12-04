@@ -1,4 +1,4 @@
-import {sourceStructure} from '../../latex/source-structure.mjs';
+import {sourceStructure,staticCommands} from '../../latex/source-structure.mjs';
 import {KAI_MING_PUNCT,LONG_PUNCT,MIDDLE_PUNCT} from './cjk-characters.mjs';
 
 export function usesCtex(preamble, commands = [...sourceStructure(preamble)].filter(t => t.topLevel && t.kind === 'command')) {
@@ -22,20 +22,38 @@ export function texDimension(value,em=16){
 }
 
 export function xeMathOptions(preamble) {
- const tokens=[...sourceStructure(preamble)].filter(token=>token.topLevel&&token.kind==='command');
- if(tokens.some(token=>/^\\(?:if[A-Za-z]*|PassOptionsToPackage)$/.test(token.value)))return {};
+ const starts=new Set([...staticCommands(preamble)].map(token=>token.index));
  const classOptions=new Set(),amsOptions=new Set();
- for(const token of tokens){
-  if(!/^\\(?:documentclass|usepackage|RequirePackage)$/.test(token.value))continue;
-  const declaration=/^\s*(?:\[([^\]]*)\]\s*)?\{([\w,-]+(?:\s*,\s*[\w-]+)*)\}/.exec(preamble.slice(token.end));
+ let loaded=false, mathIndent=null;
+ for(const token of sourceStructure(preamble)){
+  if(token.kind==='begin'&&token.topLevel&&token.value==='\\begin{document}')break;
+  const rest=preamble.slice(token.end);
+  if(token.value==='\\setlength'){
+   const assignment=/^\s*\{\s*\\mathindent\s*\}\s*\{([^{}]*)\}/.exec(rest);
+   if(assignment)mathIndent=starts.has(token.index)&&/^\s*[+-]?\d*\.?\d+\s*(?:sp|pt|pc|in|bp|cm|mm)\s*$/.test(assignment[1])
+     ? texDimension(assignment[1].trim().replace(/^\+/,'')) : null;
+  }
+  const passing=token.value==='\\PassOptionsToPackage';
+  if(!passing&&!/^\\(?:documentclass|usepackage|RequirePackage)$/.test(token.value))continue;
+  const declaration=passing ? /^\s*\{([^{}]*)\}\s*\{(amsmath)\}/.exec(rest)
+    : /^\s*(?:\[([^\]]*)\]\s*)?\{([\w,-]+(?:\s*,\s*[\w-]+)*)\}/.exec(rest);
   if(!declaration)continue;
   const [,options='',names]=declaration;
-  const target=token.value==='\\documentclass'?classOptions:names.split(',').some(name=>name.trim()==='amsmath')?amsOptions:null;
-  if(target)for(const key of options.split(','))target.add(key.trim());
+  const classes=token.value==='\\documentclass';
+  if(!classes&&!names.split(',').some(name=>/^(?:amsmath|mathtools)$/.test(name.trim())))continue;
+  if(!starts.has(token.index))return {};
+  if(classes&&loaded)return {};
+  if(!classes&&loaded)continue;
+  if(!classes&&!passing)loaded=true;
+  const target=classes?classOptions:amsOptions;
+  for(const key of options.split(','))target.add(key.trim());
  }
- const option=(set,on,off)=>set.has(on)===set.has(off)?undefined:set.has(on);
- const numbering=amsOptions.has('leqno')||amsOptions.has('reqno')?amsOptions:classOptions;
- return {numberOnLeft:option(numbering,'leqno','reqno'),intLimits:option(amsOptions,'intlimits','nointlimits')};
+ // amsmath uses unstarred \ProcessOptions and sees class options as well.
+ const options=loaded?new Set([...classOptions,...amsOptions]):new Set();
+ const state=(on,off)=>options.has(off)?false:options.has(on)?true:undefined;
+ const flushLeft=options.has('fleqn')||classOptions.has('fleqn');
+ return {numberOnLeft:loaded?state('leqno','reqno'):classOptions.has('leqno')?true:undefined,
+   intLimits:state('intlimits','nointlimits'), ...(flushLeft&&{flushLeft, ...(mathIndent!==null&&{mathIndent})})};
 }
 
 const displayDimensions=['linewidth','abovedisplayskip','belowdisplayskip','abovedisplayshortskip','belowdisplayshortskip'];
@@ -228,13 +246,15 @@ export function resolveCjkOptions(source,layoutProfile={}){
  return options;
 }
 
-export function paragraphParameters(source){
+export function paragraphParameters(source,staticOnly=false){
  const text=stripComments(source);
- const number=(name,fallback)=>{const matches=[...text.matchAll(new RegExp('\\\\'+name+'\\s*(?:=\\s*)?(-?\\d+)\\b','g'))];return matches.length?Number(matches.at(-1)[1]):fallback;};
+ const starts=staticOnly?new Set([...staticCommands(text)].map(token=>token.index)):null;
+ const matches=pattern=>[...text.matchAll(pattern)].filter(match=>!starts||starts.has(match.index));
+ const number=(name,fallback)=>{const match=matches(new RegExp('\\\\'+name+'\\s*(?:=\\s*)?(-?\\d+)\\b','g')).at(-1);return match?Number(match[1]):fallback;};
  const dimension='-?(?:\\d*\\.)?\\d+\\s*(?:sp|pt|pc|in|bp|cm|mm|em|ex)';
- const glue=name=>{const assignment=new RegExp('\\\\'+name+'\\s*(?:=\\s*)?('+dimension+')(?:\\s+plus\\s+('+dimension+'))?(?:\\s+minus\\s+('+dimension+'))?','g');const match=[...text.matchAll(assignment)].at(-1);return match?{width:match[1],stretch:match[2]??'0pt',shrink:match[3]??'0pt'}:null;};
- const exceptions=new Map();for(const match of text.matchAll(/\\hyphenation\s*\{([^}]*)\}/g))for(const entry of match[1].trim().split(/\s+/))exceptions.set(entry.replaceAll('-','').toLowerCase(),entry.split('-'));
- const spacing=[...text.matchAll(/\\(nonfrenchspacing|frenchspacing)\b/g)].at(-1)?.[1];
+ const glue=name=>{const assignment=new RegExp('\\\\'+name+'\\s*(?:=\\s*)?('+dimension+')(?:\\s+plus\\s+('+dimension+'))?(?:\\s+minus\\s+('+dimension+'))?','g');const match=matches(assignment).at(-1);return match?{width:match[1],stretch:match[2]??'0pt',shrink:match[3]??'0pt'}:null;};
+ const exceptions=new Map();for(const match of matches(/\\hyphenation\s*\{([^}]*)\}/g))for(const entry of match[1].trim().split(/\s+/))exceptions.set(entry.replaceAll('-','').toLowerCase(),entry.split('-'));
+ const spacing=matches(/\\(nonfrenchspacing|frenchspacing)\b/g).at(-1)?.[1];
  return {frenchSpacing:spacing==='frenchspacing',pretolerance:number('pretolerance',100),tolerance:number('tolerance',200),linePenalty:number('linepenalty',10),hyphenPenalty:number('hyphenpenalty',50),adjDemerits:number('adjdemerits',10000),doubleHyphenDemerits:number('doublehyphendemerits',10000),finalHyphenDemerits:number('finalhyphendemerits',5000),leftHyphenMin:number('lefthyphenmin',2),rightHyphenMin:number('righthyphenmin',3),spaceSkip:glue('spaceskip'),emergency:glue('emergencystretch')?.width,exceptions};
 }
 // space is the current face's normal interword advance. For the calibrated

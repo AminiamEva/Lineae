@@ -93,18 +93,22 @@ function geometryCommand(preamble) {
   return found;
 }
 
-export function readPageSetup(preamble = '') {
+export function readPageSetup(preamble = '', engine) {
   const match = /\\usepackage(?:\[([^\]]*)\])?\{geometry\}/.exec(preamble);
   const command = geometryCommand(preamble);
   const parseOptions = value => splitGeometryOptions(String(value ?? '')).map(option => option.trim()).filter(Boolean);
-  const classOptions = parseOptions(/\\documentclass(?:\[([^\]]*)\])?\{[^{}]+\}/.exec(preamble)?.[1]);
+  const classDeclaration = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/.exec(preamble);
+  const classOptions = parseOptions(classDeclaration?.[1]);
   const geometryOptions = [...parseOptions(match?.[1]), ...parseOptions(command?.value)];
   const geometryPresent = Boolean(match || command);
   const options = geometryPresent ? geometryOptions : classOptions;
   const layoutOptions = [...classOptions, ...geometryOptions];
-  const paperOption = layoutOptions.filter(option => /^(?:a4|a5|letter|legal)paper$/.test(option)).at(-1);
+  const standard = engine==='xelatex' && !geometryPresent && /^(?:article|report|book|extarticle|extbook)$/.test(classDeclaration?.[2]);
+  const paperOption = standard ? standardClassPaper(classOptions)
+    : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option));
   const paper = paperOption?.replace('paper', '') ?? 'letter';
-  const orientation = layoutOptions.filter(option => /^(?:landscape|portrait)$/.test(option)).at(-1) ?? 'portrait';
+  const orientation = (standard ? classOptions.find(option=>option==='landscape')
+    : layoutOptions.findLast(option => /^(?:landscape|portrait)$/.test(option))) ?? 'portrait';
   if (!geometryPresent && orientation === 'portrait' && NATIVE_MARGINS[paper]) {
     const margins = { ...NATIVE_MARGINS[paper] };
     return { paper, orientation, margin: 'custom', margins };
@@ -138,6 +142,10 @@ export function readPageSetup(preamble = '') {
   }));
   const normalized = Object.fromEntries(SIDES.map(side => [side, normalizeMargin(margins[side])]));
   return { paper, orientation, margin: commonMargin(normalized), margins: normalized, ...(Object.keys(customSize).length && {customSize}) };
+}
+
+export function standardClassPaper(options) {
+  return ['a4paper','a5paper','letterpaper','legalpaper'].findLast(option=>options.includes(option));
 }
 
 export function writePageSetup(preamble, setup = {}) {

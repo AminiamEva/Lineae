@@ -144,6 +144,21 @@ test('a standalone snapshot stages only the transitive references already attach
   assert.deepEqual((await nativeAttachedSnapshot(root,[])).files,[]);
 });
 
+test('XeLaTeX stages attached styles without reading external or dynamic package paths',async()=>{
+ const source='\\input{chapter/intro}\n\\usepackage{/absolute}\n\\usepackage{\\dynamic}';
+ let reads=0;
+ const forbidden={size:0,arrayBuffer(){reads++;throw Error('unexpected read');}};
+ const style='\\ProvidesPackage{PaperStyle}';
+ const attachments=[['chapter/intro.tex',new Blob(['\\RequirePackage{PaperStyle}'])],
+  ['chapter/PaperStyle.sty',new Blob([style])],['PaperStyle.sty',forbidden],['absolute.sty',forbidden]];
+ const snapshot=await nativeAttachedSnapshot(source,attachments,'xelatex');
+ assert.deepEqual(snapshot.files.map(file=>file.path),['chapter/intro.tex','chapter/PaperStyle.sty']);
+ assert.equal(decode(snapshot.files.at(-1).bytes),style);
+ assert.equal(snapshot.source,source);
+ assert.equal(reads,0);
+ assert.deepEqual((await nativeAttachedSnapshot(source,attachments,'lualatex')).files.map(file=>file.path),['chapter/intro.tex']);
+});
+
 const encode = text => new TextEncoder().encode(text);
 const decode = bytes => new TextDecoder('utf-8', {ignoreBOM:true}).decode(new Uint8Array(bytes));
 

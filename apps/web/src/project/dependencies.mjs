@@ -1,4 +1,5 @@
 import {dependencyRanges,referenceFilePath} from './reference-paths.mjs';
+import {literalEnvironmentClose,maskOpaqueSource} from '../../latex/source-structure.mjs';
 export {dependencyMatchesPath,dependencySpelling} from './reference-paths.mjs';
 const defFamily = new Set(['def','gdef','edef','xdef']);
 // Name (braced or control word), optional parameters, then one brace group body.
@@ -11,8 +12,6 @@ const primitiveIf = new Set(['if','ifx','ifnum','ifdim','ifodd','ifcase','iftrue
   'ifcat','ifeof','ifhbox','ifvbox','ifvmode','ifhmode','ifmmode','ifinner','ifvoid',
   'ifdefined','ifcsname','ifprimitive','ifincsname','iffontchar','ifpdf','ifpdfprimitive',
   'ifluatex','ifxetex']);
-const verbatimEnvironments = new Set(['verbatim','verbatim*','lstlisting','minted','comment',
-  'filecontents','filecontents*']);
 function scanGroup(source, open) {
   const close = source[open] === '{' ? '}' : source[open] === '[' ? ']' : null;
   if (!close) return null;
@@ -46,10 +45,8 @@ function skipFalseBranch(source, i, conditionals) {
     if (command === 'begin') {
       const rest = source.slice(i);
       const env = /^(\[[^\]]*\])?\s*\{([^{}]+)\}/.exec(rest);
-      if (env && verbatimEnvironments.has(env[2])) {
-        const end = source.indexOf('\\end{' + env[2] + '}', i);
-        i = end < 0 ? source.length : end + env[2].length + 6;
-      }
+      const close = env && literalEnvironmentClose(source,env[2],i);
+      if (close) i = close.end;
       continue;
     }
   }
@@ -84,7 +81,8 @@ function skipDefinition(source, i, command) {
   return bodyEnd;
 }
 // Literal-command metadata only. Macro-generated paths and TeX execution remain unresolved.
-export function scanDependencies(source) {
+export function scanDependencies(source,{subfiles=false}={}) {
+  source = maskOpaqueSource(source);
   const dependencies = []; let document = false;
   const conditionals = new Set();
   for (let i=0;i<source.length;) {
@@ -112,9 +110,13 @@ export function scanDependencies(source) {
     const argumentFrom=++i;let depth=1;
     while(i<source.length && depth){if(source[i]==='\\'){i+=2;continue;}if(source[i]==='{')depth++;if(source[i]==='}')depth--;if(depth)i++;}
     const value=source.slice(argumentFrom,i);i++;
-    if(command==='begin' && verbatimEnvironments.has(value)){const end=source.indexOf('\\end{'+value+'}',i);i=end<0?source.length:end+value.length+6;continue;}
+    if(command==='begin'){
+      const close=literalEnvironmentClose(source,value,i);
+      if(close){i=close.end;continue;}
+    }
     if(command==='documentclass')document=true;
-    if(!['input','include','includegraphics','bibliography','addbibresource'].includes(command))continue;
+    if(!['input','include','includegraphics','bibliography','addbibresource'].includes(command) &&
+       !(subfiles&&command==='subfile'))continue;
     dependencies.push(...dependencyRanges(command,value,argumentFrom,start));
   }
   return {document,dependencies};

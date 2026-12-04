@@ -9,7 +9,8 @@ import {nativeMathContext} from './editor/native-math/resolve.mjs';
 import {documentMetadata,writeDocumentMetadata} from '../latex/document-metadata.mjs';
 import {resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
-import {sourceStructure} from '../latex/source-structure.mjs';
+import {isBlock1dOpaqueEnvironment,literalEnvironmentClose,plainCommentParagraphs,sourceStructure} from '../latex/source-structure.mjs';
+import {appendicesParagraphs} from '../latex/opaque-layout.mjs';
 import {loadEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
 import {colorContext,bodyColorContext} from '../latex/colors.mjs';
 import {savedBoxCommand} from '../latex/text-environments.mjs';
@@ -23,7 +24,7 @@ import {sameTable} from './editor/native-surface/document-session.mjs';
 import {AppendixStart,MatterStart,LayoutCommand} from './editor/appendix.js';
 import {Lipsum} from './editor/lipsum.js';
 import {CounterDirective} from './editor/counter-directive.js';
-import {projectLayoutPreamble} from './project/page-context.mjs';
+import {projectLayoutPreamble,projectPageContext} from './project/page-context.mjs';
 import {projectInputSource} from './project/input-support.mjs';
 import {installProjectPresentation} from './project/presentation.js';
 import {ProjectRegion} from './project/region-node.js';
@@ -77,7 +78,7 @@ import { decorateToolbar, applyToolbarDescriptions, icon } from './editor/icons.
 import { PaperBehavior } from './editor/paper-behavior.js';
 import { MathNode, MathBlock, configureMathFences, focusInsertedOperator, focusMathKeyboard, insertFormula, isMathOperatorWithBody, mathEnvironment, mathPositionPath, mathOffsetAtPath, toggleDisplayStyle } from './editor/math-node.js';
 import { MathGlue } from './editor/math-glue.js';
-import { Ref, Label, Cite, Footnote, TableOfContents, refreshReferences, collectReferenceLabels, installDocumentOutline } from './editor/references.js';
+import { Ref, Label, Cite, Footnote, TableOfContents, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline } from './editor/references.js';
 import { createCitationLibrary, openCitationPanel } from './editor/citation-library.js';
 import { installProjectExplorer } from './project/explorer.js';
 import { applyCitationRenames } from '../bib/index.mjs';
@@ -105,6 +106,7 @@ import {
   writeBibliographyMetadata,
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath, projectDependencies } from './editor/project-zip.mjs';
+import { attachedPackagePaths } from './project/reference-paths.mjs';
 import { theoremNames } from '../latex/theorem.mjs';
 import { MultiSelection } from './editor/multi-selection.js';
 import { installSpaceOverlay } from './editor/space-overlay.js';
@@ -318,8 +320,13 @@ const Raw = Node.create({
     const float=parseTableFloat(source);
     const opening=/^\s*\\begin\{([^{}]+)\}/.exec(source);
     const name=opening?.[1];
-    const opaque=/^(?:abstract|titlepage|titlingpage|appendices|appendix|frontmatter|onecolabstract)$/.test(name);
+    const block1d=isBlock1dOpaqueEnvironment(name);
+    const opaque=block1d ||
+      /^(?:abstract|titlepage|titlingpage|appendices|appendix|frontmatter|onecolabstract)$/.test(name);
+    const boundary=block1d && literalEnvironmentClose(source,name,opening[0].length,true);
+    const zeroCandidate=boundary && !boundary.unbounded && !source.slice(boundary.end).trim();
     const attrs={'data-raw':'','data-raw-source':JSON.stringify(source),contenteditable:'false',
+      ...(zeroCandidate && {'data-raw-zero-candidate':name}),
       ...(float && {'data-table-float':float.environment,'data-table-placement':float.placement,
         'data-table-caption':float.caption,'data-table-label':float.label,'data-table-centered':String(float.centered)}),
     };
@@ -328,9 +335,13 @@ const Raw = Node.create({
     if(savedBoxCommand(source))return ['pre',{...attrs,'data-kernel-savebox':''},
       ['span',{'data-savebox-source':''},source],['span',{'data-savebox-preview':''}]];
     if(!opaque)return ['pre',attrs,source];
+    const included=zeroCandidate && !name.startsWith('filecontents') ? plainCommentParagraphs(source) : null;
+    const appendix=name==='appendices'?appendicesParagraphs(source):null;
     return ['pre',attrs,['span',{'data-opaque-source':''},source],
       ['span',{'data-opaque-status':''},'Not rendered',
-        ['span',{'data-opaque-unavailable':''},' · XeLaTeX layout unavailable']]];
+        ['span',{'data-opaque-unavailable':''},' · XeLaTeX layout unavailable']],
+      ...(included?[['span',{'data-comment-preview':''},...included.map(text=>['span',{},text])]]:[]),
+      ...(appendix?[['span',{'data-appendices-preview':''},...appendix.paragraphs.map(text=>['span',{},text])]]:[])];
   },
 });
 const DescriptionList = Node.create({
@@ -909,7 +920,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection,PaperBehavior,TextStyle,LatexStyle,TextCommand,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref,Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection,PaperBehavior,TextStyle,LatexStyle,TextCommand,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -1199,6 +1210,13 @@ button('$',()=>insertMath());
 button('$$',()=>insertMath(true)).dataset.shortcut='editor.insertDisplayMath';
 const projectDocument=new ProjectDocumentSession();
 let projection, syncApplying = false, syncPending = false, sourceToolbar, projectExplorer, projectFileKind, projectPresentation;
+function currentExternalLabels(){
+  const project=projectExplorer?.model;
+  if(!project?.mainFileId||!editor?.state)return [];
+  const main=project.file(project.mainFileId);
+  return main?projectExternalLabels(project,editor.state.doc.attrs.layoutPreamble??'',main.path):[];
+}
+function projectReferenceLabels(){return collectReferenceLabels(editor.state.doc,null,currentExternalLabels());}
 let settingsPanel,engineFrame,compositionActive=false;
 let standaloneChoice='auto',standaloneKey=null,preferenceError='';
 let splitMapping;
@@ -1633,28 +1651,16 @@ let imagePanel;
 let imageSelection = null;
 let pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,layoutColumns,layoutLocalColumns;
 function applyFurnitureState(state){
-  if(sourceView.hidden&&nativeWorkspaceRequested()){
+  if(sourceView.hidden){
     updateNativeLayout(preamble=>writePageFurniture(preamble,state));
     return;
   }
-  const before=documentParts.start;
-  const after=writePageFurniture(before,state);
-  if(after===before)return;
-  if(!sourceView.hidden){
-    const current=sourceView.value;
-    const preamble=parseDocument(current,{fragment:true})?.start??'';
-    sourceView.applyChanges([{from:0,to:preamble.length,insert:after}]);
-    sourceView.flush();
-  }
-  documentParts.start=after;
-  if(importedSource?.startsWith(before))importedSource=after+importedSource.slice(before.length);
-  if(JSON.stringify(editor.state.doc.attrs.pageFurniture)!==JSON.stringify(state)){
-    editor.view.dispatch(closeHistory(editor.state.tr).setDocAttribute('pageFurniture',state));
-  }
-  if(projection)projection=sourceProjection(importedSource??source(),editor.getJSON(),{fragment:projectFileKind==='tex'});
-  pageSetup=readPageSetup(documentParts.start);
-  applyPageSetup();
-  projectExplorer?.changed();
+  const preamble=parseDocument(sourceView.value,{fragment:true})?.start;
+  if(!preamble)return;
+  const after=writePageFurniture(preamble,state);
+  if(after===preamble)return;
+  sourceView.applyChanges([{from:0,to:preamble.length,insert:after}]);
+  sourceView.flush();
 }
 function updateImageSpacing(spacing){
   const before=documentParts.start;
@@ -1771,7 +1777,7 @@ function updateGlobalColumns(count){
     return;
   }
   const before=documentParts.start;
-  const after=writeGlobalColumns(before,count);
+  const after=writeGlobalColumns(before,count,activeEngine);
   if(after===before)return;
   if(!sourceView.hidden){
     const current=sourceView.value;
@@ -1809,8 +1815,11 @@ function updateNativeLayout(transform){
   if(projected)dispatchNativeParagraphChange(state,tr,before,draft,change,projected);
 }
 function applyPageSetup(){
-  const layoutPreamble=projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start):documentParts.start;
-  if(layoutPreamble!==documentParts.start)pageSetup=readPageSetup(layoutPreamble);
+  const context=projectFileKind==='tex'?projectPageContext(projectExplorer?.model,documentParts.start,activeEngine):{preamble:documentParts.start};
+  const layoutPreamble=context.preamble;
+  if(context.status)documentPage.dataset.projectLayoutContext=context.status;
+  else delete documentPage.dataset.projectLayoutContext;
+  if(layoutPreamble!==documentParts.start||activeEngine==='xelatex')pageSetup=readPageSetup(layoutPreamble,activeEngine);
   documentPage.dataset.indentFirst=String(new RegExp("\\\\usepackage(?:\\[[^\\]]*\\])?\\{[^}]*\\bindentfirst\\b[^}]*\\}").test(layoutPreamble));
   const imageSpacing=readImageSpacing(layoutPreamble);
   const spacingCss=value=>String(value??'').match(/-?\d+(?:\.\d+)?(?:pt|mm|cm|in)/)?.[0]??'0pt';
@@ -1819,7 +1828,7 @@ function applyPageSetup(){
   documentPage.style.setProperty('--image-floatsep',spacingCss(imageSpacing.floatsep));
   documentPage.style.setProperty('--image-columnsep',spacingCss(imageSpacing.columnsep));
   imagePanel?.setSpacing?.(imageSpacing);
-  const globalColumns=readGlobalColumns(layoutPreamble);
+  const globalColumns=readGlobalColumns(layoutPreamble,activeEngine);
   documentPage.dataset.globalColumns=String(globalColumns);
   const chinese=resolveChineseProfile({preamble:layoutPreamble});
   documentPage.dataset.ctexEnabled=String(chinese.enabled);
@@ -2064,6 +2073,7 @@ function refreshEngine() {
   if (activeEngine!==resolved) {
     activeEngine=resolved;
     typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
+    if(projectFileKind==='tex' && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{(?:subfiles|standalone)\}/.test(documentParts.start))applyPageSetup();
   }
   settingsPanel.refreshEngine();
 }
@@ -2322,6 +2332,7 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
   try {
     const assets=new Map(projectAssets().filter(([path])=>safeProjectPath(path)));
     const dependencies=new Set(projectDependencies(text));
+    if(activeEngine==='xelatex')for(const path of attachedPackagePaths(text,nameAtSave,assets))dependencies.add(path);
     const required=new Map();
     const missing=[];
     for(const path of dependencies) {
@@ -2330,7 +2341,11 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
       if(required.has(actual) || actual===nameAtSave)continue;
       const file=assets.get(actual);
       required.set(actual,file);
-      if(actual.endsWith('.tex'))for(const dependency of projectDependencies(await file.text()))dependencies.add(dependency);
+      if(actual.endsWith('.tex')){
+        const child=await file.text();
+        for(const dependency of projectDependencies(child))dependencies.add(dependency);
+        if(activeEngine==='xelatex')for(const dependency of attachedPackagePaths(child,actual,assets))dependencies.add(dependency);
+      }
     }
     if(missing.length) {
       status.hidden=false;status.textContent=t('缺少项目资源','Missing project assets')+': '+missing.join(', ');
@@ -2350,7 +2365,7 @@ async function prepareExplicitSave(options={}) {
   const readDraft=()=>sourceView.hidden ? source() : sourceView.value;
   const original=readDraft();
   const project=projectExplorer?.model;
-  const input=project && projectFileKind==='tex' ? projectInputSource(project,project.activeFileId,original) : original;
+  const input=project && projectFileKind==='tex' ? projectInputSource(project,project.activeFileId,original,activeEngine) : original;
   const formatted=sourceView.indentOnSave && projectFileKind!=='bib' ? indentLatex(input) : null;
   const generation=documentGeneration;
   const isCurrentDocument=()=>generation===documentGeneration;
@@ -2662,7 +2677,7 @@ const structureCommands = {
     if(value)editor.chain().focus().insertContent({type:'ref',attrs:{key:value}}).run();
   },
   eqref: async () => {
-    const labels=collectReferenceLabels(editor.state.doc).filter(item=>item.kind==='equation');
+    const labels=projectReferenceLabels().filter(item=>item.kind==='equation');
     const value=labels.length?await chooseReference(labels):await askText(t('公式标签','Equation label'));
     if(value)editor.chain().focus().insertContent({type:'ref',attrs:{key:value,equation:true}}).run();
   },
@@ -4178,13 +4193,13 @@ function editNativeTable(operation,style){
 function currentNativeProjectComposition(){
   const active=projectDocument.composition,project=projectExplorer?.model;
   if(!active||!project)return null;
-  const composition=projectDocument.compose(project,active.rootId,{boundariesOnly:true,repeated:active.repeated});
+  const composition=projectDocument.compose(project,active.rootId,{boundariesOnly:true,repeated:active.repeated,engine:active.engine});
   return composition.issues.length?null:composition;
 }
 function nativeSelectionComposition(canonical){
   const project=projectExplorer?.model;
   if(!canonical?.hasRepeated||canonical.repeated!=='first'||!project)return canonical;
-  const expanded=projectDocument.compose(project,canonical.rootId,{boundariesOnly:true,repeated:'all'});
+  const expanded=projectDocument.compose(project,canonical.rootId,{boundariesOnly:true,repeated:'all',engine:canonical.engine});
   return expanded.issues.length?canonical:expanded;
 }
 function emptyContinuation(region,composition,doc){
@@ -4533,12 +4548,12 @@ async function openNativeSourceBlock(block){
 }
 function nativeProjectEntry(project){
   const main=project.file(project.mainFileId),active=project.file(project.activeFileId);
-  const composition=projectDocument.compose(project,main.id,{boundariesOnly:true});
+  const composition=projectDocument.compose(project,main.id,{boundariesOnly:true,engine:activeEngine});
   if(active.id===main.id||active.kind!=='tex'||composition.sources.has(active.id))
     return {file:main,composition};
   const wrapFragment=!parseDocument(active.draft);
   if(wrapFragment&&!parseDocument(main.draft))return {file:main,composition};
-  return {file:active,wrapFragment,composition:projectDocument.compose(project,active.id,{boundariesOnly:true})};
+  return {file:active,wrapFragment,composition:projectDocument.compose(project,active.id,{boundariesOnly:true,engine:activeEngine})};
 }
 function canStartNativeText(){
   if(!sourceView.hidden||projectDocument.composition||editor.state.doc.childCount!==1)return false;
@@ -4645,7 +4660,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     const text=sourceView.hidden?source():sourceView.value;
     const doc=editor.state.doc;
     const richBindings=sourceView.hidden ? richSourceMap(editor.view,{path:'main.tex',source:text,projection}) : null;
-    return {...await nativeAttachedSnapshot(text,projectAssets()),richBindings,richDocument:richBindings ? doc : null};
+    return {...await nativeAttachedSnapshot(text,projectAssets(),activeEngine),richBindings,richDocument:richBindings ? doc : null};
   },
   isComposing:()=>editor.view.composing||sourceView.composing,
   listTikzDrawings:nativeTikzDrawings,
@@ -5397,6 +5412,7 @@ editor.on('update',({transaction})=>nativeTexPreview.refresh(transaction));
 onAssetsChanged(()=>nativeTexPreview.refresh());
 const compositionController=createCompositionController({
   explorer:()=>projectExplorer,fileKind:()=>projectFileKind,session:projectDocument,
+  engine:()=>activeEngine,
   nativeWorkspace:nativeOnlyAcceptance,
   sourceHidden:()=>sourceView.hidden,composing:()=>editor.view.composing||sourceView.composing,
   read:()=>sourceView.hidden?source():sourceView.value,report:text=>sourceView.error(text),ask:askText,
@@ -5925,17 +5941,17 @@ groupButton(referenceGroup,'label',async()=>{
   }
 });
 groupButton(referenceGroup,'ref',async()=>{
-  const labels=collectReferenceLabels(editor.state.doc);
+  const labels=projectReferenceLabels();
   const value=labels.length?await chooseReference(labels):await askText(t('引用标签','Reference label'));
   if(value)editor.chain().focus().insertContent({type:'ref',attrs:{key:value}}).run();
 });
 groupButton(referenceGroup,'refs',async()=>{
-  const labels=collectReferenceLabels(editor.state.doc);
+  const labels=projectReferenceLabels();
   const value=labels.length?await chooseReference(labels):null;
   if(value)editor.chain().focus().insertContent({type:'ref',attrs:{key:value}}).run();
 });
 groupButton(referenceGroup,'eqref',async()=>{
-  const labels=collectReferenceLabels(editor.state.doc).filter(item=>item.kind==='equation');
+  const labels=projectReferenceLabels().filter(item=>item.kind==='equation');
   const value=labels.length?await chooseReference(labels):await askText(t('公式标签','Equation label'));
   if(value)editor.chain().focus().insertContent({type:'ref',attrs:{key:value,equation:true}}).run();
 });
@@ -6181,7 +6197,7 @@ for(const control of [...tools.children]) {
 }
 const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:formatGroup,reference:referenceGroup,math:mathGroup};
 headerFooterPanel=installHeaderFooterPanel({
-  readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start):documentParts.start),
+  readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start,activeEngine):documentParts.start),
   onChange:applyFurnitureState,
   onClose:()=>closeHeaderFooter(),
 });

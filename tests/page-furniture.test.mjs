@@ -8,11 +8,13 @@ import {
 test('reads plain and empty page styles', () => {
   const plain = readPageFurniture('\\documentclass{article}');
   assert.equal(plain.style, 'plain');
-  assert.equal(plain.enabled, false);
+  assert.equal(plain.headerEnabled, false);
+  assert.equal(plain.footerEnabled, true);
   assert.equal(pageFurnitureText(plain.footer.center.odd, 1), '1');
   const empty = readPageFurniture('\\documentclass{article}\n\\pagestyle{empty}');
   assert.equal(empty.style, 'empty');
-  assert.equal(empty.enabled, false);
+  assert.equal(empty.headerEnabled, false);
+  assert.equal(empty.footerEnabled, false);
 });
 
 test('reads and writes all twelve fancyhdr slots', () => {
@@ -45,25 +47,59 @@ test('reads and writes all twelve fancyhdr slots', () => {
   assert.equal(readBack.header.right.odd, 'Odd right');
 });
 
-test('keeps the default footer page number and toggles to empty', () => {
-  const state = readPageFurniture('\\usepackage{fancyhdr}\n\\pagestyle{fancy}');
-  assert.equal(pageFurnitureText(state.footer.center.odd, 2), '2');
-  const written = writePageFurniture('\\documentclass{article}\n\\begin{document}\nX\n\\end{document}\n', {
-    ...state, enabled: false,
-  });
-  assert.match(written, /\\pagestyle\{empty\}/);
-  assert.equal(readPageFurniture(written).enabled, false);
-  assert.match(written, /\\fancyfoot\[C\]\{\\thepage\}/);
+test('plain footer toggles without adding fancyhdr', () => {
+  const source = '\\documentclass{article}\r\n\\begin{document}\r\n';
+  const state = readPageFurniture(source);
+  assert.equal(writePageFurniture(source, state), source);
+  const empty = writePageFurniture(source, {...state, footerEnabled: false});
+  assert.match(empty, /\\pagestyle\{empty\}/);
+  assert.doesNotMatch(empty, /fancy/);
+  assert.equal(readPageFurniture(empty).footerEnabled, false);
+  assert.equal(writePageFurniture(empty, state), source);
+});
+
+test('custom header inherits the default footer and can be toggled independently', () => {
+  const source = '\\documentclass{article}\n\\begin{document}\n';
+  const state = readPageFurniture(source);
+  state.headerEnabled = true;
+  state.header.left.odd = state.header.left.even = 'Draft heading';
+  const custom = writePageFurniture(source, state);
+  assert.match(custom, /\\usepackage\{fancyhdr\}/);
+  assert.doesNotMatch(custom, /\\fancyfoot/);
+  const readBack = readPageFurniture(custom);
+  assert.equal(readBack.headerEnabled, true);
+  assert.equal(readBack.footerEnabled, true);
+  const headerOnly = writePageFurniture(custom, {...readBack, footerEnabled: false});
+  assert.match(headerOnly, /\\fancyfoot\{\}/);
+  assert.equal(readPageFurniture(headerOnly).footerEnabled, false);
+  const plain = writePageFurniture(custom, {...readBack, headerEnabled: false});
+  assert.doesNotMatch(plain, /\\usepackage\{fancyhdr\}|\\fancyfoot/);
+  const restored = readPageFurniture(plain);
+  assert.equal(restored.headerEnabled, false);
+  assert.equal(restored.header.left.odd, 'Draft heading');
+  assert.equal(restored.footerEnabled, true);
 });
 
 test('the last pagestyle wins and thispagestyle comes from the body', () => {
   const state = readPageFurniture('\\pagestyle{headings}\n\\pagestyle{plain}');
   assert.equal(state.style, 'plain');
-  assert.equal(state.enabled, false);
+  assert.equal(state.headerEnabled, false);
+  assert.equal(state.footerEnabled, true);
 
   const first = readPageFurniture('\\pagestyle{headings}', '\\thispagestyle{empty}\n\\section{首页}');
   assert.equal(first.firstPage, 'empty');
   assert.equal(readPageFurniture('\\pagestyle{headings}').firstPage, '');
+});
+
+test('toggling either region preserves formatting in the other authored fancyhdr region', () => {
+  const source = '\\usepackage{fancyhdr}\n\\pagestyle{fancy}\n\\fancyhead[L]{\\textbf{Heading}}\n\\fancyfoot[C]{\\textit{Footer}}\n\\begin{document}\n';
+  const original = readPageFurniture(source);
+  const headerOnly = writePageFurniture(source,{...original,footerEnabled:false});
+  const footerOnly = writePageFurniture(source,{...original,headerEnabled:false});
+  assert.doesNotMatch(headerOnly.slice(source.indexOf('\\begin{document}')), /\\fancyhead/);
+  assert.doesNotMatch(footerOnly.slice(source.indexOf('\\begin{document}')), /\\fancyfoot/);
+  assert.equal(readPageFurniture(headerOnly).footerEnabled,false);
+  assert.equal(readPageFurniture(footerOnly).headerEnabled,false);
 });
 
 test('a named fancypagestyle does not clear the document style', () => {
