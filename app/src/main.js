@@ -142,12 +142,18 @@
     "ui.prev": "Previous screenshot",
     "ui.next": "Next screenshot"
   });
+  if (typeof documentationLocales !== "undefined") {
+    Object.keys(documentationLocales).forEach(function (locale) {
+      Object.assign(I18N[locale], documentationLocales[locale]);
+    });
+  }
 
   var localizedAttributes = {
     "data-i18n": "textContent",
     "data-i18n-html": "innerHTML",
     "data-i18n-alt": "alt",
-    "data-i18n-aria": "aria-label"
+    "data-i18n-aria": "aria-label",
+    "data-i18n-lang": "lang"
   };
   Object.keys(localizedAttributes).forEach(function (attribute) {
     var field = localizedAttributes[attribute];
@@ -158,10 +164,20 @@
     });
   });
 
-  var preferenceKey = "lineae-promo-language";
+  var preferences = lineaeSitePreferences;
+  var preferenceKey = preferences.languageKey;
   var languagePicker = document.getElementById("languagePicker");
   var langToggle = document.getElementById("langToggle");
   var currentLanguageLabel = langToggle.querySelector("span");
+  var languageOptions = languagePicker.querySelector(".picker-options");
+  Object.entries(preferences.languages).forEach(function ([locale, label]) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.dataset.language = locale;
+    button.textContent = label[0];
+    button.lang = label[1];
+    languageOptions.append(button);
+  });
   var languageButtons = languagePicker.querySelectorAll("[data-language]");
   var lang = document.documentElement.dataset.initialLanguage;
   if (!Object.hasOwn(I18N, lang)) lang = "en";
@@ -172,21 +188,13 @@
     var dict = I18N[l];
     var titleKey = document.documentElement.dataset.titleKey || "doc.title";
     document.title = dict[titleKey] || dict["doc.title"];
-    document.querySelectorAll("[data-i18n]").forEach(function (el) {
-      var k = el.getAttribute("data-i18n");
-      if (dict[k] != null) el.textContent = dict[k];
-    });
-    document.querySelectorAll("[data-i18n-html]").forEach(function (el) {
-      var k = el.getAttribute("data-i18n-html");
-      if (dict[k] != null) el.innerHTML = dict[k];
-    });
-    document.querySelectorAll("[data-i18n-alt]").forEach(function (el) {
-      var k = el.getAttribute("data-i18n-alt");
-      if (dict[k] != null) el.setAttribute("alt", dict[k]);
-    });
-    document.querySelectorAll("[data-i18n-aria]").forEach(function (el) {
-      var k = el.getAttribute("data-i18n-aria");
-      if (dict[k] != null) el.setAttribute("aria-label", dict[k]);
+    Object.entries(localizedAttributes).forEach(function ([attribute, field]) {
+      document.querySelectorAll("[" + attribute + "]").forEach(function (element) {
+        var text = dict[element.getAttribute(attribute)];
+        if (text == null) return;
+        if (field in element) element[field] = text;
+        else element.setAttribute(field, text);
+      });
     });
     languageButtons.forEach(function (button) {
       button.hidden = !Object.hasOwn(I18N, button.dataset.language);
@@ -268,7 +276,7 @@
     button.addEventListener("click", function () {
       appearance = button.dataset.appearance;
       try {
-        localStorage.setItem("lineae-promo-appearance", appearance);
+        localStorage.setItem(preferences.appearanceKey, appearance);
       } catch (e) {}
       applyAppearance();
       updateAppearanceMenu();
@@ -277,6 +285,14 @@
     });
   });
   enablePickerDismissal(appearancePicker, themeToggle);
+  window.addEventListener("storage", function (event) {
+    if (event.key === preferenceKey && Object.hasOwn(I18N, event.newValue)) applyLang(event.newValue);
+    if (event.key === preferences.appearanceKey && ["system", "light", "dark"].includes(event.newValue)) {
+      appearance = event.newValue;
+      applyAppearance();
+      updateAppearanceMenu();
+    }
+  });
 
   try {
     applyLang(lang);
@@ -289,23 +305,25 @@
   var menuToggle = document.getElementById("menuToggle");
   var siteNav = document.getElementById("siteNav");
   if (menuToggle && siteNav) {
+    function closeMenu() {
+      siteNav.classList.remove("open");
+      menuToggle.setAttribute("aria-expanded", "false");
+      updateMenuLabel(menuToggle);
+    }
     menuToggle.addEventListener("click", function () {
       var open = siteNav.classList.toggle("open");
       menuToggle.setAttribute("aria-expanded", String(open));
       updateMenuLabel(menuToggle);
     });
-    siteNav.addEventListener("click", function (e) {
-      if (e.target.closest("a") && siteNav.classList.contains("open")) {
-        siteNav.classList.remove("open");
-        menuToggle.setAttribute("aria-expanded", "false");
-        updateMenuLabel(menuToggle);
+    document.addEventListener("click", function (e) {
+      if (siteNav.classList.contains("open") && !menuToggle.contains(e.target)
+          && (!siteNav.contains(e.target) || e.target.closest("a"))) {
+        closeMenu();
       }
     });
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && siteNav.classList.contains("open")) {
-        siteNav.classList.remove("open");
-        menuToggle.setAttribute("aria-expanded", "false");
-        updateMenuLabel(menuToggle);
+        closeMenu();
         menuToggle.focus();
       }
     });

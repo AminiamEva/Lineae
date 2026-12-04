@@ -5,38 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="darkreader-lock">
-<script>
-(function () {
-  var preference;
-  try {
-    preference = localStorage.getItem("lineae-promo-appearance");
-  } catch (e) {}
-  if (preference !== "dark" && preference !== "light") preference = "system";
-  var theme = preference === "system"
-    ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-    : preference;
-  document.documentElement.dataset.themePreference = preference;
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="color-scheme"]').content = theme;
-  var supported = ["zh", "en", "ja", "fr", "de"];
-  var language;
-  try {
-    language = localStorage.getItem("lineae-promo-language");
-  } catch (e) {}
-  if (!supported.includes(language)) {
-    language = (navigator.languages.length ? navigator.languages : [navigator.language])
-      .map(function (locale) { return locale.toLowerCase().split("-")[0]; })
-      .find(function (locale) { return supported.includes(locale); }) || "en";
-  }
-  document.documentElement.dataset.initialLanguage = language;
-  if (language !== "zh") document.documentElement.setAttribute("data-localizing", "");
-})();
-</script>
+<script src="/homepage/src/preferences.js"></script>
 <script src="/homepage/src/locales.js" defer></script>
 <script src="/homepage/src/main.js" defer onerror="document.documentElement.removeAttribute('data-localizing')"></script>
 <title>向Lineae捐款</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/assets/brand/lineae-logo.png">
 <meta name="description" content="支持 Lineae 的持续开发与服务器维护。">
+<link rel="stylesheet" href="/homepage/src/site-chrome.css">
 <link rel="stylesheet" href="/homepage/src/homepage.css">
 <link rel="stylesheet" href="/homepage/src/donate.css">
 <style>html[data-localizing] body{visibility:hidden}</style>
@@ -55,13 +30,7 @@
   <div class="head-actions">
     <details class="language-picker" id="languagePicker">
       <summary class="lang-toggle" id="langToggle" aria-label="显示语言：中文"><span lang="zh-CN">中文</span></summary>
-      <div class="picker-options">
-        <button type="button" data-language="zh" lang="zh-CN" aria-current="true">中文</button>
-        <button type="button" data-language="en" lang="en">English</button>
-        <button type="button" data-language="ja" lang="ja">日本語</button>
-        <button type="button" data-language="fr" lang="fr">Français</button>
-        <button type="button" data-language="de" lang="de">Deutsch</button>
-      </div>
+      <div class="picker-options"></div>
     </details>
     <details class="appearance-picker" id="appearancePicker">
       <summary class="icon-btn" id="themeToggle" aria-label="外观 · 跟随系统">
