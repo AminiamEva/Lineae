@@ -282,6 +282,7 @@ $R_1$ & $C_2$
       await page.waitForFunction(()=>document.querySelectorAll('.document-image').length===10&&
         window.plans.filter(plan=>plan.work.full&&plan.blocks.length>20).length>=2);
       await settled();
+      assert.equal(await page.locator('.document-image > figcaption[data-caption-name="图"] > .document-caption-label[data-caption-name="图"]').count(),10);
       await page.locator('.ProseMirror').evaluate(root=>{
         window.plans=[];
         const view=root.editor.view;
@@ -317,9 +318,8 @@ $R_1$ & $C_2$
       await settled();
       assert.ok(await page.evaluate(()=>window.unchangedCaptionFields.length>0&&
         window.unchangedCaptionFields.every(field=>field.isConnected)),'unchanged image captions retain their preview fields');
-      const captionWork=await page.evaluate(()=>window.plans.map(plan=>plan.work.tex??{captions:0}));
-      assert.equal(Math.max(...captionWork.map(work=>work.captions)),1,
-        `editing a ${kind} caption only reshapes that caption (${JSON.stringify(captionWork)})`);
+      const captionWork=await page.evaluate(()=>window.plans.map(plan=>plan.work.tex?.captions??0));
+      assert.equal(Math.max(...captionWork),1,`editing a ${kind} caption only reshapes that caption (${captionWork})`);
     }
     const fullReport=await editMixedReport(true);
     assert.ok(fullReport.work.measured>20);

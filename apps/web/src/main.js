@@ -1839,8 +1839,11 @@ function applyPageSetup(){
   documentPage.dataset.captionLanguage=chinese.scheme==='chinese'?'zh':'en';
   documentPage.dataset.figureName=chinese.names.figurename;
   documentPage.dataset.tableName=chinese.names.tablename;
-  for(const label of documentPage.querySelectorAll('.table-caption-label')){
-    if(label.dataset.captionName!==chinese.names.tablename)label.dataset.captionName=chinese.names.tablename;
+  for(const label of documentPage.querySelectorAll('.table-caption-label,.document-image > figcaption > .document-caption-label')){
+    const figureCaption=label.closest('figcaption');
+    const name=figureCaption?chinese.names.figurename:chinese.names.tablename;
+    if(label.dataset.captionName!==name)label.dataset.captionName=name;
+    if(figureCaption&&figureCaption.dataset.captionName!==name)figureCaption.dataset.captionName=name;
   }
   documentPage.dataset.abstractName=chinese.names.abstractname;
   documentPage.dataset.proofName=chinese.names.proofname;
