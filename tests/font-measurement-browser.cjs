@@ -40,7 +40,30 @@ const {chromium} = require('playwright');
       sample.style.fontVariantLigatures='no-common-ligatures';
       const noLiga=metrics.measure(sample.textContent,getComputedStyle(sample));
       const range=document.createRange(); range.selectNodeContents(sample);
-      return {results,noLiga,displayed:range.getBoundingClientRect().width};
+      const displayed=range.getBoundingClientRect().width;
+      // Xe explicit overrides must use the same DOM shaper as the painted page:
+      // Canvas has no feature-settings API. Count canvas calls to prove which
+      // path answered each request.
+      metrics.select({engine:'xelatex',version:1},'\\setmainfont{lmroman10-regular.otf}');
+      sample.style.fontVariantLigatures='normal';
+      sample.style.fontKerning='normal';
+      let before=calls;
+      const liga=metrics.measure(sample.textContent,getComputedStyle(sample)), ligaCanvas=calls-before;
+      sample.style.fontFeatureSettings='"liga" 0';
+      before=calls;
+      const off=metrics.measure(sample.textContent,getComputedStyle(sample)), offCanvas=calls-before;
+      before=calls;
+      const cached=metrics.measure(sample.textContent,getComputedStyle(sample)), cachedCanvas=calls-before;
+      range.selectNodeContents(sample);
+      const painted=range.getBoundingClientRect().width;
+      sample.style.fontFeatureSettings='';
+      // A new declaration must invalidate cached widths rather than keep the
+      // previous document's advances.
+      metrics.select({engine:'xelatex',version:1},'\\setmainfont{lmroman12-regular.otf}');
+      before=calls;
+      const rotated=metrics.measure(sample.textContent,getComputedStyle(sample)), rotatedCanvas=calls-before;
+      return {results,noLiga,displayed,
+        xe:{liga,ligaCanvas,off,offCanvas,cached,cachedCanvas,painted,rotated,rotatedCanvas}};
     });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
@@ -54,6 +77,14 @@ const {chromium} = require('playwright');
       assert.equal(first,1);assert.equal(second,0);assert.ok(width>0);
     }
     assert.ok(Math.abs(evidence.noLiga-evidence.displayed)<.02);
+    const xe=evidence.xe;
+    assert.equal(xe.ligaCanvas,1);
+    assert.equal(xe.offCanvas,0);
+    assert.equal(xe.cachedCanvas,0);
+    assert.ok(xe.off>xe.liga);
+    assert.ok(Math.abs(xe.off-xe.painted)<.02);
+    assert.equal(xe.rotatedCanvas,1);
+    assert.ok(xe.rotated>0);
   } finally {
     await browser.close();
   }

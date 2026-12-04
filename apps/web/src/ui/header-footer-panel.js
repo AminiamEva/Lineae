@@ -4,6 +4,7 @@ import { t } from './i18n.mjs';
 import { PAGE_FIELD, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
 
 const SLOTS = ['left', 'center', 'right'];
+const REGIONS = ['header','footer'];
 const tokenPattern = {
   [PAGE_FIELD]: '\\thepage',
   [LEFTMARK_FIELD]: '\\leftmark',
@@ -36,22 +37,26 @@ export function installHeaderFooterPanel({readState, onChange, onClose}) {
 
   const switches = document.createElement('div');
   switches.className = 'hf-switches';
-  const enable = document.createElement('button');
-  enable.type = 'button';
-  enable.className = 'hf-switch';
-  enable.setAttribute('role','switch');
-  label(enable,'启用页眉页脚','Enable header/footer');
+  const toggles = Object.fromEntries(REGIONS.map(region => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'hf-switch';
+    button.setAttribute('role','switch');
+    if(region === 'header') label(button,'启用页眉','Enable header');
+    else label(button,'启用页脚','Enable footer');
+    return [region,button];
+  }));
   const oddEven = document.createElement('button');
   oddEven.type = 'button';
   oddEven.className = 'hf-switch';
   oddEven.setAttribute('role','switch');
   label(oddEven,'奇偶页不同','Different odd/even');
-  switches.append(enable, oddEven);
+  switches.append(toggles.header, toggles.footer, oddEven);
 
   const grid = document.createElement('div');
   grid.className = 'hf-grid';
   const cells = new Map();
-  for (const region of ['header','footer']) {
+  for (const region of REGIONS) {
     const row = document.createElement('div');
     row.className = 'hf-row';
     const rowLabel = document.createElement('div');
@@ -159,13 +164,14 @@ export function installHeaderFooterPanel({readState, onChange, onClose}) {
 
   function render() {
     if (!state) return;
-    enable.setAttribute('aria-pressed',String(Boolean(state.enabled)));
-    oddEven.setAttribute('aria-pressed',String(Boolean(state.oddEven)));
+    for (const region of REGIONS) toggles[region].setAttribute('aria-checked',String(state[region+'Enabled']));
+    oddEven.setAttribute('aria-checked',String(Boolean(state.oddEven)));
     for (const [key,cell] of cells) {
       const [region,slot] = key.split(':');
       const pair = state[region]?.[slot] ?? {odd:'',even:''};
       cell.odd.value = displayValue(pair.odd);
       cell.even.value = displayValue(pair.even);
+      cell.odd.disabled = cell.even.disabled = !state[region+'Enabled'];
       cell.even.hidden = !state.oddEven;
       cell.even.classList.toggle('is-hidden',!state.oddEven);
     }
@@ -173,9 +179,11 @@ export function installHeaderFooterPanel({readState, onChange, onClose}) {
       const value = state.rules?.[select.dataset.region === 'header' ? 'headWidth' : 'footWidth'] ?? '0pt';
       if (![...select.options].some(option => option.value === value)) select.append(new Option(value,value));
       select.value = value;
+      select.disabled = !state[select.dataset.region+'Enabled'];
     });
     rules.querySelectorAll('input[type=color]').forEach(input => {
       input.value = state.rules?.[input.dataset.region === 'header' ? 'headColor' : 'footColor'] ?? '#000000';
+      input.disabled = !state[input.dataset.region+'Enabled'];
     });
     scopeSelect.value = state.scope === 'section' ? 'section' : 'document';
   }
@@ -201,15 +209,19 @@ export function installHeaderFooterPanel({readState, onChange, onClose}) {
   grid.addEventListener('focusin', event => {
     if (event.target.matches('.hf-cell input')) lastInput = event.target;
   });
-  enable.addEventListener('click', () => {
-    state.enabled = !state.enabled;
+  for (const region of REGIONS) toggles[region].addEventListener('click', () => {
+    const key = region+'Enabled';
+    state[key] = !state[key];
+    if (region === 'footer' && state[key] && SLOTS.every(slot => !state.footer[slot].odd && !state.footer[slot].even)) {
+      state.footer.center.odd = state.footer.center.even = PAGE_FIELD;
+    }
     render();
     emit();
   });
   oddEven.addEventListener('click', () => {
     state.oddEven = !state.oddEven;
     if (!state.oddEven) {
-      for (const region of ['header','footer']) for (const slot of SLOTS) {
+      for (const region of REGIONS) for (const slot of SLOTS) {
         state[region][slot].even = state[region][slot].odd;
       }
     }
@@ -217,8 +229,9 @@ export function installHeaderFooterPanel({readState, onChange, onClose}) {
     emit();
   });
   function insert(text) {
-    const input = lastInput ?? cells.values().next().value?.odd;
-    if (!input) return;
+    const input = lastInput && !lastInput.disabled ? lastInput :
+      cells.get(state.footerEnabled?'footer:center':'header:left')?.odd;
+    if (!input || input.disabled) return;
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? start;
     input.setRangeText(text,start,end,'end');
@@ -250,6 +263,13 @@ export function installHeaderFooterPanel({readState, onChange, onClose}) {
     refresh,
     get active() { return active; },
     focusRegion(region) {
+      if (!state?.[region+'Enabled']) {
+        if (!toggles[region]?.getClientRects().length) {
+          panel.querySelector('[data-ribbon-group="hf-options"] > button')?.click();
+        }
+        toggles[region]?.focus({preventScroll:true});
+        return;
+      }
       const input = cells.get(region+':left')?.odd;
       // On a narrow ribbon, the controls may be inside its collapsed group.
       if(input && !input.getClientRects().length){

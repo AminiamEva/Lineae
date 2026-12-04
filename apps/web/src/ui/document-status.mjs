@@ -1,6 +1,7 @@
 import {getTextBetween,getTextSerializersFromSchema} from '@tiptap/core';
 import {getLanguage,t} from './i18n.mjs';
 import {readingPageNumber} from '../typesetting/rtex/page-window.mjs';
+import {sourceDiagnostics} from '../editor/source-diagnostics.mjs';
 
 function statistics(text,words,graphemes) {
   let wordCount=0;
@@ -27,7 +28,7 @@ function visiblePage({viewport,sheets,trimBottom=0,hasFolds=false}) {
   return number===null?null:{number,total:sheets.length};
 }
 
-export function installDocumentStatus({editor,sourceView,paper,main,getNative}) {
+export function installDocumentStatus({editor,sourceView,paper,main,getNative,getSource,openProblems}) {
   const metrics=document.createElement('div');
   metrics.className='document-status-metrics';
   const page=document.createElement('span');
@@ -47,11 +48,17 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
   compilation.className='document-status-compile';
   compilation.setAttribute('role','status');
   compilation.hidden=true;
-  notices.append(compilation);
+  const problems=document.createElement('button');
+  problems.type='button';
+  problems.className='document-status-problems';
+  problems.hidden=true;
+  problems.addEventListener('click',openProblems);
+  notices.append(compilation,problems);
 
   const textOptions={blockSeparator:'\n',textSerializers:getTextSerializersFromSchema(editor.schema)};
   let language,numberFormat,wordSegmenter,graphemeSegmenter,frame=0;
-  let countedDoc,total,selectionText,selected;
+  let countedDoc,total,selectionText,selected,richProblems=[];
+  let diagnosticsTimer=0,lastScroll=0;
   let blockStatistics=new WeakMap();
   let compileTimer=0,compiling=false,compileVisible=false,compileError='';
   function updateCompilation() {
@@ -111,7 +118,37 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
     if(countedDoc!==fullDocument){
       countedDoc=fullDocument;
       total=code?statistics(code.doc.toString(),wordSegmenter,graphemeSegmenter):countDocument(doc);
+      clearTimeout(diagnosticsTimer);
+      if(!code&&paper.dataset.engine==='xelatex'&&doc.content.size>20000){
+        const diagnose=()=>{
+          if(editor.state.doc!==doc||!sourceView.hidden)return;
+          const quiet=performance.now()-lastScroll;
+          if(quiet<150){diagnosticsTimer=setTimeout(diagnose,150-quiet);return;}
+          richProblems=sourceDiagnostics(getSource());
+          schedule();
+        };
+        diagnosticsTimer=setTimeout(diagnose,250);
+      }else if(!code)richProblems=sourceDiagnostics(getSource());
     }
+    const diagnostics=code?sourceView.diagnostics:richProblems;
+    const errors=diagnostics.filter(entry=>entry.severity==='error').length;
+    const warnings=diagnostics.length-errors;
+    const errorCount=numberFormat.format(errors), warningCount=numberFormat.format(warnings);
+    const errorLabel=t(errorCount+' 个错误',errorCount+(errors===1?' error':' errors'));
+    const warningLabel=t(warningCount+' 个警告',warningCount+(warnings===1?' warning':' warnings'));
+    const label=[errors&&errorLabel,warnings&&warningLabel].filter(Boolean).join(' · ');
+    if(problems.textContent!==label){
+      const count=(text,severity)=>{
+        const node=document.createElement('span');
+        node.dataset.severity=severity;
+        node.textContent=text;
+        return node;
+      };
+      problems.replaceChildren(...[errors&&count(errorLabel,'error'),
+        errors&&warnings&&' · ',warnings&&count(warningLabel,'warning')].filter(Boolean));
+      problems.title=t('查看源码问题','Show source problems');
+    }
+    problems.hidden=!label;
     let activeText;
     if(code){
       const ranges=code.selection.ranges.filter(range=>!range.empty);
@@ -139,8 +176,10 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
     counts.title=code?t('LaTeX 源码统计','LaTeX source statistics'):t('正文统计','Document text statistics');
 
     const nativePages=native?.statusPages?.();
+    // The stack retains a geometry slot per physical page, including unmounted paper surfaces.
+    const sheetSlots=paper.querySelector('.document-sheets')?.children??[];
     const surface=nativePages??(!paper.hidden&&(!code||sourceView.split)&&paper.dataset.pagination==='pages'?
-      {viewport:code?sourceView.previewHost:main,sheets:paper.querySelector('.document-sheets')?.children??[],hasFolds:Boolean(paper.dataset.skippedPages)}:null);
+      {viewport:code?sourceView.previewHost:main,sheets:sheetSlots,hasFolds:Boolean(paper.dataset.skippedPages)}:null);
     const current=surface&&visiblePage(surface);
     page.hidden=!current;
     if(current){
@@ -156,7 +195,7 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative}) 
   editor.on('transaction',update);
   window.addEventListener('lineae-layout',schedule);
   window.addEventListener('resize',schedule);
-  document.addEventListener('scroll',schedule,{capture:true,passive:true});
+  document.addEventListener('scroll',()=>{lastScroll=performance.now();schedule();},{capture:true,passive:true});
   schedule();
   return {metrics,notices,schedule,compileStatus};
 }

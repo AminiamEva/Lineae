@@ -125,7 +125,7 @@ test('inline math commands and block math environments stay editable', () => {
   assert.match(align[0].attrs.latex, /\\mathbf\{x\}/);
 });
 
-test('boxed expressions and extended alignment environments stay renderable math blocks', () => {
+test('boxed expressions stay editable in display math, while standalone inner and extended environments stay Raw', () => {
   for (const environment of [
     String.raw`\begin{aligned}\boxed{x+y}=z\end{aligned}`,
     String.raw`\begin{xalignat}{2}a&=b & c&=d\end{xalignat}`,
@@ -134,12 +134,13 @@ test('boxed expressions and extended alignment environments stay renderable math
     String.raw`\begin{empheq}{align}a&=b\end{empheq}`,
   ]) {
     const [node] = importBlocks(environment);
-    assert.equal(node?.type, 'mathBlock', environment);
-    assert.equal(node.attrs.latex, environment);
+    assert.deepEqual(node, {type:'raw', attrs:{source:environment}}, environment);
   }
+  const latex = String.raw`\begin{aligned}\boxed{x+y}=z\end{aligned}`;
+  assert.equal(importBlocks('\\['+latex+'\\]')[0].attrs.latex,latex);
 });
 
-test('complex renderer samples preserve incomplete source and import when explicitly closed', async () => {
+test('complex aligned renderer fragments stay Raw outside display math', async () => {
   const { readFile } = await import('node:fs/promises');
   const corpus = await readFile('tests/fixtures/tex-compat/math/complex-renderer-1000.jsonl', 'utf8');
   const samples = corpus.trim().split(/\r?\n/).map(line => JSON.parse(line));
@@ -151,8 +152,7 @@ test('complex renderer samples preserve incomplete source and import when explic
     if (!closed) assert.deepEqual(importBlocks(sample.latex), [{ type: 'raw', attrs: { source: sample.latex } }], sample.id);
     const latex = sample.latex + (closed ? '' : '\\end{aligned}');
     const [node] = importBlocks(latex);
-    assert.equal(node?.type, 'mathBlock', sample.id);
-    assert.equal(node.attrs.latex, latex, sample.id);
+    assert.deepEqual(node, {type:'raw', attrs:{source:latex}}, sample.id);
   }
 });
 

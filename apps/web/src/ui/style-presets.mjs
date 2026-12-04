@@ -1,7 +1,7 @@
-const CHAPTERED_CLASSES = new Set(['book', 'report', 'ctexbook', 'ctexrep']);
+import { isChapteredClass } from '../../latex/counter-profile.mjs';
 
 export function isChapteredDocument(documentClass) {
-  return CHAPTERED_CLASSES.has(String(documentClass || '').toLowerCase());
+  return isChapteredClass(documentClass);
 }
 
 export function documentClassFromSource(source) {

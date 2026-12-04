@@ -23,6 +23,9 @@ test('warm rows do not overlay ambiguous, outdated, unplaced, or stateful drawin
   assert.equal(warmRows(update,layout,page([old,{...old,y:400}])),null);
   assert.equal(warmRows({...update,context_stale:true},layout,page([old])),null);
   assert.equal(warmRows({...update,versions:{...update.versions,context_revision:3}},layout,page([old])),null);
+  assert.equal(warmRows({...update,versions:{...update.versions,source_revision:3}},layout,page([old])),null);
+  assert.equal(warmRows({...update,versions:{...update.versions,engine_generation:2}},layout,page([old])),null);
+  assert.equal(warmRows({...update,par_id:51},layout,page([old])),null);
   assert.equal(warmRows({...update,fragments:[{...fragment,approximate:true}]},layout,page([old])),null);
   assert.equal(warmRows(update,layout,page([{...old,items:[['c',0,1,'0 g']]}])),null);
 });

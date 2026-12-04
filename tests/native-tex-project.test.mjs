@@ -153,6 +153,21 @@ test('a standalone snapshot stages only the transitive references already attach
   assert.deepEqual((await nativeAttachedSnapshot(root,[])).files,[]);
 });
 
+test('XeLaTeX stages attached styles without reading external or dynamic package paths',async()=>{
+ const source='\\input{chapter/intro}\n\\usepackage{/absolute}\n\\usepackage{\\dynamic}';
+ let reads=0;
+ const forbidden={size:0,arrayBuffer(){reads++;throw Error('unexpected read');}};
+ const style='\\ProvidesPackage{PaperStyle}';
+ const attachments=[['chapter/intro.tex',new Blob(['\\RequirePackage{PaperStyle}'])],
+  ['chapter/PaperStyle.sty',new Blob([style])],['PaperStyle.sty',forbidden],['absolute.sty',forbidden]];
+ const snapshot=await nativeAttachedSnapshot(source,attachments,{engine:'xelatex'});
+ assert.deepEqual(snapshot.files.map(file=>file.path),['chapter/intro.tex','chapter/PaperStyle.sty']);
+ assert.equal(decode(snapshot.files.at(-1).bytes),style);
+ assert.equal(snapshot.source,source);
+ assert.equal(reads,0);
+ assert.deepEqual((await nativeAttachedSnapshot(source,attachments,{engine:'lualatex'})).files.map(file=>file.path),['chapter/intro.tex']);
+});
+
 const encode = text => new TextEncoder().encode(text);
 const decode = bytes => new TextDecoder('utf-8', {ignoreBOM:true}).decode(new Uint8Array(bytes));
 
@@ -370,7 +385,7 @@ test('a published bibliography is a compiler-only input with stable editor offse
   const records='\\begin{thebibliography}{1}\n\\bibitem{a} Author.\n\\end{thebibliography}';
   const text='\\documentclass{article}\r\n\\begin{document}\r\n中文\\cite{a}.\r\n'+
     '% \\bibliography{wrong}\r\n\\verb|\\bibliography{wrong}|\\bibliography{paper}\r\nAfter.\\end{document}\r\n';
-  const snapshot=await nativeAttachedSnapshot(text,[['paper.bbl',new Blob([records])]],'paper.tex');
+  const snapshot=await nativeAttachedSnapshot(text,[['paper.bbl',new Blob([records])]],{filename:'paper.tex'});
   const compiler=suppliedBibliography(snapshot);
   const source=compiler.compileText(text);
   assert.match(source,/\\input +\{lb0\.ltx\}/);

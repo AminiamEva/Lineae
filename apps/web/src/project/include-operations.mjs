@@ -4,13 +4,19 @@ import {parseDocument} from '../../latex/document.mjs';
 
 const referenceKinds = new Set(['input','include']);
 const directiveEnd = reference => reference.end ?? reference.to + 1;
-export const includeEdges = text => scanDependencies(text).dependencies.filter(edge => referenceKinds.has(edge.command)).map(edge=>{
+export const includeEdges = (text,options) => scanDependencies(text,options).dependencies.filter(edge =>
+  referenceKinds.has(edge.command) || edge.command==='subfile').map(edge=>{
   let end=edge.to;
   while(end<text.length && /\s/.test(text[end]))end++;
   return {...edge,end:text[end]==='}'?end+1:edge.to+1};
 });
 export function referenceTarget(project, reference, ownerPath) {
   if (!project) return undefined;
+  if(reference.command==='subfile'){
+    const path=referenceFilePath(ownerPath,reference.path,'subfile');
+    const file=path&&(project.files.get(path)??[...project.files.values()].find(item=>item.path===path));
+    return file?.kind==='tex'&&!file.missing?file:undefined;
+  }
   // Nested files resolve relative to their own directory first, then the root.
   const paths = ownerPath
     ? [referenceFilePath(ownerPath, reference.path, reference.command), referenceFilePath(null, reference.path, reference.command)]

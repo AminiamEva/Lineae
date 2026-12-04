@@ -120,8 +120,8 @@
  ],
  "fonts": [
   {
-   "name": "UWPGSV+LMRoman12-Bold-Identity-H",
-   "prefix": "UWPGSV",
+   "name": "LLGSIL+LMRoman12-Bold-Identity-H",
+   "prefix": "LLGSIL",
    "base": "LMRoman12-Bold",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -130,8 +130,8 @@
    "unicode": true
   },
   {
-   "name": "WLZUME+FandolSong-Bold-Identity-H",
-   "prefix": "WLZUME",
+   "name": "ONSMBV+FandolSong-Bold-Identity-H",
+   "prefix": "ONSMBV",
    "base": "FandolSong-Bold",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -140,8 +140,8 @@
    "unicode": false
   },
   {
-   "name": "VQMYFW+FandolSong-Regular-Identity-H",
-   "prefix": "VQMYFW",
+   "name": "UQUTXL+FandolSong-Regular-Identity-H",
+   "prefix": "UQUTXL",
    "base": "FandolSong-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -150,8 +150,8 @@
    "unicode": false
   },
   {
-   "name": "WRNLEU+LMRoman10-Regular-Identity-H",
-   "prefix": "WRNLEU",
+   "name": "TKTEBC+LMRoman10-Regular-Identity-H",
+   "prefix": "TKTEBC",
    "base": "LMRoman10-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -166,7 +166,7 @@
     "text": "1",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "UWPGSV+LMRoman12",
+    "family": "LLGSIL+LMRoman12",
     "size": 22,
     "x": 70.5,
     "y": 69.75
@@ -175,7 +175,7 @@
     "text": "第一页",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "WLZUME+FandolSong",
+    "family": "ONSMBV+FandolSong",
     "size": 22,
     "x": 95.25,
     "y": 68.25
@@ -184,7 +184,7 @@
     "text": "第一页正文。",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "VQMYFW+FandolSong",
+    "family": "UQUTXL+FandolSong",
     "size": 15,
     "x": 92.25,
     "y": 102
@@ -193,7 +193,7 @@
     "text": "1",
     "bold": false,
     "font": "LMRoman10-Regular",
-    "family": "WRNLEU+LMRoman10",
+    "family": "TKTEBC+LMRoman10",
     "size": 15,
     "x": 332.25,
     "y": 901.5

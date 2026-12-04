@@ -46,7 +46,7 @@ export function markedRuns(text,offset=0,marks=[],inline,styles=[]) {
       continue;
     }
     const reference=!marks.length&&text[cursor]==='\\'&&referenceAt(text,cursor);
-    if(reference){
+    if(reference&&['ref','cite','label'].includes(reference.kind)){
       runs.push({kind:'reference',type:reference.kind,key:reference.key,source:reference.sourceCommand,from16:start,to16:offset+reference.end});
       cursor=reference.end;
       continue;
@@ -80,7 +80,7 @@ export function markedRuns(text,offset=0,marks=[],inline,styles=[]) {
     }
     const rest=text.slice(cursor);
     const color=htmlColor.exec(rest);
-    const size=/^\{\\fontsize\{\d{1,2}\}\{\d{1,2}\}\\selectfont /.exec(rest);
+    const size=/^\{\\fontsize\{\d{1,3}(?:\.\d+)?\}\{\d{1,3}(?:\.\d+)?\}\\selectfont /.exec(rest);
     const declaration=/^\{(\\[A-Za-z]+) /.exec(rest);
     const groupedStyle=size?'size':
       familyCommands.has(declaration?.[1])?'family':null;

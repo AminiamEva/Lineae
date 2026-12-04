@@ -22,6 +22,48 @@ test('continuous includes keep source intervals and edits in their own files',()
   assert.equal(changes.get('1'),'Edited.\n');
   assert.equal(projectDocumentEdits(c,{content:doc.content.slice(1)}),null);
 });
+
+test('XeLaTeX composes only literal, separate subfile bodies and patches their owner',()=>{
+  const root='\\documentclass{article}\r\n\\usepackage{subfiles}\r\n\\begin{document}\r\nFirst.\r\n\r\n\\subfile{chapters/a}\r\n\r\nLast.\r\n\\end{document}\r\n';
+  const child='\\documentclass[../main]{subfiles}\r\n% Child preamble\r\n\\begin{document}\r\nChild 中文 $a$.\r\n\\end{document}\r\n';
+  const project=fixture([['main.tex',root],['chapters/a.tex',child]]);
+  const composition=composeProject(project,'0',{engine:'xelatex'});
+  assert.deepEqual(composition.issues,[]);
+  assert.deepEqual(composition.regions.map(region=>region.path),['main.tex','chapters/a.tex','main.tex']);
+  assert.equal(composition.regions[1].from,child.indexOf('Child 中文'));
+  const doc=structuredClone({content:composition.content});
+  doc.content[1].content[0].content[0].text='Edited 中文 ';
+  const changes=projectDocumentEdits(composition,doc);
+  assert.equal(changes.get('0'),root);
+  assert.equal(changes.get('1'),child.replace('Child 中文','Edited 中文'));
+  assert.equal(composeProject(project,'0',{engine:'lualatex'}).regions.length,1);
+  project.file('0').draft=root.replace('\\subfile{chapters/a}','\\ifdefined\\unknown\\subfile{chapters/a}\\fi');
+  assert.equal(composeProject(project,'0',{engine:'xelatex'}).regions.length,1);
+});
+
+test('XeLaTeX imports use the loader directory, including nested imports and plain inputs',()=>{
+  const wrap=body=>'\\documentclass{article}\n\\usepackage{import}\n\\begin{document}\n'+body+'\n\\end{document}\n';
+  const root=wrap('Before.\n\n\\import*{parts}{nested/chapter}\n\nAfter.');
+  const project=fixture([['main.tex',root],
+    ['parts/nested/chapter.tex','Chapter.\n\n\\subinputfrom{sections/}{details}\n\n\\ifdefined\\missing\\input{unreachable}\\fi\n\n\\input{ending}\n'],
+    ['parts/sections/details.tex','Details 中文 $x$.\r\n'],['parts/ending.tex','Correct directory.\n'],
+    ['parts/nested/ending.tex','Wrong directory.\n']]);
+  const options={engine:'xelatex'};
+  const composition=composeProject(project,'0',options);
+  assert.deepEqual(composition.issues,[]);
+  assert.ok(composition.regions.some(region=>region.path==='parts/sections/details.tex'));
+  assert.ok(composition.regions.some(region=>region.path==='parts/ending.tex'));
+  assert.ok(!composition.regions.some(region=>region.path==='parts/nested/ending.tex'));
+  const doc=structuredClone({content:composition.content});
+  doc.content[composition.regions.findIndex(region=>region.path==='parts/sections/details.tex')].content[0].content[0].text='Edited 中文 ';
+  assert.equal(projectDocumentEdits(composition,doc).get('2'),'Edited 中文 $x$.\r\n');
+  project.file('0').draft=wrap('\\import{../parts/}{ending}');
+  assert.match(composeProject(project,'0',options).issues[0],/Unresolved include/);
+  project.file('0').draft=wrap('\\import{/parts/}{ending}');
+  assert.match(composeProject(project,'0',options).issues[0],/Unresolved include/);
+  project.file('0').draft=wrap('\\includefrom{parts/}{ending}');
+  assert.equal(composeProject(project,'0',options).regions.length,1);
+});
 test('cyclic and repeated includes are diagnosed before exposing an editable projection',()=>{
   const p=fixture([['main.tex','\\input{a}\n\\input{a}'],['a.tex','\\input{main}']]);
   const c=composeProject(p,'0');

@@ -168,6 +168,12 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     assert.equal(await statusBar.locator('input[type=range]').inputValue(),'100');
     await standalone.keyboard.press('ArrowLeft');
     await waitForStatus('.document-status-words','4 words');
+    // A compilation notice can arrive while the narrow status bar is visible.
+    const compileNotice = statusBar.locator('.document-status-compile');
+    await compileNotice.evaluate(notice => {
+      notice.hidden = false;
+      notice.textContent = 'Compilation failed';
+    });
     // 358 CSS pixels also exercises the space left by a classic scrollbar on a 375px window.
     for (const width of [375,358]) {
       await standalone.setViewportSize({width,height:800});
@@ -188,8 +194,13 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
         notice.textContent=previous.text;notice.hidden=previous.hidden;
         return result;
       });
-      assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible at ${width}px`);
+      assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible with a notice at ${width}px`);
+      assert.ok(await compileNotice.isVisible(), `The notice remains visible at ${width}px`);
     }
+    await compileNotice.evaluate(notice => {
+      notice.hidden = true;
+      notice.textContent = '';
+    });
     await standalone.setViewportSize({width:1440,height:950});
 
     await standalone.waitForTimeout(400);
@@ -243,18 +254,19 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     const longParagraph = Array.from({length:90},(_,index)=>paragraph(index)).join(' ');
     await load(latex(longParagraph));
     await standalone.waitForFunction(()=>document.querySelector('.pagination-line-break'));
-    const longCount = await sheets.count();
+    const slots=paper.locator('.document-sheets > [data-physical-page]');
+    const longCount = await slots.count();
     await gap.dblclick();
     const textFits = await paper.evaluate(el=>{
       const range=document.createRange();
       const prose=el.querySelector('.ProseMirror > p');
-      const pages=[...el.querySelectorAll('.document-sheet')].map(sheet=>sheet.getBoundingClientRect());
+      const pages=[...el.querySelectorAll('.document-sheets > [data-physical-page]')].map(sheet=>sheet.getBoundingClientRect());
       return [...prose.childNodes].filter(node=>node.nodeType===Node.TEXT_NODE).every(node=>{
         range.selectNodeContents(node);
         return [...range.getClientRects()].every(line=>pages.some(sheet=>line.top>=sheet.top-1&&line.bottom<=sheet.bottom+1));
       });
     });
-    assert.equal(await sheets.count(),longCount);
+    assert.equal(await slots.count(),longCount);
     assert.equal(textFits,true,'Automatically wrapped text stays within the compact pages');
     await load(latex('你好世界'));
     await waitForStatus('.document-status-words','2 words');

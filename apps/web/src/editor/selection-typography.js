@@ -15,9 +15,11 @@ export function selectionTypography(editor) {
   const family = computed.fontFamily.split(',')[0].trim().replace(/["']/g,'');
   const pixels = Number.parseFloat(computed.fontSize);
   const points = Number((pixels * 72.27 / 96).toFixed(2));
+  const basePixels = Number.parseFloat(getComputedStyle(editor.view.dom).fontSize);
   return {
     color:explicit.color ?? '#000000',
     fontFamily:explicit.fontFamily ?? family,
     fontSize:explicit.fontSize ?? points + 'pt',
+    defaultFontSize:Number((basePixels * 72.27 / 96).toFixed(2)) + 'pt',
   };
 }

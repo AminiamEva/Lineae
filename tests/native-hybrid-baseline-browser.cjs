@@ -948,7 +948,7 @@ async function testDesktopDocument(browser, origin, initial) {
     const path=resolve(web,'.'+(pathname==='/'?'/index.html':pathname));
     if(!path.startsWith(web+sep))return res.writeHead(404).end();
     try{
-      res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm','.otf':'font/otf','.woff2':'font/woff2'})[extname(path)]??'application/octet-stream');
+      res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm','.otf':'font/otf','.woff2':'font/woff2'})[extname(path)]??'application/octet-stream');
       const bundle=process.env.LINEAE_TEST_BUNDLE;
       const asset=bundle&&({'/editor.mjs':bundle,'/native-tex-projection.mjs':resolve(bundle,'../native-tex-projection.mjs')})[pathname];
       res.end(await fs.readFile(asset||path));

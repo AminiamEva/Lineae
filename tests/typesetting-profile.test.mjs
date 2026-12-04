@@ -21,6 +21,30 @@ test('conflict or auto cannot silently obtain a layout',()=>{
   assert.throws(()=>getTypesettingProfile('auto'),TypeError);
 });
 
+test('Xe cjk support now names the paragraph rules, not one style or family',()=>{
+  const xe=getTypesettingProfile('xelatex');
+  assert.equal(xe.capabilities.cjk,'xecjk-paragraph');
+  // All six punct styles and parsed custom glues are consumed by the layout;
+  // the family only selects the metric source, so neither gates support.
+  assert.equal(xe.cjk.supports({punctStyle:'CCT',cjkGlueTouched:true},'SimSun'),true);
+  assert.equal(xe.cjk.supports({},'Latin Modern Roman'),true);
+});
+
+test('Xe attaches the language, hyphenation and microtype snapshot; Lua stays untouched',()=>{
+  const xe=getTypesettingProfile('xelatex');
+  const options=xe.paragraphParameters('\\documentclass{article}\n\\usepackage[ngerman]{babel}\n\\usepackage[final,babel]{microtype}');
+  assert.equal(options.language,'ngerman');
+  assert.equal(options.hyphenation,'none');
+  assert.ok(options.languageDiagnostics.some(d=>d.value==='ngerman'));
+  assert.equal(options.microtype.effect,'none');
+  assert.deepEqual(options.microtype.options,['final,babel']);
+  const english=xe.paragraphParameters('\\documentclass{article}\n\\usepackage[USenglish]{babel}');
+  assert.equal(english.language,'english');assert.equal(english.hyphenation,'english');
+  const bare=xe.paragraphParameters('\\documentclass{article}');
+  assert.equal(bare.language,null);assert.equal(bare.hyphenation,'english');
+  assert.equal(getTypesettingProfile('lualatex').paragraphParameters('\\usepackage[ngerman]{babel}').language,undefined);
+});
+
 test('Xe ctex default inter-character stretch follows the column, including beside a float',()=>{
   const xe=getTypesettingProfile('xelatex');
   const em=14, baseline=21.84, width=458.28125;

@@ -1,3 +1,5 @@
+import {maskOpaqueSource} from '../../latex/source-structure.mjs';
+
 const utf8 = new TextEncoder();
 
 function crc32(bytes) {
@@ -15,7 +17,7 @@ export function safeProjectPath(path) {
 }
 
 export function projectDependencies(tex) {
-  const source=tex.replace(/\\begin\{(verbatim\*?|lstlisting|minted)\}[\s\S]*?\\end\{\1\}/g,'')
+  const source=maskOpaqueSource(tex).replace(/\\begin\{(verbatim\*?|lstlisting|minted)\}[\s\S]*?\\end\{\1\}/g,'')
     .replace(/\\[\\%]|%[^\r\n]*/g,token=>token.startsWith('%')?'':token);
   const dependencies=[];
   for(const match of source.matchAll(/\\(includegraphics|addbibresource|bibliography|input|include)(?:\[[^\]]*\])?\{([^{}]+)\}/g)) {

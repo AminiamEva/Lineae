@@ -9,12 +9,21 @@ import { mathDocumentSource, mathEditorSource, numberedMathRows, alignmentEditor
 import { createFormulaField, installMathFieldStyle } from './math-field-style.js';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
+import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
+
+const integralLimits = /(?<!\\)\\(i{1,3}nt|oint|idotsint)(?![A-Za-z]|\s*\\(?:limits|nolimits|displaylimits)(?![A-Za-z]))/g;
+const projectedIntegralLimits = /(\\(?:i{1,3}nt|oint|idotsint))\\displaylimits(?![A-Za-z])/g;
+
+function mathFieldSource(latex, options) {
+  const source = mathEditorSource(latex, options);
+  return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
+}
 
 // A hidden reusable field runs the same MathLive normalization pipeline on a
 // candidate value. The live field cannot be reused because it holds the
 // user's model; and the previous value can no longer be recovered from it.
 let scratchField = null;
-function normalizeWithScratch(latex, {inline}) {
+function normalizeWithScratch(latex, options) {
   if (typeof document === 'undefined') return null;
   // MathLive retains an outer alignment environment across replaceAll.
   // Recreate the disposable model so one manuscript cannot normalize the
@@ -33,8 +42,8 @@ function normalizeWithScratch(latex, {inline}) {
     scratchField = root.appendChild(document.createElement('math-field'));
     document.body.append(host);
   }
-  scratchField.setAttribute('default-mode', inline ? 'inline-math' : 'math');
-  scratchField.value = mathEditorSource(latex, {inline});
+  scratchField.setAttribute('default-mode', options.inline ? 'inline-math' : 'math');
+  scratchField.value = mathFieldSource(latex, options);
   // A newly assigned field returns its verbatim input until the root is
   // edited. Compare the same serialization used by an edited live field.
   if(scratchField._mathfield?.model) scratchField._mathfield.model.root.verbatimLatex=undefined;
@@ -44,22 +53,25 @@ function normalizeWithScratch(latex, {inline}) {
 // Each field remembers the normalized value of its last committed edit, so the
 // next edit can be diffed in normalized space without a scratch pass.
 const fieldSpelling = new WeakMap();
-function containedMathLatex(previous, value, field, {inline}) {
+function containedMathLatex(previous, value, field, options) {
   const cached = fieldSpelling.get(field);
-  let normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, {inline});
-  const numberedAlign = !inline && /^\s*\\begin\{align\}/.test(previous);
+  let normalizedOld = cached?.latex === previous ? cached.value : normalizeWithScratch(previous, options);
+  const numberedAlign = !options.inline && /^\s*\\begin\{align\}/.test(previous);
   if (numberedAlign && normalizedOld) {
     normalizedOld = alignmentEditorValue(normalizedOld, previous);
     value = alignmentEditorValue(value, previous);
   }
   if(normalizedOld===value)return previous;
   if (!normalizedOld) return mathSourceComments(previous)?value+previous:null;
-  const edit = containedMathEdit(previous, normalizedOld, value, {inline});
+  const edit = options.intLimits
+    ? containedMathEdit(previous, normalizedOld.replace(projectedIntegralLimits,'$1'), value.replace(projectedIntegralLimits,'$1'), options)
+    : containedMathEdit(previous, normalizedOld, value, options);
   if (!edit) return null;
   // Visual equality alone cannot validate labels/tags: MathLive omits them.
   if (numberedAlign && JSON.stringify(numberedMathRows({latex:edit.latex})) !==
       JSON.stringify(numberedMathRows({latex:previous}))) return null;
-  if (normalizeWithScratch(edit.latex, {inline}) !== value) return null;
+  const checked = normalizeWithScratch(edit.latex, options);
+  if ((numberedAlign && checked ? alignmentEditorValue(checked, previous) : checked) !== value) return null;
   return edit.latex;
 }
 
@@ -679,7 +691,31 @@ export const MathNode = Node.create({
       // to a mounted field serializes and reparses an already shaped formula.
       let configuredBeforeMount=typeof field._setOptions==='function';
       if(configuredBeforeMount)configureField();
-      field.textContent = mathEditorSource(node.attrs.latex, { inline:!node.isBlock });
+      const usesXe=()=>editor.options.element.closest('[data-engine]')?.dataset.engine === 'xelatex';
+      function mathOptions() {
+        return usesXe()
+          ? xeMathOptions(editor.state.doc.attrs.layoutPreamble??'') : {};
+      }
+      function editingOptions() {
+        return {inline:!node.isBlock, xe:usesXe(), intLimits:mathOptions().intLimits === true &&
+          !node.attrs.latex.includes('\\displaylimits')};
+      }
+      function documentValue(value) {
+        const options=editingOptions();
+        return mathDocumentSource(options.intLimits?value.replace(projectedIntegralLimits,'$1'):value,node.attrs.latex,options);
+      }
+      let appliedIntLimits=editingOptions().intLimits;
+      function refreshMathOptions() {
+        const options=editingOptions();
+        if (options.intLimits===appliedIntLimits) return;
+        appliedIntLimits=options.intLimits;
+        fieldSpelling.delete(field);
+        field.value=mathFieldSource(node.attrs.latex,options);
+        lastFieldValue=field.value;
+      }
+      field.textContent = mathFieldSource(node.attrs.latex, editingOptions());
+      queueMicrotask(()=>{if(field.isConnected)refreshMathOptions();});
+      dom.refreshMathOptions=refreshMathOptions;
       const historySelections=new Map();
       let applyingHistory=false;
       function rememberSelection(){
@@ -687,8 +723,8 @@ export const MathNode = Node.create({
         if(applyingHistory||!model||!field.hasFocus())return;
         const numberedAlign=node.isBlock&&/^\s*\\begin\{align\}/.test(node.attrs.latex);
         const same=numberedAlign
-          ? alignmentEditorValue(field.value,node.attrs.latex)===normalizeWithScratch(node.attrs.latex,{inline:false})
-          : mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock}).trim()===node.attrs.latex.trim();
+          ? alignmentEditorValue(field.value,node.attrs.latex)===normalizeWithScratch(node.attrs.latex,editingOptions())
+          : documentValue(field.value).trim()===node.attrs.latex.trim();
         if(!same)return;
         const {ranges,direction}=field.selection;
         historySelections.set(node.attrs.latex,{paths:ranges.map(range=>range.map(offset=>mathPositionPath(model,offset))),direction,
@@ -716,19 +752,25 @@ export const MathNode = Node.create({
       dom.append(handle, field);
       const numbers = document.createElement('span');
       numbers.className = 'math-equation-numbers';
+      let numberSignature;
       function renderNumbers() {
         if (!node.isBlock) return;
+        const left=mathOptions().numberOnLeft===true;
         const rows = documentNumbers(editor.state.doc).objects.get(getPos())?.rows??numberedMathRows(node.attrs);
-        dom.dataset.numbered = String(rows.some(row => row.tag !== undefined || !row.unnumbered));
-        numbers.replaceChildren(...rows.map(row => {
+        const labels=rows.map(row=>row.tag!==undefined
+          ?['tag',row.tagStar?row.tag:'('+row.tag+')']
+          :row.unnumbered?[]:['number',row.number==null?null:String(row.number)]);
+        const signature=JSON.stringify([left,labels]);
+        if(signature===numberSignature)return;
+        numberSignature=signature;
+        numbers.style.left=left?'.4em':'';
+        numbers.style.right=left?'auto':'';
+        dom.dataset.numbered = String(labels.some(([kind])=>kind!==undefined));
+        numbers.replaceChildren(...labels.map(([kind,value]) => {
           const number = document.createElement('span');
-          if (row.tag !== undefined) {
-            number.className = 'math-equation-tag';
-            number.textContent = row.tagStar ? row.tag : '(' + row.tag + ')';
-          } else if (!row.unnumbered) {
-            number.className = 'math-equation-number';
-            if(row.number!==undefined&&row.number!==null)number.dataset.equationValue=row.number;
-          }
+          if(kind)number.className='math-equation-'+kind;
+          if(kind==='tag')number.textContent=value;
+          else if(kind==='number'&&value!==null)number.dataset.equationValue=value;
           return number;
         }));
       }
@@ -753,9 +795,8 @@ export const MathNode = Node.create({
         // Its object identity is not an editing version; its content is.
         if (!Number.isInteger(position) || !editor.state.doc.nodeAt(position)?.eq(node)) return;
         const value = editedFieldValue(field, node.attrs.latex);
-        const inline = !node.isBlock;
-        const latex = containedMathLatex(node.attrs.latex, value, field, {inline}) ??
-          mathDocumentSource(value, node.attrs.latex, {inline});
+        const options=editingOptions();
+        const latex = containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
         lastFieldValue = field.value;
         if (node.attrs.latex === latex) return;
         fieldSpelling.set(field, {latex, value});
@@ -1168,12 +1209,13 @@ export const MathNode = Node.create({
           node = next;
           dom.dataset.latex = node.attrs.latex;
           renderNumbers();
+          refreshMathOptions();
           if (sourceChanged) {
-            if (mathDocumentSource(field.value,node.attrs.latex,{inline:!node.isBlock}) !== node.attrs.latex) {
+            if (documentValue(field.value) !== node.attrs.latex) {
               // Restore the editing representation along with its caret paths.
               // A root sibling typed after aligned maps to the last source row,
               // but moving it into the array here would invalidate those paths.
-              const latex=historySelections.get(node.attrs.latex)?.value??mathEditorSource(node.attrs.latex,{inline:!node.isBlock});
+              const latex=historySelections.get(node.attrs.latex)?.value??mathFieldSource(node.attrs.latex,editingOptions());
               const spelling=fieldSpelling.get(field);
               if (spelling?.latex !== node.attrs.latex || spelling.value !== field.value) {
                 fieldSpelling.delete(field);

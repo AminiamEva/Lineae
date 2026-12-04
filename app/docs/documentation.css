@@ -1,0 +1,192 @@
+/*
+   Lineæ documentation page.
+   Type and colour follow app/src/homepage.css: same paper/ink palette, accent
+   sampled from the wordmark, Palatino + Songti text stack.
+*/
+:root{
+  --ink:   oklch(0.3 0.02 120);
+  --paper: oklch(0.92 0.01 120);
+  --line:  oklch(0.8 0.02 120);
+  --ink-3: oklch(0.4 0.02 120);
+  --accent: #626655;
+  --accent-pale: #d5dac8;
+  --accent-ink: #626655;
+  --accent-on-3: #d5dac8;
+  --code-bg: rgba(98, 102, 85, .09);
+  --font-text: "Palatino Linotype", "Book Antiqua", Palatino, "Source Serif 4", "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+  --font-mono: ui-monospace, "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --ease: cubic-bezier(.22, .61, .21, 1);
+  color-scheme: light;
+}
+html[data-theme="dark"]{
+  --ink:   oklch(0.92 0.01 120);
+  --paper: oklch(0.3 0.01 120);
+  --line:  oklch(0.45 0.01 120);
+  --ink-3: oklch(0.64 0.01 120);
+  --accent: #d5dac8;
+  --accent-pale: #626655;
+  --accent-ink: #d5dac8;
+  --accent-on-3: #626655;
+  --code-bg: rgba(213, 218, 200, .12);
+  color-scheme: dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{
+  font-family:var(--font-text);
+  font-size:17px;line-height:1.75;
+  color:var(--ink);background:var(--paper);
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility;
+  -webkit-text-stroke:.4px currentColor;
+  transition:background .25s var(--ease),color .25s var(--ease);
+}
+img{max-width:100%;display:block}
+a{color:inherit}
+h1,h2,h3,h4{-webkit-text-stroke:0}
+.mono{font-family:var(--font-mono)}
+::selection{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.skip{
+  position:absolute;left:-999px;top:8px;z-index:20;
+  padding:8px 14px;background:var(--ink);color:var(--paper);border-radius:6px;
+}
+.skip:focus{left:8px}
+[id]{scroll-margin-top:84px}
+.guide-language-note:empty{display:none}
+
+/* ---------- shell ---------- */
+.shell{
+  display:grid;grid-template-columns:250px minmax(0,1fr);
+  gap:clamp(32px,5vw,72px);
+  max-width:1200px;margin:0 auto;
+  padding:0 clamp(16px,3vw,40px);
+}
+.side{
+  position:sticky;top:62px;align-self:start;
+  max-height:calc(100vh - 62px);overflow:auto;
+  padding:36px 0 60px;
+}
+.side-group{
+  font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-3);margin:24px 0 6px;
+}
+.side-group:first-child{margin-top:0}
+.side nav a{
+  display:flex;gap:10px;align-items:baseline;
+  padding:6px 0 6px 12px;margin-left:-14px;
+  color:var(--ink-3);text-decoration:none;font-size:16px;
+  border-left:2px solid transparent;
+  transition:color .15s var(--ease),border-color .15s var(--ease);
+}
+.side nav a:hover{color:var(--ink)}
+.side nav a[aria-current="true"]{color:var(--ink);border-left-color:var(--accent)}
+.side .n{
+  flex:none;width:18px;font-family:var(--font-mono);font-size:12px;
+  color:var(--ink-3);font-variant-numeric:tabular-nums;
+}
+
+/* ---------- article ---------- */
+main{max-width:800px;padding:44px 0 96px;min-width:0}
+.kicker{
+  font-size:12px;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--ink-3);margin-bottom:10px;
+}
+h1{
+  font-size:clamp(34px,4.4vw,46px);line-height:1.12;font-weight:700;
+  letter-spacing:-.01em;margin-bottom:8px;
+}
+h2{
+  font-size:clamp(24px,2.6vw,30px);line-height:1.3;font-weight:700;
+  margin:56px 0 18px;padding-top:14px;border-top:1px solid var(--line);
+}
+h3{font-size:21px;line-height:1.4;font-weight:700;margin:40px 0 12px}
+h4{font-size:18px;line-height:1.5;font-weight:700;margin:30px 0 8px}
+p{margin:0 0 14px}
+strong{font-weight:700}
+.lead{font-size:19px}
+a.link{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+a.link:hover{text-decoration-thickness:2px}
+code,kbd{
+  font-family:var(--font-mono);font-size:.88em;
+  background:var(--code-bg);border-radius:4px;padding:.1em .35em;
+}
+kbd{border:1px solid var(--line);border-bottom-width:2px}
+
+/* steps */
+.steps{list-style:none;counter-reset:step;display:grid;gap:38px;margin-top:6px}
+.steps > li{counter-increment:step;position:relative;padding-left:58px}
+.steps > li::before{
+  content:counter(step,decimal-leading-zero);
+  position:absolute;left:0;top:1px;
+  width:38px;height:38px;border:1px solid var(--line);border-radius:50%;
+  display:grid;place-items:center;
+  font-family:var(--font-mono);font-size:13px;letter-spacing:.04em;color:var(--accent);
+}
+.steps h3{margin:0 0 8px;font-size:23px}
+.steps p{margin-bottom:10px}
+
+.note{
+  margin:18px 0 0;padding:12px 16px;
+  border-left:3px solid var(--accent-pale);
+  background:var(--code-bg);border-radius:0 8px 8px 0;
+  font-size:15.5px;color:var(--ink);
+}
+.note strong{color:var(--ink)}
+
+/* figures */
+figure{margin:20px 0 22px}
+figure img{
+  width:100%;border:1px solid var(--line);border-radius:10px;
+  background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.05);
+}
+figcaption{font-size:14px;line-height:1.6;color:var(--ink-3);margin-top:8px}
+
+/* reference descriptions */
+dl.ref{
+  display:grid;grid-template-columns:118px minmax(0,1fr);
+  gap:6px 22px;margin:16px 0 18px;
+}
+dl.ref dt{font-size:13px;letter-spacing:.08em;color:var(--accent);padding-top:5px;font-weight:700}
+dl.ref dd{margin:0;font-size:16px}
+dl.ref dd + dd{margin-top:2px}
+dl.ref dd b{font-weight:700}
+
+.hint{
+  font-size:15.5px;color:var(--ink-3);
+  border-top:1px dashed var(--line);padding-top:12px;margin-top:6px;
+}
+
+/* faq */
+.faq h3{margin-top:34px}
+.faq h3:first-of-type{margin-top:22px}
+.faq p{margin-bottom:8px}
+
+
+
+/* ---------- responsive ---------- */
+@media (max-width: 960px){
+  .shell{grid-template-columns:minmax(0,1fr);gap:0}
+  .side{
+    position:static;max-height:none;overflow:visible;
+    padding:14px 0 10px;border-bottom:1px solid var(--line);
+  }
+  .side nav{display:flex;flex-wrap:wrap;gap:2px 18px}
+  .side-group{display:none}
+  .side .n{display:none}
+  .side nav a{
+    padding:6px 0;margin:0;border-left:0;border-bottom:1px solid transparent;
+    border-bottom-color:transparent;font-size:15px;
+  }
+  .side nav a:hover{border-bottom-color:var(--ink)}
+  .side nav a[aria-current="true"]{border-bottom-color:var(--accent)}
+  main{padding-top:30px}
+}
+@media (max-width: 620px){
+  body{font-size:16px}
+  .steps > li{padding-left:0}
+  .steps > li::before{position:static;margin-bottom:10px}
+  dl.ref{grid-template-columns:minmax(0,1fr);gap:2px}
+  dl.ref dt{padding-top:10px}
+}

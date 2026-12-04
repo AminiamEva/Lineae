@@ -24,7 +24,7 @@ export function installCommandRibbons({insert, format, reference, math, table, t
   groupCommands(insert, [
     ['insert-page','页面与文字','Pages & text','sourceFile',['New page','Code block','itemize','enumerate']],
     ['insert-table','表格','Tables','table',['▦','＋ Row','＋ Column']],
-    ['insert-illustration','插图','Illustrations','image',['Image','Subfigure','figure','TikZ','CircuiTikZ']],
+    ['insert-illustration','插图','Illustrations','image',['Figure','Subfigure','TikZ','CircuiTikZ']],
     ['insert-equation','公式','Equations','equation',['$','$$']],
   ], 'insert-page');
 

@@ -1,0 +1,12 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{cleveref}
+\begin{document}
+\section{Intro}\label{sec:intro}
+See \cref{sec:intro}, \ref{sec:intro}, \autoref{sec:intro}, \pageref{sec:intro}.
+\begin{equation}x=1\label{eq:one}\end{equation}
+See \cref{eq:one} and \eqref{eq:one}.
+\begin{table}\caption{Values}\label{tab:one}\begin{tabular}{c}1\end{tabular}\end{table}
+See \cref{tab:one}.
+\end{document}

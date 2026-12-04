@@ -178,8 +178,11 @@ function parse(source) {
           node.fields.push({role:`cell.${row}.${column}`,from16:start,to16:at,grouped:false,children:[cell]});
           if(source[at]==='&'){protect(at,++at,'delimiter');column++;continue;}
           if(source.startsWith('\\\\',at)){
-            protect(at,at+2,'delimiter');at+=2;
-            if(/^[ \t]*\[/.test(source.slice(at)))fail('Matrix row spacing is not supported');
+            const separator=/^(?:align|gather)/.test(matrix[1])
+              ? /^\\\\\*?(?:[ \t]*\[[ \t]*[+-]?(?:\d+(?:\.\d*)?|\.\d+)[ \t]*(?:pt|pc|in|bp|cm|mm|dd|cc|sp|em|ex)[ \t]*\])?/.exec(source.slice(at))[0]
+              : '\\\\';
+            protect(at,at+separator.length,'delimiter');at+=separator.length;
+            if(/^[ \t]*\[/.test(source.slice(at)))fail('Unsupported matrix row spacing');
             row++;column=0;continue;
           }
           const close=`\\end{${matrix[1]}}`;

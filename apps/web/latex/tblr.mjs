@@ -488,14 +488,14 @@ export function importTblr(source,inline) {
 }
 
 // Both adapters use the same source projection and existing Table nodes.
-export function importSourceTable(source,inline,parse,name) {
+export function importSourceTable(source,inline,parse,name,environment=name) {
   let parsed=parse(source),offset=0,float;
   if(!parsed) {
     float=parseTableFloat(source);if(!float)return null;
     const starts=[...sourceStructure(float.body)].filter(t=>t.kind==='begin'&&t.topLevel);
     // Keep nested/multiple floats and unknown containers protected as Raw.
-    if(starts.length!==1||starts[0].value!=='\\begin{'+name+'}')return null;
-    const end=environmentEnd(float.body,starts[0].index,name);if(!end)return null;
+    if(starts.length!==1||starts[0].value!=='\\begin{'+environment+'}')return null;
+    const end=environmentEnd(float.body,starts[0].index,environment);if(!end)return null;
     parsed=parse(float.body.slice(starts[0].index,end.end));if(!parsed)return null;
     offset=float.open.length+starts[0].index;
   }

@@ -48,7 +48,7 @@ test('unknown commands and unclosed heading arguments remain exact Raw',()=>{
   }
 });
 test('headings inside Raw scopes remain protected',()=>{
-  for(const source of [String.raw`\begin{minipage}{3cm}\section{\textbf{Hidden}}\end{minipage}`,String.raw`\newcommand{\x}{\section{\textbf{Hidden}}}`]) {
+  for(const source of [String.raw`\begin{minipage*}{3cm}\section{\textbf{Hidden}}\end{minipage*}`,String.raw`\newcommand{\x}{\section{\textbf{Hidden}}}`]) {
     assert.deepEqual(importBlocks(source),[{type:'raw',attrs:{source}}]);
   }
 });

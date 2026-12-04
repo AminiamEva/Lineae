@@ -3,6 +3,7 @@ const {readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync}=require('node:fs
 const {tmpdir}=require('node:os');
 const {join}=require('node:path');
 const {build}=require('esbuild');
+const {revealToolbar,revealRibbonControl}=require('./workspace-ui-helpers.cjs');
 const entries=JSON.parse(readFileSync(__dirname+'/fixtures/academic-figures.json','utf8')).figures;
 module.exports=async function(context,url){
   const page=await context.newPage(),errors=[],assetRoot=mkdtempSync(join(tmpdir(),'lineae-figure-test-'));
@@ -44,11 +45,20 @@ module.exports=async function(context,url){
     console.log('figure browser: PASS Document/Split neighboring edits and undo retain all figures');
     await open();await page.locator('[data-source-mode=body]').click();
     const image=page.locator('.document-image').first();await image.hover();
-    await image.locator('.document-image-controls button').first().click();
-    await page.locator('.editor-dialog input').fill('\\textwidth');await page.locator('.editor-dialog button[type=submit]').click();
+    assert.equal(await image.locator('.document-image-controls').count(),0);
+    await page.locator('.ProseMirror').evaluate(el=>{
+      let position;
+      el.editor.state.doc.descendants((node,pos)=>{if(position===undefined&&node.type.name==='documentImage')position=pos;});
+      el.editor.commands.setNodeSelection(position);
+    });
+    await revealToolbar(page);
+    await page.locator('.ribbon-tabs [data-group=image]').click();
+    const width=page.locator('.image-tools .image-line input').first();
+    await revealRibbonControl(page,'image-transform',width);
+    await width.fill('0.75');
     await page.locator('[data-source-mode=source]').click();
-    assert.equal(await read(),source.replace('0.6\\linewidth','\\textwidth'));
-    console.log('figure browser: PASS width dialog patches only original argument');
+    assert.equal(await read(),source.replace('0.6\\linewidth','0.75\\linewidth'));
+    console.log('figure browser: PASS toolbar width patches only the original argument');
 
     // This generated one-pixel asset tests loading only; it is NOT a paper image.
     mkdirSync(join(assetRoot,'figures'));const synthetic=join(assetRoot,'figures','unit.png');

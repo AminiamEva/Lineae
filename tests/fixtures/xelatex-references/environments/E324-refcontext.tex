@@ -1,0 +1,13 @@
+\documentclass{ctexart}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\begin{document}
+English 中文 mixed.
+\begin{refcontext}[labelprefix=Q]
+	\section{Scope}\label{sec:scope}
+	See \ref{sec:scope}.
+\end{refcontext}
+\begin{refcontext}[sorting=nty]
+	\section{Sorted}\label{sec:sorted}
+\end{refcontext}
+After.
+\end{document}

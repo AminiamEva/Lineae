@@ -30,8 +30,8 @@ const server=createServer(async(req,res)=>{
   await page.keyboard.press('End');
   const font=await paper.locator('h1').evaluate(node=>({family:getComputedStyle(node).fontFamily,size:Number.parseFloat(getComputedStyle(node).fontSize)*72.27/96,weight:getComputedStyle(node).fontWeight}));
   assert.match(font.family,/Georgia/);assert.match(font.family,/SimSun/);assert.equal(font.weight,'700');
-  assert.ok(Math.abs(Number.parseFloat(await page.locator('[data-format-attribute=fontSize]').inputValue())-font.size)<.02,'Size menu reflects heading size');
-  assert.equal(await page.locator('[data-format-attribute=fontFamily]').inputValue(),'Georgia');
+  assert.ok(Math.abs(Number.parseFloat(await page.locator('.ribbon [data-format-attribute=fontSize]').inputValue())-font.size)<.02,'Size menu reflects heading size');
+  assert.equal(await page.locator('.ribbon [data-format-attribute=fontFamily]').inputValue(),'Georgia');
   await page.keyboard.press('Enter');await page.keyboard.insertText('Indented body');
   assert.equal(await paper.locator('p').last().getAttribute('data-explicit-indent'),'true');
   assert.ok(await paper.locator('p').last().evaluate(node=>Number.parseFloat(getComputedStyle(node).textIndent)>0));

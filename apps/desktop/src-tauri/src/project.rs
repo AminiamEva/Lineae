@@ -684,16 +684,19 @@ fn operate_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
+    static FIXTURE_SEQUENCE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     fn fixture() -> (ProjectRoots, PathBuf) {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let id = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
+        // Windows clock resolution can repeat within parallel tests, so the sequence keeps names unique.
+        let sequence = FIXTURE_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let directory = std::env::temp_dir().join(format!(
-            "lineae-原生 验收-{}-{stamp}-{id}", std::process::id()
+            "lineae-原生 验收-{}-{}-{}",
+            std::process::id(),
+            stamp,
+            sequence
         ));
         std::fs::create_dir(&directory).unwrap();
         let root = directory.canonicalize().unwrap();

@@ -155,10 +155,7 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-image .document-caption-text:focus { background:var(--control-hover); }
 .document-image { position:relative; }
 .document-image.ProseMirror-selectednode { outline:2px solid var(--control-focus); outline-offset:2px; }
-.document-image-controls { position:absolute; inset:0 0 auto auto; display:flex; gap:4px; opacity:0; }
-.document-image:hover .document-image-controls,.document-image:focus-within .document-image-controls { opacity:1; }
-.document-image.is-cropping .image-resize-handle,
-.document-image.is-cropping .document-image-controls { display:none; }
+.document-image.is-cropping .image-resize-handle { display:none; }
 .image-crop-layer { position:absolute; inset:0; z-index:9; pointer-events:none; }
 .image-crop-mask { position:absolute; background:rgba(16,21,30,.55); pointer-events:none; }
 .image-crop-box { position:absolute; border:1px dashed #fff; box-shadow:0 0 0 1px rgba(0,0,0,.65); pointer-events:none; }
@@ -199,11 +196,16 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror.has-document-selection .lineae-multi-selected { background:transparent; }
 .empty-box-preview { position:absolute; width:.65em; border:1px solid currentColor; opacity:.55; pointer-events:none; }
 .ProseMirror { text-autospace:ideograph-alpha ideograph-numeric; }
-.document-find { position:fixed; inset:104px 16px auto auto; z-index:15; display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:7px; border-radius:12px; background:light-dark(#fff,#29292d); box-shadow:0 4px 18px #0003; }
+.document-find { position:fixed; inset:104px 16px auto auto; z-index:15; display:flex; flex-direction:column; gap:5px; padding:7px; border-radius:12px; background:light-dark(#fff,#29292d); box-shadow:0 4px 18px #0003; }
+.document-find-top { display:flex; align-items:center; gap:5px; }
 .document-find input { width:min(38vw,200px); font:inherit; padding:5px 8px; border:1px solid light-dark(#ccd0d8,#555); border-radius:7px; }
+.document-find-top input { flex:1; width:auto; min-width:0; }
 .document-find output { min-width:3em; font-size:.85em; }
-.document-find-row { display:flex; width:100%; gap:5px; }
-.document-find-row input { flex:1; width:auto; }
+.document-find-row { display:flex; gap:5px; }
+.document-find-row input { flex:1; width:auto; min-width:0; }
+.document-find-button { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; padding:0; border:1px solid transparent; border-radius:6px; background:transparent; color:inherit; cursor:pointer; }
+.document-find-button:hover { background:var(--control-hover); }
+.document-find-button:focus-visible { outline:2px solid var(--control-focus); outline-offset:1px; }
 .document-find-options { display:flex; gap:4px; }
 .document-find-option { display:inline-flex; align-items:center; gap:3px; padding:3px 7px; border:1px solid light-dark(#ccd0d8,#555); border-radius:6px; background:transparent; color:inherit; cursor:pointer; font:12px/1.2 ui-monospace,SFMono-Regular,monospace; }
 .document-find-option:hover { background:var(--control-hover); }
@@ -220,10 +222,10 @@ main { padding:125px 24px 60px; overflow:auto; }
 .tex-logo-e { position:relative; top:.21em; text-transform:uppercase; margin-inline:-.14em -.09em; }
 .ProseMirror h1 { font-size:1.7em; }
 .ProseMirror h2 { font-size:1.4em; }
-.ProseMirror :is(ul,ol) { padding-inline-start:2.5em; margin-block:8pt; }
-.ProseMirror :is(ul,ol) > li { padding-inline-start:.5em; }
+.ProseMirror :is(ul,ol) { padding-inline-start:var(--list-leftmargin-1,2.5em); margin-block:var(--list-topsep,8pt); }
+.ProseMirror :is(ul,ol) > li { padding-inline-start:var(--list-labelsep,.5em); }
 .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) > li { padding-inline-start:0; }
-.ProseMirror :is(ul,ol) > li + li { margin-block-start:4pt; }
+.ProseMirror :is(ul,ol) > li + li { margin-block-start:calc(var(--list-itemsep,4pt) + var(--list-parsep,4pt)); }
 .ProseMirror ul { list-style-type:disc; }
 .ProseMirror ul ul { list-style-type:"–"; }
 .ProseMirror ul ul ul { list-style-type:"∗"; }
@@ -233,16 +235,16 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror ol ol > li::marker { content:"(" counter(list-item, lower-alpha) ") "; }
 .ProseMirror ol ol ol > li::marker { content:counter(list-item, lower-roman) ". "; }
 .ProseMirror ol ol ol ol > li::marker { content:counter(list-item, upper-alpha) ". "; }
-.ProseMirror :is(ul,ol) :is(ul,ol) { padding-inline-start:2.2em; }
-.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:1.87em; }
-.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:1.7em; }
-.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:clamp(0px,100% - 10em,1.5em); }
+.ProseMirror :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-2,2.2em); }
+.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-3,1.87em); }
+.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-4,1.7em); }
+.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:clamp(0px,100% - 10em,var(--list-leftmargin-5,1em)); }
 /* Imported lists can be deeper than the editor's ten visible levels. */
 .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) {
   padding-inline-start:0;
 }
 .ProseMirror li p { margin:0; }
-.ProseMirror li p + p { margin-block-start:4pt; }
+.ProseMirror li p + p { margin-block-start:var(--list-parsep,4pt); }
 .ProseMirror li.list-item-selected { position:relative; list-style:none; }
 .ProseMirror li.list-item-selected::before {
   content:var(--list-prefix,"") counter(list-item,var(--list-counter,decimal)) var(--list-suffix,". ");
@@ -256,6 +258,11 @@ main { padding:125px 24px 60px; overflow:auto; }
   pointer-events:none;
 }
 .ProseMirror li.list-item-selected[data-selected-marker]::before { content:attr(data-selected-marker); }
+.ProseMirror :is(ul,ol) > li[data-item-label] { position:relative; list-style:none; counter-increment:list-item 0; }
+.ProseMirror li[data-item-label]::marker,
+.ProseMirror li.list-item-selected[data-item-label]::before { content:none; }
+.tex-item-label { position:absolute; inset-inline-end:calc(100% + .5em); inset-block-start:0; inline-size:max-content; white-space:nowrap; pointer-events:none; }
+.tex-item-label math-field { display:inline-block; font-size:inherit; vertical-align:baseline; min-width:0; padding:0; border:0; }
 .ProseMirror table { border-collapse:collapse; table-layout:auto; width:100%; }
 .ProseMirror td table { min-width:30em !important; }
 .ProseMirror td col { min-width:0 !important; }
@@ -263,6 +270,7 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror .selectedCell { background:var(--control-selection); }
 .ProseMirror table[data-border-mode="grid"] :is(td,th) { border-width:var(--table-rule-width); }
 .ProseMirror :is(td,th)[data-tblr-style] { font-weight:var(--tblr-font-weight,inherit); font-style:var(--tblr-font-style,inherit); }
+.document-page[data-engine="xelatex"] .ProseMirror table[data-standard-tabular] :is(td,th) { box-sizing:content-box; }
 .ProseMirror table[data-border-mode="none"] :is(td,th),.ProseMirror table[data-border-mode="outer"] :is(td,th) { border:0; }
 .ProseMirror table[data-border-mode="outer"] { border:var(--table-rule-width) solid currentColor; }
 .ProseMirror table[data-border-mode="horizontal"] :is(td,th) { border-inline:0; border-block-width:var(--table-rule-width); }
@@ -296,7 +304,43 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror blockquote[data-latex-environment] { border-left:0; padding:0; }
 .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:2em; text-align:justify; }
 .ProseMirror blockquote[data-latex-environment="abstract"]::before { content: attr(data-abstract-name); display:block; text-align:center; font-weight:700; font-size:1.2em; margin:0 0 1em; }
-.ProseMirror blockquote[data-latex-environment="center"] { text-align:center; }
+.ProseMirror blockquote[data-latex-environment="center"],
+.ProseMirror blockquote[data-latex-environment="center*"],
+.ProseMirror blockquote[data-latex-environment="tightcenter"],
+.ProseMirror blockquote[data-latex-environment="centering"] { text-align:center; }
+.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="spacing"],[data-latex-environment="doublespace"],[data-latex-environment="fullwidth"],[data-latex-environment="center*"],[data-latex-environment="tightcenter"]) { margin:0; }
+.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="spacing"],[data-latex-environment="doublespace"],[data-latex-environment="fullwidth"]) > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="fullwidth"] > p:first-child { text-indent:0; }
+.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-environment-color] { margin:0; }
+.ProseMirror blockquote[data-latex-environment="quote"],
+.ProseMirror blockquote[data-latex-environment="quotation"] { margin-inline:2.5em; }
+.ProseMirror blockquote[data-latex-environment="quotation"] > p { text-indent:var(--tex-paragraph-indent); }
+.ProseMirror blockquote[data-latex-environment="quote"] > p { text-indent:0; }
+/* article verse: \leftmargin 1.5em, \itemindent -1.5em, \parindent 0. */
+.ProseMirror blockquote[data-latex-environment="verse"] > p,
+.ProseMirror blockquote[data-latex-environment="altverse"] > p,
+.ProseMirror blockquote[data-latex-environment="patverse"] > p {
+  margin-inline-start:1.5em;
+  padding-inline-start:1.5em;
+  text-indent:-1.5em;
+}
+.ProseMirror blockquote[data-latex-environment="flushleft"],
+.ProseMirror blockquote[data-latex-environment="raggedright"] { text-align:left; }
+.ProseMirror blockquote[data-latex-environment="flushright"],
+.ProseMirror blockquote[data-latex-environment="raggedleft"] { text-align:right; }
+.ProseMirror blockquote[data-latex-environment="minipage"],
+.ProseMirror blockquote[data-latex-environment="varwidth"] {
+  max-width:100%;
+  break-inside:avoid;
+}
+.ProseMirror blockquote[data-latex-environment="varwidth"] {
+  display:inline-block;
+  width:max-content;
+}
+/* Declaration groups carry no list glue of their own. */
+.ProseMirror blockquote[data-latex-environment="centering"],
+.ProseMirror blockquote[data-latex-environment="raggedleft"],
+.ProseMirror blockquote[data-latex-environment="raggedright"] { margin-block:0; }
 .document-page .ProseMirror blockquote[data-latex-environment="center"] > p:not([data-align]) { text-align:center; text-indent:0; }
 .ProseMirror code { font-family:ui-monospace,SFMono-Regular,monospace; background:light-dark(#f2f3f6,#2e3138); border-radius:3px; padding:0 .2em; }
 .ProseMirror sup,.ProseMirror sub { font-size:.7em; line-height:0; }
@@ -399,6 +443,41 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror .toc-block[data-toc-chapters="false"] .toc-entry[data-toc-command="section"] { margin-top:1em; }
 
 .ProseMirror pre[data-raw] { white-space:pre-wrap; background:light-dark(#f4f4f6,#333); font:12px/1.5 monospace; padding:.5em; }
+.ProseMirror [data-xelatex-opaque="discard"] { display:none; }
+.ProseMirror [data-comment-preview] { display:none; }
+.ProseMirror [data-picture-preview] { display:none; }
+.document-page .ProseMirror > pre[data-picture-visible] > [data-picture-source] { display:none; }
+.document-page .ProseMirror > pre[data-picture-visible] {
+  margin:0; padding:0; margin-inline-start:var(--tex-paragraph-indent); font:inherit; background:none; overflow:visible;
+}
+.document-page .ProseMirror > pre[data-picture-visible] > [data-picture-preview] { display:block; position:relative; }
+.ProseMirror [data-picture-preview] > span { position:absolute; background:currentColor; }
+.ProseMirror [data-picture-preview] > svg { position:absolute; overflow:visible; fill:currentColor; }
+.ProseMirror [data-picture-preview] > [data-picture-math-label] { background:none; white-space:nowrap; }
+.ProseMirror [data-picture-math-label] > i { display:inline-block; width:0; height:0; vertical-align:baseline; }
+.ProseMirror [data-picture-editable] { pointer-events:auto; }
+.ProseMirror span[data-picture-editable] { cursor:text; }
+.ProseMirror [data-savebox-declaration],
+.ProseMirror [data-savebox-visible] > [data-savebox-source],
+.ProseMirror [data-kernel-savebox]:not([data-savebox-visible]) > [data-savebox-preview] { display:none; }
+.document-page[data-engine="xelatex"] .ProseMirror > pre[data-savebox-visible] {
+  font:inherit; margin:0 0 0 var(--tex-paragraph-indent); padding:0; background:none; white-space:nowrap;
+}
+.ProseMirror pre[data-xelatex-opaque="include"]:has([data-comment-preview]) { margin:0; padding:0; background:none; font:inherit; white-space:normal; }
+.ProseMirror pre[data-xelatex-opaque="include"]:has([data-comment-preview]) [data-opaque-status] { display:none; }
+.ProseMirror [data-xelatex-opaque="include"] [data-comment-preview],
+.ProseMirror [data-xelatex-opaque="include"] [data-comment-preview] > span { display:block; text-indent:var(--tex-paragraph-indent); }
+.ProseMirror [data-opaque-status],
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-source] { display:none; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-status] { display:inline; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] { position:relative; box-sizing:border-box; margin:0; padding:0; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-opaque-status] { position:absolute; inset:.3em auto auto .6em; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-opaque-unavailable] { display:none; }
+.ProseMirror [data-appendices-preview] { display:none; }
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-opaque-positioned] { font:inherit; background:none; white-space:normal; }
+.document-page[data-engine="xelatex"] .ProseMirror pre[data-opaque-positioned] [data-opaque-status] { display:none; }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-appendices-preview] { display:block; padding-block-start:var(--appendices-space); }
+.document-page[data-engine="xelatex"] .ProseMirror [data-opaque-positioned] [data-appendices-preview] > span { display:block; text-indent:var(--tex-paragraph-indent); }
 .document-status {
   position:fixed;
   inset:auto 6px var(--document-status-offset);
@@ -454,6 +533,17 @@ main { padding:125px 24px 60px; overflow:auto; }
   .document-zoom input[type=range] { display:none; }
   .document-status .document-zoom button { width:17px; padding-inline:2px; }
   .document-zoom output { min-width:26px; }
+}
+@media (max-width:420px) {
+  .document-status-notices {
+    position:absolute;
+    inset:auto auto calc(100% + 4px) 0;
+    min-width:0;
+    max-width:100%;
+    padding:2px 6px;
+    border-radius:7px;
+    background:var(--control-surface);
+  }
 }
 @media (max-width:390px) {
   .document-zoom output {
@@ -699,6 +789,32 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 @font-face { font-family:"Latin Modern Roman"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman12-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman12-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman12-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 12"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 17"; src:url("./assets/fonts/latin-modern/lmroman17-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 17"; src:url("./assets/fonts/latin-modern/lmroman12-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 17"; src:url("./assets/fonts/latin-modern/lmroman12-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 17"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 9"; src:url("./assets/fonts/latin-modern/lmroman9-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 9"; src:url("./assets/fonts/latin-modern/lmroman9-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 9"; src:url("./assets/fonts/latin-modern/lmroman9-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 9"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 8"; src:url("./assets/fonts/latin-modern/lmroman8-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 8"; src:url("./assets/fonts/latin-modern/lmroman8-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 8"; src:url("./assets/fonts/latin-modern/lmroman8-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 8"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 7"; src:url("./assets/fonts/latin-modern/lmroman7-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 7"; src:url("./assets/fonts/latin-modern/lmroman7-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 7"; src:url("./assets/fonts/latin-modern/lmroman7-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 7"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 6"; src:url("./assets/fonts/latin-modern/lmroman6-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 6"; src:url("./assets/fonts/latin-modern/lmroman6-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 6"; src:url("./assets/fonts/latin-modern/lmroman7-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 6"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 5"; src:url("./assets/fonts/latin-modern/lmroman5-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 5"; src:url("./assets/fonts/latin-modern/lmroman5-bold.otf") format("opentype"); font-style:normal; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 5"; src:url("./assets/fonts/latin-modern/lmroman7-italic.otf") format("opentype"); font-style:italic; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:"Latin Modern Roman 5"; src:url("./assets/fonts/latin-modern/lmroman10-bolditalic.otf") format("opentype"); font-style:italic; font-weight:700; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Roman Caps"; src:url("./assets/fonts/latin-modern/lmromancaps10-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Mono"; src:url("./assets/fonts/latin-modern/lmmono10-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Latin Modern Math"; src:url("./vendor/mp-tikz-wasm/bundles/otf-fonts/files/fonts/opentype/public/lm-math/latinmodern-math.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
@@ -709,6 +825,18 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 /* TeX takes ASCII math relations (< > = + /) from the text font cmr12, not the
    symbol font; the Lineae subsets omit < > so fall back to the same design. */
 @font-face { font-family:"Latin Modern Roman 12 ASCII"; src:url("./assets/fonts/latin-modern/lmroman12-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0020-007E; }
+
+/* XeLaTeX picks the Latin Modern optical size face from the requested size
+   (eu1lmr.fd); --tex-optical-* is only set for xelatex pages, and a missing
+   var makes the whole declaration inherit, leaving other engines untouched. */
+[data-tex-size="5"] { font-family:var(--tex-optical-5),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="6"] { font-family:var(--tex-optical-6),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="7"] { font-family:var(--tex-optical-7),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="8"] { font-family:var(--tex-optical-8),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="9"] { font-family:var(--tex-optical-9),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="10"] { font-family:var(--tex-optical-10),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="12"] { font-family:var(--tex-optical-12),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
+[data-tex-size="17"] { font-family:var(--tex-optical-17),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
 
 .document-page {
   --page-gap:24px;
@@ -802,6 +930,8 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page:hover > #document-meta[data-empty="true"],#document-meta[data-empty="true"]:focus-within { opacity:.32; }
 #document-meta[data-empty="true"] :is(.doc-title,.doc-author,.doc-date) { min-height:1.2em; font-size:.8em; }
 #editor,.document-page .ProseMirror { min-height:var(--editor-min-height,1.2em); }
+.document-page[data-column-shipout] > #editor,
+.document-page[data-column-shipout] .ProseMirror { height:var(--editor-min-height,1.2em); }
 .document-page .ProseMirror { line-height:var(--tex-line-height); text-align:justify; hyphens:auto; line-break:strict; counter-reset:lineae-equation lineae-theorem; }
 .document-page .ProseMirror .pagination-line-break { display:block; width:0; margin:0; padding:0; pointer-events:none; user-select:none; }
 .document-page .ProseMirror .page-break { position:relative; height:0; margin:0; padding:0; border:0; }
@@ -819,6 +949,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   pointer-events:none;
 }
 .document-page[data-pagination-measuring] .pagination-line-break { display:none; }
+.document-page[data-pagination-measuring] .pagination-line-shift { position:static!important; }
 .document-page .ProseMirror :is(p,li,td,th) { text-align:justify; hyphens:auto; }
 .document-page .ProseMirror p { margin:var(--tex-parskip) 0; }
 .document-page .ProseMirror > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
@@ -835,14 +966,14 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror > h2:has(+ h3) { margin-bottom:5.71pt; }
 .document-page .ProseMirror [data-section-number]::before { content:attr(data-section-number); margin-inline-end:1em; }
 
-.document-page .ProseMirror :is(ul,ol) { margin:7.9701pt 0; padding-inline-start:24pt; }
+.document-page .ProseMirror :is(ul,ol) { margin:var(--list-topsep,7.9701pt) 0; padding-inline-start:var(--list-leftmargin-1,24pt); }
 .document-page .ProseMirror > :is(ul,ol):first-child { margin-top:0; }
 .document-page .ProseMirror li p { margin:0; }
-.document-page .ProseMirror li + li { margin-top:7.9701pt; }
-.document-page .ProseMirror :is(ul,ol) :is(ul,ol) { margin:3.9851pt 0; padding-inline-start:clamp(0px,100% - 10em,19.9253pt); }
-.document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:18.6301pt; }
-.document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:16.9365pt; }
-.document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:clamp(0px,100% - 10em,14pt); }
+.document-page .ProseMirror li + li { margin-top:calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt)); }
+.document-page .ProseMirror :is(ul,ol) :is(ul,ol) { margin:var(--list-parsep,3.9851pt) 0; padding-inline-start:clamp(0px,100% - 10em,var(--list-leftmargin-2,19.9253pt)); }
+.document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-3,18.6301pt); }
+.document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-4,16.9365pt); }
+.document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:clamp(0px,100% - 10em,var(--list-leftmargin-5,9.9626pt)); }
 
 .table-style-group { display:flex; flex-direction:column; justify-content:space-between; gap:4px; min-width:150px; padding:3px 7px; border-inline-end:1px solid light-dark(#e2e5eb,#3f4249); }
 .table-style-group:last-child { border-inline-end:0; }
@@ -907,8 +1038,20 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror table[data-rule-style="double"] { --table-line-style:double; }
 .document-page .ProseMirror table[data-rule-style="solid"] { --table-line-style:solid; }
 .document-page .ProseMirror table[data-table-scale] { transform:scale(var(--table-scale,1)); transform-origin:top center; }
-.document-page .ProseMirror table[data-array-stretch] :is(td,th,:is(td,th) p) { line-height:calc(var(--tex-line-height) * var(--table-array-stretch,1)); }
+.document-page .ProseMirror table[data-array-stretch] :is(td,th,:is(td,th) p) { line-height:calc(var(--table-line-height,var(--tex-line-height)) * var(--table-array-stretch,1)); }
 .document-page .ProseMirror table[data-table-font-size] { font-size:var(--table-font-size,inherit); }
+.document-page[data-engine="xelatex"] .ProseMirror table[data-table-font-size]:not([data-table-font-size=""]) {
+  font-family:var(--table-latin-family,var(--tex-font-family)),var(--tex-cjk-font-family,"Songti SC",SimSun),serif;
+}
+/* booktabs stores these lengths when the package is loaded, outside the table's size declaration. */
+@property --tex-booktabs-ex { syntax:"<length>"; inherits:true; initial-value:0px; }
+.document-page[data-engine="xelatex"] .ProseMirror { --tex-booktabs-ex:1ex; }
+.document-page[data-engine="xelatex"] .ProseMirror table[data-booktabs][data-table-font-size]:not([data-table-font-size=""]) {
+  --booktabs-heavy:calc(.08 * var(--tex-font-size));
+  --booktabs-light:calc(.05 * var(--tex-font-size));
+  --booktabs-above:calc(.4 * var(--tex-booktabs-ex));
+  --booktabs-below:calc(.65 * var(--tex-booktabs-ex));
+}
 .document-page .ProseMirror table[data-column-rules] :is(td,th)[data-rule-left] { border-left:var(--arrayrulewidth) solid currentColor; }
 .document-page .ProseMirror table[data-column-rules] :is(td,th)[data-rule-right] { border-right:var(--arrayrulewidth) solid currentColor; }
 .document-page .ProseMirror table[data-border-mode="grid"] :is(td,th) { border:var(--table-rule-width) solid currentColor; }
@@ -962,6 +1105,8 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror .math-display[data-display-skip="short"] { margin:0 0 6.5pt; }
 .document-page .ProseMirror > .math-display:first-child { margin-top:0; }
 .document-page .ProseMirror code,.document-page .ProseMirror pre { font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace; }
+/* The editing chip's padding and font line box widen/raise justified lines; XeLaTeX line boxes use only the class metrics. */
+.document-page[data-engine="xelatex"] .ProseMirror code:not(pre code) { padding:0; line-height:0; }
 
 /* Header/footer contextual tab ------------------------------------------ */
 .header-footer-tools {
@@ -1006,10 +1151,16 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   --visible-page-gap:var(--page-gap);
 }
 .document-sheets { z-index:auto; gap:var(--visible-page-gap); }
-.document-sheet {
+:is(.document-sheet,.document-sheet-placeholder) {
   flex-basis:calc(var(--page-height,11in)
     - (var(--page-margin-top,44.027mm) - var(--visible-page-top))
     - (var(--page-margin-bottom,42.070mm) - var(--visible-page-bottom)));
+}
+.document-sheet-placeholder { flex-shrink:0; width:100%; }
+.document-page-rendering {
+  position:absolute; inset:0; z-index:8; display:grid; place-items:center;
+  background:light-dark(#f2f2f2d9,#222d); color:light-dark(#404040,#eee);
+  pointer-events:auto; cursor:wait;
 }
 .document-page-gap {
   position:absolute; z-index:3; inset:100% 0 auto; height:var(--visible-page-gap);
@@ -1565,7 +1716,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .ribbon[data-ribbon-page] :is(.ribbon-tabs,.tools) button:where(:hover:not(:disabled)) {
   background:var(--ribbon-control-hover);
 }
-.ribbon[data-ribbon-page] :is(.ribbon-tabs,.tools) button:is([aria-pressed="true"],[aria-expanded="true"]) {
+.ribbon[data-ribbon-page] :is(.ribbon-tabs,.tools) button:is([aria-pressed="true"],[aria-expanded="true"],.hf-switch[aria-checked="true"]) {
   background:var(--ribbon-control-active);
   color:var(--control-ink);
 }
@@ -1824,6 +1975,16 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .mfm-item { text-align:start; padding:5px 10px; border:0; border-radius:5px; background:inherit; color:inherit; font-size:12.5px; cursor:pointer; }
 .mfm-item:hover { background:var(--control-hover); }
 .mfm-envs { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid light-dark(#e3e7ee,#333c4e); margin-top:3px; padding-top:3px; }
+.text-float-toolbar { position:fixed; z-index:1300; display:flex; align-items:center; gap:3px; padding:4px 6px; background:light-dark(#fff,#242c3d); border:1px solid light-dark(#d5dbe5,#3a4356); border-radius:8px; box-shadow:0 6px 24px rgba(0,0,0,.22); flex-wrap:wrap; max-width:360px; }
+.text-float-toolbar .tft-format { display:flex; align-items:center; gap:3px; }
+.text-float-toolbar select { height:24px; padding:1px 3px; border:1px solid light-dark(#d3d8e2,#4a4f59); border-radius:4px; background:light-dark(#fff,#2b2e35); color:inherit; font-size:11px; }
+.text-float-toolbar select[data-format-attribute="fontFamily"] { width:96px; min-width:0; }
+.text-float-toolbar select[data-format-attribute="fontSize"] { width:54px; min-width:0; }
+.text-float-toolbar .color-control { width:24px; height:24px; border-radius:5px; background:transparent; }
+.text-float-toolbar .color-control span { font-size:13px; line-height:14px; border-bottom-width:2px; padding:0 2px; }
+.tft-btn { display:flex; align-items:center; justify-content:center; width:26px; height:24px; padding:0; border:1px solid transparent; border-radius:4px; background:inherit; color:inherit; cursor:pointer; }
+.tft-btn:hover { background:var(--control-hover); }
+.tft-btn[aria-pressed="true"] { background:var(--control-selected); color:var(--control-ink); }
 
 /* Book / Report chapter headings and twoside furniture (new feature, additive).
    Measured against XeLaTeX: chapter = \Huge (24.88pt @ 11pt ≈ 2.26em) bold,
@@ -1871,6 +2032,11 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .document-page .ProseMirror [data-tex-paragraph] .math-inline math-field { margin-block: -.35em; }
 .tex-paragraph-break{display:block;height:0;line-height:0;pointer-events:none;}
 .tex-interchar-glue{display:inline-block;height:0;text-indent:0;pointer-events:none;}
+/* XeLaTeX metrics measure a sized line from its glyph ink, not from a CSS font
+   box, so the run must not raise the line box; a .tex-line-strut then sets the
+   TeX interline ascent (see paragraph-layout.js). Other engines keep the CSS box. */
+[data-tex-engine="xelatex"] [data-tex-size]{line-height:0;}
+.tex-line-strut{display:inline-block;width:0;height:0;vertical-align:baseline;pointer-events:none;}
 .document-page .ProseMirror p[data-tex-paragraph] :is(.tex-interchar-glue,.math-inline,.ref-node,.cite-node){white-space:nowrap;}
 .tex-discretionary-hyphen::before{content:"-";}
 
@@ -1931,8 +2097,79 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 }
 .document-page .ProseMirror h1[data-heading-command="part"]::before { display: block; }
 .document-page .ProseMirror [data-heading-runin="true"] { margin-block-end: 0; }
+/* XeLaTeX standard-class heading boxes: size, baseline and \@startsection
+   before/after skips from the class profile. Only the current heading's local
+   box; numbering, openings and page styles stay with the outline hint and the
+   engine. */
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]) {
+  font-weight: 700;
+  text-indent: 0;
+}
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="part"]:not([data-heading-style="true"]) {
+  font-size: var(--tex-heading-part-size, 1.44em);
+  line-height: var(--tex-heading-part-baseline, 1.2);
+  margin-block: var(--tex-heading-part-before, 4ex) var(--tex-heading-part-after, 3ex);
+}
+.document-page[data-engine="xelatex"] .ProseMirror > h1[data-heading-command="chapter"]:not([data-heading-style="true"]) {
+  margin: 0 0 var(--tex-heading-chapter-after, 39.8506pt);
+  padding-top: var(--tex-chapter-top-padding, 64.7572pt);
+  font-size: var(--tex-heading-chapter-size, 24.7871pt);
+  line-height: var(--tex-heading-chapter-baseline, 29.8879pt);
+}
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="section"]:not([data-heading-style="true"]) {
+  font-size: var(--tex-heading-section-size, 1.44em);
+  line-height: var(--tex-heading-section-baseline, 1.2);
+  margin-block: var(--tex-heading-section-before, 3.5ex) var(--tex-heading-section-after, 2.3ex);
+}
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="subsection"]:not([data-heading-style="true"]) {
+  font-size: var(--tex-heading-subsection-size, 1.2em);
+  line-height: var(--tex-heading-subsection-baseline, 1.2);
+  margin-block: var(--tex-heading-subsection-before, 3.25ex) var(--tex-heading-subsection-after, 1.5ex);
+}
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command="subsubsection"]:not([data-heading-style="true"]) {
+  font-size: var(--tex-heading-subsubsection-size, 1em);
+  line-height: var(--tex-heading-subsubsection-baseline, 1.2);
+  margin-block: var(--tex-heading-subsubsection-before, 3.25ex) var(--tex-heading-subsubsection-after, 1.5ex);
+}
+/* TeX discards glue above the first box of a page. */
+.document-page[data-engine="xelatex"] .ProseMirror > :is(h1,h2,h3,h4)[data-heading-command]:not([data-heading-style="true"]):first-child {
+  margin-top: 0;
+}
 .document-page .ProseMirror :is(h1,h2,h3)[data-after-indent="true"] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: var(--tex-paragraph-indent) !important; }
 .document-page .ProseMirror :is(h1,h2,h3)[data-after-indent="false"] + p[data-indent="true"]:not([data-explicit-indent="true"]) { text-indent: 0 !important; }
+/* XeLaTeX class abstract: quotation (onecolumn \small), \section* (twocolumn)
+   and the titlepage branch. Sizes and skips come from the class profile; the
+   page break, page style and numbering stay with XeLaTeX. */
+.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:0; margin-block:var(--tex-abstract-before,0) var(--tex-abstract-after,0); }
+.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"]::before {
+  display:block; content:attr(data-abstract-name); font-weight:700;
+  text-align:var(--tex-abstract-title-align,center);
+  font-size:var(--tex-abstract-title-size,1em); line-height:var(--tex-abstract-title-baseline,normal);
+  margin:0 0 var(--tex-abstract-title-gap,0);
+}
+.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] > p {
+  margin:0; font-size:var(--tex-abstract-size,1em); line-height:var(--tex-abstract-baseline,normal);
+  margin-inline:var(--tex-abstract-margin,0);
+}
+.document-page[data-engine="xelatex"][data-abstract-kind] .ProseMirror blockquote[data-latex-environment="abstract"] > p[data-indent="true"] { text-indent:var(--tex-abstract-parindent,0); }
+/* \section* leaves \@afterindentfalse: the following paragraph is not indented. */
+.document-page[data-engine="xelatex"][data-abstract-kind="section"] .ProseMirror blockquote[data-latex-environment="abstract"] > p:first-child:not([data-explicit-indent="true"]) { text-indent:0; }
+/* The titlepage branch's centered title list ends with \@noparlist: its first
+   body paragraph is not indented either. */
+.document-page[data-engine="xelatex"][data-abstract-kind="titlepage"] .ProseMirror blockquote[data-latex-environment="abstract"] > p:first-child:not([data-explicit-indent="true"]) { text-indent:0; }
+/* Standard titlepage environment: ordinary body paragraphs on the full text
+   width; \newpage, \thispagestyle{empty} and \setcounter stay with XeLaTeX. */
+.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] { margin:0; }
+.document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+/* fleqn starts the current display at the class \mathindent; leqno moves the
+   number to the left margin. Only these local display parameters change: the
+   equation counter and references stay with XeLaTeX. */
+.document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display { justify-content:flex-start; padding-inline-start:var(--tex-math-indent,2.5em); }
+.document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display math-field::part(container) { padding-inline-start:0; }
+.document-page[data-engine="xelatex"][data-display-math-align="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:3em; }
+.document-page[data-engine="xelatex"][data-display-math-align="left"][data-display-math-number-side="left"] .ProseMirror .math-display[data-numbered="true"] { padding-inline-end:0; }
+.document-page[data-engine="xelatex"][data-display-math-number-side="left"] .ProseMirror .math-equation-numbers { left:.4em; right:auto; }
+.document-page[data-engine="xelatex"][data-display-math-number-side="left"] .ProseMirror .math-equation-numbers > span { place-items:center start; }
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolSong-Regular.woff2") format("woff2");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
 @font-face{font-family:"FandolSong";font-style:normal;font-weight:700;src:url("./assets/fonts/fandol/FandolSong-Bold.woff2") format("woff2");font-display:swap;ascent-override:113.3%;descent-override:29.5%;line-gap-override:0%;}
 @font-face{font-family:"FandolHei";font-style:normal;font-weight:400;src:url("./assets/fonts/fandol/FandolHei-Regular.otf") format("opentype");font-display:swap;ascent-override:112.7%;descent-override:29%;line-gap-override:0%;}
@@ -1981,7 +2218,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .tikz-studio-highlight-line.duplicate { background:rgba(220,38,38,.22); border-radius:2px; }
 .tikz-studio-divider { position:relative; cursor:row-resize; touch-action:none; background:light-dark(#eef1f6,#1d2533); border-block:1px solid light-dark(#e3e7ee,#333c4e); }
 .tikz-studio-divider::after { content:""; position:absolute; left:50%; top:2px; width:34px; height:1px; margin-left:-17px; background:light-dark(#b8c1d1,#5b677c); box-shadow:0 2px 0 light-dark(#b8c1d1,#5b677c); }
-.tikz-studio-preview-wrap { position:relative; min-width:0; min-height:0; overflow:auto; cursor:grab; background:light-dark(#fff,#111722); }
+.tikz-studio-preview-wrap { position:relative; min-width:0; min-height:0; overflow:auto; cursor:grab; background:#fff; }
 .tikz-studio-preview-wrap.is-panning { cursor:grabbing; }
 .tikz-studio-preview-wrap.is-panning .tikz-studio-preview { transition:none; }
 .tikz-studio-preview { min-height:100%; padding:20px; box-sizing:border-box; transform-origin:top left; transition:transform .12s ease-out; }
@@ -2049,13 +2286,13 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .start-actions,.start-library { min-width:0; padding:25px 26px; }
 .start-actions { display:flex; flex-direction:column; gap:9px; border-inline-end:1px solid light-dark(#e3e7ee,#3b3e49); }
 .start-page h2 { margin:0 0 9px; font:600 14px/1.3 system-ui,sans-serif; }
-.start-page button { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; min-height:39px; border-radius:9px; text-align:start; }
+.start-page button[data-start-action] { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; min-height:39px; border-radius:9px; text-align:start; }
 .start-actions button { justify-content:flex-start; background:light-dark(#edf0f6,#353946); }
 .start-actions button:is(:hover,:focus-visible) { background:light-dark(#e2e8f4,#424b5e); }
 .start-actions button[data-start-action=blank] { background:light-dark(#e4ebda,#354437); color:light-dark(#293d31,#eaf6e9); font-weight:600; }
 .start-actions button[data-start-action=blank]:is(:hover,:focus-visible) { background:light-dark(#d8e4cb,#425542); }
 .start-page button:disabled { opacity:.6; }
-.start-templates { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; }
+.start-templates { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
 .start-library-empty { min-height:210px; display:grid; place-content:center; justify-items:center; gap:10px; margin:0; color:light-dark(#606a7c,#bcc4d1); font-size:13px; }
 .start-library-empty .ui-icon { width:28px; height:28px; opacity:.75; }
 .start-bottom { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 24px; border-top:1px solid light-dark(#e3e7ee,#3b3e49); }

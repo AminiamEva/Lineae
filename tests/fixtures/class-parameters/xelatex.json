@@ -1,0 +1,2023 @@
+{
+  "engine": "xelatex",
+  "version": "XeTeX 3.141592653-2.6-0.999998 (TeX Live 2026)",
+  "classes": {
+    "article": {
+      "default": {
+        "options": null,
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "10pt": {
+        "options": "10pt",
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "11pt": {
+        "options": "11pt",
+        "params": {
+          "normal": {
+            "size": 10.95,
+            "baseline": 13.6,
+            "indent": 17.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 17.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 17.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 17.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 17.0
+          }
+        },
+        "warnings": []
+      },
+      "12pt": {
+        "options": "12pt",
+        "params": {
+          "normal": {
+            "size": 12.0,
+            "baseline": 14.5,
+            "indent": 18.0
+          },
+          "large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 18.0
+          },
+          "Large": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 18.0
+          },
+          "huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          }
+        },
+        "warnings": []
+      },
+      "9pt": {
+        "options": "9pt",
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": [
+          "LaTeX Warning: Unused global option(s): [9pt]."
+        ]
+      }
+    },
+    "report": {
+      "default": {
+        "options": null,
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "10pt": {
+        "options": "10pt",
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "11pt": {
+        "options": "11pt",
+        "params": {
+          "normal": {
+            "size": 10.95,
+            "baseline": 13.6,
+            "indent": 17.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 17.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 17.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 17.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 17.0
+          }
+        },
+        "warnings": []
+      },
+      "12pt": {
+        "options": "12pt",
+        "params": {
+          "normal": {
+            "size": 12.0,
+            "baseline": 14.5,
+            "indent": 18.0
+          },
+          "large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 18.0
+          },
+          "Large": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 18.0
+          },
+          "huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          }
+        },
+        "warnings": []
+      }
+    },
+    "book": {
+      "default": {
+        "options": null,
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "10pt": {
+        "options": "10pt",
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "11pt": {
+        "options": "11pt",
+        "params": {
+          "normal": {
+            "size": 10.95,
+            "baseline": 13.6,
+            "indent": 17.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 17.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 17.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 17.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 17.0
+          }
+        },
+        "warnings": []
+      },
+      "12pt": {
+        "options": "12pt",
+        "params": {
+          "normal": {
+            "size": 12.0,
+            "baseline": 14.5,
+            "indent": 18.0
+          },
+          "large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 18.0
+          },
+          "Large": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 18.0
+          },
+          "huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          }
+        },
+        "warnings": []
+      }
+    },
+    "minimal": {
+      "default": {
+        "options": null,
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 20.0
+          }
+        },
+        "warnings": []
+      },
+      "12pt": {
+        "options": "12pt",
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 20.0
+          }
+        },
+        "warnings": []
+      }
+    },
+    "extarticle": {
+      "default": {
+        "options": null,
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "8pt": {
+        "options": "8pt",
+        "params": {
+          "normal": {
+            "size": 8.0,
+            "baseline": 9.5,
+            "indent": 12.0
+          },
+          "large": {
+            "size": 10.0,
+            "baseline": 10.95,
+            "indent": 12.0
+          },
+          "Large": {
+            "size": 10.95,
+            "baseline": 12.0,
+            "indent": 12.0
+          },
+          "huge": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 12.0
+          },
+          "Huge": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 12.0
+          }
+        },
+        "warnings": []
+      },
+      "9pt": {
+        "options": "9pt",
+        "params": {
+          "normal": {
+            "size": 9.0,
+            "baseline": 10.95,
+            "indent": 14.0
+          },
+          "large": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 14.0
+          },
+          "Large": {
+            "size": 10.95,
+            "baseline": 13.0,
+            "indent": 14.0
+          },
+          "huge": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 14.0
+          },
+          "Huge": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 14.0
+          }
+        },
+        "warnings": []
+      },
+      "10pt": {
+        "options": "10pt",
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "11pt": {
+        "options": "11pt",
+        "params": {
+          "normal": {
+            "size": 10.95,
+            "baseline": 13.6,
+            "indent": 17.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 17.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 17.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 17.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 17.0
+          }
+        },
+        "warnings": []
+      },
+      "12pt": {
+        "options": "12pt",
+        "params": {
+          "normal": {
+            "size": 12.0,
+            "baseline": 14.5,
+            "indent": 18.0
+          },
+          "large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 18.0
+          },
+          "Large": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 18.0
+          },
+          "huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          }
+        },
+        "warnings": []
+      },
+      "14pt": {
+        "options": "14pt",
+        "params": {
+          "normal": {
+            "size": 14.4,
+            "baseline": 17.0,
+            "indent": 21.59999
+          },
+          "large": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 21.59999
+          },
+          "Large": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 21.59999
+          },
+          "huge": {
+            "size": 29.86,
+            "baseline": 35.0,
+            "indent": 21.59999
+          },
+          "Huge": {
+            "size": 35.83,
+            "baseline": 40.0,
+            "indent": 21.59999
+          }
+        },
+        "warnings": []
+      },
+      "17pt": {
+        "options": "17pt",
+        "params": {
+          "normal": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 25.92
+          },
+          "large": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 25.92
+          },
+          "Large": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 25.92
+          },
+          "huge": {
+            "size": 35.83,
+            "baseline": 41.0,
+            "indent": 25.92
+          },
+          "Huge": {
+            "size": 42.99,
+            "baseline": 52.0,
+            "indent": 25.92
+          }
+        },
+        "warnings": []
+      },
+      "20pt": {
+        "options": "20pt",
+        "params": {
+          "normal": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 31.11
+          },
+          "large": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 31.11
+          },
+          "Large": {
+            "size": 29.86,
+            "baseline": 35.0,
+            "indent": 31.11
+          },
+          "huge": {
+            "size": 42.99,
+            "baseline": 52.0,
+            "indent": 31.11
+          },
+          "Huge": {
+            "size": 51.59,
+            "baseline": 63.0,
+            "indent": 31.11
+          }
+        },
+        "warnings": []
+      }
+    },
+    "extbook": {
+      "default": {
+        "options": null,
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "8pt": {
+        "options": "8pt",
+        "params": {
+          "normal": {
+            "size": 8.0,
+            "baseline": 9.5,
+            "indent": 12.0
+          },
+          "large": {
+            "size": 10.0,
+            "baseline": 10.95,
+            "indent": 12.0
+          },
+          "Large": {
+            "size": 10.95,
+            "baseline": 12.0,
+            "indent": 12.0
+          },
+          "huge": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 12.0
+          },
+          "Huge": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 12.0
+          }
+        },
+        "warnings": []
+      },
+      "9pt": {
+        "options": "9pt",
+        "params": {
+          "normal": {
+            "size": 9.0,
+            "baseline": 10.95,
+            "indent": 14.0
+          },
+          "large": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 14.0
+          },
+          "Large": {
+            "size": 10.95,
+            "baseline": 13.0,
+            "indent": 14.0
+          },
+          "huge": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 14.0
+          },
+          "Huge": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 14.0
+          }
+        },
+        "warnings": []
+      },
+      "10pt": {
+        "options": "10pt",
+        "params": {
+          "normal": {
+            "size": 10.0,
+            "baseline": 12.0,
+            "indent": 15.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 15.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 15.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 15.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 15.0
+          }
+        },
+        "warnings": []
+      },
+      "11pt": {
+        "options": "11pt",
+        "params": {
+          "normal": {
+            "size": 10.95,
+            "baseline": 13.6,
+            "indent": 17.0
+          },
+          "large": {
+            "size": 12.0,
+            "baseline": 14.0,
+            "indent": 17.0
+          },
+          "Large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 17.0
+          },
+          "huge": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 17.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 17.0
+          }
+        },
+        "warnings": []
+      },
+      "12pt": {
+        "options": "12pt",
+        "params": {
+          "normal": {
+            "size": 12.0,
+            "baseline": 14.5,
+            "indent": 18.0
+          },
+          "large": {
+            "size": 14.4,
+            "baseline": 18.0,
+            "indent": 18.0
+          },
+          "Large": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 18.0
+          },
+          "huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          },
+          "Huge": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 18.0
+          }
+        },
+        "warnings": []
+      },
+      "14pt": {
+        "options": "14pt",
+        "params": {
+          "normal": {
+            "size": 14.4,
+            "baseline": 17.0,
+            "indent": 21.59999
+          },
+          "large": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 21.59999
+          },
+          "Large": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 21.59999
+          },
+          "huge": {
+            "size": 29.86,
+            "baseline": 35.0,
+            "indent": 21.59999
+          },
+          "Huge": {
+            "size": 35.83,
+            "baseline": 40.0,
+            "indent": 21.59999
+          }
+        },
+        "warnings": []
+      },
+      "17pt": {
+        "options": "17pt",
+        "params": {
+          "normal": {
+            "size": 17.28,
+            "baseline": 22.0,
+            "indent": 25.92
+          },
+          "large": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 25.92
+          },
+          "Large": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 25.92
+          },
+          "huge": {
+            "size": 35.83,
+            "baseline": 41.0,
+            "indent": 25.92
+          },
+          "Huge": {
+            "size": 42.99,
+            "baseline": 52.0,
+            "indent": 25.92
+          }
+        },
+        "warnings": []
+      },
+      "20pt": {
+        "options": "20pt",
+        "params": {
+          "normal": {
+            "size": 20.74,
+            "baseline": 25.0,
+            "indent": 31.11
+          },
+          "large": {
+            "size": 24.88,
+            "baseline": 30.0,
+            "indent": 31.11
+          },
+          "Large": {
+            "size": 29.86,
+            "baseline": 35.0,
+            "indent": 31.11
+          },
+          "huge": {
+            "size": 42.99,
+            "baseline": 52.0,
+            "indent": 31.11
+          },
+          "Huge": {
+            "size": 51.59,
+            "baseline": 63.0,
+            "indent": 31.11
+          }
+        },
+        "warnings": []
+      }
+    }
+  },
+  "paragraphs": {
+    "article-default": {
+      "class": "article",
+      "options": null,
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "my vow.",
+              "baseline": 158.675,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 123.537,
+          "bottom": 161.564
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 125.022,
+          "bottom": 149.47
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查中英",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "CMMI10",
+                "CMMI7",
+                "CMR10",
+                "FandolSong-Regular",
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "混排的断行、标点和基线。",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 123.537,
+          "bottom": 149.47
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Bold",
+                "LMRoman10-Italic",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 123.477,
+          "bottom": 137.913
+        }
+      }
+    },
+    "article-9pt": {
+      "class": "article",
+      "options": "9pt",
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "my vow.",
+              "baseline": 158.675,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 123.537,
+          "bottom": 161.564
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 125.022,
+          "bottom": 149.47
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查中英",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "CMMI10",
+                "CMMI7",
+                "CMR10",
+                "FandolSong-Regular",
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "混排的断行、标点和基线。",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 123.537,
+          "bottom": 149.47
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Bold",
+                "LMRoman10-Italic",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 123.477,
+          "bottom": 137.913
+        }
+      }
+    },
+    "report-default": {
+      "class": "report",
+      "options": null,
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "my vow.",
+              "baseline": 158.675,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 123.537,
+          "bottom": 161.564
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 125.022,
+          "bottom": 149.47
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查中英",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "CMMI10",
+                "CMMI7",
+                "CMR10",
+                "FandolSong-Regular",
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "混排的断行、标点和基线。",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 123.537,
+          "bottom": 149.47
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Bold",
+                "LMRoman10-Italic",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 123.477,
+          "bottom": 137.913
+        }
+      }
+    },
+    "book-default": {
+      "class": "book",
+      "options": null,
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen",
+              "baseline": 133.836,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge",
+              "baseline": 145.791,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "my vow.",
+              "baseline": 157.746,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 122.608,
+          "bottom": 160.635
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩",
+              "baseline": 133.836,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+              "baseline": 145.791,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 124.093,
+          "bottom": 148.541
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查中英",
+              "baseline": 133.836,
+              "size": 9.963,
+              "fonts": [
+                "CMMI10",
+                "CMMI7",
+                "CMR10",
+                "FandolSong-Regular",
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "混排的断行、标点和基线。",
+              "baseline": 145.791,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 122.608,
+          "bottom": 148.541
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 133.836,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Bold",
+                "LMRoman10-Italic",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 122.548,
+          "bottom": 136.984
+        }
+      }
+    },
+    "minimal-default": {
+      "class": "minimal",
+      "options": null,
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick",
+              "baseline": 81.963,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "daft zebras jump! Sphinx of black quartz, judge my vow.",
+              "baseline": 93.918,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 70.735,
+          "bottom": 96.807
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引",
+              "baseline": 81.963,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "擎决定，编辑器只读取当前段落的行盒参数。",
+              "baseline": 93.918,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 72.22,
+          "bottom": 96.668
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+              "baseline": 81.963,
+              "size": 9.963,
+              "fonts": [
+                "CMMI10",
+                "CMMI7",
+                "CMR10",
+                "FandolSong-Regular",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 70.735,
+          "bottom": 86.207
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 81.963,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Bold",
+                "LMRoman10-Italic",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 70.675,
+          "bottom": 85.111
+        }
+      }
+    },
+    "minimal-12pt": {
+      "class": "minimal",
+      "options": "12pt",
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick",
+              "baseline": 81.963,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "daft zebras jump! Sphinx of black quartz, judge my vow.",
+              "baseline": 93.918,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 70.735,
+          "bottom": 96.807
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引",
+              "baseline": 81.963,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "擎决定，编辑器只读取当前段落的行盒参数。",
+              "baseline": 93.918,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 72.22,
+          "bottom": 96.668
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+              "baseline": 81.963,
+              "size": 9.963,
+              "fonts": [
+                "CMMI10",
+                "CMMI7",
+                "CMR10",
+                "FandolSong-Regular",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 70.735,
+          "bottom": 86.207
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 81.963,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Bold",
+                "LMRoman10-Italic",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 70.675,
+          "bottom": 85.111
+        }
+      }
+    },
+    "extarticle-default": {
+      "class": "extarticle",
+      "options": null,
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "my vow.",
+              "baseline": 158.675,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 123.537,
+          "bottom": 161.564
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 125.022,
+          "bottom": 149.47
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查中英",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "CMMI10",
+                "CMMI7",
+                "CMR10",
+                "FandolSong-Regular",
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "混排的断行、标点和基线。",
+              "baseline": 146.72,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 123.537,
+          "bottom": 149.47
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 134.765,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Bold",
+                "LMRoman10-Italic",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 123.477,
+          "bottom": 137.913
+        }
+      }
+    },
+    "extarticle-12pt": {
+      "class": "extarticle",
+      "options": "12pt",
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen",
+              "baseline": 137.753,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ]
+            },
+            {
+              "text": "liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz,",
+              "baseline": 152.199,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ]
+            },
+            {
+              "text": "judge my vow.",
+              "baseline": 166.645,
+              "size": 11.955,
+              "fonts": [
+                "LMRoman12-Regular"
+              ]
+            }
+          ],
+          "top": 124.279,
+          "bottom": 169.992
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点",
+              "baseline": 137.753,
+              "size": 11.955,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒",
+              "baseline": 152.199,
+              "size": 11.955,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "参数。",
+              "baseline": 166.645,
+              "size": 11.955,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 126.061,
+          "bottom": 169.945
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查",
+              "baseline": 137.753,
+              "size": 11.955,
+              "fonts": [
+                "CMMI12",
+                "CMMI8",
+                "CMR12",
+                "FandolSong-Regular",
+                "LMRoman12-Regular"
+              ]
+            },
+            {
+              "text": "中英混排的断行、标点和基线。",
+              "baseline": 152.199,
+              "size": 11.955,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 124.279,
+          "bottom": 155.499
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 137.753,
+              "size": 11.955,
+              "fonts": [
+                "LMMono12-Regular",
+                "LMRoman12-Bold",
+                "LMRoman12-Italic",
+                "LMRoman12-Regular"
+              ]
+            }
+          ],
+          "top": 124.16,
+          "bottom": 141.471
+        }
+      }
+    },
+    "extbook-default": {
+      "class": "extbook",
+      "options": null,
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen",
+              "baseline": 133.836,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge",
+              "baseline": 145.791,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "my vow.",
+              "baseline": 157.746,
+              "size": 9.963,
+              "fonts": [
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 122.608,
+          "bottom": 160.635
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩",
+              "baseline": 133.836,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+              "baseline": 145.791,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 124.093,
+          "bottom": 148.541
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查中英",
+              "baseline": 133.836,
+              "size": 9.963,
+              "fonts": [
+                "CMMI10",
+                "CMMI7",
+                "CMR10",
+                "FandolSong-Regular",
+                "LMRoman10-Regular"
+              ]
+            },
+            {
+              "text": "混排的断行、标点和基线。",
+              "baseline": 145.791,
+              "size": 9.963,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 122.608,
+          "bottom": 148.541
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 133.836,
+              "size": 9.963,
+              "fonts": [
+                "LMMono10-Regular",
+                "LMRoman10-Bold",
+                "LMRoman10-Italic",
+                "LMRoman10-Regular"
+              ]
+            }
+          ],
+          "top": 122.548,
+          "bottom": 136.984
+        }
+      }
+    },
+    "extbook-8pt": {
+      "class": "extbook",
+      "options": "8pt",
+      "pages": {
+        "en": {
+          "source": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+          "rows": [
+            {
+              "text": "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs.",
+              "baseline": 133.768,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ]
+            },
+            {
+              "text": "How vexingly quick daft zebras jump! Sphinx of black quartz, judge my vow.",
+              "baseline": 143.233,
+              "size": 7.97,
+              "fonts": [
+                "LMRoman8-Regular"
+              ]
+            }
+          ],
+          "top": 124.802,
+          "bottom": 145.56
+        },
+        "zh": {
+          "source": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+          "rows": [
+            {
+              "text": "中文排版测试段落用于检查当前段落的断行与基线位置。汉字之间的标点压缩和行首行尾禁则",
+              "baseline": 133.768,
+              "size": 7.97,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            },
+            {
+              "text": "由真实排版引擎决定，编辑器只读取当前段落的行盒参数。",
+              "baseline": 143.233,
+              "size": 7.97,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 125.973,
+          "bottom": 145.433
+        },
+        "mixed": {
+          "source": "中文 mixed Latin $x+1$ 与行内公式 $a_b$ 一起出现在同一段落中，用于检查中英混排的断行、标点和基线。",
+          "rows": [
+            {
+              "text": "中文mixed Latin x + 1 与行内公式ab 一起出现在同一段落中，用于检查中英混排的断行、标",
+              "baseline": 133.768,
+              "size": 7.97,
+              "fonts": [
+                "CMMI6",
+                "CMMI8",
+                "CMR8",
+                "FandolSong-Regular",
+                "LMRoman8-Regular"
+              ]
+            },
+            {
+              "text": "点和基线。",
+              "baseline": 143.233,
+              "size": 7.97,
+              "fonts": [
+                "FandolSong-Regular"
+              ]
+            }
+          ],
+          "top": 124.802,
+          "bottom": 145.433
+        },
+        "styles": {
+          "source": "\\textbf{Bold} \\textit{Italic} \\texttt{Monospace} \\textrm{Roman} baseline.",
+          "rows": [
+            {
+              "text": "Bold Italic Monospace Roman baseline.",
+              "baseline": 133.768,
+              "size": 7.97,
+              "fonts": [
+                "LMMono8-Regular",
+                "LMRoman8-Bold",
+                "LMRoman8-Italic",
+                "LMRoman8-Regular"
+              ]
+            }
+          ],
+          "top": 124.714,
+          "bottom": 136.318
+        }
+      }
+    }
+  }
+}

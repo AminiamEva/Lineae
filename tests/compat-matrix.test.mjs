@@ -4,6 +4,125 @@ import {readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
+import {sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
+import {mathDocumentSource,mathEditorSource} from '../apps/web/latex/math-environments.mjs';
+import {xeMathOptions} from '../apps/web/src/typesetting/paragraph-parameters.mjs';
+
+const readAudit = name => readFileSync(new URL('../docs/xelatex-documentclass-audit/' + name, import.meta.url), 'utf8');
+const inventory = new Map([...readAudit('01-corpus-inventory.md').matchAll(/^\| ([PE]\d+) \| (.+)$/gm)]
+  .map(([, id, fields]) => [id, fields.trim()]));
+const nameOf = id => inventory.get(id)?.split('\x60')[1];
+
+const block1b = [
+  ['structured', 'P001 P002 P009 P010 P171 P187 P272',
+    'E002 E004 E006 E013 E028 E030 E031 E032 E037 E042 E056 E065 E067 E071 E077 E090 E101 E117 E145 E171 E239 E323 E330 E338 E430 E449 E584 E629 E651 E673 E715'],
+  ['parameter-only', 'P038 P212 P354 P356 P635', 'E157 E165 E281 E314 E514 E616'],
+  ['opaque', 'P121 P355 P640', 'E008 E012 E043 E058 E060 E087 E114 E130 E188 E206 E318 E589'],
+].map(([tier, packages, environments]) => ({tier, packages: packages.split(' '), environments: environments.split(' ')}));
+
+const fallback = new Map([
+  ['P038','XeLaTeX geometry unavailable'], ['P212','XeLaTeX font geometry unavailable'], ['P354','XeLaTeX font geometry unavailable'],
+  ['E171','standard mathtools definition verified by XeLaTeX, MathLive and native editor have no editable path'],
+  ['E629','MathLive and native editor have no editable path'],
+  ...block1b[1].environments.map(id=>[id,'XeLaTeX geometry unavailable']),
+]);
+
+test('XeLaTeX block 1B covers each assigned corpus ID in the plan and fixtures', () => {
+  const breakdown = readAudit('02-work-breakdown.md').split('### 块 1B')[1].split('### 块 1C')[0];
+  const plan = readAudit('03-block-1b.md');
+  const ids = block1b.flatMap(({packages,environments})=>[...packages,...environments]);
+  assert.equal(new Set(ids).size,64);
+  const assigned = [...breakdown.matchAll(/^\| ([PE]\d+) \| (.+)$/gm)];
+  assert.deepEqual(ids.toSorted(), assigned.map(([, id]) => id).toSorted());
+  for (const [, id, fields] of assigned) {
+    assert.equal(fields.trim(),inventory.get(id),id);
+    assert.match(plan,new RegExp('\\b'+id+'\\b'),id);
+  }
+});
+
+test('XeLaTeX block 1B preserves opaque source and adjacent prose across mixed EOL', () => {
+  const environments = block1b.filter(({tier})=>tier!=='structured').flatMap(({environments})=>environments);
+  const packages = [
+    ['P121','amsxtra','$x\\spcheck$'],
+    ['P355','amsgen','\\[\\FN@ x\\]'],
+    ['P640','amsymb','\\begin{mymatrix}% keep\r\nx\\end{mymatrix}'],
+    ['P038','amscd','\\[\\begin{CD}x @>>> y\\end{CD}\\]'],
+  ];
+  const samples=[
+    ...environments.map(id=>[id,'', '\\begin{'+nameOf(id)+'}% keep\r\nx\\end{'+nameOf(id)+'}']),
+    ...packages.map(([id,name,formula])=>[id,'\\usepackage{'+name+'}\r\n',formula]),
+    ['E171','\\usepackage{mathtools}\r\n','\\[\\begin{psmallmatrix}a&x\\\\c&d\\end{psmallmatrix}\\]'],
+    ['E171','','\\[\\begin{psmallmatrix}a&x\\\\c&d\\end{psmallmatrix}\\]'],
+    ['E629','\\usepackage{amsmath}\r\n','\\[\\sum_{\\begin{subarray}{c}a\\\\x\\end{subarray}}\\]'],
+  ];
+  for(const [id,preamble,math] of samples){
+    const source='\\documentclass{article}\n'+preamble+'\\begin{document}\r\n中文 Before. '+math+' English 中文。\n\\end{document}\r\n';
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,id);
+    const nodes=parsed.blocks.flatMap(importBlocks);
+    assert.deepEqual(nodes.map(node=>node.type),['paragraph','raw','paragraph'],id);
+    assert.equal(nodes[1].attrs.source.trimEnd(),math,id);
+    const at=source.indexOf(math);
+    const patch=math.replace(/\bx\b/,'y');
+    const edited=source.slice(0,at)+patch+source.slice(at+math.length);
+    const reimported=parseDocument(edited);
+    assert.equal(reimported.start,parsed.start,id);
+    assert.equal(reimported.blocks.flatMap(importBlocks)[1]?.type,'raw',id);
+  }
+});
+
+test('XeLaTeX block 1B structured samples patch one character beside unchanged bilingual prose', () => {
+  const packageSamples={
+    P001:'\\dfrac{1}{2}', P002:'\\varnothing', P009:'\\boxed{a}', P010:'\\mathbb{R}+\\mathfrak{g}',
+    P171:'\\text{中文}', P187:'\\boldsymbol{a}', P272:'\\operatorname{rank} A',
+  };
+  const samples=Object.entries(packageSamples).map(([id,body])=>[id,nameOf(id),'\\['+body+'+x\\]']);
+  for(const id of block1b[0].environments.filter(id=>!fallback.has(id))){
+    const name=nameOf(id),base=name.replace(/\*$/,'');
+    const open='\\begin{'+name+'}',close='\\end{'+name+'}';
+    const argument=/^(?:alignat|alignedat)$/.test(base)?'{1}':base==='array'?'{cc}':'';
+    const body=/^(?:equation|displaymath|math)$/.test(base)?'a=x'
+      : /^(?:multline|gather|gathered)$/.test(base)?'a+b\\\\c+x'
+      : base==='eqnarray'?'a&=&b\\\\c&=&x':'a&b\\\\c&x';
+    const env=open+argument+body+close;
+    const display=/^(?:equation|displaymath|math|align|alignat|flalign|multline|gather|eqnarray)$/.test(base);
+    samples.push([id,base==='eqnarray'||base==='displaymath'||base==='math'?'':'amsmath',display?env:'\\['+env+'\\]']);
+  }
+  assert.equal(samples.length,36);
+  for(const [id,pkg,formula] of samples){
+    const preamble='\\documentclass{article}\r\n'+(pkg?'\\usepackage{'+pkg+'}\n':'')+'\\begin{document}\r\n';
+    const source=preamble+'中文 Before. '+formula+' English 中文。\n\\end{document}\r\n';
+    const parse=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(importBlocks)});
+    const original=parse(source);
+    const changed=structuredClone(original);
+    const math=changed.content.flatMap(node=>node.type==='mathBlock'?[node]:node.content??[]).find(node=>node.type==='mathBlock'||node.type==='math');
+    assert.ok(math,id);
+    const at=source.indexOf(formula)+formula.search(/\bx\b/);
+    const input=mathEditorSource(math.attrs.latex);
+    const target=input.search(/\bx\b/);
+    assert.ok(target>=0,id);
+    math.attrs.latex=mathDocumentSource(input.slice(0,target)+'y'+input.slice(target+1),math.attrs.latex);
+    assert.deepEqual(richSourceChanges(sourceProjection(source,original),changed),
+      [{from:at,to:at+1,insert:'y'}],id);
+    assert.deepEqual(changed,parse(source.slice(0,at)+'y'+source.slice(at+1)),id);
+  }
+});
+
+test('XeLaTeX package parameters consume literal options and preserve unmapped AMS font options', () => {
+  for(const [id,option,hint] of [['P356','leqno','numberOnLeft'],['P635','intlimits','intLimits']]){
+    const source='\\usepackage['+option+']{'+nameOf(id)+'}';
+    assert.equal(xeMathOptions(source)[hint],true,id);
+    assert.equal(xeMathOptions(source.replace(option,'\\setting'))[hint],undefined,id);
+  }
+  for(const id of ['P212','P354']){
+    const start='\\documentclass{article}\n\\usepackage[psamsfonts]{'+nameOf(id)+'}\r\n\\begin{document}\n';
+    const source=start+'Inline $x$. 中文。\r\n\\end{document}\n';
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start,start,id);
+    assert.deepEqual(xeMathOptions(parsed.start),{numberOnLeft:undefined,intLimits:undefined},id);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,id);
+  }
+});
 
 // Real-world compatibility matrix: every committed fixture has an asserted
 // handling tier. A regression that turns structured support into Raw (or the
@@ -13,8 +132,9 @@ import {importBlocks} from '../apps/web/latex/blocks.mjs';
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
-  'source-fidelity/adjacent-minipage.tex', // opaque minipage beside editable prose
   'unknown-env/original-opaque.tex',      // unknown environment stays Raw
+  'environments/step7-boxes.tex',
+  'chinese/math-mixed.tex',                // literal skip assignments remain Source text
   'project-acceptance/main.tex',          // \input/\bibliography machine directives stay Raw
   'tex-compat/macros/macros-renewcommand.tex',     // \renewcommand at body level
   'robustness/verbatim-block.tex',        // literal environments stay Raw between structured prose
@@ -23,6 +143,10 @@ const EXPECTED_MIXED = new Set([
   'chinese/toc-default-book.tex',         // \typeout machine directives stay Raw
   'chinese/toc-default-report.tex',       // \typeout machine directives stay Raw
   'chinese/toc-structure.tex',            // \typeout machine directives stay Raw
+  'chinese/xelatex-1c-matrix.tex',        // LIENAE \typeout probe block stays Raw
+  'xelatex-references/environments/E074-reference.tex', // custom comment-based environment stays Raw
+  'xelatex-references/environments/E324-refcontext.tex', // bibliography scope stays source-backed
+  'xelatex-references/environments/E619-references.tex', // custom bibliography stays source-backed
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics
@@ -33,6 +157,7 @@ const fixtures = resolve('tests/fixtures');
 function walk(dir) {
   const found = [];
   for (const name of readdirSync(dir)) {
+    if (name === 'build') continue;
     const full = join(dir, name);
     if (statSync(full).isDirectory()) found.push(...walk(full));
     else if (name.endsWith('.tex')) found.push(full);
@@ -48,6 +173,12 @@ test('every corpus fixture keeps its documented handling tier', () => {
     const parsed = parseDocument(source) ?? parseDocument(source, {fragment: true});
     assert.ok(parsed, label + ': parses');
     const nodes = parsed.blocks.flatMap(raw => importBlocks(raw));
+    if (label === 'source-fidelity/adjacent-minipage.tex') {
+      const box = nodes.find(node => node.attrs?.latexEnvironment === 'minipage');
+      assert.equal(box?.attrs.atomicBox, true);
+      assert.equal(box?.attrs.environmentSource.source.trim(), '\\begin{minipage}{\\linewidth}Text\\end{minipage}');
+      assert.ok(nodes.some(node => node.attrs?.indent === false), 'keeps the authored noindent');
+    }
     const raw = nodes.filter(node => node.type === 'raw').length;
     const tier = raw === 0 ? 'structured' : raw === nodes.length ? 'raw' : 'mixed';
     tiers[tier]++;

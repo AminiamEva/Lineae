@@ -13,7 +13,7 @@ import {recoveryOffers} from './recovery.mjs';
 import {icon} from '../editor/icons.js';
 import {installGlobalSearch} from './global-search.js';
 import {openAddFilesDialog} from './add-files.js';
-import {listTexTemplates} from './tex-templates.mjs';
+import {listTexTemplates} from '../ui/tex-templates.mjs';
 
 export function installProjectExplorer({footer, filePanel, sessions}) {
   let project = null, busy = false, switching = false;

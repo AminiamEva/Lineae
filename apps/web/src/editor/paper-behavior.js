@@ -1,5 +1,6 @@
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
+import {textEnvironmentNames} from '../../latex/text-environments.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import { Extension } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
@@ -7,6 +8,7 @@ import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { listMarkerCSS } from '../../latex/list-numbering.mjs';
+import {clean} from '../../latex/tblr.mjs';
 import { t } from '../ui/i18n.mjs';
 import { generalTikzPreviewWidget, openTikzStudio, tikzStagingFromPreamble, setTikzPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
@@ -93,7 +95,8 @@ function captionState(doc,widgets){
     let widget=widgets.get(key);
     if(!widget){widget=createCaptionWidget(captionText,numberText,node.attrs.placement);widgets.set(key,widget);}
     widget.update(captionText,numberText,node.attrs.placement);
-    decorations.push(Decoration.widget(position,()=>widget.dom,{side:-1,key}));
+    // A rebuilt widget cache must replace the old DOM even when its table number matches.
+    decorations.push(Decoration.widget(position,widget.dom,{side:-1}));
   });
   for(const [key,widget] of widgets)if(!used.has(key)){widget.destroy();widgets.delete(key);}
   return {set:decorations.length?DecorationSet.create(doc,decorations):null};
@@ -668,7 +671,7 @@ export const PaperBehavior = Extension.create({
       attributes:{
         latexEnvironment:{
           default:null,
-          parseHTML:element=>['abstract','center'].includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
+          parseHTML:element=>textEnvironmentNames().includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
           renderHTML:({latexEnvironment})=>latexEnvironment?{'data-latex-environment':latexEnvironment}:{},
         },
         environmentSource:{
@@ -678,10 +681,30 @@ export const PaperBehavior = Extension.create({
           },
           renderHTML:({environmentSource})=>environmentSource?{'data-environment-source':JSON.stringify(environmentSource)}:{},
         },
+        environmentParameters:{
+          default:null,
+          parseHTML:element=>{
+            try{const values=JSON.parse(element.dataset.environmentParameters??'null');return Array.isArray(values)&&values.every(value=>typeof value==='string')?values:null;}
+            catch{return null;}
+          },
+          renderHTML:({environmentParameters})=>environmentParameters?{'data-environment-parameters':JSON.stringify(environmentParameters)}:{},
+        },
+          environmentColor:{
+            default:null,
+            parseHTML:element=>/^#[\da-f]{6}$/i.test(element.dataset.environmentColor??'')?element.dataset.environmentColor:null,
+            renderHTML:({environmentColor})=>/^#[\da-f]{6}$/i.test(environmentColor??'')
+              ?{'data-environment-color':environmentColor,style:'color:'+environmentColor}:{},
+          },
       },
     },{
       types: ['paragraph'],
       attributes: {
+          paragraphColor:{
+            default:null,
+            parseHTML:element=>/^#[\da-f]{6}$/i.test(element.dataset.paragraphColor??'')?element.dataset.paragraphColor:null,
+            renderHTML:({paragraphColor})=>/^#[\da-f]{6}$/i.test(paragraphColor??'')
+              ?{'data-paragraph-color':paragraphColor,style:'color:'+paragraphColor}:{},
+          },
         align: {
           default: null,
           parseHTML: element => ['left','center','right','justify'].includes(element.dataset.align) ? element.dataset.align : null,
@@ -708,6 +731,38 @@ export const PaperBehavior = Extension.create({
           parseHTML: element => Number(element.dataset.lineSpacing) || null,
           renderHTML: ({lineSpacing}) => lineSpacing && lineSpacing !== 1
             ? { 'data-line-spacing': String(lineSpacing), style: `line-height:${lineSpacing}` } : {},
+        },
+        // Font state a leading declaration leaves for this paragraph. The
+        // importer fills it, the export ignores it (source-backed bytes own
+        // the declaration), and CSS/Canvas/line breaking read this one copy.
+        texDeclaration: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => {
+            try {
+              const saved = JSON.parse(element.dataset.texDeclaration ?? 'null');
+              if (!saved || typeof saved !== 'object') return null;
+              const length = /^\d+(?:\.\d+)?(?:pt|px|em|rem|%)$/;
+              const clean = {};
+              if (length.test(saved.fontSize ?? '')) clean.fontSize = saved.fontSize;
+              if (length.test(saved.lineHeight ?? '')) clean.lineHeight = saved.lineHeight;
+              if (saved.fontWeight === 'bold' || saved.fontWeight === 'normal') clean.fontWeight = saved.fontWeight;
+              if (saved.fontStyle === 'italic' || saved.fontStyle === 'normal') clean.fontStyle = saved.fontStyle;
+              if (saved.fontFamily === 'mono') clean.fontFamily = saved.fontFamily;
+              return Object.keys(clean).length ? clean : null;
+            } catch { return null; }
+          },
+          renderHTML: ({texDeclaration}) => {
+            if (!texDeclaration) return {};
+            const style = [
+              texDeclaration.fontSize && `font-size:${texDeclaration.fontSize}`,
+              texDeclaration.lineHeight && `line-height:${texDeclaration.lineHeight}`,
+              texDeclaration.fontWeight && `font-weight:${texDeclaration.fontWeight}`,
+              texDeclaration.fontStyle && `font-style:${texDeclaration.fontStyle}`,
+              texDeclaration.fontFamily === 'mono' && 'font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace',
+            ].filter(Boolean).join(';');
+            return { 'data-tex-declaration': JSON.stringify(texDeclaration), ...(style && {style}) };
+          },
         },
         spaceBefore: {
           default: null,
@@ -819,6 +874,17 @@ export const PaperBehavior = Extension.create({
           default: null,
           parseHTML: element => element.dataset.placement ?? null,
           renderHTML: attributes => attributes.placement ? { 'data-placement': attributes.placement } : {},
+        },
+        floatSource: {
+          default:null,
+          parseHTML:element=>{
+            try {
+              const value=JSON.parse(element.dataset.tableFloatSource??'null');
+              return typeof value?.open==='string'&&typeof value.body==='string'&&typeof value.close==='string'&&
+                Array.isArray(value.commands)?value:null;
+            } catch { return null; }
+          },
+          renderHTML:({floatSource})=>floatSource?{'data-table-float-source':JSON.stringify(floatSource)}:{},
         },
         centered: {
           default: false,
@@ -962,10 +1028,39 @@ export const PaperBehavior = Extension.create({
             : {},
         },
       },
+    }, {
+      types: ['listItem'],
+      attributes: {
+        itemLabel: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.itemLabel ?? null,
+          renderHTML: attributes => attributes.itemLabel == null ? {} : {'data-item-label':attributes.itemLabel},
+        },
+      },
     }];
   },
   addProseMirrorPlugins() {
     const captionWidgets = new Map();
+    // ProseMirror also destroys plugin views when the editor reconfigures its plugins.
+    this.editor.on('destroy',()=>{
+      for(const widget of captionWidgets.values())widget.destroy();
+      captionWidgets.clear();
+    });
+    const itemLabels=doc=>{
+      const decorations=[];
+      doc.descendants((node,position)=>{
+        if(node.type.name!=='listItem'||!node.attrs.itemLabel)return;
+        decorations.push(Decoration.widget(position+2,()=>{
+          const label=document.createElement('span');
+          label.className='tex-item-label';
+          renderCaptionPreview(label,clean(node.attrs.itemLabel));
+          for(const field of label.querySelectorAll('math-field'))field.tabIndex=-1;
+          return label;
+        },{side:-1,key:'tex-item-label:'+node.attrs.itemLabel,ignoreSelection:true,stopEvent:()=>true}));
+      });
+      return DecorationSet.create(doc,decorations);
+    };
     return [
       paperFormatting(this.editor),
       tikzBackspaceSelectionPlugin(),
@@ -975,19 +1070,18 @@ export const PaperBehavior = Extension.create({
           apply: (transaction, previous, _oldState, newState) => transaction.docChanged ? captionState(newState.doc, captionWidgets) : previous,
         },
         props: { decorations(state) { return this.getState(state).set; } },
-        view() {
-          return {
-            destroy() {
-              for (const widget of captionWidgets.values()) widget.destroy();
-              captionWidgets.clear();
-            },
-          };
-        },
       }),
       new Plugin({
         state: {
           init: (_, state) => numberedHeadings(state.doc),
           apply: (transaction, previous) => transaction.docChanged ? numberedHeadings(transaction.doc) : previous,
+        },
+        props: { decorations(state) { return this.getState(state); } },
+      }),
+      new Plugin({
+        state: {
+          init: (_, state) => itemLabels(state.doc),
+          apply: (transaction, previous) => transaction.docChanged ? itemLabels(transaction.doc) : previous,
         },
         props: { decorations(state) { return this.getState(state); } },
       }),
