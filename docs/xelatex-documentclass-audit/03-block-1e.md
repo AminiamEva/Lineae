@@ -177,19 +177,19 @@
 
 - **目标：**P021/P266 只覆盖常见字面量 URL 在当前段落中的默认断点和 `hyphens` 增量；P111 仅在能静态取得 xurl 断点参数时提供“仅参数”上下文。P218 的驱动相关 breakurl、P803 的脚注往返、P866 的 destination 优化、P867 的 dtx 链接和 P868 的 natbib/hyperref 协调全部保持 opaque，不逐包复刻。
 - **真实差异与窄范围：**`packages.mjs:30` 能推断 url/hyperref 依赖，但当前没有 URL atom；`paragraph-layout.js:184-204` 只有 ref 的 CJK 特判。只改字面量 URL 的局部 lexer、现有段落 items 生成和 atom 样式，复用 `group()`/trivia 处理，不建立通用 verbatim 宏执行器。`\urldef`、动态 URL、verbatimesque 特殊 catcode、未知转义或不能证明的驱动行为保持 Raw；URL 不能安全拆分时应作为单个 opaque box 并报告可能溢出，不能随意在任意字符后断行来“避免溢出”。
-- **聚焦测试：**以 [url](https://mirrors.ctan.org/macros/latex/contrib/url/url.pdf) 和 [xurl](https://mirrors.ctan.org/macros/latex/contrib/xurl/xurl.pdf) 的真实 XeLaTeX 结果为依据，覆盖长英文 URL、中文前后文本、混排 query/fragment、`%_#~`、连字符和多行 atom。比较允许断点的当前行宽、每行 baseline、高度和装饰范围，验证 `hyphens` 只增加其负责的断点；P111/P218 不凭包名猜 XeTeX 结果。opaque 四包及 P218 检查源码逐字往返、周围正文仍可编辑和明确诊断，最终脚注回跳/外部链接/文献链接交 XeLaTeX，本块不增加 PDF 验收。
+- **聚焦测试：**以 [url](https://mirrors.ctan.org/macros/latex/contrib/url/url.pdf) 和 [xurl](https://mirrors.ctan.org/macros/latex/contrib/xurl/xurl.pdf) 的真实 XeLaTeX 结果为依据，覆盖长英文 URL、中文前后文本、混排 query/fragment、`%_#~`、连字符和多行 atom。比较允许断点的当前行宽、每行 baseline、高度和装饰范围，验证 `hyphens` 只增加其负责的断点；P111/P218 不凭包名猜 XeTeX 结果。opaque 四包及 P218 检查源码逐字往返、周围正文仍可编辑和明确诊断，最终脚注回跳/外部链接/文献链接交 XeLaTeX，opaque 占位按阶段一共用验收核对。
 
 ### 7. 三个环境全部以 opaque/Source 保真，不按名称模拟自定义副作用
 
 - **目标：**E074 `reference`、E324 `refcontext`、E619 `references` 均执行第 1 步 opaque 分类。前端可以保留环境边界、编辑环境前后的普通文本并显示“由 XeLaTeX 排版”的诊断，但不得把环境名当作通用语义，也不要求在浏览器内实现 comment、biblatex refcontext 或语料自定义标题/脚注/锚点逻辑。
 - **真实差异与窄范围：**`blocks.mjs:316-327,525-535` 会把未知环境保留为 Raw，并能拆分顶层环境前后的文本；`document-numbering.mjs:51-52` 又会在 Raw 处清空标签目标。只调整第 2 步所述 Raw 作用域边界和必要的环境分派，不新增三个环境的富文本节点。E074 在语料中的 comment 定义、E324 的 biblatex 局部文献上下文、E619 的脚注重置/`\phantomsection`/目录副作用都只作为真实 XeLaTeX fixture 的预期，不在 JS 重实现；Raw 内标签仍不得进入第 2 步索引。
-- **聚焦测试：**从语料原定义提取最小 fixture，E074 验证环境体不进入前端编号索引且环境及定义源码无损；E324 验证 `{name}`、`[labelprefix=Q]`、`[sorting=nty]` 原样保留；E619 验证环境及其定义原样保留。引用标签、退出恢复、脚注字母、标题、目录项和锚点均交 XeLaTeX，不对这些 opaque 环境做视觉或 PDF 对象验收。三者都放置英文、中文和中英混排前后段落，验证 opaque 不破坏相邻段断行、baseline、高度及既有文字/公式编辑。
+- **聚焦测试：**从语料原定义提取最小 fixture，E074 验证环境体不进入前端编号索引且环境及定义源码无损；E324 验证 `{name}`、`[labelprefix=Q]`、`[sorting=nty]` 原样保留；E619 验证环境及其定义原样保留。引用标签、退出恢复、脚注字母、标题、目录项和锚点均交 XeLaTeX，这些 opaque 环境按[阶段一共用 opaque 验收](03-block-1a.md#7-把特殊选项和复杂环境固定在-opaquesource-边界杜绝静默映射)核对几何和分页。三者都放置英文、中文和中英混排前后段落，验证 opaque 不破坏相邻段断行、baseline、高度及既有文字/公式编辑。
 
 ### 8. 最后接合 XeLaTeX 结果与全量回归；没有结果通道就继续占位，不伪造收敛
 
 - **目标与执行边界：**真实 XeLaTeX 是唯一权威：它运行宏包、读写 `.aux` 并多轮收敛，生成最终 PDF 文本和 destinations/annotations/outlines/metadata。前端只消费现有 XeLaTeX 结果通道已经提供的、带源码 revision/span 的显示上下文；若当前产品路径没有此通道，本块保留编号占位或 opaque/Source 和“等待 XeLaTeX”诊断即可，不新增通用执行器、不在浏览器解析 `.aux` 重放 TeX，也不把测试编译脚本变成产品架构。
 - **真实差异与窄范围：**`document-numbering.mjs` 和 `references.js` 当前都只从编辑器文档同步推导，未消费 `.aux` 收敛结果；`apps/web/src/ui/native-tex-preview.mjs` 及 `apps/web/src/typesetting/rtex/` 是现有 LuaLaTeX 页面链，不得为本任务修改或冒充 XeLaTeX 通道。只允许在既有 XeLaTeX 结果入口与 `references.js` 之间增加窄适配；没有入口时不加产品代码。测试可用现有 `tests/chinese-xelatex.spec.mjs`、`tests/xe-reference-page.cjs` 和 `tests/tex-reference/` 的外部真实 XeLaTeX 流程生成权威结果，但不改 LuaLaTeX reference。
-- **引擎验收：**常见最小布局与仅参数项选取代表样本，对原源码和 Lineae 无损往返后的源码分别运行 XeLaTeX；引用类样本编译至辅助文件稳定并保存日志，未收敛或驱动错误如实报告。只比较当前段落可见文本、引用编号和必要的逐字/逐行 bbox，验证局部断行、baseline、高度与平滑修正；PDF destinations/annotations/outlines/metadata 由 XeLaTeX 负责，不逐项建立前端验收要求。opaque 项只验字节保真、明确降级和相邻段落稳定，不做视觉或 PDF 对象对齐；至多对代表性委托路径做引擎 smoke，证明最终语义仍由 XeLaTeX 执行。
+- **引擎验收：**常见最小布局与仅参数项选取代表样本，对原源码和 Lineae 无损往返后的源码分别运行 XeLaTeX；引用类样本编译至辅助文件稳定并保存日志，未收敛或驱动错误如实报告。只比较当前段落可见文本、引用编号和必要的逐字/逐行 bbox，验证局部断行、baseline、高度与平滑修正；PDF destinations/annotations/outlines/metadata 由 XeLaTeX 负责，不逐项建立前端验收要求。opaque 项验收字节保真、明确诊断、权威版面和相邻段落稳定；编译失败的路径单列结果。
 - **前端总验收：**128 个 ID 每项都有精确选项、分类、最小 fixture 和结果证据。常见最小布局/仅参数项目执行第 3 步英文、中文、中英混排当前段落断行、baseline、高度及引用更新平滑修正测试；opaque 项目必须逐字往返、保留诊断、周围内容可编辑且不得显示伪造 resolved 值。运行现有 references、document-numbering、latex codec、source-references、paragraph-layout 和 XeLaTeX 浏览器/PDF 回归，编辑标签前后文字与公式、撤销、重开和保存后，无关源码仍逐字不变。
 - **完成顺序：**先保真矩阵，再 common label/ref，再行盒，再第三方参数，再 hyperref/URL 子集，再环境，最后才接代表样本的引擎结果和局部行盒回归；前一步未通过不得用后一步的宏包特例掩盖。任何失败先回到产生差异的最窄共享代码修复，不扩大为逐包语义实现。
 
@@ -199,5 +199,5 @@
 - 单任务只修改该步列出的窄范围及直接测试，不做无关重构、格式化、依赖升级或生成物手改；不新增 UI，不改 LuaLaTeX，不设计或引入通用 TeX 执行器，也不把现有 LuaLaTeX `rtex` 通道改名为 XeLaTeX。
 - 必须完整执行本工作流并保留全部 128 个原 ID，但不得把“完整执行”重新解释成逐包完整复刻。每项必须有第 1 步规定的分类、原始选项、最小 fixture 与验收证据；复杂 cleveref/xr/zref/varioref/fmtcount 和 hyperref 组合按边界 opaque，不能为减少工作量删除样本，也不能为追求表面支持扩写 TeX 语义。
 - 所有选项原样保留且无编辑 UI；不支持或不可静态证明的语法必须无损回退 opaque/Raw/Source 并提供诊断，不能用静默降级、硬编码名称或固定问号冒充已解决。常见最小布局只承诺局部编辑预览，最终引用、计数器、超链接和 PDF 对象始终以真实 XeLaTeX 为准。
-- 英文、中文和中英混排的当前段落断行、baseline、高度、引用更新后的有限帧平滑修正，以及 opaque 的源码保真和诊断都是必检项；不得只比较截图或只跑单元测试。常见最小布局与仅参数的代表样本必须真实多轮编译并核对局部结果，失败和未收敛样本不得删除；opaque 不要求视觉或 PDF 对象对齐。
+- 英文、中文和中英混排的当前段落断行、baseline、高度、引用更新后的有限帧平滑修正，以及 opaque 的源码保真和诊断都是必检项；不得只比较截图或只跑单元测试。常见最小布局与仅参数的代表样本必须真实多轮编译并核对局部结果，失败和未收敛样本不得删除；opaque 必须核对 XeLaTeX 的真实占位与相邻断行、分页。
 - 每完成一个编号步骤，重新打开并阅读 `docs/xelatex-documentclass-audit/workflow.md`，核对本步目标、剩余要求和 XeLaTeX-only 纪律后再继续；本文件只是修复计划，本次不修改实现、测试、配置或其他文档。

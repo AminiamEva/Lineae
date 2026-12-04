@@ -1,4 +1,5 @@
 import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
+import {articleAppendicesBoxes} from '../../latex/opaque-layout.mjs';
 import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
 import {installParagraphLayout} from '../typesetting/paragraph-layout.js';
 import {xeDisplayParameters,xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
@@ -658,6 +659,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   function layoutFlow() {
     paragraphLayout.layout(paragraphPreamble);
     paginationStyle.textContent = '';
+    for(const element of editable.querySelectorAll('[data-opaque-positioned]'))element.removeAttribute('data-opaque-positioned');
     translations = [];
     setLineBreaks([]);
     delete page.dataset.paginationMeasuring;
@@ -808,6 +810,38 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const marginBottom = parseFloat(computed.paddingBottom);
     const geometry = { pageHeight, pageGap, marginTop, marginBottom };
     const bodyHeight = pageHeight - marginTop - marginBottom;
+    for(const element of editable.querySelectorAll('[data-opaque-positioned]'))element.removeAttribute('data-opaque-positioned');
+    if(engineProfile.engine==='xelatex' && editable.querySelector('[data-opaque-status]') &&
+      !editable.querySelector('[data-project-region]')){
+      const boxes=articleAppendicesBoxes(paragraphPreamble,layoutBody);
+      const first=children[0];
+      if(boxes?.length===children.length && first){
+        const style=getComputedStyle(first);
+        const baseline=parseFloat(style.lineHeight);
+        const em=parseFloat(style.fontSize);
+        const px=96/72.27;
+        const topAdjustment=em-lineBoxAscent(first);
+        const matches=boxes.every((box,index)=>{
+          const element=children[index];
+          return (box.text.length+2)*em<element.clientWidth && (box.raw
+            ? element.hasAttribute('data-raw') && JSON.parse(element.dataset.rawSource).trim().replace(/\r\n/g,'\n')===box.raw.replace(/\r\n/g,'\n')
+            : element.tagName==='P' && element.textContent.trim()===box.text &&
+              element.getBoundingClientRect().height/zoom<=baseline+.1);
+        });
+        const end=topAdjustment+boxes.reduce((height,box)=>height+baseline+box.space*px,0);
+        if(matches && end<=bodyHeight){
+          boxes.forEach((box,index)=>{
+            const selector='.document-page .ProseMirror > '+blockSelectors[index];
+            if(box.raw){
+              children[index].setAttribute('data-opaque-positioned','');
+              baseRules.push(selector+'{height:'+(baseline+box.space*px)+'px}');
+            }else if(box.space || index===0){
+              baseRules.push(selector+'{margin-block-start:'+(box.space*px+(index===0?topAdjustment:0))+'px}');
+            }
+          });
+        }
+      }
+    }
     const sectionMetrics=new Map();
     const classSize=Number(/\\documentclass\s*\[[^\]]*?\b(10|11|12)pt\b/.exec(paragraphPreamble)?.[1]??10);
     const topSkip=classSize*96/72.27;

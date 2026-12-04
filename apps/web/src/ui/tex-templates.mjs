@@ -1,7 +1,7 @@
-import { t } from '../ui/i18n.mjs';
+import { t } from './i18n.mjs';
 
 /**
- * Project templates shown in the Add files dialog.
+ * Templates shared by the Start page and Add files dialog.
  * @typedef {object} TexTemplate
  * @property {string} id
  * @property {{zh:string,en:string}} name
@@ -23,15 +23,32 @@ export function listTexTemplates() {
       id: 'report-xetex',
       name: { zh: '报告模板（XeLaTeX）', en: 'Report (XeLaTeX)' },
       filename: 'report.tex',
-      cover: 'assets/templates/report-xetex.svg',
+      cover: 'assets/templates/report-xetex.png',
       loadSource: () => readTemplate('templates/bare-report-xetex.tex'),
     },
     {
       id: 'book-xetex',
       name: { zh: '书籍模板（XeLaTeX）', en: 'Book (XeLaTeX)' },
       filename: 'book.tex',
-      cover: 'assets/templates/book-xetex.svg',
+      cover: 'assets/templates/book-xetex.png',
       loadSource: () => readTemplate('templates/bare-book-xetex.tex'),
     },
   ];
+}
+
+export function texTemplateCard(template, select) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'tex-template';
+  card.dataset.templateId = template.id;
+  const cover = document.createElement('img');
+  cover.className = 'tex-template-cover';
+  cover.src = template.cover;
+  cover.alt = '';
+  const name = document.createElement('span');
+  name.className = 'tex-template-name';
+  name.textContent = t(template.name.zh, template.name.en);
+  card.append(cover, name);
+  card.addEventListener('click', () => select(template));
+  return card;
 }

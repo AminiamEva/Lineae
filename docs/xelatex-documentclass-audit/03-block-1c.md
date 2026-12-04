@@ -55,18 +55,18 @@
    - **csquotes/dirtytalk**：**P016 `csquotes`、P123 `csquotes[autostyle]`、P284 `csquotes[strict]`、P752 `csquotes[autostyle,german=guillemets,norwegian=quotes]`、P753 `csquotes[babel]`、P754 `csquotes[babel,newspeak=unofficial]`、P755 `csquotes[babel=once]`、P756 `csquotes[strict,autostyle=once]`、P757 `csquotes[style=newspeak]`、P758 `csquotes[style=newspeak,newspeak=unofficial]`、P407 `dirtytalk` 均为【opaque】**。不实现语言追踪、嵌套引号、once/strict/newspeak 完整算法，不预先把命令展开成英文弯引号。
    - **自定义环境**：**E796 `strongenv`、E812 `underlinecomment` 均为【opaque】**；不得按名称伪造成标准加粗或下划线，语义仍由原语料定义和 XeLaTeX 决定。
    - **窄范围与真实差异**：只改 `apps/web/latex/blocks.mjs`、`apps/web/latex/inline.mjs` 的 opaque 诊断出口、`apps/web/src/editor/source-sync.js` 的既有保护调用及 `tests/latex.test.mjs`，不新增渲染器。`blocks.mjs:467-487,525-534` 已把不能安全解析的块保留为 Raw，`inline.mjs:117` 对未知命令返回 null，`latex-codec.js:201` 原样序列化 raw；`source-sync.js:16-18,77-87` 又要求非规范/Raw 内容不做富文本局部替换。应保留这些保护，只补充明确能力和引擎诊断，不能把 Raw 改成看似排版的普通文本。
-   - **验证**：本步 opaque 项只验原始字节、选项、注释、环境边界和诊断，以及 Source 导出交给真实 XeLaTeX 后保留其真实成功/错误；不要求浏览器 PDF 视觉一致。逐 ID 做导入—导出—再导入和相邻中文/英文/CJK–Latin 段落不受污染测试，未知命令不得吞掉后续可编辑正文或公式。
+   - **验证**：本步 opaque 项验原始字节、选项、注释、环境边界和诊断，并按[阶段一共用 opaque 验收](03-block-1a.md#7-把特殊选项和复杂环境固定在-opaquesource-边界杜绝静默映射)核对位置、跨页及失败状态。逐 ID 做导入—导出—再导入和相邻中文/英文/CJK–Latin 段落不受污染测试，未知命令不得吞掉后续可编辑正文或公式。
 
 9. **最后验收当前段落、engine 回写和跨 documentclass 稳定性，不扩大任何分类。**
    - **窄范围**：只改前述模块的直接调用点及 `apps/web/src/editor/source-sync.js`、`apps/web/src/editor/latex-codec.js` 的既有回归和 `tests/chinese-xelatex.spec.mjs`；只有测试证明回写缺陷时才修改对应调用点，不新增 UI、不处理其他审计块。
    - **布局验收**：常见最小布局逐项覆盖当前段落中文、英文、CJK–Latin 的 family/series/shape/size、断行、baseline 和行/段高度，覆盖局部进入/退出、字体加载后重测和公式局部尺寸；仅参数项只比较其实际影响段落，未生效选项必须保持稳定而非随机改变布局。沿用真实 XeLaTeX PDF 的文本、字体、逐字/逐行坐标与日志证据，不用肉眼截图代替度量。
    - **回写验收**：重复执行导入、局部文字/公式编辑、undo/redo、Xe 引擎重解析、导出和再导入，验证 engine 选择不来回跳变、字体缓存不串引擎、断行/基线/高度不累积漂移，未编辑 preamble、选项、注释和 opaque 块逐字节不变。article 已有文字及行内/展示公式编辑应在复用相同正文的 book/report/ctex 类中保持可用，但不为此添加控件。
-   - **分类验收**：opaque 只验保真与诊断，不能为了“全部通过”把它改称视觉支持；仅参数不能长成完整宏包解释器。最终自动比对 02 的 160 个 P ID 和 15 个 E ID，运行本块聚焦测试、现有 editor/Source/数学回归和只读 LuaLaTeX 回归，确认 LuaLaTeX 专用逻辑及桌面 Lua native session 零改动。
+   - **分类验收**：opaque 验保真、诊断与权威占位，完整内容由 XeLaTeX 排版；仅参数不能长成完整宏包解释器。最终自动比对 02 的 160 个 P ID 和 15 个 E ID，运行本块聚焦测试、现有 editor/Source/数学回归和只读 LuaLaTeX 回归，确认 LuaLaTeX 专用逻辑及桌面 Lua native session 零改动。
 
 ## Agent 执行要求
 
 - 严格按上述 1→9 顺序拆成顺序子任务；每次只执行当前步骤列出的窄文件范围，不改无关代码，不增加 UI，不修改任何 LuaLaTeX 专用逻辑或桌面 Lua native session。
 - 当前子任务必须完成实现、聚焦单测、源码往返和其分类要求的验证，全部通过且无已知缺陷后才能开始下一子任务；不得用“后续再修”、跳过失败用例、放宽断言或把 opaque 称为已排版来推进。发现前序根因时回到最早负责步骤修复，并重跑其后相关验证。
-- 不得删除、合并或遗漏任一原 ID/选项；分类收缩的是前端渲染深度，不是源码覆盖。常见最小布局和仅参数按当前段落完成验证，opaque 只完成保真、诊断和真实 XeLaTeX 执行链验证；不要求为 opaque 补齐宏包算法或视觉 PDF 对齐。
+- 不得删除、合并或遗漏任一原 ID/选项；分类收缩的是前端渲染深度，不是源码覆盖。常见最小布局和仅参数按当前段落完成验证，opaque 完成保真、诊断和真实 XeLaTeX 权威占位验收，宏包算法由 XeLaTeX 执行。
 - 每步先核对相关权威手册和实际 TeX Live 版本，再改代码；字体和 CJK 证据至少包含编译日志、嵌入字体、提取文本及逐字/逐行坐标。中文、英文、CJK–Latin、局部作用域、公式编辑和 engine 回写均须按步骤验收，不能只做 happy path。
 - 完成整个工作流程，不走捷径；每完成一个分块后重新打开并阅读 `docs/xelatex-documentclass-audit/workflow.md`，核对下一步要求后才继续。本块结束时再次核对 175 个 ID、三类能力边界和最终 diff，确认没有混入 LuaLaTeX、其他块或新 UI 改动。
