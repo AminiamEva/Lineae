@@ -585,8 +585,9 @@ export function importBlock(block, options={}) {
   if (content && !content.length) {
     if (/%/.test(text)) return rawNode(block);
     // Declaration-only lines produce no output in TeX. Keep their bytes as an
-    // invisible layout command instead of an empty paragraph.
-    if (text.trim()) return {type:'layoutCommand', attrs:{command:text.trim()}};
+    // invisible layout command instead of an empty paragraph. \noindent still
+    // needs its editable paragraph: it is the paragraph switch, not a declaration.
+    if (text.trim() && !/^\\(?:no)?indent(?![A-Za-z])/.test(text.trim())) return {type:'layoutCommand', attrs:{command:text.trim()}};
   }
   if (content) {
     const declaration=declarationAttrs(options.declaration??null,track.end);
