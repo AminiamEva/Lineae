@@ -19,8 +19,10 @@ const cache=new WeakMap();
 export function documentNumbers(doc){
  if(cache.has(doc))return cache.get(doc);
  const profile=counterProfile(doc.attrs?.layoutPreamble??''),headings=new Map(headingOutline(doc).map(item=>[item.position,item]));
- const counters={chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0},objects=new Map(),labels=[];let appendix=false,current={number:null,title:'',kind:'label'};
- const add=(key,details)=>{if(!key)return;const old=labels.find(item=>item.key===key);if(old){Object.assign(old,{ambiguous:true,number:null,position:null});return;}labels.push({key,...details});};
+ const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0},profile.initialCounters??{}),objects=new Map(),labels=[];let appendix=false;
+ const record=details=>({number:null,page:null,title:'',kind:'label',type:'label',anchor:null,position:null,...details});
+ let current=record({});
+ const add=(key,details)=>{if(!key)return;const old=labels.find(item=>item.key===key);if(old){Object.assign(old,{ambiguous:true,number:null,page:null,position:null,anchor:null});return;}labels.push({key,...record(details)});};
  doc.descendants((node,position,parent)=>{
   if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
   if(node.type.name==='appendixStart'){appendix=true;delete profile.formats[profile.chapters?'chapter':'section'];counters.chapter=profile.chapters?0:counters.chapter;counters.section=0;counters.subsection=0;return false;}
@@ -31,25 +33,24 @@ export function documentNumbers(doc){
     Object.assign(counters,heading.counters);
     for(const [name,parent] of Object.entries(profile.resets))if(changed.has(parent))counters[name]=0;
    }
-   current={number:heading.number||null,title:heading.text,kind:'heading',position};add(node.attrs.label,current);
-  }
-  if(node.type.name==='mathBlock'){
-   const rows=numberedMathRows(node.attrs).map(row=>{
-    if(row.unnumbered&&row.tag===undefined)return {...row,number:null};
-    // TeX's explicit tags replace the automatic number and do not step it.
-    const number=row.tag??formatCounter('equation',{...counters,equation:++counters.equation},profile,appendix);
-    current={number,title:node.attrs.latex,kind:'equation',position};add(row.label??(row.index===(node.attrs.labelRow??0)?node.attrs.label:null),current);return {...row,number};
-   });objects.set(position,{kind:'equation',rows});
-  }
-  const kind=node.type.name==='table'?'table':['documentImage','subfigures'].includes(node.type.name)?'figure':null;
-  if(kind&&parent?.type.name!=='subfigures'){
-   const numbered=hasNumberedCaption(node.attrs)&&node.attrs.captionNumbered!==false;
-   const number=numbered?formatCounter(kind,{...counters,[kind]:++counters[kind]},profile,appendix):null;
-   current={number,title:node.attrs.caption??node.attrs.path??'',kind,position};
-   if(numbered)objects.set(position,current);add(node.attrs.label,current);
-  }
-  if(node.type.name==='raw')current={kind:'label',number:null,title:'',position:null};
-  if(node.type.name==='label')add(node.attrs.key,current.kind==='label'?{...current,position}:current);
+    current=record({number:heading.number||null,title:heading.text,kind:'heading',type:heading.command,anchor:heading.number?`${heading.command}.${heading.number}`:null,position});add(node.attrs.label,current);
+   }
+   if(node.type.name==='mathBlock'){
+    const rows=numberedMathRows(node.attrs).map(row=>{
+     if(row.unnumbered&&row.tag===undefined)return {...row,number:null};
+     // TeX's explicit tags replace the automatic number and do not step it.
+     const number=row.tag??formatCounter('equation',{...counters,equation:++counters.equation},profile,appendix);
+     current=record({number,title:node.attrs.latex,kind:'equation',type:'equation',anchor:number?`equation.${number}`:null,position});add(row.label??(row.index===(node.attrs.labelRow??0)?node.attrs.label:null),current);return {...row,number};
+    });objects.set(position,{kind:'equation',rows});
+   }
+   const kind=node.type.name==='table'?'table':['documentImage','subfigures'].includes(node.type.name)?'figure':null;
+   if(kind&&parent?.type.name!=='subfigures'){
+    const numbered=hasNumberedCaption(node.attrs)&&node.attrs.captionNumbered!==false;
+    const number=numbered?formatCounter(kind,{...counters,[kind]:++counters[kind]},profile,appendix):null;
+    current=record({number,title:node.attrs.caption??node.attrs.path??'',kind,type:kind,anchor:number?`${kind}.${number}`:null,position});
+    if(numbered)objects.set(position,current);add(node.attrs.label,current);
+   }
+   if(node.type.name==='label')add(node.attrs.key,current.kind==='label'?{...current,position}:current);
  });
  const result={profile,headings,objects,labels};cache.set(doc,result);return result;
 }

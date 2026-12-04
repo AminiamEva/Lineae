@@ -3,6 +3,8 @@ import {eolAt} from '../../latex/eol.mjs';
 import {importBlocks} from '../editor/latex-codec.js';
 import {sourceProjection,richSourceChanges} from '../editor/source-sync.js';
 import {includeEdges,referenceTarget} from './include-operations.mjs';
+import {staticCommands} from '../../latex/source-structure.mjs';
+import {referenceFilePath} from './reference-paths.mjs';
 
 // Replace the preamble of a computed draft with a rewritten one. The draft was
 // computed from the compose-time source, so it must still begin with the old
@@ -32,11 +34,29 @@ function regionFor(text, from, to, file, key, continuation, beforeReference) {
   return region;
 }
 
-export function composeProject(project, rootId, {boundariesOnly=false,repeated='reject'}={}) {
-  const result = {rootId,repeated,hasRepeated:false,repeatedFiles:new Set(),regions:[],sources:new Map(),issues:[],content:[]};
+const importCommands=/^\\(sub)?(?:import|inputfrom)$/;
+
+function importedReferences(source, commands, offset) {
+  return commands.flatMap(token=>{
+    const kind=importCommands.exec(token.value);
+    if(!kind)return [];
+    const args=/^\*?\s*\{([^{}]*)\}\s*\{([^{}]+)\}/.exec(source.slice(token.end));
+    if(!args)return [];
+    return [{command:'import',relative:Boolean(kind[1]),directory:args[1].trim(),path:args[2].trim(),
+      start:offset+token.index,end:offset+token.end+args[0].length,status:'literal'}];
+  });
+}
+
+export function composeProject(project, rootId, {boundariesOnly=false,repeated='reject',engine}={}) {
+  const result = {rootId,repeated,engine,hasRepeated:false,repeatedFiles:new Set(),regions:[],sources:new Map(),issues:[],content:[]};
   const included = new Map();
   let expanded=0;
-  function visit(id, ancestry) {
+  const preamble=engine==='xelatex' ? parseDocument(project.file(rootId).draft,{fragment:true})?.start : '';
+  // shortcut: cover the stock subfiles loader, check its import context before handling custom loaders or subfileinclude.
+  const packages = preamble ? [...staticCommands(preamble)].filter(token=>token.value==='\\usepackage') : [];
+  const uses = name => packages.some(({end})=>new RegExp('^\\s*\\{'+name+'\\}').test(preamble.slice(end)));
+  const subfiles=uses('subfiles'), imports=uses('import');
+  function visit(id, ancestry, importOwner) {
     const file = project.file(id);
     if (ancestry.has(id)) { result.issues.push('Cycle: ' + file.path); return; }
     if(repeated==='all'&&++expanded>10000){
@@ -56,6 +76,8 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
     if (!document) { result.issues.push('Invalid TeX: ' + file.path); return; }
     const start = document.start.length;
     const limit = source.length - document.end.length;
+    const commands = subfiles || imports ? [...staticCommands(source.slice(start,limit))] : [];
+    const literalStarts = new Set(commands.map(token=>start+token.index));
     let position = start;
     const append = (end,beforeReference=false) => {
       const key=String(result.regions.length);
@@ -66,12 +88,30 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
       result.content.push({type:'projectRegion',attrs:{regionKey:region.key,path:file.path,trail:[...ancestry].map(parent=>project.file(parent).path)},content:region.doc?.content??[]});
     };
     const nextAncestry = new Set(ancestry).add(id);
-    for (const reference of includeEdges(source)) {
+    const references=includeEdges(source,{subfiles});
+    if(imports)references.push(...importedReferences(source.slice(start,limit),commands,start));
+    for (const reference of references.sort((left,right)=>left.start-right.start)) {
       const end = reference.end ?? reference.to + 1;
-      if (reference.start < start || end > limit) continue;
+      if (reference.start < position || end > limit) continue;
+      const subfile=reference.command==='subfile', imported=reference.command==='import';
+      if ((subfile||importOwner&&!imported) && !literalStarts.has(reference.start)) continue;
+      if ((subfile||imported) &&
+          (!/(?:^\s*|\r?\n[ \t]*\r?\n[ \t]*)$/.test(source.slice(start,reference.start)) ||
+           !/^(?:\s*$|[ \t]*\r?\n[ \t]*\r?\n)/.test(source.slice(end,limit)))) continue;
+      let child,childImportOwner=importOwner;
+      if(imported){
+        // Use a filename as the anchor because the resolver takes an owner path.
+        const directory=reference.directory;
+        const anchor=directory?directory.replace(/\/+$/,'')+'/main.tex':'main.tex';
+        childImportOwner=referenceFilePath(reference.relative?importOwner:null,anchor);
+        if(childImportOwner)child=referenceTarget(project,{...reference,command:'subfile'},childImportOwner);
+        if(child&&parseDocument(child.draft)?.start)child=undefined;
+      }else if(subfile){
+        child=referenceTarget(project,reference,importOwner);
+        if(child)childImportOwner=child.path;
+      }else child=referenceTarget(project,reference,importOwner??file.path);
       append(reference.start,true);
-      const child = referenceTarget(project,reference,file.path);
-      if (reference.status === 'literal' && child && !child.missing) visit(child.id,nextAncestry);
+      if (reference.status === 'literal' && child && !child.missing) visit(child.id,nextAncestry,childImportOwner);
       else result.issues.push('Unresolved include: ' + reference.path);
       position = end;
     }

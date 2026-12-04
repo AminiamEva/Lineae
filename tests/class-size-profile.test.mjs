@@ -153,9 +153,14 @@ test('unknown classes and illegal sizes keep the display fallback non-authoritat
   assert.equal(illegal.classSizeAuthoritative, false);
   assert.deepEqual(illegal.unsupportedClassOptions, ['13pt']);
 
-  // Class options are processed in order; the last implemented size wins while
-  // the unused spelling stays reported in unsupportedClassOptions.
-  assert.equal(typesetProfile('\\documentclass[12pt,10pt]{article}').classSize, 10);
+  for (const className of ['article','report','book','extarticle','extbook']) {
+    for (const options of ['12pt,10pt','10pt,12pt']) {
+      const source='\\documentclass['+options+']{'+className+'}';
+      assert.equal(typesetProfile(source).classSize,12);
+      assert.equal(typesetProfile(source).classOptionsRaw,options);
+    }
+  }
+  assert.equal(typesetProfile('\\documentclass[17pt,8pt]{extbook}').classSize,17);
   const mixed = typesetProfile('\\documentclass[9pt,12pt]{article}');
   assert.equal(mixed.classSize, 12);
   assert.equal(mixed.classSizeAuthoritative, true);

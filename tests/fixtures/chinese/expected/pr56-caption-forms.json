@@ -932,8 +932,8 @@
  ],
  "fonts": [
   {
-   "name": "KMLEYF+FandolSong-Regular-Identity-H",
-   "prefix": "KMLEYF",
+   "name": "MXYLAJ+FandolSong-Regular-Identity-H",
+   "prefix": "MXYLAJ",
    "base": "FandolSong-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -942,8 +942,8 @@
    "unicode": false
   },
   {
-   "name": "LGSQIN+LMRoman10-Regular-Identity-H",
-   "prefix": "LGSQIN",
+   "name": "JFDEVR+LMRoman10-Regular-Identity-H",
+   "prefix": "JFDEVR",
    "base": "LMRoman10-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -952,8 +952,8 @@
    "unicode": true
   },
   {
-   "name": "ZJHAYD+CMMI10",
-   "prefix": "ZJHAYD",
+   "name": "BRDAEV+CMMI10",
+   "prefix": "BRDAEV",
    "base": "CMMI10",
    "type": "Type 1C",
    "encoding": "Builtin",
@@ -962,8 +962,8 @@
    "unicode": true
   },
   {
-   "name": "WWVPVN+CMR7",
-   "prefix": "WWVPVN",
+   "name": "JGFJZW+CMR7",
+   "prefix": "JGFJZW",
    "base": "CMR7",
    "type": "Type 1C",
    "encoding": "Builtin",
@@ -1002,8 +1002,8 @@
    "unicode": false
   },
   {
-   "name": "JRWFLS+LMRoman9-Regular-Identity-H",
-   "prefix": "JRWFLS",
+   "name": "HLAEZY+LMRoman9-Regular-Identity-H",
+   "prefix": "HLAEZY",
    "base": "LMRoman9-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -1012,8 +1012,8 @@
    "unicode": true
   },
   {
-   "name": "PQUOKR+CMMI9",
-   "prefix": "PQUOKR",
+   "name": "QLXDPH+CMMI9",
+   "prefix": "QLXDPH",
    "base": "CMMI9",
    "type": "Type 1C",
    "encoding": "Builtin",
@@ -1022,8 +1022,8 @@
    "unicode": true
   },
   {
-   "name": "CDODAI+CMR6",
-   "prefix": "CDODAI",
+   "name": "JZNGMF+CMR6",
+   "prefix": "JZNGMF",
    "base": "CMR6",
    "type": "Type 1C",
    "encoding": "Builtin",
@@ -1032,8 +1032,8 @@
    "unicode": true
   },
   {
-   "name": "WQEJIP+CMSY10",
-   "prefix": "WQEJIP",
+   "name": "URIPOG+CMSY10",
+   "prefix": "URIPOG",
    "base": "CMSY10",
    "type": "Type 1C",
    "encoding": "Builtin",
@@ -1042,8 +1042,8 @@
    "unicode": true
   },
   {
-   "name": "GASPOR+CMR10",
-   "prefix": "GASPOR",
+   "name": "HERPPF+CMR10",
+   "prefix": "HERPPF",
    "base": "CMR10",
    "type": "Type 1C",
    "encoding": "Builtin",
@@ -1067,7 +1067,7 @@
     "text": "图",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 324.75,
     "y": 180
@@ -1076,7 +1076,7 @@
     "text": "1",
     "bold": false,
     "font": "LMRoman10-Regular",
-    "family": "LGSQIN+LMRoman10",
+    "family": "JFDEVR+LMRoman10",
     "size": 15,
     "x": 339.75,
     "y": 180
@@ -1085,7 +1085,7 @@
     "text": "图",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 279,
     "y": 225.75
@@ -1094,7 +1094,7 @@
     "text": "2:",
     "bold": false,
     "font": "LMRoman10-Regular",
-    "family": "LGSQIN+LMRoman10",
+    "family": "JFDEVR+LMRoman10",
     "size": 15,
     "x": 294,
     "y": 225.75
@@ -1103,7 +1103,7 @@
     "text": "标题在图形上方。",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 308.25,
     "y": 225.75
@@ -1130,7 +1130,7 @@
     "text": "星号标题",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 303,
     "y": 485.25
@@ -1139,7 +1139,7 @@
     "text": "x",
     "bold": false,
     "font": "CMMI10",
-    "family": "ZJHAYD+CMMI10",
+    "family": "BRDAEV+CMMI10",
     "size": 15,
     "x": 351.75,
     "y": 486
@@ -1148,7 +1148,7 @@
     "text": "1",
     "bold": false,
     "font": "CMR7",
-    "family": "WWVPVN+CMR7",
+    "family": "JGFJZW+CMR7",
     "size": 10,
     "x": 357.75,
     "y": 490.5
@@ -1157,7 +1157,7 @@
     "text": "。",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 363,
     "y": 485.25
@@ -1175,7 +1175,7 @@
     "text": "图",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 246,
     "y": 637.5
@@ -1184,7 +1184,7 @@
     "text": "3:",
     "bold": false,
     "font": "LMRoman10-Regular",
-    "family": "LGSQIN+LMRoman10",
+    "family": "JFDEVR+LMRoman10",
     "size": 15,
     "x": 260.25,
     "y": 637.5
@@ -1193,7 +1193,7 @@
     "text": "源码软换行在这里折叠为空格。",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 274.5,
     "y": 637.5
@@ -1211,7 +1211,7 @@
     "text": "图",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 303.75,
     "y": 789.75
@@ -1220,7 +1220,7 @@
     "text": "4:",
     "bold": false,
     "font": "LMRoman10-Regular",
-    "family": "LGSQIN+LMRoman10",
+    "family": "JFDEVR+LMRoman10",
     "size": 15,
     "x": 318.75,
     "y": 789.75
@@ -1229,7 +1229,7 @@
     "text": "第一行",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 332.25,
     "y": 789.75
@@ -1238,7 +1238,7 @@
     "text": "第二行",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 15,
     "x": 318,
     "y": 807
@@ -1247,7 +1247,7 @@
     "text": "1",
     "bold": false,
     "font": "LMRoman10-Regular",
-    "family": "LGSQIN+LMRoman10",
+    "family": "JFDEVR+LMRoman10",
     "size": 15,
     "x": 332.25,
     "y": 901.5
@@ -1348,7 +1348,7 @@
     "text": "(a)",
     "bold": false,
     "font": "LMRoman9-Regular",
-    "family": "JRWFLS+LMRoman9",
+    "family": "HLAEZY+LMRoman9",
     "size": 13,
     "x": 304.5,
     "y": 301.5
@@ -1357,7 +1357,7 @@
     "text": "子图一",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "KMLEYF+FandolSong",
+    "family": "MXYLAJ+FandolSong",
     "size": 13,
     "x": 321,
     "y": 301.5
@@ -1366,7 +1366,7 @@
     "text": "a",
     "bold": false,
     "font": "CMMI9",
-    "family": "PQUOKR+CMMI9",
+    "family": "QLXDPH+CMMI9",
     "size": 13,
     "x": 354.75,
     "y": 303
@@ -1375,7 +1375,7 @@
     "text": "1",
     "bold": false,
     "font": "CMR6",
-    "family": "CDODAI+CMR6",
+    "family": "JZNGMF+CMR6",
     "size": 9,
     "x": 360.75,
     "y": 306
@@ -1411,7 +1411,7 @@
     "text": "PT",
     "bold": false,
     "font": "CMSY10",
-    "family": "WQEJIP+CMSY10",
+    "family": "URIPOG+CMSY10",
     "size": 15,
     "x": 357,
     "y": 327
@@ -1546,7 +1546,7 @@
     "text": "= 0",
     "bold": false,
     "font": "CMR10",
-    "family": "GASPOR+CMR10",
+    "family": "HERPPF+CMR10",
     "size": 15,
     "x": 336.75,
     "y": 499.5
@@ -1564,7 +1564,7 @@
     "text": "8",
     "bold": false,
     "font": "CMR10",
-    "family": "GASPOR+CMR10",
+    "family": "HERPPF+CMR10",
     "size": 15,
     "x": 357,
     "y": 499.5
@@ -1681,7 +1681,7 @@
     "text": "= 0",
     "bold": false,
     "font": "CMR10",
-    "family": "GASPOR+CMR10",
+    "family": "HERPPF+CMR10",
     "size": 15,
     "x": 254.25,
     "y": 649.5
@@ -1699,7 +1699,7 @@
     "text": "8",
     "bold": false,
     "font": "CMR10",
-    "family": "GASPOR+CMR10",
+    "family": "HERPPF+CMR10",
     "size": 15,
     "x": 275.25,
     "y": 649.5
@@ -1753,7 +1753,7 @@
     "text": "= 10",
     "bold": false,
     "font": "CMR10",
-    "family": "GASPOR+CMR10",
+    "family": "HERPPF+CMR10",
     "size": 15,
     "x": 324.75,
     "y": 649.5
@@ -1798,7 +1798,7 @@
     "text": "= 2",
     "bold": false,
     "font": "CMR10",
-    "family": "GASPOR+CMR10",
+    "family": "HERPPF+CMR10",
     "size": 15,
     "x": 385.5,
     "y": 649.5
@@ -1834,7 +1834,7 @@
     "text": "= 1",
     "bold": false,
     "font": "CMR10",
-    "family": "GASPOR+CMR10",
+    "family": "HERPPF+CMR10",
     "size": 15,
     "x": 443.25,
     "y": 649.5

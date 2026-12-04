@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlock, importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 import {sourceProjection, richSourceChanges} from '../apps/web/src/editor/source-sync.js';
+import {standardOpaquePresentation} from '../apps/web/latex/source-structure.mjs';
 
 const wrap = body => '\\documentclass{article}\r\n\\begin{document}\n' + body + '\\end{document}\r\n';
 const document = text => {
@@ -17,12 +19,121 @@ const apply = (text, changes) => {
     value.slice(0,change.from) + change.insert + value.slice(change.to), text);
 };
 
+test('all 118 1D inventory IDs preserve source through projection and a neighboring edit',()=>{
+  const read=name=>readFileSync(new URL('../docs/xelatex-documentclass-audit/'+name,import.meta.url),'utf8');
+  const rows=text=>[...text.matchAll(/^\s*\|\s*([DPE]\d+)\s*\|\s*\x60([^\x60]+)\x60\s*\|\s*([^|]+)\|\s*([^|]+)/gm)];
+  const plan=read('03-block-1d.md');
+  const inventory=new Map(rows(read('01-corpus-inventory.md')).map(row=>[row[1],row]));
+  const breakdown=new Map(rows(read('02-work-breakdown.md').split('### 块 1D')[1].split('### 块 1E')[0]).map(row=>[row[1],row]));
+  const count={D:0,P:0,E:0};
+  for(const [,id,name,column] of breakdown.values()){
+    assert.match(plan,new RegExp('\\b'+id+'\\b'),id);
+    count[id[0]]++;
+    assert.equal(name,inventory.get(id)?.[2],id);
+    if(id[0]!=='E'){
+      assert.equal(column.trim(),inventory.get(id)?.[3].trim(),id);
+    }
+    const option=column.trim().replace(/^\x60|\x60$/g,'');
+    const argument=column.trim().startsWith('\x60')?'['+option+']':'';
+    const declaration=id[0]==='D'?'\\documentclass'+argument+'{'+name+'}':'\\documentclass{article}';
+    const pkg=id[0]==='P'?'\\usepackage'+argument+'{'+name+'}% keep':'';
+    for(const eol of ['\n','\r\n']){
+      const raw=id[0]==='E'?['\\begin{'+name+'}','Body.','\\end{'+name+'}'].join(eol):'\\unknown{Body.}';
+      const source=['\ufeff'+declaration,pkg,'\\begin{document}','Before 中文 $a$.','',raw,'',
+        'After 中文 $b$.','\\end{document}',''].join(eol);
+      const doc=document(source);
+      assert.deepEqual(doc.content.map(node=>node.type),['paragraph','raw','paragraph'],id);
+      const projection=sourceProjection(source,doc);
+      assert.ok(projection,id);
+      assert.deepEqual(richSourceChanges(projection,doc),[],id);
+      assert.deepEqual(document(source),doc,id);
+      const edited=structuredClone(doc);
+      edited.content[2].content[0].text='Edited 中文 ';
+      assert.equal(apply(source,richSourceChanges(projection,edited)),source.replace('After','Edited'),id);
+    }
+  }
+  assert.deepEqual(count,{D:9,P:99,E:10});
+});
+
+for (const [name, option] of [
+  ['comment',''], ['filecontents','[overwrite]{generated.tex}'], ['filecontents*','{generated.tex}'],
+]) {
+  test('literal '+name+' protects fake TeX boundaries and keeps surrounding paragraphs editable', () => {
+    const decoy=name==='comment'?'% \\end{comment}\n':'';
+    const raw='\\begin{'+name+'}'+option+'\r\n'+decoy+'{ unmatched $ \\input{fake}\r\n\\end{document}\n\\end{'+name+'}';
+    const source=wrap('Before 中文.\r\n\n'+raw+'\r\n\nAfter 中文 $x$.\\par\n');
+    const doc=document(source);
+    assert.deepEqual(doc.content.map(node=>node.type),['paragraph','raw','paragraph']);
+    assert.equal(doc.content[1].attrs.source.trimEnd(),raw);
+    const projection=sourceProjection(source,doc);
+    assert.ok(projection);
+    assert.deepEqual(richSourceChanges(projection,doc),[]);
+    const edited=structuredClone(doc);
+    edited.content[0].content[0].text='Edited 中文.';
+    assert.equal(apply(source,richSourceChanges(projection,edited)),source.replace('Before','Edited'));
+  });
+}
+
+test('filecontents in the preamble cannot replace the real document opening', () => {
+  const preamble='\ufeff\\begin{filecontents*}{generated.tex}\r\n\\begin{document}\n\\end{document}\r\n\\end{filecontents*}\n\\documentclass{article}\n';
+  const source=preamble+wrap('正文 English $x$.\n').replace('\\documentclass{article}\r\n','');
+  const parsed=parseDocument(source);
+  assert.equal(parsed.start,preamble+'\\begin{document}\n');
+  assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source);
+});
+
+test('certifies zero-layout comment only without an opaque redefinition or unbounded body', () => {
+  const preamble='\\documentclass{article}\n\\usepackage{comment}\n\\begin{document}\n';
+  const body='Before.\n\n\\begin{comment}\nText.\n\\end{comment}\n\nAfter.';
+  assert.equal(standardOpaquePresentation(preamble,body).get('comment'),'discard');
+  const include=preamble.replace('\\begin{document}','\\includecomment{comment}\n\\begin{document}');
+  assert.equal(standardOpaquePresentation(include,body).get('comment'),'include');
+  assert.equal(standardOpaquePresentation(include,body.replace('Text.','\\generated')),null);
+  assert.equal(standardOpaquePresentation(preamble,body.replace('\\end{comment}','')),null);
+  assert.equal(standardOpaquePresentation(preamble,body.replace('Before.','\\input{settings}\nBefore.')),null);
+  assert.equal(standardOpaquePresentation(preamble,body.replace('Before.\n\n','Before.\n')),null);
+  const filebody=body.replace('\\begin{comment}','\\begin{filecontents*}[overwrite]{literal.txt}').replace('\\end{comment}','\\end{filecontents*}');
+  assert.equal(standardOpaquePresentation(preamble,filebody).get('filecontents*'),'discard');
+  assert.equal(standardOpaquePresentation(preamble,filebody.replace('literal.txt','\\dynamic')),null);
+});
+
+test('explicit comment declarations control named previews and discards independently',()=>{
+  const preamble='\\documentclass{article}\n\\usepackage{comment}\n\\includecomment{thisone}\n\\excludecomment{notthisone}\n\\begin{document}\n';
+  const body=['Before.','\\begin{notthisone}\n{ broken \\input{fake}\n\\end{notthisone}',
+    '\\begin{thisone}\nVisible.\n\\end{thisone}','After.'].join('\n\n');
+  assert.deepEqual([...standardOpaquePresentation(preamble,body)],[['notthisone','discard'],['thisone','include']]);
+  assert.equal(standardOpaquePresentation(preamble.replace('excludecomment','includecomment'),body),null);
+  assert.equal(standardOpaquePresentation(preamble,body.replace('\\end{notthisone}',' \\end{notthisone}')),null);
+});
+
+test('1D step-one package declarations and custom environments round-trip as source', () => {
+  const packages=['comment','filecontents','catchfilebetweentags','filebetweentags','editfile'];
+  const environments=['preamble','latexonly','htmlonly','thisone','countedcomment',
+    'notthisone','conditional','redcomment','allversions*'];
+  for (const eol of ['\n','\r\n']) {
+    for (const name of environments) {
+      const packagesSource=packages.map(pkg=>'\\usepackage{'+pkg+'}').join(eol)+eol;
+      const raw='\\begin{'+name+'}'+eol+'English 中文 '+eol+'\\section{protected}'+eol+'\\end{'+name+'}';
+      const body=['Before English 中文 $a$.',raw,'After English 中文 $b$.'].join(eol+eol);
+      const source='\ufeff\\documentclass{article}'+eol+packagesSource+'\\begin{document}'+eol+body+eol+'\\end{document}'+eol;
+      const doc=document(source);
+      assert.deepEqual(doc.content.map(node=>node.type),['paragraph','raw','paragraph'],name);
+      assert.equal(doc.content[1].attrs.source.trimEnd(),raw,name);
+      const projection=sourceProjection(source,doc);
+      assert.ok(projection,name);
+      assert.deepEqual(richSourceChanges(projection,doc),[],name);
+      const edited=structuredClone(doc);
+      edited.content[2].content[0].text='Edited English 中文 ';
+      assert.equal(apply(source,richSourceChanges(projection,edited)),source.replace('After English','Edited English'),name);
+    }
+  }
+});
+
 for (const raw of [
   '  \\unknown[opt]{value} \r\n\n\r\n',
   '\\newcommand{\\example}[1]{\r\n  \\section{#1}\n}\r\n',
   '\\renewcommand\\example[1]{\\par \\textbf{#1}}\n',
   '\\dirtree{%\r\n.1 root.\n.2 \\section{literal}.\r\n}\n',
-  '\\begin{minipage}{.5\\textwidth}\r\n\\section{Inside}\n\n\\begin{minipage}{2cm}X\\end{minipage}\r\n\\end{minipage}\n',
   '\\begin{future}\n\\begin{other}\r\n\\section{Keep}\n\\end{other}\n\\end{future}',
 ]) {
   test('raw import and serialization preserve every byte: ' + JSON.stringify(raw.slice(0,45)), () => {
@@ -41,7 +152,6 @@ for (const raw of [
 
 for (const raw of [
   '\\begin{future}\r\n\\begin{future}\n\\section{Protected}\r\n\\end{future}\n\\end{future}',
-  '\\begin{minipage}{5cm}\n% \\end{minipage}\r\n\\begin{other}\n\\end{other}\r\n\\end{minipage}',
   '\\newcommand{\\example}{\r\n\\begin{future}\n\n\\section{Protected}\n\\end{future}\r\n}',
   '\\renewcommand{\\example}[1]{\\section{#1}\\par #1}',
   '\\dirtree{\n.1 \\section{Protected}.\r\n}',

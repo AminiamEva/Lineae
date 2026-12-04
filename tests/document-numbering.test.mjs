@@ -26,6 +26,14 @@ test('declarative names, counter formats, depth, and class options are honored',
  assert.equal(profile.openRight,false);assert.equal(profile.names.appendix,'Supplement');assert.equal(formatCounter('equation',{chapter:2,equation:4},profile,true),'B-IV');
  assert.equal(counterProfile('% \\documentclass{book}\n\\documentclass {report}').className,'report');
 });
+test('reference records carry type, title, anchor and page slot',()=>{
+ const numbering=documentNumbers(doc([heading('Main','chapter',{label:'chap:main'}),equation('e1'),image('f1'),table('t1')]));
+ const byKey=Object.fromEntries(numbering.labels.map(item=>[item.key,item]));
+ assert.deepEqual([byKey['chap:main'].type,byKey['chap:main'].title,byKey['chap:main'].anchor,byKey['chap:main'].page],['chapter','Main','chapter.1',null]);
+ assert.deepEqual([byKey.e1.type,byKey.e1.anchor,byKey.e1.title],['equation','equation.1.1','x']);
+ assert.deepEqual([byKey.f1.type,byKey.f1.anchor,byKey.f1.title],['figure','figure.1.1','Image']);
+ assert.deepEqual([byKey.t1.type,byKey.t1.anchor,byKey.t1.title],['table','table.1.1','Table']);
+});
 test('book chapters may start on recto while report chapters use the next page',()=>{
  const geometry={pageHeight:100,pageGap:10,marginTop:10,marginBottom:10};
  assert.deepEqual(planPagination([{top:10,height:15},{top:30,height:20,forceBreak:'odd'}],geometry).translations,[0,200]);

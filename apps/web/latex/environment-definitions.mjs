@@ -1,0 +1,295 @@
+import {sourceStructure, groupEnd} from './source-structure.mjs';
+
+// Kernel environments are the ones LaTeX2e defines itself. A preamble
+// \newenvironment/\renewenvironment of the same name still owns its meaning;
+// the list exists only to classify names the document never defines.
+const KERNEL_ENVIRONMENTS = new Set([
+  'document', 'abstract', 'titlepage', 'center', 'flushleft', 'flushright',
+  'quote', 'quotation', 'verse', 'enumerate', 'itemize', 'description',
+  'list', 'trivlist', 'minipage', 'picture', 'tabular', 'tabular*', 'array',
+  'figure', 'figure*', 'table', 'table*', 'samepage', 'sloppypar', 'lrbox',
+  'thebibliography', 'verbatim', 'verbatim*', 'math', 'displaymath', 'equation',
+  'eqnarray', 'eqnarray*', 'appendix', 'frontmatter', 'mainmatter', 'backmatter',
+]);
+
+// Environments contributed by packages, not by the kernel or this document.
+// Keep this table to the packages in this audit; a package that is not loaded
+// never grants an environment.
+const PACKAGE_ENVIRONMENTS = new Map([
+  ['verse', new Set(['altverse', 'patverse'])],
+  ['setspace', new Set(['spacing', 'doublespace'])],
+  ['fullwidth', new Set(['fullwidth'])],
+  ['varwidth', new Set(['varwidth'])],
+  ['tcolorbox', new Set(['tcolorbox', 'tcolorbox*'])],
+  ['multicol', new Set(['multicols', 'multicols*'])],
+  ['longtable', new Set(['longtable'])],
+  ['tabularx', new Set(['tabularx'])],
+  ['amsmath', new Set(['align', 'align*', 'alignat', 'alignat*', 'gather',
+    'gather*', 'multline', 'multline*', 'flalign', 'flalign*', 'equation*',
+    'split', 'cases', 'matrix', 'pmatrix', 'bmatrix', 'Bmatrix', 'vmatrix',
+    'Vmatrix'])],
+  ['amsthm', new Set(['proof'])],
+]);
+
+function skipTrivia(source, index) {
+  const pattern = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
+  pattern.lastIndex = index;
+  pattern.exec(source);
+  return pattern.lastIndex;
+}
+
+function braced(source, index) {
+  index = skipTrivia(source, index);
+  if (source[index] !== '{') return null;
+  const end = groupEnd(source, index);
+  return end < 0 ? null : {value: source.slice(index + 1, end - 1), end};
+}
+
+function bracketed(source, index) {
+  index = skipTrivia(source, index);
+  if (source[index] !== '[') return null;
+  const end = groupEnd(source, index);
+  return end < 0 ? null : {value: source.slice(index + 1, end - 1), end};
+}
+
+function controlSequence(source, index) {
+  const match = /^\\(?:[A-Za-z@]+|[\s\S])/.exec(source.slice(index));
+  return match ? {value: match[0], end: index + match[0].length} : null;
+}
+
+function optionalChain(source, index, limit = 2) {
+  const values = [];
+  for (let i = 0; i < limit; i++) {
+    const option = bracketed(source, index);
+    if (!option) break;
+    values.push(option.value);
+    index = option.end;
+  }
+  return {values, index};
+}
+
+function firstLine(source) {
+  return source.split(/[\r\n]/, 1)[0].trim();
+}
+
+// Parse the preamble only. The caller passes everything before
+// \begin{document}; loaded class/style files are read through `readFile` and
+// recurse so a project definition is attributed to the file that owns it.
+// This is not a TeX expander: unknown commands are kept as raw definition
+// source and never interpreted.
+export function parseEnvironmentDefinitions(source, {
+  origin = 'document', readFile = null, loaded = new Set(), depth = 0,
+} = {}) {
+  const definitions = new Map();
+  const commands = new Map();
+  const endDefs = new Map();
+  const documentClasses = [];
+  const packages = [];
+  const loads = [];
+
+  const record = (name, entry) => {
+    if (!name) return;
+    definitions.delete(name);
+    definitions.set(name, entry);
+  };
+
+  let skipUntil = 0;
+  for (const token of sourceStructure(source)) {
+    if (token.index < skipUntil) continue;
+    if (token.topLevel && token.kind === 'begin' && /^\\begin\{document\}/.test(token.value)) break;
+    if (token.kind !== 'command' && token.kind !== 'definition') continue;
+    const name = token.value;
+    // `definition` tokens already advanced past their replacement text.
+    const after = token.index + token.value.length;
+
+    if (name === '\\documentclass') {
+      const options = optionalChain(source, after);
+      const cls = braced(source, options.index);
+      if (cls) {
+        documentClasses.push({name: cls.value.trim(), options: options.values});
+        if (readFile) loads.push({kind: 'class', name: cls.value.trim()});
+        skipUntil = cls.end;
+      }
+      continue;
+    }
+    if (name === '\\usepackage' || name === '\\RequirePackage') {
+      const options = optionalChain(source, after);
+      const list = braced(source, options.index);
+      if (list) {
+        for (const item of list.value.split(',')) {
+          const pkg = item.trim();
+          if (!pkg) continue;
+          packages.push({name: pkg, options: options.values});
+          if (readFile) loads.push({kind: 'package', name: pkg});
+        }
+        skipUntil = list.end;
+      }
+      continue;
+    }
+    if (name === '\\newenvironment' || name === '\\renewenvironment' ||
+        name === '\\provideenvironment' || name === '\\NewDocumentEnvironment' ||
+        name === '\\RenewDocumentEnvironment') {
+      const env = braced(source, after);
+      if (!env) continue;
+      let cursor = env.end, arity = [], begin = null, end = null;
+      if (name.endsWith('DocumentEnvironment')) {
+        const spec = braced(source, cursor);
+        if (!spec) continue;
+        cursor = spec.end;
+      } else {
+        const options = optionalChain(source, cursor);
+        arity = options.values;
+        cursor = options.index;
+      }
+      begin = braced(source, cursor);
+      if (!begin) continue;
+      end = braced(source, begin.end);
+      if (!end) continue;
+      skipUntil = end.end;
+      record(env.value.trim(), {
+        name: env.value.trim(), kind: 'environment', origin,
+        declaration: name.slice(1), arity, begin: begin.value, end: end.value,
+        source: source.slice(token.index, end.end),
+      });
+      continue;
+    }
+    if (name === '\\newtcolorbox' || name === '\\renewtcolorbox') {
+      let cursor = after;
+      const init = bracketed(source, cursor);
+      if (init) cursor = init.end;
+      const env = braced(source, cursor);
+      if (!env) continue;
+      const options = optionalChain(source, env.end);
+      const config = braced(source, options.index);
+      skipUntil = (config ?? options).end;
+      record(env.value.trim(), {
+        name: env.value.trim(), kind: 'tcolorbox', origin,
+        declaration: name.slice(1), arity: options.values,
+        begin: config?.value ?? '', end: '',
+        source: source.slice(token.index, skipUntil),
+      });
+      continue;
+    }
+    if (/^\\(?:newcommand|providecommand|DeclareRobustCommand)$/.test(name)) {
+      let cursor = after;
+      if (source[cursor] === '*') cursor++;
+      cursor = skipTrivia(source, cursor);
+      let target = null;
+      if (source[cursor] === '{') {
+        const group = braced(source, cursor);
+        if (group) {
+          target = /^\s*\\([A-Za-z@]+)\s*$/.exec(group.value)?.[1];
+          cursor = group.end;
+        }
+      } else {
+        const command = controlSequence(source, cursor);
+        if (command) {
+          target = command.value.slice(1);
+          cursor = command.end;
+        }
+      }
+      if (!target) continue;
+      const options = optionalChain(source, cursor, 1);
+      const body = braced(source, options.index);
+      if (!body) continue;
+      skipUntil = body.end;
+      commands.set(target, {
+        name: target, kind: 'command', origin, arity: options.values,
+        body: body.value, source: source.slice(token.index, body.end),
+      });
+      continue;
+    }
+    if (name === '\\def' || name === '\\gdef' || name === '\\edef' || name === '\\xdef') {
+      const target = controlSequence(source, skipTrivia(source, after));
+      if (!target) continue;
+      const body = braced(source, target.end);
+      if (!body) continue;
+      skipUntil = body.end;
+      const match = /^end([A-Za-z@]+)$/.exec(target.value.slice(1));
+      if (match) endDefs.set(match[1], {
+        name: match[1], kind: 'command', origin, body: body.value,
+        source: source.slice(token.index, body.end),
+      });
+    }
+  }
+
+  for (const [name, command] of commands) {
+    const end = endDefs.get(name);
+    if (!end) continue;
+    record(name, {
+      name, kind: 'environment', origin, declaration: 'command',
+      arity: command.arity, begin: command.body, end: end.body,
+      source: command.source + end.source,
+    });
+  }
+
+  return {definitions, documentClasses, packages, loads};
+}
+
+function fileCandidates(load) {
+  return load.kind === 'class'
+    ? [load.name + '.cls', load.name + '.sty']
+    : [load.name + '.sty'];
+}
+
+// Resolve preamble declarations through the project's own file reader. A
+// missing file is not an error: the environment simply stays unresolved and
+// the caller keeps Raw instead of guessing.
+export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 8, origin = 'document'} = {}) {
+  const merged = {definitions: new Map(), documentClasses: [], packages: [], files: []};
+  const visited = new Set();
+  const visit = (text, origin, depth) => {
+    const parsed = parseEnvironmentDefinitions(text, {origin, readFile, depth});
+    for (const [name, entry] of parsed.definitions) merged.definitions.set(name, entry);
+    merged.documentClasses.push(...parsed.documentClasses);
+    merged.packages.push(...parsed.packages);
+    if (!readFile || depth >= maxDepth) return;
+    for (const load of parsed.loads) {
+      const key = load.kind + ':' + load.name;
+      if (visited.has(key)) continue;
+      visited.add(key);
+      for (const candidate of fileCandidates(load)) {
+        let content = null;
+        try { content = readFile(candidate); } catch { content = null; }
+        if (typeof content !== 'string') continue;
+        merged.files.push(candidate);
+        visit(content, candidate, depth + 1);
+        break;
+      }
+    }
+  };
+  visit(source, origin, 0);
+  return merged;
+}
+
+export function environmentOwner(name, loaded) {
+  const definition = loaded?.definitions?.get(name);
+  if (definition) {
+    return {name, owner: 'document', origin: definition.origin, definition};
+  }
+  if (KERNEL_ENVIRONMENTS.has(name)) return {name, owner: 'kernel'};
+  for (const pkg of loaded?.packages ?? []) {
+    if (PACKAGE_ENVIRONMENTS.get(pkg.name)?.has(name)) {
+      return {name, owner: 'package', package: pkg.name};
+    }
+  }
+  return {name, owner: 'unresolved'};
+}
+
+// The environments this block must distinguish even when the name suggests a
+// kernel meaning. `definitionMatters` forces the caller to look at the actual
+// begin/end code instead of trusting the name alone.
+export const AUDIT_ENVIRONMENTS = new Map([
+  ['minipage*', {kernel: false, definitionMatters: true}],
+  ['fullpage', {kernel: false, definitionMatters: true}],
+  ['center*', {kernel: false, definitionMatters: true}],
+  ['tightcenter', {kernel: false, definitionMatters: true}],
+  ['doubleline', {kernel: false, definitionMatters: true}],
+  ['blue', {kernel: false, definitionMatters: true}],
+  ['green', {kernel: false, definitionMatters: true}],
+  ['orange', {kernel: false, definitionMatters: true}],
+  ['red', {kernel: false, definitionMatters: true}],
+  ['yellow', {kernel: false, definitionMatters: true}],
+]);
+
+export {KERNEL_ENVIRONMENTS, PACKAGE_ENVIRONMENTS};

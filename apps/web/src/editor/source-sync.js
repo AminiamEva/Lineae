@@ -12,6 +12,9 @@ import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {parseTableFloat,sizeCommand} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
+import {kernelPictureUnit,pictureLabelChange} from '../../latex/picture.mjs';
+import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
+import {loadEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
 
 // This is a projection of the authoritative source, not a second document.
 // A rich edit may only replace a block whose original spelling round-trips
@@ -22,7 +25,7 @@ const referenceSubtrees=new WeakMap();
 function containsSourceReference(node){
   if(referenceSubtrees.has(node))return referenceSubtrees.get(node);
   const attrs=node.attrs;
-  const result=Boolean(attrs.sourceCommand || attrs.labelSource || attrs.environmentSource ||
+  const result=Boolean(attrs.sourceCommand || attrs.labelSource || attrs.environmentSource || node.marks.some(mark=>mark.type.name==='latexStyle') ||
     node.content.content.some(containsSourceReference));
   referenceSubtrees.set(node,result);
   return result;
@@ -75,20 +78,27 @@ export function sourceProjection(text, doc, options) {
 function projectBlocks(text, doc, options) {
   const parsed = parseDocument(text, options);
   if (!parsed) return null;
+  const styled=doc.content.some(function containsStyle(node){
+    return node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
+      node.marks?.some(mark=>mark.type==='latexStyle')||node.content?.some(containsStyle);
+  });
+  const definitions=styled?loadEnvironmentDefinitions(parsed.start):null;
+  let colors=definitions?colorContext(parsed.start,definitions.packages):null;
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw).length;
+    const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(serialize).join('').trim();
     const spelling=mathSpelling(raw,nodes)??paragraphSpelling(raw,canonical,nodes)??
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
-    const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text,
+    const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
       editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
       snapshot: JSON.stringify(nodes) };
     offset += raw.length;
     index += count;
+    colors=bodyColorContext(raw,colors);
     return block;
   });
   const editableBlocks=splitEditableBoundaries(blocks,doc);
@@ -247,6 +257,15 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
   for (const block of projection.blocks) {
     const nodes = doc.content.slice(block.index, block.index + block.count);
     if (JSON.stringify(nodes) === block.snapshot) continue;
+    if(nodes.length===1&&nodes[0].type==='raw'&&/^\s*\\begin\{picture\}/.test(block.raw)){
+      const original=JSON.parse(block.snapshot)[0]?.attrs?.source;
+      const unit=kernelPictureUnit(projection.text);
+      const offset=block.raw.indexOf(original);
+      const change=unit!==null&&offset>=0&&pictureLabelChange(original,nodes[0].attrs.source,unit);
+      if(!change)return null;
+      changes.push({...change,from:block.from+offset+change.from,to:block.from+offset+change.to});
+      continue;
+    }
     const typed=editProse && !block.editable && nodes.length===1
       ?typedProseChange(block,JSON.parse(block.snapshot)[0],nodes[0]):null;
     const patch = typed ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
@@ -810,7 +829,7 @@ function patchBlock(block,nodes) {
     const body = nodes.map(serialize).join('').trim();
     // Prove the new block also round-trips through the existing importer.
     const parsed = parseDocument('\\begin{document}\n' + body + '\n\\end{document}\n');
-    if (!parsed || parsed.blocks.flatMap(importBlocks).map(serialize).join('').trim() !== body) return null;
+    if (!parsed || parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors})).map(serialize).join('').trim() !== body) return null;
     const originalBody=block.spelling&&body.startsWith(block.spelling.canonical)
       ? block.spelling.original+body.slice(block.spelling.canonical.length) : body;
     // The rich paragraph may have spaces typed before the next word arrives.

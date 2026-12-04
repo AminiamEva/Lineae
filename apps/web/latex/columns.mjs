@@ -1,6 +1,5 @@
 // Byte-preserving reads and edits of the class onecolumn/twocolumn options.
-// The class processes its options in source order, so the last one wins and
-// every other option keeps its original text, order and whitespace.
+// Keep every unrelated option in its original order and whitespace.
 function classMatch(preamble) {
   return /\\documentclass(\s*)(?:\[([^\]]*)\])?(\s*)\{([^{}]+)\}/.exec(preamble);
 }
@@ -25,14 +24,16 @@ function optionSpans(raw) {
 function layoutSpans(raw) {
   return optionSpans(raw).filter(span => span.text === 'twocolumn' || span.text === 'onecolumn');
 }
-export function readGlobalColumns(preamble = '') {
-  const raw = classMatch(preamble)?.[2] ?? '';
-  return layoutSpans(raw).at(-1)?.text === 'twocolumn' ? 2 : 1;
+export function readGlobalColumns(preamble = '', engine) {
+  const match = classMatch(preamble);
+  const spans = layoutSpans(match?.[2] ?? '');
+  const standard = engine==='xelatex' && /^(?:article|report|book|extarticle|extbook)$/.test(match?.[4]);
+  return (standard ? spans.some(span=>span.text==='twocolumn') : spans.at(-1)?.text==='twocolumn') ? 2 : 1;
 }
-export function writeGlobalColumns(preamble = '', count = 1) {
+export function writeGlobalColumns(preamble = '', count = 1, engine) {
   const source = String(preamble ?? '');
   const columns = Number(count) === 2 ? 2 : 1;
-  if (readGlobalColumns(source) === columns) return source;
+  if (readGlobalColumns(source,engine) === columns) return source;
   const match = classMatch(source);
   if (!match) return source;
   const [whole, before, raw, after, className] = match;

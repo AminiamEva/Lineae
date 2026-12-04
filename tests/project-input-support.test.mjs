@@ -21,3 +21,10 @@ test('complete templates through fragment descendants are detected without chang
  const next=projectInputSource(p,'main',root);
  assert.ok(next.includes('\\usepackage{docmute}'));assert.equal(p.file('leaf').draft,leaf);
 });
+
+test('XeLaTeX leaves input to the already loaded standalone package',()=>{
+ const child='\\documentclass{standalone}\n\\begin{document}\nChild.\n\\end{document}\n';
+ const source=root.replace('\\begin{document}','\\usepackage{standalone}\n\\begin{document}');
+ assert.equal(projectInputSource(project(child),'main',source,'xelatex'),source);
+ assert.match(projectInputSource(project(child),'main',source,'lualatex'),/lineae-docmute/);
+});

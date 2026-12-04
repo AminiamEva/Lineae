@@ -76,6 +76,7 @@ function normalized(nodes) {
 function walk(dir) {
   const found = [];
   for (const name of readdirSync(dir)) {
+    if (name === 'build') continue;
     const full = join(dir, name);
     if (statSync(full).isDirectory()) found.push(...walk(full));
     else if (name.endsWith('.tex')) found.push(full);

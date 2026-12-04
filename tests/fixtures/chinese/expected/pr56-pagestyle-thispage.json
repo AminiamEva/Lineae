@@ -120,8 +120,8 @@
  ],
  "fonts": [
   {
-   "name": "WLUABL+LMRoman12-Bold-Identity-H",
-   "prefix": "WLUABL",
+   "name": "HLMRFL+LMRoman12-Bold-Identity-H",
+   "prefix": "HLMRFL",
    "base": "LMRoman12-Bold",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -130,8 +130,8 @@
    "unicode": true
   },
   {
-   "name": "GKQGIR+FandolSong-Bold-Identity-H",
-   "prefix": "GKQGIR",
+   "name": "AXVUTO+FandolSong-Bold-Identity-H",
+   "prefix": "AXVUTO",
    "base": "FandolSong-Bold",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -140,8 +140,8 @@
    "unicode": false
   },
   {
-   "name": "COJRHX+FandolSong-Regular-Identity-H",
-   "prefix": "COJRHX",
+   "name": "YXSCGU+FandolSong-Regular-Identity-H",
+   "prefix": "YXSCGU",
    "base": "FandolSong-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -150,8 +150,8 @@
    "unicode": false
   },
   {
-   "name": "SSEBWC+LMRomanSlant10-Regular-Identity-H",
-   "prefix": "SSEBWC",
+   "name": "WATGNM+LMRomanSlant10-Regular-Identity-H",
+   "prefix": "WATGNM",
    "base": "LMRomanSlant10-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -160,8 +160,8 @@
    "unicode": true
   },
   {
-   "name": "SXYRET+FandolKai-Regular-Identity-H",
-   "prefix": "SXYRET",
+   "name": "RYMWPW+FandolKai-Regular-Identity-H",
+   "prefix": "RYMWPW",
    "base": "FandolKai-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -170,8 +170,8 @@
    "unicode": false
   },
   {
-   "name": "HZOLQB+LMRoman10-Regular-Identity-H",
-   "prefix": "HZOLQB",
+   "name": "DZRNYU+LMRoman10-Regular-Identity-H",
+   "prefix": "DZRNYU",
    "base": "LMRoman10-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -186,7 +186,7 @@
     "text": "1",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "WLUABL+LMRoman12",
+    "family": "HLMRFL+LMRoman12",
     "size": 22,
     "x": 70.5,
     "y": 69.75
@@ -195,7 +195,7 @@
     "text": "首页",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "GKQGIR+FandolSong",
+    "family": "AXVUTO+FandolSong",
     "size": 22,
     "x": 95.25,
     "y": 68.25
@@ -204,7 +204,7 @@
     "text": "首页正文。",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "COJRHX+FandolSong",
+    "family": "YXSCGU+FandolSong",
     "size": 15,
     "x": 92.25,
     "y": 102
@@ -215,7 +215,7 @@
     "text": "2",
     "bold": false,
     "font": "LMRomanSlant10-Regular",
-    "family": "SSEBWC+LMRomanSlant10",
+    "family": "WATGNM+LMRomanSlant10",
     "size": 15,
     "x": 70.5,
     "y": 33
@@ -224,7 +224,7 @@
     "text": "次页",
     "bold": false,
     "font": "FandolKai-Regular",
-    "family": "SXYRET+FandolKai",
+    "family": "RYMWPW+FandolKai",
     "size": 15,
     "x": 87,
     "y": 32.25
@@ -233,7 +233,7 @@
     "text": "2",
     "bold": false,
     "font": "LMRoman10-Regular",
-    "family": "HZOLQB+LMRoman10",
+    "family": "DZRNYU+LMRoman10",
     "size": 15,
     "x": 594,
     "y": 33

@@ -66,6 +66,28 @@ test('explicit linespread, fontsize and pagestyle win', () => {
   assert.equal(typesetProfile('\\documentclass{ctexart}\\pagestyle{plain}').pageStyle, 'plain');
 });
 
+test('XeLaTeX paragraph font ignores deferred settings and selects the last literal linespread',()=>{
+ const source=String.raw`
+\documentclass{article}
+\fontsize{12}{16}\selectfont
+\linespread{1.1}
+\ifdefined\directlua\linespread{2}\fi
+\newcommand{\other}{\linespread{3}\fontsize{24}{32}\selectfont}
+\linespread{1.25}
+`.trim();
+ const profile=typesetProfile(source);
+ const reference=typesetProfile('\\documentclass{article}\\fontsize{12}{16}\\selectfont\\linespread{1.25}');
+ assert.equal(profile.fontSize,reference.fontSize);
+ assert.equal(profile.lineHeight,reference.lineHeight);
+ assert.equal(profile.lineHeight,'19.9253pt');
+ const document=typesetProfile(source+'\n\\begin{document}');
+ assert.equal(document.lineHeight,'14.9440pt');
+ assert.equal(document.fontSize,typesetProfile('').fontSize);
+ assert.equal(typesetProfile('\\documentclass{article}\\fontsize{12}{16}').fontSize,typesetProfile('').fontSize);
+ assert.equal(typesetProfile(source+'\n\\setlength{\\parindent}{8pt}\\begin{document}').paragraphIndent,'7.9701pt');
+ assert.equal(typesetProfile(source+'\n\\parindent=0pt\\begin{document}').paragraphIndent,'0.0000pt');
+});
+
 test('standard ctex package, chaptered classes and non-ctex documents', () => {
   const packaged = typesetProfile('\\documentclass{article}\\usepackage[UTF8]{ctex}');
   const ctexart = typesetProfile('\\documentclass[fontset=fandol]{ctexart}');

@@ -3202,10 +3202,10 @@ const server=createServer(async(req,res)=>{
     const {parseDocument}=await import('../apps/web/latex/document.mjs');
     const {start:basePreamble}=parseDocument(twoColumns),body=twoColumns.slice(basePreamble.length);
     const furniture=readPageFurniture(basePreamble);
-    furniture.enabled=true;
+    furniture.headerEnabled=true;
     const enabledPreamble=writePageFurniture(basePreamble,furniture);
     await revealToolbar(page);await page.locator('[data-group=headerFooter]').click();
-    await page.getByRole('switch',{name:'Enable header/footer'}).click();
+    await page.getByRole('switch',{name:'Enable header',exact:true}).click();
     await verifyLayout(enabledPreamble+body);
     const header=page.locator('.hf-cell input[data-region=header][data-slot=left][data-parity=odd]');
     await header.fill('Native Header');

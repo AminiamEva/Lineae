@@ -16,6 +16,14 @@ test('the last onecolumn/twocolumn option wins', () => {
   assert.equal(readGlobalColumns('\\documentclass[papersize={210mm,297mm}, twocolumn]{article}'),2);
 });
 
+test('XeLaTeX stock classes apply twocolumn last regardless of option order',()=>{
+  const source='\\documentclass[twocolumn, a4paper, onecolumn]{article}';
+  assert.equal(readGlobalColumns(source,'xelatex'),2);
+  assert.equal(writeGlobalColumns(source,2,'xelatex'),source);
+  assert.equal(writeGlobalColumns(source,1,'xelatex'),'\\documentclass[ a4paper]{article}');
+  assert.equal(readGlobalColumns(source,'lualatex'),1);
+});
+
 test('an already-satisfied column count leaves the source untouched', () => {
   for (const source of [
     '\\documentclass[a4paper, twocolumn]{article}',

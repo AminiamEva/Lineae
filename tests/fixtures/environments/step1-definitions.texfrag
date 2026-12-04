@@ -1,0 +1,58 @@
+\PassOptionsToPackage{svgnames}{xcolor}
+\documentclass{memoir}
+\usepackage[UTF8]{ctex}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\tcbset{textmarker/.style={%
+    skin=enhancedmiddle jigsaw,breakable,parbox=false,
+    boxrule=0mm,leftrule=5mm,rightrule=5mm,boxsep=0mm,arc=0mm,outer arc=0mm,
+    left=3mm,right=3mm,top=1mm,bottom=1mm,toptitle=1mm,bottomtitle=1mm,oversize}}
+
+% LyryxMathStyle.sty:210-217 (verbatim)
+\newenvironment{center*}[0]{\bgroup \centering}
+{
+	\egroup
+}
+
+% memsty.sty tightcenter (verbatim)
+\newcommand*{\tightcenter}{%
+  \topsep=0.25\onelineskip\trivlist \centering\item\relax}
+\def\endtightcenter{\endtrivlist}
+
+% tcolorbox.doc.coreoptions.tex:3226-3232 (verbatim)
+\newtcolorbox{doubleline}[1][]{
+  beforeafter skip balanced=0pt,
+  height=1.8\baselineskip,
+  enlarge top by=.1\baselineskip,
+  enlarge bottom by=.1\baselineskip,
+  colframe=blue!20,colback=blue!5,
+  size=small,valign upper=center,#1 }
+
+% tcolorbox.doc.skincatalog.tex:461-466 (verbatim)
+\newtcolorbox{yellow}{textmarker,colback=yellow!5!white,colframe=yellow}
+\newtcolorbox{orange}{textmarker,colback=DarkOrange!5!white,
+                        colframe=DarkOrange!75!yellow}
+\newtcolorbox{red}{textmarker,colback=red!5!white,colframe=red}
+\newtcolorbox{blue}{textmarker,colback=DeepSkyBlue!5!white,colframe=DeepSkyBlue}
+\newtcolorbox{green}{textmarker,colback=Chartreuse!5!white,colframe=Chartreuse}
+
+\begin{document}
+\noindent PlainBefore.\par
+{\centering PlainCenter.\par}
+PlainAfter.\par
+\noindent CenterBefore.\par
+\begin{center}CenterList.\end{center}
+CenterAfter.\par
+\noindent StarBefore.\par
+\begin{center*}StarCenter English 中文 mixed.\par\end{center*}
+StarAfter.\par
+\noindent TightBefore.\par
+\begin{tightcenter}Tight Topsep.\end{tightcenter}
+TightAfter.\par
+\begin{yellow}Yellow 黄\end{yellow}
+\begin{orange}Orange 橙\end{orange}
+\begin{red}Red 红\end{red}
+\begin{blue}Blue 蓝\end{blue}
+\begin{green}Green 绿\end{green}
+\begin{doubleline}DoubleLine 双线\end{doubleline}
+\end{document}

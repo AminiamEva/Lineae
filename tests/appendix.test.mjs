@@ -4,6 +4,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {importBlocks,serialize,setSerializationClass} from '../apps/web/src/editor/latex-codec.js';
 import {headingOutline} from '../apps/web/latex/heading-numbering.mjs';
+import {appendicesParagraphs,articleAppendicesBoxes} from '../apps/web/latex/opaque-layout.mjs';
+
+test('optionless appendix package admits multiple literal lines without changing retained source',()=>{
+ const raw='\\begin{appendices}\r\n\\vspace*{10pt}\r\nInside first.\r\n\r\nInside second.\r\n\\end{appendices}';
+ const preamble='\\documentclass{article}\r\n\\usepackage{appendix}\r\n\\begin{document}\r\n';
+ const body='Before.\r\n\r\n'+raw+'\r\n\r\nAfter.';
+ assert.deepEqual(appendicesParagraphs(raw),{space:10,paragraphs:['Inside first.','Inside second.']});
+ assert.deepEqual(articleAppendicesBoxes(preamble,body)[1],{raw,space:10,paragraphs:['Inside first.','Inside second.']});
+ assert.equal(articleAppendicesBoxes(preamble.replace('{appendix}','[page]{appendix}'),body),null);
+ assert.equal(articleAppendicesBoxes(preamble,body.replace('Inside first.','\\section{Inside}')),null);
+ assert.equal(importBlocks(body)[1].attrs.source.trimEnd(),raw);
+});
 function document(source,preamble='\\documentclass{article}'){
  const nodes=importBlocks(source);return {nodes,attrs:{layoutPreamble:preamble},descendants(visit){let position=0;for(const value of nodes){const node={...value,type:{name:value.type},textContent:(value.content??[]).map(n=>n.text??'').join('')};visit(node,position);position+=1;}}};
 }
