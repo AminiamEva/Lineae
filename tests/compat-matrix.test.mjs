@@ -147,6 +147,7 @@ const EXPECTED_MIXED = new Set([
   'chinese/toc-default-book.tex',         // \typeout machine directives stay Raw
   'chinese/toc-default-report.tex',       // \typeout machine directives stay Raw
   'chinese/toc-structure.tex',            // \typeout machine directives stay Raw
+  'chinese/xelatex-1c-matrix.tex',        // LIENAE \typeout probe block stays Raw
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics
