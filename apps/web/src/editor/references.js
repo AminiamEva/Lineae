@@ -511,14 +511,18 @@ export const TableOfContents = Node.create({
         if (unresolved && retry < 3) { retry += 1; requestAnimationFrame(updatePages); }
         else retry = 0;
       };
-      const render = () => {
+      const render = (afterEdit=false) => {
         const preamble = editor.state.doc.attrs.layoutPreamble || '';
         const chinese = resolveChineseProfile({ preamble });
         const cjk = chinese.enabled ? resolveCjkOptions(preamble, chinese) : null;
         const model = buildTocModel(editor.state.doc);
         const chapters = Boolean(model.chapters);
         const keys = model.entries.map(item => `${item.position}:${item.command}:${item.displayLabel || item.number}:${item.tocText}`).join('|');
-        if (keys === currentKeys) { updatePages(); return; }
+        if (keys === currentKeys) {
+          // Pagination publishes the settled coordinates after a text edit.
+          if(!afterEdit)updatePages();
+          return;
+        }
         const focusPosition = document.activeElement?.closest?.('.toc-entry')?.dataset?.headingPosition;
         currentKeys = keys;
         dom.replaceChildren();
@@ -590,7 +594,7 @@ export const TableOfContents = Node.create({
   },
 });
 
-export function refreshReferences(root, editor) {
+export function refreshReferences(root, editor, afterEdit=false) {
   if(editor){
     const numbering=documentNumbers(editor.state.doc);
     for(const [position,item] of numbering.objects){
@@ -604,7 +608,7 @@ export function refreshReferences(root, editor) {
   }
   root.querySelectorAll('[data-ref-view]').forEach(element => element.refreshRef?.());
   root.querySelectorAll('[data-cite-view]').forEach(element => element.refreshCite?.());
-  root.querySelectorAll('[data-toc-view]').forEach(element => element.refreshToc?.());
+  root.querySelectorAll('[data-toc-view]').forEach(element => element.refreshToc?.(afterEdit));
 }
 
 export function installDocumentOutline(editor) {
