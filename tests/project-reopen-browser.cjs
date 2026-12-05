@@ -28,7 +28,7 @@ const server=createServer(async(req,res)=>{
   assert.equal(await page.locator('#project-explorer').isVisible(),true,'Opening a project reveals the file tree');
   assert.equal(await page.locator('#sidebar-files').getAttribute('open'),'','File-tree section is expanded');
   const paper=page.locator('.ProseMirror');
-  async function append(text){const p=paper.locator('p').filter({hasText:'这是正文'});await p.click();await page.keyboard.press('End');await page.keyboard.insertText(text);assert.ok((await p.textContent()).includes(text),'Imported project body accepts typing');}
+  async function append(text){const p=paper.locator('p').filter({hasText:'这是正文'});await p.click();await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');await page.keyboard.insertText(text);assert.ok((await p.textContent()).includes(text),'Imported project body accepts typing');}
   await setIndentOnSave(page,false);await append(' 编辑');await page.keyboard.press('ControlOrMeta+s');
   await page.waitForFunction(()=>document.querySelector('#project-explorer>[role=status]').textContent==='Saved');
   assert.equal(await page.evaluate(async()=>(await(await folder.getFileHandle('main.tex')).getFile()).text()),await page.evaluate(()=>original.replace('Hello World','Hello World 编辑')),'Only inserted text changes on disk; command spelling, comments and CRLF remain exact');
