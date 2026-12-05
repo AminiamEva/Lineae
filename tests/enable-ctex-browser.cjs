@@ -43,7 +43,7 @@ const CHINESE = '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{docume
     const sourceText = () => page.evaluate(() => [...document.querySelectorAll('.cm-line')].map(line => line.textContent).join('\n'));
     const replaceSource = async text => {
       await code.click();
-      await page.keyboard.press('Control+A');
+      await page.keyboard.press('ControlOrMeta+A');
       await page.keyboard.insertText(text);
     };
     assert.match(await sourceText(), /\\usepackage\[UTF8\]\{ctex\}/);
@@ -68,12 +68,12 @@ const CHINESE = '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{docume
     assert.match(await sourceText(), /\\usepackage\[UTF8\]\{ctex\}/);
 
     await code.focus();
-    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('ControlOrMeta+Z');
     await openSettings();
     assert.equal(await ctex.isChecked(), false, 'undo updates the checkbox');
     await closeSettings();
     await code.focus();
-    await page.keyboard.press('Control+Y');
+    await page.keyboard.press('ControlOrMeta+Y');
     await openSettings();
     assert.equal(await ctex.isChecked(), true, 'redo updates the checkbox');
     await closeSettings();

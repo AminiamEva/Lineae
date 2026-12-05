@@ -35,14 +35,14 @@ module.exports=async function checkV2(context,url) {
     const bounds=await page.locator('.tex-workspace').boundingBox(),head=await page.locator('header').boundingBox();
     equal(bounds.width,1440,'full available width');equal(await page.locator('header .floating-toolbar .ribbon').count(),1,'toolbar floats above the editing surface');
     const richSize=await page.locator('.ProseMirror').evaluate(e=>getComputedStyle(e).fontSize);
-    await content.focus();await page.keyboard.press('Control+0');await page.keyboard.press('Control+=');
+    await content.focus();await page.keyboard.press('ControlOrMeta+0');await page.keyboard.press('ControlOrMeta+=');
     equal(await page.locator('.tex-zoom-label').innerText(),'17px','font shortcut');
     equal(await page.locator('.ProseMirror').evaluate(e=>getComputedStyle(e).fontSize),richSize,'rich font unaffected');
-    for(let i=0;i<20;i++)await page.keyboard.press('Control+=');
+    for(let i=0;i<20;i++)await page.keyboard.press('ControlOrMeta+=');
     equal(await page.locator('.tex-zoom-label').innerText(),'32px','upper bound');
-    for(let i=0;i<25;i++)await page.keyboard.press('Control+-');
+    for(let i=0;i<25;i++)await page.keyboard.press('ControlOrMeta+-');
     equal(await page.locator('.tex-zoom-label').innerText(),'11px','lower bound');
-    await page.keyboard.press('Control+0');equal(await copy(),sample,'zoom never edits source');
+    await page.keyboard.press('ControlOrMeta+0');equal(await copy(),sample,'zoom never edits source');
     await page.locator('[data-source-mode=split]').click();
     equal(await page.locator('.tex-preview .ProseMirror').evaluate(node=>!!node.closest('[inert]')),true,'Split preview blocks user editing');
     equal(await page.locator('.tex-divider').getAttribute('aria-valuenow'),'50','initial equal split');
@@ -54,10 +54,10 @@ module.exports=async function checkV2(context,url) {
       editor.commands.insertContentAt(at,'Edited ');
     });
     equal(await copy(),sample.replace('Hello world.','Edited Hello world.'),'rich edit patches only exact source span');
-    await content.focus();await page.keyboard.press('Control+z');
+    await content.focus();await page.keyboard.press('ControlOrMeta+z');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror').textContent.includes('Hello world.')&&!document.querySelector('.ProseMirror').textContent.includes('Edited'));
     equal(await copy(),sample,'rich undo uses shared byte-faithful source history');
-    await content.focus();await page.keyboard.press('Control+Shift+z');await page.waitForTimeout(350);
+    await content.focus();await page.keyboard.press('ControlOrMeta+Shift+z');await page.waitForTimeout(350);
     equal(await copy(),sample.replace('Hello world.','Edited Hello world.'),'source redo restores rich edit');
     const beforeProtected=await copy();
     await page.locator('.ProseMirror').evaluate(e=>{
@@ -106,17 +106,17 @@ module.exports=async function checkV2(context,url) {
       const control=page.locator('[data-source-action="'+name+'"]').filter({visible:true});
       await control.first().click();const text=await read();equal(text.includes('\\begin{'+(name==='▦'?'table':name)+'}'),true,'toolbar '+name);
       equal(await content.evaluate(e=>e.contains(document.activeElement)||e===document.activeElement),true,'snippet keeps focus');
-      await page.keyboard.press('Control+z');equal(await read(),'','snippet has one undo step');
+      await page.keyboard.press('ControlOrMeta+z');equal(await read(),'','snippet has one undo step');
     }
-    await set('text');await page.keyboard.press('Control+a');await revealToolbar(page); await page.locator('[data-group=home]').click();await page.locator('[data-source-action=B]').filter({visible:true}).first().click();equal(await read(),'\\textbf{text}','selection wraps in snippet');
+    await set('text');await page.keyboard.press('ControlOrMeta+a');await revealToolbar(page); await page.locator('[data-group=home]').click();await page.locator('[data-source-action=B]').filter({visible:true}).first().click();equal(await read(),'\\textbf{text}','selection wraps in snippet');
     for (const selected of ['\\ref{sec:one}','${literal} \\custom{x}','a\nb']) {
-      await set(selected);await page.keyboard.press('Control+a');
+      await set(selected);await page.keyboard.press('ControlOrMeta+a');
       await revealToolbar(page); await page.locator('[data-source-action=B]').filter({visible:true}).first().click();
       equal(await read(),'\\textbf{'+selected+'}','literal selection wrapping');
-      await page.keyboard.press('Control+z');equal(await read(),selected,'wrapped selection undo');
-      await page.keyboard.press('Control+Shift+z');equal(await read(),'\\textbf{'+selected+'}','wrapped selection redo');
+      await page.keyboard.press('ControlOrMeta+z');equal(await read(),selected,'wrapped selection undo');
+      await page.keyboard.press('ControlOrMeta+Shift+z');equal(await read(),'\\textbf{'+selected+'}','wrapped selection redo');
     }
-    await content.focus();await page.keyboard.press('Control+f');equal(await page.locator('.cm-search').isVisible(),true,'find');await page.keyboard.press('Escape');equal(await page.locator('.cm-search').count(),0,'escape closes find');
+    await content.focus();await page.keyboard.press('ControlOrMeta+f');equal(await page.locator('.cm-search').isVisible(),true,'find');await page.keyboard.press('Escape');equal(await page.locator('.cm-search').count(),0,'escape closes find');
     // Restore original imported source before a real ZIP check.
     await page.locator('input[type=file]').setInputFiles({name:'v2.tex',mimeType:'text/plain',buffer:Buffer.from(sample)});
     await page.locator('[data-source-mode=body]').click();await page.locator('[data-source-mode=split]').click();

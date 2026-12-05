@@ -37,7 +37,7 @@ module.exports=async(ctx,url)=>{
    if(c.action==='typing'){await page.keyboard.insertText('Q');expected=original.replace(second,'Q'+second);}
    if(c.action==='delete-join'){await page.locator('.document-page .ProseMirror p').filter({hasText:'First alpha'}).first().click();await page.keyboard.press('End');await page.keyboard.press('Delete');expected=original.replace('omega.\n\nSecond','omega.Second');}
    if(c.action==='cross-delete'){await page.locator('.document-page .ProseMirror').first().evaluate(el=>{const p=[];el.editor.state.doc.forEach((n,offset)=>{if(n.type.name==='paragraph')p.push(offset+1);});el.editor.commands.setTextSelection({from:p[0]+6,to:p[1]+6});el.editor.view.focus();});await page.keyboard.press('Delete');expected=original.replace('alpha $x^2$ omega.\n\nSecond','');}
-   if(c.action==='paste'){await page.evaluate(()=>navigator.clipboard.writeText('New first line\n\nNew second line'));await page.keyboard.press('Control+v');expected=original.replace(second,'New first line\n\nNew second line'+second);}
+   if(c.action==='paste'){await page.evaluate(()=>navigator.clipboard.writeText('New first line\n\nNew second line'));await page.keyboard.press('ControlOrMeta+v');expected=original.replace(second,'New first line\n\nNew second line'+second);}
    const editedModel=await model();if(c.action!=='mode')assert.notDeepEqual(editedModel,initialModel,'operation applied');
    fs.writeFileSync(path.join(dir,'expected.tex'),expected);record.expectedSha=sha(expected);
    // Exact expected source determines the only allowed edit interval.
@@ -45,25 +45,25 @@ module.exports=async(ctx,url)=>{
    record.allowed={from,to,insert:expected.slice(from,end)};record.untouchedPrefixSha=sha(original.slice(0,from));record.untouchedSuffixSha=sha(original.slice(to));
    await sourceMode();await exact(expected,'edited');
    if(c.action!=='mode'){
-    await key('Control+z');await exact(original,'source-undo');
+    await key('ControlOrMeta+z');await exact(original,'source-undo');
     await page.waitForFunction(m=>JSON.stringify(document.querySelector('.document-page .ProseMirror').editor.getJSON().content)===JSON.stringify(m),initialModel);
-    await key('Control+y');await exact(expected,'source-redo');
+    await key('ControlOrMeta+y');await exact(expected,'source-redo');
     await page.waitForFunction(m=>JSON.stringify(document.querySelector('.document-page .ProseMirror').editor.getJSON().content)===JSON.stringify(m),editedModel);
    }
    for(let j=0;j<3;j++){await bodyMode();await page.locator('[data-source-mode=split]').click();await sourceMode();}await exact(expected,'mode-roundtrip');
    if(c.action==='sequence'){
     const joined=expected;await bodyMode();await page.locator('.document-page .ProseMirror p').first().click();await page.keyboard.press('Home');await page.keyboard.press('Shift+Enter');const broken=joined.replace('First paragraph.','\\\\\nFirst paragraph.');await sourceMode();await exact(broken,'second-structure');
-    await key('Control+Home');await page.keyboard.insertText('% source note\n');const mixed='% source note\n'+broken;await exact(mixed,'source-typing');
-    for(const [j,value] of [broken,joined,original].entries()){await key('Control+z');await exact(value,'sequence-undo-'+j);}
-    for(const [j,value] of [joined,broken,mixed].entries()){await key('Control+y');await exact(value,'sequence-redo-'+j);}expected=mixed;
+    await key('ControlOrMeta+Home');await page.keyboard.insertText('% source note\n');const mixed='% source note\n'+broken;await exact(mixed,'source-typing');
+    for(const [j,value] of [broken,joined,original].entries()){await key('ControlOrMeta+z');await exact(value,'sequence-undo-'+j);}
+    for(const [j,value] of [joined,broken,mixed].entries()){await key('ControlOrMeta+y');await exact(value,'sequence-redo-'+j);}expected=mixed;
    }
-   await key('Control+s');await page.waitForFunction(()=>document.querySelector('.tex-dirty')?.hidden);
+   await key('ControlOrMeta+s');await page.waitForFunction(()=>document.querySelector('.tex-dirty')?.hidden);
    const saved=Buffer.from(await page.evaluate(async()=>Array.from(new Uint8Array(await(await acceptanceHandle.getFile()).arrayBuffer()))));fs.writeFileSync(path.join(dir,'saved.tex'),saved);assert.deepEqual(saved,Buffer.from(expected),'saved bytes');record.savedSha=sha(saved);
    if(c.i===1)await page.screenshot({path:path.join(dir,'saved.png')});
    // Destroy the page and open the same physical OPFS file in a fresh page.
    await page.close();page=await ctx.newPage();configure(page);await page.goto(url);
    await page.evaluate(async name=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle(name),handle=await dir.getFileHandle('sample.tex');window.showOpenFilePicker=async()=>[handle];document.querySelector('[data-tool=open]').click();},directory);
-   await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='sample.tex');await sourceMode();await exact(expected,'reopened');await key('Control+z');await exact(expected,'reopen-no-stale-history');assert.deepEqual(errors,[]);record.status='PASS';
+   await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='sample.tex');await sourceMode();await exact(expected,'reopened');await key('ControlOrMeta+z');await exact(expected,'reopen-no-stale-history');assert.deepEqual(errors,[]);record.status='PASS';
   }catch(e){record.error=e.stack;try{await page.screenshot({path:path.join(dir,'failure.png')});fs.writeFileSync(path.join(dir,'failure-state.json'),JSON.stringify(await model(),null,2));}catch{}}
   record.errors=errors;fs.writeFileSync(path.join(dir,'result.json'),JSON.stringify(record,null,2));fs.appendFileSync(path.join(out,'trials.jsonl'),JSON.stringify(record)+'\n');results.push(record);console.log(id,record.status,record.error?.split('\n')[0]||'');await page.close();
  }

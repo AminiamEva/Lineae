@@ -94,7 +94,7 @@ test('XeLaTeX reference: center* has no center list glue, tightcenter uses a qua
   assert.ok(tightAfter < centerAfter - 2, 'tightcenter closing glue is smaller');
 });
 
-const fills = svg => [...svg.matchAll(/fill:rgb\(([\d.]+)%,([\d.]+)%,([\d.]+)%\)/g)]
+const fills = svg => [...svg.matchAll(/\bfill(?:\s*:\s*|=")rgb\(([\d.]+)%,\s*([\d.]+)%,\s*([\d.]+)%\)/g)]
   .map(([, r, g, b]) => [Number(r) / 100, Number(g) / 100, Number(b) / 100]);
 const near = (value, target, tolerance = 0.03) => Math.abs(value - target) <= tolerance;
 

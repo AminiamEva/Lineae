@@ -6,6 +6,7 @@ const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { resolve, extname } = require('node:path');
 const assert = require('node:assert/strict');
+const richLineEnd=process.platform==='darwin'?'Meta+ArrowRight':'End';
 const root=resolve('apps/web');
 const server=createServer(async(req,res)=>{
   const path=resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
@@ -176,9 +177,9 @@ async function verifyCaretMotion(page, paper) {
   await resume();
   await page.keyboard.press('ArrowLeft');
   await settled();
-  await page.keyboard.press('Control+=');
+  await page.keyboard.press('ControlOrMeta+=');
   await settled();
-  await page.keyboard.press('Control+-');
+  await page.keyboard.press('ControlOrMeta+-');
   await settled();
 
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -303,7 +304,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
   await importSource('样例'.repeat(53) + '\n\n' + '样例'.repeat(17));
   await page.waitForFunction(() => document.querySelector('.ProseMirror > p')?.textContent.length === 106);
   await paragraphs.last().click({ position: { x: 45, y: 8 } });
-  await page.keyboard.press('End');
+  await page.keyboard.press(richLineEnd);
   await settle();
   const anchor = await snapshot();
   let previous = anchor;
@@ -522,13 +523,13 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.locator('.table-select-handle').click();
     assert.equal(await page.evaluate(()=>document.querySelector('.ProseMirror').editor.state.selection.constructor.name.includes('CellSelection')),true,
       'The table handle selects the whole table');
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('i');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror table')?.dataset.tableAlign==='center');
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('r');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror table')?.dataset.tableAlign==='right');
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('l');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror table')?.dataset.tableAlign==='left');
     await revealToolbar(page); await page.locator('[data-group=insert]').click();
@@ -591,7 +592,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     };
     const editorChord = async key => {
-      await page.keyboard.press('Control+e');
+      await page.keyboard.press('ControlOrMeta+e');
       await page.keyboard.press(key);
     };
     await importSource('Mode before');
@@ -601,9 +602,9 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.locator('[data-source-mode="body"]').click();
     await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent.includes('Mode after'));
     await paper.locator('p').click();
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent.includes('Mode before'));
-    await page.keyboard.press('Control+y');
+    await page.keyboard.press('ControlOrMeta+y');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent.includes('Mode after'));
     await importSource('Alpha beta gamma delta epsilon.\n\nAlpha beta gamma delta epsilon.');
     await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror > p').length===2 &&
@@ -622,12 +623,12 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='Shortcut sample');
     await paper.locator('p').click();
     await page.keyboard.press('End');
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     assert.equal(await paper.locator('math-field').count(),0,'Ctrl+E alone waits for a second stroke');
     await page.keyboard.press('Escape');
     await page.keyboard.type('!');
     assert.equal(await paper.locator('code').count(),0,'Ctrl+E no longer toggles inline code');
-    await page.keyboard.press('Control+f');
+    await page.keyboard.press('ControlOrMeta+f');
     await page.waitForFunction(()=>document.activeElement?.closest('.math-display'));
     assert.equal(await paper.locator('.math-display math-field').evaluate(field=>field.value),'');
     await importSource('\\section{First}\n\n\\subsection{Child}\n\n\\subsubsection{Detail}\n\n\\section*{Unnumbered}\n\n'
@@ -728,7 +729,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
       titleWidth:sheet.querySelector('#document-meta').getBoundingClientRect().width,
     }));
     const zoomedGeometry=await pageGeometry();
-    await page.keyboard.press('Control+0');
+    await page.keyboard.press('ControlOrMeta+0');
     assert.equal(Number(await page.locator('input[type=range]').inputValue()),100,'Ctrl+0 restores document zoom in prose');
     const naturalGeometry=await pageGeometry();
     for(const dimension of Object.keys(naturalGeometry)) {
@@ -744,7 +745,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     });
     assert.ok(footerZoom.after > footerZoom.before,
       'Trackpad zoom over the status bar drives the document zoom');
-    await page.keyboard.press('Control+0');
+    await page.keyboard.press('ControlOrMeta+0');
     const pinchZoom = await page.evaluate(() => {
       for (let step = 0; step < 10; step += 1) {
         window.dispatchEvent(new WheelEvent('wheel',{deltaY:-1,ctrlKey:true,cancelable:true}));
@@ -752,7 +753,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
       return Number(document.querySelector('input[type=range]').value);
     });
     assert.equal(pinchZoom,104,'Small web pinch deltas accumulate at 150% of the previous speed');
-    await page.keyboard.press('Control+0');
+    await page.keyboard.press('ControlOrMeta+0');
     await page.keyboard.down('Control');
     try {
       await paper.evaluate(element=>element.dispatchEvent(
@@ -761,13 +762,13 @@ async function verifySelectionGeometry(page, paper, importSource) {
     } finally {
       await page.keyboard.up('Control');
     }
-    await page.keyboard.press('Control+0');
+    await page.keyboard.press('ControlOrMeta+0');
     assert.equal(await paper.evaluate(element=>element.dispatchEvent(
       new WheelEvent('wheel',{deltaY:-25,bubbles:true,cancelable:true}))),true,'Plain wheel keeps its default action');
     assert.equal(await page.locator('input[type=range]').inputValue(),'100','Plain wheel does not zoom');
-    await page.keyboard.press('Control+-');
+    await page.keyboard.press('ControlOrMeta+-');
     assert.equal(await page.locator('input[type=range]').inputValue(),'90');
-    await page.keyboard.press('Control+=');
+    await page.keyboard.press('ControlOrMeta+=');
     assert.equal(await page.locator('input[type=range]').inputValue(),'100');
 
     await importSource('Start $x$ end\n\nDestination');
@@ -847,7 +848,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.equal(matrixValue.match(/\\placeholder\{\}/g)?.length??0,columnPlaceholders-1,'Typing replaces the clicked placeholder: '+matrixValue);
     const beforeRowChord=matrixValue;
     await formula.click();
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('r');
     const afterRowChord=await formula.evaluate(field=>field.value);
     assert.ok(afterRowChord.split(/\\\\/).length>beforeRowChord.split(/\\\\/).length,'Ctrl+E R adds a matrix row');
@@ -858,7 +859,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     });
     const beforeColumnCell=await matrixCell();
     assert.ok(Array.isArray(beforeColumnCell),'The caret is inside a matrix cell before inserting a column');
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('c');
     const afterColumnChord=await formula.evaluate(field=>field.value);
     assert.ok((afterColumnChord.match(/&/g)??[]).length>(afterRowChord.match(/&/g)??[]).length,'Ctrl+E C adds a matrix column');
@@ -912,9 +913,9 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.locator('.math-drag-handle').dragTo(paper.locator(':scope > p').last(),{targetPosition:{x:40,y:10}});
     assert.equal(await formula.count(),1,'Drag moves rather than duplicates formula');
     assert.equal(await paper.locator(':scope > p').last().locator('math-field').count(),1,'Formula lands in target paragraph');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     assert.equal(await paper.locator(':scope > p').first().locator('math-field').count(),1,'Undo restores dragged formula');
-    await page.keyboard.press('Control+y');
+    await page.keyboard.press('ControlOrMeta+y');
     assert.equal(await paper.locator(':scope > p').last().locator('math-field').count(),1,'Redo moves formula again');
     await formula.click();
     await formula.evaluate(field=>field.executeCommand('moveToMathfieldEnd'));
@@ -1058,7 +1059,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await revealToolbar(page); await page.locator('[data-group=format]').click();
     await page.getByRole('button',{name:/^(列表降一级|Indent list item)$/}).click();
     assert.equal(await paper.locator('ul > li:first-child > ul > li').count(),2,'A contiguous multi-item selection indents together');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     assert.equal(await paper.locator('ul > li:first-child > ul').count(),0,'One undo restores the multi-item list level');
 
     await importSource('Plain line');
@@ -1085,7 +1086,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await codeFenceParagraph.click();
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
-    await page.keyboard.press('Control+Alt+c');
+    await page.keyboard.press('ControlOrMeta+Alt+c');
     await page.waitForFunction(()=>Boolean(document.querySelector('.ProseMirror pre code')));
     await page.keyboard.type('rust');
     await page.keyboard.press('Enter');
@@ -1115,7 +1116,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await importSource('\\begin{lstlisting}\ncode\n\\end{lstlisting}');
     await page.waitForFunction(()=>Boolean(document.querySelector('.ProseMirror pre code')));
     await paper.locator('pre code').click();
-    await page.keyboard.press('Control+End');
+    await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.press('Control+Shift+j');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror').lastElementChild.tagName==='P');
     assert.equal(await page.evaluate(()=>document.activeElement?.classList.contains('ProseMirror')),true,
@@ -1126,7 +1127,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await paper.locator('ol li').click();
     await page.keyboard.press('End');
     const listStyle=await page.locator('.ProseMirror ol').getAttribute('data-label-style');
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('t');
     await page.waitForFunction(previous=>{
       const list=document.querySelector('.ProseMirror ol');
@@ -1234,7 +1235,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
         };
       };
     });
-    await page.keyboard.press('Control+s');
+    await page.keyboard.press('ControlOrMeta+s');
     await page.waitForFunction(()=>window.__savedText.includes('\\documentclass'));
     assert.match(await page.evaluate(()=>window.__savedText),/\\documentclass/,'Ctrl+S saves to the local file');
     assert.equal(await page.evaluate(()=>window.__savePickerCalls),1,'Ctrl+S reuses the existing handle');
@@ -1366,11 +1367,11 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.locator('.command-menu input').fill('mathbf');await page.keyboard.press('Enter');
     assert.match(await page.locator('math-field').evaluate(field=>field.value),/\\mathbf\{R\}/,'Formatting preserves selected content');
     await page.locator('math-field').evaluate(field=>new Promise(resolve=>requestAnimationFrame(()=>{field.focus();resolve();})));
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     assert.match(await page.locator('math-field').evaluate(field=>field.value),/\\mathbb\{R\}/,'Undo restores original math font');
     assert.equal(await page.locator('math-field').count(),1,'Undo keeps the formula node');
     assert.match(await paper.textContent(),/Fonts/,'Undo keeps preceding text');
-    await page.keyboard.press('Control+y');
+    await page.keyboard.press('ControlOrMeta+y');
     assert.match(await page.locator('math-field').evaluate(field=>field.value),/\\mathbf\{R\}/,'Redo restores math font');
     const bodyCommand=async name=>{
       await importSource('Commands');
@@ -1475,7 +1476,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await importSource('Font preview');
     await revealToolbar(page); await page.locator('[data-group=home]').click();
     await paper.locator('p').click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await fontSelect.selectOption('Georgia');
     assert.equal(await paper.locator('p').evaluate(paragraph=>[...paragraph.querySelectorAll('span')]
       .some(span=>getComputedStyle(span).fontFamily.includes('Georgia'))),true,
@@ -1536,7 +1537,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     const inlineDisplay=await typeArrow('x');
     assert.equal(await inlineDisplay.evaluate(field=>field.value),'x');
     for (const [pattern,label] of [[/^\\displaystyle\s*\{?x\}?$/,'Ctrl+E T toggles displaystyle on'],[/^x$/,'Ctrl+E T toggles displaystyle off']]) {
-      await page.keyboard.press('Control+e');
+      await page.keyboard.press('ControlOrMeta+e');
       await page.keyboard.press('t');
       await page.waitForFunction(source=>new RegExp(source).test(document.querySelector('math-field')?.value??''),pattern.source);
       assert.match(await page.locator('math-field').last().evaluate(field=>field.value),pattern,label);
@@ -1571,10 +1572,10 @@ async function verifySelectionGeometry(page, paper, importSource) {
     const metaTitleNode=page.locator('#document-meta .doc-title');
     const metaAuthorNode=page.locator('#document-meta .doc-author');
     await metaTitleNode.click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('Regression title');
     await metaAuthorNode.click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('Regression author');
     await paper.locator('p').click();
     await page.waitForTimeout(100);
@@ -1635,7 +1636,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
       const boundary=Array.from(paragraph.childNodes).indexOf(math);
       window.getSelection().collapse(paragraph,boundary);
     });
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('e');
     await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
     const chordField=page.locator('math-field');
@@ -1672,7 +1673,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.waitForFunction(()=>/^\\left\[.*\\right\)$/.test(document.querySelector('math-field')?.value));
     assert.match(await chordField.evaluate(field=>field.value),/\\mathbf\{AB\}/,'Wrapping preserves selected math');
     await chordField.evaluate(field=>{field.focus();field.executeCommand('moveToMathfieldEnd');});
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('Shift+p');
     await page.keyboard.type('[');
     assert.match(await chordField.evaluate(field=>field.value),/\[$/,'Literal fence does not generate a pair');
@@ -1698,10 +1699,10 @@ async function verifySelectionGeometry(page, paper, importSource) {
     assert.equal(await find.isVisible(),false);
     await page.locator('math-field').click();
     await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
-    await page.keyboard.press('Control+i');
+    await page.keyboard.press('ControlOrMeta+i');
     await page.waitForFunction(()=>document.querySelector('math-field')?.value.includes('\\int'));
     assert.match(await page.locator('math-field').evaluate(field=>field.value),/\\int/);
-    await page.keyboard.press('Control+f');
+    await page.keyboard.press('ControlOrMeta+f');
     await page.waitForFunction(()=>document.querySelector('math-field')?.value.includes('\\frac'));
     assert.match(await page.locator('math-field').evaluate(field=>field.value),/\\frac/);
     assert.equal(await find.isVisible(),false);
@@ -1712,7 +1713,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
       await page.keyboard.press(shortcut);
       await page.waitForFunction(name=>document.querySelector('math-field')?.value.includes('\\begin{'+name+'}'),environment);
     }
-    for (const [shortcut,operator] of [['Control+Shift+s','sum'],['Control+Shift+p','prod'],['Control+Shift+i','iint'],['Control+Shift+Alt+i','iiint'],['Alt+i','oint'],['Alt+Shift+i','oiint']]) {
+    for (const [shortcut,operator] of [['Control+Shift+s','sum'],['ControlOrMeta+Shift+p','prod'],['ControlOrMeta+Shift+i','iint'],['ControlOrMeta+Shift+Alt+i','iiint'],['Alt+i','oint'],['Alt+Shift+i','oiint']]) {
       await page.keyboard.press(shortcut);
       await page.waitForFunction(name=>new RegExp('\\\\'+name+'\\s*\\\\mathord').test(document.querySelector('math-field')?.value),operator);
     }
@@ -1754,7 +1755,7 @@ A & B \\
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     assert.equal(await paper.locator('p').last().getAttribute('data-indent'),'false');
-    await page.keyboard.press('Control+i');
+    await page.keyboard.press('ControlOrMeta+i');
     await page.keyboard.type('Indented');
     await page.keyboard.press('Enter');
     assert.equal(await paper.locator('p').last().getAttribute('data-indent'),'true');
@@ -1798,7 +1799,7 @@ A & B \\
     await importSource('');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='');
     await paper.locator('p').click();
-    await page.keyboard.press('Control+Alt+c');
+    await page.keyboard.press('ControlOrMeta+Alt+c');
     await paper.locator('pre code').waitFor();
     await page.keyboard.type('return 42');
     assert.equal(await paper.locator('pre code').textContent(),'return 42');
@@ -1819,7 +1820,7 @@ A & B \\
       !document.activeElement._mathfield?.focusBlurInProgress);
     assert.deepEqual(await paper.evaluate(element=>Array.from(element.children).map(child=>child.matches('.math-display')?'math':child.tagName)),['PRE','P','math','P']);
     const integral=page.locator('math-field');
-    await page.keyboard.press('Control+i');
+    await page.keyboard.press('ControlOrMeta+i');
     assert.equal(await integral.evaluate(field=>field._mathfield.model.at(field.position)?.command),'\\int',
       'Integral insertion leaves the caret on the operator side of the operand');
     // Keep the two limit keystrokes in one browser task so focus changes
@@ -1832,7 +1833,7 @@ A & B \\
     await typeLimit('i');
     await page.keyboard.press('Control+j');
     await integral.evaluate(field=>field.executeCommand('moveToMathfieldEnd'));
-    await page.keyboard.press('Control+i');
+    await page.keyboard.press('ControlOrMeta+i');
     await integral.evaluate(field=>{
       const model=field._mathfield.model;
       for(let i=field.lastOffset;i>0;i--) if(model.at(i)?.command==='\\int'){field.position=i;break;}
@@ -1855,11 +1856,11 @@ A & B \\
       return bounds;
     });
     for (let index=0;index<words.length;index++) {
-      if(index) await page.keyboard.down('Control');
+      if(index) await page.keyboard.down('ControlOrMeta');
       const word=words[index];
       await page.mouse.move(word.left+0.5,word.y);await page.mouse.down();
       await page.mouse.move(word.right-0.5,word.y,{steps:8});await page.mouse.up();
-      if(index) await page.keyboard.up('Control');
+      if(index) await page.keyboard.up('ControlOrMeta');
       const selected=await page.evaluate(()=>window.getSelection().toString());
       assert.equal(selected,index?'gamma':'alpha',JSON.stringify(word));
     }
@@ -1974,9 +1975,14 @@ A & B \\
       'Cancelling a candidate does not animate a text edit');
     await page.keyboard.press('Backspace');
     assert.equal(await paper.locator('p').textContent(),'前 后中');
-    await paper.locator('p').evaluate(paragraph=>window.getSelection().collapse(paragraph.firstChild,0));
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
-    await paper.focus();
+    const firstGlyph=await paper.locator('p').evaluate(paragraph=>{
+      const range=document.createRange();
+      range.setStart(paragraph.firstChild,0);range.setEnd(paragraph.firstChild,1);
+      const box=range.getBoundingClientRect();
+      return {x:box.left+box.width/4,y:box.top+box.height/2};
+    });
+    await page.mouse.click(firstGlyph.x,firstGlyph.y);
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.selection.$head.parentOffset===0);
     await page.keyboard.press('Delete');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent.trimStart()==='后中');
     // Compose at the paragraph end even when TeX layout just split the
@@ -2244,9 +2250,9 @@ A & B \\
       return ['--page-width','--page-height','--page-margin-top','--page-margin-right'].map(name=>page.style.getPropertyValue(name));
     });
     assert.deepEqual(pageLayout,['210mm','148mm','1.27cm','1.27cm'],'Layout controls update the page metrics');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     assert.notEqual(await layoutSelects.nth(2).inputValue(),'narrow','Undo restores the previous margins');
-    await page.keyboard.press('Control+y');
+    await page.keyboard.press('ControlOrMeta+y');
     assert.equal(await layoutSelects.nth(2).inputValue(),'narrow','Redo restores the margin change');
 
     const pageNumberGap=()=>page.evaluate(()=>{
@@ -2288,7 +2294,7 @@ A & B \\
     });
     await paper.locator('figure.document-image img').waitFor({state:'visible'});
     await paper.locator('figure.document-image img').click();
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('i');
     await page.waitForFunction(()=>document.querySelector('.document-image')?.dataset.align==='center');
     assert.equal(await page.locator('.document-image').getAttribute('data-align'),'center',
@@ -2302,8 +2308,8 @@ A & B \\
       }));
       throw new Error('The first paragraph must remain clickable after an image drop: '+JSON.stringify(bounds),{cause:error});
     }
-    await page.keyboard.press('Control+a');
-    await page.keyboard.press('Control+c');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('ControlOrMeta+c');
     await page.waitForFunction(async()=>{
       const entries=await navigator.clipboard.read();
       for(const entry of entries)if(entry.types.includes('text/html')&&(await (await entry.getType('text/html')).text()).includes('data-document-image="drop-test.png"'))return true;
@@ -2358,7 +2364,7 @@ A & B \\
     await page.keyboard.type('L');
     assert.equal(await boxedText.textContent(),'LBoxI');
     await page.keyboard.press('End');
-    await page.keyboard.press('Control+Shift+b');
+    await page.keyboard.press('ControlOrMeta+Shift+b');
     assert.equal(await page.locator('.empty-box-preview').isVisible(),false,'The old boxed-text shortcut is inactive');
     await editorChord('b');
     await page.locator('.empty-box-preview').waitFor();
@@ -2396,7 +2402,7 @@ A & B \\
       return list && list.querySelectorAll('p').length===2 && document.querySelectorAll('.space-overlay text').length>=2;
     });
     await paper.locator('li p').first().click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
     await page.waitForFunction(()=>document.querySelectorAll('.space-overlay text').length===document.querySelectorAll('.ProseMirror p').length);
     await paper.locator('p').first().click();
@@ -2589,7 +2595,7 @@ A & B \\
     const languageDialog=page.locator('.editor-dialog input');
     await languageDialog.fill('yaml');
     await languageDialog.press('Enter');
-    await page.waitForFunction(()=>document.querySelector('.ProseMirror pre[data-language="yaml"]'));
+    await page.waitForFunction(()=>document.activeElement?.matches('.ProseMirror') && document.activeElement.querySelector('pre[data-language="yaml"]'));
     for (const [index,line] of ['name: demo','items:','  - one','count: 42','# note'].entries()) {
       if (index) await page.keyboard.press('Enter');
       await page.keyboard.type(line);
@@ -2616,7 +2622,7 @@ A & B \\
     await page.getByRole('button',{name:/^(代码块|Code block)$/}).click();
     await languageDialog.fill('python');
     await languageDialog.press('Enter');
-    await page.waitForFunction(()=>document.querySelector('.ProseMirror pre[data-language="python"]'));
+    await page.waitForFunction(()=>document.activeElement?.matches('.ProseMirror') && document.activeElement.querySelector('pre[data-language="python"]'));
     for (const [index,line] of ['def greet(name):','    # note','    return "hi"'].entries()) {
       if (index) await page.keyboard.press('Enter');
       await page.keyboard.type(line);
@@ -2626,7 +2632,7 @@ A & B \\
 
     await importSource('Plain text');
     await paper.locator('p').last().click();
-    await page.keyboard.press('End');
+    await page.keyboard.press(richLineEnd);
     await revealToolbar(page); await page.locator('[data-group=format]').click();
     await page.getByRole('button',{name:'box',exact:true}).click();
     await page.waitForTimeout(50);
@@ -2637,7 +2643,7 @@ A & B \\
     await importSource('\\begin{enumerate}\n\\item One\n\\begin{enumerate}\n\\item Two\n\\begin{enumerate}\n\\item Three\n\\end{enumerate}\n\\end{enumerate}\n\\item Four\n\\end{enumerate}');
     await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror li').length===4);
     await paper.locator('li p').nth(2).click();
-    await page.keyboard.press('End');
+    await page.keyboard.press(richLineEnd);
     await page.keyboard.press('Enter');
     await page.keyboard.press('Backspace');
     assert.equal(await paper.locator(':scope > p[data-indent-level="3"]').count(),1,
@@ -2674,7 +2680,7 @@ A & B \\
     // Authored rich tables still support the editor's optional continuation headers.
     await importSource('Rich table');
     await paper.locator('p').last().click();
-    await page.keyboard.press('End');
+    await page.keyboard.press(richLineEnd);
     await page.keyboard.press('Enter');
     await paper.evaluate(element=>{
       const clipboard=new DataTransfer();
@@ -2689,7 +2695,7 @@ A & B \\
       'The continued table repeats its header');
     const continuedRow=paper.locator('tr').nth(45);
     await continuedRow.locator('td').nth(1).click();
-    await page.keyboard.press('End');
+    await page.keyboard.press(richLineEnd);
     await page.keyboard.type(' edited');
     assert.equal((await continuedRow.locator('td').nth(1).textContent()).trim(),'Row 46 edited',
       'Rows on a continued page remain editable');
@@ -2745,12 +2751,12 @@ A & B \\
     assert.equal(profile.editing.autoReplaceLigatures,true);
     await page.locator('#settings-close').click();
     await paper.locator('p').click();
-    await page.keyboard.press('End');
+    await page.keyboard.press(richLineEnd);
     await page.keyboard.type(' office ');
     assert.match(await paper.locator('p').textContent(),/oﬃce/,'The imported ligature option applies to typed prose');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     assert.match(await paper.locator('p').textContent(),/office$/,'Undo restores the original letters');
-    await page.keyboard.press('Control+f');
+    await page.keyboard.press('ControlOrMeta+f');
     assert.equal(await paper.locator('math-field').count(),0,'The previous binding no longer inserts a display formula');
     await page.keyboard.press('Control+q');
     await page.keyboard.press('c');
@@ -2962,7 +2968,7 @@ A & B \\
       if(view.composing)element.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'是'}));
     });
     await page.waitForFunction(()=>!document.querySelector('.ProseMirror')?.editor?.view?.composing);
-    await page.keyboard.press('Control+0');
+    await page.keyboard.press('ControlOrMeta+0');
     assert.equal(await page.locator('input[type=range]').inputValue(),'100');
     await importSource(' ');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror > p')?.textContent==='');
@@ -3023,7 +3029,7 @@ A & B \\
       assert.equal(await paper.locator('ol').getAttribute('data-label-style'),style);
       await page.keyboard.press('Backspace');
       assert.equal(await paper.locator('ol').count(),0);
-      await page.keyboard.press('Control+a');
+      await page.keyboard.press('ControlOrMeta+a');
       await page.keyboard.press('Backspace');
     }
     await importSource('Scripts $x+y$');
@@ -3076,7 +3082,7 @@ A & B \\
     await editorChord('i');
     const centeredText=await paper.locator('p').first().textContent();
     await paper.locator('p').first().click();
-    await page.keyboard.press('Home');
+    await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowLeft':'Home');
     await page.keyboard.press('Backspace');
     assert.equal(await paper.locator('p').first().getAttribute('data-align'),'left',
       'Backspace at the start of centered text returns it to the left margin');
@@ -3112,7 +3118,7 @@ A & B \\
     await page.waitForFunction(()=>/^\\displaystyle\s*x$/.test(document.querySelector('math-field')?.value??''));
     const cellFormulaValue=await cellFormula.evaluate(field=>field.value);
     const tableRows=await paper.locator('table tr').count();
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('r');
     await page.waitForFunction(expected=>document.querySelectorAll('.ProseMirror table tr').length===expected,tableRows+1);
     assert.equal(await cellFormula.evaluate(field=>field.value),cellFormulaValue,
@@ -3120,7 +3126,7 @@ A & B \\
     const tableCells=await paper.locator('table td, table th').count();
     await paper.locator('math-field').first().click();
     await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
-    await page.keyboard.press('Control+e');
+    await page.keyboard.press('ControlOrMeta+e');
     await page.keyboard.press('c');
     await page.waitForFunction(expected=>document.querySelectorAll('.ProseMirror table td, .ProseMirror table th').length>expected,tableCells);
     await paper.locator('td').last().click();
@@ -3131,8 +3137,8 @@ A & B \\
     await importSource('Alpha');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror > p')?.textContent==='Alpha');
     await paper.locator(':scope > p').first().click();
-    await page.keyboard.press('End');
-    await page.keyboard.press('Control+Enter');
+    await page.keyboard.press(richLineEnd);
+    await page.keyboard.press('ControlOrMeta+Enter');
     await page.keyboard.type('x');
     const paragraphHeight=()=>paper.locator(':scope > p').first()
       .evaluate(element=>Math.round(element.getBoundingClientRect().height));

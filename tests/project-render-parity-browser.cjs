@@ -31,7 +31,7 @@ const server=createServer(async(req,res)=>{
    });
   });
   const included=await metrics();
-  await page.locator('[data-source-mode=source]').click();const code=page.locator('.tex-code .cm-content');await code.click();await page.keyboard.press('Control+a');await page.keyboard.insertText("\\documentclass[a4paper]{article}\n\\usepackage[margin=2.2cm]{geometry}\n\\usepackage{indentfirst}\n\\begin{document}\n\\section{Root heading}\n\nRoot body.\n\n\\section{Included heading}\n\nIncluded body.\n\n\nTail body.\n\\end{document}\n");
+  await page.locator('[data-source-mode=source]').click();const code=page.locator('.tex-code .cm-content');await code.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText("\\documentclass[a4paper]{article}\n\\usepackage[margin=2.2cm]{geometry}\n\\usepackage{indentfirst}\n\\begin{document}\n\\section{Root heading}\n\nRoot body.\n\n\\section{Included heading}\n\nIncluded body.\n\n\nTail body.\n\\end{document}\n");
   await page.locator('[data-source-mode=body]').click();await page.waitForFunction(()=>!document.querySelector('[data-project-region]'));await page.waitForTimeout(200);
   const flat=await metrics();assert.equal(included.length,flat.length);
   for(let i=0;i<flat.length;i++){

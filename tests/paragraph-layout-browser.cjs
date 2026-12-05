@@ -19,7 +19,7 @@ const server=createServer(async(req,res)=>{
  await openXeReference(page,'http://127.0.0.1:'+server.address().port);
  const reference=JSON.parse(await readFile('tests/fixtures/paragraph-layout/xelatex-reference.json','utf8'));
  for(const fixture of reference.cases){
- await page.locator('[data-source-mode=source]').click();const code=page.locator('.cm-content');await code.click();await page.keyboard.press('Control+a');await page.keyboard.insertText(fixture.source);await page.locator('[data-source-mode=body]').click();
+ await page.locator('[data-source-mode=source]').click();const code=page.locator('.cm-content');await code.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText(fixture.source);await page.locator('[data-source-mode=body]').click();
  await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
  const evidence=await page.locator('.ProseMirror p').first().evaluate(node=>{
   const lines=new Map();let previousLine=null;const walk=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
@@ -37,7 +37,7 @@ const server=createServer(async(req,res)=>{
  assert.ok(Math.abs((line.right-line.x)-(expected[2]-expected[0])*4/3)<1,'Line width differs from XeLaTeX: '+JSON.stringify({margin:fixture.margin,line:i,actual:line.right-line.x,expected:(expected[2]-expected[0])*4/3}));
  if(i)assert.ok(Math.abs((line.y-evidence.lines[0].y)-(expected[1]-fixture.lines[0].bbox[1])*4/3)<.5,'Baseline spacing differs from XeLaTeX');
  }
- const sourceText=fixture.source;await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;editor.view.focus();editor.commands.setTextSelection(editor.state.doc.content.size-1);});await page.keyboard.insertText(' sample');await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.endsWith(' sample'),null,{timeout:4000});await page.keyboard.press('Control+z');
+ const sourceText=fixture.source;await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;editor.view.focus();editor.commands.setTextSelection(editor.state.doc.content.size-1);});await page.keyboard.insertText(' sample');await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.endsWith(' sample'),null,{timeout:4000});await page.keyboard.press('ControlOrMeta+z');
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
  await chooseEngine(page,'lualatex');
@@ -64,7 +64,7 @@ const server=createServer(async(req,res)=>{
    return view.state.doc.nodeAt(view.posAtDOM(el,0)-1).textContent;
   });
   assert.equal(await value(),previous+'甲','Inserting after the trailing space preserves both the space and the input');
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   assert.equal(await value(),previous);
  }
  await ime.detach();

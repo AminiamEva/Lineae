@@ -102,17 +102,17 @@ async function run(){
           if(scenario==='mid-visible')await focus(page);
         }
         if(scenario==='history'){
-          await page.keyboard.press('Control+z');
+          await page.keyboard.press('ControlOrMeta+z');
           record.steps.push({action:'undo input',state:await state(page)});
-          await page.keyboard.press('Control+y');
+          await page.keyboard.press('ControlOrMeta+y');
           record.steps.push({action:'redo input',state:await state(page)});
         }
         // The original checkpoint path keeps MathLive focus during Save As.
         await page.keyboard.press('Backspace');
         if(scenario==='history'){
-          await page.keyboard.press('Control+z');
+          await page.keyboard.press('ControlOrMeta+z');
           record.steps.push({action:'undo deletion',state:await state(page)});
-          await page.keyboard.press('Control+y');
+          await page.keyboard.press('ControlOrMeta+y');
           record.steps.push({action:'redo deletion',state:await state(page)});
         }
         record.steps.push({action:'Backspace',state:await state(page)});

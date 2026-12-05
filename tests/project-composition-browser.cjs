@@ -38,9 +38,9 @@ const server=createServer(async(req,res)=>{
   await page.locator('[data-source-mode=split]').click();
   await page.locator('[data-source-mode=body]').click();
   assert.match(await child.textContent(),/EDIT/);
-  await page.keyboard.press('Control+z');assert.equal(await child.textContent(),'B child.');
-  await page.keyboard.press('Control+y');assert.match(await child.textContent(),/EDIT/);
-  await page.keyboard.press('Control+s');
+  await page.keyboard.press('ControlOrMeta+z');assert.equal(await child.textContent(),'B child.');
+  await page.keyboard.press('ControlOrMeta+y');assert.match(await child.textContent(),/EDIT/);
+  await page.keyboard.press('ControlOrMeta+s');
   await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]')?.textContent.includes('Saved'));
   const disk=await page.evaluate(async()=>{
    const get=async name=>(await (await folder.getFileHandle(name)).getFile()).text();

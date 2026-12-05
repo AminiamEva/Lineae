@@ -61,14 +61,14 @@ module.exports = async (context,url) => {
     equal(await right.innerText(),'110%','Split preserves percentage');
     await right.click();equal(await right.innerText(),'100%','preview reset');
     await page.locator('.tex-preview').focus();
-    for(let n=0;n<25;n++)await page.keyboard.press('Control+=');
+    for(let n=0;n<25;n++)await page.keyboard.press('ControlOrMeta+=');
     equal(await right.innerText(),'300%','maximum page zoom');
-    for(let n=0;n<30;n++)await page.keyboard.press('Control+-');
+    for(let n=0;n<30;n++)await page.keyboard.press('ControlOrMeta+-');
     equal(await right.innerText(),'50%','minimum page zoom');
     await right.click();await left.click();
-    await content.focus();for(let n=0;n<25;n++)await page.keyboard.press('Control+=');
+    await content.focus();for(let n=0;n<25;n++)await page.keyboard.press('ControlOrMeta+=');
     equal(await left.innerText(),'32px','source upper bound');
-    for(let n=0;n<25;n++)await page.keyboard.press('Control+-');
+    for(let n=0;n<25;n++)await page.keyboard.press('ControlOrMeta+-');
     equal(await left.innerText(),'11px','source lower bound');
     await left.click();
     equal(await page.locator('.document-status .tex-foot').count(),1,'source metadata belongs to the shared status bar');
@@ -89,9 +89,9 @@ module.exports = async (context,url) => {
     const margins=page.locator('#layout-panel select').nth(2);
     await margins.selectOption('narrow');
     assert.match(await read(),/1[.]27cm/,'Source layout control writes geometry');
-    await content.focus();await page.keyboard.press('Control+z');equal(await read(),source,'Source layout undo preserves original bytes');
-    await content.focus();await page.keyboard.press('Control+Shift+z');assert.match(await read(),/1[.]27cm/,'Source layout redo');
-    await content.focus();await page.keyboard.press('Control+z');
+    await content.focus();await page.keyboard.press('ControlOrMeta+z');equal(await read(),source,'Source layout undo preserves original bytes');
+    await content.focus();await page.keyboard.press('ControlOrMeta+Shift+z');assert.match(await read(),/1[.]27cm/,'Source layout redo');
+    await content.focus();await page.keyboard.press('ControlOrMeta+z');
     await open(source);
     // The native API is substituted only at the I/O boundary. Ctrl+S executes
     // the real production formatter, CodeMirror transaction and save pipeline.
@@ -100,7 +100,7 @@ module.exports = async (context,url) => {
       getFile:async()=>new File([window.v21Writes.at(-1)??''],'v21.tex'),
       createWritable:async()=>{let staged;return {write:async text=>{staged=text;},close:async()=>{window.v21Writes.push(staged);}};},
     });});
-    const save=async()=>{const n=await page.evaluate(()=>window.v21Writes.length);await content.focus();await page.keyboard.press('Control+s');await page.waitForFunction(n=>window.v21Writes.length>n&&document.querySelector('.document-status-save').hidden,n);return page.evaluate(()=>window.v21Writes.at(-1));};
+    const save=async()=>{const n=await page.evaluate(()=>window.v21Writes.length);await content.focus();await page.keyboard.press('ControlOrMeta+s');await page.waitForFunction(n=>window.v21Writes.length>n&&document.querySelector('.document-status-save').hidden,n);return page.evaluate(()=>window.v21Writes.at(-1));};
     const before=await read(), expected=indentLatex(before).text;
     equal(await save(),before,'ordinary save preserves source bytes by default');
     await setIndentOnSave(page,true);
@@ -109,12 +109,12 @@ module.exports = async (context,url) => {
     equal(await read(),expected,'save syncs actual editor');
     equal(await page.evaluate(()=>{const s=v21Fixture.EditorView.findFromDOM(document.querySelector('.cm-editor')).state;return s.sliceDoc(s.selection.main.from,s.selection.main.to);}), 'Hello','selection mapped');
     equal(await save(),expected,'second save idempotent');
-    await content.focus();await page.keyboard.press('Control+z');equal(await read(),before,'save indentation is one undo');
-    await content.focus();await page.keyboard.press('Control+Shift+z');equal(await read(),expected,'redo exact');
+    await content.focus();await page.keyboard.press('ControlOrMeta+z');equal(await read(),before,'save indentation is one undo');
+    await content.focus();await page.keyboard.press('ControlOrMeta+Shift+z');equal(await read(),expected,'redo exact');
     await open(before);await setIndentOnSave(page,false);equal(await save(),before,'opt out preserves formatting');
     await setIndentOnSave(page,true);
     await page.locator('[data-source-mode=body]').click();await page.locator('.ProseMirror').focus();
-    const writesBefore=await page.evaluate(()=>window.v21Writes.length);await page.keyboard.press('Control+s');await page.waitForFunction(n=>window.v21Writes.length>n&&document.querySelector('.document-status-save').hidden,writesBefore);
+    const writesBefore=await page.evaluate(()=>window.v21Writes.length);await page.keyboard.press('ControlOrMeta+s');await page.waitForFunction(n=>window.v21Writes.length>n&&document.querySelector('.document-status-save').hidden,writesBefore);
     equal(await page.evaluate(()=>window.v21Writes.at(-1)),expected,'Rich Text save formats source');
     equal(await page.locator('[data-source-mode=body]').getAttribute('aria-pressed'),'true','Rich Text save preserves mode');
     await page.locator('[data-source-mode=split]').click();equal(await read(),expected,'Rich Text save retained after switching');
@@ -123,7 +123,7 @@ module.exports = async (context,url) => {
     // keeps the original bytes. An unconfirmed download must leave the draft intact.
     await open(before);
     await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
-    const fallback=page.waitForEvent('download');await content.focus();await page.keyboard.press('Control+s');
+    const fallback=page.waitForEvent('download');await content.focus();await page.keyboard.press('ControlOrMeta+s');
     const zip=await readFile(await (await fallback).path());
     const start=30+zip.readUInt16LE(26)+zip.readUInt16LE(28);
     equal(zip.subarray(start,start+zip.readUInt32LE(18)).toString(),expected,'save fallback ZIP formats');
@@ -137,7 +137,7 @@ module.exports = async (context,url) => {
     for(const fault of ['cancel','permission','write','close','indent-disabled']){
       await open(before);
       if(fault==='indent-disabled')await setIndentOnSave(page,false);
-      await content.focus();await page.keyboard.press('Control+End');await page.keyboard.insertText('%draft');
+      await content.focus();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText('%draft');
       await page.keyboard.press('Shift+ArrowLeft');
       const draft=await read(), state=await cm();
       await page.evaluate(fault=>{
@@ -160,8 +160,8 @@ module.exports = async (context,url) => {
       equal(await cm(),state,fault+' preserves selection');
       equal(await page.locator('.tex-dirty').isVisible(),true,fault+' retains dirty flag');
       equal(await page.locator('.tex-filename').innerText(),'v21.tex',fault+' retains filename');
-      await content.focus();await page.keyboard.press('Control+z');equal(await read(),before,fault+' preserves previous undo');
-      await content.focus();await page.keyboard.press('Control+Shift+z');equal(await read(),draft,fault+' preserves redo');
+      await content.focus();await page.keyboard.press('ControlOrMeta+z');equal(await read(),before,fault+' preserves previous undo');
+      await content.focus();await page.keyboard.press('ControlOrMeta+Shift+z');equal(await read(),draft,fault+' preserves redo');
       if(fault==='indent-disabled')await setIndentOnSave(page,true);
     }
     await open(before);
@@ -172,11 +172,11 @@ module.exports = async (context,url) => {
         close:()=>new Promise(resolve=>{window.v21Release=resolve;})
       })});
     });
-    await content.focus();await page.keyboard.press('Control+s');
+    await content.focus();await page.keyboard.press('ControlOrMeta+s');
     await page.waitForFunction(()=>!!window.v21Release);
     equal(await read(),before,'pending write leaves draft untouched');
     equal(await page.evaluate(()=>window.v21Pending),expected,'write receives immutable formatted snapshot');
-    await content.focus();await page.keyboard.press('Control+End');await page.keyboard.insertText('%later');
+    await content.focus();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText('%later');
     await page.evaluate(()=>window.v21Release());
     await page.waitForFunction(()=>document.querySelector('.tex-filename').innerText==='race.tex');
     equal(await read(),before+'%later','late completion preserves new input without formatting it');
@@ -191,7 +191,7 @@ module.exports = async (context,url) => {
     await open(mixed);const mixedAfter=await save();
     equal(mixedAfter,indentLatex(mixed).text,'452 byte sample save');
     equal(sourceEndings(mixedAfter),sourceEndings(mixed),'452 byte separator sequence preserved');
-    await content.focus();await page.keyboard.press('Control+z');equal(sha(await read()),sha(mixed),'452 byte undo SHA');
+    await content.focus();await page.keyboard.press('ControlOrMeta+z');equal(sha(await read()),sha(mixed),'452 byte undo SHA');
     if(evidence){
       await mkdir(evidence,{recursive:true});
       await writeFile(join(evidence,'save-before.tex'),mixed);await writeFile(join(evidence,'save-after.tex'),mixedAfter);
@@ -234,8 +234,8 @@ module.exports = async (context,url) => {
     });
     equal(stored,rootFormatted,'project root formatted on disk');
     equal(await read(),stored,'project preamble and mixed endings match disk');
-    await content.focus();await page.keyboard.press('Control+z');equal(await read(),rootSource,'one undo restores entire original project source');
-    await content.focus();await page.keyboard.press('Control+Shift+z');equal(await read(),stored,'redo preserves inserted and existing separators');
+    await content.focus();await page.keyboard.press('ControlOrMeta+z');equal(await read(),rootSource,'one undo restores entire original project source');
+    await content.focus();await page.keyboard.press('ControlOrMeta+Shift+z');equal(await read(),stored,'redo preserves inserted and existing separators');
     equal(errors,[],'no browser errors');
     console.log('V2.1 browser assertions: '+assertions);
   } finally {await page.close();}

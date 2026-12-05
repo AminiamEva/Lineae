@@ -6,7 +6,7 @@ module.exports=async(ctx,url)=>{
  await page.locator('input[type=file]').setInputFiles({name:'empty.tex',mimeType:'text/plain',buffer:Buffer.from('\\documentclass{article}\n\\begin{document}\n\n\n\\end{document}\n')});
  await chooseEngine(page,'xelatex');await page.locator('[data-source-mode=body]').click();
  const paper=page.locator('.ProseMirror');await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='');
- await paper.locator('p').click();await page.keyboard.press('Control+Alt+c');await paper.locator('pre code').waitFor();await page.keyboard.type('return 42');
+ await paper.locator('p').click();await page.keyboard.press('ControlOrMeta+Alt+c');await paper.locator('pre code').waitFor();await page.keyboard.type('return 42');
  assert.equal(await paper.locator('pre code').textContent(),'return 42');
  await revealToolbar(page);await page.locator('[data-group=insert]').click();await page.getByRole('button',{name:/^(代码块|Code block)$/}).click();
  await page.locator('.editor-dialog input').fill('Python');await page.locator('.editor-dialog button[type=submit]').click();

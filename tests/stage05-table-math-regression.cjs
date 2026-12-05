@@ -65,7 +65,8 @@ async function snapshot(page, keep=false, click=false){
 }
 const cellLocator = (page,i)=>page.locator('.ProseMirror table tr').nth(Math.floor(i/2)).locator('td,th').nth(i%2);
 async function cellClick(page,i,dbl=false){await cellLocator(page,i)[dbl?'dblclick':'click']();}
-async function cellEdit(page,i,value){await cellClick(page,i);await page.keyboard.press('End');await page.keyboard.insertText(value);}
+const lineEnd=process.platform==='darwin'?'Meta+ArrowRight':'End';
+async function cellEdit(page,i,value){await cellClick(page,i);await page.keyboard.press(lineEnd);await page.keyboard.insertText(value);}
 async function mathFocus(page,i){
   await page.locator('.ProseMirror math-field').nth(i).click();
   await page.waitForFunction(()=>document.activeElement?.localName==='math-field' && !document.activeElement._mathfield?.focusBlurInProgress);
@@ -133,7 +134,7 @@ async function action(page,a){
     case 'text': return page.keyboard.insertText(a.value);
     case 'sourceAppend': {
       await page.locator('.cm-content').click();
-      await page.keyboard.press('Control+End');return page.keyboard.insertText(a.value);
+      await page.keyboard.press('ControlOrMeta+End');return page.keyboard.insertText(a.value);
     }
     case 'sourceReplace':{
       const before=await snapshot(page);
@@ -141,13 +142,13 @@ async function action(page,a){
       if(before===after)throw Error('Source fallback marker not found');
       await setMode(page,'source');
       await page.locator('.cm-content').focus();
-      await page.keyboard.press('Control+a');
+      await page.keyboard.press('ControlOrMeta+a');
       await page.keyboard.insertText(after);
       return;
     }
     case 'paste':{
       await page.evaluate(async value=>navigator.clipboard.writeText(value),a.value);
-      return page.keyboard.press('Control+v');
+      return page.keyboard.press('ControlOrMeta+v');
     }
     case 'toolbar':{
       await revealToolbar(page);
@@ -187,7 +188,7 @@ function generated(family){
         const source=body(structure), current=source.replace(values[t],values[t]+first);
         let end=current.replace(values[j]+(j===t?first:''),values[j]+(j===t?first:'')+second);
         const steps=[exp([cell(t,first)],current),exp([cell(j,second)],end)];
-        if(i%4===1){steps.push(exp([key('Control+z')],null),exp([key('Control+y')],end));}
+        if(i%4===1){steps.push(exp([key('ControlOrMeta+z')],null),exp([key('ControlOrMeta+y')],end));}
         if(i%4===2)steps.push(exp([{op:'mode',value:'split'},{op:'mode',value:'body'}],end));
         groups.push({name,seed,family,source,steps});
       }else if(family==='math'){
@@ -218,16 +219,16 @@ function generated(family){
 const focused = [
   {name:'math-comment-delete',source:body('\\[x+ % Keep mathematical rationale\ny\\]'),steps:[exp([{op:'focus',index:0},key('End'),key('Shift+Home'),key('Backspace'),key('Backspace')],body('% Keep mathematical rationale\n'))]},
   {name:'cell-exact-noop',source:body(tailedRule),steps:[exp([cell(0,'X')],body(tailedRule).replace('alpha','alphaX')),exp([key('Backspace')],body(tailedRule)),exp([{op:'save'}],body(tailedRule)),exp([{op:'reopen'}],body(tailedRule))]},
-  {name:'cell-save-undo-reopen',source:body(float),steps:[exp([cell(3,'Z')],body(float).replace('delta','deltaZ')),exp([key('Control+z')],body(float)),exp([key('Control+y')],body(float).replace('delta','deltaZ')),exp([{op:'save'}],body(float).replace('delta','deltaZ')),exp([{op:'reopen'}],body(float).replace('delta','deltaZ'))]},
-  {name:'cell-tabularx-save-undo-reopen',source:body(tabularx),steps:[exp([cell(1,'Z')],body(tabularx).replace('beta','betaZ')),exp([key('Control+z')],body(tabularx)),exp([key('Control+y')],body(tabularx).replace('beta','betaZ')),exp([{op:'save'}],body(tabularx).replace('beta','betaZ')),exp([{op:'reopen'}],body(tabularx).replace('beta','betaZ'))]},
+  {name:'cell-save-undo-reopen',source:body(float),steps:[exp([cell(3,'Z')],body(float).replace('delta','deltaZ')),exp([key('ControlOrMeta+z')],body(float)),exp([key('ControlOrMeta+y')],body(float).replace('delta','deltaZ')),exp([{op:'save'}],body(float).replace('delta','deltaZ')),exp([{op:'reopen'}],body(float).replace('delta','deltaZ'))]},
+  {name:'cell-tabularx-save-undo-reopen',source:body(tabularx),steps:[exp([cell(1,'Z')],body(tabularx).replace('beta','betaZ')),exp([key('ControlOrMeta+z')],body(tabularx)),exp([key('ControlOrMeta+y')],body(tabularx).replace('beta','betaZ')),exp([{op:'save'}],body(tabularx).replace('beta','betaZ')),exp([{op:'reopen'}],body(tabularx).replace('beta','betaZ'))]},
   {name:'math-label-edit',source:body(wrapForms[3]('x')),steps:[exp([math(0,'y')],body(wrapForms[3]('xy'))),exp([key('Backspace')],body(wrapForms[3]('x')))]},
-  {name:'table-cross-paste',source:body(rowsForCross('x','y')),steps:[exp([{op:'cellClick',index:0},key('End'),{op:'paste',value:' $a+b$'}],body(rowsForCross('x','y')).replace('alpha &','alpha $a+b$ &')),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
+  {name:'table-cross-paste',source:body(rowsForCross('x','y')),steps:[exp([{op:'cellClick',index:0},key(lineEnd),{op:'paste',value:' $a+b$'}],body(rowsForCross('x','y')).replace('alpha &','alpha $a+b$ &')),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
   {name:'table-math-key-insertion',source:body(plain),steps:[exp([{op:'cellClick',index:0},key('End'),key('$'),key('x'),key('ArrowRight')],null)]},
   {name:'table-child-ampersands',source:body(rowsForCross(terms[11],'y')),steps:[exp([],body(rowsForCross(terms[11],'y')))]},
-  {name:'table-row-add',source:body(float),steps:[exp([{op:'cellClick',index:3},{op:'toolbar',name:'＋ Row'}],null),exp([key('Control+z')],body(float)),exp([key('Control+y')],null),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
-  {name:'table-col-add',source:body(tabularx),steps:[exp([{op:'cellClick',index:0},{op:'toolbar',name:'＋ Column'}],null),exp([key('Control+z')],body(tabularx))]},
+  {name:'table-row-add',source:body(float),steps:[exp([{op:'cellClick',index:3},{op:'toolbar',name:'＋ Row'}],null),exp([key('ControlOrMeta+z')],body(float)),exp([key('ControlOrMeta+y')],null),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
+  {name:'table-col-add',source:body(tabularx),steps:[exp([{op:'cellClick',index:0},{op:'toolbar',name:'＋ Column'}],null),exp([key('ControlOrMeta+z')],body(tabularx))]},
   {name:'table-col-delete',source:body(float.replace('{ll}','{lr}')),steps:[exp([{op:'cellClick',index:0},{op:'toolbar',name:'－ Column'}],body(float.replace('{ll}','{r}').replace('alpha & ','').replace('gamma & ',''))),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
-  {name:'table-row-delete',source:body(spanned),steps:[exp([{op:'cellClick',index:0},{op:'toolbar',name:'－ Row'}],null),exp([key('Control+z')],body(spanned))]},
+  {name:'table-row-delete',source:body(spanned),steps:[exp([{op:'cellClick',index:0},{op:'toolbar',name:'－ Row'}],null),exp([key('ControlOrMeta+z')],body(spanned))]},
   {name:'table-empty-edit',source:body(table(['alpha & beta'+rowTerm,'gamma & '+rowTerm])),steps:[exp([cell(3,'Z')],null)]},
   {name:'table-word-doubleclick',source:body(plain),steps:[exp([{op:'replaceCellWord',index:1,value:'NEW'}],body(plain).replace('beta','NEW')),exp([{op:'blankCell',index:3}],null)]},
   {name:'table-long',source:body(long,r`\usepackage[a4paper,textheight=8cm]{geometry}`+'\n'),steps:[exp([{op:'zoom',value:144}],null)]},
@@ -235,13 +236,13 @@ const focused = [
   {name:'math-nolimits',source:body(wrapForms[0](r`\sum\nolimits_{i=1}^n i+\lim_{t\to0}t+x`)),
     steps:[exp([math(0,'y')],body(wrapForms[0](r`\sum\nolimits_{i=1}^n i+\lim_{t\to0}t+xy`)))]},
   {name:'math-edit-control',source:body(wrapForms[0]('x+y')),steps:[exp([{op:'focus',index:0},{op:'formulaState'},key('End'),key('ArrowLeft'),key('z'),{op:'focusContinuity'}],body(wrapForms[0]('x+zy'))),
-    exp([key('Control+z')],body(wrapForms[0]('x+y'))),exp([key('Control+y')],body(wrapForms[0]('x+zy'))),exp([key('Escape')],null)]},
+    exp([key('ControlOrMeta+z')],body(wrapForms[0]('x+y'))),exp([key('ControlOrMeta+y')],body(wrapForms[0]('x+zy'))),exp([key('Escape')],null)]},
   {name:'math-selection-cut',source:body(wrapForms[0]('x+y')),steps:[exp([math(0,'z','replace')],body(wrapForms[0]('x+z'))),
     exp([key('End'),key('Shift+Home'),key('Backspace')],null),exp([key('Backspace')],null)]},
   {name:'math-paste',source:body(wrapForms[0]('x')),steps:[exp([{op:'focus',index:0},key('End'),{op:'paste',value:r`+\frac{a}{b}`}],null)]},
   {name:'math-custom',source:body(r`\begin{custommath}a=b\end{custommath}`,(r`\newenvironment{custommath}{\begin{equation*}}{\end{equation*}}`+'\n')),steps:[exp([],null)]},
-  {name:'table-copypaste',source:body(rowsForCross('x','y')),steps:[exp([{op:'dragCells',index:0,to:3},key('Control+c')],null),
-    exp([{op:'cellClick',index:0},key('Control+v')],null),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
+  {name:'table-copypaste',source:body(rowsForCross('x','y')),steps:[exp([{op:'dragCells',index:0,to:3},key('ControlOrMeta+c')],null),
+    exp([{op:'cellClick',index:0},key('ControlOrMeta+v')],null),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
   {name:'table-merge-row',source:body(plain),steps:[exp([{op:'dragCells',index:0,to:1},{op:'toolbar',name:'Merge'}],null),exp([{op:'toolbar',name:'Split'}],null)]},
   {name:'table-merge-column',source:body(plain),steps:[exp([{op:'dragCells',index:0,to:2},{op:'toolbar',name:'Merge'}],null),exp([{op:'toolbar',name:'Split'}],null)]},
   {name:'table-merge-save',source:body(plain),steps:[exp([{op:'dragCells',index:0,to:2},{op:'toolbar',name:'Merge'}],null),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
@@ -281,7 +282,7 @@ focused.push({name:'table-column-cycle',source:cycleSource,steps:[
  exp([{op:'cellClick',index:0},{op:'toolbar',name:'＋ Column'}],cycleAdded),
  exp([{op:'cellClick',index:1},{op:'toolbar',name:'－ Column'}],cycleSource),
  exp([{op:'cellClick',index:0},{op:'toolbar',name:'＋ Column'}],cycleAdded),
- exp([key('Control+z')],cycleSource),exp([key('Control+y')],cycleAdded)
+ exp([key('ControlOrMeta+z')],cycleSource),exp([key('ControlOrMeta+y')],cycleAdded)
 ]});
 
 function corpusCases(){
