@@ -967,12 +967,14 @@ function installMarginSelection(editor,page,paper) {
   });
 }
 installMarginSelection(editor,documentPage,paper);
+const syncedTableNodes=new WeakMap();
 function syncTableAttributes() {
   editor.state.doc.descendants((node, position) => {
     if (node.type.name !== 'table') return;
     const dom = editor.view.nodeDOM(position);
     const table = dom?.tagName === 'TABLE' ? dom : dom?.querySelector?.('table');
-    if (!table) return;
+    if (!table || syncedTableNodes.get(table)===node) return;
+    syncedTableNodes.set(table,node);
     syncTabularxWidths(table,node.attrs.tabularx);
     const floatSource=node.attrs.floatSource?.open??node.attrs.tabularx?.source??node.attrs.tblr?.source;
     const floatEnvironment=/^\s*\\begin\{(table\*?)\}/.exec(floatSource??'')?.[1];
@@ -1031,7 +1033,7 @@ function syncTableAttributes() {
     table.style.setProperty('--arrayrulewidth',node.attrs.borderWidth??'0.4pt');
   });
 }
-editor.on('update',()=>{refreshReferences(paper,editor);syncTableAttributes();ctexControl?.refresh();});
+editor.on('update',()=>{refreshReferences(paper,editor,editor.view.dom.dataset.paragraphProfile==='xelatex');syncTableAttributes();ctexControl?.refresh();});
 syncTableAttributes();
 installTableHoverAddRow(editor, paper);
 installImageDrop(editor,paper);
