@@ -4783,16 +4783,29 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     editor.view.focus();
     return true;
   },
-  focusRichPage:(page,x,y,empty,show)=>{
+  focusRichPage:(page,x,y,{clientX,clientY},empty,show)=>{
     const sheet=documentPage.querySelector('.document-sheets')?.children[page-1]??documentPage;
     const rect=sheet.getBoundingClientRect();
     const left=rect.left+x*rect.width,top=rect.top+y*rect.height;
     // When the capture has no semantic hit, only enter a visible text run.
     // posAtCoords alone snaps blank paper to the nearest paragraph.
     let block=empty?editor.view.dom.firstElementChild:null;
+    let emptyStart=null;
     if(!block){
       for(const candidate of editor.view.dom.querySelectorAll('p,h1,h2,h3,h4,h5,h6,pre,.math-display')){
         const bounds=candidate.getBoundingClientRect();
+        if(clientY>=bounds.top&&clientY<=bounds.bottom&&candidate.matches('p')&&!candidate.textContent){
+          const start=editor.view.posAtDOM(candidate,0);
+          if(!editor.state.doc.resolve(start).parent.content.size){
+            // TeX has no ink for an empty line. Hit its live caret in viewport coordinates.
+            const caret=editor.view.coordsAtPos(start),halfHeight=(caret.bottom-caret.top)/2;
+            const onPage=caret.top>=rect.top&&caret.top<rect.bottom;
+            if(onPage&&halfHeight>0&&Math.abs(clientX-caret.left)<=halfHeight&&clientY>=caret.top&&clientY<=caret.bottom){
+              block=candidate;emptyStart=start;break;
+            }
+            continue;
+          }
+        }
         if(left<bounds.left||left>bounds.right||top<bounds.top||top>bounds.bottom)continue;
         if(candidate.matches('.math-display')){block=candidate;break;}
         const range=document.createRange();
@@ -4815,7 +4828,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
       focusRichMath(field,point);
       return;
     }
-    const pos=empty?editor.view.posAtDOM(block,0):editor.view.posAtCoords(point)?.pos;
+    const pos=emptyStart??(empty?editor.view.posAtDOM(block,0):editor.view.posAtCoords(point)?.pos);
     if(pos==null)return;
     const resolved=editor.state.doc.resolve(pos);
     if(!resolved.parent.isTextblock || editor.view.nodeDOM(resolved.before())!==block)return;

@@ -794,6 +794,29 @@ async function testDesktopDocument(browser, origin, initial) {
     await firstChineseHeading(false);
     await firstChineseHeading(true);
     await freshPage();
+    const beforeEmptyLine=revision;
+    await page.keyboard.insertText('中文');
+    await page.keyboard.press('Enter');
+    await expect.poll(()=>paintedSourceAfter(beforeEmptyLine),{timeout:60000}).toContain('中文');
+    const emptyLine=doc.locator(':scope > p').nth(1);
+    await page.locator('#document-zoom').focus();
+    const emptyCaret=await emptyLine.evaluate(p=>{
+      const view=p.closest('.ProseMirror').editor.view;
+      const caret=view.coordsAtPos(view.posAtDOM(p,0));
+      return {x:caret.left+1,y:(caret.top+caret.bottom)/2,height:caret.bottom-caret.top};
+    });
+    await page.mouse.click(emptyCaret.x+3*emptyCaret.height,emptyCaret.y);
+    await expect(doc).not.toBeFocused();
+    await page.mouse.click(emptyCaret.x,emptyCaret.y);
+    await expect(doc).toBeFocused();
+    assert.ok(await emptyLine.evaluate(p=>{
+      const {view}=p.closest('.ProseMirror').editor;
+      return view.state.selection.empty&&view.state.selection.from===view.posAtDOM(p,0);
+    }),'Clicking the existing empty line restores its insertion point before composition starts');
+    await cdp.send('Input.imeSetComposition',{text:'zhongwen',selectionStart:8,selectionEnd:8});
+    await cdp.send('Input.insertText',{text:'中文'});
+    assert.deepEqual(await doc.locator(':scope > p').allTextContents(),['中文','中文']);
+    await freshPage();
     const beforeMath=revision;
     let proceed,activeMath,retainedMath,firstMath;
     holdUpdate=new Promise(resolve=>{proceed=resolve;});

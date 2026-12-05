@@ -1750,7 +1750,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         const tail=titleBodyParagraph?.();
         if(tail){showRichEditor(page);overlay.reveal(tail,y);focusRichOffset(tail,0);overlay.update();return;}
       }
-      const block=focusRichPage(page,x,y,canStartText?.(),candidate=>{
+      const block=focusRichPage(page,x,y,event,canStartText?.(),candidate=>{
         showRichEditor(page);overlay.reveal(candidate);
       });
       if(block)overlay.reveal(block);
