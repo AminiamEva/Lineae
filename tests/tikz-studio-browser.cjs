@@ -76,6 +76,12 @@ await libraries.fill('');
 await code.fill(knotDocument);
 await waitForRedraw(previous);
 assert.match(await status.innerText(), /^\s*$/, 'standalone document renders');
+previous=await previousSvg();
+await code.fill(String.raw`\begin{tikzpicture}\node[draw] {中文测试 ABC};\end{tikzpicture}`);
+await waitForRedraw(previous);
+assert.match(await status.innerText(), /^\s*$/, 'mixed Chinese and Latin labels render without missing glyph warnings');
+const glyphs=await page.locator('.tikz-studio-preview svg').locator('use').count();
+assert.ok(glyphs>=7,`the SVG draws all four Han and three Latin glyphs (${glyphs})`);
 // the split divider is draggable.
 const topBefore=await libraries.evaluate(el=>el.closest('.tikz-studio-code-shell').getBoundingClientRect().height);
 const divider=page.locator('.tikz-studio-divider');const box=await divider.boundingBox();
@@ -105,4 +111,19 @@ await page.locator('.ribbon-tabs [data-group=insert]').click();await page.getByR
 assert.match(await page.locator('.tikz-studio-status').innerText(), /Already defined: motif/);
 assert.ok(await page.locator('.tikz-studio-highlight-line.duplicate').count()>0,'duplicate macro lines are highlighted');
 assert.equal(await page.locator('.tikz-studio-window').count(),1,'dialog remains open after duplicate');
+await page.locator('.tikz-studio-close').click();
+const chinesePicture=String.raw`\begin{tikzpicture}\node[draw] {中文测试 ABC};\end{tikzpicture}`;
+const chineseDocument=String.raw`\documentclass{article}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{tikz}
+\begin{document}
+\begin{figure}
+${chinesePicture}
+\end{figure}
+\end{document}`;
+await page.locator('input[type=file]').first().setInputFiles({name:'tikz-han.tex',mimeType:'text/plain',buffer:Buffer.from(chineseDocument)});
+await page.waitForFunction(source=>document.querySelector('.ProseMirror').editor.getJSON().content.some(node=>
+  node.type==='documentImage'&&node.attrs.tikzSource.trim()===source),chinesePicture);
+await page.locator('.document-image-tikz svg').waitFor({state:'visible',timeout:120000});
+assert.ok(await page.locator('.document-image-tikz svg use').count()>=7,'the imported picture also draws Han glyphs');
 assert.deepEqual(errors,[]);console.log('PASS general TikZ studio');}finally{await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;server.close();});

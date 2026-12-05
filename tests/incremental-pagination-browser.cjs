@@ -196,6 +196,17 @@ Later paragraph.
     },liveText.slice(0,3)+'中'+liveText.slice(3));
     await ime.detach();
 
+    const liveParagraph=page.locator('.ProseMirror > p').first();
+    await liveParagraph.click();
+    await page.keyboard.type('abc',{delay:100});
+    await page.waitForTimeout(250);
+    assert.equal(await liveParagraph.getAttribute('data-tex-paragraph'),null,
+      'continuous typing keeps browser wrapping between keystrokes');
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror > p').hasAttribute('data-tex-paragraph'));
+    await page.keyboard.type('d');
+    await page.locator('.ProseMirror > p').nth(1).click();
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror > p').hasAttribute('data-tex-paragraph'),null,{timeout:1500});
+
     const displaySource=String.raw`\documentclass{article}
 \usepackage{amsmath}
 \begin{document}

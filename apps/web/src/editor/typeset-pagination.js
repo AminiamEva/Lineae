@@ -323,6 +323,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return valid?edit:null;
   }
   editor.on('transaction',({transaction})=>{
+    if(typingPosition!==null){
+      const {$from,$to}=editor.state.selection;
+      if($from.depth!==1||!$from.sameParent($to)||$from.before()!==typingPosition||
+          $from.parent.type.name!=='paragraph'||transaction.docChanged&&
+          !transaction.steps.every(step=>step.from>typingPosition&&
+            step.to<typingPosition+transaction.before.nodeAt(typingPosition)?.nodeSize))finishTyping();
+    }
     if(transaction.selectionSet)scheduleSheetWindow();
     if(!transaction.docChanged)return;
     docRevision++;
@@ -925,15 +932,37 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let deferredLayout = false;
   let composingText = false;
   let idleLayout=null;
+  let typingPosition=null,typingTimer;
+  function finishTyping(){
+    if(typingPosition===null)return;
+    clearTimeout(typingTimer);
+    typingPosition=null;
+    schedule(true);
+  }
+  function deferTypingLayout(){
+    clearTimeout(typingTimer);
+    typingTimer=setTimeout(finishTyping,2000);
+  }
+  editable.addEventListener('input',event=>{
+    const {$from,$to}=editor.state.selection;
+    if(engineProfile.engine!=='xelatex'||mode!=='pages'||document.body.classList.contains('native-tex-hybrid')||
+        event.target!==editable||!['insertText','insertCompositionText','deleteContentBackward','deleteContentForward'].includes(event.inputType)||
+        $from.depth!==1||!$from.sameParent($to)||$from.parent.type.name!=='paragraph')return;
+    typingPosition=$from.before();
+    deferTypingLayout();
+  },true);
+  editor.on('destroy',()=>clearTimeout(typingTimer));
   editable.addEventListener('compositionstart', () => { composingText = true; }, true);
   function finishComposition(){
     composingText = false;
+    if(typingPosition!==null){deferTypingLayout();return;}
     if(longReport()&&editedPage!==null)schedule(true);
     else repaginate();
   }
   editable.addEventListener('compositionend',finishComposition,true);
   editable.addEventListener('focusout', event => {
     if (composingText && !editable.contains(event.relatedTarget)) finishComposition();
+    if(!editable.contains(event.relatedTarget))finishTyping();
   });
   // An unbroken sheet of plain paragraphs already has the browser's normal
   // vertical flow. Shape the changed paragraphs and test the actual last
@@ -1028,6 +1057,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return true;
   }
   function layout(background=false) {
+    if(typingPosition!==null){frame=0;return;}
     const steps=layoutSteps(background===true);
     const revision=docRevision,epoch=layoutEpoch;
     const job={
@@ -2009,7 +2039,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     committedProse=Boolean(incremental);
     // shortcut: mixed reports can reuse same-height prose, extend after proving cross-block dependencies.
-    if(!incremental&&longReport()&&!doubleColumn&&!compactPageSpace&&!paragraphLayout.hasOverlappingWraps()&&
+    if(!incremental&&engineProfile.engine==='xelatex'&&mode==='pages'&&plan.pageCount>1&&
+        !document.body.classList.contains('native-tex-hybrid')&&!page.hasAttribute('data-project-folding')&&
+        !doubleColumn&&!compactPageSpace&&!paragraphLayout.hasOverlappingWraps()&&
         !editable.querySelector('[data-project-region],[data-latex-environment="fullwidth"]')){
       const byElement=new Map(children.map((element,index)=>[element,index]));
       doc.forEach((node,position)=>{
@@ -2070,6 +2102,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
 
   function schedule(promote=false,background=false) {
+    if(typingPosition!==null)return;
     if(projection?.waiting){
       if(projection.current())return;
       projection=null;
@@ -2265,7 +2298,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if(shortcut||['Enter','Backspace','Delete'].includes(event.key))protectRenderingSelection(event);
   },true);
   window.addEventListener('resize',scheduleSheetWindow);
-  window.addEventListener('beforeprint',()=>{if(projection?.waiting)projection.advance(true);renderSheetWindow(true,true);});
+  window.addEventListener('beforeprint',()=>{
+    if(typingPosition!==null){finishTyping();layout(true);}
+    if(projection?.waiting)projection.advance(true);
+    renderSheetWindow(true,true);
+  });
   window.addEventListener('afterprint',scheduleSheetWindow);
   printMedia.addEventListener('change',()=>{if(printMedia.matches&&projection?.waiting)projection.advance(true);renderSheetWindow(true);});
 
