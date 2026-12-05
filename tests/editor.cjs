@@ -1987,10 +1987,18 @@ A & B \\
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent.trimStart()==='后中');
     // Compose at the paragraph end even when TeX layout just split the
     // editable text into decorated runs after Delete.
-    let literalText=await paper.locator('p').evaluate(paragraph=>{
-      getSelection().collapse(paragraph,paragraph.childNodes.length);
-      return paragraph.textContent;
+    const paragraphEnd=await paper.locator('p').evaluate(paragraph=>{
+      const view=paragraph.closest('.ProseMirror').editor.view;
+      const end=view.posAtDOM(paragraph,paragraph.childNodes.length);
+      const {left,top,bottom}=view.coordsAtPos(end,-1);
+      return {x:left-1,y:(top+bottom)/2};
     });
+    await page.mouse.click(paragraphEnd.x,paragraphEnd.y);
+    await page.waitForFunction(()=>{
+      const selection=document.querySelector('.ProseMirror').editor.state.selection;
+      return selection.empty&&selection.$head.parentOffset===selection.$head.parent.content.size;
+    },undefined,{timeout:4000});
+    let literalText=await paper.locator('p').textContent();
     for (const symbol of ['\\','$','`','，']) {
       await compose('x');
       await waitForText(literalText+'x');
