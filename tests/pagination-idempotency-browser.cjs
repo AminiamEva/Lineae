@@ -272,6 +272,7 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     await waitForStatus('.document-status-words','2 words');
     assert.equal(await characterLabel.textContent(),'4 characters');
     await load(latex('Hi 👩🏽‍💻'));
+    await waitForStatus('.document-status-words','1 word');
     await waitForStatus('.document-status-characters','4 characters');
     assert.equal(await wordLabel.textContent(),'1 word');
     await standalone.locator('[data-source-mode=source]').click();
