@@ -43,6 +43,8 @@ async function attachImages(page) {
 
 async function dragSelectAll(page) {
   const images = page.locator('figure.document-image img');
+  await images.first().waitFor({ state: 'visible' });
+  await images.last().waitFor({ state: 'visible' });
   const first = await images.first().boundingBox();
   const last = await images.last().boundingBox();
   await page.mouse.move(first.x + first.width / 2, first.y + 12);
