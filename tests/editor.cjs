@@ -1619,6 +1619,20 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.getByRole('button',{name:/主题：/}).click();
     await page.getByRole('button',{name:/主题：/}).click();
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark','Theme control applies the selected theme');
+    await page.locator('[data-group=home]').click();
+    for (const attribute of ['fontFamily','fontSize']) {
+      const control=page.locator(`select[data-format-attribute="${attribute}"]`);
+      await control.click();
+      assert.equal(await control.evaluate(element=>element.matches(':open')),true);
+      const popupColors=await control.evaluate(element=>{
+        const picker=getComputedStyle(element,'::picker(select)');
+        const option=getComputedStyle(element.querySelector('option:not(:checked,:hover,:focus-visible)'));
+        return [picker.backgroundColor,picker.color,option.backgroundColor,option.color];
+      });
+      assert.deepEqual(popupColors,['rgb(0, 0, 0)','rgb(255, 255, 255)','rgb(0, 0, 0)','rgb(255, 255, 255)'],
+        `The open ${attribute} menu uses white text on black in dark mode`);
+      await page.keyboard.press('Escape');
+    }
     await bodyCommand('frac');
     await page.keyboard.type('1');
     await revealToolbar(page); await page.locator('[data-group=insert]').click();

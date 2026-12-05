@@ -69,6 +69,14 @@ button:active { transform:scale(.97); }
 .ribbon-tabs [aria-pressed=true] { color:var(--control-ink); background:var(--control-selected); }
 select { max-width:115px; background:var(--control-field); }
 select :is(option,optgroup) { background:var(--control-field); color:inherit; }
+:root[data-theme="dark"] select:where(:not([multiple],[size])) :is(option,optgroup) { background-color:#000; color:#fff; }
+:root[data-theme="dark"] select:where(:not([multiple],[size])) :is(option,optgroup):disabled { color:#a1a1aa; }
+@supports (appearance:base-select) and selector(::picker(select)) {
+  :root[data-theme="dark"] select:where(:not([multiple],[size])) { appearance:base-select; white-space:nowrap; column-gap:2px; }
+  :root[data-theme="dark"] select::picker-icon { flex:none; align-self:center; font-size:.8em; }
+  :root[data-theme="dark"] select::picker(select) { appearance:base-select; border:1px solid #555; background:#000; color:#fff; }
+  :root[data-theme="dark"] select:open option:enabled:is(:checked,:hover,:focus-visible) { background:var(--control-hover); }
+}
 .open { position:relative; overflow:hidden; }
 .open input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
 main { padding:125px 24px 60px; overflow:auto; }
@@ -687,8 +695,9 @@ math-field {
   --selection-background-color:var(--control-selection);
   --contains-highlight-background-color:var(--control-hover);
 }
-.ML__keyboard {
+:root[data-theme] .ML__keyboard {
   --keyboard-accent-color:var(--control-fill);
+  --keyboard-toolbar-background-hover:var(--control-hover);
   --keycap-background-hover:var(--control-hover);
   --keycap-background-active:var(--control-selected);
   --keycap-background-pressed:var(--control-selected);
@@ -1942,7 +1951,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .mft-font { width:22px; height:22px; font-size:15px; line-height:1; border:1px solid transparent; border-radius:4px; background:inherit; color:inherit; cursor:pointer; padding:0; }
 .mft-font:hover { border-color:var(--control-focus); }
 .mft-clear { font-size:17px; color:light-dark(#8a94a6,#9aa4b5); }
-.mft-clear:hover { color:#c0392b; border-color:#c0392b; }
+.mft-clear:hover { color:light-dark(#c0392b,#ffb4ac); border-color:currentColor; }
 .mft-accents { position:absolute; top:calc(100% + 4px); left:0; display:grid; grid-template-columns:repeat(5,30px); gap:3px; padding:6px; background:light-dark(#fff,#242c3d); border:1px solid light-dark(#d5dbe5,#3a4356); border-radius:8px; box-shadow:0 6px 24px rgba(0,0,0,.22); z-index:1301; }
 .math-float-toolbar { position:fixed; }
 .mft-accent { width:30px; height:28px; font-size:15px; border:1px solid transparent; border-radius:4px; background:inherit; color:inherit; cursor:pointer; padding:0; }
@@ -2200,7 +2209,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .tikz-studio-preview-wrap.is-panning .tikz-studio-preview { transition:none; }
 .tikz-studio-preview { min-height:100%; padding:20px; box-sizing:border-box; transform-origin:top left; transition:transform .12s ease-out; }
 .tikz-studio-preview svg { max-width:none; height:auto; }
-.tikz-studio-status { position:sticky; left:0; bottom:0; padding:6px 12px; white-space:pre-wrap; font:11px/1.4 ui-monospace,monospace; color:#a33; background:light-dark(rgba(255,255,255,.94),rgba(17,23,34,.94)); border-top:1px solid light-dark(#eee,#333c4e); }
+.tikz-studio-status { position:sticky; left:0; bottom:0; padding:6px 12px; white-space:pre-wrap; font:11px/1.4 ui-monospace,monospace; color:light-dark(#a33,#ffb4ac); background:light-dark(rgba(255,255,255,.94),rgba(17,23,34,.94)); border-top:1px solid light-dark(#eee,#333c4e); }
 @media (max-width:760px){ .tikz-studio-body { grid-template-columns:1fr; grid-template-rows:1fr 1fr; } }
 
 /* pdfLaTeX engine: use Computer Modern (CMU Serif) font stack instead of

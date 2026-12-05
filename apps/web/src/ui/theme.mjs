@@ -31,6 +31,8 @@ export function createThemeController({
     if (root) {
       if (!root.dataset) root.dataset = {};
       root.dataset.theme = state.resolved;
+      // MathLive reads the theme attribute for its virtual keyboard.
+      root.setAttribute?.('theme', state.resolved);
       if (root.style) root.style.colorScheme = state.colorScheme;
       if (typeof globalThis.CustomEvent === 'function' && typeof root.dispatchEvent === 'function') {
         root.dispatchEvent(new globalThis.CustomEvent('lineae-theme-change', { detail: state }));
