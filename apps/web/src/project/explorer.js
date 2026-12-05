@@ -78,7 +78,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
   async function run(action) {
     if (busy) return;
     busy = true; panel.setAttribute('aria-busy','true');
-    try { message.textContent = ''; await action(); }
+    try { message.textContent = ''; return await action(); }
     catch (error) { if (error.name !== 'AbortError') { message.textContent = error.message; sessions.error(error.message); } }
     finally { busy = false; panel.setAttribute('aria-busy','false'); render(); sessions.changed?.(); }
   }
@@ -93,7 +93,17 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     file.session = sessions.capture(file.draft);
   }
   function dirty() { capture(); return project && [...project.files.values()].some(file => file.dirty); }
-  function approveClose() { return !dirty() || confirm(t('项目中有未保存修改，放弃这些修改？','Discard unsaved project changes?')); }
+  async function approveClose(beforeCommit) {
+    const current=project;
+    const changed=dirty();
+    const drafts=current&&new Map([...current.files.values()].map(file=>[file.id,file.draft]));
+    if(changed&&!await confirm(t('项目中有未保存修改，放弃这些修改？','Discard unsaved project changes?')))return false;
+    if(beforeCommit&&!await beforeCommit())return false;
+    sessions.ensureIdle();
+    capture();
+    return current===project&&(!project||(drafts.size===project.files.size&&
+      [...project.files.values()].every(file=>drafts.has(file.id)&&drafts.get(file.id)===file.draft)));
+  }
   async function activate(id) {
     sessions.ensureIdle();
     capture();
@@ -106,11 +116,11 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
   }
   async function open(newOrOpen = false) {
     sessions.ensureIdle();
-    if (!approveClose()) return;
+    if (!sessions.canOpen() || !await approveClose()) return;
     const previous = project;
     const before = previous && new Map([...previous.files.values()].map(file=>[file.id,file.draft]));
     const standaloneBefore = !previous && sessions.text();
-    if (!project && !sessions.approveOpen(newOrOpen)) return;
+    if (!project && !await sessions.approveOpen(newOrOpen)) return;
     if (!window.lineaeProject && !window.showDirectoryPicker) throw new Error(t('当前环境不支持目录读写，请使用桌面应用或支持 File System Access 的浏览器。','This browser cannot write to a directory. Use the desktop app or a browser with File System Access.'));
     const adapter = window.lineaeProject ? await window.lineaeProject.open() : await DirectoryHandleAdapter.open(await window.showDirectoryPicker({mode:'readwrite'}));
     const createNew=await newProjectIntent(adapter,newOrOpen);
@@ -143,9 +153,10 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     // usable. Confirm edits made since the first discard prompt before swapping.
     if (previous) {
       capture();
-      if ([...previous.files.values()].some(file=>before.get(file.id)!==file.draft) && !approveClose()) return;
-    } else if (sessions.text()!==standaloneBefore && !sessions.approveOpen(newOrOpen)) return;
+      if ([...previous.files.values()].some(file=>before.get(file.id)!==file.draft) && !await approveClose()) return;
+    } else if (sessions.text()!==standaloneBefore && !await sessions.approveOpen(newOrOpen)) return;
     sessions.ensureIdle();
+    if (!sessions.canOpen()) return;
     sessions.begin();
     project = next; expanded.clear(); title.textContent = adapter.name ?? adapter.handle?.name ?? t('工程','Project');
     treeView.invalidate();
@@ -182,9 +193,9 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
       : t('已保存','Saved');
     render();
   }
-  function close() {
+  async function close(beforeCommit) {
     sessions.ensureIdle();
-    if (!approveClose()) return false;
+    if (!await approveClose(beforeCommit)) return false;
     project.checkpoint();
     project.recovery?.storage.removeItem(project.recovery.key);
     project.diskRecovery=[];for(const file of project.files.values())file.dirty=false;project.checkpoint();
@@ -383,11 +394,11 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
     if (dirty()) { event.preventDefault(); event.returnValue = ''; }
   });
   render();
-  return {get model(){return project;},get active() { return !!project; }, save:() => run(save),openFile:id=>run(()=>activate(id)),
+  return {get model(){return project;},get busy(){return busy;},get active() { return !!project; }, save:() => run(save),openFile:id=>run(()=>activate(id)),
     openProject:(intent=false)=>run(()=>open(intent)),
-    close() {
+    close(beforeCommit) {
       if (busy) { sessions.error(t('请等待当前文件操作完成','Wait for the current file operation'));return false; }
-      try {return close();}catch(error){sessions.error(error.message);return false;}
+      return run(()=>close(beforeCommit));
     },
     changed() { if (project && !switching) { try { capture(); render(); } catch(error) {message.textContent=t('草稿检查点失败','Draft checkpoint failed')+': '+error.message;sessions.error(message.textContent);} } },
     showIncludes(){visible(true);sections.includes.section.open=true;includes.show();},

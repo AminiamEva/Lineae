@@ -603,6 +603,19 @@ test('a tabular pasted directly after text is split into paragraph and table', a
   assert.equal(nodes[0].content[0].text,'Before.');
   assert.equal(nodes[1].content.length,2);
 });
+test('indented document markers retain their original preamble, trailer, CRLF and body bytes',()=>{
+  const preamble='  \\documentclass{article}\r\n\t\\begin{document}  \r\n';
+  const body='Original.\r\n';
+  const trailer='  \\end{document} % preserve\r\n';
+  const parsed=parseDocument(preamble+body+trailer);
+  assert.equal(parsed.start,preamble);
+  assert.equal(parsed.blocks.join(''),body);
+  assert.equal(parsed.end,trailer);
+  assert.equal(parseDocument(preamble+body+'  \\end{document} unexpected\r\n'),null);
+  const listing='Manual text.\n\\begin{lstcode}\n  \\begin{document}\nExample.\n  \\end{document}\n\\end{lstcode}\n';
+  assert.equal(parseDocument(listing),null);
+  assert.equal(parseDocument(listing,{fragment:true}).blocks.join(''),listing);
+});
 
 const classification = JSON.parse(readFileSync(new URL('./fixtures/xelatex-1c/classification.json', import.meta.url), 'utf8'));
 

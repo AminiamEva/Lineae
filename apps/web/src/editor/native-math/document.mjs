@@ -30,12 +30,12 @@ export function projectDisplayMath(source,previous) {
 
 // Assign disjoint owner IDs within this exact document revision. Keep
 // unsupported display spans intact and preserve their ordinal in the editor.
-export function projectDocumentFormulas(source,{fragment=false,firstTag=1,filePath,previous=[]}={}) {
-  const doc=parseDocument(source,{fragment});
+export function projectDocumentFormulas(source,{fragment=false,firstTag=1,filePath,previous=[]}={},parsed) {
+  const doc=parsed?.doc??parseDocument(source,{fragment});
   if(!doc)return null;
-  const body=doc.blocks.join('');
+  const body=parsed?.body??doc.blocks.join('');
   if(doc.start+body+doc.end!==source)return null;
-  const tokens=[...sourceStructure(body)];
+  const tokens=parsed?.tokens??[...sourceStructure(body)];
   if(tokens.some(token=>token.kind==='invalid'))return null;
   const tableCells=new Map(tokens.flatMap(token=>{
     const table=token.topLevel&&token.kind==='begin'&&/^\\begin\{(tabular|tblr|tabularx|table\*?)\}$/.exec(token.value)?.[1];

@@ -1,5 +1,5 @@
 const {openXeReference}=require('./xe-reference-page.cjs');
-const {revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {chooseEngine}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const {createServer}=require('node:http');
 const {readFile}=require('node:fs/promises');
@@ -19,7 +19,7 @@ const server=createServer(async(req,res)=>{
  await openXeReference(page,'http://127.0.0.1:'+server.address().port);
  const reference=JSON.parse(await readFile('tests/fixtures/paragraph-layout/xelatex-reference.json','utf8'));
  for(const fixture of reference.cases){
- await page.locator('[data-source-mode=source]').click();const code=page.locator('.cm-content');await code.click();await page.keyboard.press('Control+a');await page.keyboard.insertText(fixture.source);await page.locator('[data-source-mode=body]').click();
+ await page.locator('[data-source-mode=source]').click();const code=page.locator('.cm-content');await code.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText(fixture.source);await page.locator('[data-source-mode=body]').click();
  await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
  const evidence=await page.locator('.ProseMirror p').first().evaluate(node=>{
   const lines=new Map();let previousLine=null;const walk=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
@@ -37,9 +37,60 @@ const server=createServer(async(req,res)=>{
  assert.ok(Math.abs((line.right-line.x)-(expected[2]-expected[0])*4/3)<1,'Line width differs from XeLaTeX: '+JSON.stringify({margin:fixture.margin,line:i,actual:line.right-line.x,expected:(expected[2]-expected[0])*4/3}));
  if(i)assert.ok(Math.abs((line.y-evidence.lines[0].y)-(expected[1]-fixture.lines[0].bbox[1])*4/3)<.5,'Baseline spacing differs from XeLaTeX');
  }
- const sourceText=fixture.source;await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;editor.view.focus();editor.commands.setTextSelection(editor.state.doc.content.size-1);});await page.keyboard.insertText(' sample');await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.endsWith(' sample'),null,{timeout:4000});await page.keyboard.press('Control+z');
+ const sourceText=fixture.source;await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;editor.view.focus();editor.commands.setTextSelection(editor.state.doc.content.size-1);});await page.keyboard.insertText(' sample');await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.endsWith(' sample'),null,{timeout:4000});await page.keyboard.press('ControlOrMeta+z');
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
+ await chooseEngine(page,'lualatex');
+ const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';
+ const source=['\\documentclass{article}','\\begin{document}','\\begin{abstract}',paragraph,'% keep this note',
+  '\\end{abstract}','\\end{document}',''].join('\n');
+ await page.locator('#file').setInputFiles({name:'wrapped-abstract.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ const abstract=page.locator('.document-page blockquote p[data-tex-paragraph]').first();
+ await abstract.waitFor({state:'visible'});
+ const ime=await page.context().newCDPSession(page);
+ for(const composing of [false,true]){
+  const previous=await abstract.evaluate(el=>{
+   const view=el.closest('.ProseMirror').editor.view;
+   const start=view.posAtDOM(el,0),text=view.state.doc.nodeAt(start-1).textContent;
+   el.closest('.ProseMirror').editor.commands.setTextSelection(start+text.length);
+   view.focus();
+   return text;
+  });
+  assert.ok(previous.endsWith(' '),'The fixture retains its final source space');
+  if(composing)await ime.send('Input.imeSetComposition',{text:'jia',selectionStart:3,selectionEnd:3});
+  await page.keyboard.insertText('甲');
+  const value=()=>abstract.evaluate(el=>{
+   const view=el.closest('.ProseMirror').editor.view;
+   return view.state.doc.nodeAt(view.posAtDOM(el,0)-1).textContent;
+  });
+  assert.equal(await value(),previous+'甲','Inserting after the trailing space preserves both the space and the input');
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await value(),previous);
+ }
+ await ime.detach();
+ // A pointer or keyboard move can arrive in the very frame that redraws
+ // the paragraph. Move the real browser caret before its async selectionchange.
+ const reflow=await abstract.evaluate(el=>new Promise(resolve=>{
+  const editor=el.closest('.ProseMirror').editor,{view}=editor;
+  const start=view.posAtDOM(el,0),end=start+view.state.doc.nodeAt(start-1).content.size;
+  editor.commands.setTextSelection(start);view.focus();
+  const style=document.createElement('style');
+  style.textContent='.document-page blockquote p {width:28ch!important}';
+  document.head.append(style);
+  window.addEventListener('lineae-before-layout',()=>{
+   getSelection().collapse(el,el.childNodes.length);
+   window.addEventListener('lineae-layout',()=>{
+    const caret=getSelection();
+    resolve({expected:end,model:view.state.selection.head,dom:view.posAtDOM(caret.anchorNode,caret.anchorOffset)});
+    style.remove();
+   },{once:true});
+  },{once:true});
+  view.dom.dispatchEvent(new Event('lineae-caption-layout'));
+ }));
+ assert.equal(reflow.dom,reflow.expected);
+ assert.equal(reflow.model,reflow.expected);
+ await page.locator('[data-source-mode=source]').click();
+ assert.equal((await page.locator('.cm-content').innerText()).trimEnd(),source.trimEnd());
  assert.deepEqual(errors,[]);
  }finally{await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

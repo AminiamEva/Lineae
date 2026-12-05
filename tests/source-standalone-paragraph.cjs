@@ -7,6 +7,7 @@ const {setIndentOnSave} = require('./workspace-ui-helpers.cjs');
 module.exports = async (context, url) => {
   const page = await context.browser().newPage();
   const dir = await mkdtemp(join(tmpdir(),'lineae-paragraph-'));
+  const lineEnd=process.platform==='darwin'?'Meta+ArrowRight':'End';
   try {
     await page.goto(url);
     await setIndentOnSave(page,false);
@@ -24,10 +25,10 @@ module.exports = async (context, url) => {
       await page.locator('#file').setInputFiles({name:name+'.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
       await page.locator('[data-source-mode=body]').click();
       const paragraphs = page.locator('.ProseMirror p').filter({hasText:target});
-      await paragraphs.last().click();await page.keyboard.press('End');await page.keyboard.insertText('Q');
+      await paragraphs.last().click();await page.keyboard.press(lineEnd);await page.keyboard.insertText('Q');
       assert.equal((await paragraphs.last().innerText()).trimEnd(),target+'Q');
-      await page.keyboard.press('Control+z');assert.equal((await paragraphs.last().innerText()).trimEnd(),target);
-      await page.keyboard.press('Control+y');assert.equal((await paragraphs.last().innerText()).trimEnd(),target+'Q');
+      await page.keyboard.press('ControlOrMeta+z');assert.equal((await paragraphs.last().innerText()).trimEnd(),target);
+      await page.keyboard.press('ControlOrMeta+y');assert.equal((await paragraphs.last().innerText()).trimEnd(),target+'Q');
       assert.equal((await paragraphs.first().innerText()).trimEnd(),target);
       await page.evaluate(()=>{
         window.paraSaved=null;
@@ -36,7 +37,7 @@ module.exports = async (context, url) => {
           return {write:async s=>{text=s;},close:async()=>{window.paraSaved=text;}};
         }});
       });
-      await page.keyboard.press('Control+s');
+      await page.keyboard.press('ControlOrMeta+s');
       await page.waitForFunction(()=>window.paraSaved!==null);
       const disk=join(dir,name+'.tex');await writeFile(disk,await page.evaluate(()=>window.paraSaved));
       assert.deepEqual(await readFile(disk),Buffer.from(expected),name+' Document save');
@@ -55,11 +56,11 @@ module.exports = async (context, url) => {
     await page.locator('[data-source-mode=body]').click();
     const last=page.locator('.ProseMirror p').last();
     await last.click();
-    await page.keyboard.press('End');
-    await page.keyboard.press('Shift+Home');
+    await page.keyboard.press(lineEnd);
+    await page.keyboard.press(process.platform==='darwin'?'Meta+Shift+ArrowLeft':'Shift+Home');
     await page.keyboard.press('Backspace');
     assert.equal((await last.innerText()).trim(),'');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     assert.equal((await last.innerText()).trim(),'Last.');
     await page.locator('[data-source-mode=source]').click();
     await page.locator('.tex-actions button').nth(2).click();
@@ -70,7 +71,7 @@ module.exports = async (context, url) => {
     await page.locator('[data-source-mode=body]').click();
     const first=page.locator('.ProseMirror p').first();
     await first.click();
-    await page.keyboard.press('End');
+    await page.keyboard.press(lineEnd);
     await page.keyboard.insertText('X');
     assert.equal(await first.innerText(),'Left fixed span right.');
     assert.match(await page.locator('#status').innerText(),/source|源码/i);
@@ -87,7 +88,7 @@ module.exports = async (context, url) => {
     });
     const target=page.locator('.ProseMirror p').last();
     await target.click();
-    await page.keyboard.press('End');
+    await page.keyboard.press(lineEnd);
     await page.keyboard.insertText('Q');
     assert.equal(await first.innerText(),'Left fixed span right.');
     await page.evaluate(()=>{
@@ -97,7 +98,7 @@ module.exports = async (context, url) => {
       })});
     });
     const download=page.waitForEvent('download');
-    await page.keyboard.press('Control+s');
+    await page.keyboard.press('ControlOrMeta+s');
     await download;
     const expected=original.replace('Target.','Target.Q');
     assert.equal(await page.evaluate(()=>window.paraWritten),expected);
@@ -109,8 +110,8 @@ module.exports = async (context, url) => {
       })});
     });
     await target.click();
-    await page.keyboard.press('End');
-    await page.keyboard.press('Control+s');
+    await page.keyboard.press(lineEnd);
+    await page.keyboard.press('ControlOrMeta+s');
     await page.waitForFunction(()=>typeof window.paraRelease==='function');
     await page.keyboard.insertText('新');
     await page.evaluate(()=>window.paraRelease());

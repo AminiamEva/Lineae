@@ -461,55 +461,75 @@ export const TableOfContents = Node.create({
       dom.contentEditable = 'false';
       let rows = [];
       let retry = 0;
+      let pagesFrame = 0;
       let currentKeys = '';
-      const updateLeaderSpacing = () => {
-        const leader = [...dom.querySelectorAll('.toc-leader')].find(element => getComputedStyle(element).display !== 'none');
+      const leaderSpacing = () => {
+        const leader = dom.querySelector('.toc-entry:not([data-toc-special="true"]) .toc-leader');
         if (!leader) return;
         const style = getComputedStyle(leader);
         const context = document.createElement('canvas').getContext('2d');
         context.font = style.font || [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
-        const dotStep = context.measureText('.').width + Number.parseFloat(style.fontSize) / 2;
-        dom.style.setProperty('--toc-dotsep', dotStep + 'px');
+        return (context.measureText('.').width + Number.parseFloat(style.fontSize) / 2) + 'px';
       };
       // The entry's font (zoom, bold face) is finalized after the page lays out,
       // so the glue is re-measured on every layout pass and only rebuilt when
       // the width actually changes.
       const mixRows = () => {
+        const changes = [];
         for (const row of rows) {
           if (!row.cjk || !row.element?.isConnected) continue;
           const width = tocGlueWidth(row.element, row.cjk);
           if (!(width > 0) || (row.mixed && Math.abs(width - row.width) < 0.01)) continue;
+          changes.push({row,width});
+        }
+        for (const {row,width} of changes) {
           mixTocText(row.element, row.text, width);
           row.width = width;
           row.mixed = true;
         }
       };
       const updatePages = () => {
+        pagesFrame = 0;
+        if (!dom.isConnected) return;
         mixRows();
         const page = editor.view.dom.closest('.document-page');
         const sheet = page?.querySelector('.document-sheet');
         if (!page || !sheet) return;
-        updateLeaderSpacing();
-        const pageRect = page.getBoundingClientRect();
-        const pitch = sheet.offsetHeight + (Number.parseFloat(getComputedStyle(page).getPropertyValue('--page-gap')) || 0);
-        const zoom = pageRect.width / page.offsetWidth || 1;
+        const dotStep = leaderSpacing();
+        let pageRect, pitch, zoom;
         let unresolved = false;
-        rows.forEach(row => {
-          const node = editor.view.nodeDOM(row.position) ?? editor.view.dom.querySelector(`[data-heading-position="${row.position}"]`);
-          const rect = node?.getBoundingClientRect?.();
+        const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
+        const frontmatter = page.dataset.frontmatter === 'true' || mainStart !== null;
+        const numbers = rows.map(row => {
           let index = pageIndexAtSourcePosition(editor.view, row.position);
-          if (index == null && rect?.height) index = Math.floor((rect.top - pageRect.top) / zoom / pitch);
+          if (index == null) {
+            if (!pageRect) {
+              pageRect = page.getBoundingClientRect();
+              pitch = sheet.offsetHeight + (Number.parseFloat(getComputedStyle(page).getPropertyValue('--page-gap')) || 0);
+              zoom = pageRect.width / page.offsetWidth || 1;
+            }
+            const node = editor.view.nodeDOM(row.position) ?? editor.view.dom.querySelector(`[data-heading-position="${row.position}"]`);
+            const rect = node?.getBoundingClientRect?.();
+            if (rect?.height) index = Math.floor((rect.top - pageRect.top) / zoom / pitch);
+          }
           if (index == null || index < 0) { unresolved = true; index = -1; }
-          const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
-          const frontmatter = page.dataset.frontmatter === 'true' || mainStart !== null;
           const pageIndex = row.matter === 'main' && mainStart !== null && index >= 0 && index < mainStart
             ? mainStart : index;
-          row.page.textContent = pageIndex >= 0
+          return pageIndex >= 0
             ? displayPageNumber(pageIndex, { frontmatter, mainStart }).text
             : '';
         });
-        if (unresolved && retry < 3) { retry += 1; requestAnimationFrame(updatePages); }
+        if (dotStep && dom.style.getPropertyValue('--toc-dotsep') !== dotStep) dom.style.setProperty('--toc-dotsep', dotStep);
+        rows.forEach((row,i) => {
+          if (row.page.textContent !== numbers[i]) row.page.textContent = numbers[i];
+        });
+        if (unresolved && retry < 3) { retry += 1; schedulePages(); }
         else retry = 0;
+      };
+      // The NodeView may be rebuilt and refreshed before its new document
+      // has even been attached. Measure the connected entries together.
+      const schedulePages = () => {
+        if (!pagesFrame) pagesFrame = requestAnimationFrame(updatePages);
       };
       const render = (afterEdit=false) => {
         const preamble = editor.state.doc.attrs.layoutPreamble || '';
@@ -520,7 +540,7 @@ export const TableOfContents = Node.create({
         const keys = model.entries.map(item => `${item.position}:${item.command}:${item.displayLabel || item.number}:${item.tocText}`).join('|');
         if (keys === currentKeys) {
           // Pagination publishes the settled coordinates after a text edit.
-          if(!afterEdit)updatePages();
+          if (!afterEdit) schedulePages();
           return;
         }
         const focusPosition = document.activeElement?.closest?.('.toc-entry')?.dataset?.headingPosition;
@@ -574,12 +594,11 @@ export const TableOfContents = Node.create({
           dom.append(gap, row);
           return {position:item.position,page:pageNumber,matter:item.matter,element:content,text:item.tocText ?? item.text,cjk,mixed:false,width:-1};
         });
-        updatePages();
-        if (rows.some(row => !row.mixed)) requestAnimationFrame(mixRows);
+        schedulePages();
         if (focusPosition) dom.querySelector(`.toc-entry[data-heading-position="${focusPosition}"]`)?.focus();
       };
       render();
-      const layout = () => { retry = 0; updatePages(); };
+      const layout = () => { retry = 0; schedulePages(); };
       window.addEventListener('lineae-layout',layout);
       // Glue widths depend on the web fonts; measure again once they settle.
       document.fonts?.ready?.then(() => { if (dom.isConnected) mixRows(); });
@@ -588,7 +607,10 @@ export const TableOfContents = Node.create({
         dom,
         ignoreMutation: () => true,
         stopEvent:event=>Boolean(event.target.closest?.('.toc-entry')),
-        destroy:()=>window.removeEventListener('lineae-layout',layout),
+        destroy:()=>{
+          cancelAnimationFrame(pagesFrame);
+          window.removeEventListener('lineae-layout',layout);
+        },
       };
     };
   },

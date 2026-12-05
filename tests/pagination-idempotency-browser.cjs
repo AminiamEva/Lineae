@@ -157,8 +157,8 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     await standalone.locator('main').evaluate(main=>{main.scrollTop=main.scrollHeight;});
     await waitForStatus('.document-status-page','Page 2 of 2');
     await editable.locator('p').first().click();
-    await standalone.keyboard.press('Home');
-    await standalone.keyboard.press('Shift+End');
+    await standalone.keyboard.press(process.platform==='darwin'?'Meta+ArrowLeft':'Home');
+    await standalone.keyboard.press(process.platform==='darwin'?'Meta+Shift+ArrowRight':'Shift+End');
     await waitForStatus('.document-status-words','2 words selected');
     assert.equal(await characterLabel.textContent(),'11 characters');
     await statusBar.getByRole('button',{name:'Zoom in',exact:true}).click();
@@ -178,13 +178,21 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     for (const width of [375,358]) {
       await standalone.setViewportSize({width,height:800});
       const compactStats = await statusBar.evaluate(footer=>{
+        // A save can finish at any time during a resize. Exercise the
+        // occupied notice region even on a fast machine where it has cleared.
+        const notice=footer.querySelector('#status');
+        const previous={text:notice.textContent,hidden:notice.hidden};
+        notice.textContent='Saved';notice.hidden=false;
         const word=footer.querySelector('.document-status-words').getBoundingClientRect();
         const characters=footer.querySelector('.document-status-characters').getBoundingClientRect();
         const actions=footer.querySelector('.document-status-actions').getBoundingClientRect();
         const zoom=footer.querySelector('.document-zoom').getBoundingClientRect();
         const tabs=[...footer.querySelectorAll('.tex-modes button')];
-        return [word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
-          tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)];
+        const widths=tabs.map(tab=>tab.getBoundingClientRect().width);
+        const result=[word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
+          tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)&&Math.max(...widths)-Math.min(...widths)<.1];
+        notice.textContent=previous.text;notice.hidden=previous.hidden;
+        return result;
       });
       assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible with a notice at ${width}px`);
       assert.ok(await compileNotice.isVisible(), `The notice remains visible at ${width}px`);
@@ -264,6 +272,7 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     await waitForStatus('.document-status-words','2 words');
     assert.equal(await characterLabel.textContent(),'4 characters');
     await load(latex('Hi 👩🏽‍💻'));
+    await waitForStatus('.document-status-words','1 word');
     await waitForStatus('.document-status-characters','4 characters');
     assert.equal(await wordLabel.textContent(),'1 word');
     await standalone.locator('[data-source-mode=source]').click();

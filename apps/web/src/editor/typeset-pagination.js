@@ -16,7 +16,7 @@ import { kernelFloatParameters, planFloatColumn, planPagination, planTableRows, 
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
-import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey } from '../../latex/page-furniture.mjs';
+import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import { changedTextblocks } from './changed-textblocks.mjs';
 import { partitionPlan,replanSegment } from './pagination-segments.mjs';
@@ -239,6 +239,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   paginationStyle.dataset.lineaePagination = '';
   const environmentStyle = document.createElement('style');
   document.head.append(paginationStyle,environmentStyle);
+  let appliedRules='';
+  function setPaginationRules(rules){
+    if(rules===appliedRules)return;
+    paginationStyle.textContent=rules;
+    appliedRules=rules;
+  }
 
   let frame = 0;
   let profile = engineProfile.documentStyle();
@@ -268,11 +274,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
   let translations = [];
   let sheetCount = 0;
+  let chapterPages = new Set();
   let mode = 'pages';
   let continuedTables = true;
   let compactPageSpace = false;
   let headerClones = [];
-  let chapterPages=new Set(),pageContexts=[];
+  let pageContexts=[];
   const mountedSheets=new Set();
   let sheetFrame=0,furnitureStyle='';
   const printMedia=window.matchMedia('print');
@@ -531,8 +538,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
     const pitch=geometry?geometry.pageHeight+geometry.pageGap:
       sheets.firstElementChild.getBoundingClientRect().height/zoom+(parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
-    const headings=plannedHeadings??[...editable.querySelectorAll('h1,h2,h3')].map(element=>({text:element.textContent,
-      page:Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch))}));
+    const usesMarks=furniture.style==='fancy'&&[furniture.header,furniture.footer].some(region=>
+      Object.values(region).some(slot=>Object.values(slot).some(value=>
+        typeof value==='string'&&(value.includes(LEFTMARK_FIELD)||value.includes(RIGHTMARK_FIELD)))));
+    const headings=plannedHeadings??(usesMarks?[...editable.querySelectorAll('h1,h2,h3')].map(element=>({text:element.textContent,
+      page:Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch))})):[]);
     const frontmatter=page.dataset.frontmatter==='true';
     const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
     const backStart=page.dataset.backStart?Number(page.dataset.backStart):null;
@@ -902,7 +912,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
   function layoutFlow() {
     paragraphLayout.layout(paragraphPreamble);
-    paginationStyle.textContent = '';
+    setPaginationRules('');
     for(const element of editable.querySelectorAll('[data-opaque-positioned]'))element.removeAttribute('data-opaque-positioned');
     translations = [];
     setLineBreaks([]);
@@ -914,7 +924,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.style.setProperty('--editor-min-height', '0');
     page.style.setProperty('--page-stack-height', 'var(--page-height)');
     renderSheets(1);
-    if (layoutPass >= 2) settleLayout();
+    if (layoutPass >= 2) settled=true;
     lastLayoutDoc = editor.state.doc;
     window.dispatchEvent(new CustomEvent('lineae-layout'));
   }
@@ -954,25 +964,35 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if (composingText && !editable.contains(event.relatedTarget)) finishComposition();
     if(!editable.contains(event.relatedTarget))finishTyping();
   });
-  // A text edit in a single-column sheet of prose can change glyph shaping
-  // without changing any following block's position. Shape that paragraph
-  // with the full engine, then compare its actual footprint to the last plan.
-  // Structural edits, new lines of ink and changes to the paper still replan.
+  // An unbroken sheet of plain paragraphs already has the browser's normal
+  // vertical flow. Shape the changed paragraphs and test the actual last
+  // line against the paper. Splits and joins need no new page plan when
+  // every line still fits, including the newly created empty paragraph.
   function updateParagraphInPlace() {
     const doc=editor.state.doc,previous=lastLayoutDoc;
-    if(!singleSheet||!previous||doc===previous||doc.childCount!==previous.childCount||!doc.sameMarkup(previous)||
-        !document.body.classList.contains('native-tex-rich-edit')||editable.clientWidth!==singleSheet.width)return false;
+    if(!singleSheet||!previous||doc===previous||!doc.sameMarkup(previous)||!doc.childCount||
+        !document.body.classList.contains('native-tex-rich-edit')||editable.clientWidth!==singleSheet.width||
+        editable.childElementCount!==doc.childCount)return false;
+    if(profile.className==='ctexart' && (!doc.firstChild.sameMarkup(previous.firstChild)||
+        Boolean(doc.firstChild.content.size)!==Boolean(previous.firstChild.content.size)))return false;
     const start=previous.content.findDiffStart(doc.content),end=previous.content.findDiffEnd(doc.content);
     if(start===null||!end)return false;
-    const old=previous.resolve(start),next=doc.resolve(start);
-    if(old.depth!==1||next.depth!==1||!old.sameParent(previous.resolve(end.a))||!next.sameParent(doc.resolve(end.b))||
-        !old.parent.sameMarkup(next.parent)||!old.parent.content.size||!next.parent.content.size||
-        next.parent.content.content.some(child=>!child.isText))return false;
-    const index=next.index(0),position=next.before(),element=editor.view.nodeDOM(position);
-    if(!element||index!==old.index(0))return false;
-    paragraphLayout.layout(paragraphPreamble,position);
-    const height=element.getBoundingClientRect().height/layoutScale(page);
-    if(Math.abs(height-singleSheet.heights[index])>1/64)return false;
+    const from=doc.resolve(start);
+    const first=Math.min(from.index(0),doc.childCount-1);
+    const overlap=Math.max(0,start-end.a,start-end.b);
+    const last=Math.min(doc.resolve(Math.min(doc.content.size,end.b+overlap)).index(0),doc.childCount-1);
+    let position=from.posAtIndex(first,0);
+    for(let index=first;index<=last;index++){
+      const node=doc.child(index),element=editor.view.nodeDOM(position);
+      if(node.type.name!=='paragraph'||node.content.content.some(child=>!child.isText)||
+          element!==editable.children[index]||element.tagName!=='P')return false;
+      position+=node.nodeSize;
+    }
+    if(first===last)paragraphLayout.layout(paragraphPreamble,from.posAtIndex(first,0));
+    else paragraphLayout.layout(paragraphPreamble);
+    const bottom=(editable.lastElementChild.getBoundingClientRect().bottom-page.getBoundingClientRect().top)/layoutScale(page);
+    if(bottom>singleSheet.bodyBottom)return false;
+    if(doc.childCount!==previous.childCount)translations=Array(doc.childCount).fill(0);
     lastLayoutDoc=doc;
     settled=true;
     window.dispatchEvent(new CustomEvent('lineae-layout',{detail:{scope:'paragraph'}}));
@@ -1090,6 +1110,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const environmentRules=engineProfile.engine==='xelatex'?localEnvironmentRules(editable,paragraphPreamble,profile):'';
     if(environmentStyle.textContent!==environmentRules)environmentStyle.textContent=environmentRules;
     window.dispatchEvent(new Event('lineae-before-layout'));
+    // Arrow keys, mouse selection and the IME can move the DOM caret before
+    // selectionchange runs. A decoration transaction would otherwise restore
+    // the previous model selection while it redraws the paragraph.
+    if (editor.view.hasFocus()) editor.view.domObserver.flush();
     if(updateParagraphInPlace())return;
     singleSheet=null;
     // Measuring removes the page's reserved height, which briefly shrinks the
@@ -1100,6 +1124,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const preserveScrollX = viewport.scrollLeft;
     const preserveScrollY = viewport.scrollTop;
     const restoreScroll = () => {
+      // A shorter sheet can clamp a positive offset, but cannot clamp zero.
+      // Reading scrollTop after publishing the new plan would synchronously
+      // lay out every page again on the very first frame of a manuscript.
+      if (preserveScrollX===0 && preserveScrollY===0) return;
       if (viewport.scrollLeft !== preserveScrollX || viewport.scrollTop !== preserveScrollY) {
         viewport.scrollTo(preserveScrollX, preserveScrollY);
       }
@@ -1110,15 +1138,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     layoutPass += 1;
     const emptyMeta = !meta.textContent.trim();
-    meta.dataset.empty = String(emptyMeta);
-    page.dataset.pagination = mode;
+    if(meta.dataset.empty!==String(emptyMeta))meta.dataset.empty=String(emptyMeta);
+    if(page.dataset.pagination!==mode)page.dataset.pagination=mode;
     if (mode === 'flow') {
       layoutFlow();
       restoreScroll();
       return;
     }
     if(work&&!local)work.full++;
-    paginationStyle.textContent = '';
+    setPaginationRules('');
     translations = [];
     delete page.dataset.columnShipout;
     page.dataset.paginationMeasuring = '';
@@ -1135,6 +1163,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // negative offset that shifts every visible block.
     const children=[],blockSelectors=[];
     elements.forEach((element,index)=>{
+      if(engineProfile.engine==='lualatex'&&element.hasAttribute('data-layout-command'))return;
       if(element.matches('[data-layout-command],[data-raw-zero-candidate],[data-savebox-declaration]')&&getComputedStyle(element).display==='none')return;
       children.push(element);blockSelectors.push(selectors[index]);
     });
@@ -1203,7 +1232,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(element.tagName==='P'&&element.dataset.indent==='true'&&element.dataset.explicitIndent!=='true'&&/^H[1-3]$/.test(previous))baseRules.push(selector+'[data-indent=true]{text-indent:'+(page.dataset.indentFirst==='true'?'var(--tex-paragraph-indent)':'0')+'}');
       if(index===0&&element.matches('.math-display'))baseRules.push(selector+'{margin-top:0}');
     });
-    paginationStyle.textContent=baseRules.join('\n');
+    setPaginationRules(baseRules.join('\n'));
     if(work)work.tex={paragraphs:0,captions:0};
     if(paragraphLayout.layout(paragraphPreamble,reuse?focused.position:local?.position??null,work?.tex,
         reuse&&wraps.length?focused.old:null)===false){
@@ -1323,6 +1352,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const topSkip=classSize*96/72.27;
     const pageWidthPx=sheets.firstElementChild.getBoundingClientRect().width/zoom;
     const contentRight=pageWidthPx-parseFloat(computed.paddingRight);
+    const skipChanges=[];
+    // A preceding display can move text alongside a wrap figure. Otherwise
+    // these measurements only depend on horizontal geometry.
+    const wrapsText=Boolean(editable.querySelector('[data-wrap="true"],[data-columns]'));
     children.forEach((element,index)=>{
       if(!element.matches('.math-display')||reuse&&!(nextDisplay&&index===focusIndex+1))return;
       const previous=children[index-1];
@@ -1347,8 +1380,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           short=(right-pageRect.left)/zoom<=contentRight-2*em;
         }
       }
-      element.dataset.displaySkip=short?'short':'long';
+      const skip=short?'short':'long';
+      if(element.dataset.displaySkip!==skip){
+        if(wrapsText)element.dataset.displaySkip=skip;
+        else skipChanges.push([element,skip]);
+      }
     });
+    for(const [element,skip] of skipChanges)element.dataset.displaySkip=skip;
     if(!reuse)for(const wrapper of children.filter(el=>el.matches('.tableWrapper'))){
       const table=wrapper.querySelector('table[data-atomic-tabular],table[data-tabularx],table[data-tblr],table[data-column-layout]:not([data-longtable])');
       const sourceTable=table ?? wrapper.querySelector('table');
@@ -1445,7 +1483,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(overflow)wrapper.title=t('表格超出纸面，可滚动编辑全部行','Table exceeds the page. Scroll to edit all rows.');
       else wrapper.removeAttribute('title');
     }
-    paginationStyle.textContent=baseRules.join('\n');
+    setPaginationRules(baseRules.join('\n'));
     const textAscents=new Map();
     const childPositions=[];
     if(local)editor.state.doc.forEach((_node,pos)=>childPositions.push(pos));
@@ -1521,18 +1559,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if (element.matches('.toc-block')) {
         // The TOC is one atom in the document but its title and entries paginate
         // independently, so expose their real rectangles to the planner.
-        const items = [...element.children]
-          .filter(child => child.matches('.toc-title,.toc-entry'))
-          .map(child => {
-            const kids = [...element.children];
-            const childIndex = kids.indexOf(child);
-            const gap = kids[childIndex - 1];
-            return {
-              ...unscaledRect(child, pageRect, zoom),
-              childIndex,
-              gapIndex: gap?.matches('.toc-page-gap') ? childIndex - 1 : -1,
-            };
+        const items = [];
+        for (const [childIndex, child] of Array.from(element.children).entries()) {
+          if (!child.matches('.toc-title,.toc-entry')) continue;
+          items.push({
+            ...unscaledRect(child, pageRect, zoom),
+            childIndex,
+            gapIndex: child.previousElementSibling?.matches('.toc-page-gap') ? childIndex - 1 : -1,
           });
+        }
         const fits = items.length > 1
           && items.every(item => item.height <= bodyHeight + 3)
           && items[0].height + items[1].height <= bodyHeight + 3;
@@ -1778,6 +1813,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const pageBreaks = [];
     const tocPaddings = [];
     const rules = [...baseRules];
+    const shifts=[];
     // shortcut: publish at complete block boundaries in independent single-column flow, extend when other blocks expose their continuation state.
     const progressive=background&&pendingPages&&cacheable&&!floats&&!maketitle&&!printMedia.matches&&
       !isChapteredClass(profile.baseClassName)&&
@@ -1810,8 +1846,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           incremental=null;
           delete page.dataset.paginationMeasuring;
           setLineBreaks(pageBreaks.slice());
-          paginationStyle.textContent=rules.join('\n')+
-            `\n.document-page .ProseMirror > :nth-child(n+${blockIndex+1}){visibility:hidden}`;
+          setPaginationRules(rules.join('\n')+
+            `\n.document-page .ProseMirror > :nth-child(n+${blockIndex+1}){visibility:hidden}`);
           if(!published){
             const headings=children.flatMap((element,index)=>{
               if(!element.matches('h1,h2,h3'))return [];
@@ -1861,7 +1897,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       translations[blockIndex] = distance;
       if (x || Math.abs(fullDistance) > .01 || Math.abs(compactDistance) > .01) {
-        rules.push(`.document-page .ProseMirror > ${blockSelectors[blockIndex]}{translate:${x}px ${displayLength(fullDistance,compactDistance)}}`);
+        const length=displayLength(fullDistance,compactDistance);
+        if(engineProfile.engine==='lualatex'&&!x){
+          const previous=shifts.at(-1);
+          if(previous?.length===length&&children[previous.end].nextElementSibling===children[blockIndex])previous.end=blockIndex;
+          else shifts.push({start:blockIndex,end:blockIndex,length});
+        }else rules.push(`.document-page .ProseMirror > ${blockSelectors[blockIndex]}{translate:${x}px ${length}}`);
       }
       for (const [lineIndex,itemIndex] of items.slice(1).entries()) {
         const desired = floats?floats.positions[itemIndex]-virtual[itemIndex].top:plan.translations[itemIndex];
@@ -1877,7 +1918,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           if (blocks[blockIndex].toc) {
             // TOC entries are real DOM. Pad the planned gap so the break lands
             // on the same entry without inserting a line-break span.
-            const gapIndex = blocks[blockIndex].toc[itemIndex]?.gapIndex;
+            const gapIndex = blocks[blockIndex].toc[virtual[itemIndex].lineIndex].gapIndex;
             if (gapIndex >= 0) tocPaddings.push({ blockIndex, gapIndex, gap });
           } else {
             const compactHeight = Math.max(0,gap - (nextPage-previousPage)*trimPitch);
@@ -1903,10 +1944,23 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
     }
     setLineBreaks(pageBreaks);
+    // Most siblings on a sheet move by exactly the same distance. One rule
+    // per run avoids matching thousands of nth-child selectors on every edit.
+    for(const {start,end,length} of shifts){
+      let selector=blockSelectors[start];
+      if(start!==end){
+        const lastSelector=blockSelectors[end];
+        const boundary=selector.lastIndexOf(':nth-child(');
+        const firstNumber=selector.slice(boundary+11,-1);
+        const lastNumber=lastSelector.slice(lastSelector.lastIndexOf(':nth-child(')+11,-1);
+        selector=selector.slice(0,boundary)+`:nth-child(n+${firstNumber}):where(:nth-child(-n+${lastNumber}))`;
+      }
+      rules.push(`.document-page .ProseMirror > ${selector}{translate:0 ${length}}`);
+    }
     for (const padding of tocPaddings) {
       rules.push(`.document-page .ProseMirror > ${blockSelectors[padding.blockIndex]} > :nth-child(${padding.gapIndex + 1}){height:${padding.gap.toFixed(3)}px}`);
     }
-    paginationStyle.textContent = rules.join('\n');
+    setPaginationRules(rules.join('\n'));
 
     let mainStartPage = null;
     let backStartPage = null;
@@ -2000,18 +2054,21 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       });
       incremental={width:editable.clientWidth,partition:null};
     }
-    if(plan.pageCount===1 && !pageBreaks.length && (page.dataset.globalColumns??'1')==='1' &&
+    if(plan.pageCount===1 && !compactPageSpace && !pageBreaks.length && translations.every(delta=>Math.abs(delta)<=.01) && (page.dataset.globalColumns??'1')==='1' &&
         document.body.classList.contains('native-tex-hybrid') && children.length===doc.childCount &&
         children.every((el,i)=>el.parentNode===editable && el.tagName==='P' && doc.child(i).type.name==='paragraph' &&
           doc.child(i).content.content.every(child=>child.isText))){
-      singleSheet={width:editable.clientWidth,heights:blocks.map(block=>block.height)};
+      singleSheet={width:editable.clientWidth,bodyBottom:pageHeight-marginBottom};
     }
     delete page.dataset.paginationMeasuring;
     if(reuse){
       trackPageBreaks();
       settleLayout(resized);
     }
-    else if(!local&&layoutPass>=2)settleLayout();
+    else if(!local&&layoutPass>=2){
+      if(engineProfile.engine==='lualatex')settled=true;
+      else settleLayout();
+    }
     // A new measurement needs a verification pass even when ResizeObserver
     // has no size change to report. A settled snapshot only reseeds changed boxes.
     if(local){
@@ -2099,6 +2156,17 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(idleLayout!==null){window.cancelIdleCallback(idleLayout);idleLayout=null;}
       frame=requestAnimationFrame(()=>{
         frame=0;
+        // A long token first wraps at the browser's default opportunities.
+        // Install the edited paragraph's TeX breaks before this paint, even
+        // if the WebView cannot give the whole document an idle turn.
+        const head=editor.state.selection.$head;
+        if(!composingText && !editor.view.composing && editor.state.doc!==lastLayoutDoc &&
+            head.depth && head.parent.isTextblock && head.parent.content.content.some(child=>
+              child.marks.some(mark=>mark.type.name==='breakableWord')) && editor.view.hasFocus()){
+          editor.view.domObserver.flush();
+          const current=editor.state.selection.$head;
+          if(current.depth && current.parent.isTextblock)paragraphLayout.layout(paragraphPreamble,current.before());
+        }
         if(window.requestIdleCallback)idleLayout=window.requestIdleCallback(()=>{
           idleLayout=null;
           layout();
@@ -2131,14 +2199,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // CSS zoom changes reported sizes without changing the logical layout.
     // Compare rendered sizes normalized by the page zoom so zooming the page
     // does not schedule redundant pagination.
-    const zoom=page.offsetWidth?page.getBoundingClientRect().width/page.offsetWidth:1;
-    const scale=zoom||1;
-    for (const {target} of entries) {
+    for (const entry of entries) {
+      const {target}=entry;
       // A hidden preview reports zero dimensions. Retain its last visible
       // dimensions so showing the same page does not invalidate pagination.
-      if (!target.getClientRects().length) continue;
-      const rect=target.getBoundingClientRect();
-      const next={width:rect.width/scale,height:rect.height/scale};
+      const size=entry.borderBoxSize?.[0]??entry.borderBoxSize;
+      let next;
+      if(Number.isFinite(size?.inlineSize)){
+        next={width:size.inlineSize,height:size.blockSize};
+      }else {
+        const rect=target.getBoundingClientRect(),scale=layoutScale(page)||1;
+        next={width:rect.width/scale,height:rect.height/scale};
+      }
+      if (!next.width && !next.height) continue;
       const previous=measured.get(target);
       measured.set(target,next);
       const widthChanged=previous?Math.abs(previous.width-next.width)>.5:false;
@@ -2153,14 +2226,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         if(widthChanged||!pending||target!==editable&&target!==editor.view.nodeDOM(pending.position))natural=null;
       }
       if (settled) {
-        // Our own gaps are applied before the pass settles, so the sizes seeded
-        // by settleLayout() already include them, and ProseMirror's decoration
-        // widgets (table captions, page-break markers) arrive as newly observed
-        // nodes with no previous box. A real size change of an already measured
-        // block after settling therefore comes from content that finished late
-        // (image decode, TikZ, MathLive mounting, caption re-measure). Its plan
-        // was made against the transient size, so the break it produced would
-        // stay after the content settles back; re-plan from the current boxes.
+        // First observer samples establish a baseline. A later size change from
+        // an image, formula or caption invalidates a previously settled plan.
         if (!widthChanged && !heightChanged) continue;
         settled = false;
         layoutPass = 0;
@@ -2169,8 +2236,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
   }
   function seedMeasuredSizes(targets=[editable,meta,...editable.children]) {
-    const zoom=page.offsetWidth?page.getBoundingClientRect().width/page.offsetWidth:1;
-    const scale=zoom||1;
+    const scale=layoutScale(page)||1;
     for(const target of targets){
       if(!target.getClientRects().length)continue;
       const rect=target.getBoundingClientRect();
@@ -2183,17 +2249,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     seedMeasuredSizes(targets);
   }
   const resize = new ResizeObserver(onResize);
-  resize.observe(editable);
-  resize.observe(meta);
+  const borderBox={box:'border-box'};
+  resize.observe(editable,borderBox);
+  resize.observe(meta,borderBox);
   // MathLive mounts and measures inside a shadow root, so the editor's own
   // border box can stay at its minimum height while a paragraph grows.
   const childResize = new ResizeObserver(onResize);
-  for (const child of editable.children) childResize.observe(child);
+  for (const child of editable.children) childResize.observe(child,borderBox);
   const mutations = new MutationObserver(records => {
     for(const record of records){
       if(record.target!==editable||record.type!=='childList')continue;
       for(const child of record.removedNodes)if(child.nodeType===1)childResize.unobserve(child);
-      for(const child of record.addedNodes)if(child.nodeType===1)childResize.observe(child);
+      for(const child of record.addedNodes)if(child.nodeType===1)childResize.observe(child,borderBox);
     }
     // Decoration-only updates (selection marks, table/cell classes) mutate the
     // DOM without changing the document; re-paginating for them makes layout

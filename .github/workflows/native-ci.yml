@@ -172,6 +172,7 @@ jobs:
           name: native-hybrid-browser-${{ github.sha }}
           path: |
             apps/web/editor.mjs
+            apps/web/native-tex-projection.mjs
             apps/web/vendor/mathlive/mathlive.min.js
           retention-days: 2
       - uses: actions/cache/restore@v4
@@ -183,6 +184,18 @@ jobs:
       - name: Install the frozen TeX Live environment
         if: ${{ !inputs.browser_only }}
         run: bash scripts/install-native-tex-ci.sh
+      - name: Check saved numbered equations with LuaLaTeX
+        if: runner.os == 'Linux' && !inputs.browser_only
+        env:
+          BUG116_VARIANT: refs
+          BUG116_OUT: test-results/bug-116/ci-browser
+        run: |
+          if ! command -v pdftoppm >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          node tests/bug-116-browser.cjs
+          LUALATEX="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}/lualatex" node tests/bug-116-compile.cjs "$BUG116_OUT" test-results/bug-116/ci-compile
       - uses: actions/cache/save@v4
         if: ${{ !inputs.browser_only && steps.texlive_cache.outputs.cache-hit != 'true' }}
         with:
@@ -362,6 +375,7 @@ jobs:
           export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
           export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
           node tests/native-hybrid-baseline-browser.cjs --app
+          node tests/native-hybrid-baseline-browser.cjs --app --lines-and-cells
       - name: Probe real rtex geometry and warm edits
         id: engine_probe
         env:

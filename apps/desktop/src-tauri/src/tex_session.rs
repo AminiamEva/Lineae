@@ -19,6 +19,8 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{ipc::Response, AppHandle, Emitter, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+mod layout_packets;
+use layout_packets::{LayoutPackets, MAX_LAYOUT};
 
 /// Event-driven protocol delivery. Polling remains as a compatibility fallback,
 /// but an interactive surface never waits for a timer to receive geometry.
@@ -319,12 +321,63 @@ impl Snapshot {
     }
 }
 
+// A window can disappear while a blocking worker is staging or retiring a
+// session. Drain those workers before returning from its destruction callback.
+#[derive(Default)]
+struct Workers {
+    active: Mutex<usize>,
+    finished: Condvar,
+}
+
+struct Worker(Arc<Workers>);
+
+impl Workers {
+    fn enter(self: &Arc<Self>) -> Worker {
+        *lock(&self.active) += 1;
+        Worker(self.clone())
+    }
+
+    fn drain(&self) {
+        let _idle = self.finished.wait_while(lock(&self.active), |n| *n != 0)
+            .unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        *lock(&self.0.active) -= 1;
+        self.0.finished.notify_all();
+    }
+}
+
 #[derive(Default)]
 struct Manager {
+    owner: Option<u64>,
     generation: u64,
     stopped: bool,
     session: Option<Arc<Session>>,
     events: Option<EventSink>,
+    workers: Arc<Workers>,
+}
+
+impl Manager {
+    fn check_owner(&self, owner: u64) -> Result<(), NativeTexError> {
+        if self.stopped {
+            return Err(error("session_closed", "The native TeX host is shutting down."));
+        }
+        if self.owner != Some(owner) {
+            return Err(error("stale_session", "This native TeX window is no longer active."));
+        }
+        Ok(())
+    }
+
+    fn check_open(&self, owner: u64, generation: u64) -> Result<(), NativeTexError> {
+        self.check_owner(owner)?;
+        if self.generation != generation {
+            return Err(error("stale_session", "A newer native TeX session replaced this request."));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -337,18 +390,44 @@ impl NativeTexSessions {
             .ok_or_else(|| error("stale_session", "This native TeX session is no longer active."))
     }
 
-    /// Permanent teardown: also prevents an outstanding trust dialog from starting
-    /// an engine after its window has been destroyed.
-    pub fn close_all(&self) {
-        let old = {
-            let mut manager = lock(&self.0);
-            manager.stopped = true;
-            manager.generation = manager.generation.wrapping_add(1);
-            manager.session.take()
-        };
-        if let Some(session) = old {
-            session.terminate();
+    fn worker(&self, id: &str) -> Result<(Arc<Session>, Worker), NativeTexError> {
+        validate_id(id)?;
+        let manager = lock(&self.0);
+        let session = manager.session.as_ref().filter(|session| session.id == id)
+            .ok_or_else(|| error("stale_session", "This native TeX session is no longer active."))?;
+        Ok((session.clone(), manager.workers.enter()))
+    }
+
+    pub fn attach_window(&self) -> std::io::Result<u64> {
+        let mut manager = lock(&self.0);
+        if manager.stopped || manager.owner.is_some() {
+            return Err(std::io::Error::other("Native TeX host cannot attach this window."));
         }
+        let owner = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        manager.owner = Some(owner);
+        Ok(owner)
+    }
+
+    pub fn retire_window(&self, owner: u64) {
+        self.release(Some(owner));
+    }
+
+    pub fn close_all(&self) {
+        self.release(None);
+    }
+
+    fn release(&self, owner: Option<u64>) {
+        let (old, workers) = {
+            let mut manager = lock(&self.0);
+            if owner.is_some() && manager.owner != owner { return; }
+            manager.stopped |= owner.is_none();
+            manager.owner = None;
+            manager.generation = manager.generation.wrapping_add(1);
+            manager.events = None;
+            (manager.session.take(), std::mem::take(&mut manager.workers))
+        };
+        if let Some(session) = old { session.terminate(); }
+        workers.drain();
     }
 }
 
@@ -564,6 +643,7 @@ struct Session {
     root: PathBuf,
     tex_bin: Option<PathBuf>,
     closed: AtomicBool,
+    cleanup: Mutex<()>,
     processes: Mutex<Vec<Process>>,
     stdin: Mutex<Option<ChildStdin>>,
     commands: Mutex<()>,
@@ -573,6 +653,7 @@ struct Session {
     observer: Mutex<Option<Arc<Session>>>,
     observation_commands: Mutex<()>,
     observation_pages: Mutex<BTreeMap<u64, Value>>,
+    layout_packets: Mutex<LayoutPackets>,
     events: Mutex<Option<EventSink>>,
 }
 
@@ -594,13 +675,14 @@ impl Session {
         }
         directory.create(&root).map_err(|e| error("temporary_project", format!("Cannot create temporary TeX project: {e}")))?;
         let session = Arc::new(Self {
-            id, root, tex_bin: installed_tex_bin(), closed: AtomicBool::new(false), processes: Mutex::new(Vec::new()),
+            id, root, tex_bin: installed_tex_bin(), closed: AtomicBool::new(false), cleanup: Mutex::new(()), processes: Mutex::new(Vec::new()),
             stdin: Mutex::new(None), commands: Mutex::new(()),
             messages: Mutex::new(Messages::default()), changed: Condvar::new(),
             snapshot: Mutex::new(snapshot.clone()),
             observer: Mutex::new(None),
             observation_commands: Mutex::new(()),
             observation_pages: Mutex::new(BTreeMap::new()),
+            layout_packets: Mutex::new(LayoutPackets::default()),
             events: Mutex::new(None),
         });
         for (path, bytes) in &snapshot.files {
@@ -645,6 +727,7 @@ impl Session {
     }
 
     fn terminate(&self) {
+        let _cleanup = lock(&self.cleanup);
         if self.closed.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -660,6 +743,7 @@ impl Session {
             let _ = process.child.wait();
         }
         drop(processes);
+        drop(std::mem::take(&mut *lock(&self.layout_packets)));
         // Windows can briefly retain handles after process/job termination.
         for attempt in 0..20 {
             match std::fs::remove_dir_all(&self.root) {
@@ -736,7 +820,11 @@ impl Session {
             loop {
                 let mut line = Vec::new();
                 // take() bounds allocation even for a malformed/missing newline.
-                let result = reader.by_ref().take((if protocol { LINE_LIMIT } else { 64 * 1024 }) as u64 + 1).read_until(b'\n', &mut line);
+                let mut result = reader.by_ref().take((if protocol { LINE_LIMIT } else { 64 * 1024 }) as u64 + 1).read_until(b'\n', &mut line);
+                if protocol && result.is_ok() && line.len() > LINE_LIMIT && !line.ends_with(b"\n") {
+                    result = reader.by_ref().take((MAX_LAYOUT + 1 - line.len()) as u64)
+                        .read_until(b'\n', &mut line).map(|_| line.len());
+                }
                 let Some(session) = weak.upgrade() else { return captured };
                 match result {
                     Ok(0) => {
@@ -747,26 +835,31 @@ impl Session {
                     }
                     Ok(_) if protocol => {
                         let sink = lock(&session.events).clone();
-                        let received = if line.len() > LINE_LIMIT {
-                            Err(error("protocol_limit", "rtex protocol frame exceeded 16 MiB."))
+                        let mut resources = Vec::new();
+                        let decoded = if line.len() > MAX_LAYOUT {
+                            Err(error("protocol_limit", "rtex layout exceeded 256 MiB."))
+                        } else if line.len() > LINE_LIMIT {
+                            lock(&session.layout_packets).stage(&session.root.join("build"), event_sequence + 1, &line, &mut resources)
                         } else {
                             serde_json::from_slice::<Value>(&line)
+                                .map(|message| (message, line.len()))
                                 .map_err(|_| error("protocol", "Invalid JSON from rtex."))
-                                .and_then(|mut message| {
-                                    let is_event = message.get("event").is_some();
-                                    if is_event {
-                                        event_sequence += 1;
-                                        message["lineaeSequence"] = json!(event_sequence);
-                                    }
-                                    let mut messages = lock(&session.messages);
-                                    let live = messages.receive(message, line.len())?;
-                                    // Subscribers may already be listening when a replacement
-                                    // engine starts. Retain its bootstrap events for late clients.
-                                    Ok(live.or_else(|| if is_event && sink.is_some() {
-                                        messages.events.back().cloned()
-                                    } else { None }))
-                                })
                         };
+                        let received = decoded.and_then(|(mut message, bytes)| {
+                            let is_event = message.get("event").is_some();
+                            if is_event {
+                                event_sequence += 1;
+                                message["lineaeSequence"] = json!(event_sequence);
+                            }
+                            let mut messages = lock(&session.messages);
+                            for dl in &resources { messages.register_dl(dl)?; }
+                            let live = messages.receive(message, bytes)?;
+                            // Subscribers may already be listening when a replacement
+                            // engine starts. Retain its bootstrap events for late clients.
+                            Ok(live.or_else(|| if is_event && sink.is_some() {
+                                messages.events.back().cloned()
+                            } else { None }))
+                        });
                         match received {
                             Ok(event) => {
                                 session.changed.notify_all();
@@ -918,7 +1011,10 @@ impl Session {
             command.env("TEXMFCACHE", cache);
         }
         let main_file = lock(&self.snapshot).main_file.clone();
-        command.args(["serve", "--project"]).arg(&self.root)
+        // rtex 0.0.8's background picture cache clips its imported PDF at
+        // the TeX box. A stroke or shadow may extend beyond that box. Draw
+        // the original vectors on the registered page, keeping its edit map.
+        command.args(["serve", "--no-picture-cache", "--project"]).arg(&self.root)
             .arg(format!("--main={main_file}")).arg("--build").arg(self.root.join("build"))
             .args(["--eligibility", "allowlist", "--compile-timeout-ms", "30000", "--pass-timeout-ms", "60000"])
             .stdin(Stdio::piped());
@@ -1318,19 +1414,26 @@ impl Session {
                 let events = std::mem::take(&mut messages.events);
                 messages.event_bytes = 0;
                 let mut ready = false;
-                for event in events {
+                for mut event in events {
                     if event["event"] != "LayoutUpdate" { continue; }
                     let source = integer(&event["versions"], "source_revision")?;
                     if event["compile"]["state"] != "Ok" {
+                        if event.get("lineaePageGroups").is_some() {
+                            lock(&observer.layout_packets).release(integer(&event, "lineaeSequence")?);
+                        }
                         if source == target {
                             return Err(error("formula_observation", "The instrumented formula did not compile."));
                         }
                         continue;
                     }
-                    if let Some(changed) = event["pages_changed"].as_array() {
-                        for page in changed {
-                            pages.insert(integer(page, "page")?, page.clone());
-                        }
+                    let mut add_page = |page: Value| {
+                        pages.insert(integer(&page, "page")?, page);
+                        Ok(())
+                    };
+                    if event.get("lineaePageGroups").is_some() {
+                        lock(&observer.layout_packets).take_pages(integer(&event, "lineaeSequence")?, add_page)?;
+                    } else if let Some(changed) = event["pages_changed"].as_array_mut() {
+                        for page in std::mem::take(changed) { add_page(page)?; }
                     }
                     let total = integer(&event, "pages_total")?;
                     pages.retain(|page, _| *page <= total);
@@ -1471,6 +1574,7 @@ fn update_snapshot(
 #[tauri::command]
 pub async fn native_tex_open(
     app: AppHandle,
+    window_owner: String,
     state: State<'_, NativeTexSessions>,
     source: String,
     main_file: Option<String>,
@@ -1478,13 +1582,17 @@ pub async fn native_tex_open(
     span_paths: Option<Vec<String>>,
 ) -> Result<Option<NativeLayoutReply<NativeTexInfo>>, NativeTexError> {
     let snapshot = Snapshot::new(&source, main_file.unwrap_or_else(|| "main.tex".into()), files.unwrap_or_default())?;
-    let (generation, old) = {
+    let owner = window_owner.parse().map_err(|_| error("stale_session", "Invalid native TeX window."))?;
+    let (generation, old, worker) = {
         let mut manager = lock(&state.0);
-        if manager.stopped { return Err(error("session_closed", "The native TeX host is shutting down.")); }
+        manager.check_owner(owner)?;
         manager.generation = manager.generation.wrapping_add(1);
-        (manager.generation, manager.session.take())
+        manager.events = None;
+        (manager.generation, manager.session.take(), manager.workers.enter())
     };
-    if let Some(old) = old { blocking(move || { old.terminate(); Ok(()) }).await?; }
+    if let Some(old) = old {
+        blocking(move || { let _worker = worker; old.terminate(); Ok(()) }).await?;
+    } else { drop(worker); }
     if !snapshot.is_lineae_blank_page() {
         let (sender, receiver) = tokio::sync::oneshot::channel();
         let dialog_app = app.clone();
@@ -1497,23 +1605,28 @@ pub async fn native_tex_open(
             return Ok(None);
         }
     }
-    let session = blocking(move || Session::create_snapshot(snapshot)).await?;
-    let event_app = app.clone();
-    session.set_events(Arc::new(move |session_id, event| {
-        let _ = event_app.emit("lineae-native-tex", json!({
-            "sessionId": session_id,
-            "event": public_event(event),
-        }));
-    }));
-    {
-        let mut manager = lock(&state.0);
-        if manager.stopped || manager.generation != generation {
-            return Err(error("stale_session", "A newer native TeX session replaced this request."));
-        }
-        manager.session = Some(session.clone());
-        manager.events = lock(&session.events).clone();
-    }
+    let manager = state.0.clone();
+    let worker = {
+        let manager = lock(&manager);
+        manager.check_open(owner, generation)?;
+        manager.workers.enter()
+    };
     blocking(move || {
+        let _worker = worker;
+        let session = Session::create_snapshot(snapshot)?;
+        let event_app = app;
+        session.set_events(Arc::new(move |session_id, event| {
+            let _ = event_app.emit("lineae-native-tex", json!({
+                "sessionId": session_id,
+                "event": public_event(event),
+            }));
+        }));
+        {
+            let mut manager = lock(&manager);
+            manager.check_open(owner, generation)?;
+            manager.session = Some(session.clone());
+            manager.events = lock(&session.events).clone();
+        }
         let result = session.start().and_then(|info| {
             let revision = info.source_revision;
             session.layout_reply(info, revision, span_paths)
@@ -1529,9 +1642,10 @@ pub async fn native_tex_open(
 #[tauri::command]
 pub async fn native_tex_update(state: State<'_, NativeTexSessions>, session_id: String, source: String, files: Option<Vec<NativeTexFile>>, main_file: Option<String>, span_paths: Option<Vec<String>>) -> Result<NativeLayoutReply<NativeTexUpdate>, NativeTexError> {
     validate_source(&source)?;
-    let session = state.get(&session_id)?;
+    let (session, worker) = state.worker(&session_id)?;
     let manager = state.0.clone();
     blocking(move || {
+        let _worker = worker;
         let result = update_snapshot(&manager, session.clone(), source, files, main_file);
         // Snapshot validation failures leave the current project usable.
         if let Err(problem) = &result {
@@ -1577,6 +1691,19 @@ fn public_event(mut event: Value) -> Value {
 }
 
 #[tauri::command]
+pub async fn native_tex_layout_chunk(state: State<'_, NativeTexSessions>, session_id: String, sequence: u64,
+    group: usize, offset: usize) -> Result<Response, NativeTexError> {
+    let session = state.get(&session_id)?;
+    blocking(move || lock(&session.layout_packets).read(sequence, group, offset)).await.map(Response::new)
+}
+
+#[tauri::command]
+pub async fn native_tex_release_layout(state: State<'_, NativeTexSessions>, session_id: String, sequence: u64) -> Result<(), NativeTexError> {
+    let session = state.get(&session_id)?;
+    blocking(move || { lock(&session.layout_packets).release(sequence); Ok(()) }).await
+}
+
+#[tauri::command]
 pub async fn native_tex_font(state: State<'_, NativeTexSessions>, session_id: String, key: String) -> Result<Response, NativeTexError> {
     let session = state.get(&session_id)?;
     blocking(move || session.font(key)).await.map(Response::new)
@@ -1616,8 +1743,11 @@ pub async fn native_tex_observe_formula(
     files: Option<Vec<NativeTexProjection>>,
 ) -> Result<Vec<Value>, NativeTexError> {
     validate_source(&projection)?;
-    let session = state.get(&session_id)?;
-    blocking(move || session.observe_formula(source_revision, &projection, files.unwrap_or_default())).await
+    let (session, worker) = state.worker(&session_id)?;
+    blocking(move || {
+        let _worker = worker;
+        session.observe_formula(source_revision, &projection, files.unwrap_or_default())
+    }).await
 }
 
 #[tauri::command]
@@ -1644,20 +1774,71 @@ pub async fn native_tex_export(app: AppHandle, state: State<'_, NativeTexSession
 #[tauri::command]
 pub async fn native_tex_close(state: State<'_, NativeTexSessions>, session_id: String) -> Result<(), NativeTexError> {
     validate_id(&session_id)?;
-    let session = {
+    let (session, worker) = {
         let mut manager = lock(&state.0);
         match &manager.session {
-            Some(session) if session.id == session_id => manager.session.take(),
+            Some(session) if session.id == session_id => {
+                manager.events = None;
+                (manager.session.take(), manager.workers.enter())
+            },
             _ => return Err(error("stale_session", "This native TeX session is no longer active.")),
         }
     };
-    if let Some(session) = session { blocking(move || { session.terminate(); Ok(()) }).await?; }
+    if let Some(session) = session { blocking(move || { let _worker = worker; session.terminate(); Ok(()) }).await?; }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn window_retirement_invalidates_late_requests_without_stopping_the_host() {
+        let host = NativeTexSessions::default();
+        let first = host.attach_window().unwrap();
+        let generation = lock(&host.0).generation;
+        let old = Session::create("first").unwrap();
+        lock(&host.0).session = Some(old.clone());
+        host.retire_window(first);
+        assert!(!old.root.exists());
+        let second = host.attach_window().unwrap();
+        let current = Session::create("second").unwrap();
+        lock(&host.0).session = Some(current.clone());
+        host.retire_window(first);
+        {
+            let manager = lock(&host.0);
+            assert_eq!(manager.check_owner(first).unwrap_err().code, "stale_session");
+            assert_eq!(manager.check_open(second, generation).unwrap_err().code, "stale_session");
+            manager.check_open(second, manager.generation).unwrap();
+        }
+        assert!(host.get(&current.id).is_ok());
+        assert!(current.root.exists());
+        host.close_all();
+        assert!(!current.root.exists());
+        assert!(host.attach_window().is_err());
+        assert_eq!(lock(&host.0).check_owner(second).unwrap_err().code, "session_closed");
+    }
+
+    #[test]
+    fn shutdown_waits_for_unpublished_session_cleanup() {
+        let host = Arc::new(NativeTexSessions::default());
+        let owner = host.attach_window().unwrap();
+        let (generation, worker) = {
+            let manager = lock(&host.0);
+            (manager.generation, manager.workers.enter())
+        };
+        let staged = Session::create("staging").unwrap();
+        let root = staged.root.clone();
+        let exiting = host.clone();
+        let drain = thread::spawn(move || exiting.close_all());
+        while !lock(&host.0).stopped { thread::yield_now(); }
+        assert!(!drain.is_finished());
+        assert!(lock(&host.0).check_open(owner, generation).is_err());
+        drop(staged);
+        drop(worker);
+        drain.join().unwrap();
+        assert!(!root.exists());
+    }
 
     #[cfg(windows)]
     #[test]
@@ -1722,6 +1903,72 @@ mod tests {
         session.terminate();
         assert!(!root.exists());
         assert!(lock(&session.processes).is_empty());
+    }
+
+    #[test]
+    #[ignore = "requires the pinned real rtex / LuaLaTeX CI toolchain"]
+    fn real_native_large_layout_reaches_the_last_page_and_converges() {
+        let sentence = "The five boxing wizards jump quickly. Pack my box with five dozen liquor jugs.";
+        let line = format!("\\hbox{{{sentence}}}\n");
+        let expected = sentence.replace(' ', "").repeat(26);
+        let mut source = String::from("\\documentclass{article}\n\\usepackage{fontspec}\\setmainfont{Latin Modern Roman}\\pagestyle{empty}\n");
+        source.push_str(&format!("\\newcommand{{\\SamplePage}}{{\n{}}}\n\\begin{{document}}\n", line.repeat(26)));
+        let total = 256u64;
+        for page in 1..=total {
+            source.push_str("\\SamplePage\n");
+            if page < total { source.push_str("\\newpage\n"); }
+        }
+        source.push_str("\\end{document}\n");
+        let session = Session::create(&source).unwrap();
+        let info = session.start().unwrap();
+        let deadline = Instant::now() + LAYOUT_TIMEOUT;
+        let mut verified = std::collections::BTreeSet::new();
+        let mut largest = 0;
+        let mut converged = false;
+        while !converged {
+            let mut messages = lock(&session.messages);
+            while messages.events.is_empty() {
+                messages.check().unwrap();
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                assert!(!remaining.is_zero(), "large real document never converged");
+                messages = session.changed.wait_timeout(messages, remaining).unwrap().0;
+            }
+            let events = std::mem::take(&mut messages.events);
+            messages.event_bytes = 0;
+            drop(messages);
+            for event in events {
+                if event["event"] != "LayoutUpdate" || event["versions"]["source_revision"] != info.source_revision { continue; }
+                assert_eq!(event["compile"]["state"], "Ok", "{}", event["compile"]);
+                let mut record = |page: &Value| {
+                    let number = page["page"].as_u64().unwrap();
+                    let dl = &page["dl"];
+                    let lines = dl["lines"].as_array().unwrap().iter().flat_map(|line| line["items"].as_array().unwrap());
+                    let mut text = String::new();
+                    for item in dl["other"].as_array().unwrap().iter().chain(lines).filter(|item| item[0] == "g") {
+                        let ch = char::from_u32(item[2].as_u64().unwrap().try_into().unwrap()).unwrap();
+                        if ch == 'ﬁ' { text.push_str("fi"); } else if !ch.is_whitespace() { text.push(ch); }
+                    }
+                    assert_eq!(text, expected, "physical page {number} lost text");
+                    verified.insert(number);
+                };
+                if let Some(groups) = event["lineaePageGroups"].as_array() {
+                    let sizes = groups.iter().map(|size| size.as_u64().unwrap()).sum::<u64>();
+                    largest = largest.max(sizes);
+                    let id = event["lineaeSequence"].as_u64().unwrap();
+                    lock(&session.layout_packets).take_pages(id, |page| { record(&page); Ok(()) }).unwrap();
+                } else {
+                    for page in event["pages_changed"].as_array().unwrap() { record(page); }
+                }
+                if event["convergence"]["state"] == "Converged" {
+                    assert_eq!(event["pages_total"], total);
+                    converged = true;
+                }
+            }
+        }
+        assert!(largest > LINE_LIMIT as u64, "test must cross the original transport limit: {largest}");
+        assert!(verified.into_iter().eq(1..=total));
+        assert!(lock(&session.messages).failure.is_none());
+        session.terminate();
     }
 
     /// Prose ownership is only accepted when rtex reports attributes on text

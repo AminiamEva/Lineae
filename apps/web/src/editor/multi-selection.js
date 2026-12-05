@@ -34,6 +34,7 @@ function browserRange(view) {
 export const MultiSelection = Extension.create({
   name:'lineaeMultiSelection',
   addProseMirrorPlugins() {
+    const modifier=this.options.isMac?'metaKey':'ctrlKey';
     let dragging=null;
     return [new Plugin({
       key,
@@ -70,11 +71,11 @@ export const MultiSelection = Extension.create({
             const {from,to}=browserRange(view) ?? view.state.selection;
             const ranges=mergeRanges([...previous,{from,to}]);
             const hit=view.posAtCoords({left:event.clientX,top:event.clientY});
-            if (!event.ctrlKey || !ranges.length || !hit) {
+            if (!event[modifier] || !ranges.length || !hit) {
               if(previous.length)view.dispatch(view.state.tr.setMeta(key,[]));
               return false;
             }
-            // Chromium can extend the native Ctrl-drag to the entire paragraph.
+            // Chromium can extend the native drag to the entire paragraph.
             // Own the second drag so the two ranges remain separate.
             event.preventDefault();
             const start={doc:view.state.doc,ranges,anchor:hit.pos};

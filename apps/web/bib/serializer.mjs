@@ -70,7 +70,9 @@ export function serializeBib(document, options = {}) {
     body = serializeBlocks(doc, eol, preserveFormatting);
   }
 
-  if (eolOption !== 'preserve' && eol !== doc.source.eol) {
+  // Detection describes the document's preferred EOL, not every line in a
+  // mixed-EOL source. An explicit target must normalize the entire body.
+  if (eolOption !== 'preserve') {
     body = normalizeEol(body, eol);
   }
 

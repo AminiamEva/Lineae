@@ -85,6 +85,17 @@ export function fontspecDeclarations(source, engine) {
   return result;
 }
 
+// Computed styles are live. Reading their font shorthand on every word can
+// force thousands of synchronous style resolutions while opening a paper.
+export function fontMeasurementStyle(computed) {
+  const {font, fontStyle, fontWeight, fontSize, fontFamily, letterSpacing,
+    fontFeatureSettings, fontKerning, fontVariantLigatures, fontVariationSettings,
+    textRendering, lineHeight} = computed;
+  return {font, fontStyle, fontWeight, fontSize, fontFamily, letterSpacing,
+    fontFeatureSettings, fontKerning, fontVariantLigatures, fontVariationSettings,
+    textRendering, lineHeight};
+}
+
 const mathPackages = new Set(['unicode-math','mathspec','stix2']);
 
 // Literal math font setup: the packages that replace the default math faces,
@@ -369,7 +380,7 @@ export function fontResolution(fonts, faces = [], declared = []) {
 
 export function createFontMeasurement(context, fontFaces = [], document = null) {
   const widths = new Map(), canvasFonts = new Map(), faceIds = new WeakMap();
-  let sequence = 0, namespace, lastPreamble, lastEngine, declared, fixedLatinFace, probe;
+  let sequence = 0, namespace, lastPreamble, lastEngine, declared, fixedLatinFace, probeHost;
   function clear() {
     widths.clear();
     canvasFonts.clear();
@@ -411,38 +422,82 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
     context.font=measurement.font;
     return context.measureText(text).width/measurement.scale;
   }
-  function measure(text,style,font = style.font || [style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ')) {
+  function host() {
+    if (!probeHost) {
+      probeHost=document.createElement('div');
+      probeHost.setAttribute('aria-hidden','true');
+      probeHost.style.cssText='position:fixed;top:0;left:0;contain:strict;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;';
+      document.body.append(probeHost);
+    }
+    return probeHost;
+  }
+  function collectWidths(pending) {
+    const fragment=document.createDocumentFragment();
+    for (const entry of pending.values()) fragment.append(entry.probe);
+    const parent=host();
+    parent.append(fragment);
+    try {
+      for (const [id,{probe,divisor,tracking}] of pending) {
+        widths.set(id,probe.getBoundingClientRect().width/divisor+tracking);
+      }
+    } finally { parent.replaceChildren(); }
+  }
+  function trim() {
+    const entries=widths.keys();
+    while (widths.size>10000) widths.delete(entries.next().value);
+  }
+  function widthOf(pending,text,style,font = style.font || [style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ')) {
     const {letterSpacing, fontFeatureSettings, fontKerning, fontVariantLigatures, fontVariationSettings} = style;
-    const id = JSON.stringify([font,letterSpacing,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,text]);
+    const textRendering=lastEngine==='lualatex'?style.textRendering:'auto';
+    const id = JSON.stringify([font,letterSpacing,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering,text]);
     if (widths.has(id)) return widths.get(id);
-    if (lastEngine === 'lualatex') context.fontKerning = fontKerning || 'auto';
-    else if (context.fontKerning !== 'auto') context.fontKerning = 'auto';
-    let advance;
+    if (pending?.has(id)) return 0;
+    const tracking=Math.max(0,text.length-1)*(parseFloat(letterSpacing)||0);
     // Canvas has no general OpenType feature-settings API. Let the same browser
     // shaper measure an unwrapped inline for styles with explicit overrides;
     // without overrides the calibrated Canvas path stays in charge.
     if (document && (fontKerning === 'none' ||
         [fontFeatureSettings,fontVariantLigatures,fontVariationSettings].some(value => value && value !== 'normal'))) {
-      if (!probe) {
-        probe=document.createElement('span');
-        probe.setAttribute('aria-hidden','true');
-        probe.style.cssText='position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;white-space:pre;width:max-content;padding:0;border:0;letter-spacing:0;word-spacing:0;';
-        document.body.append(probe);
-      }
-      Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings});
+      const probe=document.createElement('span');
+      probe.style.cssText='display:inline-block;white-space:pre;width:max-content;padding:0;border:0;letter-spacing:0;word-spacing:0;';
+      Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering:textRendering||'auto'});
       // LayoutUnit rounds to 1/64 CSS px. Retain subpixel OpenType advances
       // before summing many shaped fragments at the target optical size.
       const scale = fontVariationSettings === 'normal' && fixedLatinFace ? 64 : 1;
       if (scale !== 1) probe.style.fontSize = (parseFloat(style.fontSize)*scale) + 'px';
-      probe.textContent=text;
-      advance=probe.getBoundingClientRect().width/scale;
-    } else {
-      advance=canvasWidth(text,font);
+      // The explicit breakable-word wrapper has no inter-grapheme shaping.
+      // Measure a run at the same optical size so quantizing one DOM box
+      // does not accumulate a whole character over hundreds of letters.
+      const copies=fontKerning==='none' && fontVariantLigatures==='none' &&
+        /^[\p{Script=Latin}\p{Nd}]\p{M}*$/u.test(text)?64:1;
+      probe.textContent=copies===1?text:text.repeat(copies);
+      const entry={probe,divisor:scale*copies,tracking};
+      if (pending) {pending.set(id,entry);return 0;}
+      collectWidths(new Map([[id,entry]]));
+      return widths.get(id);
     }
-    const width=advance+Math.max(0,text.length-1)*(parseFloat(letterSpacing)||0);
-    if (widths.size>10000) widths.clear();
+    if (lastEngine === 'lualatex') context.fontKerning = fontKerning || 'auto';
+    else if (context.fontKerning !== 'auto') context.fontKerning = 'auto';
+    context.textRendering=textRendering||'auto';
+    const width=canvasWidth(text,font)+tracking;
     widths.set(id,width);
     return width;
   }
-  return {select,clear,measure,dispose(){clear();probe?.remove();}};
+  function measure(text,style,font) {
+    const width=widthOf(null,text,style,font);
+    trim();
+    return width;
+  }
+  // Tokenization asks for the same fragments regardless of their widths.
+  // Lay out all cache misses together before using their exact advances.
+  function batch(shape) {
+    const pending=new Map();
+    const initial=shape((text,style,font)=>widthOf(pending,text,style,font));
+    if(!pending.size){trim();return initial;}
+    collectWidths(pending);
+    const result=shape((text,style,font)=>widthOf(null,text,style,font));
+    trim();
+    return result;
+  }
+  return {select,clear,measure,batch,dispose(){clear();probeHost?.remove();}};
 }

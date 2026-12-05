@@ -1,4 +1,5 @@
 import {columnSpecs,placeRow,serializeSpanningRow} from './table-spans.mjs';
+import {delimiters} from './tblr.mjs';
 
 function parseColumns(spec) {
   const columns = [];
@@ -25,16 +26,11 @@ function parseColumns(spec) {
 }
 
 export function splitCells(line) {
-  const cells = [];
-  let current = '';
-  let escaped = false;
-  for (const char of line) {
-    if (escaped) { current += char; escaped = false; continue; }
-    if (char === '\\') { current += char; escaped = true; continue; }
-    if (char === '&') { cells.push(current); current = ''; continue; }
-    current += char;
-  }
-  cells.push(current);
+  const cells = [],separators=delimiters(line,['&']);
+  if(!separators)return [line];
+  let start=0;
+  for(const token of separators){cells.push(line.slice(start,token.index));start=token.end;}
+  cells.push(line.slice(start));
   return cells;
 }
 
@@ -108,13 +104,17 @@ export function parseTable(source) {
   if (!match) return null;
   const rows = [],occupied=Array(specs.length).fill(0);
   const trailing = [];
-  for (const line of match[1].split(/\r\n|\r|\n/)) {
-    const text = line.trim();
-    if (/^\\(?:toprule|midrule|bottomrule|hline)$/.test(text) || /^\\cmidrule(?:\([^)]*\))?\{[^}]*\}$/.test(text)) {
-      trailing.push(text);
-      continue;
+  const endings=delimiters(match[1],['\\\\']);
+  if(!endings)return null;
+  let cursor=0;
+  for(const end of [...endings,{index:match[1].length,end:match[1].length}]) {
+    let text=match[1].slice(cursor,end.index).trim();cursor=end.end;
+    let rule;
+    while((rule=/^\\(?:toprule|midrule|bottomrule|hline|cmidrule(?:\([^)]*\))?\{[^}]*\})(?![A-Za-z])\s*/.exec(text))) {
+      trailing.push(rule[0].trim());text=text.slice(rule[0].length);
     }
-    const cells=placeRow(splitCells(line.replace(/[ \t]*\\\\[ \t]*$/,'')),occupied);
+    if(!text && end.index===end.end)continue;
+    const cells=placeRow(splitCells(text),occupied);
     if(!cells)return null;
     rows.push({
       cells: cells.map(cell => cell.text),

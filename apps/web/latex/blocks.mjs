@@ -39,8 +39,8 @@ const rawNode = source => ({type:'raw', attrs:{source}});
 
 function inlineContent(text, groups=false, options={}) {
   const declaration = options.declaration ?? null;
-  const parse = (source, state) => parseInline(source, 0, {
-    groups, state, base: declaration, colors: options.colors,
+  const parse = (source, state, end = true) => parseInline(source, 0, {
+    groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
     namedSizes, linespread: namedSizes.linespread,
     ...(options.track && {track: options.track}),
   });
@@ -52,7 +52,7 @@ function inlineContent(text, groups=false, options={}) {
     for (const token of sourceStructure(text)) {
       if (!token.topLevel || token.kind !== 'begin' || token.value !== '\\begin{math}') continue;
       const close = environmentEnd(text, token.index, 'math');
-      const prefix = parse(text.slice(cursor, token.index), state);
+      const prefix = parse(text.slice(cursor, token.index), state, false);
       if (!close || !prefix) return null;
       state = options.track?.end ?? state;
       parsed.push(...prefix, {math: text.slice(token.end, close.start), delimiters: ['math']});
@@ -83,7 +83,7 @@ function inlineContent(text, groups=false, options={}) {
         return convert(part.children,[...marks.filter(mark=>mark!==previous),
           {type:'latexStyle',attrs:{stack:[...(previous?.attrs.stack??[]),part.latexStyle]}}]);
       }
-      const type = { strong: 'bold', em: 'italic', u: 'underline', strike: 'strike', code: 'code', sup: 'superscript', sub: 'subscript', textsc: 'smallcaps', fbox: 'boxed', circled: 'circled' }[part.tag];
+      const type = { strong: 'bold', em: 'italic', u: 'underline', strike: 'strike', code: 'code', sup: 'superscript', sub: 'subscript', textsc: 'smallcaps', fbox: 'boxed', circled: 'circled', breakableWord:'breakableWord' }[part.tag];
       if (type) {
         const mark = type === 'underline' && part.underlineStyle
           ? { type, attrs: { style: part.underlineStyle } } : { type };
@@ -198,6 +198,12 @@ function splitListItems(body) {
   if (!item) return null;
   items.push({...item,to:body.length});
   return items;
+}
+
+function tableCellContent(text) {
+  if(!text.trim())return [{type:'paragraph',content:[]}];
+  const blocks=parseDocument(text,{fragment:true})?.blocks.flatMap(raw=>importBlocks(raw));
+  return blocks?.every(node=>node.type==='paragraph')?blocks:null;
 }
 
 function paragraphs(text,record) {
@@ -501,7 +507,7 @@ export function importBlock(block, options={}) {
       const stretch = /\\renewcommand\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner) ??
         /\\setlength\s*\{\\arraystretch\}\s*\{([^{}]+)\}/.exec(inner);
       const arrayStretch = stretch ? Number.parseFloat(stretch[1]) : null;
-      if (tabular.rows.some(row => row.cells.some(cell => !inlineContent(cell.trim())))) return rawNode(block);
+      if (tabular.rows.some(row => row.cells.some(cell => !tableCellContent(cell)))) return rawNode(block);
       const booktabs = tabular.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
         tabular.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
       const ends = tabular.rows[0].rules.includes('\\hline') && tabular.trailing.includes('\\hline');
@@ -544,7 +550,7 @@ export function importBlock(block, options={}) {
             content: row.cells.map((cell, index) => ({
               type: 'tableCell',
               attrs: importedTableCells(row, tabular.specs, tabular.columnLayout)[index],
-              content: [{ type: 'paragraph', content: cell.trim() ? (inlineContent(cell) ?? [{ type: 'text', text: cell.trim() }]) : [] }],
+              content: tableCellContent(cell),
             })),
           })),
       };
@@ -552,7 +558,7 @@ export function importBlock(block, options={}) {
   }
   const table = parseTable(text);
   if (table) {
-    if (table.rows.some(row => row.cells.some(cell => !inlineContent(cell.trim())))) return rawNode(block);
+    if (table.rows.some(row => row.cells.some(cell => !tableCellContent(cell)))) return rawNode(block);
     const booktabs = table.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
       table.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
     const ends = table.rows[0].rules.includes('\\hline') && table.trailing.includes('\\hline');
@@ -572,14 +578,14 @@ export function importBlock(block, options={}) {
         content: row.cells.map((cell, index) => ({
           type: 'tableCell',
           attrs: importedTableCells(row, table.specs, table.columnLayout)[index],
-          content: [{ type: 'paragraph', content: cell.trim() ? (inlineContent(cell) ?? [{ type: 'text', text: cell.trim() }]) : [] }],
+          content: tableCellContent(cell),
         })),
       })),
     };
   }
   const indentation = /^\\(noindent|indent)(?![A-Za-z])[ \t]*/.exec(text);
   const track = {};
-  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups,{declaration:options.declaration??null,track,colors:options.colors});
+  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors});
   // A block whose only bytes are comments has no AST content. Keep it Raw so
   // canonical regeneration preserves the comment instead of dropping it.
   if (content && !content.length) {
