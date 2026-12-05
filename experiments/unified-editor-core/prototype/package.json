@@ -1,0 +1,17 @@
+{
+  "name": "prototype",
+  "version": "1.0.0",
+  "description": "Lineae unified-editor-core Phase 1 prototype: browser kernel over the rtex JSONL engine, host bridge, smoke tests.",
+  "main": "index.js",
+  "scripts": {
+    "host": "node host/proto-host.cjs",
+    "smoke": "node host/smoke-test.cjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

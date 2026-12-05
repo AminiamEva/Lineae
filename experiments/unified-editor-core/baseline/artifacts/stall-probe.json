@@ -1,0 +1,50 @@
+{
+ "results": [
+  {
+   "chunk": "汉字输入",
+   "settled": true,
+   "ms": 21.400000005960464,
+   "fonts": {
+    "status": "loaded",
+    "size": 40
+   }
+  },
+  {
+   "chunk": "yingyu ",
+   "settled": false,
+   "ms": null,
+   "fonts": {
+    "status": "loaded",
+    "size": 40
+   }
+  },
+  {
+   "chunk": "wenzi 测试",
+   "settled": false,
+   "ms": null,
+   "fonts": {
+    "status": "loaded",
+    "size": 40
+   }
+  },
+  {
+   "chunk": "更多中文内容继续输入",
+   "settled": false,
+   "ms": null,
+   "fonts": {
+    "status": "loaded",
+    "size": 40
+   }
+  },
+  {
+   "chunk": "another latin sentence here",
+   "settled": true,
+   "ms": 13.799999982118607,
+   "fonts": {
+    "status": "loaded",
+    "size": 40
+   }
+  }
+ ],
+ "longtasks": []
+}
