@@ -301,6 +301,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       }else if(prev?.matches('p')){
         const end=lastBaseline(prev,targetPage,box,scale);
         preceding=(end??(boundary(prev,currentNode(prev)?.content.size??0,scale).y-paper.top))+line;
+      }else if(prev?.matches('.math-display')){
+        const end=lastBaseline(prev,targetPage,box,scale);
+        // TeX starts the next display after an empty text line below the first.
+        if(Number.isFinite(end))preceding=belowDisplayBaseline(prev,end,line,0,scale);
       }
       if(Number.isFinite(preceding) && Number.isFinite(line)){
         const strut=element.querySelector('math-field')?.shadowRoot?.querySelector('.ML__latex > .ML__strut');
@@ -310,10 +314,26 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     }
     return {offset:0,pinned:true,stop:{row:{page:targetPage},x,y:y??row?.baseline??(pin?.element===element?pin.y:null)??(start.y-paper.top)/box.height}};
   }
+  function belowDisplayBaseline(display,baseline,line,rise,scale){
+    const field=display.querySelector('math-field')?.shadowRoot?.querySelector('.ML__latex');
+    const depth=field?.querySelector(':scope > .ML__strut--bottom')?.getBoundingClientRect();
+    const axis=field?.querySelector(':scope > .ML__strut')?.getBoundingClientRect().bottom;
+    const minimum=depth && Number.isFinite(axis)?depth.bottom-axis+rise:0;
+    const advance=minimum>line?minimum+96/72.27*scale:line;
+    return baseline+advance+Number(editor.dataset.nativeBelowShortDisplay)*scale;
+  }
   function bodyReference(element,scale){
     if(!element?.matches('p') || element.parentElement!==editor)return null;
     const box=canvas()?.getBoundingClientRect();
     if(!box?.height || !box.width)return null;
+    if(number===1 && element===editor.firstElementChild && editor.hasAttribute('data-native-top-skip') &&
+       !element.querySelector(':not(br.ProseMirror-trailingBreak)') && !currentNode(element)?.attrs.spaceBefore &&
+       !page.querySelector('#document-meta')?.textContent.trim()){
+      const glyph=textBoundary(element,0),rise=metrics(element,glyph?.char).inkAscent;
+      const top=parseFloat(getComputedStyle(page).paddingTop);
+      // Before TeX returns its first row, anchor plain text to the page's top skip.
+      return paragraphReference(element,number,box,scale,(top+Math.max(Number(editor.dataset.nativeTopSkip),rise))*scale);
+    }
     const heading=afterHeadingReference(element,number,box,scale);
     if(heading)return heading;
     const prev=element.previousElementSibling,skip=editor.dataset.nativeBelowShortDisplay;
@@ -321,14 +341,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const end=displayReference(paragraphFor(prev),scale,prev)?.stop;
     if(!end || end.row.page!==number)return null;
     const line=parseFloat(getComputedStyle(element).lineHeight)*scale;
-    const field=prev.querySelector('math-field')?.shadowRoot?.querySelector('.ML__latex');
-    const depth=field?.querySelector(':scope > .ML__strut--bottom')?.getBoundingClientRect();
-    const axis=field?.querySelector(':scope > .ML__strut')?.getBoundingClientRect().bottom;
     const glyph=textBoundary(element,0);
     const rise=metrics(glyph?.element??element,glyph?.char).inkAscent*scale;
-    const minimum=depth && Number.isFinite(axis)?depth.bottom-axis+rise:0;
-    const advance=minimum>line?minimum+96/72.27*scale:line;
-    return paragraphReference(element,number,box,scale,end.y*box.height+advance+Number(skip)*scale);
+    return paragraphReference(element,number,box,scale,belowDisplayBaseline(prev,end.y*box.height,line,rise,scale));
   }
   function referenceFor(paragraph,scale) {
     const table=tableFor(block);
@@ -514,7 +529,11 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     }
     // Invert the *applied* CSS translation, not successive measurement
     // deltas. Scrolling, zoom changes and re-entering a page are idempotent.
-    if(sameGroup){shiftX=0;shiftY=0;}
+    // Hold the group's horizontal origin while its live formula changes height.
+    if(sameGroup){
+      shiftX=0;
+      if(!target)shiftY=0;
+    }
     const applied=getComputedStyle(page).translate.split(' ').map(parseFloat);
     const x=(Number.isFinite(applied[0])?applied[0]:0)+shiftX/scale;
     const y=(Number.isFinite(applied[1])?applied[1]:0)+shiftY/scale;

@@ -917,6 +917,31 @@ async function testDesktopDocument(browser, origin, initial) {
       'Forward Delete at the end of the document leaves the empty input line under the caret');
     await freshPage();
     console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
+    await freshPage();
+    const beforeSequence=revision, draftStarts=[];
+    holdUpdate=new Promise(resolve=>{proceed=resolve;});
+    try{
+      await page.keyboard.type('Lead');
+      draftStarts.push((await glyphPositions()).glyphs[0]);
+      await page.keyboard.press('Enter');
+      for(const formula of ['x','y']){
+        await page.keyboard.type('$$');
+        await expect(doc.locator('math-field').last()).toBeFocused();
+        await page.keyboard.type(formula);
+        await page.keyboard.press('Control+Shift+j');
+      }
+      await page.keyboard.type('After');
+      draftStarts.push((await glyphPositions()).glyphs[0]);
+    }finally{holdUpdate=null;proceed();}
+    await expect.poll(()=>paintedSourceAfter(beforeSequence),{timeout:60000}).toContain('After');
+    const sequence=published.pages[1].dl, size=await sheet.locator('canvas').boundingBox();
+    for(const [index,letter] of ['L','A'].entries()){
+      const glyph=sequence.lines.flatMap(line=>line.items).find(item=>item[0]==='g' && item[2]===letter.codePointAt(0));
+      assert.ok(glyph,'Missing typeset glyph '+letter);
+      const dx=draftStarts[index].x-size.width*glyph[4]/sequence.page_width;
+      const dy=draftStarts[index].y-size.height*glyph[5]/sequence.page_height;
+      assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,JSON.stringify({letter,dx,dy}));
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS: shipped Lua document, repeated Enter, caret X/Y, CJK preedit/commit, and split-prefix ink through a delayed native frame');
   }catch(error){

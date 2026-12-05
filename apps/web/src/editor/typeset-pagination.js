@@ -2203,8 +2203,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
   }
   function seedMeasuredSizes(targets=[editable,meta,...editable.children]) {
-    const zoom=page.offsetWidth?page.getBoundingClientRect().width/page.offsetWidth:1;
-    const scale=zoom||1;
+    const scale=layoutScale(page)||1;
     for(const target of targets){
       if(!target.getClientRects().length)continue;
       const rect=target.getBoundingClientRect();

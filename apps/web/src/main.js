@@ -953,7 +953,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection,PaperBehavior,TextStyle,LatexStyle,TextCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -4815,11 +4815,11 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
       focusRichMath(field,point);
       return;
     }
-    const hit=editor.view.posAtCoords(point);
-    if(!hit)return;
-    const resolved=editor.state.doc.resolve(hit.pos);
+    const pos=empty?editor.view.posAtDOM(block,0):editor.view.posAtCoords(point)?.pos;
+    if(pos==null)return;
+    const resolved=editor.state.doc.resolve(pos);
     if(!resolved.parent.isTextblock || editor.view.nodeDOM(resolved.before())!==block)return;
-    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,hit.pos)).setMeta('addToHistory',false));
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,pos)).setMeta('addToHistory',false));
     editor.view.focus();
   },
   isDocumentMode:()=>sourceView.hidden&&!startPage?.open,

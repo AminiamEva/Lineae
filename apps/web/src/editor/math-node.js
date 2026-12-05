@@ -899,7 +899,9 @@ export const MathNode = Node.create({
         field.setAttribute('data-lineae-editing','');
       });
       function finishBlur() {
-        if (!field.isConnected || field.hasFocus() || field.hasAttribute('data-lineae-command-open')) return;
+        if (!field.isConnected || field.hasAttribute('data-lineae-command-open')) return;
+        // MathLive can still report focus during a native blur.
+        if (field._mathfield?.focusBlurInProgress ? field.matches(':focus-within') : field.hasFocus()) return;
         field.removeAttribute('data-lineae-editing');
         clearEmptyScripts(field);
         flushField();
