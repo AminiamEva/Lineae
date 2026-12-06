@@ -11,6 +11,7 @@ function rowGeometry(record, page) {
   if (!(w>0 && h>0)) return null;
   const glyphs=[];
   let left=Infinity,right=-Infinity;
+  const rules=[];
   for (const item of line.items) {
     if (item[0]==='g') {
       const [, ,code, ,x,y,advance]=item;
@@ -21,10 +22,11 @@ function rowGeometry(record, page) {
       glyphs.push({char:ligatures.get(char)??char,left:start,right:end,y:(y+dy)/h});
     } else if (item[0]==='r') {
       left=Math.min(left,(item[1]+dx)/w);right=Math.max(right,(item[1]+dx+item[3])/w);
+      rules.push({left:(item[1]+dx)/w,top:(item[2]+dy)/h,right:(item[1]+dx+item[3])/w,bottom:(item[2]+dy+item[4])/h});
     }
   }
   if (!Number.isFinite(left)) return null;
-  record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs};
+  record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs,rules};
   return record.geometry;
 }
 
@@ -149,6 +151,7 @@ export function paragraphHit(frame,page,x,y) {
   const hits=inside.length?inside:near;
   if(hits.length!==1) return null;
   const {paragraph,row}=hits[0];
+  if(paragraph.entry.table)return {element:paragraph.entry.element,table:true,row,x,y};
   if(!paragraph.stops) return null;
   let offset=null, distance=Infinity;
   for(const [pos,stop] of paragraph.stops) {
@@ -157,6 +160,28 @@ export function paragraphHit(frame,page,x,y) {
   }
   return offset===null?null:{element:paragraph.entry.element,text:paragraph.entry.text,offset,
     upstream:paragraph.stops.get(offset).upstream?.row===row};
+}
+
+// Resolve one printed glyph against model characters. A TeX soft hyphen
+// ends a physical row without consuming an authored character.
+export function printedGlyphOffset(rows,target,characters,normalize,allowSuffix=false){
+  let offset=0,hit=null;
+  for(const row of rows){
+    for(const glyph of row.glyphs){
+      if(allowSuffix && offset===characters.length)continue;
+      const chars=[...normalize(glyph.char)];
+      if(chars.length===1 && chars[0]==='-' && characters[offset]!=='-' &&
+         glyph===row.glyphs.at(-1) && row!==rows.at(-1))continue;
+      if(glyph===target && chars.length===1){
+        hit=offset;
+        if(allowSuffix && characters[offset]===chars[0])return hit;
+      }
+      for(const char of chars){
+        if(char!==characters[offset++])return null;
+      }
+    }
+  }
+  return offset===characters.length?hit:null;
 }
 
 // Wrap boundaries belong to the end of one line and the start of the next.

@@ -10,7 +10,9 @@
         "apps/web/src/editor/source-sync.js"
       ],
       "tests": [
-        "tests/native-tex-preview-browser.cjs"
+        "tests/native-tex-preview-browser.cjs",
+        "tests/native-hybrid-baseline-browser.cjs",
+        "tests/native-hybrid-lines-and-cells.cjs"
       ],
       "nativeStatus": "single-file",
       "evidence": [
@@ -86,7 +88,8 @@
       "tests": [
         "tests/editor.cjs",
         "tests/native-surface.test.mjs",
-        "tests/native-tex-preview-browser.cjs"
+        "tests/native-tex-preview-browser.cjs",
+        "tests/native-hybrid-lines-and-cells.cjs"
       ],
       "nativeStatus": "partial",
       "evidence": ["https://github.com/AminiamEva/Lineae/actions/runs/45590498054", "https://github.com/AminiamEva/Lineae/actions/runs/45628338101", "https://github.com/AminiamEva/Lineae/actions/runs/45639252258", "https://github.com/AminiamEva/Lineae/actions/runs/45649964814", "https://github.com/AminiamEva/Lineae/actions/runs/45656057369", "https://github.com/AminiamEva/Lineae/actions/runs/45658008577", "https://github.com/AminiamEva/Lineae/actions/runs/45665234676"],
@@ -199,10 +202,52 @@
       ],
       "nativeStatus": "partial",
       "evidence": ["https://github.com/AminiamEva/Lineae/actions/runs/45596378294", "https://github.com/AminiamEva/Lineae/actions/runs/45622916182", "https://github.com/AminiamEva/Lineae/actions/runs/45628338101"],
-      "scope": "The opt-in desktop workspace uses the same native engine session across Document, Source and the read-only Split preview. Source edits reach the same session without rasterizing hidden pages. Browser tests verify that the old paginator and MathLive do not load. Full coverage and physical device checks are required before making this the default."
+      "scope": "The desktop defaults to the hybrid LuaLaTeX Document surface. ProseMirror and MathLive handle authoring and rtex supplies confirmed paper. The engine control also selects the XeLaTeX workspace. The separate native-only acceptance mode exercises editing without the old paginator or MathLive. Evidence for this mode alone does not establish hybrid input, font or WebView parity."
     }
   ],
   "acceptance": {
+    "hybridStabilisation": {
+      "implementationRevision": "654438bd50ea88df0e6751ad39d0e5f25f8dfae1",
+      "integrationBase": "b4181ad8912bb84cf369d397a8807ef2f1a804e9",
+      "mainAtHandoff": "5c31e5c3fac616754785b5c05dc2798266190cbc",
+      "bookRecoveryBrowserRun": "https://github.com/AminiamEva/Lineae/actions/runs/46275218040",
+      "bookRecoveryBrowserResult": "passed on Windows x64, macOS arm64 and Ubuntu x64",
+      "bookRecoveryFullHostRun": "https://github.com/AminiamEva/Lineae/actions/runs/46274820278",
+      "threePlatformBaseline": {
+        "revision": "02e76fb5764e39056d3919d3a7c829a32ca39a3b",
+        "native": "https://github.com/AminiamEva/Lineae/actions/runs/46268381426",
+        "desktop": "https://github.com/AminiamEva/Lineae/actions/runs/46268382794"
+      },
+      "corpus": "docs/engineering/hybrid-lua-corpus.tsv",
+      "migrationPatches": "docs/engineering/hybrid-migration-commits.tsv",
+      "reproductions": "docs/engineering/hybrid-engine-stabilisation.md",
+      "reviewedPatches": 590,
+      "reviewScope": "Commit patches indexed across the original migration branches with integrated tests by feature. Historical executables were not replayed commit by commit.",
+      "indexedOriginals": 535,
+      "browserCorpusRevision": "02e76fb5764e39056d3919d3a7c829a32ca39a3b",
+      "browserCorpusResults": {
+        "documentEditUndoSaveExact": 305,
+        "sourceEditUndoSaveExact": 158,
+        "openTimeout": ["arxiv-2611.21010"],
+        "nonUtf8": 5,
+        "noEntry": 66
+      },
+      "utf8Entries": 464,
+      "legacyEncodedEntries": 5,
+      "withoutEntryPoint": 66,
+      "withDirectTargets": 341,
+      "invalidCheckedSourceRanges": 0,
+      "verification": [
+        "Compare draft ink during a stalled host revision, then compare every measured glyph against a real converged LuaLaTeX frame.",
+        "Exercise the shipped Windows WebView through coupled edits, held and shuffled replies, formulas, table cells, composition, clipboard, undo and saving.",
+        "For each original, keep separate results for rich editing, protected source editing, native compilation, archived PDF comparison and fresh independent controls."
+      ],
+      "limits": [
+        "An entry that has no supported rich editing target uses the Source workspace. A successful source round-trip does not verify visual rendering.",
+        "Raster comparisons use every page at a 576-pixel long edge. Word-box equality and pixel equality are recorded independently.",
+        "A native-only software or hybrid WebView test does not measure a physical input method candidate window or the display scan-out."
+      ]
+    },
     "latestBrowserRun": {
       "revision": "9efd5d8968ee60def21a2fe42105228638cc9f5a",
       "status": "passed-on-windows-macos-ubuntu",

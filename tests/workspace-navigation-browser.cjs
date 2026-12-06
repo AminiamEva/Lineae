@@ -17,7 +17,7 @@ async function templateCards(container){
  return cards.evaluateAll(nodes=>nodes.map(card=>[card.dataset.templateId,card.textContent,card.querySelector('img').getAttribute('src')]));
 }
 (async()=>{
- await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({headless:true});
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({headless:true,executablePath:process.env.LINEAE_CHROMIUM_EXECUTABLE});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-US'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);
@@ -98,8 +98,10 @@ async function templateCards(container){
    window.lineaeDesktop={
     isMac:false,
     setTitle:async(name,dirty)=>startTitles.push({name,dirty}),
-    onMenuAction:async()=>{},
-    onCloseRequested:async()=>{},
+    onMenuAction:async fn=>{window.menuAction=fn;},
+    onCloseRequested:async fn=>{window.closeRequest=fn;},
+    quitApp:async()=>{window.exitRequests++;},
+    closeWindow:async()=>{window.exitRequests++;},
     onFinderOpen:async()=>{},
     async takeFinderDocument(){
      if(!new URLSearchParams(location.search).has('finder')||window.finderDelivered)return null;
@@ -125,6 +127,27 @@ async function templateCards(container){
   await launch.waitFor({state:'hidden'});
   await desktop.locator('#native-tex-preview[data-state=current] canvas').first().waitFor();
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));
+
+  await desktop.locator('[data-source-mode=source]').click();
+  const desktopSource=desktop.locator('.cm-content');
+  await desktopSource.click();await desktop.keyboard.press('Control+End');await desktop.keyboard.insertText('% Keep this draft');
+  await desktop.evaluate(()=>{
+    window.exitRequests=0;window.prompts=0;
+    window.confirm=()=>{prompts++;return new Promise(resolve=>{window.answerDiscard=resolve;});};
+    menuAction('new');
+  });
+  await desktop.waitForFunction(()=>window.prompts===1);
+  await desktop.evaluate(()=>{closeRequest();menuAction('quit');});
+  await desktop.waitForTimeout(100);
+  assert.match(await desktopSource.textContent(),/Keep this draft/,'Draft must survive while the desktop prompt is pending');
+  assert.deepEqual(await desktop.evaluate(()=>[prompts,exitRequests]),[1,0]);
+  await desktop.evaluate(()=>answerDiscard(false));
+  await desktopSource.press('End');await desktop.keyboard.insertText(' still editable');
+  assert.match(await desktopSource.textContent(),/Keep this draft still editable/);
+  await desktop.evaluate(()=>menuAction('quit'));
+  await desktop.waitForFunction(()=>prompts===2);
+  await desktop.evaluate(()=>answerDiscard(true));
+  await desktop.waitForFunction(()=>exitRequests===1);
 
   await desktop.goto(url+'/?finder=1');
   await desktop.locator('.ProseMirror').getByText('Opened from Finder',{exact:true}).waitFor({state:'attached'});

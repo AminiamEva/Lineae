@@ -1208,7 +1208,8 @@ export const PaperBehavior = Extension.create({
           handlePaste(view, event) {
             const data = event.clipboardData;
             if (!data || Array.from(data.types ?? []).includes('text/html')) return false;
-            const text = (data.getData('text/plain') ?? '').trim();
+            const plain = data.getData('text/plain') ?? '';
+            const text = plain.trim();
             const match = text.match(/^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\r\n]+?)\$)$/);
             if (!match) return false;
             const latex = (match[1] ?? match[2] ?? match[3] ?? match[4]).trim();
@@ -1216,8 +1217,16 @@ export const PaperBehavior = Extension.create({
             const display = match[1] !== undefined || match[2] !== undefined;
             const type = view.state.schema.nodes[display ? 'mathBlock' : 'math'];
             if (!type) return false;
+            const nodes = [type.create({ latex, display })];
+            if (!display) {
+              const leading = plain.slice(0, plain.length - plain.trimStart().length);
+              const trailing = plain.slice(plain.trimEnd().length);
+              if (/[\r\n]/.test(leading + trailing)) return false;
+              if (leading) nodes.unshift(view.state.schema.text(leading));
+              if (trailing) nodes.push(view.state.schema.text(trailing));
+            }
             view.dispatch(view.state.tr
-              .replaceSelection(new Slice(Fragment.from(type.create({ latex, display })), 0, 0))
+              .replaceSelection(new Slice(Fragment.fromArray(nodes), 0, 0))
               .setMeta('uiEvent','paste')
               .scrollIntoView());
             return true;

@@ -88,7 +88,7 @@ async function probe(source,label,out,rtex,texbin,structured=false) {
   const records=[],waiters=new Set();
   let failure=null,closing=false;
   const coldStart=performance.now();
-  const child=spawn(rtex,['serve','--project',project,'--main','main.tex','--build',join(dir,'build'),
+  const child=spawn(rtex,['serve','--no-picture-cache','--project',project,'--main','main.tex','--build',join(dir,'build'),
     '--math-owner-attribute','65000','--eligibility','allowlist','--fast-budget-ms','5000',
     '--compile-timeout-ms','30000','--pass-timeout-ms','120000'],{
     stdio:['pipe','pipe','pipe'],detached:process.platform!=='win32',windowsHide:true,

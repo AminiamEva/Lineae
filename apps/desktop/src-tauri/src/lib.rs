@@ -256,7 +256,10 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     } else {
         "index.html"
     };
+    let sessions = app.state::<tex_session::NativeTexSessions>();
+    let owner = sessions.attach_window()?;
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()))
+        .initialization_script(format!("window.__LINEAE_TEX_WINDOW__ = '{owner}';"))
         .title("Lineae")
         .inner_size(1280.0, 900.0)
         .min_inner_size(960.0, 640.0)
@@ -312,7 +315,17 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     } else {
         window
     };
-    window.build()
+    let window = match window.build() {
+        Ok(window) => window,
+        Err(error) => { sessions.retire_window(owner); return Err(error); }
+    };
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            handle.state::<tex_session::NativeTexSessions>().retire_window(owner);
+        }
+    });
+    Ok(window)
 }
 
 pub fn run() {
@@ -344,6 +357,8 @@ pub fn run() {
             tex_session::native_tex_open,
             tex_session::native_tex_update,
             tex_session::native_tex_poll,
+            tex_session::native_tex_layout_chunk,
+            tex_session::native_tex_release_layout,
             tex_session::native_tex_font,
             tex_session::native_tex_type_one_font,
             tex_session::native_tex_export,
@@ -363,6 +378,8 @@ pub fn run() {
         tex_session::native_tex_open,
         tex_session::native_tex_update,
         tex_session::native_tex_poll,
+        tex_session::native_tex_layout_chunk,
+        tex_session::native_tex_release_layout,
         tex_session::native_tex_font,
         tex_session::native_tex_type_one_font,
         tex_session::native_tex_export,
@@ -386,9 +403,6 @@ pub fn run() {
                     #[cfg(not(target_os = "macos"))]
                     let _ = api;
                 }
-                tauri::WindowEvent::Destroyed => {
-                    window.state::<tex_session::NativeTexSessions>().close_all();
-                }
                 _ => {}
             }
         })
@@ -406,6 +420,7 @@ pub fn run() {
         #[cfg(not(target_os = "macos"))]
         let _ = &handle;
         match event {
+            tauri::RunEvent::Exit => handle.state::<tex_session::NativeTexSessions>().close_all(),
             tauri::RunEvent::ExitRequested { code, api, .. } => {
                 #[cfg(target_os = "macos")]
                 if code.is_none()

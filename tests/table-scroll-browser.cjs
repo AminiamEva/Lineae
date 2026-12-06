@@ -61,14 +61,14 @@ const source = `\\documentclass{article}\n\\begin{document}\n\nBefore.\n\n\\begi
     await page.keyboard.press('End');
     await page.keyboard.insertText('Q');
     assert.match(await page.locator('.ProseMirror table tr').nth(rowCount - 1).locator('td').last().innerText(), /Q/);
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     assert.doesNotMatch(await page.locator('.ProseMirror table tr').nth(rowCount - 1).locator('td').last().innerText(), /Q/);
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     await page.waitForFunction(n => document.querySelectorAll('.ProseMirror table tr').length === n, rowCount);
-    await page.keyboard.press('Control+Shift+z');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
     await page.waitForFunction(n => document.querySelectorAll('.ProseMirror table tr').length === n+1, rowCount);
 
-    await page.keyboard.press('Control+Shift+z');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
     assert.match(await page.locator('.ProseMirror table tr').nth(rowCount - 1).locator('td').last().innerText(), /Q/);
 
     await cells.nth(5).scrollIntoViewIfNeeded();

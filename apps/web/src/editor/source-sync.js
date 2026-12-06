@@ -1,4 +1,5 @@
 import {plainTableCells,tableCellRanges} from './native-text/table-cells.mjs';
+import {mathSourceComments} from './math-align.mjs';
 import {containerParagraphRanges,plainContainerParagraphs,plainParagraphText} from './native-text/containers.mjs';
 import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mjs';
 import {includeEmptyParagraphs,ownsEditedRange,blockWhitespace,splitEditableBoundaries} from './source-boundaries.mjs';
@@ -7,6 +8,8 @@ import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
+import {headingAt} from '../../latex/headings.mjs';
+import {textCommands} from '../../latex/inline.mjs';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
@@ -205,6 +208,22 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index) {
 }
 
 export function standaloneParagraphDraft(text,projection,snapshot,before,after,index) {
+  // Rendering loses delimiter and whitespace provenance. Keep the original
+  // bytes across a sequence of rich edits so deleting inserted text can
+  // recover them. A source edit/re-import creates a fresh projection.
+  const current=JSON.stringify(before);
+  const origin=projection?.text===text && snapshot===current
+    ? (projection.editOrigin?.index===index?projection.editOrigin:{text,snapshot:current,index}) : null;
+  if(origin && JSON.stringify(after)===origin.snapshot) {
+    return {draft:origin.text,changes:minimalChange(text,origin.text,0),
+      projection:sourceProjection(origin.text,after)};
+  }
+  const prepared=prepareStandaloneParagraph(text,projection,snapshot,before,after,index);
+  if(origin && prepared?.projection)prepared.projection={...prepared.projection,editOrigin:origin};
+  return prepared;
+}
+
+function prepareStandaloneParagraph(text,projection,snapshot,before,after,index) {
   const changes=standaloneTextChanges(text,projection,snapshot,before,after,index);
   if(!changes)return null;
   const draft=changes.reduceRight((value,{from,to,insert})=>value.slice(0,from)+insert+value.slice(to),text);
@@ -227,20 +246,117 @@ export function standaloneParagraphDraft(text,projection,snapshot,before,after,i
   return {draft,changes,projection:sourceProjection(draft,after)};
 }
 
+// Structural prose edits own only their changed canonical interval. Map its
+// endpoints back to author bytes; never serialize untouched top-level blocks.
+export function structuralProseDraft(text,before,after,options) {
+  if([...sourceStructure(text)].some(token=>token.kind==='invalid'))return null;
+  const old=before.content,next=after.content,same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  let first=0,left=old.length,right=next.length;
+  while(first<left&&first<right&&same(old[first],next[first]))first++;
+  while(left>first&&right>first&&same(old[left-1],next[right-1])){left--;right--;}
+  if(first===left&&first===right)return null;
+  if([...old.slice(first,left),...next.slice(first,right)].some(n=>n.type!=='paragraph'))return null;
+  // Inline formula/formatting commands have their own authoring path. Only
+  // paragraph boundaries and hard breaks belong to this structural patch.
+  const breaks=nodes=>nodes.reduce((count,n)=>count+(n.content??[]).filter(c=>c.type==='hardBreak').length,0);
+  if(left-first===right-first&&breaks(old.slice(first,left))===breaks(next.slice(first,right)))return null;
+  const projection=sourceProjection(text,before,options);
+  if(!projection)return null;
+  if(first===right){
+    if(old.slice(first,left).some(n=>n.content?.length))return null;
+    const changes=[];
+    for(let index=first;index<left;index++){
+      const block=projection.blocks.find(b=>b.index===index&&b.count===1);
+      if(!block)return null;
+      // An empty paragraph may own an indentation directive, but never the
+      // comments or surrounding list bytes. Inspect tokens outside comments.
+      const local=[...sourceStructure(block.raw)].filter(t=>t.kind==='command'&&
+        t.topLevel&&/^\\(?:noindent|indent)$/.test(t.value));
+      const remainder=local.reduceRight((s,t)=>s.slice(0,t.index)+s.slice(t.end),block.raw);
+      if(remainder.replace(/%[^\r\n]*/g,'').trim())return null;
+      changes.push(...local.map(t=>({from:block.from+t.index,to:block.from+t.end,insert:''})));
+    }
+    const draft=changes.reduceRight((s,c)=>s.slice(0,c.from)+s.slice(c.to),text);
+    const projected=sourceProjection(draft,after,options);
+    return projected?{draft,changes,projection:projected}:null;
+  }
+  if(first===left){
+    // A newly inserted paragraph owns an insertion point, never a neighbor's
+    // source spelling or comments. Keep the existing bytes on both sides.
+    const following=projection.blocks.find(b=>b.index===first&&b.count===1);
+    const parsed=parseDocument(text,options);
+    const at=following?.from??(first===old.length?text.length-parsed.end.length:null);
+    if(!Number.isInteger(at))return null;
+    const eol=eolAt(text,at),prefix=text.slice(0,at);
+    const gap=prefix.endsWith(eol+eol)?'':prefix.endsWith(eol)?eol:eol+eol;
+    const insert=gap+next.slice(first,right).map(serialize).join('').replaceAll('\n',eol);
+    const draft=text.slice(0,at)+insert+text.slice(at);
+    if([...sourceStructure(draft)].some(token=>token.kind==='invalid'))return null;
+    const projected=sourceProjection(draft,after,options);
+    return projected?{draft,changes:[{from:at,to:at,insert}],projection:projected}:null;
+  }
+  let canonical='',map=[],protectedRanges=[];
+  for(let i=first;i<left;i++){
+    const block=projection.blocks.find(b=>b.index===i&&b.count===1);
+    if(!block)return null;
+    const body=serialize(old[i]).slice(0,-2),spelling=proseSpelling(block.raw,body,old[i].content);
+    if(!spelling)return null;
+    const offsets=Array.from({length:body.length+1},(_,j)=>{
+      const offset=spelling.map[spelling.start+j];
+      return Number.isInteger(offset)?block.from+offset:null;
+    });
+    if(i>first){canonical+='\n\n';map.push(null,offsets[0]);}
+    for(let j=0;j<offsets.length;j++)map[canonical.length+j]=offsets[j];
+    canonical+=body;
+    protectedRanges.push(...[...spelling.comments,...spelling.protectedRanges].map(r=>({from:block.from+r.from,to:block.from+r.to})));
+  }
+  const replacement=next.slice(first,right).map(n=>serialize(n).slice(0,-2)).join('\n\n');
+  const [edit]=minimalChange(canonical,replacement,0),from=map[edit.from],to=map[edit.to];
+  if(!Number.isInteger(from)||!Number.isInteger(to)||from>to)return null;
+  if(protectedRanges.some(r=>from<r.to&&to>r.from && !(from<=r.from&&to>=r.to)))return null;
+  // A comment between paragraphs has no visible owner and cannot be deleted.
+  if(text.slice(from,to).includes('%'))return null;
+  const changes=[{from,to,insert:edit.insert.replaceAll('\n',eolAt(text,from))}];
+  const draft=text.slice(0,from)+changes[0].insert+text.slice(to);
+  const parsed=parseDocument(draft,options);
+  if(!parsed || [...sourceStructure(draft)].some(token=>token.kind==='invalid'))return null;
+  const projected=sourceProjection(draft,after,options);
+  return projected?{draft,changes,projection:projected}:null;
+}
+
 export function richSourceChanges(projection, doc, {editProse=false}={}) {
   if (!projection) return null;
+  if(projection.editOrigin?.snapshot===JSON.stringify(doc))
+    return minimalChange(projection.text,projection.editOrigin.text,0);
   if (doc.content.length !== projection.count) {
     const before = projection.blocks.flatMap(block => JSON.parse(block.snapshot));
     const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
     let first=0, oldEnd=before.length, newEnd=doc.content.length;
     while(first<oldEnd && first<newEnd && same(before[first],doc.content[first])) first++;
     while(oldEnd>first && newEnd>first && same(before[oldEnd-1],doc.content[newEnd-1])) {oldEnd--;newEnd--;}
+    // Removing a display with a trailing source comment collapses its empty
+    // afterDisplay node into the paragraph retaining the formula comments.
+    // Only the formula-owned bytes change; the trailing comment stays put.
+    if(oldEnd===first+2 && newEnd===first+1 && before[first]?.type==='mathBlock' &&
+       ((before[first+1]?.attrs?.afterDisplay && typingGap(before[first+1])) ||
+        (before[first+1]?.type==='raw' && /^(?:\s*%[^\r\n]*)+\s*$/.test(before[first+1].attrs.source))) &&
+       typingGap(doc.content[first])) {
+      const owner=projection.blocks.find(block=>block.index===first && block.count===1);
+      const preserved=owner && mathBodyChanges(owner,[doc.content[first]]);
+      if(preserved)return preserved;
+    }
     if(oldEnd===first && before[first]?.type==='paragraph' && doc.content.slice(first,newEnd).every(typingGap)){
       const next=projection.blocks.find(b=>b.index===first && b.count===1);
       if(next){
         const eol=eolAt(projection.text,next.from);
         return [{from:next.from,to:next.from,insert:(eol+eol).repeat(newEnd-first)}];
       }
+    }
+    const mathOwner=projection.blocks.find(block=>first>=block.index && oldEnd<=block.index+block.count);
+    if(mathOwner) {
+      const nodes=doc.content.slice(mathOwner.index,mathOwner.index+mathOwner.count+doc.content.length-before.length);
+      const preserved=mathBodyChanges(mathOwner,nodes);
+      if(preserved)return preserved;
     }
     const block=projection.blocks.find(block=>ownsEditedRange(block,first,oldEnd));
     if (!block) {
@@ -268,13 +384,62 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     }
     const typed=editProse && !block.editable && nodes.length===1
       ?typedProseChange(block,JSON.parse(block.snapshot)[0],nodes[0]):null;
-    const patch = typed ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
-      commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
+    const patch = typed ?? inlineMathRemovalChanges(block,nodes) ?? mathBodyChanges(block,nodes) ?? patchPlainTabular(block,nodes) ?? (block.editable ? patchBlock(block,nodes) :
+      headingTextChanges(block,nodes)??commentProseChanges(block,nodes)??inlineMathChanges(block,nodes)??markedInlineProseChanges(block,nodes)??plainTableChanges(block,nodes)??tableFloatAttrChanges(block,nodes)??tikzFigureChanges(block,nodes)??
       theoremParagraphChanges(block,nodes)??containerProseChanges(block,nodes)??patchIsolatedTables(block,nodes));
     if (!patch) return null;
     changes.push(...patch);
   }
   return changes;
+}
+
+// A page-break alias, comment, or unknown environment can protect a whole
+// source block. Its parsed top-level title arguments still have exact bounds.
+function headingTextChanges(block,nodes){
+  if(!nodes.some(node=>node.type==='heading'))return null;
+  const before=JSON.parse(block.snapshot);
+  if(before.length!==nodes.length)return null;
+  const headings=[];
+  for(const token of sourceStructure(block.raw)){
+    if(!token.topLevel||token.kind!=='command')continue;
+    const span=headingAt(block.raw,token.index);
+    if(!span)continue;
+    const command=block.raw.slice(token.index,span.end),[imported]=importBlocks(command);
+    if(imported?.type==='heading')headings.push({span,command,start:token.index,imported});
+  }
+  const changes=[];
+  let ordinal=0;
+  for(const [i,old] of before.entries()){
+    const node=nodes[i],changed=JSON.stringify(old)!==JSON.stringify(node);
+    if(old.type!=='heading'){
+      if(changed)return null;
+      continue;
+    }
+    const owner=headings[ordinal++];
+    if(!owner||serialize(owner.imported)!==serialize(old))return null;
+    if(!changed)continue;
+    if(node.type!=='heading'||JSON.stringify(node.attrs)!==JSON.stringify(old.attrs))return null;
+    const previous=(old.content??[]).map(serialize).join(''),next=(node.content??[]).map(serialize).join('');
+    const {span}=owner,[edit]=minimalChange(previous,next,0);
+    let offset=edit.from;
+    if(span.title!==previous){
+      const suffix=previous.slice(edit.from);
+      if(!span.title.endsWith(suffix))return null;
+      offset=span.title.length-suffix.length;
+    }
+    const from=span.titleFrom+offset,to=from+(edit.to-edit.from);
+    let insert=edit.insert;
+    // An imported control word can omit its delimiter at the end of a title.
+    // Terminate that word before adding letters, including CJK letters under
+    // Unicode TeX, without rewriting the preceding logo or any other markup.
+    const control=offset===span.title.length && span.title.match(/(?:^|[^\\])(?:\\\\)*\\([A-Za-z]+)$/);
+    if(control && /^\p{L}/u.test(insert) && Object.hasOwn(textCommands,control[1]))insert='{}'+insert;
+    const updated=block.raw.slice(owner.start,from)+insert+block.raw.slice(to,span.end);
+    const verified=importBlocks(updated);
+    if(verified.length!==1||serialize(verified[0])!==serialize(node))return null;
+    changes.push({from:block.from+from,to:block.from+to,insert});
+  }
+  return ordinal===headings.length&&changes.length?changes:null;
 }
 
 // Comments are invisible to the AST but must survive edits of the visible
@@ -310,6 +475,9 @@ function commentProseChanges(block,nodes){
   // The unchanged prefix anchors the (possibly single-character) core so a
   // word edit cannot match the wrong occurrence.
   const needle=oldText.slice(0,oldText.length-suffix);
+  // An empty string also matches after the last source byte, so it cannot
+  // serve as an anchor for the repeated-occurrence search below.
+  if(!needle)return null;
   const leading=block.raw.length-block.raw.trimStart().length;
   const trimmed=block.raw.trim();
   const commentPattern=/%[^\r\n]*(?:\r\n|\r|\n)?[ \t]*/g;
@@ -358,8 +526,15 @@ function typedProseChange(block,before,after) {
   const removed=first<left?old[first]:null, inserted=first<right?next[first]:null;
   if((removed && removed.type!=='text') || (inserted && inserted.type!=='text') ||
       (removed && inserted && !same(removed.marks,inserted.marks)))return null;
-  const spelling=proseSpelling(block.raw,serialize(before).slice(0,-2),before.content);
-  return spelling?patchSpelling(block,serialize(after).slice(0,-2),spelling):null;
+  const previous=serialize(before).slice(0,-2);
+  // The importer trims outer source trivia before interpreting comments.
+  // A tab between two comments is real rich content. An identical indent
+  // before the first comment is source trivia and must not own its edit.
+  const trimmed=!previous.trim() && block.raw.includes('%');
+  const raw=trimmed?block.raw.trim():block.raw;
+  const from=trimmed?block.from+block.raw.length-block.raw.trimStart().length:block.from;
+  const spelling=proseSpelling(raw,previous,before.content);
+  return spelling?patchSpelling({raw,from},serialize(after).slice(0,-2),spelling):null;
 }
 
 // Enter is an authored separator. A TeX import discards horizontal space at
@@ -367,9 +542,12 @@ function typedProseChange(block,before,after) {
 // Verify the original bytes and both inline halves before inserting the break.
 function paragraphSplitChange(projection,block,original,parts) {
   if(block.count!==1 || parts.length<2 || original?.type!=='paragraph' ||
-      parts.some(node=>node.type!=='paragraph') || block.snapshot!==JSON.stringify([original]))return null;
+      block.snapshot!==JSON.stringify([original]))return null;
+  const splitByDisplay=parts.length===3 && parts[0].type==='paragraph' &&
+    parts[1].type==='mathBlock' && parts[2].type==='paragraph';
+  if(!splitByDisplay && parts.some(node=>node.type!=='paragraph'))return null;
   const joined=[];
-  for(const part of parts)for(const child of part.content??[]){
+  for(const part of parts.filter(node=>node.type==='paragraph'))for(const child of part.content??[]){
     const last=joined.at(-1);
     if(child.type==='text' && last?.type==='text' && JSON.stringify(last.marks)===JSON.stringify(child.marks)){
       joined[joined.length-1]={...last,text:last.text+child.text};
@@ -453,6 +631,25 @@ function plainParagraphJoin(projection,selected,joined,index) {
   if(!matchesParagraphGap(gap,selected.slice(1,-1))||
      importBlocks(replacement).map(serialize).join('')!==serialize(joined))return null;
   return minimalChange(a+gap+b,replacement,from-a.length);
+}
+
+// Preserve the author's surrounding source when the only edit is one appended
+// or inserted inline math atom. Serialize the atom itself so live MathLive
+// placeholders never acquire a spelling in the saved document.
+export function standaloneInlineInsertionSource(projection,before,after) {
+  if(!projection || before.content.length!==after.content.length ||
+      JSON.stringify(before.attrs)!==JSON.stringify(after.attrs))return null;
+  const index=after.content.findIndex((node,i)=>JSON.stringify(node)!==JSON.stringify(before.content[i]));
+  const original=before.content[index], edited=after.content[index];
+  if(original?.type!=='paragraph' || edited?.type!=='paragraph')return null;
+  const oldCount=original.content?.filter(node=>node.type==='math').length??0;
+  const fields=edited.content?.filter(node=>node.type==='math')??[];
+  if(fields.length!==oldCount+1)return null;
+  const patches=richSourceChanges(projection,after);
+  if(patches?.length!==1)return null;
+  const [{from,to,insert}]=patches;
+  if(from!==to || !fields.some(node=>serialize(node)===insert))return null;
+  return projection.text.slice(0,from)+insert+projection.text.slice(to);
 }
 
 // The plain rich view normally serializes structural changes. A formula-only
@@ -638,7 +835,8 @@ function containerProseChanges(block,nodes) {
     const start=block.from+from;
     const region={raw:text,from:start,count:1,snapshot:JSON.stringify([before])};
     const edits=plainParagraphText(before)===text&&next&&next===next.trim()&&!/[\\{}$%&#_^~\r\n]/.test(next)
-      ?minimalChange(text,next,start):inlineMathChanges(region,[after])??markedInlineProseChanges(region,[after]);
+      ?minimalChange(text,next,start)
+      :inlineMathChanges(region,[after])??markedInlineProseChanges(region,[after])??typedProseChange(region,before,after);
     if(!edits)return null;
     at(restored,path).content=before.content;
     changes.push(...edits);
@@ -680,6 +878,11 @@ function theoremParagraphChanges(block,nodes) {
 
 function mathBodyChanges(block,nodes) {
   const previous=JSON.parse(block.snapshot);
+  if(previous[0]?.type==='mathBlock' && previous.slice(1).every(typingGap) && nodes.every(typingGap)) {
+    const span=[...sourceStructure(block.raw)].find(token=>token.kind==='displayMath');
+    if(span)return minimalChange(block.raw,block.raw.slice(0,span.index)+
+      mathSourceComments(span.latex)+block.raw.slice(span.end),block.from);
+  }
   if(!block.editable||!nodes.length||nodes.length!==previous.length||
       nodes[0].type!=='mathBlock'||previous[0].type!=='mathBlock')return null;
   // The editor may append an empty paragraph for typing after the final atom.
@@ -692,7 +895,33 @@ function mathBodyChanges(block,nodes) {
   if(!spelling)return null;
   const [leading,trailing]=blockWhitespace(spelling.latex);
   const body=spelling.latex.slice(leading.length,spelling.latex.length-trailing.length);
-  return minimalChange(body,after.attrs.latex.trim(),block.from+spelling.start+leading.length);
+  const latex=mathSourceComments(after.attrs.latex)?after.attrs.latex:after.attrs.latex.trim();
+  return minimalChange(body,latex,block.from+spelling.start+leading.length);
+}
+
+function inlineMathRemovalChanges(block,nodes) {
+  const [before]=JSON.parse(block.snapshot),[after]=nodes;
+  if(block.count!==1||nodes.length!==1||before?.type!=='paragraph'||after?.type!=='paragraph')return null;
+  const tokens=[...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath');
+  const indices=(before.content??[]).flatMap((node,index)=>node.type==='math'?[index]:[]);
+  if(tokens.length!==indices.length)return null;
+  for(const [ordinal,index] of indices.entries()){
+    const restored=structuredClone(before),content=[];
+    restored.content.splice(index,1);
+    for(const node of restored.content){
+      const last=content.at(-1);
+      if(node.type==='text'&&last?.type==='text'&&JSON.stringify(node.marks)===JSON.stringify(last.marks))last.text+=node.text;
+      else content.push(node);
+    }
+    restored.content=content;
+    if(!content.length)delete restored.content;
+    const normalized=structuredClone(after);
+    if(!normalized.content?.length)delete normalized.content;
+    if(JSON.stringify(restored)!==JSON.stringify(normalized))continue;
+    const token=tokens[ordinal];
+    return [{from:block.from+token.index,to:block.from+token.end,insert:mathSourceComments(token.latex)}];
+  }
+  return null;
 }
 
 function inlineMathChanges(block,nodes) {

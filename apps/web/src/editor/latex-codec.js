@@ -2,6 +2,7 @@ import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
 import { importBlock, importBlocks } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel } from '../../latex/list-numbering.mjs';
 import { escapeText, textCommands } from '../../latex/inline.mjs';
+import {breakableWordSource} from '../../latex/breakable-word.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
 import { alignmentLabel, displayEnvironment } from '../../latex/math-environments.mjs';
@@ -84,6 +85,7 @@ export function serialize(node) {
     const count=glyph ? node.text.length/glyph.length : 0;
     let value = count && Number.isInteger(count) && glyph.repeat(count)===node.text
       ? ('\\' + command + '{}').repeat(count) : escapeText(node.text);
+    if(node.marks?.some(mark=>mark.type==='breakableWord'))value=breakableWordSource(node.text)??value;
     // Wrap in a fixed mark order so nesting (and therefore the bytes) does not
     // flip between canonicalizations of the same content.
     const orderedMarks = [...(node.marks ?? [])].sort((a,b)=>String(a.type).localeCompare(String(b.type)));

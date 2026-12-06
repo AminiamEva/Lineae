@@ -8,7 +8,7 @@ const web = join(desktop, '..', 'web');
 const dist = join(desktop, 'dist');
 execFileSync(process.execPath,[join(desktop,'scripts','stage-rtex.mjs')],{stdio:'inherit'});
 execFileSync(process.execPath,[join(desktop,'..','..','scripts','install-pdfjs.mjs')],{stdio:'inherit'});
-const entries = ['index.html', 'pages.css', 'source-workspace.css', 'project.css', 'editor.mjs', 'assets', 'vendor'];
+const entries = ['index.html', 'pages.css', 'source-workspace.css', 'project.css', 'editor.mjs', 'native-tex-projection.mjs', 'assets', 'vendor'];
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });

@@ -1,5 +1,6 @@
 node_modules/
 apps/web/editor.mjs
+apps/web/native-tex-projection.mjs
 apps/web/vendor/
 test-results/
 mathlive-*.tgz

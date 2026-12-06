@@ -1,0 +1,74 @@
+[
+  {
+    "action": "backspace",
+    "i": 1,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary\\106-backspace-0-1\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "backspace",
+    "i": 2,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary-confirm\\106-backspace-0-1\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "backspace",
+    "i": 3,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary-confirm\\106-backspace-0-2\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "backspace",
+    "i": 4,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary-confirm\\106-backspace-0-3\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "delete-join",
+    "i": 1,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary\\106-delete-join-0-1\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "delete-join",
+    "i": 2,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary-confirm\\106-delete-join-0-1\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "delete-join",
+    "i": 3,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary-confirm\\106-delete-join-0-2\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "delete-join",
+    "i": 4,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary-confirm\\106-delete-join-0-3\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "cross-delete",
+    "i": 1,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary\\106-cross-delete-0-1\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "cross-delete",
+    "i": 2,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary-confirm\\106-cross-delete-0-1\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "cross-delete",
+    "i": 3,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary-confirm\\106-cross-delete-0-2\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  },
+  {
+    "action": "cross-delete",
+    "i": 4,
+    "origin": "docs\\bug-106-107\\acceptance\\boundary-confirm\\106-cross-delete-0-3\\original.tex",
+    "sha256": "b8c2538283a71ad5d195339c9cb40887f426bbcfbb3557f57ddb014bd150dc3d"
+  }
+]

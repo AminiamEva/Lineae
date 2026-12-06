@@ -132,6 +132,7 @@ test('XeLaTeX package parameters consume literal options and preserve unmapped A
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
+  'unknown-env/original-opaque.tex',      // unknown environment stays Raw
   'environments/step7-boxes.tex',
   'chinese/math-mixed.tex',                // literal skip assignments remain Source text
   'project-acceptance/main.tex',          // \input/\bibliography machine directives stay Raw
@@ -172,6 +173,12 @@ test('every corpus fixture keeps its documented handling tier', () => {
     const parsed = parseDocument(source) ?? parseDocument(source, {fragment: true});
     assert.ok(parsed, label + ': parses');
     const nodes = parsed.blocks.flatMap(raw => importBlocks(raw));
+    if (label === 'source-fidelity/adjacent-minipage.tex') {
+      const box = nodes.find(node => node.attrs?.latexEnvironment === 'minipage');
+      assert.equal(box?.attrs.atomicBox, true);
+      assert.equal(box?.attrs.environmentSource.source.trim(), '\\begin{minipage}{\\linewidth}Text\\end{minipage}');
+      assert.ok(nodes.some(node => node.attrs?.indent === false), 'keeps the authored noindent');
+    }
     const raw = nodes.filter(node => node.type === 'raw').length;
     const tier = raw === 0 ? 'structured' : raw === nodes.length ? 'raw' : 'mixed';
     tiers[tier]++;

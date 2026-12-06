@@ -13,7 +13,7 @@ import {indentStroke,markCenter} from '../../editor/paragraph-marks.mjs';
 
 // Strict read-only full-page adapter. No browser font fallback or inferred
 // glyph positions: a page is shown only when all its resources are exact.
-export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile}) {
+export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile,canPresent}) {
   let generation=0,zoom=.75,revision=-1,layoutVersion=-1;
   let fonts=new FontStore();
   const imageResources=new Map(),imageLoads=new Map();
@@ -116,7 +116,18 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       const pageDrawings=drawings.filter(candidate=>candidate.number===page.page&&!candidate.drawing.raster);
       const matched=pageDrawings.filter(candidate=>
         boxes.filter(box=>box.every((value,axis)=>value===candidate.box[axis])).length===1);
-      if(drawing(raw)===drawing(measured)){
+      const visible=drawing(raw);
+      // Each LuaTeX process allocates its own font numbers. Instrumenting a
+      // drawing can change those numbers even when every glyph, stroke and
+      // coordinate in the two PDF passes is identical.
+      let comparable=measured;
+      let identical=visible===drawing(measured);
+      if(!identical&&pdfBacked){
+        comparable=matchObservedDrawingFonts(raw,measured);
+        if(!comparable)return false;
+        identical=visible===drawing(comparable);
+      }
+      if(identical){
         const rasters=drawings.filter(candidate=>candidate.number===page.page&&candidate.drawing.raster);
         const hits=rasters.length?registeredRasterHits(raw,getRaster):[];
         for(const candidate of rasters){
@@ -125,18 +136,17 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         }
       }else{
         if(!pdfBacked||page.exact||!matched.length)return false;
-        const normalized=matchObservedDrawingFonts(raw,measured);
-        if(!normalized||drawing(raw,false)!==drawing(normalized,false))return false;
-        const measuredItems=[normalized.other,...normalized.lines.map(line=>line.items)];
+        if(drawing(raw,false)!==drawing(comparable,false))return false;
+        const measuredItems=[comparable.other,...comparable.lines.map(line=>line.items)];
         if(originalItems.some((items,index)=>!sameCachedDrawingItems(items,measuredItems[index],matched)))return false;
       }
       verifiedDrawings.push(...matched);
-      // A resized TikZ box can be literal PDF drawing operators instead of
-      // a cached_picture. Its measured corners are valid after the original
-      // and instrumented display lists have passed the same comparison.
+      // The uncached host emits literal PDF operators for TikZ. The two
+      // measured corners delimit the original drawing when the full page
+      // matches, including pen widths, glyphs and the surrounding text.
       verifiedDrawings.push(...pageDrawings.filter(candidate=>{
         const [x,y,width,height]=candidate.box;
-        return candidate.drawing.scaled&&!matched.includes(candidate)&&x>=0&&y>=0&&
+        return (identical||candidate.drawing.scaled)&&!matched.includes(candidate)&&x>=0&&y>=0&&
           x+width<=raw.page_width&&y+height<=raw.page_height;
       }));
     }
@@ -555,7 +565,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       cancelAnimationFrame(frame);
       paintVisible();
   }
-  const stream=nativeFrameStream({layout,onError,
+  const stream=nativeFrameStream({layout,onError,canPresent,
     async paragraph(message,current){
       if(warm && (message.versions.source_revision<=warm.revision || message.par_id!==warm.update.par_id))return;
       const overlay=warmRows(message,complete,pages);
@@ -626,7 +636,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   function paragraphLayout(){
     return complete && {layout:complete,pages,warm,revision:warm?.revision??revision};
   }
-  return {paragraphLayout,blockAnchor,accept:stream.accept,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+  return {paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
     delete entry.dom.dataset.paintRevision;
     entry.dom.style.width=entry.dl.page_width*CSS_PER_SP*zoom+'px';
     entry.dom.style.height=entry.dl.page_height*CSS_PER_SP*zoom+'px';

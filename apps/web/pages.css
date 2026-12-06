@@ -567,10 +567,31 @@ body.native-tex-hybrid:not(.native-tex-rich-edit) main { visibility:visible; cli
 body.native-tex-rich-edit main { z-index:11; visibility:visible;
   clip-path:var(--native-edit-clip,inset(100%)); }
 .native-tex-rich-edit main .document-page { translate:var(--native-edit-shift,0 0); }
+body.native-tex-rich-edit main .document-page { color:#202124; }
 /* Only the active glyphs and editing marks overlay the real paper. An opaque
    copy of the whole rich sheet used to erase ink from neighbouring lines. */
 body.native-tex-rich-edit main :is(.document-page,.document-sheet) { background:transparent; box-shadow:none; }
 body.native-tex-rich-edit main .document-sheets { visibility:hidden; }
+body.native-tex-rich-edit main.native-formula-edit .document-page { background:white; }
+/* TeX accumulates fractional glyph advances. Integer pixel hinting in a
+   Linux WebView otherwise moves the end of a word and changes soft wraps. */
+.native-tex-hybrid .document-page .ProseMirror { text-rendering:geometricPrecision; }
+/* The local TeX word wrapper separates adjacent graphemes with breakable
+   glue. The editor must also measure their independent advances. */
+.document-page .ProseMirror [data-breakable-word] {
+  font-feature-settings:"kern" 0,"liga" 0,"clig" 0;
+  font-kerning:none;
+  font-variant-ligatures:none;
+}
+/* The clip also borders ink from adjacent lines. A paragraph split must
+   never paint that neighbouring DOM ink on top of the native canvas. */
+body.native-tex-rich-edit main:not(.native-formula-edit) .ProseMirror:has([data-native-live-block])
+  :is(p,h1,h2,h3,h4,h5,h6,pre,figure,.tableWrapper,.math-display):not([data-native-live-block],[data-native-live-block] *,:has([data-native-live-block])) {
+  /* Hidden visibility invalidates a DOM selection endpoint in an adjacent
+     paragraph. Keep it selectable when replacing a range across Enter. */
+  opacity:0;
+  pointer-events:none;
+}
 .native-tex-hybrid .document-page .ProseMirror[data-native-song] {
   --tex-cjk-font-family:"FandolSong";
   font-family:var(--tex-font-family,"Latin Modern Roman"),"FandolSong",serif;
@@ -607,7 +628,7 @@ html:has(body.native-tex-primary-open) { overflow:hidden; }
 /* Keep the last typeset frame at full contrast during edits. */
 .native-tex-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .native-tex-pages { overflow:auto; }
-.native-tex-page { background:white; margin:12px auto; position:relative; box-shadow:0 1px 8px #0003; }
+.native-tex-page { background:white; margin:12px auto; position:relative; overflow:clip; box-shadow:0 1px 8px #0003; }
 #native-tex-preview[data-page-presentation=flow] .native-tex-page { margin:0 auto; box-shadow:none; }
 .native-tex-page canvas { display:block; position:relative; }
 @media screen {
@@ -641,7 +662,7 @@ body.native-tex-rich-edit main.native-ink-confirmed { opacity:0; }
 :is([data-native-page],[data-pdf-page]) > :is(.native-indent-marks,.native-rich-caret,.native-rich-endmark,.native-draft-mask,.native-rich-range,.native-tex-selection,.native-tex-caret) {
   translate:var(--native-raster-x,0px) var(--native-raster-y,0px);
 }
-.native-pending-prose { position:absolute; inset:0; z-index:2; pointer-events:none; user-select:none; }
+.native-pending-prose { position:absolute; inset:0; overflow:clip; z-index:2; pointer-events:none; user-select:none; }
 .native-rich-caret { position:absolute; z-index:2; width:1px; background:#222; pointer-events:none; }
 .native-rich-endmark { position:absolute; z-index:1; width:1px; height:1px; overflow:visible; fill:#80808094; font-family:sans-serif; pointer-events:none; }
 body:not(:has(.document-page[data-formatting-marks=true])) .native-rich-endmark { display:none; }
@@ -714,7 +735,7 @@ math-field {
 [data-math-view].ProseMirror-selectednode .math-drag-handle { opacity:1; }
 .math-drag-handle:active { cursor:grabbing; }
 .math-display .math-drag-handle { position:absolute; left:0; top:50%; transform:translateY(-50%); }
-.math-inline .math-drag-handle { position:absolute!important; left:-2px!important; right:auto!important; top:50%!important; bottom:auto!important; transform:translate(-100%,-50%)!important; z-index:0!important; }
+.math-inline .math-drag-handle { position:absolute!important; left:-2px!important; right:auto!important; top:0!important; bottom:auto!important; transform:translate(-100%,-100%)!important; z-index:0!important; }
 .editor-context-menu { position:fixed; z-index:30; width:220px; max-height:calc(100vh - 16px); overflow:auto; padding:5px; border-radius:12px; background:light-dark(#fffffff5,#29292df5); box-shadow:0 5px 24px #0003; backdrop-filter:blur(12px); border:1px solid light-dark(#ddd,#555); }
 .editor-context-menu button { display:block; width:100%; border-radius:7px; background:transparent; text-align:left; padding:6px 10px; }
 .editor-context-menu button:focus { outline:0; background:var(--control-hover); }
@@ -984,6 +1005,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   background:Canvas; color:CanvasText; font:12px/1.4 system-ui; pointer-events:none;
 }
 .document-page .ProseMirror .tableWrapper { width:max-content; max-width:100%; }
+.document-page .ProseMirror .tableWrapper:has(> table[data-tabularx]) { width:100%; }
 .document-page .ProseMirror > .tableWrapper { margin-inline:auto; margin-block:0; }
 /* A caption widget is the existing sibling that marks a table float; a bare
    tabular has none and keeps zero block margin. \textfloatsep/\intextsep/
@@ -1077,6 +1099,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror [data-theorem] math-field { font-style:normal; }
 .document-page .ProseMirror [data-theorem="proof"]::before { font-style:italic; font-weight:400; }
 .document-page .ProseMirror [data-theorem="proof"] > p:first-child { display:inline; }
+.document-page .ProseMirror[contenteditable="true"] [data-theorem] > p:first-child:is(:empty,:has(> br.ProseMirror-trailingBreak:only-child)) { display:inline-block; min-inline-size:1ch; }
 .document-page .ProseMirror [data-theorem="proof"]::after { display:inline; float:right; }
 .document-page .ProseMirror .math-display { margin:9.9626pt 0 5.9776pt; }
 .document-page .ProseMirror .math-display[data-display-skip="short"] { margin:0 0 6.5pt; }
@@ -2286,3 +2309,22 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 @media (prefers-reduced-transparency:reduce) {
   .start-page { background:light-dark(#fafbfe,#272a33); -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
+
+/* LuaLaTeX owns the printed ink. Only a missing field paints a prompt. */
+#native-tex-preview .native-title-hit {
+  position:absolute; z-index:2; transform:translate(-50%,-50%); cursor:text;
+  border:0; min-width:1ch; padding:0; margin:0; border-radius:4px;
+  background:transparent; color:rgba(30,30,30,.38); text-align:center;
+  font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
+  line-height:1; white-space:nowrap;
+}
+#native-tex-preview .native-title-hit:hover,#native-tex-preview .native-title-hit:focus-visible {
+  background:rgba(120,135,145,.12);
+}
+.native-title-input {
+  position:fixed; z-index:100; transform:translate(-50%,-50%); box-sizing:border-box;
+  padding:.1em .25em; margin:0; border:0; border-radius:4px; outline:1px solid #a2aab2;
+  color:#151515; background:#fff; text-align:center;
+  font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
+}
+.native-title-notice { position:fixed; z-index:100; inset:auto 1em 3em auto; padding:.6em; background:Canvas; color:CanvasText; }

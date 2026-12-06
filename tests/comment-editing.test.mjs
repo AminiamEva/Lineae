@@ -8,6 +8,30 @@ const wrap=source=>'\\begin{document}\n'+source+'\n\\end{document}\n';
 const doc=source=>({type:'doc',content:parseDocument(wrap(source)).blocks.flatMap(importBlocks)});
 const apply=(text,changes)=>changes.toReversed().reduce((text,c)=>text.slice(0,c.from)+c.insert+text.slice(c.to),text);
 
+test('typing before the first letter beside a comment terminates and preserves its bytes',()=>{
+  const original='Start% note\nagain';
+  const before=doc(original),after=structuredClone(before);
+  after.content[0].content[0].text='X'+after.content[0].content[0].text;
+  const projection=sourceProjection(wrap(original),before);
+  const plain=richSourceChanges(projection,after);
+  if(plain)assert.equal(apply(wrap(original),plain),wrap('X'+original));
+  const throughEditor=richSourceChanges(projection,after,{editProse:true});
+  assert.ok(throughEditor);
+  assert.equal(apply(wrap(original),throughEditor),wrap('X'+original));
+});
+
+test('editing the tab between comment lines preserves the physical insertion side',()=>{
+  const original='\t% first\n\t% second';
+  const before=doc(original),after=structuredClone(before);
+  assert.equal(before.content[0].content[0].text,'\t');
+  after.content[0].content[0].text+='Lineae';
+  const changes=richSourceChanges(sourceProjection(wrap(original),before),after,{editProse:true});
+  assert.ok(changes);
+  const saved=apply(wrap(original),changes);
+  assert.equal(saved,wrap('\t% first\n\tLineae% second'));
+  assert.deepEqual(parseDocument(saved).blocks.flatMap(importBlocks),after.content);
+});
+
 test('L16: typing in a paragraph with a trailing comment patches only the changed word',()=>{
   const body='Hello world % a comment\nNext line.';
   const before=doc(body),projection=sourceProjection(wrap(body),before);

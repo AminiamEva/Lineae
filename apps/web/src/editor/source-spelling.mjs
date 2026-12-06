@@ -1,6 +1,7 @@
 import {serialize} from './latex-codec.js';
 import {mathSpan} from '../../latex/math-delimiters.mjs';
 import {groupEnd} from '../../latex/source-structure.mjs';
+import {ignoredInlineLayoutAt} from '../../latex/inline.mjs';
 
 // Map only source tokens whose rendered spelling can be checked against the
 // entire old paragraph. Offsets inside a rewritten TeX token have no owner.
@@ -33,8 +34,17 @@ export function proseSpelling(raw,target,children=[]) {
       else comments.push({offset:normalized.length,from:index,to:end});
       map[normalized.length]=end;
       continue;
+    }else if(/^\\(?:noindent|indent)(?![A-Za-z])/.test(token) &&
+             !normalized.trim() && target.startsWith(token.match(/^\\[A-Za-z]+/)[0]+' ')){
+      value=token.match(/^\\[A-Za-z]+/)[0]+' ';
+    }else if(token[0]==='\\' && ignoredInlineLayoutAt(token)){
+      const ignored=ignoredInlineLayoutAt(raw.slice(index));
+      if(!ignored)return null;
+      end=tokens.lastIndex=index+ignored.length;
+      protectedRanges.push({from:index,to:end});
+      map[normalized.length]=end;
+      continue;
     }else if(/^[\r\n]/.test(token))value=' ';
-    else if(/^\\(?:noindent|indent)(?![A-Za-z])/.test(token))value=token.match(/^\\[A-Za-z]+/)[0]+' ';
     else if(/^\\(?:emph|textsl|textit)$/.test(token) && raw[end]==='{'){
       const close=groupEnd(raw,end);
       if(close<0)return null;
@@ -57,6 +67,20 @@ export function proseSpelling(raw,target,children=[]) {
 export function mathSpelling(raw,nodes){
   if(nodes.length!==1||nodes[0].type!=='mathBlock')return null;
   const node=nodes[0],source=raw.trim(),open=node.attrs.delimiter??'\\[';
+  // Numbered align owns its complete environment. Patch only those bytes;
+  // serializing the document here would reformat untouched neighboring prose.
+  if (!node.attrs.delimiter && /^\\begin\{align\}/.test(source) &&
+      source.endsWith('\\end{align}') && source === node.attrs.latex.trim()) {
+    return {math:true,latex:source,start:raw.length-raw.trimStart().length};
+  }
+  if(open==='equation'||open==='equation*'){
+    const {latex,labelBefore}=node.attrs;
+    const labelSource=node.attrs.labelSource??'';
+    const prefix='\\begin{'+open+'}'+(labelBefore?labelSource:'');
+    const suffix=(labelBefore?'':labelSource)+'\\end{'+open+'}';
+    if(source===prefix+latex+suffix)
+      return {math:true,latex,start:raw.length-raw.trimStart().length+prefix.length};
+  }
   if(!['\\[','$$'].includes(open)||!source.startsWith(open))return null;
   const span=mathSpan(source,0,open);
   if(!span||span.end!==source.length||span.latex.trim()!==node.attrs.latex.trim())return null;

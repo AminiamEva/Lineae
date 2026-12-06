@@ -19,7 +19,7 @@ const server=createServer(async(req,res)=>{
  await openXeReference(page,'http://127.0.0.1:'+server.address().port);
  const reference=JSON.parse(await readFile('tests/fixtures/paragraph-layout/xecjk-reference.json','utf8'));
  for(const fixture of reference.cases){
- await page.locator('[data-source-mode=source]').click();const code=page.locator('.cm-content');await code.click();await page.keyboard.press('Control+a');await page.keyboard.insertText(fixture.source);await page.locator('[data-source-mode=body]').click();
+ await page.locator('[data-source-mode=source]').click();const code=page.locator('.cm-content');await code.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText(fixture.source);await page.locator('[data-source-mode=body]').click();
  await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
  const evidence=await page.locator('.ProseMirror p').first().evaluate(node=>{
   const lines=new Map();let previousLine=null;const walk=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
@@ -37,11 +37,11 @@ const server=createServer(async(req,res)=>{
  assert.ok(Math.abs((line.right-line.x)-(expected[2]-expected[0])*4/3)<1,'Line width differs from XeLaTeX: '+JSON.stringify({margin:fixture.margin,line:i,actual:line.right-line.x,expected:(expected[2]-expected[0])*4/3}));
  if(i)assert.ok(Math.abs((line.y-evidence.lines[0].y)-(expected[1]-fixture.lines[0].bbox[1])*4/3)<.5,'Baseline spacing differs from XeLaTeX');
  }
- const sourceText=fixture.source;await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;editor.view.focus();editor.commands.setTextSelection(editor.state.doc.content.size-1);});await page.keyboard.insertText(' sample');await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.endsWith(' sample'),null,{timeout:4000}).catch(async()=>assert.fail(JSON.stringify(await page.evaluate(()=>{const p=document.querySelector('.ProseMirror'),s=getSelection();return {text:p.editor.state.doc.textContent.slice(-100),dom:p.textContent.slice(-100),active:document.activeElement?.className,editable:p.editor.isEditable,head:p.editor.state.selection.head,focus:s.focusNode?.parentElement?.outerHTML.slice(-300),errors:[]};}))));await page.keyboard.press('Control+z');
+ const sourceText=fixture.source;await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;editor.view.focus();editor.commands.setTextSelection(editor.state.doc.content.size-1);});await page.keyboard.insertText(' sample');await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.endsWith(' sample'),null,{timeout:4000}).catch(async()=>assert.fail(JSON.stringify(await page.evaluate(()=>{const p=document.querySelector('.ProseMirror'),s=getSelection();return {text:p.editor.state.doc.textContent.slice(-100),dom:p.textContent.slice(-100),active:document.activeElement?.className,editable:p.editor.isEditable,head:p.editor.state.selection.head,focus:s.focusNode?.parentElement?.outerHTML.slice(-300),errors:[]};}))));await page.keyboard.press('ControlOrMeta+z');
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
  const imeSource=reference.cases[0].source.replace(/中文排版[\s\S]*?(?=\n\\end\{document\})/,'中文$x$正文'+('中文输入应当保持光标位置稳定并允许连续编辑'.repeat(5)));
- await page.locator('[data-source-mode=source]').click();const imeCode=page.locator('.cm-content');await imeCode.click();await page.keyboard.press('Control+a');await page.keyboard.insertText(imeSource);await page.locator('[data-source-mode=body]').click();await page.evaluate(()=>document.fonts.ready);
+ await page.locator('[data-source-mode=source]').click();const imeCode=page.locator('.cm-content');await imeCode.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText(imeSource);await page.locator('[data-source-mode=body]').click();await page.evaluate(()=>document.fonts.ready);
  await page.locator('.math-inline').waitFor();await page.waitForFunction(()=>document.querySelector('.math-inline math-field')?._mathfield?.model);await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;let after;editor.state.doc.descendants((node,pos)=>{if(node.type.name==='math')after=pos+node.nodeSize;});editor.commands.focus();editor.commands.setTextSelection(after);});
  await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.view.hasFocus());
  const originalText=await page.evaluate(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent),cdp=await page.context().newCDPSession(page);
@@ -53,7 +53,7 @@ const server=createServer(async(req,res)=>{
  await cdp.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});await cdp.send('Input.insertText',{text:'中'});
  assert.equal(await page.evaluate(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent),originalText.replace('中文正文','中文中正文'));
  assert.equal(await page.locator('.math-inline').getAttribute('data-latex'),'x');
- await page.keyboard.press('Control+z');assert.equal(await page.evaluate(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent),originalText);
+ await page.keyboard.press('ControlOrMeta+z');assert.equal(await page.evaluate(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent),originalText);
  await cdp.detach();
  assert.deepEqual(errors,[]);
  }finally{await browser.close();server.close();}

@@ -1,3 +1,4 @@
+import {mathSpan} from './math-delimiters.mjs';
 export const fontFamilies = { 'Latin Modern Roman': '\\rmfamily', 'Latin Modern Sans': '\\sffamily', monospace: '\\ttfamily' };
 export const lipsumAt=source=>/^\\lipsum(?![A-Za-z])(?:\[([^\]]*)\])?/.exec(source);
 
@@ -34,9 +35,11 @@ export const footnoteAt = source => {
   return arg ? { content: arg.value, end: arg.end, source: source.slice(0, arg.end) } : null;
 };
 const ignoredPattern = /^\\(?:noindent|indent|smallskip|medskip|bigskip|newpage|clearpage|pagebreak|nolinebreak|hspace|vspace)(?![A-Za-z])(?:\{[^{}]*\})?[ \t]*/;
+export const ignoredInlineLayoutAt = source => ignoredPattern.exec(source)?.[0];
 
 import {referenceAt} from './reference-commands.mjs';
-import {group as balancedGroup} from './tblr.mjs';
+import {readBreakableWord} from './breakable-word.mjs';
+import {group as balancedGroup,trivia} from './tblr.mjs';
 import {colorHex,inlineColorCommand,mixedColor,texColor} from './colors.mjs';
 
 const trailingSpace = /^(?:[ \t]+|\r?\n[ \t]*)/;
@@ -166,6 +169,8 @@ export function parseInline(source, depth = 0, options = {}) {
     let cursor = 0;
     while (cursor < source.length) {
       const rest = source.slice(cursor);
+      const word=readBreakableWord(rest);
+      if(word){emit({tag:'breakableWord',children:[word.text]});cursor+=word.end;continue;}
       const scoped=options.colors&&rest[0]==='{'&&balancedGroup(rest,0);
       const parsedStyle=options.colors&&inlineColorCommand(scoped?scoped.value:rest);
       if(parsedStyle&&(!scoped||parsedStyle.command==='color'&&parsedStyle.end===scoped.value.length)&&
@@ -224,11 +229,18 @@ export function parseInline(source, depth = 0, options = {}) {
       const newlineCommand = rest.match(/^\\(?:newline|linebreak)\b[ \t]*(?:\r\n|\r|\n)?/);
       if (newlineCommand) { emit({ hardBreak: true }); cursor += newlineCommand[0].length; continue; }
 
-      const ignored = rest.match(ignoredPattern);
-      if (ignored) { cursor += ignored[0].length; continue; }
+      const ignored = ignoredInlineLayoutAt(rest);
+      if (ignored) { cursor += ignored.length; continue; }
 
       const newline = rest.match(/^[ \t]*(?:\r\n|\r|\n)[ \t]*/);
-      if (newline) { emit(' '); cursor += newline[0].length; continue; }
+      if (newline) {
+        cursor += newline[0].length;
+        // A final comment line cannot turn interword glue into an editable
+        // trailing character. Inside a group or between words it still counts.
+        if (depth === 0 && options.paragraphEnd && source[cursor] === '%' && trivia(source,cursor) === source.length) break;
+        emit(' ');
+        continue;
+      }
 
       const lipsum=lipsumAt(rest);
       if(lipsum){
@@ -238,7 +250,9 @@ export function parseInline(source, depth = 0, options = {}) {
       }
 
       const text = rest.match(/^[^\\{}%$&#_^~\r\n]+/);
-      const math = rest.match(/^\$((?:\\[^\r\n]|[^\\$\r\n])+)\$/) ?? rest.match(/^\\\(((?:\\[^)]|[^)\r\n])*)\\\)/);
+      const parens=rest.startsWith('\\(') && mathSpan(rest,0,'\\(');
+      const math = rest.match(/^\$((?:\\[^\r\n]|[^\\$\r\n])+)\$/) ??
+        (parens?[rest.slice(0,parens.end),parens.latex]:null);
       if (text || math) {
         emit(text ? text[0] : { math: math[1], delimiters: math[0].startsWith('$') ? ['$', '$'] : ['\\(', '\\)'] });
         cursor += (text ?? math)[0].length;

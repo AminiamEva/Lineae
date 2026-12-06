@@ -75,8 +75,9 @@ const server=createServer(async(req,res)=>{
   try {
     res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript',
       '.css':'text/css','.otf':'font/otf','.woff2':'font/woff2'})[extname(path)]??'application/octet-stream');
-    const bundle=url.pathname==='/editor.mjs'&&process.env.LINEAE_TEST_BUNDLE;
-    res.end(await readFile(bundle||path));
+    const bundle=process.env.LINEAE_TEST_BUNDLE;
+    const asset=bundle&&({'/editor.mjs':bundle,'/native-tex-projection.mjs':resolve(bundle,'../native-tex-projection.mjs')})[url.pathname];
+    res.end(await readFile(asset||path));
   }catch{res.writeHead(404).end();}
 });
 (async()=>{
@@ -86,6 +87,40 @@ const server=createServer(async(req,res)=>{
   const errors=[];
   try {
     page=await browser.newPage({locale:'en-US',viewport:{width:1600,height:1100}});
+    const address='http://127.0.0.1:'+server.address().port;
+    await page.route('**/position-worker-fixture',route=>route.fulfill({contentType:'text/html',body:'<textarea autofocus></textarea>'}));
+    await page.goto(address+'/position-worker-fixture');
+    const responsive=await page.evaluate(async()=>{
+      const {createObservationClient}=await import('./src/editor/native-text/observation-client.mjs');
+      const client=createObservationClient();
+      try{
+        const text='Office 中文 '+String.raw`$\frac{a}{b}$`+' end.';
+        const source='\\documentclass{article}\n\\begin{document}\n'+Array(1200).fill(text).join('\n\n')+'\n\\end{document}';
+        const markers={terminalCarets:true,measureDrawings:false};
+        let ready=false;
+        const uiTurn=new Promise(done=>setTimeout(()=>done(!ready),0));
+        const prepared=await client.prepare({source},null,markers);
+        ready=true;
+        const result=await client.read(prepared.key,()=>true);
+        client.finish(prepared.key,true);
+        const stable=result.formulas[1199].math.atoms[0].tag;
+        const changed=source.replace('Office','Other');
+        const next=await client.prepare({source:changed},null,markers);
+        const revised=await client.read(next.key,()=>true);
+        const abandoned=client.prepare({source},null,markers);
+        client.close();
+        const closed=await abandoned.then(()=>false,()=>true);
+        const fresh=await client.prepare({source:source.replace(text,'New document.')},null,markers);
+        const reset=await client.read(fresh.key,()=>false);
+        return {ui:await uiTurn,closed,reset,formulaCount:result.formulas.length,
+          stable:stable===revised.formulas[1199].math.atoms[0].tag,source:changed===revised.source};
+      }finally{client.close();}
+    });
+    assert.deepEqual(responsive,{ui:true,closed:true,reset:null,formulaCount:1200,stable:true,source:true});
+    if(process.argv.includes('--position-worker-only')){
+      console.log('PASS: input turn during 1,200 formula projections, verified source identities, cancellation and restart');
+      return;
+    }
     await page.context().grantPermissions(['clipboard-read','clipboard-write']);
     const mod=process.platform==='darwin'?'Meta':'Control';
     page.on('pageerror',error=>errors.push(error.message));
@@ -311,6 +346,18 @@ const server=createServer(async(req,res)=>{
           await desktopPage.keyboard.press('Backspace');
           try {
             await desktopPage.waitForFunction(field=>document.activeElement===field && field.value.trim()==='\\displaystyle x',formula);
+            const persisted=await formula.evaluate(field=>{
+              const view=field.closest('.ProseMirror').editor.view;
+              const node=view.state.doc.nodeAt(view.posAtDOM(field.closest('[data-latex]'),0));
+              return {connected:field.isConnected,focused:document.activeElement===field,
+                value:field.value.trim(),model:node?.attrs.latex};
+            });
+            assert.equal(persisted.connected,true,'BUG-01 keeps the original MathLive field mounted');
+            assert.equal(persisted.focused,true,'BUG-01 retains focus after input and deletion');
+            assert.equal(persisted.model,persisted.value,'BUG-01 field and document model agree');
+            if(process.env.LINEAE_BUG_EVIDENCE_DIR){
+              await desktopPage.screenshot({path:resolve(process.env.LINEAE_BUG_EVIDENCE_DIR,'bug01-'+name+'.png')});
+            }
             // MathLive can coalesce notifications for successive keystrokes.
             // Reproduce the first notification arriving with both letters in
             // the field, regardless of the machine's keyboard event timing.
@@ -2330,6 +2377,76 @@ const server=createServer(async(req,res)=>{
     assert.ok(await page.evaluate(()=>nativeProbe.calls.some(call=>call.command==='native_tex_pdf')&&
       !nativeProbe.calls.some(call=>call.command==='native_tex_render_pdf')),
     'A registered current-layout PDF avoids an extra clean build');
+    const cropped=await browser.newPage();
+    try{
+      await cropped.addInitScript(installMockNativeTex);
+      await cropped.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});
+      await cropped.evaluate(()=>{nativeProbe.failFont=true;nativeProbe.registeredPdf=true;});
+      const source='\\documentclass{article}\n\\usepackage[active,tightpage]{preview}\n\\begin{document}\nA cropped figure.\n\\end{document}\n';
+      await cropped.locator('input#file').setInputFiles({name:'cropped.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+      await cropped.locator('#native-tex-toggle').click();
+      await cropped.waitForFunction(()=>nativeProbe.source?.includes('tightpage') &&
+        document.querySelector('#native-tex-preview')?.dataset.renderer==='pdf' &&
+        document.querySelector('#native-tex-preview')?.dataset.state==='current');
+      const commands=await cropped.evaluate(()=>nativeProbe.calls.map(call=>call.command));
+      assert.ok(commands.includes('native_tex_render_pdf'));
+      assert.ok(!commands.includes('native_tex_pdf'),'a cropped diagram must never paint the shifted capture PDF');
+    }finally{await cropped.close();}
+    const images=await browser.newPage();
+    try{
+      await images.addInitScript(installMockNativeTex);
+      await images.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});
+      await images.locator('#native-tex-toggle').click();
+      const preview=images.locator('#native-tex-preview');
+      await images.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current');
+      const send=kind=>images.evaluate(kind=>{
+        const p=nativeProbe,frame=p.layout();
+        const emit=event=>{
+          p.events.push(event);
+          for(const listener of p.listeners)listener({payload:{sessionId:String(p.session),event}});
+        };
+        if(kind==='success'){emit(frame);return;}
+        // The real graphics manual has this unversioned diagnostic followed
+        // by a versioned Failed layout with no message or usable pages.
+        let message='Undefined control sequence';
+        if(kind==='image')message='background pass: capture run produced no main.rtex.json\n'+
+          'font records\n'.repeat(240)+'(pdf backend): referenced object has wrong type font; should be ximage';
+        if(kind==='book')message='background pass: lualatex was killed (signal: 9 (SIGKILL))';
+        emit({event:'Diagnostics',source:'background',items:[{severity:'error',message}]});
+        emit({...frame,compile:kind==='book'?{state:'CompiledWithErrors',count:1}:{state:'Failed'},pages_changed:[]});
+      },kind);
+      const cleanCalls=()=>images.evaluate(()=>nativeProbe.calls.filter(c=>c.command==='native_tex_render_pdf').length);
+      const currentCanvas=()=>images.waitForFunction(()=>{
+        const el=document.querySelector('#native-tex-preview');
+        return el.dataset.state==='current' && el.dataset.renderer==='canvas' && el.querySelector('[data-native-page] canvas');
+      });
+      await send('image');
+      await preview.locator('[data-pdf-page] canvas').waitFor();
+      assert.equal(await images.locator('#native-tex-target').isDisabled(),true,'A clean export cannot grant glyph editing geometry');
+      await send('image');
+      assert.equal(await cleanCalls(),1,'A duplicate failed capture must not compile another PDF');
+      await send('success');
+      await currentCanvas();
+      await send('book');
+      await preview.locator('[data-pdf-page] canvas').waitFor();
+      assert.equal(await cleanCalls(),2,'A killed instrumented book pass recovers from the same-revision clean PDF');
+      assert.equal(await images.locator('#native-tex-target').isDisabled(),true);
+      await send('success');
+      await currentCanvas();
+      await send('syntax');
+      await images.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='error');
+      assert.equal(await cleanCalls(),2,'An ordinary TeX error must not trigger another compilation');
+      await images.evaluate(()=>{nativeProbe.holdClean=true;});
+      await send('image');
+      await images.waitForFunction(()=>typeof nativeProbe.releaseClean==='function');
+      await send('success');
+      await currentCanvas();
+      await images.evaluate(async()=>{
+        nativeProbe.releaseClean();
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      });
+      assert.equal(await preview.locator('[data-pdf-page]').count(),0,'A superseded export cannot cover a restored native canvas');
+    }finally{await images.close();}
     const retainedPdf=await page.evaluate(async()=>{
       const {installNativePdf}=await import('/src/typesetting/rtex/pdf.mjs');
       const container=document.createElement('div');

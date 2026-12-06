@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseBib } from '../../apps/web/bib/index.mjs';
 import { serializeBib } from '../../apps/web/bib/serializer.mjs';
 import { createBibEditor } from '../../apps/web/bib/editor.mjs';
-import { fixture, lines, expectOk } from './helpers.mjs';
+import { fixture, lines, expectOk, withEol } from './helpers.mjs';
 
 test('every untouched fixture serializes byte-for-byte', () => {
   for (const name of ['classic.bib', 'biblatex.bib', 'crossref.bib', 'messy.bib', 'broken-brace.bib']) {
@@ -14,11 +14,12 @@ test('every untouched fixture serializes byte-for-byte', () => {
 });
 
 test('EOL conversion is explicit and reversible', () => {
-  const document = parseBib(fixture('classic.bib'));
+  const lf = withEol(fixture('classic.bib'), '\n');
+  const document = parseBib(lf);
   const crlf = serializeBib(document, { eol: 'crlf' });
-  assert.ok(!/[^\r]\n/.test(crlf));
+  assert.equal(crlf, withEol(lf, '\r\n'));
   assert.equal(parseBib(crlf).source.eol, '\r\n');
-  assert.equal(serializeBib(parseBib(crlf), { eol: 'lf' }), document.source.text.replace(/\r\n/g,'\n'));
+  assert.equal(serializeBib(parseBib(crlf), { eol: 'lf' }), lf);
 });
 
 test('BOM handling is explicit', () => {
@@ -94,7 +95,8 @@ test('a new entry is appended after a blank line and parses back', () => {
     fields: { author: 'New, Author', title: 'A New Entry', year: '2024' },
   }));
   const text = editor.toBibTeX();
-  assert.match(text, /(?:\r?\n){2}@misc\{new2024,/);
+  const eol = editor.getDocument().source.eol;
+  assert.ok(text.includes(eol + eol + '@misc{new2024,'));
   const reparsed = parseBib(text);
   assert.equal(reparsed.entries.at(-1).key, 'new2024');
   assert.equal(serializeBib(reparsed), text);
@@ -120,7 +122,7 @@ test('changing an entry type rewrites only the header', () => {
 });
 
 test('CRLF documents keep CRLF in regenerated entries', () => {
-  const source = fixture('classic.bib').replace(/\n/g, '\r\n');
+  const source = withEol(fixture('classic.bib'), '\r\n');
   const editor = createBibEditor(source);
   expectOk(editor.updateEntry('lamport1994', { fields: { title: 'CRLF title' } }));
   const text = editor.toBibTeX();

@@ -58,17 +58,31 @@ export function splitEditableBoundaries(blocks,doc){
     const isolated=nodes.some(node=>node.type==='table'&&
       (node.attrs?.tblr||node.attrs?.longtable||node.attrs?.tabularx||node.attrs?.atomicTabular));
     const matches=[];let cursor=0;
+    let displays,nextDisplay;
     for(const node of nodes){
       const canonical=serialize(node).trim();
-      if(!canonical)return [block];
-      let start=block.raw.indexOf(canonical,cursor),spelling=null,length=canonical.length;
+      if(!canonical)break;
+      let start=block.raw.indexOf(canonical,cursor),spelling=null,length=canonical.length,sourceMapped=false;
+      if(start>=0 && block.raw.slice(cursor,start).trim())start=-1;
       if(start<0){
-        const span=[...sourceStructure(block.raw)].find(span=>span.kind==='displayMath'&&span.topLevel&&
-          span.index>=cursor&&!block.raw.slice(cursor,span.index).trim());
-        if(span){
-          const raw=block.raw.slice(span.index,span.end);
+        displays??=sourceStructure(block.raw);
+        while(!nextDisplay || nextDisplay.index<cursor){
+          const next=displays.next();
+          if(next.done){nextDisplay=null;break;}
+          if(next.value.topLevel && next.value.kind==='displayMath')nextDisplay=next.value;
+        }
+        if(nextDisplay && node.type==='mathBlock' && !block.raw.slice(cursor,nextDisplay.index).trim()){
+          const raw=block.raw.slice(nextDisplay.index,nextDisplay.end);
           spelling=mathSpelling(raw,[node]);
-          if(spelling){start=span.index;length=raw.length;}
+          if(spelling){start=nextDisplay.index;length=raw.length;}
+        }else if(nextDisplay && node.type==='paragraph' && nodes[matches.length+1]?.type==='mathBlock'){
+          // A prose run before a display can span comments and contain inline
+          // math. Only mapped text edits may touch it. Keep every comment and
+          // formula byte owned by this original range.
+          const raw=block.raw.slice(cursor,nextDisplay.index);
+          if(proseSpelling(raw,serialize(node).slice(0,-2),node.content)){
+            start=cursor;length=raw.length;sourceMapped=true;
+          }
         }
       }
       if(start<0){
@@ -84,19 +98,30 @@ export function splitEditableBoundaries(blocks,doc){
         // through the spelling-preserving prose patch instead of a rewrite.
         spelling=paragraphSpelling(body,canonical,[node]) ??
           (node.type==='paragraph'?proseSpelling(body,canonical,node.content):null);
-        if(!spelling)return [block];
+        if(!spelling)break;
         start=cursor+tail.length-tail.trimStart().length;length=body.length;
       }
-      if(block.raw.slice(cursor,start).trim())return [block];
-      matches.push({start,end:start+length,spelling});
+      if(block.raw.slice(cursor,start).trim())break;
+      matches.push({start,end:start+length,spelling,sourceMapped});
       cursor=start+length;
     }
-    if(block.raw.slice(cursor).trim())return [block];
-    return nodes.map((node,index)=>{
+    // A single TeX paragraph can begin with an exactly identified heading
+    // followed by an environment or a macro with no editable spelling. Keep
+    // that remainder together. Never attach unrecognized bytes to an editable
+    // node, even if its spelling occurs elsewhere in the same source block.
+    if(matches.length===nodes.length && block.raw.slice(cursor).trim())matches.pop();
+    if(!matches.length)return [block];
+    const partial=matches.length<nodes.length;
+    const boundary=partial?matches.at(-1).end:block.raw.length;
+    const parts=matches.map((match,index)=>{
+      const node=nodes[index];
       const from=index?matches[index].start:0;
-      const to=matches[index+1]?.start??block.raw.length;
-      return {spelling:matches[index].spelling,from:block.from+from,to:block.from+to,index:block.index+index,count:1,
-        raw:block.raw.slice(from,to),editable:node.type!=='raw'&&!matches[index].spelling?.prose,snapshot:JSON.stringify([node])};
+      const to=matches[index+1]?.start??boundary;
+      return {spelling:match.spelling,from:block.from+from,to:block.from+to,index:block.index+index,count:1,
+        raw:block.raw.slice(from,to),editable:node.type!=='raw'&&!match.sourceMapped&&!match.spelling?.prose,snapshot:JSON.stringify([node])};
     });
+    if(partial)parts.push({...block,from:block.from+boundary,index:block.index+matches.length,
+      count:nodes.length-matches.length,raw:block.raw.slice(boundary),snapshot:JSON.stringify(nodes.slice(matches.length))});
+    return parts;
   });
 }

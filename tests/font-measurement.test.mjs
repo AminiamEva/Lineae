@@ -5,6 +5,26 @@ import {fontspecDeclarations, createFontMeasurement, fontResolution, mathFontDec
 const xe={engine:'xelatex',version:1}, lua={engine:'lualatex',version:1};
 const style={font:'13px "Latin Modern Roman"', fontFamily:'"Latin Modern Roman"', letterSpacing:'normal'};
 const office='office AV';
+test('explicit OpenType features measure each new fragment in one browser layout per paragraph',()=>{
+  let writes=0,flushes=0,dirty=false,reads=0;
+  const element=()=>({
+    style:{},setAttribute(){},append(){writes++;dirty=true;},replaceChildren(){dirty=true;},remove(){},
+    getBoundingClientRect(){if(dirty)flushes++;dirty=false;reads++;return {width:this.textContent.length*1.5};},
+  });
+  const dom={createElement:element,createDocumentFragment:()=>({append(){}}),body:element()};
+  const metrics=createFontMeasurement({},[],dom);
+  metrics.select(lua,'');
+  const variant={...style,fontVariantLigatures:'common-ligatures'};
+  const words=['office','AV','office','ffi','a'];
+  const measureWords=measure=>words.map(word=>measure(word,variant));
+  assert.deepEqual(metrics.batch(measureWords),[9,3,9,4.5,1.5]);
+  assert.equal(flushes,1);
+  assert.equal(reads,4);
+  const originalWrites=writes;
+  metrics.batch(measureWords);
+  assert.equal(writes,originalWrites);
+  assert.equal(reads,4);
+});
 const tex=[
   '\\setmainfont[Ligatures=Common]{lmroman10-regular.otf}',
   '% \\setmainfont{unused}',

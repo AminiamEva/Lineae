@@ -322,6 +322,12 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     }
     const width=page.clientWidth;
     const height=page.clientHeight;
+    const viewport=page.closest('.tex-preview,main')?.getBoundingClientRect();
+    // Markers use page coordinates but only the visible sheets need ink.
+    // Leave one screen of overscan for wheel, touch and caret scrolling.
+    const screen=window.innerHeight;
+    const visibleTop=Math.max(0,(Math.max(0,viewport?.top??0)-pageRect.top-screen)/zoom);
+    const visibleBottom=Math.min(height,(Math.min(screen,viewport?.bottom??screen)-pageRect.top+screen)/zoom);
     // The marks are already in unzoomed CSS pixels. An SVG viewBox would
     // rescale and center them when pagination changes the sheet height.
     const marks=document.createDocumentFragment();
@@ -349,7 +355,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     for (const block of markedBlocks('p,h1,h2,h3,pre')) {
       if(block.closest('[data-project-region]')&&(!block.getClientRects().length||getComputedStyle(block).visibility==='hidden'))continue;
       const bounds=local(block.getBoundingClientRect());
-      if(bounds.bottom<0 || bounds.top>height || bounds.right<0 || bounds.left>width)continue;
+      if(bounds.bottom<visibleTop || bounds.top>visibleBottom || bounds.right<0 || bounds.left>width)continue;
       if (block.tagName==='P') {
         const style=getComputedStyle(block);
         const lineHeight=Number.parseFloat(style.lineHeight)||20;
@@ -405,7 +411,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
           range.setStart(node,match.index);
           range.setEnd(node,match.index+1);
           const rect=local(range.getBoundingClientRect());
-          if(rect.width<1 || rect.bottom<0 || rect.top>height || rect.right<0 || rect.left>width)continue;
+          if(rect.width<1 || rect.bottom<visibleTop || rect.top>visibleBottom || rect.right<0 || rect.left>width)continue;
           const x=(rect.left+rect.right)/2;
           const y=(rect.top+rect.bottom)/2;
           if(match[0]==='\t') {
@@ -427,7 +433,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     const contentLeft=local(editor.view.dom.getBoundingClientRect()).left;
     const label=(text,element)=>{
       const rect=local(element.getBoundingClientRect());
-      if(rect.bottom<0 || rect.top>height)return;
+      if(rect.bottom<visibleTop || rect.top>visibleBottom)return;
       const style=getComputedStyle(element);
       const lineHeight=Number.parseFloat(style.lineHeight)||16;
       const mark=shape('text',{

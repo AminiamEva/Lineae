@@ -170,9 +170,36 @@ export function mathEditorSource(latex, { inline = false } = {}) {
   return '\\begin{aligned}' + stripRowAnnotations(editable) + '\\end{aligned}';
 }
 
+// End/Home can place MathLive's caret outside its aligned atom. A glyph typed
+// there is still an edit of the owning align, not a request to remove numbering.
+// Fold those root siblings into the last/first cell before mapping the edit.
+// Match the wrapper structurally so nested matrices/aligned groups stay intact.
+export function alignmentEditorValue(value, previous) {
+  if (!/^\s*\\begin\{align\}/.test(previous)) return value;
+  let start = -1, bodyStart = -1, depth = 0;
+  for (const match of value.matchAll(/%[^\n]*|\\(begin|end)\{([^{}]+)\}|\\./g)) {
+    if (!match[1]) continue;
+    if (match[1] === 'begin') {
+      if (depth === 0) {
+        if (match[2] !== 'aligned' || start !== -1) return value;
+        start = match.index;
+        bodyStart = start + match[0].length;
+      }
+      depth++;
+    } else if (--depth === 0) {
+      if (match[2] !== 'aligned') return value;
+      const prefix = value.slice(0, start), suffix = value.slice(match.index + match[0].length);
+      if (/\\(?:begin|end)\{aligned\}/.test(suffix)) return value;
+      return '\\begin{aligned}' + prefix + value.slice(bodyStart, match.index) + suffix + '\\end{aligned}';
+    }
+  }
+  return value;
+}
+
 export function mathDocumentSource(value, previous, { inline = false } = {}) {
   value = value.replace(/\\text\{ˆ\}/g, '\\textasciicircum{}');
   if (inline && !/\\nolimits(?![A-Za-z])/.test(previous)) value = value.replace(/\\nolimits(?![A-Za-z])/g, '');
+  if (!inline) value = alignmentEditorValue(value, previous);
   const body = /^\\begin\{aligned\}([\s\S]*)\\end\{aligned\}$/.exec(value)?.[1];
   const parts = alignmentParts(previous);
   if (body !== undefined && parts) {
