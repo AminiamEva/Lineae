@@ -972,6 +972,8 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror > :is(ul,ol):first-child { margin-top:0; }
 .document-page .ProseMirror li p { margin:0; }
 .document-page .ProseMirror li + li { margin-top:calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt)); }
+.native-tex-hybrid .document-page .ProseMirror li :is(ol,ul) > li + li { margin-top:var(--native-nested-item-gap,calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt))); }
+.native-tex-hybrid .document-page .ProseMirror li li :is(ol,ul) > li + li { margin-top:var(--native-deep-item-gap,calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt))); }
 .document-page .ProseMirror :is(ul,ol) :is(ul,ol) { margin:var(--list-parsep,3.9851pt) 0; padding-inline-start:clamp(0px,100% - 10em,var(--list-leftmargin-2,19.9253pt)); }
 .document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-3,18.6301pt); }
 .document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-4,16.9365pt); }

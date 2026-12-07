@@ -173,6 +173,14 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const standardSections=article &&
       !/\\(?:ctexset|titleformat|titlespacing|@startsection|RedeclareSectionCommand)\b|\\(?:renewcommand|def)\s*\{?\s*\\(?:sub)*section\b|\{[^{}\r\n]*\btitlesec\b[^{}\r\n]*\}/.test(preamble);
     richEditor.toggleAttribute('data-native-article-sections',standardSections);
+    if(article && !/\\(?:setlist|@listi|itemsep|parsep)\b/.test(preamble)){
+      const large=/(?:^|,)\s*12pt\s*(?:,|$)/.test(article[1]??'');
+      richEditor.style.setProperty('--native-nested-item-gap',(large?5:4)*96/72.27+'px');
+      richEditor.style.setProperty('--native-deep-item-gap',(large?2.5:2)*96/72.27+'px');
+    }else{
+      richEditor.style.removeProperty('--native-nested-item-gap');
+      richEditor.style.removeProperty('--native-deep-item-gap');
+    }
     if(article && !/\\(?:topskip|(?:above|below)display(?:short)?skip|lineskip(?:limit)?)\b/.test(preamble)){
       const size=/(?:^|,)\s*(10|11|12)pt\s*(?:,|$)/.exec(article[1]??'')?.[1]??10;
       richEditor.dataset.nativeTopSkip=String(Number(size)*96/72.27);

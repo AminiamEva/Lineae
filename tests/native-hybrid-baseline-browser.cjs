@@ -1024,6 +1024,20 @@ async function testDesktopDocument(browser, origin, initial) {
     })).toEqual(['Sub',3]);
     await page.keyboard.type('!');
     await expect.poll(()=>liveSource,{timeout:60000}).toContain('\\item Sub!');
+    await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed'));
+    const beforeNewItem=revision;
+    let itemDraft,finishItem;
+    holdUpdate=new Promise(done=>{finishItem=done;});
+    try{
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Inside');
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      itemDraft=(await glyphPositions()).glyphs[0];
+    }finally{holdUpdate=null;finishItem();}
+    await expect.poll(()=>paintedSourceAfter(beforeNewItem),{timeout:60000}).toContain('\\item Inside');
+    const updated=published.pages[1].dl,initial=updated.lines.flatMap(l=>l.items).find(g=>g[0]==='g' && g[2]===73);
+    const dx=itemDraft.x-listBox.width*initial[4]/updated.page_width,dy=itemDraft.y-listBox.height*initial[5]/updated.page_height;
+    assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,'New nested item displacement '+JSON.stringify({dx,dy}));
     await freshPage();
     console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
     await freshPage();

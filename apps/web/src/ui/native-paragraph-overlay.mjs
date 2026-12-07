@@ -377,6 +377,20 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     return baseline+advance+Number(editor.dataset.nativeBelowShortDisplay)*scale;
   }
   function bodyReference(element,scale){
+    if(element?.matches('li > p:first-child')){
+      const sibling=element.parentElement.previousElementSibling;
+      const prev=sibling?.firstElementChild,owner=prev && paragraphFor(prev);
+      const start=owner?.stops?.get(0);
+      if(start && prev.matches('p') && owner.entry.hasLabel && start.row.page===number){
+        const box=canvas()?.getBoundingClientRect();
+        if(box?.height){
+          // Both DOM boxes move together. Use only their relative spacing,
+          // preserving wrapping and nested items between their first lines.
+          const advance=boundary(element,0,scale).y-boundary(prev,0,scale).y;
+          return {offset:0,pinned:true,stop:{row:start.row,x:start.x,y:start.y+advance/box.height}};
+        }
+      }
+    }
     if(!element?.matches('p') || element.parentElement!==editor)return null;
     const box=canvas()?.getBoundingClientRect();
     if(!box?.height || !box.width)return null;
@@ -629,7 +643,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
 
     const top=Math.max(Math.min(...shown.map(r=>r.top))+shiftY-1,viewport.top);
     const bottom=Math.min(Math.max(...shown.map(r=>r.bottom))+shiftY+1,viewport.bottom);
-    const gutter=block.matches('h1,h2,h3')?32*scale:2;
+    const gutter=block.matches('h1,h2,h3')?32*scale:
+      !paragraph && block.matches('li > p:first-child')?parseFloat(getComputedStyle(block.closest('ul,ol')).paddingLeft)*scale:2;
     const left=Math.max(bounds.left+shiftX-gutter,box.left,viewport.left),right=Math.min(bounds.right+shiftX+2,box.right,viewport.left+panel.clientWidth);
     main.style.setProperty('--native-edit-clip','inset('+(top-host.top)+'px '+(host.right-right)+'px '+(host.bottom-bottom)+'px '+(left-host.left)+'px)');
     if(reference?.exact && !group.length){
