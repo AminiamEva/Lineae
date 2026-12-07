@@ -337,6 +337,25 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     }
     const heading=afterHeadingReference(element,number,box,scale);
     if(heading)return heading;
+    // A burst of Enter events can precede both the next paint and the next
+    // rtex frame. The previous DOM caret may still be on the first empty
+    // row. Count the authored rows from a baseline that belongs to the page.
+    let previous=element.previousElementSibling,steps=1;
+    const lineHeight=parseFloat(getComputedStyle(element).lineHeight)*scale;
+    while(previous?.matches('p[data-blank-line="true"]') && !previous.textContent){
+      const owner=paragraphFor(previous),row=owner?.rows.at(-1);
+      let baseline=null;
+      if(row?.page===number && matches(owner,previous))baseline=row.baseline*box.height;
+      else if(previous===editor.firstElementChild || afterHeading(previous.previousElementSibling??previous,previous)!==null)
+        baseline=bodyReference(previous,scale)?.stop.y*box.height;
+      if(Number.isFinite(baseline))return paragraphReference(element,number,box,scale,baseline+steps*lineHeight);
+      steps++;
+      previous=previous.previousElementSibling;
+    }
+    if(steps>1 && previous){
+      const baseline=lastBaseline(previous,number,box,scale);
+      if(Number.isFinite(baseline))return paragraphReference(element,number,box,scale,baseline+steps*lineHeight);
+    }
     const prev=element.previousElementSibling,skip=editor.dataset.nativeBelowShortDisplay;
     if(skip===undefined || !prev?.matches('.math-display'))return null;
     const end=displayReference(paragraphFor(prev),scale,prev)?.stop;
