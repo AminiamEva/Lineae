@@ -5,7 +5,7 @@ const space = c => Boolean(c && /\s/u.test(c));
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
 
-function rowGeometry(record, page) {
+function rowGeometry(record, page, blankLine) {
   if(record.geometry?.page===page)return record.geometry;
   const {line,dx,dy,dl}=record,w=dl.page_width,h=dl.page_height;
   if (!(w>0 && h>0)) return null;
@@ -25,7 +25,10 @@ function rowGeometry(record, page) {
       rules.push({left:(item[1]+dx)/w,top:(item[2]+dy)/h,right:(item[1]+dx+item[3])/w,bottom:(item[2]+dy+item[4])/h});
     }
   }
-  if (!Number.isFinite(left)) return null;
+  if (!Number.isFinite(left)) {
+    if(!blankLine || line.items.length || !(line.h+line.d>0))return null;
+    left=right=record.x/w;
+  }
   record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs,rules};
   return record.geometry;
 }
@@ -36,6 +39,10 @@ function rowGeometry(record, page) {
 function caretStops(rows,entry) {
   if (!entry || entry.text===null) return null;
   const text=entry.text;
+  if(text==='' && entry.node?.attrs?.blankLine && rows.length===1 && !rows[0].glyphs.length){
+    const [row]=rows;
+    return new Map([[0,{row,x:row.origin,y:row.baseline}]]);
+  }
   const glyphs=rows.flatMap(row=>row.glyphs.map(g=>({g,row})));
   let skip=0;
   if (entry.heading) {
@@ -120,7 +127,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
         // A display entered in vertical mode is preceded by TeX's empty
         // paragraph line. Its placement is real, but it owns no painted ink.
         if(entry.node?.type.name==='mathBlock' && row?.line.items.length===0)continue;
-        const geometry=row && rowGeometry(row,frag.page);
+        const geometry=row && rowGeometry(row,frag.page,entry.node?.attrs?.blankLine);
         if (!geometry) {valid=false;break;}
         rows.push(geometry);
       }

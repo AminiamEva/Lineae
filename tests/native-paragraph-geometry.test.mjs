@@ -6,13 +6,53 @@ import {paragraphFrame,paragraphHit,paragraphLineEdge,paragraphSelectionRows} fr
 import {completePageDeltas} from '../apps/web/src/typesetting/rtex/page-deltas.mjs';
 import {changedTextblocks} from '../apps/web/src/editor/changed-textblocks.mjs';
 import {EditorState,TextSelection} from '@tiptap/pm/state';
-import {sourceProjection,requiresSourceProjection,standaloneParagraphDraft} from '../apps/web/src/editor/source-sync.js';
+import {sourceProjection,requiresSourceProjection,richSourceChanges,standaloneParagraphDraft,structuralProseDraft} from '../apps/web/src/editor/source-sync.js';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {projectDocumentEdits} from '../apps/web/src/project/include-document.mjs';
 import {ctexEditStyle} from '../apps/web/src/typesetting/rtex/ctex-edit-style.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
 import {StandaloneSourceHistory} from '../apps/web/src/editor/standalone-source-history.mjs';
+
+test('consecutive authored blank lines survive source writeback and accept text independently',()=>{
+  const source='% keep\r\n\\begin{document}\r\nFirst.\r\n\r\nLast.\r\n\\end{document}\r\n';
+  const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(importBlocks)});
+  const original=read(source);
+  const blank={type:'paragraph',attrs:{blankLine:true},content:[]};
+  const before={...original,content:[original.content[0],blank,blank,original.content[1]]};
+  const draft=structuralProseDraft(source,original,before)?.draft;
+  assert.equal(draft,source.replace('Last.','\\strut{}\r\n\r\n\\strut{}\r\n\r\nLast.'));
+  assert.deepEqual(read(draft),before);
+  const after={...before,content:before.content.map((node,i)=>i===2
+    ? {...node,content:[{type:'text',text:'Here'}]} : node)};
+  const typed=standaloneParagraphDraft(draft,sourceProjection(draft,before),JSON.stringify(before),before,after,2);
+  assert.equal(typed?.draft,draft.replace('\\strut{}\r\n\r\nLast.','Here\r\n\r\nLast.'));
+
+  const fewer={...before,content:[original.content[0],blank,original.content[1]]};
+  const deleted=structuralProseDraft(draft,before,fewer);
+  assert.ok(deleted);
+  assert.deepEqual(read(deleted.draft),fewer);
+
+  const gap={type:'paragraph'};
+  const withGap={...original,content:[original.content[0],gap,original.content[1]]};
+  const changes=richSourceChanges(sourceProjection(source,withGap),before);
+  assert.ok(changes);
+  assert.equal(changes.reduceRight((value,{from,to,insert})=>value.slice(0,from)+insert+value.slice(to),source),draft);
+});
+
+test('owned glyphless lines have separate physical caret stops',()=>{
+  const first={element:{},text:'',node:{type:{name:'paragraph'},attrs:{blankLine:true}}};
+  const second={...first,element:{}};
+  const lines=[40000,54000].map(y=>({x:20000,y,h:10000,d:2000,items:[]}));
+  const placements=lines.map((row,i)=>({par_id:i+1,fragments:[
+    {page:1,first_line:1,last_line:1,xs:[row.x],baselines:[row.y]},
+  ]}));
+  const frame=paragraphFrame({placements},new Map([[1,{dl:{lines,page_width:100000,page_height:100000}}]]),
+    new Map([[1,first],[2,second]]));
+  assert.equal(frame.byElement.get(first.element).stops.get(0).y,.4);
+  assert.equal(frame.byElement.get(second.element).stops.get(0).y,.54);
+  assert.equal(paragraphHit(frame,1,.2,.5)?.element,second.element);
+});
 
 test('the imported Fandol article uses the same editing line and indent as the generated preamble',()=>{
   const article='\\documentclass{article}\n';

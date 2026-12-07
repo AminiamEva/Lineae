@@ -584,8 +584,10 @@ export function importBlock(block, options={}) {
     };
   }
   const indentation = /^\\(noindent|indent)(?![A-Za-z])[ \t]*/.exec(text);
+  const inline = indentation ? text.slice(indentation[0].length) : text;
+  const blankLine = inline === '\\strut{}';
   const track = {};
-  const content = inlineContent(indentation ? text.slice(indentation[0].length) : text,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors});
+  const content = blankLine ? [] : inlineContent(inline,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors});
   // A block whose only bytes are comments has no AST content. Keep it Raw so
   // canonical regeneration preserves the comment instead of dropping it.
   if (content && !content.length) {
@@ -593,12 +595,13 @@ export function importBlock(block, options={}) {
     // Declaration-only lines produce no output in TeX. Keep their bytes as an
     // invisible layout command instead of an empty paragraph. \noindent still
     // needs its editable paragraph: it is the paragraph switch, not a declaration.
-    if (text.trim() && !/^\\(?:no)?indent(?![A-Za-z])/.test(text.trim())) return {type:'layoutCommand', attrs:{command:text.trim()}};
+    if (!blankLine && text.trim() && !/^\\(?:no)?indent(?![A-Za-z])/.test(text.trim())) return {type:'layoutCommand', attrs:{command:text.trim()}};
   }
   if (content) {
     const declaration=declarationAttrs(options.declaration??null,track.end);
     const attrs = {
       ...wrapped.attrs,
+      ...(blankLine && {blankLine:true}),
       ...(declaration && {texDeclaration: declaration}),
       ...(options.colors?.explicit&&{paragraphColor:colorHex(mixedColor(options.colors.current,options.colors))}),
       ...(indentation && {

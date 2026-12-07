@@ -479,11 +479,27 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.type('!');
     assert.equal(await doc.evaluate(el=>el.editor.state.selection.$from.parent.textContent),'rj!');
     await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.keyboard.press('Enter');
+    assert.deepEqual(await doc.evaluate(el=>{
+      const {$head}=el.editor.state.selection;
+      return Array.from({length:3},(_,i)=>$head.doc.child($head.index(0)-i).attrs.blankLine);
+    }),[true,true,true],'Each Enter creates a distinct, explicitly spaced empty paragraph');
     await page.keyboard.type('rj');
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj',null,{timeout:60000});
-    const match=/rj!(?:\s)+(?<edited>rj)(?=\s+2)/d.exec(liveSource);
+    const match=/rj!\s+\\strut\{\}\s+\\strut\{\}\s+(?<edited>rj)(?=\s+2)/d.exec(liveSource);
     assert.ok(match,'The new rj and the following paragraph both survive source writeback');
+    const blankAt=match.index+match[0].indexOf('\\strut{}');
+    const firstBlankByte=Buffer.byteLength(liveSource.slice(0,blankAt));
+    const blankOwners=published.spans.filter(span=>{
+      const body=Buffer.from(liveSource).subarray(span.range.start,span.range.end).toString().trim();
+      return span.range.end>firstBlankByte && span.range.start<Buffer.byteLength(liveSource.slice(0,match.indices.groups.edited[0])) &&
+        body==='\\strut{}';
+    });
+    assert.equal(blankOwners.length,2);
+    const blankRows=blankOwners.map(span=>published.placements.find(p=>p.par_id===span.id)?.fragments[0]);
+    assert.ok(blankRows.every(row=>row && !row.approximate));
+    assert.ok(blankRows[0].page<blankRows[1].page ||
+      blankRows[0].page===blankRows[1].page && blankRows[0].baselines[0]<blankRows[1].baselines[0]);
     const start=Buffer.byteLength(liveSource.slice(0,match.indices.groups.edited[0]));
     const owner=published.spans.find(s=>s.range.start<=start&&s.range.end>=start+2);
     const fragment=published.placements.find(p=>p.par_id===owner.id).fragments.at(-1);

@@ -686,14 +686,15 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
         if(!box?.height){position();return;}
         const headingSkip=afterHeading(previous,next);
         if(next.matches('p') && (previous.matches('p') || headingSkip!==null)){
-          // TeX consumes consecutive empty paragraphs and advances by one
-          // baseline from the last line containing ink, including a soft wrap.
+          // An explicit empty paragraph still occupies a line while its native
+          // position is pending. Imported whitespace alone remains a separator.
           const offset=previous.textContent.length;
           const end=boundary(previous,offset,scale);
           const baseline=last && matches(previousParagraph,previous) ? box.top+last.baseline*box.height : end.y;
           const style=getComputedStyle(next),line=parseFloat(style.lineHeight);
           if(!previous.querySelector('math-field,img') && Number.isFinite(line)){
-            const advance=offset || headingSkip!==null ? line+(headingSkip??0)+(parseFloat(style.marginTop)||0) : 0;
+            const occupiesLine=offset || currentNode(previous)?.attrs.blankLine || headingSkip!==null;
+            const advance=occupiesLine ? line+(headingSkip??0)+(parseFloat(style.marginTop)||0) : 0;
             point.y=baseline+advance*scale;
           }
         }

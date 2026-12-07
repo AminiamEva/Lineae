@@ -272,6 +272,13 @@ export function structuralProseDraft(text,before,after,options) {
       // comments or surrounding list bytes. Inspect tokens outside comments.
       const local=[...sourceStructure(block.raw)].filter(t=>t.kind==='command'&&
         t.topLevel&&/^\\(?:noindent|indent)$/.test(t.value));
+      const marker=old[index].attrs?.blankLine?'\\strut{}':'';
+      if(marker){
+        const from=block.raw.indexOf(marker);
+        if(from<0)return null;
+        local.push({index:from,end:from+marker.length});
+        local.sort((a,b)=>a.index-b.index);
+      }
       const remainder=local.reduceRight((s,t)=>s.slice(0,t.index)+s.slice(t.end),block.raw);
       if(remainder.replace(/%[^\r\n]*/g,'').trim())return null;
       changes.push(...local.map(t=>({from:block.from+t.index,to:block.from+t.end,insert:''})));
@@ -334,6 +341,17 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     let first=0, oldEnd=before.length, newEnd=doc.content.length;
     while(first<oldEnd && first<newEnd && same(before[first],doc.content[first])) first++;
     while(oldEnd>first && newEnd>first && same(before[oldEnd-1],doc.content[newEnd-1])) {oldEnd--;newEnd--;}
+    const inserted=doc.content.slice(first,newEnd);
+    if(inserted.length && before.slice(first,oldEnd).every(typingGap) &&
+       inserted.every(node=>node.type==='paragraph' && !node.content?.length && node.attrs?.blankLine)){
+      const following=projection.blocks.find(block=>block.index===first && block.count===1);
+      const {text}=projection;
+      const at=following?.from??(first===before.length?text.length-parseDocument(text,{fragment:true}).end.length:null);
+      if(at===null)return null;
+      const eol=eolAt(text,at);
+      const prefix=following?.emptyPrefix??(/(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(text.slice(0,at))?'':eol+eol);
+      return [{from:at,to:at,insert:prefix+inserted.map(serialize).join('').replaceAll('\n',eol)}];
+    }
     // Removing a display with a trailing source comment collapses its empty
     // afterDisplay node into the paragraph retaining the formula comments.
     // Only the formula-owned bytes change; the trailing comment stays put.
