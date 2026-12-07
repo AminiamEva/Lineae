@@ -342,6 +342,7 @@ test('a CJK soft wrap has two physical caret stops for the same model offset',()
   const boundary=frame.byElement.get(element).stops.get(1);
   assert.deepEqual([boundary.upstream.x,boundary.upstream.y,boundary.x,boundary.y],[.55,.25,.3,.6]);
   assert.deepEqual(paragraphHit(frame,1,.55,.25),{element,text:'文文',offset:1,upstream:true});
+    assert.deepEqual(paragraphHit(frame,1,.9,.25),{element,text:'文文',offset:1,upstream:true});
   assert.deepEqual(paragraphHit(frame,1,.3,.6),{element,text:'文文',offset:1,upstream:false});
   assert.deepEqual(paragraphLineEdge(frame.byElement.get(element).stops,boundary.upstream.row,true),{offset:1,upstream:true});
   assert.deepEqual(paragraphLineEdge(frame.byElement.get(element).stops,boundary.row,false),{offset:1,upstream:false});

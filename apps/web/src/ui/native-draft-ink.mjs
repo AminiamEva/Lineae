@@ -211,6 +211,8 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0,targets) {
   }
   const indent=(parseFloat(style.textIndent)||0)*scale;
   const showMarks=block.matches('p') && block.closest('.document-page')?.dataset.formattingMarks==='true';
+  if(showMarks && !lastEnd && block.dataset.blankLine==='true' && !block.textContent)
+    lastEnd={x:x+indent,y:firstBaseline};
   if(showMarks && lastEnd){
     const place=point(lastEnd.x+3*scale,markCenter(lastEnd.y,parseFloat(style.fontSize)*scale));
     const end=paragraphEndMarker(doc);

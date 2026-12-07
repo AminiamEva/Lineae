@@ -807,6 +807,39 @@ async function testDesktopDocument(browser, origin, initial) {
         draftBaseline:draftTitle[0].y,texBaseline:titleBox.height*titleGlyphs[0][5]/headingDL.page_height});
       assert.ok(titleDrift.x<=2 && titleDrift.y<=2,JSON.stringify(titleDrift));
     }
+    async function headingAfterProse(){
+      await freshPage();
+      await page.keyboard.insertText('正文');
+      await expect.poll(()=>liveSource,{timeout:60000}).toContain('正文');
+      await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed'));
+      const before=revision;
+      let resume,draft,bodyDraft,bodyMark;
+      holdUpdate=new Promise(resolve=>{resume=resolve;});
+      try{
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('#');
+        await page.keyboard.insertText('题目');
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        draft=(await glyphPositions()).glyphs[0];
+        await page.keyboard.press('Enter');
+        await page.keyboard.insertText('后续');
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        const body=await glyphPositions();
+        bodyDraft=body.glyphs[0];bodyMark=body.indent;
+      }finally{holdUpdate=null;resume();}
+      await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toContain('后续');
+      const dl=published.pages[1].dl,box=await sheet.locator('canvas').boundingBox();
+      const glyph=c=>dl.lines.flatMap(l=>l.items).find(i=>i[0]==='g' && i[2]===c.codePointAt(0));
+      assert.ok(bodyMark && Math.abs(bodyMark.y-(box.height*glyph('后')[5]/dl.page_height-0.32*14*1.44))<=2,
+        'The paragraph indent stays aligned after the heading is typeset');
+      for(const [c,point] of [['题',draft],['后',bodyDraft]]){
+        const g=glyph(c);assert.ok(g);
+        const dx=point.x-box.width*g[4]/dl.page_width,dy=point.y-box.height*g[5]/dl.page_height;
+        console.log('Heading following prose',c,{dx,dy,bodyMark,baseline:box.height*g[5]/dl.page_height,first:box.height*glyph('正')[5]/dl.page_height});
+        assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,JSON.stringify({c,dx,dy}));
+      }
+    }
+    await headingAfterProse();
     await firstChineseHeading(false);
     await firstChineseHeading(true);
     await freshPage();
@@ -964,6 +997,33 @@ async function testDesktopDocument(browser, origin, initial) {
       [p.textContent,p.attrs.blankLine])),[['',true],['',true],['',true],['suffix',false]]);
     await expect.poll(()=>paintedSourceAfter(beforeLeadingLines),{timeout:60000}).toMatch(
       /(?:\\strut\{\}\s+){3}suffix/);
+    const marksToggle=page.locator('.rb-marks');
+    const ends=sheet.locator('.native-blank-marks .native-rich-endmark:visible');
+    if(await marksToggle.getAttribute('aria-pressed')!=='true')await marksToggle.click();
+    await expect(ends).toHaveCount(3);
+    await expect(sheet.locator('.native-blank-marks .native-pending-indent:visible')).toHaveCount(3);
+    const tops=await ends.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));
+    assert.ok(tops[1]>tops[0] && tops[2]>tops[1],'Each authored blank line has a separate visible mark');
+    await marksToggle.click();
+    await expect(ends).toHaveCount(0);
+    await marksToggle.click();
+    await expect(ends).toHaveCount(3);
+    const beforeList=revision;
+    const listSource=['\\documentclass{article}','\\begin{document}','Before.','','\\begin{enumerate}',
+      '\\item Alpha','\\item Beta','\\begin{itemize}','\\item Sub','\\end{itemize}','\\end{enumerate}',
+      '','After.','\\end{document}',''].join('\n');
+    await page.locator('input#file').setInputFiles({name:'list.tex',mimeType:'text/plain',buffer:Buffer.from(listSource)});
+    await expect.poll(()=>paintedSourceAfter(beforeList),{timeout:60000}).toContain('\\item Sub');
+    const listDL=published.pages[1].dl;
+    const sub=listDL.lines.find(l=>l.items.some(g=>g[0]==='g' && g[2]===83));
+    const listBox=await sheet.locator('canvas').boundingBox();
+    await page.mouse.click(listBox.x+listBox.width*.8,listBox.y+listBox.height*(sub.y-sub.h/2)/listDL.page_height);
+    await expect.poll(()=>doc.evaluate(e=>{
+      const head=e.editor.state.selection.$head;
+      return [head.parent.textContent,head.parentOffset];
+    })).toEqual(['Sub',3]);
+    await page.keyboard.type('!');
+    await expect.poll(()=>liveSource,{timeout:60000}).toContain('\\item Sub!');
     await freshPage();
     console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
     await freshPage();

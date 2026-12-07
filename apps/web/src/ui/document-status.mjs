@@ -60,26 +60,20 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
   let countedDoc,total,selectionText,selected,richProblems=[];
   let diagnosticsTimer=0,lastScroll=0;
   let blockStatistics=new WeakMap();
-  let compileTimer=0,compiling=false,compileVisible=false,compileError='';
+  let compileError='';
   function updateCompilation() {
-    compilation.hidden=!compileError&&!compileVisible;
+    compilation.hidden=!compileError;
     compilation.dataset.error=String(Boolean(compileError));
-    compilation.textContent=compileError?t('编译失败','Compilation failed'):
-      compileVisible?t('正在编译…','Compiling…'):'';
+    compilation.textContent=compileError?t('编译失败','Compilation failed'):'';
     compilation.title=compileError;
     if(compileError)compilation.setAttribute('aria-label',compilation.textContent+' · '+compileError);
     else compilation.removeAttribute('aria-label');
   }
-  function compileStatus(error,pending) {
+  function compileStatus(error) {
     if(compileError!==error){
       compileError=error;
       updateCompilation();
     }
-    if(compiling===pending)return;
-    compiling=pending;
-    clearTimeout(compileTimer);
-    if(pending)compileTimer=setTimeout(()=>{compileVisible=true;updateCompilation();},350);
-    else if(compileVisible){compileVisible=false;updateCompilation();}
   }
 
   function richText(doc,range) {

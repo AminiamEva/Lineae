@@ -108,6 +108,35 @@ export function paragraphSelectionRows(paragraph,from,to,whole=false){
   return [...lines.values()].filter(box=>box.right>box.left);
 }
 
+// rtex reports one source placement for an entire list, including nested
+// lists. Give each editor paragraph only the rows whose glyphs match it.
+function listRowGroups(entries,rows){
+  const groups=[];
+  let index=0;
+  for(const entry of entries){
+    const text=entry.text.replace(/\s/gu,'').normalize('NFC');
+    const start=index;
+    let ink='',matched=false;
+    while(index<rows.length){
+      const row=rows[index++];
+      ink+=row.glyphs.map(g=>g.char).join('').replace(/\s/gu,'').normalize('NFC');
+      if(!ink.endsWith(text))continue;
+      const label=ink.slice(0,ink.length-text.length);
+      if(label && (!entry.hasLabel || !/^(?:[•◦▪–—·*]|[(（]?[\p{L}\p{N}]+[.)、）])$/u.test(label)))return [];
+      const owned=rows.slice(start,index),first=owned[0];
+      let skip=0,count=0;
+      while(count<label.length && skip<first.glyphs.length)count+=first.glyphs[skip++].char.length;
+      if(count!==label.length || !first.glyphs[skip])return [];
+      const glyphs=first.glyphs.slice(skip);
+      owned[0]={...first,origin:glyphs[0].left,left:glyphs[0].left,glyphs};
+      if(!caretStops(owned,entry))return [];
+      groups.push({entry,rows:owned});matched=true;break;
+    }
+    if(!matched)return [];
+  }
+  return index===rows.length?groups:[];
+}
+
 export function paragraphFrame(layout, pages, owners, warm) {
   const byElement=new Map(),byPage=new Map(),byPosition=new Map(),indices=new Map();
   if (!layout || !owners?.size) return {byElement,byPage,byPosition};
@@ -136,16 +165,18 @@ export function paragraphFrame(layout, pages, owners, warm) {
     if (!rows.length||!valid) continue;
     // Most paragraphs never receive a caret in this frame. Shape-to-text
     // alignment is only needed for a hit or the active selection.
-    let stops;
-    const paragraph={entry,rows,get stops(){
-      if(stops===undefined)stops=caretStops(rows,entry);
-      return stops;
-    }};
-    byElement.set(entry.element,paragraph);
-    if(Number.isInteger(entry.position))byPosition.set(entry.position,paragraph);
-    for(const row of rows) {
-      if (!byPage.has(row.page)) byPage.set(row.page,[]);
-      byPage.get(row.page).push({paragraph,row});
+    for(const group of entry.listParagraphs?listRowGroups(entry.listParagraphs,rows):[{entry,rows}]){
+      let stops;
+      const paragraph={...group,get stops(){
+        if(stops===undefined)stops=caretStops(group.rows,group.entry);
+        return stops;
+      }};
+      byElement.set(group.entry.element,paragraph);
+      if(Number.isInteger(group.entry.position))byPosition.set(group.entry.position,paragraph);
+      for(const row of group.rows) {
+        if (!byPage.has(row.page)) byPage.set(row.page,[]);
+        byPage.get(row.page).push({paragraph,row});
+      }
     }
   }
   return {byElement,byPage,byPosition};
@@ -156,6 +187,16 @@ export function paragraphHit(frame,page,x,y) {
     x>=row.left-.003 && x<=row.right+.003 && y>=row.top-.002 && y<=row.bottom+.002);
   const inside=near.filter(({row})=>x>=row.left&&x<=row.right&&y>=row.top&&y<=row.bottom);
   const hits=inside.length?inside:near;
+  if(!hits.length && x>=0 && x<=1){
+    // Prefer ink under the pointer. In the trailing whitespace pick the
+    // rightmost occupied row on this baseline, including in multi-column text.
+    const candidates=(frame?.byPage.get(page)??[]).filter(({row})=>
+      x>row.right && y>=row.top && y<=row.bottom).sort((a,b)=>b.row.right-a.row.right);
+    const found=candidates[0];
+    if(!found || found.paragraph.entry.table || !found.paragraph.stops)return null;
+    const edge=paragraphLineEdge(found.paragraph.stops,found.row,true);
+    return edge?{element:found.paragraph.entry.element,text:found.paragraph.entry.text,...edge}:null;
+  }
   if(hits.length!==1) return null;
   const {paragraph,row}=hits[0];
   if(paragraph.entry.table)return {element:paragraph.entry.element,table:true,row,x,y};

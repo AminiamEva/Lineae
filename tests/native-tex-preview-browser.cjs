@@ -2532,8 +2532,8 @@ const server=createServer(async(req,res)=>{
     await compileNotice.waitFor({state:'hidden'});
     await page.evaluate(()=>{nativeProbe.failFont=false;nativeProbe.failPdf=false;nativeProbe.delayOpen=true;});
     await button.click();
-    await compileNotice.waitFor();
-    assert.equal(await compileNotice.textContent(),'Compiling…');
+    await page.waitForFunction(()=>typeof nativeProbe.resolveOpen==='function');
+    assert.equal(await compileNotice.isHidden(),true,'Background compilation keeps the status bar quiet');
     await page.locator('#native-tex-close').click();
     await compileNotice.waitFor({state:'hidden'});
     await page.evaluate(()=>nativeProbe.resolveOpen());

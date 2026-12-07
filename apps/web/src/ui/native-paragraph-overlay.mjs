@@ -15,6 +15,42 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   let number=1, anchor=null, block=null, frame=0, layout=null, revision=-1, composing=false;
   let pin=null, paintedDocument=null, clickedBoundary=null;
   let maskOwner=null, maskPage=0, marker=null, finishMark=null, masks=[];
+  const blankMarks=new Map();
+  let hiddenBlank=null,blankRows=[];
+  function hideLiveBlank(owner){
+    const next=blankMarks.get(owner);
+    if(hiddenBlank===next)return;
+    if(hiddenBlank)hiddenBlank.hidden=false;
+    if(next)next.hidden=true;
+    hiddenBlank=next;
+  }
+  function paintBlankMarks(){
+    const scale=page.currentCSSZoom||1;
+    for(const owner of blankRows){
+      const row=owner.rows[0],sheet=sheetFor(row.page);
+      const element=mountedElement(owner.entry);
+      if(!sheet || sheet.dataset.paintRevision!==String(revision) || !matches(owner,element)){
+        blankMarks.get(owner)?.remove();blankMarks.delete(owner);continue;
+      }
+      const style=getComputedStyle(element),size=parseFloat(style.fontSize)*scale;
+      const indent=(parseFloat(style.textIndent)||0)*scale;
+      let group=blankMarks.get(owner);
+      if(!group){
+        group=document.createElement('div');group.className='native-blank-marks';
+        group.setAttribute('aria-hidden','true');
+        const stroke=document.createElement('span');stroke.className='native-pending-indent';
+        group.append(stroke,paragraphEndMarker(page.ownerDocument));
+        blankMarks.set(owner,group);
+      }
+      if(group.parentElement!==sheet)sheet.append(group);
+      group.style.left=row.origin*100+'%';
+      group.style.top='calc('+row.baseline*100+'% + '+markCenter(0,size)+'px)';
+      const stroke=group.firstChild,end=group.lastChild;
+      stroke.hidden=indent<=6*scale;
+      Object.assign(stroke.style,{left:2*scale+'px',width:Math.max(0,indent-6*scale)+'px',height:6*scale+'px'});
+      Object.assign(end.style,{left:indent+3*scale+'px',top:'0px',fontSize:parseFloat(style.lineHeight)*scale*.55+'px'});
+    }
+  }
   const removedInk=new Map();
   const rangeBoxes=[];
   let rangeState=null;
@@ -217,7 +253,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     marker.style.left=stop.x*100+'%';marker.style.top=stop.y*100+'%';
     marker.style.height=height+'px';marker.style.transform='translateY(-'+rise+'px)';
     const end=paragraph.stops.get(paragraph.entry.text.length);
-    if(end && block.matches('p') && page.dataset.formattingMarks==='true'){
+    if(end && !blankMarks.has(paragraph) && block.matches('p') && page.dataset.formattingMarks==='true'){
       if(!finishMark)finishMark=paragraphEndMarker(page.ownerDocument);
       const last=sheetFor(end.row.page);
       if(last && last.dataset.paintRevision===String(revision)){
@@ -238,6 +274,23 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     return units ? units*metrics(next).ex : null;
   }
   function firstHeadingReference(scale,element=block,targetPage=number){
+    const previous=element?.previousElementSibling;
+    if(previous?.matches('p') && element.matches('h1,h2,h3') && editor.hasAttribute('data-native-article-sections')){
+      const box=canvas(targetPage)?.getBoundingClientRect();
+      if(!box?.height)return null;
+      const owner=paragraphFor(element),first=owner?.stops?.get(0);
+      if(first && owner.entry.heading && currentNode(element)?.sameMarkup(owner.entry.node) && first.row.page===targetPage)
+        return {offset:0,stop:first};
+      const base=lastBaseline(previous,targetPage,box,scale);
+      if(Number.isFinite(base)){
+        // article measures the space before a section in the surrounding
+        // body's ex. The title baseline uses the heading's own font size.
+        const skip=element.matches('h1')?3.5:3.25;
+        const stretch=editor.hasAttribute('data-native-ctex')?1.3:1;
+        const advance=skip*metrics(previous).ex+parseFloat(getComputedStyle(element).lineHeight)*stretch;
+        return paragraphReference(element,targetPage,box,scale,base+advance*scale);
+      }
+    }
     if(targetPage!==1 || element!==editor.firstElementChild || !element?.matches('h1') ||
       !editor.hasAttribute('data-native-ctex') || !editor.hasAttribute('data-native-article-sections') ||
       !/\p{Script=Han}/u.test(element.textContent) || element.querySelector('math-field,img') ||
@@ -393,7 +446,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       // Adding the first Han glyph can make the first section taller than
       // TeX's top skip. Its old Latin/empty baseline cannot anchor that row,
       // even when it was confirmed before the IME committed the glyph.
-      if(block.matches('h1') && !/\p{Script=Han}/u.test(old??'')){
+      if(block.matches('h1,h2,h3') && (block.previousElementSibling || !/\p{Script=Han}/u.test(old??''))){
         const first=firstHeadingReference(scale);
         if(first)return first;
       }
@@ -580,8 +633,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const left=Math.max(bounds.left+shiftX-gutter,box.left,viewport.left),right=Math.min(bounds.right+shiftX+2,box.right,viewport.left+panel.clientWidth);
     main.style.setProperty('--native-edit-clip','inset('+(top-host.top)+'px '+(host.right-right)+'px '+(host.bottom-bottom)+'px '+(left-host.left)+'px)');
     if(reference?.exact && !group.length){
+      hideLiveBlank(null);
       mask(null);confirmedCaret(target,paragraph,parseFloat(getComputedStyle(block).lineHeight)*scale||16,point.rise);
-    }else{clearExact();mask(paragraph??null);}
+    }else{hideLiveBlank(paragraph);clearExact();mask(paragraph??null);}
   }
   // A paragraph leaving the editing plane remains visible until the page
   // that contains its replacement has actually been painted.
@@ -1041,10 +1095,14 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     present(next,stamp,doc=null,complete=true){
       layout=next;revision=stamp;paintedDocument=complete?doc:null;
       positions?.bind(layout,doc);
+      for(const group of blankMarks.values())group.remove();
+      blankMarks.clear();hiddenBlank=null;
+      blankRows=Array.from(layout?.byPosition.values()??[]).filter(owner=>owner.entry.node?.attrs.blankLine && owner.entry.text==='');
+      paintBlankMarks();
       settlePending();
       if(document.body.classList.contains('native-tex-rich-edit'))update();
     },
-    painted(){settlePending();update();},
+    painted(){paintBlankMarks();settlePending();update();},
     hit:verifiedHit,draftHit,
     retainActive(){if(block)retainText(block);},
     mixedGlyphHit,
@@ -1063,6 +1121,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     },
     update:schedule,measureTypographyChange,
     clear(retain=false){
+      hideLiveBlank(null);
       browserMovedCaret=false;
       liveMathBlocks=[];main.classList.remove('native-formula-edit');
       if(retain)retainText(block);
