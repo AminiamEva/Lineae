@@ -51,16 +51,18 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0,targets,inclu
     for(const cell of [table,...table.querySelectorAll('td,th')]){
       const rect=cell.getBoundingClientRect(),style=getComputedStyle(cell);
       for(const side of ['Top','Bottom','Left','Right']){
-        const thickness=parseFloat(style['border'+side+'Width'])*scale;
-        const stroke=style['border'+side+'Style'];
-        if(!thickness || stroke==='none'||stroke==='hidden')continue;
         const horizontal=side==='Top'||side==='Bottom';
+        const inset=horizontal && (side==='Top' || cell.parentElement===table.rows[table.rows.length-1]) &&
+          parseFloat(style.getPropertyValue('--native-grid-line'));
+        const thickness=(inset || parseFloat(style['border'+side+'Width']))*scale;
+        const stroke=inset?'solid':style['border'+side+'Style'];
+        if(!thickness || stroke==='none'||stroke==='hidden')continue;
         const x=side==='Right'?rect.right:rect.left,y=side==='Bottom'?rect.bottom:rect.top;
-        const place=point(x-(horizontal?0:thickness/2),y-(horizontal?thickness/2:0));
+        const place=point(x-(horizontal?0:thickness/2),y-(inset?(side==='Bottom'?thickness:0):horizontal?thickness/2:0));
         const rule=doc.createElement('span');
         Object.assign(rule.style,{position:'absolute',left:place.left,top:place.top,
           width:(horizontal?rect.width:0)+'px',height:(horizontal?0:rect.height)+'px',
-          [horizontal?'borderTop':'borderLeft']:thickness+'px '+stroke+' '+style['border'+side+'Color']});
+          [horizontal?'borderTop':'borderLeft']:thickness+'px '+stroke+' '+(inset?style.color:style['border'+side+'Color'])});
         place.group.append(rule);
       }
     }
@@ -84,8 +86,11 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0,targets,inclu
       ink.style.width=rect.width/scale+'px';ink.style.textAlign='justify';
       ink.style.textAlignLast='justify';ink.style.textJustify=style.textJustify;
     }
-    ink.style.left=place.left;ink.style.top=place.top;ink.style.transformOrigin='0 0';
-    ink.style.transform='scale('+scale+') translateY(-'+fontBox.aboveLine+'px)';
+    // Shape at the same layout zoom as the live row. Scaling a 100% glyph
+    // box after text layout changes Chromium's rounded ascent and advances.
+    ink.style.left=place.left;ink.style.top=place.top;
+    ink.style.zoom=String(scale/(place.group.currentCSSZoom||1));
+    ink.style.transform='translateY(-'+fontBox.aboveLine+'px)';
     ink.textContent=text;
     place.group.append(ink);
     if(source)targets?.set(ink,{source,start});

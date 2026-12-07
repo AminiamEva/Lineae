@@ -1002,6 +1002,23 @@ async function testDesktopDocument(browser, origin, initial) {
     if(await marksToggle.getAttribute('aria-pressed')!=='true')await marksToggle.click();
     await expect(ends).toHaveCount(3);
     await expect(sheet.locator('.native-blank-marks .native-pending-indent:visible')).toHaveCount(3);
+    const scrollSamples=await sheet.evaluate(async sheet=>{
+      const panel=sheet.closest('#native-tex-preview'),initial=panel.scrollTop;
+      const positions=()=>{
+        const canvas=sheet.querySelector('canvas').getBoundingClientRect();
+        return [...sheet.querySelectorAll('.native-blank-marks:not([hidden]) .native-rich-endmark')].map(el=>el.getBoundingClientRect().top-canvas.top);
+      };
+      const before=positions(),samples=[];
+      for(const delta of [45,92,26,0]){
+        panel.scrollTop=initial+delta;
+        await new Promise(requestAnimationFrame);
+        samples.push({scroll:panel.scrollTop-initial,ys:positions()});
+      }
+      return {before,samples};
+    });
+    assert.ok(scrollSamples.samples.some(s=>s.scroll!==0),'The native viewport must actually scroll');
+    assert.ok(scrollSamples.samples.every(s=>s.ys.length===3 && s.ys.every((y,i)=>Math.abs(y-scrollSamples.before[i])<1)),
+      'Each blank paragraph mark must travel with its line: '+JSON.stringify(scrollSamples));
     const tops=await ends.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));
     assert.ok(tops[1]>tops[0] && tops[2]>tops[1],'Each authored blank line has a separate visible mark');
     await marksToggle.click();

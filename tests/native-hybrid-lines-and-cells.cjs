@@ -7,7 +7,9 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
     assert.match(dialog.message(),/discard|放弃/i);
     await dialog.accept();
   });
-  const table=['\\begin{tabular}{|l|l|}','\\hline','first & second \\\\','\\hline','third & \\\\','\\hline','\\end{tabular}'].join('\n');
+  const table=['\\begin{tabular}{|l|l|}','\\hline','first & second \\\\','\\hline',
+    ...['A','B','C','D'].flatMap(label=>['row'+label+' & x \\\\','\\hline']),
+    'third & \\\\','\\hline','\\end{tabular}'].join('\n');
   const source=['\\documentclass{article}','\\usepackage[margin=2.2cm]{geometry}',
     '\\usepackage[fontset=fandol]{ctex}','\\begin{document}','\\section{这是 LuaLaTeX}','','This is Lua','','AfterQ','',table,'','\\end{document}',''].join('\n');
   const before=revision();
@@ -122,6 +124,55 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
       await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toBe(input);
       await editLastCell(name,ruled);
     }
+  }
+  async function leaveEditedTable(){
+    const input=source.replace(table,table+'\n\nTail');
+    const opened=revision();
+    await page.locator('input#file').setInputFiles({name:'leave-table.tex',mimeType:'text/plain',buffer:Buffer.from(input)});
+    await expect.poll(()=>paintedSourceAfter(opened),{timeout:90000}).toBe(input);
+    const tail=await paperPoint('Tail');
+    const dl=firstPage(),box=await sheet.locator('canvas').boundingBox();
+    const row=dl.lines.find(l=>l.items.filter(i=>i[0]==='g').map(i=>String.fromCodePoint(i[2])).join('').includes('third'));
+    const g=row.items.filter(i=>i[0]==='g').at(-1);
+    await page.mouse.click(box.x+(g[4]+g[6]/2)*box.width/dl.page_width,box.y+(g[5]-g[6]/2)*box.height/dl.page_height);
+    const stamp=revision(),release=hold();
+    try{
+      await page.keyboard.press('End');
+      await page.keyboard.type('XYZ');
+      await nextPaint();
+      assert.equal(await doc.evaluate(el=>el.editor.state.selection.$head.parent.textContent),'thirdXYZ');
+      const before=await doc.locator('td p').filter({hasText:'thirdXYZ'}).evaluate(el=>{
+        const n=el.firstChild,r=document.createRange(),i=n.data.indexOf('X');
+        r.setStart(n,i);r.setEnd(n,i+1);
+        const canvas=document.querySelector('[data-native-page] canvas').getBoundingClientRect(),rect=r.getBoundingClientRect();
+        return {x:rect.left-canvas.left,y:rect.top-canvas.top};
+      });
+      await page.mouse.click(tail.x,tail.y);
+      await nextPaint();
+      assert.equal(await doc.evaluate(el=>el.editor.state.selection.$head.parent.textContent),'Tail');
+      const draft=sheet.locator('.native-pending-prose').filter({hasText:'XYZ'});
+      await expect(draft).toHaveCount(1);
+      const draftPoint=()=>draft.evaluate(el=>{
+        const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+        for(let n=walker.nextNode();n;n=walker.nextNode()){
+          const at=n.data.indexOf('X');if(at<0)continue;
+          const r=document.createRange();r.setStart(n,at);r.setEnd(n,at+1);
+          const rect=r.getBoundingClientRect(),canvas=el.parentElement.querySelector('canvas').getBoundingClientRect();
+          return {x:rect.left-canvas.left,y:rect.top-canvas.top};
+        }
+      });
+      const compare=async()=>{
+        const after=await draftPoint();
+        assert.ok(after && Math.abs(before.x-after.x)<1 && Math.abs(before.y-after.y)<1,
+          'Buffered table text moved: '+JSON.stringify({before,after}));
+      };
+      await compare();
+      await page.locator('#native-tex-preview').evaluate(el=>el.scrollBy(0,57));
+      await nextPaint();
+      await compare();
+    }finally{release();}
+    await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toContain('thirdXYZ');
+    await expect(sheet.locator('.native-pending-prose').filter({hasText:'XYZ'})).toHaveCount(0);
   }
   async function typingGapUndo(){
     // Three corpus projects open with this zero-source paragraph before
@@ -243,7 +294,7 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
     assert.ok(dx<=1&&dy<=1,word+' moved '+JSON.stringify({dx,dy}));
   }
   await nextPaint();
-  if(process.argv.includes('--table-only')){await editLastCell('last');await otherTables();return;}
+  if(process.argv.includes('--table-only')){await editLastCell('last');await otherTables();await leaveEditedTable();return;}
   if(process.argv.includes('--wrap-only')){await mixedLetterWrap();return;}
   await click('\\section{这是 LuaLaTeX}');await page.keyboard.press('End');
   let stamp=revision(),release=hold(),title;
@@ -310,6 +361,7 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
   await editLastCell('last');
   await deletedInk();
   await otherTables();
+  await leaveEditedTable();
   await typingGapUndo();
   await mixedLetterWrap();
   console.log('Wrapped native rows',lines.length,'complete suffix',letters.length,'verified editable table cell 2,2');

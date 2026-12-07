@@ -1475,6 +1475,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           // Account for the actual snapped CSS border (including fractional
           // zoom), once per column. The kernel's vertical rules take no width.
           baseRules.push(selector+' > table > tbody > tr > :is(td,th){padding-left:calc(var(--tabcolsep) - '+rule+'px)}');
+          // hline contributes its TeX thickness to the alignment. CSS snaps
+          // borders to device pixels, accumulating a baseline error per row.
+          // Reserve the fractional space and paint the horizontal stroke in it.
+          const thickness=texDimension(sourceTable.style.getPropertyValue('--table-rule-width'));
+          if(thickness>0 && sourceTable.dataset.ruleStyle!=='dashed' && sourceTable.dataset.ruleStyle!=='dotted' &&
+             sourceTable.dataset.ruleStyle!=='double' && !sourceTable.querySelector('[rowspan]:not([rowspan="1"])')){
+            const cells=selector+' > table > tbody > tr';
+            baseRules.push(cells+' > :is(td,th){--native-grid-line:'+thickness+'px;border-block:0;padding-block-start:var(--native-grid-line)}',
+              cells+':last-child > :is(td,th){padding-block-end:var(--native-grid-line)}',
+              cells+' > :is(td,th)::before{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 var(--native-grid-line) currentColor}',
+              cells+':last-child > :is(td,th)::before{box-shadow:inset 0 var(--native-grid-line) currentColor,inset 0 calc(-1 * var(--native-grid-line)) currentColor}');
+          }
           if(previous?.matches('p') && previous.textContent && !previous.querySelector('math-field,img,br')){
             const style=getComputedStyle(previous),line=parseFloat(style.lineHeight);
             const depth=inkMetrics(previous.textContent,style)?.d;
