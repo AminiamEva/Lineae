@@ -31,6 +31,30 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
   const grid=runs.find(run=>run.text.includes('second')),prose=runs.find(run=>run.text.includes('AfterQ'));
   const ruleLeft=Math.min(...grid.items.filter(i=>i[0]==='r').map(i=>i[1]));
   const nativeOffset=(ruleLeft-prose.items.find(i=>i[0]==='g')[4])*canvasAtOpen.width/dlAtOpen.page_width;
+  const origins=await doc.evaluate(async el=>{
+    const {nativeEditMetrics,textBoundary}=await import('/src/ui/native-edit-metrics.mjs');
+    const metrics=nativeEditMetrics(document);
+    return [...el.querySelectorAll('p')].filter(p=>['AfterQ','first','second','third'].includes(p.textContent)).map(p=>{
+      const point=textBoundary(p,0);
+      return {word:p.textContent,x:point.x,y:point.top+metrics(point.element,point.char).aboveRange*p.currentCSSZoom};
+    });
+  });
+  const origin=origins.find(p=>p.word==='AfterQ'),ref=prose.items.find(i=>i[0]==='g');
+  for(const p of origins.filter(p=>p!==origin)){
+    const glyphs=grid.items.filter(i=>i[0]==='g');
+    const start=grid.text.normalize('NFKC').indexOf(p.word);
+    assert.ok(start>=0,p.word);
+    let offset=0;
+    const glyph=glyphs.find(g=>{
+      const at=offset;
+      offset+=String.fromCodePoint(g[2]).normalize('NFKC').length;
+      return at===start;
+    });
+    const dx=p.x-origin.x-(glyph[4]-ref[4])*canvasAtOpen.width/dlAtOpen.page_width;
+    const dy=p.y-origin.y-(glyph[5]-ref[5])*canvasAtOpen.height/dlAtOpen.page_height;
+    console.log('Unadjusted table baseline',p.word,{dx,dy});
+    assert.ok(Math.abs(dx)<1 && Math.abs(dy)<1,p.word+' table position '+JSON.stringify({dx,dy}));
+  }
   assert.ok(Math.abs(tableOffset-nativeOffset)<=1.5,`Unadjusted JS table offset ${tableOffset}, TeX ${nativeOffset}`);
   async function deletedInk(){
     await click('AfterQ');await page.keyboard.press('End');await nextPaint();

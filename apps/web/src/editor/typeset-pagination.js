@@ -1467,6 +1467,26 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       if(cell){
         const selector='.document-page .ProseMirror > '+blockSelectors[children.indexOf(wrapper)];
+        const previous=wrapper.previousElementSibling;
+        const kernelGrid=editable.hasAttribute('data-native-kernel-tabular') &&
+          sourceTable.matches('table[data-border-mode="grid"]:not([data-booktabs],[data-longtable],[data-tblr],[data-float-environment],[data-tabularx])');
+        if(kernelGrid){
+          const rule=parseFloat(getComputedStyle(cell.parentElement).borderLeftWidth);
+          // Account for the actual snapped CSS border (including fractional
+          // zoom), once per column. The kernel's vertical rules take no width.
+          baseRules.push(selector+' > table > tbody > tr > :is(td,th){padding-left:calc(var(--tabcolsep) - '+rule+'px)}');
+          if(previous?.matches('p') && previous.textContent && !previous.querySelector('math-field,img,br')){
+            const style=getComputedStyle(previous),line=parseFloat(style.lineHeight);
+            const depth=inkMetrics(previous.textContent,style)?.d;
+            if(Number.isFinite(depth)){
+              const height=sourceTable.getBoundingClientRect().height/zoom;
+              const ascent=height/2+parseFloat(getComputedStyle(cell).fontSize)/4;
+              const space=line-depth-ascent;
+              const top=depth+(space<0?96/72.27:space);
+              baseRules.push(selector+'{margin-block-start:'+(top-(line-lineBoxAscent(previous)))+'px}');
+            }
+          }
+        }
         // LaTeX array struts put 70% of the (stretched) baseline skip above
         // the baseline in every td/th, not just the first sampled column.
         const offset=.7*parseFloat(getComputedStyle(cell).lineHeight)-lineBoxAscent(cell);

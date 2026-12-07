@@ -54,6 +54,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       Object.assign(end.style,{left:(blank?indent:0)+3*scale+'px',top:'0px',fontSize:parseFloat(style.lineHeight)*scale*.55+'px'});
     }
     for(const [element,group] of paragraphMarks)if(!kept.has(element)){
+      // Keep decorations with the canvas they describe until its replacement
+      // is painted. A warm paragraph update can omit unrelated empty rows.
+      if(element.isConnected && group.parentElement?.isConnected && revision>=0 &&
+         (!paintedDocument || group.parentElement.dataset.paintRevision!==String(revision)))continue;
       group.remove();paragraphMarks.delete(element);
       if(hiddenMarks===group)hiddenMarks=null;
     }
@@ -401,6 +405,17 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!element?.matches('p') || element.parentElement!==editor)return null;
     const box=canvas()?.getBoundingClientRect();
     if(!box?.height || !box.width)return null;
+    // A tabular's TeX baseline can run through the middle of the grid.
+    // Transfer the distance from a measured cell to the following paragraph,
+    // including the full height of the edited table and any new blank rows.
+    let preceding=element.previousElementSibling;
+    while(preceding?.matches('p[data-blank-line="true"]') && !preceding.textContent)preceding=preceding.previousElementSibling;
+    const table=tableFor(preceding),row=table && paragraphFor(preceding)?.rows.at(-1);
+    if(row?.page===number){
+      const anchor=tableAnchor(table,row,metrics,scale,null);
+      const advance=boundary(element,0,scale).y-anchor.point.y;
+      return paragraphReference(element,number,box,scale,anchor.y*box.height+advance);
+    }
     if(number===1 && element===editor.firstElementChild && editor.hasAttribute('data-native-top-skip') &&
        !element.querySelector(':not(br.ProseMirror-trailingBreak)') && !currentNode(element)?.attrs.spaceBefore &&
        !page.querySelector('#document-meta')?.textContent.trim()){
@@ -772,7 +787,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     }
     if(!visible.length && canvas())visible.push({element:sheetFor(number),box:canvas().getBoundingClientRect()});
     const node=currentNode(previous),scale=page.currentCSSZoom||1;
-    const reference=previous.matches('.math-display')?displayReference(owner,scale,previous):
+    const reference=tableFor(previous)?null:previous.matches('.math-display')?displayReference(owner,scale,previous):
       firstHeadingReference(scale,previous)??bodyReference(previous,scale);
     const target=reference?.stop,surface=target && canvas(target.row.page)?.getBoundingClientRect();
     let delta=0;
@@ -865,7 +880,12 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(frame||!document.body.classList.contains('native-tex-rich-edit'))return;
     frame=requestAnimationFrame(()=>{frame=0;update();});
   }
-  panel.addEventListener('scroll',schedule,{passive:true});
+  // The editor lives outside the scrolling canvas. Scroll events already
+  // run before paint; deferring its translation leaves the live line and
+  // its paragraph mark at the old viewport coordinate for a frame.
+  panel.addEventListener('scroll',()=>{
+    if(document.body.classList.contains('native-tex-rich-edit'))position();
+  },{passive:true});
   window.addEventListener('resize',schedule);
   window.addEventListener('lineae-layout',update);
   document.fonts?.addEventListener('loadingdone',update);

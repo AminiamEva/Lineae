@@ -173,6 +173,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const standardSections=article &&
       !/\\(?:ctexset|titleformat|titlespacing|@startsection|RedeclareSectionCommand)\b|\\(?:renewcommand|def)\s*\{?\s*\\(?:sub)*section\b|\{[^{}\r\n]*\btitlesec\b[^{}\r\n]*\}/.test(preamble);
     richEditor.toggleAttribute('data-native-article-sections',standardSections);
+    // Kernel tabular overlays vertical rules at column boundaries; array.sty
+    // includes their widths in the alignment. Keep package layouts distinct.
+    richEditor.toggleAttribute('data-native-kernel-tabular',Boolean(article) &&
+      !/\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^}]*\b(?:array|tabularx|tabularray|longtable)\b/.test(preamble));
     const standardLists=article && !/\\(?:setlist|@listi+|itemsep|parsep|partopsep|topsep|leftmargini+|labelsep)\b/.test(preamble);
     richEditor.toggleAttribute('data-native-article-lists',Boolean(standardLists));
     if(standardLists){
@@ -287,7 +291,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     clearTimeout(targetTimer);targetTimer=null;
   }
   function leaveRichEditor(bridge=false){
-    const retain=bridge&&richEditing&&!current();
+    const retain=bridge&&richEditing;
     cancelAnimationFrame(richRefreshFrame);
     richRefreshFrame=null;
     richEditing=false;

@@ -244,8 +244,8 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror li.list-item-selected::before {
   border-radius:.35em; color:light-dark(#4d6f9f,#b9d0ef); background:light-dark(#e8f0fb,#2b3a50);
 }
-body.native-tex-rich-edit main .ProseMirror:has(li > p[data-native-live-block])
-  li:not(:has(> p[data-native-live-block]))::before { visibility:hidden; }
+body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
+  li:not([data-native-live-block], [data-native-live-block] *, :has(> p[data-native-live-block]))::before { visibility:hidden; }
 .ProseMirror li > p { margin:0; }
 .ProseMirror li > p + p { margin-block-start:var(--list-parsep,4pt); }
 .ProseMirror li + li { margin-block-start:var(--list-gap); }
@@ -999,6 +999,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror > .tableWrapper { margin-inline:auto; margin-block:0; }
 /* A bare tabular starts at the paragraph indent. Floats and explicitly aligned tables own their alignment. */
 .document-page .ProseMirror > .tableWrapper:has(> table[data-atomic-tabular]:not([data-table-align],[data-float-environment],[data-longtable])) { margin-inline:var(--tex-paragraph-indent) auto; }
+.native-tex-hybrid .document-page .ProseMirror > .tableWrapper:has(> table[data-border-mode="grid"]:not([data-table-align],[data-float-environment],[data-longtable],[data-float-centered],[data-caption-enabled],[data-placement],[data-tabularx],[data-tblr])) { margin-inline:var(--tex-paragraph-indent) auto; }
 /* A caption widget is the existing sibling that marks a table float; a bare
    tabular has none and keeps zero block margin. \textfloatsep/\intextsep/
    \floatsep are the global float lengths already exposed as --image-*
