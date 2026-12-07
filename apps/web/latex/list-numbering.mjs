@@ -83,6 +83,23 @@ export function listMarkerCSS(style) {
     ';--list-suffix:'+JSON.stringify(marker.right+' ');
 }
 
+// A labelled TeX item does not advance enumerate's counter. Enumeration
+// and bullet depths are independent when the two environments alternate.
+export function listPresentation(list, depth) {
+  const ordered=list.type.name==='orderedList';
+  const defaults=['decimal','lower-alpha-parens','lower-roman','upper-alpha'];
+  const marker=ordered && (markerStyle(list.attrs.labelStyle) ??
+    markerStyle(defaults[Math.min(depth,defaults.length)-1]));
+  const bullet=list.attrs.marker ?? ['•','–','∗','·'][Math.min(depth,4)-1];
+  let ordinal=list.attrs.start ?? 1;
+  return Array.from({length:list.childCount},(_,index)=>{
+    if(list.child(index).attrs.itemLabel!=null)return null;
+    if(!ordered)return {'data-list-bullet':bullet,style:'--lineae-marker:attr(data-list-bullet)'};
+    const content=JSON.stringify(marker.left)+' counter(lineae-item,'+marker.name+') '+JSON.stringify(marker.right);
+    return {style:'counter-set:lineae-item '+ordinal+++';--lineae-marker:'+content};
+  });
+}
+
 export function listStyleForLabel(label) {
   if (label==='\\alph*' || label==='\\alph*.') return 'lower-alpha';
   if (label==='\\Alph*' || label==='\\Alph*.') return 'upper-alpha';

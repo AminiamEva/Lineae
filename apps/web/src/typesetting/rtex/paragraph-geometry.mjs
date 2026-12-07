@@ -112,32 +112,42 @@ export function paragraphSelectionRows(paragraph,from,to,whole=false){
 // lists. Give each editor paragraph only the rows whose glyphs match it.
 function listRowGroups(entries,rows){
   const groups=[];
-  let index=0;
+  let next=0;
   for(const entry of entries){
-    const text=entry.text.replace(/\s/gu,'').normalize('NFC');
-    const start=index;
-    let ink='',matched=false;
-    while(index<rows.length){
-      const row=rows[index++];
-      ink+=row.glyphs.map(g=>g.char).join('').replace(/\s/gu,'').normalize('NFC');
-      if(!ink.endsWith(text))continue;
-      const label=ink.slice(0,ink.length-text.length);
-      if(label && (!entry.hasLabel || !/^(?:[•◦▪–—·*]|[(（]?[\p{L}\p{N}]+[.)、）])$/u.test(label)))return [];
-      const owned=rows.slice(start,index),first=owned[0];
-      let skip=0,count=0;
-      while(count<label.length && skip<first.glyphs.length)count+=first.glyphs[skip++].char.length;
-      if(count!==label.length || (!first.glyphs[skip] && (text || !label)))return [];
+    const first=rows[next];
+    if(!first)return [];
+    const body=entry.text.replace(/\s/gu,'').normalize('NFD');
+    let group=null,prefix='';
+    // A label belongs only to the first row. Match complete shaped glyphs,
+    // then verify the authored paragraph with the normal text caret mapper.
+    for(let skip=0;skip<=first.glyphs.length;skip++){
+      if(skip)prefix+=first.glyphs[skip-1].char;
+      if(skip && !entry.hasLabel)break;
+      if(!skip && entry.hasLabel && !body)continue;
+      if(skip && !entry.customLabel && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
       const glyphs=first.glyphs.slice(skip);
-      // A newly created item may have only its printed number. Use it
-      // to identify the row; the live editor owns the empty insertion gap.
+      if(!glyphs.length && body && !entry.customLabel)continue;
       const origin=glyphs[0]?.left??first.right;
-      owned[0]={...first,origin,left:origin,glyphs,markerLeft:skip?first.left:undefined};
-      if(!caretStops(owned,entry))return [];
-      groups.push({entry,rows:owned});matched=true;break;
+      const start={...first,origin,left:origin,glyphs,markerLeft:skip?first.left:undefined};
+      const owned=[start];
+      let offset=0;
+      for(let index=next;index<rows.length;index++){
+        const row=index===next?start:rows[index];
+        if(index!==next)owned.push(row);
+        let ink=row.glyphs.map(g=>g.char).join('').replace(/\s/gu,'').normalize('NFD');
+        if(!body.startsWith(ink,offset) && ink.endsWith('-'))ink=ink.slice(0,-1);
+        if(!body.startsWith(ink,offset))break;
+        offset+=ink.length;
+        if(offset!==body.length)continue;
+        if(caretStops(owned,entry))group={entry,rows:owned};
+        break;
+      }
+      if(group)break;
     }
-    if(!matched)return [];
+    if(!group)return [];
+    groups.push(group);next+=group.rows.length;
   }
-  return index===rows.length?groups:[];
+  return next===rows.length?groups:[];
 }
 
 export function paragraphFrame(layout, pages, owners, warm) {

@@ -82,9 +82,6 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-page .ProseMirror { counter-reset:lineae-figure lineae-table; }
 .ProseMirror p { margin:0; }
 @counter-style circled-decimal { system:fixed; symbols:"鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶?; fallback:decimal; }
-.ProseMirror ol[data-label-style] > li::marker {
-  content:var(--list-prefix,"") counter(list-item,var(--list-counter,decimal)) var(--list-suffix,". ");
-}
 .ProseMirror [data-theorem] { margin:.65em 0; }
 .ProseMirror [data-theorem]::before { content:attr(data-theorem-heading); font-weight:700; }
 .ProseMirror [data-theorem="proof"]::after { content:"□"; display:block; text-align:right; }
@@ -222,50 +219,37 @@ main { padding:125px 24px 60px; overflow:auto; }
 .tex-logo-e { position:relative; top:.21em; text-transform:uppercase; margin-inline:-.14em -.09em; }
 .ProseMirror h1 { font-size:1.7em; }
 .ProseMirror h2 { font-size:1.4em; }
-.ProseMirror :is(ul,ol) { padding-inline-start:var(--list-leftmargin-1,2.5em); margin-block:var(--list-topsep,8pt); }
-.ProseMirror :is(ul,ol) > li { padding-inline-start:var(--list-labelsep,.5em); }
-.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) > li { padding-inline-start:0; }
-.ProseMirror :is(ul,ol) > li + li { margin-block-start:calc(var(--list-itemsep,4pt) + var(--list-parsep,4pt)); }
-.ProseMirror ul { list-style-type:disc; }
-.ProseMirror ul ul { list-style-type:"–"; }
-.ProseMirror ul ul ul { list-style-type:"∗"; }
-.ProseMirror ul ul ul ul { list-style-type:"·"; }
-.ProseMirror ul ul ul ul ul { list-style-type:square; }
-.ProseMirror ol > li::marker { content:counter(list-item) ". "; }
-.native-pending-list-marker::marker { content:var(--native-list-marker,normal); }
-/* A marker belongs to the li, outside its hidden paragraph. Keep other
-   items' DOM markers out of the active paragraph's clip. */
-body.native-tex-rich-edit main .ProseMirror:has(li > p[data-native-live-block])
-  li:not(:has(> p[data-native-live-block]))::marker { color:transparent; }
-.ProseMirror ol ol > li::marker { content:"(" counter(list-item, lower-alpha) ") "; }
-.ProseMirror ol ol ol > li::marker { content:counter(list-item, lower-roman) ". "; }
-.ProseMirror ol ol ol ol > li::marker { content:counter(list-item, upper-alpha) ". "; }
-.ProseMirror :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-2,2.2em); }
-.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-3,1.87em); }
-.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-4,1.7em); }
-.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:clamp(0px,100% - 10em,var(--list-leftmargin-5,1em)); }
-/* Imported lists can be deeper than the editor's ten visible levels. */
-.ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) {
-  padding-inline-start:0;
+/* The list reserves the TeX text column. Markers live in its gutter so
+   label width and selection never move the paragraph or its descendants. */
+.ProseMirror :is(ul,ol) {
+  --list-inset:var(--list-leftmargin-1,2.5em);
+  --list-gap:calc(var(--list-itemsep,4pt) + var(--list-parsep,4pt));
+  padding-inline-start:var(--list-inset);
+  margin-block:var(--list-topsep,8pt);
 }
-.ProseMirror li p { margin:0; }
-.ProseMirror li p + p { margin-block-start:var(--list-parsep,4pt); }
-.ProseMirror li.list-item-selected { position:relative; list-style:none; }
+.ProseMirror :is(ul,ol) :is(ul,ol) { --list-inset:var(--list-leftmargin-2,2.2em); margin-block:var(--list-parsep,4pt); }
+.ProseMirror li li > :is(ul,ol) { --list-inset:var(--list-leftmargin-3,1.87em); }
+.ProseMirror li li li > :is(ul,ol) { --list-inset:var(--list-leftmargin-4,1.7em); }
+.ProseMirror li li li li > :is(ul,ol) { --list-inset:var(--list-leftmargin-5,1em); }
+.ProseMirror li li li li li > :is(ul,ol) { --list-inset:var(--list-leftmargin-6,1em); }
+.ProseMirror li li li li li li li li li li > :is(ul,ol) { --list-inset:0px; }
+.ProseMirror > :is(ul,ol):first-child { margin-block-start:0; }
+.ProseMirror li { position:relative; list-style:none; }
+.ProseMirror li::marker { content:none; }
+.ProseMirror li:not([data-item-label])::before {
+  content:var(--lineae-marker);
+  position:absolute; inset-inline-end:100%; margin-inline-end:var(--list-labelsep,.5em); top:0;
+  width:max-content; white-space:pre; pointer-events:none;
+}
 .ProseMirror li.list-item-selected::before {
-  content:var(--list-prefix,"") counter(list-item,var(--list-counter,decimal)) var(--list-suffix,". ");
-  position:absolute;
-  inset-inline-end:calc(100% + .1em);
-  top:0;
-  padding:0 0 0 .3em;
-  border-radius:.35em;
-  color:light-dark(#4d6f9f,#b9d0ef);
-  background:light-dark(#e8f0fb,#2b3a50);
-  pointer-events:none;
+  border-radius:.35em; color:light-dark(#4d6f9f,#b9d0ef); background:light-dark(#e8f0fb,#2b3a50);
 }
-.ProseMirror li.list-item-selected[data-selected-marker]::before { content:attr(data-selected-marker); }
-.ProseMirror :is(ul,ol) > li[data-item-label] { position:relative; list-style:none; counter-increment:list-item 0; }
-.ProseMirror li[data-item-label]::marker,
-.ProseMirror li.list-item-selected[data-item-label]::before { content:none; }
+body.native-tex-rich-edit main .ProseMirror:has(li > p[data-native-live-block])
+  li:not(:has(> p[data-native-live-block]))::before { visibility:hidden; }
+.ProseMirror li > p { margin:0; }
+.ProseMirror li > p + p { margin-block-start:var(--list-parsep,4pt); }
+.ProseMirror li + li { margin-block-start:var(--list-gap); }
+.native-pending-list-marker::before { content:var(--lineae-marker); }
 .tex-item-label { position:absolute; inset-inline-end:calc(100% + .5em); inset-block-start:0; inline-size:max-content; white-space:nowrap; pointer-events:none; }
 .tex-item-label math-field { display:inline-block; font-size:inherit; vertical-align:baseline; min-width:0; padding:0; border:0; }
 .ProseMirror table { border-collapse:collapse; table-layout:auto; width:100%; }
@@ -351,9 +335,12 @@ body.native-tex-rich-edit main .ProseMirror:has(li > p[data-native-live-block])
 .ProseMirror sup,.ProseMirror sub { font-size:.7em; line-height:0; }
 .ProseMirror u[data-underline-style="double"] { text-decoration-line:underline; text-decoration-style:double; }
 .ProseMirror u[data-underline-style="wavy"] { text-decoration-line:underline; text-decoration-style:wavy; }
-.ProseMirror dl { margin:.5em 0; }
-.ProseMirror dd { margin-left:0; }
-.ProseMirror dd[data-term]::before { content:attr(data-term); font-weight:600; margin-right:.5em; }
+.ProseMirror dl { --description-inset:var(--list-leftmargin-1,2.5em); padding-inline-start:var(--description-inset); margin-block:var(--list-topsep,8pt); }
+.ProseMirror dd { margin:0; }
+.ProseMirror dd + dd { margin-block-start:calc(var(--list-itemsep,4pt) + var(--list-parsep,4pt)); }
+.ProseMirror dd > p + p { margin-block-start:var(--list-parsep,4pt); }
+.tex-description-term { float:inline-start; margin-inline-start:calc(-1 * var(--description-inset)); margin-inline-end:var(--list-labelsep,.5em);
+  min-inline-size:calc(var(--description-inset) - var(--list-labelsep,.5em)); font-weight:bold; pointer-events:none; }
 .ProseMirror table[data-booktabs] td,.ProseMirror table[data-booktabs] th { border-left:0; border-right:0; }
 .ProseMirror table[data-caption]::before { display:none; content:none; }
 .table-caption-widget { display:block; column-gap:var(--caption-label-sep,.5em); width:100%; margin:var(--caption-above-skip,10pt) 0 var(--caption-below-skip,0pt); color:inherit; font-size:1em; text-align:justify; }
@@ -973,22 +960,10 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror > h2:has(+ h3) { margin-bottom:5.71pt; }
 .document-page .ProseMirror [data-section-number]::before { content:attr(data-section-number); margin-inline-end:1em; }
 
-.document-page .ProseMirror :is(ul,ol) { margin:var(--list-topsep,7.9701pt) 0; padding-inline-start:var(--list-leftmargin-1,24pt); }
-.document-page .ProseMirror > :is(ul,ol):first-child { margin-top:0; }
-.document-page .ProseMirror li p { margin:0; }
-/* TeX's leftmargin already includes labelsep. Keep that gap for the label
-   while measuring the text column from the enclosing block. */
-.native-tex-hybrid .document-page .ProseMirror[data-native-article-lists] :is(ol,ul) > li { margin-inline-start:calc(-1 * var(--list-labelsep,.5em)); }
-.native-tex-hybrid .document-page .ProseMirror[data-native-article-lists] :is(ol,ul) :is(ol,ul) :is(ol,ul) :is(ol,ul) > li { margin-inline-start:0; }
-.native-tex-hybrid .document-page .ProseMirror[data-native-article-lists] > p + :is(ol,ul) { margin-block:calc(var(--list-topsep,7.9701pt) + var(--list-partopsep,1.9925pt)); }
-.native-tex-hybrid .document-page .ProseMirror[data-native-article-lists] li > p + :is(ol,ul) { margin-block-start:calc(var(--list-parsep,3.9851pt) + var(--native-nested-item-gap,0px)); }
-.document-page .ProseMirror li + li { margin-top:calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt)); }
-.native-tex-hybrid .document-page .ProseMirror li :is(ol,ul) > li + li { margin-top:var(--native-nested-item-gap,calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt))); }
-.native-tex-hybrid .document-page .ProseMirror li li :is(ol,ul) > li + li { margin-top:var(--native-deep-item-gap,calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt))); }
-.document-page .ProseMirror :is(ul,ol) :is(ul,ol) { margin:var(--list-parsep,3.9851pt) 0; padding-inline-start:clamp(0px,100% - 10em,var(--list-leftmargin-2,19.9253pt)); }
-.document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-3,18.6301pt); }
-.document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:var(--list-leftmargin-4,16.9365pt); }
-.document-page .ProseMirror :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) :is(ul,ol) { padding-inline-start:clamp(0px,100% - 10em,var(--list-leftmargin-5,9.9626pt)); }
+.native-tex-hybrid .ProseMirror[data-native-article-lists] > p + :is(ol,ul) { margin-block:calc(var(--list-topsep,8pt) + var(--list-partopsep,2pt)); }
+.native-tex-hybrid .ProseMirror[data-native-article-lists] li > p + :is(ol,ul) { margin-block-start:calc(var(--list-parsep,4pt) + var(--native-nested-item-gap)); }
+.native-tex-hybrid .ProseMirror[data-native-article-lists] li > :is(ol,ul) { --list-gap:var(--native-nested-item-gap); }
+.native-tex-hybrid .ProseMirror[data-native-article-lists] li li > :is(ol,ul) { --list-gap:var(--native-deep-item-gap); }
 
 .table-style-group { display:flex; flex-direction:column; justify-content:space-between; gap:4px; min-width:150px; padding:3px 7px; border-inline-end:1px solid light-dark(#e2e5eb,#3f4249); }
 .table-style-group:last-child { border-inline-end:0; }

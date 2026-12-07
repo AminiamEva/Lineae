@@ -190,7 +190,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const count=paragraph?.rows.reduce((n,row)=>n+Number(sheetFor(row.page)?.dataset.paintRevision===String(revision)),0)??0;
     if(maskOwner===paragraph && maskPage===number && masks.length===count && masks.every(m=>m.isConnected))return;
     for(const m of masks)m.remove();
-    maskOwner=paragraph;maskPage=number;masks=coverRows(paragraph,undefined,Boolean(block?.matches('li > p:first-child')));
+    maskOwner=paragraph;maskPage=number;masks=coverRows(paragraph,undefined,Boolean(block?.matches(':is(li,dd) > p:first-child')));
   }
   function clearRemovedInk(){
     for(const items of removedInk.values())for(const mask of items)mask.remove();
@@ -384,7 +384,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     return baseline+advance+Number(editor.dataset.nativeBelowShortDisplay)*scale;
   }
   function bodyReference(element,scale){
-    if(element?.matches('li > p:first-child')){
+    if(element?.matches(':is(li,dd) > p:first-child')){
       const sibling=element.parentElement.previousElementSibling;
       const prev=sibling?.firstElementChild,owner=prev && paragraphFor(prev);
       const start=owner?.stops?.get(0);
@@ -453,7 +453,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       // A focused list paragraph stays on the DOM plane throughout typing,
       // composition and complete TeX updates. Align the text origin instead
       // of shifting the whole overlay with every new caret advance.
-      if(paragraph.entry.hasLabel!==undefined && block.matches('li > p')){
+      if(paragraph.entry.hasLabel!==undefined && block.matches(':is(li,dd) > p')){
         if(paragraph.rows[0].page!==paragraph.rows.at(-1).page && paragraph.stops?.has(offset))
           return {offset,stop:physicalStop(paragraph,offset,scale)};
         const origin=paragraph.stops?.get(0);
@@ -664,8 +664,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const top=Math.max(Math.min(...shown.map(r=>r.top))+shiftY-1,viewport.top);
     const bottom=Math.min(Math.max(...shown.map(r=>r.bottom))+shiftY+1,viewport.bottom);
     const gutter=block.matches('h1,h2,h3')?32*scale:
-      block.matches('li > p:first-child') && (!paragraph || paragraph.rows[0].markerLeft!==undefined)?
-        parseFloat(getComputedStyle(block.closest('ul,ol')).paddingLeft)*scale:2;
+      block.matches(':is(li,dd) > p:first-child') && (!paragraph || paragraph.rows[0].markerLeft!==undefined)?
+        parseFloat(getComputedStyle(block.closest('ul,ol,dl')).paddingLeft)*scale:2;
     const left=Math.max(bounds.left+shiftX-gutter,box.left,viewport.left),right=Math.min(bounds.right+shiftX+2,box.right,viewport.left+panel.clientWidth);
     main.style.setProperty('--native-edit-clip','inset('+(top-host.top)+'px '+(host.right-right)+'px '+(host.bottom-bottom)+'px '+(left-host.left)+'px)');
     if(reference?.exact && !group.length){
@@ -744,7 +744,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
         discard(element);
       }else if(pending.owner!==paragraph || pending.stamp!==revision){
         for(const mask of pending.masks)mask.remove();
-        pending.masks=coverRows(paragraph);
+        pending.masks=coverRows(paragraph,undefined,element.matches(':is(li,dd) > p:first-child'));
         for(const row of paragraph?.rows??[])pending.pages.add(row.page);
         pending.owner=paragraph;pending.stamp=revision;
       }
@@ -780,12 +780,13 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const y=boundary(previous,node?.content.size??0,scale).y+delta;
     const last=visible.find(({box})=>y>=box.top && y<=box.bottom)??visible.at(-1);
     const end=last?.box.height?{page:Number(last.element.dataset.nativePage??last.element.dataset.pdfPage),y:(y-last.box.top)/last.box.height}:null;
-    const ink=snapshotDraft(previous,visible,metrics,delta,draftTargets,!owner);
+    const listStart=previous.matches(':is(li,dd) > p:first-child');
+    const ink=snapshotDraft(previous,visible,metrics,delta,draftTargets,listStart);
     discard(previous);
     if(ink.length || owner){
       const sheetNumbers=new Set(owner?.rows.map(r=>r.page));
       for(const item of ink)sheetNumbers.add(Number(item.parentElement.dataset.nativePage??item.parentElement.dataset.pdfPage));
-      pendingRows.set(previous,{ink,masks:coverRows(owner),pages:sheetNumbers,owner,stamp:revision,end});
+      pendingRows.set(previous,{ink,masks:coverRows(owner,undefined,listStart),pages:sheetNumbers,owner,stamp:revision,end});
     }
   }
   function update(){

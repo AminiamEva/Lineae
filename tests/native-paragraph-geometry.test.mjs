@@ -108,6 +108,22 @@ test('grouped undo and redo restore the exact authoring bytes, including after a
   assert.equal(history.matches(0,b),false);
 });
 const file='main.tex';
+test('a custom label, a discretionary hyphen and a continuation paragraph keep separate native hits',()=>{
+  const entries=[{text:'international',hasLabel:true,customLabel:true},{text:'More',hasLabel:false}]
+    .map((entry,position)=>({...entry,element:{},position}));
+  const lines=['Note:inter-','national','More'].map((text,i)=>{
+    const y=600+i*200;
+    return {x:100,y,h:90,d:20,items:Array.from(text,(c,j)=>['g',1,c.codePointAt(0),null,100+j*70,y,65])};
+  });
+  const fragments=[{page:1,first_line:1,last_line:3,xs:lines.map(l=>l.x),baselines:lines.map(l=>l.y)}];
+  const frame=paragraphFrame({placements:[{par_id:1,fragments}]},new Map([[1,{dl:{lines,page_width:3000,page_height:3000}}]]),
+    new Map([[1,{listParagraphs:entries}]]));
+  const first=frame.byElement.get(entries[0].element);
+  assert.equal(first.rows.length,2);
+  assert.equal(first.rows[0].glyphs[0].char,'i');
+  assert.ok(first.stops.get(5).upstream);
+  assert.equal(frame.byElement.get(entries[1].element).rows.length,1);
+});
 test('a number-only list item preserves ownership of the surrounding Chinese text',()=>{
   const entries=['好','','坏','好'].map((text,position)=>({element:{},text,position,hasLabel:true}));
   const lines=entries.map(({text},index)=>{

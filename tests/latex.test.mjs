@@ -940,3 +940,14 @@ test('source projection keeps opaque blocks read-only and confines edits to para
     value.slice(0, from) + insert + value.slice(to), source);
   assert.equal(applied, source.replace('行内。', '行内改。'));
 });
+import {listPresentation} from '../apps/web/latex/list-numbering.mjs';
+
+test('list labels share one ordinal across live, selected and pending presentations',()=>{
+  const items=[{}, {itemLabel:'Custom'}, {}, {itemLabel:''}, {}];
+  const list={type:{name:'orderedList'},attrs:{start:8},childCount:items.length,child:i=>({attrs:items[i]})};
+  const labels=listPresentation(list,2);
+  assert.deepEqual(labels.map(label=>label?.style.match(/lineae-item (\d+);/)?.[1]??null),['8',null,'9',null,'10']);
+  assert.match(labels[0].style,/"\(" counter\(lineae-item,lower-alpha\) "\)"/);
+  list.type.name='bulletList';list.attrs.marker='◦';
+  assert.equal(listPresentation(list,1)[0]['data-list-bullet'],'◦');
+});

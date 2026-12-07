@@ -154,6 +154,7 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0,targets,inclu
   const walker=doc.createTreeWalker(block,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
     acceptNode(n){
       if(n.nodeType===Node.TEXT_NODE || n.matches('math-field,img'))return NodeFilter.FILTER_ACCEPT;
+      if(n.matches('.tex-item-label,.tex-description-term'))return NodeFilter.FILTER_SKIP;
       return n.matches('.ProseMirror-widget,.ProseMirror-trailingBreak,.math-drag-handle')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
     },
   });
@@ -207,19 +208,19 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0,targets,inclu
   const fontBox=measure(block,label?.[0]);
   firstBaseline??=bounds.top+((parseFloat(style.paddingTop)||0)+fontBox.aboveLine)*scale;
   if(includeListMarker && block.matches('li > p:first-child')){
-    const item=block.parentElement,list=item.parentElement,style=getComputedStyle(item,'::marker');
-    if(!item.hasAttribute('data-item-label') && !item.classList.contains('list-item-selected')){
-      const place=point(bounds.left,firstBaseline);
+    const item=block.parentElement;
+    if(!item.hasAttribute('data-item-label')){
+      const style=getComputedStyle(item,'::before');
+      const gap=parseFloat(style.marginInlineEnd)||0;
+      const place=point(item.getBoundingClientRect().left-gap*scale,firstBaseline);
       const marker=doc.createElement('span');
       marker.className='native-pending-list-marker';
       copyTypography(marker,style);
-      const start=list.start || 1;
-      const ordinal=start+Array.prototype.indexOf.call(list.children,item);
-      Object.assign(marker.style,{display:'list-item',position:'absolute',top:place.top,left:place.left,
-        listStyleType:getComputedStyle(item).listStyleType,counterSet:'list-item '+ordinal,
-        transformOrigin:'0 0',transform:'scale('+scale+') translateY(-'+fontBox.aboveLine+'px)'});
-      marker.style.setProperty('--native-list-marker',style.content);
-      marker.append(doc.createTextNode('\u200b'));
+      if(item.hasAttribute('data-list-bullet'))marker.dataset.listBullet=item.dataset.listBullet;
+      marker.style.setProperty('--lineae-marker',item.style.getPropertyValue('--lineae-marker'));
+      Object.assign(marker.style,{position:'absolute',top:place.top,left:place.left,
+        whiteSpace:'pre',counterSet:getComputedStyle(item).counterSet,transformOrigin:'0 0',
+        transform:'scale('+scale+') translate(-100%,-'+fontBox.aboveLine+'px)'});
       place.group.append(marker);
     }
   }

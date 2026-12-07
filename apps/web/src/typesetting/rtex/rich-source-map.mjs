@@ -44,7 +44,7 @@ export function richSourceMap(view, {path, source, projection, composition, pref
     if (group.source !== bytes) return;
     const index = new Map(blocks.filter(b => b.count > 0).map(b => [b.index,b]));
     doc.forEach((node, offset, i) => {
-      const list=['orderedList','bulletList'].includes(node.type.name);
+      const list=['orderedList','bulletList','descriptionList'].includes(node.type.name);
       if (!list && !['paragraph','heading','mathBlock','table'].includes(node.type.name)) return;
       const b = index.get(i);
       if (!b) return;
@@ -66,12 +66,13 @@ export function richSourceMap(view, {path, source, projection, composition, pref
       if(list){
         let supported=true;
         node.descendants((child,relative,parent,index)=>{
-          if(['orderedList','bulletList','listItem'].includes(child.type.name))return true;
+          if(['orderedList','bulletList','listItem','descriptionList','descriptionItem'].includes(child.type.name))return true;
           const at=position+offset+1+relative,element=view.nodeDOM(at);
           if(!element || child.type.name!=='paragraph' ||
-             (!child.textContent.trim() && !(index===0 && parent.type.name==='listItem' && !child.content.size)) ||
+             (!child.textContent.trim() && !(index===0 && ['listItem','descriptionItem'].includes(parent.type.name) && !child.content.size)) ||
              !child.content.content.every(n=>n.isText)){supported=false;return false;}
-          listParagraphs.push({element,node:child,position:at,text:child.textContent,hasLabel:index===0 && parent.type.name==='listItem'});
+          listParagraphs.push({element,node:child,position:at,text:child.textContent,
+            hasLabel:index===0 && ['listItem','descriptionItem'].includes(parent.type.name),customLabel:parent.type.name==='descriptionItem'||parent.attrs.itemLabel!=null});
           return false;
         });
         if(!supported || !listParagraphs.length)return;

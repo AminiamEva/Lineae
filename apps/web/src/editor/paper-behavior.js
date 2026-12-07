@@ -7,7 +7,7 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { listMarkerCSS } from '../../latex/list-numbering.mjs';
+import { listMarkerCSS,listPresentation } from '../../latex/list-numbering.mjs';
 import {clean} from '../../latex/tblr.mjs';
 import { t } from '../ui/i18n.mjs';
 import { generalTikzPreviewWidget, openTikzStudio, tikzStagingFromPreamble, setTikzPreamble } from '../ui/tikz-studio.js';
@@ -1068,17 +1068,29 @@ export const PaperBehavior = Extension.create({
       for(const widget of captionWidgets.values())widget.destroy();
       captionWidgets.clear();
     });
-    const itemLabels=doc=>{
+    const listDecorations=doc=>{
       const decorations=[];
       doc.descendants((node,position)=>{
-        if(node.type.name!=='listItem'||!node.attrs.itemLabel)return;
+        if(node.type.name==='orderedList'||node.type.name==='bulletList'){
+          const path=doc.resolve(position);
+          let depth=1;
+          for(let d=1;d<=path.depth;d++)if(path.node(d).type===node.type)depth++;
+          const labels=listPresentation(node,depth);
+          node.forEach((item,offset,index)=>{
+            const start=position+1+offset;
+            if(labels[index])decorations.push(Decoration.node(start,start+item.nodeSize,labels[index]));
+          });
+        }
+        const description=node.type.name==='descriptionItem';
+        const term=description?node.attrs.term:node.type.name==='listItem'?node.attrs.itemLabel:null;
+        if(!term)return;
         decorations.push(Decoration.widget(position+2,()=>{
           const label=document.createElement('span');
-          label.className='tex-item-label';
-          renderCaptionPreview(label,clean(node.attrs.itemLabel));
+          label.className=description?'tex-description-term':'tex-item-label';
+          renderCaptionPreview(label,clean(term));
           for(const field of label.querySelectorAll('math-field'))field.tabIndex=-1;
           return label;
-        },{side:-1,key:'tex-item-label:'+node.attrs.itemLabel,ignoreSelection:true,stopEvent:()=>true}));
+        },{side:-1,key:node.type.name+':'+term,ignoreSelection:true,stopEvent:()=>true}));
       });
       return DecorationSet.create(doc,decorations);
     };
@@ -1101,8 +1113,8 @@ export const PaperBehavior = Extension.create({
       }),
       new Plugin({
         state: {
-          init: (_, state) => itemLabels(state.doc),
-          apply: (transaction, previous) => transaction.docChanged ? itemLabels(transaction.doc) : previous,
+          init: (_, state) => listDecorations(state.doc),
+          apply: (transaction, previous) => transaction.docChanged ? listDecorations(transaction.doc) : previous,
         },
         props: { decorations(state) { return this.getState(state); } },
       }),
@@ -1119,9 +1131,7 @@ export const PaperBehavior = Extension.create({
               // ancestor list marker.
               const ownEnd = position + 1 + (node.firstChild?.nodeSize ?? 0);
               if (to <= position + 1 || from >= ownEnd) return;
-              const parent = state.doc.resolve(position).parent;
               const attrs = { class: 'list-item-selected' };
-              if (parent.type.name === 'bulletList') attrs['data-selected-marker'] = parent.attrs.marker ?? '•';
               decorations.push(Decoration.node(position, position + node.nodeSize, attrs));
             });
             return DecorationSet.create(state.doc, decorations);
