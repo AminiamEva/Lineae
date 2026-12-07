@@ -1407,7 +1407,9 @@ function splitLuaParagraph(editor) {
   return editor.chain().splitBlock().command(({tr})=>{
     // Keep the new typing position transient. Only an empty paragraph that
     // the user explicitly leaves by pressing Enter gets a TeX line box.
-    if(!tr.doc.nodeAt(previous)?.attrs.blankLine)tr.setNodeAttribute(previous,'blankLine',true);
+    const line=tr.doc.nodeAt(previous);
+    if(!line.attrs.blankLine)tr.setNodeAttribute(previous,'blankLine',true);
+    tr.setSelection(TextSelection.create(tr.doc,previous+line.nodeSize+1));
     return true;
   }).run();
 }
