@@ -19,6 +19,19 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
   const nextPaint=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   const click=async text=>{const point=await paperPoint(text);await page.mouse.click(point.x,point.y);};
   const firstPage=()=>Object.values(frame().pages)[0].dl;
+  // Compare the JS layout itself: subtract a prose origin on each surface so
+  // moving the editing overlay to the selected cell cannot make this pass.
+  const tableOffset=await doc.evaluate(el=>{
+    const prose=[...el.querySelectorAll('p')].find(p=>p.textContent==='AfterQ');
+    const range=document.createRange();range.selectNodeContents(prose);
+    return el.querySelector('table').getBoundingClientRect().left-range.getClientRects()[0].left;
+  });
+  const dlAtOpen=firstPage(),canvasAtOpen=await sheet.locator('canvas').boundingBox();
+  const runs=dlAtOpen.lines.map(line=>({items:line.items,text:line.items.filter(i=>i[0]==='g').map(i=>String.fromCodePoint(i[2])).join('')}));
+  const grid=runs.find(run=>run.text.includes('second')),prose=runs.find(run=>run.text.includes('AfterQ'));
+  const ruleLeft=Math.min(...grid.items.filter(i=>i[0]==='r').map(i=>i[1]));
+  const nativeOffset=(ruleLeft-prose.items.find(i=>i[0]==='g')[4])*canvasAtOpen.width/dlAtOpen.page_width;
+  assert.ok(Math.abs(tableOffset-nativeOffset)<=1.5,`Unadjusted JS table offset ${tableOffset}, TeX ${nativeOffset}`);
   async function deletedInk(){
     await click('AfterQ');await page.keyboard.press('End');await nextPaint();
     const dl=firstPage(),box=await sheet.locator('canvas').boundingBox();

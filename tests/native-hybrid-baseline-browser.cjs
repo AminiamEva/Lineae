@@ -1014,6 +1014,13 @@ async function testDesktopDocument(browser, origin, initial) {
       '','After.','\\end{document}',''].join('\n');
     await page.locator('input#file').setInputFiles({name:'list.tex',mimeType:'text/plain',buffer:Buffer.from(listSource)});
     await expect.poll(()=>paintedSourceAfter(beforeList),{timeout:60000}).toContain('\\item Sub');
+    const printedEnds=sheet.locator('.native-paragraph-marks .native-rich-endmark:visible');
+    // Before/After and each of the three list items have a distinct end.
+    await expect(printedEnds).toHaveCount(5);
+    await marksToggle.click();
+    await expect(printedEnds).toHaveCount(0);
+    await marksToggle.click();
+    await expect(printedEnds).toHaveCount(5);
     const listDL=published.pages[1].dl;
     const sub=listDL.lines.find(l=>l.items.some(g=>g[0]==='g' && g[2]===83));
     const listBox=await sheet.locator('canvas').boundingBox();

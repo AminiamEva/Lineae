@@ -16,44 +16,46 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   let number=1, anchor=null, block=null, frame=0, layout=null, revision=-1, composing=false;
   let pin=null, paintedDocument=null, clickedBoundary=null;
   let maskOwner=null, maskPage=0, marker=null, finishMark=null, masks=[];
-  const blankMarks=new Map();
-  let hiddenBlank=null,blankRows=[];
-  function hideLiveBlank(owner){
-    const next=owner && blankMarks.get(mountedElement(owner.entry));
-    if(hiddenBlank===next)return;
-    if(hiddenBlank)hiddenBlank.hidden=false;
+  const paragraphMarks=new Map();
+  let hiddenMarks=null,markedParagraphs=[];
+  function hideLiveMarks(owner){
+    const next=owner && paragraphMarks.get(mountedElement(owner.entry));
+    if(hiddenMarks===next)return;
+    if(hiddenMarks)hiddenMarks.hidden=false;
     if(next)next.hidden=true;
-    hiddenBlank=next;
+    hiddenMarks=next;
   }
-  function paintBlankMarks(){
+  function paintParagraphMarks(){
     const scale=page.currentCSSZoom||1;
     const kept=new Set();
-    for(const owner of blankRows){
-      const row=owner.rows[0],sheet=sheetFor(row.page);
+    for(const owner of markedParagraphs){
+      const blank=owner.entry.text==='';
+      const row=owner.rows.at(-1),sheet=sheetFor(row.page);
       const element=mountedElement(owner.entry);
       if(!sheet || sheet.dataset.paintRevision!==String(revision) || !matches(owner,element))continue;
       kept.add(element);
       const style=getComputedStyle(element),size=parseFloat(style.fontSize)*scale;
       const indent=(parseFloat(style.textIndent)||0)*scale;
-      let group=blankMarks.get(element);
+      let group=paragraphMarks.get(element);
       if(!group){
-        group=document.createElement('div');group.className='native-blank-marks';
+        group=document.createElement('div');
         group.setAttribute('aria-hidden','true');
         const stroke=document.createElement('span');stroke.className='native-pending-indent';
         group.append(stroke,paragraphEndMarker(page.ownerDocument));
-        blankMarks.set(element,group);
+        paragraphMarks.set(element,group);
       }
       if(group.parentElement!==sheet)sheet.append(group);
-      group.style.left=row.origin*100+'%';
+      group.className=blank?'native-blank-marks':'native-paragraph-marks';
+      group.style.left=(blank?row.origin:row.right)*100+'%';
       group.style.top='calc('+row.baseline*100+'% + '+markCenter(0,size)+'px)';
       const stroke=group.firstChild,end=group.lastChild;
-      stroke.hidden=indent<=6*scale;
+      stroke.hidden=!blank || indent<=6*scale;
       Object.assign(stroke.style,{left:2*scale+'px',width:Math.max(0,indent-6*scale)+'px',height:6*scale+'px'});
-      Object.assign(end.style,{left:indent+3*scale+'px',top:'0px',fontSize:parseFloat(style.lineHeight)*scale*.55+'px'});
+      Object.assign(end.style,{left:(blank?indent:0)+3*scale+'px',top:'0px',fontSize:parseFloat(style.lineHeight)*scale*.55+'px'});
     }
-    for(const [element,group] of blankMarks)if(!kept.has(element)){
-      group.remove();blankMarks.delete(element);
-      if(hiddenBlank===group)hiddenBlank=null;
+    for(const [element,group] of paragraphMarks)if(!kept.has(element)){
+      group.remove();paragraphMarks.delete(element);
+      if(hiddenMarks===group)hiddenMarks=null;
     }
   }
   const removedInk=new Map();
@@ -258,7 +260,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     marker.style.left=stop.x*100+'%';marker.style.top=stop.y*100+'%';
     marker.style.height=height+'px';marker.style.transform='translateY(-'+rise+'px)';
     const end=paragraph.stops.get(paragraph.entry.text.length);
-    if(end && !blankMarks.has(paragraph) && block.matches('p') && page.dataset.formattingMarks==='true'){
+    if(end && !paragraphMarks.has(block) && block.matches('p') && page.dataset.formattingMarks==='true'){
       if(!finishMark)finishMark=paragraphEndMarker(page.ownerDocument);
       const last=sheetFor(end.row.page);
       if(last && last.dataset.paintRevision===String(revision)){
@@ -667,9 +669,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const left=Math.max(bounds.left+shiftX-gutter,box.left,viewport.left),right=Math.min(bounds.right+shiftX+2,box.right,viewport.left+panel.clientWidth);
     main.style.setProperty('--native-edit-clip','inset('+(top-host.top)+'px '+(host.right-right)+'px '+(host.bottom-bottom)+'px '+(left-host.left)+'px)');
     if(reference?.exact && !group.length){
-      hideLiveBlank(null);
+      hideLiveMarks(null);
       mask(null);confirmedCaret(target,paragraph,parseFloat(getComputedStyle(block).lineHeight)*scale||16,point.rise);
-    }else{hideLiveBlank(paragraph);clearExact();mask(paragraph??null);}
+    }else{hideLiveMarks(paragraph);clearExact();mask(paragraph??null);}
   }
   // A paragraph leaving the editing plane remains visible until the page
   // that contains its replacement has actually been painted.
@@ -1152,12 +1154,13 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     present(next,stamp,doc=null,complete=true){
       layout=next;revision=stamp;paintedDocument=complete?doc:null;
       positions?.bind(layout,doc);
-      blankRows=Array.from(layout?.byPosition.values()??[]).filter(owner=>owner.entry.node?.attrs.blankLine && owner.entry.text==='');
-      paintBlankMarks();
+      markedParagraphs=Array.from(layout?.byPosition.values()??[]).filter(({entry})=>
+        entry.node?.type.name==='paragraph' && (entry.text || entry.node.attrs.blankLine || entry.hasLabel));
+      paintParagraphMarks();
       settlePending();
       if(document.body.classList.contains('native-tex-rich-edit'))update();
     },
-    painted(){paintBlankMarks();settlePending();update();},
+    painted(){paintParagraphMarks();settlePending();update();},
     hit:verifiedHit,draftHit,liveLineEnd,
     retainActive(){if(block)retainText(block);},
     mixedGlyphHit,
@@ -1176,7 +1179,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     },
     update:schedule,measureTypographyChange,
     clear(retain=false){
-      hideLiveBlank(null);
+      hideLiveMarks(null);
       browserMovedCaret=false;
       liveMathBlocks=[];main.classList.remove('native-formula-edit');
       if(retain)retainText(block);

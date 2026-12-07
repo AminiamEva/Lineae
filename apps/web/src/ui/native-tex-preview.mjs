@@ -1434,6 +1434,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         error=detail||error||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
         if(event.captureDiagnostic)void recoverCapture(eventRevision,detail);
       } else {
+        // Column widths and rules belong to one grid. Keep the editable grid
+        // until a complete page layout can publish its replacement.
+        if(event.event==='ParagraphUpdate' && richSources.get(eventRevision)?.owners?.get(event.par_id)?.table)return;
         if(mode==='canvas')renderer.accept(event);
         else if(event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);
       }
