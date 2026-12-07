@@ -5,6 +5,7 @@ import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import { Extension } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
+import { ReplaceStep } from '@tiptap/pm/transform';
 import { closeHistory } from '@tiptap/pm/history';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { listMarkerCSS,listPresentation } from '../../latex/list-numbering.mjs';
@@ -1114,7 +1115,18 @@ export const PaperBehavior = Extension.create({
       new Plugin({
         state: {
           init: (_, state) => listDecorations(state.doc),
-          apply: (transaction, previous) => transaction.docChanged ? listDecorations(transaction.doc) : previous,
+          apply(transaction,previous){
+            if(!transaction.docChanged)return previous;
+            // Typing in a paragraph moves decoration positions but cannot
+            // change a list's nesting, counter or authored label.
+            const inlineOnly=transaction.steps.every((step,i)=>{
+              if(!(step instanceof ReplaceStep) || step.slice.openStart || step.slice.openEnd)return false;
+              const before=transaction.docs[i],from=before.resolve(step.from);
+              return from.parent.isTextblock && from.sameParent(before.resolve(step.to)) &&
+                step.slice.content.content.every(node=>node.isInline);
+            });
+            return inlineOnly?previous.map(transaction.mapping,transaction.doc):listDecorations(transaction.doc);
+          },
         },
         props: { decorations(state) { return this.getState(state); } },
       }),

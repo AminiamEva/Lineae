@@ -124,6 +124,18 @@ test('a custom label, a discretionary hyphen and a continuation paragraph keep s
   assert.ok(first.stops.get(5).upstream);
   assert.equal(frame.byElement.get(entries[1].element).rows.length,1);
 });
+test('inline math in one item does not remove the verified caret rows on either side',()=>{
+  const entries=['Alpha',null,'Omega'].map((text,position)=>({text,position,element:{},hasLabel:true}));
+  const lines=['1.Alpha','2.x','+y','3.Omega'].map((s,i)=>{
+    const y=200+100*i;
+    return {x:0,y,h:50,d:10,items:Array.from(s,(c,j)=>['g',1,c.codePointAt(0),null,j*45,y,40])};
+  });
+  const fragments=[{page:1,first_line:1,last_line:4,xs:lines.map(l=>l.x),baselines:lines.map(l=>l.y)}];
+  const frame=paragraphFrame({placements:[{par_id:1,fragments}]},new Map([[1,{dl:{lines,page_width:1000,page_height:1000}}]]),
+    new Map([[1,{listParagraphs:entries}]]));
+  assert.deepEqual([...frame.byPosition.keys()],[0,2]);
+  assert.equal(frame.byPosition.get(2).stops.get(0).y,.5);
+});
 test('a number-only list item preserves ownership of the surrounding Chinese text',()=>{
   const entries=['好','','坏','好'].map((text,position)=>({element:{},text,position,hasLabel:true}));
   const lines=entries.map(({text},index)=>{

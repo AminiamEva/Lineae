@@ -1211,6 +1211,17 @@ async function verifySelectionGeometry(page, paper, importSource) {
     });
     assert.ok(marker && marker!=='rgba(0, 0, 0, 0)','The selected list item marker gets a pale highlight: '+marker);
 
+    await importSource(['\\begin{enumerate}[start=8]','\\item Eight','\\item[Custom] Labelled',
+      '\\item Nine','\\begin{itemize}','\\item Nested bullet','\\end{itemize}',
+      '\\end{enumerate}'].join('\n'));
+    const items=paper.locator('ol > li');
+    assert.deepEqual(await items.evaluateAll(nodes=>nodes.map(node=>
+      node.hasAttribute('data-item-label')?node.dataset.itemLabel:getComputedStyle(node).counterSet)),
+      ['lineae-item 8','Custom','lineae-item 9']);
+    const widths=await items.evaluateAll(nodes=>[nodes[0],nodes[2],nodes[2].querySelector('li')].map(node=>
+      parseFloat(getComputedStyle(node,'::before').width)));
+    assert.ok(widths.every(width=>width>0),'Ordered and nested bullet markers have visible ink boxes');
+
     await importSource('Rapid caret');
     await paper.locator(':scope > p').click();
     await page.keyboard.press('End');

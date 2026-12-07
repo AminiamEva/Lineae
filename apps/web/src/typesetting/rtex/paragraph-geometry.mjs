@@ -110,44 +110,70 @@ export function paragraphSelectionRows(paragraph,from,to,whole=false){
 
 // rtex reports one source placement for an entire list, including nested
 // lists. Give each editor paragraph only the rows whose glyphs match it.
+function matchListParagraph(entry,rows,next,limit){
+  const first=rows[next];
+  if(!first)return null;
+  const body=entry.text.replace(/\s/gu,'').normalize('NFD');
+  let group=null,prefix='';
+  // A label belongs only to the first row. Match complete shaped glyphs,
+  // then verify the authored paragraph with the normal text caret mapper.
+  for(let skip=0;skip<=first.glyphs.length;skip++){
+    if(skip)prefix+=first.glyphs[skip-1].char;
+    if(skip && !entry.hasLabel)break;
+    if(!skip && entry.hasLabel && !body)continue;
+    if(skip && !entry.customLabel && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
+    const glyphs=first.glyphs.slice(skip);
+    if(!glyphs.length && body && !entry.customLabel)continue;
+    const origin=glyphs[0]?.left??first.right;
+    const start={...first,origin,left:origin,glyphs,markerLeft:skip?first.left:undefined};
+    const owned=[start];
+    let offset=0;
+    for(let index=next;index<limit;index++){
+      const row=index===next?start:rows[index];
+      if(index!==next)owned.push(row);
+      let ink=row.glyphs.map(g=>g.char).join('').replace(/\s/gu,'').normalize('NFD');
+      if(!body.startsWith(ink,offset) && ink.endsWith('-'))ink=ink.slice(0,-1);
+      if(!body.startsWith(ink,offset))break;
+      offset+=ink.length;
+      if(offset!==body.length)continue;
+      if(caretStops(owned,entry))group={entry,rows:owned};
+      break;
+    }
+    if(group)break;
+  }
+  return group;
+}
+
 function listRowGroups(entries,rows){
   const groups=[];
-  let next=0;
-  for(const entry of entries){
-    const first=rows[next];
-    if(!first)return [];
-    const body=entry.text.replace(/\s/gu,'').normalize('NFD');
-    let group=null,prefix='';
-    // A label belongs only to the first row. Match complete shaped glyphs,
-    // then verify the authored paragraph with the normal text caret mapper.
-    for(let skip=0;skip<=first.glyphs.length;skip++){
-      if(skip)prefix+=first.glyphs[skip-1].char;
-      if(skip && !entry.hasLabel)break;
-      if(!skip && entry.hasLabel && !body)continue;
-      if(skip && !entry.customLabel && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
-      const glyphs=first.glyphs.slice(skip);
-      if(!glyphs.length && body && !entry.customLabel)continue;
-      const origin=glyphs[0]?.left??first.right;
-      const start={...first,origin,left:origin,glyphs,markerLeft:skip?first.left:undefined};
-      const owned=[start];
-      let offset=0;
-      for(let index=next;index<rows.length;index++){
-        const row=index===next?start:rows[index];
-        if(index!==next)owned.push(row);
-        let ink=row.glyphs.map(g=>g.char).join('').replace(/\s/gu,'').normalize('NFD');
-        if(!body.startsWith(ink,offset) && ink.endsWith('-'))ink=ink.slice(0,-1);
-        if(!body.startsWith(ink,offset))break;
-        offset+=ink.length;
-        if(offset!==body.length)continue;
-        if(caretStops(owned,entry))group={entry,rows:owned};
-        break;
-      }
-      if(group)break;
-    }
+  let first=0,last=rows.length;
+  const opaque=entries.findIndex(entry=>entry.text===null);
+  const prefix=opaque<0?entries.length:opaque;
+  for(let i=0;i<prefix;i++){
+    const group=matchListParagraph(entries[i],rows,first,last);
     if(!group)return [];
-    groups.push(group);next+=group.rows.length;
+    groups.push(group);first+=group.rows.length;
   }
-  return next===rows.length?groups:[];
+  if(opaque<0)return first===last?groups:[];
+
+  // TeX gives one placement to the whole list. For a formula, table or
+  // unknown macro, keep verified neighbours working from the two known
+  // ends; never assign interior rows by counting editor blocks.
+  const suffix=[];
+  for(let i=entries.length-1;i>opaque && entries[i].text!==null;i--){
+    const entry=entries[i],size=entry.text.normalize('NFD').length;
+    let trailing=0,matched=false;
+    for(let start=last-1;start>=first && trailing<=size;start--){
+      const group=matchListParagraph(entry,rows,start,last);
+      if(group && start+group.rows.length===last){
+        suffix.push(group);last=start;matched=true;break;
+      }
+      const ink=rows[start].glyphs.map(g=>g.char).join('').replace(/\s/gu,'').replace(/-$/,'');
+      trailing+=ink.normalize('NFD').length;
+    }
+    if(!matched)break;
+  }
+  return groups.concat(suffix.reverse());
 }
 
 export function paragraphFrame(layout, pages, owners, warm) {

@@ -64,18 +64,18 @@ export function richSourceMap(view, {path, source, projection, composition, pref
       const simple = node.isTextblock && node.content.content.every(child => child.isText || child.type.name === 'hardBreak');
       const listParagraphs=[];
       if(list){
-        let supported=true;
         node.descendants((child,relative,parent,index)=>{
           if(['orderedList','bulletList','listItem','descriptionList','descriptionItem'].includes(child.type.name))return true;
           const at=position+offset+1+relative,element=view.nodeDOM(at);
-          if(!element || child.type.name!=='paragraph' ||
-             (!child.textContent.trim() && !(index===0 && ['listItem','descriptionItem'].includes(parent.type.name) && !child.content.size)) ||
-             !child.content.content.every(n=>n.isText)){supported=false;return false;}
-          listParagraphs.push({element,node:child,position:at,text:child.textContent,
-            hasLabel:index===0 && ['listItem','descriptionItem'].includes(parent.type.name),customLabel:parent.type.name==='descriptionItem'||parent.attrs.itemLabel!=null});
+          const hasLabel=index===0 && ['listItem','descriptionItem'].includes(parent.type.name);
+          const simple=element && child.type.name==='paragraph' &&
+            (child.textContent.trim() || hasLabel && !child.content.size) &&
+            child.content.content.every(n=>n.isText || n.type.name==='hardBreak');
+          listParagraphs.push({element,node:child,position:at,text:simple?child.textBetween(0,child.content.size,'','\n'):null,
+            hasLabel,customLabel:parent.type.name==='descriptionItem'||parent.attrs.itemLabel!=null});
           return false;
         });
-        if(!supported || !listParagraphs.length)return;
+        if(!listParagraphs.length)return;
       }
       group.entries.push({element,node,position:position+offset,listParagraphs:list?listParagraphs:null, text:simple ? node.textBetween(0,node.content.size,'','\n') : null,
         heading:node.type.name === 'heading', table:node.type.name === 'table', start:from, end:from + raw.length});
