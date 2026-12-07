@@ -491,9 +491,9 @@ function paperFormatting(editor = null) {
           const {empty,$from}=view.state.selection;
           if(!composing && !view.composing && !event.isComposing && event.cancelable &&
              event.inputType==='insertText' && event.data && !/[\r\n]/.test(event.data) &&
-             empty && $from.depth===1 && $from.parent.type.name==='paragraph' && !$from.parent.content.size &&
+             empty && $from.depth && $from.parent.type.name==='paragraph' && !$from.parent.content.size &&
              document.body.classList.contains('native-tex-rich-edit') &&
-             ($from.parent.attrs.blankLine || view.state.doc.maybeChild($from.index(0)-1)?.attrs.blankLine)){
+             ($from.parent.attrs.blankLine || $from.node(-1).maybeChild($from.index(-1)-1)?.attrs.blankLine)){
             event.preventDefault();
             const {pos}=$from;
             const insert=()=>view.state.tr.insertText(event.data,pos);

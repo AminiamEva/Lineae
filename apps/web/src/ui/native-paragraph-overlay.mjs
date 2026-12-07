@@ -294,7 +294,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(y===undefined && element.parentElement===editor && editor.hasAttribute('data-native-top-skip')){
       const line=parseFloat(getComputedStyle(editor).lineHeight)*scale;
       let prev=element.previousElementSibling;
-      while(prev?.matches('p:empty,p:has(> br:only-child)'))prev=prev.previousElementSibling;
+      while(prev?.matches('p:empty,p:has(> br:only-child)') && !currentNode(prev)?.attrs.blankLine)
+        prev=prev.previousElementSibling;
       let preceding;
       if(!prev && targetPage===1 && !page.querySelector('#document-meta')?.textContent.trim()){
         preceding=(parseFloat(getComputedStyle(page).paddingTop)+Number(editor.dataset.nativeTopSkip))*scale;

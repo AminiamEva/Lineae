@@ -955,6 +955,15 @@ async function testDesktopDocument(browser, origin, initial) {
     assert.deepEqual(await doc.evaluate(el=>[el.editor.state.doc.childCount,el.editor.state.selection.$head.index(0)]),[2,1],
       'Forward Delete at the end of the document leaves the empty input line under the caret');
     await freshPage();
+    const beforeLeadingLines=revision;
+    await page.keyboard.type('suffix');
+    await page.keyboard.press('Home');
+    for(let i=0;i<3;i++)await page.keyboard.press('Enter');
+    assert.deepEqual(await doc.evaluate(el=>el.editor.state.doc.content.content.map(p=>
+      [p.textContent,p.attrs.blankLine])),[['',true],['',true],['',true],['suffix',false]]);
+    await expect.poll(()=>paintedSourceAfter(beforeLeadingLines),{timeout:60000}).toMatch(
+      /(?:\\strut\{\}\s+){3}suffix/);
+    await freshPage();
     console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
     await freshPage();
     const beforeSequence=revision, draftStarts=[];
