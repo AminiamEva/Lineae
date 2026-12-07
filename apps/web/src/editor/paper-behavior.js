@@ -719,7 +719,12 @@ export const PaperBehavior = Extension.create({
         },
         explicitIndent: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.explicitIndent==='true',renderHTML:({explicitIndent})=>explicitIndent?{'data-explicit-indent':'true'}:{}},
         afterDisplay: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.afterDisplay==='true',renderHTML:({afterDisplay})=>afterDisplay?{'data-after-display':'true'}:{}},
-        blankLine: {default:false,keepOnSplit:false,rendered:false},
+        blankLine: {
+          default:false,
+          keepOnSplit:false,
+          parseHTML:element=>element.dataset.blankLine==='true',
+          renderHTML:({blankLine})=>blankLine?{'data-blank-line':'true'}:{},
+        },
         indentLevel: {
           default: 0,
           parseHTML: element => Number(element.dataset.indentLevel) || 0,
