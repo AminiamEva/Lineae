@@ -193,10 +193,21 @@ export function paragraphHit(frame,page,x,y) {
   if(!hits.length && x>=0 && x<=1){
     // Prefer ink under the pointer. In the trailing whitespace pick the
     // rightmost occupied row on this baseline, including in multi-column text.
+    // TeX's ink box can end at the baseline of a line with no descenders.
+    // Include nearby leading, preferring the nearest ink band before using
+    // horizontal distance to choose among columns on that same band.
+    const gap=row=>Math.max(0,row.top-y,y-row.bottom);
     const candidates=(frame?.byPage.get(page)??[]).filter(({row})=>
-      x>row.right && y>=row.top && y<=row.bottom).sort((a,b)=>b.row.right-a.row.right);
+      x>row.right && gap(row)<=Math.max(.002,(row.bottom-row.top)*.6))
+      .sort((a,b)=>gap(a.row)-gap(b.row)||b.row.right-a.row.right);
     const found=candidates[0];
-    if(!found || found.paragraph.entry.table || !found.paragraph.stops)return null;
+    if(!found || found.paragraph.entry.table)return null;
+    if(!found.paragraph.stops){
+      const {entry,rows}=found.paragraph;
+      if(entry.node?.isTextblock && found.row===rows.at(-1))
+        return {element:entry.element,offset:entry.node.content.size,wholeBlockEnd:true};
+      return null;
+    }
     const edge=paragraphLineEdge(found.paragraph.stops,found.row,true);
     return edge?{element:found.paragraph.entry.element,text:found.paragraph.entry.text,...edge}:null;
   }

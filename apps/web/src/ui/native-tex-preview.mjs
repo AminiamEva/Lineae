@@ -1710,11 +1710,18 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     pressedPaper=null;
     if(event.target.closest?.('.native-title-hit'))return;
     const surface=event.target.closest?.('canvas'),sheet=surface?.parentElement;
+    if(event.button===0 && richEditing && sheet){
+      const end=overlay?.liveLineEnd(event.clientX,event.clientY);
+      if(end && focusRichOffset?.(end.element,end.offset,event.shiftKey)){
+        overlay.reveal(end.element,undefined,undefined,end);
+        event.preventDefault();event.stopPropagation();return;
+      }
+    }
     const draft=event.button===0 && sheet && isDocumentMode?.() && overlay?.draftHit(sheet,event.clientX,event.clientY);
     if(draft){
       const page=Number(sheet.dataset.nativePage??sheet.dataset.pdfPage??1);
       if(richEditing)overlay.retainActive();
-      showRichEditor(page);overlay.reveal(draft.element);
+      showRichEditor(page);overlay.reveal(draft.element,undefined,undefined,draft);
       if(draft.field){
         const rect=draft.field.shadowRoot?.querySelector('.ML__latex')?.getBoundingClientRect();
         if(rect)focusRichMath(draft.field,{left:rect.left+rect.width*draft.x,top:rect.top+rect.height*draft.y});

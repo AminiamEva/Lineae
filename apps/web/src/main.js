@@ -43,6 +43,7 @@ import {splicePreamble} from './project/include-document.mjs';
 import {installFloatingToolbar} from './ui/floating-toolbar.js';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
+import {visualLineEnd} from './editor/visual-line-end.mjs';
 import {installEnableCtex} from './ui/enable-ctex.mjs';
 import {analyzeCtexSource,hasHanDocumentText,setCtexEnabled} from '../latex/ctex-source.mjs';
 import {resolveChineseProfile} from '../latex/chinese-profile.mjs';
@@ -983,6 +984,19 @@ function installMarginSelection(editor,page,paper) {
     if (event.button!==0 || event.isComposing) return;
     const paperRect=paper.getBoundingClientRect();
     const pageRect=page.getBoundingClientRect();
+    if(!document.body.classList.contains('native-tex-hybrid') && event.clientX>=paperRect.right && event.clientX<=pageRect.right){
+      const probe=editor.view.posAtCoords({left:paperRect.right-1,top:event.clientY});
+      if(!probe)return;
+      const head=editor.state.doc.resolve(probe.pos);
+      if(!head.depth || !head.parent.isTextblock)return;
+      const end=visualLineEnd(editor.view,editor.view.nodeDOM(head.before()),event.clientX,event.clientY);
+      if(end){
+        const pos=head.start()+end.offset;
+        editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,event.shiftKey?editor.state.selection.anchor:pos,pos)));
+        editor.view.focus();event.preventDefault();
+      }
+      return;
+    }
     if (event.clientX>=paperRect.left || event.clientX<pageRect.left) return;
     const block=blockAt(event.clientY);
     if (!block) return;
@@ -4825,7 +4839,12 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
             continue;
           }
         }
-        if(left<bounds.left||left>bounds.right||top<bounds.top||top>bounds.bottom)continue;
+        if(left<bounds.left||top<bounds.top||top>bounds.bottom)continue;
+        if(!candidate.matches('.math-display') && !candidate.closest('td,th')){
+          const end=visualLineEnd(editor.view,candidate,left,top);
+          if(end){block=candidate;emptyStart=editor.view.posAtDOM(block,0)+end.offset;break;}
+        }
+        if(left>bounds.right)continue;
         if(candidate.matches('.math-display')){block=candidate;break;}
         const range=document.createRange();
         range.selectNodeContents(candidate);

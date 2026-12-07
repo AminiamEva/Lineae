@@ -1,3 +1,4 @@
+import {visualLineEnd} from '../editor/visual-line-end.mjs';
 import {blinkCaret} from '../editor/caret-motion.js';
 import {paragraphHit,paragraphLineEdge,paragraphSelectionRows,printedGlyphOffset} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {nativeEditMetrics,textBoundary} from './native-edit-metrics.mjs';
@@ -978,10 +979,11 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   function draftHit(sheet,x,y){
     const inside=r=>r.width>0 && r.height>0 && x>=r.left && x<=r.right && y>=r.top && y<=r.bottom;
     const range=document.createRange(),view=editor.editor.view;
+    let trailing=null;
     // Pending ink is intentionally inert. Route a click through its recorded
     // source only while the same field or text slice is still mounted.
     for(const [element,pending] of pendingRows){
-      if(!element.matches("p,.math-display"))continue;
+      if(!element.matches('p,h1,h2,h3,h4,h5,h6,pre,.math-display'))continue;
       for(const group of pending.ink){
         if(group.parentElement!==sheet || !editor.contains(element))continue;
         for(const ink of group.children){
@@ -998,8 +1000,14 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
           // CJK layout decorations can have zero line-height while their
           // shaped glyphs remain visible outside the containing span.
           range.selectNodeContents(copy);
-          if(!inside(range.getBoundingClientRect()))continue;
+          const line=range.getBoundingClientRect();
           const at=view.posAtDOM(element,0);
+          if(line.height && y>=line.top && y<=line.bottom && x>line.right &&
+             (!trailing || line.right>trailing.right)){
+            const pos=view.posAtDOM(source,start+copy.length);
+            trailing={element,offset:pos-at,right:line.right,upstream:true};
+          }
+          if(!inside(line))continue;
           for(const {index,segment} of draftClusters.segment(copy.data)){
             range.setStart(copy,index);range.setEnd(copy,index+segment.length);
             const rect=range.getBoundingClientRect();
@@ -1012,7 +1020,12 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
         }
       }
     }
-    return null;
+    return trailing;
+  }
+  function liveLineEnd(x,y){
+    if(!block?.matches('p,h1,h2,h3,h4,h5,h6,pre') || !editor.contains(block) ||
+       main.classList.contains('native-ink-confirmed') || tableFor(block))return null;
+    return visualLineEnd(editor.editor.view,block,x,y);
   }
   function verifiedHit(pageNumber,x,y){
     if(sheetFor(pageNumber)?.dataset.paintRevision!==String(revision))return null;
@@ -1020,7 +1033,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!hit)return null;
     const owner=layout.byElement.get(hit.element),element=mountedElement(owner.entry);
     if(!element?.isConnected)return null;
-    if(hit.table)return matches(owner,element)?{...hit,element}:null;
+    if(hit.table || hit.wholeBlockEnd)return matches(owner,element)?{...hit,element}:null;
     if(editingText(element)===hit.text)return {...hit,element};
     // The still-painted paragraph can have become two live halves around
     // an inserted display. Prove the surviving inline contents and their
@@ -1095,6 +1108,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(tableFor(block)?.contains(event.target))return;
     if(block.contains(event.target)&&!block.textContent.trim())return;
     if(event.target.closest('math-field,button,input,img,[contenteditable=false]'))return;
+    const end=liveLineEnd(event.clientX,event.clientY);
+    if(end && selectOffset?.(end.element,end.offset,event.shiftKey)){
+      clickedBoundary=end;update();event.preventDefault();event.stopPropagation();return;
+    }
     const range=document.createRange();
     const clickedBlock=event.target.closest('p,.math-display');
     range.selectNodeContents(liveMathBlocks.includes(clickedBlock)?clickedBlock:block);
@@ -1141,7 +1158,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(document.body.classList.contains('native-tex-rich-edit'))update();
     },
     painted(){paintBlankMarks();settlePending();update();},
-    hit:verifiedHit,draftHit,
+    hit:verifiedHit,draftHit,liveLineEnd,
     retainActive(){if(block)retainText(block);},
     mixedGlyphHit,
     focusCell(hit){

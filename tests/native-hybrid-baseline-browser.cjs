@@ -1052,6 +1052,15 @@ async function testDesktopDocument(browser, origin, initial) {
       await page.keyboard.type('Inside');
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       itemDraft=(await glyphPositions()).glyphs[0];
+      await page.keyboard.press('Home');
+      const itemY=await doc.locator('li p').filter({hasText:'Inside'}).evaluate(p=>{
+        const range=document.createRange();range.selectNodeContents(p);
+        const rect=range.getBoundingClientRect();return (rect.top+rect.bottom)/2;
+      });
+      await page.mouse.click(listBox.x+listBox.width*.96,itemY);
+      await page.keyboard.type('?');
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'Inside?',
+        'Clicking the right paper margin edits the end of the live list row before TeX responds');
     }finally{holdUpdate=null;finishItem();}
     await expect.poll(()=>paintedSourceAfter(beforeNewItem),{timeout:60000}).toContain('\\item Inside');
     const updated=published.pages[1].dl,firstLetter=updated.lines.flatMap(l=>l.items).find(g=>g[0]==='g' && g[2]===73);
@@ -1079,6 +1088,11 @@ async function testDesktopDocument(browser, origin, initial) {
       await expect(retained).toHaveCount(1);
       await expect(retained.locator('.native-pending-list-marker')).toHaveCount(1);
       assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'好');
+      const box=await retained.locator('span').filter({hasText:/^坏$/}).first().boundingBox();
+      await page.mouse.click(listBox.x+listBox.width*.96,box.y+box.height/2);
+      await page.keyboard.type('!');
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'坏!',
+        'Clicking past retained Chinese text returns to that row and appends there');
     }finally{holdUpdate=null;finishItem();}
     await expect.poll(()=>paintedSourceAfter(beforeRapidItems),{timeout:60000}).toContain('好');
     await expect(sheet.locator('.native-pending-prose').filter({hasText:'坏'})).toHaveCount(0);
