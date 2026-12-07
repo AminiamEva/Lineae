@@ -224,7 +224,7 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror :is(ul,ol) {
   --list-inset:var(--list-leftmargin-1,2.5em);
   --list-gap:calc(var(--list-itemsep,4pt) + var(--list-parsep,4pt));
-  padding-inline-start:var(--list-inset);
+  padding-inline-start:clamp(0px,100% - 10em,var(--list-inset));
   margin-block:var(--list-topsep,8pt);
 }
 .ProseMirror :is(ul,ol) :is(ul,ol) { --list-inset:var(--list-leftmargin-2,2.2em); margin-block:var(--list-parsep,4pt); }
@@ -233,7 +233,7 @@ main { padding:125px 24px 60px; overflow:auto; }
 .ProseMirror li li li li > :is(ul,ol) { --list-inset:var(--list-leftmargin-5,1em); }
 .ProseMirror li li li li li > :is(ul,ol) { --list-inset:var(--list-leftmargin-6,1em); }
 .ProseMirror li li li li li li li li li li > :is(ul,ol) { --list-inset:0px; }
-.ProseMirror > :is(ul,ol):first-child { margin-block-start:0; }
+.ProseMirror > :is(ul,ol,dl):first-child { margin-block-start:0; }
 .ProseMirror li { position:relative; list-style:none; }
 .ProseMirror li::marker { content:none; }
 .ProseMirror li:not([data-item-label])::before {
@@ -960,7 +960,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror > h2:has(+ h3) { margin-bottom:5.71pt; }
 .document-page .ProseMirror [data-section-number]::before { content:attr(data-section-number); margin-inline-end:1em; }
 
-.native-tex-hybrid .ProseMirror[data-native-article-lists] > p + :is(ol,ul) { margin-block:calc(var(--list-topsep,8pt) + var(--list-partopsep,2pt)); }
+.native-tex-hybrid .ProseMirror[data-native-article-lists] > p + :is(ol,ul,dl) { margin-block:calc(var(--list-topsep,8pt) + var(--list-partopsep,2pt)); }
 .native-tex-hybrid .ProseMirror[data-native-article-lists] li > p + :is(ol,ul) { margin-block-start:calc(var(--list-parsep,4pt) + var(--native-nested-item-gap)); }
 .native-tex-hybrid .ProseMirror[data-native-article-lists] li > :is(ol,ul) { --list-gap:var(--native-nested-item-gap); }
 .native-tex-hybrid .ProseMirror[data-native-article-lists] li li > :is(ol,ul) { --list-gap:var(--native-deep-item-gap); }

@@ -1011,20 +1011,21 @@ async function testDesktopDocument(browser, origin, initial) {
     const beforeList=revision;
     const listSource=['\\documentclass{article}','\\begin{document}','Before.','','\\begin{enumerate}',
       '\\item Alpha','\\item Beta','\\begin{itemize}','\\item Sub','\\end{itemize}','\\end{enumerate}',
-      '','After.','\\end{document}',''].join('\n');
+      '','After.','','\\begin{description}','\\item[Short] Brief','\\item[Long description label] Longer',
+      '\\end{description}','','End.','\\end{document}',''].join('\n');
     await page.locator('input#file').setInputFiles({name:'list.tex',mimeType:'text/plain',buffer:Buffer.from(listSource)});
     await expect.poll(()=>paintedSourceAfter(beforeList),{timeout:60000}).toContain('\\item Sub');
     const printedEnds=sheet.locator('.native-paragraph-marks .native-rich-endmark:visible');
-    // Before/After and each of the three list items have a distinct end.
-    await expect(printedEnds).toHaveCount(5);
+    await expect(printedEnds).toHaveCount(8);
     await marksToggle.click();
     await expect(printedEnds).toHaveCount(0);
     await marksToggle.click();
-    await expect(printedEnds).toHaveCount(5);
+    await expect(printedEnds).toHaveCount(8);
     const listDL=published.pages[1].dl;
     const rawRows=await doc.evaluate(el=>[...el.querySelectorAll('p')].filter(p=>p.textContent).map(p=>{
-      const range=document.createRange();range.selectNodeContents(p);
-      const {left,top}=range.getClientRects()[0];return {text:p.textContent,left,top};
+      const body=[...p.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);
+      const range=document.createRange();range.selectNodeContents(body);
+      const {left,top}=range.getClientRects()[0];return {text:body.data,left,top};
     }));
     const listSurface=await sheet.locator('canvas').boundingBox();
     const glyphRows=listDL.lines.map(l=>l.items.filter(item=>item[0]==='g'));

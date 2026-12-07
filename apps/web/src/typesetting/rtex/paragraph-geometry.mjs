@@ -223,8 +223,8 @@ export function paragraphFrame(layout, pages, owners, warm) {
 
 export function paragraphHit(frame,page,x,y) {
   const near=(frame?.byPage.get(page)??[]).filter(({row})=>
-    x>=row.left-.003 && x<=row.right+.003 && y>=row.top-.002 && y<=row.bottom+.002);
-  const inside=near.filter(({row})=>x>=row.left&&x<=row.right&&y>=row.top&&y<=row.bottom);
+    x>=(row.markerLeft??row.left)-.003 && x<=row.right+.003 && y>=row.top-.002 && y<=row.bottom+.002);
+  const inside=near.filter(({row})=>x>=(row.markerLeft??row.left)&&x<=row.right&&y>=row.top&&y<=row.bottom);
   const hits=inside.length?inside:near;
   if(!hits.length && x>=0 && x<=1){
     // Prefer ink under the pointer. In the trailing whitespace pick the

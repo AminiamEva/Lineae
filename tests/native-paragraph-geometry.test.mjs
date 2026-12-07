@@ -122,6 +122,9 @@ test('a custom label, a discretionary hyphen and a continuation paragraph keep s
   assert.equal(first.rows.length,2);
   assert.equal(first.rows[0].glyphs[0].char,'i');
   assert.ok(first.stops.get(5).upstream);
+  const markerHit=paragraphHit(frame,1,first.rows[0].markerLeft,first.rows[0].baseline);
+  assert.equal(markerHit.element,entries[0].element);
+  assert.equal(markerHit.offset,0);
   assert.equal(frame.byElement.get(entries[1].element).rows.length,1);
 });
 test('inline math in one item does not remove the verified caret rows on either side',()=>{
