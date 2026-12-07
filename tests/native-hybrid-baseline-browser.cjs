@@ -1035,8 +1035,9 @@ async function testDesktopDocument(browser, origin, initial) {
       itemDraft=(await glyphPositions()).glyphs[0];
     }finally{holdUpdate=null;finishItem();}
     await expect.poll(()=>paintedSourceAfter(beforeNewItem),{timeout:60000}).toContain('\\item Inside');
-    const updated=published.pages[1].dl,initial=updated.lines.flatMap(l=>l.items).find(g=>g[0]==='g' && g[2]===73);
-    const dx=itemDraft.x-listBox.width*initial[4]/updated.page_width,dy=itemDraft.y-listBox.height*initial[5]/updated.page_height;
+    const updated=published.pages[1].dl,firstLetter=updated.lines.flatMap(l=>l.items).find(g=>g[0]==='g' && g[2]===73);
+    const dx=itemDraft.x-listBox.width*firstLetter[4]/updated.page_width,dy=itemDraft.y-listBox.height*firstLetter[5]/updated.page_height;
+    console.log('New nested list item displacement at 144%',{dx,dy});
     assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,'New nested item displacement '+JSON.stringify({dx,dy}));
     await freshPage();
     console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
