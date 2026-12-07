@@ -485,6 +485,21 @@ function paperFormatting(editor = null) {
         },
         beforeinput(view,event) {
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
+          // Diffing the DOM after native input can assign the first text to
+          // the preceding empty paragraph. Use the model's insertion point
+          // when this boundary receives plain text.
+          const {empty,$from}=view.state.selection;
+          if(!composing && !view.composing && !event.isComposing && event.cancelable &&
+             event.inputType==='insertText' && event.data && !/[\r\n]/.test(event.data) &&
+             empty && $from.depth===1 && $from.parent.type.name==='paragraph' && !$from.parent.content.size &&
+             document.body.classList.contains('native-tex-rich-edit') &&
+             ($from.parent.attrs.blankLine || view.state.doc.maybeChild($from.index(0)-1)?.attrs.blankLine)){
+            event.preventDefault();
+            const {pos}=$from;
+            const insert=()=>view.state.tr.insertText(event.data,pos);
+            if(!view.someProp('handleTextInput',handler=>handler(view,pos,pos,event.data,insert)))view.dispatch(insert());
+            return true;
+          }
           return false;
         },
         compositionupdate(_view,event) {
