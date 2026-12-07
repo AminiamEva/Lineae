@@ -843,6 +843,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     }
     if((event.key!=='Home' && event.key!=='End') || event.defaultPrevented || event.ctrlKey || event.altKey ||
         event.metaKey || event.target!==editor || !selectOffset || !document.body.classList.contains('native-tex-rich-edit'))return;
+    browserMovedCaret=true;
     const view=editor.editor.view, head=view.state.selection.$head;
     const element=selectedBlock(), paragraph=paragraphFor(element);
     if(view.composing || !paragraph?.stops?.has(head.parentOffset) || !matches(paragraph,element))return;

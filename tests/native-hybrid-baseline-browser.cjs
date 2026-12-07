@@ -957,7 +957,8 @@ async function testDesktopDocument(browser, origin, initial) {
     await freshPage();
     const beforeLeadingLines=revision;
     await page.keyboard.type('suffix');
-    await page.keyboard.press('Home');
+    await page.keyboard.press('ControlOrMeta+Home');
+    assert.equal(await doc.evaluate(el=>el.editor.state.selection.$head.parentOffset),0);
     for(let i=0;i<3;i++)await page.keyboard.press('Enter');
     assert.deepEqual(await doc.evaluate(el=>el.editor.state.doc.content.content.map(p=>
       [p.textContent,p.attrs.blankLine])),[['',true],['',true],['',true],['suffix',false]]);
