@@ -695,7 +695,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!painted(owner) || !matches(owner,element))return false;
     // A source span can already describe the left half while its TeX row
     // still paints the whole pre-split paragraph.
-    return owner.entry.text===null || Boolean(owner.stops);
+    return owner.entry.text===null || Boolean(owner.stops) ||
+      (paintedDocument===editor.editor?.state.doc && owner.entry.hasLabel===undefined && !formulaNeighbour(element));
   }
   function settlePending(){
     if(paintedDocument && paintedDocument===editor.editor?.state.doc){
@@ -715,7 +716,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
         });
       if(!element.isConnected && pending.owner && !mountedElement(pending.owner.entry)?.isConnected && !removedInk.has(pending.owner))
         removedInk.set(pending.owner,pending.masks.splice(0));
-      if(!element.isConnected || hasReplacementInk(paragraph,element) || (fullyPainted && !paragraph && !formulaNeighbour(element))){
+      // A full page can confirm ordinary prose grouped into a single TeX
+      // span even when that span has no one-to-one editor caret map.
+      const fullReplacement=fullyPainted && paragraph?.entry.hasLabel===undefined && !formulaNeighbour(element);
+      if(!element.isConnected || hasReplacementInk(paragraph,element) || fullReplacement){
         discard(element);
       }else if(pending.owner!==paragraph || pending.stamp!==revision){
         for(const mask of pending.masks)mask.remove();
