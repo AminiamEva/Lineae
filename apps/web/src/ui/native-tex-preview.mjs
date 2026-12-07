@@ -173,7 +173,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     const standardSections=article &&
       !/\\(?:ctexset|titleformat|titlespacing|@startsection|RedeclareSectionCommand)\b|\\(?:renewcommand|def)\s*\{?\s*\\(?:sub)*section\b|\{[^{}\r\n]*\btitlesec\b[^{}\r\n]*\}/.test(preamble);
     richEditor.toggleAttribute('data-native-article-sections',standardSections);
-    if(article && !/\\(?:setlist|@listi|itemsep|parsep)\b/.test(preamble)){
+    const standardLists=article && !/\\(?:setlist|@listi+|itemsep|parsep|partopsep|topsep|leftmargini+|labelsep)\b/.test(preamble);
+    richEditor.toggleAttribute('data-native-article-lists',Boolean(standardLists));
+    if(standardLists){
       const large=/(?:^|,)\s*12pt\s*(?:,|$)/.test(article[1]??'');
       richEditor.style.setProperty('--native-nested-item-gap',(large?5:4)*96/72.27+'px');
       richEditor.style.setProperty('--native-deep-item-gap',(large?2.5:2)*96/72.27+'px');
@@ -906,9 +908,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     canWarmParagraph(message){
       if(!overlay || !isDocumentMode())return true;
       const owner=richSources.get(message.versions.source_revision)?.owners?.get(message.par_id);
-      // One TeX placement can contain an entire list. An isolated paragraph
-      // update cannot confirm all sibling labels and text after a split.
-      return Boolean(owner && !owner.listParagraphs);
+      // Both environments need a complete layout: sibling labels in a list
+      // and column widths and rules in a table can change together.
+      return Boolean(owner && !owner.listParagraphs && !owner.table);
     },
     paragraphIndent:()=>{
       if(!engineToggle||!richEditor)return 0;
@@ -1434,9 +1436,6 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         error=detail||error||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
         if(event.captureDiagnostic)void recoverCapture(eventRevision,detail);
       } else {
-        // Column widths and rules belong to one grid. Keep the editable grid
-        // until a complete page layout can publish its replacement.
-        if(event.event==='ParagraphUpdate' && richSources.get(eventRevision)?.owners?.get(event.par_id)?.table)return;
         if(mode==='canvas')renderer.accept(event);
         else if(event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);
       }

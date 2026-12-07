@@ -1022,6 +1022,22 @@ async function testDesktopDocument(browser, origin, initial) {
     await marksToggle.click();
     await expect(printedEnds).toHaveCount(5);
     const listDL=published.pages[1].dl;
+    const rawRows=await doc.evaluate(el=>[...el.querySelectorAll('p')].filter(p=>p.textContent).map(p=>{
+      const range=document.createRange();range.selectNodeContents(p);
+      const {left,top}=range.getClientRects()[0];return {text:p.textContent,left,top};
+    }));
+    const listSurface=await sheet.locator('canvas').boundingBox();
+    const glyphRows=listDL.lines.map(l=>l.items.filter(item=>item[0]==='g'));
+    const offsets=rawRows.map(({text,left,top})=>{
+      for(const glyphs of glyphRows){
+        const index=glyphs.map(g=>String.fromCodePoint(g[2])).join('').indexOf(text);
+        if(index>=0)return {text,x:left-glyphs[index][4]*listSurface.width/listDL.page_width,
+          y:top-glyphs[index][5]*listSurface.height/listDL.page_height};
+      }
+      assert.fail('Missing native list fixture text '+text);
+    });
+    for(const row of offsets)assert.ok(Math.abs(row.x-offsets[0].x)<=1 && Math.abs(row.y-offsets[0].y)<=1,
+      'Independent JS layout differs from Lua at '+row.text+': '+JSON.stringify(offsets));
     const sub=listDL.lines.find(l=>l.items.some(g=>g[0]==='g' && g[2]===83));
     const listBox=await sheet.locator('canvas').boundingBox();
     await page.mouse.click(listBox.x+listBox.width*.8,listBox.y+listBox.height*(sub.y-sub.h/2)/listDL.page_height);

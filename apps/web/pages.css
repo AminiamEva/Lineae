@@ -976,6 +976,12 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror :is(ul,ol) { margin:var(--list-topsep,7.9701pt) 0; padding-inline-start:var(--list-leftmargin-1,24pt); }
 .document-page .ProseMirror > :is(ul,ol):first-child { margin-top:0; }
 .document-page .ProseMirror li p { margin:0; }
+/* TeX's leftmargin already includes labelsep. Keep that gap for the label
+   while measuring the text column from the enclosing block. */
+.native-tex-hybrid .document-page .ProseMirror[data-native-article-lists] :is(ol,ul) > li { margin-inline-start:calc(-1 * var(--list-labelsep,.5em)); }
+.native-tex-hybrid .document-page .ProseMirror[data-native-article-lists] :is(ol,ul) :is(ol,ul) :is(ol,ul) :is(ol,ul) > li { margin-inline-start:0; }
+.native-tex-hybrid .document-page .ProseMirror[data-native-article-lists] > p + :is(ol,ul) { margin-block:calc(var(--list-topsep,7.9701pt) + var(--list-partopsep,1.9925pt)); }
+.native-tex-hybrid .document-page .ProseMirror[data-native-article-lists] li > p + :is(ol,ul) { margin-block-start:calc(var(--list-parsep,3.9851pt) + var(--native-nested-item-gap,0px)); }
 .document-page .ProseMirror li + li { margin-top:calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt)); }
 .native-tex-hybrid .document-page .ProseMirror li :is(ol,ul) > li + li { margin-top:var(--native-nested-item-gap,calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt))); }
 .native-tex-hybrid .document-page .ProseMirror li li :is(ol,ul) > li + li { margin-top:var(--native-deep-item-gap,calc(var(--list-itemsep,3.9851pt) + var(--list-parsep,3.9851pt))); }
