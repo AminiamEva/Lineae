@@ -1039,6 +1039,22 @@ async function testDesktopDocument(browser, origin, initial) {
     const dx=itemDraft.x-listBox.width*firstLetter[4]/updated.page_width,dy=itemDraft.y-listBox.height*firstLetter[5]/updated.page_height;
     console.log('New nested list item displacement at 144%',{dx,dy});
     assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,'New nested item displacement '+JSON.stringify({dx,dy}));
+    // Leave a newly typed item while TeX is still compiling. Its marker
+    // and text must both survive on the paper until the next full frame.
+    const beforeRapidItems=revision;
+    holdUpdate=new Promise(done=>{finishItem=done;});
+    try{
+      await page.keyboard.press('Enter');
+      await page.keyboard.insertText('坏');
+      await page.keyboard.press('Enter');
+      await page.keyboard.insertText('好');
+      const retained=sheet.locator('.native-pending-prose').filter({hasText:'坏'});
+      await expect(retained).toHaveCount(1);
+      await expect(retained.locator('.native-pending-list-marker')).toHaveCount(1);
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'好');
+    }finally{holdUpdate=null;finishItem();}
+    await expect.poll(()=>paintedSourceAfter(beforeRapidItems),{timeout:60000}).toContain('好');
+    await expect(sheet.locator('.native-pending-prose').filter({hasText:'坏'})).toHaveCount(0);
     await freshPage();
     console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
     await freshPage();

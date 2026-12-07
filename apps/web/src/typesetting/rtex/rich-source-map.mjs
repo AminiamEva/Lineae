@@ -68,7 +68,8 @@ export function richSourceMap(view, {path, source, projection, composition, pref
         node.descendants((child,relative,parent,index)=>{
           if(['orderedList','bulletList','listItem'].includes(child.type.name))return true;
           const at=position+offset+1+relative,element=view.nodeDOM(at);
-          if(!element || child.type.name!=='paragraph' || !child.textContent.trim() ||
+          if(!element || child.type.name!=='paragraph' ||
+             (!child.textContent.trim() && !(index===0 && parent.type.name==='listItem' && !child.content.size)) ||
              !child.content.content.every(n=>n.isText)){supported=false;return false;}
           listParagraphs.push({element,node:child,position:at,text:child.textContent,hasLabel:index===0 && parent.type.name==='listItem'});
           return false;

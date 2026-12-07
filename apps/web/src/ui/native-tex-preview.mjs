@@ -903,6 +903,13 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     renderStatus();syncParagraphFrame();syncPageGuides();onPageFrame?.();
   },onError:failure=>{if(active&&mode==='pdf')fail(failure);}});
   const renderer=installNativePages({host:pages,canPresent,
+    canWarmParagraph(message){
+      if(!overlay || !isDocumentMode())return true;
+      const owner=richSources.get(message.versions.source_revision)?.owners?.get(message.par_id);
+      // One TeX placement can contain an entire list. An isolated paragraph
+      // update cannot confirm all sibling labels and text after a split.
+      return Boolean(owner && !owner.listParagraphs);
+    },
     paragraphIndent:()=>{
       if(!engineToggle||!richEditor)return 0;
       const style=getComputedStyle(richEditor),value=style.getPropertyValue('--tex-paragraph-indent').trim();

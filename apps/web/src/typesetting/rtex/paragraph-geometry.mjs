@@ -39,7 +39,7 @@ function rowGeometry(record, page, blankLine) {
 function caretStops(rows,entry) {
   if (!entry || entry.text===null) return null;
   const text=entry.text;
-  if(text==='' && entry.node?.attrs?.blankLine && rows.length===1 && !rows[0].glyphs.length){
+  if(text==='' && (entry.node?.attrs?.blankLine || entry.hasLabel) && rows.length===1 && !rows[0].glyphs.length){
     const [row]=rows;
     return new Map([[0,{row,x:row.origin,y:row.baseline}]]);
   }
@@ -126,9 +126,12 @@ function listRowGroups(entries,rows){
       const owned=rows.slice(start,index),first=owned[0];
       let skip=0,count=0;
       while(count<label.length && skip<first.glyphs.length)count+=first.glyphs[skip++].char.length;
-      if(count!==label.length || !first.glyphs[skip])return [];
+      if(count!==label.length || (!first.glyphs[skip] && (text || !label)))return [];
       const glyphs=first.glyphs.slice(skip);
-      owned[0]={...first,origin:glyphs[0].left,left:glyphs[0].left,glyphs};
+      // A newly created item may have only its printed number. Use it
+      // to identify the row; the live editor owns the empty insertion gap.
+      const origin=glyphs[0]?.left??first.right;
+      owned[0]={...first,origin,left:origin,glyphs};
       if(!caretStops(owned,entry))return [];
       groups.push({entry,rows:owned});matched=true;break;
     }

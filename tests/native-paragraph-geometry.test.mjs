@@ -108,6 +108,21 @@ test('grouped undo and redo restore the exact authoring bytes, including after a
   assert.equal(history.matches(0,b),false);
 });
 const file='main.tex';
+test('a number-only list item preserves ownership of the surrounding Chinese text',()=>{
+  const entries=['好','','坏','好'].map((text,position)=>({element:{},text,position,hasLabel:true}));
+  const lines=entries.map(({text},index)=>{
+    const y=1000+index*500;
+    return {x:100,y,h:100,d:25,items:Array.from((index+1)+'.'+text,(c,i)=>
+      ['g',1,c.codePointAt(0),null,100+i*100,y,90])};
+  });
+  const fragments=[{page:1,first_line:1,last_line:4,xs:lines.map(l=>l.x),baselines:lines.map(l=>l.y)}];
+  const frame=paragraphFrame({placements:[{par_id:1,fragments}]},new Map([[1,{dl:{lines,page_width:5000,page_height:5000}}]]),
+    new Map([[1,{listParagraphs:entries}]]));
+  for(const entry of entries.filter(e=>e.text)){
+    assert.equal(frame.byElement.get(entry.element)?.rows[0].glyphs[0].char,entry.text);
+    assert.ok(frame.byElement.get(entry.element)?.stops.has(1));
+  }
+});
 test('the paper maps canonically equivalent glyphs back to authored grapheme offsets across sheets',()=>{
   for(const [text,drawn,offsets] of [['e\u0301好','é好',[0,2,3]],['é好','e\u0301好',[0,1,2]],
       ['e\u0301好','e\u0301好',[0,2,3]],['😀好','😀好',[0,2,3]]]){

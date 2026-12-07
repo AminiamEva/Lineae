@@ -14,7 +14,7 @@ function copyTypography(ink,style){
 // Keep completed edits visible while TeX is working. These fragments come
 // from the *laid-out* editable DOM; a second paragraph layout would wrap and
 // clip the text differently. No element here accepts input.
-export function snapshotDraft(block,sheets,measure,baselineShift=0,targets) {
+export function snapshotDraft(block,sheets,measure,baselineShift=0,targets,includeListMarker=false) {
   if(!block?.isConnected)return [];
   // Native canvases snap to device pixels. Decorations are positioned in the
   // enclosing sheet, whose CSS edges can still be fractional at this zoom.
@@ -206,6 +206,23 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0,targets) {
   const x=bounds.left+(parseFloat(style.paddingLeft)||0)*scale;
   const fontBox=measure(block,label?.[0]);
   firstBaseline??=bounds.top+((parseFloat(style.paddingTop)||0)+fontBox.aboveLine)*scale;
+  if(includeListMarker && block.matches('li > p:first-child')){
+    const item=block.parentElement,list=item.parentElement,style=getComputedStyle(item,'::marker');
+    if(!item.hasAttribute('data-item-label') && !item.classList.contains('list-item-selected')){
+      const place=point(bounds.left,firstBaseline);
+      const marker=doc.createElement('span');
+      marker.className='native-pending-list-marker';
+      copyTypography(marker,style);
+      const start=list.start || 1;
+      const ordinal=start+Array.prototype.indexOf.call(list.children,item);
+      Object.assign(marker.style,{display:'list-item',position:'absolute',top:place.top,left:place.left,
+        listStyleType:getComputedStyle(item).listStyleType,counterSet:'list-item '+ordinal,
+        transformOrigin:'0 0',transform:'scale('+scale+') translateY(-'+fontBox.aboveLine+'px)'});
+      marker.style.setProperty('--native-list-marker',style.content);
+      marker.append(doc.createTextNode('\u200b'));
+      place.group.append(marker);
+    }
+  }
   if(label && getComputedStyle(block,'::before').content.startsWith('"'+label+'"')){
     paintText(label,{left:x,top:firstBaseline-fontBox.aboveRange*scale,width:1,height:1},block);
   }

@@ -695,7 +695,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(!painted(owner) || !matches(owner,element))return false;
     // A source span can already describe the left half while its TeX row
     // still paints the whole pre-split paragraph.
-    return !formulaNeighbour(element) || owner.entry.text===null || Boolean(owner.stops);
+    return owner.entry.text===null || Boolean(owner.stops);
   }
   function settlePending(){
     if(paintedDocument && paintedDocument===editor.editor?.state.doc){
@@ -715,7 +715,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
         });
       if(!element.isConnected && pending.owner && !mountedElement(pending.owner.entry)?.isConnected && !removedInk.has(pending.owner))
         removedInk.set(pending.owner,pending.masks.splice(0));
-      if(!element.isConnected || hasReplacementInk(paragraph,element) || (fullyPainted && !formulaNeighbour(element))){
+      if(!element.isConnected || hasReplacementInk(paragraph,element) || (fullyPainted && !paragraph && !formulaNeighbour(element))){
         discard(element);
       }else if(pending.owner!==paragraph || pending.stamp!==revision){
         for(const mask of pending.masks)mask.remove();
@@ -755,7 +755,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const y=boundary(previous,node?.content.size??0,scale).y+delta;
     const last=visible.find(({box})=>y>=box.top && y<=box.bottom)??visible.at(-1);
     const end=last?.box.height?{page:Number(last.element.dataset.nativePage??last.element.dataset.pdfPage),y:(y-last.box.top)/last.box.height}:null;
-    const ink=snapshotDraft(previous,visible,metrics,delta,draftTargets);
+    const ink=snapshotDraft(previous,visible,metrics,delta,draftTargets,!owner);
     discard(previous);
     if(ink.length || owner){
       const sheetNumbers=new Set(owner?.rows.map(r=>r.page));
@@ -853,6 +853,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   });
   function beginDraft(){
     if(!document.body.classList.contains('native-tex-rich-edit'))return;
+    // Consecutive inputs may arrive before selectionchange's animation
+    // frame. Capture the block being left before the next edit mutates it.
+    if(selectedBlock()!==block)update();
     pinCurrent();
     clickedBoundary=null;
     clearExact();mask(paragraphFor(block)??null);

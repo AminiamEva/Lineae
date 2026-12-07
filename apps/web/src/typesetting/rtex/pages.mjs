@@ -13,13 +13,16 @@ import {indentStroke,markCenter} from '../../editor/paragraph-marks.mjs';
 
 // Strict read-only full-page adapter. No browser font fallback or inferred
 // glyph positions: a page is shown only when all its resources are exact.
-export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile,canPresent}) {
+export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile,canPresent,canWarmParagraph}) {
   let generation=0,zoom=.75,revision=-1,layoutVersion=-1;
   let fonts=new FontStore();
   const imageResources=new Map(),imageLoads=new Map();
   const images={get:file=>imageResources.get(file)};
   const pages=new Map(),loaded=new Map();
   const pageWindow=visiblePageWindow();
+  // One reusable back buffer for all resident sheets. Never clear the front
+  // canvas while glyph outlines or raster commands can still fail to draw.
+  const back=document.createElement('canvas');
   let orderedPages=[],resident=new Set();
   let frame=0;
   let ownership=null;
@@ -460,15 +463,15 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       return;
     }
     entry.dom.style.width=width+'px';entry.dom.style.height=height+'px';
-    sizePageCanvas(canvas,width,height,dpr);
-    const ctx=canvas.getContext('2d');
+    sizePageCanvas(back,width,height,dpr);
+    const ctx=back.getContext('2d');
+    const rasterHits=[];
     ctx.resetTransform();
-    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,back.width,back.height);
     const scale=CSS_PER_SP*zoom*dpr;
-    entry.rasterHits=[];
     const painter=new Painter(ctx,[scale,0,0,scale,0,0],fonts,images,(file,transform,box)=>{
       const path=stagedRasterPath(file);
-      if(path)entry.rasterHits.push({path,transform,box});
+      if(path)rasterHits.push({path,transform,box});
     });
     painter.draw(dl,dl.other??[]);
     for(const [index,line] of (dl.lines??[]).entries()){
@@ -476,6 +479,11 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       if(replacement)painter.draw(warm.dl,replacement.line.items,replacement.dx,replacement.dy);
       else painter.draw(dl,line.items);
     }
+    sizePageCanvas(canvas,width,height,dpr);
+    const front=canvas.getContext('2d');
+    front.resetTransform();
+    front.drawImage(back,0,0);
+    entry.rasterHits=rasterHits;
     entry.painted={dl,rows,zoom,dpr};
     entry.dom.dataset.paintRevision=String(warm?.revision??revision);
     drawIndentMarks(entry,rows);
@@ -567,6 +575,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   }
   const stream=nativeFrameStream({layout,onError,canPresent,
     async paragraph(message,current){
+      if(canWarmParagraph && !canWarmParagraph(message))return;
       if(warm && (message.versions.source_revision<=warm.revision || message.par_id!==warm.update.par_id))return;
       const overlay=warmRows(message,complete,pages);
       if(!overlay)return;
@@ -575,12 +584,14 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         if(!current())return;
         warm={pages:overlay,dl:message.dl,revision:message.versions.source_revision,update:message};
         host.dataset.warmRevision=String(warm.revision);
-        ownership=null;clearCaret();showFileBoundaries([]);showFoldedFiles([],false);redraw();
+        ownership=null;clearCaret();showFileBoundaries([]);showFoldedFiles([],false);
+        cancelAnimationFrame(frame);paintVisible();
       } catch {/* Complete layout will handle unsupported resources. */}
     }
   });
   function reset({clear=true}={}) {
     stream.reset();generation++;revision=-1;layoutVersion=-1;ownership=null;drag=null;
+    back.width=1;back.height=1;
     complete=null;warm=null;pdfBacked=false;orderedPages=[];resident.clear();
     pageWindow(orderedPages,undefined,0,0);
     delete host.dataset.warmRevision;
