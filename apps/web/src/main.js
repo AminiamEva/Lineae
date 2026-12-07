@@ -1402,15 +1402,12 @@ function usesSourceProjection() {
 function splitLuaParagraph(editor) {
   const {empty,$from}=editor.state.selection;
   if(!empty || $from.depth!==1 || $from.parent.type.name!=='paragraph' || editor.view.composing ||
-     !document.body.classList.contains('native-tex-rich-edit') ||
-     ($from.parentOffset!==0 && $from.parentOffset!==$from.parent.content.size))return false;
+     !document.body.classList.contains('native-tex-rich-edit') || $from.parent.content.size)return false;
   const previous=$from.before();
   return editor.chain().splitBlock().command(({tr})=>{
-    for(const position of [previous,tr.selection.$head.before()]){
-      const node=tr.doc.nodeAt(position);
-      if(node?.type.name==='paragraph' && !node.content.size && !node.attrs.blankLine)
-        tr.setNodeAttribute(position,'blankLine',true);
-    }
+    // Keep the new typing position transient. Only an empty paragraph that
+    // the user explicitly leaves by pressing Enter gets a TeX line box.
+    if(!tr.doc.nodeAt(previous)?.attrs.blankLine)tr.setNodeAttribute(previous,'blankLine',true);
     return true;
   }).run();
 }

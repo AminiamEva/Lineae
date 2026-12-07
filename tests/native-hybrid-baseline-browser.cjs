@@ -482,7 +482,7 @@ async function testDesktopDocument(browser, origin, initial) {
     assert.deepEqual(await doc.evaluate(el=>{
       const {$head}=el.editor.state.selection;
       return Array.from({length:3},(_,i)=>$head.doc.child($head.index(0)-i).attrs.blankLine);
-    }),[true,true,true],'Each Enter creates a distinct, explicitly spaced empty paragraph');
+    }),[false,true,true],'Repeated Enter retains both completed empty lines and a new typing position');
     await page.keyboard.type('rj');
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj',null,{timeout:60000});

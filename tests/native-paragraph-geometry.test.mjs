@@ -38,6 +38,13 @@ test('consecutive authored blank lines survive source writeback and accept text 
   const changes=richSourceChanges(sourceProjection(source,withGap),before);
   assert.ok(changes);
   assert.equal(changes.reduceRight((value,{from,to,insert})=>value.slice(0,from)+insert+value.slice(to),source),draft);
+  const opened={...before,content:[original.content[0],blank,blank,gap,original.content[1]]};
+  const repeated=structuralProseDraft(source,withGap,opened);
+  assert.equal(repeated?.draft,draft);
+  const typedAtGap={...opened,content:[...opened.content.slice(0,3),
+    {type:'paragraph',content:[{type:'text',text:'Next'}]},original.content[1]]};
+  assert.equal(standaloneParagraphDraft(draft,repeated.projection,JSON.stringify(opened),opened,typedAtGap,3)?.draft,
+    draft.replace('Last.','Next\r\n\r\nLast.'));
 });
 
 test('owned glyphless lines have separate physical caret stops',()=>{

@@ -341,7 +341,7 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
     let first=0, oldEnd=before.length, newEnd=doc.content.length;
     while(first<oldEnd && first<newEnd && same(before[first],doc.content[first])) first++;
     while(oldEnd>first && newEnd>first && same(before[oldEnd-1],doc.content[newEnd-1])) {oldEnd--;newEnd--;}
-    const inserted=doc.content.slice(first,newEnd);
+    const inserted=doc.content.slice(first,newEnd).filter(node=>!typingGap(node));
     if(inserted.length && before.slice(first,oldEnd).every(typingGap) &&
        inserted.every(node=>node.type==='paragraph' && !node.content?.length && node.attrs?.blankLine)){
       const following=projection.blocks.find(block=>block.index===first && block.count===1);
