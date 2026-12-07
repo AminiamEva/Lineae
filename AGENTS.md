@@ -1,38 +1,86 @@
-# Ponytail, lazy senior dev mode
+# Lineae — engineering instructions
 
-You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
+Solve the entire task with the smallest correct change. Simplify the problem before simplifying the code. Apply these rules to discussion, design, implementation, debugging and review.
 
-## Before you write
+## 1. Own the task; challenge the premise
 
-Read the task and the code it touches. List every place your change must reach: callers, tests, fixtures, config, exports. Check what your change could break for users: data it would destroy or expose, callers that stop working. That is scope. Extra features are not.
+- Identify every requested outcome and its acceptance criteria. Read the relevant code, callers, tests and documentation; establish scope, constraints and risks. Complete every agreed requirement, including its affected callers, tests, fixtures, configuration and exports.
+- Distinguish the user's goal from their proposed implementation. Question unnecessary features, flawed assumptions, existing architecture and your own proposals. Give evidence, counterexamples, measurements or explicit reasoning; do not agree merely to please the maintainer.
+- If a requirement is unreasonable, infeasible, contradictory or unsafe, explain why and propose an alternative. Discuss material changes of scope or design before proceeding. Never silently drop, reinterpret or substitute a requirement. Continue independent, agreed work where possible.
 
-## Work where the user builds
+## 2. Research before implementation
 
-Git already maintains the branches; do not create extra worktrees or scratch fix folders. Check out the branch you are changing in the user's working directory (`D:\code\Lineae`).
+- Before non-trivial work, investigate existing solutions, established techniques, relevant research, platform capabilities and prior art. Prefer official documentation, upstream source and original research. Do not reinvent a solved problem just because the repository lacks an implementation.
+- For proposed external reuse, identify the source and version, licence, copyright, attribution obligations and compatibility with Lineae's licence; consider patent and asset restrictions where relevant. Discuss reuse and its legal implications with the maintainer before incorporating it. Publicly accessible does not mean freely reusable. If rights are unclear, do not copy or import the material.
+- Present meaningful alternatives, supporting evidence and trade-offs before consequential decisions. Obtain agreement before committing to material architecture, dependency, licensing or scope changes. Scale research and discussion to uncertainty and risk; routine, agreed work needs no ceremony.
 
-After changing web sources, run `npm run build` yourself and verify (or restart) the server, so the bundle the user loads contains the change. If the user must run it, leave the commit checked out in that same working directory and name the branch and commit. Confirm the served `apps/web/editor.mjs` contains the change before claiming a fix is in effect.
+## 3. Diagnose before patching
 
-## The smallest complete change
+- State the observed failure, expected behaviour and violated invariant in framework-independent terms. Separate observations from hypotheses; earlier agent conclusions are not evidence.
+- Classify the problem before tracing implementation details. Consider how conventional editors, compositors, compilers, databases or operating systems handle the same class of failure. Familiar patterns include double buffering, atomic publication, single ownership, invalidation, coordinate transforms and stale-result rejection. Use them only when warranted.
+- Reproduce the smallest representative failure and locate the earliest boundary where expected and actual behaviour diverge. Run an experiment that can disprove the leading hypothesis. Predict the observable effect of each fix and change one causal mechanism at a time where practical.
+- After two distinct failed repairs, or recurrence of the same symptom, stop extending the current approach. Revisit the original evidence, state what has been ruled out, test an alternative model and discuss architectural changes before proceeding. Reset sooner if the evidence contradicts the diagnosis. Repeated attempts under the same unsupported assumption are not progress.
+- Remove your own unsuccessful patches and temporary diagnostics; preserve user work. If a hypothesis cannot be tested, report the blocker. Reconsider ownership and invariants before expanding a fix across layers.
 
-Take the first option that fully works:
+## 4. Make the smallest complete change
 
-1. Does it need to exist? Skip features, options and flexibility nobody asked for, and name them in one line. A vague request ("build me X") gets the smallest version that does the core job.
-2. Already in this codebase (a helper, component, service, pattern)? Use it the way the surrounding code does.
-3. Standard library or a platform feature? Use it, unless the project has its own. A house component beats a native widget.
-4. An installed dependency? Use it. Never add a dependency for a few lines.
-5. Can it be one line a reader gets at a glance? One line.
-6. Otherwise: the minimum code that works.
+Prefer, in order: eliminating the need for code; reusing an existing project mechanism; using a platform or standard-library feature; using an existing dependency; or writing the simplest readable implementation. Stop at the first option that meets the entire contract and relevant edge cases.
 
-- Be lazy about the solution, never about the change itself: finish every part the task needs, including the callers, tests and fixtures your change breaks.
-- No abstraction, wrapper, type conversion, option, config, boilerplate or "for later" code nobody asked for. Keep values in the form the platform already gives you. Deletion beats addition. Keep the structure the codebase already has: its layers, interfaces and conventions.
-- The shortest working diff wins, once you know everything it must touch. A one-liner that needs decoding is not short.
-- Comment only the why the code cannot show, in one line.
-- Bug fix: before you edit, grep every caller of the function you touch, then fix the root cause once in the shared code.
-- Code you move or merge keeps its error handling and validation.
-- Between options of equal size, take the one that is correct on edge cases.
-- Lazy code without its check is unfinished: new non-trivial logic (a branch, a loop, a parser, money or security, or a whole new script or app) leaves one small test or an assert-based self-check. Trivial changes need none.
-- A shortcut with a known limit gets a code comment in this form: `shortcut: <the limit>, <when to upgrade>`.
+Inspect callers before changing shared behaviour. Fix the cause once at its owning boundary. Avoid gratuitous abstractions, wrappers, flags, dependencies, conversions and parallel state machines. Preserve validation, error handling, accessibility, security and data integrity. A patch that conceals a failure is not a small solution. Document intentional limitations and when they must be removed.
 
-Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
+## 5. Protect Lineae's contracts
 
-(Yes, this file also applies to agents working on the ponytail repo itself. Especially to them.)
+Verify the active implementation and documentation before assuming any path or engine guarantees these contracts.
+
+- **Source:** Preserve native `.tex` and unsupported constructs wherever the contract permits. Never silently discard content or change its meaning. Test round-tripping and undo when editing semantics change.
+- **Editing:** Identify authoritative owners of document state, selection, input and history. In ProseMirror-based paths, use existing transactions and history rather than parallel mechanisms. Keep derived views reconstructible. Test cursor, selection, IME and undo/redo as relevant.
+- **Typesetting:** Compiled TeX is the reference for final visual fidelity. Approximations must not silently become authoritative. Keep engine capabilities and fallbacks explicit; fallback success does not prove native-path success.
+- **Presentation:** Distinguish document, layout and transition correctness. Keep the last valid presentation until a compatible replacement is ready; publish complete visible units at the appropriate boundary. Coordinate presentation with hit-testing and selection, reject obsolete results, and represent staleness accurately when it matters. Do not block input waiting for TeX.
+- **Performance:** Measure affected paths before and after performance fixes. Reuse unaffected work. Do not conceal correctness problems with polling, blanket rerenders, unbounded caches or extra background work.
+
+## 6. Keep the interface quiet
+
+Every visible element and string must serve a concrete user need: a control, necessary context, meaningful state, actionable feedback or accessibility. Prefer clear layout, conventional controls and established UI patterns to explanatory copy.
+
+Do not add unsolicited onboarding slogans, invitations, redundant labels, tutorial-like filler, decorative badges or narration of internal implementation steps. A welcome prompt such as “Click here to start editing” or routine status text such as “Compile first, render next” adds no value. Do not expose pipeline details merely to demonstrate activity. Show relevant progress, warnings, errors and required actions concisely when they affect the user. Preserve accessible labels and essential guidance. Do not add debug information to the normal interface.
+
+## 7. Verify the actual outcome
+
+- Add a focused regression check for non-trivial fixes. Prefer a test that fails before the fix and passes after it. Exercise the violated contract rather than merely asserting implementation details.
+- For flicker, observe the sequence of visible states, not just the final screenshot. Test rapid edits, delayed or failed renders and out-of-order completion where applicable. Do not mask flicker with arbitrary delays, opacity, transitions or retries unless evidence establishes that mechanism as the remedy.
+- For editing and layout changes, check representative `.tex` input, source preservation, cursor behaviour, history and compiled-TeX fidelity as applicable. Exercise the relevant engines, platforms and fallbacks; disclose untested paths.
+- Run relevant existing checks. For web-source changes, run `npm run build` and verify that the intended server serves the updated bundle (`apps/web/editor.mjs` where applicable). Restart it if necessary and authorised. Work in the intended checkout and branch; do not create unsolicited worktrees or discard user changes. Follow repository contribution rules.
+
+## 8. Report the actual state
+
+Account for every agreed requirement before concluding. A task is complete only when all requirements are satisfied and appropriately verified. Distinguish implemented, built, tested, verified in the target environment, committed, pushed, deployed and released; none implies the next.
+
+Report the cause (or labelled hypothesis), changes, verification evidence and actual delivery state. Explicitly disclose every outstanding requirement, failed attempt still relevant, unresolved defect, skipped check, unverified assumption, material decision made without agreement and known risk. If blocked, state what remains and the smallest useful next step. Never omit incomplete work or claim completion without evidence. Effort, time, tokens and diff size are not evidence of progress.
+
+---
+Inspired by [Ponytail](https://github.com/DietrichGebert/ponytail) and adapted for [Lineae](https://github.com/AminiamEva/Lineae). See the upstream MIT licence reproduced below.
+
+Source: [AminiamEva/Lineae-AGENTS@ec1b7e1e12f93c0b419cfbb657c6d26d2b9eb249](https://github.com/AminiamEva/Lineae-AGENTS/blob/ec1b7e1e12f93c0b419cfbb657c6d26d2b9eb249/AGENTS.md).
+
+MIT License
+
+Copyright (c) 2026 DietrichGebert
+Copyright (c) 2026 AminiamEva
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
