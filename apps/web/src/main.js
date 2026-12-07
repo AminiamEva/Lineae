@@ -4824,6 +4824,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     // posAtCoords alone snaps blank paper to the nearest paragraph.
     let block=empty?editor.view.dom.firstElementChild:null;
     let emptyStart=null;
+    let trailing=null;
     if(!block){
       for(const candidate of editor.view.dom.querySelectorAll('p,h1,h2,h3,h4,h5,h6,pre,.math-display')){
         const bounds=candidate.getBoundingClientRect();
@@ -4842,7 +4843,8 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
         if(left<bounds.left||top<bounds.top||top>bounds.bottom)continue;
         if(!candidate.matches('.math-display') && !candidate.closest('td,th')){
           const end=visualLineEnd(editor.view,candidate,left,top);
-          if(end){block=candidate;emptyStart=editor.view.posAtDOM(block,0)+end.offset;break;}
+          if(end && (!trailing || bounds.left>trailing.left))
+            trailing={element:candidate,left:bounds.left,pos:editor.view.posAtDOM(candidate,0)+end.offset};
         }
         if(left>bounds.right)continue;
         if(candidate.matches('.math-display')){block=candidate;break;}
@@ -4853,6 +4855,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
         }
       }
     }
+    if(!block && trailing){block=trailing.element;emptyStart=trailing.pos;}
     if(!block)return null;
     // Revealing the editing overlay can move the block relative to its page.
     // Preserve the point within that block for both prose and math.

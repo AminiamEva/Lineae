@@ -2,25 +2,50 @@ export function visualLineEnd(view,block,x,y){
   if(!block?.isConnected)return null;
   const bounds=block.getBoundingClientRect();
   if(y<bounds.top || y>bounds.bottom || x<bounds.left)return null;
-  const start=view.posAtDOM(block,0);
-  const node=view.state.doc.resolve(start).parent;
-  if(!node.isTextblock)return null;
-  // Measure the trailing glyph, not a collapsed range. At a soft wrap
-  // the latter may be reported at the start of the following visual line.
-  const range=block.ownerDocument.createRange();
-  range.selectNodeContents(block);
-  if([...range.getClientRects()].some(r=>x>=r.left && x<r.right && y>=r.top && y<=r.bottom))return null;
-  function glyphEnd(offset){
-    const from=view.domAtPos(start+offset-1,1),to=view.domAtPos(start+offset,-1);
-    range.setStart(from.node,from.offset);range.setEnd(to.node,to.offset);
-    return [...range.getClientRects()].at(-1)??view.coordsAtPos(start+offset,-1);
+  const start=view.posAtDOM(block,0),model=view.state.doc.resolve(start).parent;
+  if(!model.isTextblock)return null;
+  const doc=block.ownerDocument,range=doc.createRange();
+  const walker=doc.createTreeWalker(block,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+    acceptNode(node){
+      if(node.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
+      if(node.matches('.ProseMirror-widget,.ProseMirror-trailingBreak,.ProseMirror-separator'))return NodeFilter.FILTER_REJECT;
+      if(node.matches('img,.math-inline,[contenteditable=false],br'))return NodeFilter.FILTER_ACCEPT;
+      return NodeFilter.FILTER_SKIP;
+    },
+  });
+  let last=null,right=-Infinity;
+  for(let node;(node=walker.nextNode());){
+    if(node.parentElement.closest('[contenteditable=false]'))continue;
+    const text=node.nodeType===Node.TEXT_NODE;
+    if(text)range.selectNodeContents(node);else range.selectNode(node);
+    for(const rect of range.getClientRects()){
+      if(!rect.height || y<rect.top || y>rect.bottom)continue;
+      if(x>=rect.left && x<rect.right)return null;
+      right=Math.max(right,rect.right);
+      last={node,text,rect};
+    }
   }
-  let lo=0,hi=node.content.size;
-  while(lo<hi){
-    const mid=Math.ceil((lo+hi)/2);
-    if(glyphEnd(mid).top<=y)lo=mid;else hi=mid-1;
+  if(!last){
+    if(model.content.size)return null;
+    return x>=view.coordsAtPos(start).left?{element:block,offset:0}:null;
   }
-  const rect=lo?glyphEnd(lo):view.coordsAtPos(start);
-  if(x<=rect.right || y<rect.top-2 || y>rect.bottom+2)return null;
-  return {element:block,offset:lo,upstream:lo<node.content.size};
+  if(x<right)return null;
+  const {node,text,rect}=last;
+  let pos;
+  if(text){
+    // Search the clicked text run itself. Its PM position can be shared
+    // with layout widgets whose DOM rectangles belong to another line.
+    let lo=1,hi=node.length;
+    while(lo<hi){
+      const mid=Math.ceil((lo+hi)/2);
+      range.setStart(node,mid-1);range.setEnd(node,mid);
+      if(range.getBoundingClientRect().top<rect.bottom-1)lo=mid;else hi=mid-1;
+    }
+    pos=view.posAtDOM(node,lo);
+  }else{
+    const parent=node.parentNode,index=Array.prototype.indexOf.call(parent.childNodes,node);
+    pos=view.posAtDOM(parent,index+(node.nodeName==='BR'?0:1));
+  }
+  const offset=pos-start;
+  return offset>=0 && offset<=model.content.size?{element:block,offset,upstream:offset<model.content.size}:null;
 }

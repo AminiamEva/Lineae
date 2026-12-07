@@ -1096,6 +1096,38 @@ async function testDesktopDocument(browser, origin, initial) {
     }finally{holdUpdate=null;finishItem();}
     await expect.poll(()=>paintedSourceAfter(beforeRapidItems),{timeout:60000}).toContain('好');
     await expect(sheet.locator('.native-pending-prose').filter({hasText:'坏'})).toHaveCount(0);
+    async function checkWrappedLineClicks(){
+      const beforeWrap=revision, value='甲乙丙丁'.repeat(60);
+      const source=['\\documentclass{article}','\\usepackage[fontset=fandol]{ctex}','\\begin{document}',value,'','After.','\\end{document}',''].join('\n');
+      await page.locator('input#file').setInputFiles({name:'wrap.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+      await expect.poll(()=>paintedSourceAfter(beforeWrap),{timeout:60000}).toContain(value);
+      const dl=published.pages[1].dl;
+      const letters=l=>l.items.filter(g=>g[0]==='g' && value.includes(String.fromCodePoint(g[2])));
+      const lines=dl.lines.filter(l=>letters(l).length);assert.ok(lines.length>=2);
+      const count=letters(lines[0]).length;
+      const cbox=await sheet.locator('canvas').boundingBox();
+      await page.mouse.click(cbox.x+cbox.width*.95,cbox.y+cbox.height*(lines[0].y-lines[0].h/2)/dl.page_height);
+      await page.keyboard.type('!');
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),value.slice(0,count)+'!'+value.slice(count));
+      console.log('Lua confirmed soft-wrap insertion',count);
+      await page.locator('#native-tex-toggle').click();
+      const para=doc.locator('p').filter({hasText:'甲乙'}).first();
+      const point=await para.evaluate(p=>{
+        const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);const rects=[];const range=document.createRange();
+        for(let n;(n=walker.nextNode());){for(let i=0;i<n.length;i++){
+          range.setStart(n,i);range.setEnd(n,i+1);rects.push(range.getBoundingClientRect());
+        }}
+        const r=rects[0],end=rects.findIndex(a=>a.top>r.top+4);
+        const paper=p.closest('.document-page').getBoundingClientRect();
+        return {end,x:Math.min(window.innerWidth-12,paper.right-10),y:(r.top+r.bottom)/2};
+      });
+      assert.ok(point.end>0);
+      const prior=await para.textContent();
+      await page.mouse.click(point.x,point.y);await page.keyboard.type('?');
+      assert.equal(await para.textContent(),prior.slice(0,point.end)+'?'+prior.slice(point.end));
+      console.log('Xe soft-wrap insertion',point.end);
+    }
+    await checkWrappedLineClicks();
     await freshPage();
     console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
     await freshPage();
