@@ -358,6 +358,15 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       const offset=selectionOffset(block),old=paragraph.entry.text, live=editingText(block);
       const view=editor.editor?.view,head=view?.state.selection.$head;
       const sameNode=!paragraph.entry.node || head?.parent===paragraph.entry.node || head?.parent.eq(paragraph.entry.node);
+      // A strut has a measured line origin but no first glyph. Apply the
+      // live paragraph indent when using that origin to anchor newly typed ink.
+      if(old==='' && paragraph.entry.node?.attrs.blankLine && offset!==null &&
+         head?.parent.sameMarkup(paragraph.entry.node)){
+        const stop=paragraph.stops?.get(0);
+        const box=stop && canvas(stop.row.page)?.getBoundingClientRect();
+        const x=paragraphStartX(block,stop?.row.origin,box,scale);
+        if(x!==null)return {offset:0,stop:{...stop,x},exact:sameNode && live===''};
+      }
       if(!composing && sameNode && offset!==null && old===live && paragraph.stops?.has(offset) &&
           (!pin || !framePending() || paintedDocument===view?.state.doc && paintedDocument))
         return {stop:physicalStop(paragraph,offset,scale),offset,exact:true};
@@ -391,9 +400,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const first=firstHeadingReference(scale)??bodyReference(block,scale);
     if(first)return first;
     if(pin)return pinnedReference();
-    // Consecutive empty editor paragraphs have no TeX line boxes. New ink
-    // starts below the last authored line, independent of how many Enters
-    // were used to reach it. DOM-only paragraphs still being typed count once.
+    // A new paragraph may be several authored lines below the last row the
+    // host has confirmed. Unmarked typing placeholders add no line.
     let distance=1;
     for(let prev=block?.previousElementSibling;prev;prev=prev.previousElementSibling){
       const prior=paragraphFor(prev);
@@ -406,7 +414,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
         const skip=(afterHeading(prev,block)??0)*scale/sheet.height;
         return {offset:0,stop:{row:last,x,y:last.baseline+lineHeight*distance+skip}};
       }
-      if(prev.textContent.trim() || prev.matches('.math-display,figure,table'))distance++;
+      if(prev.textContent.trim() || currentNode(prev)?.attrs.blankLine || prev.matches('.math-display,figure,table'))distance++;
     }
     return null;
   }
