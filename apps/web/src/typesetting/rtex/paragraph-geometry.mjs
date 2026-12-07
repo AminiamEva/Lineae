@@ -131,7 +131,7 @@ function listRowGroups(entries,rows){
       // A newly created item may have only its printed number. Use it
       // to identify the row; the live editor owns the empty insertion gap.
       const origin=glyphs[0]?.left??first.right;
-      owned[0]={...first,origin,left:origin,glyphs};
+      owned[0]={...first,origin,left:origin,glyphs,markerLeft:skip?first.left:undefined};
       if(!caretStops(owned,entry))return [];
       groups.push({entry,rows:owned});matched=true;break;
     }

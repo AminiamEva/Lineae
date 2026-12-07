@@ -556,8 +556,13 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       if(pages.size!==message.pages_total)throw new Error('Native layout is missing page geometry');
       orderedPages=Array.from({length:message.pages_total},(_,i)=>pages.get(i+1));
       const ordered=orderedPages.map(entry=>entry.dom);
-      if(host.childElementCount!==ordered.length || ordered.some((dom,i)=>host.children[i]!==dom))
-        host.replaceChildren(...ordered);
+      // A list growing across a page break must not detach the other
+      // canvases (and their caret, draft ink and compositor surfaces).
+      for(const [index,dom] of ordered.entries()){
+        const existing=host.children[index];
+        if(existing!==dom)host.insertBefore(dom,existing??null);
+      }
+      while(host.childElementCount>ordered.length)host.lastElementChild.remove();
       revision=stamp.source_revision;layoutVersion=stamp.layout_version;
       complete=message;warm=null;
       delete host.dataset.warmRevision;

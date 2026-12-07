@@ -18,7 +18,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   const blankMarks=new Map();
   let hiddenBlank=null,blankRows=[];
   function hideLiveBlank(owner){
-    const next=blankMarks.get(owner);
+    const next=owner && blankMarks.get(mountedElement(owner.entry));
     if(hiddenBlank===next)return;
     if(hiddenBlank)hiddenBlank.hidden=false;
     if(next)next.hidden=true;
@@ -26,21 +26,21 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
   }
   function paintBlankMarks(){
     const scale=page.currentCSSZoom||1;
+    const kept=new Set();
     for(const owner of blankRows){
       const row=owner.rows[0],sheet=sheetFor(row.page);
       const element=mountedElement(owner.entry);
-      if(!sheet || sheet.dataset.paintRevision!==String(revision) || !matches(owner,element)){
-        blankMarks.get(owner)?.remove();blankMarks.delete(owner);continue;
-      }
+      if(!sheet || sheet.dataset.paintRevision!==String(revision) || !matches(owner,element))continue;
+      kept.add(element);
       const style=getComputedStyle(element),size=parseFloat(style.fontSize)*scale;
       const indent=(parseFloat(style.textIndent)||0)*scale;
-      let group=blankMarks.get(owner);
+      let group=blankMarks.get(element);
       if(!group){
         group=document.createElement('div');group.className='native-blank-marks';
         group.setAttribute('aria-hidden','true');
         const stroke=document.createElement('span');stroke.className='native-pending-indent';
         group.append(stroke,paragraphEndMarker(page.ownerDocument));
-        blankMarks.set(owner,group);
+        blankMarks.set(element,group);
       }
       if(group.parentElement!==sheet)sheet.append(group);
       group.style.left=row.origin*100+'%';
@@ -49,6 +49,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       stroke.hidden=indent<=6*scale;
       Object.assign(stroke.style,{left:2*scale+'px',width:Math.max(0,indent-6*scale)+'px',height:6*scale+'px'});
       Object.assign(end.style,{left:indent+3*scale+'px',top:'0px',fontSize:parseFloat(style.lineHeight)*scale*.55+'px'});
+    }
+    for(const [element,group] of blankMarks)if(!kept.has(element)){
+      group.remove();blankMarks.delete(element);
+      if(hiddenBlank===group)hiddenBlank=null;
     }
   }
   const removedInk=new Map();
@@ -165,14 +169,14 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     marker?.remove(); marker=null;
     finishMark?.remove(); finishMark=null;
   }
-  function coverRows(paragraph,onlyPage){
+  function coverRows(paragraph,onlyPage,includeMarker=false){
     const covered=[];
     for(const row of paragraph?.rows??[]){
       if(onlyPage && row.page!==onlyPage)continue;
       const sheet=sheetFor(row.page);
       if(!sheet || sheet.dataset.paintRevision!==String(revision))continue;
       const m=document.createElement('span');m.className='native-draft-mask';m.setAttribute('aria-hidden','true');
-      const left=Math.min(row.left,row.origin);
+      const left=Math.min(row.left,row.origin,includeMarker?(row.markerLeft??row.left):row.left);
       Object.assign(m.style,{left:'calc('+left*100+'% - 1px)',width:'calc('+(row.right-left)*100+'% + 2px)',
         top:'calc('+row.top*100+'% - 1px)',height:'calc('+(row.bottom-row.top)*100+'% + 2px)'});
       sheet.append(m);covered.push(m);
@@ -183,7 +187,7 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const count=paragraph?.rows.reduce((n,row)=>n+Number(sheetFor(row.page)?.dataset.paintRevision===String(revision)),0)??0;
     if(maskOwner===paragraph && maskPage===number && masks.length===count && masks.every(m=>m.isConnected))return;
     for(const m of masks)m.remove();
-    maskOwner=paragraph;maskPage=number;masks=coverRows(paragraph);
+    maskOwner=paragraph;maskPage=number;masks=coverRows(paragraph,undefined,Boolean(block?.matches('li > p:first-child')));
   }
   function clearRemovedInk(){
     for(const items of removedInk.values())for(const mask of items)mask.remove();
@@ -443,6 +447,19 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     if(block.matches('.math-display'))return displayReference(paragraph,scale);
     if(paragraph){
       const offset=selectionOffset(block),old=paragraph.entry.text, live=editingText(block);
+      // A focused list paragraph stays on the DOM plane throughout typing,
+      // composition and complete TeX updates. Align the text origin instead
+      // of shifting the whole overlay with every new caret advance.
+      if(paragraph.entry.hasLabel!==undefined && block.matches('li > p')){
+        if(paragraph.rows[0].page!==paragraph.rows.at(-1).page && paragraph.stops?.has(offset))
+          return {offset,stop:physicalStop(paragraph,offset,scale)};
+        const origin=paragraph.stops?.get(0);
+        if(origin && old!=='')return {offset:0,stop:origin};
+        const prior=bodyReference(block,scale);
+        if(prior)return prior;
+        if(pin?.element===block)return pinnedReference();
+        if(origin)return {offset:0,stop:origin};
+      }
       const view=editor.editor?.view,head=view?.state.selection.$head;
       const sameNode=!paragraph.entry.node || head?.parent===paragraph.entry.node || head?.parent.eq(paragraph.entry.node);
       // A strut has a measured line origin but no first glyph. Apply the
@@ -644,7 +661,8 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     const top=Math.max(Math.min(...shown.map(r=>r.top))+shiftY-1,viewport.top);
     const bottom=Math.min(Math.max(...shown.map(r=>r.bottom))+shiftY+1,viewport.bottom);
     const gutter=block.matches('h1,h2,h3')?32*scale:
-      !paragraph && block.matches('li > p:first-child')?parseFloat(getComputedStyle(block.closest('ul,ol')).paddingLeft)*scale:2;
+      block.matches('li > p:first-child') && (!paragraph || paragraph.rows[0].markerLeft!==undefined)?
+        parseFloat(getComputedStyle(block.closest('ul,ol')).paddingLeft)*scale:2;
     const left=Math.max(bounds.left+shiftX-gutter,box.left,viewport.left),right=Math.min(bounds.right+shiftX+2,box.right,viewport.left+panel.clientWidth);
     main.style.setProperty('--native-edit-clip','inset('+(top-host.top)+'px '+(host.right-right)+'px '+(host.bottom-bottom)+'px '+(left-host.left)+'px)');
     if(reference?.exact && !group.length){
@@ -1117,8 +1135,6 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
     present(next,stamp,doc=null,complete=true){
       layout=next;revision=stamp;paintedDocument=complete?doc:null;
       positions?.bind(layout,doc);
-      for(const group of blankMarks.values())group.remove();
-      blankMarks.clear();hiddenBlank=null;
       blankRows=Array.from(layout?.byPosition.values()??[]).filter(owner=>owner.entry.node?.attrs.blankLine && owner.entry.text==='');
       paintBlankMarks();
       settlePending();

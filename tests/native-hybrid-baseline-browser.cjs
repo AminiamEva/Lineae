@@ -1022,9 +1022,28 @@ async function testDesktopDocument(browser, origin, initial) {
       const head=e.editor.state.selection.$head;
       return [head.parent.textContent,head.parentOffset];
     })).toEqual(['Sub',3]);
+    // Observe the actual presentation, including the time between typing
+    // and the following complete native frame. Keep a confirmed line above
+    // the list visible and keep the focused list paragraph on one plane.
+    const firstLine=listDL.lines.find(l=>l.items.some(g=>g[0]==='g' && g[2]===66));
+    const firstGlyph=firstLine.items.find(g=>g[0]==='g' && g[2]===66);
+    await sheet.locator('canvas').evaluate((canvas,rect)=>{
+      const ctx=canvas.getContext('2d'),x=Math.floor(rect[0]*canvas.width),y=Math.floor(rect[1]*canvas.height);
+      const w=Math.ceil(rect[2]*canvas.width),h=Math.ceil(rect[3]*canvas.height);
+      const main=document.querySelector('main');
+      const state={samples:0,hidden:0,lostInk:0,frame:0};
+      const sample=()=>{
+        const pixels=ctx.getImageData(x,y,w,h).data;
+        if(!canvas.isConnected || !pixels.some((v,i)=>i%4===0 && v<150))state.lostInk++;
+        if(getComputedStyle(main).opacity==='0')state.hidden++;
+        state.samples++;state.frame=requestAnimationFrame(sample);
+      };
+      window.listEditingProbe=state;sample();
+    },[firstGlyph[4]/listDL.page_width,(firstLine.y-firstLine.h)/listDL.page_height,
+      firstGlyph[6]/listDL.page_width,(firstLine.h+firstLine.d)/listDL.page_height]);
     await page.keyboard.type('!');
     await expect.poll(()=>liveSource,{timeout:60000}).toContain('\\item Sub!');
-    await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed'));
+    await expect.poll(()=>paintedSourceAfter(beforeList),{timeout:60000}).toContain('Sub!');
     const beforeNewItem=revision;
     let itemDraft,finishItem;
     holdUpdate=new Promise(done=>{finishItem=done;});
@@ -1039,6 +1058,14 @@ async function testDesktopDocument(browser, origin, initial) {
     const dx=itemDraft.x-listBox.width*firstLetter[4]/updated.page_width,dy=itemDraft.y-listBox.height*firstLetter[5]/updated.page_height;
     console.log('New nested list item displacement at 144%',{dx,dy});
     assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,'New nested item displacement '+JSON.stringify({dx,dy}));
+    const trace=await page.evaluate(()=>{
+      const {frame,...counts}=window.listEditingProbe;
+      cancelAnimationFrame(frame);delete window.listEditingProbe;return counts;
+    });
+    console.log('List editing frame samples',trace);
+    assert.ok(trace.samples>2);
+    assert.equal(trace.hidden,0,'Focused list text stays visible across native handoffs');
+    assert.equal(trace.lostInk,0,'Unedited text stays on the mounted page');
     // Leave a newly typed item while TeX is still compiling. Its marker
     // and text must both survive on the paper until the next full frame.
     const beforeRapidItems=revision;
