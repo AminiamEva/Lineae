@@ -772,10 +772,23 @@ math-field {
 .math-drag-handle:active { cursor:grabbing; }
 .math-display .math-drag-handle { position:absolute; left:0; top:50%; transform:translateY(-50%); }
 .math-inline .math-drag-handle { position:absolute!important; left:-2px!important; right:auto!important; top:0!important; bottom:auto!important; transform:translate(-100%,-100%)!important; z-index:0!important; }
-.editor-context-menu { position:fixed; z-index:30; width:220px; max-height:calc(100vh - 16px); overflow:auto; padding:5px; border-radius:12px; background:var(--lineae-floating); box-shadow:0 5px 24px var(--lineae-shadow-soft); backdrop-filter:blur(12px); border:1px solid var(--lineae-border); }
-.editor-context-menu button { display:block; width:100%; border-radius:7px; background:transparent; text-align:left; padding:6px 10px; }
-.editor-context-menu button:focus { outline:0; background:var(--lineae-hover); }
+.editor-context-menu {
+  position:fixed; z-index:30; width:max-content; min-width:min(220px,calc(100vw - 16px));
+  max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); overflow:auto;
+  padding:5px; border-radius:12px; background:var(--lineae-floating); border:1px solid var(--lineae-border);
+  box-shadow:0 5px 24px var(--lineae-shadow-soft); backdrop-filter:blur(12px);
+}
+.editor-context-menu:focus { outline:none; }
+.editor-context-menu button {
+  display:flex; align-items:center; gap:8px; width:100%; border-radius:7px; background:transparent;
+  text-align:start; padding:5px 10px; font-weight:400; white-space:nowrap;
+}
+.editor-context-menu button span { overflow:hidden; text-overflow:ellipsis; }
+.editor-context-menu button:not(:disabled):is(:hover,:focus-visible) {
+  outline:none; background:var(--lineae-selected); color:var(--lineae-on-selected);
+}
 .editor-context-menu button:disabled { opacity:.4; cursor:default; }
+.editor-context-menu [role=separator] { margin:4px 8px; border-top:1px solid var(--lineae-divider); }
 
 .command-menu { inset:auto; width:320px; height:260px; padding:8px; display:flex; flex-direction:column; gap:6px; border:1px solid var(--lineae-border); backdrop-filter:blur(12px); }
 .command-menu input { flex:0 0 34px; min-height:34px; border:1px solid var(--lineae-border); border-radius:7px; background:var(--lineae-field); color:inherit; padding:5px 8px; }
@@ -784,7 +797,6 @@ math-field {
 .command-candidates button:hover:not([aria-selected=true]) { background:var(--lineae-hover); }
 .command-candidates [aria-selected=true] { background:var(--lineae-selected); color:var(--lineae-on-selected); }
 .command-candidates p { padding:5px; opacity:.7; }
-.editor-context-menu button:not(:disabled):hover { background:var(--lineae-hover); }
 button,select,.color-control { transition:background-color .14s ease,color .14s ease,box-shadow .14s ease; }
 .editor-context-menu:not([hidden]) { animation:menu-appear .12s ease-out; }
 @keyframes menu-appear { from { opacity:0; } to { opacity:1; } }
@@ -816,7 +828,6 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .environment-tag[data-environment="table"] { color:var(--lineae-on-selected); background:var(--lineae-control); }
 .ui-icon { display:inline-block; width:16px; height:16px; flex:none; vertical-align:-3px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .icon-button { display:inline-flex; align-items:center; gap:5px; }
-.editor-context-menu .ui-icon { margin-right:8px; }
 
 /* XeLaTeX screen layout --------------------------------------------------- */
 @font-face { font-family:"Latin Modern Roman"; src:url("./assets/fonts/latin-modern/lmroman10-regular.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; unicode-range:U+0000-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2C60-2C7F,U+A720-A7FF; }

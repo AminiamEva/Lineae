@@ -52,14 +52,14 @@ async function copySelection(context, cut) {
   if (cut && editor.state.doc.eq(state.doc)) editor.chain().focus().deleteRange({ from, to }).run();
 }
 
-export function contextCommands(context) {
+function contextCommandGroups(context) {
   const { editor, field, imagePosition = null } = context;
   const imageNode = imagePosition !== null ? editor.state.doc.nodeAt(imagePosition) : null;
   const tikzSource = imageNode?.attrs?.tikzSource ?? null;
   const circuitTikz = Boolean(tikzSource) && (imageNode.attrs.tikzEditor === 'circuit' ||
     (!imageNode.attrs.tikzEditor && tikzLooksCircuit(tikzSource)));
   const selectionEmpty = field ? field.selection.ranges.every(([from, to]) => from === to) : editor.state.selection.empty;
-  return [
+  return [[
     ...[['addRowAfter','在下方插入矩阵行','Insert matrix row'], ['addColumnAfter','在右侧插入矩阵列','Insert matrix column'],
       ['removeRow','删除矩阵行','Delete matrix row'], ['removeColumn','删除矩阵列','Delete matrix column']].map(([id,zh,en]) => ({
         id, labels:[zh,en], visible:Boolean(field?.value.match(/\\begin\{(?:[pbBvV]?matrix|array|cases)/)),
@@ -124,8 +124,10 @@ export function contextCommands(context) {
       visible:!field && Boolean(tikzSource) && circuitTikz,
       run:()=>{ editTikzVisual(editor, imagePosition); },
     },
+  ], [
     { id: 'undo', labels: ['撤销', 'Undo'], enabled: editor.can().undo(), run: () => editor.chain().focus().undo().run() },
     { id: 'redo', labels: ['重做', 'Redo'], enabled: editor.can().redo(), run: () => editor.chain().focus().redo().run() },
+  ], [
     { id: 'cut', labels: ['剪切', 'Cut'], enabled: !selectionEmpty, run: () => copySelection(context, true) },
     { id: 'copy', labels: ['复制', 'Copy'], enabled: !selectionEmpty, run: () => copySelection(context, false) },
     {
@@ -147,6 +149,7 @@ export function contextCommands(context) {
       if (field) { field.focus(); field.executeCommand('selectAll'); }
       else editor.chain().focus().selectAll().run();
     }},
+  ], [
     { id: 'bold', labels: ['粗体', 'Bold'], visible: !field, run: () => editor.chain().focus().toggleBold().run() },
     { id: 'italic', labels: ['斜体', 'Italic'], visible: !field, run: () => editor.chain().focus().toggleItalic().run() },
     { id: 'heading-number', labels: ['切换标题编号', 'Toggle heading numbering'],
@@ -162,7 +165,8 @@ export function contextCommands(context) {
         editor.chain().focus().updateAttributes('heading', { shortTitle: value.trim() || null }).run();
       },
     },
-    { id: 'heading-label', labels: ['设置标签', 'Set label'],
+  ], [
+    { id: 'heading-label', icon: 'citation', labels: ['设置标签', 'Set label'],
       visible: !field,
       run: async () => {
         if (editor.isActive('heading')) {
@@ -177,7 +181,7 @@ export function contextCommands(context) {
         }
       },
     },
-    { id: 'edit-label', labels: ['编辑标签', 'Edit label'],
+    { id: 'edit-label', icon: 'citation', labels: ['编辑标签', 'Edit label'],
       visible: !field && editor.isActive('label'),
       run: async () => {
         const current = editor.getAttributes('label').key ?? '';
@@ -195,7 +199,7 @@ export function contextCommands(context) {
         editor.chain().focus().updateAttributes('descriptionItem', { term: value.trim() }).run();
       },
     },
-    { id: 'insert-ref', labels: ['插入引用', 'Insert reference'],
+    { id: 'insert-ref', icon: 'link', labels: ['插入引用', 'Insert reference'],
       visible: !field,
       run: async () => {
         const value = await promptDialog({ title: t('引用标签','Reference label'), value: '' });
@@ -203,7 +207,7 @@ export function contextCommands(context) {
         editor.chain().focus().insertContent({ type: 'ref', attrs: { key: value.trim() } }).run();
       },
     },
-    { id: 'edit-ref', labels: ['编辑引用', 'Edit reference'],
+    { id: 'edit-ref', icon: 'link', labels: ['编辑引用', 'Edit reference'],
       visible: !field && editor.isActive('ref'),
       run: async () => {
         const current = editor.getAttributes('ref').key ?? '';
@@ -212,13 +216,14 @@ export function contextCommands(context) {
         editor.chain().focus().updateAttributes('ref', { key: value.trim() }).run();
       },
     },
-    { id: 'table-of-contents', labels: ['插入或删除目录', 'Insert or remove contents'],
+    { id: 'table-of-contents', icon: 'stylePane', labels: ['插入或删除目录', 'Insert or remove contents'],
       visible: !field,
       run: () => {
         if (editor.isActive('tableOfContents')) editor.chain().focus().deleteSelection().run();
         else editor.chain().focus().insertContent({ type: 'tableOfContents' }).run();
       },
     },
+  ], [
     { id: 'row-after', labels: ['在下方插入行', 'Insert row below'], visible: !field && editor.isActive('table'),
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).addRowAfter().run() },
     { id: 'column-after', labels: ['在右侧插入列', 'Insert column right'], visible: !field && editor.isActive('table'),
@@ -229,19 +234,21 @@ export function contextCommands(context) {
       run: () => editor.chain().focus(undefined,{scrollIntoView:false}).deleteColumn().run() },
     { id: 'delete-table', labels: ['删除表格', 'Delete table'], visible: !field && editor.isActive('table'),
       run: () => deleteTableKeepingScroll(editor) },
+  ], [
     { id: 'delete-formula', labels: ['删除公式', 'Delete formula'], visible: Boolean(field), run: () => {
       const position = field.closest('[data-math-view]')?.getMathPosition();
       if (typeof position !== 'number') return;
       const node = editor.state.doc.nodeAt(position);
       editor.chain().focus().deleteRange({ from: position, to: position + node.nodeSize }).run();
     }},
-  ];
+  ]];
 }
 
 export function installContextMenu(editor, paper, language, reportError) {
   const menu = document.createElement('div');
   menu.className = 'editor-context-menu';
   menu.setAttribute('role', 'menu');
+  menu.tabIndex = -1;
   menu.hidden = true;
   document.body.append(menu);
   let activeField = null;
@@ -293,33 +300,47 @@ export function installContextMenu(editor, paper, language, reportError) {
       }
     }
     menu.replaceChildren();
-    const commands = contextCommands({ editor, field: activeField, imagePosition });
-    for (const command of commands.filter(command => command.visible !== false)) {
-      const control = document.createElement('button');
-      control.type = 'button';
-      control.setAttribute('role', 'menuitem');
-      control.dataset.command = command.id;
-      control.textContent = localizeText(command.labels[0], command.labels[1], language.value);
-      control.prepend(icon(command.icon ?? (command.id.startsWith('delete') || command.id.startsWith('remove') ? 'delete' :
-        command.id.toLowerCase().includes('column') ? 'column' : command.id.toLowerCase().includes('row') ? 'row' : command.id)));
-      control.disabled = command.enabled === false;
-      control.addEventListener('mousedown', event => event.preventDefault());
-      control.addEventListener('click', async () => {
-        close();
-        try { await command.run(); }
-        catch (error) {
-          reportError(localizeText('操作未完成。剪贴板操作也可使用 Ctrl+C、Ctrl+X 或 Ctrl+V。',
-            'The action could not finish. You can also use Ctrl+C, Ctrl+X or Ctrl+V.', language.value));
-        }
-      });
-      menu.append(control);
+    const groups = contextCommandGroups({ editor, field: activeField, imagePosition });
+    for (const commands of groups) {
+      const visible = commands.filter(command => command.visible !== false);
+      if (!visible.length) continue;
+      if (menu.childElementCount) {
+        const divider = document.createElement('div');
+        divider.setAttribute('role', 'separator');
+        menu.append(divider);
+      }
+      for (const command of visible) {
+        const control = document.createElement('button');
+        control.type = 'button';
+        control.setAttribute('role', 'menuitem');
+        control.dataset.command = command.id;
+        control.tabIndex = -1;
+        const label = document.createElement('span');
+        label.textContent = localizeText(command.labels[0], command.labels[1], language.value);
+        control.append(label);
+        control.prepend(icon(command.icon ?? (command.id.startsWith('delete') || command.id.startsWith('remove') ? 'delete' :
+          command.id.toLowerCase().includes('column') ? 'column' : command.id.toLowerCase().includes('row') ? 'row' : command.id)));
+        control.disabled = command.enabled === false;
+        control.addEventListener('mousedown', event => event.preventDefault());
+        control.addEventListener('click', async () => {
+          close();
+          try { await command.run(); }
+          catch (error) {
+            reportError(localizeText('操作未完成。剪贴板操作也可使用 Ctrl+C、Ctrl+X 或 Ctrl+V。',
+              'The action could not finish. You can also use Ctrl+C, Ctrl+X or Ctrl+V.', language.value));
+          }
+        });
+        menu.append(control);
+      }
     }
     menu.hidden = false;
     const bounds = menu.getBoundingClientRect();
-    menu.style.left = Math.max(8, Math.min(event.clientX, window.innerWidth - bounds.width - 8)) + 'px';
-    menu.style.top = Math.max(8, Math.min(event.clientY, window.innerHeight - bounds.height - 8)) + 'px';
+    const left = event.clientX + bounds.width + 8 <= window.innerWidth ? event.clientX : event.clientX - bounds.width;
+    const top = event.clientY + bounds.height + 8 <= window.innerHeight ? event.clientY : event.clientY - bounds.height;
+    menu.style.left = Math.max(8, Math.min(left, window.innerWidth - bounds.width - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(top, window.innerHeight - bounds.height - 8)) + 'px';
     popIn(menu, { prefersReducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false });
-    menu.querySelector('button:not(:disabled)')?.focus();
+    menu.focus({ preventScroll: true });
   }, true);
   menu.addEventListener('keydown', event => {
     const controls = [...menu.querySelectorAll('button:not(:disabled)')];
@@ -327,8 +348,10 @@ export function installContextMenu(editor, paper, language, reportError) {
     if (event.key === 'Escape') { event.preventDefault(); close(true); }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? controls.length - 1 :
-        (index + (event.key === 'ArrowDown' ? 1 : -1) + controls.length) % controls.length;
+      const forward = event.key === 'ArrowDown';
+      let next = (index + (forward ? 1 : -1) + controls.length) % controls.length;
+      if (event.key === 'Home' || (index < 0 && forward)) next = 0;
+      if (event.key === 'End' || (index < 0 && event.key === 'ArrowUp')) next = controls.length - 1;
       controls[next]?.focus();
     }
     if (event.key === 'Tab') close();
