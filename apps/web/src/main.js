@@ -716,14 +716,6 @@ const Shortcuts = Extension.create({
       }
       backticks=null;
       if (parent.type.name === 'codeBlock') return false;
-      // TeX collapses a run of source spaces. Keep the ordinary word break,
-      // then represent additional spaces explicitly using the existing ~ codec.
-      if(text===' '&&from===to&&view.dom.hasAttribute('data-lua-document')&&
-          ['paragraph','heading'].includes(parent.type.name)&&
-          /[ \u00a0]$/.test(view.state.doc.resolve(from).nodeBefore?.text??'')){
-        view.dispatch(view.state.tr.insertText('\u00a0',from,to));
-        return true;
-      }
       if (replaceTypedLigatures(view,from,to,text,defaultTransaction)) return true;
       if(text==='\\') {showCommands();return true;}
       const mathInput=config.bindings.scopes.get('editor').some(binding=>binding.command==='dollar' &&

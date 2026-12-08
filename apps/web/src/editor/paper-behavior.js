@@ -486,6 +486,22 @@ function paperFormatting(editor = null) {
         },
         beforeinput(view,event) {
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
+          // Dispatch through input rules before Chromium can rebalance spaces into NBSP.
+          const selection=view.state.selection;
+          if(event.target===view.dom && view.editable && event.cancelable && !event.isComposing &&
+             !composing && !view.composing && event.inputType==='insertText' && event.data===' ' &&
+             view.dom.hasAttribute('data-lua-document') && selection.$from.sameParent(selection.$to) &&
+             ['paragraph','heading'].includes(selection.$from.parent.type.name) &&
+             !(view.state.storedMarks??selection.$from.marks()).some(mark=>mark.type.name==='code')){
+            event.preventDefault();
+            const {from,to}=selection;
+            const insert=()=>view.state.tr.insertText(' ',from,to);
+            if(!view.someProp('handleTextInput',handler=>handler(view,from,to,' ',insert))){
+              const space=view.state.schema.marks.textCommand.create({name:'space'});
+              view.dispatch(insert().addMark(from,from+1,space).scrollIntoView());
+            }
+            return true;
+          }
           // Diffing the DOM after native input can assign the first text to
           // the preceding empty paragraph. Use the model's insertion point
           // when this boundary receives plain text.

@@ -164,3 +164,12 @@ test('explicit spaces at a list item end survive TeX serialization and import',(
   const item=firstList(source).content[0].content[0];
   assert.equal(item.content.map(node=>node.text).join(''),'A \u00a0B ');
 });
+
+test('explicit breakable spaces and ties stay distinct after reopening',()=>{
+  const source='坏了'+'\\space{}'.repeat(3)+'~';
+  const paragraph=importBlocks(source)[0];
+  assert.equal(paragraph.content.map(node=>node.text).join(''),'坏了   \u00a0');
+  assert.equal(serialize(paragraph).trimEnd(),source);
+  const spaces='\\space{}'.repeat(40);
+  assert.equal(serialize(importBlocks(spaces)[0]).trimEnd(),spaces);
+});

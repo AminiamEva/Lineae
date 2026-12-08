@@ -32,10 +32,10 @@ function textPieces(text,runs,metric){
     }
   }
   for(const run of runs){
-    if(!run.breakable)continue;
+    if(!run.breakable&&!run.explicitSpace)continue;
     ordinary(run.from);
     for(const {segment,index} of graphemes.segment(text.slice(run.from,run.to))){
-      pieces.push({0:segment,index:run.from+index,breakable:true,breakAfter:run.from+index+segment.length<run.to});
+      pieces.push({0:segment,index:run.from+index,explicitSpace:run.explicitSpace,breakable:run.breakable,breakAfter:run.from+index+segment.length<run.to});
     }
     start=run.to;
   }
@@ -130,7 +130,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       if(dom.nodeType===3)dom=dom.parentElement;
       const owner=dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom;
       if(!styles.has(owner))styles.set(owner,fontMeasurementStyle(getComputedStyle(owner)));
-      runs.push({from:text.length,to:text.length+child.text.length,breakable,style:styles.get(owner)});text+=child.text;
+      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:styles.get(owner)});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
     else if(child.isInline){
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
@@ -225,13 +225,13 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         const previousToken=pieces[n-1]?.[0]??'',nextToken=pieces[n+1]?.[0]??'',localEm=parseFloat(local.fontSize)||em;
         const previousCjk=cjkChar(previousToken),nextCjk=cjkChar(nextToken);
         // CJKspace=false drops CJK–CJK source spaces, leaving only the CJK glue.
-        if(previousCjk&&nextCjk&&!options.cjkSpace){
+        if(!match.explicitSpace&&previousCjk&&nextCjk&&!options.cjkSpace){
           const glue=cjkCjkGlue(localEm,local);
           emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});
           continue;
         }
         // xCJKecglue replaces spaces at CJK boundaries with the non-breaking ecglue.
-        if(options.xCJKecGlue&&(previousCjk||nextCjk)){
+        if(!match.explicitSpace&&options.xCJKecGlue&&(previousCjk||nextCjk)){
           const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
           if(glue.width||glue.stretch||glue.shrink){emit({type:'penalty',width:0,cost:10000,from,to:from});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});continue;}
         }
