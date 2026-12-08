@@ -66,6 +66,7 @@ async function run(exe){
     await page.waitForLoadState('domcontentloaded');
     const comparisonUrl=new URL(page.url());
     comparisonUrl.searchParams.set('lua-surface','hybrid');
+    comparisonUrl.searchParams.set('native-workspace','1');
     await page.goto(comparisonUrl.href);
     await page.locator('#start-page[open] [data-start-action=blank]').click();
     const session=await context.newCDPSession(page);

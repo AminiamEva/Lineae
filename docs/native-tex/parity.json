@@ -202,7 +202,7 @@
       ],
       "nativeStatus": "partial",
       "evidence": ["https://github.com/AminiamEva/Lineae/actions/runs/45596378294", "https://github.com/AminiamEva/Lineae/actions/runs/45622916182", "https://github.com/AminiamEva/Lineae/actions/runs/45628338101"],
-      "scope": "The desktop defaults to the hybrid LuaLaTeX Document surface. ProseMirror and MathLive handle authoring and rtex supplies confirmed paper. The engine control also selects the XeLaTeX workspace. The separate native-only acceptance mode exercises editing without the old paginator or MathLive. Evidence for this mode alone does not establish hybrid input, font or WebView parity."
+      "scope": "The desktop starts in XeLaTeX by default. The engine control can switch to hybrid LuaLaTeX and remembers the desktop choice. In hybrid LuaLaTeX, ProseMirror and MathLive handle authoring and rtex supplies confirmed paper. A separate native-only acceptance mode exercises editing without the old paginator or MathLive. Hybrid input, font and WebView parity require their own checks."
     }
   ],
   "acceptance": {

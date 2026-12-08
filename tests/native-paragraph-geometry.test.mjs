@@ -48,6 +48,23 @@ test('consecutive authored blank lines survive source writeback and accept text 
     draft.replace('Last.','Next\r\n\r\nLast.'));
 });
 
+test('spaces typed in a blank line keep their own source range',()=>{
+  const source='\\begin{document}\r\nFirst.\r\n\r\n \r\n\r\nLast~line.\r\n\\end{document}\r\n';
+  const original=parseDocument(source).blocks.flatMap(importBlocks);
+  const doc=text=>({type:'doc',content:[original[0],{
+    type:'paragraph',...(text?{content:[{type:'text',text}]}:{}),
+  },original[1]]});
+  let before=doc(''),draft=source,projection=sourceProjection(source,before);
+  for(const text of [' ','  ','  F','  ','']){
+    const after=doc(text);
+    const result=standaloneParagraphDraft(draft,projection,JSON.stringify(before),before,after,1);
+    assert.ok(result?.projection,JSON.stringify(text));
+    assert.equal(result.draft,text?source.replace('Last~line.',text+'\r\n\r\nLast~line.'):source);
+    ({draft,projection}=result);
+    before=after;
+  }
+});
+
 test('owned glyphless lines have separate physical caret stops',()=>{
   const first={element:{},text:'',node:{type:{name:'paragraph'},attrs:{blankLine:true}}};
   const second={...first,element:{}};

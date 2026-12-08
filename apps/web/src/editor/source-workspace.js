@@ -1,5 +1,5 @@
 import {createPreviewControls,labelSourceZoom} from './source-presentation.js';
-import { Compartment, EditorState, RangeSet, StateField } from '@codemirror/state';
+import { Compartment, EditorState, Facet, RangeSet, StateField } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, gutter, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentMore, indentLess, selectAll } from '@codemirror/commands';
 import { acceptCompletion, startCompletion, nextSnippetField, prevSnippetField } from '@codemirror/autocomplete';
@@ -32,8 +32,10 @@ class ProblemMarker extends GutterMarker {
   }
 }
 
-function documentProblems(doc) {
-  const entries = sourceDiagnostics(doc.toString());
+const showSuggestions = Facet.define({combine:values=>values[0]??true});
+function documentProblems(state) {
+  const {doc}=state;
+  const entries = sourceDiagnostics(doc.toString(),{suggestions:state.facet(showSuggestions)});
   const lines = new Map();
   for (const entry of entries) {
     const from = doc.lineAt(entry.from).from;
@@ -42,15 +44,16 @@ function documentProblems(doc) {
     lines.set(from, line);
   }
   const markers = RangeSet.of([...lines].map(([from, line]) => new ProblemMarker(
-    line.some(entry => entry.severity === 'error') ? 'error' : 'warning',
-    line.map(entry => entry.detail).join('\n'),
+    ['error','warning','suggestion'].find(severity=>line.some(entry=>entry.severity===severity)),
+    line.map(entry => t(entry.detailZh??entry.detail,entry.detail)).join('\n'),
   ).range(from)), true);
   return {entries, markers};
 }
 
 const problemsState = StateField.define({
-  create: state => documentProblems(state.doc),
-  update: (previous, tr) => tr.docChanged ? documentProblems(tr.newDoc) : previous,
+  create: documentProblems,
+  update: (previous, tr) => tr.docChanged || tr.startState.facet(showSuggestions)!==tr.state.facet(showSuggestions)
+    ? documentProblems(tr.state) : previous,
   provide: field => EditorView.decorations.from(field, ({entries}) => Decoration.set(entries.map(entry =>
     Decoration.mark({class:'tex-problem-range', attributes:{'data-severity':entry.severity}}).range(entry.from,entry.to),
   ), true)),
@@ -70,11 +73,11 @@ const latex = StreamLanguage.define({
 });
 
 const highlight = HighlightStyle.define([
-  { tag: [tags.keyword, tags.tagName, tags.macroName], color: 'var(--tex-command)' },
-  { tag: [tags.atom, tags.special(tags.keyword)], color: 'var(--tex-environment)' },
-  { tag: [tags.string, tags.attributeName], color: 'var(--tex-argument)' },
-  { tag: [tags.number, tags.operator, tags.special(tags.string)], color: 'var(--tex-math)' },
-  { tag: tags.comment, color: 'var(--tex-comment)', fontStyle: 'italic' },
+  { tag: [tags.keyword, tags.tagName, tags.macroName], color: 'var(--lineae-syntax-command)' },
+  { tag: [tags.atom, tags.special(tags.keyword)], color: 'var(--lineae-syntax-environment)' },
+  { tag: [tags.string, tags.attributeName], color: 'var(--lineae-syntax-argument)' },
+  { tag: [tags.number, tags.operator, tags.special(tags.string)], color: 'var(--lineae-syntax-math)' },
+  { tag: tags.comment, color: 'var(--lineae-muted)', fontStyle: 'italic' },
 ]);
 
 function element(tag, className) {
@@ -130,6 +133,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     }, {}));
   }
   let view, original, timer, scrollTop = 0, scrollLeft = 0;
+  const suggestions=new Compartment();
   let renderedProblems, problemsLanguage;
   const diagnostics = () => view?.state.field(problemsState, false)?.entries;
   function refreshProblems() {
@@ -148,17 +152,19 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       const {number,from} = view.state.doc.lineAt(entry.from);
       const jump = element('button', 'tex-problem-jump');
       jump.type = 'button';
-      const kind = entry.severity === 'error' ? t('错误','Error') : t('警告','Warning');
+      const kind = entry.severity === 'error' ? t('错误','Error') :
+        entry.severity === 'suggestion' ? t('建议','Suggestion') : t('警告','Warning');
       const location = element('span', 'tex-problem-location');
       location.textContent = kind + ' · ' + t('行','Ln') + ' ' + number + ':' + (entry.from - from + 1);
-      jump.append(location, document.createTextNode(entry.message + ' · ' + entry.environment));
+      jump.append(location, document.createTextNode(t(entry.messageZh??entry.message,entry.message) +
+        (entry.environment?' · '+entry.environment:'')));
       jump.addEventListener('click', () => {
         view.dispatch({selection:{anchor:entry.from,head:entry.to},
           effects:EditorView.scrollIntoView(entry.from,{y:'center'})});
         focus();
       });
       const detail = element('p', 'tex-problem-detail');
-      detail.textContent = entry.detail;
+      detail.textContent = t(entry.detailZh??entry.detail,entry.detail);
       detail.hidden = true;
       const expand = element('button', 'tex-problem-expand');
       expand.type = 'button';
@@ -388,6 +394,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
         sourceEolExtensions(text),
 
         language.of(phrases()),
+        suggestions.of(showSuggestions.of(getPreferences()?.interface.suggestions??true)),
         ...(/\.bib$/i.test(metadata().name) ? [] : [problemsState, problemsGutter]),
         lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(),
         EditorState.allowMultipleSelections.of(true), history(), search({top:true}),
@@ -474,7 +481,15 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       problemsList.querySelector('button')?.focus();
     },
     get indentOnSave() { return indentOnSave(); },
-    configure(){zoom(getPreferences()?.interface.sourceFontSize??FONT_DEFAULT);},
+    configure(){
+      const preferences=getPreferences()?.interface;
+      zoom(preferences?.sourceFontSize??FONT_DEFAULT);
+      const enabled=preferences?.suggestions??true;
+      if(view&&view.state.facet(showSuggestions)!==enabled){
+        view.dispatch({effects:suggestions.reconfigure(showSuggestions.of(enabled))});
+        refreshProblems();
+      }
+    },
     find() { if(view) openSearchPanel(view); },
     runShortcut(command) {
       if(!view)return false;
@@ -535,8 +550,10 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       clearTimeout(timer);
       scrollTop = view.scrollDOM.scrollTop;
       scrollLeft = view.scrollDOM.scrollLeft;
-      if (expanded) setExpanded(false);
+      // Collapsing Split runs layout. Close the workspace before layout can
+      // render the outgoing source over the active document.
       panel.hidden = true;
+      if (expanded) setExpanded(false);
       foot.hidden=true;
       document.body.classList.remove('source-workspace-visible');
       restorePage();

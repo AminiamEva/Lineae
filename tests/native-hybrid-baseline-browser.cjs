@@ -258,8 +258,8 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.route('**/editor.mjs',async route=>{await startup;await route.continue();},{times:1});
     await page.goto(origin+'/?lua-surface=hybrid',{waitUntil:'commit'});
     try{
-      await page.locator('header .open').waitFor({state:'attached'});
-      assert.equal(await page.locator('header .open').isVisible(),false,'The initial paint must not expose the unassembled File controls');
+      await page.locator('header [data-tool=open]').waitFor({state:'attached'});
+      assert.equal(await page.locator('header [data-tool=open]').isVisible(),false,'The initial paint must not expose the unassembled File controls');
     }finally{releaseEditor();}
     await page.locator('header #toolbar-collapse').waitFor();
     const doc=page.locator('.document-page .ProseMirror');

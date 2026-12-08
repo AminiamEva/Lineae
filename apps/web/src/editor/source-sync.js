@@ -24,6 +24,31 @@ import {loadEnvironmentDefinitions} from '../../latex/environment-definitions.mj
 // exactly. All other bytes (including comments, macros and separators) survive.
 const typingGap = node => node.type === 'paragraph' && !node.content?.length && !serialize(node).trim();
 
+function typingSpaces(node) {
+  const child=node.content?.length===1 && node.content[0];
+  return node.type==='paragraph' && child?.type==='text' && /^ +$/.test(child.text) &&
+    serialize(node)===child.text+'\n\n' ? child.text : '';
+}
+
+function claimSpaceLine(blocks,text,spaces,start,end,index,snapshot,knownFrom) {
+  // Blank source lines normally have no rich node. Give its typed spaces
+  // an owner only when they identify one otherwise unowned line verbatim.
+  const matches=[...text.slice(start,end).matchAll(/^ +(?=\r?$)/gm)].filter(match=>
+    match[0]===spaces && (knownFrom===undefined || start+match.index===knownFrom) &&
+    (match.index>0 || text[start-1]==='\n' || !start) &&
+    (start+match.index+spaces.length<end || end===text.length || text[end]==='\r' || text[end]==='\n'));
+  if(matches.length!==1)return null;
+  const from=start+matches[0].index,to=from+spaces.length;
+  const i=blocks.findIndex(block=>!block.count && block.from<=from && block.to>=to);
+  if(i<0)return null;
+  const block=blocks[i];
+  blocks.splice(i,1,
+    {...block,to:from,raw:text.slice(block.from,from)},
+    {from,to,raw:spaces,index,count:1,editable:true,snapshot},
+    {...block,from:to,raw:text.slice(to,block.to)});
+  return from;
+}
+
 const referenceSubtrees=new WeakMap();
 function containsSourceReference(node){
   if(referenceSubtrees.has(node))return referenceSubtrees.get(node);
@@ -44,10 +69,11 @@ export function requiresSourceProjection(doc){
 export function sourceProjection(text, doc, options) {
   const ordinary = projectBlocks(text,doc,options);
   if (ordinary) return ordinary;
-  // TeX consumes a run of empty authoring paragraphs as one separator. Keep
-  // their zero-byte insertion points separate from the next serialized block.
-  const indices = doc.content.map((_,i)=>i).filter(i=>!typingGap(doc.content[i]));
-  if (!indices.length || indices.length===doc.content.length) return null;
+  // TeX consumes empty and space-only paragraphs as a separator. Keep their
+  // source positions independent of adjacent paragraphs.
+  const spaces=doc.content.map(typingSpaces);
+  const indices = doc.content.map((_,i)=>i).filter(i=>!typingGap(doc.content[i]) && !spaces[i]);
+  if (indices.length===doc.content.length || (!indices.length && !spaces.some(Boolean))) return null;
   const compact = projectBlocks(text,{...doc,content:indices.map(i=>doc.content[i])},options);
   if (!compact) return null;
   const blocks=[];
@@ -66,13 +92,20 @@ export function sourceProjection(text, doc, options) {
   const parsed=parseDocument(text,options);
   let next=text.length-parsed.end.length;
   for(let index=doc.content.length-1;index>=0;index--){
-    if(!typingGap(doc.content[index])){next=starts.get(index);continue;}
+    if(!spaces[index]&&!typingGap(doc.content[index])){next=starts.get(index);continue;}
     if(next===undefined)return null;
+    const snapshot=JSON.stringify([doc.content[index]]);
+    if(spaces[index]){
+      const before=blocks.findLast(block=>block.count && block.index<index);
+      const knownFrom=options?.spaceLine?.index===index ? options.spaceLine.from : undefined;
+      next=claimSpaceLine(blocks,text,spaces[index],before?.to??parsed.start.length,next,index,snapshot,knownFrom);
+      if(next===null)return null;
+      continue;
+    }
     const spacing=eolAt(text,next)+eolAt(text,next);
     const emptyPrefix=/(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(text.slice(0,next))?'':spacing;
     const emptySuffix=/^[ \t]*(?:\r?\n)[ \t]*(?:\r?\n)/.test(text.slice(next))?'':spacing;
-    blocks.push({emptyPrefix,emptySuffix,index,count:1,raw:'',from:next,to:next,editable:true,typingGap:true,text,
-      snapshot:JSON.stringify([doc.content[index]])});
+    blocks.push({emptyPrefix,emptySuffix,index,count:1,raw:'',from:next,to:next,editable:true,typingGap:true,text,snapshot});
   }
   blocks.sort((a,b)=>a.from-b.from || a.index-b.index || a.to-b.to);
   return {text,blocks,count:doc.content.length};
@@ -243,7 +276,10 @@ function prepareStandaloneParagraph(text,projection,snapshot,before,after,index)
     });
     return {draft,changes,projection:{...projection,text:draft,blocks}};
   }
-  return {draft,changes,projection:sourceProjection(draft,after)};
+  const spaces=typingGap(before.content[index]) && typingSpaces(after.content[index]);
+  const whitespace=spaces && changes.length===1 && patch.from===patch.to && /^([\r\n]*)( +)[\r\n]*$/.exec(patch.insert);
+  const spaceLine=whitespace && whitespace[2]===spaces ? {index,from:patch.from+whitespace[1].length} : undefined;
+  return {draft,changes,projection:sourceProjection(draft,after,{spaceLine})};
 }
 
 // Structural prose edits own only their changed canonical interval. Map its
@@ -272,7 +308,8 @@ export function structuralProseDraft(text,before,after,options) {
       // comments or surrounding list bytes. Inspect tokens outside comments.
       const local=[...sourceStructure(block.raw)].filter(t=>t.kind==='command'&&
         t.topLevel&&/^\\(?:noindent|indent)$/.test(t.value));
-      const marker=old[index].attrs?.blankLine?'\\strut{}':'';
+      const blankLine=old[index].attrs?.blankLine;
+      const marker=blankLine===true?'\\strut{}':blankLine?'\\vspace{'+blankLine+'\\baselineskip}':'';
       if(marker){
         const from=block.raw.indexOf(marker);
         if(from<0)return null;
@@ -391,6 +428,19 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
   for (const block of projection.blocks) {
     const nodes = doc.content.slice(block.index, block.index + block.count);
     if (JSON.stringify(nodes) === block.snapshot) continue;
+    const previous=JSON.parse(block.snapshot);
+    const [spacing]=previous;
+    const [nextSpacing]=nodes;
+    if(spacing?.type==='paragraph'&&!spacing.content?.length&&typeof spacing.attrs?.blankLine==='number'&&
+        nextSpacing?.type==='paragraph'&&!nextSpacing.content?.length&&typeof nextSpacing.attrs?.blankLine==='number'&&
+        JSON.stringify(previous)===JSON.stringify([
+          {...nextSpacing,attrs:{...nextSpacing.attrs,blankLine:spacing.attrs.blankLine}},...nodes.slice(1)])){
+      const from=block.raw.indexOf('\\vspace{'+spacing.attrs.blankLine+'\\baselineskip}');
+      if(from<0)return null;
+      const digit=block.from+from+'\\vspace{'.length;
+      changes.push({from:digit,to:digit+String(spacing.attrs.blankLine).length,insert:String(nextSpacing.attrs.blankLine)});
+      continue;
+    }
     if(nodes.length===1&&nodes[0].type==='raw'&&/^\s*\\begin\{picture\}/.test(block.raw)){
       const original=JSON.parse(block.snapshot)[0]?.attrs?.source;
       const unit=kernelPictureUnit(projection.text);
@@ -1079,17 +1129,20 @@ function patchBlock(block,nodes) {
     if (!parsed || parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors})).map(serialize).join('').trim() !== body) return null;
     const originalBody=block.spelling&&body.startsWith(block.spelling.canonical)
       ? block.spelling.original+body.slice(block.spelling.canonical.length) : body;
-    // The rich paragraph may have spaces typed before the next word arrives.
-    // Preserve them separately from source trivia after the paragraph.
-    let typedSpaces='';
+    // Keep authored edge spaces separate from the surrounding source trivia.
+    let typedLeading='',typedTrailing='';
     const [previous]=JSON.parse(block.snapshot);
     if(block.count===1&&nodes.length===1&&previous?.type==='paragraph'&&nodes[0].type==='paragraph'){
       const previousBody=serialize(previous).slice(0,-2);
-      const previousSpaces=previousBody.match(/[ \t]+$/)?.[0]??'';
-      if(previousSpaces&&trailing.startsWith(previousSpaces))trailing=trailing.slice(previousSpaces.length);
-      if(body)typedSpaces=serialize(nodes[0]).slice(0,-2).match(/[ \t]+$/)?.[0]??'';
+      const previousLeading=previousBody.match(/^[ \t]+/)?.[0]??'';
+      const previousTrailing=previousBody.match(/[ \t]+$/)?.[0]??'';
+      if(previousLeading && leading.endsWith(previousLeading))leading=leading.slice(0,-previousLeading.length);
+      if(previousTrailing && trailing.startsWith(previousTrailing))trailing=trailing.slice(previousTrailing.length);
+      const nextBody=serialize(nodes[0]).slice(0,-2);
+      typedLeading=nextBody.match(/^[ \t]+/)?.[0]??'';
+      if(body)typedTrailing=nextBody.match(/[ \t]+$/)?.[0]??'';
     }
-    const next = leading + originalBody + typedSpaces + trailing;
+    const next = leading + typedLeading + originalBody + typedTrailing + trailing;
     return minimalChange(block.raw,next,block.from);
 }
 

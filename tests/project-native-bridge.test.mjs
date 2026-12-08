@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const source=await readFile(new URL('../apps/desktop/src-tauri/src/bridge.js',import.meta.url),'utf8');
-function bridge(invoke){const window={__TAURI_INTERNALS__:{invoke}};const Anchor=function(){};Anchor.prototype.click=()=>{};vm.runInNewContext(source,{window,HTMLAnchorElement:Anchor,DOMException,Uint8Array,TextEncoder,TextDecoder,console,crypto:globalThis.crypto});return window.lineaeProject;}
+function bridge(invoke,api='lineaeProject'){const window={__TAURI_INTERNALS__:{invoke}};const Anchor=function(){};Anchor.prototype.click=()=>{};vm.runInNewContext(source,{window,HTMLAnchorElement:Anchor,DOMException,File,Uint8Array,TextEncoder,TextDecoder,console,crypto:globalThis.crypto});return api===null?window:window[api];}
 test('native picker cancellation and failure propagate without fabricating a project',async()=>{
  await assert.rejects(bridge(async()=>null).open(),{name:'AbortError'});
  await assert.rejects(bridge(async()=>{throw new Error('dialog failed');}).open(),/dialog failed/);
@@ -40,4 +40,35 @@ test('native bridge sends directory baseline manifests and preserves committed r
  assert.equal(request.operation,'move');assert.equal(request.path,'章节');assert.equal(request.target,'new 章节');
  assert.deepEqual(JSON.parse(new TextDecoder().decode(new Uint8Array(request.bytes))),manifest);
  assert.equal(request.expected,undefined);assert.equal(result.reconciliationRequired,true);assert.equal(result.warning,response.warning);
+});
+
+test('native file handles read current disk bytes and forward exact write preconditions',async()=>{
+ const path='C:\\中文 项目\\稿件.tex',name='稿件.tex';
+ const original='\ufeff正文\r\n',copy='C:\\中文 项目\\副本.tex';
+ let current=original;
+ const calls=[];
+ const api=bridge(async(command,args)=>{
+  calls.push({command,args});
+  if(command==='open_tex')return {path,name,contents:original};
+  if(command==='pick_save_tex')return copy;
+  if(command==='read_tex'&&args.path===path)return {path,name,contents:current};
+  if(command==='read_tex'&&args.path===copy)return null;
+  if(command==='write_tex'&&args.path===path&&args.expected!==current)throw Error('File changed on disk');
+  if(command==='write_tex'&&args.path===copy&&args.expectMissing)return;
+  throw Error('Unexpected file command');
+ },null);
+ const [handle]=await api.showOpenFilePicker();
+ assert.equal(handle.nativePath,path);
+ assert.deepEqual(Buffer.from(await (await handle.getFile()).arrayBuffer()),Buffer.from(original));
+ current='外部修改\r\n';
+ assert.deepEqual(Buffer.from(await (await handle.getFile()).arrayBuffer()),Buffer.from(current));
+ const draft=await handle.createWritable({expectedContents:original});
+ await draft.write('我的草稿\r\n');
+ await assert.rejects(draft.close(),/File changed on disk/);
+ assert.equal(calls.at(-1).args.expected,original);
+ const target=await api.showSaveFilePicker({suggestedName:'副本.tex'});
+ assert.equal(await target.readVersion(),null);
+ const writer=await target.createWritable({expectMissing:true});
+ await writer.write(original);await writer.close();
+ assert.equal(calls.at(-1).args.contents,original);
 });

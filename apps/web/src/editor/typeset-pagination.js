@@ -941,7 +941,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
   function deferTypingLayout(){
     clearTimeout(typingTimer);
-    typingTimer=setTimeout(finishTyping,2000);
+    typingTimer=setTimeout(finishTyping,1000);
   }
   editable.addEventListener('input',event=>{
     const {$from,$to}=editor.state.selection;

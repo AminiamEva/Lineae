@@ -1,4 +1,5 @@
 import {sourceStructure} from '../../latex/source-structure.mjs';
+import {parseDocument} from '../../latex/document.mjs';
 import {packageReferenceIssue,packageReferences} from '../project/reference-paths.mjs';
 
 const alternatives = new Map([
@@ -15,7 +16,7 @@ const resourceDetails = {
   'unsupported-import':'Project composition supports separate, literal input-style imports. Imports with page breaks or dynamic paths stay in Source.',
 };
 
-export function sourceDiagnostics(source) {
+export function sourceDiagnostics(source, {suggestions=true} = {}) {
   const diagnostics = [];
   for (const {path,from,to} of packageReferences(source)) {
     const code=path==='import'?'unsupported-import':packageReferenceIssue(path);
@@ -23,8 +24,21 @@ export function sourceDiagnostics(source) {
       message:code==='unsupported-import'?'Import support is limited':'Unresolved package reference',
       detail:resourceDetails[code]});
   }
+  const spacingEntries=[];
+  if(suggestions&&source.includes('\\vspace{')&&source.includes('\\baselineskip')){
+    const {start,end}=parseDocument(source,{fragment:true});
+    const body=source.slice(start.length,source.length-end.length);
+    for(const token of sourceStructure(body)){
+      if(!token.topLevel||token.kind!=='command'||token.value!=='\\vspace')continue;
+      const spacing=/^\\vspace\{[1-9]\d{0,3}\\baselineskip\}/.exec(body.slice(token.index));
+      if(spacing)spacingEntries.push({from:start.length+token.index,to:start.length+token.index+spacing[0].length,
+        severity:'suggestion',code:'paragraph-spacing',message:'Paragraph spacing',
+        messageZh:'段间距',detailZh:'在 LaTeX 中手动空出一行或多行并非常规做法。建议通过 \\setlength{\\parskip}{0.5\\baselineskip} 增大段间距。',
+        detail:'It is not standard practice to use consecutive line breaks in LaTeX. It is suggested that you use code like \\setlength{\\parskip}{0.5\\baselineskip} to adjust paragraph spacing.'});
+    }
+  }
   if (![...alternatives.keys()].some(name => source.includes('\\begin{' + name + '}')) &&
-      !/\\begin\{(?:comment|filecontents\*?)\}/.test(source)) return diagnostics;
+      !/\\begin\{(?:comment|filecontents\*?)\}/.test(source)) return diagnostics.concat(spacingEntries).sort((a,b)=>a.from-b.from);
   const resourceCount=diagnostics.length;
   function scan(text, offset, inMath = false) {
     for (const token of sourceStructure(text)) {
@@ -57,5 +71,5 @@ export function sourceDiagnostics(source) {
     }
   }
   scan(source, 0);
-  return diagnostics;
+  return diagnostics.concat(spacingEntries).sort((a,b)=>a.from-b.from);
 }

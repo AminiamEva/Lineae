@@ -1,0 +1,170 @@
+const {openFileRibbon}=require('./workspace-ui-helpers.cjs');
+const {chromium}=require('playwright');
+const {createServer}=require('node:http');
+const {readFile}=require('node:fs/promises');
+const {resolve,sep,extname}=require('node:path');
+const assert=require('node:assert/strict');
+
+const root=resolve(__dirname,'..','apps/web');const catalog=JSON.parse(require('node:fs').readFileSync(resolve(root,'templates/projects/catalog.json'),'utf8'));
+
+const colors = {
+  light: { selected:'rgb(216, 230, 206)',
+    workspace:'rgb(242, 242, 242)', panel:'rgb(247, 247, 247)', control:'rgb(239, 239, 239)', ink:'rgb(32, 32, 32)' },
+  dark: { selected:'rgb(56, 60, 56)',
+    workspace:'rgb(22, 22, 22)', panel:'rgb(38, 38, 38)', control:'rgb(51, 51, 51)', ink:'rgb(237, 237, 237)' },
+};
+
+async function applySystemAppearance(page, scheme) {
+  await page.emulateMedia({colorScheme:scheme});
+  await page.waitForFunction(scheme=>document.documentElement.dataset.theme===scheme,scheme);
+}
+
+function readColors(control) {
+  return control.evaluate(async el=>{
+    await Promise.allSettled(el.getAnimations().map(animation=>animation.finished));
+    const style=getComputedStyle(el);
+    return [style.backgroundColor,style.color];
+  });
+}
+
+async function openTemplates(page){
+  await (await openFileRibbon(page)).locator('#open-start-page').click();
+  await page.locator('#start-page[open]').waitFor();
+}
+
+const server=createServer(async(req,res)=>{
+  const path=resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
+  if(!path.startsWith(root+sep))return res.writeHead(403).end();
+  try{
+    res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.json':'application/json','.tex':'text/plain','.bib':'text/plain'}[extname(path)]??'application/octet-stream');
+    res.end(await readFile(path));
+  }catch{res.writeHead(404).end();}
+});
+
+(async()=>{
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.LINEAE_CHROMIUM_EXECUTABLE});
+  try{
+    const page=await browser.newPage({locale:'en-US',viewport:{width:1440,height:1000}});
+    const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    await page.goto('http://127.0.0.1:'+server.address().port);
+    await page.locator('.ProseMirror').waitFor();
+    await page.evaluate(async()=>{
+      const root=await navigator.storage.getDirectory();
+      window.pickEmptyDirectory=async()=>{
+        window.currentDirectory=await root.getDirectoryHandle('template-'+crypto.randomUUID(),{create:true});
+        return window.currentDirectory;
+      };
+      window.showDirectoryPicker=async()=>window.pickEmptyDirectory();
+    });
+
+    const start=page.locator('#start-page');
+    const templates=start.locator('#start-project-templates');
+    await openTemplates(page);
+    assert.equal(await page.locator(':focus').getAttribute('id'),'start-page-title');
+    const actionOrder=['blank','new-project','file','project'];
+    assert.deepEqual(await start.locator('.start-actions button').evaluateAll(nodes=>nodes.map(node=>node.dataset.startAction)),actionOrder);
+    for(const action of actionOrder){
+      await page.keyboard.press('Tab');
+      assert.equal(await page.locator(':focus').getAttribute('data-start-action'),action);
+    }
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator(':focus').getAttribute('data-template-id'),'report-xetex');
+    assert.equal(await start.locator('#start-library-title').textContent(),'Single-file templates');
+    await page.mouse.move(0,0);
+    for (const scheme of ['dark','light']) {
+      await applySystemAppearance(page,scheme);
+      const { workspace, control, ink, selected }=colors[scheme];
+      assert.deepEqual(await readColors(start.locator('[data-start-action=blank]')),[control,ink],scheme+': blank document uses the ordinary control colors');
+      assert.deepEqual(await readColors(page.locator('html')),[workspace,ink],scheme+': workspace and ink are neutral');
+      assert.deepEqual(await readColors(start.locator('[data-start-action=file]')),[control,ink],scheme+': ordinary actions are neutral');
+      const home=page.locator('.tools.home-ribbon[data-ribbon-page=home]');
+      for(const selector of ['[data-ribbon-group=paragraph] button[aria-pressed=true]','.style-card[aria-pressed=true]']){
+        assert.deepEqual(await readColors(home.locator(selector).first()),[selected,ink],scheme+': active Home command uses the theme selection colors');
+      }
+      assert.deepEqual(await readColors(home.locator('.rb-find')),['rgba(0, 0, 0, 0)',ink]);
+    }
+    await templates.locator('[data-template-id]').first().waitFor();
+    const tiles=await start.locator('.start-templates .tex-template').evaluateAll(nodes=>nodes.map(node=>{
+      const {width,height}=node.getBoundingClientRect();
+      return {width,height};
+    }));
+    assert.equal(tiles.length,catalog.templates.length+2);
+    assert.ok(Math.abs(tiles[0].width/tiles[0].height-210/297)<0.001,'Template cards use A4 proportions');
+    assert.ok(tiles.every(({width,height})=>width===tiles[0].width&&height===tiles[0].height),'Both template groups use the same card size');
+    await page.setViewportSize({width:390,height:620});
+    const mobileLayout=await start.evaluate(dialog=>{
+      const body=dialog.querySelector('.start-content');
+      const footer=dialog.querySelector('.start-bottom').getBoundingClientRect();
+      return {
+        fits:footer.bottom<=innerHeight,
+        scrollsVertically:body.scrollHeight>body.clientHeight,
+        fitsHorizontally:body.scrollWidth===body.clientWidth,
+      };
+    });
+    assert.deepEqual(mobileLayout,{fits:true,scrollsVertically:true,fitsHorizontally:true});
+    await page.setViewportSize({width:1440,height:1000});
+    const cards=await templates.locator('[data-template-id]').evaluateAll(async nodes=>{
+      await Promise.all(nodes.map(node=>node.querySelector('img').decode()));
+      return nodes.map(node=>{
+      const image=node.querySelector('img');
+      return [node.dataset.templateId,node.querySelector('.tex-template-name').textContent,image.getAttribute('src'),image.naturalWidth];
+      });
+    });
+    assert.deepEqual(cards.map(([id])=>id),catalog.templates.map(template=>template.id),'Start page lists the project catalog');
+    for(const [id,,src,width] of cards){
+      const template=catalog.templates.find(entry=>entry.id===id);
+      assert.equal(src,template.preview);
+      assert.ok(width>0,id+': preview did not load');
+    }
+
+    for(const template of catalog.templates){
+      await start.locator('[data-template-id="'+template.id+'"]').click();
+      await start.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='main.tex');
+      assert.equal(await page.locator('[data-source-mode=body]').getAttribute('aria-pressed'),'true',template.id+': opens in Document mode');
+
+      const disk=await page.evaluate(async()=>{
+        const files={};
+        const walk=async(directory,prefix)=>{
+          for await(const [name,handle] of directory.entries()){
+            const path=prefix?prefix+'/'+name:name;
+            if(handle.kind==='directory')await walk(handle,path);
+            else files[path]=await (await handle.getFile()).text();
+          }
+        };
+        await walk(window.currentDirectory,'');
+        return files;
+      });
+      const expected={};
+      for(const path of template.files)expected[path]=await readFile(resolve(root,'templates/projects',template.id,path),'utf8');
+      assert.deepEqual(disk,expected,template.id+': project copy differs from the template source');
+
+      const mainText=await page.locator('.ProseMirror').innerText();
+      assert.ok(mainText.trim().length>20,template.id+': main document is empty in the editor');
+      if(template===catalog.templates[0]){
+        const currentFile=page.locator('.project-file[data-path="main.tex"][aria-current=true]');
+        const source=page.locator('[data-source-mode=source]');
+        await source.click();
+        for(const scheme of ['dark','light']){
+          await applySystemAppearance(page,scheme);
+          assert.equal((await readColors(currentFile))[0],colors[scheme].selected);
+          assert.equal((await readColors(source))[0],colors[scheme].selected);
+          assert.deepEqual(await readColors(page.locator('.tex-workspace')),
+            [colors[scheme].panel, colors[scheme].ink],scheme+': source workspace is neutral');
+        }
+        await page.locator('[data-source-mode=body]').click();
+      }
+      if(template.id!==catalog.templates.at(-1).id){
+        page.once('dialog',dialog=>dialog.accept());
+        await openTemplates(page);
+        await start.locator('[data-template-id]').first().waitFor();
+      }
+    }
+    assert.deepEqual(errors,[],'No page errors while creating projects from templates');
+    console.log('project templates: '+catalog.templates.length+' created and verified');
+  }finally{
+    await browser.close();
+    server.close();
+  }
+})().catch(error=>{console.error(error);process.exitCode=1;});

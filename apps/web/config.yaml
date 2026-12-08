@@ -16,6 +16,7 @@ interface:
   zoomOnCtrlWheel: true
   continuedTables: true
   formattingMarks: true
+  suggestions: true
   caretMotion: true
   toolbar: [open, saveAs, download, language, assets]
 editing:
@@ -36,8 +37,12 @@ keybindings:
   chordTimeoutMs: 1500
   global:
     save: [ctrl+s, mod+s]
+    filePage: alt+f
     open: [mod+o, ctrl+o]
-    saveAs: [mod+shift+s, ctrl+shift+s]
+    browse: ctrl+f12
+    newDocument: mod+n
+    closeDocument: mod+w
+    saveAs: [mod+shift+s, ctrl+shift+s, f12]
     newProject: [mod+shift+n, ctrl+shift+n]
     openProject: [mod+shift+o, ctrl+shift+o]
     toggleFiles: mod+p

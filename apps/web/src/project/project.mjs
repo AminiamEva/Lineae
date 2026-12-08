@@ -3,6 +3,8 @@ import {projectPath, fileKind, directoryTree} from './paths.mjs';
 import {scanDependencies, resolveMetadata} from './dependencies.mjs';
 import {resolveEngine} from '../typesetting/engine-resolution.mjs';
 import {RecoveryStore} from './recovery.mjs';
+import {handleStorageId} from './handle-storage.mjs';
+import {writeBrowserFile} from '../editor/file-write.mjs';
 
 const editable = kind => kind === 'tex' || kind === 'bib';
 const sameBytes = (left, right) => left.length === right.length && left.every((byte, index) => byte === right[index]);
@@ -349,34 +351,6 @@ export class Project {
   }
 }
 
-export async function handleStorageId(handle) {
-    if(!handle?.isSameEntry || !globalThis.indexedDB)return null;
-    const request=req=>new Promise((resolve,reject)=>{
-      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
-    });
-    async function findRoot() {
-      const opening=indexedDB.open('lineae-project-directories',1);
-      opening.onupgradeneeded=()=>opening.result.createObjectStore('roots',{keyPath:'id'});
-      const db=await request(opening);
-      try {
-        const entries=await request(db.transaction('roots').objectStore('roots').getAll());
-        for(const entry of entries){
-          if(handle.kind!==entry.handle.kind)continue;
-          try{if(await handle.isSameEntry(entry.handle))return entry.id;}
-          catch(error){if(error.name!=='NotFoundError')throw error;}
-        }
-        const id='browser:'+crypto.randomUUID();
-        await new Promise((resolve,reject)=>{
-          const tx=db.transaction('roots','readwrite');
-          tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
-          tx.objectStore('roots').add({id,handle});
-        });
-        return id;
-      } finally {db.close();}
-    }
-    return navigator.locks?navigator.locks.request('lineae-project-directory-identity',findRoot):findRoot();
-}
-
 /** Browser File System Access adapter. Unsupported browsers must report capability absence. */
 export class DirectoryHandleAdapter {
   constructor(handle) { this.handle = handle; }
@@ -432,9 +406,7 @@ export class DirectoryHandleAdapter {
     const {directory,name} = await this.parent(path);
     await this.unused(directory,name);
     const handle = await directory.getFileHandle(name,{create:true});
-    const stream = await handle.createWritable();
-    try { await stream.write(bytes); await stream.close(); }
-    catch (error) { await stream.abort().catch(() => {}); throw error; }
+    await writeBrowserFile(handle,bytes,{expected:new Uint8Array()});
   }
   async mkdir(path) {
     const {directory,name} = await this.parent(path);
@@ -446,11 +418,6 @@ export class DirectoryHandleAdapter {
   }
   async read(path) { return new Uint8Array(await (await (await this.resolve(path)).getFile()).arrayBuffer()); }
   async write(path, bytes, expected) {
-    const stream = await (await this.resolve(path)).createWritable();
-    try {
-      if(expected && !sameBytes(await this.read(path),expected))throw new Error('File changed on disk: '+path);
-      await stream.write(bytes); await stream.close();
-    }
-    catch (error) { await stream.abort().catch(() => {}); throw error; }
+    await writeBrowserFile(await this.resolve(path),bytes,{expected});
   }
 }
