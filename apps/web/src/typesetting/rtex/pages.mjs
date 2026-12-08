@@ -496,7 +496,6 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       frame=0;
       try {
         const viewport=host.getBoundingClientRect();
-        let paintedVisible=false;
         if(viewport.width&&viewport.height){
           const scrollBox=host.parentElement?.getBoundingClientRect()??viewport;
           const top=Math.max(0,viewport.top,scrollBox.top)-1000;
@@ -513,10 +512,9 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
           for(const {entry,box} of windowPages){
             alignPageCanvas(entry.canvas,box,window.devicePixelRatio||1);
             draw(entry);
-            paintedVisible=true;
           }
         }
-        if(revision>=0&&!warm&&paintedVisible)onPaint(revision);
+        if(revision>=0&&!warm)onPaint(revision);
         // Status and document actions may move the paper. Read its pixel
         // origin only after those controls have assumed their final size.
         if(revision>=0)onFrame?.();
