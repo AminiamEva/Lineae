@@ -3355,7 +3355,7 @@ paginationButton.addEventListener('click',()=>{
   updatePaginationButton();
 });
 function updatePaginationButton(){
-  const nativeMode=nativeTexPreview?.pagePresentation?.()??null;
+  const nativeMode=nativeTexPreview?.pagePresentation?.();
   const pages=(nativeMode??typesetPagination?.getMode())==='pages';
   paginationButton.textContent=pages?t('分页','Pages'):t('连续流','Continuous');
   paginationButton.dataset.mode=pages?'pages':'flow';

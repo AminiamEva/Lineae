@@ -25,9 +25,8 @@ import {resolvePackages} from '../../latex/packages.mjs';
 import {readDelimiterPair} from '../editor/delimiter-input.js';
 import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.mjs';
 
-// Native LaTeX output is the primary page. The opt-in native input mode sends
-// supported keys, caret and IME through this surface into ProseMirror; the old
-// JS-formatted page and MathLive inputs stay available as the migration fallback.
+// Document editing belongs to ProseMirror. Split proof and the opt-in comparison
+// surface consume native page output from the same project snapshot.
 export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
@@ -1443,7 +1442,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         if(event.captureDiagnostic && captureRecovery?.presented && captureRecovery.revision===eventRevision)return;
         const detail=event.captureDiagnostic?.slice(-2400)??event.compile?.message??event.diagnostics?.map(item=>item.message).filter(Boolean).join('\n');
         error=detail||error||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
-        if(event.captureDiagnostic)void recoverCapture(eventRevision,detail);
+        if(event.captureDiagnostic&&!observingDocument())void recoverCapture(eventRevision,detail);
       } else {
         if(observingDocument()){
           if(event.event==='LayoutUpdate' && eventRevision===sourceRevision && event.convergence?.state==='Converged'){
@@ -1451,9 +1450,17 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
             error='';
             if(sentSnapshot?.richDocument===richEditor.editor.state.doc && !composing() &&
                 wantedSnapshot?.signature===sentSnapshot.signature){
-              const owners=bindRichSpans(sentSnapshot.richBindings,lastSpans);
-              const comparison=compareProseBreaks(paragraphFrame(event,recordedPages,owners),richEditor.editor.view);
-              panel.dispatchEvent(new CustomEvent('lineae-layout-comparison',{detail:{revision:eventRevision,...comparison}}));
+              const snapshot=sentSnapshot,version=recordedVersions,attempt=generation;
+              // Measure after paint. A new edit, mode switch or layout supersedes this sample.
+              const compare=()=>{
+                if(attempt!==generation || !observingDocument() || !current() || version!==recordedVersions ||
+                    snapshot!==sentSnapshot || snapshot.richDocument!==richEditor.editor.state.doc)return;
+                const owners=bindRichSpans(snapshot.richBindings,lastSpans);
+                const comparison=compareProseBreaks(paragraphFrame(event,recordedPages,owners),richEditor.editor.view);
+                panel.dispatchEvent(new CustomEvent('lineae-layout-comparison',{detail:{revision:eventRevision,...comparison}}));
+              };
+              if(window.requestIdleCallback)window.requestIdleCallback(compare);
+              else requestAnimationFrame(compare);
             }
           }
         }else if(mode==='canvas')renderer.accept(event);
