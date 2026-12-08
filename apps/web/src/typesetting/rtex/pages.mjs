@@ -20,9 +20,6 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   const images={get:file=>imageResources.get(file)};
   const pages=new Map(),loaded=new Map();
   const pageWindow=visiblePageWindow();
-  // One reusable back buffer for all resident sheets. Never clear the front
-  // canvas while glyph outlines or raster commands can still fail to draw.
-  const back=document.createElement('canvas');
   let orderedPages=[],resident=new Set();
   let frame=0;
   let ownership=null;
@@ -453,16 +450,13 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         width*dpr>16384 || height*dpr>16384)throw new Error('Unsupported native page dimensions or zoom');
     return {width,height,dpr};
   }
-  function draw(entry) {
-    const {canvas,dl}=entry;
+  function preparePaint(entry) {
+    const {dl}=entry;
     const {width,height,dpr}=pageSize(dl);
     const rows=warm?.pages.get(Number(entry.dom.dataset.nativePage));
     const previous=entry.painted;
-    if(previous?.dl===dl&&previous.rows===rows&&previous.zoom===zoom&&previous.dpr===dpr){
-      entry.dom.dataset.paintRevision=String(warm?.revision??revision);
-      return;
-    }
-    entry.dom.style.width=width+'px';entry.dom.style.height=height+'px';
+    if(previous?.dl===dl&&previous.rows===rows&&previous.zoom===zoom&&previous.dpr===dpr)return null;
+    const back=entry.back??=document.createElement('canvas');
     sizePageCanvas(back,width,height,dpr);
     const ctx=back.getContext('2d');
     const rasterHits=[];
@@ -479,14 +473,22 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       if(replacement)painter.draw(warm.dl,replacement.line.items,replacement.dx,replacement.dy);
       else painter.draw(dl,line.items);
     }
-    sizePageCanvas(canvas,width,height,dpr);
-    const front=canvas.getContext('2d');
-    front.resetTransform();
-    front.drawImage(back,0,0);
-    entry.rasterHits=rasterHits;
-    entry.painted={dl,rows,zoom,dpr};
+    return {width,height,dpr,rows,dl,rasterHits};
+  }
+
+  function publishPaint(entry,paint){
+    const {canvas,back}=entry;
+    if(paint){
+      const {width,height,dpr,rows,dl,rasterHits}=paint;
+      sizePageCanvas(canvas,width,height,dpr);
+      const front=canvas.getContext('2d');
+      front.resetTransform();
+      front.drawImage(back,0,0);
+      entry.rasterHits=rasterHits;
+      entry.painted={dl,rows,zoom,dpr};
+      drawIndentMarks(entry,rows);
+    }
     entry.dom.dataset.paintRevision=String(warm?.revision??revision);
-    drawIndentMarks(entry,rows);
   }
   function redraw() {
     if(pdfBacked||frame)return;
@@ -501,17 +503,20 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
           const top=Math.max(0,viewport.top,scrollBox.top)-1000;
           const bottom=Math.min(viewport.bottom,scrollBox.bottom,window.innerHeight)+1000;
           const windowPages=pageWindow(orderedPages,host.dataset.skippedPages,top,bottom);
+          // A failure drawing a later visible sheet must leave earlier fronts
+          // intact while the clean PDF is prepared.
+          const paints=windowPages.map(({entry})=>preparePaint(entry));
           const next=new Set(windowPages.map(({entry})=>entry));
           for(const entry of resident){
             if(!next.has(entry)){
-              entry.canvas.width=1;entry.canvas.height=1;
+              entry.canvas.width=1;entry.canvas.height=1;entry.back=null;
               entry.painted=null;entry.rasterHits=[];delete entry.dom.dataset.paintRevision;
             }
           }
           resident=next;
-          for(const {entry,box} of windowPages){
+          for(const [index,{entry,box}] of windowPages.entries()){
             alignPageCanvas(entry.canvas,box,window.devicePixelRatio||1);
-            draw(entry);
+            publishPaint(entry,paints[index]);
           }
         }
         if(revision>=0&&!warm)onPaint(revision);
@@ -597,7 +602,6 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   });
   function reset({clear=true}={}) {
     stream.reset();generation++;revision=-1;layoutVersion=-1;ownership=null;drag=null;
-    back.width=1;back.height=1;
     complete=null;warm=null;pdfBacked=false;orderedPages=[];resident.clear();
     pageWindow(orderedPages,undefined,0,0);
     delete host.dataset.warmRevision;
