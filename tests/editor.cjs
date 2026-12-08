@@ -712,7 +712,24 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await paper.locator(':scope > p').last().click({button:'right'});
     const context=page.locator('.editor-context-menu');
     assert.equal(await context.isVisible(),true);
+    assert.equal(await context.evaluate(menu=>document.activeElement===menu),true,'Opening the menu leaves every command unselected');
+    assert.equal(await context.locator('button').first().evaluate(button=>getComputedStyle(button).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await context.getByRole('separator').count(),3,'History, clipboard, formatting and references have separate groups');
+    const contents=context.locator('[data-command=table-of-contents]');
+    assert.equal(await contents.locator('span').evaluate(label=>label.scrollWidth===label.clientWidth),true,'The full contents command fits on one line');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await contents.evaluate(button=>document.activeElement===button),true,'Arrow Up starts at the last enabled command');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await context.locator('button:not(:disabled)').first().evaluate(button=>document.activeElement===button),true);
     await page.keyboard.press('Escape');
+    assert.equal(await context.isVisible(),false);
+    await paper.locator(':scope > p').last().evaluate(node=>node.dispatchEvent(
+      new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:innerWidth-1,clientY:innerHeight-1})));
+    assert.equal(await context.evaluate(menu=>{
+      const bounds=menu.getBoundingClientRect();
+      return bounds.left>=8&&bounds.top>=8&&bounds.right<=innerWidth-8&&bounds.bottom<=innerHeight-8;
+    }),true,'The context menu stays inside the viewport from a corner');
+    await page.keyboard.press('Tab');
     assert.equal(await context.isVisible(),false);
     await paper.locator('td').first().click({button:'right'});
     assert.equal(await context.locator('[data-command="delete-table"]').isVisible(),true);
