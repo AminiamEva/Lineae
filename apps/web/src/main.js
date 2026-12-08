@@ -7247,10 +7247,12 @@ startPage=installStartPage({
   },
 });
 
-if(window.lineaeDesktop){
+if(desktopEngineToggle()){
   load(DEFAULT_DOCUMENT_SOURCE,false);
   useBlankDocumentSource();
   nativeTexPreview.documentModeChanged?.();
+}
+if(window.lineaeDesktop){
   startPage.show({initial:true});
   const desktop=window.lineaeDesktop;
   const nativeActions={
