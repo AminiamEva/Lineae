@@ -12,7 +12,7 @@
   --lineae-focus: light-dark(#586049, #c8d5bd);
 
   /* Retain the editor's project green for secondary selection. */
-  --lineae-selected: light-dark(#d8e6ce, #3e5344);
+  --lineae-selected: light-dark(#d8e6ce, #383c38);
   --lineae-on-selected: var(--lineae-ink);
   --lineae-selected-edge: light-dark(#a6b49b, #81927e);
   --lineae-selection: color-mix(in srgb, var(--lineae-focus) 33%, transparent);

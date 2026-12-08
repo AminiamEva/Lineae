@@ -10,7 +10,7 @@ const root=resolve(__dirname,'..','apps/web');const catalog=JSON.parse(require('
 const colors = {
   light: { selected:'rgb(216, 230, 206)',
     workspace:'rgb(242, 242, 242)', panel:'rgb(247, 247, 247)', control:'rgb(239, 239, 239)', ink:'rgb(32, 32, 32)' },
-  dark: { selected:'rgb(62, 83, 68)',
+  dark: { selected:'rgb(56, 60, 56)',
     workspace:'rgb(22, 22, 22)', panel:'rgb(38, 38, 38)', control:'rgb(51, 51, 51)', ink:'rgb(237, 237, 237)' },
 };
 
