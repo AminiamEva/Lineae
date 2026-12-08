@@ -946,6 +946,11 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page[data-pagination-measuring] .pagination-line-shift { position:static!important; }
 .document-page .ProseMirror :is(p,li,td,th) { text-align:justify; hyphens:auto; }
 .document-page .ProseMirror p { margin:var(--tex-parskip) 0; }
+.document-page[data-engine="xelatex"] .ProseMirror p:not([data-tex-paragraph]) { white-space:normal; }
+.document-page[data-engine="xelatex"] .ProseMirror p[data-baseline-space]:is(:empty,:has(>br.ProseMirror-trailingBreak:only-child)) {
+  margin:0;
+  line-height:calc(var(--tex-line-height) * var(--baseline-space));
+}
 .document-page .ProseMirror > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 .document-page .ProseMirror > :is(h1,h2,h3) + p[data-indent="true"],
 .document-page .ProseMirror :is(li,td,th,[data-theorem]) p { text-indent:0; }

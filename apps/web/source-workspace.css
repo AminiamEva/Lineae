@@ -34,15 +34,18 @@
 .tex-workspace,.document-status {
   --tex-problem-error:light-dark(#ad2628,#ffaba7);
   --tex-problem-warning:light-dark(#795100,#ffd174);
+  --tex-problem-suggestion:light-dark(#246c39,#8fdda2);
 }
 .document-status-problems [data-severity=error] {color:var(--tex-problem-error)}
 .document-status-problems [data-severity=warning] {color:var(--tex-problem-warning)}
+.document-status-problems [data-severity=suggestion] {color:var(--tex-problem-suggestion)}
 .tex-problems {flex:0 1 auto;max-height:38%;min-height:0;overflow:auto;background:var(--tex-bar);border-top:1px solid var(--tex-border);font:13px/1.45 system-ui,sans-serif}
 .tex-problems[hidden] {display:none}
 .tex-problems-title {margin:0;padding:6px 14px;color:var(--tex-muted);font:600 12px/1.5 system-ui,sans-serif}
 .tex-problems-list {margin:0;padding:0 10px 6px;list-style:none}
 .tex-problem {--problem-color:var(--tex-problem-warning);display:grid;grid-template-columns:28px minmax(0,1fr);border-top:1px solid var(--tex-border)}
 .tex-problem[data-severity=error],.tex-problem-dot[data-severity=error] {--problem-color:var(--tex-problem-error)}
+.tex-problem[data-severity=suggestion],.tex-problem-dot[data-severity=suggestion] {--problem-color:var(--tex-problem-suggestion)}
 .tex-problem button {border:0;border-radius:4px;background:transparent;color:inherit;font:inherit}
 .tex-problem button:is(:hover,:focus-visible) {background:var(--tex-active)}
 .tex-problem-jump {padding:6px 4px;text-align:start;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
@@ -56,6 +59,7 @@
 .tex-problem-dot {--problem-color:light-dark(#bb8200,#ffd174);display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--problem-color);vertical-align:middle}
 .tex-code .tex-problem-range {text-decoration:underline wavy var(--tex-problem-warning);text-underline-offset:3px}
 .tex-code .tex-problem-range[data-severity=error] {text-decoration-color:var(--tex-problem-error)}
+.tex-code .tex-problem-range[data-severity=suggestion] {text-decoration-color:var(--tex-problem-suggestion)}
 .tex-code .cm-editor {height:100%;font-size:16px}
 .tex-code .cm-focused {outline:0}
 .tex-code .cm-scroller {overflow:auto;font:16px/1.7 "JetBrains Mono",SFMono-Regular,Consolas,monospace}

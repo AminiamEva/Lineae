@@ -28,7 +28,7 @@ function visiblePage({viewport,sheets,trimBottom=0,hasFolds=false}) {
   return number===null?null:{number,total:sheets.length};
 }
 
-export function installDocumentStatus({editor,sourceView,paper,main,getNative,getSource,openProblems}) {
+export function installDocumentStatus({editor,sourceView,paper,main,getNative,getSource,openProblems,showSuggestions}) {
   const metrics=document.createElement('div');
   metrics.className='document-status-metrics';
   const page=document.createElement('span');
@@ -126,11 +126,16 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
     }
     const diagnostics=code?sourceView.diagnostics:richProblems;
     const errors=diagnostics.filter(entry=>entry.severity==='error').length;
-    const warnings=diagnostics.length-errors;
+    const warnings=diagnostics.filter(entry=>entry.severity==='warning').length;
+    const suggestions=showSuggestions()?diagnostics.filter(entry=>entry.severity==='suggestion').length:0;
     const errorCount=numberFormat.format(errors), warningCount=numberFormat.format(warnings);
     const errorLabel=t(errorCount+' 个错误',errorCount+(errors===1?' error':' errors'));
     const warningLabel=t(warningCount+' 个警告',warningCount+(warnings===1?' warning':' warnings'));
-    const label=[errors&&errorLabel,warnings&&warningLabel].filter(Boolean).join(' · ');
+    const suggestionCount=numberFormat.format(suggestions);
+    const suggestionLabel=t(suggestionCount+' 个建议',suggestionCount+(suggestions===1?' suggestion':' suggestions'));
+    const notices=[[errors,errorLabel,'error'],[warnings,warningLabel,'warning'],[suggestions,suggestionLabel,'suggestion']]
+      .filter(([count])=>count);
+    const label=notices.map(([,text])=>text).join(' · ');
     if(problems.textContent!==label){
       const count=(text,severity)=>{
         const node=document.createElement('span');
@@ -138,8 +143,8 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
         node.textContent=text;
         return node;
       };
-      problems.replaceChildren(...[errors&&count(errorLabel,'error'),
-        errors&&warnings&&' · ',warnings&&count(warningLabel,'warning')].filter(Boolean));
+      problems.replaceChildren(...notices.flatMap(([,text,severity],index)=>
+        index?[' · ',count(text,severity)]:[count(text,severity)]));
       problems.title=t('查看源码问题','Show source problems');
     }
     problems.hidden=!label;

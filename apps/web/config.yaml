@@ -16,6 +16,7 @@ interface:
   zoomOnCtrlWheel: true
   continuedTables: true
   formattingMarks: true
+  suggestions: true
   caretMotion: true
   toolbar: [open, saveAs, download, language, assets]
 editing:

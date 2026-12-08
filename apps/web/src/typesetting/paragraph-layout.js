@@ -223,6 +223,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       }
       if(/^\s+$/u.test(value)&&value!=='\u00a0'){
         const previousToken=pieces[n-1]?.[0]??'',nextToken=pieces[n+1]?.[0]??'',localEm=parseFloat(local.fontSize)||em;
+        if(profile.engine==='xelatex'&&(!previousToken||previousToken==='\n'))continue;
         const previousCjk=cjkChar(previousToken),nextCjk=cjkChar(nextToken);
         // CJKspace=false drops CJK–CJK source spaces, leaving only the CJK glue.
         if(previousCjk&&nextCjk&&!options.cjkSpace){
@@ -689,7 +690,7 @@ export function installParagraphLayout(editor,profile){
     if(!paragraph||!editable.contains(paragraph))return;
     composingText=true;
     composingParagraph=paragraph;
-    // Change only CSS while the input method owns the editable DOM.
+    // Preserve the editable trailing space while the browser owns the IME range.
     const path=[];
     for(let node=paragraph;node!==editable;node=node.parentElement){
       path.unshift('>:nth-child('+([...node.parentElement.children].indexOf(node)+1)+')');

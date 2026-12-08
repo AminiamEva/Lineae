@@ -585,7 +585,8 @@ export function importBlock(block, options={}) {
   }
   const indentation = /^\\(noindent|indent)(?![A-Za-z])[ \t]*/.exec(text);
   const inline = indentation ? text.slice(indentation[0].length) : text;
-  const blankLine = inline === '\\strut{}';
+  const baselineSpace = /^\\vspace\{([1-9]\d{0,3})\\baselineskip\}$/.exec(inline);
+  const blankLine = inline === '\\strut{}' || (baselineSpace && Number(baselineSpace[1]));
   const track = {};
   const content = blankLine ? [] : inlineContent(inline,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors});
   // A block whose only bytes are comments has no AST content. Keep it Raw so
@@ -601,7 +602,7 @@ export function importBlock(block, options={}) {
     const declaration=declarationAttrs(options.declaration??null,track.end);
     const attrs = {
       ...wrapped.attrs,
-      ...(blankLine && {blankLine:true}),
+      ...(blankLine && {blankLine}),
       ...(declaration && {texDeclaration: declaration}),
       ...(options.colors?.explicit&&{paragraphColor:colorHex(mixedColor(options.colors.current,options.colors))}),
       ...(indentation && {

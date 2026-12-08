@@ -145,7 +145,8 @@ export function serialize(node) {
     case 'subfigures': return serializeSubfigures(node.attrs, Array.isArray(node.content) ? node.content : node.content.toJSON());
     case 'paragraph': {
       let body=(node.attrs?.indent === false ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
-        (content || (node.attrs?.blankLine ? '\\strut{}' : ''));
+        (content || (node.attrs?.blankLine === true ? '\\strut{}' :
+          node.attrs?.blankLine ? '\\vspace{'+node.attrs.blankLine+'\\baselineskip}' : ''));
       const command={left:'raggedright',right:'raggedleft',center:'centering',justify:'justifying'}[node.attrs?.align];
       if (command) body='{\\'+command+' '+body+'\\par}';
       const lineSpacing=Number(node.attrs?.lineSpacing);

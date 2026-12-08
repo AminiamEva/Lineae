@@ -738,8 +738,9 @@ export const PaperBehavior = Extension.create({
         blankLine: {
           default:false,
           keepOnSplit:false,
-          parseHTML:element=>element.dataset.blankLine==='true',
-          renderHTML:({blankLine})=>blankLine?{'data-blank-line':'true'}:{},
+          parseHTML:element=>element.dataset.blankLine==='true' || Number(element.dataset.baselineSpace) || false,
+          renderHTML:({blankLine})=>blankLine===true?{'data-blank-line':'true'}:
+            blankLine?{'data-baseline-space':String(blankLine),style:'--baseline-space:'+blankLine}:{},
         },
         indentLevel: {
           default: 0,
