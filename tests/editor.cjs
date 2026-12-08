@@ -2676,6 +2676,16 @@ A & B \\
     assert.ok(await paper.locator(':scope > p').last().evaluate(node=>parseFloat(getComputedStyle(node).textIndent)>0),
       'The restored paragraph uses the document first-line indent');
 
+    await importSource('');
+    await paper.locator('p').last().click();
+    await page.keyboard.type('1. ');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('1. ');
+    const restarted=paper.locator(':scope > ol > li > p');
+    assert.equal(await restarted.count(),1);
+    assert.equal(await restarted.evaluate(p=>parseFloat(getComputedStyle(p).marginLeft)),0,
+      'Restarting a numbered list does not inherit its previous list depth');
+
     await importSource('Nested tables');
     await paper.locator('p').last().click();
     await revealToolbar(page); await page.locator('[data-group=insert]').click();

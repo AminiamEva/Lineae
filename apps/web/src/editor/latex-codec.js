@@ -144,8 +144,13 @@ export function serialize(node) {
     case 'documentImage': return serializeImage(node.attrs);
     case 'subfigures': return serializeSubfigures(node.attrs, Array.isArray(node.content) ? node.content : node.content.toJSON());
     case 'paragraph': {
+      // A literal space before a TeX newline disappears on re-import.
+      // Keep authored terminal spaces inside the paragraph's source span.
+      const last=node.content?.at(-1);
+      const prose=last?.type==='text'&&last.text.endsWith(' ')
+        ? content.replace(/ +$/,spaces=>'\\space{}'.repeat(spaces.length)) : content;
       let body=(node.attrs?.indent === false ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
-        (content || (node.attrs?.blankLine ? '\\strut{}' : ''));
+        (prose || (node.attrs?.blankLine ? '\\strut{}' : ''));
       const command={left:'raggedright',right:'raggedleft',center:'centering',justify:'justifying'}[node.attrs?.align];
       if (command) body='{\\'+command+' '+body+'\\par}';
       const lineSpacing=Number(node.attrs?.lineSpacing);

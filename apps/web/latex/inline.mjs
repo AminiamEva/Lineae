@@ -221,6 +221,7 @@ export function parseInline(source, depth = 0, options = {}) {
         emit({textCommand:command[1]}); cursor+=command[0].length; continue;
       }
 
+      if (rest.startsWith('\\space{}')) { emit(' '); cursor += 8; continue; }
       if (rest[0] === '~') { emit('\u00A0'); cursor += 1; continue; }
 
       const lineBreak = rest.match(/^\\\\(?:\[[^\]]*\])?[ \t]*(?:\r\n|\r|\n)?/);

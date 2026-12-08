@@ -155,3 +155,12 @@ test('comments and fake list markers cannot split an item', () => {
   assert.equal(list.content.length, 1);
   assert.equal(list.content[0].attrs.itemLabel, 'Label');
 });
+
+test('explicit spaces at a list item end survive TeX serialization and import',()=>{
+  const paragraph={type:'paragraph',content:[{type:'text',text:'A \u00a0B '}]};
+  const list={type:'orderedList',attrs:{start:1},content:[{type:'listItem',content:[paragraph]}]};
+  const source=serialize(list);
+  assert.match(source,/A ~B\\space\{\}/);
+  const item=firstList(source).content[0].content[0];
+  assert.equal(item.content.map(node=>node.text).join(''),'A \u00a0B ');
+});

@@ -978,7 +978,7 @@ export function installParagraphLayout(editor,profile){
         entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
         const spaceWidth=measure(' ',paragraphFont);
         for(const space of trailingSpaces){
-          const spacing=-(space.spaceWidth??spaceWidth);
+          const spacing=editable.hasAttribute('data-lua-document')?0:-(space.spaceWidth??spaceWidth);
           entries.push(Decoration.inline(space.from,space.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+spacing+'px;text-indent:0'}));
           signature+='|space:'+space.from+','+space.to+','+spacing;
         }

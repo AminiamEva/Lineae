@@ -636,22 +636,10 @@ function exitEmptyListItem(editor) {
   const item=$from.node(itemDepth);
   const hasNestedList=item.content.content.some(child=>['bulletList','orderedList'].includes(child.type.name));
   if (item.textContent.trim() || hasNestedList) return false;
-  let listLevels=0;
-  for (let depth=1;depth<=$from.depth;depth++) {
-    if (['bulletList','orderedList'].includes($from.node(depth).type.name)) listLevels++;
-  }
   editor.view.focus();
   let lifted=false;
   while (editor.commands.liftEmptyBlock()) lifted=true;
-  if (!lifted) return false;
-  const position=editor.state.selection.$from.before();
-  const paragraph=editor.state.doc.nodeAt(position);
-  if (paragraph?.type.name==='paragraph') {
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(position,undefined,{
-      ...paragraph.attrs, indent:false, indentLevel:listLevels,
-    }));
-  }
-  return true;
+  return lifted;
 }
 const codeFenceLanguages = new Set(('bash c cpp csharp css dart dockerfile elixir erlang go haskell html ini '+
   'java javascript js json jsonc kotlin latex less lua makefile markdown md perl php plaintext py python r ruby '+
@@ -728,6 +716,14 @@ const Shortcuts = Extension.create({
       }
       backticks=null;
       if (parent.type.name === 'codeBlock') return false;
+      // TeX collapses a run of source spaces. Keep the ordinary word break,
+      // then represent additional spaces explicitly using the existing ~ codec.
+      if(text===' '&&from===to&&view.dom.hasAttribute('data-lua-document')&&
+          ['paragraph','heading'].includes(parent.type.name)&&
+          /[ \u00a0]$/.test(view.state.doc.resolve(from).nodeBefore?.text??'')){
+        view.dispatch(view.state.tr.insertText('\u00a0',from,to));
+        return true;
+      }
       if (replaceTypedLigatures(view,from,to,text,defaultTransaction)) return true;
       if(text==='\\') {showCommands();return true;}
       const mathInput=config.bindings.scopes.get('editor').some(binding=>binding.command==='dollar' &&
