@@ -1248,12 +1248,14 @@ async function verifySelectionGeometry(page, paper, importSource) {
     });
     await page.keyboard.press('ControlOrMeta+s');
     await page.waitForFunction(()=>window.__savedText.includes('\\documentclass'));
+    await page.locator('.document-status-save').waitFor({state:'hidden'});
     assert.match(await page.evaluate(()=>window.__savedText),/\\documentclass/,'Ctrl+S saves to the local file');
     assert.equal(await page.evaluate(()=>window.__savePickerCalls),1,'Ctrl+S reuses the existing handle');
 
     await revealToolbar(page); await page.locator('[data-group=files]').click();
     await page.locator('[data-tool=saveAs]').click();
     await page.waitForFunction(()=>window.__savePickerCalls===2);
+    await page.locator('.document-status-save').waitFor({state:'hidden'});
     await page.waitForFunction(()=>window.__savedText.includes('\\documentclass'));
     assert.equal(await page.evaluate(()=>window.__savePickerCalls),2,'Save as opens a new picker');
     assert.equal(await page.evaluate(()=>window.__saveAsOptions?.suggestedName),'first.tex','Save as suggests the current file name');

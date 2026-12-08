@@ -1,4 +1,4 @@
-const {revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {openFileRibbon,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
 // Real Chromium editor + real OS fixtures. The adapter boundary is substituted;
 // operation gates deliberately exercise in-flight edits, not timing sleeps.
 const {chromium} = require('playwright');
@@ -14,11 +14,9 @@ const server = createServer(async(req,res) => {
   try { res.setHeader('Content-Type', {'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css'}[path.extname(target)] || 'application/octet-stream'); res.end(await fs.readFile(target)); }
   catch { res.writeHead(404).end(); }
 });
-async function clickOpenProject(page) {
-  await revealToolbar(page); await page.locator('[data-group=files]').click();
-  await page.locator('#project-open').click();
-  await page.locator('.project-file[aria-current=true]').waitFor({state:'attached'});
-  await page.locator('[data-source-mode=source]').click();
+async function chooseProject(page) {
+  const ribbon=await openFileRibbon(page);
+  await ribbon.locator('#project-open').click();
 }
 (async()=>{
   await fs.mkdir(output,{recursive:true});
@@ -53,7 +51,9 @@ async function clickOpenProject(page) {
     mkdir:p=>window.diskOperation('mkdir',p),remove:p=>window.diskOperation('remove',p),move:(a,b)=>window.diskOperation('move',a,b)};}};});
   try {
     await page.goto('http://127.0.0.1:'+server.address().port);
-    await clickOpenProject(page);
+    await chooseProject(page);
+    await page.locator('.project-file[aria-current=true]').waitFor({state:'attached'});
+    await page.locator('[data-source-mode=source]').click();
     await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent.includes('main.tex'));
     assert.equal(await page.locator('[data-source-mode=split]').getAttribute('aria-pressed'),'false','Opening a project never activates Split');
     await page.locator('[data-source-mode=source]').click();
@@ -215,11 +215,13 @@ async function clickOpenProject(page) {
     await check('cancelled and empty directory opens retain the current project and draft',async()=>{
       const current=await code.innerText();
       await page.evaluate(()=>{window.normalProjectOpen=window.lineaeProject.open;window.lineaeProject.open=async()=>{throw new DOMException('Cancelled','AbortError');};});
-      page.once('dialog',dialog=>dialog.accept());await clickOpenProject(page);
+      await chooseProject(page);
       await page.waitForFunction(()=>document.querySelector('#project-explorer').getAttribute('aria-busy')==='false');
+      assert.equal(await page.locator('.save-changes-dialog[open]').count(),0);
       assert.equal(await code.innerText(),current);
       await page.evaluate(()=>{window.lineaeProject.open=async()=>({name:'Empty',root:'empty-project',list:async()=>[]});});
-      page.once('dialog',dialog=>dialog.accept());await clickOpenProject(page);
+      await chooseProject(page);
+      await page.locator('.save-changes-dialog[open] [data-save-choice=discard]').click();
       await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('No TeX'));
       assert.equal(await code.innerText(),current);
       await page.evaluate(()=>window.lineaeProject.open=window.normalProjectOpen);

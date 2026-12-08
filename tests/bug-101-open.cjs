@@ -19,6 +19,7 @@ module.exports=async(context,url)=>{
   assert.ok((await page.evaluate(async()=>await(await original.getFile()).text())).endsWith('% unsaved'));
   await page.locator('.cm-content').focus();await page.keyboard.press('ControlOrMeta+Home');await page.keyboard.insertText('% REOPEN_SENTINEL\n');
   await page.evaluate(()=>{window.showOpenFilePicker=async()=>[original];document.querySelector('[data-tool=open]').click()});
+  await page.locator('.save-changes-dialog[open] [data-save-choice=discard]').click();
   await page.waitForFunction(()=>!document.querySelector('.cm-content').textContent.includes('REOPEN_SENTINEL'));assert.equal(await page.locator('.cm-content').textContent(),before);
  }}finally{fs.writeFileSync(p.join(process.env.QA_RUN,'browser-log.json'),JSON.stringify(logs));await page.close()}
 };

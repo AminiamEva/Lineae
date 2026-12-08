@@ -40,6 +40,7 @@ module.exports=async(context,url,bug)=>{
   await page.locator('[data-source-mode=source]').click();
   await page.locator('.cm-content').focus();await page.keyboard.press('Control+Home');await page.keyboard.insertText('% REOPEN_SENTINEL\n');
   await page.evaluate(()=>document.querySelector('[data-tool=open]').click());
+  await page.locator('.save-changes-dialog[open] [data-save-choice=discard]').click();
   await page.waitForFunction(()=>!document.querySelector('.cm-content').textContent.includes('REOPEN_SENTINEL'));
   await page.evaluate(()=>{window.reopenedSource=null;const write=navigator.clipboard.writeText.bind(navigator.clipboard);navigator.clipboard.writeText=async text=>{await write(text);window.reopenedSource=text;};});
   await page.locator('.tex-workspace').getByRole('button',{name:/复制源码|Copy source/}).click();
