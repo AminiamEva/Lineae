@@ -885,7 +885,7 @@ const Shortcuts = Extension.create({
         return false;
       },
       Enter:()=>Boolean(projectExplorer?.active && this.editor.state.selection.empty && this.editor.state.selection.$from.parentOffset===this.editor.state.selection.$from.parent.content.size && exitProjectHeading(this.editor))||
-        splitLuaParagraph(this.editor)||applyCodeFenceLanguage(this.editor)||exitEmptyListItem(this.editor),
+        splitSpacedParagraph(this.editor)||applyCodeFenceLanguage(this.editor)||exitEmptyListItem(this.editor),
       Tab:()=>{
         if(this.editor.isActive('table'))return false;
         if (this.editor.isActive('codeBlock')) {
@@ -1413,17 +1413,23 @@ paper.addEventListener('focusin', () => { if (!sourceView.hidden && syncPending)
 function usesSourceProjection() {
   return !sourceView.hidden || (projectExplorer?.active && projectFileKind==='tex') || requiresSourceProjection(editor.state.doc);
 }
-function splitLuaParagraph(editor) {
+function splitSpacedParagraph(editor) {
   const {empty,$from}=editor.state.selection;
+  const xe=activeEngine==='xelatex'&&!document.body.classList.contains('native-tex-hybrid');
   if(!empty || !$from.depth || !['doc','projectRegion'].includes($from.node(-1).type.name) ||
      $from.parent.type.name!=='paragraph' || editor.view.composing ||
-     !document.body.classList.contains('native-tex-rich-edit') || $from.parentOffset!==0)return false;
+     (!xe&&!document.body.classList.contains('native-tex-rich-edit')) || $from.parentOffset!==0)return false;
   const previous=$from.before();
+  const preceding=$from.node(-1).maybeChild($from.index(-1)-1);
+  if(xe&&typeof preceding?.attrs.blankLine==='number'&&!preceding.content.size&&preceding.attrs.blankLine<9999){
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(previous-preceding.nodeSize,'blankLine',preceding.attrs.blankLine+1));
+    return true;
+  }
   return editor.chain().splitBlock().command(({tr})=>{
     // At the start of existing text the suffix moves right on every split.
     // Each empty left half needs its own TeX line, just as on an empty page.
     const line=tr.doc.nodeAt(previous);
-    if(!line.attrs.blankLine)tr.setNodeAttribute(previous,'blankLine',true);
+    if(!line.attrs.blankLine)tr.setNodeAttribute(previous,'blankLine',xe?1:true);
     tr.setSelection(TextSelection.create(tr.doc,previous+line.nodeSize+1));
     return true;
   }).run();
@@ -1431,7 +1437,7 @@ function splitLuaParagraph(editor) {
 
 function splitsTopLevelParagraph({steps,before,doc}) {
   const [step,...attributes]=steps;
-  if(!step?.structure || attributes.some(attr=>attr.attr!=='blankLine' || attr.value!==true) || step.from!==step.to ||
+  if(!step?.structure || attributes.some(attr=>attr.attr!=='blankLine' || (attr.value!==true&&attr.value!==1)) || step.from!==step.to ||
       step.slice?.openStart!==1 || step.slice.openEnd!==1 || doc.childCount!==before.childCount+1)return false;
   const at=before.resolve(step.from);
   return at.depth===1 && at.parent.type.name==='paragraph' &&
@@ -1589,7 +1595,9 @@ editor.registerPlugin(new Plugin({
     if(!usesSourceProjection()) {
       if((transaction.getMeta('lineae-table-columns') || transaction.getMeta('lineae-table-structure') || transaction.getMeta('lineae-math-delete')) && importedSource!==null)
         return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
-      if(importedSource!==null && splitsTopLevelParagraph(transaction) &&
+      const growsSpacing=transaction.steps.length===1&&transaction.steps[0].attr==='blankLine'&&
+        typeof transaction.steps[0].value==='number';
+      if(importedSource!==null && (growsSpacing||splitsTopLevelParagraph(transaction)) &&
           importedSnapshot===JSON.stringify(transaction.before.toJSON()) && applyStandaloneSourcePatch(transaction))return true;
       const diff=transaction.before.content.findDiffStart(transaction.doc.content);
       if(importedSource!==null && diff!==null){
@@ -3265,6 +3273,7 @@ const footer=document.createElement('footer');footer.className='document-status'
 const statusItems=document.createElement('div');statusItems.className='document-status-items';
 documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview,
   getSource:()=>projectFileKind==='bib'?'':source(),
+  showSuggestions:()=>config.value.interface.suggestions,
   openProblems:()=>{if(sourceView.hidden)setSourceMode(true);else sourceView.focusProblems();},
 });
 const saveProgress=document.createElement('span');

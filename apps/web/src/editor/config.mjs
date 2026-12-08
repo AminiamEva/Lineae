@@ -52,6 +52,7 @@ function validateConfig(settings) {
     'interface.zoomOnCtrlWheel': ui.zoomOnCtrlWheel,
     'interface.continuedTables': ui.continuedTables,
     'interface.formattingMarks': ui.formattingMarks,
+    'interface.suggestions': ui.suggestions,
     'interface.caretMotion': ui.caretMotion,
     'interface.toolbarAutoHide':ui.toolbarAutoHide,
     'interface.sourceToolbarAutoHide':ui.sourceToolbarAutoHide,

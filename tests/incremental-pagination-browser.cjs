@@ -178,7 +178,7 @@ Later paragraph.
         return snapshot;
       },compose);
       assert.ok(during.overflow<=1,`overflow during ${compose?'composition':'ordinary input'}: ${during.overflow}`);
-      assert.match(during.edited,/^(pre-wrap|break-spaces)$/);
+      assert.match(during.edited,/^(normal|pre-wrap|break-spaces)$/);
       assert.equal(during.untouched,'nowrap');
       if(compose)assert.ok(during.retained,'composition keeps the paragraph DOM');
       await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ProseMirror p')).whiteSpace==='nowrap');
@@ -202,7 +202,7 @@ Later paragraph.
     await page.waitForTimeout(250);
     assert.equal(await liveParagraph.getAttribute('data-tex-paragraph'),null,
       'continuous typing keeps browser wrapping between keystrokes');
-    await page.waitForFunction(()=>document.querySelector('.ProseMirror > p').hasAttribute('data-tex-paragraph'));
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror > p').hasAttribute('data-tex-paragraph'),null,{timeout:1550});
     await page.keyboard.type('d');
     await page.locator('.ProseMirror > p').nth(1).click();
     await page.waitForFunction(()=>document.querySelector('.ProseMirror > p').hasAttribute('data-tex-paragraph'),null,{timeout:1500});
@@ -593,7 +593,47 @@ Second.
     await page.waitForFunction(()=>window.plans.some(plan=>plan.work.full===1));
     const reference=await settled();
     compareLayout({...longPlan,sheets:[]},{...reference,sheets:[]});
+    await page.close();
+    await verifySpacing(browser,url);
   }finally{await browser.close();}
+}
+
+async function verifySpacing(browser,url){
+  const page=await browser.newPage({viewport:{width:1440,height:1050}});
+  try{
+    await openXeReference(page,url);
+    await page.locator('input[type=file]').first().setInputFiles({name:'spacing.tex',mimeType:'text/plain',
+      buffer:Buffer.from('\\documentclass{article}\n\\begin{document}\nFirst\n\n\n\n      Second    alpha\n\\end{document}\n')});
+    const paragraphs=page.locator('.ProseMirror > p');
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror > p')?.textContent==='First');
+    assert.equal(await paragraphs.count(),2,'source-only blank lines do not create visible paragraphs');
+    assert.ok(await paragraphs.nth(1).evaluate(p=>{
+      const range=document.createRange(),text=p.firstChild;
+      range.setStart(text,6);
+      range.setEnd(text,10);
+      const gap=range.getBoundingClientRect().width;
+      const style=getComputedStyle(p);
+      const canvas=document.createElement('canvas').getContext('2d');
+      canvas.font=style.fontSize+' '+style.fontFamily;
+      return Math.abs(gap-canvas.measureText(' ').width)<1;
+    }),'ordinary spaces have one interword advance');
+    await paragraphs.first().click();
+    await page.keyboard.press('End');
+    for(let i=0;i<3;i++)await page.keyboard.press('Enter');
+    await page.keyboard.type('Inserted');
+    assert.equal(await page.locator('.ProseMirror > p[data-baseline-space="2"]').count(),1);
+    await page.locator('[data-source-mode=split]').evaluate(button=>button.click());
+    const code=page.locator('.cm-content');
+    await code.waitFor();
+    assert.match(await code.textContent(),/\\vspace\{2\\baselineskip\}/);
+    const suggestion=page.locator('.tex-problem[data-severity=suggestion]');
+    await suggestion.waitFor();
+    await page.locator('#settings-open').evaluate(button=>button.click());
+    await page.locator('[data-setting="interface.suggestions"]').uncheck();
+    await page.locator('#settings-apply').click();
+    await suggestion.waitFor({state:'detached'});
+    assert.match(await code.textContent(),/\\vspace\{2\\baselineskip\}/);
+  }finally{await page.close();}
 }
 
 if(require.main===module)verifyPagination().catch(error=>{console.error(error);process.exitCode=1;});

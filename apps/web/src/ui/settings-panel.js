@@ -12,6 +12,7 @@ const LABELS = {
   sourceToolbarAutoHide:['代码界面自动折叠功能区','Auto-hide toolbar in Source and Split'],
   zoomOnCtrlWheel:['Ctrl+滚轮缩放','Ctrl+wheel zoom'], continuedTables:['跨页重复表头','Repeat table headers'],
   formattingMarks:['非打印标记','Formatting marks'], caretMotion:['光标和选区动画','Caret and selection animation'],
+  suggestions:['显示建议','Show suggestions'],
   toolbar:['文件工具栏入口','File toolbar actions'], smartFences:['括号自动配对','Pair delimiters'],
   autoReplaceLigatures:['自动替换连字','Replace ligatures'], indentOnSave:['保存时缩进','Indent on save'],
   ligatures:['连字规则','Ligature rules'], chordTimeoutMs:['组合快捷键等待时间 (ms)','Shortcut chord timeout (ms)'],

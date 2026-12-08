@@ -223,6 +223,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       }
       if(/^\s+$/u.test(value)&&value!=='\u00a0'){
         const previousToken=pieces[n-1]?.[0]??'',nextToken=pieces[n+1]?.[0]??'',localEm=parseFloat(local.fontSize)||em;
+        if(profile.engine==='xelatex'&&(!previousToken||previousToken==='\n'))continue;
         const previousCjk=cjkChar(previousToken),nextCjk=cjkChar(nextToken);
         // CJKspace=false drops CJK–CJK source spaces, leaving only the CJK glue.
         if(previousCjk&&nextCjk&&!options.cjkSpace){
@@ -696,7 +697,7 @@ export function installParagraphLayout(editor,profile){
     }
     const selector='#editor .ProseMirror'+path.join('');
     compositionStyle.textContent=
-      selector+'{white-space:pre-wrap;overflow-wrap:anywhere;text-align:start}'+
+      selector+'{white-space:normal;overflow-wrap:anywhere;text-align:start}'+
       selector+' :is(.tex-paragraph-break,.tex-discretionary-hyphen,.tex-interchar-glue,.tex-line-strut){display:none}'+
       selector+' .tex-word-glue{white-space:inherit!important;word-spacing:normal!important;font-size:inherit!important;line-height:inherit!important}';
     document.head.append(compositionStyle);

@@ -272,7 +272,8 @@ export function structuralProseDraft(text,before,after,options) {
       // comments or surrounding list bytes. Inspect tokens outside comments.
       const local=[...sourceStructure(block.raw)].filter(t=>t.kind==='command'&&
         t.topLevel&&/^\\(?:noindent|indent)$/.test(t.value));
-      const marker=old[index].attrs?.blankLine?'\\strut{}':'';
+      const blankLine=old[index].attrs?.blankLine;
+      const marker=blankLine===true?'\\strut{}':blankLine?'\\vspace{'+blankLine+'\\baselineskip}':'';
       if(marker){
         const from=block.raw.indexOf(marker);
         if(from<0)return null;
@@ -391,6 +392,19 @@ export function richSourceChanges(projection, doc, {editProse=false}={}) {
   for (const block of projection.blocks) {
     const nodes = doc.content.slice(block.index, block.index + block.count);
     if (JSON.stringify(nodes) === block.snapshot) continue;
+    const previous=JSON.parse(block.snapshot);
+    const [spacing]=previous;
+    const [nextSpacing]=nodes;
+    if(spacing?.type==='paragraph'&&!spacing.content?.length&&typeof spacing.attrs?.blankLine==='number'&&
+        nextSpacing?.type==='paragraph'&&!nextSpacing.content?.length&&typeof nextSpacing.attrs?.blankLine==='number'&&
+        JSON.stringify(previous)===JSON.stringify([
+          {...nextSpacing,attrs:{...nextSpacing.attrs,blankLine:spacing.attrs.blankLine}},...nodes.slice(1)])){
+      const from=block.raw.indexOf('\\vspace{'+spacing.attrs.blankLine+'\\baselineskip}');
+      if(from<0)return null;
+      const digit=block.from+from+'\\vspace{'.length;
+      changes.push({from:digit,to:digit+String(spacing.attrs.blankLine).length,insert:String(nextSpacing.attrs.blankLine)});
+      continue;
+    }
     if(nodes.length===1&&nodes[0].type==='raw'&&/^\s*\\begin\{picture\}/.test(block.raw)){
       const original=JSON.parse(block.snapshot)[0]?.attrs?.source;
       const unit=kernelPictureUnit(projection.text);

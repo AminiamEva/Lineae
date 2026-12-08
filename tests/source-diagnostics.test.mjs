@@ -27,3 +27,13 @@ test('diagnostics skip comments, literal source, definitions, and supported envi
   ].join('\n');
   assert.deepEqual(sourceDiagnostics(source),[]);
 });
+
+test('paragraph spacing is a dismissible suggestion in the same diagnostics stream as warnings',()=>{
+  const spacer='\\vspace{2\\baselineskip}';
+  const source=['\\begin{document}', '% '+spacer, 'A', '', spacer, '', 'B',
+    '\\[\\begin{CD}A\\end{CD}\\]', '\\end{document}'].join('\r\n');
+  const diagnostics=sourceDiagnostics(source);
+  assert.deepEqual(diagnostics.map(entry=>entry.severity),['suggestion','warning']);
+  assert.equal(source.slice(diagnostics[0].from,diagnostics[0].to),spacer);
+  assert.deepEqual(sourceDiagnostics(source,{suggestions:false}),[diagnostics[1]]);
+});
