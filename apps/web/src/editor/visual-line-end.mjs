@@ -1,3 +1,19 @@
+// A soft-wrap offset is shared by two visual rows. ProseMirror can normalize
+// the native selection onto the next row without moving the model position.
+const clickedEnds=new WeakMap();
+export function rememberLineEnd(view,end){
+  if(!end?.upstream || !end.endpoint){clickedEnds.delete(view);return;}
+  clickedEnds.set(view,{doc:view.state.doc,head:view.state.selection.head,...end.endpoint});
+}
+export function clickedLineEndRect(view){
+  const edge=clickedEnds.get(view);
+  if(!edge || view.state.doc!==edge.doc || !view.state.selection.empty ||
+      view.state.selection.head!==edge.head || !view.dom.contains(edge.node))return null;
+  const range=view.dom.ownerDocument.createRange();
+  range.setStart(edge.node,edge.offset-1);range.setEnd(edge.node,edge.offset);
+  const glyph=range.getBoundingClientRect();
+  return glyph.height?{left:glyph.right,right:glyph.right,top:glyph.top,bottom:glyph.bottom}:null;
+}
 export function visualLineEnd(view,block,x,y){
   if(!block?.isConnected)return null;
   const bounds=block.getBoundingClientRect();

@@ -43,7 +43,7 @@ import {splicePreamble} from './project/include-document.mjs';
 import {installFloatingToolbar} from './ui/floating-toolbar.js';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
-import {visualLineEnd} from './editor/visual-line-end.mjs';
+import {visualLineEnd,rememberLineEnd} from './editor/visual-line-end.mjs';
 import {installEnableCtex} from './ui/enable-ctex.mjs';
 import {analyzeCtexSource,hasHanDocumentText,setCtexEnabled} from '../latex/ctex-source.mjs';
 import {resolveChineseProfile} from '../latex/chinese-profile.mjs';
@@ -980,6 +980,7 @@ function installMarginSelection(editor,page,paper) {
       .setSelection(TextSelection.between(doc.resolve(from),doc.resolve(to)))
       .scrollIntoView());
   };
+  for(const type of ['pointerdown','keydown','beforeinput','compositionstart','focusout'])page.addEventListener(type,()=>rememberLineEnd(editor.view,null),true);
   page.addEventListener('click',event=>{
     if(event.detail!==1 || event.shiftKey || event.button!==0 || !editor.state.selection.empty ||
         !document.getSelection()?.isCollapsed || !editor.view.dom.hasAttribute('data-lua-document') ||
@@ -990,6 +991,7 @@ function installMarginSelection(editor,page,paper) {
     if(!end?.upstream || !end.endpoint)return;
     const pos=editor.view.posAtDOM(end.endpoint.node,end.endpoint.offset);
     if(pos!==editor.state.selection.head)editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,pos)));
+    rememberLineEnd(editor.view,end);
     document.getSelection().collapse(end.endpoint.node,end.endpoint.offset);
   });
   page.addEventListener('mousedown',event=>{
@@ -1006,7 +1008,10 @@ function installMarginSelection(editor,page,paper) {
         const pos=head.start()+end.offset;
         editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,event.shiftKey?editor.state.selection.anchor:pos,pos)));
         editor.view.focus();
-        if(!event.shiftKey && end.endpoint)document.getSelection().collapse(end.endpoint.node,end.endpoint.offset);
+        if(!event.shiftKey && end.endpoint){
+          rememberLineEnd(editor.view,end);
+          document.getSelection().collapse(end.endpoint.node,end.endpoint.offset);
+        }
         event.preventDefault();
       }
       return;

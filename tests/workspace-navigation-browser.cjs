@@ -167,9 +167,10 @@ async function templateCards(container){
   await launch.waitFor({state:'hidden'});
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='finder.tex'&&!dirty));
   const repeated='好了朱墨涵坏坏感觉没有那么'.repeat(40);
-  const wrappedSource='\\documentclass[UTF8]{ctexart}\n\\begin{document}\n前页\n\\newpage\n\n'+repeated+'\n\\end{document}';
+  const wrappedSource='\\documentclass[UTF8]{ctexart}\n\\usepackage[margin=22.3mm,paperwidth=12.2cm]{geometry}\n\\begin{document}\n前页\n\\newpage\n\n'+repeated+'\n\\end{document}';
   await desktop.locator('input#file').setInputFiles({name:'wrapped.tex',mimeType:'text/plain',buffer:Buffer.from(wrappedSource)});
   const wrapped=body.locator('p').filter({hasText:repeated.slice(0,12)}).first();
+  await desktop.locator('.document-status input[type=range]').evaluate(el=>{el.value='146';el.dispatchEvent(new Event('input',{bubbles:true}));});
   await wrapped.scrollIntoViewIfNeeded();
   await desktop.evaluate(()=>document.fonts.ready);
   const rows=await wrapped.evaluate(block=>{
