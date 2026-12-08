@@ -371,6 +371,11 @@ export function installContextMenu(editor, paper, language, reportError) {
     if (event.key === 'Tab') close();
   });
   document.addEventListener('pointerdown', event => { if (!menu.contains(event.target)) close(); }, true);
+  document.addEventListener('click', event => {
+    if (menu.hidden) return;
+    const inside = menu.contains(event.target);
+    if (!inside || !event.target.closest?.('[role="menuitem"]')) close(inside);
+  }, true);
   window.addEventListener('resize', () => close());
   document.addEventListener('scroll', event => { if (!menu.contains(event.target)) close(); }, true);
 }

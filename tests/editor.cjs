@@ -731,6 +731,13 @@ async function verifySelectionGeometry(page, paper, importSource) {
     }),true,'The context menu stays inside the viewport from a corner');
     await page.keyboard.press('Tab');
     assert.equal(await context.isVisible(),false);
+    const paragraphBelowTable=paper.locator(':scope > p').last();
+    await paragraphBelowTable.click({button:'right'});
+    await context.getByRole('separator').first().click();
+    assert.equal(await context.isVisible(),false,'One click on a menu separator dismisses it');
+    await paragraphBelowTable.click({button:'right'});
+    await paragraphBelowTable.evaluate(node=>node.click());
+    assert.equal(await context.isVisible(),false,'A click outside the menu dismisses it without a preceding pointer event');
     await paper.locator('td').first().click({button:'right'});
     assert.equal(await context.locator('[data-command="delete-table"]').isVisible(),true);
     await page.keyboard.press('Escape');
