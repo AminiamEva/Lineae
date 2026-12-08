@@ -7,6 +7,24 @@ const assert=require('node:assert/strict');
 
 const root=resolve(__dirname,'..','apps/web');const catalog=JSON.parse(require('node:fs').readFileSync(resolve(root,'templates/projects/catalog.json'),'utf8'));
 
+const colors = {
+  light: { brand:'rgb(213, 218, 200)', onBrand:'rgb(37, 40, 32)', selected:'rgb(216, 230, 206)' },
+  dark: { brand:'rgb(98, 102, 85)', onBrand:'rgb(250, 251, 246)', selected:'rgb(62, 83, 68)' },
+};
+
+async function applySystemAppearance(page, scheme) {
+  await page.emulateMedia({colorScheme:scheme});
+  await page.waitForFunction(scheme=>document.documentElement.dataset.theme===scheme,scheme);
+}
+
+function readColors(control) {
+  return control.evaluate(async el=>{
+    await Promise.allSettled(el.getAnimations().map(animation=>animation.finished));
+    const style=getComputedStyle(el);
+    return [style.backgroundColor,style.color];
+  });
+}
+
 async function openTemplates(page){
   await (await openFileRibbon(page)).locator('#open-start-page').click();
   await page.locator('#start-page[open]').waitFor();
@@ -41,6 +59,15 @@ const server=createServer(async(req,res)=>{
     const start=page.locator('#start-page');
     const templates=start.locator('#start-project-templates');
     await openTemplates(page);
+    await start.locator('[data-start-action=blank]').evaluate(el=>el.blur());
+    await page.mouse.move(0,0);
+    for (const scheme of ['dark','light']) {
+      await applySystemAppearance(page,scheme);
+      const primary=start.locator('[data-start-action=blank]');
+      const [fill,text]=await readColors(primary);
+      assert.equal(fill,colors[scheme].brand,scheme+': start action uses the logo fill');
+      assert.equal(text,colors[scheme].onBrand,scheme+': start action has readable text');
+    }
     await templates.locator('[data-template-id]').first().waitFor();
     const cards=await templates.locator('[data-template-id]').evaluateAll(async nodes=>{
       await Promise.all(nodes.map(node=>node.querySelector('img').decode()));
@@ -80,6 +107,17 @@ const server=createServer(async(req,res)=>{
 
       const mainText=await page.locator('.ProseMirror').innerText();
       assert.ok(mainText.trim().length>20,template.id+': main document is empty in the editor');
+      if(template===catalog.templates[0]){
+        const currentFile=page.locator('.project-file[data-path="main.tex"][aria-current=true]');
+        const source=page.locator('[data-source-mode=source]');
+        await source.click();
+        for(const scheme of ['dark','light']){
+          await applySystemAppearance(page,scheme);
+          assert.equal((await readColors(currentFile))[0],colors[scheme].selected);
+          assert.equal((await readColors(source))[0],colors[scheme].selected);
+        }
+        await page.locator('[data-source-mode=body]').click();
+      }
       if(template.id!==catalog.templates.at(-1).id){
         page.once('dialog',dialog=>dialog.accept());
         await openTemplates(page);

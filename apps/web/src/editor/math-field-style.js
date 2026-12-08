@@ -50,7 +50,7 @@ const commonFieldStyle = `
      turns into a visible native scrollbar under an inline formula. */
   .ML__content { overflow: visible !important; scrollbar-width: none; }
   .ML__content::-webkit-scrollbar { display: none; }
-  :host([data-lineae-editing]) [data-lineae-integrand] { background:light-dark(#e9f4ed,#304a3b); border-radius:.15em; }
+  :host([data-lineae-editing]) [data-lineae-integrand] { background:var(--lineae-hover); border-radius:.15em; }
   :host([data-empty-matrix-cell]) .ML__caret { position:relative; }
   :host([data-empty-matrix-cell]) .ML__caret::after {
     content:""; position:absolute; left:50%; top:-.8em; width:.66em; height:1em;
@@ -60,20 +60,20 @@ const commonFieldStyle = `
   }
   .delimiter-ghost { display:inline-flex; gap:.1em; pointer-events:none; vertical-align:baseline; }
   .delimiter-ghost-slot { position:relative; display:inline-flex; justify-content:center; align-items:center; width:.65em;
-    height:1em; border-radius:.15em; line-height:1; color:inherit; background:light-dark(#e8effa,#37445c); }
-  .delimiter-ghost-slot + .delimiter-ghost-slot { background:light-dark(#efe9f7,#483b58); }
-  .delimiter-ghost-slot.is-active { box-shadow:inset 0 0 0 1px #749bd0; }
+    height:1em; border-radius:.15em; line-height:1; color:inherit; background:var(--lineae-selected); }
+  .delimiter-ghost-slot + .delimiter-ghost-slot { background:var(--lineae-hover); }
+  .delimiter-ghost-slot.is-active { box-shadow:inset 0 0 0 1px var(--lineae-focus); }
   .delimiter-ghost-slot.is-active::after { content:""; position:absolute; left:50%; top:12%; bottom:12%; width:1.5px;
-    border-radius:1px; background:#2f6fd0; translate:-50% 0; animation:delimiter-caret-blink .9s steps(1) infinite; }
+    border-radius:1px; background:var(--lineae-focus); translate:-50% 0; animation:delimiter-caret-blink .9s steps(1) infinite; }
   @keyframes delimiter-caret-blink { 0%,49% { opacity:1; } 50%,100% { opacity:0; } }
   :host([data-lineae-editing]) :is(.ML__mathbf, .ML__mathbfit, .ML__bb, .ML__cal, .ML__frak, .ML__script, .ML__sans, .ML__tt) {
-    background: light-dark(rgba(77,124,179,.10), rgba(120,170,230,.18));
+    background: var(--lineae-hover);
     border-radius: 2px;
   }
   :host([data-lineae-editing]) .ML__mediumspace {
-    background: light-dark(#d9f2df,#2f5138);
+    background: var(--lineae-selected);
     border-radius: 2px;
-    box-shadow: 0 0 0 1px light-dark(#b7e3c2,#3f6b4b) inset;
+    box-shadow: 0 0 0 1px var(--lineae-selected-edge) inset;
   }
 `;
 export const mathFieldStyle = xeFieldStyle + commonFieldStyle;

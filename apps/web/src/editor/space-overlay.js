@@ -255,7 +255,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
         if (rect.width>0 && rect.height>0) activeBoxOverlay.append(shape('rect',{
           'data-active-box':'',x:(rect.left-pageRect.left)/zoom,y:(rect.top-pageRect.top)/zoom,
           width:rect.width/zoom,height:rect.height/zoom,
-          rx:2,fill:'rgba(80,135,210,.12)',stroke:'rgba(80,135,210,.45)','stroke-width':1,
+          rx:2,fill:'var(--lineae-focus)','fill-opacity':.12,stroke:'var(--lineae-selected-edge)','stroke-width':1,
         }));
       }
     }
@@ -331,7 +331,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     // The marks are already in unzoomed CSS pixels. An SVG viewBox would
     // rescale and center them when pagination changes the sheet height.
     const marks=document.createDocumentFragment();
-    const color='rgba(128,128,128,.58)';
+    const color='var(--lineae-formatting-mark)';
     const range=document.createRange();
     const local=rect=>({
       left:(rect.left-pageRect.left)/zoom,
