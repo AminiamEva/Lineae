@@ -60,6 +60,20 @@ export function contextCommands(context) {
     (!imageNode.attrs.tikzEditor && tikzLooksCircuit(tikzSource)));
   const selectionEmpty = field ? field.selection.ranges.every(([from, to]) => from === to) : editor.state.selection.empty;
   return [
+    {id:'convert-tied-spaces',labels:['将选中的不换行空格转为普通空格','Convert selected nonbreaking spaces to ordinary spaces'],
+      visible:!field && !selectionEmpty && editor.view.dom.hasAttribute('data-lua-document') &&
+        editor.state.doc.textBetween(editor.state.selection.from,editor.state.selection.to).includes('\u00a0'),
+      run:()=>{
+        const {state,view}=editor,{from,to}=state.selection,tr=state.tr;
+        const space=state.schema.marks.textCommand.create({name:'space'});
+        state.doc.nodesBetween(from,to,(node,pos,parent)=>{
+          if(!node.isText||parent.type.spec.code||node.marks.some(m=>m.type.spec.code))return;
+          for(let i=Math.max(0,from-pos);i<Math.min(node.nodeSize,to-pos);i++){
+            if(node.text[i]==='\u00a0')tr.replaceWith(pos+i,pos+i+1,state.schema.text(' ',space.addToSet(node.marks)));
+          }
+        });
+        if(tr.docChanged)view.dispatch(tr);
+      }},
     ...[['addRowAfter','在下方插入矩阵行','Insert matrix row'], ['addColumnAfter','在右侧插入矩阵列','Insert matrix column'],
       ['removeRow','删除矩阵行','Delete matrix row'], ['removeColumn','删除矩阵列','Delete matrix column']].map(([id,zh,en]) => ({
         id, labels:[zh,en], visible:Boolean(field?.value.match(/\\begin\{(?:[pbBvV]?matrix|array|cases)/)),

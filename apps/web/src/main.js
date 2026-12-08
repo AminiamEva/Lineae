@@ -133,7 +133,7 @@ import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Plugin, Selection, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import {canSplit} from '@tiptap/pm/transform';
-import { DOMParser as ProseMirrorParser, Fragment } from '@tiptap/pm/model';
+import { DOMParser as ProseMirrorParser, DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {changeTableColumns} from './editor/table-columns.mjs';
 import {preserveReleasedCellSelection} from './editor/table-selection.mjs';
@@ -315,7 +315,30 @@ const TheoremBlock = Node.create({
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
   addAttributes:()=>({source:{default:''}}),
-  addNodeView:()=>pictureNodeView,
+  addNodeView:()=>props=>{
+    const picture=pictureNodeView(props);
+    const {node,getPos}=props;
+    const dom=picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom;
+    const proof=document.createElement('span');
+    const source=document.createElement('span');
+    // Preserve the direct children used by the existing specialized renderers.
+    for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
+    proof.className='lua-atom-proof';
+    const edit=document.createElement('button');
+    edit.type='button';edit.className='lua-atom-edit';edit.append(icon('ban'));
+    edit.title=edit.ariaLabel=t('仅可编辑源码','Edit in source');
+    const open=()=>{
+      const block=nativeSourceBlocks().find(block=>block.position===getPos());
+      if(block)void openNativeSourceBlock(block);
+      else setSourceMode(true);
+    };
+    edit.onclick=open;
+    dom.addEventListener('dblclick',event=>{
+      if(dom.closest('[data-lua-document]')&&!edit.contains(event.target)&&!dom.querySelector('[data-picture-editable]'))open();
+    });
+    dom.append(proof,edit);
+    return {dom,ignoreMutation:()=>true,stopEvent:event=>edit.contains(event.target)||Boolean(picture?.stopEvent?.(event))};
+  },
   parseHTML:()=>[{tag:'pre[data-raw]',priority:1000,getAttrs:element=>{
     try {
       const source=JSON.parse(element.getAttribute('data-raw-source'));
@@ -4708,7 +4731,7 @@ function nativeSourceBlocks(){
     const from=base+block.from+block.raw.length-block.raw.trimStart().length,to=from+raw.length;
     const label=raw.split(/\r?\n/,1)[0].slice(0,64);
     const edit=type!=='raw'&&!/[\r\n]/.test(raw)?{position,from,to,kind:'command'}:null;
-    results.push({path,fileId,text,from,to,label:label===raw?label:`${label}…`,edit});
+    results.push({position,path,fileId,text,from,to,label:label===raw?label:`${label}…`,edit});
   });
   return results;
 }

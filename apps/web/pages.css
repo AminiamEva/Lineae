@@ -2323,3 +2323,11 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
   font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
 }
 .native-title-notice { position:fixed; z-index:100; inset:auto 1em 3em auto; padding:.6em; background:Canvas; color:CanvasText; }
+
+.lua-atom-edit,.lua-atom-proof { display:none; }
+[data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }
+[data-lua-document] [data-raw][data-proof-ready] > :not(.lua-atom-proof,.lua-atom-edit) { display:none; }
+[data-lua-document] [data-raw][data-proof-ready] > .lua-atom-proof { display:block; }
+.lua-atom-proof canvas { display:block; max-width:100%; height:auto; }
+[data-formatting-marks=true] [data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { outline:1px solid var(--line, #ccc); }
+[data-formatting-marks=true] [data-lua-document] [data-raw]:not(:has([data-picture-editable])) > .lua-atom-edit { display:inline-flex; position:absolute; right:0; top:0; z-index:1; cursor:pointer; padding:2px; border:0; background:transparent; color:GrayText; }

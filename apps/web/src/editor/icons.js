@@ -2,6 +2,7 @@ import { t } from '../ui/i18n.mjs';
 
 // A single stroke-based icon family shared by toolbar and contextual actions.
 const paths = {
+  ban:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM5.6 5.6l12.8 12.8',
   drag:'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',
   chevronUp:'M6 15l6-6 6 6',
   chevronDown:'M6 9l6 6 6-6',

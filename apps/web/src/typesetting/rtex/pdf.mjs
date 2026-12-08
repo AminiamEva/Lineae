@@ -2,7 +2,7 @@ import {alignPageCanvas,sizePageCanvas} from './page-pixels.mjs';
 import {visiblePageWindow} from './page-window.mjs';
 
 let library;
-async function pdfjs() {
+export async function pdfjs() {
   if(!library)library=(async()=>{
     const base=new URL('vendor/pdfjs/',document.baseURI);
     const url=new URL('legacy/build/pdf.mjs?v=4.10.38',base);

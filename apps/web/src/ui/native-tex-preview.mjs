@@ -1,3 +1,4 @@
+import {sourceOnlyRegions,paintSourceOnly} from '../typesetting/rtex/source-only.mjs';
 import {compareProseBreaks} from '../typesetting/rtex/compare-prose-breaks.mjs';
 import {paragraphFrame} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {suppliedBibliography} from '../typesetting/rtex/supplied-bibliography.mjs';
@@ -1324,6 +1325,26 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     }
     return captureRichFrame();
   }
+  let sourceProof=null;
+  function presentSourceOnly(layout,snapshot){
+    if(!layout || !observingDocument() || layout.versions!==recordedVersions ||
+       layout.convergence?.state!=='Converged' || layout.versions.source_revision!==sourceRevision ||
+       !snapshot?.richBindings || snapshot.signature!==sentSnapshot?.signature ||
+       snapshot.richDocument!==richEditor.editor.state.doc)return;
+    if(sourceProof?.layout===layout && sourceProof.doc===snapshot.richDocument && sourceProof.zoom===zoomPercent)return;
+    const job={layout,doc:snapshot.richDocument,zoom:zoomPercent};
+    sourceProof=job;
+    const owners=bindRichSpans(snapshot.richBindings,lastSpans);
+    const regions=sourceOnlyRegions(layout,recordedPages,owners);
+    if(!regions.size)return;
+    const live=()=>sourceProof===job && active && observingDocument() && layout.versions===recordedVersions &&
+      snapshot.signature===sentSnapshot?.signature && job.doc===richEditor.editor.state.doc;
+    const paint=layout.pdf_fallback_registered
+      ? invoke('native_tex_pdf',{sessionId:session,sourceRevision,layoutVersion:layout.versions.layout_version})
+        .then(bytes=>live()&&paintSourceOnly(regions,bytes,live,zoomPercent/100))
+      : renderer.paintSourceLines(regions,live,zoomPercent/100);
+    void paint.catch(failure=>console.warn('Source block proof unavailable',failure));
+  }
   async function captureRichFrame() {
     if(!active)return;
     if(composing()) {renderStatus();return;}
@@ -1342,6 +1363,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(overlay && snapshot.signature===sentSnapshot?.signature && boundDocument!==snapshot.richDocument){
         bindDocument(sourceRevision,snapshot);
       }
+      if(singleDom)presentSourceOnly(unpaintedLayout,snapshot);
       syncSnapshotMetrics(snapshot,doc);
     }catch(failure){
       if(attempt===generation&&!captureAgain)fail(failure);
@@ -1433,6 +1455,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           }
         }
         recordedVersions=event.versions;
+        if(singleDom)unpaintedLayout={...event,pages_changed:[]};
         for(const page of event.pages_changed??[])recordedPages.set(page.page,page);
         for(const page of recordedPages.keys())if(page>event.pages_total)recordedPages.delete(page);
         pdfLayout=event.pdf_fallback_registered&&event.convergence?.state==='Converged'?{versions:event.versions,placements:event.placements}:null;
@@ -1446,7 +1469,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         if(event.captureDiagnostic&&!observingDocument())void recoverCapture(eventRevision,detail);
       } else {
         if(observingDocument()){
-          if(event.event==='LayoutUpdate')unpaintedLayout={...event,pages_changed:[]};
+          if(event.event==='LayoutUpdate')presentSourceOnly(unpaintedLayout,wantedSnapshot);
           if(event.event==='LayoutUpdate' && eventRevision===sourceRevision && event.convergence?.state==='Converged'){
             renderedRevision=eventRevision;
             error='';
@@ -1937,9 +1960,11 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         syncPresentation();
         if(mountedSplit && unpaintedLayout){
           const layout=unpaintedLayout;
-          unpaintedLayout=null;
-          if(layout.versions===recordedVersions && mode==='canvas')
-            renderer.accept({...layout,pages_changed:[...recordedPages.values()]});
+          // Retain geometry for rebinding when returning from the proof to Document.
+          if(layout.versions===recordedVersions){
+            if(mode==='canvas')renderer.accept({...layout,pages_changed:[...recordedPages.values()]});
+            else void fallback(null,layout.versions.source_revision);
+          }
         }
         refresh();return;
       }

@@ -657,7 +657,33 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   function paragraphLayout(){
     return complete && {layout:complete,pages,warm,revision:warm?.revision??revision};
   }
-  return {paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+  async function paintSourceLines(regions,current,scale){
+    const attempt=generation;
+    for(const [element,boxes] of regions){
+      const canvases=[];
+      for(const box of boxes){
+        if(!current()||!element.isConnected)return;
+        const {dl,lines}=box;
+        await prepare(dl,attempt,current);
+        if(!current())return;
+        const width=(box.right-box.x)*dl.page_width*CSS_PER_SP,height=(box.bottom-box.y)*dl.page_height*CSS_PER_SP;
+        const density=(window.devicePixelRatio||1)*scale;
+        if(width*density>16384||height*density>16384||width*height*density*density>32000000)break;
+        const canvas=document.createElement('canvas');
+        sizePageCanvas(canvas,width,height,density);
+        canvas.style.width=width+'px';
+        const unit=CSS_PER_SP*density;
+        const painter=new Painter(canvas.getContext('2d'),[unit,0,0,unit,-box.x*dl.page_width*unit,-box.y*dl.page_height*unit],fonts,images);
+        for(const line of lines)painter.draw(dl,line.items);
+        canvases.push(canvas);
+      }
+      if(current()&&element.isConnected&&canvases.length===boxes.length){
+        element.querySelector(':scope > .lua-atom-proof').replaceChildren(...canvases);
+        element.dataset.proofReady='';
+      }
+    }
+  }
+  return {paintSourceLines,paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
     delete entry.dom.dataset.paintRevision;
     // Keep the last complete raster in the same coordinate system as the sheet
     // until the next paint replaces it at the new device resolution.
