@@ -496,6 +496,7 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       frame=0;
       try {
         const viewport=host.getBoundingClientRect();
+        let paintedVisible=false;
         if(viewport.width&&viewport.height){
           const scrollBox=host.parentElement?.getBoundingClientRect()??viewport;
           const top=Math.max(0,viewport.top,scrollBox.top)-1000;
@@ -512,9 +513,10 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
           for(const {entry,box} of windowPages){
             alignPageCanvas(entry.canvas,box,window.devicePixelRatio||1);
             draw(entry);
+            paintedVisible=true;
           }
         }
-        if(revision>=0&&!warm)onPaint(revision);
+        if(revision>=0&&!warm&&paintedVisible)onPaint(revision);
         // Status and document actions may move the paper. Read its pixel
         // origin only after those controls have assumed their final size.
         if(revision>=0)onFrame?.();
@@ -541,10 +543,11 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         if(!entry) {
           // A preamble change restarts the host. Keep the presented canvas
           // and its pending edits mounted until we paint their replacement.
-          const retained=host.querySelector(':scope > [data-native-page="'+page.page+'"]:not([data-pdf-page])');
+          const retained=host.querySelector(':scope > [data-native-page="'+page.page+'"], :scope > [data-pdf-page="'+page.page+'"]');
           const dom=retained??document.createElement('div'),canvas=retained?.querySelector('canvas')??document.createElement('canvas');
           dom.className='native-tex-page';canvas.setAttribute('aria-label','LuaLaTeX page '+page.page);
           if(!retained){canvas.width=1;canvas.height=1;dom.append(canvas);}
+          delete dom.dataset.pdfPage;
           dom.dataset.nativePage=String(page.page);
           entry={dom,canvas};pages.set(page.page,entry);
         }

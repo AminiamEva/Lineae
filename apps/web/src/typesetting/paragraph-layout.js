@@ -722,7 +722,7 @@ export function installParagraphLayout(editor,profile){
     if(tr.docChanged&&tr.steps.some(step=>step.structure))lastSignature='';
     const native=document.body.classList.contains('native-tex-rich-edit');
     if(!tr.docChanged||mapped===DecorationSet.empty||editor.view.composing||composingText||
-        (!native&&profile?.engine!=='xelatex'))return mapped;
+        (!native&&profile?.engine!=='xelatex'&&!editable.hasAttribute('data-lua-document')))return mapped;
     // The formula edit changes no document positions. Keeping the line decorations
     // until remeasurement prevents ProseMirror from remounting its active field.
     if(tr.getMeta('lineae-math-field-input')||tr.mapping.maps.every(map=>map===StepMap.empty))return mapped;

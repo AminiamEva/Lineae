@@ -303,7 +303,7 @@ async function main() {
     const environment={
       commit:process.env.GITHUB_SHA,target:process.env.RTEX_TARGET,
       runUrl:`${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
-      rtex:version,archiveSha256:process.env.RTEX_ARCHIVE_SHA256,
+      rtex:version,sourceSha256:process.env.RTEX_SOURCE_SHA256,
       lualatex:command(executable('lualatex'),['--version']),
       packages:readFileSync(join(out,'packages.txt'),'utf8'),
       font:{file:font,sha256:createHash('sha256').update(readFileSync(font)).digest('hex')},

@@ -1072,7 +1072,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(engineToggle){
       exportButton.hidden=!active;
       controls.hidden=[...controls.children].every(control=>control.hidden);
-      status.hidden=!error;
+      status.hidden=true; // Engine-toggle workspaces already expose failures in document status.
       targetStatus.hidden=true;
     }
     editButton.setAttribute('aria-pressed',String(nativeEditing));
@@ -1468,8 +1468,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         }else if(mode==='canvas')renderer.accept(event);
         else if(event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);
       }
-    } else if(event.event==='Diagnostics' && event.items?.length) {
-      error=event.items.map(item=>item.message??String(item)).join('\n').slice(0,2400);
+    } else if(event.event==='Diagnostics' && event.items?.some(item=>item.severity==='error')) {
+      error=event.items.filter(item=>item.severity==='error').map(item=>item.message??String(item)).join('\n').slice(0,2400);
     }
   }
   async function start() {
