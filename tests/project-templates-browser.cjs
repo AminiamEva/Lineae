@@ -74,14 +74,13 @@ const server=createServer(async(req,res)=>{
     await page.mouse.move(0,0);
     for (const scheme of ['dark','light']) {
       await applySystemAppearance(page,scheme);
-      const { workspace, control, ink }=colors[scheme];
+      const { workspace, control, ink, selected }=colors[scheme];
       assert.deepEqual(await readColors(start.locator('[data-start-action=blank]')),[control,ink],scheme+': blank document uses the ordinary control colors');
       assert.deepEqual(await readColors(page.locator('html')),[workspace,ink],scheme+': workspace and ink are neutral');
       assert.deepEqual(await readColors(start.locator('[data-start-action=file]')),[control,ink],scheme+': ordinary actions are neutral');
       const home=page.locator('.tools.home-ribbon[data-ribbon-page=home]');
-      const accent=scheme==='light'?'rgb(81, 88, 64)':'rgb(213, 218, 200)';
-      for(const selector of ['[data-ribbon-controls=paragraph] button[aria-pressed=true]','.style-card[aria-pressed=true]']){
-        assert.deepEqual(await readColors(home.locator(selector).first()),[control,accent],scheme+': active Home command uses neutral fill and accent ink');
+      for(const selector of ['[data-ribbon-group=paragraph] button[aria-pressed=true]','.style-card[aria-pressed=true]']){
+        assert.deepEqual(await readColors(home.locator(selector).first()),[selected,ink],scheme+': active Home command uses the theme selection colors');
       }
       assert.deepEqual(await readColors(home.locator('.rb-find')),['rgba(0, 0, 0, 0)',ink]);
     }

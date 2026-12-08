@@ -1494,13 +1494,9 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 }
 .home-ribbon button:active:not(:disabled) { transform:none; }
 .home-ribbon button:disabled { opacity:.38; cursor:default; }
-.home-ribbon :is(.style-card,[data-ribbon-controls="paragraph"]) {
-  --ribbon-active-fill:var(--lineae-control);
-  --ribbon-active-ink:var(--lineae-accent-ink);
-}
 .home-ribbon button[aria-pressed="true"] {
-  color:var(--ribbon-active-ink,var(--lineae-on-selected));
-  background:var(--ribbon-active-fill,var(--lineae-selected));
+  color:var(--lineae-on-selected);
+  background:var(--lineae-selected);
 }
 .home-ribbon .rb-large {
   display:inline-flex;
@@ -1761,8 +1757,8 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .ribbon[data-ribbon-page] .ribbon-tabs button[aria-pressed="true"] { background:var(--lineae-brand); }
 .ribbon[data-ribbon-page] .ribbon-tabs button[aria-pressed="true"]:hover { background:var(--lineae-brand-hover); }
 .ribbon[data-ribbon-page] .tools button:is([aria-pressed="true"],[aria-expanded="true"],.hf-switch[aria-checked="true"]) {
-  background:var(--ribbon-active-fill,var(--lineae-selected));
-  color:var(--ribbon-active-ink,var(--lineae-on-selected));
+  background:var(--lineae-selected);
+  color:var(--lineae-on-selected);
 }
 .ribbon[data-ribbon-page] > .tools :is(button,select,.open,input:not([type=checkbox],[type=radio],[type=range],[type=file])) {
   border-radius:var(--ribbon-control-radius);
