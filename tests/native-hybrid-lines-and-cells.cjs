@@ -197,7 +197,7 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
     await page.locator('input#file').setInputFiles({name:'kerned-word.tex',mimeType:'text/plain',buffer:Buffer.from(input)});
     await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toBe(input);
     await click('Start');await page.keyboard.press('End');await page.keyboard.press('Enter');
-    const word='TAVoffice'.repeat(52),release=hold();
+    const word='TAVofficeC10056.01'.repeat(28),release=hold();
     let points;
     stamp=revision();
     // A busy WebView may paint the editor several times before giving the
