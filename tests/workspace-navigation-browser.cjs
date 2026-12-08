@@ -129,9 +129,9 @@ async function templateCards(container){
   assert.equal(await desktop.locator('#native-tex-preview').isVisible(),false);
   const body=desktop.locator('.document-page .ProseMirror');
   await body.click();
-  await desktop.keyboard.insertText('Hello');
+  await desktop.keyboard.type('Hello world');
   await desktop.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='current');
-  assert.equal(await body.evaluate(el=>el.contains(document.activeElement)&&el.textContent.includes('Hello')),true);
+  assert.equal(await body.evaluate(el=>el.contains(document.activeElement)&&el.editor.state.doc.textContent.includes('Hello world')),true);
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));
 
   await desktop.locator('[data-source-mode=source]').click();

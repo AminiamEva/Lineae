@@ -1685,6 +1685,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     else renderer.redraw();
   }
   function syncPresentation(){
+    richEditor?.toggleAttribute('data-lua-document',Boolean(observingDocument()&&primaryRequested));
     const nextSplit=active&&primary?splitHost?.()??null:null;
     if(mountedSplit!==nextSplit){
       if(mountedSplit){

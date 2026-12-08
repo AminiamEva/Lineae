@@ -674,7 +674,7 @@ function applyCodeFenceLanguage(editor) {
 }
 let hashHeading=null;
 function typeHybridHeading(view,from,to,text){
-  if(!document.body.classList.contains('native-tex-rich-edit')||view.composing||from!==to)return false;
+  if(!(view.dom.hasAttribute('data-lua-document')||document.body.classList.contains('native-tex-rich-edit'))||view.composing||from!==to)return false;
   const {doc,selection}=view.state;
   const pos=doc.resolve(from);
   const continuing=hashHeading?.doc===doc&&hashHeading.pos===from&&pos.parent.type===view.state.schema.nodes.heading;
@@ -1269,7 +1269,7 @@ button('$',()=>insertMath());
 button('$$',()=>insertMath(true)).dataset.shortcut='editor.insertDisplayMath';
 const projectDocument=new ProjectDocumentSession();
 let projection, syncApplying = false, syncPending = false, sourceToolbar, projectExplorer, projectFileKind, projectPresentation;
-installWordWrapping(editor.view,()=>!syncApplying && document.body.classList.contains('native-tex-hybrid'),isMac);
+installWordWrapping(editor.view,()=>!syncApplying && (editor.view.dom.hasAttribute('data-lua-document')||document.body.classList.contains('native-tex-hybrid')),isMac);
 function currentExternalLabels(){
   const project=projectExplorer?.model;
   if(!project?.mainFileId||!editor?.state)return [];
