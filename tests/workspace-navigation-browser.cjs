@@ -166,6 +166,36 @@ async function templateCards(container){
   await desktop.locator('.ProseMirror').getByText('Opened from Finder',{exact:true}).waitFor({state:'attached'});
   await launch.waitFor({state:'hidden'});
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='finder.tex'&&!dirty));
+  const repeated='好了朱墨涵坏坏感觉没有那么'.repeat(40);
+  const wrappedSource='\\documentclass[UTF8]{ctexart}\n\\begin{document}\n前页\n\\newpage\n\n'+repeated+'\n\\end{document}';
+  await desktop.locator('input#file').setInputFiles({name:'wrapped.tex',mimeType:'text/plain',buffer:Buffer.from(wrappedSource)});
+  const wrapped=body.locator('p').filter({hasText:repeated.slice(0,12)}).first();
+  await wrapped.scrollIntoViewIfNeeded();
+  await desktop.evaluate(()=>document.fonts.ready);
+  const rows=await wrapped.evaluate(block=>{
+    const range=document.createRange(),walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT),rows=new Map();
+    while(walker.nextNode()){
+      const node=walker.currentNode;
+      if(node.parentElement.closest('.ProseMirror-widget'))continue;
+      for(let i=0;i<node.length;i++){
+        range.setStart(node,i);range.setEnd(node,i+1);
+        const rect=range.getBoundingClientRect(),y=rect.top+rect.height/2;
+        if(y<160||y>innerHeight-100)continue;
+        rows.set(y,{x:rect.right,y,head:block.closest('.ProseMirror').editor.view.posAtDOM(node,i+1)});
+      }
+    }
+    return [...rows.values()];
+  });
+  const row=rows[1];
+  await desktop.mouse.click(row.x+4,row.y);
+  await desktop.waitForFunction(({x,y,head})=>{
+    const box=document.querySelector('.document-caret').getBoundingClientRect();
+    return document.querySelector('.document-page .ProseMirror').editor.state.selection.head===head &&
+      Math.abs(box.x-x)<3 && box.top<=y && box.bottom>=y;
+  },row);
+  await desktop.mouse.move(row.x-80,row.y);await desktop.mouse.down();
+  await desktop.mouse.move(rows[3].x-75,rows[3].y,{steps:8});await desktop.mouse.up();
+  await desktop.waitForFunction(()=>document.querySelectorAll('.document-selection span').length===3);
   await desktop.close();
 
   const fallback=await browser.newPage({viewport:{width:390,height:810},locale:'en-US'});

@@ -375,12 +375,15 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
         const rect=rects.reduce((last, rect) => !last || rect.top>last.top+lineHeight/2 || (Math.abs(rect.top-last.top)<lineHeight/2 && rect.right>last.right) ? rect : last, null);
         let y=bounds.top+lineHeight/2, endY=rect?(rect.top+rect.bottom)/2:y;
         let endX=rect?.right??bounds.left+indent;
-        if(hybrid){
+        let indentEnd=bounds.left+indent;
+        if(hybrid || editable.hasAttribute('data-lua-document')){
           const size=parseFloat(style.fontSize);
           const center=point=>markCenter(point ? Number.isFinite(point.baseline)?(point.baseline-pageRect.top)/zoom :
             (point.top-pageRect.top)/zoom+fontMetrics(point.element,point.char).aboveRange :
             bounds.top+(parseFloat(style.paddingTop)||0)+fontMetrics(block).aboveLine,size);
-          y=center(textBoundary(block,0));
+          const first=textBoundary(block,0);
+          y=center(first);
+          if(first && !hybrid)indentEnd=(first.x-pageRect.left)/zoom;
           const length=editor.state.doc.resolve(editor.view.posAtDOM(block,0)).parent.content.size;
           const endPoint=textBoundary(block,length);
           endY=center(endPoint);
@@ -397,8 +400,8 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
         });
         mark.textContent='¶';
         marks.append(mark);
-        if(indent>0) {
-          const end=bounds.left+indent-4;
+        if(indent>0 && indentEnd>bounds.left+6) {
+          const end=indentEnd-4;
           marks.append(shape('line',{x1:bounds.left+2,y1:y,x2:end,y2:y,stroke:color,'stroke-width':1}));
           marks.append(shape('line',{x1:end,y1:y-3,x2:end,y2:y+3,stroke:color,'stroke-width':1}));
         }

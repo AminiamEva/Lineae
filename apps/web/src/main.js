@@ -980,6 +980,18 @@ function installMarginSelection(editor,page,paper) {
       .setSelection(TextSelection.between(doc.resolve(from),doc.resolve(to)))
       .scrollIntoView());
   };
+  page.addEventListener('click',event=>{
+    if(event.detail!==1 || event.shiftKey || event.button!==0 || !editor.state.selection.empty ||
+        !document.getSelection()?.isCollapsed || !editor.view.dom.hasAttribute('data-lua-document') ||
+        event.target.closest('math-field,[contenteditable=false]'))return;
+    const block=event.target.closest('p,h1,h2,h3,pre');
+    if(!block || !editor.view.dom.contains(block))return;
+    const end=visualLineEnd(editor.view,block,event.clientX,event.clientY);
+    if(!end?.upstream || !end.endpoint)return;
+    const pos=editor.view.posAtDOM(end.endpoint.node,end.endpoint.offset);
+    if(pos!==editor.state.selection.head)editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,pos)));
+    document.getSelection().collapse(end.endpoint.node,end.endpoint.offset);
+  });
   page.addEventListener('mousedown',event=>{
     if (event.button!==0 || event.isComposing) return;
     const paperRect=paper.getBoundingClientRect();
@@ -993,7 +1005,9 @@ function installMarginSelection(editor,page,paper) {
       if(end){
         const pos=head.start()+end.offset;
         editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,event.shiftKey?editor.state.selection.anchor:pos,pos)));
-        editor.view.focus();event.preventDefault();
+        editor.view.focus();
+        if(!event.shiftKey && end.endpoint)document.getSelection().collapse(end.endpoint.node,end.endpoint.offset);
+        event.preventDefault();
       }
       return;
     }
