@@ -654,6 +654,9 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   }
   return {paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
     delete entry.dom.dataset.paintRevision;
+    // Keep the last complete raster in the same coordinate system as the sheet
+    // until the next paint replaces it at the new device resolution.
+    entry.canvas.style.width='100%';entry.canvas.style.height='100%';
     entry.dom.style.width=entry.dl.page_width*CSS_PER_SP*zoom+'px';
     entry.dom.style.height=entry.dl.page_height*CSS_PER_SP*zoom+'px';
   }redraw();}};

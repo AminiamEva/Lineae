@@ -17,6 +17,9 @@ import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
 import {displayEnvironment,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
 
+// TeX skips the endline and following indentation after a control word.
+export const paragraphIndentPrefix = /^\\(noindent|indent)(?![A-Za-z])[ \t]*(?:(?:\r\n?|\n)[ \t]*)?/;
+
 let namedSizes = namedFontSizes('');
 export function setNamedFontSizes(sizes) { namedSizes = sizes; }
 
@@ -583,7 +586,7 @@ export function importBlock(block, options={}) {
       })),
     };
   }
-  const indentation = /^\\(noindent|indent)(?![A-Za-z])[ \t]*/.exec(text);
+  const indentation = paragraphIndentPrefix.exec(text);
   const inline = indentation ? text.slice(indentation[0].length) : text;
   const blankLine = inline === '\\strut{}';
   const track = {};
