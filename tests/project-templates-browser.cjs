@@ -8,9 +8,9 @@ const assert=require('node:assert/strict');
 const root=resolve(__dirname,'..','apps/web');const catalog=JSON.parse(require('node:fs').readFileSync(resolve(root,'templates/projects/catalog.json'),'utf8'));
 
 const colors = {
-  light: { brand:'rgb(213, 218, 200)', onBrand:'rgb(32, 32, 32)', selected:'rgb(216, 230, 206)',
+  light: { selected:'rgb(216, 230, 206)',
     workspace:'rgb(242, 242, 242)', panel:'rgb(247, 247, 247)', control:'rgb(239, 239, 239)', ink:'rgb(32, 32, 32)' },
-  dark: { brand:'rgb(98, 102, 85)', onBrand:'rgb(250, 250, 250)', selected:'rgb(62, 83, 68)',
+  dark: { selected:'rgb(62, 83, 68)',
     workspace:'rgb(22, 22, 22)', panel:'rgb(38, 38, 38)', control:'rgb(51, 51, 51)', ink:'rgb(237, 237, 237)' },
 };
 
@@ -61,19 +61,50 @@ const server=createServer(async(req,res)=>{
     const start=page.locator('#start-page');
     const templates=start.locator('#start-project-templates');
     await openTemplates(page);
-    await start.locator('[data-start-action=blank]').evaluate(el=>el.blur());
+    assert.equal(await page.locator(':focus').getAttribute('id'),'start-page-title');
+    const actionOrder=['blank','new-project','file','project'];
+    assert.deepEqual(await start.locator('.start-actions button').evaluateAll(nodes=>nodes.map(node=>node.dataset.startAction)),actionOrder);
+    for(const action of actionOrder){
+      await page.keyboard.press('Tab');
+      assert.equal(await page.locator(':focus').getAttribute('data-start-action'),action);
+    }
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator(':focus').getAttribute('data-template-id'),'report-xetex');
+    assert.equal(await start.locator('#start-library-title').textContent(),'Single-file templates');
     await page.mouse.move(0,0);
     for (const scheme of ['dark','light']) {
       await applySystemAppearance(page,scheme);
-      const { brand, onBrand, workspace, control, ink }=colors[scheme];
-      const primary=start.locator('[data-start-action=blank]');
-      const [fill,text]=await readColors(primary);
-      assert.equal(fill,brand,scheme+': start action uses the logo fill');
-      assert.equal(text,onBrand,scheme+': start action has readable text');
+      const { workspace, control, ink }=colors[scheme];
+      assert.deepEqual(await readColors(start.locator('[data-start-action=blank]')),[control,ink],scheme+': blank document uses the ordinary control colors');
       assert.deepEqual(await readColors(page.locator('html')),[workspace,ink],scheme+': workspace and ink are neutral');
       assert.deepEqual(await readColors(start.locator('[data-start-action=file]')),[control,ink],scheme+': ordinary actions are neutral');
+      const home=page.locator('.tools.home-ribbon[data-ribbon-page=home]');
+      const accent=scheme==='light'?'rgb(81, 88, 64)':'rgb(213, 218, 200)';
+      for(const selector of ['[data-ribbon-controls=paragraph] button[aria-pressed=true]','.style-card[aria-pressed=true]']){
+        assert.deepEqual(await readColors(home.locator(selector).first()),[control,accent],scheme+': active Home command uses neutral fill and accent ink');
+      }
+      assert.deepEqual(await readColors(home.locator('.rb-find')),['rgba(0, 0, 0, 0)',ink]);
     }
     await templates.locator('[data-template-id]').first().waitFor();
+    const tiles=await start.locator('.start-templates .tex-template').evaluateAll(nodes=>nodes.map(node=>{
+      const {width,height}=node.getBoundingClientRect();
+      return {width,height};
+    }));
+    assert.equal(tiles.length,catalog.templates.length+2);
+    assert.ok(Math.abs(tiles[0].width/tiles[0].height-210/297)<0.001,'Template cards use A4 proportions');
+    assert.ok(tiles.every(({width,height})=>width===tiles[0].width&&height===tiles[0].height),'Both template groups use the same card size');
+    await page.setViewportSize({width:390,height:620});
+    const mobileLayout=await start.evaluate(dialog=>{
+      const body=dialog.querySelector('.start-content');
+      const footer=dialog.querySelector('.start-bottom').getBoundingClientRect();
+      return {
+        fits:footer.bottom<=innerHeight,
+        scrollsVertically:body.scrollHeight>body.clientHeight,
+        fitsHorizontally:body.scrollWidth===body.clientWidth,
+      };
+    });
+    assert.deepEqual(mobileLayout,{fits:true,scrollsVertically:true,fitsHorizontally:true});
+    await page.setViewportSize({width:1440,height:1000});
     const cards=await templates.locator('[data-template-id]').evaluateAll(async nodes=>{
       await Promise.all(nodes.map(node=>node.querySelector('img').decode()));
       return nodes.map(node=>{

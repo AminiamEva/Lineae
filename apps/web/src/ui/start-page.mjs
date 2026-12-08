@@ -17,6 +17,8 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   const title = document.createElement('h1');
   title.id = 'start-page-title';
   title.textContent = 'Lineae';
+  title.tabIndex = -1;
+  title.setAttribute('autofocus','');
   identity.append(logo,title);
 
   const actions = document.createElement('div');
@@ -36,7 +38,8 @@ export function installStartPage({createDocument,openFile,importFile,openProject
     controls.push({node,label,zh,en});
     return node;
   }
-  const blank = button(actions,'blank','sourceFile','新建空白文档','Blank document',()=>run(createDocument));
+  button(actions,'blank','sourceFile','新建空白文档','Blank document',()=>run(createDocument));
+  button(actions,'new-project','folderPlus','新建工程','New project',()=>run(()=>createProject()));
   let filePicker;
   function pickFile() {
     filePicker?.remove();
@@ -55,9 +58,8 @@ export function installStartPage({createDocument,openFile,importFile,openProject
     filePicker=input;
     input.click();
   }
-  button(actions,'file','folderOpen','打开 .tex','Open .tex',()=>run(()=>openFile(pickFile)));
+  button(actions,'file','folderOpen','打开文件','Open file',()=>run(()=>openFile(pickFile)));
   button(actions,'project','folder','打开工程','Open project',()=>run(openProject));
-  button(actions,'new-project','folderPlus','新建工程','New project',()=>run(()=>createProject()));
 
   const library = document.createElement('section');
   library.className = 'start-library';
@@ -67,7 +69,7 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   const templates = document.createElement('div');
   templates.className = 'start-templates';
   templates.id = 'start-document-templates';
-  const projectTitle = document.createElement('h3');
+  const projectTitle = document.createElement('h2');
   projectTitle.id = 'start-project-title';
   const projects = document.createElement('div');
   projects.className = 'start-templates';
@@ -121,7 +123,7 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   function relocalize() {
     dialog.lang=getLanguage();
     actionsTitle.textContent = t('开始','Start');
-    libraryTitle.textContent = t('模板库','Templates');
+    libraryTitle.textContent = t('单文件模板','Single-file templates');
     projectTitle.textContent = t('工程模板','Project templates');
     empty.lastElementChild.textContent = t('暂无模板','No templates yet');
     for(const {label,zh,en} of controls)label.textContent=t(zh,en);
@@ -155,7 +157,6 @@ export function installStartPage({createDocument,openFile,importFile,openProject
     renderTemplates();
     dialog.showModal();
     onShow?.();
-    blank.focus();
   }
   function close() {
     if(!busy)finish();

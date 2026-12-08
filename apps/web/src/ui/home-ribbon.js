@@ -248,6 +248,7 @@ function group(panel,id,zh,en,iconName) {
   section.dataset.ribbonGroup = id;
   const body = document.createElement('div');
   body.className = 'ribbon-group-body';
+  body.dataset.ribbonControls = id;
   const label = document.createElement('div');
   label.className = 'ribbon-group-label';
   localizedLabel(label,zh,en);
