@@ -13,7 +13,7 @@ const server=createServer(async(req,res)=>{
 });
 
 async function checkOrdinarySpaces(page) {
- const source='\\documentclass{ctexart}\n\\begin{document}\n发\n\n发\n\nAB 左~右\n\\end{document}\n';
+ const source='\\documentclass{ctexart}\n\\begin{document}\n发\n\n发\n\n  \n\nAB 左~右\n\\end{document}\n';
  await page.locator('#file').setInputFiles({name:'ordinary-spaces.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
  const paragraphs=()=>page.evaluate(()=>document.querySelector('.ProseMirror').editor.state.doc.content.content.map(node=>node.textContent));
  await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent==='发发AB 左\u00a0右');
@@ -77,8 +77,8 @@ async function checkOrdinarySpaces(page) {
  assert.deepEqual(await paragraphs(),edited);
  await page.locator('[data-source-mode=source]').click();
  const draft=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n').trimEnd();
- assert.equal(draft.replace(/( 发 {3})\n{2,}(?=  D)/,'$1\n\n'),
-   source.replace('发\n\nAB',' 发   \n\n  D\n\nA B').trimEnd());
+ assert.equal(draft.replace(/( 发 {3})\n{2,} {2}\n{2,}(?=  D)/,'$1\n\n  \n\n'),
+   source.replace('发\n\n  \n\nAB',' 发   \n\n  \n\n  D\n\nA B').trimEnd());
  await page.locator('[data-source-mode=body]').click();
 }
 
