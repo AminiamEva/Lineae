@@ -142,6 +142,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   let mode='canvas',pdfWanted=null,pdfAttempt=null,pdfLayout=null;
   let captureDiagnostic=null,captureRecovery=null;
   let pdfGeometryAvailable=false,recordedVersions=null;
+  let unpaintedLayout=null;
   const recordedPages=new Map();
   const hasGeometry=()=>mode==='canvas'||pdfGeometryAvailable;
   let pollEpoch=0;
@@ -1445,6 +1446,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         if(event.captureDiagnostic&&!observingDocument())void recoverCapture(eventRevision,detail);
       } else {
         if(observingDocument()){
+          if(event.event==='LayoutUpdate')unpaintedLayout={...event,pages_changed:[]};
           if(event.event==='LayoutUpdate' && eventRevision===sourceRevision && event.convergence?.state==='Converged'){
             renderedRevision=eventRevision;
             error='';
@@ -1932,8 +1934,14 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     documentModeChanged(){
       if(!primaryRequested)return;
       if(active){
-        if(singleDom && Boolean(mountedSplit)!==Boolean(splitHost?.())){documentChanged();return;}
-        syncPresentation();refresh();return;
+        syncPresentation();
+        if(mountedSplit && unpaintedLayout){
+          const layout=unpaintedLayout;
+          unpaintedLayout=null;
+          if(layout.versions===recordedVersions && mode==='canvas')
+            renderer.accept({...layout,pages_changed:[...recordedPages.values()]});
+        }
+        refresh();return;
       }
       if(isDocumentMode?.()||splitHost?.())void start();
     },
@@ -1955,9 +1963,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(!nativeEditing||richEditing||!active||!isDocumentMode?.())return undefined;
       return current()&&observation&&!pendingEdit?selectedSource():null;
     },
-    pagePresentation:()=>singleDom?null:panel.dataset.pagePresentation,
+    pagePresentation:()=>singleDom&&!mountedSplit?null:panel.dataset.pagePresentation,
     togglePagePresentation(){
-      if(!primary||singleDom)return false;
+      if(!primary||singleDom&&!mountedSplit)return false;
       panel.dataset.pagePresentation=panel.dataset.pagePresentation==='pages'?'flow':'pages';
       if(active&&!panel.hidden){
         redrawPresentation();

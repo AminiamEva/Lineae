@@ -134,6 +134,13 @@ async function templateCards(container){
   assert.equal(await body.evaluate(el=>el.contains(document.activeElement)&&el.editor.state.doc.textContent.includes('Hello world')),true);
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));
 
+  const openCount=()=>desktop.evaluate(()=>nativeProbe.calls.filter(({command})=>command==='native_tex_open').length);
+  const openBefore=await openCount();
+  await desktop.locator('[data-source-mode=split]').click();
+  await desktop.locator('#native-tex-preview[data-split] canvas').first().waitFor();
+  await desktop.locator('[data-source-mode=body]').click();
+  await body.waitFor();
+  assert.equal(await openCount(),openBefore,'Switching proof views reuses the open document session');
   await desktop.locator('[data-source-mode=source]').click();
   const desktopSource=desktop.locator('.cm-content');
   await desktopSource.click();await desktop.keyboard.press('Control+End');await desktop.keyboard.insertText('% Keep this draft');
