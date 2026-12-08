@@ -372,6 +372,7 @@ const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 const config = createConfigStore(defaultConfigYaml, {
   storage: browserStorage(),
   isMac,
+  defaultEngine: desktopEngineToggle() ? 'xelatex' : undefined,
   onError: error => console.warn(t('配置','Configuration'),error),
 });
 function configuredLanguage() {
@@ -2208,12 +2209,14 @@ function renderMeta() {
 renderMeta();
 const bootstrapEngine=document.documentElement.dataset.typesettingEngine;
 const pinnedEngine=['xelatex','lualatex','pdflatex'].includes(bootstrapEngine)?bootstrapEngine:null;
-let activeEngine=pinnedEngine ?? config.value.typesetting.defaultEngine;
+function forcedEngine() {
+  return desktopEngineToggle()?(nativeWorkspaceRequested()?'lualatex':'xelatex'):pinnedEngine;
+}
+let activeEngine=forcedEngine() ?? config.value.typesetting.defaultEngine;
 function engineSettingsState(draft,globalDefault=config.value.typesetting.defaultEngine) {
   const project=projectExplorer?.model;
   const choice=project?.engineChoice ?? standaloneChoice;
-  const desktopChoice=desktopEngineToggle() ? (nativeWorkspaceRequested()?'lualatex':'xelatex') : null;
-  const requested=desktopChoice ?? pinnedEngine ?? draft ?? choice;
+  const requested=forcedEngine() ?? draft ?? choice;
   const text=sourceView.hidden?source():sourceView.value;
   const liveId=sourceView.hidden && projectDocument.composition ? projectDocument.composition.rootId : project?.activeFileId;
   const result=project?.mainFileId
@@ -2228,8 +2231,7 @@ function refreshEngine() {
   // A pinned desktop renderer cannot change in response to typing. Computing
   // its diagnostics here serializes and scans the whole document per key.
   // The settings panel requests diagnostics itself when it is open.
-  const forced=desktopEngineToggle()?(nativeWorkspaceRequested()?'lualatex':'xelatex'):pinnedEngine;
-  const resolved=forced??engineSettingsState().result.resolvedEngine;
+  const resolved=forcedEngine()??engineSettingsState().result.resolvedEngine;
   if (activeEngine!==resolved) {
     activeEngine=resolved;
     typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);

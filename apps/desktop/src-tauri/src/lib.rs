@@ -291,9 +291,13 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         && std::env::args_os().any(|arg| arg == "--lineae-native-workspace-smoke");
     let native_input_review = cfg!(debug_assertions)
         && std::env::args_os().any(|arg| arg == "--lineae-native-workspace");
+    let typing_check = cfg!(all(debug_assertions, target_os = "windows"))
+        && std::env::args_os().any(|arg| arg == "--lineae-typing-check");
+    let hybrid_typing = cfg!(all(debug_assertions, target_os = "windows"))
+        && std::env::args_os().any(|arg| arg == "--lineae-hybrid-typing-check");
     let entry = if native_smoke {
         "index.html?native-only-acceptance=1"
-    } else if native_input_review {
+    } else if native_input_review || typing_check || hybrid_typing {
         "index.html?native-workspace=1"
     } else {
         "index.html"
@@ -319,7 +323,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             )
         });
     #[cfg(all(debug_assertions, target_os = "windows"))]
-    let window = if std::env::args_os().any(|arg| arg == "--lineae-typing-check") {
+    let window = if typing_check {
         window.initialization_script(include_str!("desktop-typing-check.js"))
             .on_document_title_changed(|window, title| {
                 if title == "Lineae typing ready" || title == "Lineae typing equation" {
@@ -333,7 +337,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         window
     };
     #[cfg(all(debug_assertions, target_os = "windows"))]
-    let window = if std::env::args_os().any(|arg| arg == "--lineae-hybrid-typing-check") {
+    let window = if hybrid_typing {
         window.initialization_script(concat!(
             include_str!("../../../../tests/native-hybrid-typing-scenario.cjs"), "\n",
             include_str!("hybrid-typing-check.js")
