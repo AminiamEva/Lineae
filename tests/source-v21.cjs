@@ -156,8 +156,6 @@ module.exports = async (context,url) => {
       await page.locator('[data-tool=saveAs]').click();
       await page.waitForFunction(()=>window.v21Fault);
       if(downloaded)await downloaded;
-      await page.waitForFunction(()=>document.querySelector('#start-page').getAttribute('aria-busy')==='false');
-      await page.keyboard.press('Escape');
       equal(await read(),draft,fault+' preserves exact dirty draft');
       equal(await cm(),state,fault+' preserves selection');
       equal(await page.locator('.tex-dirty').isVisible(),true,fault+' retains dirty flag');

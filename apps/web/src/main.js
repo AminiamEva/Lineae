@@ -1,5 +1,5 @@
-import {DirectoryHandleAdapter} from './project/project.mjs';
 import {handleStorageId} from './project/handle-storage.mjs';
+import {fileConflictKind,writeBrowserFile} from './editor/file-write.mjs';
 import {nativeEditorRange,sourceOffsetAtEditorPosition} from './editor/native-text/editor-range.mjs';
 import {canBeginProseFormula,projectMixedDocument,projectTextDocument} from './editor/native-text/projection.mjs';
 import {tableCellRanges} from './editor/native-text/table-cells.mjs';
@@ -56,11 +56,10 @@ import {installSettingsPanel} from './ui/settings-panel.js';
 import { buildHomeRibbon } from './ui/home-ribbon.js';
 import { activeStyleKey, documentClassFromSource, isChapteredDocument } from './ui/style-presets.mjs';
 import { buildRibbonGroups } from './ui/ribbon-groups.js';
-import { installCommandRibbons } from './ui/command-ribbon.js';
+import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js';
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
-import {installStartPage} from './ui/start-page.mjs';
-import {editRecentFile,recentBrowserHandle} from './ui/recent-files.mjs';
+import {installTemplatePicker} from './ui/template-picker.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
 import { structuralProseDraft, sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
@@ -94,7 +93,7 @@ import { deleteTableKeepingScroll } from './editor/table-utils.js';
 import { createConfigStore } from './editor/config.mjs';
 import { compileKeybindings, installKeybindings } from './editor/keybindings.mjs';
 import defaultConfigYaml from '../config.yaml';
-import { askText, noticeDialog, promptDialog, saveChangesDialog } from './editor/dialog.js';
+import { askText, confirmDialog, noticeDialog, promptDialog, saveChangesDialog } from './editor/dialog.js';
 import { installDocumentFind } from './editor/find.js';
 import { DocumentImage, Subfigures, chooseImageFile, availableImagePath, insertLocalImage, insertSubfigures, insertSubfigureImage, replaceLocalImage, startImageCrop, installImageDrop, editTikzVisual } from './editor/image-node.js';
 import { installImagePanel } from './ui/image-panel.js';
@@ -589,7 +588,7 @@ function outdentCurrentLine(editor) {
   return true;
 }
 let backticks = null;
-let nativeTexPreview,documentStatus,startPage;
+let nativeTexPreview,documentStatus,templatePicker;
 let ctexControl=null;
 function replaceTypedLigatures(view, from, to, text, defaultTransaction) {
   const { autoReplaceLigatures, ligatures } = config.value.editing;
@@ -2082,11 +2081,10 @@ function scheduleDesktopTitle(){
   clearTimeout(desktopTitleTimer);
   desktopTitleTimer=setTimeout(()=>{
     const project=projectExplorer?.model;
-    const atStart=startPage?.coldStart;
-    const name=atStart?'':(project?.file(project.activeFileId)?.path??filename).split(/[\\\\/]/).at(-1);
-    const dirty=!atStart&&(project
+    const name=(project?.file(project.activeFileId)?.path??filename).split(/[\\\\/]/).at(-1);
+    const dirty=project
       ? [...project.files.values()].some(file=>file.dirty)
-      : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource);
+      : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource;
     if(sentDesktopTitle?.name===name&&sentDesktopTitle.dirty===dirty)return;
     const requested={name,dirty};
     sentDesktopTitle=requested;
@@ -2296,7 +2294,7 @@ function identifyImportedBoxes(node) {
   }
 }
 function load(text, markSaved = true, preserveSourceHistory = false, {requireDocumentEnd=false} = {}) {
-  if(markSaved)nativeTexPreview?.documentChanged();
+  if(markSaved){clearFileConflict();nativeTexPreview?.documentChanged();}
   projectDocument.composition=null;
   const wasApplying = syncApplying; syncApplying = true;
   try {
@@ -2560,13 +2558,45 @@ function showSaveNotice(status,text){
   clearTimeout(saveNoticeTimer);
   status.textContent=text;
   status.hidden=false;
-  if(startPage?.open)startPage.report(text);
   saveNoticeTimer=setTimeout(()=>{
     if(status.textContent===text)status.hidden=true;
   },3200);
 }
-async function saveDocument(saveAs=false,{duringReplacement=false}={}) {
+function clearFileConflict(){
+  const status=document.querySelector('#status');
+  if(!status.querySelector('.file-conflict-actions'))return;
+  status.replaceChildren();status.hidden=true;
+}
+function reportSaveConflict(error,name,{copy,reload,retry}){
+  const kind=fileConflictKind(error);
+  const reason=String(error?.message??error);
+  const title=kind==='busy'?t('文件正在使用或为只读','File is in use or read-only'):
+    kind==='missing'?t('磁盘上的文件已移除','File is missing on disk'):t('磁盘上的文件已更改','File changed on disk');
+  const status=document.querySelector('#status');
+  status.textContent=`${title} · ${name}`;
+  if(/save committed but requires review/i.test(reason))status.append(document.createTextNode(` · ${reason}`));
+  status.hidden=false;
+  const actions=document.createElement('span');actions.className='file-conflict-actions';
+  const choices=[['copy','另存副本…','Save a copy…',copy]];
+  if(kind==='changed'&&reload)choices.push(['reload','重新读取…','Reload from disk…',reload]);
+  if((kind==='busy'||kind==='missing')&&retry)choices.push(['retry','重试','Retry',retry]);
+  for(const [key,zh,en,action] of choices){
+    const button=document.createElement('button');button.type='button';
+    button.dataset.fileConflict=key;
+    button.dataset.zh=zh;button.dataset.en=en;button.textContent=t(zh,en);
+    button.onclick=async()=>{
+      try{await action();}
+      catch(error){
+        if(error?.name!=='AbortError'&&status.contains(actions))status.firstChild.textContent=String(error?.message??error);
+      }
+    };
+    actions.append(button);
+  }
+  status.append(actions);
+}
+async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false}={}) {
   if(replacingDocument&&!duringReplacement)return false;
+  if(projectExplorer?.busy)return false;
   if(savingFile){
     const status=document.querySelector('#status');
     status.hidden=false;status.textContent=t('正在保存，请稍候','Save in progress');
@@ -2576,59 +2606,83 @@ async function saveDocument(saveAs=false,{duringReplacement=false}={}) {
   const progress=t('正在保存…','Saving…');
   saveProgress.textContent=progress;
   saveProgress.hidden=false;
-  if(startPage?.open)startPage.report(progress);
   try {
     const projectSave=projectExplorer?.active&&!saveAs;
     const snapshot=projectSave?null:await prepareExplicitSave();
     if(!projectSave&&!snapshot)return false;
     if(projectSave)return await projectExplorer.save();
-    return await writeDocument(snapshot,saveAs,!duringReplacement);
+    return await writeDocument(snapshot,saveAs,!duringReplacement,copyOnly);
   }finally{
     savingFile=false;
     saveProgress.hidden=true;
-    startPage?.clearReport(progress);
   }
 }
-async function writeDocument(snapshot,saveAs,allowDownload) {
-  const projectCopy=Boolean(projectExplorer?.active);
+function saveTarget(name){
+  const bib=/\.bib$/i.test(name);
+  return window.showSaveFilePicker({suggestedName:name,types:[{
+    description:bib?'BibTeX':'LaTeX',accept:{'text/plain':[bib?'.bib':'.tex']},
+  }]});
+}
+async function writeFileHandle(handle,text,expected){
+  if(!handle.nativePath){
+    const bytes=expected===undefined?undefined:new TextEncoder().encode(expected);
+    return writeBrowserFile(handle,text,{expected:bytes,requestPermission:true});
+  }
+  const version=expected??await handle.readVersion?.();
+  const writer=await handle.createWritable({expectedContents:version??undefined,expectMissing:version===null});
+  try{await writer.write(text);await writer.close();}
+  catch(error){try{await writer.abort?.();}catch{}throw error;}
+}
+async function isProjectFile(handle,project,path){
+  if(handle.nativePath){
+    const root=project.adapter.root?.replace(/[\\/]$/,'');
+    if(!root)return false;
+    const windows=root.includes('\\');
+    const original=windows?`${root}\\${path.replaceAll('/','\\')}`:`${root}/${path}`;
+    return windows?handle.nativePath.toLowerCase()===original.toLowerCase():handle.nativePath===original;
+  }
+  if(!handle.isSameEntry||!project.adapter.resolve)return false;
+  try{return await handle.isSameEntry(await project.adapter.resolve(path));}
+  catch(error){if(error?.name==='NotFoundError')return false;throw error;}
+}
+const chooseAnotherLocation=()=>t('副本需要不同的文件名或位置。','Choose a different name or location for the copy.');
+async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
+  const project=projectExplorer?.model;
   const name=filename.split('/').at(-1);
   const status=document.querySelector('#status');
   const text=withDocumentBom(snapshot.text);
-  if(window.showSaveFilePicker) {
-    const previous=projectCopy?null:fileHandle;
+  if(window.showSaveFilePicker||(!saveAs&&fileHandle)) {
+    const previous=project?null:fileHandle;
     const previousText=previous ? withDocumentBom(savedSource) : undefined;
     let handle=saveAs?null:previous;
+    let sameFile=false;
     try {
-      if(!handle)handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'LaTeX',accept:{'text/plain':['.tex']}}]});
-      const sameFile=previous && (handle===previous || (
+      if(!handle)handle=await saveTarget(name);
+      sameFile=previous && (handle===previous || (
         handle.nativePath ? handle.nativePath===previous.nativePath : await handle.isSameEntry?.(previous)
       ));
-      const expected=sameFile ? previousText : undefined;
-      if(!snapshot.isCurrentDocument())return;
-      const options=handle.nativePath ? {expectedContents:expected} : undefined;
-      let writable;
-      try { writable=await handle.createWritable(options); }
-      catch { await handle.requestPermission?.({mode:'readwrite'}); writable=await handle.createWritable(options); }
-      try {
-        if(expected!==undefined && !handle.nativePath) {
-          const current=await handle.getFile();
-          const bytes=new Uint8Array(await current.arrayBuffer());
-          const saved=new TextEncoder().encode(expected);
-          if(bytes.length!==saved.length || bytes.some((byte,index)=>byte!==saved[index]))
-            throw new Error('File changed on disk');
-        }
-        await writable.write(text);
-        await writable.close();
+      if((copyOnly&&sameFile)||(project&&await isProjectFile(handle,project,filename))){
+        const message=chooseAnotherLocation();
+        if(status.querySelector('.file-conflict-actions'))status.firstChild.textContent=message;
+        else showSaveNotice(status,message);
+        return false;
       }
-      catch(error){try {await writable.abort?.();} catch {} throw error;}
+      if(!snapshot.isCurrentDocument())return;
+      await writeFileHandle(handle,text,sameFile?previousText:undefined);
     } catch(error) {
       if(!snapshot.isCurrentDocument())return;
       status.hidden=false;
-      if(error?.name==='AbortError'){showSaveNotice(status,t('已取消保存','Save cancelled'));return false;}
+      if(error?.name==='AbortError'){
+        if(!status.querySelector('.file-conflict-actions'))showSaveNotice(status,t('已取消保存','Save cancelled'));
+        return false;
+      }
       const reason=String(error?.message ?? error);
-      if(reason==='File changed on disk' || (previous && error?.name==='NotFoundError')) {
-        reportFileError(t('文件已在磁盘上更改，请检查原文件或另存为。草稿仍在编辑器中。',
-          'File changed on disk. Check the original or use Save As. Your draft is still open.'));
+      if(fileConflictKind(error)){
+        reportSaveConflict(error,handle?.name??name,{
+          copy:()=>saveDocument(true,{copyOnly:true}),
+          reload:sameFile&&previous?.getFile?()=>reloadStandalone(previous):null,
+          retry:()=>saveDocument(saveAs,{copyOnly}),
+        });
         return false;
       }
       reportFileError(t('保存失败','Save failed')+' · '+reason);
@@ -2637,7 +2691,7 @@ async function writeDocument(snapshot,saveAs,allowDownload) {
       return false;
     }
     if(!snapshot.isCurrentDocument())return false;
-    if(projectCopy){showSaveNotice(status,t('已保存副本','Copy saved'));return true;}
+    if(project){showSaveNotice(status,t('已保存副本','Copy saved'));return true;}
     fileHandle=handle;
     if(handle.name)filename=handle.name;
     const key=await engineStorageKey(filename,new TextEncoder().encode(text),handle).catch(()=>null);
@@ -2645,7 +2699,6 @@ async function writeDocument(snapshot,saveAs,allowDownload) {
     standaloneKey=key;persistStandaloneChoice();
     savedSource=snapshot.text;hasSavedFile=true;
     snapshot.commit();
-    rememberStandalone(handle,key);
     scheduleDesktopTitle();
     sourceView.refresh();
     const draft=sourceView.hidden?source():sourceView.value;
@@ -2654,7 +2707,7 @@ async function writeDocument(snapshot,saveAs,allowDownload) {
     return true;
   }
   if(allowDownload)await downloadProject(false,text,name);
-  else reportFileError(t('此浏览器无法确认本地保存。请返回编辑器下载副本。','This browser cannot confirm a local save. Return to the editor to download a copy.'));
+  else reportFileError(t('此浏览器无法确认本地保存，可下载副本。','This browser cannot confirm a local save. You can download a copy.'));
   return false;
 }
 const standaloneHandlePrefix='lineae:document-engine:handle:';
@@ -2667,13 +2720,6 @@ async function engineStorageKey(name,bytes,handle) {
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   return 'lineae:document-engine:'+name+':'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
 }
-function rememberRecent(kind,id){
-  if(id)void editRecentFile(kind,id,'touch').then(()=>startPage?.refreshRecents())
-    .catch(error=>console.warn('Lineae recent files',error));
-}
-function rememberStandalone(handle,key){
-  rememberRecent('file',handle?.nativePath??(key?.startsWith(standaloneHandlePrefix)?key.slice(standaloneHandlePrefix.length):null));
-}
 async function readStandalone(file) {
   const bytes=new Uint8Array(await file.arrayBuffer());
   const hadBom=bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF;
@@ -2683,9 +2729,12 @@ async function readStandalone(file) {
   return {bytes,hadBom,text};
 }
 async function openStandalone(file,handle,contents,ask=true) {
-  const {bytes,hadBom,text}=contents??await readStandalone(file);
-  const key=await engineStorageKey(file.name,bytes,handle).catch(()=>null);
+  const loaded=contents??await readStandalone(file);
+  const key=await engineStorageKey(file.name,loaded.bytes,handle).catch(()=>null);
   if(!await approveDocumentReplacement(ask))return;
+  mountStandalone(file,handle,loaded,key);
+}
+function mountStandalone(file,handle,{hadBom,text},key) {
   load(text);
   standaloneHadBom=hadBom;
   fileHandle=handle;filename=file.name;hasSavedFile=true;standaloneKey=key;preferenceError=key?'':t('文档偏好无法保存','Document preference cannot be saved');
@@ -2693,8 +2742,37 @@ async function openStandalone(file,handle,contents,ask=true) {
   try {stored=localStorage.getItem(key);} catch {preferenceError=t('无法读取文档设置','Document settings unavailable');}
   standaloneChoice=['xelatex','lualatex','pdflatex'].includes(stored)?stored:'auto';
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
-  rememberStandalone(handle,key);
-  startPage?.finish();
+  templatePicker?.finish();
+}
+async function reloadStandalone(handle){
+  return withDocumentReplacement(async()=>{
+    if(fileHandle!==handle)return;
+    const before=currentDocumentText();
+    const approved=await confirmDialog({
+      title:t('重新读取磁盘版本并放弃当前草稿？','Reload from disk and discard the current draft?'),
+      confirm:t('重新读取','Reload'),
+    });
+    if(!approved)return;
+    const file=await handle.getFile();
+    const loaded=await readStandalone(file);
+    if(before!==currentDocumentText()||!canLeaveDocument())return;
+    mountStandalone(file,handle,loaded,standaloneKey);
+    showSaveNotice(document.querySelector('#status'),t('已重新读取','Reloaded from disk'));
+  });
+}
+async function saveProjectCopy(project,file){
+  const name=file.path.split('/').at(-1);
+  const text=file.hadBom?'\uFEFF'+file.draft:file.draft;
+  if(window.showSaveFilePicker){
+    const target=await saveTarget(name);
+    if(await isProjectFile(target,project,file.path))throw new Error(chooseAnotherLocation());
+    await writeFileHandle(target,text);
+  }else{
+    const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+    const link=document.createElement('a');link.href=url;link.download=name;link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  showSaveNotice(document.querySelector('#status'),window.showSaveFilePicker?t('已保存副本','Copy saved'):t('已下载副本','Copy downloaded'));
 }
 let replacingDocument=false;
 function canLeaveDocument(){
@@ -2736,7 +2814,7 @@ function newDocument(text=DEFAULT_DOCUMENT_SOURCE) {
 async function replaceWithNewDocument(text) {
   if(!await approveDocumentReplacement())return;
   loadNewDocument(text);
-  startPage?.finish();
+  templatePicker?.finish();
 }
 function loadNewDocument(text) {
   if(!sourceView.hidden)setSourceMode(false,{focus:false});
@@ -2747,21 +2825,20 @@ function loadNewDocument(text) {
   selectGroup('home');
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
 }
-async function closeDocument(){
-  const closed=await withDocumentReplacement(async()=>{
+function closeDocument(){
+  return withDocumentReplacement(async()=>{
     if(projectExplorer.active)return projectExplorer.close();
     if(!await approveDocumentReplacement())return false;
     loadNewDocument(DEFAULT_DOCUMENT_SOURCE);
     return true;
   });
-  if(closed)startPage.show({page:'home'});
 }
 function reportFileError(error){
   const kind=({EncodingError:'encoding',NotFoundError:'missing',NotAllowedError:'permission',SecurityError:'permission'})[error?.name]??'read';
   const status=document.querySelector('#status');
   status.dataset.fileError=kind;
   const message=String(error?.message??error);
-  if(startPage?.open)startPage.report(message);
+  if(templatePicker?.open)templatePicker.report(message);
   status.hidden=false;
   status.textContent=message;
 }
@@ -2781,9 +2858,9 @@ async function pickDocument() {
   } catch(error) {
     if(selected){reportFileError(error);return true;}
     if(error?.name==='AbortError')return true;
-    if(window.lineaeDesktop||startPage?.open){
+    if(window.lineaeDesktop){
       reportFileError(error);
-      return Boolean(window.lineaeDesktop)||!['SecurityError','NotAllowedError'].includes(error?.name);
+      return true;
     }
     console.warn(t('打开','Open'),error);
     if(!['SecurityError','NotAllowedError'].includes(error?.name)){
@@ -2793,48 +2870,32 @@ async function pickDocument() {
     return false;
   }
 }
-function openRecent(entry){
-  const desktop=window.lineaeDesktop;
-  if(entry.kind==='project')return projectExplorer.openProject(false,null,async()=>desktop?.reopenRecentFile
-    ? window.lineaeProject.open(entry.id)
-    : DirectoryHandleAdapter.open(await recentBrowserHandle(entry,'readwrite')));
-  return withDocumentReplacement(async()=>{
-    if(!projectExplorer.active&&(entry.id===fileHandle?.nativePath||standaloneKey===standaloneHandlePrefix+entry.id)){
-      rememberRecent('file',entry.id);
-      startPage.finish();
-      return;
-    }
-    if(desktop?.reopenRecentFile){
-      const {file,handle}=await desktop.reopenRecentFile(entry.id);
-      await openStandalone(file,handle);
-    }else{
-      const handle=await recentBrowserHandle(entry,'read');
-      await openStandalone(await handle.getFile(),handle);
-    }
-  });
-}
-document.querySelector('#download').addEventListener('click',()=>{
-  startPage?.finish();
-  return projectExplorer?.active?projectExplorer.save():downloadProject();
-});
+document.querySelector('#download').addEventListener('click',()=>projectExplorer?.active?projectExplorer.save():downloadProject());
+const inputFilePicker=document.querySelector('#file');
+let browsingForFile=false;
 async function requestOpenDocument(){
   if(window.showOpenFilePicker&&await openDocument())return;
-  if(!startPage?.open)startPage.show({page:'open'});
-  document.querySelector('#file').click();
+  if(replacingDocument||projectExplorer?.busy||!canLeaveDocument())return;
+  browsingForFile=true;
+  inputFilePicker.click();
 }
+document.querySelector('[data-tool=open]').onclick=requestOpenDocument;
 window.addEventListener('beforeunload',event=>{
   try { if((sourceView.hidden?source():sourceView.value)===savedSource)return; } catch {}
   event.preventDefault();
   event.returnValue='';
 });
-async function importSelectedFile(file){
-  try {await withDocumentReplacement(()=>openStandalone(file,null,undefined,Boolean(window.lineaeDesktop||startPage?.open)));}
+async function importSelectedFile(file,ask){
+  try {await withDocumentReplacement(()=>openStandalone(file,null,undefined,ask));}
   catch(error){reportFileError(error);}
 }
-document.querySelector('#file').addEventListener('change',event=>{
+inputFilePicker.addEventListener('cancel',()=>{browsingForFile=false;});
+inputFilePicker.addEventListener('change',event=>{
   const file=event.target.files[0];
+  const ask=browsingForFile||Boolean(window.lineaeDesktop);
+  browsingForFile=false;
   event.target.value='';
-  if(file)void importSelectedFile(file);
+  if(file)void importSelectedFile(file,ask);
 });
 const completion=latexCompletion();
 
@@ -3714,8 +3775,8 @@ function resetPageZoom({source}={}) {
 const shortcutActions = {
   global: {
     save: (_context,event) => { if (!event.repeat) saveDocument(); },
-    filePage: () => startPage.show(),
-    open: () => startPage.show({page:'open'}),
+    filePage: () => {toolbarController.show();selectGroup('files');},
+    open: () => requestOpenDocument(),
     browse: () => requestOpenDocument(),
     newDocument: () => newDocument(),
     closeDocument: () => window.lineaeDesktop ? closeDocument() : false,
@@ -3865,7 +3926,7 @@ installKeybindings(window, {
   nativeBindings,
   getContext(event) {
     if(event.target.closest?.('.save-changes-dialog'))return {element:event.target,scopes:[]};
-    if(startPage?.open)return {element:event.target,scopes:startPage.busy?[]:['global']};
+    if(templatePicker?.open)return {element:event.target,scopes:[]};
     if(nativeTexPreview?.hasMathInput?.(event))
       return {element:event.target,nativeMath:true,scopes:['math','editor','system','global']};
     if(nativeTexPreview?.hasTextInput?.(event))
@@ -3894,7 +3955,6 @@ installKeybindings(window, {
     return { element:editor.view.dom, scopes };
   },
   run({scope,command},context,event) {
-    if(startPage?.open&&!['save','filePage','open','browse','newDocument','closeDocument','saveAs','newProject','openProject'].includes(command))return false;
     if((context.nativeText||context.nativeMath)&&scope==='editor'&&command==='find'){
       documentFind.show();return true;
     }
@@ -4932,8 +4992,8 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,pos)).setMeta('addToHistory',false));
     editor.view.focus();
   },
-  isDocumentMode:()=>sourceView.hidden&&!startPage?.open,
-  splitHost:()=>!startPage?.open&&!sourceView.hidden&&sourceView.split&&projectFileKind!=='bib'?sourceView.previewHost:null,
+  isDocumentMode:()=>sourceView.hidden&&!templatePicker?.open,
+  splitHost:()=>!templatePicker?.open&&!sourceView.hidden&&sourceView.split&&projectFileKind!=='bib'?sourceView.previewHost:null,
   getSource:()=>{
     const project=projectExplorer?.model;
     if(!projectExplorer?.active)return sourceView.hidden?source():sourceView.value;
@@ -5842,6 +5902,9 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
   applyChanges:changes => sourceView.applyChanges(changes),
   canOpen:()=>!replacingDocument&&canLeaveDocument(),
   saveChanges:saveChangesDialog,
+  clearFileConflict,
+  reportSaveConflict,
+  saveProjectCopy,
   approveOpen:newOrOpen => (sourceView.hidden?source():sourceView.value) === savedSource || confirm(newOrOpen
     ? t('保留当前单文件草稿并新建或打开工程？','Keep the current single-file draft and create or open a project?')
     : t('保留当前单文件草稿并打开工程？','Keep the current single-file draft and open a project?')),
@@ -5855,6 +5918,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
     };
   },
   open(file) {
+    clearFileConflict();
     documentGeneration++;
     projectFileKind = file.kind;
     returnedDraft = undefined; syncPending = false;
@@ -5887,11 +5951,12 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
     nativeTexPreview?.refresh();
 
   },
-  opened(adapter) { rememberRecent('project',adapter.root);startPage?.finish(); },
+  opened() { templatePicker?.finish(); },
   saved(text) { savedSource = text; sourceView.refresh(); },
   changed() { nativeTexPreview?.refresh(); },
   error:reportFileError,
   end() {
+    clearFileConflict();
     nativeTexPreview?.documentChanged();
     documentGeneration++;
     projectDocument.composition=null;
@@ -6512,7 +6577,7 @@ attachFolder.dataset.tool='assets';
 for(const control of [...tools.children]) {
   (control.hasAttribute('data-home') || control.tagName==='SELECT' || ['↶','↷','B','I','U','H'].includes(control.textContent)?home:insert).append(control);
 }
-const groups={home,insert,layout:layoutGroup,table:tableGroup,format:formatGroup,reference:referenceGroup,math:mathGroup};
+const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:formatGroup,reference:referenceGroup,math:mathGroup};
 headerFooterPanel=installHeaderFooterPanel({
   readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start,activeEngine):documentParts.start),
   onChange:applyFurnitureState,
@@ -6739,14 +6804,35 @@ const exportConfig=groupButton(files,['导出 YAML','Export YAML'],()=>{
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 exportConfig.hidden=true;
+for(const [action,labels,run] of [
+  ['new',['新建文档','New document'],()=>newDocument()],
+  ['templates',['模板','Templates'],()=>templatePicker.show()],
+  ['save',['保存','Save'],()=>saveDocument()],
+  ['close',['关闭文档','Close document'],()=>closeDocument()],
+]){
+  const control=groupButton(files,labels,run);
+  control.dataset.documentAction=action;
+  if(action==='templates'){
+    control.setAttribute('aria-haspopup','dialog');
+    control.setAttribute('aria-controls','template-picker');
+  }
+}
+const saveAsControl=groupButton(files,['另存为','Save as'],()=>saveDocument(true));
+saveAsControl.dataset.tool='saveAs';
 const configurableFileTools=new Map([...files.querySelectorAll('[data-tool]')].map(control=>[control.dataset.tool,control]));
+const fileGroups=installFileRibbon(files);
+let releaseFileNavigation;
 function updateFileTools() {
   const order=config.value.interface.toolbar;
   for (const [name,control] of configurableFileTools) control.hidden=name==='language'||!order.includes(name);
   for (const name of order) {
     const control=configurableFileTools.get(name);
-    if (control?.parentElement===files && !control.hidden) files.append(control);
+    if (control && !control.hidden) control.parentElement.append(control);
   }
+  for (const group of fileGroups) group.section.hidden=!group.body.querySelector('.ribbon-command-grid > :not([hidden])');
+  files.refreshLayout({remeasure:true});
+  releaseFileNavigation?.();
+  releaseFileNavigation=installRovingFocus(files,{onActivate:control=>control.click()});
 }
 function applyImportedPreferences() {
   scheduleEngine();
@@ -6783,7 +6869,7 @@ function updateLanguage() {
   setLanguage(language.value);
   document.documentElement.lang=getLanguage();
   localize(document);
-  startPage?.relocalize();
+  templatePicker?.relocalize();
   shortcutPriority.relocalize();
   nativeTexPreview?.relocalize();
   for(const tab of tabs.children)tab.textContent=t(captions[tab.dataset.group][0],captions[tab.dataset.group][1]);
@@ -6875,14 +6961,10 @@ function selectGroup(name) {
   if(name==='home')homeRibbon.refreshLayout?.();
 }
 let tableTabPinned=false,lastTableActive=false;
-for(const name of ['files',...Object.keys(groups)]) {
+for(const name of Object.keys(groups)) {
   const tab=document.createElement('button');tab.type='button';tab.dataset.group=name;
   tab.addEventListener('mousedown',event=>event.preventDefault());
-  if(name==='files'){
-    tab.setAttribute('aria-haspopup','dialog');
-    tab.setAttribute('aria-controls','start-page');
-    tab.onclick=()=>startPage.show();
-  }else tab.onclick=()=>{toolbarController.show();tableTabPinned=true;selectGroup(name);};
+  tab.onclick=()=>{toolbarController.show();tableTabPinned=true;selectGroup(name);};
   tabs.append(tab);
 }
 const imageTab=tabs.querySelector('[data-group=image]');
@@ -7068,7 +7150,7 @@ function syncImageTab(){
 }
 editor.on('selectionUpdate',syncImageTab);
 editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageTab();});
-ribbon.append(tabs,home,insert,layoutGroup,tableGroup,formatGroup,referenceGroup,mathGroup,imagePanel.panel,subfigurePanel.panel,headerFooterPanel.panel);header.append(ribbon);tools.remove();
+ribbon.append(tabs,files,home,insert,layoutGroup,tableGroup,formatGroup,referenceGroup,mathGroup,imagePanel.panel,subfigurePanel.panel,headerFooterPanel.panel);header.append(ribbon);tools.remove();
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
@@ -7113,11 +7195,10 @@ document.addEventListener('lineae-search-reveal',event=>{
   }else select();
 });
 decorateToolbar(ribbon);
-decorateToolbar(files);
 const tooltips=installTooltips(document.body,{document,language:language.value});
 for(const control of ribbon.querySelectorAll('button')) if(!control.closest('.ribbon-menu')) control.dataset.rovingItem='';
 installRovingFocus(tabs,{initial:1,onActivate:control=>control.click()});
-for(const panel of Object.values(groups))installRovingFocus(panel,{onActivate:control=>control.click()});
+for(const [name,panel] of Object.entries(groups))if(name!=='files')installRovingFocus(panel,{onActivate:control=>control.click()});
 const download=document.querySelector('#download');
 language.addEventListener('change',()=>{config.updateInterface({language:language.value});updateLanguage();});
 updateFileTools();updateLanguage();selectGroup('home');
@@ -7128,37 +7209,23 @@ installContextMenu(editor, paper, language, message => {
   status.hidden = false;
   status.textContent = message;
 });
-startPage=installStartPage({
-  tools:files,
+templatePicker=installTemplatePicker({
   createDocument:newDocument,
-  openFile:requestOpenDocument,
-  openProject:()=>projectExplorer.openProject(),
   createProject:(template)=>projectExplorer.openProject('create',template),
-  openRecent,
-  save:saveDocument,
-  isProject:()=>projectExplorer.active,
-  closeDocument,
-  onShow:scheduleDesktopTitle,
   onClose:()=>{
     nativeTexPreview.documentModeChanged?.();
     scheduleDesktopTitle();
   },
 });
-configurableFileTools.set('saveAs',document.querySelector('#start-page [data-tool=saveAs]'));
-updateFileTools();
-if(window.lineaeDesktop)startPage.show({initial:true});
 
-if(desktopEngineToggle()){
+if(window.lineaeDesktop){
   load(DEFAULT_DOCUMENT_SOURCE,false);
   useBlankDocumentSource();
   nativeTexPreview.documentModeChanged?.();
-}
-
-if(window.lineaeDesktop){
   const desktop=window.lineaeDesktop;
   const nativeActions={
     new:newDocument,
-    open:()=>startPage.show({page:'open'}),
+    open:requestOpenDocument,
     'open-project':()=>projectExplorer.openProject(),
     'close-window':()=>leaveDesktop(false),
     quit:()=>leaveDesktop(true),
@@ -7187,8 +7254,7 @@ if(window.lineaeDesktop){
     });
   }
   desktop.onMenuAction(action=>{
-    if(startPage.busy&&!['close-window','quit'].includes(action))return;
-    if(startPage.open&&!['new','open','open-project','save','save-as','close-window','quit'].includes(action))return;
+    if(templatePicker.open&&!['close-window','quit'].includes(action))return;
     if(Object.hasOwn(nativeActions,action))Promise.resolve().then(nativeActions[action]).catch(reportDesktopError);
   }).catch(reportDesktopError);
   desktop.onCloseRequested(()=>leaveDesktop(false).catch(reportDesktopError)).catch(reportDesktopError);

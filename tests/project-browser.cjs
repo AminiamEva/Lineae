@@ -1,4 +1,4 @@
-const {revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {openFileRibbon,revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
 const {chromium} = require('playwright');
 const {createServer} = require('node:http');
 const {readFile, mkdir, mkdtemp, writeFile, readdir, rename, stat} = require('node:fs/promises');
@@ -12,9 +12,7 @@ const server = createServer(async(req,res) => {
   catch { res.writeHead(404).end(); }
 });
 async function showFilePanel(page) {
-  if(!await page.locator('#start-page').isVisible()){
-    await revealToolbar(page); await page.locator('[data-group=files]').click();
-  }
+  await openFileRibbon(page);
   await page.locator('#project-open').waitFor();
 }
 async function clickOpenProject(page) {
@@ -60,7 +58,6 @@ async function clickOpenProject(page) {
     await page.locator('#project-new').click();
     await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='main.tex');
     assert.match(await page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text()),/\\documentclass(?:\[a4paper\])?\{article\}[\s\S]*\\begin\{document\}/);
-    await page.locator('#start-page').waitFor({state:'hidden'});
     await page.locator('[data-source-mode="split"]').click();
     const splitPage=page.locator('.tex-preview .document-page');
     assert.equal(await splitPage.getAttribute('inert'),'','Split uses a read-only rich preview');
@@ -242,8 +239,7 @@ async function clickOpenProject(page) {
     await writeFile(resolve(diskRoot,'sections/method.tex'),'Method.\r\n');
     await page.exposeFunction('nativeInvoke',async(command,args={})=>{
       if(command==='open_project')return diskRoot;
-      if(command==='list_recent_files')return [];
-      if(command==='edit_recent_file'||command==='set_document_title')return;
+      if(command==='set_document_title')return;
       assert.equal(command,'project_operation');assert.equal(args.root,diskRoot);
       const target=path=>{const result=resolve(diskRoot,path);assert.ok(result.startsWith(diskRoot+require('node:path').sep));return result;};
       if(args.operation==='checkpoint'){await writeFile(target('.lineae-state-'+args.target+'.json'),Uint8Array.from(args.bytes));return {};}

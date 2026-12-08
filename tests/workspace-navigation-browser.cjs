@@ -1,4 +1,4 @@
-const {revealToolbar,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {revealToolbar,openFileRibbon,revealRibbonControl,createTreeEntry}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const installMockNativeTex=require('./native-math/mock-bridge.cjs');
 const {createServer}=require('node:http');
@@ -35,12 +35,12 @@ async function templateCards(container){
   assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),false,'Split toolbar initially folds');
   assert.equal(await page.locator('.ribbon-tabs').isVisible(),true,'Tabs remain visible when folded');
   await page.evaluate(async()=>{const storage=await navigator.storage.getDirectory();window.folder=await storage.getDirectoryHandle('workspace-navigation',{create:true});window.showDirectoryPicker=async()=>folder;});
-  const start=page.locator('#start-page');
-  assert.equal(await start.isVisible(),false,'The browser launches the editor');
-  await revealToolbar(page);await page.locator('[data-group=files]').click();
-  await start.waitFor();
-  await start.locator('[data-start-action=new]').click();
-  const projectTemplates=start.locator('#start-project-templates');
+  const templates=page.locator('#template-picker');
+  assert.equal(await templates.isVisible(),false,'The browser launches the editor');
+  const fileRibbon=await openFileRibbon(page);
+  assert.equal(await page.locator('dialog[open]').count(),0,'The File tab stays in the editor');
+  await fileRibbon.locator('[data-document-action=templates]').click();
+  const projectTemplates=templates.locator('#project-templates');
   await projectTemplates.locator('[data-template-id]').first().waitFor();
   const catalog=await templateCards(projectTemplates);
   assert.deepEqual(catalog.map(([id,,cover])=>[id,cover]),[
@@ -50,11 +50,10 @@ async function templateCards(container){
     ['math-homework','assets/templates/projects/math-homework.png'],
   ]);
   await page.keyboard.press('Escape');
-  await start.waitFor({state:'hidden'});
-  assert.match(await page.locator('.cm-content').textContent(),/Document typing/,'Leaving the start page preserves the source workspace');
-  await page.locator('[data-group=files]').click();
-  page.once('dialog',d=>d.accept());await start.locator('[data-start-action=new-project]').click();
-  await start.waitFor({state:'hidden'});
+  await templates.waitFor({state:'hidden'});
+  assert.match(await page.locator('.cm-content').textContent(),/Document typing/,'Leaving the template picker preserves the source workspace');
+  await openFileRibbon(page);
+  page.once('dialog',d=>d.accept());await fileRibbon.locator('#project-new').click();
   await page.waitForFunction(()=>document.querySelector('.project-file[data-path="main.tex"]'));
   assert.equal(await page.locator('[data-source-mode=body]').getAttribute('aria-pressed'),'true','Opening project always enters Document');
   assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),true,'Project Document toolbar starts open');
@@ -112,22 +111,17 @@ async function templateCards(container){
      return {file:new File([text],name),handle:{name}};
     },
    };
-   window.showOpenFilePicker=async()=>{throw new DOMException('Cancelled','AbortError');};
+   window.openAttempts=0;
+   window.showOpenFilePicker=async()=>{openAttempts++;throw new DOMException('Cancelled','AbortError');};
   });
   const url='http://127.0.0.1:'+server.address().port;
   await desktop.goto(url);
-  const launch=desktop.locator('#start-page');
-  await launch.waitFor();
-  await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name===''&&!dirty));
-  assert.equal(await desktop.evaluate(()=>nativeProbe.calls.some(({command})=>command==='native_tex_open')),false,
-    'Desktop startup waits to typeset until a document is shown');
-  await launch.locator('[data-start-action=file]').click();
-  await desktop.waitForFunction(()=>document.querySelector('#start-page').getAttribute('aria-busy')==='false');
-  assert.equal(await launch.isVisible(),true,'Cancelling the picker keeps the start page open');
-  await launch.locator('[data-start-action=blank]').click();
-  await launch.waitFor({state:'hidden'});
   await desktop.locator('#native-tex-preview[data-state=current] canvas').first().waitFor();
+  assert.equal(await desktop.locator('dialog[open]').count(),0,'Desktop opens directly to the document');
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));
+  await desktop.keyboard.press('Control+o');
+  await desktop.waitForFunction(()=>openAttempts===1);
+  assert.equal(await desktop.locator('dialog[open]').count(),0,'Cancelling the system picker leaves the editor in place');
 
   await desktop.locator('[data-source-mode=source]').click();
   const desktopSource=desktop.locator('.cm-content');
@@ -152,7 +146,6 @@ async function templateCards(container){
 
   await desktop.goto(url+'/?finder=1');
   await desktop.locator('.ProseMirror').getByText('Opened from Finder',{exact:true}).waitFor({state:'attached'});
-  await launch.waitFor({state:'hidden'});
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='finder.tex'&&!dirty));
   await desktop.close();
 
@@ -160,16 +153,15 @@ async function templateCards(container){
   fallback.on('pageerror',e=>errors.push(e.message));
   await fallback.addInitScript(()=>{window.showOpenFilePicker=undefined;});
   await fallback.goto(url);
-  await revealToolbar(fallback);
-  await fallback.locator('[data-group=files]').click();
+  await openFileRibbon(fallback);
+  const browse=await revealRibbonControl(fallback,'file-document',fallback.locator('[data-tool=open]'));
   const choose=fallback.waitForEvent('filechooser');
-  await fallback.locator('#start-page [data-start-action=file]').click();
+  await browse.click();
   await (await choose).setFiles({name:'local.tex',mimeType:'text/plain',
     buffer:Buffer.from('\\documentclass{article}\n\\begin{document}\nBrowser file selection\n\\end{document}\n')});
-  await fallback.locator('#start-page').waitFor({state:'hidden'});
   await fallback.locator('.ProseMirror').getByText('Browser file selection',{exact:true}).waitFor();
-  assert.equal(await fallback.locator('input[type=file]').count(),1,'The launcher releases its file chooser');
+  assert.equal(await fallback.locator('input[type=file]').count(),1,'The editor reuses the local file chooser');
   await fallback.close();
-  assert.deepEqual(errors,[]);console.log('PASS: mode-aware toolbar, settings, Normal template, inline create, global mode, include graph, sidebar, and desktop start page');
+  assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;server.close();});

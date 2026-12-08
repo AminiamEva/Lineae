@@ -53,7 +53,7 @@ keybindings:
 
 | 配置项 | 功能 |
 | --- | --- |
-| `global.filePage` / `global.open` / `global.browse` | 文件主页 / 打开页与最近文件 / 直接浏览本地文件 |
+| `global.filePage` / `global.open` / `global.browse` | 文件功能区 / 浏览本地文件 / 直接浏览本地文件 |
 | `global.newDocument` / `global.closeDocument` / `global.saveAs` | 新建空白文档 / 桌面端关闭当前文档 / 另存为 |
 | `global.newProject` / `global.openProject` | 新建 / 打开工程 |
 | `global.toggleFiles` | 显示 / 折叠工程侧栏 |

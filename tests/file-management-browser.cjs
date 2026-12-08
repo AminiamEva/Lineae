@@ -3,170 +3,157 @@ const {createServer}=require('node:http');
 const {readFile}=require('node:fs/promises');
 const {extname,resolve,sep}=require('node:path');
 const {chromium}=require('playwright');
+const {openFileRibbon}=require('./workspace-ui-helpers.cjs');
 
 const root=resolve(__dirname,'..','apps/web');
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css'};
-const source=body=>'\\documentclass{article}\r\n\\begin{document}\r\n'+body+'\r\n\\end{document}\r\n';
+const seed='\uFEFF\\documentclass{article}\r\n\\begin{document}\r\nOriginal.\r\n\\end{document}\r\n';
 const server=createServer(async(req,res)=>{
-  const pathname=new URL(req.url,'http://localhost').pathname;
-  const path=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
+  const url=new URL(req.url,'http://localhost');
+  const path=resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname));
   if(!path.startsWith(root+sep))return res.writeHead(403).end();
-  try {
-    const bytes=await readFile(path);
-    res.writeHead(200,{'Content-Type':mime[extname(path)]??'application/octet-stream'}).end(bytes);
-  }catch{res.writeHead(404).end();}
+  try{res.writeHead(200,{'Content-Type':mime[extname(path)]??'application/octet-stream'}).end(await readFile(path));}
+  catch{res.writeHead(404).end();}
 });
 
-async function verify(page,url) {
-  const first=source('Draft A');
-  const updated=source('Edited on disk');
-  const errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
+async function fixture(page,url) {
   await page.goto(url);
-  await page.locator('.ProseMirror').waitFor();
-  await page.evaluate(async first=>{
-    const root=await navigator.storage.getDirectory();
-    window.writeFile=async(directory,name,text)=>{
-      const handle=await directory.getFileHandle(name,{create:true});
-      const writer=await handle.createWritable();
-      await writer.write(text);
-      await writer.close();
+  await page.locator('.document-page .ProseMirror').waitFor();
+  await page.evaluate(async()=>{
+    const storage=await navigator.storage.getDirectory();
+    const directory=await storage.getDirectoryHandle('shared-project',{create:true});
+    window.readFixture=async name=>{
+      const handle=await (name==='main.tex'?directory:storage).getFileHandle(name);
+      return Array.from(new Uint8Array(await (await handle.getFile()).arrayBuffer()));
     };
-    const project=await root.getDirectoryHandle('Book project',{create:true});
-    await writeFile(root,'notes.tex',first);
-    await writeFile(project,'main.tex',first);
-    window.showOpenFilePicker=async()=>[await root.getFileHandle('notes.tex')];
-  },first);
-  const file=page.locator('#start-page');
-  const action=key=>file.locator('[data-start-action='+key+']');
-  const fileButton=page.locator('[data-group=files]');
-  const row=name=>file.locator('.start-recent').filter({has:page.getByText(name,{exact:true})});
-  const choose=command=>page.locator('.save-changes-dialog[open] [data-save-choice='+command+']').click();
-  const closed=()=>file.waitFor({state:'hidden'});
-  const opened=()=>file.waitFor({state:'visible'});
-  const goToFile=async()=>{await fileButton.click();await opened();};
+    window.writeFixture=async(text)=>{
+      const handle=await directory.getFileHandle('main.tex',{create:true});
+      const stream=await handle.createWritable();
+      await stream.write(text);await stream.close();
+    };
+    window.showOpenFilePicker=async()=>[await directory.getFileHandle('main.tex')];
+    window.showDirectoryPicker=async()=>directory;
+    window.showSaveFilePicker=async()=>window.pickOriginal
+      ?directory.getFileHandle('main.tex')
+      :storage.getFileHandle('copied.tex',{create:true});
+    // Model a browser that ignores the exclusive stream flag. The handles,
+    // IndexedDB identities, Web Locks and swap-file commits remain real.
+    const createWritable=FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable=async function(options){
+      if(this.name==='main.tex')window.requestedWriteMode=options?.mode;
+      const writer=await createWritable.call(this,{...options,mode:'siloed'});
+      if(!window.pauseWrite||this.name!=='main.tex')return writer;
+      window.pauseWrite=false;
+      return {
+        async write(bytes){
+          await writer.write(bytes);
+          await new Promise(resolve=>{window.finishWrite=resolve;});
+        },
+        close:()=>writer.close(),
+        abort:()=>writer.abort(),
+      };
+    };
+  });
+}
 
-  await page.keyboard.press('Control+o');
-  await opened();
-  assert.equal(await file.locator('h1').textContent(),'Open');
-  await action('file').click();
-  await closed();
-  await goToFile();
-  await row('notes.tex').locator('[data-recent-action=favorite]').click();
-  await action('favorites').click();
-  await row('notes.tex').waitFor();
-  await page.keyboard.press('Escape');
-  await closed();
-  await page.evaluate(async updated=>{
-    await writeFile(await navigator.storage.getDirectory(),'notes.tex',updated);
-  },updated);
-  await page.reload();
-  await goToFile();
-  await action('favorites').click();
-  await row('notes.tex').locator('.start-recent-open').click();
-  await closed();
-  await page.locator('.ProseMirror').getByText('Edited on disk').waitFor();
-
-  // Cancelling Close leaves the document and its original disk bytes available.
+async function edit(page,text) {
   await page.locator('[data-source-mode=source]').click();
-  const editor=page.locator('.cm-content');
-  await editor.press('Control+End');
-  await page.keyboard.insertText('% unsaved');
-  await goToFile();
-  await action('close').click();
-  await choose('cancel');
-  await page.keyboard.press('Escape');
-  await closed();
-  assert.match(await editor.textContent(),/% unsaved/);
-  assert.equal(await page.evaluate(async()=>{
-    const root=await navigator.storage.getDirectory();
-    return (await (await root.getFileHandle('notes.tex')).getFile()).text();
-  }),updated);
+  await page.locator('.cm-content').press('Control+End');
+  await page.keyboard.insertText(text);
+}
 
-  // A failed write on Close may not discard the draft or overwrite a disk edit.
-  const conflict=source('External replacement');
-  await page.evaluate(async conflict=>{
-    const root=await navigator.storage.getDirectory();
-    const writer=await (await root.getFileHandle('notes.tex')).createWritable();
-    await writer.write(conflict);
-    await writer.close();
-  },conflict);
-  await goToFile();
-  await action('close').click();
-  await choose('save');
-  await file.locator('.start-status').filter({hasText:'File changed on disk'}).waitFor();
-  assert.match(await editor.textContent(),/% unsaved/);
+const conflict=(page,action)=>page.locator('[data-file-conflict='+action+']');
+const disk=async(page,name='main.tex')=>Buffer.from(await page.evaluate(name=>readFixture(name),name)).toString();
+const status=page=>page.locator('#status');
+const saved=page=>page.waitForFunction(()=>document.querySelector('#status').textContent==='Saved');
 
-  await page.evaluate(()=>{
-    window.showSaveFilePicker=async()=>await (await navigator.storage.getDirectory()).getFileHandle('copy.tex',{create:true});
-  });
-  await action('save-as').click();
-  await closed();
-  assert.equal(await page.locator('.tex-filename').textContent(),'copy.tex');
-  await editor.press('Control+End');
-  await page.keyboard.insertText(' then saved');
-  await goToFile();
-  await action('close').click();
-  await choose('save');
-  await file.locator('h1').filter({hasText:'Home'}).waitFor();
-  await page.waitForFunction(()=>document.querySelector('#start-page').getAttribute('aria-busy')==='false');
-  const disk=await page.evaluate(async()=>{
-    const root=await navigator.storage.getDirectory();
-    return Promise.all(['notes.tex','copy.tex'].map(async name=>(await (await root.getFileHandle(name)).getFile()).text()));
-  });
-  assert.deepEqual(disk,[conflict,updated+'% unsaved then saved']);
+async function verify(context,url) {
+  const [first,second,project]=await Promise.all([context.newPage(),context.newPage(),context.newPage()]);
+  const errors=[];
+  for(const page of [first,second,project])page.on('pageerror',error=>errors.push(error.message));
+  await Promise.all([first,second,project].map(page=>fixture(page,url)));
+  await first.evaluate(text=>writeFixture(text),seed);
+  const ribbon=await openFileRibbon(first);
+  assert.equal(await first.locator('dialog[open]').count(),0,'File tab uses the existing ribbon');
+  await ribbon.locator('[data-tool=open]').click();
+  await first.locator('.ProseMirror').getByText('Original.',{exact:true}).waitFor();
+  await second.keyboard.press('Control+o');
+  await second.locator('.ProseMirror').getByText('Original.',{exact:true}).waitFor();
+  await (await openFileRibbon(project)).locator('#project-open').click();
+  await project.locator('.project-file[data-path="main.tex"]').waitFor();
+  await Promise.all([edit(first,'% first draft'),edit(second,'% second draft'),edit(project,'% project draft')]);
 
-  await action('blank').click();
-  await closed();
-  await page.locator('[data-source-mode=source]').click();
-  await editor.press('Control+End');
-  await page.keyboard.insertText('% another draft');
-  await page.evaluate(()=>{
-    window.showSaveFilePicker=async()=>{throw new DOMException('Cancelled','AbortError');};
-  });
-  await goToFile();
-  await action('close').click();
-  await choose('save');
-  await file.locator('.start-status').filter({hasText:'Save cancelled'}).waitFor();
-  assert.match(await editor.textContent(),/% another draft/);
-  await action('close').click();
-  await choose('discard');
-  await page.waitForFunction(()=>document.querySelector('#start-page').getAttribute('aria-busy')==='false');
+  await first.evaluate(()=>{window.pauseWrite=true;});
+  await first.keyboard.press('Control+s');
+  await first.waitForFunction(()=>typeof window.finishWrite==='function');
+  await Promise.all([second.keyboard.press('Control+s'),project.keyboard.press('Control+s')]);
+  await Promise.all([conflict(second,'retry').waitFor(),conflict(project,'retry').waitFor()]);
+  assert.equal(await first.evaluate(()=>window.requestedWriteMode),'exclusive');
+  assert.equal(await disk(first),seed,'A staged write has not committed and other editors cannot publish');
+  await first.evaluate(()=>finishWrite());
+  await saved(first);
+  assert.equal(await disk(first),seed+'% first draft');
 
-  await page.evaluate(()=>{
-    window.showDirectoryPicker=async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('Book project');
-  });
-  await action('project').click();
-  await closed();
-  await page.locator('.project-file[data-path="main.tex"]').waitFor();
-  await page.locator('[data-source-mode=source]').click();
-  await editor.press('Control+End');
-  await page.keyboard.insertText('% project edit');
-  await goToFile();
-  await action('save').click();
-  await closed();
-  assert.match(await page.evaluate(async()=>{
-    const dir=await showDirectoryPicker();
-    return (await (await dir.getFileHandle('main.tex')).getFile()).text();
-  }),/% project edit/);
-  await goToFile();
-  await row('Book project').waitFor();
-  await action('close').click();
-  await page.waitForFunction(()=>document.querySelector('#project-explorer').dataset.state==='empty');
-  await row('Book project').locator('.start-recent-open').click();
-  await closed();
-  await page.locator('.project-file[data-path="main.tex"]').waitFor();
-  await goToFile();
-  await row('copy.tex').locator('[data-recent-action=remove]').click();
-  await row('copy.tex').waitFor({state:'detached'});
-  assert.deepEqual(await page.evaluate(async()=>{
-    const handle=await (await navigator.storage.getDirectory()).getFileHandle('copy.tex');
-    return (await handle.getFile()).text();
-  }),disk[1],'Removing a recent item leaves the actual file intact');
-  await page.setViewportSize({width:390,height:790});
-  assert.equal(await file.evaluate(node=>node.scrollWidth<=innerWidth&&node.scrollHeight<=innerHeight),true);
+  await conflict(second,'retry').click();
+  await conflict(second,'reload').waitFor();
+  assert.match(await status(second).textContent(),/File changed on disk/);
+  assert.match(await second.locator('.cm-content').textContent(),/second draft/);
+  await conflict(second,'reload').click();
+  await second.locator('.editor-dialog').getByRole('button',{name:'Cancel'}).click();
+  assert.match(await second.locator('.cm-content').textContent(),/second draft/);
+
+  await second.evaluate(()=>{window.pickOriginal=true;});
+  await conflict(second,'copy').click();
+  await status(second).filter({hasText:'Choose a different name or location'}).waitFor();
+  assert.equal(await disk(first),seed+'% first draft');
+  await second.evaluate(()=>{window.pickOriginal=false;});
+  await conflict(second,'copy').click();
+  await saved(second);
+  assert.equal(await second.locator('.tex-filename').textContent(),'copied.tex');
+  assert.equal(await disk(second,'copied.tex'),seed+'% second draft');
+  await second.locator('.cm-content').press('Control+End');
+  await second.keyboard.insertText(' persists');
+  assert.match(await second.locator('.cm-content').textContent(),/second draft persists/);
+  await second.keyboard.press('Control+s');
+  await second.locator('.document-status-save').waitFor({state:'hidden'});
+  await saved(second);
+  assert.equal(await disk(second,'copied.tex'),seed+'% second draft persists');
+  assert.equal(await disk(first),seed+'% first draft');
+
+  await conflict(project,'retry').click();
+  await conflict(project,'reload').waitFor();
+  assert.match(await project.locator('.cm-content').textContent(),/project draft/);
+  project.once('dialog',dialog=>dialog.accept());
+  await conflict(project,'reload').click();
+  await project.waitForFunction(()=>document.querySelector('.cm-content').textContent.includes('first draft'));
+  assert.doesNotMatch(await project.locator('.cm-content').textContent(),/project draft/);
+  assert.equal(await disk(first),seed+'% first draft');
+
+  await first.locator('.cm-content').press('Control+End');
+  await first.keyboard.insertText(' still unsaved');
+  await first.evaluate(()=>{window.finishWrite=null;window.pauseWrite=true;});
+  await first.keyboard.press('Control+s');
+  await first.waitForFunction(()=>typeof window.finishWrite==='function');
+  const external=seed+'% independent disk update';
+  await second.evaluate(text=>writeFixture(text),external);
+  await first.evaluate(()=>finishWrite());
+  await conflict(first,'reload').waitFor();
+  assert.equal(await disk(first),external,'An independent write during staging is not overwritten');
+  assert.match(await first.locator('.cm-content').textContent(),/first draft still unsaved/);
+
+  await openFileRibbon(first);
+  const fileTab=first.locator('.ribbon-tabs [data-group=files]');
+  assert.equal(await first.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--brand-green').trim()),'#d5dac8');
+  assert.equal(await fileTab.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(213, 218, 200)');
+  await first.emulateMedia({colorScheme:'dark'});
+  await first.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+  const darkColor=await fileTab.evaluate(node=>getComputedStyle(node).backgroundColor);
+  const [red,green,blue]=darkColor.match(/\d+/g).map(Number);
+  assert.ok(green>red&&green>blue,'Dark selection uses a logo-green shade');
+  await first.setViewportSize({width:390,height:790});
+  assert.equal(await first.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log('PASS File page, favorites, disk conflicts, close choices, Save As, project saves, recent projects and mobile layout');
+  console.log('PASS File ribbon, direct open, serialized multi-editor saves, explicit copy and reload, exact bytes, and logo-green light and dark UI');
 }
 
 (async()=>{
@@ -174,9 +161,9 @@ async function verify(page,url) {
   let browser;
   try{
     browser=await chromium.launch({headless:true,executablePath:process.env.LINEAE_CHROMIUM_EXECUTABLE});
-    const page=await browser.newPage({locale:'en-US',viewport:{width:1400,height:920}});
+    const context=await browser.newContext({locale:'en-US',colorScheme:'light',viewport:{width:1440,height:920}});
     const url='http://127.0.0.1:'+server.address().port;
-    assert.deepEqual(await (await page.request.get(url+'/editor.mjs')).body(),await readFile(resolve(root,'editor.mjs')));
-    await verify(page,url);
+    assert.deepEqual(await (await context.request.get(url+'/editor.mjs')).body(),await readFile(resolve(root,'editor.mjs')));
+    await verify(context,url);
   }finally{await browser?.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

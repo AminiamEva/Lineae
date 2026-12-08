@@ -2487,12 +2487,11 @@ A & B \\
     assert.deepEqual(layoutFrames.first,layoutFrames.last,'Layout groups do not move after the tab opens');
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.locator('[data-group=files]').click();
-    const filePage=page.locator('#start-page[open]');
-    assert.deepEqual(await filePage.evaluate(panel=>panel.getAnimations().map(animation=>animation.animationName)),
+    const fileRibbon=page.locator('.file-ribbon');
+    assert.deepEqual(await fileRibbon.evaluate(panel=>panel.getAnimations().map(animation=>animation.animationName)),
       [],'Tab switches respect reduced motion');
-    assert.deepEqual(await filePage.locator('.start-navigation button').evaluateAll(controls=>controls.map(control=>control.dataset.startAction)),
-      ['back','home','new','open','save','save-as','close'],'File actions share a dedicated page');
-    await page.keyboard.press('Escape');
+    assert.deepEqual(await fileRibbon.locator(':scope>[data-ribbon-group]').evaluateAll(groups=>groups.map(group=>group.dataset.ribbonGroup)),
+      ['file-document','file-project','file-resources'],'File commands stay in the editor ribbon');
     await page.emulateMedia({reducedMotion:null});
     await page.setViewportSize({width:1280,height:1400});
     const assertUntouchedFormulaSource=async body=>{

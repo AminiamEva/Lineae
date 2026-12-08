@@ -1,4 +1,4 @@
-const {revealToolbar}=require('./workspace-ui-helpers.cjs');
+const {openFileRibbon}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const {createServer}=require('node:http');
 const {readFile}=require('node:fs/promises');
@@ -7,10 +7,8 @@ const assert=require('node:assert/strict');
 
 const root=resolve(__dirname,'..','apps/web');const catalog=JSON.parse(require('node:fs').readFileSync(resolve(root,'templates/projects/catalog.json'),'utf8'));
 
-async function openStartPage(page){
-  await revealToolbar(page);
-  await page.locator('[data-group=files]').click();
-  await page.locator('#start-page [data-start-action=new]').click();
+async function openTemplates(page){
+  await (await openFileRibbon(page)).locator('[data-document-action=templates]').click();
 }
 
 const server=createServer(async(req,res)=>{
@@ -39,9 +37,9 @@ const server=createServer(async(req,res)=>{
       window.showDirectoryPicker=async()=>window.pickEmptyDirectory();
     });
 
-    const start=page.locator('#start-page');
-    const templates=start.locator('#start-project-templates');
-    await openStartPage(page);
+    const start=page.locator('#template-picker');
+    const templates=start.locator('#project-templates');
+    await openTemplates(page);
     await templates.locator('[data-template-id]').first().waitFor();
     const cards=await templates.locator('[data-template-id]').evaluateAll(async nodes=>{
       await Promise.all(nodes.map(node=>node.querySelector('img').decode()));
@@ -50,7 +48,7 @@ const server=createServer(async(req,res)=>{
       return [node.dataset.templateId,node.querySelector('.tex-template-name').textContent,image.getAttribute('src'),image.naturalWidth];
       });
     });
-    assert.deepEqual(cards.map(([id])=>id),catalog.templates.map(template=>template.id),'Start page lists the template catalog');
+    assert.deepEqual(cards.map(([id])=>id),catalog.templates.map(template=>template.id),'Template picker lists the project catalog');
     for(const [id,,src,width] of cards){
       const template=catalog.templates.find(entry=>entry.id===id);
       assert.equal(src,template.preview);
@@ -83,7 +81,7 @@ const server=createServer(async(req,res)=>{
       assert.ok(mainText.trim().length>20,template.id+': main document is empty in the editor');
       if(template.id!==catalog.templates.at(-1).id){
         page.once('dialog',dialog=>dialog.accept());
-        await openStartPage(page);
+        await openTemplates(page);
         await start.locator('[data-template-id]').first().waitFor();
       }
     }

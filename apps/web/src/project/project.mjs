@@ -4,6 +4,7 @@ import {scanDependencies, resolveMetadata} from './dependencies.mjs';
 import {resolveEngine} from '../typesetting/engine-resolution.mjs';
 import {RecoveryStore} from './recovery.mjs';
 import {handleStorageId} from './handle-storage.mjs';
+import {writeBrowserFile} from '../editor/file-write.mjs';
 
 const editable = kind => kind === 'tex' || kind === 'bib';
 const sameBytes = (left, right) => left.length === right.length && left.every((byte, index) => byte === right[index]);
@@ -405,9 +406,7 @@ export class DirectoryHandleAdapter {
     const {directory,name} = await this.parent(path);
     await this.unused(directory,name);
     const handle = await directory.getFileHandle(name,{create:true});
-    const stream = await handle.createWritable();
-    try { await stream.write(bytes); await stream.close(); }
-    catch (error) { await stream.abort().catch(() => {}); throw error; }
+    await writeBrowserFile(handle,bytes,{expected:new Uint8Array()});
   }
   async mkdir(path) {
     const {directory,name} = await this.parent(path);
@@ -419,11 +418,6 @@ export class DirectoryHandleAdapter {
   }
   async read(path) { return new Uint8Array(await (await (await this.resolve(path)).getFile()).arrayBuffer()); }
   async write(path, bytes, expected) {
-    const stream = await (await this.resolve(path)).createWritable();
-    try {
-      if(expected && !sameBytes(await this.read(path),expected))throw new Error('File changed on disk: '+path);
-      await stream.write(bytes); await stream.close();
-    }
-    catch (error) { await stream.abort().catch(() => {}); throw error; }
+    await writeBrowserFile(await this.resolve(path),bytes,{expected});
   }
 }

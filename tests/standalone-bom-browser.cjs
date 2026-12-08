@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict');
 const {readFile}=require('node:fs/promises');
+const {openFileRibbon}=require('./workspace-ui-helpers.cjs');
 
 module.exports=async function checkStandaloneBom(context,url){
   const isolated=await context.browser().newContext({locale:'en-US',viewport:{width:1440,height:900}});
@@ -17,7 +18,7 @@ module.exports=async function checkStandaloneBom(context,url){
     const open=(name,buffer)=>page.locator('input#file').setInputFiles({name,mimeType:'text/plain',buffer});
     await open('bom.tex',source);
     await page.locator('.ProseMirror').getByText('BOM sample.').waitFor();
-    await page.locator('[data-group=files]').click();
+    await openFileRibbon(page);
 
     const download=page.waitForEvent('download');
     await page.locator('#download').click();
@@ -27,6 +28,7 @@ module.exports=async function checkStandaloneBom(context,url){
     assert.deepEqual(zip.subarray(offset,offset+zip.readUInt32LE(18)),source,'Standalone ZIP preserves the BOM and CRLF');
 
     const saveCopy=async index=>{
+      await openFileRibbon(page);
       await page.locator('[data-tool=saveAs]').click();
       await page.waitForFunction(index=>window.bomWrites.length>index &&
         document.querySelector('#status')?.textContent==='Saved',index);
@@ -37,7 +39,6 @@ module.exports=async function checkStandaloneBom(context,url){
     await open('invalid.tex',Buffer.from([0xff,0xfe,0xff,0x41]));
     await page.waitForFunction(()=>/valid|UTF-8/i.test(document.querySelector('#status')?.textContent??''));
     await page.locator('.ProseMirror').getByText('BOM sample.').waitFor();
-    await page.locator('[data-group=files]').click();
     await saveCopy(1);
     console.log('PASS: standalone BOM survives Save As, ZIP, and a failed replacement open');
   }finally{await isolated.close();}
