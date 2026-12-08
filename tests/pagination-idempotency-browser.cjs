@@ -291,7 +291,7 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
       });
     });
     await standalone.locator('[data-group=files]').click();
-    await standalone.locator('.ribbon').getByRole('button',{name:/Save as/i}).click();
+    await standalone.locator('.file-ribbon').getByRole('button',{name:/Save as/i}).click();
     const saving = statusBar.locator('.document-status-save');
     await saving.waitFor();
     await standalone.waitForFunction(()=>typeof window.finishSave==='function');

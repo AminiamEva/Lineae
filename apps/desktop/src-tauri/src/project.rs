@@ -142,6 +142,7 @@ pub async fn open_project(
         .insert(path.clone());
     Ok(Some(path.to_string_lossy().into_owned()))
 }
+
 #[tauri::command]
 pub fn project_operation(
     roots: State<'_, ProjectRoots>,
@@ -158,14 +159,14 @@ pub fn project_operation(
 // A sibling staging file is flushed before Windows atomically replaces the target.
 // The open original denies other writers; delete-sharing is required by ReplaceFileW.
 pub(super) fn safe_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<(), String> {
-    staged_write(path, bytes, expected, false)
+    staged_write(path, bytes, expected, false, false)
 }
 
-pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<(), String> {
-    staged_write(path, bytes, expected, true)
+pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>, expect_missing: bool) -> Result<(), String> {
+    staged_write(path, bytes, expected, true, expect_missing)
 }
 
-fn staged_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>, allow_create: bool) -> Result<(), String> {
+fn staged_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>, allow_create: bool, expect_missing: bool) -> Result<(), String> {
     static WRITES: Mutex<()> = Mutex::new(());
     let _guard = WRITES.lock().map_err(|e| e.to_string())?;
     let _process_guard = ProcessSaveLock::acquire(path)?;
@@ -176,6 +177,7 @@ fn staged_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>, allow_create
         .share_mode(1 | 4)
         .open(path);
     let mut original = match original {
+        Ok(_) if expect_missing => return Err("File changed on disk".into()),
         Ok(file) => Some(file),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && expected.is_some() => {
             return Err("File changed on disk".into());
@@ -230,14 +232,27 @@ fn staged_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>, allow_create
         let source: Vec<u16> = temporary.as_os_str().encode_wide().chain(Some(0)).collect();
         if original.is_none() {
             return if unsafe { MoveFileW(source.as_ptr(), target.as_ptr()) } == 0 {
-                Err(std::io::Error::last_os_error().to_string())
+                let error=std::io::Error::last_os_error();
+                if error.kind()==std::io::ErrorKind::AlreadyExists { Err("File changed on disk".into()) }
+                else { Err(error.to_string()) }
             } else { Ok(()) };
+        }
+        // A different editor can replace the pathname even while writes to the
+        // open handle are denied. Keep the displaced version until it is checked.
+        let backup = path.with_file_name(format!(".lineae-save-{}-{stamp}-previous", std::process::id()));
+        let backup_name: Vec<u16> = backup.as_os_str().encode_wide().chain(Some(0)).collect();
+        if let Some(expected) = expected {
+            let current = std::fs::read(path).map_err(|error| {
+                if error.kind() == std::io::ErrorKind::NotFound { "File changed on disk".into() }
+                else { error.to_string() }
+            })?;
+            if current != expected { return Err("File changed on disk".into()); }
         }
         if unsafe {
             ReplaceFileW(
                 target.as_ptr(),
                 source.as_ptr(),
-                std::ptr::null(),
+                if expected.is_some() { backup_name.as_ptr() } else { std::ptr::null() },
                 0,
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
@@ -245,6 +260,12 @@ fn staged_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>, allow_create
         } == 0
         {
             return Err(std::io::Error::last_os_error().to_string());
+        }
+        if let Some(expected) = expected {
+            match std::fs::read(&backup) {
+                Ok(displaced) if displaced == expected => { let _ = std::fs::remove_file(&backup); }
+                _ => return Err(format!("Save committed but requires review: displaced file kept at {}", backup.display())),
+            }
         }
         Ok(())
     })();

@@ -1,6 +1,7 @@
 import {icon} from '../editor/icons.js';
 import {getLanguage,t} from './i18n.mjs';
 import {listTexTemplates,texTemplateCard} from './tex-templates.mjs';
+import {listProjectTemplates,loadProjectTemplate} from '../project/project-templates.mjs';
 
 export function installStartPage({createDocument,openFile,importFile,openProject,createProject,onClose,onShow}) {
   const dialog = document.createElement('dialog');
@@ -56,7 +57,7 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   }
   button(actions,'file','folderOpen','打开 .tex','Open .tex',()=>run(()=>openFile(pickFile)));
   button(actions,'project','folder','打开工程','Open project',()=>run(openProject));
-  button(actions,'new-project','folderPlus','新建工程','New project',()=>run(createProject));
+  button(actions,'new-project','folderPlus','新建工程','New project',()=>run(()=>createProject()));
 
   const library = document.createElement('section');
   library.className = 'start-library';
@@ -65,10 +66,17 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   libraryTitle.id = 'start-library-title';
   const templates = document.createElement('div');
   templates.className = 'start-templates';
+  templates.id = 'start-document-templates';
+  const projectTitle = document.createElement('h3');
+  projectTitle.id = 'start-project-title';
+  const projects = document.createElement('div');
+  projects.className = 'start-templates';
+  projects.id = 'start-project-templates';
+  projectTitle.hidden = projects.hidden = true;
   const empty = document.createElement('p');
   empty.className = 'start-library-empty';
   empty.append(icon('layout'),document.createElement('span'));
-  library.append(libraryTitle,templates,empty);
+  library.append(libraryTitle,templates,projectTitle,projects,empty);
 
   const main = document.createElement('div');
   main.className = 'start-content';
@@ -84,19 +92,37 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   document.body.append(dialog);
 
   let busy = false;
+  let projectEntries;
+  function templateTile(card) {
+    card.disabled = busy;
+    return card;
+  }
   function renderTemplates() {
     const catalog = listTexTemplates();
-    templates.replaceChildren(...catalog.map(template=>{
-      const tile = texTemplateCard(template,()=>run(async()=>createDocument(await template.loadSource())));
-      tile.disabled = busy;
-      return tile;
-    }));
+    templates.replaceChildren(...catalog.map(template=>templateTile(
+      texTemplateCard(template,()=>run(async()=>createDocument(await template.loadSource()))))));
     empty.hidden = catalog.length>0;
+    void renderProjectTemplates();
+  }
+  async function renderProjectTemplates() {
+    if(!projectEntries) {
+      try {projectEntries = await listProjectTemplates();}
+      catch(error) {
+        if(dialog.open)report(String(error?.message??error));
+        return;
+      }
+    }
+    if(!dialog.open)return;
+    projects.replaceChildren(...projectEntries.map(template=>templateTile(
+      texTemplateCard({id:template.id,name:template.name,cover:template.preview},
+        ()=>run(()=>createProject(()=>loadProjectTemplate(template.id)))))));
+    projectTitle.hidden = projects.hidden = projectEntries.length===0;
   }
   function relocalize() {
     dialog.lang=getLanguage();
     actionsTitle.textContent = t('开始','Start');
     libraryTitle.textContent = t('模板库','Templates');
+    projectTitle.textContent = t('工程模板','Project templates');
     empty.lastElementChild.textContent = t('暂无模板','No templates yet');
     for(const {label,zh,en} of controls)label.textContent=t(zh,en);
     if(dialog.open)renderTemplates();
@@ -108,7 +134,7 @@ export function installStartPage({createDocument,openFile,importFile,openProject
     busy = value;
     dialog.setAttribute('aria-busy',String(busy));
     for(const {node} of controls)node.disabled=busy;
-    for(const tile of templates.children)tile.disabled=busy;
+    for(const tile of dialog.querySelectorAll('.start-templates .tex-template'))tile.disabled=busy;
   }
   async function run(action) {
     if(busy)return;

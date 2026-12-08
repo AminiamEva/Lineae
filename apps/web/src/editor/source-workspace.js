@@ -550,8 +550,10 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       clearTimeout(timer);
       scrollTop = view.scrollDOM.scrollTop;
       scrollLeft = view.scrollDOM.scrollLeft;
-      if (expanded) setExpanded(false);
+      // Collapsing Split runs layout. Close the workspace before layout can
+      // render the outgoing source over the active document.
       panel.hidden = true;
+      if (expanded) setExpanded(false);
       foot.hidden=true;
       document.body.classList.remove('source-workspace-visible');
       restorePage();

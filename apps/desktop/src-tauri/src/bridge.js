@@ -26,14 +26,14 @@
     }
   }
 
-  function writable(path, expected) {
+  function writable(path, expected, expectMissing) {
     let buffer = '';
     return {
       async write(value) {
         buffer += typeof value === 'string' ? value : await new Response(value).text();
       },
       async close() {
-        await invoke('write_tex', { path, contents: buffer, expected });
+        await invoke('write_tex', { path, contents: buffer, expected, expectMissing });
       },
       async abort() {},
     };
@@ -43,23 +43,45 @@
     return path.split(/[\\/]/).pop() || 'lineae.tex';
   }
 
-  function handle(path) {
+  function handle(path, opened) {
+    async function readVersion() {
+      return (await invoke('read_tex', { path }))?.contents ?? null;
+    }
     return {
       name: fileName(path), nativePath:path,
+      readVersion,
+      async getFile() {
+        if (opened) {
+          const file=openedFile(opened);
+          opened=null;
+          return file;
+        }
+        const contents=await readVersion();
+        if (contents===null) throw new DOMException('The file is no longer present','NotFoundError');
+        return openedFile({contents,name:fileName(path)});
+      },
       async requestPermission() {
         return 'granted';
       },
-      async createWritable({expectedContents} = {}) {
-        return writable(path, expectedContents);
+      async createWritable({expectedContents,expectMissing} = {}) {
+        return writable(path, expectedContents, expectMissing);
       },
     };
+  }
+
+  function openedFile(opened) {
+    return new File([opened.contents],opened.name,{type:'text/plain'});
   }
 
   window.lineaeDesktop = {
     isMac: typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent),
     setTitle: (filename, dirty) => invoke('set_document_title', { filename, dirty }),
     onMenuAction: callback => window.__TAURI__.event.listen('lineae-menu-action', event => callback(event.payload)),
-    onCloseRequested: callback => window.__TAURI__.event.listen('lineae-close-requested', () => callback()),
+    async onCloseRequested(callback) {
+      const unlisten=await window.__TAURI__.event.listen('lineae-close-requested',()=>callback());
+      await invoke('enable_close_confirmation');
+      return unlisten;
+    },
     windowAction: action => invoke('window_action', { action }),
     closeWindow: () => invoke('close_main_window'),
     quitApp: () => invoke('quit_app'),
@@ -68,7 +90,7 @@
       const selected = await invoke('take_finder_document');
       if (!selected) return null;
       return {
-        file: new File([selected.contents],selected.name,{type:'text/plain'}),
+        file: openedFile(selected),
         handle: handle(selected.path),
       };
     },
@@ -77,15 +99,7 @@
   window.showOpenFilePicker = async function () {
     const opened = await invoke('open_tex');
     if (!opened) throw abortError();
-    return [
-      {
-        name: opened.name,
-        async getFile() {
-          return new File([opened.contents], opened.name, { type: 'text/plain' });
-        },
-        ...handle(opened.path),
-      },
-    ];
+    return [handle(opened.path,opened)];
   };
 
   window.showSaveFilePicker = async function (options) {

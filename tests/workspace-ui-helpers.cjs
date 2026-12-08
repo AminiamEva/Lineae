@@ -1,5 +1,12 @@
 const assert=require('node:assert/strict');
 async function revealToolbar(page){if(await page.locator('#toolbar-collapse').getAttribute('aria-expanded')==='false')await page.locator('#toolbar-collapse').click();}
+async function openFileRibbon(page){
+  await revealToolbar(page);
+  const fileRibbon=page.locator('.file-ribbon');
+  if(!await fileRibbon.isVisible())await page.locator('[data-group=files]').click();
+  await fileRibbon.waitFor();
+  return fileRibbon;
+}
 async function revealRibbonControl(page,group,control){
   if(!await control.isVisible()){
     await page.locator(`.ribbon [data-ribbon-group="${group}"] .ribbon-group-toggle`).click();
@@ -43,4 +50,4 @@ async function readEngineSettings(page){
   await page.locator('#settings-close').click();
   return state;
 }
-module.exports={openEngineSettings,chooseEngine,readEngineSettings,revealToolbar,revealRibbonControl,setIndentOnSave,createTreeEntry};
+module.exports={openEngineSettings,chooseEngine,readEngineSettings,revealToolbar,openFileRibbon,revealRibbonControl,setIndentOnSave,createTreeEntry};

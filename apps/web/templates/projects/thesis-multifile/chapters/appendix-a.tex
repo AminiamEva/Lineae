@@ -1,0 +1,35 @@
+\chapter{主要定理的证明}
+\label{chap:appendix-proof}
+
+\section{评分函数的凸性}
+
+\begin{proof}
+记 $g(s) = \lVert s - f_{\theta}(s) \rVert_{2}^{2}$。对任意 $s_1, s_2$ 与 $t \in [0,1]$，
+由范数的三角不等式与 $f_{\theta}$ 在本附录假设下为仿射映射，有
+\begin{align}
+  g(t s_1 + (1-t) s_2)
+  &= \left\lVert t (s_1 - f_{\theta}(s_1)) + (1-t)(s_2 - f_{\theta}(s_2)) \right\rVert_{2}^{2} \\
+  &\le \left( t \left\lVert s_1 - f_{\theta}(s_1) \right\rVert_{2}
+           + (1-t) \left\lVert s_2 - f_{\theta}(s_2) \right\rVert_{2} \right)^{2} \\
+  &\le t\, g(s_1) + (1-t)\, g(s_2),
+\end{align}
+其中最后一步使用了平方函数的凸性。除以常数 $w d$ 不改变凸性，故式~\eqref{eq:score} 关于
+$s_i$ 是凸的。
+\end{proof}
+
+\section{符号说明}
+
+\begin{table}[htbp]
+  \centering
+  \caption{主要符号}
+  \begin{tabular}{ll}
+    \toprule
+    符号 & 含义 \\
+    \midrule
+    $w$ & 滑动窗口长度 \\
+    $d$ & 每个时刻的特征维数 \\
+    $\theta$ & 模型参数 \\
+    $\tau$ & 异常判定阈值 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

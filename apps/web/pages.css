@@ -361,6 +361,9 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .editor-dialog-backdrop { position:fixed; inset:0; z-index:1600; display:flex; align-items:center; justify-content:center; background:#0003; }
 .editor-dialog { width:min(380px,90vw); display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:12px; background:light-dark(#fff,#29292d); box-shadow:0 10px 40px #0005; border:1px solid light-dark(#ddd,#555); }
 .editor-dialog label { font-weight:600; }
+.save-changes-dialog { box-sizing:border-box; color:inherit; }
+.save-changes-dialog::backdrop { background:#12192765; }
+.save-changes-dialog [data-save-choice=save] { background:light-dark(#19509f,#a6c7fa); color:light-dark(white,#102844); }
 .editor-dialog :is(input,textarea) { padding:8px; border-radius:7px; border:1px solid light-dark(#ccd0d8,#555); background:light-dark(#fff,#303035); color:inherit; }
 .editor-dialog textarea { font-family:monospace; resize:vertical; }
 .citation-dialog select,.reference-dialog select { min-height:190px; padding:4px; border-radius:7px; border:1px solid light-dark(#ccd0d8,#555); background:light-dark(#fff,#303035); color:inherit; }
@@ -501,6 +504,17 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .document-status-notices:not(:has(> :not([hidden],:empty))) { display:none; }
 .document-status-notices > * { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .document-status-notices > :empty { display:none; }
+.document-status .document-status-notices:has(.file-conflict-actions) {
+  position:absolute; inset-inline-end:0; bottom:calc(100% + 8px); z-index:1;
+  display:block; width:min(435px,calc(100vw - 24px)); padding:11px 12px;
+  color:inherit; background:light-dark(#fff,#29292d); border:1px solid var(--control-edge);
+  border-radius:9px; box-shadow:0 5px 20px #0003;
+}
+#status:has(.file-conflict-actions) { white-space:normal; overflow-wrap:anywhere; }
+.file-conflict-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+.document-status .file-conflict-actions button { min-height:28px; padding:4px 9px; }
+.document-status .file-conflict-actions [data-file-conflict=copy] { color:var(--control-fill-text); background:var(--control-fill); }
+.document-status .file-conflict-actions [data-file-conflict=copy]:hover { background:var(--control-fill-hover); }
 .document-status-compile[data-error=true] { color:light-dark(#a32c25,#ffb4ac); }
 .document-status-actions { margin-inline-start:auto; flex:0 1 auto; min-width:0; overflow-x:auto; scrollbar-width:none; }
 .document-status-actions > *, .document-status-items > * { flex:none; white-space:nowrap; }
@@ -1754,24 +1768,13 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
   background:transparent;
   white-space:nowrap;
 }
-.grouped-ribbon.file-ribbon { --collapsed-group-width:42px; }
-.ribbon[data-ribbon-page] > .file-ribbon > .ribbon-group {
-  padding-inline:6px;
-}
-.file-ribbon [data-ribbon-group="file-document"] .ribbon-command-grid {
-  display:flex;
-  gap:2px;
-}
-.file-ribbon [data-ribbon-group="file-document"] .ribbon-command-grid > :is(button,.open) {
-  flex-direction:column;
-  justify-content:center;
-  min-height:50px;
-  min-width:48px;
-}
-.file-ribbon :is(button,.open) .ui-icon { width:16px; height:16px; flex:none; }
-.file-ribbon [data-ribbon-group="file-document"] .ribbon-command-grid .ui-icon { width:20px; height:20px; }
 .ribbon[data-ribbon-page] > .grouped-ribbon > .ribbon-group.is-collapsed:not(.is-compact) { width:var(--collapsed-group-width)!important; }
 .grouped-ribbon { --collapsed-group-width:70px; }
+.grouped-ribbon.file-ribbon { --collapsed-group-width:48px; }
+.file-ribbon > .ribbon-group.is-collapsed { overflow:clip; }
+.file-ribbon [data-ribbon-group=file-document] .ribbon-command-grid { grid-template-rows:repeat(2,auto); }
+.file-ribbon .ribbon-command-grid button { min-height:28px; gap:4px; }
+.file-ribbon .ribbon-command-grid button .ui-icon { width:16px; height:16px; }
 .ribbon-command-grid .open:hover { background:var(--control-hover); }
 .ribbon-flyout .ribbon-command-grid { display:flex; flex-wrap:wrap; }
 .ribbon-flyout .layout-margin-field input { width:58px; }
@@ -2248,6 +2251,34 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .engine-toggle[data-engine] { color:var(--control-ink); }
 
 
+.template-picker { width:min(680px,calc(100vw - 24px)); max-height:min(680px,calc(100dvh - 24px)); padding:20px; border:1px solid light-dark(#ddd,#555); border-radius:14px; background:light-dark(#fff,#29292d); color:inherit; box-shadow:0 10px 40px #0005; }
+.template-picker::backdrop { background:#12192765; }
+.template-picker h2 { margin:0 0 12px; font-size:18px; }
+.template-picker h3 { margin:16px 0 8px; font-size:14px; }
+.template-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(125px,1fr)); gap:8px; }
+.template-grid .tex-template { min-width:0; }
+.template-picker [data-template-close] { display:block; margin:14px 0 0 auto; }
+.template-picker[aria-busy=true] { cursor:progress; }
+
+/* LuaLaTeX owns the printed ink. Only a missing field paints a prompt. */
+#native-tex-preview .native-title-hit {
+  position:absolute; z-index:2; transform:translate(-50%,-50%); cursor:text;
+  border:0; min-width:1ch; padding:0; margin:0; border-radius:4px;
+  background:transparent; color:rgba(30,30,30,.38); text-align:center;
+  font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
+  line-height:1; white-space:nowrap;
+}
+#native-tex-preview .native-title-hit:hover,#native-tex-preview .native-title-hit:focus-visible {
+  background:rgba(120,135,145,.12);
+}
+.native-title-input {
+  position:fixed; z-index:100; transform:translate(-50%,-50%); box-sizing:border-box;
+  padding:.1em .25em; margin:0; border:0; border-radius:4px; outline:1px solid #a2aab2;
+  color:#151515; background:#fff; text-align:center;
+  font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
+}
+.native-title-notice { position:fixed; z-index:100; inset:auto 1em 3em auto; padding:.6em; background:Canvas; color:CanvasText; }
+
 /* Start page */
 .start-page {
   --control-surface:light-dark(#f0f0f5,#36363a);
@@ -2284,6 +2315,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .start-actions,.start-library { min-width:0; padding:25px 26px; }
 .start-actions { display:flex; flex-direction:column; gap:9px; border-inline-end:1px solid light-dark(#e3e7ee,#3b3e49); }
 .start-page h2 { margin:0 0 9px; font:600 14px/1.3 system-ui,sans-serif; }
+.start-page h3 { margin:18px 0 9px; font:600 13px/1.3 system-ui,sans-serif; }
 .start-page button[data-start-action] { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; min-height:39px; border-radius:9px; text-align:start; }
 .start-actions button { justify-content:flex-start; background:light-dark(#edf0f6,#353946); }
 .start-actions button:is(:hover,:focus-visible) { background:light-dark(#e2e8f4,#424b5e); }
@@ -2291,6 +2323,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .start-actions button[data-start-action=blank]:is(:hover,:focus-visible) { background:light-dark(#d8e4cb,#425542); }
 .start-page button:disabled { opacity:.6; }
 .start-templates { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+.start-templates .tex-template { min-width:0; }
 .start-library-empty { min-height:210px; display:grid; place-content:center; justify-items:center; gap:10px; margin:0; color:light-dark(#606a7c,#bcc4d1); font-size:13px; }
 .start-library-empty .ui-icon { width:28px; height:28px; opacity:.75; }
 .start-bottom { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 24px; border-top:1px solid light-dark(#e3e7ee,#3b3e49); }
@@ -2307,22 +2340,3 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 @media (prefers-reduced-transparency:reduce) {
   .start-page { background:light-dark(#fafbfe,#272a33); -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
-
-/* LuaLaTeX owns the printed ink. Only a missing field paints a prompt. */
-#native-tex-preview .native-title-hit {
-  position:absolute; z-index:2; transform:translate(-50%,-50%); cursor:text;
-  border:0; min-width:1ch; padding:0; margin:0; border-radius:4px;
-  background:transparent; color:rgba(30,30,30,.38); text-align:center;
-  font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
-  line-height:1; white-space:nowrap;
-}
-#native-tex-preview .native-title-hit:hover,#native-tex-preview .native-title-hit:focus-visible {
-  background:rgba(120,135,145,.12);
-}
-.native-title-input {
-  position:fixed; z-index:100; transform:translate(-50%,-50%); box-sizing:border-box;
-  padding:.1em .25em; margin:0; border:0; border-radius:4px; outline:1px solid #a2aab2;
-  color:#151515; background:#fff; text-align:center;
-  font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
-}
-.native-title-notice { position:fixed; z-index:100; inset:auto 1em 3em auto; padding:.6em; background:Canvas; color:CanvasText; }

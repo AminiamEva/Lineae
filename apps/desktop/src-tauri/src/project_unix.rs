@@ -281,6 +281,16 @@ fn write(
     bytes: &[u8],
     expected: &[u8],
 ) -> Result<(), String> {
+    // Standalone saves lock the file's parent. A nested project file must
+    // participate in that same lock as well as the project root lock.
+    let root_stat = fs::fstat(root).map_err(error)?;
+    let parent_stat = fs::fstat(directory).map_err(error)?;
+    let _parent_guard = if (root_stat.st_dev, root_stat.st_ino) != (parent_stat.st_dev, parent_stat.st_ino)
+    {
+        Some(ProjectLock::acquire(directory)?)
+    } else {
+        None
+    };
     let (original, current) = read_file(directory, name)?;
     if current != expected {
         return Err("File changed on disk".into());
@@ -338,11 +348,12 @@ fn write(
     ))
 }
 
-pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<(), String> {
+pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>, expect_missing: bool) -> Result<(), String> {
     let directory = open_project_root(path.parent().ok_or("The selected file has no parent directory")?)?;
     let name = path.file_name().and_then(|name| name.to_str()).ok_or("Invalid filename")?;
     let _guard = ProjectLock::acquire(&directory)?;
     match directory.symlink_metadata(name) {
+        Ok(_) if expect_missing => Err("File changed on disk".into()),
         Ok(_) => {
             let current;
             let expected = match expected {
@@ -365,7 +376,7 @@ pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]
             if publish.is_err() {
                 let _ = directory.remove_file(&stage);
             }
-            publish.map_err(error)?;
+            publish.map_err(|err| if err==rustix::io::Errno::EXIST {"File changed on disk".into()} else {error(err)})?;
             fs::fsync(&directory).map_err(error)
         }
         Err(e) => Err(error(e)),
@@ -694,6 +705,24 @@ mod tests {
             e.file_name().to_string_lossy().starts_with(".lineae-save-")
                 && std::fs::read(e.path()).unwrap() == original
         }));
+    }
+
+    #[test]
+    fn nested_project_write_respects_the_standalone_parent_lock() {
+        let (roots, root) = fixture();
+        let chapter = root.join("chapter");
+        std::fs::create_dir(&chapter).unwrap();
+        let target = chapter.join("draft.tex");
+        std::fs::write(&target, b"original").unwrap();
+        let directory = open_project_root(&chapter).unwrap();
+        let parent_lock = ProjectLock::acquire(&directory).unwrap();
+        let refused = call(&roots, &root, "write", Some("chapter/draft.tex"), None, Some(b"project"), Some(b"original"));
+        assert!(refused.unwrap_err().contains("Project is busy"));
+        assert_eq!(std::fs::read(&target).unwrap(), b"original");
+        drop(parent_lock);
+        call(&roots, &root, "write", Some("chapter/draft.tex"), None, Some(b"project"), Some(b"original")).unwrap();
+        assert_eq!(write_standalone(&target, b"standalone", Some(b"original"), false).unwrap_err(), "File changed on disk");
+        assert_eq!(std::fs::read(&target).unwrap(), b"project");
     }
 
     #[test]
