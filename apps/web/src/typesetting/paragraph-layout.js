@@ -690,14 +690,14 @@ export function installParagraphLayout(editor,profile){
     if(!paragraph||!editable.contains(paragraph))return;
     composingText=true;
     composingParagraph=paragraph;
-    // Change only CSS while the input method owns the editable DOM.
+    // Preserve the editable trailing space while the browser owns the IME range.
     const path=[];
     for(let node=paragraph;node!==editable;node=node.parentElement){
       path.unshift('>:nth-child('+([...node.parentElement.children].indexOf(node)+1)+')');
     }
     const selector='#editor .ProseMirror'+path.join('');
     compositionStyle.textContent=
-      selector+'{white-space:normal;overflow-wrap:anywhere;text-align:start}'+
+      selector+'{white-space:pre-wrap;overflow-wrap:anywhere;text-align:start}'+
       selector+' :is(.tex-paragraph-break,.tex-discretionary-hyphen,.tex-interchar-glue,.tex-line-strut){display:none}'+
       selector+' .tex-word-glue{white-space:inherit!important;word-spacing:normal!important;font-size:inherit!important;line-height:inherit!important}';
     document.head.append(compositionStyle);
