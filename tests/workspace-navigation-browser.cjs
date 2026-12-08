@@ -35,25 +35,24 @@ async function templateCards(container){
   assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),false,'Split toolbar initially folds');
   assert.equal(await page.locator('.ribbon-tabs').isVisible(),true,'Tabs remain visible when folded');
   await page.evaluate(async()=>{const storage=await navigator.storage.getDirectory();window.folder=await storage.getDirectoryHandle('workspace-navigation',{create:true});window.showDirectoryPicker=async()=>folder;});
-  await revealToolbar(page);await page.locator('[data-group=files]').click();
   const start=page.locator('#start-page');
   assert.equal(await start.isVisible(),false,'The browser launches the editor');
-  await page.locator('#open-start-page').click();
+  await revealToolbar(page);await page.locator('[data-group=files]').click();
   await start.waitFor();
-  const catalog=await templateCards(start);
+  await start.locator('[data-start-action=new]').click();
+  const projectTemplates=start.locator('#start-project-templates');
+  await projectTemplates.locator('[data-template-id]').first().waitFor();
+  const catalog=await templateCards(projectTemplates);
   assert.deepEqual(catalog.map(([id,,cover])=>[id,cover]),[
-    ['report-xetex','assets/templates/report-xetex.png'],['book-xetex','assets/templates/book-xetex.png'],
+    ['academic-paper-zh','assets/templates/projects/academic-paper-zh.png'],
+    ['cs-lab-report','assets/templates/projects/cs-lab-report.png'],
+    ['thesis-multifile','assets/templates/projects/thesis-multifile.png'],
+    ['math-homework','assets/templates/projects/math-homework.png'],
   ]);
   await page.keyboard.press('Escape');
   await start.waitFor({state:'hidden'});
   assert.match(await page.locator('.cm-content').textContent(),/Document typing/,'Leaving the start page preserves the source workspace');
-  await page.locator('#open-start-page').click();
-  page.once('dialog',d=>d.accept());await start.locator('[data-template-id=book-xetex]').click();
-  await start.waitFor({state:'hidden'});
-  await revealToolbar(page);await page.locator('[data-source-mode=source]').click();
-  const book=await readFile(resolve(root,'templates/bare-book-xetex.tex'),'utf8');
-  assert.equal(await page.locator('.cm-content').evaluate(content=>Array.from(content.children,line=>line.textContent).join('\n')),book.replace(/\r\n/g,'\n'));
-  await revealToolbar(page);await page.locator('[data-group=files]').click();await page.locator('#open-start-page').click();
+  await page.locator('[data-group=files]').click();
   page.once('dialog',d=>d.accept());await start.locator('[data-start-action=new-project]').click();
   await start.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('.project-file[data-path="main.tex"]'));
@@ -80,7 +79,9 @@ async function templateCards(container){
   await page.locator('.project-tree').click({button:'right'});await page.getByRole('menuitem',{name:/^(新建文件|New file)$/}).click();
   await page.locator('[data-add-files-tab=template]').click();
   const addFiles=page.locator('.add-files-dialog');
-  assert.deepEqual(await templateCards(addFiles),catalog,'Both entry points show the same names and compiled covers');
+  assert.deepEqual((await templateCards(addFiles)).map(([id,,cover])=>[id,cover]),[
+    ['report-xetex','assets/templates/report-xetex.png'],['book-xetex','assets/templates/book-xetex.png'],
+  ],'File templates remain available when adding a file');
   await addFiles.locator('[data-template-id=report-xetex]').click();
   await page.locator('.project-file[data-path="report.tex"]').waitFor();
   const report=await readFile(resolve(root,'templates/bare-report-xetex.tex'),'utf8');
@@ -132,21 +133,21 @@ async function templateCards(container){
   const desktopSource=desktop.locator('.cm-content');
   await desktopSource.click();await desktop.keyboard.press('Control+End');await desktop.keyboard.insertText('% Keep this draft');
   await desktop.evaluate(()=>{
-    window.exitRequests=0;window.prompts=0;
-    window.confirm=()=>{prompts++;return new Promise(resolve=>{window.answerDiscard=resolve;});};
+    window.exitRequests=0;
     menuAction('new');
   });
-  await desktop.waitForFunction(()=>window.prompts===1);
+  const confirmation=desktop.locator('.save-changes-dialog[open]');
+  await confirmation.waitFor();
   await desktop.evaluate(()=>{closeRequest();menuAction('quit');});
   await desktop.waitForTimeout(100);
   assert.match(await desktopSource.textContent(),/Keep this draft/,'Draft must survive while the desktop prompt is pending');
-  assert.deepEqual(await desktop.evaluate(()=>[prompts,exitRequests]),[1,0]);
-  await desktop.evaluate(()=>answerDiscard(false));
+  assert.equal(await confirmation.count(),1);
+  assert.equal(await desktop.evaluate(()=>exitRequests),0);
+  await confirmation.locator('[data-save-choice=cancel]').click();
   await desktopSource.press('End');await desktop.keyboard.insertText(' still editable');
   assert.match(await desktopSource.textContent(),/Keep this draft still editable/);
   await desktop.evaluate(()=>menuAction('quit'));
-  await desktop.waitForFunction(()=>prompts===2);
-  await desktop.evaluate(()=>answerDiscard(true));
+  await confirmation.locator('[data-save-choice=discard]').click();
   await desktop.waitForFunction(()=>exitRequests===1);
 
   await desktop.goto(url+'/?finder=1');
@@ -161,9 +162,6 @@ async function templateCards(container){
   await fallback.goto(url);
   await revealToolbar(fallback);
   await fallback.locator('[data-group=files]').click();
-  const openStart=fallback.locator('#open-start-page');
-  if(!await openStart.isVisible())await fallback.locator('[data-ribbon-group=file-document] .ribbon-group-toggle').click();
-  await openStart.click();
   const choose=fallback.waitForEvent('filechooser');
   await fallback.locator('#start-page [data-start-action=file]').click();
   await (await choose).setFiles({name:'local.tex',mimeType:'text/plain',

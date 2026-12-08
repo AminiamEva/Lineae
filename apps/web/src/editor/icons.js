@@ -102,6 +102,7 @@ const paths = {
   replace:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3',
   replaceAll:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3M6 21h12',
   close:'M6 6l12 12M18 6 6 18',
+  star:'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z',
   selectObjects:'M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5zM9 9h6v6H9z',
   stylePane:'M5 4v16M9 7h10M9 12h10M9 17h7',
   superscript:'M3 5h7M6.5 5v9M18 5v5m-3-2.5 3 3 3-3',
@@ -315,8 +316,7 @@ export function decorateToolbar(root) {
     'Literal fence':['fence','插入单个定界符 / Insert a literal delimiter',true],
     '\\prod':['product','插入连乘 / Insert a product',true],
     'Delete table':['delete','删除表格 / Delete table',true],
-    'Start page':['layout','启动页 / Start page',true],
-    'Save as':['save','另存为 / Save as',true],
+    open:['folderOpen','打开 .tex / Open .tex',true],
     'Open project':['folderOpen','打开工程 / Open project',true],
     'New project':['folderPlus','新建工程 / New project',true],
     'Attach asset folder':['folder','关联资源目录 / Attach asset folder',true],
@@ -331,6 +331,5 @@ export function decorateToolbar(root) {
     control.replaceChildren(icon(entry[0]));
     if(entry[2])control.append(document.createTextNode(label));
   }
-  root.querySelector('label.open[data-tool="open"]')?.prepend(icon('folder'));
   applyToolbarDescriptions(root);
 }

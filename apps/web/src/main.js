@@ -1,4 +1,5 @@
-import {handleStorageId} from './project/project.mjs';
+import {DirectoryHandleAdapter} from './project/project.mjs';
+import {handleStorageId} from './project/handle-storage.mjs';
 import {nativeEditorRange,sourceOffsetAtEditorPosition} from './editor/native-text/editor-range.mjs';
 import {canBeginProseFormula,projectMixedDocument,projectTextDocument} from './editor/native-text/projection.mjs';
 import {tableCellRanges} from './editor/native-text/table-cells.mjs';
@@ -55,10 +56,11 @@ import {installSettingsPanel} from './ui/settings-panel.js';
 import { buildHomeRibbon } from './ui/home-ribbon.js';
 import { activeStyleKey, documentClassFromSource, isChapteredDocument } from './ui/style-presets.mjs';
 import { buildRibbonGroups } from './ui/ribbon-groups.js';
-import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js';
+import { installCommandRibbons } from './ui/command-ribbon.js';
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
 import {installStartPage} from './ui/start-page.mjs';
+import {editRecentFile,recentBrowserHandle} from './ui/recent-files.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
 import { structuralProseDraft, sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
@@ -92,7 +94,7 @@ import { deleteTableKeepingScroll } from './editor/table-utils.js';
 import { createConfigStore } from './editor/config.mjs';
 import { compileKeybindings, installKeybindings } from './editor/keybindings.mjs';
 import defaultConfigYaml from '../config.yaml';
-import { askText, noticeDialog, promptDialog } from './editor/dialog.js';
+import { askText, noticeDialog, promptDialog, saveChangesDialog } from './editor/dialog.js';
 import { installDocumentFind } from './editor/find.js';
 import { DocumentImage, Subfigures, chooseImageFile, availableImagePath, insertLocalImage, insertSubfigures, insertSubfigureImage, replaceLocalImage, startImageCrop, installImageDrop, editTikzVisual } from './editor/image-node.js';
 import { installImagePanel } from './ui/image-panel.js';
@@ -2080,7 +2082,7 @@ function scheduleDesktopTitle(){
   clearTimeout(desktopTitleTimer);
   desktopTitleTimer=setTimeout(()=>{
     const project=projectExplorer?.model;
-    const atStart=startPage?.open;
+    const atStart=startPage?.coldStart;
     const name=atStart?'':(project?.file(project.activeFileId)?.path??filename).split(/[\\\\/]/).at(-1);
     const dirty=!atStart&&(project
       ? [...project.files.values()].some(file=>file.dirty)
@@ -2558,37 +2560,42 @@ function showSaveNotice(status,text){
   clearTimeout(saveNoticeTimer);
   status.textContent=text;
   status.hidden=false;
+  if(startPage?.open)startPage.report(text);
   saveNoticeTimer=setTimeout(()=>{
     if(status.textContent===text)status.hidden=true;
   },3200);
 }
-async function saveDocument(saveAs=false) {
-  if(replacingDocument)return;
+async function saveDocument(saveAs=false,{duringReplacement=false}={}) {
+  if(replacingDocument&&!duringReplacement)return false;
   if(savingFile){
     const status=document.querySelector('#status');
     status.hidden=false;status.textContent=t('正在保存，请稍候','Save in progress');
-    return;
+    return false;
   }
   savingFile=true;
-  saveProgress.textContent=t('正在保存…','Saving…');
+  const progress=t('正在保存…','Saving…');
+  saveProgress.textContent=progress;
   saveProgress.hidden=false;
+  if(startPage?.open)startPage.report(progress);
   try {
     const projectSave=projectExplorer?.active&&!saveAs;
     const snapshot=projectSave?null:await prepareExplicitSave();
-    if(!projectSave&&!snapshot)return;
-    if(projectSave)await projectExplorer.save();
-    else await writeDocument(snapshot,saveAs);
+    if(!projectSave&&!snapshot)return false;
+    if(projectSave)return await projectExplorer.save();
+    return await writeDocument(snapshot,saveAs,!duringReplacement);
   }finally{
     savingFile=false;
     saveProgress.hidden=true;
+    startPage?.clearReport(progress);
   }
 }
-async function writeDocument(snapshot,saveAs) {
-  const name=filename;
+async function writeDocument(snapshot,saveAs,allowDownload) {
+  const projectCopy=Boolean(projectExplorer?.active);
+  const name=filename.split('/').at(-1);
   const status=document.querySelector('#status');
   const text=withDocumentBom(snapshot.text);
   if(window.showSaveFilePicker) {
-    const previous=fileHandle;
+    const previous=projectCopy?null:fileHandle;
     const previousText=previous ? withDocumentBom(savedSource) : undefined;
     let handle=saveAs?null:previous;
     try {
@@ -2617,45 +2624,55 @@ async function writeDocument(snapshot,saveAs) {
     } catch(error) {
       if(!snapshot.isCurrentDocument())return;
       status.hidden=false;
-      if(error?.name==='AbortError'){showSaveNotice(status,t('已取消保存','Save cancelled'));return;}
+      if(error?.name==='AbortError'){showSaveNotice(status,t('已取消保存','Save cancelled'));return false;}
       const reason=String(error?.message ?? error);
       if(reason==='File changed on disk' || (previous && error?.name==='NotFoundError')) {
-        status.textContent=t('文件已在磁盘上更改，请检查原文件或另存为。草稿仍在编辑器中。',
-          'File changed on disk. Check the original or use Save As. Your draft is still open.');
-        return;
+        reportFileError(t('文件已在磁盘上更改，请检查原文件或另存为。草稿仍在编辑器中。',
+          'File changed on disk. Check the original or use Save As. Your draft is still open.'));
+        return false;
       }
-      status.textContent=t('保存失败','Save failed')+' · '+reason;
+      reportFileError(t('保存失败','Save failed')+' · '+reason);
       console.warn(t('保存','Save'),error);
-      await downloadProject(false,text,name);
-      return;
+      if(allowDownload)await downloadProject(false,text,name);
+      return false;
     }
-    if(!snapshot.isCurrentDocument())return;
+    if(!snapshot.isCurrentDocument())return false;
+    if(projectCopy){showSaveNotice(status,t('已保存副本','Copy saved'));return true;}
     fileHandle=handle;
     if(handle.name)filename=handle.name;
-    if(!projectExplorer?.active){
-      const key=await engineStorageKey(filename,new TextEncoder().encode(text),handle).catch(()=>null);
-      if(!snapshot.isCurrentDocument())return;
-      standaloneKey=key;persistStandaloneChoice();
-    }
+    const key=await engineStorageKey(filename,new TextEncoder().encode(text),handle).catch(()=>null);
+    if(!snapshot.isCurrentDocument())return false;
+    standaloneKey=key;persistStandaloneChoice();
     savedSource=snapshot.text;hasSavedFile=true;
     snapshot.commit();
+    rememberStandalone(handle,key);
     scheduleDesktopTitle();
     sourceView.refresh();
     const draft=sourceView.hidden?source():sourceView.value;
     showSaveNotice(status,draft===savedSource ? t('已保存','Saved') :
       t('已保存此前的版本，仍有未保存的更改','Saved snapshot. Newer changes are unsaved.'));
-    return;
+    return true;
   }
-  await downloadProject(false,text,name);
+  if(allowDownload)await downloadProject(false,text,name);
+  else reportFileError(t('此浏览器无法确认本地保存。请返回编辑器下载副本。','This browser cannot confirm a local save. Return to the editor to download a copy.'));
+  return false;
 }
+const standaloneHandlePrefix='lineae:document-engine:handle:';
 async function engineStorageKey(name,bytes,handle) {
   if(handle?.nativePath)return 'lineae:document-engine:path:'+handle.nativePath;
   if(handle?.isSameEntry){
     const id=await handleStorageId(handle);
-    if(id)return 'lineae:document-engine:handle:'+id;
+    if(id)return standaloneHandlePrefix+id;
   }
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   return 'lineae:document-engine:'+name+':'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+}
+function rememberRecent(kind,id){
+  if(id)void editRecentFile(kind,id,'touch').then(()=>startPage?.refreshRecents())
+    .catch(error=>console.warn('Lineae recent files',error));
+}
+function rememberStandalone(handle,key){
+  rememberRecent('file',handle?.nativePath??(key?.startsWith(standaloneHandlePrefix)?key.slice(standaloneHandlePrefix.length):null));
 }
 async function readStandalone(file) {
   const bytes=new Uint8Array(await file.arrayBuffer());
@@ -2676,6 +2693,7 @@ async function openStandalone(file,handle,contents,ask=true) {
   try {stored=localStorage.getItem(key);} catch {preferenceError=t('无法读取文档设置','Document settings unavailable');}
   standaloneChoice=['xelatex','lualatex','pdflatex'].includes(stored)?stored:'auto';
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
+  rememberStandalone(handle,key);
   startPage?.finish();
 }
 let replacingDocument=false;
@@ -2694,11 +2712,14 @@ async function approveDocumentReplacement(ask=true) {
   if(projectExplorer?.active){
     return projectExplorer.close(()=>!ask||!standaloneSession||standaloneSession.text===standaloneSession.savedSource||confirm(question));
   }
-  const draft=sourceView.hidden?source():sourceView.value;
+  const draft=currentDocumentText();
   const generation=documentGeneration;
-  if(ask&&draft!==savedSource&&!await confirm(question))return false;
-  return canLeaveDocument()&&generation===documentGeneration&&draft===(sourceView.hidden?source():sourceView.value);
+  const choice=ask&&draft!==savedSource?await saveChangesDialog(filename):'discard';
+  if(choice==='cancel'||!canLeaveDocument()||generation!==documentGeneration||draft!==currentDocumentText())return false;
+  if(choice==='save')return await saveDocument(false,{duringReplacement:true})&&currentDocumentText()===savedSource;
+  return true;
 }
+function currentDocumentText(){return sourceView.hidden?source():sourceView.value;}
 function useBlankDocumentSource(){
   blankTitleGeneration=documentGeneration;
   titleContextCache=null;
@@ -2714,6 +2735,10 @@ function newDocument(text=DEFAULT_DOCUMENT_SOURCE) {
 }
 async function replaceWithNewDocument(text) {
   if(!await approveDocumentReplacement())return;
+  loadNewDocument(text);
+  startPage?.finish();
+}
+function loadNewDocument(text) {
   if(!sourceView.hidden)setSourceMode(false,{focus:false});
   filename='lineae.tex';fileHandle=null;hasSavedFile=false;
   standaloneKey=null;standaloneChoice='auto';preferenceError='';standaloneHadBom=false;
@@ -2721,18 +2746,24 @@ async function replaceWithNewDocument(text) {
   if(text===DEFAULT_DOCUMENT_SOURCE)useBlankDocumentSource();
   selectGroup('home');
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
-  startPage?.finish();
+}
+async function closeDocument(){
+  const closed=await withDocumentReplacement(async()=>{
+    if(projectExplorer.active)return projectExplorer.close();
+    if(!await approveDocumentReplacement())return false;
+    loadNewDocument(DEFAULT_DOCUMENT_SOURCE);
+    return true;
+  });
+  if(closed)startPage.show({page:'home'});
 }
 function reportFileError(error){
   const kind=({EncodingError:'encoding',NotFoundError:'missing',NotAllowedError:'permission',SecurityError:'permission'})[error?.name]??'read';
-  document.querySelector('#status').dataset.fileError=kind;
+  const status=document.querySelector('#status');
+  status.dataset.fileError=kind;
   const message=String(error?.message??error);
   if(startPage?.open)startPage.report(message);
-  else {
-    const status=document.querySelector('#status');
-    status.hidden=false;
-    status.textContent=message;
-  }
+  status.hidden=false;
+  status.textContent=message;
 }
 function openDocument() {
   // A competing request was handled; do not launch a second fallback picker.
@@ -2745,7 +2776,7 @@ async function pickDocument() {
     selected=true;
     const file=await handle.getFile();
     const contents=await readStandalone(file);
-    await openStandalone(file,handle,contents,Boolean(window.lineaeDesktop||startPage?.open));
+    await openStandalone(file,handle,contents);
     return true;
   } catch(error) {
     if(selected){reportFileError(error);return true;}
@@ -2762,16 +2793,35 @@ async function pickDocument() {
     return false;
   }
 }
-document.querySelector('#download').addEventListener('click',()=>projectExplorer?.active?projectExplorer.save():downloadProject());
-async function requestOpenDocument(fallback=()=>document.querySelector('#file').click()){
-  if(window.showOpenFilePicker&&await openDocument())return;
-  fallback();
+function openRecent(entry){
+  const desktop=window.lineaeDesktop;
+  if(entry.kind==='project')return projectExplorer.openProject(false,null,async()=>desktop?.reopenRecentFile
+    ? window.lineaeProject.open(entry.id)
+    : DirectoryHandleAdapter.open(await recentBrowserHandle(entry,'readwrite')));
+  return withDocumentReplacement(async()=>{
+    if(!projectExplorer.active&&(entry.id===fileHandle?.nativePath||standaloneKey===standaloneHandlePrefix+entry.id)){
+      rememberRecent('file',entry.id);
+      startPage.finish();
+      return;
+    }
+    if(desktop?.reopenRecentFile){
+      const {file,handle}=await desktop.reopenRecentFile(entry.id);
+      await openStandalone(file,handle);
+    }else{
+      const handle=await recentBrowserHandle(entry,'read');
+      await openStandalone(await handle.getFile(),handle);
+    }
+  });
 }
-document.querySelector('.open').addEventListener('click',event=>{
-  if(!window.showOpenFilePicker)return;
-  event.preventDefault();
-  void requestOpenDocument();
+document.querySelector('#download').addEventListener('click',()=>{
+  startPage?.finish();
+  return projectExplorer?.active?projectExplorer.save():downloadProject();
 });
+async function requestOpenDocument(){
+  if(window.showOpenFilePicker&&await openDocument())return;
+  if(!startPage?.open)startPage.show({page:'open'});
+  document.querySelector('#file').click();
+}
 window.addEventListener('beforeunload',event=>{
   try { if((sourceView.hidden?source():sourceView.value)===savedSource)return; } catch {}
   event.preventDefault();
@@ -3664,7 +3714,11 @@ function resetPageZoom({source}={}) {
 const shortcutActions = {
   global: {
     save: (_context,event) => { if (!event.repeat) saveDocument(); },
-    open: () => document.querySelector('#file').click(),
+    filePage: () => startPage.show(),
+    open: () => startPage.show({page:'open'}),
+    browse: () => requestOpenDocument(),
+    newDocument: () => newDocument(),
+    closeDocument: () => window.lineaeDesktop ? closeDocument() : false,
     saveAs: () => saveDocument(true),
     newProject: () => document.querySelector('#project-new')?.click(),
     openProject: () => document.querySelector('#project-open')?.click(),
@@ -3810,7 +3864,8 @@ installKeybindings(window, {
   getBindings: () => config.bindings,
   nativeBindings,
   getContext(event) {
-    if(startPage?.open)return {element:event.target,scopes:[]};
+    if(event.target.closest?.('.save-changes-dialog'))return {element:event.target,scopes:[]};
+    if(startPage?.open)return {element:event.target,scopes:startPage.busy?[]:['global']};
     if(nativeTexPreview?.hasMathInput?.(event))
       return {element:event.target,nativeMath:true,scopes:['math','editor','system','global']};
     if(nativeTexPreview?.hasTextInput?.(event))
@@ -3839,6 +3894,7 @@ installKeybindings(window, {
     return { element:editor.view.dom, scopes };
   },
   run({scope,command},context,event) {
+    if(startPage?.open&&!['save','filePage','open','browse','newDocument','closeDocument','saveAs','newProject','openProject'].includes(command))return false;
     if((context.nativeText||context.nativeMath)&&scope==='editor'&&command==='find'){
       documentFind.show();return true;
     }
@@ -5785,6 +5841,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
   },
   applyChanges:changes => sourceView.applyChanges(changes),
   canOpen:()=>!replacingDocument&&canLeaveDocument(),
+  saveChanges:saveChangesDialog,
   approveOpen:newOrOpen => (sourceView.hidden?source():sourceView.value) === savedSource || confirm(newOrOpen
     ? t('保留当前单文件草稿并新建或打开工程？','Keep the current single-file draft and create or open a project?')
     : t('保留当前单文件草稿并打开工程？','Keep the current single-file draft and open a project?')),
@@ -5830,7 +5887,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
     nativeTexPreview?.refresh();
 
   },
-  opened() { startPage?.finish(); },
+  opened(adapter) { rememberRecent('project',adapter.root);startPage?.finish(); },
   saved(text) { savedSource = text; sourceView.refresh(); },
   changed() { nativeTexPreview?.refresh(); },
   error:reportFileError,
@@ -6455,7 +6512,7 @@ attachFolder.dataset.tool='assets';
 for(const control of [...tools.children]) {
   (control.hasAttribute('data-home') || control.tagName==='SELECT' || ['↶','↷','B','I','U','H'].includes(control.textContent)?home:insert).append(control);
 }
-const groups={files,home,insert,layout:layoutGroup,table:tableGroup,format:formatGroup,reference:referenceGroup,math:mathGroup};
+const groups={home,insert,layout:layoutGroup,table:tableGroup,format:formatGroup,reference:referenceGroup,math:mathGroup};
 headerFooterPanel=installHeaderFooterPanel({
   readState:()=>readPageFurniture(projectFileKind==='tex'?projectLayoutPreamble(projectExplorer?.model,documentParts.start,activeEngine):documentParts.start),
   onChange:applyFurnitureState,
@@ -6682,26 +6739,14 @@ const exportConfig=groupButton(files,['导出 YAML','Export YAML'],()=>{
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 exportConfig.hidden=true;
-const startPageButton=groupButton(files,['启动页','Start page'],()=>startPage.show());
-startPageButton.id='open-start-page';
-startPageButton.setAttribute('aria-haspopup','dialog');
-startPageButton.setAttribute('aria-controls','start-page');
-const saveAsButton=groupButton(files,['另存为','Save as'],()=>saveDocument(true));
-saveAsButton.dataset.tool='saveAs';
 const configurableFileTools=new Map([...files.querySelectorAll('[data-tool]')].map(control=>[control.dataset.tool,control]));
-const fileGroups=installFileRibbon(files);
-let releaseFileNavigation;
 function updateFileTools() {
   const order=config.value.interface.toolbar;
   for (const [name,control] of configurableFileTools) control.hidden=name==='language'||!order.includes(name);
   for (const name of order) {
     const control=configurableFileTools.get(name);
-    if (control && !control.hidden) control.parentElement.append(control);
+    if (control?.parentElement===files && !control.hidden) files.append(control);
   }
-  for (const group of fileGroups) group.section.hidden=!group.body.querySelector('.ribbon-command-grid > :not([hidden])');
-  files.refreshLayout({remeasure:true});
-  releaseFileNavigation?.();
-  releaseFileNavigation=installRovingFocus(files,{onActivate:control=>control.click()});
 }
 function applyImportedPreferences() {
   scheduleEngine();
@@ -6830,10 +6875,15 @@ function selectGroup(name) {
   if(name==='home')homeRibbon.refreshLayout?.();
 }
 let tableTabPinned=false,lastTableActive=false;
-for(const name of Object.keys(groups)) {
+for(const name of ['files',...Object.keys(groups)]) {
   const tab=document.createElement('button');tab.type='button';tab.dataset.group=name;
   tab.addEventListener('mousedown',event=>event.preventDefault());
-  tab.addEventListener('click',()=>{toolbarController.show();tableTabPinned=true;selectGroup(name);});tabs.append(tab);
+  if(name==='files'){
+    tab.setAttribute('aria-haspopup','dialog');
+    tab.setAttribute('aria-controls','start-page');
+    tab.onclick=()=>startPage.show();
+  }else tab.onclick=()=>{toolbarController.show();tableTabPinned=true;selectGroup(name);};
+  tabs.append(tab);
 }
 const imageTab=tabs.querySelector('[data-group=image]');
 if(imageTab)imageTab.hidden=true;
@@ -7018,7 +7068,7 @@ function syncImageTab(){
 }
 editor.on('selectionUpdate',syncImageTab);
 editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageTab();});
-ribbon.append(tabs,files,home,insert,layoutGroup,tableGroup,formatGroup,referenceGroup,mathGroup,imagePanel.panel,subfigurePanel.panel,headerFooterPanel.panel);header.append(ribbon);tools.remove();
+ribbon.append(tabs,home,insert,layoutGroup,tableGroup,formatGroup,referenceGroup,mathGroup,imagePanel.panel,subfigurePanel.panel,headerFooterPanel.panel);header.append(ribbon);tools.remove();
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
@@ -7063,12 +7113,11 @@ document.addEventListener('lineae-search-reveal',event=>{
   }else select();
 });
 decorateToolbar(ribbon);
+decorateToolbar(files);
 const tooltips=installTooltips(document.body,{document,language:language.value});
 for(const control of ribbon.querySelectorAll('button')) if(!control.closest('.ribbon-menu')) control.dataset.rovingItem='';
-installRovingFocus(tabs,{initial:Object.keys(groups).indexOf('home'),onActivate:control=>control.click()});
-for(const [name,panel] of Object.entries(groups)) {
-  if (name!=='files') installRovingFocus(panel,{onActivate:control=>control.click()});
-}
+installRovingFocus(tabs,{initial:1,onActivate:control=>control.click()});
+for(const panel of Object.values(groups))installRovingFocus(panel,{onActivate:control=>control.click()});
 const download=document.querySelector('#download');
 language.addEventListener('change',()=>{config.updateInterface({language:language.value});updateLanguage();});
 updateFileTools();updateLanguage();selectGroup('home');
@@ -7080,17 +7129,23 @@ installContextMenu(editor, paper, language, message => {
   status.textContent = message;
 });
 startPage=installStartPage({
+  tools:files,
   createDocument:newDocument,
   openFile:requestOpenDocument,
-  importFile:importSelectedFile,
   openProject:()=>projectExplorer.openProject(),
-  createProject:()=>projectExplorer.openProject('create'),
+  createProject:(template)=>projectExplorer.openProject('create',template),
+  openRecent,
+  save:saveDocument,
+  isProject:()=>projectExplorer.active,
+  closeDocument,
   onShow:scheduleDesktopTitle,
   onClose:()=>{
     nativeTexPreview.documentModeChanged?.();
     scheduleDesktopTitle();
   },
 });
+configurableFileTools.set('saveAs',document.querySelector('#start-page [data-tool=saveAs]'));
+updateFileTools();
 if(window.lineaeDesktop)startPage.show({initial:true});
 
 if(desktopEngineToggle()){
@@ -7103,7 +7158,7 @@ if(window.lineaeDesktop){
   const desktop=window.lineaeDesktop;
   const nativeActions={
     new:newDocument,
-    open:openDocument,
+    open:()=>startPage.show({page:'open'}),
     'open-project':()=>projectExplorer.openProject(),
     'close-window':()=>leaveDesktop(false),
     quit:()=>leaveDesktop(true),
@@ -7132,7 +7187,8 @@ if(window.lineaeDesktop){
     });
   }
   desktop.onMenuAction(action=>{
-    if(startPage.open&&!['new','open','open-project','close-window','quit'].includes(action))return;
+    if(startPage.busy&&!['close-window','quit'].includes(action))return;
+    if(startPage.open&&!['new','open','open-project','save','save-as','close-window','quit'].includes(action))return;
     if(Object.hasOwn(nativeActions,action))Promise.resolve().then(nativeActions[action]).catch(reportDesktopError);
   }).catch(reportDesktopError);
   desktop.onCloseRequested(()=>leaveDesktop(false).catch(reportDesktopError)).catch(reportDesktopError);

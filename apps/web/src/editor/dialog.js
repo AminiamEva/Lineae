@@ -128,3 +128,30 @@ export function confirmDialog({ title, confirm, cancel }) {
     cancelButton.focus();
   });
 }
+
+export function saveChangesDialog(name) {
+  return new Promise(resolve=>{
+    const dialog=document.createElement('dialog');
+    dialog.className='editor-dialog save-changes-dialog';
+    const title=document.createElement('label');
+    title.id='save-changes-title';
+    title.textContent=t(`要保存对「${name}」的修改吗？`,`Save changes to “${name}”?`);
+    dialog.setAttribute('aria-labelledby',title.id);
+    const actions=document.createElement('div');
+    actions.className='editor-dialog-actions';
+    const finish=choice=>{dialog.close();dialog.remove();resolve(choice);};
+    for(const [choice,zh,en] of [['save','保存','Save'],['discard','不保存','Don’t save'],['cancel','取消','Cancel']]){
+      const control=document.createElement('button');
+      control.type='button';
+      control.dataset.saveChoice=choice;
+      control.textContent=t(zh,en);
+      control.autofocus=choice==='cancel';
+      control.onclick=()=>finish(choice);
+      actions.append(control);
+    }
+    dialog.addEventListener('cancel',event=>{event.preventDefault();finish('cancel');});
+    dialog.append(title,actions);
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}

@@ -12,7 +12,9 @@ const server = createServer(async(req,res) => {
   catch { res.writeHead(404).end(); }
 });
 async function showFilePanel(page) {
-  await revealToolbar(page); await page.locator('[data-group=files]').click();
+  if(!await page.locator('#start-page').isVisible()){
+    await revealToolbar(page); await page.locator('[data-group=files]').click();
+  }
   await page.locator('#project-open').waitFor();
 }
 async function clickOpenProject(page) {
@@ -44,6 +46,7 @@ async function clickOpenProject(page) {
       window.showDirectoryPicker = async () => projectPickerTarget;
     });
     assert.equal(await page.locator('#project-new').isVisible(),true,'File panel offers New/Open project when no project is open');
+    await page.keyboard.press('Escape');
     await page.locator('#project-toggle').click();
     const emptyLayout=await page.evaluate(()=>{
       const tree=document.querySelector('.project-tree').getBoundingClientRect();
@@ -53,10 +56,11 @@ async function clickOpenProject(page) {
     });
     assert.deepEqual(emptyLayout,{visible:true,centered:true},'Empty file tree centers a New/Open project button');
     await page.locator('#project-toggle').click();
+    await showFilePanel(page);
     await page.locator('#project-new').click();
     await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='main.tex');
     assert.match(await page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text()),/\\documentclass(?:\[a4paper\])?\{article\}[\s\S]*\\begin\{document\}/);
-    assert.equal(await page.locator('#project-new').isHidden(),true,'New/Open project is hidden while a project is open');
+    await page.locator('#start-page').waitFor({state:'hidden'});
     await page.locator('[data-source-mode="split"]').click();
     const splitPage=page.locator('.tex-preview .document-page');
     assert.equal(await splitPage.getAttribute('inert'),'','Split uses a read-only rich preview');
@@ -98,19 +102,16 @@ async function clickOpenProject(page) {
     await draft.click();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText('% Async close probe');
     const savedMain=()=>page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text());
     const beforeClose=await savedMain();
-    await page.evaluate(()=>{window.originalConfirm=window.confirm;window.confirm=()=>new Promise(resolve=>{window.answerProjectClose=resolve;});});
+    const confirmation=page.locator('.save-changes-dialog[open]');
     await page.locator('#project-close').click();
-    await page.waitForFunction(()=>typeof window.answerProjectClose==='function');
-    await page.evaluate(()=>answerProjectClose(false));
+    await confirmation.locator('[data-save-choice=cancel]').click();
     await page.waitForFunction(()=>document.querySelector('#project-explorer').getAttribute('aria-busy')==='false');
     assert.equal(await page.locator('#project-explorer').isVisible(),true,'Cancelling the async close keeps the project open');
     assert.match(await draft.innerText(),/Async close probe/);
     assert.equal(await savedMain(),beforeClose);
-    await page.evaluate(()=>{window.confirm=window.originalConfirm;});
-    page.once('dialog',dialog=>dialog.accept());
     await page.locator('#project-close').click();
+    await confirmation.locator('[data-save-choice=discard]').click();
     await page.evaluate(()=>window.projectPickerTarget=window.testDirectory);
-    await showFilePanel(page);
     await page.locator('#project-toggle').click();
     await page.locator('#project-new-empty').click();
     await page.waitForFunction(() => document.querySelector('.tex-filename')?.textContent.includes('main.tex'));
@@ -226,8 +227,8 @@ async function clickOpenProject(page) {
     assert.match(await page.evaluate(async () => (await (await testDirectory.getFileHandle('refs.bib')).getFile()).text()), /bib edit/);
     assert.match(await page.locator('#project-explorer > [role=status]').textContent(), /drafts were retained.*main\.tex/);
     assert.equal(await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text()),'external');
-    page.once('dialog',dialog => dialog.accept());
     await page.locator('#project-close').click();
+    await confirmation.locator('[data-save-choice=discard]').click();
     await clickOpenProject(page);
     await page.waitForFunction(() => document.querySelector('.cm-content').textContent.includes('external'));
     assert.equal(await page.locator('#project-explorer').isVisible(), true,'Reopening also reveals the file tree');
@@ -241,6 +242,8 @@ async function clickOpenProject(page) {
     await writeFile(resolve(diskRoot,'sections/method.tex'),'Method.\r\n');
     await page.exposeFunction('nativeInvoke',async(command,args={})=>{
       if(command==='open_project')return diskRoot;
+      if(command==='list_recent_files')return [];
+      if(command==='edit_recent_file'||command==='set_document_title')return;
       assert.equal(command,'project_operation');assert.equal(args.root,diskRoot);
       const target=path=>{const result=resolve(diskRoot,path);assert.ok(result.startsWith(diskRoot+require('node:path').sep));return result;};
       if(args.operation==='checkpoint'){await writeFile(target('.lineae-state-'+args.target+'.json'),Uint8Array.from(args.bytes));return {};}

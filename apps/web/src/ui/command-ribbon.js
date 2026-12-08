@@ -55,18 +55,3 @@ export function installCommandRibbons({insert, format, reference, math, table, t
     ['table-appearance','表格样式','Table appearance','booktabs',['booktabs','Caption','label','Borders','Rule width']],
   ], 'table-edit', tableStyles);
 }
-
-export function installFileRibbon(panel) {
-  const definitions = [
-    ['file-document','文档','Document','sourceFile','#open-start-page, [data-tool="open"], [data-tool="saveAs"]'],
-    ['file-project','项目','Project','folder','#project-new, #project-open'],
-    ['file-resources','资源与下载','Assets & downloads','download','[data-tool="assets"], [data-tool="download"]'],
-  ];
-  const groups = definitions.map(([id,zh,en,iconName,selector]) => ({
-    id, zh, en, iconName, body:commandBody(panel.querySelectorAll(selector)),
-  }));
-  panel.classList.add('file-ribbon');
-  return buildRibbonGroups(panel, groups, () => [...groups].reverse()
-    .filter(group => !group.body.closest('.ribbon-group')?.hidden)
-    .map(group => group.id));
-}
