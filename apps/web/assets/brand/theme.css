@@ -7,34 +7,35 @@
   --lineae-logo-hue: 77;
   --lineae-brand: light-dark(var(--lineae-logo-light), var(--lineae-logo-dark));
   --lineae-brand-hover: light-dark(#cbd1bc, #565b49);
-  --lineae-on-brand: light-dark(#252820, #fafbf6);
+  --lineae-on-brand: light-dark(var(--lineae-native-ink), #fafafa);
   --lineae-accent-ink: light-dark(#515840, var(--lineae-logo-light));
-
-  --lineae-paper: light-dark(#e7e9e1, #2b2d27);
-  --lineae-workspace: light-dark(#eff0eb, #1d1f1a);
-  --lineae-panel: light-dark(#f5f6f1, #292d25);
-  --lineae-raised: light-dark(#fcfdf9, #30342b);
-  --lineae-field: light-dark(#fdfefb, #31362d);
-  --lineae-control: light-dark(#edf0e9, #33392e);
-  --lineae-ink: light-dark(#252820, #edf0e7);
-  --lineae-muted: light-dark(#555b4c, #b8bdad);
-  --lineae-divider: light-dark(#dce0d5, #44483d);
-  --lineae-border: light-dark(#7d856f, #868e77);
   --lineae-focus: light-dark(#586049, #c8d5bd);
 
   /* Retain the editor's project green for secondary selection. */
   --lineae-selected: light-dark(#d8e6ce, #3e5344);
-  --lineae-on-selected: light-dark(#334735, #e1efda);
+  --lineae-on-selected: var(--lineae-ink);
   --lineae-selected-edge: light-dark(#a6b49b, #81927e);
-  --lineae-hover: light-dark(#e6ece1, #383f33);
   --lineae-selection: color-mix(in srgb, var(--lineae-focus) 33%, transparent);
+
+  /* Neutral surfaces, typography and ordinary controls. */
+  --lineae-paper: light-dark(var(--lineae-white), #1e1e1e);
+  --lineae-workspace: light-dark(#f2f2f2, #161616);
+  --lineae-panel: light-dark(#f7f7f7, #262626);
+  --lineae-raised: light-dark(var(--lineae-white), #2c2c2c);
+  --lineae-field: light-dark(var(--lineae-white), #303030);
+  --lineae-control: light-dark(#efefef, #333);
+  --lineae-ink: light-dark(var(--lineae-native-ink), #ededed);
+  --lineae-muted: light-dark(#5e5e5e, #b8b8b8);
+  --lineae-divider: light-dark(#dedede, #454545);
+  --lineae-border: light-dark(#858585, #808080);
+  --lineae-hover: light-dark(#e8e8e8, #3a3a3a);
   --lineae-formatting-mark: color-mix(in srgb, var(--lineae-muted) 62%, transparent);
 
   --lineae-glass: color-mix(in srgb, var(--lineae-panel) 84%, transparent);
   --lineae-floating: color-mix(in srgb, var(--lineae-raised) 96%, transparent);
   --lineae-glass-highlight: light-dark(#ffffff70, #ffffff16);
   --lineae-glass-edge: light-dark(#ffffffc4, #ffffff24);
-  --lineae-shadow: light-dark(#252820, #000);
+  --lineae-shadow: #000;
   --lineae-shadow-soft: color-mix(in srgb, var(--lineae-shadow) 16%, transparent);
   --lineae-shadow-strong: color-mix(in srgb, var(--lineae-shadow) 28%, transparent);
   --lineae-scrim: color-mix(in srgb, var(--lineae-shadow) 42%, transparent);
@@ -46,13 +47,12 @@
 
   /* Editor overlays on the white TeX and TikZ rendering surfaces. */
   --lineae-white: #fff;
-  --lineae-native-ink: #202124;
-  --lineae-document-paper: light-dark(var(--lineae-white), #242426);
-  --lineae-document-ink: light-dark(var(--lineae-native-ink), #ededf0);
-  --lineae-document-rule: light-dark(#bbb, #606066);
+  --lineae-native-ink: #202020;
+  --lineae-document-paper: light-dark(var(--lineae-white), #242424);
+  --lineae-document-rule: light-dark(#bbb, #606060);
   --lineae-paper-ink: #4d5a3f;
-  --lineae-paper-mark: color-mix(in srgb, var(--lineae-paper-ink) 16%, transparent);
-  --lineae-paper-guide: color-mix(in srgb, var(--lineae-paper-ink) 45%, transparent);
+  --lineae-paper-mark: color-mix(in srgb, var(--lineae-native-ink) 16%, transparent);
+  --lineae-paper-guide: color-mix(in srgb, var(--lineae-native-ink) 36%, transparent);
 
   /* Syntax roles retain distinct hues for scanning source. */
   --lineae-syntax-keyword: light-dark(#6737a1, #c2a1f2);

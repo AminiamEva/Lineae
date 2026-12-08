@@ -8,8 +8,10 @@ const assert=require('node:assert/strict');
 const root=resolve(__dirname,'..','apps/web');const catalog=JSON.parse(require('node:fs').readFileSync(resolve(root,'templates/projects/catalog.json'),'utf8'));
 
 const colors = {
-  light: { brand:'rgb(213, 218, 200)', onBrand:'rgb(37, 40, 32)', selected:'rgb(216, 230, 206)' },
-  dark: { brand:'rgb(98, 102, 85)', onBrand:'rgb(250, 251, 246)', selected:'rgb(62, 83, 68)' },
+  light: { brand:'rgb(213, 218, 200)', onBrand:'rgb(32, 32, 32)', selected:'rgb(216, 230, 206)',
+    workspace:'rgb(242, 242, 242)', panel:'rgb(247, 247, 247)', control:'rgb(239, 239, 239)', ink:'rgb(32, 32, 32)' },
+  dark: { brand:'rgb(98, 102, 85)', onBrand:'rgb(250, 250, 250)', selected:'rgb(62, 83, 68)',
+    workspace:'rgb(22, 22, 22)', panel:'rgb(38, 38, 38)', control:'rgb(51, 51, 51)', ink:'rgb(237, 237, 237)' },
 };
 
 async function applySystemAppearance(page, scheme) {
@@ -63,10 +65,13 @@ const server=createServer(async(req,res)=>{
     await page.mouse.move(0,0);
     for (const scheme of ['dark','light']) {
       await applySystemAppearance(page,scheme);
+      const { brand, onBrand, workspace, control, ink }=colors[scheme];
       const primary=start.locator('[data-start-action=blank]');
       const [fill,text]=await readColors(primary);
-      assert.equal(fill,colors[scheme].brand,scheme+': start action uses the logo fill');
-      assert.equal(text,colors[scheme].onBrand,scheme+': start action has readable text');
+      assert.equal(fill,brand,scheme+': start action uses the logo fill');
+      assert.equal(text,onBrand,scheme+': start action has readable text');
+      assert.deepEqual(await readColors(page.locator('html')),[workspace,ink],scheme+': workspace and ink are neutral');
+      assert.deepEqual(await readColors(start.locator('[data-start-action=file]')),[control,ink],scheme+': ordinary actions are neutral');
     }
     await templates.locator('[data-template-id]').first().waitFor();
     const cards=await templates.locator('[data-template-id]').evaluateAll(async nodes=>{
@@ -115,6 +120,8 @@ const server=createServer(async(req,res)=>{
           await applySystemAppearance(page,scheme);
           assert.equal((await readColors(currentFile))[0],colors[scheme].selected);
           assert.equal((await readColors(source))[0],colors[scheme].selected);
+          assert.deepEqual(await readColors(page.locator('.tex-workspace')),
+            [colors[scheme].panel, colors[scheme].ink],scheme+': source workspace is neutral');
         }
         await page.locator('[data-source-mode=body]').click();
       }

@@ -48,12 +48,12 @@
 .tex-code .cm-editor {height:100%;font-size:16px}
 .tex-code .cm-focused {outline:0}
 .tex-code .cm-scroller {overflow:auto;font:16px/1.7 "JetBrains Mono",SFMono-Regular,Consolas,monospace}
-.tex-code .cm-content {padding:18px 0;caret-color:var(--lineae-focus)}
+.tex-code .cm-content {padding:18px 0;caret-color:var(--lineae-ink)}
 .tex-code .cm-line {padding-inline:20px}
 .tex-code .cm-gutters {background:var(--lineae-panel);color:var(--lineae-muted);border:none;padding-left:8px}
 .tex-code .cm-activeLine {background:color-mix(in srgb,var(--lineae-hover) 45%,transparent)}
 .tex-code .cm-activeLineGutter {background:var(--lineae-hover)}
-.tex-code .cm-cursor {border-left-color:var(--lineae-focus)}
+.tex-code .cm-cursor {border-left-color:var(--lineae-ink)}
 .tex-code .cm-editor .cm-selectionBackground,.tex-code .cm-editor.cm-focused .cm-selectionBackground {background:var(--lineae-selected)}
 .tex-code .cm-editor :is(.cm-searchMatch,.cm-selectionMatch) {background-color:var(--lineae-selection)}
 .tex-code .cm-editor .cm-searchMatch-selected {background-color:var(--lineae-brand);color:var(--lineae-on-brand)}

@@ -60,11 +60,11 @@ const commonFieldStyle = `
   }
   .delimiter-ghost { display:inline-flex; gap:.1em; pointer-events:none; vertical-align:baseline; }
   .delimiter-ghost-slot { position:relative; display:inline-flex; justify-content:center; align-items:center; width:.65em;
-    height:1em; border-radius:.15em; line-height:1; color:inherit; background:var(--lineae-selected); }
+    height:1em; border-radius:.15em; line-height:1; color:inherit; background:var(--lineae-control); }
   .delimiter-ghost-slot + .delimiter-ghost-slot { background:var(--lineae-hover); }
-  .delimiter-ghost-slot.is-active { box-shadow:inset 0 0 0 1px var(--lineae-focus); }
+  .delimiter-ghost-slot.is-active { background:var(--lineae-selected); box-shadow:inset 0 0 0 1px var(--lineae-focus); }
   .delimiter-ghost-slot.is-active::after { content:""; position:absolute; left:50%; top:12%; bottom:12%; width:1.5px;
-    border-radius:1px; background:var(--lineae-focus); translate:-50% 0; animation:delimiter-caret-blink .9s steps(1) infinite; }
+    border-radius:1px; background:currentColor; translate:-50% 0; animation:delimiter-caret-blink .9s steps(1) infinite; }
   @keyframes delimiter-caret-blink { 0%,49% { opacity:1; } 50%,100% { opacity:0; } }
   :host([data-lineae-editing]) :is(.ML__mathbf, .ML__mathbfit, .ML__bb, .ML__cal, .ML__frak, .ML__script, .ML__sans, .ML__tt) {
     background: var(--lineae-hover);
