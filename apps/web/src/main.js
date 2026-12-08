@@ -1700,8 +1700,17 @@ editor.on('update', ({transaction}) => {
     const restored=standaloneSourceHistory.transition(origin,transaction.before,transaction.doc,
       undoDepth(editor.state),isHistoryTransaction(transaction));
     if(restored!==undefined){
-      const next=sourceProjection(restored,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
-      if(next)next.editOrigin=standaloneSourceHistory.editOrigin(undoDepth(editor.state),transaction.doc);
+      const restoredDoc=transaction.doc.toJSON();
+      const editOrigin=standaloneSourceHistory.editOrigin(undoDepth(editor.state),transaction.doc);
+      let next=sourceProjection(restored,restoredDoc,{fragment:projectFileKind==='tex'});
+      // Identical space-only lines can hide which one was typed. Recover its
+      // source position through the verified edit that produced this draft.
+      if(!next && editOrigin?.index>=0){
+        const before=JSON.parse(editOrigin.snapshot);
+        const replay=standaloneParagraphDraft(editOrigin.text,null,editOrigin.snapshot,before,restoredDoc,editOrigin.index);
+        if(replay?.draft===restored)next=replay.projection;
+      }
+      if(next)next.editOrigin=editOrigin;
       paragraph={draft:restored,changes:textPatch(importedSource,restored),projection:next};
     }
   }
