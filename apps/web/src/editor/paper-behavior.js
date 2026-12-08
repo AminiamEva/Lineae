@@ -515,11 +515,16 @@ function paperFormatting(editor = null) {
           if(event.target!==view.dom)return false;
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
           if(!view.editable || composing || view.composing || event.isComposing || !event.cancelable)return false;
+          const deleting=event.inputType==='deleteContentBackward' || event.inputType==='deleteContentForward';
+          const typing=event.inputType==='insertText' && event.data && !/[\r\n]/.test(event.data);
+          if(!deleting && !typing)return false;
+          // The browser can move the caret before ProseMirror receives
+          // selectionchange, such as pressing End just before insertText.
+          view.domObserver.forceFlush();
+          view.domObserver.flush();
           const selection=view.state.selection;
           if(!(selection instanceof TextSelection))return false;
-          if(event.inputType==='deleteContentBackward' || event.inputType==='deleteContentForward')
-            return deleteBesideSpace(view,event,selection);
-          if(event.inputType!=='insertText' || !event.data || /[\r\n]/.test(event.data))return false;
+          if(deleting)return deleteBesideSpace(view,event,selection);
           const {empty,from,to,$from,$to}=selection;
           // Native editing can rebalance U+0020 to U+00A0 or remove it in a
           // collapsing paragraph. Keep the input and adjacent spaces in the model.
