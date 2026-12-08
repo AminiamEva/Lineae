@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "templates": [
+    {
+      "id": "academic-paper-zh",
+      "name": {
+        "zh": "中文期刊论文",
+        "en": "Chinese Journal Article"
+      },
+      "category": "academic",
+      "description": {
+        "zh": "含摘要、关键词、定理与证明、矩阵公式、三线表与 BibTeX 参考文献的期刊论文骨架。",
+        "en": "Journal article with abstract, keywords, theorem and proof, matrix equations, booktabs table and BibTeX references."
+      },
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "amssymb",
+        "amsthm",
+        "booktabs",
+        "graphicx",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex",
+        "refs.bib"
+      ],
+      "preview": "assets/templates/projects/academic-paper-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "partial",
+        "note": {
+          "zh": "LuaLaTeX + BibTeX 编译产出已核对。浏览器视图支持标题、摘要、定理、矩阵与表格；参考文献需编译后查看。",
+          "en": "Verified with LuaLaTeX + BibTeX. The browser view covers the title, abstract, theorems, matrices and tables; the reference list appears after compilation."
+        }
+      }
+    },
+    {
+      "id": "cs-lab-report",
+      "name": {
+        "zh": "计算机实验报告",
+        "en": "Computer Science Lab Report"
+      },
+      "category": "report",
+      "description": {
+        "zh": "面向算法与系统实验：目标、方法、伪代码、Python 代码清单、三线表结果与参考文献。",
+        "en": "Algorithm and systems report with objectives, method, pseudocode, Python listings, booktabs results and references."
+      },
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "amsmath",
+        "amssymb",
+        "booktabs",
+        "listings",
+        "algorithm2e",
+        "xcolor",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex",
+        "refs.bib"
+      ],
+      "preview": "assets/templates/projects/cs-lab-report.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "partial",
+        "note": {
+          "zh": "LuaLaTeX + BibTeX 编译产出已核对。代码清单在浏览器中是可编辑代码块；algorithm2e 算法浮动体显示为源码块，编译后为正式排版。",
+          "en": "Verified with LuaLaTeX + BibTeX. Listings appear as editable code blocks; the algorithm2e float is shown as a source block and typeset after compilation."
+        }
+      }
+    },
+    {
+      "id": "thesis-multifile",
+      "name": {
+        "zh": "多文件学位论文",
+        "en": "Multi-file Thesis"
+      },
+      "category": "thesis",
+      "description": {
+        "zh": "ctexbook 学位论文：封面、目录、三章正文、附录、TikZ 结构图、定理证明与参考文献。",
+        "en": "ctexbook thesis with title page, table of contents, three chapters, appendix, TikZ diagram, theorems and references."
+      },
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "amssymb",
+        "amsthm",
+        "booktabs",
+        "multirow",
+        "tikz",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex",
+        "chapters/ch1-introduction.tex",
+        "chapters/ch2-method.tex",
+        "chapters/ch3-experiment.tex",
+        "chapters/appendix-a.tex",
+        "refs.bib"
+      ],
+      "preview": "assets/templates/projects/thesis-multifile.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "partial",
+        "note": {
+          "zh": "LuaLaTeX + BibTeX 编译产出已核对（8 页，含目录与附录）。各章是独立文件，可分别编辑；目录与交叉引用由编译器生成。",
+          "en": "Verified with LuaLaTeX + BibTeX (8 pages including contents and appendix). Chapters are separate editable files; the contents list and cross-references are produced by the compiler."
+        }
+      }
+    },
+    {
+      "id": "math-homework",
+      "name": {
+        "zh": "数学作业与习题解答",
+        "en": "Mathematics Problem Set"
+      },
+      "category": "homework",
+      "description": {
+        "zh": "四道线性代数与概率习题，含矩阵、线性方程组、特征值、贝叶斯公式的完整解答。",
+        "en": "Four linear algebra and probability problems with full solutions: matrices, linear systems, eigenvalues and Bayes' rule."
+      },
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "amssymb",
+        "amsthm",
+        "enumitem",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/math-homework.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "full",
+        "note": {
+          "zh": "LuaLaTeX 编译产出已核对。公式、矩阵、分类讨论与证明环境在浏览器中可直接编辑。",
+          "en": "Verified with LuaLaTeX. Equations, matrices, cases and proof environments are all editable in the browser view."
+        }
+      }
+    }
+  ]
+}

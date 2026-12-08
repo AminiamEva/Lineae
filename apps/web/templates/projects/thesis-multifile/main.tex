@@ -1,0 +1,39 @@
+% !TEX program = lualatex
+% Lineae 项目模板 · 多文件学位论文 · CC0-1.0
+% 编译：lualatex → bibtex → lualatex → lualatex
+\documentclass[UTF8,12pt,a4paper,fontset=fandol,openany]{ctexbook}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{定理}[chapter]
+\newtheorem{lemma}[theorem]{引理}
+\newtheorem{definition}[theorem]{定义}
+\renewcommand{\proofname}{证明}
+
+\title{面向时序数据的轻量级异常检测方法研究}
+\author{李明\\ 示例大学 计算机学院\\ 指导教师：王华 教授}
+\date{2026 年 6 月}
+
+\begin{document}
+
+\frontmatter
+\maketitle
+\tableofcontents
+
+\mainmatter
+\include{chapters/ch1-introduction}
+\include{chapters/ch2-method}
+\include{chapters/ch3-experiment}
+
+\appendix
+\include{chapters/appendix-a}
+
+\backmatter
+\bibliographystyle{unsrt}
+\bibliography{refs}
+
+\end{document}

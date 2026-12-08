@@ -1,0 +1,113 @@
+% !TEX program = lualatex
+% Lineae 项目模板 · 数学作业与习题解答 · CC0-1.0
+% 编译：lualatex 两遍（无参考文献）
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\renewcommand{\proofname}{解}
+\setlist[enumerate]{itemsep=0.35em}
+
+\title{线性代数与概率论 习题一}
+\author{姓名\quad 学号\quad 班级}
+\date{2026 年 12 月}
+
+\begin{document}
+
+\maketitle
+
+\noindent
+本作业共四题，覆盖矩阵运算、线性方程组、特征值与全概率公式。请写出完整推理过程，
+只写答案不计分。
+
+\section*{习题 1（矩阵的秩）}
+
+设
+\begin{equation}
+  A = \begin{pmatrix}
+    1 & 2 & 3 \\
+    2 & 4 & 7 \\
+    3 & 6 & 10
+  \end{pmatrix},
+\end{equation}
+求 $A$ 的秩，并判断 $A$ 是否可逆。
+
+\begin{proof}
+对 $A$ 作初等行变换：
+\begin{align}
+  \begin{pmatrix} 1 & 2 & 3 \\ 2 & 4 & 7 \\ 3 & 6 & 10 \end{pmatrix}
+  &\xrightarrow{r_2 - 2r_1,\; r_3 - 3r_1}
+  \begin{pmatrix} 1 & 2 & 3 \\ 0 & 0 & 1 \\ 0 & 0 & 1 \end{pmatrix}
+  \xrightarrow{r_3 - r_2}
+  \begin{pmatrix} 1 & 2 & 3 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix}.
+\end{align}
+非零行有两行，故 $\operatorname{rank}(A) = 2 < 3$，矩阵不可逆。
+\end{proof}
+
+\section*{习题 2（线性方程组）}
+
+讨论参数 $a$ 取何值时，方程组
+\begin{equation}
+  \begin{cases}
+    x_1 + x_2 + x_3 = 1, \\
+    x_1 + a x_2 + x_3 = 2, \\
+    x_1 + x_2 + a x_3 = 3
+  \end{cases}
+\end{equation}
+有唯一解、无解或无穷多解。
+
+\begin{proof}
+系数行列式为
+\begin{equation}
+  \det A = \begin{vmatrix} 1 & 1 & 1 \\ 1 & a & 1 \\ 1 & 1 & a \end{vmatrix}
+  = (a-1)^{2}.
+\end{equation}
+当 $a \neq 1$ 时 $\det A \neq 0$，方程组有唯一解。当 $a = 1$ 时，三个方程分别化为
+$x_1 + x_2 + x_3 = 1$、$= 2$、$= 3$，彼此矛盾，故无解。因此不存在无穷多解的情形。
+\end{proof}
+
+\section*{习题 3（特征值与特征向量）}
+
+求矩阵
+\begin{equation}
+  B = \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}
+\end{equation}
+的全部特征值与对应的单位特征向量。
+
+\begin{proof}
+特征多项式为
+\begin{equation}
+  \det(B - \lambda I)
+  = (2-\lambda)^{2} - 1
+  = (\lambda - 1)(\lambda - 3),
+\end{equation}
+故特征值为 $\lambda_1 = 1$、$\lambda_2 = 3$。
+
+当 $\lambda_1 = 1$ 时，解 $(B - I)v = 0$ 得 $v_1 = t(1, -1)^{\mathsf{T}}$，
+单位化后为 $\frac{1}{\sqrt{2}}(1, -1)^{\mathsf{T}}$。
+当 $\lambda_2 = 3$ 时，同理得单位特征向量 $\frac{1}{\sqrt{2}}(1, 1)^{\mathsf{T}}$。
+\end{proof}
+
+\section*{习题 4（全概率公式）}
+
+甲、乙两个工厂生产同一种零件，产量分别占 60\% 与 40\%，次品率分别为 2\% 与 5\%。
+从全部产品中随机抽取一件，求它是次品的概率；若已知抽到次品，求它来自甲厂的概率。
+
+\begin{proof}
+设 $A$ 表示“抽到次品”，$F_1$、$F_2$ 分别表示产品来自甲厂、乙厂。由全概率公式
+\begin{equation}
+  P(A) = P(F_1)P(A \mid F_1) + P(F_2)P(A \mid F_2)
+       = 0.6 \times 0.02 + 0.4 \times 0.05
+       = 0.032.
+\end{equation}
+由贝叶斯公式
+\begin{equation}
+  P(F_1 \mid A) = \frac{P(F_1)P(A \mid F_1)}{P(A)}
+  = \frac{0.6 \times 0.02}{0.032}
+  = 0.375.
+\end{equation}
+\end{proof}
+
+\end{document}
