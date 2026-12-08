@@ -64,7 +64,7 @@ async function run(exe){
     const context=browser.contexts()[0];
     const page=context.pages()[0]??await context.waitForEvent('page');
     await page.waitForLoadState('domcontentloaded');
-    await page.locator('[data-source-mode=body]').waitFor({state:'visible'});
+    await page.locator('#start-page[open] [data-start-action=back]').click();
     const session=await context.newCDPSession(page);
     await page.exposeFunction('lineaeTestInput',(method,params)=>session.send(method,params));
     if(process.argv.includes('--large-layout')){

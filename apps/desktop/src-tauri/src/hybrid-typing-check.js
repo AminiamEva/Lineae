@@ -14,6 +14,9 @@ window.addEventListener('load', async () => {
     else resolve();
   };
   try {
+    const back = document.querySelector('#start-page[open] [data-start-action=back]');
+    if (!back) throw Error('the desktop start page did not open');
+    back.click();
     document.title = 'Lineae hybrid passed ' + JSON.stringify(await measureHybridTyping());
   } catch (error) {
     document.title = 'Lineae hybrid failed ' + error.message;
