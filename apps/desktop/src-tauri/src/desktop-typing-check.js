@@ -16,9 +16,10 @@ window.addEventListener('load', async () => {
   try {
     const blank = await until(() => document.querySelector('#start-page[open] [data-start-action=blank]'),'start page');
     blank.click();
-    const canvas = await until(() => panel()?.matches('[data-state=current]') &&
-      panel().querySelector('canvas'), 'initial Lua page');
-    canvas.click();
+    const prose = await until(() => document.querySelector('.document-page .ProseMirror[contenteditable=true]'), 'editable Lua page');
+    if (!panel()?.hidden || document.querySelector('#native-tex-toggle')?.dataset.engine !== 'lua')
+      throw Error('Default Lua editor must own the visible paper');
+    prose.focus();
     document.title = 'Lineae typing ready';
     const expected = 'First paragraph 正文';
     await until(() => document.querySelector('.document-page .ProseMirror')?.textContent === expected,
