@@ -1294,7 +1294,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   async function readSnapshot() {
     const input=getSnapshot?await getSnapshot():{source:getSource(),mainFile:'main.tex'};
-    const snapshot=getSnapshot&&engineToggle&&!singleDom?withEmptyWritingPaper(input):input;
+    const snapshot=getSnapshot&&engineToggle?withEmptyWritingPaper(input):input;
     const bibliography=suppliedBibliography(snapshot);
     return {...snapshot,authoredSource:input.source,signature:snapshot.signature??snapshot.source,bibliography,
       compilerSource:bibliography?bibliography.compileText(snapshot.source):snapshot.source,
