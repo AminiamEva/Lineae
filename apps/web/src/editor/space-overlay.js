@@ -375,6 +375,11 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
         const rect=rects.reduce((last, rect) => !last || rect.top>last.top+lineHeight/2 || (Math.abs(rect.top-last.top)<lineHeight/2 && rect.right>last.right) ? rect : last, null);
         let y=bounds.top+lineHeight/2, endY=rect?(rect.top+rect.bottom)/2:y;
         let endX=rect?.right??bounds.left+indent;
+        // Leaving a list retains its paragraph indent as a block margin.
+        // The list marker itself already identifies the gutter inside an item.
+        const marginIndent=block.hasAttribute('data-indent-level') && !block.closest('li')
+          ? Number.parseFloat(style.marginLeft)||0 : 0;
+        const indentStart=bounds.left-marginIndent;
         let indentEnd=bounds.left+indent;
         if(hybrid || editable.hasAttribute('data-lua-document')){
           const size=parseFloat(style.fontSize);
@@ -400,9 +405,9 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
         });
         mark.textContent='¶';
         marks.append(mark);
-        if(indent>0 && indentEnd>bounds.left+6) {
+        if((indent>0 || marginIndent>0) && indentEnd>indentStart+6) {
           const end=indentEnd-4;
-          marks.append(shape('line',{x1:bounds.left+2,y1:y,x2:end,y2:y,stroke:color,'stroke-width':1}));
+          marks.append(shape('line',{x1:indentStart+2,y1:y,x2:end,y2:y,stroke:color,'stroke-width':1}));
           marks.append(shape('line',{x1:end,y1:y-3,x2:end,y2:y+3,stroke:color,'stroke-width':1}));
         }
       }
