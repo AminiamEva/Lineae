@@ -1,3 +1,4 @@
+import {sourceOnlyRegions} from '../apps/web/src/typesetting/rtex/source-only.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Schema} from '@tiptap/pm/model';
@@ -456,4 +457,17 @@ test('edit routing follows nested source commands when neighboring immutable sub
   assert.equal(requiresSourceProjection(bare),false);
   assert.equal(requiresSourceProjection(doc([plain,s.node('raw')])),true);
   assert.equal(requiresSourceProjection(EditorState.create({doc:refDoc}).tr.insertText('!',2).doc),true);
+});
+
+test('source-only proof keeps all owned fragments or leaves the source visible',()=>{
+  const element={querySelector:selector=>selector.includes('.lua-atom-proof')?{}:null},owners=new Map([[7,{element}]]);
+  const line={x:1000,y:2000,w:2000,h:300,d:100};
+  const pages=new Map([[1,{dl:{page_width:5000,page_height:10000,lines:[line]}}]]);
+  const exact={page:1,first_line:1,last_line:1,xs:[1000],baselines:[2000]};
+  const regions=fragments=>sourceOnlyRegions({placements:[{par_id:7,fragments}]},pages,owners);
+  const [box]=regions([exact]).get(element);
+  assert.deepEqual([box.x,box.y,box.right,box.bottom],[.2,.17,.6,.21]);
+  assert.equal(regions([exact,{...exact,page:2}]).size,0);
+  assert.equal(regions([{...exact,approximate:true}]).size,0);
+  assert.equal(regions([{...exact,xs:[4000]}]).size,0);
 });

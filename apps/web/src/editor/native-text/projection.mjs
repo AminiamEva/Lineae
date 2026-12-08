@@ -3,7 +3,7 @@ import {escapeText} from '../../../latex/inline.mjs';
 import {tableCellRanges,verticalTableSelection} from './table-cells.mjs';
 import {containerParagraphRanges} from './containers.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
-import {structuralCommandAt,unwrapParagraphWrappers} from '../../../latex/blocks.mjs';
+import {structuralCommandAt,unwrapParagraphWrappers,paragraphIndentPrefix} from '../../../latex/blocks.mjs';
 import {displayEnvironment} from '../../../latex/math-environments.mjs';
 import {environmentEnd} from '../../../latex/tblr.mjs';
 import {sourceStructure} from '../../../latex/source-structure.mjs';
@@ -69,7 +69,7 @@ function proseBody(block,keepThrough) {
      (heading.title===heading.title.trimStart()&&keepThrough===leading+heading.titleFrom+heading.title.length)))
     return {leading:leading+heading.titleFrom,text:heading.title,heading:heading.name,headingEnd:leading+heading.end};
   const wrapper=unwrapParagraphWrappers(text);
-  const indent=/^\\(?:noindent|indent)(?![A-Za-z])[ \t]*/.exec(wrapper.text)?.[0].length??0;
+  const indent=paragraphIndentPrefix.exec(wrapper.text)?.[0].length??0;
   if(wrapper.from||indent)return {leading:leading+wrapper.from+indent,text:wrapper.text.slice(indent),wrapperEnd:leading+text.length};
   return {leading,text};
 }

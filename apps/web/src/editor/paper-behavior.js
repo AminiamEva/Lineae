@@ -538,7 +538,15 @@ function paperFormatting(editor = null) {
           if(!touchesSpace && !nativeGap)return false;
           event.preventDefault();
           const insert=()=>view.state.tr.insertText(event.data,from,to).scrollIntoView();
-          if(!view.someProp('handleTextInput',handler=>handler(view,from,to,event.data,insert)))view.dispatch(insert());
+          if(!view.someProp('handleTextInput',handler=>handler(view,from,to,event.data,insert))){
+            const tr=insert();
+            if(event.data===' ' && view.dom.hasAttribute('data-lua-document') && $from.sameParent($to) &&
+               ['paragraph','heading'].includes($from.parent.type.name) &&
+               !(view.state.storedMarks??$from.marks()).some(mark=>mark.type.name==='code')){
+              tr.addMark(from,from+1,view.state.schema.marks.typedSpace.create());
+            }
+            view.dispatch(tr);
+          }
           return true;
         },
         compositionupdate(_view,event) {

@@ -15,9 +15,12 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
   const before=revision();
   await page.locator('input#file').setInputFiles({name:'lines-and-cells.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
   await expect.poll(()=>paintedSourceAfter(before),{timeout:90000}).toBe(source);
-  await page.locator('.document-status input[type=range]').evaluate(el=>{
+  const zoomError=await page.locator('.document-status input[type=range]').evaluate(el=>{
     el.value='144';el.dispatchEvent(new Event('input',{bubbles:true}));
+    const canvas=document.querySelector('[data-native-page] canvas');
+    return Math.abs(canvas.getBoundingClientRect().height-canvas.parentElement.getBoundingClientRect().height);
   });
+  assert.ok(zoomError<=1,'Published page and visible ink must zoom together');
   const nextPaint=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   const click=async text=>{const point=await paperPoint(text);await page.mouse.click(point.x,point.y);};
   const firstPage=()=>Object.values(frame().pages)[0].dl;

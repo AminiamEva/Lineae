@@ -1,4 +1,4 @@
-//! Experimental, trusted-document-only rtex 0.0.8 host.
+//! Experimental, trusted-document-only rtex 0.0.9 host.
 //!
 //! The live renderer receives unchanged source. A separate disposable session
 //! observes editing geometry. Assets are staged from validated byte snapshots.
@@ -184,7 +184,7 @@ fn installed_rtex() -> PathBuf {
         if let Some(home) = std::env::var_os("HOME") {
             let path = PathBuf::from(home).join("Library")
                 .join("Application Support").join("Lineae")
-                .join("rtex-0.0.8-aarch64-apple-darwin").join("bin").join("rtex");
+                .join("rtex-0.0.9-aarch64-apple-darwin").join("bin").join("rtex");
             if path.is_file() { return path; }
         }
     }
@@ -192,7 +192,7 @@ fn installed_rtex() -> PathBuf {
     {
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             let path = PathBuf::from(local).join("Lineae")
-                .join("rtex-0.0.8-x86_64-pc-windows-msvc").join("bin").join("rtex.exe");
+                .join("rtex-0.0.9-x86_64-pc-windows-msvc").join("bin").join("rtex.exe");
             if path.is_file() { return path; }
         }
     }
@@ -767,7 +767,7 @@ impl Session {
         #[cfg(windows)]
         group.kill_on_drop(true).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         let mut child = group.spawn()
-            .map_err(|e| error("tool_missing", format!("Cannot start native TeX tool: {e}. Install rtex 0.0.8 and LuaLaTeX; set LINEAE_RTEX_PATH / RTEX_TEXLIVE_BIN if needed.")))?;
+            .map_err(|e| error("tool_missing", format!("Cannot start native TeX tool: {e}. Install rtex 0.0.9 and LuaLaTeX; set LINEAE_RTEX_PATH / RTEX_TEXLIVE_BIN if needed.")))?;
         let id = child.id();
         let stdout = child.inner().stdout.take().expect("piped stdout");
         let stderr = child.inner().stderr.take().expect("piped stderr");
@@ -1000,8 +1000,8 @@ impl Session {
             command
         };
         let version = self.tool(new_command().arg("--version"))?;
-        if version.trim() != "rtex 0.0.8" {
-            return Err(error("engine_version", format!("rtex 0.0.8 is required; found {}.", version.chars().take(120).collect::<String>())));
+        if version.trim() != "rtex 0.0.9" {
+            return Err(error("engine_version", format!("rtex 0.0.9 is required; found {}.", version.chars().take(120).collect::<String>())));
         }
         // Uses rtex's own support-file and TeX Live discovery, not a guessed layout.
         self.tool(new_command().arg("doctor"))?;
@@ -1974,7 +1974,7 @@ mod tests {
     /// Prose ownership is only accepted when rtex reports attributes on text
     /// glyphs outside math. This gate runs on both target platforms.
     #[test]
-    #[ignore = "requires the pinned real rtex 0.0.8 / LuaLaTeX CI toolchain"]
+    #[ignore = "requires the pinned real rtex 0.0.9 / LuaLaTeX CI toolchain"]
     fn real_native_text_observation() {
         for name in ["LINEAE_RTEX_PATH", "RTEX_TEXLIVE_BIN"] {
             assert!(!std::env::var_os(name).unwrap_or_else(|| panic!("{name} is required")).is_empty());
@@ -2036,7 +2036,7 @@ mod tests {
 
     /// Explicit remote CI gate only; this is not a JavaScript trust-dialog bypass.
     #[test]
-    #[ignore = "requires the pinned real rtex 0.0.8 / LuaLaTeX CI toolchain"]
+    #[ignore = "requires the pinned real rtex 0.0.9 / LuaLaTeX CI toolchain"]
     fn real_native_session() {
         for name in ["LINEAE_RTEX_PATH", "RTEX_TEXLIVE_BIN"] {
             let value = std::env::var_os(name).unwrap_or_else(|| panic!("{name} is required for this explicitly selected real-engine test"));

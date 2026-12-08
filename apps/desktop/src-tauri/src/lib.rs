@@ -297,8 +297,12 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         && std::env::args_os().any(|arg| arg == "--lineae-hybrid-typing-check");
     let entry = if native_smoke {
         "index.html?native-only-acceptance=1"
-    } else if native_input_review || typing_check || hybrid_typing {
+    } else if native_input_review || typing_check {
         "index.html?native-workspace=1"
+    } else if hybrid_typing {
+        "index.html?native-workspace=1&lua-surface=hybrid"
+    } else if std::env::args_os().any(|arg| arg == "--lua-surface=hybrid") {
+        "index.html?native-workspace=1&lua-surface=hybrid"
     } else {
         "index.html"
     };

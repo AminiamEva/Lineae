@@ -37,6 +37,12 @@ function measureRange(range, pageRect, zoom, rects) {
       segment.setStart(node, node === range.startContainer ? range.startOffset : 0);
       segment.setEnd(node, node === range.endContainer ? range.endOffset : node.length);
       appendRects(rects, segment.getClientRects(), pageRect, zoom);
+    } else if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains('tex-interchar-glue')) {
+      // Selected justification glue has width but zero height. Extend the
+      // preceding text band to cover the actual measured gap on this line.
+      const prev=rects.at(-1),gap=projectRect(node.getBoundingClientRect(),pageRect,zoom);
+      if(prev && !prev.object && gap.width>0 && gap.y>=prev.y && gap.y<=prev.y+prev.height &&
+          Math.abs(gap.x-prev.x-prev.width)<.25)prev.width=gap.x+gap.width-prev.x;
     } else if (node.nodeType === Node.ELEMENT_NODE && !isDecoration(node)) {
       if (isObject(node)) {
         // A formula or image participates as one object in a document range.

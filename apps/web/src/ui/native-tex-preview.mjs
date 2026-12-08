@@ -1,3 +1,5 @@
+import {sourceOnlyRegions,paintSourceOnly} from '../typesetting/rtex/source-only.mjs';
+import {compareProseBreaks} from '../typesetting/rtex/compare-prose-breaks.mjs';
 import {paragraphFrame} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {suppliedBibliography} from '../typesetting/rtex/supplied-bibliography.mjs';
 import {nativeEventOrder,nativeLayoutDelivery} from '../typesetting/rtex/frame-stream.mjs';
@@ -24,9 +26,8 @@ import {resolvePackages} from '../../latex/packages.mjs';
 import {readDelimiterPair} from '../editor/delimiter-input.js';
 import {separateRepeatedOwners} from '../editor/native-surface/repeated-owners.mjs';
 
-// Native LaTeX output is the primary page. The opt-in native input mode sends
-// supported keys, caret and IME through this surface into ProseMirror; the old
-// JS-formatted page and MathLive inputs stay available as the migration fallback.
+// Document editing belongs to ProseMirror. Split proof and the opt-in comparison
+// surface consume native page output from the same project snapshot.
 export function installNativeTexPreview({host,before,primary=false,documentZoom=100,richEditor,createRichPositionIndex,focusRichPage,focusRichOffset,focusRichMath,titleContext,commitTitle,titleBodyParagraph,isDocumentMode,splitHost,getSource,getSnapshot,isComposing,focusMathSlot,focusImage,listTikzDrawings,editTikzDrawing,openMeasuredDrawing,navigateReference,listSourceBlocks,openSourceBlock,continuationRegion,nativeTextEnvironment,continueNativeTextEnvironment,selectionRegions,foldedFiles,selectText,serializeTextSelection,commitMath,commitText,commitTextLines,commitInlinePaste,commitProjectRange,commitMixedSelection,canStartText,continuePendingProse,initialPageMetrics,onHeaderFooterPaper,commitInitialText,commitInitialMath,commitParagraphBreak,commitParagraphJoin,commitHardBreak,commitNewMath,commitAfterFormulaText,onEnvironmentChange,onStatusChange,onPageFrame,showTextCommands,history}) {
   const invoke=window.__TAURI__?.core?.invoke;
   if(!invoke) return {refresh(){},documentChanged(){},relocalize(){}};
@@ -142,6 +143,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   let mode='canvas',pdfWanted=null,pdfAttempt=null,pdfLayout=null;
   let captureDiagnostic=null,captureRecovery=null;
   let pdfGeometryAvailable=false,recordedVersions=null;
+  let unpaintedLayout=null;
   const recordedPages=new Map();
   const hasGeometry=()=>mode==='canvas'||pdfGeometryAvailable;
   let pollEpoch=0;
@@ -156,6 +158,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     closeButton.hidden=true;
     document.querySelector('header .tools').append(exportButton);
   }
+  const params=new URLSearchParams(location.search);
+  const singleDom=engineToggle && params.get('lua-surface')!=='hybrid' && params.get('native-only-acceptance')!=='1';
+  const observingDocument=()=>singleDom && isDocumentMode?.();
   let primaryRequested=engineToggle&&nativeWorkspaceRequested();
   let mountedSplit=null;
   const richPage=richEditor?.closest('.document-page');
@@ -213,7 +218,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     reflow?.();
     overlay?.painted();
   }
-  const overlay=engineToggle&&richPage?nativeParagraphOverlay(richEditor,panel,pages,()=>!current(),focusRichOffset,
+  const overlay=engineToggle&&!singleDom&&richPage?nativeParagraphOverlay(richEditor,panel,pages,()=>!current(),focusRichOffset,
     createRichPositionIndex?.()):null;
   const titleBlock=overlay&&titleContext?installNativeTitleBlock({pages,context:titleContext,commit:commitTitle,
     metrics:initialPageMetrics,fontSize:()=>parseFloat(getComputedStyle(richEditor).fontSize),
@@ -231,7 +236,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   const futureFrames=[];
   let geometryStamp=null,geometryOwners=null,lastSpans=null,boundDocument=null,awaitingReplacement=false;
   function spanPaths(snapshot){
-    if(!overlay)return undefined;
+    if(!overlay&&!singleDom)return undefined;
     return [...new Set([snapshot.mainFile,...(snapshot.editablePaths??[]),...(snapshot.richBindings?.keys()??[])].filter(Boolean))];
   }
   function bindDocument(revision,snapshot){
@@ -250,6 +255,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     return Boolean(binding && (!binding.doc || binding.doc===richEditor.editor.state.doc));
   }
   function recordSource(reply,snapshot){
+    if(singleDom){lastSpans=reply.sourceSpans;return;}
     if(!overlay)return;
     lastSpans=reply.sourceSpans;
     bindDocument(reply.sourceRevision,wantedSnapshot?.signature===snapshot.signature ? wantedSnapshot : snapshot);
@@ -297,7 +303,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     richEditing=false;
     overlay?.clear(retain);
   }
-  if(engineToggle && richPage){
+  if(overlay){
     richPage.addEventListener('focusin',()=>{
       if(active && isDocumentMode())showRichEditor();
     });
@@ -316,7 +322,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       void refresh();
     });
   }
-  const acceptsInput=()=>!primary||isDocumentMode?.();
+  const acceptsInput=()=>!primary||isDocumentMode?.()&&!singleDom;
   let draftInput=null;
   let compositionField=null;
   const composing=()=>isComposing()||Boolean(compositionField?.isConnected);
@@ -1067,7 +1073,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(engineToggle){
       exportButton.hidden=!active;
       controls.hidden=[...controls.children].every(control=>control.hidden);
-      status.hidden=!error;
+      status.hidden=true; // Engine-toggle workspaces already expose failures in document status.
       targetStatus.hidden=true;
     }
     editButton.setAttribute('aria-pressed',String(nativeEditing));
@@ -1297,13 +1303,13 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       compilerFiles:bibliography?.files??snapshot.files};
   }
   function needsHanMetrics(){
-    return active && engineToggle && !richComposition?.isConnected && isDocumentMode() &&
+    return !singleDom && active && engineToggle && !richComposition?.isConnected && isDocumentMode() &&
       richEditor?.hasAttribute('data-native-song') && !richEditor.hasAttribute('data-native-ctex');
   }
   function syncSnapshotMetrics(snapshot,doc){
     // A slow asset read may still be useful to the compositor, but its
     // preamble must not move a newer paragraph back to the old font/indent.
-    if(!isDocumentMode() || doc===richEditor?.editor?.state.doc)syncEditMetrics(snapshot.source);
+    if(!singleDom && (!isDocumentMode() || doc===richEditor?.editor?.state.doc))syncEditMetrics(snapshot.source);
   }
   function refresh(transaction) {
     if(transaction?.docChanged)titleBlock?.invalidate();
@@ -1311,13 +1317,33 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const fragment=step.slice?.content;
       return fragment && /\p{Script=Han}/u.test(fragment.textBetween(0,fragment.size,' ',node=>node.attrs.latex??''));
     }))syncEditMetrics(getSource());
-    if(richEditing){
+    if(richEditing||observingDocument()){
       exportButton.disabled=true;
       if(richRefreshFrame===null)
         richRefreshFrame=requestAnimationFrame(()=>{richRefreshFrame=null;void captureRichFrame();});
       return;
     }
     return captureRichFrame();
+  }
+  let sourceProof=null;
+  function presentSourceOnly(layout,snapshot){
+    if(!layout || !observingDocument() || layout.versions!==recordedVersions ||
+       layout.convergence?.state!=='Converged' || layout.versions.source_revision!==sourceRevision ||
+       !snapshot?.richBindings || snapshot.signature!==sentSnapshot?.signature ||
+       snapshot.richDocument!==richEditor.editor.state.doc)return;
+    if(sourceProof?.layout===layout && sourceProof.doc===snapshot.richDocument && sourceProof.zoom===zoomPercent)return;
+    const job={layout,doc:snapshot.richDocument,zoom:zoomPercent};
+    sourceProof=job;
+    const owners=bindRichSpans(snapshot.richBindings,lastSpans);
+    const regions=sourceOnlyRegions(layout,recordedPages,owners);
+    if(!regions.size)return;
+    const live=()=>sourceProof===job && active && observingDocument() && layout.versions===recordedVersions &&
+      snapshot.signature===sentSnapshot?.signature && job.doc===richEditor.editor.state.doc;
+    const paint=layout.pdf_fallback_registered
+      ? invoke('native_tex_pdf',{sessionId:session,sourceRevision,layoutVersion:layout.versions.layout_version})
+        .then(bytes=>live()&&paintSourceOnly(regions,bytes,live,zoomPercent/100))
+      : renderer.paintSourceLines(regions,live,zoomPercent/100);
+    void paint.catch(failure=>console.warn('Source block proof unavailable',failure));
   }
   async function captureRichFrame() {
     if(!active)return;
@@ -1337,6 +1363,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(overlay && snapshot.signature===sentSnapshot?.signature && boundDocument!==snapshot.richDocument){
         bindDocument(sourceRevision,snapshot);
       }
+      if(singleDom)presentSourceOnly(unpaintedLayout,snapshot);
       syncSnapshotMetrics(snapshot,doc);
     }catch(failure){
       if(attempt===generation&&!captureAgain)fail(failure);
@@ -1395,7 +1422,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(captureDiagnostic && ['Failed','CompiledWithErrors'].includes(event.compile?.state))event={...event,captureDiagnostic};
       captureDiagnostic=null;
     }
-    if((overlay||event.captureDiagnostic) && updating===generation && event.versions?.source_revision>sourceRevision &&
+    if((singleDom||overlay||event.captureDiagnostic) && updating===generation && event.versions?.source_revision>sourceRevision &&
         ['LayoutUpdate','ParagraphUpdate'].includes(event.event)){
       futureFrames.push(event);
       return;
@@ -1428,6 +1455,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           }
         }
         recordedVersions=event.versions;
+        if(singleDom)unpaintedLayout={...event,pages_changed:[]};
         for(const page of event.pages_changed??[])recordedPages.set(page.page,page);
         for(const page of recordedPages.keys())if(page>event.pages_total)recordedPages.delete(page);
         pdfLayout=event.pdf_fallback_registered&&event.convergence?.state==='Converged'?{versions:event.versions,placements:event.placements}:null;
@@ -1438,20 +1466,40 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         if(event.captureDiagnostic && captureRecovery?.presented && captureRecovery.revision===eventRevision)return;
         const detail=event.captureDiagnostic?.slice(-2400)??event.compile?.message??event.diagnostics?.map(item=>item.message).filter(Boolean).join('\n');
         error=detail||error||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
-        if(event.captureDiagnostic)void recoverCapture(eventRevision,detail);
+        if(event.captureDiagnostic&&!observingDocument())void recoverCapture(eventRevision,detail);
       } else {
-        if(mode==='canvas')renderer.accept(event);
+        if(observingDocument()){
+          if(event.event==='LayoutUpdate')presentSourceOnly(unpaintedLayout,wantedSnapshot);
+          if(event.event==='LayoutUpdate' && eventRevision===sourceRevision && event.convergence?.state==='Converged'){
+            renderedRevision=eventRevision;
+            error='';
+            if(sentSnapshot?.richDocument===richEditor.editor.state.doc && !composing() &&
+                wantedSnapshot?.signature===sentSnapshot.signature){
+              const snapshot=sentSnapshot,version=recordedVersions,attempt=generation;
+              // Measure after paint. A new edit, mode switch or layout supersedes this sample.
+              const compare=()=>{
+                if(attempt!==generation || !observingDocument() || !current() || version!==recordedVersions ||
+                    snapshot!==sentSnapshot || snapshot.richDocument!==richEditor.editor.state.doc)return;
+                const owners=bindRichSpans(snapshot.richBindings,lastSpans);
+                const comparison=compareProseBreaks(paragraphFrame(event,recordedPages,owners),richEditor.editor.view);
+                panel.dispatchEvent(new CustomEvent('lineae-layout-comparison',{detail:{revision:eventRevision,...comparison}}));
+              };
+              if(window.requestIdleCallback)window.requestIdleCallback(compare);
+              else requestAnimationFrame(compare);
+            }
+          }
+        }else if(mode==='canvas')renderer.accept(event);
         else if(event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);
       }
-    } else if(event.event==='Diagnostics' && event.items?.length) {
-      error=event.items.map(item=>item.message??String(item)).join('\n').slice(0,2400);
+    } else if(event.event==='Diagnostics' && event.items?.some(item=>item.severity==='error')) {
+      error=event.items.filter(item=>item.severity==='error').map(item=>item.message??String(item)).join('\n').slice(0,2400);
     }
   }
   async function start() {
     if(active)return;
     const attempt=++generation;
     active=true;opening=true;error='';terminal=false;renderedRevision=-1;mode='canvas';pdfWanted=null;pdfRendered=-1;
-    if(primary){nativeEditing=true;targetArmed=true;}
+    if(primary&&!singleDom){nativeEditing=true;targetArmed=true;}
     syncPresentation();renderStatus();
     try {
       const doc=richEditor?.editor?.state.doc;
@@ -1465,6 +1513,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         return;
       }
       if(!opened) {
+        if(singleDom){opening=false;fail('LuaLaTeX host unavailable');return;}
         primaryRequested=false;
         if(engineToggle)selectDesktopEngine(false,{remember:false});
         await stop();
@@ -1476,7 +1525,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     } catch(failure) {
       if(attempt!==generation)return;
       opening=false;
-      if(!engineToggle){fail(failure);return;}
+      if(!engineToggle||singleDom){fail(failure);return;}
       primaryRequested=false;
       selectDesktopEngine(false,{remember:false});
       await stop();
@@ -1661,6 +1710,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     else renderer.redraw();
   }
   function syncPresentation(){
+    richEditor?.toggleAttribute('data-lua-document',Boolean(observingDocument()&&primaryRequested));
     const nextSplit=active&&primary?splitHost?.()??null:null;
     if(mountedSplit!==nextSplit){
       if(mountedSplit){
@@ -1679,7 +1729,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     document.body.classList.toggle('native-tex-open',active&&!primary);
     document.body.classList.toggle('native-tex-primary-open',active&&primary&&acceptsInput());
     document.body.classList.toggle('native-tex-hybrid',Boolean(active&&primary&&engineToggle&&richPage&&acceptsInput()));
-    if(!acceptsInput()){
+    if(!acceptsInput()&&!singleDom){
       titleBlock?.reset();
       leaveRichEditor();
       input.blur();draftInput=null;queuedInput.length=0;
@@ -1906,7 +1956,18 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     },
     documentModeChanged(){
       if(!primaryRequested)return;
-      if(active){syncPresentation();refresh();return;}
+      if(active){
+        syncPresentation();
+        if(mountedSplit && unpaintedLayout){
+          const layout=unpaintedLayout;
+          // Retain geometry for rebinding when returning from the proof to Document.
+          if(layout.versions===recordedVersions){
+            if(mode==='canvas')renderer.accept({...layout,pages_changed:[...recordedPages.values()]});
+            else void fallback(null,layout.versions.source_revision);
+          }
+        }
+        refresh();return;
+      }
       if(isDocumentMode?.()||splitHost?.())void start();
     },
     setDocumentZoom:value=>{if(primary)setNativeZoom(value);},
@@ -1927,9 +1988,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(!nativeEditing||richEditing||!active||!isDocumentMode?.())return undefined;
       return current()&&observation&&!pendingEdit?selectedSource():null;
     },
-    pagePresentation:()=>panel.dataset.pagePresentation,
+    pagePresentation:()=>singleDom&&!mountedSplit?null:panel.dataset.pagePresentation,
     togglePagePresentation(){
-      if(!primary)return false;
+      if(!primary||singleDom&&!mountedSplit)return false;
       panel.dataset.pagePresentation=panel.dataset.pagePresentation==='pages'?'flow':'pages';
       if(active&&!panel.hidden){
         redrawPresentation();

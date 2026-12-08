@@ -55,7 +55,7 @@ This is a separate **prerelease**, not an update to the stable release.
 - Both packages, checksums, exact tracked source, denominator samples and an authored LuaLaTeX project fixture are included.
 - No Intel Mac or Linux package is part of this preview.
 - Packages retain the stable application's identifier and preference storage; back up documents and exported preferences.
-- LuaLaTeX opens in Document mode by default. Both downloads include rtex 0.0.8 and its support files. A local LuaLaTeX installation and explicit document trust are required.
+- LuaLaTeX opens in Document mode by default. Both downloads include rtex 0.0.9 and its support files. A local LuaLaTeX installation and explicit document trust are required.
 - Use the engine button in the bottom-right status bar to switch between the native LuaLaTeX document and the existing XeLaTeX-aligned editor.
 - Native editing coverage and remaining gaps are recorded in the compatibility inventory.
 

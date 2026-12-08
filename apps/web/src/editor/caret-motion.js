@@ -1,3 +1,4 @@
+import {clickedLineEndRect} from './visual-line-end.mjs';
 import { createSelectionMotion, measureSelection, projectRect } from './selection-motion.js';
 
 const MOVE_EASING = 'cubic-bezier(.22,.62,.27,1)';
@@ -29,6 +30,8 @@ function nativeCaretRect(selection) {
 }
 
 function caretPlacement(view, selection, rowDirection, previousTop, preferred) {
+  const clicked=clickedLineEndRect(view);
+  if(clicked)return {rect:clicked,affinity:'upstream'};
   const native = { rect: nativeCaretRect(selection), affinity: 'native' };
   if (native.rect && !preferred && (!rowDirection || previousTop === undefined)) return native;
 

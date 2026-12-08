@@ -15,7 +15,7 @@ const textSymbols = {
   textdagger: '†', textdaggerdbl: '‡', textperthousand: '‰', textnumero: '№',
   textlangle: '⟨', textrangle: '⟩', guillemotleft: '«', guillemotright: '»',
 };
-const simpleCommands = { LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©', ldots: '…', dots: '…' };
+const simpleCommands = { space: ' ', LaTeX: 'LaTeX', TeX: 'TeX', copyright: '©', ldots: '…', dots: '…' };
 export const textCommands = Object.freeze({ ...textSymbols, ...simpleCommands });
 export const escapeText = text => text.replace(/[\u00A0\\{}%$&#_^~§¶•…–—‘’“”®™©]/g, char => ({
   '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}', '\u00A0': '~',

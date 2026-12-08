@@ -3,7 +3,7 @@ const {createInterface} = require('node:readline');
 const {resolve} = require('node:path');
 
 const tex = resolve('.native-tex/texlive');
-const rtex = resolve('.native-tex/rtex/rtex-0.0.8-x86_64-pc-windows-msvc');
+const rtex = resolve('apps/desktop/src-tauri/resources/rtex');
 const app = spawn(resolve('apps/desktop/src-tauri/target/debug/lineae.exe'), ['--lineae-typing-check'], {
   stdio: ['ignore', 'inherit', 'pipe'],
   env: {...process.env,

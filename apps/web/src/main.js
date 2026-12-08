@@ -44,7 +44,7 @@ import {splicePreamble} from './project/include-document.mjs';
 import {installFloatingToolbar} from './ui/floating-toolbar.js';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
-import {visualLineEnd} from './editor/visual-line-end.mjs';
+import {visualLineEnd,rememberLineEnd} from './editor/visual-line-end.mjs';
 import {installEnableCtex} from './ui/enable-ctex.mjs';
 import {analyzeCtexSource,hasHanDocumentText,setCtexEnabled} from '../latex/ctex-source.mjs';
 import {resolveChineseProfile} from '../latex/chinese-profile.mjs';
@@ -135,7 +135,7 @@ import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { Plugin, Selection, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import {canSplit} from '@tiptap/pm/transform';
-import { DOMParser as ProseMirrorParser, Fragment } from '@tiptap/pm/model';
+import { DOMParser as ProseMirrorParser, DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {changeTableColumns} from './editor/table-columns.mjs';
 import {preserveReleasedCellSelection} from './editor/table-selection.mjs';
@@ -294,6 +294,13 @@ const LanguageCodeBlock = withoutModShortcuts(CodeBlock).extend({
       ['code', { class: language ? this.options.languageClassPrefix + language : null }, 0]];
   },
 });
+// A typed space is ordinary prose unless TeX would discard it at an edge
+// or merge it with a neighboring space. Imported explicit commands retain their spelling.
+const TypedSpace=Mark.create({
+  name:'typedSpace',inclusive:false,
+  parseHTML:()=>[{tag:'span[data-typed-space]'}],
+  renderHTML:()=>['span',{'data-typed-space':''},0],
+});
 const TextCommand = Mark.create({
   name: 'textCommand',
   inclusive: false,
@@ -317,7 +324,30 @@ const TheoremBlock = Node.create({
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
   addAttributes:()=>({source:{default:''}}),
-  addNodeView:()=>pictureNodeView,
+  addNodeView:()=>props=>{
+    const picture=pictureNodeView(props);
+    const {node,getPos}=props;
+    const dom=picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom;
+    const proof=document.createElement('span');
+    const source=document.createElement('span');
+    // Preserve the direct children used by the existing specialized renderers.
+    for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
+    proof.className='lua-atom-proof';
+    const edit=document.createElement('button');
+    edit.type='button';edit.className='lua-atom-edit';edit.append(icon('ban'));
+    edit.title=edit.ariaLabel=t('仅可编辑源码','Edit in source');
+    const open=()=>{
+      const block=nativeSourceBlocks().find(block=>block.position===getPos());
+      if(block)void openNativeSourceBlock(block);
+      else setSourceMode(true);
+    };
+    edit.onclick=open;
+    dom.addEventListener('dblclick',event=>{
+      if(dom.closest('[data-lua-document]')&&!edit.contains(event.target)&&!dom.querySelector('[data-picture-editable]'))open();
+    });
+    dom.append(proof,edit);
+    return {dom,ignoreMutation:()=>true,stopEvent:event=>edit.contains(event.target)||Boolean(picture?.stopEvent?.(event))};
+  },
   parseHTML:()=>[{tag:'pre[data-raw]',priority:1000,getAttrs:element=>{
     try {
       const source=JSON.parse(element.getAttribute('data-raw-source'));
@@ -639,22 +669,10 @@ function exitEmptyListItem(editor) {
   const item=$from.node(itemDepth);
   const hasNestedList=item.content.content.some(child=>['bulletList','orderedList'].includes(child.type.name));
   if (item.textContent.trim() || hasNestedList) return false;
-  let listLevels=0;
-  for (let depth=1;depth<=$from.depth;depth++) {
-    if (['bulletList','orderedList'].includes($from.node(depth).type.name)) listLevels++;
-  }
   editor.view.focus();
   let lifted=false;
   while (editor.commands.liftEmptyBlock()) lifted=true;
-  if (!lifted) return false;
-  const position=editor.state.selection.$from.before();
-  const paragraph=editor.state.doc.nodeAt(position);
-  if (paragraph?.type.name==='paragraph') {
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(position,undefined,{
-      ...paragraph.attrs, indent:false, indentLevel:listLevels,
-    }));
-  }
-  return true;
+  return lifted;
 }
 const codeFenceLanguages = new Set(('bash c cpp csharp css dart dockerfile elixir erlang go haskell html ini '+
   'java javascript js json jsonc kotlin latex less lua makefile markdown md perl php plaintext py python r ruby '+
@@ -677,7 +695,7 @@ function applyCodeFenceLanguage(editor) {
 }
 let hashHeading=null;
 function typeHybridHeading(view,from,to,text){
-  if(!document.body.classList.contains('native-tex-rich-edit')||view.composing||from!==to)return false;
+  if(!(view.dom.hasAttribute('data-lua-document')||document.body.classList.contains('native-tex-rich-edit'))||view.composing||from!==to)return false;
   const {doc,selection}=view.state;
   const pos=doc.resolve(from);
   const continuing=hashHeading?.doc===doc&&hashHeading.pos===from&&pos.parent.type===view.state.schema.nodes.heading;
@@ -958,7 +976,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -983,6 +1001,20 @@ function installMarginSelection(editor,page,paper) {
       .setSelection(TextSelection.between(doc.resolve(from),doc.resolve(to)))
       .scrollIntoView());
   };
+  for(const type of ['pointerdown','keydown','beforeinput','compositionstart','focusout'])page.addEventListener(type,()=>rememberLineEnd(editor.view,null),true);
+  page.addEventListener('click',event=>{
+    if(event.detail!==1 || event.shiftKey || event.button!==0 || !editor.state.selection.empty ||
+        !document.getSelection()?.isCollapsed || !editor.view.dom.hasAttribute('data-lua-document') ||
+        event.target.closest('math-field,[contenteditable=false]'))return;
+    const block=event.target.closest('p,h1,h2,h3,pre');
+    if(!block || !editor.view.dom.contains(block))return;
+    const end=visualLineEnd(editor.view,block,event.clientX,event.clientY);
+    if(!end?.upstream || !end.endpoint)return;
+    const pos=editor.view.posAtDOM(end.endpoint.node,end.endpoint.offset);
+    if(pos!==editor.state.selection.head)editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,pos)));
+    rememberLineEnd(editor.view,end);
+    document.getSelection().collapse(end.endpoint.node,end.endpoint.offset);
+  });
   page.addEventListener('mousedown',event=>{
     if (event.button!==0 || event.isComposing) return;
     const paperRect=paper.getBoundingClientRect();
@@ -996,7 +1028,12 @@ function installMarginSelection(editor,page,paper) {
       if(end){
         const pos=head.start()+end.offset;
         editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,event.shiftKey?editor.state.selection.anchor:pos,pos)));
-        editor.view.focus();event.preventDefault();
+        editor.view.focus();
+        if(!event.shiftKey && end.endpoint){
+          rememberLineEnd(editor.view,end);
+          document.getSelection().collapse(end.endpoint.node,end.endpoint.offset);
+        }
+        event.preventDefault();
       }
       return;
     }
@@ -1272,7 +1309,7 @@ button('$',()=>insertMath());
 button('$$',()=>insertMath(true)).dataset.shortcut='editor.insertDisplayMath';
 const projectDocument=new ProjectDocumentSession();
 let projection, syncApplying = false, syncPending = false, sourceToolbar, projectExplorer, projectFileKind, projectPresentation;
-installWordWrapping(editor.view,()=>!syncApplying && document.body.classList.contains('native-tex-hybrid'),isMac);
+installWordWrapping(editor.view,()=>!syncApplying && (editor.view.dom.hasAttribute('data-lua-document')||document.body.classList.contains('native-tex-hybrid')),isMac);
 function currentExternalLabels(){
   const project=projectExplorer?.model;
   if(!project?.mainFileId||!editor?.state)return [];
@@ -2100,10 +2137,11 @@ function scheduleDesktopTitle(){
   clearTimeout(desktopTitleTimer);
   desktopTitleTimer=setTimeout(()=>{
     const project=projectExplorer?.model;
-    const name=(project?.file(project.activeFileId)?.path??filename).split(/[\\\\/]/).at(-1);
-    const dirty=project
+    const atStart=startPage?.open;
+    const name=atStart?'':(project?.file(project.activeFileId)?.path??filename).split(/[\\\\/]/).at(-1);
+    const dirty=!atStart&&(project
       ? [...project.files.values()].some(file=>file.dirty)
-      : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource;
+      : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource);
     if(sentDesktopTitle?.name===name&&sentDesktopTitle.dirty===dirty)return;
     const requested={name,dirty};
     sentDesktopTitle=requested;
@@ -3490,7 +3528,7 @@ paginationButton.addEventListener('click',()=>{
   updatePaginationButton();
 });
 function updatePaginationButton(){
-  const nativeMode=nativeTexPreview?.pagePresentation?.()??(nativeWorkspaceRequested()?'pages':null);
+  const nativeMode=nativeTexPreview?.pagePresentation?.();
   const pages=(nativeMode??typesetPagination?.getMode())==='pages';
   paginationButton.textContent=pages?t('分页','Pages'):t('连续流','Continuous');
   paginationButton.dataset.mode=pages?'pages':'flow';
@@ -4837,7 +4875,7 @@ function nativeSourceBlocks(){
     const from=base+block.from+block.raw.length-block.raw.trimStart().length,to=from+raw.length;
     const label=raw.split(/\r?\n/,1)[0].slice(0,64);
     const edit=type!=='raw'&&!/[\r\n]/.test(raw)?{position,from,to,kind:'command'}:null;
-    results.push({path,fileId,text,from,to,label:label===raw?label:`${label}…`,edit});
+    results.push({position,path,fileId,text,from,to,label:label===raw?label:`${label}…`,edit});
   });
   return results;
 }
@@ -7254,13 +7292,13 @@ startPage=installStartPage({
   },
 });
 
+if(window.lineaeDesktop)startPage.show({initial:true});
 if(desktopEngineToggle()){
   load(DEFAULT_DOCUMENT_SOURCE,false);
   useBlankDocumentSource();
   nativeTexPreview.documentModeChanged?.();
 }
 if(window.lineaeDesktop){
-  startPage.show({initial:true});
   const desktop=window.lineaeDesktop;
   const nativeActions={
     new:newDocument,

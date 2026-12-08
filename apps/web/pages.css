@@ -2084,6 +2084,8 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .ProseMirror [data-appendix-start]::before{content:'\\appendix';position:absolute;right:calc(100% + 28px);font:9px/1.2 system-ui;color:var(--lineae-muted);white-space:nowrap;}
 @media print{.ProseMirror [data-appendix-start]::before{display:none;}}
 .document-page .ProseMirror p[data-tex-paragraph]{white-space:nowrap;text-align:left;hyphens:none;overflow-wrap:normal;word-break:normal;}
+/* Keep the measured breaks while preserving an ordinary typed space in WebView2. */
+.document-page .ProseMirror[data-lua-document] p[data-tex-paragraph]{white-space:pre;}
 /* Use the same resolved counters for painted numbers and cross references. */
 .math-equation-number[data-equation-value]::after{content:"(" attr(data-equation-value) ")";}
 .document-page .ProseMirror .document-image:not([data-subfigure="true"]) figcaption[data-caption-numbered="true"] .document-caption-label[data-caption-value]::before{content:attr(data-caption-name) " " attr(data-caption-value) ":";}
@@ -2380,3 +2382,11 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 @media (prefers-reduced-transparency:reduce) {
   .start-page { background:var(--lineae-raised); -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
+
+.lua-atom-edit,.lua-atom-proof { display:none; }
+[data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }
+[data-lua-document] [data-raw][data-proof-ready] > :not(.lua-atom-proof,.lua-atom-edit) { display:none; }
+[data-lua-document] [data-raw][data-proof-ready] > .lua-atom-proof { display:block; }
+.lua-atom-proof canvas { display:block; max-width:100%; height:auto; }
+[data-formatting-marks=true] [data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { outline:1px solid var(--line, #ccc); }
+[data-formatting-marks=true] [data-lua-document] [data-raw]:not(:has([data-picture-editable])) > .lua-atom-edit { display:inline-flex; position:absolute; right:0; top:0; z-index:1; cursor:pointer; padding:2px; border:0; background:transparent; color:GrayText; }

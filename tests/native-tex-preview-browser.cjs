@@ -136,7 +136,7 @@ const server=createServer(async(req,res)=>{
         desktopPage.on('pageerror',err=>console.error('Desktop editing error',err));
         await desktopPage.addInitScript(installMockNativeTex);
         await desktopPage.addInitScript(()=>{window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;});
-        await desktopPage.goto('http://127.0.0.1:'+server.address().port+'/');
+        await desktopPage.goto('http://127.0.0.1:'+server.address().port+'/?lua-surface=hybrid');
         const engine=desktopPage.locator('#native-tex-toggle');
         const preview=desktopPage.locator('#native-tex-preview');
         await engine.waitFor();
@@ -2431,6 +2431,7 @@ const server=createServer(async(req,res)=>{
         const el=document.querySelector('#native-tex-preview');
         return el.dataset.state==='current' && el.dataset.renderer==='canvas' && el.querySelector('[data-native-page] canvas');
       });
+      await images.evaluate(()=>{window.firstSheetCanvas=document.querySelector('[data-native-page] canvas');});
       await send('image');
       await preview.locator('[data-pdf-page] canvas').waitFor();
       assert.equal(await images.locator('#native-tex-target').isDisabled(),true,'A clean export cannot grant glyph editing geometry');
@@ -2438,6 +2439,8 @@ const server=createServer(async(req,res)=>{
       assert.equal(await cleanCalls(),1,'A duplicate failed capture must not compile another PDF');
       await send('success');
       await currentCanvas();
+      assert.equal(await images.evaluate(()=>document.querySelector('[data-native-page] canvas')===window.firstSheetCanvas),true,
+        'Canvas to PDF and back preserves the mounted front buffer');
       await send('book');
       await preview.locator('[data-pdf-page] canvas').waitFor();
       assert.equal(await cleanCalls(),2,'A killed instrumented book pass recovers from the same-revision clean PDF');

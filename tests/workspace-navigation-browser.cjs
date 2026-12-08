@@ -133,6 +133,32 @@ async function templateCards(container){
   await desktop.waitForFunction(()=>openAttempts===1);
   assert.equal(await desktop.locator('dialog[open]').count(),0,'Cancelling the system picker leaves the editor in place');
 
+  await desktop.goto(url+'/?native-workspace=1');
+  const launch=desktop.locator('#start-page');
+  await launch.waitFor();
+  await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name===''&&!dirty));
+  assert.equal(await desktop.evaluate(()=>nativeProbe.calls.some(({command})=>command==='native_tex_open')),false,
+    'Desktop startup waits to typeset until a document is shown');
+  await launch.locator('[data-start-action=file]').click();
+  await desktop.waitForFunction(()=>document.querySelector('#start-page').getAttribute('aria-busy')==='false');
+  assert.equal(await launch.isVisible(),true,'Cancelling the picker keeps the start page open');
+  await launch.locator('[data-start-action=blank]').click();
+  await launch.waitFor({state:'hidden'});
+  await desktop.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current');
+  assert.equal(await desktop.locator('#native-tex-preview').isVisible(),false);
+  const body=desktop.locator('.document-page .ProseMirror');
+  await body.click();
+  await desktop.keyboard.type('Hello world');
+  await desktop.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='current');
+  assert.equal(await body.evaluate(el=>el.contains(document.activeElement)&&el.editor.state.doc.textContent.includes('Hello world')),true);
+
+  const openCount=()=>desktop.evaluate(()=>nativeProbe.calls.filter(({command})=>command==='native_tex_open').length);
+  const openBefore=await openCount();
+  await desktop.locator('[data-source-mode=split]').click();
+  await desktop.locator('#native-tex-preview[data-split] canvas').first().waitFor();
+  await desktop.locator('[data-source-mode=body]').click();
+  await body.waitFor();
+  assert.equal(await openCount(),openBefore,'Switching proof views reuses the open document session');
   await desktop.locator('[data-source-mode=source]').click();
   const desktopSource=desktop.locator('.cm-content');
   await desktopSource.click();await desktop.keyboard.press('Control+End');await desktop.keyboard.insertText('% Keep this draft');
@@ -154,9 +180,40 @@ async function templateCards(container){
   await confirmation.locator('[data-save-choice=discard]').click();
   await desktop.waitForFunction(()=>exitRequests===1);
 
-  await desktop.goto(url+'/?finder=1');
+  await desktop.goto(url+'/?finder=1&native-workspace=1');
   await desktop.locator('.ProseMirror').getByText('Opened from Finder',{exact:true}).waitFor({state:'attached'});
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='finder.tex'&&!dirty));
+  const repeated='好了朱墨涵坏坏感觉没有那么'.repeat(40);
+  const wrappedSource='\\documentclass[UTF8]{ctexart}\n\\usepackage[margin=22.3mm,paperwidth=12.2cm]{geometry}\n\\begin{document}\n前页\n\\newpage\n\n'+repeated+'\n\\end{document}';
+  await desktop.locator('input#file').setInputFiles({name:'wrapped.tex',mimeType:'text/plain',buffer:Buffer.from(wrappedSource)});
+  const wrapped=body.locator('p').filter({hasText:repeated.slice(0,12)}).first();
+  await desktop.locator('.document-status input[type=range]').evaluate(el=>{el.value='146';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await wrapped.scrollIntoViewIfNeeded();
+  await desktop.evaluate(()=>document.fonts.ready);
+  const rows=await wrapped.evaluate(block=>{
+    const range=document.createRange(),walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT),rows=new Map();
+    while(walker.nextNode()){
+      const node=walker.currentNode;
+      if(node.parentElement.closest('.ProseMirror-widget'))continue;
+      for(let i=0;i<node.length;i++){
+        range.setStart(node,i);range.setEnd(node,i+1);
+        const rect=range.getBoundingClientRect(),y=rect.top+rect.height/2;
+        if(y<160||y>innerHeight-100)continue;
+        rows.set(y,{x:rect.right,y,head:block.closest('.ProseMirror').editor.view.posAtDOM(node,i+1)});
+      }
+    }
+    return [...rows.values()];
+  });
+  const row=rows[1];
+  await desktop.mouse.click(row.x+4,row.y);
+  await desktop.waitForFunction(({x,y,head})=>{
+    const box=document.querySelector('.document-caret').getBoundingClientRect();
+    return document.querySelector('.document-page .ProseMirror').editor.state.selection.head===head &&
+      Math.abs(box.x-x)<3 && box.top<=y && box.bottom>=y;
+  },row);
+  await desktop.mouse.move(row.x-80,row.y);await desktop.mouse.down();
+  await desktop.mouse.move(rows[3].x-75,rows[3].y,{steps:8});await desktop.mouse.up();
+  await desktop.waitForFunction(()=>document.querySelectorAll('.document-selection span').length===3);
   await desktop.close();
 
   const fallback=await browser.newPage({viewport:{width:390,height:810},locale:'en-US'});
