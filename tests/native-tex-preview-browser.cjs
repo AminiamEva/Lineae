@@ -132,7 +132,7 @@ const server=createServer(async(req,res)=>{
         desktopPage.on('pageerror',err=>console.error('Desktop editing error',err));
         await desktopPage.addInitScript(installMockNativeTex);
         await desktopPage.addInitScript(()=>{window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;});
-        await desktopPage.goto('http://127.0.0.1:'+server.address().port+'/');
+        await desktopPage.goto('http://127.0.0.1:'+server.address().port+'/?lua-surface=hybrid');
         const engine=desktopPage.locator('#native-tex-toggle');
         const preview=desktopPage.locator('#native-tex-preview');
         await preview.locator('[data-native-page="1"] canvas').waitFor();

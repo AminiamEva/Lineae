@@ -1,3 +1,4 @@
+import {compareProseBreaks} from '../typesetting/rtex/compare-prose-breaks.mjs';
 import {paragraphFrame} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {suppliedBibliography} from '../typesetting/rtex/supplied-bibliography.mjs';
 import {nativeEventOrder,nativeLayoutDelivery} from '../typesetting/rtex/frame-stream.mjs';
@@ -156,6 +157,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     closeButton.hidden=true;
     document.querySelector('header .tools').append(exportButton);
   }
+  const params=new URLSearchParams(location.search);
+  const singleDom=engineToggle && params.get('lua-surface')!=='hybrid' && params.get('native-only-acceptance')!=='1';
+  const observingDocument=()=>singleDom && isDocumentMode?.();
   let primaryRequested=engineToggle&&nativeWorkspaceRequested();
   let mountedSplit=null;
   const richPage=richEditor?.closest('.document-page');
@@ -213,7 +217,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     reflow?.();
     overlay?.painted();
   }
-  const overlay=engineToggle&&richPage?nativeParagraphOverlay(richEditor,panel,pages,()=>!current(),focusRichOffset,
+  const overlay=engineToggle&&!singleDom&&richPage?nativeParagraphOverlay(richEditor,panel,pages,()=>!current(),focusRichOffset,
     createRichPositionIndex?.()):null;
   const titleBlock=overlay&&titleContext?installNativeTitleBlock({pages,context:titleContext,commit:commitTitle,
     metrics:initialPageMetrics,fontSize:()=>parseFloat(getComputedStyle(richEditor).fontSize),
@@ -231,7 +235,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   const futureFrames=[];
   let geometryStamp=null,geometryOwners=null,lastSpans=null,boundDocument=null,awaitingReplacement=false;
   function spanPaths(snapshot){
-    if(!overlay)return undefined;
+    if(!overlay&&!singleDom)return undefined;
     return [...new Set([snapshot.mainFile,...(snapshot.editablePaths??[]),...(snapshot.richBindings?.keys()??[])].filter(Boolean))];
   }
   function bindDocument(revision,snapshot){
@@ -250,6 +254,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     return Boolean(binding && (!binding.doc || binding.doc===richEditor.editor.state.doc));
   }
   function recordSource(reply,snapshot){
+    if(singleDom){lastSpans=reply.sourceSpans;return;}
     if(!overlay)return;
     lastSpans=reply.sourceSpans;
     bindDocument(reply.sourceRevision,wantedSnapshot?.signature===snapshot.signature ? wantedSnapshot : snapshot);
@@ -297,7 +302,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     richEditing=false;
     overlay?.clear(retain);
   }
-  if(engineToggle && richPage){
+  if(overlay){
     richPage.addEventListener('focusin',()=>{
       if(active && isDocumentMode())showRichEditor();
     });
@@ -316,7 +321,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       void refresh();
     });
   }
-  const acceptsInput=()=>!primary||isDocumentMode?.();
+  const acceptsInput=()=>!primary||isDocumentMode?.()&&!singleDom;
   let draftInput=null;
   let compositionField=null;
   const composing=()=>isComposing()||Boolean(compositionField?.isConnected);
@@ -1290,20 +1295,20 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   }
   async function readSnapshot() {
     const input=getSnapshot?await getSnapshot():{source:getSource(),mainFile:'main.tex'};
-    const snapshot=getSnapshot&&engineToggle?withEmptyWritingPaper(input):input;
+    const snapshot=getSnapshot&&engineToggle&&!singleDom?withEmptyWritingPaper(input):input;
     const bibliography=suppliedBibliography(snapshot);
     return {...snapshot,authoredSource:input.source,signature:snapshot.signature??snapshot.source,bibliography,
       compilerSource:bibliography?bibliography.compileText(snapshot.source):snapshot.source,
       compilerFiles:bibliography?.files??snapshot.files};
   }
   function needsHanMetrics(){
-    return active && engineToggle && !richComposition?.isConnected && isDocumentMode() &&
+    return !singleDom && active && engineToggle && !richComposition?.isConnected && isDocumentMode() &&
       richEditor?.hasAttribute('data-native-song') && !richEditor.hasAttribute('data-native-ctex');
   }
   function syncSnapshotMetrics(snapshot,doc){
     // A slow asset read may still be useful to the compositor, but its
     // preamble must not move a newer paragraph back to the old font/indent.
-    if(!isDocumentMode() || doc===richEditor?.editor?.state.doc)syncEditMetrics(snapshot.source);
+    if(!singleDom && (!isDocumentMode() || doc===richEditor?.editor?.state.doc))syncEditMetrics(snapshot.source);
   }
   function refresh(transaction) {
     if(transaction?.docChanged)titleBlock?.invalidate();
@@ -1311,7 +1316,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const fragment=step.slice?.content;
       return fragment && /\p{Script=Han}/u.test(fragment.textBetween(0,fragment.size,' ',node=>node.attrs.latex??''));
     }))syncEditMetrics(getSource());
-    if(richEditing){
+    if(richEditing||observingDocument()){
       exportButton.disabled=true;
       if(richRefreshFrame===null)
         richRefreshFrame=requestAnimationFrame(()=>{richRefreshFrame=null;void captureRichFrame();});
@@ -1395,7 +1400,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(captureDiagnostic && ['Failed','CompiledWithErrors'].includes(event.compile?.state))event={...event,captureDiagnostic};
       captureDiagnostic=null;
     }
-    if((overlay||event.captureDiagnostic) && updating===generation && event.versions?.source_revision>sourceRevision &&
+    if((singleDom||overlay||event.captureDiagnostic) && updating===generation && event.versions?.source_revision>sourceRevision &&
         ['LayoutUpdate','ParagraphUpdate'].includes(event.event)){
       futureFrames.push(event);
       return;
@@ -1440,7 +1445,18 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         error=detail||error||t('LuaLaTeX 编译失败。请查看源码或检查 TeX 宏包。','LuaLaTeX compilation failed. Check the source and installed TeX packages.');
         if(event.captureDiagnostic)void recoverCapture(eventRevision,detail);
       } else {
-        if(mode==='canvas')renderer.accept(event);
+        if(observingDocument()){
+          if(event.event==='LayoutUpdate' && eventRevision===sourceRevision && event.convergence?.state==='Converged'){
+            renderedRevision=eventRevision;
+            error='';
+            if(sentSnapshot?.richDocument===richEditor.editor.state.doc && !composing() &&
+                wantedSnapshot?.signature===sentSnapshot.signature){
+              const owners=bindRichSpans(sentSnapshot.richBindings,lastSpans);
+              const comparison=compareProseBreaks(paragraphFrame(event,recordedPages,owners),richEditor.editor.view);
+              panel.dispatchEvent(new CustomEvent('lineae-layout-comparison',{detail:{revision:eventRevision,...comparison}}));
+            }
+          }
+        }else if(mode==='canvas')renderer.accept(event);
         else if(event.event==='LayoutUpdate')void fallback(null,event.versions.source_revision);
       }
     } else if(event.event==='Diagnostics' && event.items?.length) {
@@ -1451,7 +1467,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(active)return;
     const attempt=++generation;
     active=true;opening=true;error='';terminal=false;renderedRevision=-1;mode='canvas';pdfWanted=null;pdfRendered=-1;
-    if(primary){nativeEditing=true;targetArmed=true;}
+    if(primary&&!singleDom){nativeEditing=true;targetArmed=true;}
     syncPresentation();renderStatus();
     try {
       const doc=richEditor?.editor?.state.doc;
@@ -1465,6 +1481,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         return;
       }
       if(!opened) {
+        if(singleDom){opening=false;fail('LuaLaTeX host unavailable');return;}
         primaryRequested=false;
         if(engineToggle)selectDesktopEngine(false,{remember:false});
         await stop();
@@ -1476,7 +1493,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     } catch(failure) {
       if(attempt!==generation)return;
       opening=false;
-      if(!engineToggle){fail(failure);return;}
+      if(!engineToggle||singleDom){fail(failure);return;}
       primaryRequested=false;
       selectDesktopEngine(false,{remember:false});
       await stop();
@@ -1679,7 +1696,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     document.body.classList.toggle('native-tex-open',active&&!primary);
     document.body.classList.toggle('native-tex-primary-open',active&&primary&&acceptsInput());
     document.body.classList.toggle('native-tex-hybrid',Boolean(active&&primary&&engineToggle&&richPage&&acceptsInput()));
-    if(!acceptsInput()){
+    if(!acceptsInput()&&!singleDom){
       titleBlock?.reset();
       leaveRichEditor();
       input.blur();draftInput=null;queuedInput.length=0;
@@ -1906,7 +1923,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     },
     documentModeChanged(){
       if(!primaryRequested)return;
-      if(active){syncPresentation();refresh();return;}
+      if(active){
+        if(singleDom && Boolean(mountedSplit)!==Boolean(splitHost?.())){documentChanged();return;}
+        syncPresentation();refresh();return;
+      }
       if(isDocumentMode?.()||splitHost?.())void start();
     },
     setDocumentZoom:value=>{if(primary)setNativeZoom(value);},
@@ -1927,9 +1947,9 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(!nativeEditing||richEditing||!active||!isDocumentMode?.())return undefined;
       return current()&&observation&&!pendingEdit?selectedSource():null;
     },
-    pagePresentation:()=>panel.dataset.pagePresentation,
+    pagePresentation:()=>singleDom?null:panel.dataset.pagePresentation,
     togglePagePresentation(){
-      if(!primary)return false;
+      if(!primary||singleDom)return false;
       panel.dataset.pagePresentation=panel.dataset.pagePresentation==='pages'?'flow':'pages';
       if(active&&!panel.hidden){
         redrawPresentation();
