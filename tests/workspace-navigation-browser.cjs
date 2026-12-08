@@ -35,12 +35,13 @@ async function templateCards(container){
   assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),false,'Split toolbar initially folds');
   assert.equal(await page.locator('.ribbon-tabs').isVisible(),true,'Tabs remain visible when folded');
   await page.evaluate(async()=>{const storage=await navigator.storage.getDirectory();window.folder=await storage.getDirectoryHandle('workspace-navigation',{create:true});window.showDirectoryPicker=async()=>folder;});
-  const templates=page.locator('#template-picker');
-  assert.equal(await templates.isVisible(),false,'The browser launches the editor');
+  const startPage=page.locator('#start-page');
+  assert.equal(await startPage.isVisible(),false,'The browser launches the editor');
   const fileRibbon=await openFileRibbon(page);
   assert.equal(await page.locator('dialog[open]').count(),0,'The File tab stays in the editor');
-  await fileRibbon.locator('[data-document-action=templates]').click();
-  const projectTemplates=templates.locator('#project-templates');
+  await fileRibbon.locator('#open-start-page').click();
+  assert.deepEqual((await templateCards(startPage.locator('#start-document-templates'))).map(([id])=>id),['report-xetex','book-xetex'],'Start page keeps the document templates');
+  const projectTemplates=startPage.locator('#start-project-templates');
   await projectTemplates.locator('[data-template-id]').first().waitFor();
   const catalog=await templateCards(projectTemplates);
   assert.deepEqual(catalog.map(([id,,cover])=>[id,cover]),[
@@ -50,8 +51,8 @@ async function templateCards(container){
     ['math-homework','assets/templates/projects/math-homework.png'],
   ]);
   await page.keyboard.press('Escape');
-  await templates.waitFor({state:'hidden'});
-  assert.match(await page.locator('.cm-content').textContent(),/Document typing/,'Leaving the template picker preserves the source workspace');
+  await startPage.waitFor({state:'hidden'});
+  assert.match(await page.locator('.cm-content').textContent(),/Document typing/,'Leaving the start page preserves the source workspace');
   await openFileRibbon(page);
   page.once('dialog',d=>d.accept());await fileRibbon.locator('#project-new').click();
   await page.waitForFunction(()=>document.querySelector('.project-file[data-path="main.tex"]'));
@@ -117,7 +118,10 @@ async function templateCards(container){
   const url='http://127.0.0.1:'+server.address().port;
   await desktop.goto(url);
   await desktop.locator('#native-tex-preview[data-state=current] canvas').first().waitFor();
-  assert.equal(await desktop.locator('dialog[open]').count(),0,'Desktop opens directly to the document');
+  await desktop.locator('#start-page[open]').waitFor();
+  await desktop.keyboard.press('Escape');
+  await desktop.locator('#start-page[open]').waitFor({state:'hidden'});
+  assert.equal(await desktop.locator('dialog[open]').count(),0,'Dismissing the start page returns to the document');
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));
   await desktop.keyboard.press('Control+o');
   await desktop.waitForFunction(()=>openAttempts===1);

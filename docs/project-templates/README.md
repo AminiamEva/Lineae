@@ -20,7 +20,8 @@ apps/web/assets/templates/projects/*.png   # real first-page renders
 
 `apps/web/src/project/project-templates.mjs` reads the catalogue and the files over
 HTTP. `apps/web/src/project/opening.js` copies them into the directory the user chose
-when creating a project. The start page lists the same catalogue.
+when creating a project. The start page lists them under its project templates; the
+File → Templates dialog keeps the two single-file document templates.
 
 ## Catalogue schema
 

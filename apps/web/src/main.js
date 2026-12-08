@@ -60,6 +60,7 @@ import { installCommandRibbons, installFileRibbon } from './ui/command-ribbon.js
 import {installHeaderFooterPanel} from './ui/header-footer-panel.js';
 import {installDocumentStatus} from './ui/document-status.mjs';
 import {installTemplatePicker} from './ui/template-picker.mjs';
+import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
 import { structuralProseDraft, sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
@@ -588,7 +589,7 @@ function outdentCurrentLine(editor) {
   return true;
 }
 let backticks = null;
-let nativeTexPreview,documentStatus,templatePicker;
+let nativeTexPreview,documentStatus,templatePicker,startPage;
 let ctexControl=null;
 function replaceTypedLigatures(view, from, to, text, defaultTransaction) {
   const { autoReplaceLigatures, ligatures } = config.value.editing;
@@ -2743,6 +2744,7 @@ function mountStandalone(file,handle,{hadBom,text},key) {
   standaloneChoice=['xelatex','lualatex','pdflatex'].includes(stored)?stored:'auto';
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
   templatePicker?.finish();
+  startPage?.finish();
 }
 async function reloadStandalone(handle){
   return withDocumentReplacement(async()=>{
@@ -2815,6 +2817,7 @@ async function replaceWithNewDocument(text) {
   if(!await approveDocumentReplacement())return;
   loadNewDocument(text);
   templatePicker?.finish();
+  startPage?.finish();
 }
 function loadNewDocument(text) {
   if(!sourceView.hidden)setSourceMode(false,{focus:false});
@@ -2838,7 +2841,8 @@ function reportFileError(error){
   const status=document.querySelector('#status');
   status.dataset.fileError=kind;
   const message=String(error?.message??error);
-  if(templatePicker?.open)templatePicker.report(message);
+  if(startPage?.open)startPage.report(message);
+  else if(templatePicker?.open)templatePicker.report(message);
   status.hidden=false;
   status.textContent=message;
 }
@@ -3926,7 +3930,7 @@ installKeybindings(window, {
   nativeBindings,
   getContext(event) {
     if(event.target.closest?.('.save-changes-dialog'))return {element:event.target,scopes:[]};
-    if(templatePicker?.open)return {element:event.target,scopes:[]};
+    if(templatePicker?.open||startPage?.open)return {element:event.target,scopes:[]};
     if(nativeTexPreview?.hasMathInput?.(event))
       return {element:event.target,nativeMath:true,scopes:['math','editor','system','global']};
     if(nativeTexPreview?.hasTextInput?.(event))
@@ -4992,8 +4996,8 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,pos)).setMeta('addToHistory',false));
     editor.view.focus();
   },
-  isDocumentMode:()=>sourceView.hidden&&!templatePicker?.open,
-  splitHost:()=>!templatePicker?.open&&!sourceView.hidden&&sourceView.split&&projectFileKind!=='bib'?sourceView.previewHost:null,
+  isDocumentMode:()=>sourceView.hidden&&!templatePicker?.open&&!startPage?.open,
+  splitHost:()=>!templatePicker?.open&&!startPage?.open&&!sourceView.hidden&&sourceView.split&&projectFileKind!=='bib'?sourceView.previewHost:null,
   getSource:()=>{
     const project=projectExplorer?.model;
     if(!projectExplorer?.active)return sourceView.hidden?source():sourceView.value;
@@ -5951,7 +5955,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
     nativeTexPreview?.refresh();
 
   },
-  opened() { templatePicker?.finish(); },
+  opened() { templatePicker?.finish(); startPage?.finish(); },
   saved(text) { savedSource = text; sourceView.refresh(); },
   changed() { nativeTexPreview?.refresh(); },
   error:reportFileError,
@@ -6819,6 +6823,10 @@ for(const [action,labels,run] of [
 }
 const saveAsControl=groupButton(files,['另存为','Save as'],()=>saveDocument(true));
 saveAsControl.dataset.tool='saveAs';
+const startPageControl=groupButton(files,['启动页','Start page'],()=>startPage?.show());
+startPageControl.id='open-start-page';
+startPageControl.setAttribute('aria-haspopup','dialog');
+startPageControl.setAttribute('aria-controls','start-page');
 const configurableFileTools=new Map([...files.querySelectorAll('[data-tool]')].map(control=>[control.dataset.tool,control]));
 const fileGroups=installFileRibbon(files);
 let releaseFileNavigation;
@@ -6870,6 +6878,7 @@ function updateLanguage() {
   document.documentElement.lang=getLanguage();
   localize(document);
   templatePicker?.relocalize();
+  startPage?.relocalize();
   shortcutPriority.relocalize();
   nativeTexPreview?.relocalize();
   for(const tab of tabs.children)tab.textContent=t(captions[tab.dataset.group][0],captions[tab.dataset.group][1]);
@@ -7211,7 +7220,18 @@ installContextMenu(editor, paper, language, message => {
 });
 templatePicker=installTemplatePicker({
   createDocument:newDocument,
+  onClose:()=>{
+    nativeTexPreview.documentModeChanged?.();
+    scheduleDesktopTitle();
+  },
+});
+startPage=installStartPage({
+  createDocument:newDocument,
+  openFile:requestOpenDocument,
+  importFile:importSelectedFile,
+  openProject:()=>projectExplorer.openProject(),
   createProject:(template)=>projectExplorer.openProject('create',template),
+  onShow:scheduleDesktopTitle,
   onClose:()=>{
     nativeTexPreview.documentModeChanged?.();
     scheduleDesktopTitle();
@@ -7222,6 +7242,7 @@ if(window.lineaeDesktop){
   load(DEFAULT_DOCUMENT_SOURCE,false);
   useBlankDocumentSource();
   nativeTexPreview.documentModeChanged?.();
+  startPage.show({initial:true});
   const desktop=window.lineaeDesktop;
   const nativeActions={
     new:newDocument,
@@ -7254,6 +7275,7 @@ if(window.lineaeDesktop){
     });
   }
   desktop.onMenuAction(action=>{
+    if(startPage?.open&&!['new','open','open-project','close-window','quit'].includes(action))return;
     if(templatePicker.open&&!['close-window','quit'].includes(action))return;
     if(Object.hasOwn(nativeActions,action))Promise.resolve().then(nativeActions[action]).catch(reportDesktopError);
   }).catch(reportDesktopError);
