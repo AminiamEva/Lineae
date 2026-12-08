@@ -43,6 +43,12 @@ function styledInline(children,depth=0){
 // canonical document stop being a parse fixpoint).
 function canonicalChild(parent,child,index,children) {
   let value = serialize(child);
+  // These containers trim TeX separators around each item/cell. Protect
+  // literal paragraph-end spaces without rewriting ordinary source paragraphs.
+  if (child.type==='paragraph' && ['listItem','descriptionItem','tableCell','tableHeader'].includes(parent.type) &&
+      child.content?.at(-1)?.text?.endsWith(' ')) {
+    value=value.replace(/ +(?=\n\n$)/,spaces=>'\\space{}'.repeat(spaces.length));
+  }
   // A paragraph that directly follows display math (no blank line) owns the
   // single separator newline: shrink the math's canonical trailing blank run.
   if (child.type === 'mathBlock' && children[index+1]?.attrs?.afterDisplay && value.endsWith('\n\n')) return value.slice(0,-1);
@@ -144,13 +150,8 @@ export function serialize(node) {
     case 'documentImage': return serializeImage(node.attrs);
     case 'subfigures': return serializeSubfigures(node.attrs, Array.isArray(node.content) ? node.content : node.content.toJSON());
     case 'paragraph': {
-      // A literal space before a TeX newline disappears on re-import.
-      // Keep authored terminal spaces inside the paragraph's source span.
-      const last=node.content?.at(-1);
-      const prose=last?.type==='text'&&last.text.endsWith(' ')
-        ? content.replace(/ +$/,spaces=>'\\space{}'.repeat(spaces.length)) : content;
       let body=(node.attrs?.indent === false ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
-        (prose || (node.attrs?.blankLine ? '\\strut{}' : ''));
+        (content || (node.attrs?.blankLine ? '\\strut{}' : ''));
       const command={left:'raggedright',right:'raggedleft',center:'centering',justify:'justifying'}[node.attrs?.align];
       if (command) body='{\\'+command+' '+body+'\\par}';
       const lineSpacing=Number(node.attrs?.lineSpacing);
@@ -291,7 +292,7 @@ export function serialize(node) {
     case 'tableHeader': {
       // A hard break inside a cell is a cell line break: `\\` there would end
       // the table row, so use the \newline command the import accepts back.
-      const value = (node.content ?? []).map(serialize).join('').trim().replace(/\\\\\n/g,'\\newline ');
+      const value = content.trim().replace(/\\\\\n/g,'\\newline ');
       return wrapCell(value,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
     }
     default: return content;
