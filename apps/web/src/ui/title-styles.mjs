@@ -128,9 +128,9 @@ export function createTitleStyleControl({ document: doc = globalThis.document, l
   button.style.font = 'inherit';
   button.style.padding = '4px 9px';
   button.style.borderRadius = '6px';
-  button.style.border = '1px solid GrayText';
-  button.style.background = 'Canvas';
-  button.style.color = 'CanvasText';
+  button.style.border = '1px solid var(--lineae-border)';
+  button.style.background = 'var(--lineae-field)';
+  button.style.color = 'var(--lineae-ink)';
   button.style.cursor = 'pointer';
   list.style.position = 'absolute';
   list.style.zIndex = '70';
@@ -140,11 +140,11 @@ export function createTitleStyleControl({ document: doc = globalThis.document, l
   list.style.margin = '0';
   list.style.padding = '4px';
   list.style.listStyle = 'none';
-  list.style.background = 'Canvas';
-  list.style.color = 'CanvasText';
-  list.style.border = '1px solid GrayText';
+  list.style.background = 'var(--lineae-raised)';
+  list.style.color = 'var(--lineae-ink)';
+  list.style.border = '1px solid var(--lineae-border)';
   list.style.borderRadius = '8px';
-  list.style.boxShadow = '0 6px 24px rgb(0 0 0 / 20%)';
+  list.style.boxShadow = '0 6px 24px var(--lineae-shadow-soft)';
   let current = resolveTitleStyle(value) ? value : TITLE_STYLE_IDS[0];
   let active = current;
   let open = false;
@@ -176,8 +176,8 @@ export function createTitleStyleControl({ document: doc = globalThis.document, l
       item.element.textContent = labelFor(item.id);
       item.element.setAttribute('aria-selected', String(selected));
       item.element.tabIndex = item.id === active ? 0 : -1;
-      item.element.style.background = selected ? 'Highlight' : 'transparent';
-      item.element.style.color = selected ? 'HighlightText' : 'inherit';
+      item.element.style.background = selected ? 'var(--lineae-selected)' : 'transparent';
+      item.element.style.color = selected ? 'var(--lineae-on-selected)' : 'inherit';
     }
   }
   function commit(id, notify) {

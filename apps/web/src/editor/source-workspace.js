@@ -73,11 +73,11 @@ const latex = StreamLanguage.define({
 });
 
 const highlight = HighlightStyle.define([
-  { tag: [tags.keyword, tags.tagName, tags.macroName], color: 'var(--tex-command)' },
-  { tag: [tags.atom, tags.special(tags.keyword)], color: 'var(--tex-environment)' },
-  { tag: [tags.string, tags.attributeName], color: 'var(--tex-argument)' },
-  { tag: [tags.number, tags.operator, tags.special(tags.string)], color: 'var(--tex-math)' },
-  { tag: tags.comment, color: 'var(--tex-comment)', fontStyle: 'italic' },
+  { tag: [tags.keyword, tags.tagName, tags.macroName], color: 'var(--lineae-syntax-command)' },
+  { tag: [tags.atom, tags.special(tags.keyword)], color: 'var(--lineae-syntax-environment)' },
+  { tag: [tags.string, tags.attributeName], color: 'var(--lineae-syntax-argument)' },
+  { tag: [tags.number, tags.operator, tags.special(tags.string)], color: 'var(--lineae-syntax-math)' },
+  { tag: tags.comment, color: 'var(--lineae-muted)', fontStyle: 'italic' },
 ]);
 
 function element(tag, className) {

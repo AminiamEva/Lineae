@@ -106,6 +106,11 @@ async function verifyDocumentationPreferences(page) {
     assert.equal((await docs.goto(new URL('/docs/', page.url()).href)).status(), 200);
     assert.equal(await docs.locator('html').getAttribute('lang'), 'ja');
     assert.equal(await docs.locator('html').getAttribute('data-theme'), 'dark');
+    const note = docs.locator('.note').first();
+    const palette = new URL('/assets/brand/theme.css', docs.url()).pathname;
+    const href = await docs.locator(`link[rel=stylesheet][href^="${palette}"]`).getAttribute('href');
+    assert.ok((await docs.request.get(new URL(href, docs.url()).href)).ok(), 'documentation loads the shared palette');
+    assert.equal(await note.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(62, 83, 68)');
     assert.equal(await docs.locator('#siteNav a').textContent(), '寄付');
     assert.equal(await docs.locator('main').getAttribute('lang'), 'en');
     assert.equal(await docs.locator('.foot-inner').evaluate(el => getComputedStyle(el).display), 'grid');
@@ -122,6 +127,7 @@ async function verifyDocumentationPreferences(page) {
     await docs.locator('#themeToggle').click();
     await docs.locator('[data-appearance=light]').click();
     await page.waitForFunction(() => document.documentElement.lang === 'en' && document.documentElement.dataset.theme === 'light');
+    assert.equal(await note.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(216, 230, 206)');
     await docs.locator('#langToggle').click();
     await docs.locator('[data-language=zh]').click();
     assert.equal(await docs.locator('h1').textContent(), '文档');
