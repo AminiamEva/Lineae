@@ -173,3 +173,13 @@ test('explicit breakable spaces and ties stay distinct after reopening',()=>{
   const spaces='\\space{}'.repeat(40);
   assert.equal(serialize(importBlocks(spaces)[0]).trimEnd(),spaces);
 });
+
+test('typed word separators stay literal while edges, runs and authored commands remain explicit',()=>{
+  const word=text=>({type:'text',text});
+  const typed=text=>({...word(text),marks:[{type:'typedSpace'}]});
+  const command={...word(' '),marks:[{type:'textCommand',attrs:{name:'space'}}]};
+  const source=(...content)=>serialize({type:'paragraph',content}).trimEnd();
+  assert.equal(source(word('First'),typed(' '),word('paragraph'),typed(' '),word('正文')),'First paragraph 正文');
+  assert.equal(source(typed(' '),word('a'),typed('  '),word('b'),typed(' ')),'\\space{}a\\space{}\\space{}b\\space{}');
+  assert.equal(source(word('a'),command,word('b')),'a\\space{}b');
+});

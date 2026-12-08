@@ -24,11 +24,23 @@ export function setSerializationClass(name) { serializationClass = (name || 'art
 // the blank line before the next block (or the environment's trailer), but
 // source-backed spans exclude it, so the parent restores it when missing.
 const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','listItem']);
+function inlineSource(children,index){
+  const child=children[index];
+  if(child.marks?.some(mark=>mark.type==='typedSpace') && child.text===' '){
+    const left=children[index-1]?.text??'',right=children[index+1]?.text??'';
+    // Keep a literal separator where ordinary source whitespace survives.
+    // A pair of CJK glyphs can discard that separator under CJKspace=false.
+    if(/[A-Za-z0-9]$/.test(left)&&/^\S/u.test(right) || /\S$/u.test(left)&&/^[A-Za-z0-9]/.test(right)){
+      return serialize({...child,marks:child.marks.filter(mark=>mark.type!=='typedSpace')});
+    }
+  }
+  return serialize(child);
+}
 function styledInline(children,depth=0){
   let source='';
   for(let index=0;index<children.length;){
     const style=children[index].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth];
-    if(!style){source+=serialize(children[index++]);continue;}
+    if(!style){source+=inlineSource(children,index++);continue;}
     const id=JSON.stringify(style);
     let end=index+1;
     while(end<children.length&&JSON.stringify(children[end].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth])===id)end++;
@@ -42,7 +54,7 @@ function styledInline(children,depth=0){
 // runs the re-import would re-attribute to the separator (that drift made a
 // canonical document stop being a parse fixpoint).
 function canonicalChild(parent,child,index,children) {
-  let value = serialize(child);
+  let value = inlineSource(children,index);
   // These containers trim TeX separators around each item/cell. Protect
   // literal paragraph-end spaces without rewriting ordinary source paragraphs.
   if (child.type==='paragraph' && ['listItem','descriptionItem','tableCell','tableHeader'].includes(parent.type) &&
@@ -91,6 +103,7 @@ export function serialize(node) {
     const count=glyph ? node.text.length/glyph.length : 0;
     let value = count && Number.isInteger(count) && glyph.repeat(count)===node.text
       ? ('\\' + command + '{}').repeat(count) : escapeText(node.text);
+    if(node.marks?.some(mark=>mark.type==='typedSpace'))value=value.replaceAll(' ','\\space{}');
     if(node.marks?.some(mark=>mark.type==='breakableWord'))value=breakableWordSource(node.text)??value;
     // Wrap in a fixed mark order so nesting (and therefore the bytes) does not
     // flip between canonicalizations of the same content.

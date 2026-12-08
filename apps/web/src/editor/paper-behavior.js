@@ -497,7 +497,7 @@ function paperFormatting(editor = null) {
             const {from,to}=selection;
             const insert=()=>view.state.tr.insertText(' ',from,to);
             if(!view.someProp('handleTextInput',handler=>handler(view,from,to,' ',insert))){
-              const space=view.state.schema.marks.textCommand.create({name:'space'});
+              const space=view.state.schema.marks.typedSpace.create();
               view.dispatch(insert().addMark(from,from+1,space).scrollIntoView());
             }
             return true;

@@ -130,7 +130,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       if(dom.nodeType===3)dom=dom.parentElement;
       const owner=dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom;
       if(!styles.has(owner))styles.set(owner,fontMeasurementStyle(getComputedStyle(owner)));
-      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:styles.get(owner)});text+=child.text;
+      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='typedSpace'||mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:styles.get(owner)});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
     else if(child.isInline){
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
