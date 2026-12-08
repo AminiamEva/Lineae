@@ -19,7 +19,9 @@ window.addEventListener('load', async () => {
     if(!document.querySelector('.ProseMirror')?.editor){
       throw new Error('the packaged editor did not initialize'+(smokeErrors[0]?' ('+smokeErrors[0]+')':''));
     }
-    if(document.querySelector('#template-picker[open]'))throw new Error('the editor did not open directly');
+    const back = document.querySelector('#start-page[open] [data-start-action=back]');
+    if (!back) throw new Error('the packaged start page did not open');
+    back.click();
     const nativeWorkspace = new URLSearchParams(location.search).has('native-only-acceptance');
     if (nativeWorkspace) {
       if (customElements.get('math-field') || document.querySelector('.document-sheets')) {

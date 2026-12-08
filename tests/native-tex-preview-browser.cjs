@@ -46,7 +46,11 @@ async function openMockProject(page,raster=false,main=raster?projectMainWithImag
   if(!page.listenerCount('dialog'))page.on('dialog',dialog=>dialog.accept());
   await revealToolbar(page);await page.locator('[data-group=files]').click();
   await page.locator('#project-open').click();
-  await page.locator('#project-explorer').getByText(name,{exact:true}).waitFor();
+  const project=page.locator('#project-explorer').getByText(name,{exact:true});
+  const discard=page.locator('.save-changes-dialog[open] [data-save-choice=discard]');
+  await project.or(discard).first().waitFor();
+  if(await discard.isVisible())await discard.click();
+  await project.waitFor();
   await page.locator('.project-file[aria-current=true]').waitFor({state:'attached'});
 }
 
