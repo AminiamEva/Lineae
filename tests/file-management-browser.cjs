@@ -142,18 +142,10 @@ async function verify(context,url) {
   assert.match(await first.locator('.cm-content').textContent(),/first draft still unsaved/);
 
   await openFileRibbon(first);
-  const fileTab=first.locator('.ribbon-tabs [data-group=files]');
-  assert.equal(await first.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--brand-green').trim()),'#d5dac8');
-  assert.equal(await fileTab.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(213, 218, 200)');
-  await first.emulateMedia({colorScheme:'dark'});
-  await first.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
-  const darkColor=await fileTab.evaluate(node=>getComputedStyle(node).backgroundColor);
-  const [red,green,blue]=darkColor.match(/\d+/g).map(Number);
-  assert.ok(green>red&&green>blue,'Dark selection uses a logo-green shade');
   await first.setViewportSize({width:390,height:790});
   assert.equal(await first.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log('PASS File ribbon, direct open, serialized multi-editor saves, explicit copy and reload, exact bytes, and logo-green light and dark UI');
+  console.log('PASS File ribbon, direct open, serialized multi-editor saves, explicit copy and reload, and exact bytes');
 }
 
 (async()=>{

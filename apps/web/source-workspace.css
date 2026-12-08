@@ -1,20 +1,20 @@
 /* Source workspace shares the document's theme and type scale. */
 .tex-workspace {
-  --tex-paper: var(--ui-panel);
-  --tex-bar: var(--ui-panel);
-  --tex-border: var(--ui-border);
-  --tex-muted: var(--ui-muted);
+  --tex-paper: light-dark(#fafafc,#202228);
+  --tex-bar: light-dark(#fff,#26282f);
+  --tex-border: light-dark(#e5e7eb,#3c404a);
+  --tex-muted: light-dark(#637084,#acb4c3);
   --tex-active: var(--control-hover);
-  --tex-command: light-dark(#4e653b,#bad094);
-  --tex-environment: light-dark(#3e6350,#a8cdad);
-  --tex-comment: light-dark(#687562,#9cae91);
-  --tex-argument: light-dark(#637043,#c9d795);
-  --tex-math: light-dark(#406343,#bad4a7);
+  --tex-command: light-dark(#685596,#c3b2e8);
+  --tex-environment: light-dark(#476d95,#9dbfe6);
+  --tex-comment: light-dark(#67796e,#9eb5a5);
+  --tex-argument: light-dark(#527b80,#a6c7cd);
+  --tex-math: light-dark(#525f95,#adb8ed);
   width:min(100%,70rem); height:clamp(320px,calc(100dvh - var(--tex-toolbar-bottom,180px) - 42px),960px);
   margin:auto; display:flex; flex-direction:column; overflow:hidden;
-  background:var(--tex-paper); color:var(--ui-ink);
+  background:var(--tex-paper); color:light-dark(#334155,#d8dce7);
   border:1px solid var(--tex-border); border-radius:16px;
-  box-shadow:0 6px 24px #333d2911;
+  box-shadow:0 6px 24px #1b24400b;
 }
 .tex-workspace:focus-within {border-color:var(--control-edge)}
 .tex-head,.tex-foot {display:flex;align-items:center;flex:none;gap:9px;padding:0 18px;background:var(--tex-bar)}
@@ -61,7 +61,7 @@
 .tex-code .cm-scroller {overflow:auto;font:16px/1.7 "JetBrains Mono",SFMono-Regular,Consolas,monospace}
 .tex-code .cm-content {padding:18px 0;caret-color:var(--control-focus)}
 .tex-code .cm-line {padding-inline:20px}
-.tex-code .cm-gutters {background:var(--tex-paper);color:var(--ui-muted);border:none;padding-left:8px}
+.tex-code .cm-gutters {background:var(--tex-paper);color:light-dark(#878994,#9499a8);border:none;padding-left:8px}
 .tex-code .cm-activeLine {background:color-mix(in srgb,var(--tex-active) 45%,transparent)}
 .tex-code .cm-activeLineGutter {background:var(--tex-active)}
 .tex-code .cm-cursor {border-left-color:var(--control-focus)}
@@ -77,7 +77,7 @@
 .tex-workspace.is-expanded {position:fixed;inset:12px 12px 38px;width:auto;height:auto;z-index:9;animation:tex-enter .17s ease-out}
 body:has(.tex-workspace.is-expanded) {overflow:hidden}
 .tex-divider,.tex-preview {display:none}
-.tex-preview {overflow:auto;overscroll-behavior:contain;background:var(--ui-background);padding:clamp(8px,1.5vw,24px)}
+.tex-preview {overflow:auto;overscroll-behavior:contain;background:light-dark(#f2f3f6,#191b20);padding:clamp(8px,1.5vw,24px)}
 .tex-preview-toggle {display:none}
 @media(min-width:900px){
   .tex-workspace.is-expanded .tex-body {grid-template-columns:minmax(0,var(--tex-split,45%)) 9px minmax(0,1fr)}
@@ -95,7 +95,7 @@ body:has(.tex-workspace.is-expanded) {overflow:hidden}
 }
 .tex-modes {display:inline-flex;flex:none;gap:2px;padding:1px;border-radius:7px;background:light-dark(#ffffff55,#ffffff14)}
 .document-status .tex-modes button {box-shadow:none;padding:2px 8px;font:inherit;color:inherit;border-radius:7px;background:transparent;transition:background .16s,box-shadow .16s}
-.document-status .tex-modes button[aria-pressed=true] {background:var(--control-selected);color:var(--control-ink);box-shadow:0 1px 3px var(--ui-shadow)}
+.document-status .tex-modes button[aria-pressed=true] {background:var(--control-selected);color:var(--control-ink);box-shadow:0 1px 3px #18223b20}
 @keyframes tex-enter {from {opacity:.85;transform:translateY(3px)}}
 @media(prefers-reduced-motion:reduce){.tex-workspace.is-expanded{animation:none}.tex-modes button{transition:none}}
 @media(max-width:540px){
@@ -117,7 +117,7 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
 .tex-workspace .tex-preview .document-page {pointer-events:auto;cursor:text}
 .tex-workspace .tex-preview {padding:18px;scrollbar-gutter:stable}
 .tex-actions button:focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
-.tex-code .cm-tooltip {border:1px solid var(--tex-border);border-radius:8px;background:var(--tex-bar);color:inherit;box-shadow:0 8px 24px var(--ui-shadow)}
+.tex-code .cm-tooltip {border:1px solid var(--tex-border);border-radius:8px;background:var(--tex-bar);color:inherit;box-shadow:0 8px 24px #18223b18}
 .tex-code .cm-tooltip-autocomplete ul li[aria-selected] {background:var(--control-selected);color:var(--control-ink)}
 .tex-code .cm-completionDetail {color:var(--tex-muted);font-size:.85em}
 .tex-code .tex-structure-error {text-decoration:underline wavy var(--tex-problem-error);text-underline-offset:3px}
@@ -202,7 +202,7 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
 /* Fonts are inherited from the document, including its explicit CJK family. */
 .document-page .ProseMirror h1 {font-family:var(--tex-heading-font-family,"Latin Modern Roman 12","Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif;}
 /* Outline is also usable outside a project as a floating navigation panel. */
-.document-outline {position:fixed;inset:var(--tex-toolbar-bottom,104px) 16px auto auto;z-index:15;width:min(280px,calc(100vw - 32px));max-height:calc(100vh - var(--tex-toolbar-bottom,104px) - 42px);overflow:auto;padding:8px;border:1px solid var(--ui-border);border-radius:12px;background:light-dark(#fffffff5,#292a2ff5);box-shadow:0 8px 28px #0003;backdrop-filter:blur(16px);}
+.document-outline {position:fixed;inset:var(--tex-toolbar-bottom,104px) 16px auto auto;z-index:15;width:min(280px,calc(100vw - 32px));max-height:calc(100vh - var(--tex-toolbar-bottom,104px) - 42px);overflow:auto;padding:8px;border:1px solid light-dark(#d8dce5,#4b4f58);border-radius:12px;background:light-dark(#fffffff5,#292a2ff5);box-shadow:0 8px 28px #0003;backdrop-filter:blur(16px);}
 .document-outline-header {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 7px;}
 .document-outline-header button {padding:2px 8px;}
 .document-outline-list {display:flex;flex-direction:column;gap:2px;}
@@ -211,10 +211,10 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
 .document-outline-list button[aria-current=true] {background:var(--control-selected);color:var(--control-ink);}
 .document-outline-list p {margin:8px;opacity:.7;}
 /* Settings uses form controls backed by the YAML schema. */
-.settings-panel {box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-height:86dvh;border:1px solid var(--ui-border);border-radius:18px;padding:20px;background:var(--ui-panel);color:inherit;box-shadow:0 16px 70px #0004;}
+.settings-panel {box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-height:86dvh;border:1px solid light-dark(#d9dfe9,#444a55);border-radius:18px;padding:20px;background:light-dark(#fbfcff,#262930);color:inherit;box-shadow:0 16px 70px #0004;}
 .settings-panel::backdrop {background:#0004;backdrop-filter:blur(3px);}
 .settings-panel h2 {margin:0 0 14px;font:600 18px system-ui;}
-.settings-panel details {margin:7px 0;border:1px solid var(--ui-border);border-radius:8px;padding:8px;}
+.settings-panel details {margin:7px 0;border:1px solid light-dark(#e2e6ed,#414751);border-radius:8px;padding:8px;}
 .settings-panel summary {cursor:pointer;font:600 12px system-ui;padding:2px;}
 .setting-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,46%);gap:12px;align-items:center;margin:8px 0;font:12px system-ui;}
 .setting-row input,.setting-row select {box-sizing:border-box;min-width:0;width:100%;font:12px system-ui;}
@@ -228,7 +228,7 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
 #engine-diagnostics[hidden] {display:none;}
 @media (max-width:420px) { .settings-actions {flex-wrap:wrap;} }
 .settings-panel textarea {box-sizing:border-box;width:100%;font:12px/1.5 Consolas,monospace;margin-top:8px;}
-.settings-actions {position:sticky;bottom:-20px;display:flex;gap:8px;justify-content:flex-end;padding:12px 0;background:var(--ui-panel);}
+.settings-actions {position:sticky;bottom:-20px;display:flex;gap:8px;justify-content:flex-end;padding:12px 0;background:light-dark(#fbfcff,#262930);}
 .settings-panel [role=alert] {color:light-dark(#b33737,#efa2a2);font-size:12px;}
 @media (max-width:540px) {
   .document-status .tex-modes button {font-size:0;}
