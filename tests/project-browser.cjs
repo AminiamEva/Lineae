@@ -122,17 +122,8 @@ async function clickOpenProject(page) {
     const documentEditor=page.locator('.document-page .ProseMirror');
     await documentEditor.locator('p').last().click();await page.keyboard.press('End');await page.keyboard.insertText(' Body draft');
     if(!await page.locator('#project-explorer').isVisible())await page.locator('#project-toggle').click();
-    const joinedChrome = await page.evaluate(() => {
-      const panel = document.querySelector('#project-explorer').getBoundingClientRect();
-      const brand = document.querySelector('header .brand').getBoundingClientRect();
-      const topmost = document.elementFromPoint(brand.left + brand.width / 2, brand.top + brand.height / 2);
-      return {
-        panelTop: panel.top,
-        brandContained: brand.left >= panel.left && brand.right <= panel.right,
-        brandOnTop: Boolean(topmost?.closest('.brand')),
-      };
-    });
-    assert.deepEqual(joinedChrome,{panelTop:0,brandContained:true,brandOnTop:true},'File tree and wordmark form one continuous left rail');
+    assert.equal(await page.locator('#project-explorer').evaluate(panel=>panel.getBoundingClientRect().top),0,
+      'The file tree spans to the top of the window');
     const sections=page.locator('#project-explorer summary').filter({hasText:/^sections$/});
     if(!await sections.evaluate(node=>node.parentElement.open))await sections.click();
     await page.locator('[data-path="sections/intro.tex"]').click();

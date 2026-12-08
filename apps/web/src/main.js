@@ -3509,10 +3509,6 @@ function scale() {
   zoomOut.disabled=value<=Number(zoom.min);
   zoomIn.disabled=value>=Number(zoom.max);
   documentStatus.schedule();
-  requestAnimationFrame(()=>{
-    const brand=document.querySelector('header h1');
-    brand.style.opacity=documentPage.hidden ? '1' : String(Math.max(0,Math.min(1,(documentPage.getBoundingClientRect().left-brand.getBoundingClientRect().right)/28)));
-  });
 }
 window.addEventListener('resize',scale);
 let wheelZoom = config.value.interface.zoom;

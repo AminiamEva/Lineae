@@ -1196,8 +1196,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
         image.src = url;
       });
     }),[16,16],'The original right-arrow margin cursor is decodable');
-    assert.equal(await page.locator('header .brand-link').getAttribute('href'),'https://lineae.aminiam.com/homepage/',
-      'The wordmark links to the project homepage');
+    assert.equal(await page.locator('header .brand-logo').count(),0,'The editor header has no logo');
 
     await importSource('\\begin{enumerate}\n\\item Highlighted item\n\\item Plain item\n\\end{enumerate}');
     await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror ol li').length===2);
