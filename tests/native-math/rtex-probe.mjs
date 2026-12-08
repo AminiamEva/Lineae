@@ -297,7 +297,7 @@ async function main() {
   const executable=name=>join(texbin,name+(process.platform==='win32'?'.exe':''));
   try {
     const version=command(rtex,['--version']);
-    assert.match(version,/\b0\.0\.8\b/);
+    assert.equal(version.trim(),'rtex 0.0.9');
     command(rtex,['doctor'],undefined,join(out,'rtex-doctor.log'));
     const font=command(executable('kpsewhich'),['latinmodern-math.otf']);
     const environment={
