@@ -149,7 +149,13 @@ const server=createServer(async(req,res)=>{
         for(const scheme of ['dark','light']){
           await applySystemAppearance(page,scheme);
           assert.equal((await readColors(currentFile))[0],colors[scheme].selected);
-          assert.equal((await readColors(source))[0],colors[scheme].selected);
+          await page.waitForFunction(() => {
+            const selected=document.querySelector('.tex-modes [aria-pressed=true]');
+            const pill=getComputedStyle(selected.parentElement,'::before');
+            return selected.dataset.sourceMode==='source' && Math.abs(parseFloat(pill.left)-selected.offsetLeft)<0.1 &&
+              Math.abs(parseFloat(pill.width)-selected.offsetWidth)<0.1;
+          });
+          assert.equal(await source.evaluate(button=>getComputedStyle(button.parentElement,'::before').backgroundColor),colors[scheme].selected);
           assert.deepEqual(await readColors(page.locator('.tex-workspace')),
             [colors[scheme].panel, colors[scheme].ink],scheme+': source workspace is neutral');
         }
