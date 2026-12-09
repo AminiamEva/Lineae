@@ -107,7 +107,11 @@ jobs:
       validated: true
       version: ${{ needs.build.outputs.version }}
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.build.outputs.tag == github.ref_name
+    # The gate allows unrelated jobs to skip on tags. Use its explicit result.
+    if: >-
+      !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      needs.gate.result == 'success' && needs.build.result == 'success' &&
+      needs.build.outputs.tag == github.ref_name
     needs:
       - gate
       - build
@@ -120,6 +124,21 @@ jobs:
       version: ${{ needs.build.outputs.version }}
       tag: ${{ needs.build.outputs.tag }}
       prerelease: ${{ needs.build.outputs.prerelease }}
+  release-result:
+    name: Verify tag publication
+    if: ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require published release
+        env:
+          PUBLISHED: ${{ needs.release.outputs.published }}
+        run: |
+          if [[ "$PUBLISHED" != true ]]; then
+            echo '::error::The version tag did not publish a release. Check CI Gate and the release job.'
+            exit 1
+          fi
   pages-frontend:
     needs: changes
     if: needs.changes.outputs.pages == 'true' && needs.changes.outputs.web == 'false' && github.event_name == 'push' && github.ref == 'refs/heads/main'

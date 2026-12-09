@@ -74,6 +74,8 @@ test('formal tag publication requires the gate, including native validation',()=
  const selected=selectFromEvent({},'push',()=>{throw Error('Tags need no diff');},'refs/tags/v0.2.0');
  assert.ok(selected.web&&selected.native&&selected.desktop);
  assert.ok(delivery.jobs.release.needs.includes('gate'));
+ assert.match(delivery.jobs.release.if,/!cancelled\(\).*needs\.gate\.result == 'success'/s);
+ assert.match(delivery.jobs.release.if,/needs\.build\.result == 'success'/);
  assert.ok(delivery.jobs.gate.needs.includes('native'));
  assert.match(delivery.jobs.native.if,/changes\.outputs\.native == 'true'/);
  assert.match(delivery.jobs.gate.steps.at(-1).env.CI_REQUIREMENTS,/"native":"\$\{\{ needs\.changes\.outputs\.native \}\}"/);
@@ -81,6 +83,12 @@ test('formal tag publication requires the gate, including native validation',()=
  assert.throws(()=>checkGate(needs,{native:'true'}),/native: required/);
  needs.native.result='success';
  assert.doesNotThrow(()=>checkGate(needs,{native:'true'}));
- assert.ok(workflow('desktop-release').jobs.release.needs.includes('native'));
+ const publication=workflow('desktop-release');
+ assert.ok(publication.jobs.release.needs.includes('native'));
+ assert.equal(delivery.jobs['release-result'].needs,'release');
+ assert.match(delivery.jobs['release-result'].if,/!cancelled\(\).*refs\/tags\/v/);
+ assert.equal(delivery.jobs['release-result'].steps[0].env.PUBLISHED,'${{ needs.release.outputs.published }}');
+ assert.equal(publication.on.workflow_call.outputs.published.value,'${{ jobs.release.outputs.published }}');
+ assert.equal(publication.jobs.release.outputs.published,'${{ steps.publish.outputs.published }}');
  assert.equal(workflow('desktop').jobs.publish,undefined);
 });
