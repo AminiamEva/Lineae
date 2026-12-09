@@ -1392,7 +1392,7 @@ header .floating-toolbar>.ribbon[data-ribbon-page] {
 .home-ribbon .ribbon-group:last-child { border-right:0; }
 .home-ribbon .ribbon-group[data-ribbon-group="clipboard"] { width:150px; max-width:100%; }
 .home-ribbon .ribbon-group[data-ribbon-group="font"] { width:380px; max-width:100%; }
-.home-ribbon .ribbon-group[data-ribbon-group="paragraph"] { width:390px; max-width:100%; }
+.home-ribbon .ribbon-group[data-ribbon-group="paragraph"] { width:max-content; max-width:100%; }
 .home-ribbon .ribbon-group[data-ribbon-group="styles"] { width:230px; max-width:100%; }
 .home-ribbon .ribbon-group[data-ribbon-group="editing"] { width:80px; max-width:100%; }
 .home-ribbon .ribbon-group.is-collapsed {
