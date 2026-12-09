@@ -85,7 +85,7 @@ body:has(.tex-workspace.is-expanded) {overflow:hidden}
   .tex-code .cm-line {padding-inline:12px}
 }
 .tex-modes {display:inline-flex;flex:none;gap:2px;padding:1px;border-radius:7px;background:var(--lineae-control)}
-.document-status .tex-modes button {box-shadow:none;padding:2px 8px;font:inherit;color:inherit;border-radius:7px;background:transparent;transition:background .16s,box-shadow .16s}
+.document-status .tex-modes button {box-shadow:none;padding:2px 8px;font:inherit;color:inherit;border-radius:5px;background:transparent;transition:background .16s,box-shadow .16s}
 .document-status .tex-modes button[aria-pressed=true] {background:var(--lineae-selected);color:var(--lineae-on-selected);box-shadow:0 1px 3px var(--lineae-shadow-soft)}
 @keyframes tex-enter {from {opacity:.85;transform:translateY(3px)}}
 @media(prefers-reduced-motion:reduce){.tex-workspace.is-expanded{animation:none}.tex-modes button{transition:none}}

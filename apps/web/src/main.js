@@ -646,7 +646,9 @@ function listItemLevelAt($pos) {
   return level;
 }
 function indentListItem(editor) {
-  return canIndentList(editor,listItemLevelAt) && editor.chain().focus().sinkListItem('listItem').run();
+  if (!canIndentList(editor,listItemLevelAt)) return false;
+  editor.view.focus();
+  return editor.chain().command(({tr})=>{closeHistory(tr); return true;}).sinkListItem('listItem').run();
 }
 function wholeBlockSelection(selection) {
   if (selection.empty) return false;
@@ -4106,8 +4108,8 @@ function updateEnvironment() {
 statusItems.append(themeButton);
 documentStatus.notices.append(saveProgress,document.querySelector('#status'),precisionStatus);
 const statusActions=document.createElement('div');statusActions.className='document-status-actions';
-statusActions.append(statusItems,paginationButton);
-footer.append(documentStatus.metrics,documentStatus.notices,environment,statusActions,modes,zoomControls);
+statusActions.append(statusItems,paginationButton,modes,zoomControls);
+footer.append(documentStatus.metrics,documentStatus.notices,environment,statusActions);
 document.body.append(footer);
 sourceView.mountStatus(documentStatus.metrics,documentStatus.notices);
 scale();updatePaginationButton();

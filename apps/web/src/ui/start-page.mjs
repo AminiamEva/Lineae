@@ -17,8 +17,6 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   const title = document.createElement('h1');
   title.id = 'start-page-title';
   title.textContent = 'Lineae';
-  title.tabIndex = -1;
-  title.setAttribute('autofocus','');
   identity.append(logo,title);
 
   const actions = document.createElement('div');

@@ -17,7 +17,7 @@ header { position:fixed; inset:12px 12px auto; display:flex; justify-content:cen
   max-width:min(960px,calc(100vw - 24px));
   padding:4px 6px;
   border:1px solid var(--lineae-glass-edge);
-  border-radius:20px;
+  border-radius:14px;
   background:linear-gradient(165deg,var(--lineae-glass-highlight),transparent 46%),
     var(--lineae-glass);
   box-shadow:inset 0 1px 0 var(--lineae-glass-highlight),0 7px 24px var(--lineae-shadow-soft);
@@ -40,7 +40,7 @@ header { position:fixed; inset:12px 12px auto; display:flex; justify-content:cen
 .ribbon-tabs button { padding:4px 8px; font-size:12px; }
 .tools button,.tools select,.tools .open { padding:3px 6px; font-size:12px; line-height:1.2; }
 .tools button:disabled { opacity:.4; cursor:default; }
-@media (max-width:600px) { .ribbon { border-radius:18px; } .tools { gap:2px; } .tools button { padding:4px 6px; } }
+@media (max-width:600px) { .ribbon { border-radius:12px; } .tools { gap:2px; } .tools button { padding:4px 6px; } }
 @keyframes toolbar-appear { from { opacity:0; transform:translateY(-3px); } to { opacity:1; transform:translateY(0); } }
 @media (prefers-reduced-motion:reduce) { .tools { animation:none; } }
 button,select,input { font:inherit; }
@@ -572,7 +572,7 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   :is(.ribbon,.document-status) { background:var(--lineae-panel); backdrop-filter:none; -webkit-backdrop-filter:none; }
 }
 
-.document-status button { padding:1px 6px; border-radius:7px; font-size:12px; background:color-mix(in srgb,var(--lineae-control) 56%,transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lineae-border) 55%,transparent); transition:background-color .18s ease,transform .18s ease,box-shadow .18s ease; }
+.document-status button { padding:1px 6px; border-radius:5px; font-size:12px; background:color-mix(in srgb,var(--lineae-control) 56%,transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lineae-border) 55%,transparent); transition:background-color .18s ease,transform .18s ease,box-shadow .18s ease; }
 .document-status button:hover { background:var(--lineae-hover); }
 .document-status button:active { transform:scale(.96); }
 .native-tex-open main { margin-right:min(44vw,720px); }
@@ -1725,7 +1725,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .ribbon[data-ribbon-page] {
   --ribbon-panel-height:64px;
   --ribbon-control-height:24px;
-  --ribbon-control-radius:7px;
+  --ribbon-control-radius:5px;
 }
 .ribbon[data-ribbon-page] > .tools {
   block-size:var(--ribbon-panel-height);
@@ -2351,7 +2351,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
   color:inherit;
   background:var(--lineae-floating);
   border:1px solid var(--lineae-glass-edge);
-  border-radius:24px;
+  border-radius:16px;
   box-shadow:0 22px 80px var(--lineae-shadow-strong);
   -webkit-backdrop-filter:blur(24px) saturate(145%);
   backdrop-filter:blur(24px) saturate(145%);
@@ -2376,7 +2376,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .start-actions { display:flex; flex-direction:column; gap:9px; border-inline-end:1px solid var(--lineae-divider); }
 .start-page h2 { margin:0 0 9px; font:600 14px/1.3 system-ui,sans-serif; }
 .start-page #start-project-title { margin-top:18px; }
-.start-page button[data-start-action] { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; min-height:39px; border-radius:9px; text-align:start; }
+.start-page button[data-start-action] { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; min-height:39px; border-radius:6px; text-align:start; }
 .start-actions button { justify-content:flex-start; background:var(--lineae-control); }
 .start-actions button:is(:hover,:focus-visible) { background:var(--lineae-hover); }
 .start-page button:disabled { opacity:.6; }

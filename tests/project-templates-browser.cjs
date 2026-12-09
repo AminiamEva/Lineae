@@ -61,10 +61,10 @@ const server=createServer(async(req,res)=>{
     const start=page.locator('#start-page');
     const templates=start.locator('#start-project-templates');
     await openTemplates(page);
-    assert.equal(await page.locator(':focus').getAttribute('id'),'start-page-title');
+    assert.equal(await page.locator(':focus').getAttribute('data-start-action'),'blank');
     const actionOrder=['blank','new-project','file','project'];
     assert.deepEqual(await start.locator('.start-actions button').evaluateAll(nodes=>nodes.map(node=>node.dataset.startAction)),actionOrder);
-    for(const action of actionOrder){
+    for(const action of actionOrder.slice(1)){
       await page.keyboard.press('Tab');
       assert.equal(await page.locator(':focus').getAttribute('data-start-action'),action);
     }
