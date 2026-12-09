@@ -613,9 +613,9 @@ function outdentCurrentLine(editor) {
     return true;
   }
   if ($from.parent.type.name === 'paragraph' && (($from.parent.attrs.indentLevel ?? 0) > 0)) {
-    editor.view.dispatch(editor.state.tr.setNodeMarkup($from.before(), undefined, {
+    editor.view.dispatch(closeHistory(editor.state.tr.setNodeMarkup($from.before(), undefined, {
       ...$from.parent.attrs, indentLevel:0, indent:true,
-    }));
+    })));
   }
   return true;
 }
@@ -855,16 +855,9 @@ const Shortcuts = Extension.create({
           return true;
         }
         const paragraph=$from.parent;
-        if(paragraph.type.name==='paragraph'&&$from.parentOffset===0&&paragraph.content.size===0) {
-          const indentLevel=paragraph.attrs.indentLevel??0;
-          if(indentLevel>0) {
-            const position=$from.before();
-            this.editor.view.dispatch(this.editor.state.tr.setNodeMarkup(position,undefined,{
-              ...paragraph.attrs,indentLevel:0,indent:true,
-            }));
-            this.editor.view.focus();
-            return true;
-          }
+        if(paragraph.type.name!=='paragraph'||$from.parentOffset!==0)return false;
+        if(paragraph.attrs.indentLevel>0)return outdentCurrentLine(this.editor);
+        if(paragraph.content.size===0) {
           let listItemDepth=0;
           const listDepths=[];
           for(let depth=1;depth<=$from.depth;depth++) {

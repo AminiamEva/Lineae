@@ -2705,7 +2705,8 @@ A & B \\
     await page.keyboard.type('unboxed');
     assert.equal(await paper.locator('[data-boxed]').count(),0,'Escape cancels a pending box');
 
-    await importSource('\\begin{enumerate}\n\\item One\n\\begin{enumerate}\n\\item Two\n\\begin{enumerate}\n\\item Three\n\\end{enumerate}\n\\end{enumerate}\n\\item Four\n\\end{enumerate}');
+    const nestedList='\\begin{enumerate}\n\\item One\n\\begin{enumerate}\n\\item Two\n\\begin{enumerate}\n\\item Three\n\\end{enumerate}\n\\end{enumerate}\n\\item Four\n\\end{enumerate}';
+    await importSource(nestedList);
     await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror li').length===4);
     await paper.locator('li p').nth(2).click();
     await page.keyboard.press(richLineEnd);
@@ -2721,6 +2722,26 @@ A & B \\
     await page.keyboard.type('continuation');
     assert.ok(await paper.locator(':scope > p').last().evaluate(node=>parseFloat(getComputedStyle(node).textIndent)>0),
       'The restored paragraph uses the document first-line indent');
+
+    await importSource(nestedList);
+    await paper.locator('li p').nth(2).click();
+    await page.keyboard.press(richLineEnd);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.insertText('好的');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Backspace');
+    const afterList=paper.locator(':scope > p').last();
+    assert.equal(await afterList.textContent(),'好的','Backspace keeps the continuation outside the list');
+    assert.equal(await afterList.getAttribute('data-indent-level'),null,'Backspace clears inherited list indentation on a nonempty paragraph');
+    assert.equal(await paper.locator('li').count(),4,'Outdenting does not create or remove any list items');
+    assert.equal(await afterList.evaluate(node=>getSelection().anchorOffset===0&&node.contains(getSelection().anchorNode)),true);
+    await page.keyboard.press('ControlOrMeta+z');
+    assert.equal(await afterList.getAttribute('data-indent-level'),'3','Undo restores indentation without removing the typed text');
+    assert.equal(await afterList.textContent(),'好的');
+    await page.keyboard.press('ControlOrMeta+y');
+    assert.equal(await afterList.getAttribute('data-indent-level'),null,'Redo removes the indentation again');
 
     await importSource('');
     await paper.locator('p').last().click();
