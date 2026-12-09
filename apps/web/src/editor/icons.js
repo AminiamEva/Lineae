@@ -318,6 +318,8 @@ export function decorateToolbar(root) {
     'Delete table':['delete','删除表格 / Delete table',true],
     open:['folderOpen','打开 .tex / Open .tex',true],
     'New document':['sourceFile','新建文档 / New document',true],
+    'Start page':['layout','打开启动页 / Open the start page',true],
+    'Export PDF':['download','导出 PDF / Export PDF',true],
     Templates:['template','从模板新建 / Create from a template',true],
     Save:['save','保存当前文档或工程 / Save the document or project',true],
     'Save as':['save','保存到另一位置 / Save to another location',true],

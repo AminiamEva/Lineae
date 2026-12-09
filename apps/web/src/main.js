@@ -6892,6 +6892,9 @@ const saveAsControl=groupButton(files,['另存为','Save as'],()=>saveDocument(t
 saveAsControl.dataset.tool='saveAs';
 const startPageControl=groupButton(files,['启动页','Start page'],()=>startPage?.show());
 startPageControl.id='open-start-page';
+startPageControl.dataset.documentAction='startPage';
+const exportPdfControl=files.querySelector('#native-tex-export');
+if(exportPdfControl)startPageControl.after(exportPdfControl);
 startPageControl.setAttribute('aria-haspopup','dialog');
 startPageControl.setAttribute('aria-controls','start-page');
 const configurableFileTools=new Map([...files.querySelectorAll('[data-tool]')].map(control=>[control.dataset.tool,control]));

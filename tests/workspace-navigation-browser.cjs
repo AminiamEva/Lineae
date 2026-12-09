@@ -172,6 +172,25 @@ async function templateCards(container){
   await desktop.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='current');
   assert.equal(await body.evaluate(el=>el.contains(document.activeElement)&&el.editor.state.doc.textContent.includes('Hello world')),true);
 
+  await openFileRibbon(desktop);
+  const exportPdf=desktop.locator('#native-tex-export');
+  const startControl=desktop.locator('#open-start-page');
+  for(const control of [startControl,exportPdf]){
+    assert.equal(await control.evaluate(node=>node.parentElement.matches('.ribbon-command-grid')&&
+      node.closest('[data-ribbon-group=file-document]')!==null),true);
+    assert.equal(await control.locator('svg.ui-icon').count(),1);
+  }
+  await revealRibbonControl(desktop,'file-document',exportPdf);
+  assert.equal(await exportPdf.isEnabled(),true);
+  const [startBounds,exportBounds]=await Promise.all([startControl.boundingBox(),exportPdf.boundingBox()]);
+  assert.ok(startBounds&&exportBounds&&startBounds.y+startBounds.height<=exportBounds.y,'Start page and Export PDF use separate rows');
+  await desktop.setViewportSize({width:390,height:900});
+  await desktop.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await revealRibbonControl(desktop,'file-document',exportPdf);
+  assert.equal(await startControl.isVisible(),true,'Both commands are accessible from the narrow File ribbon');
+  await desktop.keyboard.press('Escape');
+  await desktop.setViewportSize({width:1280,height:900});
+
   const openCount=()=>desktop.evaluate(()=>nativeProbe.calls.filter(({command})=>command==='native_tex_open').length);
   const openBefore=await openCount();
   await desktop.locator('[data-source-mode=split]').click();

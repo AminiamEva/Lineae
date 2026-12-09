@@ -152,11 +152,16 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   let foldsDirty=false;
   let mirror=null;
   const engineToggle=desktopEngineToggle();
-  if(engineToggle){
+  const fileTools=engineToggle?document.querySelector('header .tools'):null;
+  if(fileTools){
     heading.hidden=true;
     notice.hidden=true;
     closeButton.hidden=true;
-    document.querySelector('header .tools').append(exportButton);
+    exportButton.dataset.documentAction='exportPdf';
+    exportButton.dataset.zh='导出 PDF';
+    exportButton.dataset.en='Export PDF';
+    exportButton.hidden=true;
+    fileTools.append(exportButton);
   }
   const params=new URLSearchParams(location.search);
   const singleDom=engineToggle && params.get('lua-surface')!=='hybrid' && params.get('native-only-acceptance')!=='1';
@@ -1071,7 +1076,11 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     }
     startText.hidden=engineToggle||!primary||!acceptsInput()||!current()||Boolean(observation)||!canStartText?.();
     if(engineToggle){
-      exportButton.hidden=!active;
+      const exportHidden=!active;
+      if(exportButton.hidden!==exportHidden){
+        exportButton.hidden=exportHidden;
+        fileTools?.refreshLayout?.({remeasure:true});
+      }
       controls.hidden=[...controls.children].every(control=>control.hidden);
       status.hidden=true; // Engine-toggle workspaces already expose failures in document status.
       targetStatus.hidden=true;
@@ -1110,7 +1119,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     heading.textContent=t('LuaLaTeX 原生排版预览','Native LuaLaTeX preview');
     notice.textContent=t('此处显示 LuaLaTeX 输出。已核对位置的文字和公式可直接编辑。',
       'This view shows LuaLaTeX output. Text and formulas with verified positions can be edited here.');
-    exportButton.textContent=engineToggle?t('导出 PDF','Export PDF'):t('导出干净 PDF','Export clean PDF');
+    if(!fileTools)exportButton.textContent=t('导出干净 PDF','Export clean PDF');
     tikzSelect.setAttribute('aria-label',t('TikZ 图形','TikZ drawing'));
     tikzEdit.textContent=t('编辑 TikZ','Edit TikZ');
     sourceBlock.setAttribute('aria-label',t('LaTeX 源码块','LaTeX source block'));
