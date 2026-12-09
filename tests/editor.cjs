@@ -2498,7 +2498,7 @@ A & B \\
         assert.ok(Math.abs(layout.tabOffset)<0.5,'Tabs and the collapse button are centered together');
         if (layout.collapseGap!==null) assert.ok(layout.collapseGap>=0 && layout.collapseGap<=5,'Collapse follows Header & Footer');
         assert.equal(layout.groupCaptions,false,'Ribbon groups have no captions below the controls');
-        assert.ok(layout.panelHeight<72,'The ribbon command area is more compact');
+        assert.equal(layout.panelHeight,64,'The ribbon command area uses the compact height');
         ribbonHeight??=layout.height;
         assert.equal(layout.height,ribbonHeight,'Switching tabs preserves the ribbon height');
       }

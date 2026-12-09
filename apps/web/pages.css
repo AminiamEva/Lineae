@@ -1366,7 +1366,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 header .floating-toolbar>.ribbon[data-ribbon-page] {
   width:min(1320px,max(300px,calc(100vw - var(--sidebar-width,0px) - 160px)),calc(100vw - var(--sidebar-width,0px) - 24px));
   max-width:none;
-  padding-inline:6px;
+  padding:3px 6px;
 }
 .home-ribbon {
   display:flex;
@@ -1722,14 +1722,14 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 }
 
 .ribbon[data-ribbon-page] {
-  --ribbon-panel-height:66px;
+  --ribbon-panel-height:64px;
   --ribbon-control-height:24px;
   --ribbon-control-radius:7px;
 }
 .ribbon[data-ribbon-page] > .tools {
   block-size:var(--ribbon-panel-height);
   inline-size:100%;
-  padding:1px 6px;
+  padding:0 6px;
   justify-content:safe center;
   animation:none;
 }
