@@ -201,7 +201,8 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
 .document-outline-list button[aria-current=true] {background:var(--lineae-selected);color:var(--lineae-on-selected);}
 .document-outline-list p {margin:8px;opacity:.7;}
 /* Settings uses form controls backed by the YAML schema. */
-.settings-panel {box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-height:86dvh;border:1px solid var(--lineae-border);border-radius:18px;padding:20px;background:var(--lineae-raised);color:inherit;box-shadow:0 16px 70px var(--lineae-shadow-strong);}
+:root:has(.settings-panel[open]) {overflow:hidden;overscroll-behavior:none;}
+.settings-panel {overflow:hidden auto;overscroll-behavior:none;box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-height:86dvh;border:1px solid var(--lineae-border);border-radius:18px;padding:20px;background:var(--lineae-raised);color:inherit;box-shadow:0 16px 70px var(--lineae-shadow-strong);}
 .settings-panel::backdrop {background:var(--lineae-scrim);backdrop-filter:blur(3px);}
 .settings-panel h2 {margin:0 0 14px;font:600 18px system-ui;}
 .settings-panel details {margin:7px 0;border:1px solid var(--lineae-divider);border-radius:8px;padding:8px;}

@@ -30,7 +30,27 @@ async function templateCards(container){
   assert.equal(await page.locator('[data-setting="interface.toolbarAutoHide"]').isChecked(),false);
   assert.equal(await page.locator('[data-setting="interface.sourceToolbarAutoHide"]').isChecked(),true);
   assert.equal(await page.locator('.document-status .tex-indent-setting').count(),0);
+  const settings=page.locator('#settings-panel');
+  const wheelDefaults=await settings.evaluate(dialog=>{
+    const wheel=(deltaX,deltaY)=>dialog.querySelector('h2').dispatchEvent(new WheelEvent('wheel',{
+      bubbles:true,cancelable:true,deltaX,deltaY,
+    }));
+    return [wheel(80,3),wheel(-80,3),wheel(3,80)];
+  });
+  assert.deepEqual(wheelDefaults,[false,false,true],'Settings blocks horizontal swipes and allows vertical scrolling');
+  const settingsBounds=await settings.boundingBox();
+  const backgroundOffset=()=>page.locator('main').evaluate(main=>[window.scrollX,window.scrollY,main.scrollLeft,main.scrollTop]);
+  const offset=await backgroundOffset();
+  await page.mouse.move(settingsBounds.x/2,settingsBounds.y+40);
+  await page.mouse.wheel(500,0);
+  await page.mouse.move(settingsBounds.x+40,settingsBounds.y+40);
+  await page.mouse.wheel(-500,0);
+  await page.mouse.wheel(0,180);
+  await page.waitForFunction(()=>document.querySelector('#settings-panel').scrollTop>0);
+  assert.deepEqual(await backgroundOffset(),offset,'Wheel input on Settings and its backdrop keeps the background fixed');
+  assert.equal(await page.locator('html').evaluate(root=>getComputedStyle(root).overscrollBehaviorX),'none');
   await page.locator('#settings-close').click();
+  assert.equal(await page.locator('html').evaluate(root=>getComputedStyle(root).overscrollBehaviorX),'auto');
   await page.locator('[data-source-mode=split]').click();await page.waitForTimeout(50);
   assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),false,'Split toolbar initially folds');
   assert.equal(await page.locator('.ribbon-tabs').isVisible(),true,'Tabs remain visible when folded');

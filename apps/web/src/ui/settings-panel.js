@@ -69,6 +69,9 @@ export function installSettingsPanel({config,ctexControl,shortcutPriority,onAppl
     onClose();
   }
   dialog.addEventListener('cancel',event=>{event.preventDefault(); close();});
+  dialog.addEventListener('wheel',event=>{
+    if (Math.abs(event.deltaX)>Math.abs(event.deltaY)) event.preventDefault();
+  },{passive:false});
   const closeButton = makeButton('settings-close','button',close);
   const applyButton = makeButton('settings-apply','submit');
   form.append(fields,error,actions);
