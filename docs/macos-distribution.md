@@ -39,10 +39,10 @@ Tauri reads `tauri.macos.conf.json` alongside the shared config. It keeps `app.l
 
 ## GitHub Actions and releasing
 
-- For a build without publication, open [macOS Apple Silicon](https://github.com/AminiamEva/Lineae/actions/workflows/macos-release.yml), choose **Run workflow**, and download the `lineae-macos-aarch64` artifact from the run. Equivalently, use `gh workflow run macos-release.yml --ref main`.
+- For a build without publication, open [Main delivery and tag release](https://github.com/AminiamEva/Lineae/actions/workflows/macos-release.yml), choose **Run workflow**, and download the `lineae-macos-aarch64` artifact from the run. Equivalently, use `gh workflow run macos-release.yml --ref main`.
 - For a release, update the matching version in `apps/desktop/package.json`, `apps/desktop/package-lock.json`, `tauri.conf.json`, `Cargo.toml`, and `Cargo.lock`. Commit the version changes before pushing one matching `v<version>` tag. A pre-release suffix such as `-preview.1` must also agree across manifests.
-- For example, for a committed application version `X.Y.Z`, run `git tag -a vX.Y.Z -m "Lineae vX.Y.Z"` and `git push origin vX.Y.Z`. The workflow validates the tag before building and publishes only after the Web regressions and macOS artifact checks succeed.
-- macOS and Windows share the version's GitHub Release. The macOS workflow waits for any running Windows tag workflow, then appends its separately named assets if the release is public or creates a release for the verified tag. A pre-existing draft is left for its owner to finish. If a publication step fails, the verified package files are still available from Actions.
+- For example, for a committed application version `X.Y.Z`, run `git tag -a vX.Y.Z -m "Lineae vX.Y.Z"` and `git push origin vX.Y.Z`. The tag run waits for the CI Gate, including web regressions, native validation, and all three platform builds.
+- macOS, Windows, and Linux share the version's GitHub Release. The workflow checks the package hashes and uploads the assets to a draft before publishing. If publication fails, the verified package files are still available from Actions.
 
 The build verifies the arm64 executable and ad-hoc signature in the original, mounted DMG, and extracted ZIP bundles. It checks the Applications link and SHA-256 file, then starts the extracted app with outbound networking denied to the app's test process. The WKWebView smoke test checks the editor, MathLive, bundled fonts and symbol library, and the native bridge's refusal to write to an unselected file. The staging list contains frontend runtime files, and collection checks it for common development and credential files. The workflow does not use a signing secret.
 
