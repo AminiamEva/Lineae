@@ -1656,6 +1656,26 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.getByRole('button',{name:/主题：/}).click();
     await page.getByRole('button',{name:/主题：/}).click();
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark','Theme control applies the selected theme');
+    await page.locator('[data-group=home]').click();
+    const themedPicker=await page.evaluate(()=>CSS.supports('appearance:base-select')&&CSS.supports('selector(::picker(select))'));
+    for (const attribute of ['fontFamily','fontSize']) {
+      const control=page.locator(`.ribbon .home-ribbon select[data-format-attribute="${attribute}"]:visible`);
+      if(themedPicker){
+        await control.click();
+        await page.waitForFunction(attribute=>document.querySelector(`.ribbon .home-ribbon select[data-format-attribute="${attribute}"]:open`),attribute);
+      }
+      const popupColors=await control.evaluate((element,themedPicker)=>{
+        const option=getComputedStyle(element.querySelector('option:enabled:not(:checked,:hover,:focus-visible)'));
+        if(!themedPicker)return [option.backgroundColor,option.color];
+        const picker=getComputedStyle(element,'::picker(select)');
+        const selected=getComputedStyle(element.querySelector('option:checked'));
+        return [option.backgroundColor,option.color,picker.backgroundColor,picker.color,selected.backgroundColor];
+      },themedPicker);
+      const colors=['rgb(44, 44, 44)','rgb(237, 237, 237)'];
+      assert.deepEqual(popupColors,themedPicker?[...colors,...colors,'rgb(56, 60, 56)']:colors,
+        `The ${attribute} menu uses Lineae's dark popup and selection colors`);
+      if(themedPicker)await page.keyboard.press('Escape');
+    }
     await bodyCommand('frac');
     await page.keyboard.type('1');
     await revealToolbar(page); await page.locator('[data-group=insert]').click();
