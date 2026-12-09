@@ -78,6 +78,8 @@ jobs:
         run: node tests/xecjk-layout-browser.cjs
       - name: Pagination idempotency across modes
         run: node tests/pagination-idempotency-browser.cjs
+      - name: Document status counts and compact controls
+        run: node tests/document-status-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('test-results/*.png') != ''
         with:

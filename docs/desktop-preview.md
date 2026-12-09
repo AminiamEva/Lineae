@@ -39,17 +39,18 @@ arbitrary path, and the webview never receives broad filesystem scope.
 
 ## Build
 
-Every push to `main` builds Windows x64 and macOS Apple Silicon packages on GitHub
-Actions and publishes a separate prerelease after both platforms, native checks, and
-web checks succeed. Linux is skipped for these automatic previews. Other branches can
+Changes affecting the desktop editor on `main` build Windows x64 and macOS Apple
+Silicon packages on GitHub Actions and publish a separate prerelease after both
+platforms, native checks, and web checks succeed. Linux packaging is skipped for
+these automatic previews. Other branches can
 request the same pipeline with the explicit `publish_preview` option in
 `macos-release.yml`. See
 [the two-device workflow and migration baseline](native-tex/README.md).
 All compilation and packaging remain remote.
 
-The `Desktop Preview` workflow (`.github/workflows/desktop.yml`) runs on every pull
-request and on `v*` tags. It performs the web build, vendors MathLive, runs the
-data, UI, bibliography, and Playwright suites, then builds the Tauri bundle.
+The manual **Windows desktop checks** workflow (`.github/workflows/desktop.yml`)
+can run the Windows web checks alone or also build the Tauri bundle. PR validation
+uses the **CI** workflow.
 
 Builds upload an artifact named `lineae-desktop-<sha>` containing:
 
@@ -57,7 +58,9 @@ Builds upload an artifact named `lineae-desktop-<sha>` containing:
 - `Lineae-portable.zip` (portable executable and notes)
 - `SHA256SUMS.txt` (SHA-256 checksums)
 
-Tag builds attach the artifacts to a GitHub release. A manual run may also set `release_tag` to publish a matching version after all checks and packaging. Publication stays draft until the installer, portable ZIP and checksums are uploaded and verified. Preview tags publish prereleases; stable tags publish normal releases.
+A matching `v*` tag triggers the release workflow. Publication waits for the CI
+Gate, including native validation and packaging on all three release platforms.
+The release stays a draft until the assets are uploaded and verified.
 
 ## Code signing
 
@@ -74,8 +77,8 @@ the uninstaller and installer. The script signs with SHA-256 and an RFC 3161
 timestamp, and verifies every invocation with `signtool verify /pa`. The workflow
 also verifies the final standalone executable and installer before packaging.
 When `WINDOWS_CERTIFICATE` is absent, a `preview` tag builds unsigned artifacts.
-A formal release requires a certificate by default; a manual release may explicitly
-set `allow_unsigned: true` after the publisher has chosen unsigned distribution.
+A formal release requires a certificate by default. The repository's
+`LINEAE_ALLOW_UNSIGNED` Actions variable records an explicit decision to permit unsigned releases.
 The workflow verifies that these binaries are unsigned and the release notes must
 disclose that status. v0.2.2, v0.2.0 and v0.1.0 use this explicit unsigned path.
 Pull-request and branch builds never require a certificate.
