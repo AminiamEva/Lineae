@@ -602,8 +602,8 @@ async function testDesktopDocument(browser, origin, initial) {
       await page.keyboard.type('Y');
       const at=await doc.evaluate(el=>{
         const head=el.editor.state.selection.$head;
-        return [head.nodeBefore?.textContent,head.nodeAfter?.textContent,head.parent.textContent,
-          el.editor.state.doc.child(head.index(0)-1).textContent];
+        return [head.parent.textBetween(0,head.parentOffset),head.parent.textBetween(head.parentOffset,head.parent.content.size),
+          head.parent.textContent,el.editor.state.doc.child(head.index(0)-1).textContent];
       });
       assert.deepEqual(at,['X中Y',' beta','X中Y beta','rj! alpha']);
       const held=page.locator('.native-pending-prose').filter({hasText:'rj! alpha'});

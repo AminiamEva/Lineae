@@ -186,10 +186,14 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
         const word=footer.querySelector('.document-status-words').getBoundingClientRect();
         const characters=footer.querySelector('.document-status-characters').getBoundingClientRect();
         const actions=footer.querySelector('.document-status-actions').getBoundingClientRect();
-        const zoom=footer.querySelector('.document-zoom').getBoundingClientRect();
-        const tabs=[...footer.querySelectorAll('.tex-modes button')];
+        const bounds=footer.getBoundingClientRect();
+        const modes=footer.querySelector('.tex-modes');
+        const tabs=[...modes.querySelectorAll('button')];
         const widths=tabs.map(tab=>tab.getBoundingClientRect().width);
-        const result=[word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
+        const zoomButtons=[...footer.querySelectorAll('.document-zoom button')].map(button=>button.getBoundingClientRect());
+        const result=[word.top===characters.top,characters.right<=actions.left,
+          zoomButtons.length===2&&zoomButtons.every(button=>button.width>0&&
+            button.left>=modes.getBoundingClientRect().right-1&&button.right<=bounds.right-1),
           tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)&&Math.max(...widths)-Math.min(...widths)<.1];
         notice.textContent=previous.text;notice.hidden=previous.hidden;
         return result;

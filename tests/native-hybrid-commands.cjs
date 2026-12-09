@@ -87,7 +87,7 @@ module.exports=async function checkCommands(page,{hybrid=true}={}) {
     assert.equal(prose[0].type,'heading');
     assert.equal(prose[0].content[0].text,'标题');
     assert.equal(prose[1].content.find(n=>n.marks?.some(m=>m.type==='bold'))?.text,'Bold');
-    assert.equal(prose[1].content.at(-1).text,' P');
+    assert.equal(prose[1].content.map(n=>n.text).join(''),'Lead Bold P');
     // Invoke a math template from prose and send its first argument in the
     // very next keyboard event; a wait for focus would hide the regression.
     await choose('sqrt');await type('x');await key('Control+Shift+j');await type('tail');
