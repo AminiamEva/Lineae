@@ -1,12 +1,89 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nativeFrameStream,nativeEventOrder} from '../apps/web/src/typesetting/rtex/frame-stream.mjs';
+import {nativeFrameStream,nativeEventOrder,nativeLayoutDelivery} from '../apps/web/src/typesetting/rtex/frame-stream.mjs';
 
 const layout=(revision,total,changed)=>({event:'LayoutUpdate',
   versions:{source_revision:revision,layout_version:revision},pages_total:total,
   pages_changed:changed.map(page=>({page,ink:revision}))});
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 
+test('large layout groups preserve UTF-8, whole pages and event order across delayed IPC',async()=>{
+  const encoder=new TextEncoder(),seen=[],released=[];
+  const groups=['{"page":1,"label":"甲"},{"page":2,"label":"乙"}','{"page":3,"label":"丙"}'].map(v=>encoder.encode(v));
+  let resume;
+  const waiting=new Promise(resolve=>{resume=resolve;});
+  const delivery=nativeLayoutDelivery({session:()=>'S',fail:assert.fail,deliver:event=>seen.push(event),async invoke(cmd,args){
+    assert.equal(args.sessionId,'S');
+    if(cmd==='native_tex_release_layout'){released.push(args.sequence);return;}
+    await waiting;
+    return groups[args.group].slice(args.offset,args.offset+2);
+  }});
+  delivery.accept({event:'LayoutUpdate',lineaeSequence:1,lineaePageGroups:groups.map(g=>g.length),versions:{source_revision:2}});
+  delivery.accept({event:'ParagraphUpdate',lineaeSequence:2});
+  assert.deepEqual(seen,[]);
+  resume();await turn();
+  assert.deepEqual(seen.map(e=>e.lineaeSequence),[1,2]);
+  assert.deepEqual(seen[0].pages_changed.map(p=>p.label),['甲','乙','丙']);
+  assert.equal(seen[0].versions.source_revision,2);
+  assert.deepEqual(released,[1]);
+});
+
+test('a failed transfer releases all queued packets and prevents later deltas from using a missing base',async()=>{
+  let reject;
+  const blocked=new Promise((_,no)=>{reject=no;}),released=[],seen=[],errors=[];
+  const stream=nativeLayoutDelivery({session:()=>'S',deliver:event=>seen.push(event),fail:error=>errors.push(error),
+    async invoke(command,args){
+      if(command==='native_tex_release_layout'){released.push(args.sequence);return;}
+      return blocked;
+    }});
+  const header=sequence=>({lineaePageGroups:[10],lineaeSequence:sequence});
+  stream.accept(header(1));
+  stream.accept(header(2));
+  reject(Error('Failed to read a layout page'));
+  await turn();
+  stream.accept({event:'ParagraphUpdate'});
+  stream.accept(header(3));
+  assert.deepEqual(released,[1,2,3]);
+  assert.equal(errors[0].code,'protocol');
+  assert.deepEqual(seen,[]);
+  stream.reset();
+  stream.accept({event:'LayoutUpdate'});
+  assert.deepEqual(seen,[{event:'LayoutUpdate'}]);
+});
+
+test('changing documents during a large page transfer releases stale bytes without delaying the new document',async()=>{
+  let done;
+  const wait=new Promise(resolve=>{done=resolve;}),seen=[],release=[];
+  let id='before';
+  const stream=nativeLayoutDelivery({session:()=>id,fail:assert.fail,deliver:event=>seen.push(event),async invoke(cmd,args){
+    if(cmd==='native_tex_release_layout'){release.push(args.sessionId);return;}
+    await wait;return new Uint8Array([123,125]);
+  }});
+  stream.accept({lineaeSequence:1,lineaePageGroups:[2]});
+  stream.accept({event:'old delta'});
+  stream.reset();id='after';
+  stream.accept({event:'new layout'});
+  done();await turn();
+  assert.deepEqual(seen,[{event:'new layout'}]);
+  assert.deepEqual(release,['before']);
+});
+
+test('a newer editing transaction suppresses old ink, retains all deltas and permits a same-source rebind',async()=>{
+  let wanted=1,release;
+  const pending=new Promise(done=>{release=done;});
+  const painted=[];
+  const stream=nativeFrameStream({onError:assert.fail,canPresent:n=>n===wanted,
+    async layout(frame,pages,current){
+      if(frame.versions.source_revision===1)await pending;
+      if(current())painted.push([...pages.values()].map(p=>p.ink));
+    }});
+  stream.accept(layout(1,2,[1,2]));await turn();
+  wanted=3;release();await turn();assert.deepEqual(painted,[]);
+  stream.accept(layout(2,2,[1]));await turn();assert.deepEqual(painted,[]);
+  stream.accept(layout(3,2,[2]));await turn();assert.deepEqual(painted,[[2,3]]);
+  stream.accept(layout(4,2,[1]));await turn();assert.equal(painted.length,1);
+  wanted=4;stream.resume();await turn();assert.deepEqual(painted,[[2,3],[4,3]]);
+});
 test('a withheld font cannot replay intermediate sheets or discard an earlier delta',async()=>{
   let release;
   const blocked=new Promise(resolve=>{release=resolve;});

@@ -5,6 +5,7 @@ import { t } from './i18n.mjs';
 import { confirmDialog } from '../editor/dialog.js';
 
 let enginePromise = null;
+let hanFontPromise = null;
 const svgCache = new Map();
 let activeTikzPreamble = '';
 export function setTikzPreamble(value) { activeTikzPreamble = String(value || ''); }
@@ -176,6 +177,23 @@ function tikzDocument(source, figures) {
   return document;
 }
 
+const hanFontFile = 'FandolHei-Regular.otf';
+const hanPreviewPreamble = String.raw`
+\RequirePackage{fontspec}
+\directlua{luaotfload.add_fallback("lineae-tikz-han", {"file:${hanFontFile}:mode=node"})}
+\defaultfontfeatures+{RawFeature={fallback=lineae-tikz-han}}
+\setmainfont{Latin Modern Roman}
+\setsansfont{Latin Modern Sans}
+\setmonofont{Latin Modern Mono}
+`;
+
+function loadHanFont() {
+  return hanFontPromise ??= fetch(new URL('./assets/fonts/fandol/'+hanFontFile, location.href)).then(response=>{
+    if(!response.ok)throw new Error(t('无法加载 TikZ 中文字体。','Could not load the TikZ Chinese font.'));
+    return response.arrayBuffer();
+  }).then(bytes=>new Uint8Array(bytes)).catch(error=>{hanFontPromise=null;throw error;});
+}
+
 export async function renderTikz(source, preamble = '') {
   const cacheKey = source + '\0' + preamble;
   if (svgCache.has(cacheKey)) return svgCache.get(cacheKey);
@@ -186,8 +204,16 @@ export async function renderTikz(source, preamble = '') {
   if (texEngine === 'unsupported-xe') return {svg:'',status:'unsupported',diagnostics:[{message:t('此图需要 XeTeX，TikZ 预览运行时不支持。','This figure requires XeTeX, which the TikZ preview runtime does not support.')}]};
   const engine = await loadEngine();
   const figures = await import(new URL('/vendor/mp-tikz-wasm/figures.js', location.href).href);
-  const document=tikzDocument(combined,figures);
-  const result = await engine.latex(document, { engine: texEngine === 'unicode' ? 'lualatex' : texEngine });
+  let document=tikzDocument(combined,figures);
+  const options={engine:texEngine==='unicode'?'lualatex':texEngine};
+  const classDeclaration=/^\s*\\documentclass\s*(?:\[[^\]]*\]\s*)?\{[^{}]+\}/m;
+  // shortcut: provide a bundled Han fallback for ordinary TikZ, use XeTeX when its CJK settings need exact fidelity.
+  if(/\p{Script=Han}/u.test(combined.replace(/\\[\\%]|%[^\r\n]*/g, match=>match.startsWith('%')?'':match))&&classDeclaration.test(document)){
+    document=document.replace(classDeclaration,declaration=>declaration+'\n'+hanPreviewPreamble);
+    options.engine='lualatex';
+    options.files={[hanFontFile]:await loadHanFont()};
+  }
+  const result = await engine.latex(document, options);
   const rendered = {
     svg: result.status === 'ok' && result.pages?.length ? result.pages[0] : '',
     status: result.status,

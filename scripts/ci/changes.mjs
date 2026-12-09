@@ -9,6 +9,9 @@ export function classify(paths,{full=false,main=false}={}){
   const categories=new Set();
   if(full||!paths?.length)all(full?'explicit complete validation':'empty or ambiguous diff');
   for(const path of paths??[]){
+    if(path.startsWith('app/docs/')){
+      categories.add('website-documentation');result.homepage=true;result.pages=true;continue;
+    }
     if(/^(README(?:\.[\w-]+)?\.md|LICENSE|CLA(?:\.[\w-]+)?\.md|CONTRIBUTING(?:\.[\w-]+)?\.md)$/.test(path)||/^docs\/.+\.(md|txt|png|jpe?g|webp|svg|pdf)$/.test(path)){
       categories.add('documentation');continue;
     }
@@ -32,6 +35,7 @@ export function classify(paths,{full=false,main=false}={}){
       categories.add(/rtex/.test(path)?'rtex':/lua/.test(path)?'lualatex':/native|hybrid/.test(path)?'hybrid':/xe(cjk|latex|-)/.test(path)?'xelatex':'shared-editor');
       // Profiles, projection and layout are imported across both engines and hosts.
       // Until dependency isolation is proven, all editor paths select the full graph.
+      result.homepage ||= path==='apps/web/assets/brand/theme.css'; // The homepage suite also visits /docs/.
       all('shared editor, engine or rendering dependency',{promo:path==='apps/web/assets/brand/lineae-logo.png'});continue;
     }
     if(path.startsWith('scripts/')){categories.add('build');all('shared build/resource script');continue;}

@@ -13,7 +13,8 @@ const server = createServer(async (req, res) => {
       '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
       '.css': 'text/css', '.woff2': 'font/woff2', '.otf': 'font/otf',
     }[extname(path)] ?? 'application/octet-stream');
-    res.end(await readFile(path));
+    const bundle=process.env.LINEAE_TEST_BUNDLE;
+    res.end(await readFile(bundle && path===join(root,'editor.mjs') ? bundle : path));
   } catch { res.writeHead(404).end(); }
 });
 
@@ -80,7 +81,7 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
 
 (async () => {
   await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless:true, ...(process.env.LINEAE_EDGE==='1'?{channel:'msedge'}:{}) });
   try {
     const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 1000 } });
     if(process.env.LINEAE_LEGACY_LATENCY_DIR){
@@ -93,6 +94,37 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'networkidle' });
+    // MathLive initialization can outlive network idle; file import listeners
+    // are installed with the editor, so wait before choosing the first file.
+    await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
+    if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
+      const formula='\\frac{x_1}{y^2}';
+      const lines=Array.from({length:80},(_,index)=>'Line '+index+' $'+formula+'$.');
+      await page.locator('input[type=file]').setInputFiles({name:'many-formulas.tex',mimeType:'text/plain',
+        buffer:Buffer.from('\\documentclass{article}\n\\begin{document}\n'+lines.join('\n\n')+'\n\\end{document}\n')});
+      const fields=page.locator('.ProseMirror .math-inline math-field');
+      await fields.nth(79).waitFor({state:'attached'});
+      await page.evaluate(formula=>{
+        const ed=document.querySelector('.ProseMirror').editor;
+        ed.commands.insertContentAt(ed.state.doc.content.size,{type:'paragraph',content:[
+          {type:'text',text:'New '},{type:'math',attrs:{latex:formula,delimiter:'$'}},{type:'text',text:'.'}
+        ]});
+      },formula);
+      await fields.nth(80).waitFor({state:'attached'});
+      await page.evaluate(async()=>{await document.fonts.ready;await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));});
+      const bounds=await fields.evaluateAll(nodes=>[nodes[0],nodes[79],nodes[80]].map(field=>{
+        const box=field.getBoundingClientRect(),ink=field.shadowRoot.querySelector('.ML__base').getBoundingClientRect();
+        return [box.width,box.height,ink.top-box.top,ink.height];
+      }));
+      assert.ok(bounds[2][0]>0 && bounds[2][3]>0);
+      for(const imported of bounds.slice(0,2))for(const [index,value] of imported.entries())
+        assert.ok(Math.abs(value-bounds[2][index])<0.1,'Imported formula and newly typed formula have the same metrics '+JSON.stringify(bounds));
+      const last=fields.nth(79);
+      await last.click();
+      await last.press('b');
+      assert.match(await last.evaluate(field=>field.value),/b/);
+      assert.equal(await fields.nth(78).evaluate(field=>field.value),await fields.first().evaluate(field=>field.value));
+    }
     await page.locator('input[type=file]').setInputFiles({
       name: 'math.tex', mimeType: 'text/plain',
       buffer: Buffer.from('\\documentclass{article}\n\\begin{document}\n\\[x\\]\n\\end{document}\n'),
@@ -402,6 +434,21 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     }
     await field.evaluate(field => { field.style.zoom = ''; });
 
+    await reset('f_{j}^{i}+f_{j_k}^{2}+x_2');
+    for(const size of [16,23]){
+      await field.evaluate((field,size)=>{field.style.fontSize=size+'px';},size);
+      await page.waitForFunction(()=>document.querySelector('math-field').shadowRoot.querySelectorAll('[data-lineae-script-sup]').length===2);
+      const margins=await field.evaluate(field=>[...field.shadowRoot.querySelectorAll('.ML__msubsup')].flatMap(stack=>{
+        const base=stack.previousElementSibling,upper=stack.firstElementChild?.firstElementChild?.firstElementChild?.lastElementChild;
+        if(base?.textContent!=='f')return [];
+        const expected=parseFloat(base.style.marginRight)*parseFloat(getComputedStyle(base).fontSize);
+        return [{expected,sub:parseFloat(getComputedStyle(base).marginRight),sup:parseFloat(getComputedStyle(upper).marginLeft),label:upper.textContent}];
+      }));
+      assert.deepEqual(margins.map(row=>row.label),['i','2']);
+      for(const row of margins)assert.ok(row.sub===0 && Math.abs(row.sup-row.expected)<.02,JSON.stringify(row));
+    }
+    await field.evaluate(field=>field.style.removeProperty('font-size'));
+
     const toggle = page.locator('#toolbar-collapse');
     const expanded = () => toggle.getAttribute('aria-expanded');
     // Give each view a distinct state, then revisit all three.
@@ -415,6 +462,81 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
       await page.waitForTimeout(50);
       assert.equal(await expanded(), expected, `${mode} remembers its own toolbar state`);
     }
+    const origin='http://127.0.0.1:'+server.address().port;
+    await page.route(origin+'/',async route=>route.fulfill({contentType:'text/html',
+      body:(await readFile(join(root,'index.html'),'utf8')).replace('data-typesetting-engine="auto"','data-typesetting-engine="xelatex"')}));
+    await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>customElements.get('math-field')&&
+      document.querySelector('.document-page')?.dataset.engine==='xelatex');
+    const openTex=(name,tex)=>page.locator('input[type=file]').setInputFiles({
+      name:name+'.tex',mimeType:'text/plain',buffer:Buffer.from(tex),
+    });
+    const alignment='\\begin{alignat}{1}\r\na&=b\\label{first}\\\\*[6pt]\r\n'+
+      'x&=d\\notag % edited row comment\r\n\\\\\r\ne&=f\\tag*{Last}% untouched comment\r\n\\end{alignat}';
+    await openTex('xe-alignment','\\documentclass{article}\n\\usepackage[leqno,intlimits]{amsmath}\n\\begin{document}\n'+
+      alignment+'\n\n\\[\\int_0^1 x\\]\n\\end{document}\n');
+    const align=page.locator('.math-display math-field').first();
+    const integral=page.locator('.math-display math-field').last();
+    await page.waitForFunction(()=>document.querySelectorAll('.math-display math-field').length===2);
+    assert.match(await integral.evaluate(field=>field.value),/\\int\\displaylimits/);
+    assert.equal(await align.evaluate(field=>field.parentElement.querySelector('.math-equation-numbers').style.left),'0.4em');
+    await align.click();
+    await align.evaluate(field=>{
+      const model=field._mathfield.model;
+      for(let i=1;i<=field.lastOffset;i++)if(model.at(i).value==='x'){
+        field.selection={ranges:[[i-1,i]],direction:'forward'};
+        return;
+      }
+      throw new Error('Expected an editable alignment cell');
+    });
+    await page.keyboard.type('y');
+    await page.waitForFunction(expected=>document.querySelector('.math-display')?.dataset.latex===expected,alignment.replace('x&','y&'));
+    assert.equal(await align.evaluate(field=>field.parentElement.dataset.latex),alignment.replace('x&','y&'));
+
+    const mixed=await readFile('tests/fixtures/chinese/math-mixed.tex','utf8');
+    for(const [name,size] of [['article',10],['report',11],['book',12]]){
+      await openTex(name,mixed.replace('a4paper,10pt]{article}','a4paper,'+size+'pt]{'+name+'}'));
+      await page.waitForFunction(name=>document.querySelector('.document-page')?.dataset.documentClass===name&&
+        document.querySelectorAll('.math-display[data-display-skip]').length===3,name);
+      const local=await page.locator('.math-display').evaluateAll(boxes=>boxes.slice(1).map(box=>[
+        box.dataset.displaySkip,parseFloat(box.style.marginBlockEnd),box.nextElementSibling?.dataset.afterDisplay,
+      ]));
+      assert.deepEqual(local.map(([skip,,continuation])=>[skip,continuation]),[['short','true'],['long',undefined]],name);
+      assert.ok(Math.abs(local[0][1]-7*96/72.27)<.01,name);
+      assert.ok(Math.abs(local[1][1]-size*96/72.27)<.01,name);
+    }
+    const labeledList='\\begin{itemize}\n\\item[$\\bar{\\lambda}$:] First.\n'+
+      '\\item[$T$:] Second.\n\\item[$\\sigma$:] Third.\n\\item Default.\n\\end{itemize}';
+    await openTex('math-item-labels','\\documentclass{article}\n\\begin{document}\n'+labeledList+'\n\\end{document}\n');
+    const labels=page.locator('.ProseMirror li[data-item-label]');
+    await labels.first().waitFor();
+    assert.equal(await labels.count(),3);
+    const item=labels.last();
+    assert.equal(await item.locator('.tex-item-label math-field').evaluate(field=>field.value),'\\sigma');
+    assert.equal(await item.locator('.tex-item-label math-field').getAttribute('read-only'),'');
+    const labelLayout=await labels.locator('.tex-item-label').evaluateAll(elements=>elements.map(label=>{
+      const formula=label.querySelector('math-field').getBoundingClientRect();
+      const range=document.createRange();
+      range.selectNode(label.lastChild);
+      const colon=range.getBoundingClientRect();
+      const midpoint=(colon.top+colon.bottom)/2;
+      const text=range.toString();
+      range.setStart(label.nextSibling,0);
+      range.setEnd(label.nextSibling,1);
+      const body=range.getBoundingClientRect();
+      return {text,inline:colon.left>=formula.right-0.5&&midpoint>formula.top&&midpoint<formula.bottom,
+        beforeBody:colon.right<body.left&&midpoint>body.top&&midpoint<body.bottom};
+    }));
+    assert.deepEqual(labelLayout,Array.from({length:3},()=>({text:':',inline:true,beforeBody:true})),
+      'Each colon follows its formula on the first line of the list item');
+    assert.equal(await item.evaluate(li=>getComputedStyle(li,'::marker').content),'none');
+    assert.equal(await labels.first().evaluate(li=>li.parentElement.lastElementChild.hasAttribute('data-item-label')),false);
+    await item.locator('p').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('X');
+    await page.locator('[data-source-mode="source"]').click();
+    const body=await page.locator('.cm-content').textContent();
+    assert.match(body,/\\item\[\$\\sigma\$:\] Third\.X/);
     assert.deepEqual(errors, []);
     console.log('PASS: exact bidirectional math editing, safe multiline deletion, nested structures, row hints, toolbar view memory');
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW==='1')

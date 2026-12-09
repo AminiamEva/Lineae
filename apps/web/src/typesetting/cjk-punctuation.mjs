@@ -57,11 +57,11 @@ export function resolvePunctuationStyle(name, overrides = {}, rubberPunctSkip) {
 }
 
 // Splits a punctuation glyph into the leading/trailing margins removed from
-// its advance and the remaining box width. `calibrated` is the Fandol
-// sidebearing for the exact font weight; otherwise the canvas glyph bounds are
-// used. Both are in px, `em` only scales the calibrated values.
+// its advance and the remaining box width. `calibrated` is the font sidebearing;
+// otherwise the canvas glyph bounds are used. Calibrated full-width glyphs have
+// a 1em advance; all lengths are px.
 export function punctuationMetrics({ character, style, calibrated, metrics, em, opening, closing }) {
-  const glyphWidth = Number(metrics?.width) || 0;
+  const glyphWidth = calibrated ? em : Number(metrics?.width) || 0;
   const left = calibrated ? calibrated.left * em : Math.max(0, -(Number(metrics?.actualBoundingBoxLeft) || 0));
   const right = calibrated ? calibrated.right * em : Math.max(0, glyphWidth - (Number(metrics?.actualBoundingBoxRight) || 0));
   const ratio = isMiddlePunct(character) ? style.mixedPunctRatio : style.fixedPunctRatio;

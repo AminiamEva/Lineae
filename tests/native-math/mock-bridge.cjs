@@ -26,9 +26,20 @@ module.exports=function installMockNativeTex() {
     return [...new TextEncoder().encode(output)];
   };
   const fillRect=CanvasRenderingContext2D.prototype.fillRect;
+  const stagedRects=new WeakMap();
   CanvasRenderingContext2D.prototype.fillRect=function(x,y,w,h) {
     if(this.canvas.closest('#native-tex-preview'))p.ruleRects.push({w,h});
+    else if(!this.canvas.isConnected){
+      if(!stagedRects.has(this.canvas) || (w===this.canvas.width && h===this.canvas.height))stagedRects.set(this.canvas,[]);
+      stagedRects.get(this.canvas).push({w,h});
+    }
     return fillRect.call(this,x,y,w,h);
+  };
+  const drawImage=CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+    const result=drawImage.call(this,image,...args);
+    if(this.canvas.closest('#native-tex-preview') && stagedRects.has(image))p.ruleRects.push(...stagedRects.get(image));
+    return result;
   };
   p.layout=()=>{
     const layout={event:'LayoutUpdate',compile:{state:'Ok'},convergence:{state:'Converged'},pdf_fallback_registered:Boolean(p.registeredPdf),
@@ -234,6 +245,7 @@ module.exports=function installMockNativeTex() {
       return observed;
     }
     if(command==='native_tex_render_pdf'){
+      if(p.holdClean){p.holdClean=false;await new Promise(done=>{p.releaseClean=done;});}
       if(args.sourceRevision!==p.revision)throw {code:'revision_mismatch',message:'stale test revision'};
       if(p.failPdf)throw new Error('PDF compilation failed');
       return p.pdf();

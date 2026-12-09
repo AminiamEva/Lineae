@@ -3,3 +3,5 @@
 tests/fixtures/chinese/** text eol=lf
 # The desktop host compares the built-in writing sheet byte for byte.
 apps/desktop/src-tauri/src/default-writing-paper.tex text eol=lf
+# BUG-116 reproducer is a byte-exact copy of the stage-06 original.
+tests/fixtures/bug-116-original.tex -text

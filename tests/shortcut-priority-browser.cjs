@@ -250,18 +250,18 @@ const server = createServer(async (req,res)=>{
     assert.equal(await page.evaluate(()=>!!document.fullscreenElement),true);
     assert.equal(await page.evaluate(()=>document.activeElement.tagName),'MATH-FIELD');
     assert.equal(await page.evaluate(()=>localStorage.getItem('lineae.config')),saved,'Enabling does not persist a new keymap or auto-start preference');
-    await page.keyboard.press('Control+f');
+    await page.keyboard.press('ControlOrMeta+f');
     assert.match(await field.evaluate(field=>field.value),/\\frac/,'The existing math shortcut still routes to MathLive');
     await field.evaluate(field=>{
       field.executeCommand('selectAll');
       window.priorityCopySeen=false;
       field.addEventListener('copy',()=>{window.priorityCopySeen=true;},{once:true});
     });
-    await page.keyboard.press('Control+c');
+    await page.keyboard.press('ControlOrMeta+c');
     await page.waitForFunction(()=>window.priorityCopySeen);
     await page.locator('[data-source-mode=source]').click();
     await page.locator('.tex-code .cm-content').click();
-    await page.keyboard.press('Control+f');
+    await page.keyboard.press('ControlOrMeta+f');
     await page.locator('.cm-search').waitFor({state:'visible'});
     await page.locator('.cm-search button[name=close]').click();
     await page.locator('#settings-open').click();

@@ -1,4 +1,4 @@
-const {revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {openFileRibbon,revealToolbar,setIndentOnSave,createTreeEntry}=require('./workspace-ui-helpers.cjs');
 const {chromium} = require('playwright');
 const {createServer} = require('node:http');
 const {readFile, mkdir, mkdtemp, writeFile, readdir, rename, stat} = require('node:fs/promises');
@@ -12,7 +12,7 @@ const server = createServer(async(req,res) => {
   catch { res.writeHead(404).end(); }
 });
 async function showFilePanel(page) {
-  await revealToolbar(page); await page.locator('[data-group=files]').click();
+  await openFileRibbon(page);
   await page.locator('#project-open').waitFor();
 }
 async function clickOpenProject(page) {
@@ -44,6 +44,7 @@ async function clickOpenProject(page) {
       window.showDirectoryPicker = async () => projectPickerTarget;
     });
     assert.equal(await page.locator('#project-new').isVisible(),true,'File panel offers New/Open project when no project is open');
+    await page.keyboard.press('Escape');
     await page.locator('#project-toggle').click();
     const emptyLayout=await page.evaluate(()=>{
       const tree=document.querySelector('.project-tree').getBoundingClientRect();
@@ -53,10 +54,10 @@ async function clickOpenProject(page) {
     });
     assert.deepEqual(emptyLayout,{visible:true,centered:true},'Empty file tree centers a New/Open project button');
     await page.locator('#project-toggle').click();
+    await showFilePanel(page);
     await page.locator('#project-new').click();
     await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='main.tex');
     assert.match(await page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text()),/\\documentclass(?:\[a4paper\])?\{article\}[\s\S]*\\begin\{document\}/);
-    assert.equal(await page.locator('#project-new').isHidden(),true,'New/Open project is hidden while a project is open');
     await page.locator('[data-source-mode="split"]').click();
     const splitPage=page.locator('.tex-preview .document-page');
     assert.equal(await splitPage.getAttribute('inert'),'','Split uses a read-only rich preview');
@@ -64,7 +65,7 @@ async function clickOpenProject(page) {
     assert.equal(await splitPage.evaluate(node=>getComputedStyle(node,'::before').cursor),'default');
     const blankLine=page.locator('.tex-code .cm-line').filter({hasText:/^$/}).first();await blankLine.click();await page.keyboard.insertText('Split source');
     await page.waitForFunction(()=>document.querySelector('.tex-preview .ProseMirror')?.textContent.includes('Split source'));
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     if(!await page.locator('#project-explorer').isVisible())await page.locator('#project-toggle').click();
     const treeBox=await page.locator('.project-tree').boundingBox();
     await page.locator('.project-tree').click({button:'right',position:{x:treeBox.width/2,y:treeBox.height-8}});
@@ -92,9 +93,22 @@ async function clickOpenProject(page) {
     await contextMenu.getByRole('menuitem',{name:/^(删除目录|Delete folder)$/}).click();
     await page.waitForFunction(()=>![...document.querySelectorAll('#project-explorer summary')].some(node=>node.textContent==='trash'));
     assert.equal(await page.evaluate(async()=>{try{await newProjectDirectory.getDirectoryHandle('trash');return true;}catch{return false;}}),false);
+    await page.waitForFunction(()=>document.querySelector('#project-explorer').getAttribute('aria-busy')==='false');
+    await page.locator('[data-source-mode=source]').click();
+    const draft=page.locator('.cm-content');
+    await draft.click();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText('% Async close probe');
+    const savedMain=()=>page.evaluate(async()=>(await (await newProjectDirectory.getFileHandle('main.tex')).getFile()).text());
+    const beforeClose=await savedMain();
+    const confirmation=page.locator('.save-changes-dialog[open]');
     await page.locator('#project-close').click();
+    await confirmation.locator('[data-save-choice=cancel]').click();
+    await page.waitForFunction(()=>document.querySelector('#project-explorer').getAttribute('aria-busy')==='false');
+    assert.equal(await page.locator('#project-explorer').isVisible(),true,'Cancelling the async close keeps the project open');
+    assert.match(await draft.innerText(),/Async close probe/);
+    assert.equal(await savedMain(),beforeClose);
+    await page.locator('#project-close').click();
+    await confirmation.locator('[data-save-choice=discard]').click();
     await page.evaluate(()=>window.projectPickerTarget=window.testDirectory);
-    await showFilePanel(page);
     await page.locator('#project-toggle').click();
     await page.locator('#project-new-empty').click();
     await page.waitForFunction(() => document.querySelector('.tex-filename')?.textContent.includes('main.tex'));
@@ -108,17 +122,8 @@ async function clickOpenProject(page) {
     const documentEditor=page.locator('.document-page .ProseMirror');
     await documentEditor.locator('p').last().click();await page.keyboard.press('End');await page.keyboard.insertText(' Body draft');
     if(!await page.locator('#project-explorer').isVisible())await page.locator('#project-toggle').click();
-    const joinedChrome = await page.evaluate(() => {
-      const panel = document.querySelector('#project-explorer').getBoundingClientRect();
-      const brand = document.querySelector('header .brand').getBoundingClientRect();
-      const topmost = document.elementFromPoint(brand.left + brand.width / 2, brand.top + brand.height / 2);
-      return {
-        panelTop: panel.top,
-        brandContained: brand.left >= panel.left && brand.right <= panel.right,
-        brandOnTop: Boolean(topmost?.closest('.brand')),
-      };
-    });
-    assert.deepEqual(joinedChrome,{panelTop:0,brandContained:true,brandOnTop:true},'File tree and wordmark form one continuous left rail');
+    assert.equal(await page.locator('#project-explorer').evaluate(panel=>panel.getBoundingClientRect().top),0,
+      'The file tree spans to the top of the window');
     const sections=page.locator('#project-explorer summary').filter({hasText:/^sections$/});
     if(!await sections.evaluate(node=>node.parentElement.open))await sections.click();
     await page.locator('[data-path="sections/intro.tex"]').click();
@@ -126,12 +131,12 @@ async function clickOpenProject(page) {
     assert.equal(await page.locator('.tex-workspace').isHidden(),true,'Document mode persists while switching project files');
     await page.locator('[data-path="main.tex"]').click();
     assert.match(await documentEditor.innerText(),/Body draft/);
-    await documentEditor.click();await page.keyboard.press('Control+z');assert.doesNotMatch(await documentEditor.innerText(),/Body draft/);
-    await page.keyboard.press('Control+y');assert.match(await documentEditor.innerText(),/Body draft/);
-    await page.keyboard.press('Control+z');
+    await documentEditor.click();await page.keyboard.press('ControlOrMeta+z');assert.doesNotMatch(await documentEditor.innerText(),/Body draft/);
+    await page.keyboard.press('ControlOrMeta+y');assert.match(await documentEditor.innerText(),/Body draft/);
+    await page.keyboard.press('ControlOrMeta+z');
     await page.locator('[data-source-mode="source"]').click();
     const code = page.locator('.cm-content');
-    await code.click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText('% 草稿');
+    await code.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText('% 草稿');
     await page.locator('[data-path="sections/intro.tex"]').click();
     assert.match(await code.innerText(), /Child paragraph/);
     await page.locator('[data-source-mode="split"]').click();
@@ -139,12 +144,12 @@ async function clickOpenProject(page) {
     const rich = page.locator('.tex-preview .ProseMirror');
     assert.equal(await rich.evaluate(node=>!!node.closest('[inert]')),true,'Split preview is read only');
     await page.locator('[data-source-mode="body"]').click();
-    await page.locator('.ProseMirror').click();await page.keyboard.press('Control+End');await page.keyboard.insertText(' Rich edit');
+    await page.locator('.ProseMirror').click();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText(' Rich edit');
     await page.locator('[data-source-mode="source"]').click();
     await page.waitForFunction(() => document.querySelector('.cm-content').textContent.includes('Rich edit'));
     await page.locator('[data-source-mode=source]').click();
     await page.waitForFunction(()=>!document.querySelector('.tex-workspace').hidden);
-    await code.click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText('Child draft');
+    await code.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText('Child draft');
     await page.locator('[data-path="main.tex"]').click();
     assert.match(await code.innerText(), /草稿/);
     await page.locator('#project-save').click();
@@ -169,7 +174,7 @@ async function clickOpenProject(page) {
     await page.locator('[data-source-mode=source]').click();
     await setIndentOnSave(page,false);
     await page.evaluate(async () => { const w = await (await testDirectory.getFileHandle('main.tex')).createWritable(); await w.write('external'); await w.close(); });
-    await code.click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText(' conflict draft');
+    await code.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText(' conflict draft');
     await page.locator('#project-save').click();
     await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('changed on disk'));
     assert.equal(await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text()), 'external');
@@ -204,14 +209,14 @@ async function clickOpenProject(page) {
     assert.equal(await page.evaluate(async () => {try {await testDirectory.getFileHandle('new.tex');return true;}catch{return false;}}),false);
     await page.locator('[data-path="refs.bib"]').click();
     assert.match(await code.innerText(), /@book/);
-    await code.click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText('% bib edit');
+    await code.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText('% bib edit');
     await page.locator('#project-save').click();
     await page.waitForFunction(() => document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     assert.match(await page.evaluate(async () => (await (await testDirectory.getFileHandle('refs.bib')).getFile()).text()), /bib edit/);
     assert.match(await page.locator('#project-explorer > [role=status]').textContent(), /drafts were retained.*main\.tex/);
     assert.equal(await page.evaluate(async () => (await (await testDirectory.getFileHandle('main.tex')).getFile()).text()),'external');
-    page.once('dialog',dialog => dialog.accept());
     await page.locator('#project-close').click();
+    await confirmation.locator('[data-save-choice=discard]').click();
     await clickOpenProject(page);
     await page.waitForFunction(() => document.querySelector('.cm-content').textContent.includes('external'));
     assert.equal(await page.locator('#project-explorer').isVisible(), true,'Reopening also reveals the file tree');
@@ -225,6 +230,7 @@ async function clickOpenProject(page) {
     await writeFile(resolve(diskRoot,'sections/method.tex'),'Method.\r\n');
     await page.exposeFunction('nativeInvoke',async(command,args={})=>{
       if(command==='open_project')return diskRoot;
+      if(command==='set_document_title')return;
       assert.equal(command,'project_operation');assert.equal(args.root,diskRoot);
       const target=path=>{const result=resolve(diskRoot,path);assert.ok(result.startsWith(diskRoot+require('node:path').sep));return result;};
       if(args.operation==='checkpoint'){await writeFile(target('.lineae-state-'+args.target+'.json'),Uint8Array.from(args.bytes));return {};}
@@ -254,7 +260,7 @@ async function clickOpenProject(page) {
     if(!await page.locator('#project-explorer').isVisible())await page.locator('#project-toggle').click();
     await page.locator('#project-explorer summary').filter({hasText:'sections'}).click();
     await page.locator('[data-path="sections/method.tex"]').click();
-    await code.click();await page.keyboard.press('Control+End');await page.keyboard.insertText('Unsaved 中文');
+    await code.click();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText('Unsaved 中文');
     page.once('dialog',dialog=>dialog.accept('sections/renamed.tex'));
     await page.locator('[data-path="sections/method.tex"]').click({button:'right'});
     await contextMenu.getByRole('menuitem',{name:/^(重命名|Rename)$/}).click();
@@ -281,13 +287,13 @@ async function clickOpenProject(page) {
     await page.locator('[data-path="destination/final.tex"]').waitFor();
     assert.match(await code.innerText(),/\\input\{destination\/final\}/,'Active source session receives path rewrites');
     await page.waitForFunction(()=>document.activeElement?.closest('.cm-content'),'Source editor retains keyboard focus after moving a referenced file');
-    await page.keyboard.press('Control+z');assert.match(await code.innerText(),/\\input\{destination\/moved\}/);
-    await page.keyboard.press('Control+y');await page.waitForFunction(()=>document.querySelector('.cm-content')?.textContent.includes('destination/final'),null,{timeout:4000});assert.match(await code.innerText(),/\\input\{destination\/final\}/);
+    await page.keyboard.press('ControlOrMeta+z');assert.match(await code.innerText(),/\\input\{destination\/moved\}/);
+    await page.keyboard.press('ControlOrMeta+y');await page.waitForFunction(()=>document.querySelector('.cm-content')?.textContent.includes('destination/final'),null,{timeout:4000});assert.match(await code.innerText(),/\\input\{destination\/final\}/);
     await page.locator('#project-save').click();
     await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('Saved'));
     assert.match(await readFile(resolve(diskRoot,'paper.tex'),'utf8'),/\\input\{destination\/final\}/);
     await page.locator('[data-path="destination/final.tex"]').click();
-    await code.click();await page.keyboard.press('Control+End');await page.keyboard.insertText(' Recovered draft');
+    await code.click();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText(' Recovered draft');
     assert.ok(await page.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('lineae:project-recovery:'))));
     await writeFile(resolve(diskRoot,'destination/final.tex'),'external after interruption');
     page.once('dialog',dialog=>dialog.accept());

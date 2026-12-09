@@ -27,18 +27,12 @@ jobs:
         include:
           - os: macos-15
             target: aarch64-apple-darwin
-            archive: rtex-aarch64-apple-darwin.tar.gz
-            sha256: acf5e46ab8f9ba18c2ccf3c53d8c17c40a7f9e7181df6c977357c30bbe68388f
             tlarch: universal-darwin
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            archive: rtex-x86_64-pc-windows-msvc.zip
-            sha256: b36a2e5abc6216301d180d7b800b1dbbb34672b04946d0b25d227ce6f9590e54
             tlarch: windows
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-            archive: rtex-x86_64-unknown-linux-gnu.tar.gz
-            sha256: aeea57a8d1db33fdc509e0ac45a324043cef00e8fbe82b5d2aeba33b8bb5542d
             tlarch: x86_64-linux
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.large_documents && inputs.warm_repetitions >= 1000 && 100 || 45 }}
@@ -98,18 +92,12 @@ jobs:
         include:
           - os: macos-15
             target: aarch64-apple-darwin
-            archive: rtex-aarch64-apple-darwin.tar.gz
-            sha256: acf5e46ab8f9ba18c2ccf3c53d8c17c40a7f9e7181df6c977357c30bbe68388f
             tlarch: universal-darwin
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            archive: rtex-x86_64-pc-windows-msvc.zip
-            sha256: b36a2e5abc6216301d180d7b800b1dbbb34672b04946d0b25d227ce6f9590e54
             tlarch: windows
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-            archive: rtex-x86_64-unknown-linux-gnu.tar.gz
-            sha256: aeea57a8d1db33fdc509e0ac45a324043cef00e8fbe82b5d2aeba33b8bb5542d
             tlarch: x86_64-linux
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.large_documents && inputs.warm_repetitions >= 1000 && 100 || 45 }}
@@ -126,7 +114,7 @@ jobs:
           cache: npm
       - name: Install Linux WebView dependencies
         if: ${{ runner.os == 'Linux' && !inputs.browser_only }}
-        timeout-minutes: 6
+        timeout-minutes: 15
         run: |
           packages=(libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth)
           missing=()
@@ -172,6 +160,7 @@ jobs:
           name: native-hybrid-browser-${{ github.sha }}
           path: |
             apps/web/editor.mjs
+            apps/web/native-tex-projection.mjs
             apps/web/vendor/mathlive/mathlive.min.js
           retention-days: 2
       - uses: actions/cache/restore@v4
@@ -183,52 +172,42 @@ jobs:
       - name: Install the frozen TeX Live environment
         if: ${{ !inputs.browser_only }}
         run: bash scripts/install-native-tex-ci.sh
+      - name: Check saved numbered equations with LuaLaTeX
+        if: runner.os == 'Linux' && !inputs.browser_only
+        env:
+          BUG116_VARIANT: refs
+          BUG116_OUT: test-results/bug-116/ci-browser
+        run: |
+          if ! command -v pdftoppm >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          node tests/bug-116-browser.cjs
+          LUALATEX="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}/lualatex" node tests/bug-116-compile.cjs "$BUG116_OUT" test-results/bug-116/ci-compile
       - uses: actions/cache/save@v4
         if: ${{ !inputs.browser_only && steps.texlive_cache.outputs.cache-hit != 'true' }}
         with:
           path: .native-tex/texlive
           key: ${{ steps.texlive_cache.outputs.cache-primary-key }}
       - uses: actions/cache@v4
-        with:
-          path: .native-tex/${{ matrix.archive }}
-          key: rtex-0.0.8-${{ runner.os }}-${{ runner.arch }}-${{ matrix.sha256 }}
-      - name: Download and verify the pinned rtex release
         if: ${{ !inputs.browser_only }}
-        env:
-          ARCHIVE: ${{ matrix.archive }}
-          EXPECTED_SHA256: ${{ matrix.sha256 }}
-          RTEX_TARGET: ${{ matrix.target }}
-        run: |
-          mkdir -p .native-tex/rtex
-          if [[ ! -f ".native-tex/$ARCHIVE" ]]; then
-                    curl --fail --location --retry 3 \
-            "https://github.com/HenryXiaoYang/realtime-tex/releases/download/v0.0.8/$ARCHIVE" \
-            --output ".native-tex/$ARCHIVE"
-                    fi
-          node --input-type=module -e '
-            import {readFileSync} from "node:fs";
-            import {createHash} from "node:crypto";
-            const actual=createHash("sha256").update(readFileSync(".native-tex/"+process.env.ARCHIVE)).digest("hex");
-            if(actual!==process.env.EXPECTED_SHA256) throw new Error("rtex archive hash mismatch");
-          '
-          if [[ "$ARCHIVE" == *.zip ]]; then
-            unzip -q ".native-tex/$ARCHIVE" -d .native-tex/rtex
-          else
-            tar -xzf ".native-tex/$ARCHIVE" -C .native-tex/rtex
-          fi
-
-          node --input-type=module -e 'import {cpSync,mkdirSync,writeFileSync} from "node:fs"; const out="apps/desktop/src-tauri/resources/rtex"; mkdirSync(out,{recursive:true}); cpSync(".native-tex/rtex/rtex-0.0.8-"+process.env.RTEX_TARGET,out,{recursive:true}); writeFileSync(out+"/.archive-sha256",process.env.EXPECTED_SHA256);'
+        with:
+          path: apps/desktop/src-tauri/resources/rtex
+          key: rtex-source-${{ matrix.target }}-${{ hashFiles('apps/desktop/scripts/stage-rtex.mjs') }}
+      - name: Build and stage the pinned rtex release
+        if: ${{ !inputs.browser_only }}
+        run: node apps/desktop/scripts/stage-rtex.mjs
       - name: Prepare production geometry projections
         id: engine_ready
         env:
-          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_SOURCE_SHA256: 37f79bfee2ed56bf132c5dd086b8f767eb51cda5c77117e74d5ce98a9d91a1c4
           RTEX_TARGET: ${{ matrix.target }}
           LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
           LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
         if: ${{ !cancelled() && (success()) }}
         run: |
           bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
-          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          tool="$PWD/apps/desktop/src-tauri/resources/rtex"
           executable="$tool/bin/rtex"
           if [[ "$RUNNER_OS" == Windows ]]; then
             executable="$(cygpath -m "$executable.exe")"
@@ -308,14 +287,14 @@ jobs:
       - name: Stage verified native assets
         id: staged
         env:
-          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_SOURCE_SHA256: 37f79bfee2ed56bf132c5dd086b8f767eb51cda5c77117e74d5ce98a9d91a1c4
           RTEX_TARGET: ${{ matrix.target }}
           LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
           LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
         if: ${{ !cancelled() && (steps.engine_ready.outcome == 'success') }}
         run: |
           bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
-          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          tool="$PWD/apps/desktop/src-tauri/resources/rtex"
           executable="$tool/bin/rtex"
           if [[ "$RUNNER_OS" == Windows ]]; then
             executable="$(cygpath -m "$executable.exe")"
@@ -338,14 +317,14 @@ jobs:
       - name: Replay real hybrid editing
         id: hybrid_replay
         env:
-          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_SOURCE_SHA256: 37f79bfee2ed56bf132c5dd086b8f767eb51cda5c77117e74d5ce98a9d91a1c4
           RTEX_TARGET: ${{ matrix.target }}
           LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
           LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
         if: ${{ !cancelled() && (steps.engine_ready.outcome == 'success') }}
         run: |
           bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
-          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          tool="$PWD/apps/desktop/src-tauri/resources/rtex"
           executable="$tool/bin/rtex"
           if [[ "$RUNNER_OS" == Windows ]]; then
             executable="$(cygpath -m "$executable.exe")"
@@ -362,17 +341,18 @@ jobs:
           export TEXMFCONFIG="$PWD/.native-tex/texlive/texmf-config"
           export TEXMFHOME="$PWD/.native-tex/texlive/texmf-home"
           node tests/native-hybrid-baseline-browser.cjs --app
+          node tests/native-hybrid-baseline-browser.cjs --app --lines-and-cells
       - name: Probe real rtex geometry and warm edits
         id: engine_probe
         env:
-          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_SOURCE_SHA256: 37f79bfee2ed56bf132c5dd086b8f767eb51cda5c77117e74d5ce98a9d91a1c4
           RTEX_TARGET: ${{ matrix.target }}
           LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
           LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
         if: ${{ !cancelled() && (steps.engine_ready.outcome == 'success') }}
         run: |
           bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
-          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          tool="$PWD/apps/desktop/src-tauri/resources/rtex"
           executable="$tool/bin/rtex"
           if [[ "$RUNNER_OS" == Windows ]]; then
             executable="$(cygpath -m "$executable.exe")"
@@ -395,14 +375,14 @@ jobs:
       - name: Native Rust unit and integration tests
         id: rust_unit
         env:
-          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_SOURCE_SHA256: 37f79bfee2ed56bf132c5dd086b8f767eb51cda5c77117e74d5ce98a9d91a1c4
           RTEX_TARGET: ${{ matrix.target }}
           LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
           LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
         if: ${{ !cancelled() && (steps.staged.outcome == 'success') }}
         run: |
           bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
-          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          tool="$PWD/apps/desktop/src-tauri/resources/rtex"
           executable="$tool/bin/rtex"
           if [[ "$RUNNER_OS" == Windows ]]; then
             executable="$(cygpath -m "$executable.exe")"
@@ -425,14 +405,14 @@ jobs:
       - name: Explicit real-native Rust acceptance
         id: rust_real
         env:
-          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_SOURCE_SHA256: 37f79bfee2ed56bf132c5dd086b8f767eb51cda5c77117e74d5ce98a9d91a1c4
           RTEX_TARGET: ${{ matrix.target }}
           LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
           LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
         if: ${{ !cancelled() && (steps.staged.outcome == 'success' && steps.engine_ready.outcome == 'success') }}
         run: |
           bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
-          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          tool="$PWD/apps/desktop/src-tauri/resources/rtex"
           executable="$tool/bin/rtex"
           if [[ "$RUNNER_OS" == Windows ]]; then
             executable="$(cygpath -m "$executable.exe")"
@@ -456,14 +436,14 @@ jobs:
       - name: Verify repeated raster geometry
         id: raster_geometry
         env:
-          RTEX_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+          RTEX_SOURCE_SHA256: 37f79bfee2ed56bf132c5dd086b8f767eb51cda5c77117e74d5ce98a9d91a1c4
           RTEX_TARGET: ${{ matrix.target }}
           LINEAE_WARM_REPETITIONS: ${{ inputs.warm_repetitions || 0 }}
           LINEAE_LARGE_DOCUMENTS: ${{ inputs.large_documents || false }}
         if: ${{ !cancelled() && (steps.engine_probe.outcome == 'success' && steps.rust_real.outcome == 'success') }}
         run: |
           bin="$PWD/.native-tex/texlive/bin/${{ matrix.tlarch }}"
-          tool="$PWD/.native-tex/rtex/rtex-0.0.8-${{ matrix.target }}"
+          tool="$PWD/apps/desktop/src-tauri/resources/rtex"
           executable="$tool/bin/rtex"
           if [[ "$RUNNER_OS" == Windows ]]; then
             executable="$(cygpath -m "$executable.exe")"
@@ -538,8 +518,8 @@ jobs:
       - name: Measure line stability during real WebView composition and native repaint
         if: ${{ !cancelled() && steps.desktop_webview.outcome == 'success' && runner.os == 'Windows' }}
         env:
-          LINEAE_RTEX_PATH: ${{ github.workspace }}/.native-tex/rtex/rtex-0.0.8-x86_64-pc-windows-msvc/bin/rtex.exe
-          RTEX_TEXDIR: ${{ github.workspace }}/.native-tex/rtex/rtex-0.0.8-x86_64-pc-windows-msvc/share/rtex/tex
+          LINEAE_RTEX_PATH: ${{ github.workspace }}/apps/desktop/src-tauri/resources/rtex/bin/rtex.exe
+          RTEX_TEXDIR: ${{ github.workspace }}/apps/desktop/src-tauri/resources/rtex/share/rtex/tex
           RTEX_TEXLIVE_BIN: ${{ github.workspace }}/.native-tex/texlive/bin/windows
           TEXMFVAR: ${{ github.workspace }}/.native-tex/texlive/texmf-var
           TEXMFCONFIG: ${{ github.workspace }}/.native-tex/texlive/texmf-config

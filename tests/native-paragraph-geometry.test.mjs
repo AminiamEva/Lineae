@@ -1,3 +1,4 @@
+import {sourceOnlyRegions} from '../apps/web/src/typesetting/rtex/source-only.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Schema} from '@tiptap/pm/model';
@@ -6,17 +7,83 @@ import {paragraphFrame,paragraphHit,paragraphLineEdge,paragraphSelectionRows} fr
 import {completePageDeltas} from '../apps/web/src/typesetting/rtex/page-deltas.mjs';
 import {changedTextblocks} from '../apps/web/src/editor/changed-textblocks.mjs';
 import {EditorState,TextSelection} from '@tiptap/pm/state';
-import {sourceProjection,requiresSourceProjection,standaloneParagraphDraft} from '../apps/web/src/editor/source-sync.js';
+import {sourceProjection,requiresSourceProjection,richSourceChanges,standaloneParagraphDraft,structuralProseDraft} from '../apps/web/src/editor/source-sync.js';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {projectDocumentEdits} from '../apps/web/src/project/include-document.mjs';
 import {ctexEditStyle} from '../apps/web/src/typesetting/rtex/ctex-edit-style.mjs';
+import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
 import {StandaloneSourceHistory} from '../apps/web/src/editor/standalone-source-history.mjs';
+
+test('consecutive authored blank lines survive source writeback and accept text independently',()=>{
+  const source='% keep\r\n\\begin{document}\r\nFirst.\r\n\r\nLast.\r\n\\end{document}\r\n';
+  const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(importBlocks)});
+  const original=read(source);
+  const blank={type:'paragraph',attrs:{blankLine:true},content:[]};
+  const before={...original,content:[original.content[0],blank,blank,original.content[1]]};
+  const draft=structuralProseDraft(source,original,before)?.draft;
+  assert.equal(draft,source.replace('Last.','\\strut{}\r\n\r\n\\strut{}\r\n\r\nLast.'));
+  assert.deepEqual(read(draft),before);
+  const after={...before,content:before.content.map((node,i)=>i===2
+    ? {...node,content:[{type:'text',text:'Here'}]} : node)};
+  const typed=standaloneParagraphDraft(draft,sourceProjection(draft,before),JSON.stringify(before),before,after,2);
+  assert.equal(typed?.draft,draft.replace('\\strut{}\r\n\r\nLast.','Here\r\n\r\nLast.'));
+
+  const fewer={...before,content:[original.content[0],blank,original.content[1]]};
+  const deleted=structuralProseDraft(draft,before,fewer);
+  assert.ok(deleted);
+  assert.deepEqual(read(deleted.draft),fewer);
+
+  const gap={type:'paragraph'};
+  const withGap={...original,content:[original.content[0],gap,original.content[1]]};
+  const changes=richSourceChanges(sourceProjection(source,withGap),before);
+  assert.ok(changes);
+  assert.equal(changes.reduceRight((value,{from,to,insert})=>value.slice(0,from)+insert+value.slice(to),source),draft);
+  const opened={...before,content:[original.content[0],blank,blank,gap,original.content[1]]};
+  const repeated=structuralProseDraft(source,withGap,opened);
+  assert.equal(repeated?.draft,draft);
+  const typedAtGap={...opened,content:[...opened.content.slice(0,3),
+    {type:'paragraph',content:[{type:'text',text:'Next'}]},original.content[1]]};
+  assert.equal(standaloneParagraphDraft(draft,repeated.projection,JSON.stringify(opened),opened,typedAtGap,3)?.draft,
+    draft.replace('Last.','Next\r\n\r\nLast.'));
+});
+
+test('spaces typed in a blank line keep their own source range',()=>{
+  const source='\\begin{document}\r\nFirst.\r\n\r\n \r\n\r\nLast~line.\r\n\\end{document}\r\n';
+  const original=parseDocument(source).blocks.flatMap(importBlocks);
+  const doc=text=>({type:'doc',content:[original[0],{
+    type:'paragraph',...(text?{content:[{type:'text',text}]}:{}),
+  },original[1]]});
+  let before=doc(''),draft=source,projection=sourceProjection(source,before);
+  for(const text of [' ','  ','  F','  ','']){
+    const after=doc(text);
+    const result=standaloneParagraphDraft(draft,projection,JSON.stringify(before),before,after,1);
+    assert.ok(result?.projection,JSON.stringify(text));
+    assert.equal(result.draft,text?source.replace('Last~line.',text+'\r\n\r\nLast~line.'):source);
+    ({draft,projection}=result);
+    before=after;
+  }
+});
+
+test('owned glyphless lines have separate physical caret stops',()=>{
+  const first={element:{},text:'',node:{type:{name:'paragraph'},attrs:{blankLine:true}}};
+  const second={...first,element:{}};
+  const lines=[40000,54000].map(y=>({x:20000,y,h:10000,d:2000,items:[]}));
+  const placements=lines.map((row,i)=>({par_id:i+1,fragments:[
+    {page:1,first_line:1,last_line:1,xs:[row.x],baselines:[row.y]},
+  ]}));
+  const frame=paragraphFrame({placements},new Map([[1,{dl:{lines,page_width:100000,page_height:100000}}]]),
+    new Map([[1,first],[2,second]]));
+  assert.equal(frame.byElement.get(first.element).stops.get(0).y,.4);
+  assert.equal(frame.byElement.get(second.element).stops.get(0).y,.54);
+  assert.equal(paragraphHit(frame,1,.2,.5)?.element,second.element);
+});
 
 test('the imported Fandol article uses the same editing line and indent as the generated preamble',()=>{
   const article='\\documentclass{article}\n';
   const generated='\\PassOptionsToPackage{fontset=fandol}{ctex}\n\\usepackage{ctex}';
   const standard={font:'10.5pt',line:'16.38pt',indent:'21pt',section:'15pt'};
+  assert.deepEqual(ctexEditStyle(DEFAULT_DOCUMENT_SOURCE),standard);
   for(const declaration of [generated,'\\usepackage[fontset=fandol]{ctex}',
     '\\RequirePackage[UTF8, fontset = fandol]{ctex}', '\\usepackage[fontset={fandol}]{ctex}',
     '\\PassOptionsToPackage{fontset={fandol}}{ctex}\\usepackage{ctex}']){
@@ -59,6 +126,52 @@ test('grouped undo and redo restore the exact authoring bytes, including after a
   assert.equal(history.matches(0,b),false);
 });
 const file='main.tex';
+test('a custom label, a discretionary hyphen and a continuation paragraph keep separate native hits',()=>{
+  const entries=[{text:'international',hasLabel:true,customLabel:true},{text:'More',hasLabel:false}]
+    .map((entry,position)=>({...entry,element:{},position}));
+  const lines=['Note:inter-','national','More'].map((text,i)=>{
+    const y=600+i*200;
+    return {x:100,y,h:90,d:20,items:Array.from(text,(c,j)=>['g',1,c.codePointAt(0),null,100+j*70,y,65])};
+  });
+  const fragments=[{page:1,first_line:1,last_line:3,xs:lines.map(l=>l.x),baselines:lines.map(l=>l.y)}];
+  const frame=paragraphFrame({placements:[{par_id:1,fragments}]},new Map([[1,{dl:{lines,page_width:3000,page_height:3000}}]]),
+    new Map([[1,{listParagraphs:entries}]]));
+  const first=frame.byElement.get(entries[0].element);
+  assert.equal(first.rows.length,2);
+  assert.equal(first.rows[0].glyphs[0].char,'i');
+  assert.ok(first.stops.get(5).upstream);
+  const markerHit=paragraphHit(frame,1,first.rows[0].markerLeft,first.rows[0].baseline);
+  assert.equal(markerHit.element,entries[0].element);
+  assert.equal(markerHit.offset,0);
+  assert.equal(frame.byElement.get(entries[1].element).rows.length,1);
+});
+test('inline math in one item does not remove the verified caret rows on either side',()=>{
+  const entries=['Alpha',null,'Omega'].map((text,position)=>({text,position,element:{},hasLabel:true}));
+  const lines=['1.Alpha','2.x','+y','3.Omega'].map((s,i)=>{
+    const y=200+100*i;
+    return {x:0,y,h:50,d:10,items:Array.from(s,(c,j)=>['g',1,c.codePointAt(0),null,j*45,y,40])};
+  });
+  const fragments=[{page:1,first_line:1,last_line:4,xs:lines.map(l=>l.x),baselines:lines.map(l=>l.y)}];
+  const frame=paragraphFrame({placements:[{par_id:1,fragments}]},new Map([[1,{dl:{lines,page_width:1000,page_height:1000}}]]),
+    new Map([[1,{listParagraphs:entries}]]));
+  assert.deepEqual([...frame.byPosition.keys()],[0,2]);
+  assert.equal(frame.byPosition.get(2).stops.get(0).y,.5);
+});
+test('a number-only list item preserves ownership of the surrounding Chinese text',()=>{
+  const entries=['好','','坏','好'].map((text,position)=>({element:{},text,position,hasLabel:true}));
+  const lines=entries.map(({text},index)=>{
+    const y=1000+index*500;
+    return {x:100,y,h:100,d:25,items:Array.from((index+1)+'.'+text,(c,i)=>
+      ['g',1,c.codePointAt(0),null,100+i*100,y,90])};
+  });
+  const fragments=[{page:1,first_line:1,last_line:4,xs:lines.map(l=>l.x),baselines:lines.map(l=>l.y)}];
+  const frame=paragraphFrame({placements:[{par_id:1,fragments}]},new Map([[1,{dl:{lines,page_width:5000,page_height:5000}}]]),
+    new Map([[1,{listParagraphs:entries}]]));
+  for(const entry of entries.filter(e=>e.text)){
+    assert.equal(frame.byElement.get(entry.element)?.rows[0].glyphs[0].char,entry.text);
+    assert.ok(frame.byElement.get(entry.element)?.stops.has(1));
+  }
+});
 test('the paper maps canonically equivalent glyphs back to authored grapheme offsets across sheets',()=>{
   for(const [text,drawn,offsets] of [['e\u0301好','é好',[0,2,3]],['é好','e\u0301好',[0,1,2]],
       ['e\u0301好','e\u0301好',[0,2,3]],['😀好','😀好',[0,2,3]]]){
@@ -293,6 +406,7 @@ test('a CJK soft wrap has two physical caret stops for the same model offset',()
   const boundary=frame.byElement.get(element).stops.get(1);
   assert.deepEqual([boundary.upstream.x,boundary.upstream.y,boundary.x,boundary.y],[.55,.25,.3,.6]);
   assert.deepEqual(paragraphHit(frame,1,.55,.25),{element,text:'文文',offset:1,upstream:true});
+    assert.deepEqual(paragraphHit(frame,1,.9,.25),{element,text:'文文',offset:1,upstream:true});
   assert.deepEqual(paragraphHit(frame,1,.3,.6),{element,text:'文文',offset:1,upstream:false});
   assert.deepEqual(paragraphLineEdge(frame.byElement.get(element).stops,boundary.upstream.row,true),{offset:1,upstream:true});
   assert.deepEqual(paragraphLineEdge(frame.byElement.get(element).stops,boundary.row,false),{offset:1,upstream:false});
@@ -343,4 +457,17 @@ test('edit routing follows nested source commands when neighboring immutable sub
   assert.equal(requiresSourceProjection(bare),false);
   assert.equal(requiresSourceProjection(doc([plain,s.node('raw')])),true);
   assert.equal(requiresSourceProjection(EditorState.create({doc:refDoc}).tr.insertText('!',2).doc),true);
+});
+
+test('source-only proof keeps all owned fragments or leaves the source visible',()=>{
+  const element={querySelector:selector=>selector.includes('.lua-atom-proof')?{}:null},owners=new Map([[7,{element}]]);
+  const line={x:1000,y:2000,w:2000,h:300,d:100};
+  const pages=new Map([[1,{dl:{page_width:5000,page_height:10000,lines:[line]}}]]);
+  const exact={page:1,first_line:1,last_line:1,xs:[1000],baselines:[2000]};
+  const regions=fragments=>sourceOnlyRegions({placements:[{par_id:7,fragments}]},pages,owners);
+  const [box]=regions([exact]).get(element);
+  assert.deepEqual([box.x,box.y,box.right,box.bottom],[.2,.17,.6,.21]);
+  assert.equal(regions([exact,{...exact,page:2}]).size,0);
+  assert.equal(regions([{...exact,approximate:true}]).size,0);
+  assert.equal(regions([{...exact,xs:[4000]}]).size,0);
 });

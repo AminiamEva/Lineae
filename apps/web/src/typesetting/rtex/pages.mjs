@@ -13,7 +13,7 @@ import {indentStroke,markCenter} from '../../editor/paragraph-marks.mjs';
 
 // Strict read-only full-page adapter. No browser font fallback or inferred
 // glyph positions: a page is shown only when all its resources are exact.
-export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile}) {
+export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragraphIndent,onPaint,onFrame,onError,onMathHit,onImageHit,onDrawingHit,onReferenceHit,proseRanges,foldLabel,onExpandFile,canPresent,canWarmParagraph}) {
   let generation=0,zoom=.75,revision=-1,layoutVersion=-1;
   let fonts=new FontStore();
   const imageResources=new Map(),imageLoads=new Map();
@@ -116,7 +116,18 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       const pageDrawings=drawings.filter(candidate=>candidate.number===page.page&&!candidate.drawing.raster);
       const matched=pageDrawings.filter(candidate=>
         boxes.filter(box=>box.every((value,axis)=>value===candidate.box[axis])).length===1);
-      if(drawing(raw)===drawing(measured)){
+      const visible=drawing(raw);
+      // Each LuaTeX process allocates its own font numbers. Instrumenting a
+      // drawing can change those numbers even when every glyph, stroke and
+      // coordinate in the two PDF passes is identical.
+      let comparable=measured;
+      let identical=visible===drawing(measured);
+      if(!identical&&pdfBacked){
+        comparable=matchObservedDrawingFonts(raw,measured);
+        if(!comparable)return false;
+        identical=visible===drawing(comparable);
+      }
+      if(identical){
         const rasters=drawings.filter(candidate=>candidate.number===page.page&&candidate.drawing.raster);
         const hits=rasters.length?registeredRasterHits(raw,getRaster):[];
         for(const candidate of rasters){
@@ -125,18 +136,17 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         }
       }else{
         if(!pdfBacked||page.exact||!matched.length)return false;
-        const normalized=matchObservedDrawingFonts(raw,measured);
-        if(!normalized||drawing(raw,false)!==drawing(normalized,false))return false;
-        const measuredItems=[normalized.other,...normalized.lines.map(line=>line.items)];
+        if(drawing(raw,false)!==drawing(comparable,false))return false;
+        const measuredItems=[comparable.other,...comparable.lines.map(line=>line.items)];
         if(originalItems.some((items,index)=>!sameCachedDrawingItems(items,measuredItems[index],matched)))return false;
       }
       verifiedDrawings.push(...matched);
-      // A resized TikZ box can be literal PDF drawing operators instead of
-      // a cached_picture. Its measured corners are valid after the original
-      // and instrumented display lists have passed the same comparison.
+      // The uncached host emits literal PDF operators for TikZ. The two
+      // measured corners delimit the original drawing when the full page
+      // matches, including pen widths, glyphs and the surrounding text.
       verifiedDrawings.push(...pageDrawings.filter(candidate=>{
         const [x,y,width,height]=candidate.box;
-        return candidate.drawing.scaled&&!matched.includes(candidate)&&x>=0&&y>=0&&
+        return (identical||candidate.drawing.scaled)&&!matched.includes(candidate)&&x>=0&&y>=0&&
           x+width<=raw.page_width&&y+height<=raw.page_height;
       }));
     }
@@ -440,25 +450,22 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         width*dpr>16384 || height*dpr>16384)throw new Error('Unsupported native page dimensions or zoom');
     return {width,height,dpr};
   }
-  function draw(entry) {
-    const {canvas,dl}=entry;
+  function preparePaint(entry) {
+    const {dl}=entry;
     const {width,height,dpr}=pageSize(dl);
     const rows=warm?.pages.get(Number(entry.dom.dataset.nativePage));
     const previous=entry.painted;
-    if(previous?.dl===dl&&previous.rows===rows&&previous.zoom===zoom&&previous.dpr===dpr){
-      entry.dom.dataset.paintRevision=String(warm?.revision??revision);
-      return;
-    }
-    entry.dom.style.width=width+'px';entry.dom.style.height=height+'px';
-    sizePageCanvas(canvas,width,height,dpr);
-    const ctx=canvas.getContext('2d');
+    if(previous?.dl===dl&&previous.rows===rows&&previous.zoom===zoom&&previous.dpr===dpr)return null;
+    const back=entry.back??=document.createElement('canvas');
+    sizePageCanvas(back,width,height,dpr);
+    const ctx=back.getContext('2d');
+    const rasterHits=[];
     ctx.resetTransform();
-    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,back.width,back.height);
     const scale=CSS_PER_SP*zoom*dpr;
-    entry.rasterHits=[];
     const painter=new Painter(ctx,[scale,0,0,scale,0,0],fonts,images,(file,transform,box)=>{
       const path=stagedRasterPath(file);
-      if(path)entry.rasterHits.push({path,transform,box});
+      if(path)rasterHits.push({path,transform,box});
     });
     painter.draw(dl,dl.other??[]);
     for(const [index,line] of (dl.lines??[]).entries()){
@@ -466,9 +473,22 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       if(replacement)painter.draw(warm.dl,replacement.line.items,replacement.dx,replacement.dy);
       else painter.draw(dl,line.items);
     }
-    entry.painted={dl,rows,zoom,dpr};
+    return {width,height,dpr,rows,dl,rasterHits};
+  }
+
+  function publishPaint(entry,paint){
+    const {canvas,back}=entry;
+    if(paint){
+      const {width,height,dpr,rows,dl,rasterHits}=paint;
+      sizePageCanvas(canvas,width,height,dpr);
+      const front=canvas.getContext('2d');
+      front.resetTransform();
+      front.drawImage(back,0,0);
+      entry.rasterHits=rasterHits;
+      entry.painted={dl,rows,zoom,dpr};
+      drawIndentMarks(entry,rows);
+    }
     entry.dom.dataset.paintRevision=String(warm?.revision??revision);
-    drawIndentMarks(entry,rows);
   }
   function redraw() {
     if(pdfBacked||frame)return;
@@ -483,17 +503,20 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
           const top=Math.max(0,viewport.top,scrollBox.top)-1000;
           const bottom=Math.min(viewport.bottom,scrollBox.bottom,window.innerHeight)+1000;
           const windowPages=pageWindow(orderedPages,host.dataset.skippedPages,top,bottom);
+          // A failure drawing a later visible sheet must leave earlier fronts
+          // intact while the clean PDF is prepared.
+          const paints=windowPages.map(({entry})=>preparePaint(entry));
           const next=new Set(windowPages.map(({entry})=>entry));
           for(const entry of resident){
             if(!next.has(entry)){
-              entry.canvas.width=1;entry.canvas.height=1;
+              entry.canvas.width=1;entry.canvas.height=1;entry.back=null;
               entry.painted=null;entry.rasterHits=[];delete entry.dom.dataset.paintRevision;
             }
           }
           resident=next;
-          for(const {entry,box} of windowPages){
+          for(const [index,{entry,box}] of windowPages.entries()){
             alignPageCanvas(entry.canvas,box,window.devicePixelRatio||1);
-            draw(entry);
+            publishPaint(entry,paints[index]);
           }
         }
         if(revision>=0&&!warm)onPaint(revision);
@@ -523,10 +546,11 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         if(!entry) {
           // A preamble change restarts the host. Keep the presented canvas
           // and its pending edits mounted until we paint their replacement.
-          const retained=host.querySelector(':scope > [data-native-page="'+page.page+'"]:not([data-pdf-page])');
+          const retained=host.querySelector(':scope > [data-native-page="'+page.page+'"], :scope > [data-pdf-page="'+page.page+'"]');
           const dom=retained??document.createElement('div'),canvas=retained?.querySelector('canvas')??document.createElement('canvas');
           dom.className='native-tex-page';canvas.setAttribute('aria-label','LuaLaTeX page '+page.page);
           if(!retained){canvas.width=1;canvas.height=1;dom.append(canvas);}
+          delete dom.dataset.pdfPage;
           dom.dataset.nativePage=String(page.page);
           entry={dom,canvas};pages.set(page.page,entry);
         }
@@ -538,8 +562,13 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       if(pages.size!==message.pages_total)throw new Error('Native layout is missing page geometry');
       orderedPages=Array.from({length:message.pages_total},(_,i)=>pages.get(i+1));
       const ordered=orderedPages.map(entry=>entry.dom);
-      if(host.childElementCount!==ordered.length || ordered.some((dom,i)=>host.children[i]!==dom))
-        host.replaceChildren(...ordered);
+      // A list growing across a page break must not detach the other
+      // canvases (and their caret, draft ink and compositor surfaces).
+      for(const [index,dom] of ordered.entries()){
+        const existing=host.children[index];
+        if(existing!==dom)host.insertBefore(dom,existing??null);
+      }
+      while(host.childElementCount>ordered.length)host.lastElementChild.remove();
       revision=stamp.source_revision;layoutVersion=stamp.layout_version;
       complete=message;warm=null;
       delete host.dataset.warmRevision;
@@ -555,8 +584,9 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
       cancelAnimationFrame(frame);
       paintVisible();
   }
-  const stream=nativeFrameStream({layout,onError,
+  const stream=nativeFrameStream({layout,onError,canPresent,
     async paragraph(message,current){
+      if(canWarmParagraph && !canWarmParagraph(message))return;
       if(warm && (message.versions.source_revision<=warm.revision || message.par_id!==warm.update.par_id))return;
       const overlay=warmRows(message,complete,pages);
       if(!overlay)return;
@@ -565,7 +595,8 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
         if(!current())return;
         warm={pages:overlay,dl:message.dl,revision:message.versions.source_revision,update:message};
         host.dataset.warmRevision=String(warm.revision);
-        ownership=null;clearCaret();showFileBoundaries([]);showFoldedFiles([],false);redraw();
+        ownership=null;clearCaret();showFileBoundaries([]);showFoldedFiles([],false);
+        cancelAnimationFrame(frame);paintVisible();
       } catch {/* Complete layout will handle unsupported resources. */}
     }
   });
@@ -626,8 +657,37 @@ export function installNativePages({host,getFont,getTypeOneFont,getRaster,paragr
   function paragraphLayout(){
     return complete && {layout:complete,pages,warm,revision:warm?.revision??revision};
   }
-  return {paragraphLayout,blockAnchor,accept:stream.accept,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
+  async function paintSourceLines(regions,current,scale){
+    const attempt=generation;
+    for(const [element,boxes] of regions){
+      const canvases=[];
+      for(const box of boxes){
+        if(!current()||!element.isConnected)return;
+        const {dl,lines}=box;
+        await prepare(dl,attempt,current);
+        if(!current())return;
+        const width=(box.right-box.x)*dl.page_width*CSS_PER_SP,height=(box.bottom-box.y)*dl.page_height*CSS_PER_SP;
+        const density=(window.devicePixelRatio||1)*scale;
+        if(width*density>16384||height*density>16384||width*height*density*density>32000000)break;
+        const canvas=document.createElement('canvas');
+        sizePageCanvas(canvas,width,height,density);
+        canvas.style.width=width+'px';
+        const unit=CSS_PER_SP*density;
+        const painter=new Painter(canvas.getContext('2d'),[unit,0,0,unit,-box.x*dl.page_width*unit,-box.y*dl.page_height*unit],fonts,images);
+        for(const line of lines)painter.draw(dl,line.items);
+        canvases.push(canvas);
+      }
+      if(current()&&element.isConnected&&canvases.length===boxes.length){
+        element.querySelector(':scope > .lua-atom-proof').replaceChildren(...canvases);
+        element.dataset.proofReady='';
+      }
+    }
+  }
+  return {paintSourceLines,paragraphLayout,blockAnchor,accept:stream.accept,resume:stream.resume,suspend:stream.reset,reset,attachOwners,bindPdfLayout,showCaret,showSelection,showFileBoundaries,showFoldedFiles,clearCaret,redraw,setZoom(value){if(zoom===value)return;clearCaret();zoom=value;showFileBoundaries(boundaries);showFoldedFiles(foldedRanges,false);if(pdfBacked)return;for(const entry of pages.values()){
     delete entry.dom.dataset.paintRevision;
+    // Keep the last complete raster in the same coordinate system as the sheet
+    // until the next paint replaces it at the new device resolution.
+    entry.canvas.style.width='100%';entry.canvas.style.height='100%';
     entry.dom.style.width=entry.dl.page_width*CSS_PER_SP*zoom+'px';
     entry.dom.style.height=entry.dl.page_height*CSS_PER_SP*zoom+'px';
   }redraw();}};

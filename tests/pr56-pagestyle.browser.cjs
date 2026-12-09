@@ -7,6 +7,7 @@ const { readFile } = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
 const { resolve, extname, sep } = require('node:path');
 const assert = require('node:assert/strict');
+const { revealToolbar, revealRibbonControl } = require('./workspace-ui-helpers.cjs');
 
 const root = resolve('apps/web');
 const server = createServer(async (request, response) => {
@@ -117,6 +118,45 @@ const FIXTURES = [
         await page.waitForTimeout(400);
       }
     }
+    const plain = '\\documentclass{article}\n\\begin{document}\nTest document.\n\\end{document}\n';
+    await page.locator('input#file').setInputFiles({name:'plain-footer.tex',mimeType:'text/plain',buffer:Buffer.from(plain)});
+    const header = page.locator('.hf-switch[data-en="Enable header"]');
+    const footer = page.locator('.hf-switch[data-en="Enable footer"]');
+    const openFurniture = async () => {
+      await revealToolbar(page);
+      await page.locator('[data-group=headerFooter]').click();
+      await revealRibbonControl(page,'hf-options',header);
+    };
+    const checkSource = async verify => {
+      await page.locator('[data-source-mode=source]').click();
+      const source = (await page.locator('.cm-line').allTextContents()).join('\n');
+      verify(source);
+      await page.locator('[data-source-mode=body]').click();
+      await openFurniture();
+    };
+    await openFurniture();
+    assert.equal(await header.getAttribute('aria-checked'),'false');
+    assert.equal(await footer.getAttribute('aria-checked'),'true');
+    await checkSource(source=>assert.equal(source,plain));
+    await footer.click();
+    await checkSource(source=>{
+      assert.match(source,/\\pagestyle\{empty\}/);
+      assert.doesNotMatch(source,/fancyhdr|\\fancyfoot/);
+    });
+    assert.equal(await footer.getAttribute('aria-checked'),'false');
+    await footer.click();
+    await checkSource(source=>assert.equal(source,plain));
+    await header.click();
+    await checkSource(source=>{
+      assert.match(source,/\\usepackage\{fancyhdr\}/);
+      assert.doesNotMatch(source,/\\fancyfoot/);
+    });
+    assert.equal(await header.getAttribute('aria-checked'),'true');
+    assert.equal(await footer.getAttribute('aria-checked'),'true');
+    await footer.click();
+    await checkSource(source=>assert.match(source,/\\fancyfoot\{\}/));
+    assert.equal(await header.getAttribute('aria-checked'),'true');
+    assert.equal(await footer.getAttribute('aria-checked'),'false');
     assert.deepEqual(errors, []);
     if (failures.length) {
       console.error(`\n${failures.length} page-number failure(s):\n${failures.map(line => ` - ${line}`).join('\n')}`);

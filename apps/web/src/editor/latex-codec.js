@@ -2,6 +2,7 @@ import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
 import { importBlock, importBlocks } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel } from '../../latex/list-numbering.mjs';
 import { escapeText, textCommands } from '../../latex/inline.mjs';
+import {breakableWordSource} from '../../latex/breakable-word.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
 import { alignmentLabel, displayEnvironment } from '../../latex/math-environments.mjs';
@@ -9,6 +10,7 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 export { importBlock, importBlocks };
 import {serializeSourceFloat} from '../../latex/table-floats.mjs';
 export {parseTableFloat} from '../../latex/table-floats.mjs';
+import {isChapteredClass} from '../../latex/counter-profile.mjs';
 import {serializeTblr,serializeSourceTable} from '../../latex/tblr.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
@@ -22,12 +24,43 @@ export function setSerializationClass(name) { serializationClass = (name || 'art
 // the blank line before the next block (or the environment's trailer), but
 // source-backed spans exclude it, so the parent restores it when missing.
 const BLOCK_PARENTS = new Set(['doc','multiColumn','blockquote','theoremBlock','listItem']);
+function inlineSource(children,index){
+  const child=children[index];
+  if(child.marks?.some(mark=>mark.type==='typedSpace') && child.text===' '){
+    const left=children[index-1]?.text??'',right=children[index+1]?.text??'';
+    // Keep a literal separator where ordinary source whitespace survives.
+    // A pair of CJK glyphs can discard that separator under CJKspace=false.
+    if(/[A-Za-z0-9]$/.test(left)&&/^\S/u.test(right) || /\S$/u.test(left)&&/^[A-Za-z0-9]/.test(right)){
+      return serialize({...child,marks:child.marks.filter(mark=>mark.type!=='typedSpace')});
+    }
+  }
+  return serialize(child);
+}
+function styledInline(children,depth=0){
+  let source='';
+  for(let index=0;index<children.length;){
+    const style=children[index].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth];
+    if(!style){source+=inlineSource(children,index++);continue;}
+    const id=JSON.stringify(style);
+    let end=index+1;
+    while(end<children.length&&JSON.stringify(children[end].marks?.find(mark=>mark.type==='latexStyle')?.attrs.stack?.[depth])===id)end++;
+    source+=style.before+styledInline(children.slice(index,end),depth+1)+style.after;
+    index=end;
+  }
+  return source;
+}
 // Compose one child of a block container. Canonical separators own the edge
 // EOLs at block boundaries: a Raw child keeps its inner bytes but not edge
 // runs the re-import would re-attribute to the separator (that drift made a
 // canonical document stop being a parse fixpoint).
 function canonicalChild(parent,child,index,children) {
-  let value = serialize(child);
+  let value = inlineSource(children,index);
+  // These containers trim TeX separators around each item/cell. Protect
+  // literal paragraph-end spaces without rewriting ordinary source paragraphs.
+  if (child.type==='paragraph' && ['listItem','descriptionItem','tableCell','tableHeader'].includes(parent.type) &&
+      child.content?.at(-1)?.text?.endsWith(' ')) {
+    value=value.replace(/ +(?=\n\n$)/,spaces=>'\\space{}'.repeat(spaces.length));
+  }
   // A paragraph that directly follows display math (no blank line) owns the
   // single separator newline: shrink the math's canonical trailing blank run.
   if (child.type === 'mathBlock' && children[index+1]?.attrs?.afterDisplay && value.endsWith('\n\n')) return value.slice(0,-1);
@@ -39,6 +72,11 @@ function canonicalChild(parent,child,index,children) {
   if (child.type === 'paragraph') {
     value = value.replace(/^[ \t]+/, '').replace(/([ \t]+)(\r?\n(?:\r?\n)?)$/, '$2');
   }
+  if(child.attrs?.environmentSource){
+    const body=value.trimEnd();
+    const eol=/\r\n|\r|\n/.exec(body)?.[0]??'\n';
+    return body+eol+eol;
+  }
   const blank = /(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value);
   if (child.type !== 'raw') {
     if (blank) return value;
@@ -49,13 +87,14 @@ function canonicalChild(parent,child,index,children) {
   // A last raw child keeps its exact bytes (region docs round-trip verbatim);
   // the full-document assembly owns the separator before \end{document}.
   if (index === children.length-1) return value.replace(leading, '');
-  const trailing = value.match(/(?:[ \t]*\r?\n[ \t]*)+$/)?.[0] ?? '';
-  const crlf = trailing ? /\r\n/.test(trailing) : /\r\n/.test(value);
   const body = value.replace(leading, '').replace(/(?:[ \t]*\r?\n[ \t]*)+$/, '');
+  const crlf = /\r\n/.test(body);
   return body + (crlf ? '\r\n\r\n' : '\n\n');
 }
 export function serialize(node) {
-  const content = (node.content ?? []).map((child,index,children) => {
+  const content = (node.content??[]).some(child=>child.marks?.some(mark=>mark.type==='latexStyle'))
+    ? styledInline(node.content)
+    : (node.content ?? []).map((child,index,children) => {
     return canonicalChild(node,child,index,children);
   }).join('');
   if (node.type === 'text') {
@@ -64,6 +103,8 @@ export function serialize(node) {
     const count=glyph ? node.text.length/glyph.length : 0;
     let value = count && Number.isInteger(count) && glyph.repeat(count)===node.text
       ? ('\\' + command + '{}').repeat(count) : escapeText(node.text);
+    if(node.marks?.some(mark=>mark.type==='typedSpace'))value=value.replaceAll(' ','\\space{}');
+    if(node.marks?.some(mark=>mark.type==='breakableWord'))value=breakableWordSource(node.text)??value;
     // Wrap in a fixed mark order so nesting (and therefore the bytes) does not
     // flip between canonicalizations of the same content.
     const orderedMarks = [...(node.marks ?? [])].sort((a,b)=>String(a.type).localeCompare(String(b.type)));
@@ -85,12 +126,13 @@ export function serialize(node) {
         if (/^#[\da-f]{6}$/i.test(mark.attrs.color ?? '')) value='\\textcolor[HTML]{'+mark.attrs.color.slice(1)+'}{'+value+'}';
         if (/^#[\da-f]{6}$/i.test(mark.attrs.backgroundColor ?? '')) value='\\colorbox[HTML]{'+mark.attrs.backgroundColor.slice(1)+'}{'+value+'}';
         const size=Number.parseFloat(mark.attrs.fontSize);
-        if(size>=6 && size<=72)value='{\\fontsize{'+size+'}{'+Math.ceil(size*1.2)+'}\\selectfont '+value+'}';
+        if(size>=4 && size<=72)value='{\\fontsize{'+size+'}{'+Math.ceil(size*1.2)+'}\\selectfont '+value+'}';
         const family={
           'Latin Modern Roman':'\\rmfamily','Georgia':'\\rmfamily','Times New Roman':'\\rmfamily',
           'Cambria':'\\rmfamily','Palatino Linotype':'\\rmfamily','SimSun':'\\rmfamily','Songti SC':'\\rmfamily',
           'Arial':'\\sffamily','Segoe UI':'\\sffamily','Microsoft YaHei':'\\sffamily',
           'Helvetica Neue':'\\sffamily','Verdana':'\\sffamily','Calibri':'\\sffamily',
+          'Latin Modern Sans':'\\sffamily',
           'Latin Modern Mono':'\\ttfamily','Consolas':'\\ttfamily','Courier New':'\\ttfamily','monospace':'\\ttfamily',
         }[mark.attrs.fontFamily];
         if(family)value='{'+family+' '+value+'}';
@@ -121,7 +163,9 @@ export function serialize(node) {
     case 'documentImage': return serializeImage(node.attrs);
     case 'subfigures': return serializeSubfigures(node.attrs, Array.isArray(node.content) ? node.content : node.content.toJSON());
     case 'paragraph': {
-      let body=(node.attrs?.indent === false ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') + content;
+      let body=(node.attrs?.indent === false ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
+        (content || (node.attrs?.blankLine === true ? '\\strut{}' :
+          node.attrs?.blankLine ? '\\vspace{'+node.attrs.blankLine+'\\baselineskip}' : ''));
       const command={left:'raggedright',right:'raggedleft',center:'centering',justify:'justifying'}[node.attrs?.align];
       if (command) body='{\\'+command+' '+body+'\\par}';
       const lineSpacing=Number(node.attrs?.lineSpacing);
@@ -133,10 +177,13 @@ export function serialize(node) {
       return body+'\n\n';
     }
     case 'heading': {
-      const chaptered = serializationClass === 'book' || serializationClass === 'report';
+      const chaptered = isChapteredClass(serializationClass);
       const names = chaptered ? ['chapter','section','subsection'] : ['section','subsection','subsubsection'];
-      const name = node.attrs.command === 'part' ? 'part'
-        : node.attrs.command === 'chapter' ? 'chapter'
+      const command = node.attrs.command;
+      // Keep the imported command: level alone clamps a book/report
+      // subsubsection (level 4) onto \subsection.
+      const name = command === 'part' || command === 'chapter' ? command
+        : ['section','subsection','subsubsection'].includes(command) ? command
         : names[Math.min(Math.max(node.attrs.level,1),3)-1];
       const short = node.attrs.shortTitle ? '[' + node.attrs.shortTitle + ']' : '';
       const label = serializeHeadingLabel(node.attrs);
@@ -159,12 +206,14 @@ export function serialize(node) {
     case 'horizontalRule': return '\\hrule\n\n';
     case 'bulletList': {
       const marker = bulletLabel(node.attrs.marker);
-      const open = marker ? '\\begin{itemize}[label=' + marker + ']' : '\\begin{itemize}';
+      const options = [marker && 'label=' + marker, ...(node.attrs.extraOptions??[])].filter(Boolean);
+      const open = '\\begin{itemize}' + (options.length ? '['+options.join(',')+']' : '');
       return open + '\n' + content + '\\end{itemize}\n\n';
     }
     case 'orderedList': {
       const label = listLabel(node.attrs.labelStyle);
-      const options = [label && 'label=' + label, node.attrs.start > 1 && 'start=' + node.attrs.start].filter(Boolean);
+      const options = [label && 'label=' + label, node.attrs.start > 1 && 'start=' + node.attrs.start,
+        ...(node.attrs.extraOptions??[])].filter(Boolean);
       const open = '\\begin{enumerate}' + (options.length ? '['+options.join(',')+']' : '');
       return open + '\n' + content + '\\end{enumerate}\n\n';
     }
@@ -172,15 +221,20 @@ export function serialize(node) {
       const body = node.content.some(child => child.type === 'bulletList' || child.type === 'orderedList')
         ? content.replace(/\n\n(?=\\begin\{)/, '\n')
         : content;
-      return '\\item ' + body.trim() + '\n';
+      const label=node.attrs?.itemLabel;
+      return '\\item' + (label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
     }
-    case 'descriptionList': return '\\begin{description}\n' + content + '\\end{description}\n\n';
+    case 'descriptionList': {
+      const options = node.attrs?.extraOptions??[];
+      const open = '\\begin{description}' + (options.length ? '['+options.join(',')+']' : '');
+      return open + '\n' + content + '\\end{description}\n\n';
+    }
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';
     case 'mathBlock': {
       const latex = withoutPlaceholders(node.attrs.latex);
       const delimiter = node.attrs.delimiter;
       if (delimiter === '$$') return '$$' + latex + '$$\n\n';
-      if (delimiter === 'equation' || delimiter === 'equation*') {
+      if (delimiter === 'equation' || delimiter === 'equation*' || delimiter === 'displaymath') {
         const labelRun = node.attrs.label ? serializeHeadingLabel(node.attrs) : '';
         const body = labelRun ? (node.attrs.labelBefore ? labelRun + latex : latex + labelRun) : latex;
         return '\\begin{' + delimiter + '}' + body + '\\end{' + delimiter + '}\n\n';
@@ -191,6 +245,7 @@ export function serialize(node) {
     case 'math': {
       const latex = withoutPlaceholders(node.attrs.latex);
       const prefix=node.attrs.breakBefore?'\\newline\n':'';
+      if (node.attrs.delimiter === 'math') return prefix + '\\begin{math}' + latex + '\\end{math}';
       if (node.attrs.delimiter === '\\(') return prefix + '\\(' + latex + '\\)';
       return prefix + (node.attrs.display ? '\\[' + latex + '\\]' : '$' + inlineMathBody(latex,'$') + '$');
     }
@@ -251,7 +306,7 @@ export function serialize(node) {
     case 'tableHeader': {
       // A hard break inside a cell is a cell line break: `\\` there would end
       // the table row, so use the \newline command the import accepts back.
-      const value = (node.content ?? []).map(serialize).join('').trim().replace(/\\\\\n/g,'\\newline ');
+      const value = content.trim().replace(/\\\\\n/g,'\\newline ');
       return wrapCell(value,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
     }
     default: return content;

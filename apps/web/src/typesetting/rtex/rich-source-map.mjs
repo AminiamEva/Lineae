@@ -44,7 +44,8 @@ export function richSourceMap(view, {path, source, projection, composition, pref
     if (group.source !== bytes) return;
     const index = new Map(blocks.filter(b => b.count > 0).map(b => [b.index,b]));
     doc.forEach((node, offset, i) => {
-      if (!['paragraph','heading','mathBlock'].includes(node.type.name)) return;
+      const list=['orderedList','bulletList','descriptionList'].includes(node.type.name);
+      if (!list && !['paragraph','heading','mathBlock','table','raw'].includes(node.type.name)) return;
       const b = index.get(i);
       if (!b) return;
       // The lossless source codec can group a final paragraph and its empty
@@ -61,8 +62,23 @@ export function richSourceMap(view, {path, source, projection, composition, pref
       const element = view.nodeDOM(position + offset);
       if (element?.nodeType !== 1) return;
       const simple = node.isTextblock && node.content.content.every(child => child.isText || child.type.name === 'hardBreak');
-      group.entries.push({element,node,position:position+offset, text:simple ? node.textBetween(0,node.content.size,'','\n') : null,
-        heading:node.type.name === 'heading', start:from, end:from + raw.length});
+      const listParagraphs=[];
+      if(list){
+        node.descendants((child,relative,parent,index)=>{
+          if(['orderedList','bulletList','listItem','descriptionList','descriptionItem'].includes(child.type.name))return true;
+          const at=position+offset+1+relative,element=view.nodeDOM(at);
+          const hasLabel=index===0 && ['listItem','descriptionItem'].includes(parent.type.name);
+          const simple=element && child.type.name==='paragraph' &&
+            (child.textContent.trim() || hasLabel && !child.content.size) &&
+            child.content.content.every(n=>n.isText || n.type.name==='hardBreak');
+          listParagraphs.push({element,node:child,position:at,text:simple?child.textBetween(0,child.content.size,'','\n'):null,
+            hasLabel,customLabel:parent.type.name==='descriptionItem'||parent.attrs.itemLabel!=null});
+          return false;
+        });
+        if(!listParagraphs.length)return;
+      }
+      group.entries.push({element,node,position:position+offset,listParagraphs:list?listParagraphs:null, text:simple ? node.textBetween(0,node.content.size,'','\n') : null,
+        heading:node.type.name === 'heading', table:node.type.name === 'table', start:from, end:from + raw.length});
     });
   }
   if (composition && view.state.doc.firstChild?.type.name === 'projectRegion') {

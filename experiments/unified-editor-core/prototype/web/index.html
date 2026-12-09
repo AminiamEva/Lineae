@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lineae unified-editor-core prototype</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #3a3f44; font: 13px/1.4 system-ui, sans-serif; }
+  #layout { display: flex; height: 100vh; }
+  #stage { flex: 1; overflow: auto; position: relative; padding: 24px; }
+  #stack { position: relative; display: inline-block; }
+  canvas { display: block; }
+  #ink { position: relative; }
+  #overlay { position: absolute; left: 0; top: 0; pointer-events: none; }
+  #side { width: 420px; background: #2b2f33; color: #d8dee4; display: flex; flex-direction: column; border-left: 1px solid #1d2024; }
+  #side h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8a949e; margin: 12px 12px 6px; }
+  #status { padding: 8px 12px; background: #22262a; color: #9fd8a0; font-family: ui-monospace, monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #toolbar { padding: 8px 12px; display: flex; gap: 8px; }
+  #toolbar button { background: #3d4349; color: #d8dee4; border: 1px solid #50575e; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  #toolbar button:hover { background: #4a5158; }
+  #source-panel { flex: 1; overflow: auto; margin: 0; padding: 12px; font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="layout">
+  <div id="stage">
+    <div id="stack">
+      <canvas id="ink" width="300" height="300"></canvas>
+      <canvas id="overlay" width="300" height="300"></canvas>
+    </div>
+  </div>
+  <div id="side">
+    <div id="status">booting…</div>
+    <div id="toolbar">
+      <button id="btn-save" title="Persist source to localStorage + host project">Save</button>
+      <button id="btn-reload" title="Reopen the persisted document">Reopen</button>
+    </div>
+    <h2>LaTeX source (live)</h2>
+    <pre id="source-panel"></pre>
+  </div>
+</div>
+<script type="module" src="./main.mjs"></script>
+</body>
+</html>

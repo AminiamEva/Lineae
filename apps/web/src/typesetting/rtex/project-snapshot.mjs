@@ -1,9 +1,36 @@
 import {projectPath} from '../../project/paths.mjs';
+import {attachedPackagePaths} from '../../project/reference-paths.mjs';
 import {projectDependencies} from '../../editor/project-zip.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
+import {groupEnd,sourceStructure} from '../../../latex/source-structure.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../../editor/default-document.mjs';
 
 const encoder = new TextEncoder();
+
+// A cropped shipout changes the PDF's origin. The capture pass can move a
+// drawing outside its MediaBox even while reporting its correct dimensions.
+// Resolve literal preamble declarations before choosing a fallback PDF.
+export function cropsOutputPage(source='') {
+  if(!source.includes('standalone') && !source.includes('preview'))return false;
+  const trivia=/(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
+  function skip(at){trivia.lastIndex=at;trivia.exec(source);return trivia.lastIndex;}
+  for(const token of sourceStructure(source)){
+    if(token.kind==='begin' && token.value==='\\begin{document}')break;
+    if(!token.topLevel || !['\\documentclass','\\usepackage','\\RequirePackage'].includes(token.value))continue;
+    let at=skip(token.end),options='';
+    if(source[at]==='['){
+      const end=groupEnd(source,at);if(end<0)continue;
+      options=source.slice(at+1,end-1);
+      at=skip(end);
+    }
+    if(source[at]!=='{')continue;
+    const end=groupEnd(source,at);if(end<0)continue;
+    const packages=source.slice(at+1,end-1).split(',').map(name=>name.trim());
+    if(token.value==='\\documentclass'?packages[0]==='standalone':
+      packages.includes('preview')&&!options.split(',').some(value=>value.trim()==='inactive'))return true;
+  }
+  return false;
+}
 const limits = {maxFiles:512, maxSourceBytes:2 * 1024 * 1024, maxFileBytes:16 * 1024 * 1024,
   maxTotalBytes:64 * 1024 * 1024};
 const outputDirectories = new Set(['build', 'dist', 'out', 'target', 'node_modules', '__pycache__']);
@@ -40,13 +67,19 @@ export function withEmptyWritingPaper(snapshot) {
 
 // A standalone document may reference files from the user's attached folder.
 // Stage only dependencies already present as immutable, selected File objects.
-export async function nativeAttachedSnapshot(source,attachments) {
+export async function nativeAttachedSnapshot(source,attachments,{filename='main.tex',engine}={}) {
   const mainFile='main.tex',files=[],manifest=[];
   const pending=attachments.length?projectDependencies(source):[],used=new Set(),portable=new Set();
   const known=new Map(attachments.filter(([path])=>{
     try{return path!==mainFile&&projectPath(path)===path;}
     catch{return false;}
   }));
+  // An arXiv-style submission may contain the finished bibliography as
+  // its only bibliography input. The standalone buffer is called main.tex
+  // internally, even when the file the user opened has a different name.
+  const bibliographyPath=filename.split(/[\\/]/).pop().replace(/\.tex$/i,'.bbl');
+  if(/\.bbl$/i.test(bibliographyPath)&&known.has(bibliographyPath))pending.push(bibliographyPath);
+  if(engine==='xelatex'&&known.size)pending.push(...attachedPackagePaths(source,mainFile,known));
   let total=encoder.encode(source).byteLength;
   if(total>limits.maxSourceBytes)throw new RangeError('Document source exceeds snapshot limit');
   for(let index=0;index<pending.length;index++){
@@ -73,13 +106,17 @@ export async function nativeAttachedSnapshot(source,attachments) {
     }
     files.push({path,bytes:resource.bytes});
     manifest.push([path,resource.digest]);
-    if(tex)pending.push(...projectDependencies(new TextDecoder().decode(Uint8Array.from(resource.bytes))));
+    if(tex){
+      const child=new TextDecoder().decode(Uint8Array.from(resource.bytes));
+      pending.push(...projectDependencies(child));
+      if(engine==='xelatex')pending.push(...attachedPackagePaths(child,path,known));
+    }
   }
   files.sort((left,right)=>left.path.localeCompare(right.path,'en'));
   manifest.sort(([left],[right])=>left.localeCompare(right,'en'));
   const dependencySignature=files.length?await digestHex(encoder.encode(JSON.stringify(manifest))):'';
   const signature=dependencySignature?await digestHex(encoder.encode(source+'\0'+dependencySignature)):source;
-  return {mainFile,source,files,signature,dependencySignature};
+  return {mainFile,source,files,signature,dependencySignature,...(used.has(bibliographyPath)&&{bibliographyPath})};
 }
 
 /**
@@ -199,3 +236,4 @@ export async function nativeProjectSnapshot(project, options = {}) {
   const dependencySignature=hex(dependencyDigest);
   return {mainFile:main.path,source,files,signature,dependencySignature,...(fragment&&{fragment})};
 }
+export {limits as nativeSnapshotLimits};

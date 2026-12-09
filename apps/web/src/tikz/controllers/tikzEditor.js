@@ -681,21 +681,21 @@ export class TikzEditor {
     if (def.source === 'isVoltage' && !document.getElementById(def.id)) {
       svg.setAttribute('viewBox', '0 0 40 40');
       const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      for (const [key, value] of Object.entries({ cx: 20, cy: 20, r: 15, fill: 'none', stroke: '#333', 'stroke-width': 2 })) circle.setAttribute(key, value);
+      for (const [key, value] of Object.entries({ cx: 20, cy: 20, r: 15, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 })) circle.setAttribute(key, value);
       g.append(circle);
       for (const [y, plus] of [[13, true], [27, false]]) {
         const h = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        for (const [key, value] of Object.entries({ x1: 15, y1: y, x2: 25, y2: y, stroke: '#333', 'stroke-width': 2 })) h.setAttribute(key, value);
+        for (const [key, value] of Object.entries({ x1: 15, y1: y, x2: 25, y2: y, stroke: 'currentColor', 'stroke-width': 2 })) h.setAttribute(key, value);
         g.append(h);
         if (plus) {
           const v = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-          for (const [key, value] of Object.entries({ x1: 20, y1: y - 5, x2: 20, y2: y + 5, stroke: '#333', 'stroke-width': 2 })) v.setAttribute(key, value);
+          for (const [key, value] of Object.entries({ x1: 20, y1: y - 5, x2: 20, y2: y + 5, stroke: 'currentColor', 'stroke-width': 2 })) v.setAttribute(key, value);
           g.append(v);
         }
       }
       return svg;
     }
-    const stroke = { fill: 'none', stroke: '#333', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+    const stroke = { fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
     const setA = (el, attrs) => { for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
     if (def.id && (def.kind === 'node' || def.kind === 'path')) {
       const symEl = document.getElementById(def.id);
@@ -736,7 +736,7 @@ export class TikzEditor {
     }
     if (def.kind === 'text') {
       svg.setAttribute('viewBox', '0 0 40 26');
-      const t = setA(document.createElementNS('http://www.w3.org/2000/svg', 'text'), { x: 20, y: 18, 'text-anchor': 'middle', 'font-size': 14, 'font-family': 'serif', fill: '#333' });
+      const t = setA(document.createElementNS('http://www.w3.org/2000/svg', 'text'), { x: 20, y: 18, 'text-anchor': 'middle', 'font-size': 14, 'font-family': 'serif', fill: 'currentColor' });
       t.textContent = 'T';
       g.append(t);
       return svg;
@@ -1052,13 +1052,13 @@ export class TikzEditor {
     for (const x of g.gx) {
       const l = document.createElementNS(SVGNS, 'line');
       l.setAttribute('x1', x); l.setAttribute('x2', x); l.setAttribute('y1', -span); l.setAttribute('y2', span);
-      l.setAttribute('stroke', '#e04fa0'); l.setAttribute('stroke-width', 1 / k); l.setAttribute('stroke-dasharray', `${6 / k},${4 / k}`);
+      l.setAttribute('stroke', 'var(--lineae-paper-ink)'); l.setAttribute('stroke-width', 1 / k); l.setAttribute('stroke-dasharray', `${6 / k},${4 / k}`);
       nodes.push(l);
     }
     for (const y of g.gy) {
       const l = document.createElementNS(SVGNS, 'line');
       l.setAttribute('y1', y); l.setAttribute('y2', y); l.setAttribute('x1', -span); l.setAttribute('x2', span);
-      l.setAttribute('stroke', '#e04fa0'); l.setAttribute('stroke-width', 1 / k); l.setAttribute('stroke-dasharray', `${6 / k},${4 / k}`);
+      l.setAttribute('stroke', 'var(--lineae-paper-ink)'); l.setAttribute('stroke-width', 1 / k); l.setAttribute('stroke-dasharray', `${6 / k},${4 / k}`);
       nodes.push(l);
     }
     this.canvas.setPreview([...nodes, ...this.canvas.layers.preview.childNodes]);
@@ -1070,7 +1070,7 @@ export class TikzEditor {
     if (!p) return [];
     const c = document.createElementNS(SVGNS, 'circle');
     c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', 5 / this.canvas.view.k);
-    c.setAttribute('fill', 'none'); c.setAttribute('stroke', '#18a058'); c.setAttribute('stroke-width', 2 / this.canvas.view.k);
+    c.setAttribute('fill', 'none'); c.setAttribute('stroke', 'var(--lineae-paper-ink)'); c.setAttribute('stroke-width', 2 / this.canvas.view.k);
     return [c];
   }
 
@@ -1083,14 +1083,14 @@ export class TikzEditor {
     if (pts.length >= 2) {
       const pl = document.createElementNS(SVGNS, 'polyline');
       pl.setAttribute('points', pts.map(q => `${q.x},${q.y}`).join(' '));
-      pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', 'var(--control-paper-ink)');
+      pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', 'var(--lineae-paper-ink)');
       pl.setAttribute('stroke-width', 2); pl.setAttribute('stroke-dasharray', '6 4');
       nodes.push(pl);
     }
     for (const q of pts) {
       const c = document.createElementNS(SVGNS, 'circle');
       c.setAttribute('cx', q.x); c.setAttribute('cy', q.y); c.setAttribute('r', 3.5);
-      c.setAttribute('fill', '#fff'); c.setAttribute('stroke', 'var(--control-paper-ink)'); c.setAttribute('stroke-width', 1.5);
+      c.setAttribute('fill', 'var(--lineae-white)'); c.setAttribute('stroke', 'var(--lineae-paper-ink)'); c.setAttribute('stroke-width', 1.5);
       nodes.push(c);
     }
     this.canvas.setPreview([...nodes, ...this.renderSnapIndicator()]);
@@ -1806,7 +1806,7 @@ export class TikzEditor {
         const c = document.createElementNS(SVGNS, 'circle');
         c.setAttribute('cx', point.x); c.setAttribute('cy', point.y);
         c.setAttribute('r', 5 / this.canvas.view.k);
-        c.setAttribute('fill', '#ffb020'); c.setAttribute('stroke', '#d68900'); c.setAttribute('stroke-width', 1.5);
+        c.setAttribute('fill', 'var(--lineae-logo-light)'); c.setAttribute('stroke', 'var(--lineae-paper-ink)'); c.setAttribute('stroke-width', 1.5);
         nodes.push(c);
       }
       for (const t of this.selected.terminals?.() || []) {
@@ -1815,7 +1815,7 @@ export class TikzEditor {
         const c = document.createElementNS(SVGNS, 'circle');
         c.setAttribute('cx', x); c.setAttribute('cy', y);
         c.setAttribute('r', 3.5 / this.canvas.view.k);
-        c.setAttribute('fill', '#fff'); c.setAttribute('stroke', 'var(--control-paper-ink)'); c.setAttribute('stroke-width', 1.3);
+        c.setAttribute('fill', 'var(--lineae-white)'); c.setAttribute('stroke', 'var(--lineae-paper-ink)'); c.setAttribute('stroke-width', 1.3);
         nodes.push(c);
       }
     }

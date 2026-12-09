@@ -8,7 +8,7 @@ import {
   semanticSnapshot,
 } from '../../apps/web/bib/model.mjs';
 import { serializeBib } from '../../apps/web/bib/serializer.mjs';
-import { codesOf, entryByKey, fixture, hasCode, reconstruct } from './helpers.mjs';
+import { codesOf, entryByKey, fixture, hasCode, reconstruct, withEol } from './helpers.mjs';
 
 test('an empty source yields an empty document', () => {
   const document = parseBib('');
@@ -27,7 +27,7 @@ test('classic fixture: entries, strings, preamble and no syntax errors', () => {
   assert.equal(document.preambles.length, 1);
   assert.equal(document.diagnostics.length, 0, codesOf(document.diagnostics).join(','));
   assert.equal(document.source.filename, 'classic.bib');
-  assert.equal(document.source.eol, source.includes('\r\n') ? '\r\n' : '\n');
+  assert.equal(document.source.eol, source.match(/\r\n|\r|\n/)[0]);
   assert.equal(reconstruct(document), document.source.text);
   assert.equal(serializeBib(document), source);
   assert.deepEqual(
@@ -180,7 +180,7 @@ test('a missing entry close is reported while fields stay intact', () => {
 });
 
 test('CRLF line endings are detected and preserved', () => {
-  const source = fixture('classic.bib').replace(/\n/g, '\r\n');
+  const source = withEol(fixture('classic.bib'), '\r\n');
   const document = parseBib(source);
   assert.equal(document.source.eol, '\r\n');
   assert.equal(serializeBib(document), source);

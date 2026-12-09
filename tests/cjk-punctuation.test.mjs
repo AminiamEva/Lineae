@@ -71,6 +71,15 @@ test('style ratios scale calibrated sidebearings', () => {
   assert.deepEqual(punctuationMetrics({ character: '·', style: kaiming, calibrated, metrics, em: 10, opening: false, closing: true }), { before: 0, after: 6, boxWidth: 4 });
 });
 
+test('calibrated full-width punctuation ignores rounded canvas advances', () => {
+  const result = punctuationMetrics({
+    character: '，', style: resolvePunctuationStyle('quanjiao'),
+    calibrated: { left: 0, right: 0.5 }, metrics: { width: 16 }, em: 12,
+    opening: false, closing: true,
+  });
+  assert.deepEqual(result, { before: 0, after: 6, boxWidth: 6 });
+});
+
 test('pair kerning follows the template ratio and RubberPunctSkip only scales glue', () => {
   const pair = { width: -0.5, stretch: 0.05, shrink: 0.02 };
   const quanjiao = pairKerning(pair, resolvePunctuationStyle('quanjiao'));

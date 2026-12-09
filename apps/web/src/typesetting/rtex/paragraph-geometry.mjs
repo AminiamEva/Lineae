@@ -5,12 +5,13 @@ const space = c => Boolean(c && /\s/u.test(c));
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
 
-function rowGeometry(record, page) {
+function rowGeometry(record, page, blankLine) {
   if(record.geometry?.page===page)return record.geometry;
   const {line,dx,dy,dl}=record,w=dl.page_width,h=dl.page_height;
   if (!(w>0 && h>0)) return null;
   const glyphs=[];
   let left=Infinity,right=-Infinity;
+  const rules=[];
   for (const item of line.items) {
     if (item[0]==='g') {
       const [, ,code, ,x,y,advance]=item;
@@ -21,10 +22,14 @@ function rowGeometry(record, page) {
       glyphs.push({char:ligatures.get(char)??char,left:start,right:end,y:(y+dy)/h});
     } else if (item[0]==='r') {
       left=Math.min(left,(item[1]+dx)/w);right=Math.max(right,(item[1]+dx+item[3])/w);
+      rules.push({left:(item[1]+dx)/w,top:(item[2]+dy)/h,right:(item[1]+dx+item[3])/w,bottom:(item[2]+dy+item[4])/h});
     }
   }
-  if (!Number.isFinite(left)) return null;
-  record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs};
+  if (!Number.isFinite(left)) {
+    if(!blankLine || line.items.length || !(line.h+line.d>0))return null;
+    left=right=record.x/w;
+  }
+  record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs,rules};
   return record.geometry;
 }
 
@@ -34,6 +39,10 @@ function rowGeometry(record, page) {
 function caretStops(rows,entry) {
   if (!entry || entry.text===null) return null;
   const text=entry.text;
+  if(text==='' && (entry.node?.attrs?.blankLine || entry.hasLabel) && rows.length===1 && !rows[0].glyphs.length){
+    const [row]=rows;
+    return new Map([[0,{row,x:row.origin,y:row.baseline}]]);
+  }
   const glyphs=rows.flatMap(row=>row.glyphs.map(g=>({g,row})));
   let skip=0;
   if (entry.heading) {
@@ -99,6 +108,74 @@ export function paragraphSelectionRows(paragraph,from,to,whole=false){
   return [...lines.values()].filter(box=>box.right>box.left);
 }
 
+// rtex reports one source placement for an entire list, including nested
+// lists. Give each editor paragraph only the rows whose glyphs match it.
+function matchListParagraph(entry,rows,next,limit){
+  const first=rows[next];
+  if(!first)return null;
+  const body=entry.text.replace(/\s/gu,'').normalize('NFD');
+  let group=null,prefix='';
+  // A label belongs only to the first row. Match complete shaped glyphs,
+  // then verify the authored paragraph with the normal text caret mapper.
+  for(let skip=0;skip<=first.glyphs.length;skip++){
+    if(skip)prefix+=first.glyphs[skip-1].char;
+    if(skip && !entry.hasLabel)break;
+    if(!skip && entry.hasLabel && !body)continue;
+    if(skip && !entry.customLabel && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
+    const glyphs=first.glyphs.slice(skip);
+    if(!glyphs.length && body && !entry.customLabel)continue;
+    const origin=glyphs[0]?.left??first.right;
+    const start={...first,origin,left:origin,glyphs,markerLeft:skip?first.left:undefined};
+    const owned=[start];
+    let offset=0;
+    for(let index=next;index<limit;index++){
+      const row=index===next?start:rows[index];
+      if(index!==next)owned.push(row);
+      let ink=row.glyphs.map(g=>g.char).join('').replace(/\s/gu,'').normalize('NFD');
+      if(!body.startsWith(ink,offset) && ink.endsWith('-'))ink=ink.slice(0,-1);
+      if(!body.startsWith(ink,offset))break;
+      offset+=ink.length;
+      if(offset!==body.length)continue;
+      if(caretStops(owned,entry))group={entry,rows:owned};
+      break;
+    }
+    if(group)break;
+  }
+  return group;
+}
+
+function listRowGroups(entries,rows){
+  const groups=[];
+  let first=0,last=rows.length;
+  const opaque=entries.findIndex(entry=>entry.text===null);
+  const prefix=opaque<0?entries.length:opaque;
+  for(let i=0;i<prefix;i++){
+    const group=matchListParagraph(entries[i],rows,first,last);
+    if(!group)return [];
+    groups.push(group);first+=group.rows.length;
+  }
+  if(opaque<0)return first===last?groups:[];
+
+  // TeX gives one placement to the whole list. For a formula, table or
+  // unknown macro, keep verified neighbours working from the two known
+  // ends; never assign interior rows by counting editor blocks.
+  const suffix=[];
+  for(let i=entries.length-1;i>opaque && entries[i].text!==null;i--){
+    const entry=entries[i],size=entry.text.normalize('NFD').length;
+    let trailing=0,matched=false;
+    for(let start=last-1;start>=first && trailing<=size;start--){
+      const group=matchListParagraph(entry,rows,start,last);
+      if(group && start+group.rows.length===last){
+        suffix.push(group);last=start;matched=true;break;
+      }
+      const ink=rows[start].glyphs.map(g=>g.char).join('').replace(/\s/gu,'').replace(/-$/,'');
+      trailing+=ink.normalize('NFD').length;
+    }
+    if(!matched)break;
+  }
+  return groups.concat(suffix.reverse());
+}
+
 export function paragraphFrame(layout, pages, owners, warm) {
   const byElement=new Map(),byPage=new Map(),byPosition=new Map(),indices=new Map();
   if (!layout || !owners?.size) return {byElement,byPage,byPosition};
@@ -118,7 +195,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
         // A display entered in vertical mode is preceded by TeX's empty
         // paragraph line. Its placement is real, but it owns no painted ink.
         if(entry.node?.type.name==='mathBlock' && row?.line.items.length===0)continue;
-        const geometry=row && rowGeometry(row,frag.page);
+        const geometry=row && rowGeometry(row,frag.page,entry.node?.attrs?.blankLine);
         if (!geometry) {valid=false;break;}
         rows.push(geometry);
       }
@@ -127,16 +204,18 @@ export function paragraphFrame(layout, pages, owners, warm) {
     if (!rows.length||!valid) continue;
     // Most paragraphs never receive a caret in this frame. Shape-to-text
     // alignment is only needed for a hit or the active selection.
-    let stops;
-    const paragraph={entry,rows,get stops(){
-      if(stops===undefined)stops=caretStops(rows,entry);
-      return stops;
-    }};
-    byElement.set(entry.element,paragraph);
-    if(Number.isInteger(entry.position))byPosition.set(entry.position,paragraph);
-    for(const row of rows) {
-      if (!byPage.has(row.page)) byPage.set(row.page,[]);
-      byPage.get(row.page).push({paragraph,row});
+    for(const group of entry.listParagraphs?listRowGroups(entry.listParagraphs,rows):[{entry,rows}]){
+      let stops;
+      const paragraph={...group,get stops(){
+        if(stops===undefined)stops=caretStops(group.rows,group.entry);
+        return stops;
+      }};
+      byElement.set(group.entry.element,paragraph);
+      if(Number.isInteger(group.entry.position))byPosition.set(group.entry.position,paragraph);
+      for(const row of group.rows) {
+        if (!byPage.has(row.page)) byPage.set(row.page,[]);
+        byPage.get(row.page).push({paragraph,row});
+      }
     }
   }
   return {byElement,byPage,byPosition};
@@ -144,11 +223,33 @@ export function paragraphFrame(layout, pages, owners, warm) {
 
 export function paragraphHit(frame,page,x,y) {
   const near=(frame?.byPage.get(page)??[]).filter(({row})=>
-    x>=row.left-.003 && x<=row.right+.003 && y>=row.top-.002 && y<=row.bottom+.002);
-  const inside=near.filter(({row})=>x>=row.left&&x<=row.right&&y>=row.top&&y<=row.bottom);
+    x>=(row.markerLeft??row.left)-.003 && x<=row.right+.003 && y>=row.top-.002 && y<=row.bottom+.002);
+  const inside=near.filter(({row})=>x>=(row.markerLeft??row.left)&&x<=row.right&&y>=row.top&&y<=row.bottom);
   const hits=inside.length?inside:near;
+  if(!hits.length && x>=0 && x<=1){
+    // Prefer ink under the pointer. In the trailing whitespace pick the
+    // rightmost occupied row on this baseline, including in multi-column text.
+    // TeX's ink box can end at the baseline of a line with no descenders.
+    // Include nearby leading, preferring the nearest ink band before using
+    // horizontal distance to choose among columns on that same band.
+    const gap=row=>Math.max(0,row.top-y,y-row.bottom);
+    const candidates=(frame?.byPage.get(page)??[]).filter(({row})=>
+      x>row.right && gap(row)<=Math.max(.002,(row.bottom-row.top)*.6))
+      .sort((a,b)=>gap(a.row)-gap(b.row)||b.row.right-a.row.right);
+    const found=candidates[0];
+    if(!found || found.paragraph.entry.table)return null;
+    if(!found.paragraph.stops){
+      const {entry,rows}=found.paragraph;
+      if(entry.node?.isTextblock && found.row===rows.at(-1))
+        return {element:entry.element,offset:entry.node.content.size,wholeBlockEnd:true};
+      return null;
+    }
+    const edge=paragraphLineEdge(found.paragraph.stops,found.row,true);
+    return edge?{element:found.paragraph.entry.element,text:found.paragraph.entry.text,...edge}:null;
+  }
   if(hits.length!==1) return null;
   const {paragraph,row}=hits[0];
+  if(paragraph.entry.table)return {element:paragraph.entry.element,table:true,row,x,y};
   if(!paragraph.stops) return null;
   let offset=null, distance=Infinity;
   for(const [pos,stop] of paragraph.stops) {
@@ -157,6 +258,28 @@ export function paragraphHit(frame,page,x,y) {
   }
   return offset===null?null:{element:paragraph.entry.element,text:paragraph.entry.text,offset,
     upstream:paragraph.stops.get(offset).upstream?.row===row};
+}
+
+// Resolve one printed glyph against model characters. A TeX soft hyphen
+// ends a physical row without consuming an authored character.
+export function printedGlyphOffset(rows,target,characters,normalize,allowSuffix=false){
+  let offset=0,hit=null;
+  for(const row of rows){
+    for(const glyph of row.glyphs){
+      if(allowSuffix && offset===characters.length)continue;
+      const chars=[...normalize(glyph.char)];
+      if(chars.length===1 && chars[0]==='-' && characters[offset]!=='-' &&
+         glyph===row.glyphs.at(-1) && row!==rows.at(-1))continue;
+      if(glyph===target && chars.length===1){
+        hit=offset;
+        if(allowSuffix && characters[offset]===chars[0])return hit;
+      }
+      for(const char of chars){
+        if(char!==characters[offset++])return null;
+      }
+    }
+  }
+  return offset===characters.length?hit:null;
 }
 
 // Wrap boundaries belong to the end of one line and the start of the next.

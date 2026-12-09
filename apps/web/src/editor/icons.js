@@ -2,6 +2,7 @@ import { t } from '../ui/i18n.mjs';
 
 // A single stroke-based icon family shared by toolbar and contextual actions.
 const paths = {
+  ban:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM5.6 5.6l12.8 12.8',
   drag:'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',
   chevronUp:'M6 15l6-6 6 6',
   chevronDown:'M6 9l6 6 6-6',
@@ -100,6 +101,8 @@ const paths = {
   link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
   template:'M5 3h11l3 3v15H5zM16 3v4h4M8 12h8M8 16h5',
   replace:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3',
+  replaceAll:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3M6 21h12',
+  close:'M6 6l12 12M18 6 6 18',
   selectObjects:'M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5zM9 9h6v6H9z',
   stylePane:'M5 4v16M9 7h10M9 12h10M9 17h7',
   superscript:'M3 5h7M6.5 5v9M18 5v5m-3-2.5 3 3 3-3',
@@ -288,13 +291,12 @@ export function decorateToolbar(root) {
     '左':['left','左 / Left',false],'中':['center','中 / Center',false],'右':['right','右 / Right',false],
     frac:['frac','frac',true],sqrt:['sqrt','sqrt',true],sum:['sum','sum',true],int:['int','int',true],
     matrix:['matrix','matrix',true],cases:['cases','cases',true],align:['align','align',true],equation:['equation','equation',true],
-    '图片':['image','图片 / Image',true],Image:['image','图片 / Image',true],
+    Figure:['image','插入图片 / Insert a figure',true],
     '边框':['borders','边框 / Borders',true],Borders:['borders','边框 / Borders',true],
     '线宽':['ruler','线宽 / Rule width',true],'Rule width':['ruler','线宽 / Rule width',true],
     '$':['math','$',true],'$$':['math','$$',true],LaTeX:['code','LaTeX',true],
     'New page':['pageBreak','新建页面 / New page',true],
     Subfigure:['image','插入子图 / Insert a subfigure',true],
-    figure:['image','插入插图 / Insert a figure',true],
     TikZ:['drawing','打开 TikZ 编辑器 / Open TikZ editor',true],
     CircuiTikZ:['circuit','打开电路图编辑器 / Open circuit editor',true],
     'Clear formatting':['clearFormat','清除格式 / Clear formatting',true],
@@ -314,8 +316,12 @@ export function decorateToolbar(root) {
     'Literal fence':['fence','插入单个定界符 / Insert a literal delimiter',true],
     '\\prod':['product','插入连乘 / Insert a product',true],
     'Delete table':['delete','删除表格 / Delete table',true],
-    'Start page':['layout','启动页 / Start page',true],
-    'Save as':['save','另存为 / Save as',true],
+    open:['folderOpen','打开 .tex / Open .tex',true],
+    'New document':['sourceFile','新建文档 / New document',true],
+    Templates:['template','从模板新建 / Create from a template',true],
+    Save:['save','保存当前文档或工程 / Save the document or project',true],
+    'Save as':['save','保存到另一位置 / Save to another location',true],
+    'Close document':['close','关闭当前文档或工程 / Close the document or project',true],
     'Open project':['folderOpen','打开工程 / Open project',true],
     'New project':['folderPlus','新建工程 / New project',true],
     'Attach asset folder':['folder','关联资源目录 / Attach asset folder',true],
@@ -330,6 +336,5 @@ export function decorateToolbar(root) {
     control.replaceChildren(icon(entry[0]));
     if(entry[2])control.append(document.createTextNode(label));
   }
-  root.querySelector('label.open[data-tool="open"]')?.prepend(icon('folder'));
   applyToolbarDescriptions(root);
 }

@@ -1,11 +1,37 @@
+// A whole document can mount thousands of MathLive fields in one synchronous
+// transaction. Its connected callbacks read styles after writing each shadow
+// tree. Lay out the new fields together before the browser can paint.
+const mountingFields = new WeakMap();
+export function mountDocumentFormulas(editor, replaceDocument) {
+  if (mountingFields.has(editor)) return replaceDocument();
+  const fields = [];
+  mountingFields.set(editor, fields);
+  try {
+    return replaceDocument();
+  } finally {
+    mountingFields.delete(editor);
+    for (const field of fields) field.style.removeProperty('display');
+  }
+}
+
+export function createFormulaField(editor) {
+  const field = document.createElement('math-field');
+  const fields = mountingFields.get(editor);
+  if (fields) {
+    field.style.display = 'none';
+    fields.push(field);
+  }
+  return field;
+}
+
 // MathLive renders inside a shadow root, so the XeLaTeX Computer Modern faces
 // must be installed in each field rather than inherited from the page.
-export const mathFieldStyle = `
+const xeFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
   :host-context([data-paragraph-profile="xelatex"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"][data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] { font-size:66.666667%!important; }
-  :host-context([data-paragraph-profile="xelatex"][data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 8","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"][data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 8","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] { font-size:66.666667%!important; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 8","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 8","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
   /* TeX draws fraction and radical rules at \defaultrulethickness = 0.4pt at
      the 10pt design size (0.04em, i.e. 0.48pt at 12pt). MathLive clamps them
      to a 1px minimum, which renders the bars clearly too heavy. */
@@ -13,14 +39,18 @@ export const mathFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__frac-line:after { min-height:.04em; margin-top:-.04em; }
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line { height:.04em; }
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
+`;
+const commonFieldStyle = `
   .ML__text { font-family: inherit; }
+  [data-lineae-script-gap] { margin-right:0 !important; }
+  [data-lineae-script-sup] { margin-left:var(--lineae-script-gap) !important; }
   .ML__is-inline, .ML__container, .ML__content { text-indent: 0; }
   .ML__content { padding-left: 0 !important; padding-right: 0 !important; }
   /* MathLive adds a 1-2px scroll range around the baseline; on Windows that
      turns into a visible native scrollbar under an inline formula. */
   .ML__content { overflow: visible !important; scrollbar-width: none; }
   .ML__content::-webkit-scrollbar { display: none; }
-  :host([data-lineae-editing]) [data-lineae-integrand] { background:light-dark(#e9f4ed,#304a3b); border-radius:.15em; }
+  :host([data-lineae-editing]) [data-lineae-integrand] { background:var(--lineae-hover); border-radius:.15em; }
   :host([data-empty-matrix-cell]) .ML__caret { position:relative; }
   :host([data-empty-matrix-cell]) .ML__caret::after {
     content:""; position:absolute; left:50%; top:-.8em; width:.66em; height:1em;
@@ -30,22 +60,23 @@ export const mathFieldStyle = `
   }
   .delimiter-ghost { display:inline-flex; gap:.1em; pointer-events:none; vertical-align:baseline; }
   .delimiter-ghost-slot { position:relative; display:inline-flex; justify-content:center; align-items:center; width:.65em;
-    height:1em; border-radius:.15em; line-height:1; color:inherit; background:light-dark(#e8effa,#37445c); }
-  .delimiter-ghost-slot + .delimiter-ghost-slot { background:light-dark(#efe9f7,#483b58); }
-  .delimiter-ghost-slot.is-active { box-shadow:inset 0 0 0 1px #749bd0; }
+    height:1em; border-radius:.15em; line-height:1; color:inherit; background:var(--lineae-control); }
+  .delimiter-ghost-slot + .delimiter-ghost-slot { background:var(--lineae-hover); }
+  .delimiter-ghost-slot.is-active { background:var(--lineae-selected); box-shadow:inset 0 0 0 1px var(--lineae-focus); }
   .delimiter-ghost-slot.is-active::after { content:""; position:absolute; left:50%; top:12%; bottom:12%; width:1.5px;
-    border-radius:1px; background:#2f6fd0; translate:-50% 0; animation:delimiter-caret-blink .9s steps(1) infinite; }
+    border-radius:1px; background:currentColor; translate:-50% 0; animation:delimiter-caret-blink .9s steps(1) infinite; }
   @keyframes delimiter-caret-blink { 0%,49% { opacity:1; } 50%,100% { opacity:0; } }
   :host([data-lineae-editing]) :is(.ML__mathbf, .ML__mathbfit, .ML__bb, .ML__cal, .ML__frak, .ML__script, .ML__sans, .ML__tt) {
-    background: light-dark(rgba(77,124,179,.10), rgba(120,170,230,.18));
+    background: var(--lineae-hover);
     border-radius: 2px;
   }
   :host([data-lineae-editing]) .ML__mediumspace {
-    background: light-dark(#d9f2df,#2f5138);
+    background: var(--lineae-selected);
     border-radius: 2px;
-    box-shadow: 0 0 0 1px light-dark(#b7e3c2,#3f6b4b) inset;
+    box-shadow: 0 0 0 1px var(--lineae-selected-edge) inset;
   }
 `;
+export const mathFieldStyle = xeFieldStyle + commonFieldStyle;
 
 // TeX appends the italic correction to an ordinary atom before a superscript
 // only; a subscript starts at the atom's advance width (TeXbook Rule 18).
@@ -53,33 +84,66 @@ export const mathFieldStyle = `
 // cancel it for subscripts and hand it to the superscript when one is present.
 // Operators keep MathLive's placement: TeX shifts an operator's subscript the
 // other way, which is outside this correction.
-function alignScriptSpacing(root) {
+function measureScriptSpacing(root, writes) {
   for (const stack of root.querySelectorAll('.ML__msubsup')) {
     const base = stack.previousElementSibling;
     if (!base || base.classList.contains('ML__op-symbol')) continue;
-    const hasSubscript = Boolean(stack.querySelector('.ML__vlist-t2'));
-    const gap = base.dataset.lineaeScriptGap;
+    const hasSubscript = stack.firstElementChild?.classList.contains('ML__vlist-t2');
+    let gap = base.dataset.lineaeScriptGap;
     if (!hasSubscript) {
       if (gap === undefined) continue;
-      base.style.removeProperty('margin-right');
-      delete base.dataset.lineaeScriptGap;
+      writes.push(() => { delete base.dataset.lineaeScriptGap; });
       continue;
     }
     if (gap === undefined) {
-      const width = Number.parseFloat(getComputedStyle(base).marginRight);
-      if (!(width > 0)) continue;
-      base.dataset.lineaeScriptGap = String(width);
-      base.style.setProperty('margin-right', '0', 'important');
+      // MathLive writes the italic correction in the base's own em units.
+      // Ordinary italic and roman glyphs inherit the size of the stack. Keep
+      // that unit so zoom and nested scripts scale without a layout read.
+      const ordinary = base.className === 'ML__mathit' || base.className === 'ML__cmr';
+      gap = ordinary && !base.style.fontSize ? base.style.marginRight : getComputedStyle(base).marginRight;
+      if (!(Number.parseFloat(gap) > 0)) continue;
+      writes.push(() => { base.dataset.lineaeScriptGap = gap; });
     }
-    const cell = [...stack.querySelectorAll('.ML__vlist')].find(el => el.querySelector('.ML__cmr, .ML__mathit'));
+    const cell = stack.firstElementChild?.firstElementChild?.firstElementChild;
+    if (!cell?.classList.contains('ML__vlist')) continue;
     const scripts = cell ? [...cell.children] : [];
-    if (scripts.length < 2) continue;
-    const top = script => (script.querySelector('.ML__cmr, .ML__mathit') ?? script).getBoundingClientRect().top;
-    const superscript = scripts.reduce((above, script) => top(script) < top(above) ? script : above);
-    if (superscript.dataset.lineaeScriptSup !== undefined) continue;
-    superscript.dataset.lineaeScriptSup = '';
-    superscript.style.setProperty('margin-left', base.dataset.lineaeScriptGap + 'px', 'important');
+    if (scripts.length < 2 || scripts.some(script => script.hasAttribute('data-lineae-script-sup'))) continue;
+    // These siblings share the same strut and font size. MathLive has
+    // already placed each one at an explicit em offset within this vlist.
+    const explicitOffsets = scripts.every(script => /^-?[\d.]+em$/.test(script.style.top));
+    const top = explicitOffsets ? script => parseFloat(script.style.top) : script => script.getBoundingClientRect().top;
+    const superscript = scripts.reduce((upper, script) => top(script) < top(upper) ? script : upper);
+    if (superscript) writes.push(() => {
+      superscript.dataset.lineaeScriptSup = '';
+      superscript.style.setProperty('--lineae-script-gap', gap);
+    });
   }
+}
+
+// Mount and shadow mutations for a whole manuscript can arrive in one turn.
+// Read all script/line metrics against the same layout before changing any of
+// them. A single-field edit still settles before the browser paints.
+const pending = new Map();
+function scheduleMetrics(field, matchLineHeight = false) {
+  if (!pending.size) queueMicrotask(flushMetrics);
+  pending.set(field, matchLineHeight || pending.get(field) || false);
+}
+function flushMetrics() {
+  const writes = [];
+  for (const [field, matchLineHeight] of pending) {
+    if (!field.isConnected || !field.shadowRoot) continue;
+    if (matchLineHeight && field._mathfield) {
+      const style = getComputedStyle(field);
+      const size = parseFloat(style.fontSize), height = parseFloat(style.lineHeight);
+      if (size > 0 && height > 0) {
+        const baseline = height / size;
+        if (field.registers.baselineSkip !== baseline) writes.push(() => { field.registers.baselineSkip = baseline; });
+      }
+    }
+    measureScriptSpacing(field.shadowRoot, writes);
+  }
+  pending.clear();
+  for (const apply of writes) apply();
 }
 
 // A math-field keeps its shadow root across detach/reattach, but re-mounting
@@ -91,7 +155,7 @@ const unmountWired = new WeakSet();
 function watchScriptSpacing(field) {
   const root = field.shadowRoot;
   if (!root || scriptObservers.has(root)) return;
-  const observer = new MutationObserver(() => alignScriptSpacing(root));
+  const observer = new MutationObserver(() => scheduleMetrics(field));
   observer.observe(root, { childList: true, subtree: true });
   scriptObservers.set(root, observer);
   if (!unmountWired.has(field)) {
@@ -101,19 +165,55 @@ function watchScriptSpacing(field) {
       if (!currentRoot) return;
       scriptObservers.get(currentRoot)?.disconnect();
       scriptObservers.delete(currentRoot);
+      pending.delete(field);
     });
   }
 }
 
-export function installMathFieldStyle(field) {
+const editorStyles = new WeakMap();
+const installedStyle = new WeakMap();
+// All fields belonging to an editor share the same sheet. Installing the Xe
+// ancestor selectors on a Lua manuscript would make ordinary page layout
+// invalidate styles inside thousands of independent math shadow trees.
+export function setFormulaProfile(owner,engine) {
+  if(owner.dataset.paragraphProfile===engine)return;
+  owner.dataset.paragraphProfile=engine;
+  const style=engine==='xelatex'?mathFieldStyle:commonFieldStyle;
+  const sheet=editorStyles.get(owner);
+  if(sheet)sheet.replaceSync(style);
+  else for(const field of owner.querySelectorAll('math-field')){
+    const fallback=field.shadowRoot?.querySelector('style[data-lineae-field]');
+    if(fallback)fallback.textContent=style;
+  }
+}
+export function installMathFieldStyle(field, {matchLineHeight = false} = {}) {
   const root = field.shadowRoot;
   if (!root) return;
-  if (!root.querySelector('style[data-lineae-field]')) {
-    const style = document.createElement('style');
-    style.dataset.lineaeField = '';
-    style.textContent = mathFieldStyle;
-    root.append(style);
+  const doc = field.ownerDocument, Sheet = doc.defaultView?.CSSStyleSheet;
+  const owner=field.closest('[data-paragraph-profile],.ProseMirror')??doc;
+  const rules=owner.dataset?.paragraphProfile==='xelatex'?mathFieldStyle:commonFieldStyle;
+  if ('adoptedStyleSheets' in root && Sheet?.prototype.replaceSync) {
+    let sharedStyle = editorStyles.get(owner);
+    if (!sharedStyle) {
+      sharedStyle = new Sheet();
+      sharedStyle.replaceSync(rules);
+      editorStyles.set(owner, sharedStyle);
+    }
+    if (installedStyle.get(root)!==sharedStyle) {
+      const previous=installedStyle.get(root);
+      if(previous)root.adoptedStyleSheets=root.adoptedStyleSheets.filter(s=>s!==previous);
+      if(!root.adoptedStyleSheets.includes(sharedStyle))root.adoptedStyleSheets.push(sharedStyle);
+      installedStyle.set(root,sharedStyle);
+    }
+  } else {
+    let style=root.querySelector('style[data-lineae-field]');
+    if(!style){
+      style=doc.createElement('style');
+      style.dataset.lineaeField='';
+      root.append(style);
+    }
+    if(style.textContent!==rules)style.textContent=rules;
   }
   watchScriptSpacing(field);
-  alignScriptSpacing(root);
+  scheduleMetrics(field, matchLineHeight);
 }

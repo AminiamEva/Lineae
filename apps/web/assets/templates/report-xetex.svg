@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Report (XeLaTeX)">
-  <rect width="400" height="300" fill="#e9edf3"/>
-  <rect x="74" y="34" width="252" height="232" rx="4" fill="#fbfaf6" stroke="#c9cfd8"/>
-  <rect x="74" y="34" width="16" height="232" fill="#626655"/>
-  <text x="116" y="126" fill="#222722" font-family="Georgia, 'Times New Roman', serif" font-size="44" font-weight="700" letter-spacing="2">REPORT</text>
-  <text x="118" y="160" fill="#626655" font-family="Georgia, 'Times New Roman', serif" font-size="21" letter-spacing="1">XeLaTeX</text>
-  <path d="M118 190h164M118 208h144M118 226h164M118 244h96" stroke="#c4c9cf" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="298" cy="246" r="12" fill="#626655" opacity=".18"/>
-</svg>

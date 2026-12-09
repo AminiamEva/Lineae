@@ -32,6 +32,13 @@ try {
   replaceOnce('function vt(t,e){','function lineaeFlushMathPaint(t,e){'+paint+'}function vt(t,e){');
   const info='getElementInfo(r){return Xa(this._mathfield,r)}';
   replaceOnce(info,'flushPendingLayout(){if(this._mathfield)lineaeFlushMathPaint(this._mathfield,{interactive:true})}'+info);
+  // The editor supplies its own ribbon and permanently hides the MathLive
+  // menu button. Measuring this invisible control forced a full document
+  // layout between every pair of formulas in a newly opened manuscript.
+  const menuPaint='s=t.element.querySelector("[part=menu-toggle]");if(s){let l=!1;';
+  replaceOnce(menuPaint,menuPaint.replace('if(s)', 'if(s&&!t.host?.hasAttribute("data-lineae-no-math-menu"))'));
+  const menuMount='(this.model.atoms.length<=1||this.disabled||this.readOnly&&!this.hasEditableContent||this.userSelect==="none")&&(u.style.display="none")';
+  replaceOnce(menuMount,menuMount.replace('(this.model', '(this.host?.hasAttribute("data-lineae-no-math-menu")||this.model'));
   writeFileSync(file,source);
   cpSync(runtime,output,{recursive:true});
 } finally {

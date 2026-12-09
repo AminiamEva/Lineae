@@ -3,7 +3,7 @@ import {escapeText} from '../../../latex/inline.mjs';
 import {tableCellRanges,verticalTableSelection} from './table-cells.mjs';
 import {containerParagraphRanges} from './containers.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
-import {structuralCommandAt,unwrapParagraphWrappers} from '../../../latex/blocks.mjs';
+import {structuralCommandAt,unwrapParagraphWrappers,paragraphIndentPrefix} from '../../../latex/blocks.mjs';
 import {displayEnvironment} from '../../../latex/math-environments.mjs';
 import {environmentEnd} from '../../../latex/tblr.mjs';
 import {sourceStructure} from '../../../latex/source-structure.mjs';
@@ -69,7 +69,7 @@ function proseBody(block,keepThrough) {
      (heading.title===heading.title.trimStart()&&keepThrough===leading+heading.titleFrom+heading.title.length)))
     return {leading:leading+heading.titleFrom,text:heading.title,heading:heading.name,headingEnd:leading+heading.end};
   const wrapper=unwrapParagraphWrappers(text);
-  const indent=/^\\(?:noindent|indent)(?![A-Za-z])[ \t]*/.exec(wrapper.text)?.[0].length??0;
+  const indent=paragraphIndentPrefix.exec(wrapper.text)?.[0].length??0;
   if(wrapper.from||indent)return {leading:leading+wrapper.from+indent,text:wrapper.text.slice(indent),wrapperEnd:leading+text.length};
   return {leading,text};
 }
@@ -203,9 +203,7 @@ function instrumentTextBlock(block,source,from,next,attribute,filePath,keepThrou
     instrumentProse(block,source,from,next,attribute,filePath,keepThrough,reuse,[],terminalCarets);
 }
 
-function observationBlocks(doc,splitIncludes){
-  const body=doc.blocks.join('');
-  const tokens=[...sourceStructure(body)];
+function observationBlocks(doc,splitIncludes,body,tokens){
   if(tokens.some(token=>token.kind==='invalid'))return doc.blocks;
   const boundaries=[];
   let last=0;
@@ -241,10 +239,14 @@ export function projectTextDocument(source, {firstOwner=1, attribute=65000, frag
   if (!doc) return null;
   const body = doc.blocks.join('');
   if (doc.start + body + doc.end !== source) return null;
+  return projectPlainBlocks(source,doc,body,[...sourceStructure(body)],{firstOwner,attribute,filePath,keepThrough,previous,splitIncludes,measureDrawings,terminalCarets});
+}
+
+function projectPlainBlocks(source,doc,body,tokens,{firstOwner,attribute,filePath,keepThrough,previous,splitIncludes,measureDrawings,terminalCarets}){
   const reuse=reusableProseTags(previous,source,filePath);
   let output = '', cursor = 0, next = Math.max(firstOwner,previous?.nextTag??1), bodyOffset = 0;
   const paragraphs = [], owners = new Map();
-  for (const block of observationBlocks(doc,splitIncludes)) {
+  for (const block of observationBlocks(doc,splitIncludes,body,tokens)) {
     const blockStart = bodyOffset;
     bodyOffset += block.length;
     if (!block.trim()) continue;
@@ -276,15 +278,16 @@ export function projectMixedDocument(source, {previous=[], attribute=65000, frag
   const body = doc.blocks.join('');
   if (doc.start + body + doc.end !== source) return null;
   const firstTag=Math.max(firstOwner,previous?.nextTag??1);
-  const math = projectDocumentFormulas(source, {previous:previous?.formulas ?? [],firstTag,fragment,filePath});
-  if (!math) return projectTextDocument(source,{attribute,firstOwner,fragment,filePath,keepThrough,previous,splitIncludes,measureDrawings,terminalCarets});
+  const tokens=[...sourceStructure(body)];
+  const math = projectDocumentFormulas(source, {previous:previous?.formulas ?? [],firstTag,fragment,filePath},{doc,body,tokens});
+  if (!math) return projectPlainBlocks(source,doc,body,tokens,{attribute,firstOwner,filePath,keepThrough,previous,splitIncludes,measureDrawings,terminalCarets});
   const reuse=reusableProseTags(previous,source,filePath);
   const formulas = [...math.formulas].sort((left, right) => left.from16 - right.from16);
-  const mathTokens = [...sourceStructure(body)].filter(token =>
+  const mathTokens = tokens.filter(token =>
     token.kind === 'inlineMath' || token.kind === 'displayMath');
   const owners = new Map(math.owners), paragraphs = [];
   let output='',cursor=0,next=math.nextTag,bodyOffset=0,firstFormula=0,firstToken=0;
-  for (const block of observationBlocks(doc,splitIncludes)) {
+  for (const block of observationBlocks(doc,splitIncludes,body,tokens)) {
     const blockStart = bodyOffset;
     const from16 = doc.start.length + bodyOffset;
     bodyOffset += block.length;

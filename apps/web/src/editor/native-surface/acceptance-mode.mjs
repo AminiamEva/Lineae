@@ -16,13 +16,9 @@ export function nativeWorkspacePreference() {
 
 export function nativeWorkspaceRequested() {
   if(!window.__TAURI__?.core?.invoke)return false;
+  if(desktopEngineToggle()&&desktopEngine!==undefined)return desktopEngine;
   const requested=new URLSearchParams(location.search).get('native-workspace');
-  if(desktopEngineToggle())return desktopEngine??(requested===null?nativeWorkspacePreference()||!hasEnginePreference():requested==='1');
   return requested===null?nativeWorkspacePreference()===true:requested==='1';
-}
-
-function hasEnginePreference(){
-  try{return window.localStorage.getItem(workspacePreference)!==null;}catch{return false;}
 }
 
 export function nativeOnlyAcceptance() {

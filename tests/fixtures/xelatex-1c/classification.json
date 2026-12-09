@@ -1,0 +1,1244 @@
+{
+  "description": "Block 1C capability classification for every audited ID in docs/xelatex-documentclass-audit/02-work-breakdown.md, following the categories and steps of 03-block-1c.md. Categories: 常见最小布局 (minimal local layout), 仅参数 (parameters only), opaque (kept as source, executed by real XeLaTeX).",
+  "counts": {
+    "packages": {
+      "minimal": 7,
+      "params": 77,
+      "opaque": 76
+    },
+    "environments": {
+      "minimal": 9,
+      "params": 2,
+      "opaque": 4
+    }
+  },
+  "packages": [
+    {
+      "id": "P003",
+      "name": "fontenc",
+      "options": "T1",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P006",
+      "name": "inputenc",
+      "options": "utf8",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P012",
+      "name": "babel",
+      "options": "ngerman",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P016",
+      "name": "csquotes",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P019",
+      "name": "microtype",
+      "options": null,
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P022",
+      "name": "lmodern",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P026",
+      "name": "babel",
+      "options": "american",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P039",
+      "name": "fontspec",
+      "options": null,
+      "step": 2,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "P057",
+      "name": "textcomp",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P059",
+      "name": "babel",
+      "options": "english",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P080",
+      "name": "pifont",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P104",
+      "name": "fixltx2e",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P114",
+      "name": "bookman",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P117",
+      "name": "marvosym",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P123",
+      "name": "csquotes",
+      "options": "autostyle",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P124",
+      "name": "mathptmx",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P136",
+      "name": "courier",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P141",
+      "name": "unicode-math",
+      "options": null,
+      "step": 6,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "P143",
+      "name": "babel",
+      "options": null,
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P152",
+      "name": "inputenc",
+      "options": "latin1",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P174",
+      "name": "eucal",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P179",
+      "name": "helvet",
+      "options": "scaled=0.92",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P186",
+      "name": "a4wide",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P189",
+      "name": "babel",
+      "options": "british",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P190",
+      "name": "babel",
+      "options": "english,russian",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P197",
+      "name": "helvet",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P206",
+      "name": "times",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P215",
+      "name": "babel",
+      "options": "german,french,american",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P216",
+      "name": "babel",
+      "options": "USenglish",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P225",
+      "name": "eucal",
+      "options": "mathscr",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P227",
+      "name": "fontenc",
+      "options": "T2A",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P228",
+      "name": "fourier",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P234",
+      "name": "helvet",
+      "options": "scaled",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P236",
+      "name": "inputenc",
+      "options": "cp1251",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P238",
+      "name": "kotex",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P239",
+      "name": "libertine",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P241",
+      "name": "mathpazo",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P244",
+      "name": "microtype",
+      "options": "final,expansion=false",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P263",
+      "name": "txfonts",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P268",
+      "name": "xltxtra",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P284",
+      "name": "csquotes",
+      "options": "strict",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P292",
+      "name": "fontawesome",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P298",
+      "name": "german",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P310",
+      "name": "inputenc",
+      "options": "utf8x",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P314",
+      "name": "metalogo",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P317",
+      "name": "newtxmath",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P318",
+      "name": "newtxmath",
+      "options": "libertine",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P319",
+      "name": "newtxtext",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P321",
+      "name": "palatino",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P336",
+      "name": "underscore",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P340",
+      "name": "xunicode",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P341",
+      "name": "yfonts",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P364",
+      "name": "babel",
+      "options": "french,english",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P365",
+      "name": "babel",
+      "options": "greek,english",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P366",
+      "name": "Baskervaldx",
+      "options": "osf",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P394",
+      "name": "charter",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P404",
+      "name": "cochineal",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P407",
+      "name": "dirtytalk",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P409",
+      "name": "eucal",
+      "options": "mathcal",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P411",
+      "name": "euscript",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P412",
+      "name": "euscript",
+      "options": "mathscr",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P418",
+      "name": "fontenc",
+      "options": "OT2,T1",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P419",
+      "name": "fontspec",
+      "options": "no-math",
+      "step": 2,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "P468",
+      "name": "helvet",
+      "options": "scaled=.92",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P521",
+      "name": "inputenc",
+      "options": "latin9",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P525",
+      "name": "libertine",
+      "options": "tt=false",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P532",
+      "name": "mathpazo",
+      "options": "sc,osf,slantedGreek",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P533",
+      "name": "mathptm",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P537",
+      "name": "mflogo",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P538",
+      "name": "microtype",
+      "options": "activate={true,nocompatibility},final,tracking=false,kerning=false,spacing=false,expansion=false,factor=1100,stretch=20,shrink=20",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P539",
+      "name": "microtype",
+      "options": "expansion=false",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P548",
+      "name": "newtxmath",
+      "options": "baskervaldx",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P549",
+      "name": "newtxmath",
+      "options": "cochineal,vvarbb, cochf,cochrho",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P550",
+      "name": "noto-mono",
+      "options": "scale=0.85",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P575",
+      "name": "stix2",
+      "options": null,
+      "step": 6,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "P583",
+      "name": "textgreek",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P584",
+      "name": "tgpagella",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P631",
+      "name": "ae",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P632",
+      "name": "AlegreyaSans",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P648",
+      "name": "babel",
+      "options": "activeacute,spanish",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P649",
+      "name": "babel",
+      "options": "english,ngerman",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P650",
+      "name": "babel",
+      "options": "francais",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P651",
+      "name": "babel",
+      "options": "french",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P652",
+      "name": "babel",
+      "options": "french,english,spanish,portuges,ngerman,italian",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P653",
+      "name": "babel",
+      "options": "german",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P654",
+      "name": "babel",
+      "options": "german,american",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P655",
+      "name": "babel",
+      "options": "latin,english",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P656",
+      "name": "babel",
+      "options": "main=UKenglish,nil",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P657",
+      "name": "babel",
+      "options": "ngerman,american",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P658",
+      "name": "babel",
+      "options": "ngerman,english",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P659",
+      "name": "babel",
+      "options": "ngerman,UKenglish",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P660",
+      "name": "babel",
+      "options": "polish",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P661",
+      "name": "babel",
+      "options": "portuguese,brazilian,catalan,french,german,italian,polish,spanish,UKenglish",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P662",
+      "name": "babel",
+      "options": "spanish,es-tabla",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P663",
+      "name": "babel",
+      "options": "UKenglish",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P664",
+      "name": "babelbib",
+      "options": "fixlanguage",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P666",
+      "name": "baskervillef",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P667",
+      "name": "bera",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P668",
+      "name": "beramono",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P669",
+      "name": "beramono",
+      "options": "scaled=.85",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P735",
+      "name": "cabin",
+      "options": "scale=.95,type1",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P736",
+      "name": "calligra",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P745",
+      "name": "CJKutf8",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P748",
+      "name": "cmap",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P752",
+      "name": "csquotes",
+      "options": "autostyle,german=guillemets,norwegian=quotes",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P753",
+      "name": "csquotes",
+      "options": "babel",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P754",
+      "name": "csquotes",
+      "options": "babel,newspeak=unofficial",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P755",
+      "name": "csquotes",
+      "options": "babel=once",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P756",
+      "name": "csquotes",
+      "options": "strict,autostyle=once",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P757",
+      "name": "csquotes",
+      "options": "style=newspeak",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P758",
+      "name": "csquotes",
+      "options": "style=newspeak,newspeak=unofficial",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P773",
+      "name": "dtklogos",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P781",
+      "name": "eulervm",
+      "options": "euler-digits,small",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P789",
+      "name": "fix-cm",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P799",
+      "name": "fontenc",
+      "options": "OT1",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P800",
+      "name": "fontenc",
+      "options": "TS1,T1",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P804",
+      "name": "fourier",
+      "options": "sloped",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P805",
+      "name": "fourier-orns",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P806",
+      "name": "fourier-otf",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P854",
+      "name": "gillius",
+      "options": "default",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P860",
+      "name": "helvet",
+      "options": "scaled=.90",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P861",
+      "name": "helvet",
+      "options": "scaled=0.95",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P902",
+      "name": "inconsolata",
+      "options": "varqu,varl,var0",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P903",
+      "name": "inputenc",
+      "options": "=\\meta{encoding}\\verb=",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P904",
+      "name": "inputenc",
+      "options": "cp1250",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P905",
+      "name": "inputenx",
+      "options": "utf8",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P907",
+      "name": "lato",
+      "options": "defaultsans",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P912",
+      "name": "libertine",
+      "options": "lf,semibold",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P913",
+      "name": "libertinus",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P914",
+      "name": "libertinust1math",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P918",
+      "name": "lucida-otf",
+      "options": "TT={Scale=MatchLowercase,FakeStretch=0.88}",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P919",
+      "name": "luximono",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P922",
+      "name": "mathdesign",
+      "options": "bitstream-charter",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P923",
+      "name": "mathdesign",
+      "options": "charter",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P924",
+      "name": "mathpazo",
+      "options": "sc,osf",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P925",
+      "name": "mathspec",
+      "options": null,
+      "step": 6,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "P934",
+      "name": "microtype",
+      "options": "babel",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P935",
+      "name": "microtype",
+      "options": "babel=true",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P936",
+      "name": "microtype",
+      "options": "final, babel",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P937",
+      "name": "microtype",
+      "options": "protrusion",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P938",
+      "name": "microtype",
+      "options": "tracking",
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P950",
+      "name": "newpxmath",
+      "options": "vvarbb",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P951",
+      "name": "newpxtext",
+      "options": "theoremfont",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P952",
+      "name": "newtx",
+      "options": "amsthm,theoremfont,newsu,scosf",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P953",
+      "name": "newtxmath",
+      "options": "baskerville,vvarbb",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P954",
+      "name": "newtxmath",
+      "options": "varvw",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P974",
+      "name": "plex-otf",
+      "options": "usefilenames, DefaultFeatures={Ligatures=Common}",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P975",
+      "name": "polski",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P976",
+      "name": "polyglossia",
+      "options": null,
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "P992",
+      "name": "roboto",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P1010",
+      "name": "sourcecodepro",
+      "options": "scale=0.9",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P1011",
+      "name": "sourcesanspro",
+      "options": "type1,sfdefault,scale=1",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P1039",
+      "name": "tgheros",
+      "options": null,
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P1057",
+      "name": "translations",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P1060",
+      "name": "ucs",
+      "options": "mathletters",
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P1062",
+      "name": "unicode-math",
+      "options": "slash-delimiter=ascii,nabla=literal",
+      "step": 6,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "P1069",
+      "name": "xeCJK",
+      "options": "fallback",
+      "step": 2,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "P1070",
+      "name": "xepersian",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "P1077",
+      "name": "zi4",
+      "options": "scaled=.98,varqu,varl",
+      "step": 7,
+      "category": "仅参数"
+    },
+    {
+      "id": "P1078",
+      "name": "zi4",
+      "options": "varqu,varl",
+      "step": 7,
+      "category": "仅参数"
+    }
+  ],
+  "environments": [
+    {
+      "id": "E255",
+      "name": "small",
+      "options": null,
+      "step": 3,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "E283",
+      "name": "footnotesize",
+      "options": null,
+      "step": 3,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "E410",
+      "name": "sl",
+      "options": null,
+      "step": 3,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "E506",
+      "name": "bfseries",
+      "options": null,
+      "step": 3,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "E522",
+      "name": "itshape",
+      "options": null,
+      "step": 3,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "E594",
+      "name": "large",
+      "options": null,
+      "step": 3,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "E680",
+      "name": "CJK",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "E703",
+      "name": "em",
+      "options": null,
+      "step": 3,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "E704",
+      "name": "english",
+      "options": null,
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "E760",
+      "name": "otherlanguage",
+      "options": null,
+      "step": 5,
+      "category": "仅参数"
+    },
+    {
+      "id": "E786",
+      "name": "SChinese",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "E787",
+      "name": "scriptsize",
+      "options": null,
+      "step": 3,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "E796",
+      "name": "strongenv",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    },
+    {
+      "id": "E811",
+      "name": "ttfamily",
+      "options": null,
+      "step": 3,
+      "category": "常见最小布局"
+    },
+    {
+      "id": "E812",
+      "name": "underlinecomment",
+      "options": null,
+      "step": 8,
+      "category": "opaque"
+    }
+  ]
+}

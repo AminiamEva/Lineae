@@ -157,8 +157,8 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     await standalone.locator('main').evaluate(main=>{main.scrollTop=main.scrollHeight;});
     await waitForStatus('.document-status-page','Page 2 of 2');
     await editable.locator('p').first().click();
-    await standalone.keyboard.press('Home');
-    await standalone.keyboard.press('Shift+End');
+    await standalone.keyboard.press(process.platform==='darwin'?'Meta+ArrowLeft':'Home');
+    await standalone.keyboard.press(process.platform==='darwin'?'Meta+Shift+ArrowRight':'Shift+End');
     await waitForStatus('.document-status-words','2 words selected');
     assert.equal(await characterLabel.textContent(),'11 characters');
     await statusBar.getByRole('button',{name:'Zoom in',exact:true}).click();
@@ -168,20 +168,39 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     assert.equal(await statusBar.locator('input[type=range]').inputValue(),'100');
     await standalone.keyboard.press('ArrowLeft');
     await waitForStatus('.document-status-words','4 words');
+    // A compilation notice can arrive while the narrow status bar is visible.
+    const compileNotice = statusBar.locator('.document-status-compile');
+    await compileNotice.evaluate(notice => {
+      notice.hidden = false;
+      notice.textContent = 'Compilation failed';
+    });
     // 358 CSS pixels also exercises the space left by a classic scrollbar on a 375px window.
     for (const width of [375,358]) {
       await standalone.setViewportSize({width,height:800});
       const compactStats = await statusBar.evaluate(footer=>{
+        // A save can finish at any time during a resize. Exercise the
+        // occupied notice region even on a fast machine where it has cleared.
+        const notice=footer.querySelector('#status');
+        const previous={text:notice.textContent,hidden:notice.hidden};
+        notice.textContent='Saved';notice.hidden=false;
         const word=footer.querySelector('.document-status-words').getBoundingClientRect();
         const characters=footer.querySelector('.document-status-characters').getBoundingClientRect();
         const actions=footer.querySelector('.document-status-actions').getBoundingClientRect();
         const zoom=footer.querySelector('.document-zoom').getBoundingClientRect();
         const tabs=[...footer.querySelectorAll('.tex-modes button')];
-        return [word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
-          tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)];
+        const widths=tabs.map(tab=>tab.getBoundingClientRect().width);
+        const result=[word.top===characters.top,characters.right<=actions.left,zoom.width>0&&zoom.right<=actions.right+1,
+          tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)&&Math.max(...widths)-Math.min(...widths)<.1];
+        notice.textContent=previous.text;notice.hidden=previous.hidden;
+        return result;
       });
-      assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible at ${width}px`);
+      assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible with a notice at ${width}px`);
+      assert.ok(await compileNotice.isVisible(), `The notice remains visible at ${width}px`);
     }
+    await compileNotice.evaluate(notice => {
+      notice.hidden = true;
+      notice.textContent = '';
+    });
     await standalone.setViewportSize({width:1440,height:950});
 
     await standalone.waitForTimeout(400);
@@ -235,23 +254,25 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     const longParagraph = Array.from({length:90},(_,index)=>paragraph(index)).join(' ');
     await load(latex(longParagraph));
     await standalone.waitForFunction(()=>document.querySelector('.pagination-line-break'));
-    const longCount = await sheets.count();
+    const slots=paper.locator('.document-sheets > [data-physical-page]');
+    const longCount = await slots.count();
     await gap.dblclick();
     const textFits = await paper.evaluate(el=>{
       const range=document.createRange();
       const prose=el.querySelector('.ProseMirror > p');
-      const pages=[...el.querySelectorAll('.document-sheet')].map(sheet=>sheet.getBoundingClientRect());
+      const pages=[...el.querySelectorAll('.document-sheets > [data-physical-page]')].map(sheet=>sheet.getBoundingClientRect());
       return [...prose.childNodes].filter(node=>node.nodeType===Node.TEXT_NODE).every(node=>{
         range.selectNodeContents(node);
         return [...range.getClientRects()].every(line=>pages.some(sheet=>line.top>=sheet.top-1&&line.bottom<=sheet.bottom+1));
       });
     });
-    assert.equal(await sheets.count(),longCount);
+    assert.equal(await slots.count(),longCount);
     assert.equal(textFits,true,'Automatically wrapped text stays within the compact pages');
     await load(latex('你好世界'));
     await waitForStatus('.document-status-words','2 words');
     assert.equal(await characterLabel.textContent(),'4 characters');
     await load(latex('Hi 👩🏽‍💻'));
+    await waitForStatus('.document-status-words','1 word');
     await waitForStatus('.document-status-characters','4 characters');
     assert.equal(await wordLabel.textContent(),'1 word');
     await standalone.locator('[data-source-mode=source]').click();
@@ -270,7 +291,7 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
       });
     });
     await standalone.locator('[data-group=files]').click();
-    await standalone.locator('.ribbon').getByRole('button',{name:/Save as/i}).click();
+    await standalone.locator('.file-ribbon').getByRole('button',{name:/Save as/i}).click();
     const saving = statusBar.locator('.document-status-save');
     await saving.waitFor();
     await standalone.waitForFunction(()=>typeof window.finishSave==='function');

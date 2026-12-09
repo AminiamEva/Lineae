@@ -64,10 +64,81 @@ async function run(exe){
     const context=browser.contexts()[0];
     const page=context.pages()[0]??await context.waitForEvent('page');
     await page.waitForLoadState('domcontentloaded');
+    const comparisonUrl=new URL(page.url());
+    comparisonUrl.searchParams.set('lua-surface','hybrid');
+    comparisonUrl.searchParams.set('native-workspace','1');
+    await page.goto(comparisonUrl.href);
     await page.locator('#start-page[open] [data-start-action=blank]').click();
     const session=await context.newCDPSession(page);
     await page.exposeFunction('lineaeTestInput',(method,params)=>session.send(method,params));
-    if(process.argv.includes('--stress')){
+    if(process.argv.includes('--large-layout')){
+      await page.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current');
+      await page.locator('#native-tex-preview canvas').first().click();
+      await page.evaluate(async()=>{
+        const result=window.largeLayoutProbe={bytes:0,pages:0};
+        await window.__TAURI__.event.listen('lineae-native-tex',({payload:{event}})=>{
+          if(event.lineaePageGroups){
+            result.bytes=Math.max(result.bytes,event.lineaePageGroups.reduce((sum,size)=>sum+size,0));
+            result.pages=Math.max(result.pages,event.pages_total);
+          }
+        });
+      });
+      await page.locator('[data-source-mode=source]').click();
+      const code=page.locator('.cm-content');
+      await code.click();
+      const original=await code.innerText();
+      const line='\\hbox{The five boxing wizards jump quickly. Pack my box with five dozen liquor jugs.}\n';
+      const body='Editable sentence.\n\n\\begin{samepage}\n\\newcommand{\\SamplePage}{\n'+line.repeat(26)+'}\n'+
+        Array(256).fill('\\SamplePage').join('\n\\newpage\n')+'\n\\end{samepage}\n';
+      const closing=original.indexOf('\\end{document}');
+      assert.ok(closing>=0);
+      await page.keyboard.press('Control+a');
+      await page.keyboard.insertText(original.slice(0,closing)+body+original.slice(closing));
+      await page.locator('[data-source-mode=body]').click();
+      const firstText=()=>document.querySelector('.document-page .ProseMirror').editor.state.doc.firstChild.textContent;
+      assert.equal(await page.evaluate(firstText),'Editable sentence.');
+      await page.waitForFunction(()=>window.largeLayoutProbe.bytes>16*1024*1024,null,{timeout:240000});
+      await page.waitForFunction(()=>{
+        const panel=document.querySelector('#native-tex-preview');
+        return panel.dataset.state==='current' &&
+          panel.querySelectorAll('[data-native-page]').length===window.largeLayoutProbe.pages;
+      },null,{timeout:240000});
+      const last=page.locator('#native-tex-preview [data-native-page]').last();
+      await last.evaluate(el=>el.scrollIntoView({block:'center'}));
+      await page.waitForFunction(()=>{
+        const sheets=document.querySelectorAll('#native-tex-preview [data-native-page]');
+        const canvas=sheets[sheets.length-1].querySelector('canvas');
+        if(canvas.width<=1)return false;
+        const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+        return data.some((byte,index)=>index%4===0&&byte<128);
+      });
+      await page.locator('#native-tex-preview [data-native-page]').first().evaluate(el=>el.scrollIntoView({block:'start'}));
+      await page.waitForFunction(()=>document.querySelector('#native-tex-preview [data-native-page] canvas').width>1);
+      const point=await page.locator('#native-tex-preview [data-native-page] canvas').first().evaluate(canvas=>{
+        const {width,height}=canvas,box=canvas.getBoundingClientRect();
+        const data=canvas.getContext('2d').getImageData(0,0,width,height).data;
+        const offset=data.findIndex((value,index)=>index%4===0 && value<96);
+        if(offset<0)throw Error('First sheet has no ink');
+        const pixel=offset/4;
+        return {x:box.left+(pixel%width+.5)*box.width/width,y:box.top+(Math.floor(pixel/width)+.5)*box.height/height};
+      });
+      await page.mouse.click(point.x,point.y);
+      await page.keyboard.press('Control+Home');
+      await session.send('Input.imeSetComposition',{text:'jia',selectionStart:3,selectionEnd:3});
+      await session.send('Input.insertText',{text:'甲'});
+      try{
+        await page.waitForFunction(()=>document.querySelector('.document-page .ProseMirror').editor.state.doc.firstChild.textContent==='甲Editable sentence.',null,{timeout:5000});
+      }catch(error){
+        console.error('Large document editing',await page.evaluate(point=>{
+          const el=document.querySelector('.document-page .ProseMirror'),ed=el.editor;
+          return {point,hit:document.elementFromPoint(point.x,point.y)?.tagName,focus:document.activeElement?.className,
+            selection:ed.state.selection.toJSON(),text:ed.state.doc.firstChild.textContent,classes:document.body.className,
+            rendered:window.largeLayoutProbe,status:document.querySelector('#status')?.textContent};
+        },point));
+        throw error;
+      }
+      console.log('Packaged large layout',await page.evaluate(()=>window.largeLayoutProbe));
+    }else if(process.argv.includes('--stress')){
       await page.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current');
       await page.locator('#native-tex-preview canvas').first().click();
       const options=process.argv.includes('--soak')?{steps:1000}:{};

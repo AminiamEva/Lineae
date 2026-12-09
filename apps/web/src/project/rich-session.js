@@ -1,3 +1,5 @@
+import {mountDocumentFormulas} from '../editor/math-field-style.js';
+
 export function captureRichSession(editor,composition,project,source) {
   return {
     richState:editor.state,richSource:source,composition,
@@ -11,7 +13,7 @@ export function restoreRichSession(editor,session,file,project,documentSession) 
   });
   if (!current) return false;
   documentSession.composition = session.composition ?? null;
-  editor.view.updateState(session.richState);
+  mountDocumentFormulas(editor,()=>editor.view.updateState(session.richState));
   return true;
 }
 export function copyModeHistory(entry,commits,redos) {

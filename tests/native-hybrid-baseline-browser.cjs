@@ -18,7 +18,7 @@ const source=['\\documentclass{article}','% UTF-8 source offsets: 中文𠮷','\
 async function capture(inputSource=source) {
   const root=await fs.mkdtemp(join(tmpdir(),'lineae-hybrid-coordinates-'));
   await fs.writeFile(join(root,'main.tex'),inputSource);
-  const child=spawn(process.env.RTEX_EXECUTABLE??'rtex',['serve','--project',root,'--main','main.tex','--build',join(root,'build'),'--eligibility','allowlist'],
+  const child=spawn(process.env.RTEX_EXECUTABLE??'rtex',['serve','--no-picture-cache','--project',root,'--main','main.tex','--build',join(root,'build'),'--eligibility','allowlist'],
     {stdio:['pipe','pipe','pipe'],windowsHide:true});
   let errors='';
   child.stderr.on('data',d=>{errors=(errors+d).slice(-4000);});
@@ -131,6 +131,7 @@ async function testFormulaDraft(page){
   const result=await page.evaluate(async()=>{
     const {snapshotDraft}=await import('/src/ui/native-draft-ink.mjs');
     const {nativeEditMetrics}=await import('/src/ui/native-edit-metrics.mjs');
+    const {setFormulaProfile,installMathFieldStyle}=await import('/src/editor/math-field-style.js');
     const root=document.createElement('section'),block=document.createElement('div'),sheet=document.createElement('div');
     root.style.cssText='position:fixed;inset:0;z-index:9;';
     block.style.cssText='position:absolute;left:23px;top:55px;zoom:1.44;font:13.2835px serif;font-feature-settings:"kern" 1;';
@@ -141,6 +142,14 @@ async function testFormulaDraft(page){
       await customElements.whenDefined('math-field');
       for(let i=0;i<150 && !field.shadowRoot?.querySelector('.ML__mathit');i++)
         await new Promise(resolve=>requestAnimationFrame(resolve));
+      setFormulaProfile(root,'lualatex');
+      installMathFieldStyle(field);
+      const italic=field.shadowRoot.querySelector('.ML__mathit');
+      const luaFont=getComputedStyle(italic).fontFamily;
+      setFormulaProfile(root,'xelatex');
+      const xeFont=getComputedStyle(italic).fontFamily;
+      setFormulaProfile(root,'lualatex');
+      const restoredFont=getComputedStyle(italic).fontFamily;
       await document.fonts.ready;
       const glyphs=shadow=>[...shadow.querySelectorAll('.ML__mathit,.ML__cmr')].filter(n=>!n.childElementCount).map(n=>{
         const rect=n.getBoundingClientRect();return {text:n.textContent,x:rect.left,y:rect.top,width:rect.width,fontSize:getComputedStyle(n).fontSize};
@@ -149,10 +158,13 @@ async function testFormulaDraft(page){
       const [held]=snapshotDraft(block,[{element:sheet,box:sheet.getBoundingClientRect()}],nativeEditMetrics(document));
       field.remove();
       const after=glyphs(held.querySelector('.native-pending-formula').shadowRoot);
-      return {before,after,fields:held.querySelectorAll('math-field').length};
+      return {before,after,luaFont,xeFont,restoredFont,fields:held.querySelectorAll('math-field').length};
     }finally{root.remove();}
   });
   assert.equal(result.fields,0);
+  assert.match(result.xeFont,/Lineae Math Italic/);
+  assert.notEqual(result.luaFont,result.xeFont);
+  assert.equal(result.restoredFont,result.luaFont);
   assert.ok(result.before.length>=3);
   assert.deepEqual(result.before.map(g=>g.text),result.after.map(g=>g.text));
   for(const [i,glyph] of result.before.entries()){
@@ -191,7 +203,10 @@ async function testDesktopDocument(browser, origin, initial) {
         const replay={command,next,paths:args.spanPaths,hasSource:args.source.includes('Caption'),
           bodyEnd:args.source.split('\\begin{document}').at(-1).slice(-105),compiled:false};
         seen.push(replay);
-        const measured=liveSource===source?initial:await capture(liveSource);
+        const measured=liveSource===source?initial:await capture(liveSource).catch(error=>{
+          replay.failure=String(error.message).slice(-1000);
+          throw error;
+        });
         replay.compiled=true;
         for(const p of Object.values(measured.pages))for(const f of Object.values(p.dl.fonts)){
           if(f.filename)fonts.set('file:'+f.filename+'#'+(f.subfont??0),f.filename);
@@ -241,10 +256,10 @@ async function testDesktopDocument(browser, origin, initial) {
     let releaseEditor;
     const startup=new Promise(resolve=>{releaseEditor=resolve;});
     await page.route('**/editor.mjs',async route=>{await startup;await route.continue();},{times:1});
-    await page.goto(origin,{waitUntil:'commit'});
+    await page.goto(origin+'/?lua-surface=hybrid',{waitUntil:'commit'});
     try{
-      await page.locator('header .open').waitFor({state:'attached'});
-      assert.equal(await page.locator('header .open').isVisible(),false,'The initial paint must not expose the unassembled File controls');
+      await page.locator('header [data-tool=open]').waitFor({state:'attached'});
+      assert.equal(await page.locator('header [data-tool=open]').isVisible(),false,'The initial paint must not expose the unassembled File controls');
     }finally{releaseEditor();}
     await page.locator('header #toolbar-collapse').waitFor();
     const doc=page.locator('.document-page .ProseMirror');
@@ -274,6 +289,144 @@ async function testDesktopDocument(browser, origin, initial) {
         const box=element.getBoundingClientRect();
         return {x:box.left+x*box.width,y:box.top+y*box.height};
       },{x,y});
+    }
+    if(process.argv.includes('--title-block')){
+      await freshPage();
+      const hit=key=>sheet.locator('.native-title-hit[data-field="'+key+'"]').first();
+      const field=page.locator('.native-title-input');
+      const inField=async key=>{
+        await expect(field).toBeFocused();
+        await expect(field).toHaveAttribute('aria-label',await hit(key).getAttribute('aria-label'));
+      };
+      await expect(hit('title')).toBeVisible();await expect(hit('author')).toBeVisible();
+      await hit('title').click();await inField('title');
+      await field.dispatchEvent('compositionstart',{data:''});
+      await field.fill('候选');
+      await field.dispatchEvent('keydown',{key:'Enter',isComposing:true,keyCode:229});
+      await field.dispatchEvent('compositionend',{data:'候选'});
+      await field.dispatchEvent('keydown',{key:'Enter'});
+      await inField('title');
+      await field.dispatchEvent('keyup',{key:'Enter'});
+      await field.press('Escape');
+      await expect(field).toBeHidden();
+      await hit('author').click();await field.fill('First author');await field.press('Enter');
+      await expect.poll(()=>liveSource).toContain('\\author{First author}');
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      assert.match(liveSource,/\\title\{\}/);
+      assert.equal(liveSource.match(/\\maketitle\b/g).length,1);
+      await hit('title').click();await field.fill('标题 Title');
+      let release;
+      holdUpdate=new Promise(done=>{release=done;});
+      try{
+        await field.press('Enter');await expect(field).toBeFocused();await expect(field).toHaveValue('First author');
+        await field.fill('草稿 Author');
+      }finally{holdUpdate=null;release();}
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\title{标题 Title}');
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      await expect(field).toBeFocused();await expect(field).toHaveValue('草稿 Author');
+      await field.press('Escape');
+      await hit('author').click();await expect(field).toHaveValue('First author');
+      await field.fill('');await field.press('Enter');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\author{}');
+      await expect(hit('author')).toHaveText(/作者|Author/,{timeout:30000});
+      await hit('date').click();await expect(field).toBeFocused();
+      const today=await field.inputValue();assert.ok(today.length);
+      await field.fill('Discard date');await field.press('Escape');
+      await hit('date').click();await expect(field).toHaveValue(today);await field.press('Enter');
+      assert.ok(!liveSource.includes('\\date{'));
+      await hit('date').click();await field.fill('2026 QA');await field.press('Enter');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\date{2026 QA}');
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      await hit('title').click();await expect(field).toHaveValue('标题 Title');
+      await field.press('Enter');await expect(field).toBeFocused();await expect(field).toHaveValue('');
+      await field.press('Enter');await expect(field).toBeHidden();
+      const bounds=await sheet.boundingBox(),dateBox=await hit('date').boundingBox();
+      await page.mouse.click(bounds.x+bounds.width*.34,dateBox.y+dateBox.height*4);
+      await expect(doc).toBeFocused();
+      await page.keyboard.insertText('Body QA');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('Body QA');
+      await page.keyboard.type('\\');
+      const menu=page.locator('.command-menu input');await expect(menu).toBeFocused();
+      await menu.fill('title');await menu.press('Enter');await inField('title');
+      await field.fill('Command title');await field.press('Enter');await expect(field).toBeFocused();
+      await field.fill('Author QA');await field.press('Enter');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\author{Author QA}');
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      const saved=liveSource;
+      await doc.press('ControlOrMeta+z');
+      await expect.poll(()=>liveSource,{timeout:30000}).toBe(saved.replace('\\author{Author QA}','\\author{}'));
+      await doc.press('ControlOrMeta+Shift+z');
+      await expect.poll(()=>liveSource,{timeout:30000}).toBe(saved);
+      await expect(hit('title')).toBeVisible({timeout:30000});
+      await hit('title').click();await field.fill('');await field.press('Enter');await field.press('Escape');
+      await expect(hit('title')).toHaveText(/标题|Title/,{timeout:30000});
+      await doc.press('ControlOrMeta+z');
+      await expect.poll(()=>liveSource,{timeout:30000}).toBe(saved);
+      for(const name of ['title','author','date','maketitle'])assert.equal(saved.match(new RegExp('\\\\'+name+'\\b','g')).length,1);
+      assert.match(saved,/\\title\{Command title\}/);assert.match(saved,/Body QA/);
+      await hit('title').click();await field.fill('Unsaved');
+      await page.locator('[data-source-mode=split]').click();await expect(field).toBeHidden();await expect(hit('title')).toHaveCount(0);
+      await page.locator('[data-source-mode=source]').click();
+      assert.match(await page.locator('.cm-content').innerText(),/\\title\{Command title\}/);
+      await page.locator('[data-source-mode=body]').click();
+      await expect(hit('title')).toBeVisible({timeout:30000});
+      // Use a real browser file handle in the isolated test origin. Only the
+      // OS picker is substituted; the application writes and closes the file.
+      await page.evaluate(()=>{
+        window.showSaveFilePicker=async()=>(await navigator.storage.getDirectory()).getFileHandle('saved.tex',{create:true});
+      });
+      await page.locator('.ribbon-tabs [data-group=files]').click();
+      await page.locator('[data-tool=saveAs]').click();
+      const bytes=async()=>page.evaluate(async()=>{
+        const dir=await navigator.storage.getDirectory();
+        for await(const [name,handle] of dir)if(name==='saved.tex')return (await handle.getFile()).text();
+        return '';
+      });
+      await expect.poll(bytes).toBe(saved);
+      await page.locator('input#file').setInputFiles({name:'saved.tex',mimeType:'text/plain',buffer:Buffer.from(await bytes())});
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      await hit('author').click();await expect(field).toHaveValue('Author QA');await field.press('Escape');
+      const loadFixture=async text=>{
+        const old=revision;
+        await page.locator('input#file').setInputFiles({name:'date.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+        await expect.poll(()=>paintedSourceAfter(old),{timeout:30000}).toBe(text);
+      };
+      const dynamic=saved.replace('\\date{2026 QA}','\\date{\\today}');
+      await loadFixture(dynamic);
+      await hit('date').click();assert.notEqual(await field.inputValue(),'\\today');await field.press('Enter');
+      await page.locator('[data-source-mode=source]').click();
+      assert.match(await page.locator('.cm-content').innerText(),/\\date\{\\today\}/);
+      await page.locator('[data-source-mode=body]').click();
+      const hidden=dynamic.replace('\\today','');
+      await loadFixture(hidden);await expect(hit('date')).toHaveCount(0);
+      const zoom=page.locator('.document-status input[type=range]');
+      await zoom.fill('100');await hit('title').click();await expect(field).toHaveValue('Command title');
+      await field.press('Escape');
+      // Import an ink-only title block with no trailing paragraph in the
+      // rich model. A click alone must preserve its exact source.
+      const bare='\\documentclass{article}\n\\title{Reopened}\n\\begin{document}\n\\maketitle\n\\end{document}\n';
+      await loadFixture(bare);await expect(hit('date')).toBeVisible({timeout:30000});
+      const reopenedSheet=await sheet.boundingBox(),reopenedDate=await hit('date').boundingBox();
+      await page.mouse.click(reopenedSheet.x+reopenedSheet.width/2,reopenedDate.y+5*reopenedDate.height);
+      await expect(doc).toBeFocused();assert.equal(liveSource,bare);
+      await page.keyboard.insertText('Reopened body');
+      await expect.poll(()=>liveSource,{timeout:30000}).toMatch(/\\maketitle\s+Reopened body\s+\\end\{document\}/);
+      assert.deepEqual(errors,[]);
+      console.log('PASS Lua paper: placeholders, author first, title handoff during reflow, cancel, clearing, date, body click, command, modes and reimport');
+      return;
+    }
+    if(process.argv.includes('--lines-and-cells')){
+      await require('./native-hybrid-lines-and-cells.cjs')({page,doc,sheet,paperPoint,paintedSourceAfter,
+        frame:()=>published,revision:()=>revision,
+        hold(){let release;holdUpdate=new Promise(done=>{release=done;});return ()=>{holdUpdate=null;release();};}});
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    if(process.argv.includes('--stress-only')){
+      await freshPage();
+      console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
+      assert.deepEqual(errors,[]);
+      return;
     }
     let coords=await paperPoint('rj',1);
     await page.mouse.click(coords.x,coords.y);
@@ -326,11 +479,27 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.type('!');
     assert.equal(await doc.evaluate(el=>el.editor.state.selection.$from.parent.textContent),'rj!');
     await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.keyboard.press('Enter');
+    assert.deepEqual(await doc.evaluate(el=>{
+      const {$head}=el.editor.state.selection;
+      return Array.from({length:3},(_,i)=>$head.doc.child($head.index(0)-i).attrs.blankLine);
+    }),[false,true,true],'Repeated Enter retains both completed empty lines and a new typing position');
     await page.keyboard.type('rj');
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj',null,{timeout:60000});
-    const match=/rj!(?:\s)+(?<edited>rj)(?=\s+2)/d.exec(liveSource);
+    const match=/rj!\s+\\strut\{\}\s+\\strut\{\}\s+(?<edited>rj)(?=\s+2)/d.exec(liveSource);
     assert.ok(match,'The new rj and the following paragraph both survive source writeback');
+    const blankAt=match.index+match[0].indexOf('\\strut{}');
+    const firstBlankByte=Buffer.byteLength(liveSource.slice(0,blankAt));
+    const blankOwners=published.spans.filter(span=>{
+      const body=Buffer.from(liveSource).subarray(span.range.start,span.range.end).toString().trim();
+      return span.range.end>firstBlankByte && span.range.start<Buffer.byteLength(liveSource.slice(0,match.indices.groups.edited[0])) &&
+        body==='\\strut{}';
+    });
+    assert.equal(blankOwners.length,2);
+    const blankRows=blankOwners.map(span=>published.placements.find(p=>p.par_id===span.id)?.fragments[0]);
+    assert.ok(blankRows.every(row=>row && !row.approximate));
+    assert.ok(blankRows[0].page<blankRows[1].page ||
+      blankRows[0].page===blankRows[1].page && blankRows[0].baselines[0]<blankRows[1].baselines[0]);
     const start=Buffer.byteLength(liveSource.slice(0,match.indices.groups.edited[0]));
     const owner=published.spans.find(s=>s.range.start<=start&&s.range.end>=start+2);
     const fragment=published.placements.find(p=>p.par_id===owner.id).fragments.at(-1);
@@ -365,6 +534,13 @@ async function testDesktopDocument(browser, origin, initial) {
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj中x',null,{timeout:60000});
     assert.ok(Object.values(published.pages).some(p=>p.dl.lines.some(l=>l.items.some(it=>it[0]==='g'&&it[2]===0x4e2d))),
       'The committed Han character reaches real LuaLaTeX ink before the next edit');
+    assert.equal(liveSource.split('\\begin{document}')[0],source.split('\\begin{document}')[0],
+      'Typing Chinese keeps the authored fallback font and the source offsets used to select its glyphs');
+    assert.equal((liveSource.match(/rj中x/g)||[]).length,1,
+      'BUG-02 commits the Chinese input exactly once to the compiler source');
+    if(process.env.LINEAE_BUG_EVIDENCE_DIR){
+      await page.screenshot({path:join(process.env.LINEAE_BUG_EVIDENCE_DIR,'bug02-confirmed.png')});
+    }
     await page.keyboard.press('Backspace');await page.keyboard.press('Backspace');
     assert.equal(await doc.evaluate(el=>el.editor.state.selection.$from.parent.textContent),'rj');
     const initialCount=await doc.evaluate(el=>[...el.querySelectorAll('p')].filter(p=>p.textContent==='rj').length);
@@ -589,27 +765,106 @@ async function testDesktopDocument(browser, origin, initial) {
       });
       await sheet.locator('canvas').click();
     }
+    async function firstChineseHeading(confirmEmpty){
+      await freshPage();
+      const beforeTitle=revision;
+      if(confirmEmpty){
+        await page.keyboard.type('#');
+        await expect.poll(()=>paintedSourceAfter(beforeTitle),{timeout:60000}).toContain('\\section{}');
+      }
+      let resumeHeading,draftTitle;
+      holdUpdate=new Promise(resolve=>{resumeHeading=resolve;});
+      try{
+        if(!confirmEmpty)await page.keyboard.type('#');
+        await cdp.send('Input.imeSetComposition',{text:'biaoti',selectionStart:6,selectionEnd:6});
+        await cdp.send('Input.insertText',{text:'这是标题'});
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        assert.equal(await doc.locator('h1').innerText(),'这是标题');
+        draftTitle=await doc.locator('h1').evaluate(async heading=>{
+          const {textBoundary}=await import('/src/ui/native-edit-metrics.mjs');
+          const view=heading.closest('.ProseMirror').editor.view;
+          const sheet=document.querySelector('[data-native-page] canvas').getBoundingClientRect();
+          // Independent physical baseline. The probe exists for one synchronous
+          // read and never enters the editable model or the captured document.
+          const probe=document.createElement('i');
+          probe.style.cssText='display:inline-block;width:0;height:0;margin:0;padding:0;border:0;vertical-align:baseline';
+          view.domObserver.stop();
+          try{
+            heading.append(probe);
+            const y=probe.getBoundingClientRect().bottom-sheet.top;
+            return Array.from(heading.textContent,(_,i)=>({x:textBoundary(heading,i).x-sheet.left,y}));
+          }finally{probe.remove();view.domObserver.start();}
+        });
+      }finally{holdUpdate=null;resumeHeading();}
+      await expect.poll(()=>paintedSourceAfter(beforeTitle),{timeout:60000}).toContain('\\section{这是标题}');
+      const headingDL=published.pages[0]?.dl??Object.values(published.pages)[0].dl;
+      const titleGlyphs=headingDL.lines.flatMap(l=>l.items).filter(g=>g[0]==='g' && '这是标题'.includes(String.fromCodePoint(g[2])));
+      assert.equal(titleGlyphs.map(g=>String.fromCodePoint(g[2])).join(''),'这是标题');
+      const titleBox=await sheet.locator('canvas').boundingBox();
+      const titleDrift={x:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].x-titleBox.width*g[4]/headingDL.page_width))),
+        y:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].y-titleBox.height*g[5]/headingDL.page_height)))};
+      console.log('First typed Chinese heading at 144%',{confirmEmpty,...titleDrift,
+        draftBaseline:draftTitle[0].y,texBaseline:titleBox.height*titleGlyphs[0][5]/headingDL.page_height});
+      assert.ok(titleDrift.x<=2 && titleDrift.y<=2,JSON.stringify(titleDrift));
+    }
+    async function headingAfterProse(){
+      await freshPage();
+      await page.keyboard.insertText('正文');
+      await expect.poll(()=>liveSource,{timeout:60000}).toContain('正文');
+      await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed'));
+      const before=revision;
+      let resume,draft,bodyDraft,bodyMark;
+      holdUpdate=new Promise(resolve=>{resume=resolve;});
+      try{
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('#');
+        await page.keyboard.insertText('题目');
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        draft=(await glyphPositions()).glyphs[0];
+        await page.keyboard.press('Enter');
+        await page.keyboard.insertText('后续');
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        const body=await glyphPositions();
+        bodyDraft=body.glyphs[0];bodyMark=body.indent;
+      }finally{holdUpdate=null;resume();}
+      await expect.poll(()=>paintedSourceAfter(before),{timeout:60000}).toContain('后续');
+      const dl=published.pages[1].dl,box=await sheet.locator('canvas').boundingBox();
+      const glyph=c=>dl.lines.flatMap(l=>l.items).find(i=>i[0]==='g' && i[2]===c.codePointAt(0));
+      assert.ok(bodyMark && Math.abs(bodyMark.y-(box.height*glyph('后')[5]/dl.page_height-0.32*14*1.44))<=2,
+        'The paragraph indent stays aligned after the heading is typeset');
+      for(const [c,point] of [['题',draft],['后',bodyDraft]]){
+        const g=glyph(c);assert.ok(g);
+        const dx=point.x-box.width*g[4]/dl.page_width,dy=point.y-box.height*g[5]/dl.page_height;
+        console.log('Heading following prose',c,{dx,dy,bodyMark,baseline:box.height*g[5]/dl.page_height,first:box.height*glyph('正')[5]/dl.page_height});
+        assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,JSON.stringify({c,dx,dy}));
+      }
+    }
+    await headingAfterProse();
+    await firstChineseHeading(false);
+    await firstChineseHeading(true);
     await freshPage();
-    const beforeTitle=revision;
-    let resumeHeading,draftTitle;
-    holdUpdate=new Promise(resolve=>{resumeHeading=resolve;});
-    try{
-      await page.keyboard.type('#');
-      await cdp.send('Input.imeSetComposition',{text:'biaoti',selectionStart:6,selectionEnd:6});
-      await cdp.send('Input.insertText',{text:'这是标题'});
-      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
-      assert.equal(await doc.locator('h1').innerText(),'这是标题');
-      draftTitle=(await glyphPositions()).glyphs;
-    }finally{holdUpdate=null;resumeHeading();}
-    await expect.poll(()=>paintedSourceAfter(beforeTitle),{timeout:60000}).toContain('\\section{这是标题}');
-    const headingDL=published.pages[0]?.dl??Object.values(published.pages)[0].dl;
-    const titleGlyphs=headingDL.lines.flatMap(l=>l.items).filter(g=>g[0]==='g' && '这是标题'.includes(String.fromCodePoint(g[2])));
-    assert.equal(titleGlyphs.map(g=>String.fromCodePoint(g[2])).join(''),'这是标题');
-    const titleBox=await sheet.locator('canvas').boundingBox();
-    const titleDrift={x:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].x-titleBox.width*g[4]/headingDL.page_width))),
-      y:Math.max(...titleGlyphs.map((g,i)=>Math.abs(draftTitle[i].y-titleBox.height*g[5]/headingDL.page_height)))};
-    console.log('First typed Chinese heading at 144%',titleDrift);
-    assert.ok(titleDrift.x<=2 && titleDrift.y<=2,JSON.stringify(titleDrift));
+    const beforeEmptyLine=revision;
+    await page.keyboard.insertText('中文');
+    await page.keyboard.press('Enter');
+    await expect.poll(()=>paintedSourceAfter(beforeEmptyLine),{timeout:60000}).toContain('中文');
+    const emptyLine=doc.locator(':scope > p').nth(1);
+    await page.locator('#document-zoom').focus();
+    const emptyCaret=await emptyLine.evaluate(p=>{
+      const view=p.closest('.ProseMirror').editor.view;
+      const caret=view.coordsAtPos(view.posAtDOM(p,0));
+      return {x:caret.left+1,y:(caret.top+caret.bottom)/2,height:caret.bottom-caret.top};
+    });
+    await page.mouse.click(emptyCaret.x+3*emptyCaret.height,emptyCaret.y);
+    await expect(doc).not.toBeFocused();
+    await page.mouse.click(emptyCaret.x,emptyCaret.y);
+    await expect(doc).toBeFocused();
+    assert.ok(await emptyLine.evaluate(p=>{
+      const {view}=p.closest('.ProseMirror').editor;
+      return view.state.selection.empty&&view.state.selection.from===view.posAtDOM(p,0);
+    }),'Clicking the existing empty line restores its insertion point before composition starts');
+    await cdp.send('Input.imeSetComposition',{text:'zhongwen',selectionStart:8,selectionEnd:8});
+    await cdp.send('Input.insertText',{text:'中文'});
+    assert.deepEqual(await doc.locator(':scope > p').allTextContents(),['中文','中文']);
     await freshPage();
     const beforeMath=revision;
     let proceed,activeMath,retainedMath,firstMath;
@@ -639,8 +894,12 @@ async function testDesktopDocument(browser, origin, initial) {
     try{
       await page.keyboard.type('$$');
       await page.waitForFunction(()=>document.activeElement.matches('math-field'));
+      const focusedField=await page.evaluateHandle(()=>document.activeElement);
       const firstInk=await page.evaluateHandle(sampleMath,{selector:'.math-display math-field',firstPaint:true});
       await page.keyboard.type('x+1');
+      assert.ok(await focusedField.evaluate(f=>f.isConnected && f===document.activeElement),
+        'Presenting the active block must preserve the focused MathLive instance across keystrokes');
+      await focusedField.dispose();
       await page.waitForFunction(()=>document.querySelector('.math-display math-field')?.shadowRoot?.querySelector('.ML__latex')?.textContent.includes('1'));
       firstMath=await firstInk.jsonValue();await firstInk.dispose();
       assert.ok(Number.isFinite(firstMath.y),'The observer recorded the first shaped equation');
@@ -729,7 +988,214 @@ async function testDesktopDocument(browser, origin, initial) {
     assert.deepEqual(await doc.evaluate(el=>[el.editor.state.doc.childCount,el.editor.state.selection.$head.index(0)]),[2,1],
       'Forward Delete at the end of the document leaves the empty input line under the caret');
     await freshPage();
+    const beforeLeadingLines=revision;
+    await page.keyboard.type('suffix');
+    await page.keyboard.press('ControlOrMeta+Home');
+    assert.equal(await doc.evaluate(el=>el.editor.state.selection.$head.parentOffset),0);
+    for(let i=0;i<3;i++)await page.keyboard.press('Enter');
+    assert.deepEqual(await doc.evaluate(el=>el.editor.state.doc.content.content.map(p=>
+      [p.textContent,p.attrs.blankLine])),[['',true],['',true],['',true],['suffix',false]]);
+    await expect.poll(()=>paintedSourceAfter(beforeLeadingLines),{timeout:60000}).toMatch(
+      /(?:\\strut\{\}\s+){3}suffix/);
+    const marksToggle=page.locator('.rb-marks');
+    const ends=sheet.locator('.native-blank-marks .native-rich-endmark:visible');
+    if(await marksToggle.getAttribute('aria-pressed')!=='true')await marksToggle.click();
+    await expect(ends).toHaveCount(3);
+    await expect(sheet.locator('.native-blank-marks .native-pending-indent:visible')).toHaveCount(3);
+    const scrollSamples=await sheet.evaluate(async sheet=>{
+      const panel=sheet.closest('#native-tex-preview'),initial=panel.scrollTop;
+      const positions=()=>{
+        const canvas=sheet.querySelector('canvas').getBoundingClientRect();
+        return [...sheet.querySelectorAll('.native-blank-marks:not([hidden]) .native-rich-endmark')].map(el=>el.getBoundingClientRect().top-canvas.top);
+      };
+      const before=positions(),samples=[];
+      for(const delta of [45,92,26,0]){
+        panel.scrollTop=initial+delta;
+        await new Promise(requestAnimationFrame);
+        samples.push({scroll:panel.scrollTop-initial,ys:positions()});
+      }
+      return {before,samples};
+    });
+    assert.ok(scrollSamples.samples.some(s=>s.scroll!==0),'The native viewport must actually scroll');
+    assert.ok(scrollSamples.samples.every(s=>s.ys.length===3 && s.ys.every((y,i)=>Math.abs(y-scrollSamples.before[i])<1)),
+      'Each blank paragraph mark must travel with its line: '+JSON.stringify(scrollSamples));
+    const tops=await ends.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));
+    assert.ok(tops[1]>tops[0] && tops[2]>tops[1],'Each authored blank line has a separate visible mark');
+    await marksToggle.click();
+    await expect(ends).toHaveCount(0);
+    await marksToggle.click();
+    await expect(ends).toHaveCount(3);
+    const beforeList=revision;
+    const listSource=['\\documentclass{article}','\\begin{document}','Before.','','\\begin{enumerate}',
+      '\\item Alpha','\\item Beta','\\begin{itemize}','\\item Sub','\\end{itemize}','\\end{enumerate}',
+      '','After.','','\\begin{description}','\\item[Short] Brief','\\item[Long description label] Longer',
+      '\\end{description}','','End.','\\end{document}',''].join('\n');
+    await page.locator('input#file').setInputFiles({name:'list.tex',mimeType:'text/plain',buffer:Buffer.from(listSource)});
+    await expect.poll(()=>paintedSourceAfter(beforeList),{timeout:60000}).toContain('\\item Sub');
+    const printedEnds=sheet.locator('.native-paragraph-marks .native-rich-endmark:visible');
+    await expect(printedEnds).toHaveCount(8);
+    await marksToggle.click();
+    await expect(printedEnds).toHaveCount(0);
+    await marksToggle.click();
+    await expect(printedEnds).toHaveCount(8);
+    const listDL=published.pages[1].dl;
+    const rawRows=await doc.evaluate(el=>[...el.querySelectorAll('p')].filter(p=>p.textContent).map(p=>{
+      const body=[...p.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);
+      const range=document.createRange();range.selectNodeContents(body);
+      const {left,top}=range.getClientRects()[0];return {text:body.data,left,top};
+    }));
+    const listSurface=await sheet.locator('canvas').boundingBox();
+    const glyphRows=listDL.lines.map(l=>l.items.filter(item=>item[0]==='g'));
+    const offsets=rawRows.map(({text,left,top})=>{
+      for(const glyphs of glyphRows){
+        const index=glyphs.map(g=>String.fromCodePoint(g[2])).join('').indexOf(text);
+        if(index>=0)return {text,x:left-glyphs[index][4]*listSurface.width/listDL.page_width,
+          y:top-glyphs[index][5]*listSurface.height/listDL.page_height};
+      }
+      assert.fail('Missing native list fixture text '+text);
+    });
+    for(const row of offsets)assert.ok(Math.abs(row.x-offsets[0].x)<=1 && Math.abs(row.y-offsets[0].y)<=1,
+      'Independent JS layout differs from Lua at '+row.text+': '+JSON.stringify(offsets));
+    const sub=listDL.lines.find(l=>l.items.some(g=>g[0]==='g' && g[2]===83));
+    const listBox=await sheet.locator('canvas').boundingBox();
+    await page.mouse.click(listBox.x+listBox.width*.8,listBox.y+listBox.height*(sub.y-sub.h/2)/listDL.page_height);
+    await expect.poll(()=>doc.evaluate(e=>{
+      const head=e.editor.state.selection.$head;
+      return [head.parent.textContent,head.parentOffset];
+    })).toEqual(['Sub',3]);
+    // Observe the actual presentation, including the time between typing
+    // and the following complete native frame. Keep a confirmed line above
+    // the list visible and keep the focused list paragraph on one plane.
+    const firstLine=listDL.lines.find(l=>l.items.some(g=>g[0]==='g' && g[2]===66));
+    const firstGlyph=firstLine.items.find(g=>g[0]==='g' && g[2]===66);
+    await sheet.locator('canvas').evaluate((canvas,rect)=>{
+      const ctx=canvas.getContext('2d'),x=Math.floor(rect[0]*canvas.width),y=Math.floor(rect[1]*canvas.height);
+      const w=Math.ceil(rect[2]*canvas.width),h=Math.ceil(rect[3]*canvas.height);
+      const main=document.querySelector('main');
+      const state={samples:0,hidden:0,lostInk:0,frame:0};
+      const sample=()=>{
+        const pixels=ctx.getImageData(x,y,w,h).data;
+        if(!canvas.isConnected || !pixels.some((v,i)=>i%4===0 && v<150))state.lostInk++;
+        if(getComputedStyle(main).opacity==='0')state.hidden++;
+        state.samples++;state.frame=requestAnimationFrame(sample);
+      };
+      window.listEditingProbe=state;sample();
+    },[firstGlyph[4]/listDL.page_width,(firstLine.y-firstLine.h)/listDL.page_height,
+      firstGlyph[6]/listDL.page_width,(firstLine.h+firstLine.d)/listDL.page_height]);
+    await page.keyboard.type('!');
+    await expect.poll(()=>liveSource,{timeout:60000}).toContain('\\item Sub!');
+    await expect.poll(()=>paintedSourceAfter(beforeList),{timeout:60000}).toContain('Sub!');
+    const beforeNewItem=revision;
+    let itemDraft,finishItem;
+    holdUpdate=new Promise(done=>{finishItem=done;});
+    try{
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Inside');
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      itemDraft=(await glyphPositions()).glyphs[0];
+      await page.keyboard.press('Home');
+      const itemY=await doc.locator('li p').filter({hasText:'Inside'}).evaluate(p=>{
+        const range=document.createRange();range.selectNodeContents(p);
+        const rect=range.getBoundingClientRect();return (rect.top+rect.bottom)/2;
+      });
+      await page.mouse.click(listBox.x+listBox.width*.96,itemY);
+      await page.keyboard.type('?');
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'Inside?',
+        'Clicking the right paper margin edits the end of the live list row before TeX responds');
+    }finally{holdUpdate=null;finishItem();}
+    await expect.poll(()=>paintedSourceAfter(beforeNewItem),{timeout:60000}).toContain('\\item Inside');
+    const updated=published.pages[1].dl,firstLetter=updated.lines.flatMap(l=>l.items).find(g=>g[0]==='g' && g[2]===73);
+    const dx=itemDraft.x-listBox.width*firstLetter[4]/updated.page_width,dy=itemDraft.y-listBox.height*firstLetter[5]/updated.page_height;
+    console.log('New nested list item displacement at 144%',{dx,dy});
+    assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,'New nested item displacement '+JSON.stringify({dx,dy}));
+    const trace=await page.evaluate(()=>{
+      const {frame,...counts}=window.listEditingProbe;
+      cancelAnimationFrame(frame);delete window.listEditingProbe;return counts;
+    });
+    console.log('List editing frame samples',trace);
+    assert.ok(trace.samples>2);
+    assert.equal(trace.hidden,0,'Focused list text stays visible across native handoffs');
+    assert.equal(trace.lostInk,0,'Unedited text stays on the mounted page');
+    // Leave a newly typed item while TeX is still compiling. Its marker
+    // and text must both survive on the paper until the next full frame.
+    const beforeRapidItems=revision;
+    holdUpdate=new Promise(done=>{finishItem=done;});
+    try{
+      await page.keyboard.press('Enter');
+      await page.keyboard.insertText('坏');
+      await page.keyboard.press('Enter');
+      await page.keyboard.insertText('好');
+      const retained=sheet.locator('.native-pending-prose').filter({hasText:'坏'});
+      await expect(retained).toHaveCount(1);
+      await expect(retained.locator('.native-pending-list-marker')).toHaveCount(1);
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'好');
+      const box=await retained.locator('span').filter({hasText:/^坏$/}).first().boundingBox();
+      await page.mouse.click(listBox.x+listBox.width*.96,box.y+box.height/2);
+      await page.keyboard.type('!');
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),'坏!',
+        'Clicking past retained Chinese text returns to that row and appends there');
+    }finally{holdUpdate=null;finishItem();}
+    await expect.poll(()=>paintedSourceAfter(beforeRapidItems),{timeout:60000}).toContain('好');
+    await expect(sheet.locator('.native-pending-prose').filter({hasText:'坏'})).toHaveCount(0);
+    async function checkWrappedLineClicks(){
+      const beforeWrap=revision, value='甲乙丙丁'.repeat(60);
+      const source=['\\documentclass{article}','\\usepackage[fontset=fandol]{ctex}','\\begin{document}',value,'','After.','\\end{document}',''].join('\n');
+      await page.locator('input#file').setInputFiles({name:'wrap.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+      await expect.poll(()=>paintedSourceAfter(beforeWrap),{timeout:60000}).toContain(value);
+      const dl=published.pages[1].dl;
+      const letters=l=>l.items.filter(g=>g[0]==='g' && value.includes(String.fromCodePoint(g[2])));
+      const lines=dl.lines.filter(l=>letters(l).length);assert.ok(lines.length>=2);
+      const count=letters(lines[0]).length;
+      const cbox=await sheet.locator('canvas').boundingBox();
+      await page.mouse.click(cbox.x+cbox.width*.95,cbox.y+cbox.height*(lines[0].y-lines[0].h/2)/dl.page_height);
+      await page.keyboard.type('!');
+      assert.equal(await doc.evaluate(e=>e.editor.state.selection.$head.parent.textContent),value.slice(0,count)+'!'+value.slice(count));
+      console.log('Lua confirmed soft-wrap insertion',count);
+      await page.locator('#native-tex-toggle').click();
+      const para=doc.locator('p').filter({hasText:'甲乙'}).first();
+      const point=await para.evaluate(p=>{
+        const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);const rects=[];const range=document.createRange();
+        for(let n;(n=walker.nextNode());){for(let i=0;i<n.length;i++){
+          range.setStart(n,i);range.setEnd(n,i+1);rects.push(range.getBoundingClientRect());
+        }}
+        const r=rects[0],end=rects.findIndex(a=>a.top>r.top+4);
+        const paper=p.closest('.document-page').getBoundingClientRect();
+        return {end,x:Math.min(window.innerWidth-12,paper.right-10),y:(r.top+r.bottom)/2};
+      });
+      assert.ok(point.end>0);
+      const prior=await para.textContent();
+      await page.mouse.click(point.x,point.y);await page.keyboard.type('?');
+      assert.equal(await para.textContent(),prior.slice(0,point.end)+'?'+prior.slice(point.end));
+      console.log('Xe soft-wrap insertion',point.end);
+    }
+    await checkWrappedLineClicks();
+    await freshPage();
     console.log('Hybrid editing stress',JSON.stringify(await require('./native-hybrid-stress.cjs')(page)));
+    await freshPage();
+    const beforeSequence=revision, draftStarts=[];
+    holdUpdate=new Promise(resolve=>{proceed=resolve;});
+    try{
+      await page.keyboard.type('Lead');
+      draftStarts.push((await glyphPositions()).glyphs[0]);
+      await page.keyboard.press('Enter');
+      for(const formula of ['x','y']){
+        await page.keyboard.type('$$');
+        await expect(doc.locator('math-field').last()).toBeFocused();
+        await page.keyboard.type(formula);
+        await page.keyboard.press('Control+Shift+j');
+      }
+      await page.keyboard.type('After');
+      draftStarts.push((await glyphPositions()).glyphs[0]);
+    }finally{holdUpdate=null;proceed();}
+    await expect.poll(()=>paintedSourceAfter(beforeSequence),{timeout:60000}).toContain('After');
+    const sequence=published.pages[1].dl, size=await sheet.locator('canvas').boundingBox();
+    for(const [index,letter] of ['L','A'].entries()){
+      const glyph=sequence.lines.flatMap(line=>line.items).find(item=>item[0]==='g' && item[2]===letter.codePointAt(0));
+      assert.ok(glyph,'Missing typeset glyph '+letter);
+      const dx=draftStarts[index].x-size.width*glyph[4]/sequence.page_width;
+      const dy=draftStarts[index].y-size.height*glyph[5]/sequence.page_height;
+      assert.ok(Math.abs(dx)<=2 && Math.abs(dy)<=2,JSON.stringify({letter,dx,dy}));
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS: shipped Lua document, repeated Enter, caret X/Y, CJK preedit/commit, and split-prefix ink through a delayed native frame');
   }catch(error){
@@ -760,7 +1226,12 @@ async function testDesktopDocument(browser, origin, initial) {
     }
     const path=resolve(web,'.'+(pathname==='/'?'/index.html':pathname));
     if(!path.startsWith(web+sep))return res.writeHead(404).end();
-    try{res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm','.otf':'font/otf','.woff2':'font/woff2'})[extname(path)]??'application/octet-stream');res.end(await fs.readFile(pathname==='/editor.mjs'&&process.env.LINEAE_TEST_BUNDLE?process.env.LINEAE_TEST_BUNDLE:path));}
+    try{
+      res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm','.otf':'font/otf','.woff2':'font/woff2'})[extname(path)]??'application/octet-stream');
+      const bundle=process.env.LINEAE_TEST_BUNDLE;
+      const asset=bundle&&({'/editor.mjs':bundle,'/native-tex-projection.mjs':resolve(bundle,'../native-tex-projection.mjs')})[pathname];
+      res.end(await fs.readFile(asset||path));
+    }
     catch{res.writeHead(404).end();}
   });
   await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -821,10 +1292,15 @@ async function testDesktopDocument(browser, origin, initial) {
           function editingPoint(){
             const range=document.getSelection().getRangeAt(0);
             const rect=range.getBoundingClientRect(),box=sheet.querySelector('canvas').getBoundingClientRect();
-            const ctx=document.createElement('canvas').getContext('2d'),style=getComputedStyle(e.element);
-            ctx.font=style.fontStyle+' '+style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
-            return Math.max(Math.abs(rect.left-box.left-box.width*stop.x),
-              Math.abs(rect.top+ctx.measureText('Mg').fontBoundingBoxAscent*zoom-box.top-box.height*stop.y));
+            // Read the terminal line's actual baseline. An unzoomed canvas
+            // reports different ascent rounding than a zoomed DOM text run.
+            const marker=document.createElement('i');
+            marker.style.cssText='display:inline-block;width:0;height:0;margin:0;padding:0;border:0;vertical-align:baseline';
+            e.element.append(marker);
+            try{
+              return Math.max(Math.abs(rect.left-box.left-box.width*stop.x),
+                Math.abs(marker.getBoundingClientRect().bottom-box.top-box.height*stop.y));
+            }finally{marker.remove();}
           }
           const error=Math.max(pos(),editingPoint());
           for(let i=0;i<8;i++)overlay.present(frame,captured.versions.source_revision);

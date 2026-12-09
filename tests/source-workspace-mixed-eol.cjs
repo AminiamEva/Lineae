@@ -51,10 +51,10 @@ module.exports = async function checkMixedEol(context, url) {
     await page.screenshot({path:join(directory,'before-edit.png')});
     await change('Signal energy','Signal power');
     await content.focus();
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     assert.deepEqual((await download('undo')).tex,original,'Undo restores original mixed source');
     await content.focus();
-    await page.keyboard.press('Control+Shift+z');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
     assert.deepEqual((await download('redo')).tex,
       Buffer.from(original.toString('utf8').replace('Signal energy','Signal power'),'utf8'));
     await change('E =','P =');

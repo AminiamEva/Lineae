@@ -1,9 +1,10 @@
 import {parseDocument} from '../../../latex/document.mjs';
-import {unwrapParagraphWrappers} from '../../../latex/blocks.mjs';
+import {unwrapParagraphWrappers,paragraphIndentPrefix} from '../../../latex/blocks.mjs';
 import {tableCellRanges,verticalTableSelection} from '../native-text/table-cells.mjs';
 import {containerParagraphRanges} from '../native-text/containers.mjs';
 import {markedRuns} from '../native-text/prose-runs.mjs';
 import {sourceStructure} from '../../../latex/source-structure.mjs';
+import {displayEnvironment,supportedDisplayBody,supportedMathBody} from '../../../latex/math-environments.mjs';
 import {environmentEnd} from '../../../latex/tblr.mjs';
 import {applySlotEdit,projectMath} from './source.mjs';
 
@@ -22,19 +23,19 @@ export function projectDisplayMath(source,previous) {
   const math=projectMath(span.latex,{
     previous:previous?.delimiter===span.delimiter&&previous.from16===from16?previous.math:undefined,
   });
-  if(!math.supported)return null;
+  if(!supportedMathBody(span.latex)||!math.supported)return null;
   return Object.freeze({source,from16,to16,delimiter:span.delimiter,math,
     projection:source.slice(0,from16)+math.projection+source.slice(to16)});
 }
 
 // Assign disjoint owner IDs within this exact document revision. Keep
 // unsupported display spans intact and preserve their ordinal in the editor.
-export function projectDocumentFormulas(source,{fragment=false,firstTag=1,filePath,previous=[]}={}) {
-  const doc=parseDocument(source,{fragment});
+export function projectDocumentFormulas(source,{fragment=false,firstTag=1,filePath,previous=[]}={},parsed) {
+  const doc=parsed?.doc??parseDocument(source,{fragment});
   if(!doc)return null;
-  const body=doc.blocks.join('');
+  const body=parsed?.body??doc.blocks.join('');
   if(doc.start+body+doc.end!==source)return null;
-  const tokens=[...sourceStructure(body)];
+  const tokens=parsed?.tokens??[...sourceStructure(body)];
   if(tokens.some(token=>token.kind==='invalid'))return null;
   const tableCells=new Map(tokens.flatMap(token=>{
     const table=token.topLevel&&token.kind==='begin'&&/^\\begin\{(tabular|tblr|tabularx|table\*?)\}$/.exec(token.value)?.[1];
@@ -58,7 +59,7 @@ export function projectDocumentFormulas(source,{fragment=false,firstTag=1,filePa
     if(block.includes('{')&&nested.size){
       const wrapped=unwrapParagraphWrappers(block);
       if(wrapped.from>block.length-block.trimStart().length){
-        const indent=/^\\(?:noindent|indent)(?![A-Za-z])[ \t]*/.exec(wrapped.text)?.[0].length??0;
+        const indent=paragraphIndentPrefix.exec(wrapped.text)?.[0].length??0;
         for(const run of markedRuns(wrapped.text.slice(indent),blockStart+wrapped.from+indent,[],nested)??[])
           if(run.kind==='math')markedMath.add(run.from16);
       }
@@ -72,15 +73,19 @@ export function projectDocumentFormulas(source,{fragment=false,firstTag=1,filePa
     blockStart+=block.length;
   }
   const spans=tokens.flatMap(token=>{
+    if((token.kind==='inlineMath'||token.kind==='displayMath')&&!supportedMathBody(token.latex))return [];
     if(token.kind==='inlineMath'&&(tableCells.has(token.index)||markedMath.has(token.index)))return [token];
     if(!token.topLevel)return [];
     if(['displayMath','inlineMath'].includes(token.kind))return [token];
-    const name=token.kind==='begin'&&/^\\begin\{((?:equation|align(?:at)?|flalign|gather|multline|eqnarray)\*?)\}$/.exec(token.value)?.[1];
+    const inline=token.kind==='begin'&&token.value==='\\begin{math}';
+    const name=inline?'math':token.kind==='begin'&&displayEnvironment(token.value);
     const close=name&&environmentEnd(body,token.index,name);
     if(!close)return [];
-    const equation=name.startsWith('equation');
-    return [{index:token.index,end:close.end,delimiter:equation?token.value:'',
-      latex:equation?body.slice(token.end,close.start):body.slice(token.index,close.end),kind:'displayMath'}];
+    const content=body.slice(token.end,close.start);
+    if(!supportedDisplayBody(name,content))return [];
+    const wrapped=inline||name==='displaymath'||name.startsWith('equation');
+    return [{index:token.index,end:close.end,delimiter:wrapped?token.value:'',
+      latex:wrapped?content:body.slice(token.index,close.end),kind:inline?'inlineMath':'displayMath'}];
   });
   const counts={displayMath:0,inlineMath:0},ordinals={...counts};
   for(const span of spans)counts[span.kind]++;

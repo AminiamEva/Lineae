@@ -49,7 +49,7 @@ async function openProject(page) {
   try {
     page = await fixture(browser);
     const rich = page.locator('.ProseMirror');
-    await rich.click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText(' Body draft');
+    await rich.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText(' Body draft');
     const bodyBefore = await rich.innerText();
     const selectionBefore = await rich.evaluate(node => node.editor.state.selection.toJSON());
     await openProject(page);
@@ -58,7 +58,7 @@ async function openProject(page) {
     assert.equal(await page.locator('[data-source-mode="body"]').getAttribute('aria-pressed'), 'true', 'Closing a project restores the previous Body mode');
     assert.equal(await rich.innerText(), bodyBefore);
     assert.deepEqual(await rich.evaluate(node => node.editor.state.selection.toJSON()), selectionBefore, 'Body selection is retained');
-    await rich.focus(); await page.keyboard.press('Control+z');
+    await rich.focus(); await page.keyboard.press('ControlOrMeta+z');
     assert.doesNotMatch(await rich.innerText(), /Body draft/, 'Standalone rich undo history survives the project session');
     passed++; console.log('PASS: standalone Body draft, mode, selection and undo survive project open/close');
     await page.close();
@@ -66,7 +66,7 @@ async function openProject(page) {
     page = await fixture(browser);
     await page.locator('[data-source-mode="split"]').click();
     const code = page.locator('.cm-content');
-    await code.click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText('% standalone draft');
+    await code.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText('% standalone draft');
     await page.keyboard.press('Shift+ArrowLeft'); await page.keyboard.press('Shift+ArrowLeft');
     const positionBefore = await page.locator('.tex-position').innerText();
     const sourceBefore = await code.innerText();
@@ -78,27 +78,30 @@ async function openProject(page) {
     assert.equal(await page.locator('.tex-position').innerText(), positionBefore, 'CodeMirror cursor is restored');
     await code.focus();
     assert.equal(await page.evaluate(() => window.getSelection().toString()), 'ft', 'CodeMirror selection is restored');
-    await page.keyboard.press('Control+z');
+    await page.keyboard.press('ControlOrMeta+z');
     assert.doesNotMatch(await code.innerText(), /standalone draft/, 'Standalone CodeMirror undo history is restored');
     passed++; console.log('PASS: standalone Raw/Split draft, selection and undo survive project open/close');
 
     // Opening synchronously after source input deliberately cancels the pending
     // preview render. Returning must project the current source, not a stale
     // rich document captured before that input.
-    await code.click(); await page.keyboard.press('Control+Home');
+    await code.click(); await page.keyboard.press('ControlOrMeta+Home');
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('End');
     await page.keyboard.insertText(' Pending source edit');
     await page.evaluate(() => document.querySelector('#project-open').click());
     await page.waitForFunction(() => document.querySelector('.tex-filename')?.textContent === 'main.tex');
+    assert.equal(await page.locator('.document-page .ProseMirror').textContent(),'Project main.',
+      'Entering a project does not render a pending standalone draft over its main document');
     if(!await page.locator('#project-explorer').isVisible())await page.locator('#project-toggle').click();
     await page.locator('#project-close').click();
+    await page.waitForFunction(() => document.querySelector('.tex-filename')?.textContent === 'standalone.tex');
     assert.match(await page.locator('.tex-preview .ProseMirror').innerText(), /Pending source edit/, 'Returning to Split renders source edits whose preview was pending at project open');
     passed++; console.log('PASS: pending source projection is current after returning from a project');
 
     await openProject(page);
     await page.locator('[data-source-mode="split"]').click();
     await setIndentOnSave(page,false);
-    await code.click(); await page.keyboard.press('Control+Home');
+    await code.click(); await page.keyboard.press('ControlOrMeta+Home');
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('End');
     await page.keyboard.insertText(' Saved source edit');
     await page.evaluate(() => document.querySelector('#project-save').click());
@@ -111,16 +114,16 @@ async function openProject(page) {
     await page.evaluate(() => { window.originalCodeMirrorNode = document.querySelector('.cm-editor'); });
     await page.locator('[data-path="child.tex"]').click();
     assert.equal(await page.locator('[data-source-mode="split"]').getAttribute('aria-pressed'), 'true', 'Newly visited files retain the project Split mode');
-    await code.click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText(' Child own draft');
+    await code.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.insertText(' Child own draft');
     await page.locator('[data-path="main.tex"]').click();
     assert.equal(await page.locator('[data-source-mode="split"]').getAttribute('aria-pressed'), 'true');
     assert.match(await code.innerText(), /Main rich draft/);
     assert.doesNotMatch(await code.innerText(), /Child own draft/);
-    await code.focus(); await page.keyboard.press('Control+z');
+    await code.focus(); await page.keyboard.press('ControlOrMeta+z');
     assert.doesNotMatch(await code.innerText(), /Main rich draft/, 'Split undo applies only to the active file');
     await page.locator('[data-path="child.tex"]').click();
     assert.match(await code.innerText(), /Child own draft/);
-    await code.focus(); await page.keyboard.press('Control+z');
+    await code.focus(); await page.keyboard.press('ControlOrMeta+z');
     assert.doesNotMatch(await code.innerText(), /Child own draft/);
     for (let i = 0; i < 12; i++) await page.locator(`[data-path="${i % 2 ? 'child.tex' : 'main.tex'}"]`).click();
     assert.equal(await page.evaluate(() => window.originalCodeMirrorNode === document.querySelector('.cm-editor')), true, 'File switching reuses the CodeMirror view');

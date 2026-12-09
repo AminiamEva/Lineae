@@ -1,6 +1,7 @@
 import {icon} from '../editor/icons.js';
 import {getLanguage,t} from './i18n.mjs';
-import {listDocumentTemplates} from './start-templates.mjs';
+import {listTexTemplates,texTemplateCard} from './tex-templates.mjs';
+import {listProjectTemplates,loadProjectTemplate} from '../project/project-templates.mjs';
 
 export function installStartPage({createDocument,openFile,importFile,openProject,createProject,onClose,onShow}) {
   const dialog = document.createElement('dialog');
@@ -16,6 +17,8 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   const title = document.createElement('h1');
   title.id = 'start-page-title';
   title.textContent = 'Lineae';
+  title.tabIndex = -1;
+  title.setAttribute('autofocus','');
   identity.append(logo,title);
 
   const actions = document.createElement('div');
@@ -35,7 +38,8 @@ export function installStartPage({createDocument,openFile,importFile,openProject
     controls.push({node,label,zh,en});
     return node;
   }
-  const blank = button(actions,'blank','sourceFile','新建空白文档','Blank document',()=>run(createDocument));
+  button(actions,'blank','sourceFile','新建空白文档','Blank document',()=>run(createDocument));
+  button(actions,'new-project','folderPlus','新建工程','New project',()=>run(()=>createProject()));
   let filePicker;
   function pickFile() {
     filePicker?.remove();
@@ -54,9 +58,8 @@ export function installStartPage({createDocument,openFile,importFile,openProject
     filePicker=input;
     input.click();
   }
-  button(actions,'file','folderOpen','打开 .tex','Open .tex',()=>run(()=>openFile(pickFile)));
+  button(actions,'file','folderOpen','打开文件','Open file',()=>run(()=>openFile(pickFile)));
   button(actions,'project','folder','打开工程','Open project',()=>run(openProject));
-  button(actions,'new-project','folderPlus','新建工程','New project',()=>run(createProject));
 
   const library = document.createElement('section');
   library.className = 'start-library';
@@ -65,10 +68,17 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   libraryTitle.id = 'start-library-title';
   const templates = document.createElement('div');
   templates.className = 'start-templates';
+  templates.id = 'start-document-templates';
+  const projectTitle = document.createElement('h2');
+  projectTitle.id = 'start-project-title';
+  const projects = document.createElement('div');
+  projects.className = 'start-templates';
+  projects.id = 'start-project-templates';
+  projectTitle.hidden = projects.hidden = true;
   const empty = document.createElement('p');
   empty.className = 'start-library-empty';
   empty.append(icon('layout'),document.createElement('span'));
-  library.append(libraryTitle,templates,empty);
+  library.append(libraryTitle,templates,projectTitle,projects,empty);
 
   const main = document.createElement('div');
   main.className = 'start-content';
@@ -84,24 +94,37 @@ export function installStartPage({createDocument,openFile,importFile,openProject
   document.body.append(dialog);
 
   let busy = false;
+  let projectEntries;
+  function templateTile(card) {
+    card.disabled = busy;
+    return card;
+  }
   function renderTemplates() {
-    const catalog = listDocumentTemplates();
-    templates.replaceChildren(...catalog.map(template=>{
-      const tile = document.createElement('button');
-      tile.type = 'button';
-      tile.className = 'start-template';
-      tile.disabled = busy;
-      tile.dataset.template = template.id;
-      tile.append(icon('sourceFile'),t(template.name.zh,template.name.en));
-      tile.addEventListener('click',()=>run(async()=>createDocument(await template.loadSource())));
-      return tile;
-    }));
+    const catalog = listTexTemplates();
+    templates.replaceChildren(...catalog.map(template=>templateTile(
+      texTemplateCard(template,()=>run(async()=>createDocument(await template.loadSource()))))));
     empty.hidden = catalog.length>0;
+    void renderProjectTemplates();
+  }
+  async function renderProjectTemplates() {
+    if(!projectEntries) {
+      try {projectEntries = await listProjectTemplates();}
+      catch(error) {
+        if(dialog.open)report(String(error?.message??error));
+        return;
+      }
+    }
+    if(!dialog.open)return;
+    projects.replaceChildren(...projectEntries.map(template=>templateTile(
+      texTemplateCard({id:template.id,name:template.name,cover:template.preview},
+        ()=>run(()=>createProject(()=>loadProjectTemplate(template.id)))))));
+    projectTitle.hidden = projects.hidden = projectEntries.length===0;
   }
   function relocalize() {
     dialog.lang=getLanguage();
     actionsTitle.textContent = t('开始','Start');
-    libraryTitle.textContent = t('模板库','Templates');
+    libraryTitle.textContent = t('单文件模板','Single-file templates');
+    projectTitle.textContent = t('工程模板','Project templates');
     empty.lastElementChild.textContent = t('暂无模板','No templates yet');
     for(const {label,zh,en} of controls)label.textContent=t(zh,en);
     if(dialog.open)renderTemplates();
@@ -113,7 +136,7 @@ export function installStartPage({createDocument,openFile,importFile,openProject
     busy = value;
     dialog.setAttribute('aria-busy',String(busy));
     for(const {node} of controls)node.disabled=busy;
-    for(const tile of templates.children)tile.disabled=busy;
+    for(const tile of dialog.querySelectorAll('.start-templates .tex-template'))tile.disabled=busy;
   }
   async function run(action) {
     if(busy)return;
@@ -134,7 +157,6 @@ export function installStartPage({createDocument,openFile,importFile,openProject
     renderTemplates();
     dialog.showModal();
     onShow?.();
-    blank.focus();
   }
   function close() {
     if(!busy)finish();

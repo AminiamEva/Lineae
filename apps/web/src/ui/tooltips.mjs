@@ -51,15 +51,14 @@ export function installTooltips(root, {
   tip.hidden = true;
   tip.style.position = 'fixed';
   tip.style.pointerEvents = 'none';
-  tip.style.zIndex = '80';
   tip.style.maxWidth = 'min(320px, 60vw)';
-  tip.style.background = 'Canvas';
-  tip.style.color = 'CanvasText';
-  tip.style.border = '1px solid GrayText';
+  tip.style.background = 'var(--lineae-raised)';
+  tip.style.color = 'var(--lineae-ink)';
+  tip.style.border = '1px solid var(--lineae-border)';
   tip.style.borderRadius = '6px';
   tip.style.padding = '4px 8px';
   tip.style.font = '12px/1.4 system-ui, sans-serif';
-  tip.style.boxShadow = '0 2px 10px rgb(0 0 0 / 20%)';
+  tip.style.boxShadow = '0 2px 10px var(--lineae-shadow-soft)';
   (doc.body ?? root).append(tip);
   let lang = normalizeLanguage(language);
   let active = null;
@@ -82,6 +81,7 @@ export function installTooltips(root, {
     if (!text) { hide(); return; }
     if (active && active !== control) active.removeAttribute?.('aria-describedby');
     active = control;
+    tip.style.zIndex = control.closest('.text-float-toolbar') ? '1301' : '80';
     control.setAttribute?.('aria-describedby', id);
     tip.textContent = text;
     tip.hidden = false;

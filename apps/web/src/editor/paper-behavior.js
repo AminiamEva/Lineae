@@ -1,20 +1,50 @@
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
+import {textEnvironmentNames} from '../../latex/text-environments.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import { Extension } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
+import { ReplaceStep } from '@tiptap/pm/transform';
 import { closeHistory } from '@tiptap/pm/history';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { listMarkerCSS } from '../../latex/list-numbering.mjs';
+import { listMarkerCSS,listPresentation } from '../../latex/list-numbering.mjs';
+import {clean} from '../../latex/tblr.mjs';
 import { t } from '../ui/i18n.mjs';
 import { generalTikzPreviewWidget, openTikzStudio, tikzStagingFromPreamble, setTikzPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
 import { captionMetrics, renderCaptionPreview } from './caption-preview.js';
+import { editingCluster } from '../ui/native-edit-metrics.mjs';
 
 function captionNameForPage(){
   const page=document.querySelector('.document-page');
   return page?.dataset.tableName||(page?.dataset.captionLanguage==='zh'?t('表','Table'):'Table');
+}
+
+function bordersSpace(from,to) {
+  return from.nodeBefore?.text?.endsWith(' ') || to.nodeAfter?.text?.startsWith(' ');
+}
+
+function deleteBesideSpace(view,event,selection) {
+  const backward=event.inputType==='deleteContentBackward';
+  const {$from,$to,empty}=selection;
+  if(!$from.sameParent($to))return false;
+  let {from,to}=selection;
+  const {doc}=view.state;
+  if(empty){
+    const text=(backward?$from.nodeBefore:$to.nodeAfter)?.text;
+    if(!text)return false;
+    const cluster=editingCluster(text,backward?text.length-1:0).segment;
+    if(backward)from-=cluster.length;
+    else to+=cluster.length;
+    if(!cluster.includes(' ') && !bordersSpace(doc.resolve(from),doc.resolve(to)))return false;
+  } else if(!bordersSpace($from,$to))return false;
+  event.preventDefault();
+  const tr=view.state.tr.delete(from,to).scrollIntoView();
+  const marks=doc.resolve(from).marksAcross(doc.resolve(to));
+  if(marks)tr.ensureMarks(marks);
+  view.dispatch(tr);
+  return true;
 }
 
 // One caption widget instance per semantic key. The DOM is created once and
@@ -93,7 +123,8 @@ function captionState(doc,widgets){
     let widget=widgets.get(key);
     if(!widget){widget=createCaptionWidget(captionText,numberText,node.attrs.placement);widgets.set(key,widget);}
     widget.update(captionText,numberText,node.attrs.placement);
-    decorations.push(Decoration.widget(position,()=>widget.dom,{side:-1,key}));
+    // A rebuilt widget cache must replace the old DOM even when its table number matches.
+    decorations.push(Decoration.widget(position,widget.dom,{side:-1}));
   });
   for(const [key,widget] of widgets)if(!used.has(key)){widget.destroy();widgets.delete(key);}
   return {set:decorations.length?DecorationSet.create(doc,decorations):null};
@@ -481,8 +512,42 @@ function paperFormatting(editor = null) {
           return false;
         },
         beforeinput(view,event) {
+          if(event.target!==view.dom)return false;
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
-          return false;
+          if(!view.editable || composing || view.composing || event.isComposing || !event.cancelable)return false;
+          const deleting=event.inputType==='deleteContentBackward' || event.inputType==='deleteContentForward';
+          const typing=event.inputType==='insertText' && event.data && !/[\r\n]/.test(event.data);
+          if(!deleting && !typing)return false;
+          // The browser can move the caret before ProseMirror receives
+          // selectionchange, such as pressing End just before insertText.
+          view.domObserver.forceFlush();
+          view.domObserver.flush();
+          const selection=view.state.selection;
+          if(!(selection instanceof TextSelection))return false;
+          if(deleting)return deleteBesideSpace(view,event,selection);
+          const {empty,from,to,$from,$to}=selection;
+          // Native editing can rebalance U+0020 to U+00A0 or remove it in a
+          // collapsing paragraph. Keep the input and adjacent spaces in the model.
+          const touchesSpace=event.data.includes(' ') || bordersSpace($from,$to);
+          // Diffing the DOM after native input can assign the first text to
+          // the preceding empty paragraph. Use the model's insertion point
+          // when this boundary receives plain text.
+          const nativeGap=empty && $from.depth && $from.parent.type.name==='paragraph' && !$from.parent.content.size &&
+            document.body.classList.contains('native-tex-rich-edit') &&
+            ($from.parent.attrs.blankLine || $from.node(-1).maybeChild($from.index(-1)-1)?.attrs.blankLine);
+          if(!touchesSpace && !nativeGap)return false;
+          event.preventDefault();
+          const insert=()=>view.state.tr.insertText(event.data,from,to).scrollIntoView();
+          if(!view.someProp('handleTextInput',handler=>handler(view,from,to,event.data,insert))){
+            const tr=insert();
+            if(event.data===' ' && view.dom.hasAttribute('data-lua-document') && $from.sameParent($to) &&
+               ['paragraph','heading'].includes($from.parent.type.name) &&
+               !(view.state.storedMarks??$from.marks()).some(mark=>mark.type.name==='code')){
+              tr.addMark(from,from+1,view.state.schema.marks.typedSpace.create());
+            }
+            view.dispatch(tr);
+          }
+          return true;
         },
         compositionupdate(_view,event) {
           if(session && event.data && !/\p{Script=Han}/u.test(event.data)) {
@@ -668,7 +733,7 @@ export const PaperBehavior = Extension.create({
       attributes:{
         latexEnvironment:{
           default:null,
-          parseHTML:element=>['abstract','center'].includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
+          parseHTML:element=>textEnvironmentNames().includes(element.dataset.latexEnvironment)?element.dataset.latexEnvironment:null,
           renderHTML:({latexEnvironment})=>latexEnvironment?{'data-latex-environment':latexEnvironment}:{},
         },
         environmentSource:{
@@ -678,10 +743,30 @@ export const PaperBehavior = Extension.create({
           },
           renderHTML:({environmentSource})=>environmentSource?{'data-environment-source':JSON.stringify(environmentSource)}:{},
         },
+        environmentParameters:{
+          default:null,
+          parseHTML:element=>{
+            try{const values=JSON.parse(element.dataset.environmentParameters??'null');return Array.isArray(values)&&values.every(value=>typeof value==='string')?values:null;}
+            catch{return null;}
+          },
+          renderHTML:({environmentParameters})=>environmentParameters?{'data-environment-parameters':JSON.stringify(environmentParameters)}:{},
+        },
+          environmentColor:{
+            default:null,
+            parseHTML:element=>/^#[\da-f]{6}$/i.test(element.dataset.environmentColor??'')?element.dataset.environmentColor:null,
+            renderHTML:({environmentColor})=>/^#[\da-f]{6}$/i.test(environmentColor??'')
+              ?{'data-environment-color':environmentColor,style:'color:'+environmentColor}:{},
+          },
       },
     },{
       types: ['paragraph'],
       attributes: {
+          paragraphColor:{
+            default:null,
+            parseHTML:element=>/^#[\da-f]{6}$/i.test(element.dataset.paragraphColor??'')?element.dataset.paragraphColor:null,
+            renderHTML:({paragraphColor})=>/^#[\da-f]{6}$/i.test(paragraphColor??'')
+              ?{'data-paragraph-color':paragraphColor,style:'color:'+paragraphColor}:{},
+          },
         align: {
           default: null,
           parseHTML: element => ['left','center','right','justify'].includes(element.dataset.align) ? element.dataset.align : null,
@@ -696,6 +781,13 @@ export const PaperBehavior = Extension.create({
         },
         explicitIndent: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.explicitIndent==='true',renderHTML:({explicitIndent})=>explicitIndent?{'data-explicit-indent':'true'}:{}},
         afterDisplay: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.afterDisplay==='true',renderHTML:({afterDisplay})=>afterDisplay?{'data-after-display':'true'}:{}},
+        blankLine: {
+          default:false,
+          keepOnSplit:false,
+          parseHTML:element=>element.dataset.blankLine==='true' || Number(element.dataset.baselineSpace) || false,
+          renderHTML:({blankLine})=>blankLine===true?{'data-blank-line':'true'}:
+            blankLine?{'data-baseline-space':String(blankLine),style:'--baseline-space:'+blankLine}:{},
+        },
         indentLevel: {
           default: 0,
           parseHTML: element => Number(element.dataset.indentLevel) || 0,
@@ -708,6 +800,38 @@ export const PaperBehavior = Extension.create({
           parseHTML: element => Number(element.dataset.lineSpacing) || null,
           renderHTML: ({lineSpacing}) => lineSpacing && lineSpacing !== 1
             ? { 'data-line-spacing': String(lineSpacing), style: `line-height:${lineSpacing}` } : {},
+        },
+        // Font state a leading declaration leaves for this paragraph. The
+        // importer fills it, the export ignores it (source-backed bytes own
+        // the declaration), and CSS/Canvas/line breaking read this one copy.
+        texDeclaration: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => {
+            try {
+              const saved = JSON.parse(element.dataset.texDeclaration ?? 'null');
+              if (!saved || typeof saved !== 'object') return null;
+              const length = /^\d+(?:\.\d+)?(?:pt|px|em|rem|%)$/;
+              const clean = {};
+              if (length.test(saved.fontSize ?? '')) clean.fontSize = saved.fontSize;
+              if (length.test(saved.lineHeight ?? '')) clean.lineHeight = saved.lineHeight;
+              if (saved.fontWeight === 'bold' || saved.fontWeight === 'normal') clean.fontWeight = saved.fontWeight;
+              if (saved.fontStyle === 'italic' || saved.fontStyle === 'normal') clean.fontStyle = saved.fontStyle;
+              if (saved.fontFamily === 'mono') clean.fontFamily = saved.fontFamily;
+              return Object.keys(clean).length ? clean : null;
+            } catch { return null; }
+          },
+          renderHTML: ({texDeclaration}) => {
+            if (!texDeclaration) return {};
+            const style = [
+              texDeclaration.fontSize && `font-size:${texDeclaration.fontSize}`,
+              texDeclaration.lineHeight && `line-height:${texDeclaration.lineHeight}`,
+              texDeclaration.fontWeight && `font-weight:${texDeclaration.fontWeight}`,
+              texDeclaration.fontStyle && `font-style:${texDeclaration.fontStyle}`,
+              texDeclaration.fontFamily === 'mono' && 'font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace',
+            ].filter(Boolean).join(';');
+            return { 'data-tex-declaration': JSON.stringify(texDeclaration), ...(style && {style}) };
+          },
         },
         spaceBefore: {
           default: null,
@@ -819,6 +943,17 @@ export const PaperBehavior = Extension.create({
           default: null,
           parseHTML: element => element.dataset.placement ?? null,
           renderHTML: attributes => attributes.placement ? { 'data-placement': attributes.placement } : {},
+        },
+        floatSource: {
+          default:null,
+          parseHTML:element=>{
+            try {
+              const value=JSON.parse(element.dataset.tableFloatSource??'null');
+              return typeof value?.open==='string'&&typeof value.body==='string'&&typeof value.close==='string'&&
+                Array.isArray(value.commands)?value:null;
+            } catch { return null; }
+          },
+          renderHTML:({floatSource})=>floatSource?{'data-table-float-source':JSON.stringify(floatSource)}:{},
         },
         centered: {
           default: false,
@@ -962,10 +1097,51 @@ export const PaperBehavior = Extension.create({
             : {},
         },
       },
+    }, {
+      types: ['listItem'],
+      attributes: {
+        itemLabel: {
+          default: null,
+          keepOnSplit: false,
+          parseHTML: element => element.dataset.itemLabel ?? null,
+          renderHTML: attributes => attributes.itemLabel == null ? {} : {'data-item-label':attributes.itemLabel},
+        },
+      },
     }];
   },
   addProseMirrorPlugins() {
     const captionWidgets = new Map();
+    // ProseMirror also destroys plugin views when the editor reconfigures its plugins.
+    this.editor.on('destroy',()=>{
+      for(const widget of captionWidgets.values())widget.destroy();
+      captionWidgets.clear();
+    });
+    const listDecorations=doc=>{
+      const decorations=[];
+      doc.descendants((node,position)=>{
+        if(node.type.name==='orderedList'||node.type.name==='bulletList'){
+          const path=doc.resolve(position);
+          let depth=1;
+          for(let d=1;d<=path.depth;d++)if(path.node(d).type===node.type)depth++;
+          const labels=listPresentation(node,depth);
+          node.forEach((item,offset,index)=>{
+            const start=position+1+offset;
+            if(labels[index])decorations.push(Decoration.node(start,start+item.nodeSize,labels[index]));
+          });
+        }
+        const description=node.type.name==='descriptionItem';
+        const term=description?node.attrs.term:node.type.name==='listItem'?node.attrs.itemLabel:null;
+        if(!term)return;
+        decorations.push(Decoration.widget(position+2,()=>{
+          const label=document.createElement('span');
+          label.className=description?'tex-description-term':'tex-item-label';
+          renderCaptionPreview(label,clean(term));
+          for(const field of label.querySelectorAll('math-field'))field.tabIndex=-1;
+          return label;
+        },{side:-1,key:node.type.name+':'+term,ignoreSelection:true,stopEvent:()=>true}));
+      });
+      return DecorationSet.create(doc,decorations);
+    };
     return [
       paperFormatting(this.editor),
       tikzBackspaceSelectionPlugin(),
@@ -975,19 +1151,29 @@ export const PaperBehavior = Extension.create({
           apply: (transaction, previous, _oldState, newState) => transaction.docChanged ? captionState(newState.doc, captionWidgets) : previous,
         },
         props: { decorations(state) { return this.getState(state).set; } },
-        view() {
-          return {
-            destroy() {
-              for (const widget of captionWidgets.values()) widget.destroy();
-              captionWidgets.clear();
-            },
-          };
-        },
       }),
       new Plugin({
         state: {
           init: (_, state) => numberedHeadings(state.doc),
           apply: (transaction, previous) => transaction.docChanged ? numberedHeadings(transaction.doc) : previous,
+        },
+        props: { decorations(state) { return this.getState(state); } },
+      }),
+      new Plugin({
+        state: {
+          init: (_, state) => listDecorations(state.doc),
+          apply(transaction,previous){
+            if(!transaction.docChanged)return previous;
+            // Typing in a paragraph moves decoration positions but cannot
+            // change a list's nesting, counter or authored label.
+            const inlineOnly=transaction.steps.every((step,i)=>{
+              if(!(step instanceof ReplaceStep) || step.slice.openStart || step.slice.openEnd)return false;
+              const before=transaction.docs[i],from=before.resolve(step.from);
+              return from.parent.isTextblock && from.sameParent(before.resolve(step.to)) &&
+                step.slice.content.content.every(node=>node.isInline);
+            });
+            return inlineOnly?previous.map(transaction.mapping,transaction.doc):listDecorations(transaction.doc);
+          },
         },
         props: { decorations(state) { return this.getState(state); } },
       }),
@@ -1004,9 +1190,7 @@ export const PaperBehavior = Extension.create({
               // ancestor list marker.
               const ownEnd = position + 1 + (node.firstChild?.nodeSize ?? 0);
               if (to <= position + 1 || from >= ownEnd) return;
-              const parent = state.doc.resolve(position).parent;
               const attrs = { class: 'list-item-selected' };
-              if (parent.type.name === 'bulletList') attrs['data-selected-marker'] = parent.attrs.marker ?? '•';
               decorations.push(Decoration.node(position, position + node.nodeSize, attrs));
             });
             return DecorationSet.create(state.doc, decorations);
@@ -1114,7 +1298,8 @@ export const PaperBehavior = Extension.create({
           handlePaste(view, event) {
             const data = event.clipboardData;
             if (!data || Array.from(data.types ?? []).includes('text/html')) return false;
-            const text = (data.getData('text/plain') ?? '').trim();
+            const plain = data.getData('text/plain') ?? '';
+            const text = plain.trim();
             const match = text.match(/^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\r\n]+?)\$)$/);
             if (!match) return false;
             const latex = (match[1] ?? match[2] ?? match[3] ?? match[4]).trim();
@@ -1122,8 +1307,16 @@ export const PaperBehavior = Extension.create({
             const display = match[1] !== undefined || match[2] !== undefined;
             const type = view.state.schema.nodes[display ? 'mathBlock' : 'math'];
             if (!type) return false;
+            const nodes = [type.create({ latex, display })];
+            if (!display) {
+              const leading = plain.slice(0, plain.length - plain.trimStart().length);
+              const trailing = plain.slice(plain.trimEnd().length);
+              if (/[\r\n]/.test(leading + trailing)) return false;
+              if (leading) nodes.unshift(view.state.schema.text(leading));
+              if (trailing) nodes.push(view.state.schema.text(trailing));
+            }
             view.dispatch(view.state.tr
-              .replaceSelection(new Slice(Fragment.from(type.create({ latex, display })), 0, 0))
+              .replaceSelection(new Slice(Fragment.fromArray(nodes), 0, 0))
               .setMeta('uiEvent','paste')
               .scrollIntoView());
             return true;

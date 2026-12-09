@@ -322,8 +322,8 @@
  ],
  "fonts": [
   {
-   "name": "DFVHBV+FandolSong-Regular-Identity-H",
-   "prefix": "DFVHBV",
+   "name": "XLEOSQ+FandolSong-Regular-Identity-H",
+   "prefix": "XLEOSQ",
    "base": "FandolSong-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -332,8 +332,8 @@
    "unicode": false
   },
   {
-   "name": "YSTYJT+LMRoman12-Regular-Identity-H",
-   "prefix": "YSTYJT",
+   "name": "GFXFWO+LMRoman12-Regular-Identity-H",
+   "prefix": "GFXFWO",
    "base": "LMRoman12-Regular",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -342,8 +342,8 @@
    "unicode": true
   },
   {
-   "name": "YVADTK+FandolSong-Bold-Identity-H",
-   "prefix": "YVADTK",
+   "name": "IJCYLF+FandolSong-Bold-Identity-H",
+   "prefix": "IJCYLF",
    "base": "FandolSong-Bold",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -352,8 +352,8 @@
    "unicode": false
   },
   {
-   "name": "LAIWNR+LMRoman12-Bold-Identity-H",
-   "prefix": "LAIWNR",
+   "name": "IYNGER+LMRoman12-Bold-Identity-H",
+   "prefix": "IYNGER",
    "base": "LMRoman12-Bold",
    "type": "CID Type 0C",
    "encoding": "Identity-H",
@@ -368,7 +368,7 @@
     "text": "基于虚拟仪器技术的电路实验",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "DFVHBV+FandolSong",
+    "family": "XLEOSQ+FandolSong",
     "size": 31,
     "x": 183.75,
     "y": 96.75
@@ -377,7 +377,7 @@
     "text": "许肇哲",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "DFVHBV+FandolSong",
+    "family": "XLEOSQ+FandolSong",
     "size": 22,
     "x": 310.5,
     "y": 148.5
@@ -386,7 +386,7 @@
     "text": "2026.11.10",
     "bold": false,
     "font": "LMRoman12-Regular",
-    "family": "YSTYJT+LMRoman12",
+    "family": "GFXFWO+LMRoman12",
     "size": 22,
     "x": 298.5,
     "y": 183
@@ -395,7 +395,7 @@
     "text": "目录",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "YVADTK+FandolSong",
+    "family": "IJCYLF+FandolSong",
     "size": 26,
     "x": 38.25,
     "y": 246
@@ -404,7 +404,7 @@
     "text": "1",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "LAIWNR+LMRoman12",
+    "family": "IYNGER+LMRoman12",
     "size": 18,
     "x": 38.25,
     "y": 286.5
@@ -413,7 +413,7 @@
     "text": "概述",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "YVADTK+FandolSong",
+    "family": "IJCYLF+FandolSong",
     "size": 18,
     "x": 58.5,
     "y": 285.75
@@ -422,7 +422,7 @@
     "text": "1",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "LAIWNR+LMRoman12",
+    "family": "IYNGER+LMRoman12",
     "size": 18,
     "x": 624,
     "y": 286.5
@@ -431,7 +431,7 @@
     "text": "2",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "LAIWNR+LMRoman12",
+    "family": "IYNGER+LMRoman12",
     "size": 18,
     "x": 38.25,
     "y": 321
@@ -440,7 +440,7 @@
     "text": "伏安法测电阻",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "YVADTK+FandolSong",
+    "family": "IJCYLF+FandolSong",
     "size": 18,
     "x": 58.5,
     "y": 320.25
@@ -449,7 +449,7 @@
     "text": "1",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "LAIWNR+LMRoman12",
+    "family": "IYNGER+LMRoman12",
     "size": 18,
     "x": 624,
     "y": 321
@@ -458,7 +458,7 @@
     "text": "3",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "LAIWNR+LMRoman12",
+    "family": "IYNGER+LMRoman12",
     "size": 18,
     "x": 38.25,
     "y": 355.5
@@ -467,7 +467,7 @@
     "text": "结论",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "YVADTK+FandolSong",
+    "family": "IJCYLF+FandolSong",
     "size": 18,
     "x": 58.5,
     "y": 354.75
@@ -476,7 +476,7 @@
     "text": "1",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "LAIWNR+LMRoman12",
+    "family": "IYNGER+LMRoman12",
     "size": 18,
     "x": 624,
     "y": 355.5
@@ -485,7 +485,7 @@
     "text": "1",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "LAIWNR+LMRoman12",
+    "family": "IYNGER+LMRoman12",
     "size": 26,
     "x": 38.25,
     "y": 403.5
@@ -494,7 +494,7 @@
     "text": "概述",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "YVADTK+FandolSong",
+    "family": "IJCYLF+FandolSong",
     "size": 26,
     "x": 68.25,
     "y": 402
@@ -503,7 +503,7 @@
     "text": "实验内容",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "DFVHBV+FandolSong",
+    "family": "XLEOSQ+FandolSong",
     "size": 18,
     "x": 65.25,
     "y": 442.5
@@ -512,7 +512,7 @@
     "text": ":",
     "bold": false,
     "font": "LMRoman12-Regular",
-    "family": "YSTYJT+LMRoman12",
+    "family": "GFXFWO+LMRoman12",
     "size": 18,
     "x": 119.25,
     "y": 442.5
@@ -521,7 +521,7 @@
     "text": "伏安法测电阻与二极管伏安特性；设计电路探究",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "DFVHBV+FandolSong",
+    "family": "XLEOSQ+FandolSong",
     "size": 18,
     "x": 128.25,
     "y": 442.5
@@ -530,7 +530,7 @@
     "text": "Fano",
     "bold": false,
     "font": "LMRoman12-Regular",
-    "family": "YSTYJT+LMRoman12",
+    "family": "GFXFWO+LMRoman12",
     "size": 18,
     "x": 415.5,
     "y": 442.5
@@ -539,7 +539,7 @@
     "text": "线形。",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "DFVHBV+FandolSong",
+    "family": "XLEOSQ+FandolSong",
     "size": 18,
     "x": 447.75,
     "y": 442.5
@@ -548,7 +548,7 @@
     "text": "2",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "LAIWNR+LMRoman12",
+    "family": "IYNGER+LMRoman12",
     "size": 26,
     "x": 38.25,
     "y": 490.5
@@ -557,7 +557,7 @@
     "text": "伏安法测电阻",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "YVADTK+FandolSong",
+    "family": "IJCYLF+FandolSong",
     "size": 26,
     "x": 68.25,
     "y": 489
@@ -566,7 +566,7 @@
     "text": "利用虚拟仪器分别测量",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "DFVHBV+FandolSong",
+    "family": "XLEOSQ+FandolSong",
     "size": 18,
     "x": 65.25,
     "y": 529.5
@@ -575,7 +575,7 @@
     "text": "1000",
     "bold": false,
     "font": "LMRoman12-Regular",
-    "family": "YSTYJT+LMRoman12",
+    "family": "GFXFWO+LMRoman12",
     "size": 18,
     "x": 204,
     "y": 529.5
@@ -584,7 +584,7 @@
     "text": "欧电阻和",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "DFVHBV+FandolSong",
+    "family": "XLEOSQ+FandolSong",
     "size": 18,
     "x": 234.75,
     "y": 529.5
@@ -593,7 +593,7 @@
     "text": "50",
     "bold": false,
     "font": "LMRoman12-Regular",
-    "family": "YSTYJT+LMRoman12",
+    "family": "GFXFWO+LMRoman12",
     "size": 18,
     "x": 293.25,
     "y": 529.5
@@ -602,7 +602,7 @@
     "text": "欧电阻的阻值。",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "DFVHBV+FandolSong",
+    "family": "XLEOSQ+FandolSong",
     "size": 18,
     "x": 310.5,
     "y": 529.5
@@ -611,7 +611,7 @@
     "text": "3",
     "bold": true,
     "font": "LMRoman12-Bold",
-    "family": "LAIWNR+LMRoman12",
+    "family": "IYNGER+LMRoman12",
     "size": 26,
     "x": 38.25,
     "y": 576.75
@@ -620,7 +620,7 @@
     "text": "结论",
     "bold": true,
     "font": "FandolSong-Bold",
-    "family": "YVADTK+FandolSong",
+    "family": "IJCYLF+FandolSong",
     "size": 26,
     "x": 68.25,
     "y": 575.25
@@ -629,7 +629,7 @@
     "text": "完成测量并记录结果。",
     "bold": false,
     "font": "FandolSong-Regular",
-    "family": "DFVHBV+FandolSong",
+    "family": "XLEOSQ+FandolSong",
     "size": 18,
     "x": 65.25,
     "y": 616.5
@@ -638,7 +638,7 @@
     "text": "1",
     "bold": false,
     "font": "LMRoman12-Regular",
-    "family": "YSTYJT+LMRoman12",
+    "family": "GFXFWO+LMRoman12",
     "size": 18,
     "x": 331.5,
     "y": 912.75

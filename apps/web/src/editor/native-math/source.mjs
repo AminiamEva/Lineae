@@ -178,8 +178,11 @@ function parse(source) {
           node.fields.push({role:`cell.${row}.${column}`,from16:start,to16:at,grouped:false,children:[cell]});
           if(source[at]==='&'){protect(at,++at,'delimiter');column++;continue;}
           if(source.startsWith('\\\\',at)){
-            protect(at,at+2,'delimiter');at+=2;
-            if(/^[ \t]*\[/.test(source.slice(at)))fail('Matrix row spacing is not supported');
+            const separator=/^(?:align|gather)/.test(matrix[1])
+              ? /^\\\\\*?(?:[ \t]*\[[ \t]*[+-]?(?:\d+(?:\.\d*)?|\.\d+)[ \t]*(?:pt|pc|in|bp|cm|mm|dd|cc|sp|em|ex)[ \t]*\])?/.exec(source.slice(at))[0]
+              : '\\\\';
+            protect(at,at+separator.length,'delimiter');at+=separator.length;
+            if(/^[ \t]*\[/.test(source.slice(at)))fail('Unsupported matrix row spacing');
             row++;column=0;continue;
           }
           const close=`\\end{${matrix[1]}}`;
@@ -279,13 +282,11 @@ function reconcile(root, source, prior, firstTag) {
     }
   }
   const delta = newEnd - oldEnd;
-  function unchanged(old, node) {
+  function translatedRange(old) {
     const before = old.to16 <= prefix;
     const after = old.from16 >= oldEnd;
     const shift = before ? 0 : after ? delta : null;
-    return shift !== null && old.kind === node.kind &&
-      old.from16 + shift === node.from16 && old.to16 + shift === node.to16 &&
-      prior.source.slice(old.from16, old.to16) === source.slice(node.from16, node.to16);
+    return shift === null ? null : `${old.kind}:${old.from16+shift}:${old.to16+shift}`;
   }
   function visit(node, old, path) {
     node.tag = old?.tag ?? nextId++;
@@ -295,9 +296,20 @@ function reconcile(root, source, prior, firstTag) {
       const oldField = old?.fields.find(f => f.role === field.role);
       const oldChildren = oldField?.children ?? [];
       const matches = new Map(), used = new Set();
+      const unchanged=new Map();
+      // Siblings consume disjoint token ranges. Only an unchanged prefix or
+      // suffix can match, even when hundreds of sibling glyphs have equal text.
+      oldChildren.forEach((child,index)=>{
+        const key=translatedRange(child);
+        if(key!==null){
+          if(!unchanged.has(key))unchanged.set(key,[]);
+          unchanged.get(key).push(index);
+        }
+      });
       for (let i = 0; i < field.children.length; i++) {
-        const index = oldChildren.findIndex((candidate, j) => !used.has(j) && unchanged(candidate, field.children[i]));
-        if (index >= 0) {
+        const child=field.children[i];
+        const index=unchanged.get(`${child.kind}:${child.from16}:${child.to16}`)?.shift();
+        if (index !== undefined) {
           matches.set(i, index);
           used.add(index);
         }
@@ -322,7 +334,7 @@ function reconcile(root, source, prior, firstTag) {
   return nextId;
 }
 
-function instrument(source, root, attribute) {
+function instrument(source, root, attribute, withMapping=false) {
   const events = new Map();
   function insert(at, text) {
     events.set(at, (events.get(at) ?? '') + text);
@@ -356,6 +368,14 @@ function instrument(source, root, attribute) {
   // A trailing source comment must not swallow the projection's closing group.
   const lastLine = source.slice(Math.max(source.lastIndexOf('\r'), source.lastIndexOf('\n')) + 1);
   insert(source.length, `${lastLine.includes('%') ? '\n' : ''}\\endgroup`);
+  if(!withMapping){
+    let cursor=0,projection='';
+    for(const [offset,text] of [...events].sort(([a],[b])=>a-b)){
+      projection+=source.slice(cursor,offset)+text;
+      cursor=offset;
+    }
+    return {projection:projection+source.slice(cursor)};
+  }
   let projection = '';
   const forward = [], backward = [0], insertions = [];
   for (let i = 0; i <= source.length; i++) {
@@ -405,8 +425,7 @@ export function projectMath(source, {previous, attribute = 65000, firstTag = 1} 
     return result;
   }
   const nextId = reconcile(tree.root, source, prior, firstTag);
-  const {projection, forward, backward, insertions} = instrument(source, tree.root, attribute);
-  const projectionUnits = unicode(projection);
+  const {projection} = instrument(source, tree.root, attribute);
   const atoms = [], slots = [];
   function slot(owner, role, from16, to16, grouped, single = false) {
     slots.push({
@@ -435,23 +454,47 @@ export function projectMath(source, {previous, attribute = 65000, firstTag = 1} 
     }
   }
   visit(tree.root);
+  return supportedSnapshot({supported:true,source,projection,slots,atoms,attribute,diagnostics:[],nextTag:nextId},tree);
+}
+
+// Ordinary hit testing and edits use slots and the parse tree. Materialize
+// byte / projection maps only for callers that actually request them.
+function supportedSnapshot(fields,tree){
+  const result={...fields};
+  for(const value of [result.slots,result.atoms,result.diagnostics])freeze(value);
+  let mapping;
+  Object.defineProperty(result,'mapping',{enumerable:true,get(){
+    return mapping??=coordinateMapping(result,tree);
+  }});
+  snapshots.set(result,{source:result.source,tree,nextId:result.nextTag});
+  return Object.freeze(result);
+}
+
+function coordinateMapping({source,projection,attribute},tree){
+  const sourceUnits=unicode(source),projectionUnits=unicode(projection);
+  const {forward,backward,insertions}=instrument(source,tree.root,attribute,true);
   // UTF-16 code-unit iteration above preserves source, but interior surrogate
   // boundaries are not legal cursor/index map entries.
   for (let i = 0; i < forward.length; i++) if (sourceUnits.to8[i] === null) forward[i] = null;
   for (let i = 0; i < backward.length; i++) if (projectionUnits.to8[i] === null) backward[i] = null;
-  const result = freeze({
-    supported: true, source, projection, slots, atoms, attribute, diagnostics: [],nextTag:nextId,
-    mapping: {
+  return freeze({
       source16To8: sourceUnits.to8, source8To16: sourceUnits.to16,
       projection16To8: projectionUnits.to8, projection8To16: projectionUnits.to16,
       sourceToProjection16: forward, projectionToSource16: backward,
       sourceToProjection8: sourceUnits.to16.map(i => i === null ? null : projectionUnits.to8[forward[i]]),
       projectionToSource8: projectionUnits.to16.map(i => i === null ? null : sourceUnits.to8[backward[i]]),
       insertions,
-    },
   });
-  snapshots.set(result, {source, tree, nextId});
-  return result;
+}
+
+// Both ends of this protocol are our own modules. The private parse tree is
+// required for slot edits and reconciliation after crossing the worker boundary.
+export function packObservedMath(snapshot){
+  const {supported,source,projection,slots,atoms,attribute,diagnostics,nextTag}=snapshot;
+  return {fields:{supported,source,projection,slots,atoms,attribute,diagnostics,nextTag},tree:snapshots.get(snapshot).tree};
+}
+export function unpackObservedMath({fields,tree}){
+  return supportedSnapshot(fields,tree);
 }
 
 /**

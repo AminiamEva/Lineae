@@ -64,3 +64,21 @@ test('the migration record identifies reproducible evidence and keeps device gat
   }
   assert.ok(migration.acceptance.pending.some(item=>item.includes('physical device')));
 });
+
+test('replay artifact contains the matching editor, projection worker and MathLive',()=>{
+  const workflow=parse(readFileSync('.github/workflows/native-ci.yml','utf8'));
+  const upload=workflow.jobs.geometry.steps.find(step=>step.with?.name==='native-hybrid-browser-${{ github.sha }}');
+  const paths=upload.with.path.trim().split(/\r?\n/);
+  for(const asset of ['editor.mjs','native-tex-projection.mjs','vendor/mathlive/mathlive.min.js']){
+    assert.ok(paths.includes('apps/web/'+asset),asset);
+  }
+});
+
+test('real hybrid CI replays both the desktop document and its lines and cells',()=>{
+  const workflow=parse(readFileSync('.github/workflows/native-ci.yml','utf8'));
+  const replay=workflow.jobs.geometry.steps.find(step=>step.id==='hybrid_replay');
+  const commands=replay.run.trim().split(/\r?\n/);
+  const desktop='node tests/native-hybrid-baseline-browser.cjs --app';
+  assert.ok(commands.includes(desktop));
+  assert.ok(commands.includes(desktop+' --lines-and-cells'));
+});

@@ -29,7 +29,7 @@ export function headingOutline(doc) {
   const hierarchy = profile.chapters
     ? ['part', 'chapter', 'section', 'subsection', 'subsubsection']
     : ['part', 'section', 'subsection', 'subsubsection'];
-  const counters = Object.fromEntries(ALL_COUNTERS.map(name => [name, 0]));
+  const counters = Object.assign(Object.fromEntries(ALL_COUNTERS.map(name => [name, 0])), profile.initialCounters ?? {});
   let appendix = false, matter = 'main';
   const items = [];
 
@@ -80,6 +80,7 @@ export function headingOutline(doc) {
     if (numbered && inMainMatter && depth <= profile.secnumdepth) {
       counters[command] = (counters[command] ?? 0) + 1;
       for (const name of RESETS[command] ?? []) counters[name] = 0;
+      for (const [name, parent] of Object.entries(profile.resets)) if (parent === command) counters[name] = 0;
       number = formatCounter(command, counters, profile, appendix);
     }
     const label = displayLabel(command, number);

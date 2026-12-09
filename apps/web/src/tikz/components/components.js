@@ -223,7 +223,7 @@ export class NodeSymbol extends Component {
     if (this.fillColor) use.setAttribute('fill', this.fillColor);
     if (this.fillOpacity != null) use.setAttribute('fill-opacity', String(this.fillOpacity));
     if (this.lineWidth) use.setAttribute('stroke-width', String(this.lineWidth));
-    if (this.selected) use.setAttribute('color', 'var(--control-paper-ink)');
+    if (this.selected) use.setAttribute('color', 'var(--lineae-paper-ink)');
     g.append(use);
     if (this.selected) g.setAttribute('opacity', '0.88');
     if (this.label || this.value) {
@@ -237,7 +237,7 @@ export class NodeSymbol extends Component {
       const y = (dy < 0 ? top : dy > 0 ? bottom : 0) + dy * gap;
       g.append(mathLabel(this.label || this.value, {
         x, y, side: position,
-        color: this.labelColor || (this.selected ? 'var(--control-paper-ink)' : '#222'),
+        color: this.labelColor || (this.selected ? 'var(--lineae-paper-ink)' : '#222'),
       }));
     }
     return g;
@@ -392,17 +392,17 @@ export class PathComponent extends Component {
     if (this.fillColor) use.setAttribute('fill', this.fillColor);
     if (this.fillOpacity != null) use.setAttribute('fill-opacity', String(this.fillOpacity));
     if (this.lineWidth) use.setAttribute('stroke-width', String(this.lineWidth));
-    if (this.selected) use.setAttribute('color', 'var(--control-paper-ink)');
+    if (this.selected) use.setAttribute('color', 'var(--lineae-paper-ink)');
     const hasArtwork = variant.id && document.getElementById(variant.id);
     if (hasArtwork) symbol.append(use);
     g.append(symbol);
     const { start, end } = variantStartEnd(variant);
-    const stroke = this.selected ? 'var(--control-paper-ink)' : '#222';
+    const stroke = this.selected ? 'var(--lineae-paper-ink)' : '#222';
     if (this.label || this.value) {
       const point = this.labelPoint();
       g.append(mathLabel(this.label || this.value, {
         x: point.x, y: point.y, side: this.labelSide ? 'below' : 'above',
-        color: this.labelColor || (this.selected ? 'var(--control-paper-ink)' : '#222'),
+        color: this.labelColor || (this.selected ? 'var(--lineae-paper-ink)' : '#222'),
       }));
     }
     if (start && end) {
@@ -495,7 +495,7 @@ export class OpenComponent extends Component {
   moveBy(dx, dy) { this.moveTo(this.start.x + dx, this.start.y + dy); }
   toSvg() {
     const g = svg('g', { 'data-uid': this.uid });
-    const stroke = this.selected ? 'var(--control-paper-ink)' : '#222';
+    const stroke = this.selected ? 'var(--lineae-paper-ink)' : '#222';
     const line = (x1, x2) => svg('line', { x1, y1: this.start.y, x2, y2: this.start.y, stroke, 'stroke-width': 1 });
     g.append(line(this.start.x - 4, this.start.x), line(this.end.x, this.end.x + 4));
     for (const x of [this.start.x, this.end.x]) {
@@ -507,7 +507,7 @@ export class OpenComponent extends Component {
         x: (this.start.x + this.end.x) / 2,
         y: this.start.y + (this.labelSide ? gap : -gap),
         side: this.labelSide ? 'below' : 'above',
-        color: this.labelColor || (this.selected ? 'var(--control-paper-ink)' : '#222'),
+        color: this.labelColor || (this.selected ? 'var(--lineae-paper-ink)' : '#222'),
       }));
     }
     return g;
@@ -579,7 +579,7 @@ export class RectComponent extends Component {
   toSvg() {
     const g = svg('g', { 'data-uid': this.uid, transform: `translate(${this.x},${this.y})${this.rotate ? ` rotate(${this.rotate})` : ''}` });
     const path = this.bodyShape();
-    const style = { fill: this.fillColor || 'none', 'fill-opacity': this.fillOpacity ?? 1, stroke: this.strokeColor || (this.selected ? 'var(--control-paper-ink)' : '#222'), 'stroke-width': this.lineWidth || 2 };
+    const style = { fill: this.fillColor || 'none', 'fill-opacity': this.fillOpacity ?? 1, stroke: this.strokeColor || (this.selected ? 'var(--lineae-paper-ink)' : '#222'), 'stroke-width': this.lineWidth || 2 };
     let element;
     if (path) element = svg('path', { d: path, ...style });
     else if (this.round) element = svg('ellipse', { rx: this.w / 2, ry: this.h / 2, ...style });
@@ -592,7 +592,7 @@ export class RectComponent extends Component {
       const y = this.justify === 'top' ? -this.h / 2 + this.innerSep : this.justify === 'bottom' ? this.h / 2 - this.innerSep : 0;
       g.append(svg('text', { x, y, 'text-anchor': anchor, 'dominant-baseline': baseline, 'font-size': this.fontSize, 'font-family': LATIN_TEXT_FONT, fill: this.textColor || '#222' }));
       g.lastChild.textContent = this.label || 'Text';
-      if (this.showPlaceholder && !this.label) g.lastChild.setAttribute('fill', '#9aa4b5');
+      if (this.showPlaceholder && !this.label) g.lastChild.setAttribute('fill', 'var(--lineae-paper-guide)');
     }
     return g;
   }
@@ -617,7 +617,7 @@ export class RectComponent extends Component {
 export class TextItem extends Component {
   constructor(text, size, x, y) { super('text', x, y); this.text = text; this.size = size || 12; this.align = 'center'; }
   toSvg() {
-    const t = svg('text', { x: this.x, y: this.y, 'text-anchor': this.align === 'left' ? 'start' : this.align === 'right' ? 'end' : 'middle', 'font-size': `${this.size}pt`, 'font-family': LATIN_TEXT_FONT, fill: this.selected ? 'var(--control-paper-ink)' : '#111', 'data-uid': this.uid });
+    const t = svg('text', { x: this.x, y: this.y, 'text-anchor': this.align === 'left' ? 'start' : this.align === 'right' ? 'end' : 'middle', 'font-size': `${this.size}pt`, 'font-family': LATIN_TEXT_FONT, fill: this.selected ? 'var(--lineae-paper-ink)' : '#111', 'data-uid': this.uid });
     t.textContent = this.text;
     return t;
   }
@@ -698,7 +698,7 @@ export class Wire extends Component {
       points: this.pts.map(p => `${p.x},${p.y}`).join(' '),
       fill: this.fillColor || 'none',
       'fill-opacity': this.fillOpacity ?? 1,
-      stroke: this.strokeColor || (this.selected ? 'var(--control-paper-ink)' : '#222'),
+      stroke: this.strokeColor || (this.selected ? 'var(--lineae-paper-ink)' : '#222'),
       'stroke-width': this.lineWidth || 1,
       'stroke-linejoin': 'round',
       'data-uid': this.uid,

@@ -1,12 +1,15 @@
 import {groupEnd, sourceStructure} from '../../latex/source-structure.mjs';
 
-const declarations = new Set(['setmainfont','setsansfont','setmonofont','setCJKmainfont','setmainjfont','defaultfontfeatures']);
+const declarations = new Set(['setmainfont','setsansfont','setmonofont','setCJKmainfont','setCJKsansfont','setCJKmonofont','setmainjfont','defaultfontfeatures','fontspec']);
+// Declarations that also name a family: \setCJKfamilyfont{family}[opts]{font},
+// \newCJKfontfamily[opts]\cmd[opts]{font}, \newfontfamily\cmd[opts]{font}[opts].
+const familyDeclarations = new Set(['setCJKfamilyfont','newCJKfontfamily','newfontfamily']);
 const engines = new Map([['\\ifXeTeX','xelatex'],['\\ifLuaTeX','lualatex'],['\\ifxetex','xelatex'],['\\ifluatex','lualatex']]);
 
-// Only literal, top-level declarations in an active engine branch. Keep the
-// original fontspec name (including its file extension) and balanced options.
-export function fontspecDeclarations(source, engine) {
-  const result = [], branches = [];
+// Top-level commands in an active engine branch, before \begin{document}.
+// Unknown conditionals keep both branches in the source but yield nothing.
+function* activeCommands(source, engine) {
+  const branches = [];
   for (const {kind, topLevel, value, end} of sourceStructure(source)) {
     if (kind === 'begin' && value === '\\begin{document}') break;
     if (kind !== 'command' || !topLevel) continue;
@@ -19,17 +22,62 @@ export function fontspecDeclarations(source, engine) {
       continue;
     }
     if (value === '\\fi') { branches.pop(); continue; }
-    const command = value.slice(1);
-    if (!declarations.has(command) || branches.some(active => !active)) continue;
+    if (branches.some(active => !active)) continue;
+    yield {command: value.slice(1), end};
+  }
+}
+
+function argumentAt(source, pos, open) {
+  while (/\s/.test(source[pos] ?? 'x')) pos++;
+  if (source[pos] !== open) return null;
+  const next = groupEnd(source,pos);
+  if (next < 0) return null;
+  return {text: source.slice(pos+1,next-1).trim(), end: next};
+}
+
+// Only literal, top-level declarations in an active engine branch. Keep the
+// original fontspec name (including its file extension) and balanced options.
+export function fontspecDeclarations(source, engine) {
+  const result = [];
+  for (const {command, end} of activeCommands(source, engine)) {
+    if (!declarations.has(command) && !familyDeclarations.has(command)) continue;
     let pos = end;
     function argument(open) {
+      const found = argumentAt(source, pos, open);
+      if (!found) return null;
+      pos = found.end;
+      return found.text;
+    }
+    // The control sequence argument of \newfontfamily / \newCJKfontfamily.
+    function controlSequence() {
+      const braced = argument('{');
+      if (braced !== null) return braced.startsWith('\\') ? braced.slice(1).trim() : null;
       while (/\s/.test(source[pos] ?? 'x')) pos++;
-      if (source[pos] !== open) return null;
-      const next = groupEnd(source,pos);
-      if (next < 0) return null;
-      const text = source.slice(pos+1,next-1).trim();
-      pos = next;
-      return text;
+      const match = /^\\(?:[A-Za-z]+|.)/.exec(source.slice(pos));
+      if (!match) return null;
+      pos += match[0].length;
+      return match[0].slice(1);
+    }
+    if (familyDeclarations.has(command)) {
+      let family, before, name, after;
+      if (command === 'setCJKfamilyfont') {
+        family = argument('{');
+        before = argument('[');
+        name = argument('{');
+        after = argument('[');
+      } else if (command === 'newCJKfontfamily') {
+        before = argument('[');
+        family = controlSequence();
+        before = [before, argument('[')].filter(Boolean).join(',');
+        name = argument('{');
+      } else {
+        family = controlSequence();
+        before = argument('[');
+        name = argument('{');
+        after = argument('[');
+      }
+      if (family && name !== null) result.push({command,family,name,options:[before,after].filter(Boolean).join(',')});
+      continue;
     }
     const before = argument('['), name = argument('{');
     if (name !== null) result.push({command,name,options:[before,argument('[')].filter(Boolean).join(',')});
@@ -37,11 +85,105 @@ export function fontspecDeclarations(source, engine) {
   return result;
 }
 
+// Computed styles are live. Reading their font shorthand on every word can
+// force thousands of synchronous style resolutions while opening a paper.
+export function fontMeasurementStyle(computed) {
+  const {font, fontStyle, fontWeight, fontSize, fontFamily, letterSpacing,
+    fontFeatureSettings, fontKerning, fontVariantLigatures, fontVariationSettings,
+    textRendering, lineHeight} = computed;
+  return {font, fontStyle, fontWeight, fontSize, fontFamily, letterSpacing,
+    fontFeatureSettings, fontKerning, fontVariantLigatures, fontVariationSettings,
+    textRendering, lineHeight};
+}
+
+const mathPackages = new Set(['unicode-math','mathspec','stix2']);
+
+// Literal math font setup: the packages that replace the default math faces,
+// their raw options (P1062 slash-delimiter/nabla) and \setmathfont /
+// \setmathsfont face names. mathspec and unicode-math keep separate semantics.
+export function mathFontDeclaration(source, engine) {
+  const result = [];
+  for (const {command, end} of activeCommands(source, engine)) {
+    let pos = end;
+    function argument(open) {
+      const found = argumentAt(source, pos, open);
+      if (!found) return null;
+      pos = found.end;
+      return found.text;
+    }
+    if (command === 'usepackage' || command === 'RequirePackage') {
+      const options = argument('[') ?? '';
+      const names = argument('{');
+      if (names === null) continue;
+      for (const name of names.split(',').map(name => name.trim())) {
+        if (mathPackages.has(name)) result.push({kind:'package', name, options});
+      }
+      continue;
+    }
+    if (command === 'setmathfont' || command === 'setmathsfont') {
+      // mathspec also takes a parenthesized set: \setmathsfont(Digits,Latin)[opts]{name}.
+      while (/\s/.test(source[pos] ?? 'x')) pos++;
+      if (source[pos] === '(') {
+        const close = source.indexOf(')', pos);
+        if (close < 0) continue;
+        pos = close + 1;
+      }
+      const before = argument('['), name = argument('{');
+      if (name === null) continue;
+      const after = argument('[');
+      result.push({kind:'face', command, name, options:[before,after].filter(Boolean).join(',')});
+    }
+  }
+  return result;
+}
+
+const impliedMathFace = new Map([['unicode-math','Latin Modern Math'],['stix2','STIX Two Math']]);
+
+// The browser cannot read MATH tables (italic correction, script scale), so a
+// declared math package never reuses the fixed 12pt Computer Modern widths.
+// The contract only records what the source declares and which declared face
+// the browser registered.
+export function mathFontContract(source, engine, faces = []) {
+  const declarations = mathFontDeclaration(source, engine);
+  const packages = declarations.filter(declaration => declaration.kind === 'package');
+  if (!packages.length) return null;
+  const active = packages[0];
+  const diagnostics = [{key:'math:package', value:active.name,
+    reason:'MATH table parameters (italic correction, script scale) are not readable in the browser; measured atoms keep browser widths and XeLaTeX still typesets the formula'}];
+  if (active.options) diagnostics.push({key:'math:options', value:active.options,
+    reason:'options are preserved as written; slash and nabla are not redefined in the browser'});
+  for (const later of packages.slice(1)) diagnostics.push({key:'math:package-extra', value:later.name,
+    reason:'only the first loaded math package selects the contract; this load stays in the source'});
+  const facesDeclared = declarations.filter(declaration => declaration.kind === 'face');
+  // range= declarations replace symbols, not the main math face.
+  const main = facesDeclared.filter(declaration => !/(?:^|,)\s*range\s*=/i.test(declaration.options));
+  const face = (main.at(-1) ?? facesDeclared.at(-1))?.name ?? impliedMathFace.get(active.name) ?? null;
+  let status;
+  if (face === null) status = 'unresolved';
+  else {
+    const family = faceFamily(face);
+    const candidates = faces.filter(candidate => faceFamily(candidate?.family) === family);
+    status = candidates.some(candidate => candidate.status === 'loaded') ? 'loaded'
+      : candidates.length ? 'unloaded' : 'missing';
+  }
+  if (status === 'loaded') diagnostics.push({key:'math:face', value:face,
+    reason:'the declared math face is registered but not painted; widths stay those of the editor paint stack'});
+  else if (status === 'unloaded') diagnostics.push({key:'math:face', value:face,
+    reason:'the declared math face has not finished loading; widths stay provisional'});
+  else if (status === 'missing') diagnostics.push({key:'math:face', value:face,
+    reason:'the declared math face is not registered in the browser; widths stay those of the editor paint stack, not Computer Modern'});
+  else diagnostics.push({key:'math:face', value:active.name,
+    reason:'mathspec takes math glyphs from the text font; no literal math face is declared'});
+  return {package:active.name, options:active.options, face, status, diagnostics};
+}
+
 const mathItalic12={A:[.734021,0],B:[.743859,.050464],C:[.700538,.071816],D:[.81298,.027199],E:[.72482,.058623],F:[.63385,.135994],G:[.772354,0],H:[.811279,.077258],I:[.431855,.078617],J:[.541202,.092593],K:[.833038,.071816],L:[.666198,0],M:[.947273,.104457],N:[.7840805,.104457],O:[.748302,.027199],P:[.63113,.135994],Q:[.775501,0],R:[.745293,.008232],S:[.602195,.058217],T:[.5738945,.135994],U:[.665006,.104457],V:[.570828,.21759],W:[.924413,.135994],X:[.812638,.078617],Y:[.568109,.21759],Z:[.670192,.071816],a:[.513999,0],b:[.416314,0],c:[.421407,0],d:[.508792,0],e:[.453815,0],f:[.4826355,.10677],g:[.468861,.03588],h:[.563652,0],i:[.334034,0],j:[.40509,.056258],k:[.509254,.0335655],l:[.291664,.021992],m:[.856472,0],n:[.584484,0],o:[.470712,0],p:[.491431,0],q:[.434139,.03588],r:[.441257,.027199],s:[.461224,0],t:[.353584,0],u:[.557285,0],v:[.473374,.03588],w:[.699935,.02691],x:[.556419,0],y:[.477426,.03588],z:[.454857,.04456]};
 const mathRoman12={A:[.734021],B:[.693397],C:[.707169],D:[.747794],E:[.666198],F:[.638999],G:[.76828],H:[.734021],I:[.353238],J:[.503005],K:[.76122],L:[.6118],M:[.897214],N:[.734021],O:[.761566],P:[.666198],Q:[.761566],R:[.720595],S:[.543976],T:[.707169],U:[.734021],V:[.734021],W:[1.006009],X:[.734021],Y:[.734021],Z:[.598373],a:[.489578],b:[.543976],c:[.435181],d:[.543976],e:[.435181],f:[.299187],g:[.489578],h:[.543976],i:[.271988],j:[.299187],k:[.516777],l:[.271988],m:[.815964],n:[.543976],o:[.489578],p:[.543976],q:[.516777],r:[.380783],s:[.386223],t:[.380783],u:[.543976],v:[.516777],w:[.707169],x:[.516777],y:[.516777],z:[.435181],'0':[.489578],'1':[.489578],'2':[.489578],'3':[.489578],'4':[.489578],'5':[.489578],'6':[.489578],'7':[.489578],'8':[.489578],'9':[.489578]};
 
-export function xeMathLayout12(source,em) {
-  if (!(em>0) || Math.abs(em-12*96/72.27)>.05) return null;
+export function xeMathLayout12(source,em,math=null) {
+  // A declared math package replaces the default faces; the fixed Computer
+  // Modern tables would fake a precision the source does not have.
+  if (math || !(em>0) || Math.abs(em-12*96/72.27)>.05) return null;
   const scriptAt=index=>{
     const match=/^_(?:([0-9])|\{((?:[0-9]|\\text\{[^{}]+\})*)\})/.exec(source.slice(index));
     if(!match)return null;
@@ -146,13 +288,99 @@ export function xeMathLayout12(source,em) {
   return {width:width*em,stretch:stretch*em,shrink:shrink*em};
 }
 
-export function xeMathWidth12(source,em) {
-  return xeMathLayout12(source,em)?.width??null;
+export function xeMathWidth12(source,em,math=null) {
+  return xeMathLayout12(source,em,math)?.width??null;
+}
+
+// Resolve the declared font contract against the faces the browser actually
+// registered. A platform font with the same name is not the declared font:
+// only FontFaceSet entries count. A missing shape may use its explicitly
+// declared same-role face; an absent or unloaded one stays unresolved.
+const shapeSlots = {
+  regular: {weight: 400, style: 'normal'},
+  bold: {weight: 700, style: 'normal'},
+  italic: {weight: 400, style: 'italic'},
+  boldItalic: {weight: 700, style: 'italic'},
+};
+const faceWeight = value => {
+  const text = String(value ?? '').trim().toLowerCase();
+  if (text === 'bold') return 700;
+  const number = Number.parseFloat(text);
+  return Number.isFinite(number) ? number : 400;
+};
+const faceStyle = value => /italic|oblique/i.test(value ?? '') ? 'italic' : 'normal';
+const faceFamily = value => String(value ?? '').replace(/["']/g,'').trim().toLowerCase();
+
+export function fontResolution(fonts, faces = [], declared = []) {
+  if (!fonts) return null;
+  const registered = new Map();
+  for (const face of faces) {
+    const family = faceFamily(face?.family);
+    if (!registered.has(family)) registered.set(family, []);
+    registered.get(family).push(face);
+  }
+  const pick = (list, {weight, style}) => {
+    const candidates = list.filter(face => faceStyle(face.style) === style &&
+      (weight >= 600 ? faceWeight(face.weight) >= 600 : faceWeight(face.weight) < 600));
+    const loaded = candidates.find(face => face.status === 'loaded');
+    if (loaded) return {status: 'loaded', face: {family: loaded.family, weight: loaded.weight, style: loaded.style}};
+    return candidates.length ? {status: 'unloaded', face: {family: candidates[0].family, weight: candidates[0].weight, style: candidates[0].style}} : null;
+  };
+  const roles = {};
+  const diagnostics = [];
+  const rolesOf = [['serif',fonts.serif],['sans',fonts.sans],['mono',fonts.mono],['cjk',fonts.cjk],
+    ['cjkSans',fonts.cjkSans],['cjkMono',fonts.cjkMono]];
+  for (const [role, family] of rolesOf) {
+    if (!family) continue;
+    const list = registered.get(faceFamily(family)) ?? [];
+    const shapes = {};
+    for (const [shape, slot] of Object.entries(shapeSlots)) {
+      let resolved = pick(list, slot);
+      if (!resolved && shape !== 'regular') {
+        const explicit = fonts.shapes?.[role]?.[shape];
+        if (explicit && faceFamily(explicit) !== faceFamily(family)) {
+          const declaredList = registered.get(faceFamily(explicit)) ?? [];
+          resolved = pick(declaredList, slot) ?? pick(declaredList, shapeSlots.regular);
+          if (resolved?.status === 'loaded') resolved = {status: 'declared', face: resolved.face};
+          else if (!resolved) diagnostics.push({key: 'shape:' + role + ':' + shape, value: explicit,
+            reason: 'the declared ' + shape + ' face is not registered in the browser'});
+        }
+      }
+      if (!resolved) {
+        resolved = {status: 'missing'};
+        if (list.length) diagnostics.push({key: 'shape:' + role + ':' + shape, value: family,
+          reason: 'the declared family registers no loaded ' + shape + ' face'});
+      } else if (resolved.status === 'unloaded') {
+        diagnostics.push({key: 'shape:' + role + ':' + shape, value: family,
+          reason: 'the declared face has not finished loading; widths stay provisional until loadingdone'});
+      }
+      shapes[shape] = resolved;
+    }
+    if (!list.length) diagnostics.push({key: 'font:' + role, value: family,
+      reason: 'the declared family is not registered in the browser; widths fall back to the editor stack'});
+    const scale = fonts.scale?.[role];
+    if (scale != null && scale !== 1) diagnostics.push({key: 'scale:' + role, value: String(scale),
+      reason: 'fontspec Scale is recorded but not applied to browser painting and measurement yet'});
+    roles[role] = {family, source: fonts.source?.[role] ?? null, scale: scale ?? null, shapes};
+  }
+  const fallback = Object.entries(fonts.cjkFeatures ?? {}).find(([key]) => /^fallback$/i.test(key));
+  if (fallback) diagnostics.push({key: 'cjk-fallback', value: String(fallback[1]),
+    reason: 'xeCJK character fallback chains stay in the source and are not expanded in browser layout'});
+  // Local families and switches are kept for fidelity; they do not repaint
+  // the current paragraph.
+  for (const record of declared) {
+    if (record.command === 'setCJKfamilyfont' || record.command === 'newCJKfontfamily' ||
+        record.command === 'newfontfamily' || record.command === 'fontspec') {
+      diagnostics.push({key: record.command, value: record.family ?? record.name,
+        reason: 'local font declarations stay in the source; browser layout does not expand them'});
+    }
+  }
+  return {roles, diagnostics};
 }
 
 export function createFontMeasurement(context, fontFaces = [], document = null) {
   const widths = new Map(), canvasFonts = new Map(), faceIds = new WeakMap();
-  let sequence = 0, namespace, lastPreamble, lastEngine, declared, fixedLatinFace, probe;
+  let sequence = 0, namespace, lastPreamble, lastEngine, declared, fixedLatinFace, probeHost;
   function clear() {
     widths.clear();
     canvasFonts.clear();
@@ -166,13 +394,17 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
       lastEngine = profile.engine;
     }
     // A FontFace can be replaced by another file with identical CSS descriptors.
-    const faces = Array.from(fontFaces, face => {
+    const faceList = Array.from(fontFaces);
+    const faces = faceList.map(face => {
       if (!faceIds.has(face)) faceIds.set(face,++sequence);
       return [faceIds.get(face),face.status,face.family,face.style,face.weight,face.stretch,
         face.unicodeRange,face.featureSettings,face.variationSettings];
     });
     const next = JSON.stringify([profile.engine,profile.version,declared,faces]);
     if (namespace !== next) {clear(); namespace = next;}
+    // Resolve the same contract the paint stack uses, so callers can tell
+    // resolved widths from provisional ones.
+    return fontResolution(profile.fonts, faceList, declared);
   }
   function canvasWidth(text,font) {
     let measurement = canvasFonts.get(font);
@@ -190,37 +422,82 @@ export function createFontMeasurement(context, fontFaces = [], document = null) 
     context.font=measurement.font;
     return context.measureText(text).width/measurement.scale;
   }
-  function measure(text,style,font = style.font || [style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ')) {
-    const {letterSpacing, fontFeatureSettings, fontKerning, fontVariantLigatures, fontVariationSettings} = style;
-    const id = JSON.stringify([font,letterSpacing,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,text]);
-    if (widths.has(id)) return widths.get(id);
-    if (lastEngine === 'lualatex') context.fontKerning = fontKerning || 'auto';
-    else if (context.fontKerning !== 'auto') context.fontKerning = 'auto';
-    let advance;
-    // Xe keeps its calibrated Canvas path. Canvas has no general OpenType feature-settings API. Let the same browser
-    // shaper measure an unwrapped inline for styles with explicit overrides.
-    if (lastEngine === 'lualatex' && document && (fontKerning === 'none' ||
-        [fontFeatureSettings,fontVariantLigatures,fontVariationSettings].some(value => value && value !== 'normal'))) {
-      if (!probe) {
-        probe=document.createElement('span');
-        probe.setAttribute('aria-hidden','true');
-        probe.style.cssText='position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;white-space:pre;width:max-content;padding:0;border:0;letter-spacing:0;word-spacing:0;';
-        document.body.append(probe);
+  function host() {
+    if (!probeHost) {
+      probeHost=document.createElement('div');
+      probeHost.setAttribute('aria-hidden','true');
+      probeHost.style.cssText='position:fixed;top:0;left:0;contain:strict;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;';
+      document.body.append(probeHost);
+    }
+    return probeHost;
+  }
+  function collectWidths(pending) {
+    const fragment=document.createDocumentFragment();
+    for (const entry of pending.values()) fragment.append(entry.probe);
+    const parent=host();
+    parent.append(fragment);
+    try {
+      for (const [id,{probe,divisor,tracking}] of pending) {
+        widths.set(id,probe.getBoundingClientRect().width/divisor+tracking);
       }
-      Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings});
+    } finally { parent.replaceChildren(); }
+  }
+  function trim() {
+    const entries=widths.keys();
+    while (widths.size>10000) widths.delete(entries.next().value);
+  }
+  function widthOf(pending,text,style,font = style.font || [style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ')) {
+    const {letterSpacing, fontFeatureSettings, fontKerning, fontVariantLigatures, fontVariationSettings} = style;
+    const textRendering=lastEngine==='lualatex'?style.textRendering:'auto';
+    const id = JSON.stringify([font,letterSpacing,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering,text]);
+    if (widths.has(id)) return widths.get(id);
+    if (pending?.has(id)) return 0;
+    const tracking=Math.max(0,text.length-1)*(parseFloat(letterSpacing)||0);
+    // Canvas has no general OpenType feature-settings API. Let the same browser
+    // shaper measure an unwrapped inline for styles with explicit overrides;
+    // without overrides the calibrated Canvas path stays in charge.
+    if (document && (fontKerning === 'none' ||
+        [fontFeatureSettings,fontVariantLigatures,fontVariationSettings].some(value => value && value !== 'normal'))) {
+      const probe=document.createElement('span');
+      probe.style.cssText='display:inline-block;white-space:pre;width:max-content;padding:0;border:0;letter-spacing:0;word-spacing:0;';
+      Object.assign(probe.style,{font,fontFeatureSettings,fontKerning,fontVariantLigatures,fontVariationSettings,textRendering:textRendering||'auto'});
       // LayoutUnit rounds to 1/64 CSS px. Retain subpixel OpenType advances
       // before summing many shaped fragments at the target optical size.
-      const scale = lastEngine === 'lualatex' && fontVariationSettings === 'normal' && fixedLatinFace ? 64 : 1;
+      const scale = fontVariationSettings === 'normal' && fixedLatinFace ? 64 : 1;
       if (scale !== 1) probe.style.fontSize = (parseFloat(style.fontSize)*scale) + 'px';
-      probe.textContent=text;
-      advance=probe.getBoundingClientRect().width/scale;
-    } else {
-      advance=canvasWidth(text,font);
+      // The explicit breakable-word wrapper has no inter-grapheme shaping.
+      // Measure a run at the same optical size so quantizing one DOM box
+      // does not accumulate a whole character over hundreds of letters.
+      const copies=fontKerning==='none' && fontVariantLigatures==='none' &&
+        /^[\p{Script=Latin}\p{Nd}]\p{M}*$/u.test(text)?64:1;
+      probe.textContent=copies===1?text:text.repeat(copies);
+      const entry={probe,divisor:scale*copies,tracking};
+      if (pending) {pending.set(id,entry);return 0;}
+      collectWidths(new Map([[id,entry]]));
+      return widths.get(id);
     }
-    const width=advance+Math.max(0,text.length-1)*(parseFloat(letterSpacing)||0);
-    if (widths.size>10000) widths.clear();
+    if (lastEngine === 'lualatex') context.fontKerning = fontKerning || 'auto';
+    else if (context.fontKerning !== 'auto') context.fontKerning = 'auto';
+    context.textRendering=textRendering||'auto';
+    const width=canvasWidth(text,font)+tracking;
     widths.set(id,width);
     return width;
   }
-  return {select,clear,measure,dispose(){clear();probe?.remove();}};
+  function measure(text,style,font) {
+    const width=widthOf(null,text,style,font);
+    trim();
+    return width;
+  }
+  // Tokenization asks for the same fragments regardless of their widths.
+  // Lay out all cache misses together before using their exact advances.
+  function batch(shape) {
+    const pending=new Map();
+    const initial=shape((text,style,font)=>widthOf(pending,text,style,font));
+    if(!pending.size){trim();return initial;}
+    collectWidths(pending);
+    const result=shape((text,style,font)=>widthOf(null,text,style,font));
+    trim();
+    return result;
+  }
+  return {select,clear,measure,batch,dispose(){clear();probeHost?.remove();}};
 }

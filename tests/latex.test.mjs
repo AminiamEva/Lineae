@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { parseDocument } from '../apps/web/latex/document.mjs';
+import { parseDocument, replacePlainDocumentText } from '../apps/web/latex/document.mjs';
+
+test('plain paragraph edits preserve the full document split and mixed newlines',()=>{
+  const source='\\documentclass{article}\n\\begin{document}\r\nEnglish on\r\na second line.\n\nOther 中文.\r\n\\end{document}';
+  const parsed=parseDocument(source),from=source.indexOf('second');
+  const change={from,to:from+6,insert:'new'};
+  assert.deepEqual(replacePlainDocumentText(parsed,[change]),parseDocument(source.replace('second','new')));
+  assert.equal(replacePlainDocumentText(parsed,[{...change,insert:'\\par'}]),null);
+  assert.equal(replacePlainDocumentText(parsed,[{...change,to:source.indexOf('Other')}]),null);
+});
 import { parseInline } from '../apps/web/latex/inline.mjs';
-import { exportDocument, resolvePackages } from '../apps/web/latex/packages.mjs';
+import { exportDocument, packageDeclarations, packageDiagnostics, resolvePackages } from '../apps/web/latex/packages.mjs';
+import { resolveEngine, tikzRuntime } from '../apps/web/src/typesetting/engine-resolution.mjs';
 import { alignmentLabelRange, appendAlignmentPair, mathDocumentSource, mathEditorSource, numberedMathRows } from '../apps/web/latex/math-environments.mjs';
 
 test('alignment label commands map only the requested numbered row',()=>{
@@ -16,6 +27,7 @@ test('alignment label commands map only the requested numbered row',()=>{
 });
 import { serialize } from '../apps/web/src/editor/latex-codec.js';
 import { importBlocks } from '../apps/web/latex/blocks.mjs';
+import { sourceProjection, richSourceChanges } from '../apps/web/src/editor/source-sync.js';
 import { listMarker, markerInput } from '../apps/web/latex/list-numbering.mjs';
 import { buildProjectZip, projectDependencies } from '../apps/web/src/editor/project-zip.mjs';
 import { relativeImageWidth } from '../apps/web/latex/images.mjs';
@@ -416,7 +428,7 @@ test('parses extended math environments as math blocks', () => {
   for (const environment of [
     ['alignat', '\\begin{alignat}{2}\na&=b & c&=d\n\\end{alignat}'],
     ['eqnarray', '\\begin{eqnarray}\na&=&b\n\\end{eqnarray}'],
-    ['smallmatrix', '\\begin{smallmatrix}\na&b\\\\c&d\n\\end{smallmatrix}'],
+    ['smallmatrix', '\\[\\begin{smallmatrix}\na&b\\\\c&d\n\\end{smallmatrix}\\]'],
   ]) {
     const [name, body] = environment;
     const source = '\\documentclass{article}\n\\begin{document}\n\n' + body + '\n\n\\end{document}\n';
@@ -429,7 +441,8 @@ test('parses extended math environments as math blocks', () => {
 test('exports title and math structures with the required outer commands', () => {
   const parts = parseDocument('\\documentclass{article}\n\\title{Example}\n\\begin{document}\n\\end{document}\n');
   const cases = String.raw`\begin{cases}1&x>0\\0&x\le0\end{cases}`;
-  const body = serialize(importBlocks(cases)[0]);
+  assert.deepEqual(importBlocks(cases),[{type:'raw',attrs:{source:cases}}]);
+  const body = serialize(importBlocks('\\[' + cases + '\\]')[0]);
   assert.ok(body.startsWith('\\[' + cases + '\\]'));
   const source = exportDocument(parts, body);
   assert.match(source, /\\begin\{document\}\n\\maketitle/);
@@ -447,6 +460,20 @@ test('uses side limits for inline operators without changing the source', () => 
   assert.equal(mathDocumentSource(editing, source, { inline:true }), source);
   assert.equal(mathEditorSource('\\displaystyle{\\lim_{x\\to0}f(x)}', { inline:true }),
     '\\displaystyle{\\lim_{x\\to0}f(x)}');
+});
+
+test('alignment row edits preserve untouched tags, comments and literal row spacing', () => {
+  const source='\\begin{alignat}{1}a&=b\\label{first}\\\\*[6pt]\r\n'+
+    'c&=d\\notag\\\\\r\ne&=f\\tag*{Last}% \\tag{fake}\r\n\\end{alignat}';
+  const editing=mathEditorSource(source);
+  assert.equal(mathDocumentSource(editing,source),source);
+  assert.equal(mathDocumentSource(editing.replace('c&=d','c&=x'),source),source.replace('c&=d','c&=x'));
+  const inserted=mathDocumentSource(editing.replace('c&=d','g&=h\\\\\r\nc&=d'),source);
+  assert.deepEqual(numberedMathRows({latex:inserted}),[
+    {index:0,label:'first'}, {index:1,label:null}, {index:2,label:null,unnumbered:true},
+    {index:3,label:null,tag:'Last',tagStar:true},
+  ]);
+  assert.equal(mathDocumentSource(mathEditorSource(inserted).replace('g&=h\\\\\r\n',''),inserted),source);
 });
 
 test('counts numbered alignment rows while skipping nested matrices and suppressed rows', () => {
@@ -575,4 +602,352 @@ test('a tabular pasted directly after text is split into paragraph and table', a
   assert.deepEqual(nodes.map(node=>node.type),['paragraph','table']);
   assert.equal(nodes[0].content[0].text,'Before.');
   assert.equal(nodes[1].content.length,2);
+});
+test('indented document markers retain their original preamble, trailer, CRLF and body bytes',()=>{
+  const preamble='  \\documentclass{article}\r\n\t\\begin{document}  \r\n';
+  const body='Original.\r\n';
+  const trailer='  \\end{document} % preserve\r\n';
+  const parsed=parseDocument(preamble+body+trailer);
+  assert.equal(parsed.start,preamble);
+  assert.equal(parsed.blocks.join(''),body);
+  assert.equal(parsed.end,trailer);
+  assert.equal(parseDocument(preamble+body+'  \\end{document} unexpected\r\n'),null);
+  const listing='Manual text.\n\\begin{lstcode}\n  \\begin{document}\nExample.\n  \\end{document}\n\\end{lstcode}\n';
+  assert.equal(parseDocument(listing),null);
+  assert.equal(parseDocument(listing,{fragment:true}).blocks.join(''),listing);
+});
+
+const classification = JSON.parse(readFileSync(new URL('./fixtures/xelatex-1c/classification.json', import.meta.url), 'utf8'));
+
+test('classifies every audited 1C package and environment exactly once', () => {
+  const doc = readFileSync(new URL('../docs/xelatex-documentclass-audit/02-work-breakdown.md', import.meta.url), 'utf8');
+  const between = (from, to) => {
+    const start = doc.indexOf(from);
+    return doc.slice(start, doc.indexOf(to, start));
+  };
+  const pRows = [...between('#### 宏包（160 项）', '#### 环境（15 项）').matchAll(/^\| (P\d+) \| `([^`]*)` \| ([^|]*?) \| \d+ \| \d+ \|$/gm)]
+    .map(m => [m[1], m[2], m[3].trim() === '—' ? null : m[3].trim().replace(/^`|`$/g, '')]);
+  const eRows = [...between('#### 环境（15 项）', '### 块 1D').matchAll(/^\| (E\d+) \| `([^`]*)` \| \d+ \| \d+ \|$/gm)]
+    .map(m => [m[1], m[2]]);
+  assert.equal(pRows.length, 160);
+  assert.equal(eRows.length, 15);
+  assert.deepEqual(classification.packages.map(r => [r.id, r.name, r.options]), pRows);
+  assert.deepEqual(classification.environments.map(r => [r.id, r.name]), eRows);
+
+  const rows = [...classification.packages, ...classification.environments];
+  assert.equal(new Set(rows.map(r => r.id)).size, 175, 'each audited ID appears once');
+  const categorySteps = { '常见最小布局': [2, 3, 6], '仅参数': [5, 7], 'opaque': [8] };
+  for (const row of rows) assert.ok(categorySteps[row.category]?.includes(row.step), row.id);
+  const counts = list => ({
+    minimal: list.filter(r => r.category === '常见最小布局').length,
+    params: list.filter(r => r.category === '仅参数').length,
+    opaque: list.filter(r => r.category === 'opaque').length,
+  });
+  assert.deepEqual({ packages: counts(classification.packages), environments: counts(classification.environments) },
+    { packages: { minimal: 7, params: 77, opaque: 76 }, environments: { minimal: 9, params: 2, opaque: 4 } });
+  assert.deepEqual(classification.counts, { packages: { minimal: 7, params: 77, opaque: 76 }, environments: { minimal: 9, params: 2, opaque: 4 } });
+});
+
+test('reads each audited package declaration lexically without interpreting it', () => {
+  for (const row of classification.packages) {
+    const declaration = '\\usepackage' + (row.options === null ? '' : '[' + row.options + ']') + '{' + row.name + '}';
+    const source = '\\documentclass{article}\n' + declaration + '\n\\begin{document}\n';
+    const records = packageDeclarations(source);
+    assert.equal(records.length, 1, row.id + ' ' + declaration);
+    const [record] = records;
+    assert.deepEqual([record.name, record.optionsRaw], [row.name, row.options], row.id);
+    assert.equal(source.slice(record.from, record.to), declaration, row.id + ' keeps its source range');
+    const opaque = row.id === 'P903';
+    assert.equal(record.opaque, opaque, row.id + ' keeps literal options readable');
+    const diagnostics = packageDiagnostics(source);
+    assert.equal(diagnostics.length, opaque ? 1 : 0, row.id);
+    if (opaque) {
+      assert.deepEqual(Object.keys(diagnostics[0]), ['key', 'value', 'reason']);
+      assert.match(diagnostics[0].reason, /not interpreted by the frontend/);
+    }
+  }
+});
+
+test('keeps declaration records identical across line endings and lexical traps', () => {
+  const lines = [
+    '\\documentclass{article}',
+    '\\usepackage[utf8]{inputenc,fontenc}',
+    '% \\usepackage{commented}',
+    '\\RequirePackage{fix-cm}',
+    '\\% \\usepackage{after-escaped-percent}',
+    '{\\usepackage{hidden-in-group}}',
+    '\\newcommand{\\fake}{\\usepackage{hidden-in-macro}}',
+    '\\newif\\ifdraft',
+    '\\ifdraft\\usepackage{draftwatermark}\\fi',
+    '\\usepackage{graphicx}',
+    '\\begin{document}',
+    '\\usepackage{body}',
+  ];
+  const tuples = text => packageDeclarations(text).map(r => [r.name, r.optionsRaw, r.opaque]);
+  const expected = [
+    ['inputenc', 'utf8', false], ['fontenc', 'utf8', false], ['fix-cm', null, false],
+    ['after-escaped-percent', null, false], ['draftwatermark', null, true], ['graphicx', null, false],
+  ];
+  assert.deepEqual(tuples(lines.join('\n')), expected);
+  assert.deepEqual(tuples(lines.join('\r\n')), expected);
+  const conditional = packageDiagnostics(lines.join('\r\n'));
+  assert.deepEqual(conditional.map(d => d.key), ['draftwatermark']);
+  assert.match(conditional[0].reason, /conditional.*not interpreted by the frontend/);
+  const dynamic = packageDeclarations('\\documentclass{article}\n\\usepackage{\\pkgname}\n\\usepackage{after}');
+  assert.deepEqual(dynamic.map(r => [r.name, r.opaque]), [['\\pkgname', true], ['after', false]]);
+  assert.match(packageDiagnostics('\\usepackage{\\pkgname}')[0].reason, /list is not literal.*not interpreted by the frontend/);
+});
+
+test('keeps raw option spelling including comments, line breaks and nested groups', () => {
+  const source = '\\documentclass{article}\r\n\\usepackage % note\r\n [activate={true,nocompatibility},\r\n final, tracking=false]\r\n {microtype}\r\n\\begin{document}\r\n';
+  const [record] = packageDeclarations(source);
+  assert.equal(record.name, 'microtype');
+  assert.equal(record.optionsRaw, 'activate={true,nocompatibility},\r\n final, tracking=false');
+  assert.equal(record.opaque, false);
+  assert.equal(source.slice(record.from, record.to),
+    '\\usepackage % note\r\n [activate={true,nocompatibility},\r\n final, tracking=false]\r\n {microtype}');
+});
+
+test('keeps the audited preamble byte-for-byte through an untouched round trip', () => {
+  for (const eol of ['\n', '\r\n']) {
+    const declarations = classification.packages.map(row =>
+      '\\usepackage' + (row.options === null ? '' : '[' + row.options + ']') + '{' + row.name + '}');
+    const preamble = ['\\documentclass{article}', '% audited 1C package declarations', ...declarations].join(eol) + eol;
+    const body = '中文段落与 English mixed.' + eol + eol + 'Second paragraph.' + eol;
+    const source = preamble + '\\begin{document}' + eol + body + '\\end{document}' + eol;
+    const parsed = parseDocument(source);
+    assert.ok(parsed, 'opens with the audited preamble');
+    assert.equal(parsed.eol, eol);
+    assert.equal(parsed.blocks.join(''), body);
+    assert.equal(exportDocument(parsed, parsed.blocks.join('')), source);
+    const exported = exportDocument(parsed, '\\includegraphics{plot.png}' + eol);
+    for (const declaration of declarations) assert.ok(exported.includes(declaration), declaration);
+    assert.ok(exported.includes('\\usepackage{graphicx}'));
+  }
+});
+
+test('keeps fontspec and unicode-math out of Xe engine evidence', () => {
+  for (const source of ['\\usepackage{fontspec}', '\\usepackage[no-math]{fontspec}', '\\usepackage{unicode-math}']) {
+    const result = resolveEngine({ source });
+    assert.deepEqual([result.evidence, result.resolvedEngine], [[], 'lualatex'], source);
+  }
+  assert.equal(tikzRuntime('\\usepackage{fontspec}'), 'unicode');
+  assert.equal(tikzRuntime('\\usepackage{unicode-math}'), 'unicode');
+  assert.equal(tikzRuntime('\\usepackage{xeCJK}'), 'unsupported-xe');
+  const cjk = resolveEngine({ source: '\\usepackage[fallback]{xeCJK}' });
+  assert.deepEqual(cjk.evidence.map(e => [e.engine, e.detail]), [['xelatex', 'xeCJK']]);
+  assert.equal(cjk.resolvedEngine, 'xelatex');
+});
+
+// ---- 1C step 8: remaining legacy packages, symbols and environments stay opaque ----
+
+const step8Packages = classification.packages.filter(row => row.step === 8);
+const step8Environments = classification.environments.filter(row => row.step === 8);
+const declaredDocument = (declaration, body) => '\\documentclass{article}\n' +
+  (declaration ? declaration + '\n' : '') + '\\begin{document}\n' + body + '\\end{document}\n';
+const importDocument = source => parseDocument(source)?.blocks.flatMap(importBlocks) ?? null;
+const useDeclaration = row =>
+  '\\usepackage' + (row.options === null ? '' : '[' + row.options + ']') + '{' + row.name + '}';
+
+// One genuinely-unknown command per audited package that exposes one. Packages
+// without an entry only change compilation and keep a plain editable body.
+const quoteRows = ['P016', 'P123', 'P284', 'P752', 'P753', 'P754', 'P755', 'P756', 'P757', 'P758'];
+const opaqueRawUses = new Map([
+  ...quoteRows.map(id => [id, '\\enquote{引文 Chinese text}']),
+  ['P057', '\\textcopyleft 版权符号中文 English。'],
+  ['P080', '\\ding{72} 符号中文 English。'],
+  ['P117', '\\Smiley 符号中文 English。'],
+  ['P292', '\\faStar 图标中文 English。'],
+  ['P314', '\\XeLaTeX 排版中文 English。'],
+  ['P336', 'a_b 下划线中文 English。'],
+  ['P341', '\\frakfamily 哥特中文 English。'],
+  ['P407', '\\say{引文 Chinese text}'],
+  ['P537', '\\MF 字体中文 English。'],
+  ['P736', '\\calligra{签名} 中文 English。'],
+  ['P745', '\\begin{CJK}{UTF8}{gbsn}\n中文 CJK English 内容。\n\\end{CJK}'],
+  ['P773', '\\BibTeX 文献中文 English。'],
+  ['P805', '\\decofourleft 装饰中文 English。'],
+]);
+// Alphabet packages: the formula keeps the literal command instead of a fake face.
+const opaqueMathUses = new Map([
+  ['P174', '\\mathscr{A}'], ['P225', '\\mathscr{A}'], ['P409', '\\mathscr{A}'],
+  ['P411', '\\mathscr{A}'], ['P412', '\\mathscr{A}'],
+]);
+
+test('keeps every step-8 opaque package literal while the plain body stays editable', () => {
+  assert.equal(step8Packages.length, 76);
+  const body = '中文 English 前置段落。\n\n第二段 $a^2+b^2=c^2$ 行内公式。\n';
+  for (const row of step8Packages) {
+    const declaration = useDeclaration(row);
+    const source = declaredDocument(declaration, body);
+    const parsed = parseDocument(source);
+    assert.ok(parsed, row.id);
+    assert.equal(parsed.blocks.join(''), body, row.id + ' body');
+    const nodes = importDocument(source);
+    assert.deepEqual(nodes.map(node => node.type), ['paragraph', 'paragraph'], row.id + ' body stays editable');
+    assert.equal(nodes[0].content[0].text, '中文 English 前置段落。', row.id);
+    assert.deepEqual(nodes[1].content.filter(node => node.type === 'math').map(node => node.attrs.latex),
+      ['a^2+b^2=c^2'], row.id + ' formula untouched');
+    const exported = exportDocument(parsed, parsed.blocks.join(''));
+    assert.equal(exported, source, row.id + ' round trip');
+    assert.deepEqual(importDocument(exported), nodes, row.id + ' re-import');
+    assert.ok(exportDocument(parsed, '替换正文。\n').includes(declaration), row.id + ' declaration survives body edits');
+    // A literal declaration claims nothing; only P903's placeholder options are reported.
+    assert.equal(packageDiagnostics(source).length, row.id === 'P903' ? 1 : 0, row.id);
+  }
+});
+
+test('keeps audited opaque commands raw without narrowing the existing text mapping', () => {
+  assert.equal(opaqueRawUses.size, 23);
+  assert.equal(opaqueMathUses.size, 5);
+  // The existing safe symbol table stays; no new Unicode approximations are added.
+  assert.ok(parseInline('\\textcelsius'), 'existing safe symbol mapping stays');
+  assert.equal(parseInline('\\textcopyleft'), null);
+  for (const [id, use] of opaqueRawUses) {
+    const row = step8Packages.find(entry => entry.id === id);
+    assert.ok(row, id);
+    const body = '中文 English 前置段落。\n\n' + use + '\n\n后续中文 English 段落。\n\n公式 $x^2$ 行内公式。\n';
+    const source = declaredDocument(useDeclaration(row), body);
+    const parsed = parseDocument(source);
+    assert.ok(parsed, id);
+    const nodes = importDocument(source);
+    assert.deepEqual(nodes.map(node => node.type), ['paragraph', 'raw', 'paragraph', 'paragraph'], id);
+    assert.equal(nodes[0].content[0].text, '中文 English 前置段落。', id);
+    assert.equal(nodes[1].attrs.source, use, id + ' exact bytes');
+    assert.equal(serialize(nodes[1]), use, id + ' source export');
+    assert.equal(nodes[2].content[0].text, '后续中文 English 段落。', id);
+    assert.deepEqual(nodes[3].content.filter(node => node.type === 'math').map(node => node.attrs.latex), ['x^2'], id);
+    const exported = exportDocument(parsed, parsed.blocks.join(''));
+    assert.equal(exported, source, id + ' round trip');
+    assert.deepEqual(importDocument(exported), nodes, id + ' re-import');
+  }
+});
+
+test('keeps alphabet-math packages literal inside editable formulas', () => {
+  for (const [id, math] of opaqueMathUses) {
+    const row = step8Packages.find(entry => entry.id === id);
+    assert.ok(row, id);
+    const body = '中文 $' + math + '$ 行内公式。\n\n后续中文 English 段落。\n';
+    const source = declaredDocument(useDeclaration(row), body);
+    const parsed = parseDocument(source);
+    assert.ok(parsed, id);
+    const nodes = importDocument(source);
+    assert.deepEqual(nodes.map(node => node.type), ['paragraph', 'paragraph'], id);
+    assert.deepEqual(nodes[0].content.filter(node => node.type === 'math').map(node => node.attrs.latex),
+      [math], id + ' literal math source');
+    const exported = exportDocument(parsed, parsed.blocks.join(''));
+    assert.equal(exported, source, id + ' round trip');
+    assert.deepEqual(importDocument(exported), nodes, id + ' re-import');
+  }
+});
+
+test('keeps the four step-8 opaque environments inside exact raw boundaries', () => {
+  assert.deepEqual(step8Environments.map(row => [row.id, row.name]),
+    [['E680', 'CJK'], ['E786', 'SChinese'], ['E796', 'strongenv'], ['E812', 'underlinecomment']]);
+  const cases = [
+    ['CJK', 'CJKutf8', '\\begin{CJK}{UTF8}{gbsn}\n中文 CJK English 内容。\n\\end{CJK}'],
+    ['SChinese', 'CJKutf8', '\\begin{SChinese}\n简体中文内容。\n\\end{SChinese}'],
+    ['strongenv', null, '\\begin{strongenv}\n加粗中文 English。\n\\end{strongenv}'],
+    ['underlinecomment', null, '\\begin{underlinecomment}批注中文 English。\\end{underlinecomment}'],
+  ];
+  for (const [environment, packageName, block] of cases) {
+    const declaration = packageName ? '\\usepackage{' + packageName + '}' : null;
+    const source = declaredDocument(declaration,
+      '中文 English 前置段落。\n\n' + block + '\n\n后续中文 English 段落。\n\n公式 $x^2$ 行内公式。\n');
+    const parsed = parseDocument(source);
+    assert.ok(parsed, environment);
+    const nodes = importDocument(source);
+    // Never becomes bold/underline/quoted text: the boundary stays Raw.
+    assert.deepEqual(nodes.map(node => node.type), ['paragraph', 'raw', 'paragraph', 'paragraph'], environment);
+    assert.equal(nodes[1].attrs.source, block, environment + ' exact bytes');
+    assert.equal(serialize(nodes[1]), block, environment + ' source export');
+    assert.equal(nodes[2].content[0].text, '后续中文 English 段落。', environment);
+    const exported = exportDocument(parsed, parsed.blocks.join(''));
+    assert.equal(exported, source, environment + ' round trip');
+    assert.deepEqual(importDocument(exported), nodes, environment + ' re-import');
+  }
+  // TeX does not require a blank line after \end; the suffix reopens as text.
+  const tight = importDocument(declaredDocument('\\usepackage{CJKutf8}',
+    '\\begin{CJK}{UTF8}{gbsn}\n中文。\n\\end{CJK}后续段落 English。\n\n公式 $x^2$。\n'));
+  assert.deepEqual(tight.map(node => node.type), ['raw', 'paragraph', 'paragraph']);
+  assert.equal(tight[0].attrs.source, '\\begin{CJK}{UTF8}{gbsn}\n中文。\n\\end{CJK}');
+  assert.equal(tight[1].content[0].text, '后续段落 English。');
+  // No engine evidence is claimed for the legacy CJK packages.
+  assert.deepEqual(resolveEngine({ source: '\\usepackage{CJKutf8}' }).evidence, []);
+});
+
+test('keeps comments between opaque environments and reopens editable text after them', () => {
+  const body = '\\begin{strongenv}\n内容。\n\\end{strongenv}\n% 两者之间的注释\n' +
+    '\\begin{underlinecomment}批注\\end{underlinecomment}\n\n后续段落。\n\n公式 $x^2$。\n';
+  const source = declaredDocument(null, body);
+  const parsed = parseDocument(source);
+  const nodes = importDocument(source);
+  assert.deepEqual(nodes.map(node => node.type), ['raw', 'raw', 'raw', 'paragraph', 'paragraph']);
+  assert.equal(nodes[0].attrs.source, '\\begin{strongenv}\n内容。\n\\end{strongenv}\n');
+  assert.equal(nodes[1].attrs.source, '% 两者之间的注释\n');
+  assert.equal(nodes[2].attrs.source, '\\begin{underlinecomment}批注\\end{underlinecomment}');
+  assert.equal(exportDocument(parsed, parsed.blocks.join('')), source);
+});
+
+test('unknown commands never swallow the following display formula or editable body', () => {
+  const body = '前文 \\ding{72} 后文，仍有完整内容。\n\n\\[ E=mc^2 \\]\n\n公式 $x^2$ 后续。\n';
+  const source = declaredDocument('\\usepackage{pifont}', body);
+  const parsed = parseDocument(source);
+  const nodes = importDocument(source);
+  assert.deepEqual(nodes.map(node => node.type), ['raw', 'mathBlock', 'paragraph']);
+  assert.equal(nodes[0].attrs.source, '前文 \\ding{72} 后文，仍有完整内容。');
+  assert.equal(nodes[1].attrs.latex, ' E=mc^2 ');
+  assert.deepEqual(nodes[2].content.filter(node => node.type === 'math').map(node => node.attrs.latex), ['x^2']);
+  assert.equal(exportDocument(parsed, parsed.blocks.join('')), source);
+  assert.deepEqual(importDocument(source), nodes);
+});
+
+test('keeps opaque declaration order, options and comments across body edits', () => {
+  const preamble = [
+    '\\documentclass{article}',
+    '\\usepackage[T1]{fontenc}',
+    '% \\usepackage[latin1]{inputenc}',
+    '\\usepackage[strict]{csquotes}',
+    '\\usepackage{pifont}',
+    '\\usepackage{fontawesome}',
+  ].join('\r\n') + '\r\n';
+  const source = preamble + '\\begin{document}\r\n原始正文。\r\n\\end{document}\r\n';
+  const parsed = parseDocument(source);
+  const body = '\\ding{72} 新正文。\r\n\r\n后续。\r\n';
+  assert.equal(exportDocument(parsed, body), preamble + '\\begin{document}\r\n' + body + '\\end{document}\r\n');
+  const exported = exportDocument(parsed, body);
+  assert.deepEqual(packageDeclarations(exported).map(row => [row.name, row.optionsRaw]),
+    [['fontenc', 'T1'], ['csquotes', 'strict'], ['pifont', null], ['fontawesome', null]]);
+  assert.deepEqual(packageDiagnostics(exported), []);
+});
+
+test('source projection keeps opaque blocks read-only and confines edits to paragraphs', () => {
+  const source = declaredDocument(null, '\\enquote{opaque} 前文。\n\n后续中文 English 段落。\n\n公式 $x^2$ 行内。\n');
+  const document = { type: 'doc', content: importDocument(source) };
+  const projection = sourceProjection(source, document);
+  assert.ok(projection);
+  const raw = projection.blocks.find(block => block.index === 0 && block.count === 1);
+  assert.equal(raw.editable, false);
+  assert.equal(source.slice(raw.from, raw.to), '\\enquote{opaque} 前文。');
+  assert.deepEqual(projection.blocks.filter(block => block.editable).map(block => block.index), [1, 2]);
+  const owner = projection.blocks.find(block => block.index === 2 && block.count === 1);
+  const edited = structuredClone(document);
+  edited.content[2].content.at(-1).text = ' 行内改。';
+  const changes = richSourceChanges(projection, edited);
+  assert.equal(changes.length, 1);
+  assert.ok(changes[0].from >= owner.from && changes[0].to <= owner.to, 'patch stays inside the paragraph');
+  const applied = changes.reduceRight((value, { from, to, insert }) =>
+    value.slice(0, from) + insert + value.slice(to), source);
+  assert.equal(applied, source.replace('行内。', '行内改。'));
+});
+import {listPresentation} from '../apps/web/latex/list-numbering.mjs';
+
+test('list labels share one ordinal across live, selected and pending presentations',()=>{
+  const items=[{}, {itemLabel:'Custom'}, {}, {itemLabel:''}, {}];
+  const list={type:{name:'orderedList'},attrs:{start:8},childCount:items.length,child:i=>({attrs:items[i]})};
+  const labels=listPresentation(list,2);
+  assert.deepEqual(labels.map(label=>label?.style.match(/lineae-item (\d+);/)?.[1]??null),['8',null,'9',null,'10']);
+  assert.match(labels[0].style,/"\(" counter\(lineae-item,lower-alpha\) "\)"/);
+  list.type.name='bulletList';list.attrs.marker='◦';
+  assert.equal(listPresentation(list,1)[0]['data-list-bullet'],'◦');
 });

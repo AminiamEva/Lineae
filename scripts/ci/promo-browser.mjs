@@ -37,7 +37,7 @@ export async function runPromoSuite(pageName, context, verify) {
     assert.ok(port, startup.toString());
     const engine = { chromium, firefox }[process.env.PROMO_BROWSER ?? 'chromium'];
     browser = await engine.launch();
-    const page = await browser.newPage(context);
+    const page = await (await browser.newContext(context)).newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('https://cdn.jsdelivr.net/**', route => route.abort());

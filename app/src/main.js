@@ -22,14 +22,13 @@
       "nav.previews": "Screenshots",
       "nav.tech": "Tech",
       "nav.start": "Get started",
+      "nav.docs": "Docs",
       "nav.donate": "Donate",
       "cta.try": "Try online ↗",
       "cta.try2": "Try online",
       "cta.donate": "Donate",
       "aria.github": "GitHub repository",
-      "hero.kicker": "An open-source WYSIWYG LaTeX editor",
-      "hero.l1": "Write LaTeX",
-      "hero.l2": "like an ordinary document.",
+      "hero.tagline": "<span class=\"dim\">Write LaTeX</span> like an ordinary document.",
       "hero.sub1": "Lineae is dedicated to bringing a more convenient editing experience to native .tex files — combining raw LaTeX typesetting with a Word-like editing experience.",
       "hero.sub2": "You may not appreciate the weight of that statement, so let's put it another way:",
       "hero.sub3": "We have equivalently re-created a Word for LaTeX.",
@@ -92,7 +91,7 @@
       "start.copy": "Copy",
       "nav.home": "Home",
       "donate.title": "Donate to Lineae!",
-      "donate.p1": "Lineae is in its early development. Your donation mainly funds tokens for the developers. As the project grows, more of the funds will go toward server maintenance.",
+      "donate.p1": "Lineae is in its early development. Your donation will be used to support code maintenance. As the project grows, more of the funds will go toward server maintenance.",
       "donate.p2": "Your donation is what we need to keep Lineae thriving!",
       "donate.notice": "Lineae currently accepts donations only through Afdian.",
       "donate.monthly": "Monthly",
@@ -118,7 +117,6 @@
   if (typeof promoLocales !== "undefined") Object.assign(I18N, promoLocales);
   I18N.zh = {
     "doc.title": document.title,
-    "hero.kicker": "开源 LaTeX 可视化编辑器",
     "ui.language": "显示语言",
     "ui.appearance": "外观",
     "ui.system": "跟随系统",
@@ -127,7 +125,9 @@
     "ui.open": "打开菜单",
     "ui.close": "关闭菜单",
     "ui.copied": "已复制 ✓",
-    "ui.copyFailed": "复制失败"
+    "ui.copyFailed": "复制失败",
+    "ui.prev": "上一张",
+    "ui.next": "下一张"
   };
   Object.assign(I18N.en, {
     "ui.language": "Display language",
@@ -138,14 +138,22 @@
     "ui.open": "Open menu",
     "ui.close": "Close menu",
     "ui.copied": "Copied ✓",
-    "ui.copyFailed": "Copy failed"
+    "ui.copyFailed": "Copy failed",
+    "ui.prev": "Previous screenshot",
+    "ui.next": "Next screenshot"
   });
+  if (typeof documentationLocales !== "undefined") {
+    Object.keys(documentationLocales).forEach(function (locale) {
+      Object.assign(I18N[locale], documentationLocales[locale]);
+    });
+  }
 
   var localizedAttributes = {
     "data-i18n": "textContent",
     "data-i18n-html": "innerHTML",
     "data-i18n-alt": "alt",
-    "data-i18n-aria": "aria-label"
+    "data-i18n-aria": "aria-label",
+    "data-i18n-lang": "lang"
   };
   Object.keys(localizedAttributes).forEach(function (attribute) {
     var field = localizedAttributes[attribute];
@@ -156,10 +164,20 @@
     });
   });
 
-  var preferenceKey = "lineae-promo-language";
+  var preferences = lineaeSitePreferences;
+  var preferenceKey = preferences.languageKey;
   var languagePicker = document.getElementById("languagePicker");
   var langToggle = document.getElementById("langToggle");
   var currentLanguageLabel = langToggle.querySelector("span");
+  var languageOptions = languagePicker.querySelector(".picker-options");
+  Object.entries(preferences.languages).forEach(function ([locale, label]) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.dataset.language = locale;
+    button.textContent = label[0];
+    button.lang = label[1];
+    languageOptions.append(button);
+  });
   var languageButtons = languagePicker.querySelectorAll("[data-language]");
   var lang = document.documentElement.dataset.initialLanguage;
   if (!Object.hasOwn(I18N, lang)) lang = "en";
@@ -170,21 +188,13 @@
     var dict = I18N[l];
     var titleKey = document.documentElement.dataset.titleKey || "doc.title";
     document.title = dict[titleKey] || dict["doc.title"];
-    document.querySelectorAll("[data-i18n]").forEach(function (el) {
-      var k = el.getAttribute("data-i18n");
-      if (dict[k] != null) el.textContent = dict[k];
-    });
-    document.querySelectorAll("[data-i18n-html]").forEach(function (el) {
-      var k = el.getAttribute("data-i18n-html");
-      if (dict[k] != null) el.innerHTML = dict[k];
-    });
-    document.querySelectorAll("[data-i18n-alt]").forEach(function (el) {
-      var k = el.getAttribute("data-i18n-alt");
-      if (dict[k] != null) el.setAttribute("alt", dict[k]);
-    });
-    document.querySelectorAll("[data-i18n-aria]").forEach(function (el) {
-      var k = el.getAttribute("data-i18n-aria");
-      if (dict[k] != null) el.setAttribute("aria-label", dict[k]);
+    Object.entries(localizedAttributes).forEach(function ([attribute, field]) {
+      document.querySelectorAll("[" + attribute + "]").forEach(function (element) {
+        var text = dict[element.getAttribute(attribute)];
+        if (text == null) return;
+        if (field in element) element[field] = text;
+        else element.setAttribute(field, text);
+      });
     });
     languageButtons.forEach(function (button) {
       button.hidden = !Object.hasOwn(I18N, button.dataset.language);
@@ -266,7 +276,7 @@
     button.addEventListener("click", function () {
       appearance = button.dataset.appearance;
       try {
-        localStorage.setItem("lineae-promo-appearance", appearance);
+        localStorage.setItem(preferences.appearanceKey, appearance);
       } catch (e) {}
       applyAppearance();
       updateAppearanceMenu();
@@ -275,6 +285,14 @@
     });
   });
   enablePickerDismissal(appearancePicker, themeToggle);
+  window.addEventListener("storage", function (event) {
+    if (event.key === preferenceKey && Object.hasOwn(I18N, event.newValue)) applyLang(event.newValue);
+    if (event.key === preferences.appearanceKey && ["system", "light", "dark"].includes(event.newValue)) {
+      appearance = event.newValue;
+      applyAppearance();
+      updateAppearanceMenu();
+    }
+  });
 
   try {
     applyLang(lang);
@@ -287,23 +305,25 @@
   var menuToggle = document.getElementById("menuToggle");
   var siteNav = document.getElementById("siteNav");
   if (menuToggle && siteNav) {
+    function closeMenu() {
+      siteNav.classList.remove("open");
+      menuToggle.setAttribute("aria-expanded", "false");
+      updateMenuLabel(menuToggle);
+    }
     menuToggle.addEventListener("click", function () {
       var open = siteNav.classList.toggle("open");
       menuToggle.setAttribute("aria-expanded", String(open));
       updateMenuLabel(menuToggle);
     });
-    siteNav.addEventListener("click", function (e) {
-      if (e.target.closest("a") && siteNav.classList.contains("open")) {
-        siteNav.classList.remove("open");
-        menuToggle.setAttribute("aria-expanded", "false");
-        updateMenuLabel(menuToggle);
+    document.addEventListener("click", function (e) {
+      if (siteNav.classList.contains("open") && !menuToggle.contains(e.target)
+          && (!siteNav.contains(e.target) || e.target.closest("a"))) {
+        closeMenu();
       }
     });
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && siteNav.classList.contains("open")) {
-        siteNav.classList.remove("open");
-        menuToggle.setAttribute("aria-expanded", "false");
-        updateMenuLabel(menuToggle);
+        closeMenu();
         menuToggle.focus();
       }
     });
@@ -413,6 +433,53 @@
       }
       window.setTimeout(typeNext, 500);
     }
+  }
+
+  /* ================= hero carousel ================= */
+
+  var carousel = document.getElementById("heroCarousel");
+  if (carousel) {
+    var carouselTrack = carousel.querySelector(".carousel-track");
+    var carouselSlides = carouselTrack.children;
+    var carouselTimer = 0;
+
+    var stopCarousel = function () {
+      clearInterval(carouselTimer);
+      carouselTimer = 0;
+    };
+
+    var stepCarousel = function (direction) {
+      var width = carouselTrack.clientWidth;
+      var current = Math.round(carouselTrack.scrollLeft / width);
+      var target = (current + direction + carouselSlides.length) % carouselSlides.length;
+      var wraps = direction > 0 ? target < current : target > current;
+      carouselTrack.scrollTo({
+        left: target * width,
+        behavior: wraps || reducedMotion ? "auto" : "smooth",
+      });
+    };
+
+    var startCarousel = function () {
+      stopCarousel();
+      if (reducedMotion || !carouselSlides.length) return;
+      carouselTimer = setInterval(function () {
+        if (!document.hidden) stepCarousel(1);
+      }, 18000);
+    };
+
+    carousel.querySelectorAll("[data-carousel]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        stepCarousel(button.dataset.carousel === "next" ? 1 : -1);
+        startCarousel();
+      });
+    });
+    carousel.addEventListener("pointerenter", stopCarousel);
+    carousel.addEventListener("pointerleave", startCarousel);
+    carousel.addEventListener("focusin", stopCarousel);
+    carousel.addEventListener("focusout", function (event) {
+      if (!carousel.contains(event.relatedTarget)) startCarousel();
+    });
+    startCarousel();
   }
 
   /* ================= copy build commands ================= */

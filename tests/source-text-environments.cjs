@@ -49,5 +49,26 @@ module.exports=async function(context,url){
     await open();await page.locator('[data-source-mode=body]').click();await page.locator('.ProseMirror').evaluate(el=>el.editor.view.dispatch(el.editor.state.tr.insertText('Edited.',1,8)));
     await page.locator('[data-source-mode=source]').click();assert.equal(await read(),source.replace('Before.','Edited.'));assert.deepEqual(errors,[]);
     console.log('text environments browser: PASS neighboring edit retains complete paper environments');
+    // Size declarations stay local to their paragraph/group/environment and the
+    // paragraph carries the XeLaTeX 12pt metrics (\small 10.95pt/13.6pt).
+    const declared='\\documentclass[12pt,scheme=plain]{ctexart}\n\\usepackage{fontspec,xeCJK}\n\\begin{document}\n\\small 小号文本。\n\n\\normalsize\n\\section{标题}\n\n正文十二磅。\\small{组内} 组外。\n\n\\begin{small}环境内。 \\end{small}组外。\n\\end{document}\n';
+    await open(declared);
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent.includes('小号文本'));
+    const pt=96/72;
+    assert.equal(await page.locator('.ProseMirror [data-layout-command]').count(),1);
+    assert.equal(await page.locator('.ProseMirror [data-layout-command]').evaluate(el=>el.offsetHeight),0);
+    const sized=page.locator('.ProseMirror > p').filter({hasText:'小号文本'}).first();
+    assert.ok(Math.abs(Number.parseFloat(await sized.evaluate(el=>getComputedStyle(el.querySelector('[data-text-style]')).fontSize))-10.95*pt)<0.2);
+    assert.ok(Math.abs(Number.parseFloat(await sized.evaluate(el=>getComputedStyle(el).lineHeight))-13.6*pt)<0.2);
+    const inside=page.locator('blockquote[data-latex-environment=small] p').first();
+    assert.ok(Math.abs(Number.parseFloat(await inside.evaluate(el=>getComputedStyle(el).fontSize))-10.95*pt)<0.2);
+    assert.equal(await read(),declared,'unedited declaration bytes stay exact');
+    await page.locator('.ProseMirror').evaluate(el=>{
+      const editor=el.editor;let pos;editor.state.doc.descendants((node,p)=>{if(node.isText&&node.text==='环境内。')pos=p;});
+      editor.view.dispatch(editor.state.tr.insertText('改',pos+4,pos+4));
+    });
+    assert.ok((await read()).includes('\\begin{small}环境内。改 \\end{small}'),'edits splice inside the declaration environment');
+    assert.deepEqual(errors,[]);
+    console.log('text environments browser: PASS size declarations stay local, invisible declaration line, byte-kept');
   }finally{await page.close();}
 };

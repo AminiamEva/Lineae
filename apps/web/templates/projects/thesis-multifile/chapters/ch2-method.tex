@@ -1,0 +1,57 @@
+\chapter{方法}
+\label{chap:method}
+
+\section{问题定义}
+
+设观测序列为 $x_{1:T} = (x_1, \dots, x_T)$，窗口长度为 $w$。将窗口 $i$ 记为
+$s_i = x_{i:i+w-1} \in \mathbb{R}^{w \times d}$，其中 $d$ 为每个时刻的特征维数。
+模型 $f_{\theta}$ 将窗口映射回自身，异常评分定义为重构误差
+\begin{equation}
+  e_i = \frac{1}{w d} \left\lVert s_i - f_{\theta}(s_i) \right\rVert_{2}^{2},
+  \label{eq:score}
+\end{equation}
+当 $e_i$ 超过阈值 $\tau$ 时判定窗口 $i$ 异常。
+
+\section{网络结构}
+
+编码器由两级分组卷积构成，每级后接批归一化与 ReLU 激活。解码器与编码器结构对称，
+上采样采用最近邻插值。整体结构如图~\ref{fig:structure}~所示。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \node[draw,rounded corners,minimum width=2.4cm,minimum height=0.9cm] (input) at (0,0) {Input window};
+    \node[draw,rounded corners,minimum width=2.4cm,minimum height=0.9cm] (encoder) at (3.4,0) {Encoder};
+    \node[draw,rounded corners,minimum width=2.4cm,minimum height=0.9cm] (decoder) at (6.8,0) {Decoder};
+    \node[draw,rounded corners,minimum width=2.4cm,minimum height=0.9cm] (score) at (10.2,0) {Score};
+    \draw[->] (input) -- (encoder);
+    \draw[->] (encoder) -- (decoder);
+    \draw[->] (decoder) -- (score);
+  \end{tikzpicture}
+  \caption{轻量级重构模型的结构。编码器输出维度为输入的四分之一。}
+  \label{fig:structure}
+\end{figure}
+
+\section{复杂度分析}
+
+设窗口长度为 $w$，特征维数为 $d$，卷积核大小为 $k$，通道数为 $c$。单窗口前向传播的
+计算量为 $O(w d c k^{2})$，参数量为 $O(c^{2} k^{2})$，与窗口长度无关。
+
+\begin{theorem}[阈值单调性]
+设评分函数 $e_i$ 由式~\eqref{eq:score} 给出，若阈值 $\tau_1 \le \tau_2$，
+则 $\tau_2$ 下判定为异常的窗口集合是 $\tau_1$ 下集合的子集。
+\end{theorem}
+
+\begin{proof}
+对任意窗口 $i$，若 $e_i \ge \tau_2$，由 $\tau_1 \le \tau_2$ 得 $e_i \ge \tau_1$，
+故该窗口在 $\tau_1$ 下同样被判为异常。反向不成立，取 $e_i \in [\tau_1, \tau_2)$ 即得反例。
+\end{proof}
+
+\begin{lemma}
+式~\eqref{eq:score} 在固定 $\theta$ 下关于 $s_i$ 是凸的。
+\end{lemma}
+
+\section{训练策略}
+
+训练目标为最小化重构误差的均值，优化器使用 Adam，初始学习率 $10^{-3}$，
+批大小为 64。为缓解正常样本比例失衡，对高误差样本采用加权采样。

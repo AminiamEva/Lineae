@@ -5,38 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="darkreader-lock">
-<script>
-(function () {
-  var preference;
-  try {
-    preference = localStorage.getItem("lineae-promo-appearance");
-  } catch (e) {}
-  if (preference !== "dark" && preference !== "light") preference = "system";
-  var theme = preference === "system"
-    ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-    : preference;
-  document.documentElement.dataset.themePreference = preference;
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="color-scheme"]').content = theme;
-  var supported = ["zh", "en", "ja", "fr", "de"];
-  var language;
-  try {
-    language = localStorage.getItem("lineae-promo-language");
-  } catch (e) {}
-  if (!supported.includes(language)) {
-    language = (navigator.languages.length ? navigator.languages : [navigator.language])
-      .map(function (locale) { return locale.toLowerCase().split("-")[0]; })
-      .find(function (locale) { return supported.includes(locale); }) || "en";
-  }
-  document.documentElement.dataset.initialLanguage = language;
-  if (language !== "zh") document.documentElement.setAttribute("data-localizing", "");
-})();
-</script>
+<script src="/homepage/src/preferences.js"></script>
 <script src="/homepage/src/locales.js" defer></script>
 <script src="/homepage/src/main.js" defer onerror="document.documentElement.removeAttribute('data-localizing')"></script>
 <title>向Lineae捐款</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/assets/brand/lineae-logo.png">
 <meta name="description" content="支持 Lineae 的持续开发与服务器维护。">
+<link rel="stylesheet" href="/homepage/src/site-chrome.css">
 <link rel="stylesheet" href="/homepage/src/homepage.css">
 <link rel="stylesheet" href="/homepage/src/donate.css">
 <style>html[data-localizing] body{visibility:hidden}</style>
@@ -50,18 +25,12 @@
     <img class="logo-dark" src="/homepage/assets/lineae-new-dark.png" alt="Lineæ">
   </a>
   <nav class="site-nav" id="siteNav" aria-label="主导航">
-    <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener" data-i18n="cta.try">在线试用 ↗</a>
+    <a class="nav-link" href="/docs/" data-i18n="nav.docs">文档</a>
   </nav>
   <div class="head-actions">
     <details class="language-picker" id="languagePicker">
       <summary class="lang-toggle" id="langToggle" aria-label="显示语言：中文"><span lang="zh-CN">中文</span></summary>
-      <div class="picker-options">
-        <button type="button" data-language="zh" lang="zh-CN" aria-current="true">中文</button>
-        <button type="button" data-language="en" lang="en">English</button>
-        <button type="button" data-language="ja" lang="ja">日本語</button>
-        <button type="button" data-language="fr" lang="fr">Français</button>
-        <button type="button" data-language="de" lang="de">Deutsch</button>
-      </div>
+      <div class="picker-options"></div>
     </details>
     <details class="appearance-picker" id="appearancePicker">
       <summary class="icon-btn" id="themeToggle" aria-label="外观 · 跟随系统">
@@ -88,7 +57,7 @@
   <div class="hero-inner">
     <h1 data-i18n="donate.title">向Lineae捐款</h1>
     <div class="donate-intro">
-      <p data-i18n="donate.p1">Lineae项目处于开发初期，您的捐款主要用于为开发者充值token。随着项目规模的增大，会有更多的款项流向服务器的维护。</p>
+      <p data-i18n="donate.p1">Lineae项目处于开发初期，您的捐款用于支持开发者们维护代码。随着项目规模的增大，会有更多的款项流向服务器的维护。</p>
       <p data-i18n="donate.p2">您的捐款是我们持续打磨Lineae的动力！</p>
     </div>
   </div>
@@ -177,6 +146,7 @@
       <a href="https://github.com/AminiamEva/Lineae/issues" target="_blank" rel="noopener">Issues</a>
       <a href="https://github.com/AminiamEva/Lineae/blob/main/docs/IMPLEMENTATION_ROADMAP.md" target="_blank" rel="noopener" data-i18n="foot.roadmap">路线图</a>
       <a href="https://github.com/AminiamEva/Lineae/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" data-i18n="foot.contrib">参与贡献</a>
+      <a href="/docs/" data-i18n="nav.docs">文档</a>
       <a href="/donate/" data-i18n="foot.donate">捐献</a>
       <a href="#top" data-i18n="foot.top">回到顶部 ↑</a>
     </nav>

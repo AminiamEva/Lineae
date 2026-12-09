@@ -72,3 +72,15 @@ test('clear drops every entry', () => {
   history.clear();
   assert.equal(history.matches(0, docA), false);
 });
+
+test('redo retains the source origin needed by subsequent inverse edits', () => {
+  const history = new StandaloneSourceHistory();
+  const before=docOf('A'), typed=docOf('AQ');
+  const editOrigin={text:'author source',snapshot:snapshot(before),index:0};
+  history.transition(origin(0,'author source',before),before,typed,1,false);
+  history.transition({...origin(1,'source with generated separators',typed),editOrigin},typed,before,0,true);
+  const redone=history.transition(origin(0,'author source',before),before,typed,1,true);
+  assert.deepEqual(history.editOrigin(1,typed),editOrigin,'redo must retain the original whitespace provenance');
+  assert.equal(history.editOrigin(1,before),undefined,'another document cannot reuse this provenance');
+  assert.equal(redone,'source with generated separators');
+});

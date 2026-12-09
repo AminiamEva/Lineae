@@ -4,7 +4,7 @@ import {editingCluster} from './native-edit-metrics.mjs';
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 const eastAsian=/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u3000-\u303f\uff00-\uffef]/u;
 const fontProperties=['fontFamily','fontSize','fontStyle','fontWeight','fontStretch','fontVariant','fontFeatureSettings','fontKerning',
-  'fontVariationSettings','fontOpticalSizing','lineHeight','letterSpacing','wordSpacing','color','textDecoration','direction','textTransform'];
+  'fontVariationSettings','fontOpticalSizing','textRendering','lineHeight','letterSpacing','wordSpacing','color','textDecoration','direction','textTransform'];
 
 function copyTypography(ink,style){
   // CSSOM can return an empty font shorthand for a fully resolved math font.
@@ -14,7 +14,7 @@ function copyTypography(ink,style){
 // Keep completed edits visible while TeX is working. These fragments come
 // from the *laid-out* editable DOM; a second paragraph layout would wrap and
 // clip the text differently. No element here accepts input.
-export function snapshotDraft(block,sheets,measure,baselineShift=0) {
+export function snapshotDraft(block,sheets,measure,baselineShift=0,targets,includeListMarker=false) {
   if(!block?.isConnected)return [];
   // Native canvases snap to device pixels. Decorations are positioned in the
   // enclosing sheet, whose CSS edges can still be fractional at this zoom.
@@ -44,7 +44,30 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
     return {group,left:(x-box.left)*100/box.width+'%',top:(y-box.top)*100/box.height+'%'};
   };
   let firstBaseline=null,lastEnd=null;
-  function paintText(text,rect,parent,wholeJustifiedLine=false) {
+  const table=block.matches('table')?block:block.querySelector(':scope > table');
+  if(table){
+    // Preserve the live grid together with its text while its new column
+    // widths are being typeset. Empty cells have boundaries but no glyphs.
+    for(const cell of [table,...table.querySelectorAll('td,th')]){
+      const rect=cell.getBoundingClientRect(),style=getComputedStyle(cell);
+      for(const side of ['Top','Bottom','Left','Right']){
+        const horizontal=side==='Top'||side==='Bottom';
+        const inset=horizontal && (side==='Top' || cell.parentElement===table.rows[table.rows.length-1]) &&
+          parseFloat(style.getPropertyValue('--native-grid-line'));
+        const thickness=(inset || parseFloat(style['border'+side+'Width']))*scale;
+        const stroke=inset?'solid':style['border'+side+'Style'];
+        if(!thickness || stroke==='none'||stroke==='hidden')continue;
+        const x=side==='Right'?rect.right:rect.left,y=side==='Bottom'?rect.bottom:rect.top;
+        const place=point(x-(horizontal?0:thickness/2),y-(inset?(side==='Bottom'?thickness:0):horizontal?thickness/2:0));
+        const rule=doc.createElement('span');
+        Object.assign(rule.style,{position:'absolute',left:place.left,top:place.top,
+          width:(horizontal?rect.width:0)+'px',height:(horizontal?0:rect.height)+'px',
+          [horizontal?'borderTop':'borderLeft']:thickness+'px '+stroke+' '+(inset?style.color:style['border'+side+'Color'])});
+        place.group.append(rule);
+      }
+    }
+  }
+  function paintText(text,rect,parent,wholeJustifiedLine=false,source=null,start=0) {
     if(!text || !rect.height || !rect.width)return;
     const style=getComputedStyle(parent);
     const fontBox=measure(parent,editingCluster(text,0).segment);
@@ -63,10 +86,14 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
       ink.style.width=rect.width/scale+'px';ink.style.textAlign='justify';
       ink.style.textAlignLast='justify';ink.style.textJustify=style.textJustify;
     }
-    ink.style.left=place.left;ink.style.top=place.top;ink.style.transformOrigin='0 0';
-    ink.style.transform='scale('+scale+') translateY(-'+fontBox.aboveLine+'px)';
+    // Shape at the same layout zoom as the live row. Scaling a 100% glyph
+    // box after text layout changes Chromium's rounded ascent and advances.
+    ink.style.left=place.left;ink.style.top=place.top;
+    ink.style.zoom=String(scale/(place.group.currentCSSZoom||1));
+    ink.style.transform='translateY(-'+fontBox.aboveLine+'px)';
     ink.textContent=text;
     place.group.append(ink);
+    if(source)targets?.set(ink,{source,start});
   }
   const onlyText=block.firstChild?.nodeType===Node.TEXT_NODE &&
     [...block.childNodes].slice(1).every(n=>n.nodeType===Node.ELEMENT_NODE && n.matches('br.ProseMirror-trailingBreak'));
@@ -79,12 +106,12 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
     const style=getComputedStyle(node.parentElement);
     const emit=(start,end)=>{
       range.setStart(node,from+start);range.setEnd(node,from+end);
-      paintText(text.slice(start,end),range.getBoundingClientRect(),node.parentElement);
+      paintText(text.slice(start,end),range.getBoundingClientRect(),node.parentElement,false,node,from+start);
     };
     if(!style.textAlign.startsWith('justify')){emit(0,text.length);return;}
     if((onlyText || (from>0 && to<node.length)) && style.direction==='ltr'){
       range.setStart(node,from);range.setEnd(node,to);
-      paintText(text,range.getBoundingClientRect(),node.parentElement,true);return;
+      paintText(text,range.getBoundingClientRect(),node.parentElement,true,node,from);return;
     }
     // Justification is computed for the entire line. A detached span loses
     // the extra space between words and between Han glyphs. Retain the
@@ -132,6 +159,7 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
   const walker=doc.createTreeWalker(block,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
     acceptNode(n){
       if(n.nodeType===Node.TEXT_NODE || n.matches('math-field,img'))return NodeFilter.FILTER_ACCEPT;
+      if(n.matches('.tex-item-label,.tex-description-term'))return NodeFilter.FILTER_SKIP;
       return n.matches('.ProseMirror-widget,.ProseMirror-trailingBreak,.math-drag-handle')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
     },
   });
@@ -169,6 +197,7 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
       // at a different pixel size when the user leaves the field.
       Object.assign(glyphs.style,{position:'absolute',top:'0',left:'0',margin:'0',zoom:String(scale)});
       shadow.append(glyphs);
+      targets?.set(copy,{field:node,latex:node.value});
     }else{
       copy=node.cloneNode(false);
       copy.removeAttribute('id');
@@ -183,11 +212,30 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0) {
   const x=bounds.left+(parseFloat(style.paddingLeft)||0)*scale;
   const fontBox=measure(block,label?.[0]);
   firstBaseline??=bounds.top+((parseFloat(style.paddingTop)||0)+fontBox.aboveLine)*scale;
+  if(includeListMarker && block.matches('li > p:first-child')){
+    const item=block.parentElement;
+    if(!item.hasAttribute('data-item-label')){
+      const style=getComputedStyle(item,'::before');
+      const gap=parseFloat(style.marginInlineEnd)||0;
+      const place=point(item.getBoundingClientRect().left-gap*scale,firstBaseline);
+      const marker=doc.createElement('span');
+      marker.className='native-pending-list-marker';
+      copyTypography(marker,style);
+      if(item.hasAttribute('data-list-bullet'))marker.dataset.listBullet=item.dataset.listBullet;
+      marker.style.setProperty('--lineae-marker',item.style.getPropertyValue('--lineae-marker'));
+      Object.assign(marker.style,{position:'absolute',top:place.top,left:place.left,
+        whiteSpace:'pre',counterSet:getComputedStyle(item).counterSet,transformOrigin:'0 0',
+        transform:'scale('+scale+') translate(-100%,-'+fontBox.aboveLine+'px)'});
+      place.group.append(marker);
+    }
+  }
   if(label && getComputedStyle(block,'::before').content.startsWith('"'+label+'"')){
     paintText(label,{left:x,top:firstBaseline-fontBox.aboveRange*scale,width:1,height:1},block);
   }
   const indent=(parseFloat(style.textIndent)||0)*scale;
   const showMarks=block.matches('p') && block.closest('.document-page')?.dataset.formattingMarks==='true';
+  if(showMarks && !lastEnd && block.dataset.blankLine==='true' && !block.textContent)
+    lastEnd={x:x+indent,y:firstBaseline};
   if(showMarks && lastEnd){
     const place=point(lastEnd.x+3*scale,markCenter(lastEnd.y,parseFloat(style.fontSize)*scale));
     const end=paragraphEndMarker(doc);

@@ -11,13 +11,16 @@ import {mathDocumentSource} from '../../latex/math-environments.mjs';
 // result by re-normalizing it (scratch MathLive field); any mismatch falls
 // back to the full canonical value, so this can only ever shrink the patch.
 
-const mathToken = /\\[a-zA-Z]+|\\[\s\S]|\s+|[{}^_&+\-*/=<>|:!(),[\]]|[\s\S]/g;
+const mathToken = /\\[a-zA-Z]+|\\[\s\S]|%[^\r\n]*(?:\r\n|\r|\n|$)|\s+|[{}^_&+\-*/=<>|:!(),[\]]|[\s\S]/g;
 
 function tokenize(latex) {
   const tokens = [];
   let match;
   mathToken.lastIndex = 0;
-  while ((match = mathToken.exec(latex))) tokens.push({text: match[0], from: match.index, to: match.index + match[0].length});
+  while ((match = mathToken.exec(latex))) {
+    if(match[0].startsWith('%'))continue;
+    tokens.push({text: match[0], from: match.index, to: match.index + match[0].length});
+  }
   return tokens;
 }
 
@@ -41,7 +44,15 @@ function alignTokens(source, normalized) {
   return map;
 }
 
-function mappedOffset(source, normalized, map, offset, prefer) {
+function mappedOffset(source, normalized, map, offset, prefer, beforeAnnotations = false) {
+  // An align row's hidden label/notag is between its last glyph and the next
+  // visible separator. A boundary edit belongs to that glyph, not past the
+  // annotation (which would turn \\notag + g into the command \\notagg).
+  if (beforeAnnotations) {
+    for (let i = normalized.length - 1; i >= 0; i--) {
+      if (map[i] !== null && normalized[i].to === offset) return source[map[i]].to;
+    }
+  }
   // Exact: the offset falls inside a mapped token; mapped tokens have
   // identical text on both sides, so inner offsets transfer linearly.
   for (let i = 0; i < normalized.length; i++) {
@@ -73,15 +84,25 @@ export function minimalChange(original, next) {
   return [{from: a, to: b, insert: next.slice(a, c)}];
 }
 
+export function mathSourceComments(source) {
+  return [...source.matchAll(/\\[\s\S]|%[^\r\n]*(?:\r\n|\r|\n|$)/g)]
+    .filter(match=>match[0].startsWith('%')).map(match=>match[0]).join('');
+}
+
 export function containedMathEdit(source, normalizedOld, normalizedNew, {inline = false} = {}) {
-  if (!source || !normalizedOld || !normalizedNew || normalizedOld === normalizedNew) return null;
+  if (!source || !normalizedOld || normalizedOld === normalizedNew) return null;
+  if(normalizedNew==='') {
+    const comments=mathSourceComments(source);
+    return {latex:comments,from:0,to:source.length,insert:comments};
+  }
   const [{from, to, insert}] = minimalChange(normalizedOld, normalizedNew);
   if (!insert && from === to) return null;
   const normalizedTokens = tokenize(normalizedOld);
   const sourceTokens = tokenize(source);
   const map = alignTokens(sourceTokens, normalizedTokens);
-  const start = mappedOffset(sourceTokens, normalizedTokens, map, from, 'end');
-  const end = mappedOffset(sourceTokens, normalizedTokens, map, to, 'start');
+  const numberedAlign = !inline && /^\s*\\begin\{align\}/.test(source);
+  const start = mappedOffset(sourceTokens, normalizedTokens, map, from, 'end', numberedAlign);
+  const end = mappedOffset(sourceTokens, normalizedTokens, map, to, 'start', numberedAlign);
   if (start === null || end === null || start > end) return null;
   const spelled = mathDocumentSource(insert, '', {inline});
   return {latex: source.slice(0, start) + spelled + source.slice(end), from: start, to: end, insert: spelled};

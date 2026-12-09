@@ -8,7 +8,8 @@ import { t } from '../ui/i18n.mjs';
 import { numberedMathRows } from '../../latex/math-environments.mjs';
 import { usesCtex } from '../../latex/packages.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
-import {referenceCommand,serializeReference} from '../../latex/reference-commands.mjs';
+import {referenceCommand,serializeReference,cleverefConfig,cleverefText,zrefProperty,variorefText,externalDocuments,externalAuxLabels} from '../../latex/reference-commands.mjs';
+import {referenceFilePath} from '../project/reference-paths.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {environmentEnd} from '../../latex/tblr.mjs';
 import {isCjk,isCjkPunctuation,isClosing,isOpening} from '../typesetting/cjk-characters.mjs';
@@ -27,7 +28,7 @@ function hasNumberedCaption(attrs) {
   return true;
 }
 
-const commandAttributes=()=>({key:{default:''},command:{default:null},sourceCommand:{default:null},starred:{default:false}});
+const commandAttributes=()=>({key:{default:''},command:{default:null},sourceCommand:{default:null},starred:{default:false},keys:{default:null},args:{default:null},options:{default:null},link:{default:false},display:{default:null},target:{default:null}});
 function htmlAttrs(dom,fallback) {
   try{return {...fallback,...JSON.parse(dom.dataset.referenceAttrs??'{}')};}catch{return false;}
 }
@@ -105,7 +106,63 @@ function mixTocText(element,text,width){
   element.replaceChildren(fragment);
 }
 
-export function collectReferenceLabels(doc) {return documentNumbers(doc).labels;}
+function pageInfoAt(editor,position){
+  let index=pageIndexAtSourcePosition(editor.view,position);
+  const page=editor.view.dom.closest('.document-page')??document.querySelector('.document-page');
+  if(index==null&&Number.isInteger(position)){
+    const dom=editor.view.nodeDOM?.(position),sheet=page?.querySelector('.document-sheet');
+    const pageRect=page?.getBoundingClientRect(),rect=dom?.getBoundingClientRect?.();
+    const pitch=(sheet?.offsetHeight??0)+(Number.parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
+    const zoom=pageRect?.width&&page?.offsetWidth?pageRect.width/page.offsetWidth:1;
+    if(pageRect&&rect&&pitch>0)index=Math.floor((rect.top-pageRect.top)/zoom/pitch);
+    if(index==null&&page?.dataset.pageCount==='1')index=0;
+  }
+  if(index==null)return null;
+  const mainStart=page?.dataset.mainStart?Number(page.dataset.mainStart):null;
+  const frontmatter=page?.dataset.frontmatter==='true'||mainStart!==null;
+  return displayPageNumber(index,{frontmatter,mainStart});
+}
+const externalDecoder=new TextDecoder('utf-8',{fatal:false});
+function externalSource(file){
+  if(typeof file?.draft==='string')return file.draft;
+  if(typeof file?.saved==='string')return file.saved;
+  if(file?.bytes instanceof Uint8Array)return externalDecoder.decode(file.bytes);
+  return null;
+}
+// xr/zref-xr read only the .aux produced by the declared external document.
+// Without that compiled record the declaration stays source-only and its
+// references remain unresolved, never guessed from the external .tex.
+export function projectExternalLabels(project,preamble='',ownerPath=null) {
+  const labels=[];
+  if(!project?.files)return labels;
+  for(const declaration of externalDocuments(preamble)){
+    const path=referenceFilePath(ownerPath,declaration.file,declaration.command);
+    if(!path)continue;
+    const source=externalSource(project.files.get(path));
+    if(source===null)continue;
+    for(const label of externalAuxLabels(source,declaration.prefix))
+      labels.push({...label,url:declaration.url,externalFile:path,declaration:declaration.command});
+  }
+  return labels;
+}
+
+export function collectReferenceLabels(doc,pageAt,external=[]) {
+  const labels=documentNumbers(doc).labels.map(label=>({...label}));
+  for(const label of labels)label.page=pageAt?pageAt(label)?.text??null:null;
+  if(!external.length)return labels;
+  const byKey=new Map(labels.map(label=>[label.key,label]));
+  for(const item of external){
+    const existing=byKey.get(item.key);
+    if(existing){
+      if(existing.external||item.external){existing.ambiguous=true;existing.number=null;existing.position=null;existing.anchor=null;}
+      else{existing.ambiguous=true;existing.number=null;existing.position=null;existing.anchor=null;}
+      continue;
+    }
+    const copy={...item};
+    labels.push(copy);byKey.set(copy.key,copy);
+  }
+  return labels;
+}
 
 function navigateTo(editor,target) {
   if(!Number.isInteger(target?.position))return false;
@@ -116,34 +173,119 @@ function navigateTo(editor,target) {
   return chain.scrollIntoView().run();
 }
 
+const CLEVEREF_COMMANDS=/^(?:[Cc]ref|zcref|[Cc]refrange|zcrefrange|[Cc]pageref|zcpageref|labelcref|labelcpageref|[Nn]amecref)$/;
+function referenceKeys(attrs){
+  if(/^[Cc]refrange$/.test(attrs.command)&&Array.isArray(attrs.args))return attrs.args.slice(0,2);
+  const raw=attrs.keys ?? attrs.key ?? '';
+  return String(raw).split(',').map(key=>key.trim()).filter(Boolean);
+}
+function referenceEntry(labels,key,editor){
+  const item=labels.find(label=>label.key===key)??null;
+  const pageInfo=item?pageInfoAt(editor,item.position):null;
+  const page=pageInfo?.text??(item?.external?item.page??null:null);
+  return {key,item,page,pageInfo,type:item?.type??item?.kind??'label',kind:item?.kind,
+    number:item?.ambiguous?null:item?.number??null,title:item?.title??'',
+    anchor:item?.anchor??'',ambiguous:Boolean(item?.ambiguous),missing:!item};
+}
+const AUTOREF_NAMES={chapter:['章','Chapter'],section:['节','Section'],subsection:['小节','Subsection'],
+  subsubsection:['小节','Subsubsection'],part:['部分','Part'],figure:['图','Figure'],
+  table:['表','Table'],equation:['公式','Equation'],page:['页','Page']};
+function fallbackName(kind){return t(...(AUTOREF_NAMES[kind]??['','']));}
+
 export const Ref = Node.create({
   name: 'ref',
   group: 'inline',
   inline: true,
   atom: true,
   selectable: true,
+  addOptions:()=>({externalLabels:null}),
   addAttributes: () => ({...commandAttributes(),equation:{default:false}}),
   parseHTML: () => [{ tag: 'span[data-ref]', getAttrs: dom => htmlAttrs(dom,{key:dom.dataset.ref,equation:dom.dataset.eqref==='true'}) }],
   renderHTML: ({ node }) => ['span', { 'data-ref': node.attrs.key, 'data-eqref':String(node.attrs.equation),'data-reference-attrs':JSON.stringify(node.attrs) }, serializeReference(node.attrs)],
   addNodeView() {
+    const externalLabels=this.options.externalLabels;
     return ({ node, editor, getPos }) => {
+      const collect=()=>collectReferenceLabels(editor.state.doc,null,externalLabels?.()??[]);
       const dom = document.createElement('span');
       dom.className = 'ref-node';
       dom.contentEditable = 'false';
       let target=null;
       const render = () => {
         dom.dataset.refView = node.attrs.key;
-        target=collectReferenceLabels(editor.state.doc).find(item=>item.key===node.attrs.key)??null;
+        dom.dataset.referenceStarred=String(Boolean(node.attrs.starred));
+        const command=referenceCommand(node.attrs);
+        if(['href','url','hyperref','hyperlink','hypertarget'].includes(command)){
+          const display=node.attrs.display??node.attrs.key??'';
+          const destination=node.attrs.target??'';
+          dom.dataset.referenceState='resolved';
+          dom.dataset.referenceLink='full';
+          dom.dataset.referenceHref=command==='href'||command==='url'?node.attrs.key??'':'';
+          dom.dataset.referenceDestination=destination;
+          dom.dataset.referenceAnchor=(command==='hyperlink'||command==='hypertarget')?destination:'';
+          dom.textContent=display;
+          dom.classList.remove('missing');
+          dom.dataset.tooltip=serializeReference(node.attrs);
+          return;
+        }
+        if(CLEVEREF_COMMANDS.test(command)){
+          const config=cleverefConfig(editor.state.doc.attrs.layoutPreamble||'');
+          const labels=collect();
+          const entries=referenceKeys(node.attrs).map(key=>referenceEntry(labels,key,editor));
+          target=entries[0]?.item??null;
+          const text=cleverefText(command,entries,config,/^[Cc]refrange$/.test(command));
+          const missing=entries.some(entry=>entry.missing||entry.ambiguous);
+          const pageMissing=/pageref$/.test(command)&&entries.some(entry=>entry.page==null);
+          dom.dataset.referenceAnchor=entries[0]?.anchor??'';
+          dom.dataset.referenceState=missing?'missing':pageMissing?'page-unavailable':'resolved';
+          dom.dataset.referenceLink=config.nameinlink?'full':'number';
+          dom.textContent=text;
+          dom.classList.toggle('missing',missing||pageMissing);
+          dom.dataset.tooltip=serializeReference(node.attrs);
+          return;
+        }
+        const extended=['nameref','Nameref','ztitleref','vref','Vref','vpageref','Vpageref',
+          'fref','Fref','upref','zref','zcheck','zvref','Zvref','zvpageref','Zvpageref'];
+        if(extended.includes(command)){
+          const labels=collect();
+          const entries=referenceKeys(node.attrs).map(key=>referenceEntry(labels,key,editor));
+          const first=entries[0];
+          target=first?.item??null;
+          const missing=entries.some(entry=>entry.missing||entry.ambiguous);
+          const property=command==='zref'?zrefProperty(node.attrs.options):'number';
+          const page=command.endsWith('pageref')||command==='vpageref'||command==='Vpageref'||
+            command==='zvpageref'||command==='Zvpageref'||(command==='zref'&&property==='page');
+          const title=['nameref','Nameref','ztitleref'].includes(command)||(command==='zref'&&property==='title');
+          const vario=/^(?:vref|Vref|zvref|Zvref)$/.test(command);
+          const name=vario?fallbackName(first?.kind):'';
+          const number=first?.number??null;
+          const current=vario?pageInfoAt(editor,editor.state.selection.from):null;
+          const language=cleverefConfig(editor.state.doc.attrs.layoutPreamble||'').language;
+          dom.dataset.referenceAnchor=first?.anchor??'';
+          dom.dataset.referenceState=missing?'missing':page?(first?.page?'resolved':'page-unavailable'):'resolved';
+          if(command==='upref')dom.dataset.referenceUpright='true';else delete dom.dataset.referenceUpright;
+          dom.textContent=command==='zcheck'?(missing?'':number??''):
+            missing?'??':vario?variorefText(name,number,first?.pageInfo,current?.value??null,language):
+            page?(first?.page??'?'):title?(first?.title||number||'??'):
+            name?[name,number].filter(Boolean).join(' '):number??'??';
+          dom.classList.toggle('missing',missing||(page&&!first?.page));
+          dom.dataset.tooltip=serializeReference(node.attrs);
+          return;
+        }
+        target=collect().find(item=>item.key===node.attrs.key)??null;
+        if(target&&!target.external)target.page=pageInfoAt(editor,target.position)?.text??null;
         const number = target?.number ?? null;
-        const command=referenceCommand(node.attrs),page=command==='pageref';
-        const names={heading:t('节','Section'),figure:t('图','Figure'),table:t('表','Table'),equation:t('公式','Equation')};
-        dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?'page-unavailable':number?'resolved':'unnumbered';
-        dom.textContent=page?'?':command==='eqref'?`(${number??'?'})`:command==='autoref'&&number?(names[target.kind]??'')+' '+number:number??'?';
-        dom.classList.toggle('missing', !number || page);
-        dom.dataset.tooltip=serializeReference(node.attrs)+(page?' — '+t('页码需由 LaTeX 编译确定','Page number requires LaTeX compilation'):'');
+        const page=command==='pageref';
+        const pageText=target?.page??null;
+        dom.dataset.referenceAnchor=target?.anchor??'';
+        dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?(pageText?'resolved':'page-unavailable'):number?'resolved':'unnumbered';
+        dom.textContent=page?(pageText??'?'):command==='eqref'?`(${number??'?'})`:command==='autoref'?(number?[fallbackName(target?.type??target?.kind),number].filter(Boolean).join(' '):'?'):number??'?';
+        dom.classList.toggle('missing', Boolean(target?.ambiguous)||!target||(page?!pageText:number==null));
+        dom.dataset.tooltip=serializeReference(node.attrs)+(page&&!pageText?' — '+t('页码需由 LaTeX 编译确定','Page number requires LaTeX compilation'):'');
       };
       render();
       dom.refreshRef = render;
+      const onLayout=()=>render();
+      window.addEventListener('lineae-layout',onLayout);
       dom.addEventListener('mousedown', event => {
         const position = getPos();
         if (typeof position !== 'number') return;
@@ -160,6 +302,7 @@ export const Ref = Node.create({
           render();
           return true;
         },
+        destroy(){window.removeEventListener('lineae-layout',onLayout);},
         ignoreMutation: () => true,
       };
     };
@@ -318,64 +461,88 @@ export const TableOfContents = Node.create({
       dom.contentEditable = 'false';
       let rows = [];
       let retry = 0;
+      let pagesFrame = 0;
       let currentKeys = '';
-      const updateLeaderSpacing = () => {
-        const leader = [...dom.querySelectorAll('.toc-leader')].find(element => getComputedStyle(element).display !== 'none');
+      const leaderSpacing = () => {
+        const leader = dom.querySelector('.toc-entry:not([data-toc-special="true"]) .toc-leader');
         if (!leader) return;
         const style = getComputedStyle(leader);
         const context = document.createElement('canvas').getContext('2d');
         context.font = style.font || [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
-        const dotStep = context.measureText('.').width + Number.parseFloat(style.fontSize) / 2;
-        dom.style.setProperty('--toc-dotsep', dotStep + 'px');
+        return (context.measureText('.').width + Number.parseFloat(style.fontSize) / 2) + 'px';
       };
       // The entry's font (zoom, bold face) is finalized after the page lays out,
       // so the glue is re-measured on every layout pass and only rebuilt when
       // the width actually changes.
       const mixRows = () => {
+        const changes = [];
         for (const row of rows) {
           if (!row.cjk || !row.element?.isConnected) continue;
           const width = tocGlueWidth(row.element, row.cjk);
           if (!(width > 0) || (row.mixed && Math.abs(width - row.width) < 0.01)) continue;
+          changes.push({row,width});
+        }
+        for (const {row,width} of changes) {
           mixTocText(row.element, row.text, width);
           row.width = width;
           row.mixed = true;
         }
       };
       const updatePages = () => {
+        pagesFrame = 0;
+        if (!dom.isConnected) return;
         mixRows();
         const page = editor.view.dom.closest('.document-page');
         const sheet = page?.querySelector('.document-sheet');
         if (!page || !sheet) return;
-        updateLeaderSpacing();
-        const pageRect = page.getBoundingClientRect();
-        const pitch = sheet.offsetHeight + (Number.parseFloat(getComputedStyle(page).getPropertyValue('--page-gap')) || 0);
-        const zoom = pageRect.width / page.offsetWidth || 1;
+        const dotStep = leaderSpacing();
+        let pageRect, pitch, zoom;
         let unresolved = false;
-        rows.forEach(row => {
-          const node = editor.view.nodeDOM(row.position) ?? editor.view.dom.querySelector(`[data-heading-position="${row.position}"]`);
-          const rect = node?.getBoundingClientRect?.();
+        const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
+        const frontmatter = page.dataset.frontmatter === 'true' || mainStart !== null;
+        const numbers = rows.map(row => {
           let index = pageIndexAtSourcePosition(editor.view, row.position);
-          if (index == null && rect?.height) index = Math.floor((rect.top - pageRect.top) / zoom / pitch);
+          if (index == null) {
+            if (!pageRect) {
+              pageRect = page.getBoundingClientRect();
+              pitch = sheet.offsetHeight + (Number.parseFloat(getComputedStyle(page).getPropertyValue('--page-gap')) || 0);
+              zoom = pageRect.width / page.offsetWidth || 1;
+            }
+            const node = editor.view.nodeDOM(row.position) ?? editor.view.dom.querySelector(`[data-heading-position="${row.position}"]`);
+            const rect = node?.getBoundingClientRect?.();
+            if (rect?.height) index = Math.floor((rect.top - pageRect.top) / zoom / pitch);
+          }
           if (index == null || index < 0) { unresolved = true; index = -1; }
-          const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
-          const frontmatter = page.dataset.frontmatter === 'true' || mainStart !== null;
           const pageIndex = row.matter === 'main' && mainStart !== null && index >= 0 && index < mainStart
             ? mainStart : index;
-          row.page.textContent = pageIndex >= 0
+          return pageIndex >= 0
             ? displayPageNumber(pageIndex, { frontmatter, mainStart }).text
             : '';
         });
-        if (unresolved && retry < 3) { retry += 1; requestAnimationFrame(updatePages); }
+        if (dotStep && dom.style.getPropertyValue('--toc-dotsep') !== dotStep) dom.style.setProperty('--toc-dotsep', dotStep);
+        rows.forEach((row,i) => {
+          if (row.page.textContent !== numbers[i]) row.page.textContent = numbers[i];
+        });
+        if (unresolved && retry < 3) { retry += 1; schedulePages(); }
         else retry = 0;
       };
-      const render = () => {
+      // The NodeView may be rebuilt and refreshed before its new document
+      // has even been attached. Measure the connected entries together.
+      const schedulePages = () => {
+        if (!pagesFrame) pagesFrame = requestAnimationFrame(updatePages);
+      };
+      const render = (afterEdit=false) => {
         const preamble = editor.state.doc.attrs.layoutPreamble || '';
         const chinese = resolveChineseProfile({ preamble });
         const cjk = chinese.enabled ? resolveCjkOptions(preamble, chinese) : null;
         const model = buildTocModel(editor.state.doc);
         const chapters = Boolean(model.chapters);
         const keys = model.entries.map(item => `${item.position}:${item.command}:${item.displayLabel || item.number}:${item.tocText}`).join('|');
-        if (keys === currentKeys) { updatePages(); return; }
+        if (keys === currentKeys) {
+          // Pagination publishes the settled coordinates after a text edit.
+          if (!afterEdit) schedulePages();
+          return;
+        }
         const focusPosition = document.activeElement?.closest?.('.toc-entry')?.dataset?.headingPosition;
         currentKeys = keys;
         dom.replaceChildren();
@@ -427,12 +594,11 @@ export const TableOfContents = Node.create({
           dom.append(gap, row);
           return {position:item.position,page:pageNumber,matter:item.matter,element:content,text:item.tocText ?? item.text,cjk,mixed:false,width:-1};
         });
-        updatePages();
-        if (rows.some(row => !row.mixed)) requestAnimationFrame(mixRows);
+        schedulePages();
         if (focusPosition) dom.querySelector(`.toc-entry[data-heading-position="${focusPosition}"]`)?.focus();
       };
       render();
-      const layout = () => { retry = 0; updatePages(); };
+      const layout = () => { retry = 0; schedulePages(); };
       window.addEventListener('lineae-layout',layout);
       // Glue widths depend on the web fonts; measure again once they settle.
       document.fonts?.ready?.then(() => { if (dom.isConnected) mixRows(); });
@@ -441,13 +607,16 @@ export const TableOfContents = Node.create({
         dom,
         ignoreMutation: () => true,
         stopEvent:event=>Boolean(event.target.closest?.('.toc-entry')),
-        destroy:()=>window.removeEventListener('lineae-layout',layout),
+        destroy:()=>{
+          cancelAnimationFrame(pagesFrame);
+          window.removeEventListener('lineae-layout',layout);
+        },
       };
     };
   },
 });
 
-export function refreshReferences(root, editor) {
+export function refreshReferences(root, editor, afterEdit=false) {
   if(editor){
     const numbering=documentNumbers(editor.state.doc);
     for(const [position,item] of numbering.objects){
@@ -461,7 +630,7 @@ export function refreshReferences(root, editor) {
   }
   root.querySelectorAll('[data-ref-view]').forEach(element => element.refreshRef?.());
   root.querySelectorAll('[data-cite-view]').forEach(element => element.refreshCite?.());
-  root.querySelectorAll('[data-toc-view]').forEach(element => element.refreshToc?.());
+  root.querySelectorAll('[data-toc-view]').forEach(element => element.refreshToc?.(afterEdit));
 }
 
 export function installDocumentOutline(editor) {
