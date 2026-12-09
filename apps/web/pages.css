@@ -53,7 +53,7 @@ button:active { transform:scale(.97); }
 select { max-width:115px; background:var(--lineae-field); }
 select :is(option,optgroup) { background:var(--lineae-field); color:inherit; }
 :root[data-theme="dark"] select:where(:not([multiple],[size])) :is(option,optgroup) {
-  background:var(--lineae-field); color:var(--lineae-ink);
+  background:var(--lineae-raised); color:var(--lineae-ink);
 }
 :root[data-theme="dark"] select:where(:not([multiple],[size])) :is(option,optgroup):disabled {
   color:var(--lineae-muted);
@@ -67,10 +67,13 @@ select :is(option,optgroup) { background:var(--lineae-field); color:inherit; }
   }
   :root[data-theme="dark"] select:where(:not([multiple],[size]))::picker(select) {
     appearance:base-select; border:1px solid var(--lineae-border); border-radius:8px;
-    background:var(--lineae-field); color:var(--lineae-ink);
+    background:var(--lineae-raised); color:var(--lineae-ink);
   }
-  :root[data-theme="dark"] select:where(:not([multiple],[size])):open option:enabled:is(:checked,:hover,:focus-visible) {
+  :root[data-theme="dark"] select:where(:not([multiple],[size])):open option:enabled:is(:hover,:focus-visible) {
     background:var(--lineae-hover);
+  }
+  :root[data-theme="dark"] select:where(:not([multiple],[size])):open option:enabled:checked {
+    background:var(--lineae-selected); color:var(--lineae-on-selected);
   }
 }
 .open { position:relative; overflow:hidden; }

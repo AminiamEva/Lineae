@@ -1668,11 +1668,12 @@ async function verifySelectionGeometry(page, paper, importSource) {
         const option=getComputedStyle(element.querySelector('option:enabled:not(:checked,:hover,:focus-visible)'));
         if(!themedPicker)return [option.backgroundColor,option.color];
         const picker=getComputedStyle(element,'::picker(select)');
-        return [option.backgroundColor,option.color,picker.backgroundColor,picker.color];
+        const selected=getComputedStyle(element.querySelector('option:checked'));
+        return [option.backgroundColor,option.color,picker.backgroundColor,picker.color,selected.backgroundColor];
       },themedPicker);
-      const colors=['rgb(48, 48, 48)','rgb(237, 237, 237)'];
-      assert.deepEqual(popupColors,themedPicker?[...colors,...colors]:colors,
-        `The ${attribute} menu uses Lineae's dark field and text colors`);
+      const colors=['rgb(44, 44, 44)','rgb(237, 237, 237)'];
+      assert.deepEqual(popupColors,themedPicker?[...colors,...colors,'rgb(56, 60, 56)']:colors,
+        `The ${attribute} menu uses Lineae's dark popup and selection colors`);
       if(themedPicker)await page.keyboard.press('Escape');
     }
     await bodyCommand('frac');
