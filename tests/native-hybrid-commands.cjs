@@ -31,7 +31,7 @@ module.exports=async function checkCommands(page,{hybrid=true}={}) {
       const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),out=[];
       while(walker.nextNode()){
         const n=walker.currentNode;
-        if(/^(Lead |Bold|tail|After)/.test(n.data) && !n.parentElement.closest('math-field'))out.push(glyphPoint(n));
+        if(/^(Lead\b|Bold|tail|After)/.test(n.data) && !n.parentElement.closest('math-field'))out.push(glyphPoint(n));
       }
       const radicalX=el.querySelector('math-field')?.shadowRoot?.querySelector('.ML__mathit')?.firstChild;
       if(radicalX?.nodeType===3)out.push(glyphPoint(radicalX));
@@ -138,7 +138,7 @@ module.exports.checkBoundaries=async function checkBoundaries(page){
   const content=await pm.evaluate(el=>el.editor.getJSON().content);
   const breakAt=content.findIndex(n=>n.type==='pageBreak');
   assert.ok(breakAt>0 && content[breakAt-1].content.at(-1).text==='First',JSON.stringify(content));
-  assert.equal(content[breakAt+1].content.map(n=>n.text).join(''),'Tail\\next');
+  assert.deepEqual(content[breakAt+1].content.map(n=>n.type==='text'?n.text:n.type),['Tail','hardBreak','next']);
   await type('$z');await key('Shift+ArrowLeft');await choose('left');await type('()');
   const field=pm.locator('.math-inline math-field').last();
   assert.match(await field.evaluate(f=>f.value),/\\left\(z\\right\)/);
