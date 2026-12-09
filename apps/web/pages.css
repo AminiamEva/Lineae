@@ -1767,6 +1767,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 }
 .ribbon-tab-row > button:disabled { opacity:.32; cursor:default; }
 .ribbon[data-ribbon-page] .ribbon-tabs {
+  --ribbon-tab-radius:10px;
   min-width:0;
   flex-wrap:nowrap;
   justify-content:safe center;
@@ -1777,7 +1778,7 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .ribbon[data-ribbon-page] .ribbon-tabs button {
   min-height:var(--ribbon-control-height);
   padding-inline:8px;
-  border-radius:var(--ribbon-control-radius);
+  border-radius:var(--ribbon-tab-radius);
   font-weight:500;
 }
 .ribbon[data-ribbon-page] :is(.ribbon-tabs,.tools) button:where(:hover:not(:disabled)) {
