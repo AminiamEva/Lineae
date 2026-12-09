@@ -1098,9 +1098,9 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await paper.locator(':scope > p').filter({hasText:/^Before fence$/}).click();
     await page.keyboard.press('End');
     await page.keyboard.type('```');
-    await paper.locator('.math-display math-field').waitFor();
-    assert.equal(await paper.locator('math-field').count(),1,'Triple backtick inserts one display formula');
-    assert.equal(await paper.locator('pre code').count(),0,'Triple backtick no longer converts the paragraph to code');
+    await paper.locator('pre code').waitFor();
+    assert.equal(await paper.locator('math-field').count(),0,'Code fences keep math fields out of the paragraph');
+    assert.equal(await paper.locator('pre code').count(),1,'Triple backtick opens one code block');
     assert.equal(await paper.locator(':scope > p').filter({hasText:/^Before fence$/}).count(),1,
       'Triple backtick preserves the preceding paragraph without a stray backtick or code mark');
 
@@ -2575,10 +2575,10 @@ A & B \\
       const right=element.getBoundingClientRect().right;
       return [...element.querySelectorAll('li')].every(item=>item.getBoundingClientRect().left<right-20);
     }),'Deep mixed lists retain room for text');
-    const nineLevels=Array.from({length:9},(_,index)=>index%2?'enumerate':'itemize');
-    await importSource(nineLevels.map(kind=>'\\begin{'+kind+'}\n\\item Level\n').join('')+
-      nineLevels.slice().reverse().map((kind,index)=>(index===0?'\\item Extra\n':'')+'\\end{'+kind+'}\n').join(''));
-    await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror li').length===10);
+    const fiveLevels=Array.from({length:5},(_,index)=>index%2?'enumerate':'itemize');
+    await importSource(fiveLevels.map(kind=>'\\begin{'+kind+'}\n\\item Level\n').join('')+
+      fiveLevels.slice().reverse().map((kind,index)=>(index===0?'\\item Extra\n':'')+'\\end{'+kind+'}\n').join(''));
+    await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror li').length===6);
     const deepestDepth=()=>page.evaluate(()=>Math.max(...[...document.querySelectorAll('.ProseMirror li')].map(item=>{
       let depth=1;
       for(let parent=item.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='LI')depth++;
@@ -2589,9 +2589,9 @@ A & B \\
     await revealToolbar(page); await page.locator('[data-group=format]').click();
     const indentList=page.getByRole('button',{name:/^(Indent list item|列表降一级)$/});
     await indentList.click();
-    assert.equal(await deepestDepth(),10,'Lists can sink to the tenth level');
+    assert.equal(await deepestDepth(),6,'Mixed lists can sink to the sixth level');
     await indentList.click();
-    assert.equal(await deepestDepth(),10,'Lists stop at the tenth level');
+    assert.equal(await deepestDepth(),6,'Mixed lists stop at the TeX list depth limit');
     await importSource('Before $x$ after');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent.includes('Before') && document.querySelector('[data-math-view]')?.dataset.latex==='x');
     await page.locator('math-field').evaluate(field=>{field.focus();field.executeCommand('moveToMathfieldEnd');});

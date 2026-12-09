@@ -125,7 +125,7 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
 .tex-indent-setting {display:flex;align-items:center;gap:4px;margin-left:auto;white-space:nowrap;cursor:pointer}
 .tex-indent-setting input {margin:0}
 .tex-foot .tex-format {margin-left:0}
-.tex-modes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:194px;gap:2px;box-sizing:border-box}
+.tex-modes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:210px;gap:2px;box-sizing:border-box}
 .document-status .tex-modes button {display:flex;justify-content:center;align-items:center;min-width:0;min-height:19px;padding:1px 4px;white-space:nowrap}
 .document-status .tex-modes button:hover:not([aria-pressed=true]) {background:var(--lineae-hover)}
 .document-status .tex-modes button:focus-visible {outline:2px solid var(--lineae-focus);outline-offset:1px}
@@ -134,7 +134,7 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
   .tex-actions {gap:2px;flex:none}
   .tex-foot {gap:6px;padding-inline:8px}
   .tex-foot .tex-format {display:none}
-  .tex-modes {width:150px}
+  .tex-modes {width:162px}
   .document-status .tex-modes button {padding-inline:2px}
 }
 @media(max-width:420px) {
@@ -228,3 +228,5 @@ header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;
 @media (max-width:420px) {
   .document-status .theme-toggle,.document-status .pagination-toggle {display:none;}
 }
+
+.document-status #settings-open + .document-status-metrics { border-inline-start:1px solid var(--lineae-divider); padding-inline-start:6px; }

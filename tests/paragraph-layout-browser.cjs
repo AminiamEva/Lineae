@@ -59,7 +59,7 @@ async function checkOrdinarySpaces(page) {
       Math.abs(dot.top+dot.height/2-space.top-space.height/2)<1;
    });
   };
-  return a && b && Math.abs(a.left-b.left)<1 && centered(' ',false) && centered('\u00a0',true) &&
+  return a && b && b.left>a.left+1 && centered(' ',false) && centered('\u00a0',true) &&
     circles.filter(circle=>circle.getAttribute('fill')==='none').length===1;
  },null,{timeout:5000});
 
@@ -77,8 +77,9 @@ async function checkOrdinarySpaces(page) {
  assert.deepEqual(await paragraphs(),edited);
  await page.locator('[data-source-mode=source]').click();
  const draft=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n').trimEnd();
- assert.equal(draft.replace(/( 发 {3})\n{2,} {2}\n{2,}(?=  D)/,'$1\n\n  \n\n'),
-   source.replace('发\n\n  \n\nAB',' 发   \n\n  \n\n  D\n\nA B').trimEnd());
+ const explicit='\\space{}';
+ const expected=source.replace('发\n\n  \n\nAB',explicit+'发'+explicit.repeat(3)+'\n\n  \n\n'+explicit.repeat(2)+'D\n\nA B').trimEnd();
+ assert.equal(draft.replace(/\n{2,} {2}\n{2,}/,'\n\n  \n\n'),expected);
  await page.locator('[data-source-mode=body]').click();
 }
 

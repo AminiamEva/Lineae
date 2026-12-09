@@ -167,6 +167,7 @@ export function installNativeTitleBlock({pages,context,commit,metrics,fontSize,e
     shown=result;
     lastWidth=sheet.getBoundingClientRect().width;
     for(const key of fieldNames){
+      if(key==='date')continue;
       for(const box of result.boxes[key]??[]){
         const b=document.createElement('button');
         b.type='button';b.className='native-title-hit';b.dataset.field=key;
@@ -200,7 +201,8 @@ export function installNativeTitleBlock({pages,context,commit,metrics,fontSize,e
     event.stopPropagation();
     if(event.isComposing||composing||event.keyCode===229){confirming=true;return;}
     if(event.key==='Escape'){event.preventDefault();close(true);return;}
-    if(event.key!=='Enter')return;
+    const exit=event.ctrlKey&&event.shiftKey&&!event.altKey&&event.code==='KeyJ';
+    if(event.key!=='Enter'&&!exit)return;
     event.preventDefault();
     if(confirming||!session)return;
     const {key,owner,initial}=session,value=input.value;
@@ -210,7 +212,7 @@ export function installNativeTitleBlock({pages,context,commit,metrics,fontSize,e
       if(!commit(owner,key,value)){message();return;}
       invalidate();
     }
-    if(key==='title')open('author');else close(true);
+    if(key==='title'&&!exit)open('author');else close(true);
   });
   input.addEventListener('input',position);
   input.addEventListener('blur',()=>{if(session)close();});

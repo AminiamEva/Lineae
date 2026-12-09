@@ -62,6 +62,21 @@ fn leave_maximized(window: &WebviewWindow) -> Result<(), String> {
 }
 
 fn place(window: &WebviewWindow, layout: &WindowLayout, placement: Placement) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if matches!(placement, Placement::Fill) {
+        extern "C" {
+            fn lineae_fill_window(window: *mut std::ffi::c_void);
+        }
+        let current = frame(window)?;
+        layout.0.lock().map_err(|_| "Window layout state is unavailable")?.get_or_insert(current);
+        let target = window.clone();
+        return window.run_on_main_thread(move || {
+            if let Ok(handle) = target.ns_window() {
+                // AppKit owns the window and animates its frame on the main thread.
+                unsafe { lineae_fill_window(handle) };
+            }
+        }).map_err(window_error);
+    }
     leave_maximized(window)?;
     let current = frame(window)?;
     {

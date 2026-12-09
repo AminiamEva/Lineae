@@ -43,6 +43,7 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
 
     const literal = await load('literal', 'Literal', '2026.11.22');
     assert.equal(literal.visible, true, 'literal date is displayed');
+    assert.equal(await date.evaluate(el=>el.isContentEditable),false);
     assert.equal(literal.text, '2026.11.22', 'literal date is preserved');
     assertFontSize(literal.fontSize, 12 * 96 / 72.27, '10pt article date uses 12 TeX points');
 
@@ -68,10 +69,12 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
     await page.waitForFunction(()=>document.querySelector('#document-meta .doc-title')?.textContent==='');
     const title=page.locator('#document-meta .doc-title');
     await title.fill('Yield 50%');
-    await title.press('Enter');
+    await title.press('Control+Shift+j');
+    assert.ok(await page.locator('.ProseMirror').evaluate(el=>el.contains(document.activeElement)));
     await page.locator('[data-source-mode=source]').click();
     const generated=await page.locator('.cm-content').innerText();
     assert.match(generated,/\\title\{Yield 50\\%\}/);
+    assert.ok(generated.includes('\\date{}'));
     assert.equal(generated.match(/\\maketitle\b/g)?.length,1);
 
     assert.deepEqual(errors, []);

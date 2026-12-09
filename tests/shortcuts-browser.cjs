@@ -59,9 +59,9 @@ const server=createServer(async(req,res)=>{
       assert.equal(await paper.evaluate(node=>node.editor.isActive('code')),false,'Double backtick leaves code mode off');
       assert.equal(await paper.locator('math-field').count(),0,'Double backtick does not insert a formula');
       await page.keyboard.press('Backquote');
-      await paper.locator('.math-display math-field').waitFor();
-      assert.equal(await paper.locator('math-field').count(),1,'Triple backtick inserts one display formula');
-      assert.equal(await paper.locator('pre code').count(),0,'Triple backtick does not create a code block');
+      await paper.locator('pre code').waitFor();
+      assert.equal(await paper.locator('math-field').count(),0,'Code fences do not create math fields');
+      assert.equal(await paper.locator('pre code').count(),1,'Triple backtick opens one code block');
       assert.equal((await paper.textContent()).includes('`'),false,'Triple backtick consumes the literal from the second press');
       assert.match(await paper.textContent(),/Backtick/,'Triple backtick preserves surrounding text');
 

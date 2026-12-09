@@ -239,7 +239,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         const space=measure(' ',local),em=parseFloat(local.fontSize),skip=options.spaceSkip;
         const factor = options.frenchSpacing ? 1 : spaceFactor / 1000;
         const extra = spaceFactor >= 2000 && !options.frenchSpacing;
-        emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space});
+        emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space,explicitSpace:match.explicitSpace});
         continue;
       }
       const jfmBox = metric && profile.cjk.box(metric, value, em);
@@ -979,7 +979,7 @@ export function installParagraphLayout(editor,profile){
         entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
         const spaceWidth=measure(' ',paragraphFont);
         for(const space of trailingSpaces){
-          const spacing=editable.hasAttribute('data-lua-document')?0:-(space.spaceWidth??spaceWidth);
+          const spacing=space.explicitSpace||editable.hasAttribute('data-lua-document')?0:-(space.spaceWidth??spaceWidth);
           entries.push(Decoration.inline(space.from,space.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+spacing+'px;text-indent:0'}));
           signature+='|space:'+space.from+','+space.to+','+spacing;
         }

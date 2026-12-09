@@ -144,7 +144,8 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     problemsLanguage = language;
     problems.hidden = !entries?.length;
     code.toggleAttribute('data-has-problems', !problems.hidden);
-    problemsTitle.textContent = t('问题','Problems');
+    const suggestionsCount = entries?.filter(entry => entry.severity === 'suggestion').length ?? 0;
+    problemsTitle.textContent = t('问题','Problems') + (suggestionsCount ? ' · ' + t(suggestionsCount+' 个建议', suggestionsCount+(suggestionsCount===1?' suggestion':' suggestions')) : '');
     problems.setAttribute('aria-label', problemsTitle.textContent);
     problemsList.replaceChildren(...(entries ?? []).map(entry => {
       const row = element('li', 'tex-problem');

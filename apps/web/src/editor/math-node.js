@@ -1,3 +1,4 @@
+import {group,trivia} from '../../latex/tblr.mjs';
 import {nativeOnlyAcceptance} from './native-surface/acceptance-mode.mjs';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {localizedTitle} from '../ui/localized-control.mjs';
@@ -11,6 +12,21 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 
+// Standard LaTeX builds every math style of an indexed radical. The cost
+// multiplies for nested indices; parallel radicals and square roots stay cheap.
+function indexedRootDepth(latex){
+  const roots=/\\sqrt\s*\[/g,ends=[];
+  let depth=0,match;
+  while((match=roots.exec(latex))){
+    while(ends.length && ends.at(-1)<=match.index)ends.pop();
+    const index=group(latex,roots.lastIndex-1,'[',']');
+    if(!index)continue;
+    const body=group(latex,trivia(latex,index.end));
+    ends.push(body?.end??index.end);
+    depth=Math.max(depth,ends.length);
+  }
+  return depth;
+}
 const integralLimits = /(?<!\\)\\(i{1,3}nt|oint|idotsint)(?![A-Za-z]|\s*\\(?:limits|nolimits|displaylimits)(?![A-Za-z]))/g;
 const projectedIntegralLimits = /(\\(?:i{1,3}nt|oint|idotsint))\\displaylimits(?![A-Za-z])/g;
 
@@ -799,6 +815,17 @@ export const MathNode = Node.create({
         const latex = containedMathLatex(node.attrs.latex, value, field, options) ?? documentValue(value);
         lastFieldValue = field.value;
         if (node.attrs.latex === latex) return;
+        if(latex.includes('\\sqrt[')){
+          const depth=indexedRootDepth(latex);
+          if(depth>8 && depth>indexedRootDepth(node.attrs.latex)){
+            field.setValue(mathFieldSource(node.attrs.latex,options),{silenceNotifications:true});
+            lastFieldValue=field.value;
+            field.dispatchEvent(new Event('lineae-after-math-history'));
+            const status=document.querySelector('#status');
+            if(status){status.hidden=false;status.textContent=t('带根指数的根式最多嵌套八层','Indexed radicals support eight nested levels');}
+            return;
+          }
+        }
         fieldSpelling.set(field, {latex, value});
         // Updating the atom's attribute keeps its mapped decorations and focused field.
         editor.view.dispatch(editor.state.tr.setNodeAttribute(position, 'latex', latex)

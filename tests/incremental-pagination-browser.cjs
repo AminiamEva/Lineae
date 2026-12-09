@@ -621,18 +621,23 @@ async function verifySpacing(browser,url){
     await page.keyboard.press('End');
     for(let i=0;i<3;i++)await page.keyboard.press('Enter');
     await page.keyboard.type('Inserted');
-    assert.equal(await page.locator('.ProseMirror > p[data-baseline-space="2"]').count(),1);
+    assert.equal(await page.locator('.ProseMirror > p[data-blank-line="true"]').count(),2);
     await page.locator('[data-source-mode=split]').evaluate(button=>button.click());
     const code=page.locator('.cm-content');
     await code.waitFor();
-    assert.match(await code.textContent(),/\\vspace\{2\\baselineskip\}/);
+    assert.equal((await code.textContent()).split('\\strut{}').length-1,2);
+    assert.doesNotMatch(await code.textContent(),/\\vspace/);
+    await code.click();
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
+    await page.keyboard.insertText('\\vspace{2\\baselineskip}\n');
     const suggestion=page.locator('.tex-problem[data-severity=suggestion]');
     await suggestion.waitFor();
     await page.locator('#settings-open').evaluate(button=>button.click());
     await page.locator('[data-setting="interface.suggestions"]').uncheck();
     await page.locator('#settings-apply').click();
     await suggestion.waitFor({state:'detached'});
-    assert.match(await code.textContent(),/\\vspace\{2\\baselineskip\}/);
+    assert.equal((await code.textContent()).split('\\strut{}').length-1,2);
   }finally{await page.close();}
 }
 

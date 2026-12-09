@@ -1503,6 +1503,11 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     syncPresentation();renderStatus();
     try {
       const doc=richEditor?.editor?.state.doc;
+      if(observingDocument() && doc?.childCount===1 && doc.firstChild.type.name==='paragraph' && !doc.firstChild.content.size && !document.hidden){
+        // Give the editable sheet its first paint before projecting an empty source.
+        await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+        if(attempt!==generation)return;
+      }
       const initial=await readSnapshot();
       if(attempt!==generation)return;
       wantedSource=initial.source;wantedSnapshot=initial;

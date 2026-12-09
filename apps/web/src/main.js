@@ -734,7 +734,9 @@ const Shortcuts = Extension.create({
         const continued=backticks && now-backticks.time<650 && backticks.doc===view.state.doc && backticks.pos===from && from===to;
         if (continued && backticks.count===2 && view.state.doc.textBetween(from-1,from)==='`') {
           backticks=null;
-          insertFormula(editor,true,'',{from:from-1,to:from});
+          const chain=editor.chain().deleteRange({from:from-1,to:from});
+          if(parent.content.size>1)chain.splitBlock();
+          chain.setCodeBlock().run();
         } else if (continued && backticks.count===1) {
           // The first press only changed stored marks. Do not let that code
           // mark leak into the literal produced by the second press.
@@ -911,7 +913,7 @@ const Shortcuts = Extension.create({
           return true;
         }
         if (listItemDepthAt(selection.$from)) {
-          if (indentListItem(this.editor)) return true;
+          if (!canIndentList(this.editor,listItemLevelAt) || indentListItem(this.editor)) return true;
           // A single-item list has no previous sibling to sink under. Fall back
           // to plain text indentation instead of letting Tab move the focus
           // out of the editor.
@@ -974,8 +976,16 @@ editor=new Editor({
 });
 function installMarginSelection(editor,page,paper) {
   let drag=null;
+  const listRowAt=y=>document.elementsFromPoint(paper.getBoundingClientRect().right-2,y).find(el=>el.matches('li p') && paper.contains(el));
   const blockAt=(clientY)=>{
     const paperRect=paper.getBoundingClientRect();
+    const listRow=listRowAt(clientY);
+    if(listRow){
+      const pos=editor.view.posAtDOM(listRow,0),bounds=listRow.getBoundingClientRect();
+      const start=editor.view.posAtCoords({left:bounds.left+1,top:clientY});
+      const end=visualLineEnd(editor.view,listRow,bounds.right+1,clientY);
+      if(end && start)return {from:Math.max(pos,start.pos),to:pos+end.offset};
+    }
     const hit=editor.view.posAtCoords({left:paperRect.left+2,top:clientY});
     if (!hit) return null;
     const $pos=editor.state.doc.resolve(Math.max(0,Math.min(hit.pos,editor.state.doc.content.size)));
@@ -1030,7 +1040,8 @@ function installMarginSelection(editor,page,paper) {
       }
       return;
     }
-    if (event.clientX>=paperRect.left || event.clientX<pageRect.left) return;
+    const marginEdge=listRowAt(event.clientY)?.getBoundingClientRect().left??paperRect.left;
+    if (event.clientX>=marginEdge || event.clientX<pageRect.left) return;
     const block=blockAt(event.clientY);
     if (!block) return;
     event.preventDefault();
@@ -1365,7 +1376,7 @@ const sourceView = createSourceWorkspace({
   },
   onPreviewZoom: value => setZoom(value),
   onChange: () => { syncPending = true; scheduleEngine(); projectExplorer?.changed(); nativeTexPreview?.refresh(); ctexControl?.refresh(); scheduleDesktopTitle(); },
-  onLayout: () => { updateSourceButton(); nativeTexPreview?.documentModeChanged?.(); },
+  onLayout: () => { updateSourceButton(); nativeTexPreview?.documentModeChanged?.(); syncViewZoom(); },
   onStatusChange:()=>documentStatus?.schedule(),
   metadata: () => ({name: filename, saved: savedSource}),
 });
@@ -1448,21 +1459,16 @@ function usesSourceProjection() {
 }
 function splitSpacedParagraph(editor) {
   const {empty,$from}=editor.state.selection;
-  const xe=activeEngine==='xelatex'&&!document.body.classList.contains('native-tex-hybrid');
+  const supportedEngine=['xelatex','lualatex'].includes(activeEngine);
   if(!empty || !$from.depth || !['doc','projectRegion'].includes($from.node(-1).type.name) ||
      $from.parent.type.name!=='paragraph' || editor.view.composing ||
-     (!xe&&!document.body.classList.contains('native-tex-rich-edit')) || $from.parentOffset!==0)return false;
+     (!supportedEngine&&!document.body.classList.contains('native-tex-rich-edit')) || $from.parentOffset!==0)return false;
   const previous=$from.before();
-  const preceding=$from.node(-1).maybeChild($from.index(-1)-1);
-  if(xe&&typeof preceding?.attrs.blankLine==='number'&&!preceding.content.size&&preceding.attrs.blankLine<9999){
-    editor.view.dispatch(editor.state.tr.setNodeAttribute(previous-preceding.nodeSize,'blankLine',preceding.attrs.blankLine+1));
-    return true;
-  }
   return editor.chain().splitBlock().command(({tr})=>{
     // At the start of existing text the suffix moves right on every split.
     // Each empty left half needs its own TeX line, just as on an empty page.
     const line=tr.doc.nodeAt(previous);
-    if(!line.attrs.blankLine)tr.setNodeAttribute(previous,'blankLine',xe?1:true);
+    if(!line.attrs.blankLine)tr.setNodeAttribute(previous,'blankLine',true);
     tr.setSelection(TextSelection.create(tr.doc,previous+line.nodeSize+1));
     return true;
   }).run();
@@ -1509,7 +1515,7 @@ function standaloneParagraphEdit(tr) {
     a.parent.content.cut(a.parentOffset,oldEnd-a.start()).content.every(node=>node.isText||node.type.name==='math') &&
     b.parent.content.cut(b.parentOffset,newEnd-b.start()).content.every(node=>node.type.name==='math'||(node.isText &&
       (!node.marks.length || priorRuns.some(run=>run.sameMarkup(node)) ||
-        node.marks.every(mark=>mark.type.name==='breakableWord'))));
+        node.marks.every(mark=>['breakableWord','typedSpace'].includes(mark.type.name)))));
   return inline ? a.index(0) : -1;
 }
 function refuseStandaloneWriteback() {
@@ -2209,7 +2215,12 @@ const metaDate=document.createElement('div');metaDate.className='doc-date';
 metaBar.append(metaTitle,metaAuthor,metaDate);documentPage.prepend(metaBar);
 function editMeta(element,key){
   element.contentEditable='true';element.spellcheck=false;
-  element.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();element.blur();}});
+  element.addEventListener('keydown',event=>{
+    if(event.isComposing)return;
+    if(event.ctrlKey && event.shiftKey && !event.altKey && event.code==='KeyJ'){
+      event.preventDefault();event.stopPropagation();element.blur();editor.commands.focus('start');
+    }else if(event.key==='Enter'){event.preventDefault();element.blur();}
+  });
   element.addEventListener('blur',()=>{
     const value=element.textContent.trim();
     if(value!==metaDisplay(readMeta(key)))writeMeta(key,value);
@@ -2223,13 +2234,7 @@ function todayText(){
   return new Intl.DateTimeFormat(locale,{year:'numeric',month:'long',day:'numeric'}).format(new Date());
 }
 function displayDate(raw){return raw.replace(/\\today\b/g,todayText()).trim();}
-metaDate.contentEditable='true';metaDate.spellcheck=false;
-metaDate.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();metaDate.blur();}});
-metaDate.addEventListener('blur',()=>{
-  const value=metaDate.textContent.trim();
-  if(value!==metaDateDisplay)writeMeta('date',value);
-  else renderMeta();
-});
+metaDate.contentEditable='false';
 function metaDisplay(raw){
   const nodes=importBlocks(raw);
   const text=node=>node.type==='text'?node.text:(node.content??[]).map(text).join('');
@@ -2779,11 +2784,22 @@ async function readStandalone(file) {
   catch {throw new DOMException(t('文件编码不受支持，请选择 UTF-8 文件','Unsupported file encoding. Select a UTF-8 file.'),'EncodingError');}
   return {bytes,hadBom,text};
 }
-async function openStandalone(file,handle,contents,ask=true) {
-  const loaded=contents??await readStandalone(file);
-  const key=await engineStorageKey(file.name,loaded.bytes,handle).catch(()=>null);
-  if(!await approveDocumentReplacement(ask))return;
-  mountStandalone(file,handle,loaded,key);
+async function openStandalone(file,handle,ask=true) {
+  const progress=document.createElement('dialog');
+  progress.className='file-load-progress';
+  progress.setAttribute('aria-label',t('正在打开文件','Opening file'));
+  const word=document.createElement('span');
+  word.setAttribute('aria-hidden','true');
+  progress.append(word);
+  document.body.append(progress);
+  progress.addEventListener('cancel',event=>event.preventDefault());
+  progress.showModal();
+  try {
+    const loaded=await readStandalone(file);
+    const key=await engineStorageKey(file.name,loaded.bytes,handle).catch(()=>null);
+    if(!await approveDocumentReplacement(ask))return;
+    mountStandalone(file,handle,loaded,key);
+  } finally {progress.close();progress.remove();}
 }
 function mountStandalone(file,handle,{hadBom,text},key) {
   load(text);
@@ -2868,6 +2884,7 @@ async function replaceWithNewDocument(text) {
   loadNewDocument(text);
   templatePicker?.finish();
   startPage?.finish();
+  if(text===DEFAULT_DOCUMENT_SOURCE)editor.view.focus();
 }
 function loadNewDocument(text) {
   if(!sourceView.hidden)setSourceMode(false,{focus:false});
@@ -2906,8 +2923,7 @@ async function pickDocument() {
     const [handle]=await window.showOpenFilePicker({types:[{description:'LaTeX',accept:{'text/plain':['.tex']}}],multiple:false});
     selected=true;
     const file=await handle.getFile();
-    const contents=await readStandalone(file);
-    await openStandalone(file,handle,contents);
+    await openStandalone(file,handle);
     return true;
   } catch(error) {
     if(selected){reportFileError(error);return true;}
@@ -2940,7 +2956,7 @@ window.addEventListener('beforeunload',event=>{
   event.returnValue='';
 });
 async function importSelectedFile(file,ask){
-  try {await withDocumentReplacement(()=>openStandalone(file,null,undefined,ask));}
+  try {await withDocumentReplacement(()=>openStandalone(file,null,ask));}
   catch(error){reportFileError(error);}
 }
 inputFilePicker.addEventListener('cancel',()=>{browsingForFile=false;});
@@ -3142,7 +3158,7 @@ function showCommands(field=null,native=null) {
       if(native==='text')return nativeTexPreview.insertLiteralText('\\');
       if(native==='math')return nativeTexPreview.runMathCommand('backslash');
       if(math)return insertLiveMath(math,'\\backslash');
-      return insertTextCommand('textbackslash');
+      return editor.commands.setHardBreak();
     },
   });
 }
@@ -3430,7 +3446,6 @@ const footer=document.createElement('footer');footer.className='document-status'
 const statusItems=document.createElement('div');statusItems.className='document-status-items';
 documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview,
   getSource:()=>projectFileKind==='bib'?'':source(),
-  showSuggestions:()=>config.value.interface.suggestions,
   openProblems:()=>{if(sourceView.hidden)setSourceMode(true);else sourceView.focusProblems();},
 });
 const saveProgress=document.createElement('span');
@@ -3534,7 +3549,7 @@ function updatePaginationButton(){
 function scale() {
   const value=Number(zoom.value);
   documentPage.style.zoom=value/100;
-  sourceView.setPreviewZoom(value);
+  if(sourceView.split)sourceView.setPreviewZoom(value);
   nativeTexPreview?.setDocumentZoom?.(value);
   percent.textContent=zoom.value+'%';
   zoomOut.disabled=value<=Number(zoom.min);
@@ -3542,16 +3557,21 @@ function scale() {
   documentStatus.schedule();
 }
 window.addEventListener('resize',scale);
-let wheelZoom = config.value.interface.zoom;
+let documentZoom=config.value.interface.zoom,splitZoom=100;
+let wheelZoom = documentZoom;
+function syncViewZoom(){
+  setZoom(sourceView.split?splitZoom:documentZoom);
+}
 let zoomSaveTimer;
 zoom.value = String(wheelZoom);
 function saveZoom() {
   clearTimeout(zoomSaveTimer);
   const value = Number(zoom.value);
-  if (value !== config.value.interface.zoom) config.updateInterface({zoom:value});
+  if (!sourceView.split && value !== config.value.interface.zoom) config.updateInterface({zoom:value});
 }
 function setZoom(value) {
   wheelZoom = Math.max(50, Math.min(300, value));
+  if(sourceView.split)splitZoom=wheelZoom;else documentZoom=wheelZoom;
   zoom.value = String(Math.round(wheelZoom));
   scale();
 }
@@ -4086,8 +4106,8 @@ function updateEnvironment() {
 statusItems.append(themeButton);
 documentStatus.notices.append(saveProgress,document.querySelector('#status'),precisionStatus);
 const statusActions=document.createElement('div');statusActions.className='document-status-actions';
-statusActions.append(statusItems,zoomControls,paginationButton);
-footer.append(documentStatus.metrics,documentStatus.notices,environment,statusActions,modes);
+statusActions.append(statusItems,paginationButton);
+footer.append(documentStatus.metrics,documentStatus.notices,environment,statusActions,modes,zoomControls);
 document.body.append(footer);
 sourceView.mountStatus(documentStatus.metrics,documentStatus.notices);
 scale();updatePaginationButton();
@@ -6894,7 +6914,7 @@ function applyImportedPreferences() {
   clearTimeout(zoomSaveTimer);
   language.value=configuredLanguage();
   theme.set(config.value.interface.theme);
-  setZoom(config.value.interface.zoom);
+  documentZoom=config.value.interface.zoom;syncViewZoom();
   updateEditorDisplayPreferences();
   const { smartFences }=config.value.editing;
   configureMathFences(smartFences);
@@ -6993,11 +7013,27 @@ function closeHeaderFooter({focus=true}={}){
   }
 }
 documentPage.addEventListener('dblclick',event=>{
+  if(!headerFooterMode && !projectExplorer?.active && sourceView.hidden &&
+     [documentPage,editor.view.dom,paper].includes(event.target)){
+    const {view,state}=editor,tail=state.doc.lastChild;
+    const element=tail && view.nodeDOM(state.doc.content.size-tail.nodeSize);
+    if(!element?.getBoundingClientRect)return;
+    const box=element.getBoundingClientRect(),bounds=view.dom.getBoundingClientRect();
+    if(event.clientY<box.bottom || event.clientX<bounds.left || event.clientX>bounds.right)return;
+    const line=parseFloat(getComputedStyle(view.dom).lineHeight)*bounds.width/view.dom.offsetWidth;
+    if(!(line>0))return;
+    const count=Math.max(1,Math.ceil((event.clientY-box.bottom)/line));
+    const end=state.doc.content.size,paragraph=state.schema.nodes.paragraph,tr=state.tr;
+    if(tail.type===paragraph && !tail.content.size)tr.setNodeAttribute(end-tail.nodeSize,'blankLine',true);
+    tr.insert(end,Array.from({length:count},(_,i)=>paragraph.create({blankLine:i<count-1})));
+    tr.setSelection(TextSelection.create(tr.doc,tr.doc.content.size-1));
+    view.dispatch(tr);view.focus();event.preventDefault();event.stopPropagation();return;
+  }
   if(!headerFooterMode||event.target.closest('.document-page-gap'))return;
   const region=event.target.closest('.page-region-guide')?.dataset.region;
   if(region)headerFooterPanel.focusRegion(region);
   else closeHeaderFooter();
-});
+},true);
 document.addEventListener('keydown',event=>{
   if(!headerFooterMode||event.key!=='Escape'||event.defaultPrevented||event.isComposing)return;
   event.preventDefault();
@@ -7294,7 +7330,9 @@ if(desktopEngineToggle()){
 if(window.lineaeDesktop){
   const desktop=window.lineaeDesktop;
   const nativeActions={
+    settings:()=>settingsPanel.show(),
     new:newDocument,
+    'new-project':()=>projectExplorer.openProject('create'),
     open:requestOpenDocument,
     'open-project':()=>projectExplorer.openProject(),
     'close-window':()=>leaveDesktop(false),
@@ -7308,6 +7346,9 @@ if(window.lineaeDesktop){
     source:()=>sourceButton.click(),
     split:()=>splitButton.click(),
     'toggle-toolbar':()=>toolbarController.button.click(),
+    'zoom-in':()=>zoomByKeyboard(10),
+    'zoom-out':()=>zoomByKeyboard(-10),
+    'actual-size':()=>resetPageZoom(),
     'window-fill':()=>desktop.windowAction('fill'),
     'window-center':()=>desktop.windowAction('center'),
     'window-restore':()=>desktop.windowAction('restore'),
@@ -7324,7 +7365,7 @@ if(window.lineaeDesktop){
     });
   }
   desktop.onMenuAction(action=>{
-    if(startPage?.open&&!['new','open','open-project','close-window','quit'].includes(action))return;
+    if(startPage?.open&&!['new','new-project','open','open-project','settings','close-window','quit'].includes(action))return;
     if(templatePicker.open&&!['close-window','quit'].includes(action))return;
     if(Object.hasOwn(nativeActions,action))Promise.resolve().then(nativeActions[action]).catch(reportDesktopError);
   }).catch(reportDesktopError);

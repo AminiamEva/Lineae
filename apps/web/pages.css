@@ -85,6 +85,7 @@ main { padding:125px 24px 60px; overflow:auto; }
    whole-paragraph drag. */
 .document-page::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:var(--page-margin-left,22mm); cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M1.5 5.5h7V2l6 6-6 6v-3.5h-7z' fill='%23000' stroke='%23fff' stroke-width='1.2'/%3E%3C/svg%3E") 15 8, default; }
 #editor { min-height:calc(var(--page-height,297mm) - var(--page-margin-top,22mm) - var(--page-margin-bottom,22mm)); outline:none; }
+.document-page .ProseMirror, .document-page .ProseMirror :is(p,h1,h2,h3,h4,h5,h6) { cursor:text; }
 .ProseMirror { min-height:250mm; outline:none; overflow-wrap:anywhere; white-space:pre-wrap; }
 .document-page .ProseMirror { counter-reset:lineae-figure lineae-table; }
 .ProseMirror p { margin:0; }
@@ -2414,3 +2415,14 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .lua-atom-proof canvas { display:block; max-width:100%; height:auto; }
 [data-formatting-marks=true] [data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { outline:1px solid var(--line, #ccc); }
 [data-formatting-marks=true] [data-lua-document] [data-raw]:not(:has([data-picture-editable])) > .lua-atom-edit { display:inline-flex; position:absolute; right:0; top:0; z-index:1; cursor:pointer; padding:2px; border:0; background:transparent; color:GrayText; }
+.ProseMirror [data-typed-space] { white-space:break-spaces; }
+
+.file-load-progress { border:0; padding:1em 2em; border-radius:12px; background:var(--lineae-raised); color:var(--lineae-ink); text-align:center; min-width:7em; font:1.4rem Georgia,serif; }
+.file-load-progress span::before { content:'Lineae'; animation:lineae-file-typing 1.8s step-end infinite; }
+@keyframes lineae-file-typing { 0%,100%{content:''} 8%,88%{content:'L'} 16%,80%{content:'Li'} 24%,72%{content:'Lin'} 32%,64%{content:'Line'} 40%,56%{content:'Linea'} 48%{content:'Lineae'} }
+.file-load-progress::after { content:''; display:block; height:2px; margin-top:.45em; background:var(--lineae-accent-ink); transform-origin:center; animation:lineae-file-bar 1.8s ease-in-out infinite alternate; }
+@keyframes lineae-file-bar { from { transform:scaleX(.25) } to { transform:scaleX(1) } }
+@media(prefers-reduced-motion:reduce){.file-load-progress span::before,.file-load-progress::after{animation:none}}
+.ProseMirror[data-lua-document] [data-math-view]:focus-within { outline:1px solid var(--lineae-accent-ink); background-color:var(--lineae-selected); border-radius:3px; }
+
+[data-formatting-marks=true] .doc-date:not([hidden])::after { content:'¶'; color:var(--lineae-muted); font-size:.72em; position:absolute; margin-inline-start:.25em; }

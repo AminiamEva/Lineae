@@ -29,10 +29,14 @@ export function writeDocumentMetadata(source,key,value) {
   const bodyEol=eolAt(source,parts.start.length);
   const from=current?.from??at,to=current?.to??at;
   const insert=current?value:'\\'+key+'{'+value+'}'+eol;
-  const preamble=parts.start.slice(0,from)+insert+parts.start.slice(to);
+  let preamble=parts.start.slice(0,from)+insert+parts.start.slice(to);
   const body=parts.blocks.join('');
   const addMaketitle=key==='title'&&Boolean(value)&&![...sourceStructure(body)].some(token=>
     token.kind==='command'&&token.topLevel&&token.value==='\\maketitle');
+  if(addMaketitle&&!documentMetadata(parts.start,'date')){
+    const boundary=preamble.lastIndexOf('\\begin{document}');
+    preamble=preamble.slice(0,boundary)+'\\date{}'+eol+preamble.slice(boundary);
+  }
   const draft=preamble+(addMaketitle?'\\maketitle'+bodyEol+bodyEol:'')+body+parts.end;
   const change=addMaketitle?{from,to:parts.start.length,insert:preamble.slice(from)+'\\maketitle'+bodyEol+bodyEol}:
     {from,to,insert};
@@ -97,7 +101,8 @@ export function writeNativeTitleField(model,key,value,createdBlank=false) {
     const at=edited.preamble.lastIndexOf('\\begin{document}');
     const parts=parseDocument(source);
     const eol=eolAt(source,parts.start.lastIndexOf('\\begin{document}'));
-    const preamble=fields.title?edited.preamble:edited.preamble.slice(0,at)+'\\title{}'+eol+edited.preamble.slice(at);
+    const declarations=(fields.title?'':'\\title{}'+eol)+(fields.date?'':'\\date{}'+eol);
+    const preamble=edited.preamble.slice(0,at)+declarations+edited.preamble.slice(at);
     const insert=preamble.slice(edited.change.from)+'\\maketitle'+eolAt(source,parts.start.length).repeat(2);
     const change={from:edited.change.from,to:parts.start.length,insert};
     return {draft:source.slice(0,change.from)+insert+source.slice(change.to),change,preamble,addMaketitle:true};

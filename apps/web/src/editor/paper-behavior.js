@@ -539,12 +539,14 @@ function paperFormatting(editor = null) {
           event.preventDefault();
           const insert=()=>view.state.tr.insertText(event.data,from,to).scrollIntoView();
           if(!view.someProp('handleTextInput',handler=>handler(view,from,to,event.data,insert))){
-            const tr=insert();
-            if(event.data===' ' && view.dom.hasAttribute('data-lua-document') && $from.sameParent($to) &&
+            let tr;
+            if(event.data===' ' && $from.sameParent($to) &&
                ['paragraph','heading'].includes($from.parent.type.name) &&
                !(view.state.storedMarks??$from.marks()).some(mark=>mark.type.name==='code')){
-              tr.addMark(from,from+1,view.state.schema.marks.typedSpace.create());
-            }
+              const marks=view.state.storedMarks??$from.marks();
+              const space=view.state.schema.marks.typedSpace.create();
+              tr=view.state.tr.replaceWith(from,to,view.state.schema.text(' ',space.addToSet(marks))).scrollIntoView();
+            }else tr=insert();
             view.dispatch(tr);
           }
           return true;

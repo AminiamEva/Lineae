@@ -28,7 +28,7 @@ function visiblePage({viewport,sheets,trimBottom=0,hasFolds=false}) {
   return number===null?null:{number,total:sheets.length};
 }
 
-export function installDocumentStatus({editor,sourceView,paper,main,getNative,getSource,openProblems,showSuggestions}) {
+export function installDocumentStatus({editor,sourceView,paper,main,getNative,getSource,openProblems}) {
   const metrics=document.createElement('div');
   metrics.className='document-status-metrics';
   const page=document.createElement('span');
@@ -127,13 +127,11 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
     const diagnostics=code?sourceView.diagnostics:richProblems;
     const errors=diagnostics.filter(entry=>entry.severity==='error').length;
     const warnings=diagnostics.filter(entry=>entry.severity==='warning').length;
-    const suggestions=showSuggestions()?diagnostics.filter(entry=>entry.severity==='suggestion').length:0;
+
     const errorCount=numberFormat.format(errors), warningCount=numberFormat.format(warnings);
     const errorLabel=t(errorCount+' 个错误',errorCount+(errors===1?' error':' errors'));
     const warningLabel=t(warningCount+' 个警告',warningCount+(warnings===1?' warning':' warnings'));
-    const suggestionCount=numberFormat.format(suggestions);
-    const suggestionLabel=t(suggestionCount+' 个建议',suggestionCount+(suggestions===1?' suggestion':' suggestions'));
-    const notices=[[errors,errorLabel,'error'],[warnings,warningLabel,'warning'],[suggestions,suggestionLabel,'suggestion']]
+    const notices=[[errors,errorLabel,'error'],[warnings,warningLabel,'warning']]
       .filter(([count])=>count);
     const label=notices.map(([,text])=>text).join(' · ');
     if(problems.textContent!==label){
