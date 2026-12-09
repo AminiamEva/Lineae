@@ -1387,7 +1387,7 @@ header .floating-toolbar>.ribbon[data-ribbon-page] {
   position:relative;
   overflow:visible;
   padding:2px 6px 1px;
-  border-right:1px solid var(--lineae-divider);
+  border-right:1px solid transparent;
   transition:width .22s cubic-bezier(.2,.75,.3,1),padding .22s ease,border-color .22s ease;
 }
 .home-ribbon .ribbon-group:last-child { border-right:0; }
@@ -2426,3 +2426,8 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .ProseMirror[data-lua-document] [data-math-view]:focus-within { outline:1px solid var(--lineae-accent-ink); background-color:var(--lineae-selected); border-radius:3px; }
 
 [data-formatting-marks=true] .doc-date:not([hidden])::after { content:'¶'; color:var(--lineae-muted); font-size:.72em; position:absolute; margin-inline-start:.25em; }
+
+.home-ribbon .ribbon-group:not(:last-child)::after {
+  content:""; position:absolute; right:-1px; top:4px; bottom:4px;
+  width:1px; background:var(--lineae-divider); pointer-events:none;
+}

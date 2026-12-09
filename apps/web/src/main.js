@@ -7298,7 +7298,29 @@ installRovingFocus(tabs,{initial:1,onActivate:control=>control.click()});
 for(const [name,panel] of Object.entries(groups))if(name!=='files')installRovingFocus(panel,{onActivate:control=>control.click()});
 const download=document.querySelector('#download');
 language.addEventListener('change',()=>{config.updateInterface({language:language.value});updateLanguage();});
+function trackSelectionPill(group) {
+  let selected;
+  function place(resized = false) {
+    const button = group.querySelector('button[aria-pressed="true"]');
+    if (!button || (!resized && button === selected) || !button.offsetWidth) return;
+    const x = button.offsetLeft, end = x + button.offsetWidth;
+    const previous = Number.parseFloat(group.style.getPropertyValue('--pill-x'));
+    group.dataset.pill = resized || !selected ? 'still' : x >= previous ? 'forward' : 'back';
+    group.style.setProperty('--pill-x', x+'px');
+    group.style.setProperty('--pill-end', end+'px');
+    group.style.setProperty('--pill-y', button.offsetTop+'px');
+    group.style.setProperty('--pill-height', button.offsetHeight+'px');
+    selected = button;
+  }
+  const sizes = new ResizeObserver(()=>place(true));
+  sizes.observe(group);
+  for (const button of group.querySelectorAll('button')) sizes.observe(button);
+  new MutationObserver(()=>place()).observe(group,{subtree:true,attributes:true,attributeFilter:['aria-pressed']});
+  place(true);
+}
 updateFileTools();updateLanguage();selectGroup('home');
+trackSelectionPill(tabs);
+trackSelectionPill(modes);
 syncUndoButtons();
 
 installContextMenu(editor, paper, language, message => {
