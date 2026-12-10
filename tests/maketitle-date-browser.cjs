@@ -20,12 +20,32 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale:'en-US', timezoneId:'Asia/Shanghai' });
+    await page.clock.setFixedTime(new Date('2026-12-09T16:30:00Z'));
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await openXeReference(page,'http://127.0.0.1:' + server.address().port);
     await page.waitForTimeout(600);
     const date = page.locator('#document-meta .doc-date');
+    const dateInput=page.locator('.editor-dialog input');
+    const marks=page.locator('.rb-marks');
+    const dateMark=()=>date.evaluate(el=>getComputedStyle(el,'::after').content);
+    const showMarks=async show=>{
+      if((await marks.getAttribute('aria-pressed')==='true')!==show)await marks.click();
+    };
+    const checkSelected=async value=>{
+      await dateInput.waitFor();
+      assert.equal(await dateInput.inputValue(),value);
+      assert.deepEqual(await dateInput.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd]),
+        [true,0,value.length]);
+    };
+    const openDateCommand=async()=>{
+      await page.locator('.ProseMirror p').first().click();
+      await page.keyboard.type('\\');
+      const menu=page.locator('.command-menu input');
+      await menu.fill('date');
+      await menu.press('Enter');
+    };
     const load = async (name, title, value, documentClass) => {
       await page.locator('input[type=file]').setInputFiles({ name: name + '.tex', mimeType: 'text/plain', buffer: Buffer.from(pageSource(title, value, documentClass)) });
       await page.waitForFunction(expected => document.querySelector('#document-meta .doc-title')?.textContent === expected, title);
@@ -39,13 +59,34 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
 
     const today = await load('today', 'Today', '\\today');
     assert.equal(today.visible, true, '\\today date is displayed');
-    assert.ok(today.text.length > 0 && !today.text.includes('\\today'), '\\today is resolved');
+    assert.equal(today.text,'December 10, 2026','\\today is resolved using the local day');
+    await showMarks(true);
+    assert.match(await dateMark(),/today ¶/);
+    await showMarks(false);
+    assert.equal(await dateMark(),'none');
+    await showMarks(true);
+    await page.emulateMedia({media:'print'});
+    assert.equal(await dateMark(),'none');
+    await page.emulateMedia({media:'screen'});
+    await date.click();
+    await checkSelected('\\today');
+    await dateInput.press('Escape');
+    assert.equal(await date.textContent(),today.text);
 
     const literal = await load('literal', 'Literal', '2026.11.22');
     assert.equal(literal.visible, true, 'literal date is displayed');
-    assert.equal(await date.evaluate(el=>el.isContentEditable),false);
     assert.equal(literal.text, '2026.11.22', 'literal date is preserved');
     assertFontSize(literal.fontSize, 12 * 96 / 72.27, '10pt article date uses 12 TeX points');
+    assert.equal(await dateMark(),'"¶"');
+    await date.click();
+    await checkSelected('2026.11.22');
+    await page.keyboard.type('2026.12.11');
+    await dateInput.press('Enter');
+    assert.equal(await date.textContent(),'2026.12.11');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal((await page.locator('.cm-content .cm-line').allTextContents()).join('\n'),
+      pageSource('Literal','2026.12.11'));
+    await page.locator('[data-source-mode=body]').click();
 
     for (const [label, documentClass, expected] of [
       ['11pt article', '\\documentclass[11pt]{article}', 12 * 96 / 72.27],
@@ -63,6 +104,18 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
 
     const suppressed = await load('suppressed', 'Suppressed', '');
     assert.equal(suppressed.visible, false, '\\date{} suppresses the date');
+    await openDateCommand();
+    await checkSelected('\\today');
+    await dateInput.press('Enter');
+    assert.equal(await date.textContent(),today.text);
+    assert.match(await dateMark(),/today ¶/);
+    assert.ok(await page.locator('.ProseMirror').evaluate(el=>el.contains(document.activeElement)));
+    await page.keyboard.type('abc def');
+    await page.locator('[data-source-mode=source]').click();
+    const dynamicSource=await page.locator('.cm-content').innerText();
+    assert.match(dynamicSource,/\\date\{\\today\}/);
+    assert.match(dynamicSource,/abc def/);
+    await page.locator('[data-source-mode=body]').click();
 
     const fresh='\\documentclass{article}\n\\begin{document}\nBody.\n\\end{document}\n';
     await page.locator('input[type=file]').setInputFiles({name:'untitled.tex',mimeType:'text/plain',buffer:Buffer.from(fresh)});
@@ -70,7 +123,7 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
     const title=page.locator('#document-meta .doc-title');
     await title.fill('Yield 50%');
     await title.press('Control+Shift+j');
-    assert.ok(await page.locator('.ProseMirror').evaluate(el=>el.contains(document.activeElement)));
+    await page.waitForFunction(()=>document.querySelector('.ProseMirror').contains(document.activeElement));
     await page.locator('[data-source-mode=source]').click();
     const generated=await page.locator('.cm-content').innerText();
     assert.match(generated,/\\title\{Yield 50\\%\}/);

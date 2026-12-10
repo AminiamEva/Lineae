@@ -1520,11 +1520,20 @@ function standaloneParagraphEdit(tr) {
         node.marks.every(mark=>['breakableWord','typedSpace'].includes(mark.type.name)))));
   return inline ? a.index(0) : -1;
 }
+let writebackNotice;
 function refuseStandaloneWriteback() {
   const status=document.querySelector('#status');
-  status.hidden=false;
-  status.textContent=t('该修改无法无损回写，请在源码中编辑；原文已保留。','This edit cannot round-trip safely. Edit the source; original text is preserved.');
+  if(!status.querySelector('.file-conflict-actions')){
+    writebackNotice=t('该修改无法无损回写，请在源码中编辑；原文已保留。','This edit cannot round-trip safely. Edit the source; original text is preserved.');
+    showStatusNotice(status,writebackNotice);
+  }
   return false;
+}
+function clearWritebackNotice() {
+  if(!writebackNotice)return;
+  const status=document.querySelector('#status');
+  if(status.textContent===writebackNotice)status.hidden=true;
+  writebackNotice=null;
 }
 const nativeParagraphTransitions=new NativeTransitionHistory();
 const standaloneSourceHistory=new StandaloneSourceHistory();
@@ -1684,17 +1693,11 @@ editor.registerPlugin(new Plugin({
           sourceProjection(importedSource,transaction.before.toJSON(),{fragment:projectFileKind==='tex'});
         if(!base)return true;
         const changes=richSourceChanges(base,transaction.doc.toJSON(),{editProse:true});
-        if(!changes){
-          sourceView.error(t('该修改无法无损回写，请在源码中编辑；原文已保留','This edit cannot round-trip safely. Edit the source; original text is preserved.'));
-          return false;
-        }
+        if(!changes)return refuseStandaloneWriteback();
         const draft=[...changes].sort((a,b)=>b.from-a.from).reduce((value,change)=>
           value.slice(0,change.from)+change.insert+value.slice(change.to),importedSource);
         const next=sourceProjection(draft,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
-        if(!next){
-          sourceView.error(t('该修改无法无损回写，请在源码中编辑；原文已保留','This edit cannot round-trip safely. Edit the source; original text is preserved.'));
-          return false;
-        }
+        if(!next)return refuseStandaloneWriteback();
         transaction.setMeta('standaloneParagraph',{draft,changes,projection:next});
         return true;
       }
@@ -1708,15 +1711,13 @@ editor.registerPlugin(new Plugin({
       return refuseStandaloneWriteback();
     }
     const changes = !syncPending && richSourceChanges(projection,transaction.doc.toJSON(),{editProse:true});
-    if (!changes) {
-      sourceView.error(t('该修改无法无损回写，请在源码中编辑；原文已保留','This edit cannot round-trip safely. Edit the source; original text is preserved.'));
-      return false;
-    }
-    return true;
+    return changes ? true : refuseStandaloneWriteback();
   },
 }));
 editor.on('update', ({transaction}) => {
-  if (syncApplying) return;
+  // A filtered transaction can still emit an update without changing the document.
+  if (syncApplying || editor.state.doc===transaction.before) return;
+  clearWritebackNotice();
   const nativeProject=transaction.getMeta('nativeProjectDraft');
   if(nativeProject&&editor.state.doc.eq(transaction.doc)){
     const {project,composition,drafts}=nativeProject;
@@ -2175,7 +2176,7 @@ function commitNativeTitle(owner,key,value){
   const current=nativeTitleContext();
   if(!current?.model||owner.id!==current.id||owner.model.source!==current.model.source)return false;
   const escaped=key==='date'&&value==='\\today'?value:serialize({type:'text',text:value});
-  if((current.model.fields[key]?.value??'')===escaped)return true;
+  if((current.model.fields[key]?.value??(key==='date'?undefined:''))===escaped)return true;
   const edit=writeNativeTitleField(current.model,key,escaped,current.createdBlank);
   return edit?applyMetadataEdit(current.model.source,edit):false;
 }
@@ -2183,8 +2184,17 @@ async function editMetadata(key,label) {
   if(nativeTexPreview?.openMetadata?.(key))return;
   const raw=readMeta(key);
   const current=key==='date'&&raw==='\\today'?raw:metaDisplay(raw);
-  const value=await askText(label,current);
+  const initial=key==='date'&&!current?'\\today':current;
+  const generation=documentGeneration;
+  const focus=document.activeElement;
+  const value=await askText(label,initial);
+  if(generation!==documentGeneration)return;
   if(value!==null&&(value!==current||(key==='date'&&!documentMetadata(documentParts.start,key))))writeMeta(key,value);
+  if(key==='date'&&document.activeElement===document.body){
+    if(focus===metaDate&&!metaDate.hidden)metaDate.focus({preventScroll:true});
+    else if(sourceView.hidden)editor.view.focus();
+    else sourceView.focus();
+  }
 }
 function writeMeta(key,value) {
   const escaped=key==='date'&&value==='\\today'?value:serialize({type:'text',text:value});
@@ -2213,7 +2223,8 @@ function persistCitationState() {
 const metaBar=document.createElement('section');metaBar.id='document-meta';
 const metaTitle=document.createElement('div');metaTitle.className='doc-title';
 const metaAuthor=document.createElement('div');metaAuthor.className='doc-author';
-const metaDate=document.createElement('div');metaDate.className='doc-date';
+const metaDate=document.createElement('button');metaDate.type='button';metaDate.className='doc-date';
+metaDate.addEventListener('click',()=>editMetadata('date',t('日期','Date')));
 metaBar.append(metaTitle,metaAuthor,metaDate);documentPage.prepend(metaBar);
 function editMeta(element,key){
   element.contentEditable='true';element.spellcheck=false;
@@ -2230,28 +2241,32 @@ function editMeta(element,key){
   });
 }
 editMeta(metaTitle,'title');editMeta(metaAuthor,'author');
-let metaDateDisplay='';
 function todayText(){
   const locale=document.documentElement.lang?.toLowerCase().startsWith('zh')?'zh-CN':'en-US';
   return new Intl.DateTimeFormat(locale,{year:'numeric',month:'long',day:'numeric'}).format(new Date());
 }
-function displayDate(raw){return raw.replace(/\\today\b/g,todayText()).trim();}
-metaDate.contentEditable='false';
 function metaDisplay(raw){
   const nodes=importBlocks(raw);
   const text=node=>node.type==='text'?node.text:(node.content??[]).map(text).join('');
   return nodes.some(node=>node.type==='raw')?raw:nodes.map(text).join('');
 }
 function renderMeta() {
-  metaTitle.textContent=metaDisplay(readMeta('title'));
+  const title=readMeta('title');
+  metaTitle.textContent=metaDisplay(title);
   metaAuthor.textContent=metaDisplay(readMeta('author'));
-  const date=documentMetadata(documentParts.start,'date');
-  metaDateDisplay=date?displayDate(date.value):readMeta('title')?todayText():'';
-  metaDate.textContent=metaDateDisplay;
-  metaDate.hidden=!metaDateDisplay;
+  const rawDate=documentMetadata(documentParts.start,'date')?.value??(title?'\\today':'');
+  let dynamic=false;
+  const date=metaDisplay(rawDate.replace(/\\(?:[A-Za-z]+|[^A-Za-z])/g,command=>{
+    if(command!=='\\today')return command;
+    dynamic=true;
+    return todayText();
+  })).trim();
+  metaDate.textContent=date;
+  metaDate.hidden=!date;
+  metaDate.setAttribute('aria-label',t('编辑日期','Edit date')+' · '+date);
+  metaDate.dataset.dateMark=dynamic?'\\today ¶':'¶';
   metaTitle.dataset.zhPlaceholder='标题';metaTitle.dataset.enPlaceholder='Title';metaTitle.dataset.placeholder=t('标题','Title');
   metaAuthor.dataset.zhPlaceholder='作者';metaAuthor.dataset.enPlaceholder='Author';metaAuthor.dataset.placeholder=t('作者','Author');
-  metaDate.dataset.zhPlaceholder='日期';metaDate.dataset.enPlaceholder='Date';metaDate.dataset.placeholder=t('日期','Date');
 }
 renderMeta();
 const bootstrapEngine=document.documentElement.dataset.typesettingEngine;
@@ -2359,6 +2374,7 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   const parsed=parseDocument(text, {fragment:projectFileKind === 'tex'});
   if(!parsed || (requireDocumentEnd && projectFileKind!=='tex' && !parsed.end))
     throw new Error(t('无法识别文档','Invalid document'));
+  clearWritebackNotice();
   // A checkpoint restore reloads the exact pre-session text, and a source
   // session re-import reloads text the undo lineage still describes, so the
   // depth-keyed source entries for edits made before the session stay valid
@@ -2611,12 +2627,12 @@ async function prepareExplicitSave(options={}) {
   // the ZIP export path applies the ctex notice and declaration explicitly.
   return options.autoCtex ? await ensureCtexBeforeSave(snapshot, options) : snapshot;
 }
-let savingFile=false,saveNoticeTimer;
-function showSaveNotice(status,text){
-  clearTimeout(saveNoticeTimer);
+let savingFile=false,statusNoticeTimer;
+function showStatusNotice(status,text){
+  clearTimeout(statusNoticeTimer);
   status.textContent=text;
   status.hidden=false;
-  saveNoticeTimer=setTimeout(()=>{
+  statusNoticeTimer=setTimeout(()=>{
     if(status.textContent===text)status.hidden=true;
   },3200);
 }
@@ -2722,7 +2738,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
       if((copyOnly&&sameFile)||(project&&await isProjectFile(handle,project,filename))){
         const message=chooseAnotherLocation();
         if(status.querySelector('.file-conflict-actions'))status.firstChild.textContent=message;
-        else showSaveNotice(status,message);
+        else showStatusNotice(status,message);
         return false;
       }
       if(!snapshot.isCurrentDocument())return;
@@ -2731,7 +2747,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
       if(!snapshot.isCurrentDocument())return;
       status.hidden=false;
       if(error?.name==='AbortError'){
-        if(!status.querySelector('.file-conflict-actions'))showSaveNotice(status,t('已取消保存','Save cancelled'));
+        if(!status.querySelector('.file-conflict-actions'))showStatusNotice(status,t('已取消保存','Save cancelled'));
         return false;
       }
       const reason=String(error?.message ?? error);
@@ -2749,7 +2765,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
       return false;
     }
     if(!snapshot.isCurrentDocument())return false;
-    if(project){showSaveNotice(status,t('已保存副本','Copy saved'));return true;}
+    if(project){showStatusNotice(status,t('已保存副本','Copy saved'));return true;}
     fileHandle=handle;
     if(handle.name)filename=handle.name;
     const key=await engineStorageKey(filename,new TextEncoder().encode(text),handle).catch(()=>null);
@@ -2760,7 +2776,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
     scheduleDesktopTitle();
     sourceView.refresh();
     const draft=sourceView.hidden?source():sourceView.value;
-    showSaveNotice(status,draft===savedSource ? t('已保存','Saved') :
+    showStatusNotice(status,draft===savedSource ? t('已保存','Saved') :
       t('已保存此前的版本，仍有未保存的更改','Saved snapshot. Newer changes are unsaved.'));
     return true;
   }
@@ -2827,7 +2843,7 @@ async function reloadStandalone(handle){
     const loaded=await readStandalone(file);
     if(before!==currentDocumentText()||!canLeaveDocument())return;
     mountStandalone(file,handle,loaded,standaloneKey);
-    showSaveNotice(document.querySelector('#status'),t('已重新读取','Reloaded from disk'));
+    showStatusNotice(document.querySelector('#status'),t('已重新读取','Reloaded from disk'));
   });
 }
 async function saveProjectCopy(project,file){
@@ -2842,7 +2858,7 @@ async function saveProjectCopy(project,file){
     const link=document.createElement('a');link.href=url;link.download=name;link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  showSaveNotice(document.querySelector('#status'),window.showSaveFilePicker?t('已保存副本','Copy saved'):t('已下载副本','Copy downloaded'));
+  showStatusNotice(document.querySelector('#status'),window.showSaveFilePicker?t('已保存副本','Copy saved'):t('已下载副本','Copy downloaded'));
 }
 let replacingDocument=false;
 function canLeaveDocument(){

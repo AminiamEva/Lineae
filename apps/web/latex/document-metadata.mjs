@@ -93,7 +93,7 @@ export function nativeTitleSource(source) {
 export function writeNativeTitleField(model,key,value,createdBlank=false) {
   if(!model||!metadataKeys.has(key))return null;
   const {source,fields,make}=model;
-  if((fields[key]?.value??'')===value)return null;
+  if((fields[key]?.value??(key==='date'?undefined:''))===value)return null;
   if(key==='author'&&value&&createdBlank&&make===null&&model.empty){
     // Standard article requires a title even for a genuinely author-only
     // document. Both declarations and the body command share one transaction.

@@ -590,10 +590,13 @@ function typedProseChange(block,before,after) {
   let first=0,left=old.length,right=next.length;
   while(first<left && first<right && same(old[first],next[first]))first++;
   while(first<left && first<right && same(old[left-1],next[right-1])){left--;right--;}
-  if(left-first>1 || right-first>1 || (left===first && right===first))return null;
-  const removed=first<left?old[first]:null, inserted=first<right?next[first]:null;
-  if((removed && removed.type!=='text') || (inserted && inserted.type!=='text') ||
-      (removed && inserted && !same(removed.marks,inserted.marks)))return null;
+  const changed=[...old.slice(first,left),...next.slice(first,right)];
+  if(!changed.length)return null;
+  // Keeping a typed space in its own run can split a text node in two.
+  // Verify that all affected text still has the same author formatting.
+  const formatting=node=>(node.marks??[]).filter(mark=>mark.type!=='typedSpace');
+  const marks=formatting(changed[0]);
+  if(changed.some(node=>node.type!=='text'||!same(formatting(node),marks)))return null;
   const previous=serialize(before).slice(0,-2);
   // The importer trims outer source trivia before interpreting comments.
   // A tab between two comments is real rich content. An identical indent

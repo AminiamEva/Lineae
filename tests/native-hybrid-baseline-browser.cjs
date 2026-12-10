@@ -294,6 +294,12 @@ async function testDesktopDocument(browser, origin, initial) {
       await freshPage();
       const hit=key=>sheet.locator('.native-title-hit[data-field="'+key+'"]').first();
       const field=page.locator('.native-title-input');
+      const dateField=page.locator('.editor-dialog input');
+      const checkDateDefault=async()=>{
+        await expect(dateField).toBeFocused();
+        await expect(dateField).toHaveValue('\\today');
+        assert.deepEqual(await dateField.evaluate(el=>[el.selectionStart,el.selectionEnd]),[0,6]);
+      };
       const inField=async key=>{
         await expect(field).toBeFocused();
         await expect(field).toHaveAttribute('aria-label',await hit(key).getAttribute('aria-label'));
@@ -311,7 +317,7 @@ async function testDesktopDocument(browser, origin, initial) {
       await expect(field).toBeHidden();
       await hit('author').click();await field.fill('First author');await field.press('Enter');
       await expect.poll(()=>liveSource).toContain('\\author{First author}');
-      await expect(hit('date')).toBeVisible({timeout:30000});
+      await expect(hit('date')).toHaveCount(0);
       assert.match(liveSource,/\\title\{\}/);
       assert.equal(liveSource.match(/\\maketitle\b/g).length,1);
       await hit('title').click();await field.fill('标题 Title');
@@ -322,19 +328,21 @@ async function testDesktopDocument(browser, origin, initial) {
         await field.fill('草稿 Author');
       }finally{holdUpdate=null;release();}
       await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\title{标题 Title}');
-      await expect(hit('date')).toBeVisible({timeout:30000});
       await expect(field).toBeFocused();await expect(field).toHaveValue('草稿 Author');
       await field.press('Escape');
       await hit('author').click();await expect(field).toHaveValue('First author');
       await field.fill('');await field.press('Enter');
       await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\author{}');
       await expect(hit('author')).toHaveText(/作者|Author/,{timeout:30000});
-      await hit('date').click();await expect(field).toBeFocused();
-      const today=await field.inputValue();assert.ok(today.length);
-      await field.fill('Discard date');await field.press('Escape');
-      await hit('date').click();await expect(field).toHaveValue(today);await field.press('Enter');
-      assert.ok(!liveSource.includes('\\date{'));
-      await hit('date').click();await field.fill('2026 QA');await field.press('Enter');
+      await page.locator('.ribbon-tabs [data-group=reference]').click();
+      await page.locator('[data-source-action=date]').click();await checkDateDefault();
+      await dateField.press('Enter');
+      await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\date{\\today}');
+      await expect(hit('date')).toBeVisible({timeout:30000});
+      await hit('date').click();await checkDateDefault();
+      await dateField.fill('Discard date');await dateField.press('Escape');
+      await hit('date').click();await checkDateDefault();
+      await dateField.fill('2026 QA');await dateField.press('Enter');
       await expect.poll(()=>liveSource,{timeout:30000}).toContain('\\date{2026 QA}');
       await expect(hit('date')).toBeVisible({timeout:30000});
       await hit('title').click();await expect(field).toHaveValue('标题 Title');
@@ -393,7 +401,11 @@ async function testDesktopDocument(browser, origin, initial) {
       };
       const dynamic=saved.replace('\\date{2026 QA}','\\date{\\today}');
       await loadFixture(dynamic);
-      await hit('date').click();assert.notEqual(await field.inputValue(),'\\today');await field.press('Enter');
+      await page.locator('.ribbon-tabs [data-group=home]').click();
+      const marks=page.locator('.rb-marks');
+      if(await marks.getAttribute('aria-pressed')!=='true')await marks.click();
+      assert.match(await hit('date').evaluate(el=>getComputedStyle(el,'::after').content),/today ¶/);
+      await hit('date').click();await checkDateDefault();await dateField.press('Enter');
       await page.locator('[data-source-mode=source]').click();
       assert.match(await page.locator('.cm-content').innerText(),/\\date\{\\today\}/);
       await page.locator('[data-source-mode=body]').click();
