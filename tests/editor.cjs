@@ -2268,7 +2268,9 @@ A & B \\
       const page=document.querySelector('.document-page');
       return ['--page-width','--page-height','--page-margin-top','--page-margin-right'].map(name=>page.style.getPropertyValue(name));
     });
-    assert.deepEqual(pageLayout,['210mm','148mm','1.27cm','1.27cm'],'Layout controls update the page metrics');
+    [793.7008,559.3701,48.0002,48.0002].forEach((expected,index)=>
+      assert.ok(Math.abs(parseFloat(pageLayout[index])-expected)<.01,
+        'Layout controls update the page metrics: '+pageLayout[index]+' != '+expected+'px'));
     await page.keyboard.press('ControlOrMeta+z');
     assert.notEqual(await layoutSelects.nth(2).inputValue(),'narrow','Undo restores the previous margins');
     await page.keyboard.press('ControlOrMeta+y');
@@ -2284,7 +2286,7 @@ A & B \\
     const bottomMargin=page.locator('#layout-panel input').nth(2);
     await bottomMargin.fill('30mm');
     await bottomMargin.dispatchEvent('change');
-    await page.waitForFunction(()=>document.querySelector('.document-page')?.style.getPropertyValue('--page-margin-bottom')==='30mm');
+    await page.waitForFunction(()=>Math.abs(parseFloat(document.querySelector('.document-page')?.style.getPropertyValue('--page-margin-bottom'))-30*96/25.4)<.01);
     const wideNumberGap=await pageNumberGap();
     assert.ok(Math.abs((wideNumberGap-narrowNumberGap)-((30-12.7)*96/25.4))<2,
       'The page number follows the bottom margin: '+JSON.stringify({narrowNumberGap,wideNumberGap}));

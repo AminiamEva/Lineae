@@ -11,6 +11,7 @@ const { readFile } = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
 const { resolve, extname, sep } = require('node:path');
 const assert = require('node:assert/strict');
+const {chooseEngine} = require('./workspace-ui-helpers.cjs');
 
 const root = resolve('apps/web');
 const server = createServer(async (request, response) => {
@@ -240,6 +241,222 @@ async function checkStability(page, cdp) {
   assert.ok(edited.span.length && !fallbackFont(edited.span), `edited inline spans fell back: ${JSON.stringify(edited.span)}`);
 }
 
+async function checkTitlesecShapes(page, cdp) {
+  const name = 'xe-titlesec-shapes.tex';
+  const buffer = readFileSync(resolve(__dirname, 'fixtures', name));
+  await page.locator('input[type=file]').first().setInputFiles({ name, mimeType: 'text/plain', buffer });
+  await page.waitForSelector('[data-heading-command="subsection"]');
+  await page.evaluate(() => document.fonts.ready);
+  // XeLaTeX + pdftotext -bbox-layout positions in bp, converted to CSS pixels.
+  await page.waitForFunction(expected => {
+    const paper = document.querySelector('.document-sheet').getBoundingClientRect();
+    const headings = document.querySelectorAll('.ProseMirror > [data-heading-command]');
+    const blocks = [headings[0], headings[1], headings[1].nextElementSibling];
+    return blocks.every((block, index) => {
+      const range = document.createRange();
+      range.selectNodeContents(block);
+      const first = [...range.getClientRects()].find(rect => rect.width > 0);
+      return first && Math.abs(first.left - paper.left - expected[index]) < .5;
+    });
+  }, [80.829, 80.829, 138.901].map(bp => bp * 96/72), { timeout: 10000 });
+  // After applying the PDF path transform, the rule starts at 256.11 bp,
+  // is 92.29 bp long, and has its center line at 147.75 bp.
+  const rule = await page.locator('[data-heading-command="section"]').evaluate(element => {
+    const style = getComputedStyle(element,'::after');
+    const paper = document.querySelector('.document-sheet').getBoundingClientRect();
+    return {width:parseFloat(style.width),
+      y:element.getBoundingClientRect().bottom-paper.top-parseFloat(style.height)/2,
+      x:element.getBoundingClientRect().left-paper.left+parseFloat(style.marginInlineStart)};
+  });
+  assert.ok(Math.abs(rule.width - 92.29 * 96/72) < 1, JSON.stringify(rule));
+  assert.ok(Math.abs(rule.x - 256.11 * 96/72) < 1, JSON.stringify(rule));
+  assert.ok(Math.abs(rule.y - 147.75 * 96/72) < .6, JSON.stringify(rule));
+  const displayFonts = await fontsOf(cdp, '[data-heading-command="section"]');
+  const runinFonts = await fontsOf(cdp, '[data-heading-command="subsection"]');
+  assert.ok(displayFonts.some(font => font.postScriptName === 'LMRoman12-Bold'));
+  assert.ok(displayFonts.some(font => font.postScriptName === 'FandolSong-Bold'));
+  assert.ok(runinFonts.some(font => font.postScriptName === 'LMRoman10-Italic'));
+  const heading = page.locator('[data-heading-command="section"]');
+  await heading.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('修');
+  await page.waitForFunction(oldWidth => {
+    const heading = document.querySelector('[data-heading-command="section"]');
+    return parseFloat(getComputedStyle(heading,'::after').width) > oldWidth + 10;
+  }, rule.width, {timeout:10000});
+  await page.locator('[data-source-mode=source]').click();
+  const edited = await page.locator('.cm-content').innerText();
+  assert.ok(edited.includes(buffer.toString('utf8').split('\\begin{document}')[0]));
+  assert.ok(edited.includes('\\section[Short]{Heading 方法修}'));
+}
+
+async function checkBottomTitles(page) {
+  const prelude = Array.from({length:15}, (_, index) => 'Leading ' + (index + 1) + '.').join('\n\n');
+  // XeLaTeX 2025 keeps the heading on sheet one with bottomtitles and moves it
+  // to sheet two with nobottomtitles, with the same textheight and glue.
+  for (const [option, expected] of [['bottomtitles', 1], ['nobottomtitles', 2]]) {
+    const source = String.raw`\documentclass{article}
+\usepackage[a4paper,textheight=220pt,top=25mm,marginratio=1:1]{geometry}
+\usepackage[${option}]{titlesec}
+\titlespacing*{\section}{0pt}{2pt}{2pt}
+\begin{document}
+${prelude}
+\section{Heading}
+Following.
+\end{document}`;
+    await page.locator('input[type=file]').first().setInputFiles({
+      name: option + '.tex', mimeType: 'text/plain', buffer: Buffer.from(source),
+    });
+    await page.locator('.ProseMirror [data-heading-command=section]').waitFor();
+    await chooseEngine(page,'xelatex');
+    await page.waitForFunction(expectedPage => {
+      const heading = document.querySelector('.document-page[data-engine=xelatex] .ProseMirror [data-heading-command=section]');
+      if (!heading) return false;
+      const y = heading.getBoundingClientRect().top;
+      const pageIndex = [...document.querySelectorAll('.document-sheet')].findIndex(sheet => {
+        const box = sheet.getBoundingClientRect();
+        return y >= box.top && y < box.bottom;
+      });
+      return pageIndex + 1 === expectedPage;
+    }, expected);
+  }
+}
+
+async function checkHangingTitles(page) {
+  for(const [shape,last] of [['hang','the title.'],['block','title.']]){
+    const source=String.raw`\documentclass{article}
+\usepackage[a4paper,top=25mm,left=25mm,textwidth=165pt]{geometry}
+\usepackage{titlesec}
+\titleformat{\section}[${shape}]{\normalsize\bfseries\raggedright}{\thesection}{8pt}{}
+\titlespacing*{\section}{10pt}{12pt}{8pt}
+\begin{document}
+Before.
+\section{Heading starts here and continues on another line of the title.}
+After.
+\end{document}`;
+    await page.locator('input[type=file]').first().setInputFiles({
+      name:shape+'.tex',mimeType:'text/plain',buffer:Buffer.from(source),
+    });
+    await page.locator('.ProseMirror [data-heading-command=section]').waitFor();
+    await chooseEngine(page,'xelatex');
+    // Coordinates and the last line come from pdftotext -bbox-layout.
+    await page.waitForFunction(({shape,last})=>{
+      const heading=document.querySelector('.document-page[data-engine=xelatex] [data-heading-command=section]');
+      if(!heading||getComputedStyle(heading).getPropertyValue('--tex-title-shape')!==shape)return false;
+      const sheet=document.querySelector('.document-sheet').getBoundingClientRect();
+      const walker=document.createTreeWalker(heading,NodeFilter.SHOW_TEXT),lines=new Map(),range=document.createRange();
+      let text;
+      while((text=walker.nextNode()))for(let i=0;i<text.length;i++){
+        if(/\s/.test(text.data[i]))continue;
+        range.setStart(text,i);range.setEnd(text,i+1);
+        const rect=range.getBoundingClientRect();
+        if(!lines.has(rect.y))lines.set(rect.y,{x:rect.x-sheet.x,text:''});
+        lines.get(rect.y).text+=text.data[i];
+      }
+      const rows=[...lines.values()];
+      const indent=shape==='hang'?84.565:70.866;
+      return rows.length===3&&rows[2].text===last.replace(/\s/g,'')&&
+        rows.every((row,index)=>Math.abs(row.x-(index?indent:84.565)*96/72)<.5);
+    },{shape,last});
+  }
+}
+
+async function checkTitleps(page,cdp){
+  for(const [option,middle] of [['','Delta'],['[topmarks]','Beta']]){
+    const source=String.raw`\documentclass[twoside]{article}
+\usepackage${option}{titleps}
+\newpagestyle{custom}[\small\sffamily\slshape]{\sethead[Even: \sectiontitle][][\thesection]{Odd: \sectiontitle}{}{\thesection}\setfoot{}{Page \usepage}{}}
+\pagestyle{custom}
+\begin{document}
+\section[Alpha]{Alpha long}
+First.
+\section{Beta}
+Second.
+\newpage
+Carry.
+\section[Gamma]{Gamma long}
+Third.
+\section{Delta}
+Fourth.
+\newpage
+Carry again.
+\end{document}`;
+    await page.locator('input[type=file]').first().setInputFiles({
+      name:'titleps'+(option?'top':'inner')+'.tex',mimeType:'text/plain',buffer:Buffer.from(source),
+    });
+    await page.locator('.ProseMirror [data-heading-command=section]').first().waitFor();
+    await chooseEngine(page,'xelatex');
+    await page.waitForFunction(expected=>{
+      const headers=[...document.querySelectorAll('.document-sheet .document-page-header-left')].map(node=>node.textContent);
+      return headers.length===expected.length&&headers.every((header,index)=>header===expected[index]);
+    },['Odd: Alpha','Even: '+middle,'Odd: Delta']);
+    assert.deepEqual(await page.locator('.document-sheet .document-page-footer-center').allTextContents(),
+      ['Page 1','Page 2','Page 3']);
+    await page.evaluate(()=>document.fonts.ready);
+    assert.ok((await fontsOf(cdp,'.document-sheet .document-page-footer-center'))
+      .some(font=>font.postScriptName==='LMSans9-Oblique'));
+  }
+}
+
+async function checkHeadingOptions(page,cdp){
+  const cases=[
+    ['sectsty',String.raw`\usepackage{sectsty}
+\sectionfont{\sffamily\itshape}`,'LMSans10-BoldOblique',93.1026],
+    ['sans',String.raw`\usepackage[sf,bf,compact,topmarks,calcwidth,pagestyles]{titlesec}`,'LMSans10-Bold',93.1026],
+    ['italic',String.raw`\usepackage[it]{titlesec}`,'LMRoman12-Italic'],
+    ['caps',String.raw`\usepackage[sc]{titlesec}`,'LMRomanCaps10-Regular'],
+    ['ragged',String.raw`\usepackage[raggedright]{titlesec}
+\titlespacing*{\section}{10pt}{12pt}{8pt}`,'LMRoman12-Bold',103.2378],
+  ];
+  for(const [name,packages,expectedFont,x] of cases){
+    const source=String.raw`\documentclass{article}
+\usepackage[a4paper,margin=25mm]{geometry}
+${packages}
+\begin{document}
+\section[Short]{Heading mixed Case}
+Body.
+\end{document}`;
+    await page.locator('input[type=file]').first().setInputFiles({
+      name:name+'.tex',mimeType:'text/plain',buffer:Buffer.from(source),
+    });
+    const heading=page.locator('.ProseMirror [data-heading-command=section]').filter({hasText:'Heading mixed Case'});
+    await heading.waitFor();
+    await chooseEngine(page,'xelatex');
+    await page.waitForSelector('.document-page[data-engine=xelatex] [data-heading-command=section]');
+    await page.evaluate(()=>document.fonts.ready);
+    const fonts=await fontsOf(cdp,'.ProseMirror [data-heading-command=section]');
+    assert.ok(fonts.some(font=>font.postScriptName===expectedFont),name+': '+JSON.stringify(fonts));
+    if(x!==undefined){
+      const position=await heading.evaluate(el=>{
+        const range=document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect().left-document.querySelector('.document-sheet').getBoundingClientRect().left;
+      });
+      assert.ok(Math.abs(position-x*96/72)<1,name+': '+position);
+    }
+  }
+  const book=String.raw`\documentclass{book}
+\usepackage[medium]{titlesec}
+\begin{document}
+\chapter{Medium chapter}
+Body.
+\end{document}`;
+  await page.locator('input[type=file]').first().setInputFiles({
+    name:'medium-chapter.tex',mimeType:'text/plain',buffer:Buffer.from(book),
+  });
+  const chapter=page.locator('.ProseMirror [data-heading-command=chapter]').filter({hasText:'Medium chapter'});
+  await chapter.waitFor();
+  await chooseEngine(page,'xelatex');
+  await page.waitForFunction(()=>{
+    const chapter=document.querySelector('.document-page[data-engine=xelatex] [data-heading-command=chapter]');
+    if(!chapter)return false;
+    const label=getComputedStyle(chapter,'::before'),font=getComputedStyle(chapter);
+    // titlesec medium uses \huge for the title and \LARGE for the label.
+    return Math.abs(parseFloat(font.fontSize)-20.74*96/72.27)<.05&&
+      Math.abs(parseFloat(label.fontSize)-17.28*96/72.27)<.05;
+  });
+}
+
 // Font delay: no document.fonts.load() anywhere. The heading must render with
 // the stylesheet-triggered load, and once settled the page must stop moving.
 async function checkDelayedFonts() {
@@ -344,6 +561,18 @@ async function checkDelayedFonts() {
       failures.push(`stability: ${error.message}`);
       console.log(`FAIL heading reimport/resize/edit: ${error.message}`);
     }
+    await page.reload({ waitUntil: 'networkidle' });
+    await checkTitlesecShapes(page, cdp);
+    console.log('ok   XeLaTeX titlesec display/run-in coordinates and fonts');
+    await page.reload({ waitUntil: 'networkidle' });
+    await checkBottomTitles(page);
+    console.log('ok   XeLaTeX titlesec bottomtitles and nobottomtitles');
+    await checkHangingTitles(page);
+    console.log('ok   XeLaTeX titlesec hang and block line starts');
+    await checkTitleps(page,cdp);
+    console.log('ok   XeLaTeX titleps innermarks and topmarks');
+    await checkHeadingOptions(page,cdp);
+    console.log('ok   XeLaTeX titlesec and sectsty font options');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

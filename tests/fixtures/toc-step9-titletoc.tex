@@ -1,0 +1,131 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{graphicx}
+\usepackage{tocdata}
+\usepackage{titletoc}
+\contentsmargin{2.8em}
+\titlecontents{section}[0pt]{\addvspace{4pt}\bfseries}{\contentslabel{0pt}}{}{\titlerule*[1pc]{.}\contentspage}[\addvspace{2pt}]
+\titlecontents{subsection}[1.6em]{\addvspace{1pt}}{\contentslabel{2.4em}}{\hspace*{-2.4em}}{\titlerule*[0.7pc]{.}\contentspage}[\addvspace{1pt}]
+\titlecontents{subsubsection}[4em]{\addvspace{1pt}}{\contentslabel{3.4em}}{\hspace*{-3.4em}}{\hfill\contentspage}[\addvspace{1pt}]
+\titlecontents{figure}[1.5em]{\addvspace{1pt}}{\contentslabel{2.3em}}{\hspace*{-2.3em}}{\titlerule*[0.5pc]{.}\contentspage}
+\titlecontents{table}[1.5em]{\addvspace{1pt}}{\contentslabel{2.3em}}{\hspace*{-2.3em}}{\hfill\contentspage}
+\setcounter{tocdepth}{4}
+\begin{document}
+\tableofcontents
+\listoffigures
+\listoftables
+
+\tocdata{toc}{Author One}
+\section{S01 Alpha 中文标题 with a rather long English span that must wrap inside the contents entry}
+Paragraph one.
+
+\subsection{S01.1 子标题 mixed Latin and 中文 for wrapping}
+Paragraph.
+
+\subsection{S01.2 Second subsection with a long English title that also wraps because it is deliberately verbose}
+Paragraph.
+
+\section{S02 Beta 中文标题 with more words to force the leader to reach the page column}
+Paragraph.
+
+\subsection{S02.1 混合标题 contains English words 以及中文字符}
+Paragraph.
+
+\subsubsection{S02.1.1 Deep entry without dots but with a page number}
+Paragraph.
+
+\section{S03 Gamma 标题}
+Paragraph.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=2cm]{logo.png}
+	\caption[S03 figure short]{S03 Figure 中文 caption with a long English explanation that wraps in the list of figures.}
+\end{figure}
+
+\begin{table}[htbp]
+	\centering
+	\begin{tabular}{ll}
+		A & B \\
+		C & D \\
+	\end{tabular}
+	\caption[S03 table short]{S03 Table 中文 caption without a leader in the list of tables.}
+\end{table}
+
+\tocdata{lof}{Artist One}
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=2cm]{logo.png}
+	\caption{S04 Figure with supplementary metadata in the list.}
+\end{figure}
+
+\section{S04 Delta 中文标题 and long English words repeated for wrapping coverage}
+Paragraph.
+
+\subsection{S04.1 子标题}
+Paragraph.
+
+\subsection{S04.2 子标题 with English}
+Paragraph.
+
+\section{S05 Epsilon 中文标题}
+Paragraph.
+
+\subsection{S05.1 第一小节}
+Paragraph.
+
+\subsection{S05.2 第二小节}
+Paragraph.
+
+\section{S06 Zeta 中文标题 with a very long English title intended to occupy more than one line in the table of contents}
+Paragraph.
+
+\subsection{S06.1 Mixed 小节 title with several Latin words}
+Paragraph.
+
+\subsection{S06.2 Another mixed 小节 title}
+Paragraph.
+
+\section{S07 Eta 中文标题}
+Paragraph.
+
+\section{S08 Theta 中文标题}
+Paragraph.
+
+\section{S09 Iota 中文标题}
+Paragraph.
+
+\section{S10 Kappa 中文标题}
+Paragraph.
+
+\section{S11 Lambda 中文标题}
+Paragraph.
+
+\section{S12 Mu 中文标题}
+Paragraph.
+
+\section{S13 Nu 中文标题}
+Paragraph.
+
+\section{S14 Xi 中文标题}
+Paragraph.
+
+\section{S15 Omicron 中文标题}
+Paragraph.
+
+\section{S16 Pi 中文标题}
+Paragraph.
+
+\section{S17 Rho 中文标题}
+Paragraph.
+
+\section{S18 Sigma 中文标题}
+Paragraph.
+
+\section{S19 Tau 中文标题}
+Paragraph.
+
+\section{S20 Upsilon 中文标题}
+Paragraph.
+\end{document}

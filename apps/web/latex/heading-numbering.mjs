@@ -2,6 +2,10 @@ import { counterDeclarationAt, applyCounterDeclaration } from './counter-declara
 import { counterProfile, formatCounter } from './counter-profile.mjs';
 import { resolveChineseProfile } from './chinese-profile.mjs';
 import { chineseNumber } from './chinese-numbering.mjs';
+import {
+  appendixConfiguration, endnotesConfiguration, isAppendixEnvironmentNode,
+  appendixEnvironmentsInSource, scanEndnotes,
+} from './appendix-package.mjs';
 
 const DEPTH = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
 // Standard \part does not reset the chapter counter (book.cls/report.cls), so
@@ -26,12 +30,19 @@ export function headingOutline(doc) {
   const profile = counterProfile(preamble);
   const chinese = resolveChineseProfile({ preamble });
   const ctexClass = isCtexClass(chinese.rawClassName);
+  const appendix = appendixConfiguration(preamble, { ctexAppendixName: ctexClass ? chinese.names.appendixname : null });
+  const endnotes = endnotesConfiguration(preamble);
   const hierarchy = profile.chapters
     ? ['part', 'chapter', 'section', 'subsection', 'subsubsection']
     : ['part', 'section', 'subsection', 'subsubsection'];
   const counters = Object.assign(Object.fromEntries(ALL_COUNTERS.map(name => [name, 0])), profile.initialCounters ?? {});
-  let appendix = false, matter = 'main';
+  let appendixState = false, appendixEnvironment = false, matter = 'main';
   const items = [];
+  const primary = profile.chapters ? 'chapter' : 'section';
+  // Appendices environments are scoped: they reset and restore the primary
+  // counter, unlike the permanent \appendix switch. The stack is keyed by the
+  // container end position so a flat ProseMirror traversal can leave the scope.
+  const scopes = [];
 
   const displayLabel = (command, number) => {
     if (!number) return '';
@@ -41,7 +52,13 @@ export function headingOutline(doc) {
         : (profile.names.part || 'Part') + ' ' + number;
     }
     if (command === 'chapter') {
-      if (appendix) return ctexClass
+      // ctex appendices environments print the chapter through
+      // \CTEXthechapter (第一章) even though sections number A.1; the
+      // permanent \appendix command still prints 「附录 A」.
+      if (ctexClass && appendixEnvironment) {
+        return chinese.chapter.first + chineseNumber(counters.chapter) + chinese.chapter.last;
+      }
+      if (appendixState) return ctexClass
         ? chinese.names.appendixname + number
         : (profile.names.appendix || 'Appendix') + ' ' + number;
       return ctexClass
@@ -51,7 +68,83 @@ export function headingOutline(doc) {
     return number;
   };
 
-  doc.descendants((node, position) => {
+  const inside = (parent, target) => {
+    for (let node = parent; node; node = node.parent) if (node === target) return true;
+    return false;
+  };
+  const restoreScopes = parent => {
+    while (scopes.length && !inside(parent, scopes[scopes.length - 1].node)) {
+      const scope = scopes.pop();
+      counters[primary] = scope.savedPrimary;
+      if (scope.hadFormat) profile.formats[primary] = scope.savedFormat;
+      else delete profile.formats[primary];
+      appendixState = scope.savedAppendix;
+      appendixEnvironment = scopes.length > 0;
+    }
+  };
+  const resetAppendixCounters = () => {
+    counters[primary] = 0;
+    counters.section = 0;
+    if (!profile.chapters) counters.subsection = 0;
+    delete profile.formats[primary];
+  };
+  const pushScope = node => {
+    scopes.push({
+      node,
+      savedPrimary: counters[primary],
+      savedFormat: profile.formats[primary],
+      hadFormat: Object.hasOwn(profile.formats, primary),
+      savedAppendix: appendixState,
+    });
+    appendixState = true;
+    appendixEnvironment = true;
+    resetAppendixCounters();
+  };
+
+  const recordHeading = (command, numbered, text, shortTitle, label, position, extra = {}) => {
+    const index = hierarchy.indexOf(command);
+    if (index < 0) return;
+    const depth = DEPTH[command] ?? index;
+    const inMainMatter = command !== 'chapter' || matter === 'main';
+    let number = '';
+    if (numbered && inMainMatter && depth <= profile.secnumdepth) {
+      counters[command] = (counters[command] ?? 0) + 1;
+      for (const name of RESETS[command] ?? []) counters[name] = 0;
+      for (const [name, parent] of Object.entries(profile.resets)) if (parent === command) counters[name] = 0;
+      number = formatCounter(command, counters, profile, appendixState);
+    }
+    const headingLabel = displayLabel(command, number);
+    const insideAppendixEnvironment = extra.appendixEnvironment ?? appendixEnvironment;
+    items.push({
+      level: index + 1,
+      depth,
+      command,
+      number,
+      displayLabel: headingLabel,
+      numberParts: { ...counters },
+      text,
+      shortTitle: shortTitle ?? null,
+      label: label || null,
+      position,
+      numbered,
+      appendix: appendixState,
+      appendixEnvironment: insideAppendixEnvironment,
+      bodyPrefix: !profile.chapters && insideAppendixEnvironment && appendix.present &&
+        appendix.options.title && command === 'section' ? appendix.appendixname : null,
+      matter,
+      toc: numbered && inMainMatter && depth <= profile.tocdepth,
+      afterIndent: extra.afterIndent ?? null,
+      afterName: ctexClass && ['part', 'chapter'].includes(command)
+        ? (chinese.ctexset[command + '/aftername'] ?? '\\quad') : null,
+      chapterLabel: command === 'chapter' && headingLabel
+        ? (ctexClass && appendixEnvironment ? appendix.appendixname + ' ' + headingLabel : headingLabel) : null,
+      counters: Object.fromEntries(ALL_COUNTERS.map(name => [name, counters[name] ?? 0])),
+      ...extra,
+    });
+  };
+
+  doc.descendants((node, position, parent) => {
+    restoreScopes(parent);
     if (node.type.name === 'matterStart') { matter = node.attrs.matter || 'main'; return false; }
     if (node.type.name === 'counterDirective') {
       const latex = String(node.attrs.latex || '');
@@ -62,49 +155,79 @@ export function headingOutline(doc) {
       return false;
     }
     if (node.type.name === 'appendixStart') {
-      appendix = true;
-      delete profile.formats[profile.chapters ? 'chapter' : 'section'];
-      const primary = profile.chapters ? 'chapter' : 'section';
-      counters[primary] = 0;
+      appendixState = true;
+      resetAppendixCounters();
       for (const name of ['section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph']) counters[name] = 0;
+      return false;
+    }
+    // Step 14: subsect is a starred subsection with an explicit
+    // \addcontentsline. Its heading text comes from the two real arguments and
+    // never from the environment name; the body stays inside the container.
+    if (node.type.name === 'blockquote' && node.attrs?.environmentOutline) {
+      const outline = node.attrs.environmentOutline;
+      const index = hierarchy.indexOf(outline.command);
+      if (index >= 0) {
+        const depth = DEPTH[outline.command] ?? index;
+        items.push({
+          level: index + 1, depth, command: outline.command, number: '',
+          displayLabel: '', numberParts: { ...counters }, text: outline.title ?? '',
+          shortTitle: null, label: outline.label || null, position, numbered: false,
+          appendix: appendixState, appendixEnvironment, bodyPrefix: null, matter,
+          toc: true, afterIndent: null, afterName: null, chapterLabel: null,
+          counters: Object.fromEntries(ALL_COUNTERS.map(name => [name, counters[name] ?? 0])),
+          synthetic: true, outlineEnvironment: node.attrs.latexEnvironment,
+        });
+      }
+      return false;
+    }
+    if (isAppendixEnvironmentNode(node)) {
+      pushScope(node);
+      return;
+    }
+    if (node.type.name === 'raw') {
+      const source = String(node.attrs?.source ?? '');
+      const environments = appendix.present && source.includes('\\begin{appendices}')
+        ? appendixEnvironmentsInSource(source) : [];
+      for (const environment of environments) {
+        const saved = {
+          savedPrimary: counters[primary],
+          savedFormat: profile.formats[primary],
+          hadFormat: Object.hasOwn(profile.formats, primary),
+          savedAppendix: appendixState,
+        };
+        appendixState = true;
+        appendixEnvironment = true;
+        resetAppendixCounters();
+        for (const heading of environment.headings) {
+          recordHeading(heading.name, !heading.star, heading.title, heading.short, heading.label, position,
+            { appendixEnvironment: true, synthetic: true, rawSource: true });
+        }
+        counters[primary] = saved.savedPrimary;
+        if (saved.hadFormat) profile.formats[primary] = saved.savedFormat;
+        else delete profile.formats[primary];
+        appendixState = saved.savedAppendix;
+        appendixEnvironment = scopes.length > 0;
+      }
+      if (endnotes.present && source.includes('\\theendnotes')) {
+        const index = hierarchy.indexOf('section');
+        for (const _section of scanEndnotes(source).sections) {
+          items.push({
+            level: index + 1, depth: DEPTH.section, command: 'section', number: '', displayLabel: '',
+            numberParts: { ...counters }, text: endnotes.notesname, shortTitle: null, label: null,
+            position, numbered: false, appendix: appendixState, appendixEnvironment: false, bodyPrefix: null,
+            matter, toc: false, afterIndent: null, afterName: null, chapterLabel: null,
+            counters: Object.fromEntries(ALL_COUNTERS.map(name => [name, counters[name] ?? 0])),
+            endnotesSection: true, synthetic: true,
+          });
+        }
+      }
       return false;
     }
     if (node.type.name !== 'heading') return;
     const command = node.attrs.command ?? ['section', 'subsection', 'subsubsection'][node.attrs.level - 1];
-    const index = hierarchy.indexOf(command);
-    if (index < 0) return;
-    const depth = DEPTH[command] ?? index;
-    const numbered = node.attrs.numbered !== false;
-    const inMainMatter = command !== 'chapter' || matter === 'main';
-    let number = '';
-    if (numbered && inMainMatter && depth <= profile.secnumdepth) {
-      counters[command] = (counters[command] ?? 0) + 1;
-      for (const name of RESETS[command] ?? []) counters[name] = 0;
-      for (const [name, parent] of Object.entries(profile.resets)) if (parent === command) counters[name] = 0;
-      number = formatCounter(command, counters, profile, appendix);
-    }
-    const label = displayLabel(command, number);
-    items.push({
-      level: index + 1,
-      depth,
-      command,
-      number,
-      displayLabel: label,
-      numberParts: { ...counters },
-      text: node.textContent,
-      shortTitle: node.attrs.shortTitle ?? null,
-      label: node.attrs.label || null,
-      position,
-      numbered,
-      appendix,
-      matter,
-      toc: numbered && inMainMatter && depth <= profile.tocdepth,
-      afterIndent: node.attrs.afterIndent ?? null,
-      afterName: ctexClass && ['part', 'chapter'].includes(command)
-        ? (chinese.ctexset[command + '/aftername'] ?? '\\quad') : null,
-      chapterLabel: command === 'chapter' && label ? label : null,
-      counters: Object.fromEntries(ALL_COUNTERS.map(name => [name, counters[name] ?? 0])),
-    });
+    recordHeading(command, node.attrs.numbered !== false, node.textContent,
+      node.attrs.shortTitle ?? null, node.attrs.label || null, position,
+      { afterIndent: node.attrs.afterIndent ?? null });
   });
   return items;
 }

@@ -1,0 +1,17 @@
+\documentclass{article}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{lmodern}
+\usepackage{xeCJK}
+\setCJKmainfont[BoldFont=FandolSong-Bold]{FandolSong-Regular}
+\usepackage[compact,explicit,calcwidth]{titlesec}
+\titleformat{\section}[display]{\Large\bfseries}{\thesection}{5pt}{#1}[{\titleline*[c]{\titlerule[1pt]}}]
+\titlespacing*{\section}{10pt}{20pt}{8pt}
+\titleformat{\subsection}[runin]{\itshape}{\thesubsection}{8pt}{#1}
+\titlespacing*{\subsection}{10pt}{20pt}{8pt}
+\begin{document}
+Leading.
+\section[Short]{Heading 方法}
+Beginning. 下一行
+\subsection*{Runin 方法}
+Following. 末尾
+\end{document}

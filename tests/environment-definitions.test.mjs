@@ -133,3 +133,24 @@ test('definitions are recorded in source order with their original bytes', () =>
   assert.equal(definitions.get('a').begin, 'C');
   assert.match(text, new RegExp(definitions.get('a').source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
+
+test('newtheorem declarations record the shared counter and printed title', () => {
+  const text = '\\documentclass{article}\n\\usepackage{amsthm}\n' +
+    '\\newtheorem{parag}[subsubsection]{}\n' +
+    '\\newtheorem{shared}[equation]{Shared}\n' +
+    '\\newtheorem{within}{Within}[section]\n' +
+    '\\newtheorem*{plain}{Plain}\n';
+  const {theorems} = parseEnvironmentDefinitions(text);
+  assert.equal(theorems.get('parag').shared, 'subsubsection');
+  assert.equal(theorems.get('parag').title, '');
+  assert.equal(theorems.get('shared').shared, 'equation');
+  assert.equal(theorems.get('shared').title, 'Shared');
+  assert.equal(theorems.get('within').within, 'section');
+  assert.equal(theorems.get('plain').starred, true);
+  const loaded = loadEnvironmentDefinitions(text);
+  assert.equal(environmentOwner('parag', loaded).owner, 'document');
+  assert.equal(environmentOwner('parag', loaded).theorem.shared, 'subsubsection');
+  // \newcommand arguments are exposed so E103 subsect can prove its two args.
+  const command = loadEnvironmentDefinitions('\\newcommand{\\subsect}[2]{x}');
+  assert.deepEqual(command.commands.get('subsect').arity, ['2']);
+});

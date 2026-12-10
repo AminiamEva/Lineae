@@ -1,0 +1,59 @@
+\documentclass{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{fmtcount}
+\usepackage[pointlessenum,flushleft]{paralist}
+\usepackage[usenames,dvipsnames,svgnames,table]{xcolor}
+\usepackage{enumitem}
+\makeatletter
+\def\ctext#1{\expandafter\@ctext\csname c@#1\endcsname}
+\def\@ctext#1{\ifcase#1\or One\or Two\or Three\or
+Four\or Five\or Six\or Seven\or Eight\or Nine\fi}
+\makeatother
+\AddEnumerateCounter{\ctext}{\@ctext}{Second}
+\newenvironment{chapters}{%
+  \begin{enumerate}[label=\color{blue}Chapter \ctext*,
+                    align=left,
+                    topsep=0ex plus0.1ex minus 0.02ex,
+                    labelwidth=0em, labelsep=.7em,
+                    itemsep=1.5ex plus 0.075ex minus 0.01ex]
+}{%
+  \end{enumerate}
+}
+\newenvironment{sections}{%
+  \begin{enumerate}[label=\textcolor{blue}{Section \arabic*},
+                    align=left,
+                    labelwidth=0em, labelsep=.7em,
+                    leftmargin=1em, rightmargin=0em,
+                    topsep=.25ex,partopsep=0ex,
+                    itemsep=1.5ex plus 0.075ex minus 0.01ex]
+}{%
+  \end{enumerate}
+}
+\newenvironment{subsections}{%
+  \begin{enumerate}[label=\textcolor{blue}{\arabic{enumii}.\arabic*},
+                    align=left,
+                    labelwidth=0em, labelsep=.7em,
+                    leftmargin=1em, rightmargin=0em,
+                    topsep=.5ex,partopsep=0ex,
+                    itemsep=0.8ex plus 0.02ex]
+}{%
+  \end{enumerate}
+}
+\pagestyle{empty}
+\begin{document}
+\begin{chapters}
+	\item Prologue
+	\begin{sections}
+		\item Turing machines
+		\begin{subsections}
+			\item Definition
+			\item Specification
+		\end{subsections}
+		\item Church's Thesis
+	\end{sections}
+	\item Background
+	\begin{sections}
+		\item Infinity
+	\end{sections}
+\end{chapters}
+\end{document}

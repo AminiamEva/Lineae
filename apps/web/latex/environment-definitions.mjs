@@ -19,6 +19,7 @@ const PACKAGE_ENVIRONMENTS = new Map([
   ['verse', new Set(['altverse', 'patverse'])],
   ['setspace', new Set(['spacing', 'doublespace'])],
   ['fullwidth', new Set(['fullwidth'])],
+  ['changepage', new Set(['adjustwidth','adjustwidth*'])],
   ['varwidth', new Set(['varwidth'])],
   ['tcolorbox', new Set(['tcolorbox', 'tcolorbox*'])],
   ['multicol', new Set(['multicols', 'multicols*'])],
@@ -29,6 +30,10 @@ const PACKAGE_ENVIRONMENTS = new Map([
     'split', 'cases', 'matrix', 'pmatrix', 'bmatrix', 'Bmatrix', 'vmatrix',
     'Vmatrix'])],
   ['amsthm', new Set(['proof'])],
+  ['appendix', new Set(['appendices','subappendices'])],
+  ['textpos', new Set(['textblock','textblock*'])],
+  // titling.sty owns titlingpage; memoir reimplements it in the class itself.
+  ['titling', new Set(['titlingpage'])],
 ]);
 
 function skipTrivia(source, index) {
@@ -82,6 +87,7 @@ export function parseEnvironmentDefinitions(source, {
 } = {}) {
   const definitions = new Map();
   const commands = new Map();
+  const theorems = new Map();
   const endDefs = new Map();
   const documentClasses = [];
   const packages = [];
@@ -150,6 +156,34 @@ export function parseEnvironmentDefinitions(source, {
         name: env.value.trim(), kind: 'environment', origin,
         declaration: name.slice(1), arity, begin: begin.value, end: end.value,
         source: source.slice(token.index, end.end),
+      });
+      continue;
+    }
+    if (name === '\\newtheorem') {
+      // \newtheorem{name}[shared]{Printed title} or
+      // \newtheorem{name}{Printed title}[within]. The shared counter and the
+      // printed title are the theorem's semantics; a browser parser must not
+      // invent a chapter/section heading from the environment name.
+      let cursor = after;
+      const starred = source[cursor] === '*';
+      if (starred) cursor++;
+      const env = braced(source, cursor);
+      if (!env) continue;
+      cursor = env.end;
+      let shared = null, within = null;
+      const sharedGroup = optionalChain(source, cursor, 1);
+      if (sharedGroup.values.length) { shared = sharedGroup.values[0].trim(); cursor = sharedGroup.index; }
+      const titleGroup = braced(source, cursor);
+      if (!titleGroup) continue;
+      cursor = titleGroup.end;
+      const withinGroup = optionalChain(source, cursor, 1);
+      if (withinGroup.values.length) within = withinGroup.values[0].trim();
+      const endAt = withinGroup.values.length ? withinGroup.index : titleGroup.end;
+      skipUntil = endAt;
+      theorems.set(env.value.trim(), {
+        name: env.value.trim(), kind: 'theorem', origin, starred,
+        shared, within, title: titleGroup.value,
+        source: source.slice(token.index, endAt),
       });
       continue;
     }
@@ -223,7 +257,7 @@ export function parseEnvironmentDefinitions(source, {
     });
   }
 
-  return {definitions, documentClasses, packages, loads};
+  return {definitions, commands, theorems, documentClasses, packages, loads};
 }
 
 function fileCandidates(load) {
@@ -236,11 +270,14 @@ function fileCandidates(load) {
 // missing file is not an error: the environment simply stays unresolved and
 // the caller keeps Raw instead of guessing.
 export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 8, origin = 'document'} = {}) {
-  const merged = {definitions: new Map(), documentClasses: [], packages: [], files: []};
+  const merged = {definitions: new Map(), commands: new Map(), theorems: new Map(),
+    documentClasses: [], packages: [], files: []};
   const visited = new Set();
   const visit = (text, origin, depth) => {
     const parsed = parseEnvironmentDefinitions(text, {origin, readFile, depth});
     for (const [name, entry] of parsed.definitions) merged.definitions.set(name, entry);
+    for (const [name, entry] of parsed.commands) merged.commands.set(name, entry);
+    for (const [name, entry] of parsed.theorems) merged.theorems.set(name, entry);
     merged.documentClasses.push(...parsed.documentClasses);
     merged.packages.push(...parsed.packages);
     if (!readFile || depth >= maxDepth) return;
@@ -266,6 +303,10 @@ export function environmentOwner(name, loaded) {
   const definition = loaded?.definitions?.get(name);
   if (definition) {
     return {name, owner: 'document', origin: definition.origin, definition};
+  }
+  const theorem = loaded?.theorems?.get(name);
+  if (theorem) {
+    return {name, owner: 'document', origin: theorem.origin, theorem};
   }
   if (KERNEL_ENVIRONMENTS.has(name)) return {name, owner: 'kernel'};
   for (const pkg of loaded?.packages ?? []) {

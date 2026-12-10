@@ -1,6 +1,9 @@
 import {eolAt} from './eol.mjs';
+import {packageDeclarations,readOptionList} from './packages.mjs';
+import {groupEnd,staticCommands} from './source-structure.mjs';
 
 export const PAGE_PAPERS = Object.freeze({
+  a3: { width: '297mm', height: '420mm' },
   a4: { width: '210mm', height: '297mm' },
   a5: { width: '148mm', height: '210mm' },
   letter: { width: '8.5in', height: '11in' },
@@ -93,19 +96,39 @@ function geometryCommand(preamble) {
   return found;
 }
 
+// Keep package-load options and later setup commands in source order. A
+// conditional or macro-valued declaration stays in Source until TeX evaluates it.
+function xeGeometryInputs(preamble) {
+  const packages=packageDeclarations(preamble).filter(record=>record.name==='geometry');
+  const inputs=packages.filter(record=>!record.opaque||record.reason.startsWith('Options are not literal')).map(record=>({
+    from:record.from, options:record.optionsRaw===null?[]:readOptionList(record.optionsRaw,record.optionsFrom),
+  }));
+  for(const token of staticCommands(preamble)){
+    if(token.value==='\\endinput')break;
+    if(token.value!=='\\geometry')continue;
+    const start=token.end+/^(?:\s|%[^\r\n]*)*/.exec(preamble.slice(token.end))[0].length;
+    const end=preamble[start]==='{'?groupEnd(preamble,start):-1;
+    if(end>0)inputs.push({from:token.index,options:readOptionList(preamble.slice(start+1,end-1),start+1)});
+  }
+  return {packages,inputs:inputs.sort((a,b)=>a.from-b.from)};
+}
+
 export function readPageSetup(preamble = '', engine) {
   const match = /\\usepackage(?:\[([^\]]*)\])?\{geometry\}/.exec(preamble);
   const command = geometryCommand(preamble);
   const parseOptions = value => splitGeometryOptions(String(value ?? '')).map(option => option.trim()).filter(Boolean);
   const classDeclaration = /\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}/.exec(preamble);
   const classOptions = parseOptions(classDeclaration?.[1]);
-  const geometryOptions = [...parseOptions(match?.[1]), ...parseOptions(command?.value)];
-  const geometryPresent = Boolean(match || command);
+  const xeInputs=engine==='xelatex'?xeGeometryInputs(preamble):null;
+  const xeOptions=xeInputs?.inputs.flatMap(input=>input.options);
+  const geometryOptions = xeInputs?xeOptions.map(option=>option.semantic).filter(Boolean):
+    [...parseOptions(match?.[1]), ...parseOptions(command?.value)];
+  const geometryPresent = xeInputs?Boolean(xeInputs.inputs.length):Boolean(match || command);
   const options = geometryPresent ? geometryOptions : classOptions;
   const layoutOptions = [...classOptions, ...geometryOptions];
   const standard = engine==='xelatex' && !geometryPresent && /^(?:article|report|book|extarticle|extbook)$/.test(classDeclaration?.[2]);
   const paperOption = standard ? standardClassPaper(classOptions)
-    : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option));
+    : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option)||xeInputs&&option==='a3paper');
   const paper = paperOption?.replace('paper', '') ?? 'letter';
   const orientation = (standard ? classOptions.find(option=>option==='landscape')
     : layoutOptions.findLast(option => /^(?:landscape|portrait)$/.test(option))) ?? 'portrait';
@@ -135,6 +158,16 @@ export function readPageSetup(preamble = '', engine) {
   const vmargin = optionValue('vmargin');
   const margins = Object.fromEntries(SIDES.map(side => {
     const horizontal = side === 'left' || side === 'right';
+    if(xeInputs){
+      const aliases={left:['inner','lmargin'],right:['outer','rmargin'],top:['tmargin'],bottom:['bmargin']};
+      const keys=[side,...aliases[side],horizontal?'hmargin':'vmargin','margin'];
+      const record=xeOptions.findLast(option=>keys.includes(option.key)&&option.value!==null);
+      if(!record)return [side,defaults[side]];
+      const pair=readOptionList(record.value.replace(/^\{([\s\S]*)\}$/,'$1')).map(item=>item.semantic);
+      const second=record.key==='margin'?!horizontal:record.key==='hmargin'?side==='right':
+        record.key==='vmargin'&&side==='bottom';
+      return [side,(second?pair[1]??pair[0]:pair[0]).replace(/\s+(?=[A-Za-z])/g,'')];
+    }
     return [side, optionValue(side)
       ?? (horizontal ? hmargin : vmargin)
       ?? uniform
@@ -148,7 +181,283 @@ export function standardClassPaper(options) {
   return ['a4paper','a5paper','letterpaper','legalpaper'].findLast(option=>options.includes(option));
 }
 
-export function writePageSetup(preamble, setup = {}) {
+const SP=65536;
+const POINTS={sp:1/SP,pt:1,bp:72.27/72,in:72.27,cm:72.27/2.54,mm:72.27/25.4,pc:12,
+  dd:1238/1157,cc:12*1238/1157};
+const dimensionSp=(value,unit)=>Math.sign(value)*Math.trunc(Math.round(Math.abs(value)*SP)*POINTS[unit]);
+export function xeLengthSp(value) {
+  const match=/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:true\s*)?(sp|pt|bp|in|cm|mm|pc|dd|cc)$/.exec(value.trim());
+  if(!match)return null;
+  const result=dimensionSp(Number(match[1]),match[2]);
+  return Math.abs(result)<2**30?result:null;
+}
+
+export function xeGeometryRegisters(preamble, stock) {
+  const {inputs}=xeGeometryInputs(preamble);
+  const providers=packageDeclarations(preamble).filter(record=>['fullpage','vmargin','a4'].includes(record.name)&&!record.opaque);
+  if(!providers.length)return geometryRegisters(preamble,stock);
+  let page=stock,frame=null;
+  const spKeys=['paperWidth','paperHeight','textWidth','textHeight','headHeight','headSep','footSkip',
+    'marginparWidth','marginparSep','footnoteSep','columnSep'];
+  const pt=registers=>Object.fromEntries(spKeys.filter(key=>registers[key]!=null).map(key=>[key,registers[key]/SP]));
+  const providersAndGeometry=[...providers,...(inputs.length?[{name:'geometry',from:inputs.at(-1).from}]:[])].sort((a,b)=>a.from-b.from);
+  for(const provider of providersAndGeometry){
+    if(provider.name==='geometry'){
+      const calculated=geometryRegisters(preamble,page);
+      frame={...frame,...calculated};
+      page={...page,paper:frame.paper,orientation:frame.orientation,twoside:frame.twoside,...pt(frame)};
+      continue;
+    }
+    const options=readOptionList(provider.optionsRaw??'').map(option=>option.semantic).filter(Boolean);
+    const sp=value=>dimensionSp(value,'pt');
+    const inch=value=>dimensionSp(value,'in');
+    const mm=value=>dimensionSp(value,'mm');
+    const current=Object.fromEntries(spKeys.map(key=>[key,page[key]==null?null:sp(page[key])]));
+    let {paperWidth,paperHeight,textWidth,textHeight,headHeight,headSep,footSkip,marginparWidth}=current;
+    let paper=page.paper,orientation=page.orientation,left,evenLeft,top,style=frame?.style,styleFrom=frame?.styleFrom;
+    let originOffset=page.originOffset??0;
+    const diagnostics=[...(frame?.diagnostics??[])];
+    if(provider.name==='fullpage'){
+      style=options.findLast(option=>['plain','empty','headings','myheadings'].includes(option))??'plain';
+      styleFrom=provider.from;
+      const unit=options.findLast(option=>option==='cm'||option==='in')==='cm'?mm(15):inch(1);
+      if(style==='plain'||style==='empty'){headHeight=0;headSep=0;}
+      if(style==='empty')footSkip=0;
+      left=evenLeft=unit;top=unit+headHeight+headSep;
+      textWidth=paperWidth-2*unit;
+      textHeight=paperHeight-top-unit-footSkip;
+    }else if(provider.name==='vmargin'){
+      paper='a4';orientation='portrait';
+      // vmargin obtains A4 by halving and swapping its A0 registers four times.
+      paperWidth=Math.trunc(mm(840.9)/4);paperHeight=Math.trunc(mm(1189.2)/4);
+      originOffset=-inch(1);
+      left=mm(35);evenLeft=mm(25);top=mm(20)+sp(12)+mm(11);
+      textWidth=paperWidth-left-evenLeft;
+      textHeight=paperHeight-top-mm(15)-mm(11);
+      headHeight=sp(12);headSep=mm(11);footSkip=mm(11);
+      if(options.length||[...staticCommands(preamble)].some(command=>/^\\(?:setpapersize|setmargins\w*|shiftmargins)$/.test(command.value)))
+        diagnostics.push('Unresolved vmargin commands or options');
+    }else{
+      const classSize=page.classSize;
+      const sizes={10:[53,5,1.55,1.75,1],11:[46,5.2,1.45,1.65,1],12:[42,5.7,1.2,1.4,.8]};
+      const [lines,width,odd,even,notes]=sizes[classSize]??sizes[10];
+      if(!sizes[classSize]||options.length)diagnostics.push('Unresolved a4 package class size or options');
+      textWidth=inch(width);left=inch(odd);evenLeft=page.twoside?inch(even):left;
+      textHeight=lines*sp(page.baseline)+sp(page.topSkip);
+      top=inch(1)+headHeight+headSep;
+      marginparWidth=inch(notes);
+    }
+    frame={...current,...frame,paper,orientation,twoside:page.twoside,paperWidth,paperHeight,textWidth,textHeight,
+      headHeight,headSep,footSkip,marginparWidth,left,evenLeft,top,right:paperWidth-left-textWidth,
+      bottom:paperHeight-top-textHeight,diagnostics,style,styleFrom};
+    page={...page,paper,orientation,originOffset,legacyPaper:page.legacyPaper||provider.name==='vmargin',...pt(frame)};
+  }
+  return frame;
+}
+
+// Geometry solves the total body before subtracting included furniture.
+function geometryRegisters(preamble, stock) {
+  const {packages,inputs}=xeGeometryInputs(preamble);
+  if(!packages.length&&!inputs.length)return null;
+  const diagnostics=packages.filter(record=>record.opaque&&!record.reason.startsWith('Options are not literal')).map(record=>record.reason);
+  if(!packages.length)diagnostics.push('Geometry setup has no literal geometry provider');
+  const values=new Map();
+  const put=(key,value)=>values.set(key,value);
+  const pair=value=>readOptionList(value.replace(/^\{([\s\S]*)\}$/,'$1')).map(option=>option.semantic);
+  const bodyKeys={inner:'left',outer:'right',lmargin:'left',rmargin:'right',tmargin:'top',bmargin:'bottom'};
+  const included={includehead:['head'],includefoot:['foot'],includemp:['mp'],
+    includeheadfoot:['head','foot'],includeall:['head','foot','mp'],
+    ignorehead:['head'],ignorefoot:['foot'],ignoremp:['mp'],ignoreheadfoot:['head','foot'],ignoreall:['head','foot','mp']};
+  const zeroed={nohead:['headheight','headsep'],nofoot:['footskip'],noheadfoot:['headheight','headsep','footskip'],
+    nomarginpar:['marginparwidth','marginparsep']};
+  const known=/^(?:left|right|top|bottom|paperwidth|paperheight|width|height|textwidth|textheight|headheight|headsep|footskip|footnotesep|marginparwidth|marginparsep|columnsep|hmarginratio|vmarginratio|hscale|vscale|a[345]paper|letterpaper|legalpaper|landscape|portrait|twoside|heightrounded|showframe|verbose|xetex|pdftex|luatex|dvips|dvipdfm|vtex|none|driver)$/;
+  const ordered=inputs.flatMap(input=>input.options);
+  for(const {key,value} of ordered){
+    if(Object.hasOwn(included,key)){
+      const show=key.startsWith('include')?value!=='false':value==='false';
+      for(const part of included[key])put('include'+part,show);
+    }else if(Object.hasOwn(zeroed,key)){
+      if(value!=='false')for(const name of zeroed[key])put(name,'0pt');
+    }else if(key==='hdivide'||key==='vdivide'||key==='divide'){
+      const slots=pair(value??'');
+      for(const [axis,keys] of [['h',['left','width','right']],['v',['top','height','bottom']]]){
+        if(key!=='divide'&&key[0]!==axis)continue;
+        keys.forEach((name,index)=>{
+          if(index>=slots.length)return;
+          if(slots[index]&&slots[index]!=='*')put(name,slots[index]);
+          else values.delete(name);
+        });
+      }
+    }else if(key==='centering'||key==='hcentering'||key==='vcentering'){
+      if(value!=='false'){
+        if(key!=='vcentering')put('hmarginratio','1:1');
+        if(key!=='hcentering')put('vmarginratio','1:1');
+      }
+    }else if(key==='marginratio'||key==='scale'){
+      const [first,second=first]=pair(value??'');
+      put('h'+key,first);
+      put('v'+key,second);
+    }else if(Object.hasOwn(bodyKeys,key))put(bodyKeys[key],value);
+    else if(key==='margin'||key==='hmargin'||key==='vmargin'){
+      const [first,second=first]=pair(value??'');
+      if(key!=='vmargin'){put('left',first);put('right',key==='margin'?first:second);}
+      if(key!=='hmargin'){put('top',key==='margin'?second:first);put('bottom',second);}
+    }else if(key==='papersize'||key==='total'||key==='body'){
+      const [first,second=first]=pair(value??'');
+      const keys=key==='papersize'?['paperwidth','paperheight']:key==='total'?['width','height']:['textwidth','textheight'];
+      put(keys[0],first);put(keys[1],second);
+    }else if(known.test(key))put(key,value??true);
+    else if(key)diagnostics.push('Unresolved geometry option '+key);
+  }
+  const lengths=new Map(),newLengths=new Set();
+  if(ordered.some(option=>option.value?.includes('\\'))){
+    for(const token of staticCommands(preamble)){
+      if(token.value==='\\endinput')break;
+      const rest=preamble.slice(token.end);
+      if(token.value==='\\newlength'){
+        const name=/^\s*(?:\{\s*)?(\\[A-Za-z]+)(?![A-Za-z])/.exec(rest)?.[1];
+        if(name)newLengths.add(name);
+      }else if(token.value==='\\setlength'||token.value==='\\addtolength'){
+        const assignment=/^\s*(?:\{\s*(\\[A-Za-z]+)\s*\}|(\\[A-Za-z]+))\s*\{([^{}]*)\}/.exec(rest);
+        const name=assignment?.[1]??assignment?.[2];
+        if(newLengths.has(name)){
+          if(token.value==='\\setlength')lengths.set(name,assignment[3].trim());
+          else lengths.delete(name);
+        }
+      }
+    }
+  }
+  const dimension=(key,fallback)=>{
+    if(!values.has(key))return fallback;
+    const raw=values.get(key);
+    const length=xeLengthSp(String(lengths.get(raw)??raw));
+    if(length===null){diagnostics.push('Unresolved geometry dimension '+key+'='+raw);return fallback;}
+    return length;
+  };
+  const sp=points=>Math.round(points*SP);
+  const flag=key=>values.has(key)&&values.get(key)!==false&&values.get(key)!=='false';
+  const twoside=values.has('twoside')?flag('twoside'):stock.twoside;
+  const headHeight=dimension('headheight',sp(stock.headHeight));
+  const headSep=dimension('headsep',sp(stock.headSep));
+  const footSkip=dimension('footskip',sp(stock.footSkip));
+  const marginparWidth=dimension('marginparwidth',stock.marginparWidth==null?null:sp(stock.marginparWidth));
+  const marginparSep=dimension('marginparsep',stock.marginparSep==null?null:sp(stock.marginparSep));
+  const columnSep=dimension('columnsep',sp(stock.columnSep));
+  const footnoteSep=dimension('footnotesep',stock.footnoteSep==null?null:sp(stock.footnoteSep));
+  const includeNotes=flag('includemp');
+  if(includeNotes&&(marginparWidth===null||marginparSep===null))diagnostics.push('Class marginal note registers are unresolved');
+  const horizontalFurniture=includeNotes?((marginparWidth??0)+(marginparSep??0))*(stock.twocolumn?2:1):0;
+  const includedHead=flag('includehead')?headHeight+headSep:0;
+  const includedFoot=flag('includefoot')?footSkip:0;
+  const paperOption=ordered.findLast(option=>/^(?:a3|a4|a5|letter|legal)paper$/.test(option.key));
+  const paper=paperOption?.key.slice(0,-5)??stock.paper;
+  const paperSize=stock.legacyPaper&&!paperOption?null:PAGE_PAPERS[paper];
+  const nominal=value=>dimensionSp(parseFloat(value),value.match(/[a-z]+$/)[0]);
+  let paperWidth=dimension('paperwidth',paperSize?nominal(paperSize.width):sp(stock.paperWidth));
+  let paperHeight=dimension('paperheight',paperSize?nominal(paperSize.height):sp(stock.paperHeight));
+  const direction=ordered.findLast(option=>option.key==='landscape'||option.key==='portrait');
+  const orientation=direction?((direction.key==='landscape')!==(direction.value==='false')?'landscape':'portrait'):stock.orientation;
+  if(orientation==='landscape'&&(paperSize||values.has('paperwidth')||values.has('paperheight')))
+    [paperWidth,paperHeight]=[paperHeight,paperWidth];
+  const axis=(size,startKey,endKey,bodyKey,furniture,defaultRatio)=>{
+    const ratioKey=bodyKey==='width'?'hmarginratio':'vmarginratio';
+    const ratioValue=values.get(ratioKey);
+    const ratio=typeof ratioValue==='string'?ratioValue.match(/^([1-9]\d*):([1-9]\d*)$/):null;
+    const weights=ratio?[Number(ratio[1]),Number(ratio[2])]:defaultRatio;
+    if(ratioValue!==undefined&&!ratio)diagnostics.push('Unresolved geometry ratio '+ratioKey+'='+ratioValue);
+    let start=dimension(startKey,null),end=dimension(endKey,null);
+    const text=dimension('text'+bodyKey,null);
+    const explicit=dimension(bodyKey,null);
+    const scaleValue=values.get(bodyKey==='width'?'hscale':'vscale');
+    const scale=scaleValue===undefined?null:Number(scaleValue);
+    if(scale!==null&&(!Number.isFinite(scale)||scale<=0))diagnostics.push('Unresolved geometry scale '+scaleValue);
+    let total=text===null?explicit??(scale>0?Math.trunc(size*Math.round(scale*SP)/SP):null):text+furniture;
+    if(total===null&&(start===null||end===null)){
+      if(ratio&&(start!==null||end!==null)){
+        if(start===null)start=Math.trunc(end*weights[0]/weights[1]);
+        else end=Math.trunc(start*weights[1]/weights[0]);
+      }else{
+        const defaultTotal=Math.trunc(size*Math.round(.7*SP)/SP);
+        const defaultStart=Math.trunc((size-defaultTotal)*weights[0]/(weights[0]+weights[1]));
+        if(start!==null)end=defaultStart;
+        else if(end!==null)start=defaultStart;
+        else total=defaultTotal;
+      }
+    }
+    if(start!==null&&end!==null)total=size-start-end;
+    else if(start!==null)end=size-start-total;
+    else if(end!==null)start=size-end-total;
+    else {
+      start=Math.trunc((size-total)*weights[0]/(weights[0]+weights[1]));
+      end=size-total-start;
+    }
+    return {start,end,text:total-furniture};
+  };
+  const h=axis(paperWidth,'left','right','width',horizontalFurniture,twoside?[2,3]:[1,1]);
+  const v=axis(paperHeight,'top','bottom','height',includedHead+includedFoot,[2,3]);
+  if(flag('heightrounded')){
+    const topSkip=sp(stock.topSkip),baseline=sp(stock.baseline),height=v.text-topSkip;
+    const lines=Math.trunc(height/baseline);
+    v.text=topSkip+(lines+(2*(height-lines*baseline)>baseline?1:0))*baseline;
+  }
+  if(paperWidth<=0||paperHeight<=0||h.text<=0||v.text<=0)diagnostics.push('Non-positive geometry paper or text box');
+  const driverOption=ordered.findLast(option=>/^(?:xetex|pdftex|luatex|dvips|dvipdfm|vtex|none|driver)$/.test(option.key));
+  const driver=driverOption?.value??driverOption?.key??'xetex';
+  if(!['xetex','pdftex'].includes(driver))diagnostics.push('Unverified geometry driver '+driver);
+  const noteInset=includeNotes&&(stock.twocolumn)?horizontalFurniture/2:0;
+  const originOffset=stock.originOffset??0;
+  const left=h.start+noteInset+originOffset;
+  const evenLeft=twoside?h.end+(includeNotes?(marginparWidth??0)+(marginparSep??0):0)+originOffset:left;
+  const top=v.start+includedHead+originOffset;
+  if(left<0||evenLeft<0||top<0)diagnostics.push('Geometry text origin is outside the paper');
+  return {diagnostics,driver,showFrame:flag('showframe'),verbose:flag('verbose'),paper,orientation,twoside,paperWidth,paperHeight,evenLeft,
+    textWidth:h.text,textHeight:v.text,left,right:paperWidth-left-h.text,top,bottom:paperHeight-top-v.text,
+    headHeight,headSep,footSkip,marginparWidth,marginparSep,footnoteSep,columnSep};
+}
+
+export function writePageSetup(preamble, setup = {}, engine) {
+  if(engine==='xelatex'){
+    const current=readPageSetup(preamble,engine);
+    const wanted={...current,...setup,margins:normalizedMargins(setup)};
+    const changes=SIDES.filter(side=>current.margins[side]!==wanted.margins[side]);
+    const edits=[];
+    if(wanted.paper!==current.paper&&PAGE_PAPERS[wanted.paper])edits.push(wanted.paper+'paper');
+    if(wanted.orientation!==current.orientation)edits.push(wanted.orientation==='landscape'?'landscape':'portrait');
+    if(changes.length===SIDES.length&&commonMargin(wanted.margins)!=='custom')edits.push('margin='+wanted.margins.top);
+    else for(const side of changes)edits.push(side+'='+wanted.margins[side]);
+    if(!edits.length)return preamble;
+    const {packages,inputs}=xeGeometryInputs(preamble);
+    if(packages.length&&!inputs.length)return preamble;
+    const tokens=inputs.at(-1)?.options??[];
+    const patches=[];
+    const overrides={
+      left:['inner','lmargin','hmargin','margin','hdivide','divide'],
+      right:['outer','rmargin','hmargin','margin','hdivide','divide'],
+      top:['tmargin','vmargin','margin','vdivide','divide'],
+      bottom:['bmargin','vmargin','margin','vdivide','divide'],
+    };
+    const pending=edits.filter(edit=>{
+      const key=edit.split('=')[0];
+      const token=tokens.findLast(option=>option.key===key);
+      const later=tokens.slice(tokens.indexOf(token)+1);
+      const superseded=(overrides[key]??[]).some(name=>later.some(option=>option.key===name))||
+        key==='margin'&&later.some(option=>Object.keys(overrides).includes(option.key)||
+          Object.values(overrides).some(keys=>keys.includes(option.key)));
+      if(!token?.value||/[\\%#{}]/.test(token.raw)||superseded)return true;
+      const offset=token.raw.indexOf('=')+1;
+      const valueStart=token.from+offset+token.raw.slice(offset).search(/\S/);
+      patches.push({from:valueStart,to:valueStart+token.value.length,insert:edit.slice(key.length+1)});
+      return false;
+    });
+    let source=preamble;
+    for(const {from,to,insert} of patches.sort((a,b)=>b.from-a.from))source=source.slice(0,from)+insert+source.slice(to);
+    if(!pending.length)return source;
+    return source.replace(/^[ \t]*\\begin\{document\}/m,(opener,offset)=>{
+      const options=pending.join(',');
+      const command=inputs.length?'\\geometry{'+options+'}':'\\usepackage['+options+']{geometry}';
+      return command+eolAt(source,offset)+opener;
+    });
+  }
   const paper = PAGE_PAPERS[setup.paper] ? setup.paper : 'a4';
   const orientation = setup.orientation === 'landscape' ? 'landscape' : 'portrait';
   const margins = normalizedMargins(setup);

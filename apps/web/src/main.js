@@ -7,6 +7,7 @@ import {tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
 import {nativeMathCommandNames,nativeOperatorBody,projectMath} from './editor/native-math/source.mjs';
 import {nativeMathContext} from './editor/native-math/resolve.mjs';
 import {documentMetadata,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
+import {expandDateTimeMacros,normalizeClock,readDateTimeProfile,setDateTimeProfile} from '../latex/date-time.mjs';
 import {resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
 import {isBlock1dOpaqueEnvironment,literalEnvironmentClose,plainCommentParagraphs,sourceStructure} from '../latex/source-structure.mjs';
@@ -82,7 +83,7 @@ import { decorateToolbar, applyToolbarDescriptions, icon } from './editor/icons.
 import { PaperBehavior } from './editor/paper-behavior.js';
 import { MathNode, MathBlock, configureMathFences, focusInsertedOperator, focusMathKeyboard, insertFormula, isMathOperatorWithBody, mathEnvironment, mathPositionPath, mathOffsetAtPath, toggleDisplayStyle } from './editor/math-node.js';
 import { MathGlue } from './editor/math-glue.js';
-import { Ref, Label, Cite, Footnote, TableOfContents, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline } from './editor/references.js';
+import { Ref, Label, Cite, Footnote, TableOfContents, ListOfFigures, ListOfTables, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline } from './editor/references.js';
 import { createCitationLibrary, openCitationPanel } from './editor/citation-library.js';
 import { installProjectExplorer } from './project/explorer.js';
 import { applyCitationRenames } from '../bib/index.mjs';
@@ -111,7 +112,7 @@ import {
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath, projectDependencies } from './editor/project-zip.mjs';
 import { attachedPackagePaths } from './project/reference-paths.mjs';
-import { theoremNames } from '../latex/theorem.mjs';
+import { isTheoremKind, registerTheoremKinds, theoremKindTitle, theoremNames } from '../latex/theorem.mjs';
 import { MultiSelection } from './editor/multi-selection.js';
 import { installSpaceOverlay } from './editor/space-overlay.js';
 import {resolveEngine} from './typesetting/engine-resolution.mjs';
@@ -302,15 +303,32 @@ const TextCommand = Mark.create({
   } }],
   renderHTML: ({ mark }) => ['span', { 'data-text-command': mark.attrs.name }, 0],
 });
+const DateCommand = Mark.create({
+  name: 'dateCommand',
+  inclusive: false,
+  addAttributes: () => ({ source: { default: null } }),
+  parseHTML: () => [{ tag: 'span[data-date-command]', getAttrs: element => {
+    const source = element.dataset.dateCommand;
+    return typeof source === 'string' && source ? { source } : false;
+  } }],
+  renderHTML: ({ mark }) => ['span', { 'data-date-command': mark.attrs.source }, 0],
+});
 function insertTextCommand(name) {
   editor.chain().focus().insertContent({ type: 'text', text: textCommands[name], marks: [{ type: 'textCommand', attrs: { name } }] }).run();
 }
 const TheoremBlock = Node.create({
   name:'theoremBlock',group:'block',content:'block+',defining:true,
   addAttributes:()=>({kind:{default:'theorem'},title:{default:null}}),
-  parseHTML:()=>[{tag:'section[data-theorem]',getAttrs:element=>Object.hasOwn(theoremNames,element.dataset.theorem)?{kind:element.dataset.theorem,title:element.dataset.theoremTitle||null}:false}],
-  renderHTML:({node})=>['section',{'data-theorem':node.attrs.kind,'data-theorem-title':node.attrs.title??'',
-    'data-theorem-heading':theoremNames[node.attrs.kind]+(node.attrs.title?' ('+node.attrs.title+')':'')+'.'},0],
+  parseHTML:()=>[{tag:'section[data-theorem]',getAttrs:element=>{
+    const kind=element.dataset.theorem;
+    return kind&&isTheoremKind(kind)?{kind,title:element.dataset.theoremTitle||null}:false;
+  }}],
+  renderHTML:({node})=>{
+    const title=theoremKindTitle(node.attrs.kind);
+    const heading=(title||node.attrs.title)?title+(node.attrs.title?' ('+node.attrs.title+')':'')+'.':'';
+    return ['section',{'data-theorem':node.attrs.kind,'data-theorem-title':node.attrs.title??'',
+      ...(heading?{'data-theorem-heading':heading}:{})},0];
+  },
 });
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
@@ -955,7 +973,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -1295,6 +1313,18 @@ function splitBlocks(text) {
   splitMapping={doc,projection,blocks};
   return blocks;
 }
+function missingLyryxStyle() {
+  if(activeEngine!=='xelatex')return false;
+  const style=path=>path.split('/').at(-1)==='LyryxMathStyle.sty';
+  const files=projectExplorer?.model?.files;
+  return files
+    ? ![...files.values()].some(file=>!file.missing&&style(file.path))
+    : !projectAssets().some(([path])=>style(path));
+}
+function refreshPackageProblems() {
+  sourceView.updatePackageProblems();
+  documentStatus?.updatePackageProblems();
+}
 const sourceView = createSourceWorkspace({
   configurableKeys: true,
   page: documentPage,
@@ -1312,6 +1342,7 @@ const sourceView = createSourceWorkspace({
     return (blocks.find(entry => editor.view.nodeDOM(entry.last)?.getBoundingClientRect?.().bottom > y) ?? blocks.at(-1))?.from;
   },
   getPreferences:()=>config.value,
+  missingLyryxStyle,
   onSourceFontChange:value=>{if(config.value.interface.sourceFontSize!==value)config.updateInterface({sourceFontSize:value});},
   render: text => {
     if (projectFileKind === 'bib') return;
@@ -1775,6 +1806,7 @@ editor.on('update', ({transaction}) => {
   sourceView.error('');
 });
 let documentParts=parseDocument(DEFAULT_DOCUMENT_SOURCE);
+let currentEnvironmentDefinitions=null;
 let pageSetup=readPageSetup(documentParts.start);
 let typesetPagination;
 let headerFooterPanel;
@@ -1784,12 +1816,12 @@ let imageSelection = null;
 let pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,layoutColumns,layoutLocalColumns;
 function applyFurnitureState(state){
   if(sourceView.hidden){
-    updateNativeLayout(preamble=>writePageFurniture(preamble,state));
+    updateNativeLayout(preamble=>writePageFurniture(preamble,state,activeEngine));
     return;
   }
   const preamble=parseDocument(sourceView.value,{fragment:true})?.start;
   if(!preamble)return;
-  const after=writePageFurniture(preamble,state);
+  const after=writePageFurniture(preamble,state,activeEngine);
   if(after===preamble)return;
   sourceView.applyChanges([{from:0,to:preamble.length,insert:after}]);
   sourceView.flush();
@@ -2027,7 +2059,7 @@ function updateDetachedProjectLayout(project,transform){
 }
 function updatePageSetup(patch){
   const project=projectExplorer?.model;
-  const transform=preamble=>writePageSetup(preamble,mergePageLayout(readPageSetup(preamble),patch));
+  const transform=preamble=>writePageSetup(preamble,mergePageLayout(readPageSetup(preamble,activeEngine),patch),activeEngine);
   if(projectFileKind==='tex'&&project&&project.activeFileId!==project.mainFileId){
     updateDetachedProjectLayout(project,transform);
     return;
@@ -2176,11 +2208,9 @@ function editMeta(element,key){
 }
 editMeta(metaTitle,'title');editMeta(metaAuthor,'author');
 let metaDateDisplay='';
-function todayText(){
-  const locale=document.documentElement.lang?.toLowerCase().startsWith('zh')?'zh-CN':'en-US';
-  return new Intl.DateTimeFormat(locale,{year:'numeric',month:'long',day:'numeric'}).format(new Date());
-}
-function displayDate(raw){return raw.replace(/\\today\b/g,todayText()).trim();}
+function dateTimeProfile(){return readDateTimeProfile(documentParts.start);}
+function todayText(){return expandDateTimeMacros('\\today',dateTimeProfile(),normalizeClock());}
+function displayDate(raw){return expandDateTimeMacros(raw,dateTimeProfile(),normalizeClock()).trim();}
 metaDate.contentEditable='true';metaDate.spellcheck=false;
 metaDate.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();metaDate.blur();}});
 metaDate.addEventListener('blur',()=>{
@@ -2231,6 +2261,7 @@ function refreshEngine() {
   const resolved=forced??engineSettingsState().result.resolvedEngine;
   if (activeEngine!==resolved) {
     activeEngine=resolved;
+    refreshPackageProblems();
     typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
     if(projectFileKind==='tex' && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{(?:subfiles|standalone)\}/.test(documentParts.start))applyPageSetup();
   }
@@ -2326,13 +2357,16 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   setSerializationClass(documentClass);
   setHeadingBase(isChapteredDocument(documentClass) ? 'chapter' : null);
   setNamedFontSizes(namedFontSizes(parsed.start));
+  setDateTimeProfile(readDateTimeProfile(parsed.start));
   // Project include fragments have no preamble; keep the class of the main file.
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.
   documentParts=parsed;
   const environmentDefinitions=activeEngine==='xelatex'?loadEnvironmentDefinitions(context,{
     readFile:path=>projectExplorer?.model?.files?.get(path)?.draft,
-  }):{packages:[],definitions:new Map()};
+  }):{packages:[],definitions:new Map(),commands:new Map(),theorems:new Map()};
+  currentEnvironmentDefinitions=environmentDefinitions;
+  registerTheoremKinds(environmentDefinitions.theorems);
   let colors=activeEngine==='xelatex'?colorContext(context,environmentDefinitions.packages):null;
   const content=parsed.blocks.flatMap(block=>{
     const nodes=importBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
@@ -3273,6 +3307,8 @@ const footer=document.createElement('footer');footer.className='document-status'
 const statusItems=document.createElement('div');statusItems.className='document-status-items';
 documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview,
   getSource:()=>projectFileKind==='bib'?'':source(),
+  getEnvironmentDefinitions:()=>currentEnvironmentDefinitions,
+  missingLyryxStyle,
   showSuggestions:()=>config.value.interface.suggestions,
   openProblems:()=>{if(sourceView.hidden)setSourceMode(true);else sourceView.focusProblems();},
 });
@@ -4691,7 +4727,7 @@ function openNativeMeasuredDrawing(drawing){
 function nativeSourceBlocks(){
   const results=[];
   const directives=new Set(['pageBreak','horizontalRule','appendixStart','matterStart',
-    'tableOfContents','layoutCommand','counterDirective']);
+    'tableOfContents','listOfFigures','listOfTables','layoutCommand','counterDirective']);
   const hasSource=node=>['raw','codeBlock'].includes(node.type.name)||directives.has(node.type.name)||
     node.type.name==='paragraph'&&node.childCount===1&&node.firstChild.type.name==='lipsum';
   forEachNativeDocumentBlock(hasSource,(node,position,block,path,text,base,fileId)=>{
@@ -5671,7 +5707,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
   showTextCommands:field=>showCommands(field,'text'),
 });
 editor.on('update',({transaction})=>nativeTexPreview.refresh(transaction));
-onAssetsChanged(()=>nativeTexPreview.refresh());
+onAssetsChanged(()=>{nativeTexPreview.refresh();refreshPackageProblems();});
 const compositionController=createCompositionController({
   explorer:()=>projectExplorer,fileKind:()=>projectFileKind,session:projectDocument,
   engine:()=>activeEngine,
@@ -5841,7 +5877,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
   },
   opened() { startPage?.finish(); },
   saved(text) { savedSource = text; sourceView.refresh(); },
-  changed() { nativeTexPreview?.refresh(); },
+  changed() { nativeTexPreview?.refresh();refreshPackageProblems(); },
   error:reportFileError,
   end() {
     nativeTexPreview?.documentChanged();

@@ -1,0 +1,30 @@
+\documentclass{book}
+\usepackage[margin=22mm]{geometry}
+\usepackage[toc,page,titletoc,title]{appendix}
+\renewcommand{\appendixtocname}{Appendices Name}
+\renewcommand{\appendixpagename}{Appendices Page}
+\renewcommand{\appendixname}{Appendix Supplement}
+\begin{document}
+\frontmatter
+\tableofcontents
+\mainmatter
+\chapter{Main Chapter}
+Main paragraph.
+\section{English Section}
+Section body.
+
+\begin{appendices}
+
+\chapter{First Appendix Chapter}
+
+Appendix body.
+
+\section{English Detail}
+
+Detail body.
+
+\end{appendices}
+
+\chapter{After Chapter}
+After paragraph.
+\end{document}

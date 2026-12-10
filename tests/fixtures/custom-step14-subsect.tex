@@ -1,0 +1,45 @@
+\documentclass[11pt]{article}
+\usepackage{ifthen}
+\usepackage[hidelinks]{hyperref}
+\usepackage{makeidx}
+\makeindex
+\newboolean{PDFtarget}\setboolean{PDFtarget}{true}
+\newboolean{XMLtarget}\setboolean{XMLtarget}{false}
+\newcommand*{\FCLAsectionacronym}{A}
+\newcommand*{\FCLAsubsectionacronym}{\null}
+\newcommand*{\FCLAsubsectionlevel}[5]{%
+  \renewcommand*{\FCLAsubsectionacronym}{#4}%
+  \ifthenelse{\boolean{PDFtarget}}{%
+    \subsection*{\noindent\hypertarget{#1.#4}{#3 #4}\nopagebreak\\
+      #5\nopagebreak\\[-0.5\baselineskip]
+      \rule[3pt]{\textwidth}{1pt}\hspace*{-\textwidth}%
+      \rule{3pt}{3pt}\hspace*{3pt}\rule{3pt}{3pt}\hspace*{3pt}\rule{3pt}{3pt}\hspace*{\fill}\rule{3pt}{3pt}\\%
+    }%
+    \markright{#3~\FCLAsectionacronym.#4\quad#5}%
+    \phantomsection
+    \addcontentsline{toc}{subsection}{#4\ #5}%
+  }{\relax}%
+  \ifthenelse{\boolean{XMLtarget}}{%
+    \subsection*{#3 #4: #5}%
+    \hypertarget{#1.#4}{\null}%
+  }{\relax}%
+  \label{#1.#4}%
+  \index{#4 (#2, section~\FCLAsectionacronym)}%
+}
+\newcommand{\subsect}[2]{%
+  \FCLAsubsectionlevel{subsection.\FCLAsectionacronym}{subsection}{Subsection}{#1}{#2}%
+}
+\let\endsubsect\relax
+\pagestyle{headings}
+\begin{document}
+\tableofcontents
+\newpage
+\section{Matrices}
+Introductory paragraph that gives the section a body.
+\newpage
+\begin{subsect}{EM}{Elementary Matrices}
+	Editable body with math $A B = C$.
+
+	A second paragraph.
+\end{subsect}
+\end{document}

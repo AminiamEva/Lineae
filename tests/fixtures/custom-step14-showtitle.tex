@@ -1,0 +1,19 @@
+\documentclass{memoir}
+\NewDocumentEnvironment{boxminipage}{o o m}{\begin{minipage}{#3}}{\end{minipage}}
+\newlength{\tpheight}\setlength{\tpheight}{0.9\textheight}
+\newlength{\txtheight}\setlength{\txtheight}{0.9\tpheight}
+\newlength{\tpwidth}\setlength{\tpwidth}{0.9\textwidth}
+\newlength{\txtwidth}\setlength{\txtwidth}{0.9\tpwidth}
+\newenvironment{showtitle}{%
+  \begin{boxminipage}[c][\tpheight]{\tpwidth}
+  \centering\begin{vplace}\begin{minipage}[c][\txtheight]{\txtwidth}}%
+{\end{minipage}\end{vplace}\end{boxminipage}}
+\begin{document}
+\begin{center}
+	\begin{showtitle}
+		SHOWTITLE MARKER
+
+		Author Name
+	\end{showtitle}
+\end{center}
+\end{document}

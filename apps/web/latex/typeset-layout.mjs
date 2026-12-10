@@ -1,9 +1,10 @@
-const TEX_POINT_SCALE = 72 / 72.27;
+﻿const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
 import { classDeclaration, isChapteredClass, texDeclarations } from './counter-profile.mjs';
 import { fontspecDeclarations } from '../src/typesetting/font-measurement.mjs';
 import { staticCommands } from './source-structure.mjs';
-import { standardClassPaper } from './geometry.mjs';
+import { standardClassPaper, xeGeometryRegisters } from './geometry.mjs';
+import { xeHeadingStyles } from './headings.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -323,14 +324,14 @@ const ZIHAO_TEX = {
 // 10/11/12 tables and add 8/9/14/17/20; minimal.cls sets only \normalsize and
 // leaves \parindent at the kernel's 20pt.
 const TEXT_SIZES = {
-  8: { normal: 8, baseline: 9.5, indent: 12, large: 10, largeBaseline: 10.95, Large: 10.95, LargeBaseline: 12, huge: 14.4, hugeBaseline: 18, Huge: 17.28, HugeBaseline: 22 },
-  9: { normal: 9, baseline: 10.95, indent: 14, large: 10, largeBaseline: 12, Large: 10.95, LargeBaseline: 13, huge: 14.4, hugeBaseline: 18, Huge: 17.28, HugeBaseline: 22 },
-  10: { normal: 10, baseline: 12, indent: 15, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
-  11: { normal: 10.95, baseline: 13.6, indent: 17, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
-  12: { normal: 12, baseline: 14.5, indent: 18, large: 14.4, largeBaseline: 18, Large: 17.28, LargeBaseline: 22, huge: 24.88, hugeBaseline: 30, Huge: 24.88, HugeBaseline: 30 },
-  14: { normal: 14.4, baseline: 17, indent: 21.6, large: 17.28, largeBaseline: 22, Large: 20.74, LargeBaseline: 25, huge: 29.86, hugeBaseline: 35, Huge: 35.83, HugeBaseline: 40 },
-  17: { normal: 17.28, baseline: 22, indent: 25.92, large: 20.74, largeBaseline: 25, Large: 24.88, LargeBaseline: 30, huge: 35.83, hugeBaseline: 41, Huge: 42.99, HugeBaseline: 52 },
-  20: { normal: 20.74, baseline: 25, indent: 31.11, large: 24.88, largeBaseline: 30, Large: 29.86, LargeBaseline: 35, huge: 42.99, hugeBaseline: 52, Huge: 51.59, HugeBaseline: 63 },
+  8: { normal: 8, baseline: 9.5, indent: 12, large: 10, largeBaseline: 10.95, Large: 10.95, LargeBaseline: 12, LARGE: 12, LARGEBaseline: 14, huge: 14.4, hugeBaseline: 18, Huge: 17.28, HugeBaseline: 22 },
+  9: { normal: 9, baseline: 10.95, indent: 14, large: 10, largeBaseline: 12, Large: 10.95, LargeBaseline: 13, LARGE: 12, LARGEBaseline: 14, huge: 14.4, hugeBaseline: 18, Huge: 17.28, HugeBaseline: 22 },
+  10: { normal: 10, baseline: 12, indent: 15, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, LARGE: 17.28, LARGEBaseline: 22, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
+  11: { normal: 10.95, baseline: 13.6, indent: 17, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 18, LARGE: 17.28, LARGEBaseline: 22, huge: 20.74, hugeBaseline: 25, Huge: 24.88, HugeBaseline: 30 },
+  12: { normal: 12, baseline: 14.5, indent: 18, large: 14.4, largeBaseline: 18, Large: 17.28, LargeBaseline: 22, LARGE: 20.74, LARGEBaseline: 25, huge: 24.88, hugeBaseline: 30, Huge: 24.88, HugeBaseline: 30 },
+  14: { normal: 14.4, baseline: 17, indent: 21.6, large: 17.28, largeBaseline: 22, Large: 20.74, LargeBaseline: 25, LARGE: 25, LARGEBaseline: 30, huge: 29.86, hugeBaseline: 35, Huge: 35.83, HugeBaseline: 40 },
+  17: { normal: 17.28, baseline: 22, indent: 25.92, large: 20.74, largeBaseline: 25, Large: 24.88, LargeBaseline: 30, LARGE: 29.86, LARGEBaseline: 35, huge: 35.83, hugeBaseline: 41, Huge: 42.99, HugeBaseline: 52 },
+  20: { normal: 20.74, baseline: 25, indent: 31.11, large: 24.88, largeBaseline: 30, Large: 29.86, LargeBaseline: 35, LARGE: 35.83, LARGEBaseline: 41, huge: 42.99, hugeBaseline: 52, Huge: 51.59, HugeBaseline: 63 },
 };
 const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [] };
 const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal' };
@@ -467,13 +468,19 @@ const ABSTRACT_SIZES = {
 // wraps it in \small quotation; twocolumn uses \section*. book/extbook/
 // minimal define no abstract, so their layout is null (the block stays Raw).
 // `normal` is the resolved \normalsize (ctex's 10.5bp differs from 10pt).
+function resolvedTitlepageOption(baseClassName, options, stockXe) {
+  const option = (stockXe&&options.includes('notitlepage') ? 'notitlepage'
+    : options.findLast(value=>/^(?:titlepage|notitlepage)$/.test(value))) ?? null;
+  if (option === 'titlepage') return true;
+  if (option === 'notitlepage') return false;
+  return ['report', 'book', 'extbook'].includes(baseClassName);
+}
+
 function abstractLayout(baseClassName, classSize, metrics, normal, options, twocolumn, linespread, indent, headings, stockXe) {
   if (!['article', 'report', 'extarticle'].includes(baseClassName)) return null;
   const data = ABSTRACT_SIZES[classSize];
   if (!data) return null;
-  const option = (stockXe&&options.includes('notitlepage') ? 'notitlepage'
-    : options.findLast(value=>/^(?:titlepage|notitlepage)$/.test(value))) ?? null;
-  const titlepage = option === 'titlepage' || (option === null && baseClassName === 'report');
+  const titlepage = resolvedTitlepageOption(baseClassName, options, stockXe);
   const kind = titlepage ? 'titlepage' : twocolumn ? 'section' : 'quotation';
   if (kind === 'section') {
     return {
@@ -738,10 +745,33 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
   if (staticFonts?.indent != null && !chinese.enabled) indent = staticFonts.indent;
 
-  const pagestyle = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1)?.[1]?.trim();
+  const pageStyleCommand = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1);
   const headings = classGroup && classGroup !== 'minimal'
     ? headingParameters(baseClassName, metrics) : null;
+  const titleStyles=engine==='xelatex'&&headings?xeHeadingStyles(preamble,headings,metrics):null;
   const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockXe,twocolumn);
+  const geometryClass=classPageMetrics(baseClassName,effectiveClassSize);
+  let classFurniture=null;
+  if(geometryClass&&FRAME_CLASSES.has(rawClassName)&&[10,11,12].includes(effectiveClassSize)&&pageLayout.paper){
+    const book=isChapteredClass(baseClassName)&&baseClassName!=='report';
+    const marginparSep=pageLayout.twocolumn?10:book?7:effectiveClassSize===10?11:10;
+    const outside=(pageLayout.paperWidth-pageLayout.textWidth)*(pageLayout.twoside?.6:.5);
+    const marginparWidth=Math.trunc(Math.min(2*IN,outside-marginparSep-(pageLayout.twoside?.4:.8)*IN));
+    classFurniture={marginparSep,marginparWidth,footnoteSep:({10:9,11:10,12:10.8})[effectiveClassSize]};
+  }
+  const geometry=engine==='xelatex'&&classSizeAuthoritative&&geometryClass&&
+    xeGeometryRegisters(preamble,{...pageLayout,...geometryClass,...classFurniture,baseline,classSize:effectiveClassSize});
+  if(geometry&&!geometry.diagnostics.length){
+    const pt=value=>value/65536;
+    Object.assign(pageLayout,{
+      paper:geometry.paper,orientation:geometry.orientation,twoside:geometry.twoside,
+      paperWidth:pt(geometry.paperWidth),paperHeight:pt(geometry.paperHeight),
+      textWidth:pt(geometry.textWidth),textHeight:pt(geometry.textHeight),
+      leftMargin:pt(geometry.left),rightMargin:pt(geometry.right),topMargin:pt(geometry.top),
+      columnSep:pt(geometry.columnSep),
+      columnWidth:pt(pageLayout.twocolumn?(geometry.textWidth-geometry.columnSep)/2:geometry.textWidth),
+    });
+  }
   const twoside = pageLayout.twoside;
   const abstract = classSizeAuthoritative
     ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings, stockXe)
@@ -763,12 +793,20 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     paragraphIndent: cssPoints(indent),
     classSize: effectiveClassSize,
     classSizeAuthoritative,
-    headingParameters: headings,
+    headingParameters: titleStyles?.styles??headings,
+    ...(titleStyles&&{titleStyles}),
     abstractLayout: abstract,
+    // The stock classes split \maketitle onto its own page only in the
+    // \if@titlepage branch. article/extarticle default to the same-page
+    // title block; report/book/extbook and an explicit titlepage option do not.
+    titlepageEnabled: classSizeAuthoritative
+      ? resolvedTitlepageOption(baseClassName, options, stockXe) : false,
     displayMath,
-    pageStyle: pagestyle || defaultStyle,
+    pageStyle: geometry?.style&&(!pageStyleCommand||geometry.styleFrom>pageStyleCommand.index)
+      ? geometry.style : pageStyleCommand?.[1]?.trim() || defaultStyle,
     twoside,
     pageLayout,
+    ...(geometry&&{geometry}),
     paragraphContext: paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline),
     indentFirst: chineseScheme ? chinese.autoindent : /\\usepackage(?:\[[^\]]*\])?\{[^}]*indentfirst\b/.test(preamble),
     fonts,

@@ -1,4 +1,5 @@
 import {fullwidthOptions} from '../../latex/fullwidth.mjs';
+import {xeLengthSp} from '../../latex/geometry.mjs';
 import {listGeometryFor,setspaceBaseline} from '../../latex/typeset-layout.mjs';
 import {loadEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
 import {texDimension,xeDisplayParameters} from '../typesetting/paragraph-parameters.mjs';
@@ -6,7 +7,17 @@ import {lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {inkMetrics} from '../typesetting/paragraph-layout.js';
 import {savedBoxCommand,savedBoxRegisters} from '../../latex/text-environments.mjs';
 import {mathEditorSource} from '../../latex/math-environments.mjs';
+import {readOverlayProfile,textblockMetrics} from '../../latex/page-overlays.mjs';
 import {installMathFieldStyle} from './math-field-style.js';
+
+const TEXPX=96/72.27;
+function overlayPaperPoints(profile){
+  const geometry=profile?.geometry;
+  if(geometry&&!geometry.diagnostics?.length)
+    return {width:geometry.paperWidth/65536,height:geometry.paperHeight/65536};
+  const layout=profile?.pageLayout;
+  return {width:layout?.paperWidth??0,height:layout?.paperHeight??0};
+}
 
 const savedBoxPreview=new WeakMap();
 export function updateSavedBoxes(editable,preamble){
@@ -44,6 +55,8 @@ export function localEnvironmentRules(editable,preamble,profile){
   const containers=editable.querySelectorAll('[data-environment-parameters],[data-latex-environment="tightcenter"]');
   if(!containers.length)return '';
   const loaded=loadEnvironmentDefinitions(preamble);
+  const overlayProfile=readOverlayProfile(preamble);
+  const paper=overlayPaperPoints(profile);
   const outer=Number.parseFloat(profile.lineHeight)*96/72;
   const packageOptions=loaded.packages.find(pkg=>pkg.name==='fullwidth')?.options.join(',');
   const spaceOptions=loaded.packages.find(pkg=>pkg.name==='setspace')?.options.join(',').split(',').map(option=>option.trim());
@@ -81,6 +94,11 @@ export function localEnvironmentRules(editable,preamble,profile){
       rules.set(selector,'margin:0;'+(name==='varwidth'?'max-width:'+width:'width:'+width)+
         (vertical===null?'':';min-height:'+vertical+'px;display:inline-flex;flex-direction:column;'+
           'justify-content:'+({t:'start',b:'end',c:'center',s:'space-between'}[inner]??'start')));
+    }else if(name==='adjustwidth'||name==='adjustwidth*'){
+      const [left,right]=params.map(value=>(xeLengthSp(value)??0)*96/72.27/65536+'px');
+      rules.set(selector,'padding:0;border:0;margin:0 var(--adjustwidth-right,'+right+') 0 var(--adjustwidth-left,'+left+');'+
+        '--adjustwidth-odd-left:'+left+';--adjustwidth-odd-right:'+right);
+      rules.set(selector+' > p:first-child','text-indent:0');
     }else if(name==='fullwidth'){
       const options={...fullwidthOptions(packageOptions),...fullwidthOptions(params[0])};
       const em=parseFloat(getComputedStyle(element).fontSize);
@@ -100,6 +118,15 @@ export function localEnvironmentRules(editable,preamble,profile){
         '--fullwidth-atomic:'+(options.nobreak===true?1:0));
     }else if(name==='tightcenter'){
       rules.set(selector,'margin-block:'+outer*.25+'px');
+    }else if(name==='textblock'||name==='textblock*'){
+      // textpos absolute/overlay: the box leaves the page flow. Its paper
+      // origin comes from the geometry model and \TPGrid, never from the body
+      // margins; pagination writes the per-page translate.
+      const metrics=textblockMetrics(params,overlayProfile.textpos,paper.width,paper.height);
+      if(!metrics)continue;
+      rules.set(selector,'position:relative;z-index:3;display:block;box-sizing:border-box;'+
+        'height:0;min-height:0;overflow:visible;margin:0;padding:0;border:0;'+
+        'width:'+(metrics.widthPt*TEXPX).toFixed(4)+'px');
     }
   }
   return [...rules].map(([selector,body])=>selector+'{'+body+'}').join('\n');

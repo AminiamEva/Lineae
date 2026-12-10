@@ -15,17 +15,41 @@ import {counterDeclarationAt,applyCounterDeclaration} from './counter-declaratio
 import {counterProfile,formatCounter} from './counter-profile.mjs';
 import {headingOutline} from './heading-numbering.mjs';
 import {numberedMathRows} from './math-environments.mjs';
+import {isAppendixEnvironmentNode} from './appendix-package.mjs';
 const cache=new WeakMap();
 export function documentNumbers(doc){
  if(cache.has(doc))return cache.get(doc);
  const profile=counterProfile(doc.attrs?.layoutPreamble??''),headings=new Map(headingOutline(doc).map(item=>[item.position,item]));
  const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0},profile.initialCounters??{}),objects=new Map(),labels=[];let appendix=false;
+ const primary=profile.chapters?'chapter':'section';
+ const scopes=[];
+ const inside=(parent,target)=>{for(let node=parent;node;node=node.parent)if(node===target)return true;return false;};
+ const restoreScopes=parent=>{
+  while(scopes.length&&!inside(parent,scopes[scopes.length-1].node)){
+   const scope=scopes.pop();
+   counters[primary]=scope.savedPrimary;
+   if(scope.hadFormat)profile.formats[primary]=scope.savedFormat;
+   else delete profile.formats[primary];
+   appendix=scope.savedAppendix;
+  }
+ };
  const record=details=>({number:null,page:null,title:'',kind:'label',type:'label',anchor:null,position:null,...details});
  let current=record({});
  const add=(key,details)=>{if(!key)return;const old=labels.find(item=>item.key===key);if(old){Object.assign(old,{ambiguous:true,number:null,page:null,position:null,anchor:null});return;}labels.push({key,...record(details)});};
  doc.descendants((node,position,parent)=>{
+  restoreScopes(parent);
   if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
-  if(node.type.name==='appendixStart'){appendix=true;delete profile.formats[profile.chapters?'chapter':'section'];counters.chapter=profile.chapters?0:counters.chapter;counters.section=0;counters.subsection=0;return false;}
+  if(node.type.name==='appendixStart'){appendix=true;delete profile.formats[primary];counters[primary]=0;counters.section=0;if(!profile.chapters)counters.subsection=0;return false;}
+  if(isAppendixEnvironmentNode(node)){
+   scopes.push({node,savedPrimary:counters[primary],savedFormat:profile.formats[primary],
+    hadFormat:Object.hasOwn(profile.formats,primary),savedAppendix:appendix});
+   appendix=true;
+   delete profile.formats[primary];
+   counters[primary]=0;
+   counters.section=0;
+   if(!profile.chapters)counters.subsection=0;
+   return;
+  }
   const heading=headings.get(position);
   if(heading){
    if(heading.number){
@@ -45,7 +69,7 @@ export function documentNumbers(doc){
    }
    const kind=node.type.name==='table'?'table':['documentImage','subfigures'].includes(node.type.name)?'figure':null;
    if(kind&&parent?.type.name!=='subfigures'){
-    const numbered=hasNumberedCaption(node.attrs)&&node.attrs.captionNumbered!==false;
+    const numbered=hasNumberedCaption(node.attrs)&&node.attrs.captionNumbered!==false&&node.attrs.captionStarred!==true;
     const number=numbered?formatCounter(kind,{...counters,[kind]:++counters[kind]},profile,appendix):null;
     current=record({number,title:node.attrs.caption??node.attrs.path??'',kind,type:kind,anchor:number?`${kind}.${number}`:null,position});
     if(numbered)objects.set(position,current);add(node.attrs.label,current);
@@ -63,11 +87,15 @@ export function toRoman(n) {
   for (const [v, s] of table) while (n >= v) { out += s; n -= v; }
   return out;
 }
-// displayPageNumber(index, {frontmatter, mainStart}) -> {text, value, odd}
+// displayPageNumber(index, {frontmatter, mainStart, pageOffset}) -> {text, value, odd}
 // value = LaTeX \\value{page} (drives \\ifodd parity and E/O slots);
 // text  = rendered \\thepage (roman in frontmatter, restarted arabic in mainmatter).
-export function displayPageNumber(index, { frontmatter = false, mainStart = null } = {}) {
+// pageOffset accounts for the standard titlepage resetting the page counter:
+// the unnumbered title page and the first body page both display page 1.
+export function displayPageNumber(index, { frontmatter = false, mainStart = null, pageOffset = 0, pageReset = 0 } = {}) {
   const inMain = frontmatter && mainStart !== null && index >= mainStart;
-  const value = inMain ? index - mainStart + 1 : index + 1;
+  const reset = pageReset > 0 && index >= pageReset ? pageReset
+    : pageOffset > 0 && index >= pageOffset ? 1 : 0;
+  const value = inMain ? index - mainStart + 1 : index + 1 - reset;
   return { text: frontmatter && !inMain ? toRoman(value) : String(value), value, odd: value % 2 === 1 };
 }

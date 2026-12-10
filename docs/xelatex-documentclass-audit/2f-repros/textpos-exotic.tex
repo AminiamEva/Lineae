@@ -1,0 +1,12 @@
+\documentclass{article}
+\usepackage[absolute,overlay]{textpos}
+\newcommand{\blockwidth}{10}
+\begin{document}
+\begin{textblock}{\blockwidth}[0,0](4,2.5)
+	Macro width is not modelled.
+\end{textblock}
+\textblockcolour{red}
+\begin{textblock}{4}(20,20)
+	Coloured block.
+\end{textblock}
+\end{document}

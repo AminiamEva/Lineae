@@ -2,6 +2,7 @@ import {parseDocument} from './document.mjs';
 import {sourceStructure} from './source-structure.mjs';
 import {group,trivia} from './tblr.mjs';
 import {eolAt} from './eol.mjs';
+import {titlePageProviders} from './packages.mjs';
 
 const metadataKeys=new Set(['title','author','date']);
 
@@ -31,8 +32,11 @@ export function writeDocumentMetadata(source,key,value) {
   const insert=current?value:'\\'+key+'{'+value+'}'+eol;
   const preamble=parts.start.slice(0,from)+insert+parts.start.slice(to);
   const body=parts.blocks.join('');
-  const addMaketitle=key==='title'&&Boolean(value)&&![...sourceStructure(body)].some(token=>
-    token.kind==='command'&&token.topLevel&&token.value==='\\maketitle');
+  // titlepages supplies example title commands, not a generic \maketitle.
+  // Editing metadata in such a document must not insert one.
+  const addMaketitle=key==='title'&&Boolean(value)&&!titlePageProviders(parts.start).titlepages&&
+    ![...sourceStructure(body)].some(token=>
+      token.kind==='command'&&token.value==='\\maketitle');
   const draft=preamble+(addMaketitle?'\\maketitle'+bodyEol+bodyEol:'')+body+parts.end;
   const change=addMaketitle?{from,to:parts.start.length,insert:preamble.slice(from)+'\\maketitle'+bodyEol+bodyEol}:
     {from,to,insert};

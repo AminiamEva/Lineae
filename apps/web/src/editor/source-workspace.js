@@ -33,9 +33,10 @@ class ProblemMarker extends GutterMarker {
 }
 
 const showSuggestions = Facet.define({combine:values=>values[0]??true});
+const missingStyle = Facet.define({combine:values=>values[0]??false});
 function documentProblems(state) {
   const {doc}=state;
-  const entries = sourceDiagnostics(doc.toString(),{suggestions:state.facet(showSuggestions)});
+  const entries = sourceDiagnostics(doc.toString(),{suggestions:state.facet(showSuggestions),missingLyryxStyle:state.facet(missingStyle)});
   const lines = new Map();
   for (const entry of entries) {
     const from = doc.lineAt(entry.from).from;
@@ -52,7 +53,8 @@ function documentProblems(state) {
 
 const problemsState = StateField.define({
   create: documentProblems,
-  update: (previous, tr) => tr.docChanged || tr.startState.facet(showSuggestions)!==tr.state.facet(showSuggestions)
+  update: (previous, tr) => tr.docChanged || tr.startState.facet(showSuggestions)!==tr.state.facet(showSuggestions) ||
+    tr.startState.facet(missingStyle)!==tr.state.facet(missingStyle)
     ? documentProblems(tr.state) : previous,
   provide: field => EditorView.decorations.from(field, ({entries}) => Decoration.set(entries.map(entry =>
     Decoration.mark({class:'tex-problem-range', attributes:{'data-severity':entry.severity}}).range(entry.from,entry.to),
@@ -86,7 +88,7 @@ function element(tag, className) {
   return node;
 }
 
-export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, configurableKeys = false }) {
+export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, missingLyryxStyle = () => false, configurableKeys = false }) {
   const lifecycle = new AbortController();
   const panel = element('section', 'tex-workspace');
   panel.hidden = true;
@@ -134,8 +136,16 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   }
   let view, original, timer, scrollTop = 0, scrollLeft = 0;
   const suggestions=new Compartment();
+  const packages=new Compartment();
   let renderedProblems, problemsLanguage;
   const diagnostics = () => view?.state.field(problemsState, false)?.entries;
+  function updatePackageProblems() {
+    if(!view)return;
+    const missing=missingLyryxStyle();
+    if(view.state.facet(missingStyle)===missing)return;
+    view.dispatch({effects:packages.reconfigure(missingStyle.of(missing))});
+    refreshProblems();
+  }
   function refreshProblems() {
     const entries = diagnostics();
     const language = document.documentElement.lang;
@@ -395,6 +405,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
 
         language.of(phrases()),
         suggestions.of(showSuggestions.of(getPreferences()?.interface.suggestions??true)),
+        packages.of(missingStyle.of(missingLyryxStyle())),
         ...(/\.bib$/i.test(metadata().name) ? [] : [problemsState, problemsGutter]),
         lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(),
         EditorState.allowMultipleSelections.of(true), history(), search({top:true}),
@@ -465,6 +476,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       else replace(text, true);
       lastRendered = undefined;
       if (session) { view.scrollDOM.scrollTop = session.top; view.scrollDOM.scrollLeft = session.left; }
+      updatePackageProblems();
       refresh();
       updatePreview();
     },
@@ -476,6 +488,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     get composing() { return view?.composing ?? false; },
     get editorView() { return view; },
     get diagnostics() { return diagnostics() ?? []; },
+    updatePackageProblems,
     focusProblems() {
       if (previewOnly) { previewOnly=false; layout(); }
       problemsList.querySelector('button')?.focus();

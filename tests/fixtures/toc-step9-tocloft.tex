@@ -1,0 +1,153 @@
+\documentclass[a4paper,10pt]{book}
+\usepackage[margin=22mm]{geometry}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\usepackage{graphicx}
+\usepackage{tocloft}
+\cftsetpnumwidth{2.8em}
+\cftsetrmarg{3.4em}
+\cftsetindents{chapter}{0em}{1.8em}
+\cftsetindents{section}{1.8em}{2.6em}
+\cftsetindents{subsection}{4.4em}{3.2em}
+\renewcommand{\cftchapdotsep}{2}
+\renewcommand{\cftsecdotsep}{7}
+\renewcommand{\cftsubsecdotsep}{10}
+\renewcommand{\cftfigleader}{\cftdotfill{\cftfigdotsep}}
+\renewcommand{\cftfigdotsep}{3}
+\renewcommand{\cfttableader}{\hfill}
+\cftpagenumbersoff{subsection}
+\begin{document}
+\frontmatter
+\tableofcontents
+\listoffigures
+\listoftables
+\mainmatter
+
+\chapter{C01 第一章 with a deliberately long English title that should wrap inside the table of contents}
+Chapter text.
+
+\section{C01.1 节标题 with mixed Latin words and 中文 characters}
+Section text.
+
+\subsection{C01.1.1 小节没有页码 but keeps its place in the model}
+Subsection text.
+
+\section{C01.2 Another section with a long English title to force wrapping}
+Section text.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=2cm]{logo.png}
+	\caption[C01 figure short]{C01 Figure 中文 caption with a long English explanation for the list of figures.}
+\end{figure}
+
+\begin{table}[htbp]
+	\centering
+	\begin{tabular}{ll}
+		A & B \\
+		C & D \\
+	\end{tabular}
+	\caption[C01 table short]{C01 Table 中文 caption that has no leader in the list of tables.}
+\end{table}
+
+\chapter{C02 第二章}
+Chapter text.
+
+\section{C02.1 节标题}
+Section text.
+
+\subsection{C02.1.1 小节}
+Subsection text.
+
+\section{C02.2 节标题 with English words}
+Section text.
+
+\chapter{C03 第三章 with a long English title that wraps}
+Chapter text.
+
+\section{C03.1 节标题}
+Section text.
+
+\section{C03.2 节标题}
+Section text.
+
+\chapter{C04 第四章}
+Chapter text.
+
+\section{C04.1 节标题}
+Section text.
+
+\section{C04.2 节标题}
+Section text.
+
+\chapter{C05 第五章}
+Chapter text.
+
+\section{C05.1 节标题}
+Section text.
+
+\section{C05.2 节标题}
+Section text.
+
+\chapter{C06 第六章}
+Chapter text.
+
+\section{C06.1 节标题}
+Section text.
+
+\section{C06.2 节标题}
+Section text.
+
+\chapter{C07 第七章}
+Chapter text.
+
+\section{C07.1 节标题}
+Section text.
+
+\section{C07.2 节标题}
+Section text.
+
+\chapter{C08 第八章}
+Chapter text.
+
+\section{C08.1 节标题}
+Section text.
+
+\section{C08.2 节标题}
+Section text.
+
+\chapter{C09 第九章}
+Chapter text.
+
+\section{C09.1 节标题}
+Section text.
+
+\section{C09.2 节标题}
+Section text.
+
+\chapter{C10 第十章}
+Chapter text.
+
+\section{C10.1 节标题}
+Section text.
+
+\section{C10.2 节标题}
+Section text.
+
+\chapter{C11 第十一章}
+Chapter text.
+
+\section{C11.1 节标题}
+Section text.
+
+\section{C11.2 节标题}
+Section text.
+
+\chapter{C12 第十二章}
+Chapter text.
+
+\section{C12.1 节标题}
+Section text.
+
+\section{C12.2 节标题}
+Section text.
+\end{document}

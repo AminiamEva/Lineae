@@ -3,7 +3,8 @@ import {importedCellAttributes} from './table-spans.mjs';
 import { parseInline, textCommands } from './inline.mjs';
 import { parseTable } from './tables.mjs';
 import { parseImageBlock, tikzLooksCircuit } from './images.mjs';
-import { theoremParts } from './theorem.mjs';
+import { theoremParts, theoremNames } from './theorem.mjs';
+import { CUSTOM_LIST_ENVIRONMENTS, customListDefinitionVerified } from './custom-lists.mjs';
 import { listStyleForLabel, bulletMarker } from './list-numbering.mjs';
 import {groupEnd,sourceStructure} from './source-structure.mjs';
 import {parseDocument} from './document.mjs';
@@ -37,6 +38,10 @@ function importedTableCells(row,specs,layout) {
 
 const rawNode = source => ({type:'raw', attrs:{source}});
 
+// Background/textpos commands the frontend does not model stay source-backed:
+// rewriting their spelling or whitespace would lose a TeX-visible declaration.
+const opaqueOverlayCommand = text => /^\\(?:backgroundsetup|SetBg[A-Za-z]*|TP[A-Za-z]*|textblock[A-Za-z]*|newpagecolor|restorepagecolor|backgroundpagecolor)(?![A-Za-z])/.test(text);
+
 function inlineContent(text, groups=false, options={}) {
   const declaration = options.declaration ?? null;
   const parse = (source, state, end = true) => parseInline(source, 0, {
@@ -67,6 +72,7 @@ function inlineContent(text, groups=false, options={}) {
     return parts.flatMap(part => {
       if (typeof part === 'string') return part ? [{ type: 'text', text: part, marks }] : [];
       if (part.textCommand) return [{ type: 'text', text: textCommands[part.textCommand], marks: [...marks, { type: 'textCommand', attrs: { name: part.textCommand } }] }];
+      if (part.dateCommand) return [{ type: 'text', text: part.dateCommand.text, marks: [...marks, { type: 'dateCommand', attrs: { source: part.dateCommand.source } }] }];
       if (part.lipsum !== undefined) return [{ type: 'lipsum', attrs: { range: part.lipsum } }];
       if (part.math !== undefined) {
         if (!supportedMathBody(part.math)) throw new Error('Unsupported math environment');
@@ -227,7 +233,7 @@ function paragraphs(text,record) {
   return nodes.every(node=>node.content) ? nodes : null;
 }
 
-function itemParts(content,location) {
+function itemParts(content,location,customLists,definitions) {
   const parts = [];
   let cursor = 0;
   function append(from,to) {
@@ -249,13 +255,20 @@ function itemParts(content,location) {
     }
     if (token.kind !== 'begin') continue;
     const name = /^\\begin\{([^{}]+)\}$/.exec(token.value)?.[1];
-    if (!LIST_ENVIRONMENTS.has(name)) continue;
-    const close = environmentEnd(content, token.index, name);
+    const close = name ? environmentEnd(content, token.index, name) : null;
     if (!close) return null;
+    if (!LIST_ENVIRONMENTS.has(name) && !customLists?.has(name)) {
+      // An unknown environment inside a list item stays one opaque child; the
+      // list itself can still be edited around it.
+      if (!append(cursor, token.index)) return null;
+      parts.push(rawNode(content.slice(token.index, close.end)));
+      cursor = close.end;
+      continue;
+    }
     if (!append(cursor, token.index)) return null;
-    const nested = parseListBlock(content.slice(token.index, close.end), location && {
+    const nested = parseAnyListBlock(content.slice(token.index, close.end), location && {
       ...location, offset: location.offset + token.index, path: [...location.path, parts.length],
-    });
+    }, customLists, definitions);
     if (!nested) return null;
     parts.push(nested);
     cursor = close.end;
@@ -264,7 +277,7 @@ function itemParts(content,location) {
   return parts.length ? parts : [{ type: 'paragraph' }];
 }
 
-function parseListBlock(text,location) {
+function parseListBlock(text,location,customLists,definitions) {
   const open = /^\\begin\{(itemize|enumerate|description)\}/.exec(text);
   if (!open) return null;
   const env = open[1];
@@ -286,7 +299,7 @@ function parseListBlock(text,location) {
   for (const item of items) {
     const from=header+item.from;
     const body=text.slice(from,header+item.to);
-    const parts = itemParts(body,location&&{...location,offset:location.offset+from,path:[...location.path,content.length]});
+    const parts = itemParts(body,location&&{...location,offset:location.offset+from,path:[...location.path,content.length]},customLists,definitions);
     if (!parts) return null;
     if (env === 'description') content.push({ type: 'descriptionItem', attrs: { term:item.label??'' }, content: parts });
     else content.push({ type: 'listItem', ...(item.label!==null&&{attrs:{itemLabel:item.label}}), content: parts });
@@ -309,6 +322,64 @@ function parseListBlock(text,location) {
   if (extra.length) attrs.extraOptions = extra;
   if (env === 'description') return { type: 'descriptionList', ...(options.extra.length&&{attrs}), content };
   return { type: env === 'itemize' ? 'bulletList' : 'orderedList', attrs, content };
+}
+
+// The outline.tex wrappers are exactly an enumitem enumerate with options in
+// their definition. Importing them as lists keeps item editing while the
+// wrapper name and \item bytes stay in the source.
+function parseCustomListBlock(text,location,customLists,definitions) {
+  const open = /^\\begin\{([^{}]+)\}/.exec(text);
+  if (!open || !customLists?.has(open[1])) return null;
+  if (!customListDefinitionVerified(open[1], definitions)) return null;
+  const environment = open[1];
+  const close = '\\end{' + environment + '}';
+  const end = text.lastIndexOf(close);
+  if (end < open[0].length || text.slice(end + close.length).trim()) return null;
+  const body = text.slice(open[0].length, end);
+  const items = splitListItems(body);
+  if (!items) return null;
+  const content = [], parts = [];
+  for (const item of items) {
+    const from = item.from;
+    const partBody = body.slice(from, item.to);
+    const parts_nodes = itemParts(partBody, location && {
+      ...location, offset: location.offset + open[0].length + from, path: [...location.path, content.length],
+    }, customLists, definitions);
+    if (!parts_nodes) return null;
+    const itemNode = { type: 'listItem', ...(item.label !== null && { attrs: { itemLabel: item.label } }), content: parts_nodes };
+    parts.push({from: open[0].length + from, to: open[0].length + item.to,
+      index: content.length, count: 1, nodes: [compactSnapshot(itemNode)]});
+    content.push(itemNode);
+  }
+  if (!content.length) return null;
+  return {
+    type: 'orderedList',
+    attrs: { latexEnvironment: environment, customList: true,
+      customListSource: {source: text, items: parts, count: content.length} },
+    content,
+  };
+}
+
+// The unchanged-item proof compares serialized snapshots, not raw bytes, so
+// indentation and comments around an untouched item cannot trigger a rewrite.
+function compactSnapshot(node) {
+  if (node.attrs?.environmentSource) return {type: 'raw', attrs: {source: node.attrs.environmentSource.source}};
+  if (node.attrs?.customListSource) return {
+    type: 'orderedList',
+    attrs: {latexEnvironment: node.attrs.latexEnvironment, customList: true,
+      customListSource: {source: node.attrs.customListSource.source, items: [], count: 0}},
+    content: [],
+  };
+  return {
+    type: node.type,
+    ...(node.attrs && {attrs: structuredClone(node.attrs)}),
+    ...(node.content && {content: node.content.map(compactSnapshot)}),
+    ...(node.text !== undefined && {text: node.text}),
+  };
+}
+
+function parseAnyListBlock(text,location,customLists,definitions) {
+  return parseListBlock(text,location,customLists,definitions) ?? parseCustomListBlock(text,location,customLists,definitions);
 }
 
 export function listParagraphRanges(source) {
@@ -413,10 +484,14 @@ export function multicolParts(source){
 
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
-  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors});
+  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
+    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions})});
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return textEnvironment;
-  const theorem=theoremParts(block);
+  const knownTheorems=options.engine==='xelatex'&&options.environmentDefinitions?.theorems?.size
+    ? new Set([...Object.keys(theoremNames),...options.environmentDefinitions.theorems.keys()])
+    : null;
+  const theorem=theoremParts(block,knownTheorems?{kinds:knownTheorems}:undefined);
   if(theorem) {
     const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(importBlocks);
     if (!content.some(node => node.type === 'raw'))
@@ -436,6 +511,8 @@ export function importBlock(block, options={}) {
   const matter = /^\\(frontmatter|mainmatter|backmatter)$/.exec(text);
   if (matter) return {type:'matterStart',attrs:{matter:matter[1].replace('matter','')||'main'}};
   if (text === '\\tableofcontents') return { type: 'tableOfContents' };
+  if (text === '\\listoffigures') return { type: 'listOfFigures' };
+  if (text === '\\listoftables') return { type: 'listOfTables' };
   if (/^\\(?:newpage|clearpage|pagebreak)(?:\[[^\]]*\])?$/.test(text)) return { type: 'pageBreak' };
   if (text === '\\hrule') return { type: 'horizontalRule' };
   const multicol = multicolParts(block);
@@ -483,7 +560,8 @@ export function importBlock(block, options={}) {
     if (!content) return rawNode(block);
     return { type: 'blockquote', content: content.length ? content : [{ type: 'paragraph' }] };
   }
-  const list = parseListBlock(text);
+  const customLists=options.engine==='xelatex'&&options.environmentDefinitions?CUSTOM_LIST_ENVIRONMENTS:null;
+  const list = parseAnyListBlock(text,null,customLists,options.environmentDefinitions?.definitions);
   if (list) return list;
   if (/^\\begin\{longtable\}/.test(text)) return importLongtable(block,inlineContent) ?? rawNode(block);
   const tblr=importTblr(block,inlineContent);
@@ -596,6 +674,8 @@ export function importBlock(block, options={}) {
     // Declaration-only lines produce no output in TeX. Keep their bytes as an
     // invisible layout command instead of an empty paragraph. \noindent still
     // needs its editable paragraph: it is the paragraph switch, not a declaration.
+    // Unmodelled textpos/background commands stay Raw and byte-exact.
+    if (opaqueOverlayCommand(text.trim())) return rawNode(block);
     if (!blankLine && text.trim() && !/^\\(?:no)?indent(?![A-Za-z])/.test(text.trim())) return {type:'layoutCommand', attrs:{command:text.trim()}};
   }
   if (content) {
@@ -633,14 +713,20 @@ function splitParagraphs(block) {
   return parts;
 }
 
-export function structuralCommandAt(source,token){
+export function structuralCommandAt(source,token,engine){
   if(token.kind!=='command')return null;
-  const toc=token.value==='\\tableofcontents';
+  const list=/^\\(tableofcontents|listoffigures|listoftables)$/.exec(token.value);
+  const toc=Boolean(list);
   const title=toc?null:headingAt(source,token.index,headingBase);
-  const structural=/^\\(?:appendix|frontmatter|mainmatter|backmatter|newpage|clearpage|pagebreak|hrule)$/.test(token.value);
+  const structural=/^\\(?:appendix|frontmatter|mainmatter|backmatter|newpage|clearpage|cleardoublepage|pagebreak|hrule)$/.test(token.value);
   const layout=/^\\(?:pagestyle|thispagestyle)\{[^{}]*\}|^\\(?:maketitle\b|mbox\{\})/.exec(source.slice(token.index));
-  if(!toc&&!title&&!structural&&!layout)return null;
-  return {toc,title,structural,layout,end:title?.end??(layout?token.index+layout[0].length:token.end)};
+  // Page-object state changes (pagecolor and background.sty's this-page
+  // markers) are block-level like \thispagestyle, not ordinary text.
+  const overlay=engine==='lualatex'?null:
+    /^(?:\\pagecolor\{[^{}]*\}|\\nopagecolor(?![A-Za-z])|\\BgThispage(?![A-Za-z])|\\NoBgThispage(?![A-Za-z]))/.exec(source.slice(token.index));
+  if(!toc&&!title&&!structural&&!layout&&!overlay)return null;
+  return {toc,list:list?.[1]??null,title,structural,layout:layout??overlay,
+    end:title?.end??(layout?token.index+layout[0].length:overlay?token.index+overlay[0].length:token.end)};
 }
 
 function importSegment(block,options) {
@@ -708,11 +794,11 @@ function importSegment(block,options) {
     }
     const declaration=counterDeclarationAt(block,token.index);
     if(declaration){append(importBlock(block.slice(cursor,token.index),options));append({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
-    const command=structuralCommandAt(block,token);
+    const command=structuralCommandAt(block,token,options.engine);
     if(!command)continue;
     const {toc,title,structural,layout,end}=command;
     append(importBlock(block.slice(cursor, token.index),options));
-    if (toc) append({ type: 'tableOfContents' });
+    if (toc) append(importBlock(token.value,options));
     else if(structural)append(importBlock(token.value,options));
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
     else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)));
@@ -730,14 +816,18 @@ function importSegment(block,options) {
 export function importBlocks(block, options={}) {
   if (Array.from(sourceStructure(block)).some(token => token.kind === 'invalid')) return [rawNode(block)];
   if((options.environmentDepth??0)>32)return [rawNode(block)];
-  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors});
+  const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
+    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions})});
   if(options.engine!=='lualatex'&&options.engine!=='pdflatex'&&/^\s*\\noindent(?![A-Za-z])/.test(block)){
     const table=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors);
     if(table)return [table];
   }
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return [textEnvironment];
-  const theorem=theoremParts(block);
+  const knownTheorems=options.engine==='xelatex'&&options.environmentDefinitions?.theorems?.size
+    ? new Set([...Object.keys(theoremNames),...options.environmentDefinitions.theorems.keys()])
+    : null;
+  const theorem=theoremParts(block,knownTheorems?{kinds:knownTheorems}:undefined);
   if(theorem) {
     const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(importBlocks);
     if (content.some(node => node.type === 'raw')) return [rawNode(block)];

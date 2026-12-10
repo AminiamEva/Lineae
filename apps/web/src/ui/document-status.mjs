@@ -28,7 +28,7 @@ function visiblePage({viewport,sheets,trimBottom=0,hasFolds=false}) {
   return number===null?null:{number,total:sheets.length};
 }
 
-export function installDocumentStatus({editor,sourceView,paper,main,getNative,getSource,openProblems,showSuggestions}) {
+export function installDocumentStatus({editor,sourceView,paper,main,getNative,getSource,openProblems,showSuggestions,missingLyryxStyle,getEnvironmentDefinitions}) {
   const metrics=document.createElement('div');
   metrics.className='document-status-metrics';
   const page=document.createElement('span');
@@ -59,6 +59,7 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
   let language,numberFormat,wordSegmenter,graphemeSegmenter,frame=0;
   let countedDoc,total,selectionText,selected,richProblems=[];
   let diagnosticsTimer=0,lastScroll=0;
+  let diagnosedDoc, diagnosedMissingStyle, missingStyle=missingLyryxStyle();
   let blockStatistics=new WeakMap();
   let compileError='';
   function updateCompilation() {
@@ -112,17 +113,21 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
     if(countedDoc!==fullDocument){
       countedDoc=fullDocument;
       total=code?statistics(code.doc.toString(),wordSegmenter,graphemeSegmenter):countDocument(doc);
+    }
+    if(diagnosedDoc!==fullDocument||diagnosedMissingStyle!==missingStyle){
+      diagnosedDoc=fullDocument;
+      diagnosedMissingStyle=missingStyle;
       clearTimeout(diagnosticsTimer);
       if(!code&&paper.dataset.engine==='xelatex'&&doc.content.size>20000){
         const diagnose=()=>{
           if(editor.state.doc!==doc||!sourceView.hidden)return;
           const quiet=performance.now()-lastScroll;
           if(quiet<150){diagnosticsTimer=setTimeout(diagnose,150-quiet);return;}
-          richProblems=sourceDiagnostics(getSource());
+          richProblems=sourceDiagnostics(getSource(),{missingLyryxStyle:missingStyle,environmentDefinitions:getEnvironmentDefinitions?.()??null});
           schedule();
         };
         diagnosticsTimer=setTimeout(diagnose,250);
-      }else if(!code)richProblems=sourceDiagnostics(getSource());
+      }else if(!code)richProblems=sourceDiagnostics(getSource(),{missingLyryxStyle:missingStyle,environmentDefinitions:getEnvironmentDefinitions?.()??null});
     }
     const diagnostics=code?sourceView.diagnostics:richProblems;
     const errors=diagnostics.filter(entry=>entry.severity==='error').length;
@@ -196,5 +201,10 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
   window.addEventListener('resize',schedule);
   document.addEventListener('scroll',()=>{lastScroll=performance.now();schedule();},{capture:true,passive:true});
   schedule();
-  return {metrics,notices,schedule,compileStatus};
+  return {metrics,notices,schedule,compileStatus,updatePackageProblems(){
+    const missing=missingLyryxStyle();
+    if(missing===missingStyle)return;
+    missingStyle=missing;
+    schedule();
+  }};
 }

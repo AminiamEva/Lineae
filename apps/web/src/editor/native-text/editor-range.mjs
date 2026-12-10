@@ -15,7 +15,7 @@ export function nativeEditorRange({doc,projection,composition,file,paragraph,fro
       if(part.kind==='caret'){parts.push({offset,marks:[]});continue;}
       const child=node.maybeChild(index);
       if(!child)return null;
-      const marks=child.marks.filter(mark=>mark.type.name!=='textCommand');
+      const marks=child.marks.filter(mark=>mark.type.name!=='textCommand'&&mark.type.name!=='dateCommand');
       parts.push({offset,marks});
       if(part.kind==='text'){
         // A text node can cover several source runs separated by invisible
@@ -24,7 +24,7 @@ export function nativeEditorRange({doc,projection,composition,file,paragraph,fro
         let value='';
         while(value.length<part.text.length){
           const run=node.maybeChild(index);
-          const visible=run?.marks.filter(mark=>mark.type.name!=='textCommand');
+          const visible=run?.marks.filter(mark=>mark.type.name!=='textCommand'&&mark.type.name!=='dateCommand');
           if(!run?.isText||visible.length!==expected.length||
              visible.some(mark=>!expected.includes(mark.type.name)||!marks.some(first=>first.eq(mark))))return null;
           const length=Math.min(part.text.length-value.length,run.text.length-within);

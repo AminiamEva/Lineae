@@ -1,13 +1,17 @@
-import { typesetProfile } from './typeset-layout.mjs';
+﻿import { namedFontSizes,typesetProfile } from './typeset-layout.mjs';
+import {packageDeclarations,readOptionList} from './packages.mjs';
 import {groupEnd,staticCommands} from './source-structure.mjs';
+import {decodeDateTimeToken,expandDateTimeMacros,normalizeClock,readDateTimeProfile,tokenizeDateTimeMacros} from './date-time.mjs';
 
 const PAGE_TOKEN = '@@lineae-page@@';
+const LASTPAGE_TOKEN = '@@lineae-lastpage@@';
 const LEFTMARK_TOKEN = '@@lineae-leftmark@@';
 const RIGHTMARK_TOKEN = '@@lineae-rightmark@@';
 const START = '% lineae:furniture:start';
 const END = '% lineae:furniture:end';
 const SLOTS = ['left', 'center', 'right'];
 const REGIONS = ['header', 'footer'];
+const titleMark = /\\(?:(chapter|section|subsection)title|the(chapter|section|subsection))\b/g;
 
 const formattingCommands = /\\(?:slshape|upshape|itshape|scshape|bfseries|mdseries|rmfamily|sffamily|ttfamily|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)\b/g;
 
@@ -18,7 +22,7 @@ export function furnitureTextKey(preamble){
     const args=/^\s*(?:\[[^\]]*\]\s*)?\{/.exec(preamble.slice(token.end));
     if(!args)continue;
     const start=token.end+args[0].length,end=groupEnd(preamble,start-1);
-    if(end<0||!/^(?:[^\\{}%]|\\(?:thepage|leftmark|rightmark)\b)*$/.test(preamble.slice(start,end-1)))continue;
+    if(end<0||!/^(?:[^\\{}%]|\\(?:thepage|leftmark|rightmark|pageref\{LastPage\})\b)*$/.test(preamble.slice(start,end-1)))continue;
     key+=preamble.slice(from,start);
     from=end-1;
   }
@@ -26,7 +30,8 @@ export function furnitureTextKey(preamble){
 }
 
 function pageText(value) {
-  return String(value ?? '')
+  let text = String(value ?? '')
+    .replace(/\\pageref\s*\{\s*LastPage\s*\}/g, LASTPAGE_TOKEN)
     .replace(/\\thepage\b/g, PAGE_TOKEN)
     .replace(/\\leftmark\b/g, LEFTMARK_TOKEN)
     .replace(/\\rightmark\b/g, RIGHTMARK_TOKEN)
@@ -35,8 +40,12 @@ function pageText(value) {
     .replace(/\\textbackslash\{\}/g, '\\')
     .replace(/\\ldots\{\}/g, '…')
     .replace(/\\,/g, ' ')
-    .replace(/\\([%&_#$])/g, '$1')
-    .replace(/\\[A-Za-z]+\*?/g, '')
+    .replace(/\\ /g, ' ')
+    .replace(/\\([%&_#$])/g, '$1');
+  // Date/time commands stay as reversible tokens so a later furniture write
+  // restores the command instead of freezing today's sampled text.
+  text = tokenizeDateTimeMacros(text);
+  return text.replace(/\\[A-Za-z]+\*?/g, '')
     .replace(/[{}]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -57,6 +66,8 @@ function emptyState() {
     scope: 'document',
     header: emptySlots(),
     footer: emptySlots(),
+    namedStyles: {},
+    emptyPage: false,
     rules: {headWidth: '0.4pt', headColor: '#000000', footWidth: '0pt', footColor: '#000000'},
   };
 }
@@ -119,6 +130,54 @@ function assignCommands(text, state) {
   return footerTouched;
 }
 
+function titlepsStyle(source,name,profile){
+  if(!profile.titleStyles?.pagestyles||profile.titleStyles.diagnostics.some(value=>value.includes('conflicts with')))return null;
+  const options=packageDeclarations(source).filter(record=>!record.opaque&&['titleps','titlesec'].includes(record.name))
+    .flatMap(record=>readOptionList(record.optionsRaw??'').map(option=>option.semantic));
+  let style=null;
+  for(const token of staticCommands(source)){
+    if(!/^\\(?:newpagestyle|renewpagestyle)$/.test(token.value))continue;
+    const args=/^\s*\{([^{}]+)\}\s*(?:\[([^\]]*)\]\s*)?\{/.exec(source.slice(token.end));
+    if(args?.[1].trim()!==name)continue;
+    const start=token.end+args[0].length-1,end=groupEnd(source,start);
+    if(end<0)continue;
+    style=emptyState();
+    style.style='titleps';
+    style.oddEven=profile.twoside;
+    style.titlepsMarks=options.findLast(value=>/^(top|bot|outer|inner)marks$/.test(value))??'innermarks';
+    const font=args[2]??'';
+    if(font){
+      const name=/\\(small|footnotesize|scriptsize|normalsize|large|Large|LARGE)\b/.exec(font)?.[1];
+      const metric=name==='normalsize'?'normal':name;
+      const sizes=metric?namedFontSizes(source):null;
+      style.titlepsFont={size:sizes?.[metric],baseline:sizes?.baselines[metric],
+        sans:/\\sffamily\b/.test(font),oblique:/\\(?:itshape|slshape)\b/.test(font),bold:/\\bfseries\b/.test(font)};
+    }
+    style.rules.headWidth='0pt';
+    const body=source.slice(start+1,end-1);
+    style.titlepsLevels=profile.headingParameters?.chapter?['chapter','section']:['section','subsection'];
+    for(const command of staticCommands(body)){
+      if(command.value==='\\settitlemarks'){
+        const marks=/^\s*\{([a-z,\s]+)\}/.exec(body.slice(command.end))?.[1].split(',').map(value=>value.trim());
+        if(marks?.every(level=>['chapter','section','subsection'].includes(level)))style.titlepsLevels=marks;
+      }
+      const region={sethead:'header',setfoot:'footer'}[command.value.slice(1)];
+      if(!region)continue;
+      const slots=/^(\*)?\s*(?:\[([^\]]*)\]\s*\[([^\]]*)\]\s*\[([^\]]*)\]\s*)?\{((?:[^{}]|\{[^{}]*\})*)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(body.slice(command.end));
+      if(!slots)continue;
+      const odd=slots.slice(5),even=slots[2]!==undefined?slots.slice(2,5):slots[1]?[...odd].reverse():odd;
+      const field=value=>pageText(value.replace(/\\usepage\b/g,'\\thepage')
+        .replace(titleMark,(_,title,number)=>'@@lineae-titleps-'+(title??number)+(number?'-number':'')+'@@'));
+      SLOTS.forEach((slot,index)=>{style[region][slot]={odd:field(odd[index]),even:field(even[index])};});
+    }
+    if(/\\headrule\b/.test(body))style.rules.headWidth='0.4pt';
+    if(/\\footrule\b/.test(body))style.rules.footWidth='0.4pt';
+    style.headerEnabled=hasContent(style.header)||style.rules.headWidth!=='0pt';
+    style.footerEnabled=hasContent(style.footer)||style.rules.footWidth!=='0pt';
+  }
+  return style;
+}
+
 function centeredPage(slots) {
   return slots.center.odd === PAGE_TOKEN && slots.center.even === PAGE_TOKEN &&
     !['left','right'].some(slot => slots[slot].odd || slots[slot].even);
@@ -130,7 +189,7 @@ function hasContent(slots) {
 
 const managedBlock = /^% lineae:furniture:start\r?\n[\s\S]*?^% lineae:furniture:end(?:\r?\n|$)/m;
 
-export function readPageFurniture(preamble = '', body = '') {
+export function readPageFurniture(preamble = '', body = '', engine) {
   const state = emptyState();
   // Commands inside a named \fancypagestyle only apply to that style. The
   // editor's own lineaeSection is the document style, so its body is inlined.
@@ -141,8 +200,25 @@ export function readPageFurniture(preamble = '', body = '') {
   }
   // \pagestyle is a state command: the last declaration before the document
   // body decides, matching typesetProfile.
-  const style = [...source.matchAll(/\\pagestyle\s*\{([^}]+)\}/g)].at(-1)?.[1]?.trim() || typesetProfile(source).pageStyle;
-  state.style = style === 'lineaeSection' ? 'fancy' : style;
+  const profile = typesetProfile(source,undefined,engine);
+  const style = profile.pageStyle;
+  const custom=engine==='xelatex'&&titlepsStyle(source,style,profile);
+  if(custom)Object.assign(state,custom);
+  else state.style = style === 'lineaeSection' ? 'fancy' : style;
+  state.emptyPage = hasPackage(source,'emptypage');
+  for(const block of named){
+    if(block.name==='lineaeSection')continue;
+    const namedState=emptyState();
+    namedState.style='fancy';
+    namedState.oddEven=Boolean(profile.twoside);
+    assignCommands(block.body,namedState);
+    const width=body=>/\\renewcommand\s*\{?\\headrulewidth\}?\s*\{([^}]*)\}/.exec(body)?.[1]?.trim();
+    namedState.rules.headWidth=width(block.body)??state.rules.headWidth;
+    namedState.rules.footWidth=/\\renewcommand\s*\{?\\footrulewidth\}?\s*\{([^}]*)\}/.exec(block.body)?.[1]?.trim()??'0pt';
+    namedState.headerEnabled=hasContent(namedState.header)||namedState.rules.headWidth!=='0pt';
+    namedState.footerEnabled=hasContent(namedState.footer)||namedState.rules.footWidth!=='0pt';
+    state.namedStyles[block.name]=namedState;
+  }
   // \thispagestyle only affects the current page; only a declaration at the
   // very start of the body describes page one.
   state.firstPage = /^\s*\\thispagestyle\s*\{([^}]+)\}/.exec(String(body))?.[1]?.trim()
@@ -160,10 +236,10 @@ export function readPageFurniture(preamble = '', body = '') {
   state.scope = style === 'lineaeSection' || /\\fancypagestyle\s*\{lineaeSection\}/.test(source) ? 'section' : 'document';
   state.rules.headWidth = /\\renewcommand\s*\{?\\headrulewidth\}?\s*\{([^}]*)\}/.exec(source)?.[1]?.trim()
     || /\\headrulewidth\s*=\s*([^;\n]+)/.exec(source)?.[1]?.trim()
-    || '0.4pt';
+    || state.rules.headWidth;
   state.rules.footWidth = /\\renewcommand\s*\{?\\footrulewidth\}?\s*\{([^}]*)\}/.exec(source)?.[1]?.trim()
     || /\\footrulewidth\s*=\s*([^;\n]+)/.exec(source)?.[1]?.trim()
-    || '0pt';
+    || state.rules.footWidth;
   const headHex = /\\headrule[^%\n]*\\color(?:\[HTML\])?\{#?([\da-f]{6})\}/i.exec(source)?.[1];
   const footHex = /\\footrule[^%\n]*\\color(?:\[HTML\])?\{#?([\da-f]{6})\}/i.exec(source)?.[1];
   if (headHex) state.rules.headColor = '#' + headHex.toLowerCase();
@@ -184,6 +260,8 @@ export function readPageFurniture(preamble = '', body = '') {
     state.oddEven = twoside;
     state.rules.headWidth = '0pt';
   }
+  state.dateTime = readDateTimeProfile(String(preamble));
+  state.clock = normalizeClock();
   const serialized = /^% lineae:furniture:state (.+)$/m.exec(String(preamble).match(managedBlock)?.[0] ?? '')?.[1];
   if (serialized) {
     try {
@@ -219,8 +297,21 @@ function ruleCommand(region, width, color) {
 function latexField(value) {
   return String(value ?? '')
     .replaceAll(PAGE_TOKEN, '\\thepage')
+    .replaceAll(LASTPAGE_TOKEN, '\\pageref{LastPage}')
     .replaceAll(LEFTMARK_TOKEN, '\\leftmark')
-    .replaceAll(RIGHTMARK_TOKEN, '\\rightmark');
+    .replaceAll(RIGHTMARK_TOKEN, '\\rightmark')
+    .replace(/@@lineae-date:[^@]*@@/g, token => decodeDateTimeToken(token) ?? token);
+}
+
+function titlepsField(value){return latexField(String(value??'').replaceAll(PAGE_TOKEN,'\\usepage'));}
+
+function titlepsCommand(region,state){
+  const slots=state[region];
+  const field=value=>titlepsField(value);
+  const odd=SLOTS.map(slot=>'{'+field(slots[slot].odd)+'}').join('');
+  const name=region==='header'?'head':'foot';
+  if(!state.oddEven)return '\\set'+name+' '+odd;
+  return '\\set'+name+'['+SLOTS.map(slot=>field(slots[slot].even)).join('][')+']'+odd;
 }
 
 function slotCommands(state, defaultFooter, resetFooter, untouched) {
@@ -270,10 +361,11 @@ function managedCommands(state, defaultFooter, resetFooter, untouched) {
 }
 
 function hasPackage(preamble, packageName) {
+  if(packageName==='fancyhdr'&&hasPackage(preamble,'fancyheadings'))return true;
   return new RegExp('\\\\usepackage(?:\\[[^\\]]*\\])?\\{[^}]*\\b' + packageName + '\\b[^}]*\\}').test(preamble);
 }
 
-export function writePageFurniture(preamble = '', state = {}) {
+export function writePageFurniture(preamble = '', state = {}, engine) {
   const current = state;
   const normalized = {
     ...emptyState(),
@@ -290,12 +382,36 @@ export function writePageFurniture(preamble = '', state = {}) {
   const {headerEnabled, footerEnabled} = normalized;
   const defaultFooter = footerEnabled && centeredPage(normalized.footer) && normalized.rules.footWidth === '0pt';
   const style = !headerEnabled && defaultFooter ? 'plain' : !headerEnabled && !footerEnabled ? 'empty' : 'fancy';
+  if(engine==='xelatex'&&normalized.style==='titleps'&&(hasPackage(text,'titleps')||hasPackage(text,'titlesec'))){
+    text=ensureTwoside(text,normalized.oddEven);
+    const eol=/\r\n/.test(text)?'\r\n':'\n';
+    for(const block of namedStyleBlocks(text)){
+      if(block.name==='lineaeTitleps')text=text.slice(0,block.start)+text.slice(block.end);
+    }
+    const body=[];
+    if(headerEnabled){
+      body.push(titlepsCommand('header',normalized));
+      if(normalized.rules.headWidth!=='0pt')body.push('\\headrule');
+    }
+    if(footerEnabled){
+      body.push(titlepsCommand('footer',normalized));
+      if(normalized.rules.footWidth!=='0pt')body.push('\\footrule');
+    }
+    const declaration=body.length
+      ?'\\newpagestyle{lineaeTitleps}{'+eol+body.map(line=>'  '+line).join(eol)+eol+'}'+eol+'\\pagestyle{lineaeTitleps}'+eol
+      :'\\pagestyle{empty}'+eol;
+    if(/^\\begin\{document\}/m.test(text))
+      return text.replace(/^\\begin\{document\}/m,declaration+'\\begin{document}');
+    return text+eol+declaration;
+  }
   const lines = [];
   if (style === 'fancy') {
+    const supplied=engine==='xelatex'?new Set(packageDeclarations(text).filter(record=>!record.opaque).map(record=>record.name)):null;
+    const loaded=name=>supplied?supplied.has(name)||(name==='fancyhdr'&&supplied.has('fancyheadings')):hasPackage(text,name);
     text = ensureTwoside(text, normalized.oddEven);
-    if (!hasPackage(text, 'fancyhdr')) lines.push('\\usepackage{fancyhdr}');
+    if (!loaded('fancyhdr')) lines.push('\\usepackage{fancyhdr}');
     if (((headerEnabled && normalized.rules.headColor !== '#000000') ||
-      (footerEnabled && normalized.rules.footColor !== '#000000')) && !hasPackage(text, 'xcolor')) {
+      (footerEnabled && normalized.rules.footColor !== '#000000')) && !loaded('xcolor')) {
       lines.push('\\usepackage{xcolor}');
     }
     let authored = text;
@@ -334,10 +450,41 @@ export function writePageFurniture(preamble = '', state = {}) {
 }
 
 export function pageFurnitureText(value, pageNumber, marks = {}) {
+  const dateTime = marks.dateTime?.packages ? marks.dateTime : readDateTimeProfile('');
+  const clock = marks.clock ?? normalizeClock();
   return String(value ?? '')
     .replaceAll(PAGE_TOKEN, String(pageNumber))
+    .replaceAll(LASTPAGE_TOKEN, String(marks.total ?? pageNumber))
     .replaceAll(LEFTMARK_TOKEN, marks.left ?? '')
-    .replaceAll(RIGHTMARK_TOKEN, marks.right ?? '');
+    .replaceAll(RIGHTMARK_TOKEN, marks.right ?? '')
+    .replace(/@@lineae-titleps-(chapter|section|subsection)(-number)?@@/g,
+      (_,level,number)=>marks.titleps?.[level]?.[number?'number':'text']??'')
+    .replace(/@@lineae-date:[^@]*@@/g, token => {
+      const source = decodeDateTimeToken(token);
+      return source == null ? token : expandDateTimeMacros(source,dateTime,clock);
+    });
+}
+
+export function titlepsPageMarks(headings,count,mode,twoside,parity,levels=['chapter','section','subsection']){
+  const pages=[];
+  let index=0,bottom={};
+  for(let page=0;page<count;page++){
+    const previous=bottom;
+    let first;
+    while(headings[index]?.page===page){
+      const heading=headings[index++];
+      const level=levels.indexOf(heading.command);
+      if(level<0||!heading.number)continue;
+      bottom=Object.fromEntries(Object.entries(bottom).filter(([key])=>levels.indexOf(key)<level));
+      bottom[heading.command]={text:heading.text,number:heading.number};
+      first??=bottom;
+    }
+    const top=Object.keys(previous).length?previous:first??previous;
+    const odd=!twoside||parity(page)==='odd';
+    pages.push(mode==='topmarks'||mode==='outermarks'&&(!twoside||!odd)?top:
+      mode==='innermarks'&&odd?first??bottom:bottom);
+  }
+  return pages;
 }
 
 export function furnitureSlots(furniture, region, pageNumber) {

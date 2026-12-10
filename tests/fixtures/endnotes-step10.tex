@@ -1,0 +1,12 @@
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{endnotes}
+\renewcommand{\notesname}{注释 Notes}
+\begin{document}
+\tableofcontents
+\section{正文 Main}
+Text.\endnote{First endnote 第一条.}
+More.\endnote[7]{Manual 手工注释.}
+\addtoendnotes{\protect\addcontentsline{toc}{section}{\notesname}}
+\clearpage
+\theendnotes
+\end{document}

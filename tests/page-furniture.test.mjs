@@ -1,9 +1,31 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  readPageFurniture, writePageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey,
+  readPageFurniture, writePageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks,
 } from '../apps/web/latex/page-furniture.mjs';
+
+test('titleps uses the selected named style and TeX page marks',()=>{
+  const source=[
+    '\\documentclass[twoside]{article}',
+    '\\usepackage{titleps}',
+    '\\newpagestyle{custom}[\\small\\sffamily\\slshape]{\\sethead[Even: \\sectiontitle][][\\thesection]{Odd: \\sectiontitle}{}{\\thesection}\\setfoot{}{Page \\usepage}{}}',
+    '\\pagestyle{custom}',
+  ].join('\n');
+  const headings=['Alpha','Beta','Gamma','Delta'].map((text,index)=>
+    ({command:'section',page:Math.floor(index/2),number:String(index+1),text}));
+  const furniture=readPageFurniture(source,'','xelatex');
+  assert.equal(furniture.style,'titleps');
+  assert.deepEqual(furniture.titlepsFont,{size:9,baseline:11,sans:true,oblique:true,bold:false});
+  const parity=index=>index%2?'even':'odd';
+  const selected=titlepsPageMarks(headings,3,furniture.titlepsMarks,true,parity);
+  const left=selected.map((titleps,index)=>
+    pageFurnitureText(furnitureSlots(furniture,'header',index+1).left,index+1,{titleps}));
+  assert.deepEqual(left,['Odd: Alpha','Even: Delta','Odd: Delta']);
+  const top=titlepsPageMarks(headings,3,'topmarks',true,parity);
+  assert.deepEqual(top.map(marks=>marks.section.text),['Alpha','Beta','Delta']);
+  assert.equal(pageFurnitureText(furnitureSlots(furniture,'footer',2).center,2),'Page 2');
+});
 
 test('only literal top-level furniture slots are ignored in the body layout key',()=>{
   const source=String.raw`\fancyhead[L]{Chapter \leftmark}\setlength{\headheight}{16pt}`;
@@ -95,7 +117,7 @@ test('the last pagestyle wins and thispagestyle comes from the body', () => {
   assert.equal(state.headerEnabled, false);
   assert.equal(state.footerEnabled, true);
 
-  const first = readPageFurniture('\\pagestyle{headings}', '\\thispagestyle{empty}\n\\section{首页}');
+  const first = readPageFurniture('\\pagestyle{headings}', '\\thispagestyle{empty}\n\\section{棣栭〉}');
   assert.equal(first.firstPage, 'empty');
   assert.equal(readPageFurniture('\\pagestyle{headings}').firstPage, '');
 });
@@ -129,4 +151,64 @@ test('a named fancypagestyle does not clear the document style', () => {
   assert.equal(pageFurnitureText(state.header.left.even, 2), '2');
   assert.equal(state.footer.center.odd, '');
   assert.equal(state.firstPage, 'empty');
+});
+
+test('LastPage resolves to the final page and fancyheadings aliases fancyhdr',()=>{
+  const source='\\documentclass{article}\n\\usepackage{fancyheadings}\n\\pagestyle{fancy}\n\\fancyfoot[C]{Page \\thepage\\ of \\pageref{LastPage}}';
+  const state=readPageFurniture(source,'','xelatex');
+  assert.equal(state.footer.center.odd,'Page @@lineae-page@@ of @@lineae-lastpage@@');
+  assert.equal(pageFurnitureText(state.footer.center.odd,2,{total:9}),'Page 2 of 9');
+  const written=writePageFurniture(source,state,'xelatex');
+  assert.match(written,/\\pageref\{LastPage\}/);
+  assert.doesNotMatch(written,/\\usepackage\{fancyhdr\}/);
+  assert.equal(readPageFurniture(written,'','xelatex').footer.center.odd,state.footer.center.odd);
+});
+
+test('named pagestyles and emptypage are available to the page window',()=>{
+  const source=String.raw`\documentclass{article}
+\usepackage{fancyhdr,emptypage}
+\pagestyle{fancy}
+\fancypagestyle{stamped}{\fancyhead[L]{Draft}\renewcommand{\headrulewidth}{0pt}}
+\fancyfoot[C]{Page \thepage}`;
+  const state=readPageFurniture(source,'','xelatex');
+  assert.equal(state.emptyPage,true);
+  assert.equal(state.namedStyles.stamped.header.left.odd,'Draft');
+  assert.equal(state.namedStyles.stamped.rules.headWidth,'0pt');
+  assert.equal(state.namedStyles.stamped.headerEnabled,true);
+  assert.equal(state.footer.center.odd,'Page @@lineae-page@@');
+  const plain=readPageFurniture('\\documentclass{article}','','xelatex');
+  assert.equal(plain.emptyPage,false);
+  assert.deepEqual(plain.namedStyles,{});
+});
+
+test('titleps footers keep LastPage instead of dropping nested braces',()=>{
+  const source=String.raw`\documentclass[twoside]{article}
+\usepackage{titleps}
+\newpagestyle{custom}{\sethead{}{}{\thesection}\setfoot{}{Page \usepage\ of \pageref{LastPage}}{}}
+\pagestyle{custom}`;
+  const furniture=readPageFurniture(source,'','xelatex');
+  assert.equal(furniture.style,'titleps');
+  assert.equal(furniture.footer.center.odd,'Page @@lineae-page@@ of @@lineae-lastpage@@');
+  assert.equal(pageFurnitureText(furniture.footer.center.odd,3,{total:12}),'Page 3 of 12');
+});
+
+test('writing a titleps page style keeps titleps, not fancyhdr',()=>{
+  const source=String.raw`\documentclass[twoside]{article}
+\usepackage{titleps}
+\newpagestyle{custom}{\sethead{}{}{\thesection}\setfoot{}{Page \usepage\ of \pageref{LastPage}}{}}
+\pagestyle{custom}
+\begin{document}
+Body.
+\end{document}`;
+  const state=readPageFurniture(source,'','xelatex');
+  state.header.left.odd=state.header.left.even='Draft';
+  const written=writePageFurniture(source,state,'xelatex');
+  assert.doesNotMatch(written,/fancyhdr|\\fancyhead|\\fancyfoot/);
+  assert.match(written,/\\newpagestyle\{lineaeTitleps\}/);
+  assert.match(written,/\\sethead\[Draft\]/);
+  assert.match(written,/\\setfoot\[\]\[Page \\usepage of \\pageref\{LastPage\}\]/);
+  const readBack=readPageFurniture(written,'','xelatex');
+  assert.equal(readBack.style,'titleps');
+  assert.equal(readBack.header.left.odd,'Draft');
+  assert.equal(pageFurnitureText(readBack.footer.center.odd,4,{total:9}),'Page 4 of 9');
 });

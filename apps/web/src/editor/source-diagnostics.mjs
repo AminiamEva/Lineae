@@ -1,6 +1,7 @@
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {parseDocument} from '../../latex/document.mjs';
 import {packageReferenceIssue,packageReferences} from '../project/reference-paths.mjs';
+import {CUSTOM_LIST_ENVIRONMENTS,customListDefinitionVerified} from '../../latex/custom-lists.mjs';
 
 const alternatives = new Map([
   ['psmallmatrix', 'Use \\begin{pmatrix}…\\end{pmatrix} for an editable parenthesized matrix if the larger size is acceptable.'],
@@ -16,13 +17,81 @@ const resourceDetails = {
   'unsupported-import':'Project composition supports separate, literal input-style imports. Imports with page breaks or dynamic paths stay in Source.',
 };
 
-export function sourceDiagnostics(source, {suggestions=true} = {}) {
+// Step 14 custom environments. Each diagnostic states the real provider or
+// that the provider is unresolved; the source bytes stay untouched either way.
+const STEP14 = new Map([
+  ['para', 'E015 para: no \\newenvironment{para} or \\newtheorem{para} was found in the project chain; the construct stays in Source.'],
+  ['subsec', 'E136 subsec: the equation-counter definition could not be resolved; the construct stays in Source.'],
+  ['parag', 'E142 parag: no \\newtheorem{parag} definition was resolved; the construct stays in Source.'],
+  ['subsect', 'E103 subsect: the \\subsect command definition could not be resolved; the construct stays in Source.'],
+  ['showtitle', 'E408 showtitle: the memoir box definition could not be resolved; the construct stays in Source.'],
+  ['heading', 'E722 heading: the center/medskip definition could not be resolved; the construct stays in Source.'],
+  ['KeepFromToc', 'E727 KeepFromToc is memoir\'s local list-of/TOC switch; outside memoir it stays in Source.'],
+  ['mysection', 'E751 mysection is a memoir manual example (lcode) whose header writes \\section and whose close has \\end{multocols}; its bytes stay unchanged.'],
+  ['overlay', 'E761 overlay is a seminar example command, not a global environment; its bytes stay unchanged.'],
+  ['prepareformargin', 'E770 prepareformargin is a KOMA-Script document-local vertical correction; no global page setup is applied.'],
+  ...Array.from(CUSTOM_LIST_ENVIRONMENTS.keys(), name => [name,
+    `Custom ${name} wrapper could not be resolved to an enumitem list definition; the construct stays in Source.`]),
+]);
+
+function step14Diagnostics(source, environmentDefinitions) {
+  const found = new Map();
+  for (const token of sourceStructure(source)) {
+    if (token.kind !== 'begin') continue;
+    const name = /^\\begin\{([^{}]+)\}$/.exec(token.value)?.[1];
+    if (!name || !STEP14.has(name) || found.has(name)) continue;
+    found.set(name, {index:token.index, end:token.end});
+  }
+  if (!found.size) return [];
+  const definitions = environmentDefinitions ?? null;
+  const documentClass = (/\\documentclass(?:\[[^\]]*\])?\{([^}]+)\}/.exec(source)?.[1] ?? '').trim().toLowerCase();
+  const diagnostics = [];
+  for (const [name, at] of found) {
+    if (definitions) {
+      let provided = definitions.definitions?.has?.(name) || definitions.commands?.has?.(name) ||
+        definitions.theorems?.has?.(name);
+      if (CUSTOM_LIST_ENVIRONMENTS.has(name))
+        provided = customListDefinitionVerified(name, definitions.definitions);
+      if (name === 'showtitle' && (definitions.packages ?? []).some(pkg => pkg.name === 'memsty'))
+        provided = true;
+      const classProvided = name === 'KeepFromToc' && documentClass === 'memoir';
+      // A resolved provider means the importer owns the decision, so only the
+      // genuinely unresolved cases are reported.
+      if (provided || classProvided) continue;
+      if (name === 'mysection' || name === 'overlay') {
+        // These are always example bytes even when a definition exists.
+      } else if (!['para', 'prepareformargin'].includes(name)) {
+        // A resolved-but-unsupported provider still needs a diagnostic below.
+      }
+    }
+    diagnostics.push({
+      from: at.index, to: at.end, severity: 'warning', code: 'custom-environment-provider',
+      environment: name, message: 'Custom environment kept as source',
+      messageZh: '自定义环境保留在源码中',
+      detail: STEP14.get(name),
+      detailZh: STEP14.get(name),
+    });
+  }
+  return diagnostics;
+}
+
+export function sourceDiagnostics(source, {suggestions=true, missingLyryxStyle=false, environmentDefinitions=null} = {}) {
   const diagnostics = [];
   for (const {path,from,to} of packageReferences(source)) {
     const code=path==='import'?'unsupported-import':packageReferenceIssue(path);
     if(code) diagnostics.push({from,to,code,severity:'warning',
       message:code==='unsupported-import'?'Import support is limited':'Unresolved package reference',
       detail:resourceDetails[code]});
+  }
+  if(missingLyryxStyle && source.includes('LyryxMathStyle')){
+    for(const {path,from,to} of packageReferences(source,true)){
+      if(path!=='LyryxMathStyle')continue;
+      diagnostics.push({from,to,code:'missing-local-style',severity:'error',
+        message:'LyryxMathStyle.sty is missing. Create or upload it.',
+        messageZh:'LyryxMathStyle.sty 不存在，请创建或上传。',
+        detail:'The editor preview is using default styling.',
+        detailZh:'当前预览对该样式包使用默认样式，请将文件添加到项目。'});
+    }
   }
   const spacingEntries=[];
   if(suggestions&&source.includes('\\vspace{')&&source.includes('\\baselineskip')){
@@ -37,8 +106,10 @@ export function sourceDiagnostics(source, {suggestions=true} = {}) {
         detail:'It is not standard practice to use consecutive line breaks in LaTeX. It is suggested that you use code like \\setlength{\\parskip}{0.5\\baselineskip} to adjust paragraph spacing.'});
     }
   }
+  const audit=step14Diagnostics(source,environmentDefinitions);
   if (![...alternatives.keys()].some(name => source.includes('\\begin{' + name + '}')) &&
-      !/\\begin\{(?:comment|filecontents\*?)\}/.test(source)) return diagnostics.concat(spacingEntries).sort((a,b)=>a.from-b.from);
+      !/\\begin\{(?:comment|filecontents\*?)\}/.test(source) && !audit.length)
+    return diagnostics.concat(spacingEntries).sort((a,b)=>a.from-b.from);
   const resourceCount=diagnostics.length;
   function scan(text, offset, inMath = false) {
     for (const token of sourceStructure(text)) {
@@ -71,5 +142,5 @@ export function sourceDiagnostics(source, {suggestions=true} = {}) {
     }
   }
   scan(source, 0);
-  return diagnostics.concat(spacingEntries).sort((a,b)=>a.from-b.from);
+  return diagnostics.concat(spacingEntries,audit).sort((a,b)=>a.from-b.from);
 }

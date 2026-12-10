@@ -57,6 +57,11 @@ Account for every agreed requirement before concluding. A task is complete only 
 
 Report the cause (or labelled hypothesis), changes, verification evidence and actual delivery state. Explicitly disclose every outstanding requirement, failed attempt still relevant, unresolved defect, skipped check, unverified assumption, material decision made without agreement and known risk. If blocked, state what remains and the smallest useful next step. Never omit incomplete work or claim completion without evidence. Effort, time, tokens and diff size are not evidence of progress.
 
+## 9. Diagnose briefly, then act
+
+Once you have identified the root cause and the **minimal** fix, implement the change immediately. Do not keep exploring after you already know what to do, unless you are explicitly asked to explore multiple solutions.
+
+
 ---
 Inspired by [Ponytail](https://github.com/DietrichGebert/ponytail) and adapted for [Lineae](https://github.com/AminiamEva/Lineae). See the upstream MIT licence reproduced below.
 
