@@ -88,6 +88,16 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
       pageSource('Literal','2026.12.11'));
     await page.locator('[data-source-mode=body]').click();
 
+    const expression = await load('expression', 'Expression', '$2+2$');
+    assert.equal(expression.text,'$2+2$');
+    await date.click();
+    await checkSelected('$2+2$');
+    await dateInput.press('Enter');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal((await page.locator('.cm-content .cm-line').allTextContents()).join('\n'),
+      pageSource('Expression','$2+2$'));
+    await page.locator('[data-source-mode=body]').click();
+
     for (const [label, documentClass, expected] of [
       ['11pt article', '\\documentclass[11pt]{article}', 12 * 96 / 72.27],
       ['12pt article', '\\documentclass[12pt]{article}', 14.4 * 96 / 72.27],

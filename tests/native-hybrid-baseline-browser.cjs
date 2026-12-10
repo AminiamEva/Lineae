@@ -399,7 +399,7 @@ async function testDesktopDocument(browser, origin, initial) {
         await page.locator('input#file').setInputFiles({name:'date.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
         await expect.poll(()=>paintedSourceAfter(old),{timeout:30000}).toBe(text);
       };
-      const dynamic=saved.replace('\\date{2026 QA}','\\date{\\today}');
+      const dynamic=saved.replace('\\date{2026 QA}','\\date{ \\today }');
       await loadFixture(dynamic);
       await page.locator('.ribbon-tabs [data-group=home]').click();
       const marks=page.locator('.rb-marks');
@@ -407,7 +407,7 @@ async function testDesktopDocument(browser, origin, initial) {
       assert.match(await hit('date').evaluate(el=>getComputedStyle(el,'::after').content),/today ¶/);
       await hit('date').click();await checkDateDefault();await dateField.press('Enter');
       await page.locator('[data-source-mode=source]').click();
-      assert.match(await page.locator('.cm-content').innerText(),/\\date\{\\today\}/);
+      assert.match(await page.locator('.cm-content').innerText(),/\\date\{ \\today \}/);
       await page.locator('[data-source-mode=body]').click();
       const hidden=dynamic.replace('\\today','');
       await loadFixture(hidden);await expect(hit('date')).toHaveCount(0);

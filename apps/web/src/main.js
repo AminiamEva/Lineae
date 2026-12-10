@@ -7,7 +7,7 @@ import {decodeProse} from './editor/native-text/prose-runs.mjs';
 import {tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
 import {nativeMathCommandNames,nativeOperatorBody,projectMath} from './editor/native-math/source.mjs';
 import {nativeMathContext} from './editor/native-math/resolve.mjs';
-import {documentMetadata,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
+import {documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
 import {resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
 import {isBlock1dOpaqueEnvironment,literalEnvironmentClose,plainCommentParagraphs,sourceStructure} from '../latex/source-structure.mjs';
@@ -2183,7 +2183,7 @@ function commitNativeTitle(owner,key,value){
 async function editMetadata(key,label) {
   if(nativeTexPreview?.openMetadata?.(key))return;
   const raw=readMeta(key);
-  const current=key==='date'&&raw==='\\today'?raw:metaDisplay(raw);
+  const current=key==='date'?(literalTitleValue(raw)??raw).trim():metaDisplay(raw);
   const initial=key==='date'&&!current?'\\today':current;
   const generation=documentGeneration;
   const focus=document.activeElement;
@@ -2256,11 +2256,12 @@ function renderMeta() {
   metaAuthor.textContent=metaDisplay(readMeta('author'));
   const rawDate=documentMetadata(documentParts.start,'date')?.value??(title?'\\today':'');
   let dynamic=false;
-  const date=metaDisplay(rawDate.replace(/\\(?:[A-Za-z]+|[^A-Za-z])/g,command=>{
+  const expandedDate=rawDate.replace(/\\(?:[A-Za-z]+|[^A-Za-z])/g,command=>{
     if(command!=='\\today')return command;
     dynamic=true;
     return todayText();
-  })).trim();
+  });
+  const date=(literalTitleValue(expandedDate)??expandedDate).trim();
   metaDate.textContent=date;
   metaDate.hidden=!date;
   metaDate.setAttribute('aria-label',t('编辑日期','Edit date')+' · '+date);
