@@ -1,6 +1,8 @@
 # Caption fixtures are compared as exact source text; keep their bytes LF on
 # every platform so the checkout matches the expectations in the tests.
 tests/fixtures/chinese/** text eol=lf
+# Canonical TOC/LOF/LOT serialization is compared byte for byte.
+tests/fixtures/toc-lof-lot.tex text eol=lf
 # The desktop host compares the built-in writing sheet byte for byte.
 apps/desktop/src-tauri/src/default-writing-paper.tex text eol=lf
 # BUG-116 reproducer is a byte-exact copy of the stage-06 original.
