@@ -83,6 +83,43 @@ async function checkOrdinarySpaces(page) {
  await page.locator('[data-source-mode=body]').click();
 }
 
+async function checkWrappedSourceTyping(page) {
+ const source='\\documentclass{article}\n\\begin{document}\nfirst % keep this note\nnext\n\\end{document}\n';
+ await page.locator('#file').setInputFiles({name:'wrapped-typing.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent==='first next');
+ const paper=page.locator('.ProseMirror');
+ const value=()=>paper.evaluate(el=>el.editor.state.doc.textContent);
+ const select=(from,to=from)=>paper.evaluate((el,{from,to})=>{
+  el.editor.commands.setTextSelection({from:from+1,to:to+1});
+  el.editor.view.focus();
+ },{from,to});
+ const status=page.locator('#status');
+ await select(2);
+ await page.keyboard.type(' ab cd');
+ const edited='fi ab cdrst next';
+ assert.equal(await value(),edited);
+ assert.equal(await status.isVisible(),false);
+
+ const reject=async()=>{
+  await select(edited.indexOf('rst'),edited.indexOf('next')+1);
+  await page.keyboard.press('Backspace');
+  await status.waitFor();
+  assert.match(await status.textContent(),/cannot round-trip safely/);
+ };
+ await reject();
+ assert.equal(await value(),edited);
+ await select(edited.length);
+ await page.keyboard.type('xy');
+ assert.equal(await value(),edited+'xy');
+ assert.equal(await status.isVisible(),false,'the first successful edit clears the warning');
+ await reject();
+ await status.waitFor({state:'hidden',timeout:5000});
+ await page.locator('[data-source-mode=source]').click();
+ assert.equal((await page.locator('.cm-content .cm-line').allTextContents()).join('\n'),
+  source.replace('first','fi ab cdrst').replace('\nnext\n','\nnextxy\n'));
+ await page.locator('[data-source-mode=body]').click();
+}
+
 async function checkPunctuationEndMarks(page) {
  const body=['短段中文','逗号，后面还有文字','长段中文'.repeat(22)+'末尾，','下一段'];
  const source=['\\documentclass{ctexart}','\\begin{document}',body.join('\n\n'),'\\end{document}',''].join('\n');
@@ -156,6 +193,7 @@ async function checkPunctuationEndMarks(page) {
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
  await checkOrdinarySpaces(page);
+ await checkWrappedSourceTyping(page);
  await checkPunctuationEndMarks(page);
  await chooseEngine(page,'lualatex');
  const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';

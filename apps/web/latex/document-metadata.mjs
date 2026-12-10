@@ -3,8 +3,21 @@ import {sourceStructure} from './source-structure.mjs';
 import {group,trivia} from './tblr.mjs';
 import {eolAt} from './eol.mjs';
 import {titlePageProviders} from './packages.mjs';
+import {textCommands} from './inline.mjs';
 
 const metadataKeys=new Set(['title','author','date']);
+
+// Decode only literal spellings which the text serializer can represent.
+export function literalTitleValue(raw=''){
+  let value='',end=0;
+  for(const match of raw.matchAll(/\\([a-zA-Z]+)\{\}|\\([{}%$&#_])|([^\\{}%$&#_^\r\n]+)/g)){
+    if(match.index!==end)return null;
+    if(match[1]&&!Object.hasOwn(textCommands,match[1]))return null;
+    value+=match[1]?textCommands[match[1]]:match[2]??match[3].replace(/~/g,'\u00a0');
+    end=match.index+match[0].length;
+  }
+  return end===raw.length?value:null;
+}
 
 export function documentMetadata(preamble,key) {
   if(!metadataKeys.has(key))return null;
@@ -97,7 +110,7 @@ export function nativeTitleSource(source) {
 export function writeNativeTitleField(model,key,value,createdBlank=false) {
   if(!model||!metadataKeys.has(key))return null;
   const {source,fields,make}=model;
-  if((fields[key]?.value??'')===value)return null;
+  if((fields[key]?.value??(key==='date'?undefined:''))===value)return null;
   if(key==='author'&&value&&createdBlank&&make===null&&model.empty){
     // Standard article requires a title even for a genuinely author-only
     // document. Both declarations and the body command share one transaction.

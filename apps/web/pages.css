@@ -415,6 +415,14 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 #document-meta .doc-title { font-size:1.728em; font-weight:400; line-height:1.2; min-height:1.2em; }
 #document-meta .doc-author { font-size:1.2em; opacity:1; line-height:1.2; min-height:1.2em; }
 #document-meta .doc-date {
+  position:relative;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:inherit;
+  font-family:inherit;
+  font-weight:inherit;
+  cursor:pointer;
   font-size:var(--tex-title-date-size,1em);
   opacity:1;
   line-height:1.2;
@@ -422,9 +430,11 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   /* Keep the title block's reserved date space based on the body size. */
   margin-block-end:calc(1.2 * (var(--tex-font-size) - var(--tex-title-date-size,var(--tex-font-size))));
 }
-#document-meta .doc-title:empty::before,#document-meta .doc-author:empty::before,#document-meta .doc-date:empty::before { content:attr(data-placeholder); opacity:.35; }
+#document-meta .doc-title:empty::before,#document-meta .doc-author:empty::before { content:attr(data-placeholder); opacity:.35; }
 #document-meta .doc-title,#document-meta .doc-author,#document-meta .doc-date { outline:none; border-radius:4px; }
-#document-meta .doc-title:focus,#document-meta .doc-author:focus,#document-meta .doc-date:focus { background:var(--lineae-hover); }
+#document-meta .doc-title:focus,#document-meta .doc-author:focus,
+#document-meta .doc-date:hover,#document-meta .doc-date:focus-visible { background:var(--lineae-hover); }
+#document-meta .doc-date:focus-visible { outline:1px solid var(--lineae-accent-ink); }
 .ProseMirror .toc-block { padding:0; margin:.6em 0; --toc-pnumwidth:1.55em; --toc-tocrmarg:2.55em; --toc-dotsep:.778em; }
 .ProseMirror .toc-page-gap { height:0; margin:0; padding:0; }
 .ProseMirror .toc-title { font-weight:700; font-size:1.44em; margin:.4em 0 .6em; text-align:center; }
@@ -2478,7 +2488,19 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 @media(prefers-reduced-motion:reduce){.file-load-progress span::before,.file-load-progress::after{animation:none}}
 .ProseMirror[data-lua-document] [data-math-view]:focus-within { outline:1px solid var(--lineae-accent-ink); background-color:var(--lineae-selected); border-radius:3px; }
 
-[data-formatting-marks=true] .doc-date:not([hidden])::after { content:'¶'; color:var(--lineae-muted); font-size:.72em; position:absolute; margin-inline-start:.25em; }
+@media screen {
+  body:has(.document-page[data-formatting-marks=true]) [data-date-mark]::after {
+    content:attr(data-date-mark);
+    position:absolute;
+    inset-inline-start:100%;
+    margin-inline-start:.3em;
+    color:var(--lineae-paper-guide);
+    font-size:.72em;
+    white-space:nowrap;
+    pointer-events:none;
+    user-select:none;
+  }
+}
 
 .home-ribbon .ribbon-group:not(:last-child)::after {
   content:""; position:absolute; right:-1px; top:4px; bottom:4px;
