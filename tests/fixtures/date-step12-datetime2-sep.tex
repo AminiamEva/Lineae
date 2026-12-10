@@ -1,0 +1,17 @@
+\documentclass[UTF8]{ctexart}
+\year=2024 \month=2 \day=29 \time=545
+\usepackage[datesep=/,showzoneminutes=false,useregional,showzone=true]{datetime2}
+\DTMsetcurrentzone{05}{30}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhead[L]{SEP: \today}
+\title{SEP \today}
+\author{Lineae}
+\date{\today}
+\begin{document}
+\maketitle
+SEP: \today; now \DTMnow; zone \DTMcurrentzone.\par
+中文 \today 混排 English \DTMdate{2024-02-29}.
+\newpage
+Zweite Seite: \today.
+\end{document}

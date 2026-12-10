@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTocModel, pageIndexAtSourcePosition } from '../apps/web/latex/toc-model.mjs';
+import { buildTocModel, buildLofModel, buildLotModel, pageIndexAtSourcePosition } from '../apps/web/latex/toc-model.mjs';
+import { counterProfile } from '../apps/web/latex/counter-profile.mjs';
+import { importBlocks } from '../apps/web/latex/blocks.mjs';
+import { serialize } from '../apps/web/src/editor/latex-codec.js';
 
 function fakeDoc(preamble, nodes) {
   return {
@@ -36,18 +39,117 @@ test('TOC model filters automatic entries by tocdepth and keeps source order', (
   assert.deepEqual(diagnostics, []);
 });
 
-test('short titles and numberline entries are preserved; addtocontents is diagnostic', () => {
+test('short titles and numberline entries are preserved; addtocontents stays source-only', () => {
   const doc = fakeDoc(ARTICLE, [
     heading('section', '正文长标题', { shortTitle: '短标题' }),
     raw('\\addcontentsline{toc}{section}{\\numberline{9}编号项}'),
     raw('\\addtocontents{toc}{\\protect\\contentsline{section}{注入}}'),
   ]);
-  const { entries, diagnostics } = buildTocModel(doc);
+  const { entries, contents, diagnostics } = buildTocModel(doc);
   assert.equal(entries[0].tocText, '短标题');
   assert.equal(entries[1].number, '9');
   assert.equal(entries[1].tocText, '编号项');
-  assert.equal(diagnostics.length, 1);
-  assert.equal(diagnostics[0].reason, 'unsupported addtocontents');
+  assert.deepEqual(diagnostics, []);
+  assert.deepEqual(contents.map(item => [item.file, item.body]), [['toc', '\\protect\\contentsline{section}{注入}']]);
+});
+
+const figure = (attrs = {}) => ({
+  type: 'documentImage',
+  attrs: { caption: 'Long figure caption', captionShort: 'Short figure', captionEnabled: true, captionNumbered: true, label: 'fig:a', ...attrs },
+});
+const table = (attrs = {}) => ({
+  type: 'table',
+  attrs: { caption: 'Long table caption', shortCaption: 'Short table', captionEnabled: true, captionNumbered: true, label: 'tab:a', ...attrs },
+});
+
+test('LOF/LOT model uses captions, short captions, 1E numbers and anchors', () => {
+  const doc = fakeDoc('\\documentclass{article}', [
+    figure(),
+    table(),
+    figure({ caption: 'Second figure', captionShort: null }),
+    table({ caption: 'Second table', shortCaption: null }),
+  ]);
+  const lof = buildLofModel(doc);
+  assert.deepEqual(lof.entries.map(entry => entry.tocText), ['Short figure', 'Second figure']);
+  assert.deepEqual(lof.entries.map(entry => entry.number), ['1', '2']);
+  assert.deepEqual(lof.entries.map(entry => entry.anchor), ['figure.1', 'figure.2']);
+  assert.deepEqual(lof.entries.map(entry => entry.label), ['fig:a', 'fig:a']);
+  assert.ok(lof.entries.every(entry => entry.kind === 'figure' && entry.source === 'caption'));
+  const lot = buildLotModel(doc);
+  assert.deepEqual(lot.entries.map(entry => entry.tocText), ['Short table', 'Second table']);
+  assert.deepEqual(lot.entries.map(entry => entry.anchor), ['table.1', 'table.2']);
+});
+
+test('LOF/LOT explicit entries, manual contents and appendix are tracked', () => {
+  const doc = fakeDoc('\\documentclass{book}', [
+    figure(),
+    table(),
+    raw('\\addcontentsline{lof}{figure}{\\numberline{7}手工插图}'),
+    raw('\\addcontentsline{lot}{table}{手工表格}'),
+    raw('\\addtocontents{lof}{\\protect\\contentsline{figure}{注入}}'),
+    { type: 'appendixStart' },
+    figure({ caption: '附录图', captionShort: null }),
+  ]);
+  const lof = buildLofModel(doc);
+  assert.deepEqual(lof.entries.map(entry => entry.tocText), ['Short figure', '手工插图', '附录图']);
+  assert.equal(lof.entries[1].number, '7');
+  assert.equal(lof.entries[1].explicit, true);
+  assert.deepEqual(lof.entries.map(entry => entry.appendix), [false, false, true]);
+  assert.deepEqual(lof.diagnostics, []);
+  assert.deepEqual(lof.contents.map(item => [item.file, item.body]), [['lof', '\\protect\\contentsline{figure}{注入}']]);
+  const lot = buildLotModel(doc);
+  assert.deepEqual(lot.entries.map(entry => entry.tocText), ['Short table', '手工表格']);
+  assert.deepEqual(lot.entries.map(entry => entry.appendix), [false, false]);
+});
+
+test('LOF/LOT depth filters suppress automatic and explicit entries', () => {
+  const doc = fakeDoc('\\documentclass{article}\\setcounter{lofdepth}{0}\\setcounter{lotdepth}{0}', [
+    figure(),
+    table(),
+    raw('\\addcontentsline{lof}{figure}{\\numberline{7}手工插图}'),
+    raw('\\addcontentsline{lot}{table}{手工表格}'),
+  ]);
+  assert.deepEqual(buildLofModel(doc).entries, []);
+  assert.deepEqual(buildLotModel(doc).entries, []);
+});
+
+test('body lofdepth/lotdepth directives filter later automatic entries', () => {
+  const doc = fakeDoc('\\documentclass{article}', [
+    figure(),
+    { type: 'counterDirective', attrs: { latex: '\\setcounter{lofdepth}{0}' } },
+    figure({ caption: 'Hidden figure' }),
+  ]);
+  assert.deepEqual(buildLofModel(doc).entries.map(entry => entry.tocText), ['Short figure']);
+});
+
+test('starred captions stay out of LOF/LOT while manual entries remain', () => {
+  const doc = fakeDoc('\\documentclass{article}', [
+    figure({ captionNumbered: false }),
+    table({ captionStarred: true }),
+    raw('\\addcontentsline{lof}{figure}{\\numberline{1}Manual figure}'),
+  ]);
+  assert.deepEqual(buildLofModel(doc).entries.map(entry => entry.tocText), ['Manual figure']);
+  assert.deepEqual(buildLotModel(doc).entries, []);
+});
+
+test('counter profile reads lofdepth/lotdepth with standard defaults', () => {
+  assert.equal(counterProfile('\\documentclass{article}').lofdepth, 1);
+  assert.equal(counterProfile('\\documentclass{article}').lotdepth, 1);
+  const profile = counterProfile('\\documentclass{article}\n\\setcounter{lofdepth}{2}\n\\setcounter{lotdepth}{0}');
+  assert.equal(profile.lofdepth, 2);
+  assert.equal(profile.lotdepth, 0);
+});
+
+test('list commands round-trip and manual list entries stay Raw', () => {
+  for (const [command, type] of [['\\tableofcontents', 'tableOfContents'], ['\\listoffigures', 'listOfFigures'], ['\\listoftables', 'listOfTables']]) {
+    const [node] = importBlocks(command);
+    assert.equal(node.type, type);
+    assert.equal(serialize(node).trim(), command);
+  }
+  const manual = '\\addcontentsline{lof}{figure}{\\numberline{3}Manual}';
+  const [rawNode] = importBlocks(manual);
+  assert.equal(rawNode.type, 'raw');
+  assert.equal(serialize(rawNode), manual);
 });
 
 test('appendix and matter are tracked for automatic and explicit entries', () => {

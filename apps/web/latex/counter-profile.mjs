@@ -75,7 +75,7 @@ export function counterProfile(preamble='',engine){
   const stockXe=engine==='xelatex'&&/^(?:report|book|extbook)$/.test(className);
   const openRight=stockXe ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
     : options.includes('openright')||(/book$/.test(className)&&!options.includes('openany'));
-  const profile={className,chapters,openRight,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:chapters?2:3,tocdepth:chapters?2:3,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
+  const profile={className,chapters,openRight,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:chapters?2:3,tocdepth:chapters?2:3,lofdepth:1,lotdepth:1,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
   for(const command of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)){
     const name=command[1]??command[2],value=group(source,command.index+command[0].length)?.value;
     if(value===undefined)continue;
@@ -101,8 +101,12 @@ export function counterProfile(preamble='',engine){
   }
   const depth=[...source.matchAll(/\\setcounter\s*\{secnumdepth\}\s*\{(-?\d+)\}/g)].at(-1);
   const tocDepth=[...source.matchAll(/\\setcounter\s*\{tocdepth\}\s*\{(-?\d+)\}/g)].at(-1);
+  const lofDepth=[...source.matchAll(/\\setcounter\s*\{lofdepth\}\s*\{(-?\d+)\}/g)].at(-1);
+  const lotDepth=[...source.matchAll(/\\setcounter\s*\{lotdepth\}\s*\{(-?\d+)\}/g)].at(-1);
   if(depth)profile.secnumdepth=Number(depth[1]);
   if(tocDepth)profile.tocdepth=Number(tocDepth[1]);
+  if(lofDepth)profile.lofdepth=Number(lofDepth[1]);
+  if(lotDepth)profile.lotdepth=Number(lotDepth[1]);
   return profile;
 }
 function roman(number){

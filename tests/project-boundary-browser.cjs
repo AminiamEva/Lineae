@@ -14,7 +14,7 @@ const server=createServer(async(req,res)=>{
 (async()=>{
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:1600,height:1100}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport:{width:1600,height:1100},locale:'en-US'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.evaluate(async()=>{
    const root=await navigator.storage.getDirectory();window.folder=await root.getDirectoryHandle('boundaries',{create:true});

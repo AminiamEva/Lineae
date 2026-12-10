@@ -1,8 +1,173 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {readPageSetup, writePageSetup} from '../apps/web/latex/geometry.mjs';
+import {packageDeclarations,readOptionList} from '../apps/web/latex/packages.mjs';
+import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
+import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
+import {serialize} from '../apps/web/src/editor/latex-codec.js';
+
+const geometryReferences=JSON.parse(readFileSync(new URL('./fixtures/xe-geometry-options.json',import.meta.url),'utf8'));
+for(const {id,options,driver,registers,lengths='',error} of geometryReferences.entries){
+  test(id+' matches the XeLaTeX geometry registers and round-trips source',()=>{
+    const optionText=options==='—'?'':'['+options+']';
+    const source='\\documentclass{article}\r\n'+lengths.replace(/\n/g,'\r\n')+'\\usepackage'+optionText+'{geometry}\r\n\\begin{document}\r\n';
+    const {geometry}=typesetProfile(source,undefined,'xelatex');
+    if(error){assert.ok(geometry.diagnostics.length,error);return;}
+    assert.deepEqual(geometry.diagnostics,[]);
+    assert.equal(geometry.driver,driver);
+    const actual=geometryReferences.registerNames.map(name=>geometry[name]);
+    for(const [index,value] of actual.entries())assert.ok(Math.abs(value-registers[index])<=16,
+      geometryReferences.registerNames[index]+': '+value+' vs '+registers[index]);
+    const layout=readPageSetup(source,'xelatex');
+    assert.equal(writePageSetup(source,layout,'xelatex'),source);
+    assert.equal(packageDeclarations(source)[0].optionsRaw,options==='—'?null:options);
+    if(id==='P843')assert.equal(geometry.showFrame,true);
+    if(id==='P852')assert.equal(geometry.verbose,true);
+  });
+}
+
+test('XeLaTeX geometry uses ordered literal declarations and preserves authored spelling',()=>{
+  const source=[
+    '\\documentclass{article}','% \\usepackage[a5paper]{geometry}',
+    '\\usepackage % real load','  [a4paper,margin=1in, % comma, \\comment',
+    '  left = 28mm,]{geometry}','\\geometry{top=20mm}','\\geometry{right = 30mm,}',
+    '\\begin{document}','Body.','\\end{document}',
+  ].join('\r\n');
+  const [declaration]=packageDeclarations(source);
+  const options=readOptionList(declaration.optionsRaw,declaration.optionsFrom);
+  assert.deepEqual(options.map(option=>option.key),['a4paper','margin','left','']);
+  assert.ok(options.every(option=>source.slice(option.from,option.to)===option.raw));
+  const layout=readPageSetup(source,'xelatex');
+  assert.equal(layout.paper,'a4');
+  assert.deepEqual(layout.margins,{top:'20mm',right:'30mm',bottom:'1in',left:'28mm'});
+  assert.equal(writePageSetup(source,layout,'xelatex'),source);
+  const next=writePageSetup(source,{...layout,margins:{...layout.margins,right:'31mm'}},'xelatex');
+  assert.equal(next,source.replace('right = 30mm','right = 31mm'));
+  assert.equal(readPageSetup(next,'xelatex').margins.right,'31mm');
+});
+
+test('XeLaTeX geometry distinguishes the total body, text box and furniture',()=>{
+  const source='\\documentclass[twoside,twocolumn]{article}\n'+
+    '\\usepackage[a4paper,left=20mm,right=25mm,top=30mm,bottom=22mm,includeheadfoot,'+
+    'headheight=14pt,headsep=18pt,footskip=27pt,columnsep=18pt]{geometry}';
+  const {geometry,pageLayout}=typesetProfile(source,undefined,'xelatex');
+  assert.deepEqual(geometry.diagnostics,[]);
+  // TeX Live 2025 register dump in scaled points.
+  const reference={paperWidth:39158276,paperHeight:55380990,textWidth:30767218,textHeight:41818032,
+    left:3729359,right:4661699,top:7691191,headHeight:917504,headSep:1179648,footSkip:1769472,columnSep:1179648};
+  for(const [name,sp] of Object.entries(reference))assert.ok(Math.abs(geometry[name]-sp)<=16,name);
+  assert.equal(pageLayout.columnWidth,(geometry.textWidth-geometry.columnSep)/131072);
+  assert.equal(pageLayout.textHeight,geometry.textHeight/65536);
+});
+
+test('XeLaTeX geometry derives asymmetric margins from an explicit text box',()=>{
+  const source='\\documentclass[twoside,twocolumn]{article}\n'+
+    '\\usepackage[a4paper,textwidth=125mm,textheight=185mm,includehead,headheight=14pt,'+
+    'marginparwidth=40pt,marginparsep=10pt,footnotesep=0.4in]{geometry}';
+  const {geometry}=typesetProfile(source,undefined,'xelatex');
+  assert.deepEqual(geometry.diagnostics,[]);
+  const reference={paperWidth:39158276,paperHeight:55380990,textWidth:23308497,textHeight:34496576,
+    left:6339910,evenLeft:9509869,top:9887308,headHeight:917504,headSep:1638400,
+    footSkip:1966080,marginparWidth:2621440,marginparSep:655360,columnSep:655360,footnoteSep:1894485};
+  for(const [name,sp] of Object.entries(reference))assert.ok(Math.abs(geometry[name]-sp)<=16,name);
+});
+
+test('unresolved geometry providers and dimensions are reported without rewriting source',()=>{
+  const inputs=[
+    '\\ifdefined\\chooseLayout\\usepackage[margin=1in]{geometry}\\fi',
+    '\\usepackage[hdivide={3cm,\\missinglength,}]{geometry}',
+    '\\usepackage[badDriver]{geometry}',
+  ];
+  for(const input of inputs){
+    const source='\\documentclass{article}\n'+input+'\n\\begin{document}\n';
+    const {geometry}=typesetProfile(source,undefined,'xelatex');
+    assert.ok(geometry.diagnostics.length,input);
+    const layout=readPageSetup(source,'xelatex');
+    assert.equal(writePageSetup(source,layout,'xelatex'),source);
+  }
+});
+
+test('legacy page package registers follow the actual XeLaTeX load order',()=>{
+  const full='\\usepackage{fullpage}',heads='\\usepackage[headings]{fullpage}',vmargin='\\usepackage{vmargin}';
+  const a4='\\usepackage{a4}',geometry='\\usepackage[margin=22mm]{geometry}';
+  const cases=[
+    [full,[40258437,52099153,30785865,40660501,4736286,4736286,4736286,0,0,1966080]],
+    [heads,[40258437,52099153,30785865,38235669,4736286,4736286,7161118,786432,1638400,1966080]],
+    [vmargin,[39200231,55436930,28012153,44021826,6526379,4661699,6566938,786432,2051147,2051147]],
+    [a4,[40258437,52099153,23681433,42336256,7341258,8288501,7161118,786432,1638400,1966080]],
+    [full+'\n'+geometry,[40258437,52099153,32053847,43894563,4102295,4102295,4102295,0,0,1966080]],
+    [heads+'\n'+geometry,[40258437,52099153,32053847,43894563,4102295,4102295,4102295,786432,1638400,1966080]],
+    [vmargin+'\n'+geometry,[39200231,55436930,30995641,47232340,-633991,-633991,-633991,786432,2051147,2051147]],
+    [a4+'\n'+geometry,[40258437,52099153,32053847,43894563,4102295,4102295,4102295,786432,1638400,1966080]],
+  ];
+  const keys=['paperWidth','paperHeight','textWidth','textHeight','left','evenLeft','top','headHeight','headSep','footSkip'];
+  for(const [preamble,reference] of [...cases,...cases.slice(0,4).map(([p,r])=>[geometry+'\n'+p,r])]){
+    const result=typesetProfile('\\documentclass[twoside]{article}\n'+preamble,undefined,'xelatex');
+    for(const [index,key] of keys.entries())assert.ok(Math.abs(result.geometry[key]-reference[index])<=16,preamble+' '+key);
+    assert.equal(result.pageStyle,preamble.includes(heads)?'headings':'plain');
+  }
+});
+
+test('changepage imports editable body only when the package provides the environment',()=>{
+  const environment='\\begin{adjustwidth*}{2cm}{-4mm}\r\n中文 mixed Latin $x$.\r\n\\end{adjustwidth*}';
+  const environmentDefinitions=loadEnvironmentDefinitions('\\usepackage{changepage}');
+  const [node]=importBlocks(environment,{engine:'xelatex',environmentDefinitions});
+  assert.equal(node.type,'blockquote');
+  assert.deepEqual(node.attrs.environmentParameters,['2cm','-4mm']);
+  assert.equal(serialize(node).trim(),environment);
+  assert.equal(importBlocks(environment)[0].type,'raw');
+  node.content[0].content[0].text='Edited 中文 ';
+  assert.equal(serialize(node).trim(),environment.replace('中文 mixed Latin ','Edited 中文 '));
+});
+
+test('titlesec keeps spacing, shape, label and explicit title code separate',()=>{
+  const source=String.raw`\documentclass{article}
+\usepackage[sf,bf,compact,topmarks,calcwidth,pagestyles,explicit,nobottomtitles]{titlesec}
+\titleformat{\section}[hang]{\sffamily\bfseries\Large}{\thesection}{8pt}{#1}
+\titlespacing*{\section}{10pt}{20pt}{8pt}
+\titleformat{\subsection}[runin]{\bfseries}{\thesubsection}{8pt}{#1}`;
+  const {titleStyles,headingParameters}=typesetProfile(source,undefined,'xelatex');
+  assert.deepEqual(titleStyles.diagnostics,[]);
+  assert.equal(titleStyles.bottomTitleSpace,.2);
+  for(const key of ['topmarks','calcwidth','pagestyles','explicit'])assert.equal(titleStyles[key],true);
+  assert.deepEqual([headingParameters.section.shape,headingParameters.section.family,headingParameters.section.series,
+    headingParameters.section.labelSep,headingParameters.section.left,headingParameters.section.before,headingParameters.section.after,
+    headingParameters.section.afterIndent,headingParameters.section.beforeCode],
+  ['hang','sffamily','bold','8pt','10pt','20pt','8pt',false,'#1']);
+  assert.equal(headingParameters.subsection.shape,'runin');
+  assert.equal(headingParameters.subsection.family,'rmfamily');
+  assert.equal(headingParameters.subsubsection.before,'1ex');
+  assert.equal(typesetProfile(source,undefined,'lualatex').titleStyles,undefined);
+});
+
+test('titlesec medium keeps the class part size and titlelabel preserves counters',()=>{
+  const source=String.raw`\documentclass{book}
+\usepackage[medium]{titlesec}
+\titleformat*{\section}{\bfseries}
+\titlespacing*{\section}{0pt}{*2}{*1.5}
+\titlelabel{}`;
+  const normal=typesetProfile(String.raw`\documentclass{book}`,undefined,'xelatex').headingParameters;
+  const styles=typesetProfile(source,undefined,'xelatex').headingParameters;
+  assert.equal(styles.part.size,normal.part.size);
+  assert.equal(styles.chapter.size,normal.chapter.labelSize);
+  assert.equal(parseFloat(styles.chapter.labelSep),.8*styles.chapter.labelBaseline);
+  assert.equal(styles.section.label,'');
+  assert.deepEqual([styles.section.before,styles.section.after],['2ex','1.5ex']);
+  assert.equal(styles.chapter.label,undefined);
+});
+
+test('titleps and titlesec pagestyles report XeLaTeX package order conflicts',()=>{
+  const profile=(...packages)=>typesetProfile(['\\documentclass{article}',...packages].join('\n'),undefined,'xelatex').titleStyles;
+  const titleps='\\usepackage{titleps}', fancy='\\usepackage{fancyhdr}', titlesec='\\usepackage[pagestyles]{titlesec}';
+  assert.deepEqual(profile(titleps,fancy).diagnostics,[]);
+  assert.deepEqual(profile(titlesec,fancy).diagnostics,[]);
+  assert.match(profile(fancy,titleps).diagnostics[0],/headrule/);
+  assert.match(profile(fancy,titlesec).diagnostics[0],/pagestyles/);
+  assert.match(profile(titleps,titlesec).diagnostics[0],/pagestyles/);
+});
 
 const textOf = node => node?.text ?? node?.content?.map(textOf).join('') ?? '';
 

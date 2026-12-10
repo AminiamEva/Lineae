@@ -4,8 +4,10 @@ import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inl
 import {canonicalLanguage} from '../src/typesetting/paragraph-parameters.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
 import {fullwidthOptions} from './fullwidth.mjs';
+import {xeLengthSp} from './geometry.mjs';
 import {supportedMathBody} from './math-environments.mjs';
 import {bodyColorContext,colorHex,mixedColor,texColor} from './colors.mjs';
+import {CUSTOM_LIST_ENVIRONMENTS} from './custom-lists.mjs';
 
 // Only the class files that define an environment may import it: article,
 // report and the extsizes extarticle have abstract; the five non-minimal
@@ -26,6 +28,10 @@ const TEXT_ENVIRONMENTS=new Map([
   ['altverse',{}],
   ['patverse',{}],
   ['titlepage',{classes:new Set(['article','report','book','extarticle','extbook','ctexart']),classless:false}],
+  // titling.sty adds titlingpage; memoir provides the same environment from
+  // the class. It is a distinct environment from titlepage: the provider must
+  // be known and the imported node keeps its own name.
+  ['titlingpage',{providerPackages:['titling'],classes:new Set(['memoir']),classless:false}],
   // \list has two mandatory arguments; trivlist has none. Both keep their
   // source and only the body becomes editable, never a guessed <ul>.
   ['list',{arguments:2}],
@@ -44,10 +50,29 @@ const TEXT_ENVIRONMENTS=new Map([
   ['spacing',{arguments:1,provider:'setspace'}],
   ['doublespace',{provider:'setspace'}],
   ['fullwidth',{optional:1,provider:'fullwidth'}],
+  ['adjustwidth',{arguments:2,provider:'changepage'}],
+  ['adjustwidth*',{arguments:2,provider:'changepage'}],
+  // The appendix package's environment is a scope, not a permanent \appendix.
+  // Its begin/end bytes stay in environmentSource; only the body is editable.
+  ['appendices',{provider:'appendix',requiresPackage:'appendix'}],
+  // textpos absolute/overlay boxes: the width, reference point and module
+  // position stay outside the editable body. A package without both
+  // absolute and overlay keeps the whole construct Raw (no guessed layout).
+  ['textblock',{provider:'textpos',requiresPackage:'textpos',textpos:true}],
+  ['textblock*',{provider:'textpos',requiresPackage:'textpos',textpos:true}],
   ['center*',{definition:'center'}],
   ['tightcenter',{definition:'tightcenter'}],
   ['color',{optional:1,arguments:1,color:true}],
   ['colormixin',{arguments:1,color:true}],
+  // Step 14: custom environments whose real definition is read from the
+  // project. Each entry keeps its begin/end bytes and only opens editing when
+  // the defining file (or preamble) proves the argument count.
+  ['subsec',{definitionEnvironment:true,beginIncludes:['\\refstepcounter{equation}']}],
+  ['subsect',{definitionCommand:'subsect',outline:{command:'subsection',numbered:false},commandIncludes:['\\FCLAsubsectionlevel']}],
+  ['showtitle',{providerPackages:['memsty'],arguments:0,beginIncludes:['\\begin{boxminipage}']}],
+  ['heading',{definition:'heading'}],
+  // memoir's \KeepFromToc is a local list-of/TOC switch, not a section scope.
+  ['KeepFromToc',{definitionCommand:'KeepFromToc',listTocSuppressor:true}],
   // babel language scopes: otherlanguage must name a known language, otherwise
   // it stays Raw like any unsupported environment.
   ['english',{}],
@@ -64,12 +89,37 @@ function environmentAllowed(name,documentClass) {
   return config.classes.has(String(documentClass).toLowerCase());
 }
 
-function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions) {
+// \newenvironment{name}[n][default] and \newcommand{\name}[n] both record the
+// declared argument count in arity[0]; a second bracketed value is the default
+// for the first (optional) argument and is not a mandatory argument.
+function declaredArguments(entry) {
+  const first = entry?.arity?.[0];
+  const match = /^(\d+)$/.exec(String(first ?? '').trim());
+  if (!match) return 0;
+  return Math.max(0, Number(match[1]) - (entry.arity.length > 1 ? 1 : 0));
+}
+
+function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions,engine) {
   const names=[...TEXT_ENVIRONMENTS].filter(([,config])=>includeQuote||config.blocksByDefault!==false)
     .map(([name])=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
   const open=new RegExp('^\\\\begin\\{('+names+')\\}').exec(source.slice(start));
-  if(!open||!environmentAllowed(open[1],documentClass))return null;
+  if(!open)return null;
   const config=TEXT_ENVIRONMENTS.get(open[1]);
+  if(config.providerPackages){
+    // Provider-aware: titlingpage is only importable when the preamble loads
+    // titling, the class provides it (memoir), or the project defines it.
+    const providedByPackage=config.providerPackages.some(name=>
+      (environmentDefinitions?.packages??[]).some(pkg=>pkg.name===name));
+    const providedByClass=Boolean(documentClass&&config.classes?.has(String(documentClass).toLowerCase()));
+    const providedByDefinition=Boolean(environmentDefinitions?.definitions?.has(open[1]));
+    if(!providedByPackage&&!providedByClass&&!providedByDefinition)return null;
+  }else if(!environmentAllowed(open[1],documentClass))return null;
+  if(config.requiresPackage&&!(environmentDefinitions?.packages??[]).some(pkg=>pkg.name===config.requiresPackage))return null;
+  if(config.definitionEnvironment&&!environmentDefinitions?.definitions?.has(open[1]))return null;
+  if(config.definitionCommand&&!environmentDefinitions?.commands?.has(open[1])){
+    const classProvided=config.definitionCommand==='KeepFromToc'&&String(documentClass??'').toLowerCase()==='memoir';
+    if(!classProvided)return null;
+  }
   const owner=(config.provider||config.definition)&&environmentOwner(open[1],environmentDefinitions);
   if(config.provider&&environmentDefinitions&&owner.package!==config.provider)return null;
   if(config.definition){
@@ -78,11 +128,54 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     const canonical=code=>code.replace(/%[^\r\n]*|\s+/g,'');
     const expected=config.definition==='center'
       ? ['\\bgroup\\centering','\\egroup']
-      : ['\\topsep=0.25\\onelineskip\\trivlist\\centering\\item\\relax','\\endtrivlist'];
+      : config.definition==='heading'
+        ? ['\\begin{center}','\\end{center}\\medskip']
+        : ['\\topsep=0.25\\onelineskip\\trivlist\\centering\\item\\relax','\\endtrivlist'];
     if(canonical(definition.begin)!==expected[0]||canonical(definition.end)!==expected[1])return null;
   }
+  const definition = environmentDefinitions?.definitions?.get(open[1]);
+  if(config.beginIncludes && definition &&
+      !config.beginIncludes.every(token => definition.begin.includes(token))) return null;
+  const command = environmentDefinitions?.commands?.get(open[1]);
+  if(config.commandIncludes && command &&
+      !config.commandIncludes.every(token => command.body.includes(token))) return null;
   let bodyStart=start+open[0].length;
   const parameters=[];
+  if(config.textpos){
+    // Page-object overlays belong to the XeLaTeX page audit; other engines
+    // keep the construct Raw instead of growing a second layout path.
+    if(engine!=='xelatex')return null;
+    // textpos.sty: \begin{textblock}{hsize}[hdir,vdir](hpos,vpos)
+    // The package only takes the block out of the flow when both absolute and
+    // overlay are selected; otherwise the construct keeps its source as Raw.
+    const packageRecord=environmentDefinitions?.packages?.find(pkg=>pkg.name==='textpos');
+    const options=(packageRecord?.options??[]).join(',').split(',').map(value=>value.trim().toLowerCase()).filter(Boolean);
+    let absolute=false,overlay=false;
+    for(const option of options){
+      if(option==='absolute')absolute=true;
+      else if(option==='relative')absolute=false;
+      else if(option==='overlay')overlay=true;
+    }
+    if(!absolute||!overlay)return null;
+    const width=group(source,trivia(source,bodyStart));
+    if(!width)return null;
+    let cursor=trivia(source,width.end),reference='0,0';
+    if(source[cursor]==='['){
+      const option=group(source,cursor,'[',']');
+      if(!option)return null;
+      reference=option.value;
+      cursor=trivia(source,option.end);
+    }
+    const position=group(source,cursor,'(',')');
+    if(!position)return null;
+    // Module counts and literal dimensions are both literal here; a macro or
+    // grouping means the frontend cannot preserve the box parameters.
+    const literal=value=>value.trim()!==''&&!/[\\{}#]/.test(value)&&!/[\r\n]/.test(value);
+    if(![width.value,reference,position.value].every(literal))return null;
+    if(reference.split(',').length!==2||position.value.split(',').length!==2)return null;
+    bodyStart=position.end;
+    parameters.push(width.value,reference,position.value,open[1].endsWith('*')?'*':'');
+  }
   for(let i=0;i<(config.optional??0);i++){
     const at=trivia(source,bodyStart);
     if(source[at]!=='[')break;
@@ -91,7 +184,14 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     parameters.push(option.value);
     bodyStart=option.end;
   }
-  for(let i=0;i<(config.arguments??0);i++){
+  const declared=config.definitionEnvironment
+    ? declaredArguments(environmentDefinitions?.definitions?.get(open[1]))
+    : config.definitionCommand
+      ? declaredArguments(environmentDefinitions?.commands?.get(open[1]))
+      : 0;
+  const argumentCount=config.definitionEnvironment||config.definitionCommand
+    ? declared : (config.arguments??0);
+  for(let i=0;i<argumentCount;i++){
     const argument=group(source,trivia(source,bodyStart));
     if(!argument)return null;
     parameters.push(argument.value);
@@ -101,7 +201,8 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   const language=open[1]==='english'?'english':config.language?canonicalLanguage(parameters.at(-1)??''):null;
   if(config.language&&!language)return null;
   return close?{name:open[1],language,bodyStart,bodyEnd:close.start,end:close.end,atomic:Boolean(config.atomic),
-    ...((config.provider||config.atomic||config.color)&&{parameters})}:null;
+    outline:config.outline??null,listTocSuppressor:Boolean(config.listTocSuppressor),
+    ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline)&&{parameters})}:null;
 }
 
 export function savedBoxRegisters(preamble){
@@ -138,7 +239,7 @@ export function savedBoxCommand(source){
 }
 
 export function textEnvironmentNames() {
-  return [...TEXT_ENVIRONMENTS.keys()];
+  return [...TEXT_ENVIRONMENTS.keys(), ...CUSTOM_LIST_ENVIRONMENTS.keys()];
 }
 
 // These declarations are retained in the source, not approximated as CSS.
@@ -186,11 +287,13 @@ function contentStart(source,start,end) {
   return {start:Math.min(cursor,end),steps,parameters};
 }
 
-export function importTextEnvironment(source,importChildren,{includeQuote=false,documentClass=null,declaration=null,environmentDefinitions,colors}={}) {
-  const start=source.length-source.trimStart().length,env=textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions);
+export function importTextEnvironment(source,importChildren,{includeQuote=false,documentClass=null,declaration=null,environmentDefinitions,colors,engine}={}) {
+  const start=source.length-source.trimStart().length,env=textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions,engine);
   if(!env || source.slice(env.end).trim() || [...sourceStructure(source)].some(t=>t.kind==='invalid'))return null;
   if(env.name==='spacing'&&!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(env.parameters[0]?.trim()))return null;
   if(env.name==='fullwidth'&&fullwidthOptions(env.parameters[0])===null)return null;
+  if(env.name.startsWith('adjustwidth')&&(engine!=='xelatex'||!environmentDefinitions||
+      env.parameters.some(value=>value.trim()&&xeLengthSp(value)===null)))return null;
   const step=declarationEnvironments.get(env.name);
   const childDeclaration=step?applyDeclaration(declaration??neutralDeclaration(),step):declaration;
   let ink=null,scope=colors;
@@ -241,9 +344,18 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
   }
   append(cursor,env.bodyEnd);
   if(!content.length)content.push({type:'paragraph'});
+  const outline=env.outline&&env.parameters
+    ? {command:env.outline.command,numbered:env.outline.numbered,
+      title:env.parameters.filter(Boolean).join(' ').trim(),
+      acronym:env.parameters[0]??''}
+    : null;
+  const environmentHeading=outline?.title ?? (env.name==='subsec'?env.parameters?.[0]:null);
   return {type:'blockquote',attrs:{latexEnvironment:env.name,
     ...(env.atomic&&{atomicBox:true}),
     ...(env.parameters&&{environmentParameters:env.parameters}),...(ink&&{environmentColor:ink}),
+    ...(outline&&{environmentOutline:outline}),
+    ...(environmentHeading&&{environmentHeading}),
+    ...(env.listTocSuppressor&&{listTocSuppressor:true}),
     environmentSource:{source,name:env.name,...(env.language&&{language:env.language}),parts,count:content.length}},content};
 }
 

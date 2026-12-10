@@ -1,0 +1,3 @@
+The Latin Modern Sans lmsans*.otf files are unmodified originals distributed
+with TeX Live 2025. They are distributed under the GUST Font License in
+LICENSE.txt, in the same directory as the Latin Modern Roman fonts.

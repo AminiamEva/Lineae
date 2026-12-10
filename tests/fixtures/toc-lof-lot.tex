@@ -1,0 +1,46 @@
+\documentclass{book}
+\usepackage[margin=25mm]{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\begin{document}
+\frontmatter
+\tableofcontents
+\listoffigures
+\listoftables
+\mainmatter
+\chapter{Introduction}
+\section{Alpha}
+Figure and table list pages must follow the compiled captions.
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=2cm]{logo.png}
+	\caption[Short figure one]{Long figure one with math $x_1$.}
+	\label{fig:one}
+\end{figure}
+\begin{table}[htbp]
+	\centering
+	\begin{tabular}{ll}
+		A & B \\
+		C & D
+	\end{tabular}
+	\caption[Short table one]{Long table one.}
+	\label{tab:one}
+\end{table}
+\section{Beta}
+\addcontentsline{toc}{section}{\numberline{9}Manual section}
+\addcontentsline{lof}{figure}{\numberline{1}Manual figure}
+\addcontentsline{lot}{table}{\numberline{1}Manual table}
+\addtocontents{toc}{\protect\addvspace{6pt}}
+\chapter{Second}
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=2cm]{logo.png}
+	\caption{Second figure.}
+	\label{fig:two}
+\end{figure}
+\section{Gamma}
+\appendix
+\chapter{Extra}
+\section{Appendix section}
+\addcontentsline{toc}{section}{\numberline{A.1}Manual appendix}
+\end{document}

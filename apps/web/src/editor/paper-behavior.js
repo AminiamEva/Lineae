@@ -2,6 +2,8 @@ import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
 import {textEnvironmentNames} from '../../latex/text-environments.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
+import {counterProfile} from '../../latex/counter-profile.mjs';
+import {appendixConfiguration,isAppendixEnvironmentNode} from '../../latex/appendix-package.mjs';
 import { Extension } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
@@ -598,12 +600,54 @@ function namedEnvironments(doc) {
   return decorations;
 }
 
+function appendixEnvironmentDecorations(doc){
+ const preamble=doc.attrs?.layoutPreamble??'';
+ const chinese=resolveChineseProfile({preamble});
+ const ctex=/^ctex(?:art|rep|book|beamer)$/i.test(String(chinese.rawClassName||''));
+ const config=appendixConfiguration(preamble,{ctexAppendixName:ctex?chinese.names.appendixname:null});
+ if(!config.present)return [];
+ const chapters=counterProfile(preamble).chapters;
+ const decorations=[];
+ doc.descendants((node,position)=>{
+  if(!isAppendixEnvironmentNode(node))return;
+  const attrs={'data-appendix-environment':node.attrs.latexEnvironment};
+   if(config.supported&&config.options.page){
+     attrs['data-appendix-page-title']=config.appendixpagename;
+     if(chapters){
+       // \appendixpage is its own part-like page. A widget keeps the title in
+       // flow so the first appendix chapter's forced break starts a new sheet.
+       attrs['data-appendix-page-mode']='chapter';
+       decorations.push(Decoration.widget(position,()=>{
+         const title=document.createElement('div');
+         title.className='appendix-start-page';
+         title.dataset.appendixPageTitle=config.appendixpagename;
+         title.dataset.appendixPageMode='chapter';
+         title.setAttribute('contenteditable','false');
+         title.setAttribute('aria-hidden','true');
+         title.textContent=config.appendixpagename;
+         return title;
+       },{side:-1,key:'appendix-page-'+position}));
+     }else{
+       attrs['data-appendix-page-title']=config.appendixpagename;
+       attrs['data-appendix-page-mode']='inline';
+     }
+   }
+   if(config.supported&&config.options.toc)attrs['data-appendix-toc']=config.appendixtocname;
+  decorations.push(Decoration.node(position,position+node.nodeSize,attrs));
+ });
+ return decorations;
+}
+
 function numberedHeadings(doc){
  const preamble=doc.attrs?.layoutPreamble??'';
  const chinese=resolveChineseProfile({preamble});
  const styles=chinese.headingStyles;
- const headingDecorations=headingOutline(doc).map(item=>{
+ const headingDecorations=headingOutline(doc).flatMap(item=>{
+  // The endnotes section and raw appendices fallback are source atoms; a
+  // heading decoration would attach to the raw block instead of a heading.
+  if(item.synthetic)return [];
   const node=doc.nodeAt(item.position);
+  if(!node)return [];
   const style=styles?.[item.command]??null;
   const attrs={
     'data-heading-position':String(item.position),
@@ -612,6 +656,7 @@ function numberedHeadings(doc){
   if(item.number||item.displayLabel)attrs['data-section-number']=item.command==='part'?item.displayLabel:item.number;
   if(item.chapterLabel)attrs['data-chapter-label']=item.chapterLabel;
   if(item.appendix)attrs['data-appendix-heading']='true';
+  if(item.bodyPrefix)attrs['data-appendix-section-prefix']=item.bodyPrefix;
   if(item.matter)attrs['data-matter']=item.matter;
   if(item.afterIndent!=null)attrs['data-after-indent']=String(item.afterIndent);
   const headingFace=style?.cjkFace??(chinese.enabled?chinese.headingFace:null);
@@ -631,9 +676,9 @@ function numberedHeadings(doc){
     ].join(';');
     if(style.runin)attrs['data-heading-runin']='true';
   }
-  return Decoration.node(item.position,item.position+node.nodeSize,attrs);
+  return [Decoration.node(item.position,item.position+node.nodeSize,attrs)];
  });
- return DecorationSet.create(doc,[...headingDecorations,...namedEnvironments(doc)]);
+ return DecorationSet.create(doc,[...headingDecorations,...appendixEnvironmentDecorations(doc),...namedEnvironments(doc)]);
 }
 
 const clikeKeywords = 'abstract|as|async|await|break|case|catch|class|const|continue|default|delete|do|else|enum|export|extends|final|finally|for|from|function|goto|if|implements|import|in|instanceof|interface|let|namespace|new|package|private|protected|public|return|sealed|static|super|switch|this|throw|throws|try|type|typeof|var|void|while|with|yield|true|false|null|None|True|False|undefined|nil';
@@ -731,7 +776,7 @@ export const PaperBehavior = Extension.create({
   name: 'paperBehavior',
   addGlobalAttributes() {
     return [{
-      types:['blockquote'],
+      types:['blockquote','orderedList'],
       attributes:{
         latexEnvironment:{
           default:null,
@@ -752,6 +797,30 @@ export const PaperBehavior = Extension.create({
             catch{return null;}
           },
           renderHTML:({environmentParameters})=>environmentParameters?{'data-environment-parameters':JSON.stringify(environmentParameters)}:{},
+        },
+        environmentOutline:{
+          default:null,
+          parseHTML:element=>{
+            try{const value=JSON.parse(element.dataset.environmentOutline??'null');return value&&typeof value==='object'?value:null;}catch{return null;}
+          },
+          renderHTML:({environmentOutline})=>environmentOutline?{'data-environment-outline':JSON.stringify(environmentOutline)}:{},
+        },
+        environmentHeading:{
+          default:null,
+          parseHTML:element=>element.dataset.environmentHeading||null,
+          renderHTML:({environmentHeading})=>environmentHeading?{'data-environment-heading':environmentHeading}:{},
+        },
+        customListSource:{
+          default:null,
+          parseHTML:element=>{
+            try{const value=JSON.parse(element.dataset.customListSource??'null');return value&&typeof value.source==='string'&&Array.isArray(value.items)?value:null;}catch{return null;}
+          },
+          renderHTML:({customListSource})=>customListSource?{'data-custom-list-source':JSON.stringify(customListSource)}:{},
+        },
+        listTocSuppressor:{
+          default:false,
+          parseHTML:element=>element.dataset.listTocSuppressor==='true',
+          renderHTML:({listTocSuppressor})=>listTocSuppressor?{'data-list-toc-suppressor':'true'}:{},
         },
           environmentColor:{
             default:null,
@@ -935,6 +1004,16 @@ export const PaperBehavior = Extension.create({
           default: null,
           parseHTML: element => element.dataset.caption ?? null,
           renderHTML: attributes => attributes.caption ? { 'data-caption': attributes.caption } : {},
+        },
+        shortCaption: {
+          default: null,
+          parseHTML: element => element.dataset.shortCaption ?? null,
+          renderHTML: attributes => attributes.shortCaption ? { 'data-short-caption': attributes.shortCaption } : {},
+        },
+        captionStarred: {
+          default: false,
+          parseHTML: element => element.dataset.captionStarred === 'true',
+          renderHTML: attributes => attributes.captionStarred ? { 'data-caption-starred': 'true' } : {},
         },
         label: {
           default: null,

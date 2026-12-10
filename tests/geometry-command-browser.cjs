@@ -57,12 +57,15 @@ After
         paragraphs: [...document.querySelectorAll('.ProseMirror > p')].map(paragraph => paragraph.textContent.trim()),
       };
     });
-    assert.equal(result.width, '210mm', 'a4page width');
-    assert.equal(result.height, '297mm', 'a4paper height');
-    assert.equal(result.top, '1.2cm');
-    assert.equal(result.right, '1.2cm');
-    assert.equal(result.bottom, '1.8cm');
-    assert.equal(result.left, '1.2cm');
+    const cssPx=value=>{const match=/^([\d.]+)(px|mm|cm|in|pt)$/.exec(value);if(!match)return NaN;
+      return Number(match[1])*{px:1,mm:96/25.4,cm:96/2.54,in:96,pt:96/72.27}[match[2]];};
+    const near=(actual,expected,label)=>assert.ok(Math.abs(cssPx(actual)-expected)<.02,`${label}: ${actual} != ${expected}px`);
+    near(result.width,210*96/25.4,'a4page width');
+    near(result.height,297*96/25.4,'a4paper height');
+    near(result.top,1.2*96/2.54,'a4 top margin');
+    near(result.right,1.2*96/2.54,'a4 right margin');
+    near(result.bottom,1.8*96/2.54,'a4 bottom margin');
+    near(result.left,1.2*96/2.54,'a4 left margin');
     assert.deepEqual(result.items, ['One', 'Two'], 'list without a preceding blank line imports');
     assert.equal(result.rawHasItemize, false, 'no raw fallback for the list');
     assert.deepEqual(result.paragraphs.slice(0, 3), ['Text before', 'After'], 'surrounding paragraphs are preserved');
