@@ -46,7 +46,11 @@ async function openMockProject(page,raster=false,main=raster?projectMainWithImag
   if(!page.listenerCount('dialog'))page.on('dialog',dialog=>dialog.accept());
   await revealToolbar(page);await page.locator('[data-group=files]').click();
   await page.locator('#project-open').click();
-  await page.locator('#project-explorer').getByText(name,{exact:true}).waitFor();
+  const project=page.locator('#project-explorer').getByText(name,{exact:true});
+  const discard=page.locator('.save-changes-dialog[open] [data-save-choice=discard]');
+  await project.or(discard).first().waitFor();
+  if(await discard.isVisible())await discard.click();
+  await project.waitFor();
   await page.locator('.project-file[aria-current=true]').waitFor({state:'attached'});
 }
 
@@ -132,9 +136,13 @@ const server=createServer(async(req,res)=>{
         desktopPage.on('pageerror',err=>console.error('Desktop editing error',err));
         await desktopPage.addInitScript(installMockNativeTex);
         await desktopPage.addInitScript(()=>{window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;});
-        await desktopPage.goto('http://127.0.0.1:'+server.address().port+'/');
+        await desktopPage.goto('http://127.0.0.1:'+server.address().port+'/?lua-surface=hybrid');
         const engine=desktopPage.locator('#native-tex-toggle');
         const preview=desktopPage.locator('#native-tex-preview');
+        await engine.waitFor();
+        assert.equal(await engine.textContent(),'XeLaTeX');
+        assert.equal(await preview.isVisible(),false);
+        await engine.click();
         await preview.locator('[data-native-page="1"] canvas').waitFor();
         const nativePageStatus=desktopPage.locator('.document-status-page');
         await nativePageStatus.waitFor();
@@ -164,6 +172,9 @@ const server=createServer(async(req,res)=>{
         await preview.locator('[data-native-page="1"] canvas').waitFor();
         assert.equal(await desktopPage.evaluate(()=>nativeProbe.source),source);
         assert.equal(await desktopPage.evaluate(()=>localStorage.getItem('lineae.native-document-workspace')),'1');
+        await desktopPage.reload();
+        await preview.locator('[data-native-page="1"] canvas').waitFor();
+        assert.equal(await engine.textContent(),'LuaLaTeX');
         assert.equal(await preview.locator('#native-tex-start-text').isVisible(),false);
         assert.equal(await preview.locator(':scope > [role="status"]').first().isVisible(),false);
         await desktopPage.locator('[data-group="files"]').click();
@@ -2420,6 +2431,7 @@ const server=createServer(async(req,res)=>{
         const el=document.querySelector('#native-tex-preview');
         return el.dataset.state==='current' && el.dataset.renderer==='canvas' && el.querySelector('[data-native-page] canvas');
       });
+      await images.evaluate(()=>{window.firstSheetCanvas=document.querySelector('[data-native-page] canvas');});
       await send('image');
       await preview.locator('[data-pdf-page] canvas').waitFor();
       assert.equal(await images.locator('#native-tex-target').isDisabled(),true,'A clean export cannot grant glyph editing geometry');
@@ -2427,6 +2439,8 @@ const server=createServer(async(req,res)=>{
       assert.equal(await cleanCalls(),1,'A duplicate failed capture must not compile another PDF');
       await send('success');
       await currentCanvas();
+      assert.equal(await images.evaluate(()=>document.querySelector('[data-native-page] canvas')===window.firstSheetCanvas),true,
+        'Canvas to PDF and back preserves the mounted front buffer');
       await send('book');
       await preview.locator('[data-pdf-page] canvas').waitFor();
       assert.equal(await cleanCalls(),2,'A killed instrumented book pass recovers from the same-revision clean PDF');

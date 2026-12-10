@@ -2,6 +2,7 @@ import { t } from '../ui/i18n.mjs';
 
 // A single stroke-based icon family shared by toolbar and contextual actions.
 const paths = {
+  ban:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM5.6 5.6l12.8 12.8',
   drag:'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',
   chevronUp:'M6 15l6-6 6 6',
   chevronDown:'M6 9l6 6 6-6',
@@ -315,8 +316,14 @@ export function decorateToolbar(root) {
     'Literal fence':['fence','插入单个定界符 / Insert a literal delimiter',true],
     '\\prod':['product','插入连乘 / Insert a product',true],
     'Delete table':['delete','删除表格 / Delete table',true],
-    'Start page':['layout','启动页 / Start page',true],
-    'Save as':['save','另存为 / Save as',true],
+    open:['folderOpen','打开 .tex / Open .tex',true],
+    'New document':['sourceFile','新建文档 / New document',true],
+    'Start page':['layout','打开启动页 / Open the start page',true],
+    'Export PDF':['download','导出 PDF / Export PDF',true],
+    Templates:['template','从模板新建 / Create from a template',true],
+    Save:['save','保存当前文档或工程 / Save the document or project',true],
+    'Save as':['save','保存到另一位置 / Save to another location',true],
+    'Close document':['close','关闭当前文档或工程 / Close the document or project',true],
     'Open project':['folderOpen','打开工程 / Open project',true],
     'New project':['folderPlus','新建工程 / New project',true],
     'Attach asset folder':['folder','关联资源目录 / Attach asset folder',true],
@@ -331,6 +338,5 @@ export function decorateToolbar(root) {
     control.replaceChildren(icon(entry[0]));
     if(entry[2])control.append(document.createTextNode(label));
   }
-  root.querySelector('label.open[data-tool="open"]')?.prepend(icon('folder'));
   applyToolbarDescriptions(root);
 }

@@ -1,5 +1,5 @@
 import {parseDocument} from '../../../latex/document.mjs';
-import {unwrapParagraphWrappers} from '../../../latex/blocks.mjs';
+import {unwrapParagraphWrappers,paragraphIndentPrefix} from '../../../latex/blocks.mjs';
 import {tableCellRanges,verticalTableSelection} from '../native-text/table-cells.mjs';
 import {containerParagraphRanges} from '../native-text/containers.mjs';
 import {markedRuns} from '../native-text/prose-runs.mjs';
@@ -59,7 +59,7 @@ export function projectDocumentFormulas(source,{fragment=false,firstTag=1,filePa
     if(block.includes('{')&&nested.size){
       const wrapped=unwrapParagraphWrappers(block);
       if(wrapped.from>block.length-block.trimStart().length){
-        const indent=/^\\(?:noindent|indent)(?![A-Za-z])[ \t]*/.exec(wrapped.text)?.[0].length??0;
+        const indent=paragraphIndentPrefix.exec(wrapped.text)?.[0].length??0;
         for(const run of markedRuns(wrapped.text.slice(indent),blockStart+wrapped.from+indent,[],nested)??[])
           if(run.kind==='math')markedMath.add(run.from16);
       }

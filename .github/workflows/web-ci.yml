@@ -78,6 +78,8 @@ jobs:
         run: node tests/xecjk-layout-browser.cjs
       - name: Pagination idempotency across modes
         run: node tests/pagination-idempotency-browser.cjs
+      - name: Document status counts and compact controls
+        run: node tests/document-status-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('test-results/*.png') != ''
         with:
@@ -113,6 +115,12 @@ jobs:
         run: node tests/project-editing-browser.cjs
       - name: Workspace navigation regressions
         run: node tests/workspace-navigation-browser.cjs
+      - name: File management regressions
+        run: node tests/file-management-browser.cjs
+      - name: Project template catalogue
+        run: node --test tests/project-templates.test.mjs
+      - name: Project template creation regressions
+        run: node tests/project-templates-browser.cjs
       - name: Continuous project Document regressions
         run: node tests/project-composition-browser.cjs
       - name: File tree interaction regressions

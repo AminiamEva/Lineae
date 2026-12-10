@@ -62,12 +62,13 @@ module.exports = async (context, url) => {
     assert.match(await status.textContent(),/File changed on disk/);
     assert.match(await code.textContent(),/% before save/);
     assert.equal(await page.locator('.tex-dirty').isVisible(),true);
+    await page.keyboard.press('Escape');
 
     await page.evaluate(()=>{
       standaloneSave.saveTarget='copy';
       standaloneSave.pause=true;
     });
-    await saveAs();
+    await code.press('F12');
     await page.waitForFunction(()=>typeof standaloneSave.pending==='function');
     await code.focus();
     await page.keyboard.press('Control+End');
@@ -111,6 +112,7 @@ module.exports = async (context, url) => {
     assert.equal(await page.locator('.tex-dirty').isVisible(),true);
     assert.equal(await page.evaluate(()=>standaloneSave.invalidWrites),0);
     assert.equal(await page.evaluate(()=>standaloneSave.disk.copy),savedCopy);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Control+s');
     await page.waitForFunction(()=>document.querySelector('#status')?.textContent==='Saved');
     assert.equal(await page.evaluate(()=>standaloneSave.disk.copy),savedCopy+'% retained after rejected open');

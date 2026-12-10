@@ -8,6 +8,11 @@ const cases=[
  ['BUG-103 first paragraph','\\newpage','paragraph'],
  ['BUG-104 noindent','\\noindent\\begin{minipage}{\\linewidth}Text\\end{minipage}','paragraph'],
 ];
+for(const eol of ['\n','\r\n'])for(const command of ['indent','noindent']){
+ const body='\\'+command+' '+eol+'\t中文';
+ cases.push([command+' control-word endline '+JSON.stringify(eol),body,'paragraph']);
+ assert.equal(importBlocks(body)[0].content[0].text,'中文');
+}
 for(const [name,body,kind] of cases)test(name+' preserves original spelling after insertion and manual deletion',()=>{
  const original='\\documentclass{article}\n\\begin{document}\n'+body+'\n\\end{document}\n';
  const content=parseDocument(original).blocks.flatMap(importBlocks);

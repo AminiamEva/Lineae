@@ -20,7 +20,8 @@ test('theme preferences normalize and resolve system mode', () => {
 });
 
 test('theme controller applies, persists and toggles', () => {
-  const root = { dataset: {}, style: {}, dispatchEvent() {} };
+  const attributes = new Map();
+  const root = { dataset: {}, style: {}, setAttribute: (name, value) => attributes.set(name, value), dispatchEvent() {} };
   const storage = {
     value: null,
     getItem() { return this.value; },
@@ -35,9 +36,11 @@ test('theme controller applies, persists and toggles', () => {
   const controller = createThemeController({ root, storage, media, preference: 'system' });
   assert.equal(root.dataset.theme, 'dark');
   assert.equal(root.style.colorScheme, 'dark');
+  assert.equal(attributes.get('theme'), 'dark');
   assert.equal(controller.getPreference(), 'system');
   controller.set('light');
   assert.equal(root.dataset.theme, 'light');
+  assert.equal(attributes.get('theme'), 'light');
   assert.equal(storage.value, 'light');
   controller.toggle();
   assert.equal(root.dataset.theme, 'dark');
@@ -48,6 +51,7 @@ test('theme controller applies, persists and toggles', () => {
   controller.set('system');
   listeners[0]();
   assert.equal(root.dataset.theme, 'light');
+  assert.equal(attributes.get('theme'), 'light');
   controller.destroy();
   assert.equal(listeners.length, 0);
 });

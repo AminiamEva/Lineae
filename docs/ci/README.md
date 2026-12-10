@@ -1,5 +1,18 @@
 # CI infrastructure audit
 
+## Current delivery policy
+
+- PRs compare their changes with the merge base. On `main`, delivery compares
+  against a successfully validated ancestor from this coordinator. If the
+  Actions API cannot confirm one, the workflow selects full validation.
+  A newer `main` push can cancel an older run without losing its unverified changes.
+- The automatic desktop preview still requires Web, native, macOS, and Windows
+  validation. Pages uses its own Web and promotional checks. A version tag
+  requires the CI Gate, including native validation and all three platform builds.
+  Manual Windows checks and packaging do not publish releases.
+
+## Historical baseline
+
 Baseline: `5c31e5c3fac616754785b5c05dc2798266190cbc` (main, 2026-11-29).
 The active hybrid-development checkout was not used as the base or modified.
 
@@ -51,10 +64,10 @@ build, MathLive integration, Chromium and no distinguishing test environment.
 Their overlapping units and browser commands may share a successful result only
 within the **same run and SHA**. Windows and native variants are retained.
 
-Do not change version/tag validation, deliberate unsigned Windows policy,
+The original migration preserved version/tag validation, deliberate unsigned Windows policy,
 ad-hoc macOS signature requirements, checksums, draft-first publishing, CLA or
-rulesets. Preserve the formal-versus-preview Native gate discrepancy and report
-it; changing release policy requires a separate owner decision.
+rulesets. The formal-versus-preview Native gate discrepancy described above was
+part of that historical baseline.
 
 ## Historical evidence
 

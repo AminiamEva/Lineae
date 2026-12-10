@@ -43,6 +43,7 @@ fn replace_quit(handle: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     }) else {
         return Ok(());
     };
+    app_menu.insert(&action(handle, "settings", "Settings…", Some("CmdOrCtrl+Comma"))?, 1)?;
     let quit = app_menu.items()?.into_iter().find_map(|item| match item {
         MenuItemKind::Predefined(item)
             if item.text().unwrap_or_default().starts_with("Quit") =>
@@ -112,6 +113,7 @@ pub fn build(handle: &AppHandle) -> tauri::Result<Menu<Wry>> {
     file.insert_items(
         &[
             &action(handle, "new", "New Document", Some("CmdOrCtrl+N"))?,
+            &action(handle, "new-project", "New Project…", None)?,
             &action(handle, "open", "Open…", Some("CmdOrCtrl+O"))?,
             &action(
                 handle,
@@ -152,7 +154,7 @@ pub fn build(handle: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &PredefinedMenuItem::paste(handle, None)?,
             &PredefinedMenuItem::select_all(handle, None)?,
             &PredefinedMenuItem::separator(handle)?,
-            &action(handle, "find", "Find…", None)?,
+            &action(handle, "find", "Find…", Some("CmdOrCtrl+F"))?,
         ],
     )?;
     menu.insert(&edit, file_position + 1)?;
@@ -163,6 +165,10 @@ pub fn build(handle: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &action(handle, "document", "Document", None)?,
             &action(handle, "source", "Source", None)?,
             &action(handle, "split", "Split", None)?,
+            &PredefinedMenuItem::separator(handle)?,
+            &action(handle, "zoom-in", "Zoom In", None)?,
+            &action(handle, "zoom-out", "Zoom Out", None)?,
+            &action(handle, "actual-size", "Actual Size", None)?,
             &PredefinedMenuItem::separator(handle)?,
             &action(handle, "toggle-toolbar", "Show or Hide Toolbar", None)?,
         ],

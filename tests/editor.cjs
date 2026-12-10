@@ -712,8 +712,32 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await paper.locator(':scope > p').last().click({button:'right'});
     const context=page.locator('.editor-context-menu');
     assert.equal(await context.isVisible(),true);
+    assert.equal(await context.evaluate(menu=>document.activeElement===menu),true,'Opening the menu leaves every command unselected');
+    assert.equal(await context.locator('button').first().evaluate(button=>getComputedStyle(button).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await context.getByRole('separator').count(),3,'History, clipboard, formatting and references have separate groups');
+    const contents=context.locator('[data-command=table-of-contents]');
+    assert.equal(await contents.locator('span').evaluate(label=>label.scrollWidth===label.clientWidth),true,'The full contents command fits on one line');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await contents.evaluate(button=>document.activeElement===button),true,'Arrow Up starts at the last enabled command');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await context.locator('button:not(:disabled)').first().evaluate(button=>document.activeElement===button),true);
     await page.keyboard.press('Escape');
     assert.equal(await context.isVisible(),false);
+    await paper.locator(':scope > p').last().evaluate(node=>node.dispatchEvent(
+      new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:innerWidth-1,clientY:innerHeight-1})));
+    assert.equal(await context.evaluate(menu=>{
+      const bounds=menu.getBoundingClientRect();
+      return bounds.left>=8&&bounds.top>=8&&bounds.right<=innerWidth-8&&bounds.bottom<=innerHeight-8;
+    }),true,'The context menu stays inside the viewport from a corner');
+    await page.keyboard.press('Tab');
+    assert.equal(await context.isVisible(),false);
+    const paragraphBelowTable=paper.locator(':scope > p').last();
+    await paragraphBelowTable.click({button:'right'});
+    await context.getByRole('separator').first().click();
+    assert.equal(await context.isVisible(),false,'One click on a menu separator dismisses it');
+    await paragraphBelowTable.click({button:'right'});
+    await paragraphBelowTable.evaluate(node=>node.click());
+    assert.equal(await context.isVisible(),false,'A click outside the menu dismisses it without a preceding pointer event');
     await paper.locator('td').first().click({button:'right'});
     assert.equal(await context.locator('[data-command="delete-table"]').isVisible(),true);
     await page.keyboard.press('Escape');
@@ -1074,9 +1098,9 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await paper.locator(':scope > p').filter({hasText:/^Before fence$/}).click();
     await page.keyboard.press('End');
     await page.keyboard.type('```');
-    await paper.locator('.math-display math-field').waitFor();
-    assert.equal(await paper.locator('math-field').count(),1,'Triple backtick inserts one display formula');
-    assert.equal(await paper.locator('pre code').count(),0,'Triple backtick no longer converts the paragraph to code');
+    await paper.locator('pre code').waitFor();
+    assert.equal(await paper.locator('math-field').count(),0,'Code fences keep math fields out of the paragraph');
+    assert.equal(await paper.locator('pre code').count(),1,'Triple backtick opens one code block');
     assert.equal(await paper.locator(':scope > p').filter({hasText:/^Before fence$/}).count(),1,
       'Triple backtick preserves the preceding paragraph without a stray backtick or code mark');
 
@@ -1196,8 +1220,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
         image.src = url;
       });
     }),[16,16],'The original right-arrow margin cursor is decodable');
-    assert.equal(await page.locator('header .brand-link').getAttribute('href'),'https://lineae.aminiam.com/homepage/',
-      'The wordmark links to the project homepage');
+    assert.equal(await page.locator('header .brand-logo').count(),0,'The editor header has no logo');
 
     await importSource('\\begin{enumerate}\n\\item Highlighted item\n\\item Plain item\n\\end{enumerate}');
     await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror ol li').length===2);
@@ -1248,12 +1271,14 @@ async function verifySelectionGeometry(page, paper, importSource) {
     });
     await page.keyboard.press('ControlOrMeta+s');
     await page.waitForFunction(()=>window.__savedText.includes('\\documentclass'));
+    await page.locator('.document-status-save').waitFor({state:'hidden'});
     assert.match(await page.evaluate(()=>window.__savedText),/\\documentclass/,'Ctrl+S saves to the local file');
     assert.equal(await page.evaluate(()=>window.__savePickerCalls),1,'Ctrl+S reuses the existing handle');
 
     await revealToolbar(page); await page.locator('[data-group=files]').click();
     await page.locator('[data-tool=saveAs]').click();
     await page.waitForFunction(()=>window.__savePickerCalls===2);
+    await page.locator('.document-status-save').waitFor({state:'hidden'});
     await page.waitForFunction(()=>window.__savedText.includes('\\documentclass'));
     assert.equal(await page.evaluate(()=>window.__savePickerCalls),2,'Save as opens a new picker');
     assert.equal(await page.evaluate(()=>window.__saveAsOptions?.suggestedName),'first.tex','Save as suggests the current file name');
@@ -1631,6 +1656,26 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.getByRole('button',{name:/主题：/}).click();
     await page.getByRole('button',{name:/主题：/}).click();
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark','Theme control applies the selected theme');
+    await page.locator('[data-group=home]').click();
+    const themedPicker=await page.evaluate(()=>CSS.supports('appearance:base-select')&&CSS.supports('selector(::picker(select))'));
+    for (const attribute of ['fontFamily','fontSize']) {
+      const control=page.locator(`.ribbon .home-ribbon select[data-format-attribute="${attribute}"]:visible`);
+      if(themedPicker){
+        await control.click();
+        await page.waitForFunction(attribute=>document.querySelector(`.ribbon .home-ribbon select[data-format-attribute="${attribute}"]:open`),attribute);
+      }
+      const popupColors=await control.evaluate((element,themedPicker)=>{
+        const option=getComputedStyle(element.querySelector('option:enabled:not(:checked,:hover,:focus-visible)'));
+        if(!themedPicker)return [option.backgroundColor,option.color];
+        const picker=getComputedStyle(element,'::picker(select)');
+        const selected=getComputedStyle(element.querySelector('option:checked'));
+        return [option.backgroundColor,option.color,picker.backgroundColor,picker.color,selected.backgroundColor];
+      },themedPicker);
+      const colors=['rgb(44, 44, 44)','rgb(237, 237, 237)'];
+      assert.deepEqual(popupColors,themedPicker?[...colors,...colors,'rgb(56, 60, 56)']:colors,
+        `The ${attribute} menu uses Lineae's dark popup and selection colors`);
+      if(themedPicker)await page.keyboard.press('Escape');
+    }
     await bodyCommand('frac');
     await page.keyboard.type('1');
     await revealToolbar(page); await page.locator('[data-group=insert]').click();
@@ -2455,7 +2500,7 @@ A & B \\
         assert.ok(Math.abs(layout.tabOffset)<0.5,'Tabs and the collapse button are centered together');
         if (layout.collapseGap!==null) assert.ok(layout.collapseGap>=0 && layout.collapseGap<=5,'Collapse follows Header & Footer');
         assert.equal(layout.groupCaptions,false,'Ribbon groups have no captions below the controls');
-        assert.ok(layout.panelHeight<72,'The ribbon command area is more compact');
+        assert.equal(layout.panelHeight,64,'The ribbon command area uses the compact height');
         ribbonHeight??=layout.height;
         assert.equal(layout.height,ribbonHeight,'Switching tabs preserves the ribbon height');
       }
@@ -2489,10 +2534,11 @@ A & B \\
     assert.deepEqual(layoutFrames.first,layoutFrames.last,'Layout groups do not move after the tab opens');
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.locator('[data-group=files]').click();
-    assert.deepEqual(await page.locator('.file-ribbon').evaluate(panel=>panel.getAnimations().map(animation=>animation.animationName)),
+    const fileRibbon=page.locator('.file-ribbon');
+    assert.deepEqual(await fileRibbon.evaluate(panel=>panel.getAnimations().map(animation=>animation.animationName)),
       [],'Tab switches respect reduced motion');
-    assert.deepEqual(await page.locator('.file-ribbon > [data-ribbon-group]').evaluateAll(groups=>groups.map(group=>group.dataset.ribbonGroup)),
-      ['file-document','file-project','file-resources'],'File actions use distinct document, project and resource groups');
+    assert.deepEqual(await fileRibbon.locator(':scope>[data-ribbon-group]').evaluateAll(groups=>groups.map(group=>group.dataset.ribbonGroup)),
+      ['file-document','file-project','file-resources'],'File commands stay in the editor ribbon');
     await page.emulateMedia({reducedMotion:null});
     await page.setViewportSize({width:1280,height:1400});
     const assertUntouchedFormulaSource=async body=>{
@@ -2531,10 +2577,10 @@ A & B \\
       const right=element.getBoundingClientRect().right;
       return [...element.querySelectorAll('li')].every(item=>item.getBoundingClientRect().left<right-20);
     }),'Deep mixed lists retain room for text');
-    const nineLevels=Array.from({length:9},(_,index)=>index%2?'enumerate':'itemize');
-    await importSource(nineLevels.map(kind=>'\\begin{'+kind+'}\n\\item Level\n').join('')+
-      nineLevels.slice().reverse().map((kind,index)=>(index===0?'\\item Extra\n':'')+'\\end{'+kind+'}\n').join(''));
-    await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror li').length===10);
+    const fiveLevels=Array.from({length:5},(_,index)=>index%2?'enumerate':'itemize');
+    await importSource(fiveLevels.map(kind=>'\\begin{'+kind+'}\n\\item Level\n').join('')+
+      fiveLevels.slice().reverse().map((kind,index)=>(index===0?'\\item Extra\n':'')+'\\end{'+kind+'}\n').join(''));
+    await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror li').length===6);
     const deepestDepth=()=>page.evaluate(()=>Math.max(...[...document.querySelectorAll('.ProseMirror li')].map(item=>{
       let depth=1;
       for(let parent=item.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='LI')depth++;
@@ -2545,9 +2591,9 @@ A & B \\
     await revealToolbar(page); await page.locator('[data-group=format]').click();
     const indentList=page.getByRole('button',{name:/^(Indent list item|列表降一级)$/});
     await indentList.click();
-    assert.equal(await deepestDepth(),10,'Lists can sink to the tenth level');
+    assert.equal(await deepestDepth(),6,'Mixed lists can sink to the sixth level');
     await indentList.click();
-    assert.equal(await deepestDepth(),10,'Lists stop at the tenth level');
+    assert.equal(await deepestDepth(),6,'Mixed lists stop at the TeX list depth limit');
     await importSource('Before $x$ after');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent.includes('Before') && document.querySelector('[data-math-view]')?.dataset.latex==='x');
     await page.locator('math-field').evaluate(field=>{field.focus();field.executeCommand('moveToMathfieldEnd');});
@@ -2661,7 +2707,8 @@ A & B \\
     await page.keyboard.type('unboxed');
     assert.equal(await paper.locator('[data-boxed]').count(),0,'Escape cancels a pending box');
 
-    await importSource('\\begin{enumerate}\n\\item One\n\\begin{enumerate}\n\\item Two\n\\begin{enumerate}\n\\item Three\n\\end{enumerate}\n\\end{enumerate}\n\\item Four\n\\end{enumerate}');
+    const nestedList='\\begin{enumerate}\n\\item One\n\\begin{enumerate}\n\\item Two\n\\begin{enumerate}\n\\item Three\n\\end{enumerate}\n\\end{enumerate}\n\\item Four\n\\end{enumerate}';
+    await importSource(nestedList);
     await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror li').length===4);
     await paper.locator('li p').nth(2).click();
     await page.keyboard.press(richLineEnd);
@@ -2677,6 +2724,36 @@ A & B \\
     await page.keyboard.type('continuation');
     assert.ok(await paper.locator(':scope > p').last().evaluate(node=>parseFloat(getComputedStyle(node).textIndent)>0),
       'The restored paragraph uses the document first-line indent');
+
+    await importSource(nestedList);
+    await paper.locator('li p').nth(2).click();
+    await page.keyboard.press(richLineEnd);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.insertText('好的');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Backspace');
+    const afterList=paper.locator(':scope > p').last();
+    assert.equal(await afterList.textContent(),'好的','Backspace keeps the continuation outside the list');
+    assert.equal(await afterList.getAttribute('data-indent-level'),null,'Backspace clears inherited list indentation on a nonempty paragraph');
+    assert.equal(await paper.locator('li').count(),4,'Outdenting does not create or remove any list items');
+    assert.equal(await afterList.evaluate(node=>getSelection().anchorOffset===0&&node.contains(getSelection().anchorNode)),true);
+    await page.keyboard.press('ControlOrMeta+z');
+    assert.equal(await afterList.getAttribute('data-indent-level'),'3','Undo restores indentation without removing the typed text');
+    assert.equal(await afterList.textContent(),'好的');
+    await page.keyboard.press('ControlOrMeta+y');
+    assert.equal(await afterList.getAttribute('data-indent-level'),null,'Redo removes the indentation again');
+
+    await importSource('');
+    await paper.locator('p').last().click();
+    await page.keyboard.type('1. ');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('1. ');
+    const restarted=paper.locator(':scope > ol > li > p');
+    assert.equal(await restarted.count(),1);
+    assert.equal(await restarted.evaluate(p=>parseFloat(getComputedStyle(p).marginLeft)),0,
+      'Restarting a numbered list does not inherit its previous list depth');
 
     await importSource('Nested tables');
     await paper.locator('p').last().click();

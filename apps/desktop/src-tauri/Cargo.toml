@@ -1,6 +1,6 @@
 [package]
 name = "lineae"
-version = "0.2.4"
+version = "0.2.6"
 description = "Lineae offline LaTeX editor"
 authors = ["Lineae"]
 edition = "2021"
@@ -11,6 +11,7 @@ name = "lineae_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+cc = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]

@@ -18,18 +18,18 @@ GitHub's Git refs API. No candidate source or font has been vendored.
 
 ## Download a matching two-device preview
 
-Every push to `main` runs **Desktop release** (`macos-release.yml`) and publishes a
-matching preview automatically. To preview another branch without merging, run the
+Pushes to `main` run **Main delivery and tag release** (`macos-release.yml`). Changes
+affecting the desktop editor publish a matching preview automatically. To preview another branch without merging, run the
 workflow there with `publish_preview` explicitly checked:
 
 ```sh
 gh workflow run macos-release.yml --ref <branch> -f publish_preview=true
 ```
 
-Web checks, Windows checks/build and macOS arm64 packaging run remotely. Linux is skipped
-for previews. Publication waits for all three required jobs;
-macOS retains its packaged WKWebView smoke test and signature checks. Stable `v*` releases
-keep their existing platform gates and signing policy.
+Web checks, native validation, Windows checks/build, and macOS arm64 packaging run
+remotely. Linux packaging is skipped for previews. macOS retains its packaged
+WKWebView smoke test and signature checks. Stable `v*` releases require native
+validation and packaging on all three release platforms.
 
 If GitHub rejects an automated release request after verification, the run keeps
 the assembled, checksummed `lineae-verified-preview-<sha>` artifact. A maintainer

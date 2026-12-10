@@ -74,8 +74,9 @@ function validateConfig(settings) {
   }
 }
 
-export function createConfigStore(defaultYaml, { storage, isMac = false, onError = () => {} } = {}) {
+export function createConfigStore(defaultYaml, { storage, isMac = false, defaultEngine, onError = () => {} } = {}) {
   const defaults = parseYaml(defaultYaml);
+  if (defaultEngine !== undefined) defaults.typesetting.defaultEngine = defaultEngine;
   let overrides = {};
   let settings = defaults;
   validateConfig(settings);

@@ -45,7 +45,7 @@ export function richSourceMap(view, {path, source, projection, composition, pref
     const index = new Map(blocks.filter(b => b.count > 0).map(b => [b.index,b]));
     doc.forEach((node, offset, i) => {
       const list=['orderedList','bulletList','descriptionList'].includes(node.type.name);
-      if (!list && !['paragraph','heading','mathBlock','table'].includes(node.type.name)) return;
+      if (!list && !['paragraph','heading','mathBlock','table','raw'].includes(node.type.name)) return;
       const b = index.get(i);
       if (!b) return;
       // The lossless source codec can group a final paragraph and its empty

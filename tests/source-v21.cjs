@@ -54,9 +54,9 @@ module.exports = async (context,url) => {
     const enlarged=await metrics();
     equal(Math.abs(enlarged.width/baseline.width-1.1)<.005,true,'preview zoom scales physical paper');
     equal(enlarged.font,baseline.font,'preview zoom preserves document typography');
-    equal(await page.locator('.document-status input[type=range]').inputValue(),'110','preview and Document share zoom');
+    equal(await page.locator('.document-status input[type=range]').inputValue(),'110','status slider follows the visible preview');
     await page.locator('[data-source-mode=body]').click();
-    equal(await page.locator('.document-page').evaluate(e=>getComputedStyle(e).zoom),'1.1','Document preserves preview zoom');
+    equal(await page.locator('.document-page').evaluate(e=>getComputedStyle(e).zoom),'1','Document retains its independent zoom');
     await page.locator('[data-source-mode=split]').click();
     equal(await right.innerText(),'110%','Split preserves percentage');
     await right.click();equal(await right.innerText(),'100%','preview reset');

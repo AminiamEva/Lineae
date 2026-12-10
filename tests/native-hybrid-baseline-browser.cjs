@@ -256,10 +256,10 @@ async function testDesktopDocument(browser, origin, initial) {
     let releaseEditor;
     const startup=new Promise(resolve=>{releaseEditor=resolve;});
     await page.route('**/editor.mjs',async route=>{await startup;await route.continue();},{times:1});
-    await page.goto(origin,{waitUntil:'commit'});
+    await page.goto(origin+'/?lua-surface=hybrid',{waitUntil:'commit'});
     try{
-      await page.locator('header .open').waitFor({state:'attached'});
-      assert.equal(await page.locator('header .open').isVisible(),false,'The initial paint must not expose the unassembled File controls');
+      await page.locator('header [data-tool=open]').waitFor({state:'attached'});
+      assert.equal(await page.locator('header [data-tool=open]').isVisible(),false,'The initial paint must not expose the unassembled File controls');
     }finally{releaseEditor();}
     await page.locator('header #toolbar-collapse').waitFor();
     const doc=page.locator('.document-page .ProseMirror');
@@ -602,8 +602,8 @@ async function testDesktopDocument(browser, origin, initial) {
       await page.keyboard.type('Y');
       const at=await doc.evaluate(el=>{
         const head=el.editor.state.selection.$head;
-        return [head.nodeBefore?.textContent,head.nodeAfter?.textContent,head.parent.textContent,
-          el.editor.state.doc.child(head.index(0)-1).textContent];
+        return [head.parent.textBetween(0,head.parentOffset),head.parent.textBetween(head.parentOffset,head.parent.content.size),
+          head.parent.textContent,el.editor.state.doc.child(head.index(0)-1).textContent];
       });
       assert.deepEqual(at,['X中Y',' beta','X中Y beta','rj! alpha']);
       const held=page.locator('.native-pending-prose').filter({hasText:'rj! alpha'});
@@ -960,27 +960,29 @@ async function testDesktopDocument(browser, origin, initial) {
     try{await require('./native-hybrid-commands.cjs').checkBoundaries(page);}
     finally{holdUpdate=null;proceed();}
     await expect.poll(()=>paintedSourceAfter(beforeBoundaries),{timeout:60000}).toContain('End');
-    assert.ok(liveSource.includes('\\newpage') && liveSource.includes('\\textbackslash') && liveSource.includes('\\frac{q}{d}'),liveSource);
+    assert.match(liveSource,/Tail\\\\\r?\nnext/);
+    assert.ok(liveSource.includes('\\newpage') && liveSource.includes('\\frac{q}{d}'),liveSource);
     await freshPage();
     const beforeInline=revision;
     await page.keyboard.type('Pause $\\');
+    const inlinePrefix='Pause\\space{}';
     const completion=page.locator('.command-menu').getByRole('combobox');
     await expect(completion).toBeFocused();
-    await expect.poll(()=>paintedSourceAfter(beforeInline),{timeout:60000}).toContain('Pause $ $');
+    await expect.poll(()=>paintedSourceAfter(beforeInline),{timeout:60000}).toContain(inlinePrefix+'$ $');
     await expect(completion).toBeFocused();
     await page.keyboard.press('Escape');
     const beforeGlyph=revision;
     await page.keyboard.type('x');
-    await expect.poll(()=>paintedSourceAfter(beforeGlyph),{timeout:60000}).toContain('Pause $\\displaystyle x$');
+    await expect.poll(()=>paintedSourceAfter(beforeGlyph),{timeout:60000}).toContain(inlinePrefix+'$\\displaystyle x$');
     const beforeErase=revision;
     await page.keyboard.press('Backspace');
-    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $ $');
+    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain(inlinePrefix+'$ $');
     assert.deepEqual(await doc.locator('.math-inline math-field').evaluate(field=>[field.value,field.lastOffset]),['',0]);
     await page.keyboard.type('\\sqrt');
     await page.keyboard.press('Enter');
     await page.keyboard.type('z');
     assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\sqrt{z}');
-    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain('Pause $\\sqrt{z}$');
+    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain(inlinePrefix+'$\\sqrt{z}$');
     await freshPage();
     await page.keyboard.type('rj');
     await page.keyboard.press('Enter');

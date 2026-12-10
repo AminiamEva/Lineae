@@ -1,18 +1,10 @@
-name: Desktop Preview
-run-name: ${{ inputs.release_tag && format('Release {0}', inputs.release_tag) || inputs.checks_only && 'Web regression checks' || 'Desktop preview' }}
+name: Windows desktop checks
+run-name: ${{ inputs.checks_only && 'Web regression checks' || 'Windows desktop build' }}
 on:
   workflow_dispatch:
     inputs:
       checks_only:
         description: Run web regression checks without desktop packaging
-        type: boolean
-        default: false
-      release_tag:
-        description: Publish this version after all checks and packaging (for example v0.2.0)
-        type: string
-        default: ""
-      allow_unsigned:
-        description: Explicitly permit publishing unsigned Windows binaries
         type: boolean
         default: false
 permissions:
@@ -31,13 +23,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Validate application version and release request
-        id: release_request
+      - name: Validate application version
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
           CHECKS_ONLY: ${{ inputs.checks_only || false }}
-          ALLOW_UNSIGNED: ${{ inputs.allow_unsigned || vars.LINEAE_ALLOW_UNSIGNED == 'true' || false }}
-          CERTIFICATE_AVAILABLE: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
         run: node apps/desktop/scripts/validate-release.mjs
   web:
     needs:
@@ -54,28 +42,4 @@ jobs:
     with:
       coordinated: false
       checks_only: false
-      release_tag: ${{ inputs.release_tag }}
-      allow_unsigned: ${{ inputs.allow_unsigned }}
     secrets: inherit
-  publish:
-    if: github.event_name == 'workflow_dispatch' && !inputs.checks_only && inputs.release_tag != ''
-    needs:
-      - web
-      - desktop
-    runs-on: windows-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: lineae-desktop-${{ github.sha }}
-          path: artifacts
-      - name: Publish verified release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LINEAE_RELEASE_TAG: ${{ inputs.release_tag }}
-        run: ./apps/desktop/scripts/publish-release.ps1

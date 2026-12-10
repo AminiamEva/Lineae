@@ -36,9 +36,30 @@ function measureRange(range, pageRect, zoom, rects) {
     if (node.nodeType === Node.TEXT_NODE) {
       segment.setStart(node, node === range.startContainer ? range.startOffset : 0);
       segment.setEnd(node, node === range.endContainer ? range.endOffset : node.length);
+      const first=rects.length;
       appendRects(rects, segment.getClientRects(), pageRect, zoom);
+      const block=element?.closest('[data-lua-document] :is(p,h1,h2,h3,h4,h5,h6)');
+      if(block){
+        const height=parseFloat(getComputedStyle(block).lineHeight);
+        for(let i=first;i<rects.length;i++){
+          const rect=rects[i];
+          if(height>0){
+            rect.y+=(rect.height-height)/2;
+            rect.height=height;
+          }
+        }
+      }
+    } else if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains('tex-interchar-glue')) {
+      // Selected justification glue has width but zero height. Extend the
+      // preceding text band to cover the actual measured gap on this line.
+      const prev=rects.at(-1),gap=projectRect(node.getBoundingClientRect(),pageRect,zoom);
+      if(prev && !prev.object && gap.width>0 && gap.y>=prev.y && gap.y<=prev.y+prev.height &&
+          Math.abs(gap.x-prev.x-prev.width)<.25)prev.width=gap.x+gap.width-prev.x;
     } else if (node.nodeType === Node.ELEMENT_NODE && !isDecoration(node)) {
-      if (isObject(node)) {
+      if (node.matches('br.ProseMirror-trailingBreak:only-child')) {
+        const box=node.getBoundingClientRect();
+        if(box.height)rects.push({...projectRect(box,pageRect,zoom),width:5});
+      } else if (isObject(node)) {
         // A formula or image participates as one object in a document range.
         appendRects(rects, node.getClientRects(), pageRect, zoom, node);
       } else {
@@ -116,10 +137,11 @@ export function createSelectionMotion(view, page) {
   }
 
   function draw(next, { pageRect, zoom, from, to, timing, startTime }) {
+    const multipleRows = next.rects.some(rect => !sameBand(next.rects[0], rect));
     const previousRows = new Map();
     if (timing) {
       for (const { element, rect } of painted) {
-        if (!element.isConnected) continue;
+        if (!element.isConnected || (multipleRows && !rect.object)) continue;
         const bounds = projectRect(element.getBoundingClientRect(), pageRect, zoom);
         if (bounds.width <= .02) continue;
         const origin = { ...bounds, object: rect.object };
@@ -153,6 +175,7 @@ export function createSelectionMotion(view, page) {
     view.dom.classList.toggle('has-document-selection', next.active);
     if (!timing) return;
     for (const { element, origin, rect, exit } of painted) {
+      if (multipleRows && !rect.object) continue;
       if (sameRect(origin, rect) && near(origin.opacity ?? 1, rect.opacity ?? 1)) {
         if (exit) element.remove();
         continue;

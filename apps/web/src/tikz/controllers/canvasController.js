@@ -99,8 +99,8 @@ export class CanvasController {
       if (isMajor(y)) majorPath += segment; else minorPath += segment;
     }
     this.layers.grid.innerHTML =
-      `<path d="${minorPath}" fill="none" stroke="#e4e8ef" stroke-width="${1 / k}"/>` +
-      `<path d="${majorPath}" fill="none" stroke="#cbd2de" stroke-width="${1 / k}"/>`;
+      `<path d="${minorPath}" fill="none" stroke="var(--lineae-paper-mark)" stroke-width="${1 / k}"/>` +
+      `<path d="${majorPath}" fill="none" stroke="var(--lineae-native-ink)" stroke-opacity=".26" stroke-width="${1 / k}"/>`;
   }
 
   setGhost(nodes) { this.layers.ghost.replaceChildren(...nodes); }

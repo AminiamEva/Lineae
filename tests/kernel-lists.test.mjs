@@ -155,3 +155,31 @@ test('comments and fake list markers cannot split an item', () => {
   assert.equal(list.content.length, 1);
   assert.equal(list.content[0].attrs.itemLabel, 'Label');
 });
+
+test('explicit spaces at a list item end survive TeX serialization and import',()=>{
+  const paragraph={type:'paragraph',content:[{type:'text',text:'A \u00a0B '}]};
+  const list={type:'orderedList',attrs:{start:1},content:[{type:'listItem',content:[paragraph]}]};
+  const source=serialize(list);
+  assert.match(source,/A ~B\\space\{\}/);
+  const item=firstList(source).content[0].content[0];
+  assert.equal(item.content.map(node=>node.text).join(''),'A \u00a0B ');
+});
+
+test('explicit breakable spaces and ties stay distinct after reopening',()=>{
+  const source='坏了'+'\\space{}'.repeat(3)+'~';
+  const paragraph=importBlocks(source)[0];
+  assert.equal(paragraph.content.map(node=>node.text).join(''),'坏了   \u00a0');
+  assert.equal(serialize(paragraph).trimEnd(),source);
+  const spaces='\\space{}'.repeat(40);
+  assert.equal(serialize(importBlocks(spaces)[0]).trimEnd(),spaces);
+});
+
+test('typed word separators stay literal while edges, runs and authored commands remain explicit',()=>{
+  const word=text=>({type:'text',text});
+  const typed=text=>({...word(text),marks:[{type:'typedSpace'}]});
+  const command={...word(' '),marks:[{type:'textCommand',attrs:{name:'space'}}]};
+  const source=(...content)=>serialize({type:'paragraph',content}).trimEnd();
+  assert.equal(source(word('First'),typed(' '),word('paragraph'),typed(' '),word('正文')),'First paragraph 正文');
+  assert.equal(source(typed(' '),word('a'),typed('  '),word('b'),typed(' ')),'\\space{}a\\space{}\\space{}b\\space{}');
+  assert.equal(source(word('a'),command,word('b')),'a\\space{}b');
+});

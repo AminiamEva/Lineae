@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" sizes="256x256" href="./assets/brand/lineae-logo.png">
   <link rel="preload" href="./assets/fonts/latin-modern/lmroman10-regular.otf" as="font" type="font/otf" crossorigin>
   <link rel="preload" href="./assets/fonts/latin-modern/lmroman10-bold.otf" as="font" type="font/otf" crossorigin>
+  <link rel="stylesheet" href="./assets/brand/theme.css">
   <link rel="stylesheet" href="./pages.css">
   <link rel="stylesheet" href="./source-workspace.css">
   <link rel="stylesheet" href="./project.css">
@@ -14,13 +15,9 @@
 </head>
 <body>
   <header>
-    <h1 class="brand" aria-label="Lineæ">
-      <a class="brand-link" href="https://lineae.aminiam.com/homepage/" target="_blank" rel="noopener noreferrer" aria-label="Lineae homepage">
-        <img class="brand-logo" src="./assets/brand/lineae-logo.png" width="256" height="256" alt="">
-      </a>
-    </h1>
     <div class="tools" hidden data-zh-title="编辑工具" data-en-title="Editing tools">
-      <label class="open" data-tool="open"><span data-copy="open" data-zh="打开 .tex" data-en="Open .tex">打开 .tex</span><input id="file" type="file" accept=".tex"></label>
+      <button type="button" data-tool="open" data-zh="打开 .tex" data-en="Open .tex">打开 .tex</button>
+      <input id="file" type="file" accept=".tex" hidden>
       <button id="download" type="button" data-tool="download" data-copy="download" data-zh="下载项目 .zip" data-en="Download project .zip" disabled>下载项目 .zip</button>
       <select id="language" data-tool="language" data-zh-title="界面语言" data-en-title="Interface language">
         <option value="zh-CN">简体中文</option>

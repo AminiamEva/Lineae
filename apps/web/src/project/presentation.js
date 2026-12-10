@@ -193,20 +193,24 @@ export function installProjectPresentation({editor,page,getComposition,requestLa
     }
     return true;
   }
-  function appendToMain(){
+  function appendToMain(lines){
     const project=getProject();if(!project)return false;
     if(project.activeFileId!==project.mainFileId)openMain();
     if(project.activeFileId!==project.mainFileId)return false;
     const composition=getComposition(),tail=composition?.regions.findLast(region=>region.id===composition.rootId);
     const entry=tail?regionEntries().find(item=>item.key===tail.key):null;
     const node=entry?.node??editor.state.doc;
-    if(node.lastChild?.type.name==='paragraph'&&!node.lastChild.content.size){
+    if(!lines && node.lastChild?.type.name==='paragraph'&&!node.lastChild.content.size){
       if(tail)return activateRegion(tail.key,{end:true});
       editor.commands.setTextSelection(editor.state.doc.content.size-1);editor.view.focus();return true;
     }
     const position=entry?entry.start+node.nodeSize-1:node.content.size;
-    const tr=editor.state.tr.insert(position,editor.schema.nodes.paragraph.create());
-    editor.view.dispatch(tr);editor.commands.setTextSelection(position+1);editor.view.focus();return true;
+    const count=lines??1,paragraph=editor.schema.nodes.paragraph,tr=editor.state.tr;
+    if(node.lastChild?.type===paragraph && !node.lastChild.content.size)
+      tr.setNodeAttribute(position-node.lastChild.nodeSize,'blankLine',true);
+    tr.insert(position,Array.from({length:count},(_,i)=>paragraph.create({blankLine:i<count-1})));
+    tr.setSelection(editor.state.selection.constructor.near(tr.doc.resolve(position+2*count-1)));
+    editor.view.dispatch(tr);editor.view.focus();return true;
   }
   function blankPoint(event){
     if(!getProject()||page.hidden||event.target.closest?.('button,input,select,a,math-field,.project-fold-placeholder'))return false;
@@ -227,7 +231,10 @@ export function installProjectPresentation({editor,page,getComposition,requestLa
     const visible=documentLayoutBlocks(editor.view.dom).elements.filter(element=>element.getClientRects().length&&getComputedStyle(element).visibility!=='hidden');
     const bottom=Math.max(editor.view.dom.getBoundingClientRect().top,...visible.map(element=>element.getBoundingClientRect().bottom));
     if(event.clientY<bottom)return;
-    if(appendToMain()){event.preventDefault();event.stopImmediatePropagation();}
+    const dom=editor.view.dom;
+    const height=parseFloat(getComputedStyle(dom).lineHeight)*dom.getBoundingClientRect().width/dom.offsetWidth;
+    if(!(height>0))return;
+    if(appendToMain(Math.max(1,Math.ceil((event.clientY-bottom)/height)))){event.preventDefault();event.stopImmediatePropagation();}
   },true);
   editor.view.dom.addEventListener('keydown',event=>{
     if(!getComposition()||event.isComposing||event.keyCode===229||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||event.target.closest?.('math-field')||!editor.state.selection.empty)return;

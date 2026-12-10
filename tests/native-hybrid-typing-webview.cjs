@@ -64,6 +64,10 @@ async function run(exe){
     const context=browser.contexts()[0];
     const page=context.pages()[0]??await context.waitForEvent('page');
     await page.waitForLoadState('domcontentloaded');
+    const comparisonUrl=new URL(page.url());
+    comparisonUrl.searchParams.set('lua-surface','hybrid');
+    comparisonUrl.searchParams.set('native-workspace','1');
+    await page.goto(comparisonUrl.href);
     await page.locator('#start-page[open] [data-start-action=blank]').click();
     const session=await context.newCDPSession(page);
     await page.exposeFunction('lineaeTestInput',(method,params)=>session.send(method,params));

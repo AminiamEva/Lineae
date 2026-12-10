@@ -16,10 +16,37 @@ import { t } from '../ui/i18n.mjs';
 import { generalTikzPreviewWidget, openTikzStudio, tikzStagingFromPreamble, setTikzPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
 import { captionMetrics, renderCaptionPreview } from './caption-preview.js';
+import { editingCluster } from '../ui/native-edit-metrics.mjs';
 
 function captionNameForPage(){
   const page=document.querySelector('.document-page');
   return page?.dataset.tableName||(page?.dataset.captionLanguage==='zh'?t('表','Table'):'Table');
+}
+
+function bordersSpace(from,to) {
+  return from.nodeBefore?.text?.endsWith(' ') || to.nodeAfter?.text?.startsWith(' ');
+}
+
+function deleteBesideSpace(view,event,selection) {
+  const backward=event.inputType==='deleteContentBackward';
+  const {$from,$to,empty}=selection;
+  if(!$from.sameParent($to))return false;
+  let {from,to}=selection;
+  const {doc}=view.state;
+  if(empty){
+    const text=(backward?$from.nodeBefore:$to.nodeAfter)?.text;
+    if(!text)return false;
+    const cluster=editingCluster(text,backward?text.length-1:0).segment;
+    if(backward)from-=cluster.length;
+    else to+=cluster.length;
+    if(!cluster.includes(' ') && !bordersSpace(doc.resolve(from),doc.resolve(to)))return false;
+  } else if(!bordersSpace($from,$to))return false;
+  event.preventDefault();
+  const tr=view.state.tr.delete(from,to).scrollIntoView();
+  const marks=doc.resolve(from).marksAcross(doc.resolve(to));
+  if(marks)tr.ensureMarks(marks);
+  view.dispatch(tr);
+  return true;
 }
 
 // One caption widget instance per semantic key. The DOM is created once and
@@ -487,23 +514,44 @@ function paperFormatting(editor = null) {
           return false;
         },
         beforeinput(view,event) {
+          if(event.target!==view.dom)return false;
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
+          if(!view.editable || composing || view.composing || event.isComposing || !event.cancelable)return false;
+          const deleting=event.inputType==='deleteContentBackward' || event.inputType==='deleteContentForward';
+          const typing=event.inputType==='insertText' && event.data && !/[\r\n]/.test(event.data);
+          if(!deleting && !typing)return false;
+          // The browser can move the caret before ProseMirror receives
+          // selectionchange, such as pressing End just before insertText.
+          view.domObserver.forceFlush();
+          view.domObserver.flush();
+          const selection=view.state.selection;
+          if(!(selection instanceof TextSelection))return false;
+          if(deleting)return deleteBesideSpace(view,event,selection);
+          const {empty,from,to,$from,$to}=selection;
+          // Native editing can rebalance U+0020 to U+00A0 or remove it in a
+          // collapsing paragraph. Keep the input and adjacent spaces in the model.
+          const touchesSpace=event.data.includes(' ') || bordersSpace($from,$to);
           // Diffing the DOM after native input can assign the first text to
           // the preceding empty paragraph. Use the model's insertion point
           // when this boundary receives plain text.
-          const {empty,$from}=view.state.selection;
-          if(!composing && !view.composing && !event.isComposing && event.cancelable &&
-             event.inputType==='insertText' && event.data && !/[\r\n]/.test(event.data) &&
-             empty && $from.depth && $from.parent.type.name==='paragraph' && !$from.parent.content.size &&
-             document.body.classList.contains('native-tex-rich-edit') &&
-             ($from.parent.attrs.blankLine || $from.node(-1).maybeChild($from.index(-1)-1)?.attrs.blankLine)){
-            event.preventDefault();
-            const {pos}=$from;
-            const insert=()=>view.state.tr.insertText(event.data,pos);
-            if(!view.someProp('handleTextInput',handler=>handler(view,pos,pos,event.data,insert)))view.dispatch(insert());
-            return true;
+          const nativeGap=empty && $from.depth && $from.parent.type.name==='paragraph' && !$from.parent.content.size &&
+            document.body.classList.contains('native-tex-rich-edit') &&
+            ($from.parent.attrs.blankLine || $from.node(-1).maybeChild($from.index(-1)-1)?.attrs.blankLine);
+          if(!touchesSpace && !nativeGap)return false;
+          event.preventDefault();
+          const insert=()=>view.state.tr.insertText(event.data,from,to).scrollIntoView();
+          if(!view.someProp('handleTextInput',handler=>handler(view,from,to,event.data,insert))){
+            let tr;
+            if(event.data===' ' && $from.sameParent($to) &&
+               ['paragraph','heading'].includes($from.parent.type.name) &&
+               !(view.state.storedMarks??$from.marks()).some(mark=>mark.type.name==='code')){
+              const marks=view.state.storedMarks??$from.marks();
+              const space=view.state.schema.marks.typedSpace.create();
+              tr=view.state.tr.replaceWith(from,to,view.state.schema.text(' ',space.addToSet(marks))).scrollIntoView();
+            }else tr=insert();
+            view.dispatch(tr);
           }
-          return false;
+          return true;
         },
         compositionupdate(_view,event) {
           if(session && event.data && !/\p{Script=Han}/u.test(event.data)) {

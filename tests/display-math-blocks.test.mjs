@@ -44,7 +44,7 @@ test('title edits preserve preamble trivia and generate a single real maketitle'
   assert.equal(documentMetadata(parseDocument(source).start,'title').value,'Before {Nested}');
   const title=writeDocumentMetadata(source,'title','Yield 50\\%');
   assert.equal(title.draft,source.replace('Before {Nested}','Yield 50\\%')
-    .replace('\\begin{document}\r\n','\\begin{document}\r\n\\maketitle\r\n\r\n'));
+    .replace('\\begin{document}\r\n','\\date{}\r\n\\begin{document}\r\n\\maketitle\r\n\r\n'));
   assert.equal(source.slice(0,title.change.from)+title.change.insert+source.slice(title.change.to),title.draft);
   const date=writeDocumentMetadata(title.draft,'date','');
   assert.equal(date.addMaketitle,false);

@@ -33,14 +33,10 @@ test('desktop previews run automatically on main, also support opt-in branches a
   assert.equal(workflow.on.workflow_dispatch.inputs.publish_preview.default,false);
   assert.deepEqual(workflow.on.push.branches,['main']);
   assert.deepEqual(workflow.jobs.preview.needs,['web','build','windows','native']);
-  for(const job of ['native','preview']){
-    assert.match(workflow.jobs[job].if,/inputs\.publish_preview/);
-    assert.match(workflow.jobs[job].if,/refs\/heads\/main/);
-  }
+  assert.match(workflow.jobs.preview.if,/inputs\.publish_preview/);
+  assert.match(workflow.jobs.preview.if,/refs\/heads\/main/);
   assert.match(workflow.jobs.linux.if,/!\(inputs\.publish_preview/);
   assert.match(workflow.jobs.linux.if,/refs\/heads\/main/);
-  assert.deepEqual(workflow.jobs.release.needs,['web','build','windows','linux']);
-  assert.match(workflow.jobs.release.if,/github.event_name == 'push'/);
 });
 
 test('the migration record identifies reproducible evidence and keeps device gates explicit',()=>{

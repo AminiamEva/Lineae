@@ -297,13 +297,13 @@ async function main() {
   const executable=name=>join(texbin,name+(process.platform==='win32'?'.exe':''));
   try {
     const version=command(rtex,['--version']);
-    assert.match(version,/\b0\.0\.8\b/);
+    assert.equal(version.trim(),'rtex 0.0.9');
     command(rtex,['doctor'],undefined,join(out,'rtex-doctor.log'));
     const font=command(executable('kpsewhich'),['latinmodern-math.otf']);
     const environment={
       commit:process.env.GITHUB_SHA,target:process.env.RTEX_TARGET,
       runUrl:`${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
-      rtex:version,archiveSha256:process.env.RTEX_ARCHIVE_SHA256,
+      rtex:version,sourceSha256:process.env.RTEX_SOURCE_SHA256,
       lualatex:command(executable('lualatex'),['--version']),
       packages:readFileSync(join(out,'packages.txt'),'utf8'),
       font:{file:font,sha256:createHash('sha256').update(readFileSync(font)).digest('hex')},

@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-#[cfg(target_os = "macos")]
+#[cfg(desktop)]
 use tauri::Emitter;
 use tauri_plugin_dialog::DialogExt;
 #[cfg(target_os = "windows")]
@@ -34,6 +34,7 @@ struct FinderFiles(Mutex<VecDeque<PathBuf>>);
 
 #[derive(Default)]
 struct WindowLifecycle {
+    close_confirmation_ready: AtomicBool,
     allow_close: AtomicBool,
     stay_alive: AtomicBool,
 }
@@ -115,14 +116,22 @@ async fn open_tex(
 
 fn read_selected_tex(selected: PathBuf, allowed: &AllowedFiles) -> Result<OpenedFile, String> {
     let path = normalize(&selected)?;
+    if !path.is_file() {
+        return Err("The selected file is unavailable".to_string());
+    }
     let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
-    let contents = String::from_utf8(bytes)
-        .map_err(|_| "The selected file is not UTF-8 text".to_string())?;
+    let opened = decode_tex(&path, bytes)?;
     allowed
         .0
         .lock()
         .map_err(|_| "The file scope is unavailable".to_string())?
-        .insert(path.clone());
+        .insert(path);
+    Ok(opened)
+}
+
+fn decode_tex(path: &Path, bytes: Vec<u8>) -> Result<OpenedFile, String> {
+    let contents = String::from_utf8(bytes)
+        .map_err(|_| "The selected file is not UTF-8 text".to_string())?;
     let name = path
         .file_name()
         .and_then(|value| value.to_str())
@@ -133,6 +142,16 @@ fn read_selected_tex(selected: PathBuf, allowed: &AllowedFiles) -> Result<Opened
         name,
         contents,
     })
+}
+
+#[tauri::command]
+async fn read_tex(allowed: State<'_, AllowedFiles>, path: String) -> Result<Option<OpenedFile>, String> {
+    let target = authorized_file(&path, &allowed)?;
+    match std::fs::read(&target) {
+        Ok(bytes) => decode_tex(&target, bytes).map(Some),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -154,6 +173,12 @@ fn set_document_title(window: WebviewWindow, filename: String, dirty: bool) -> R
         format!("Lineae - {name}{suffix}")
     };
     window.set_title(&title).map_err(|error| error.to_string())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn enable_close_confirmation(lifecycle: State<'_, WindowLifecycle>) {
+    lifecycle.close_confirmation_ready.store(true, Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -182,11 +207,15 @@ async fn pick_save_tex(
     allowed: State<'_, AllowedFiles>,
     suggested_name: Option<String>,
 ) -> Result<Option<String>, String> {
-    const TEX_FILTER: (&str, &[&str]) = ("LaTeX", &["tex"]);
     let name = suggested_name
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "lineae.tex".to_string());
-    let Some(selected) = pick_save(&app, &name, &[TEX_FILTER]).await? else {
+    let filter: (&str, &[&str]) = if name.to_ascii_lowercase().ends_with(".bib") {
+        ("BibTeX", &["bib"])
+    } else {
+        ("LaTeX", &["tex"])
+    };
+    let Some(selected) = pick_save(&app, &name, &[filter]).await? else {
         return Ok(None);
     };
     let path = normalize(&selected)?;
@@ -199,22 +228,34 @@ async fn pick_save_tex(
 }
 
 #[tauri::command]
-fn write_tex(
+async fn write_tex(
     allowed: State<'_, AllowedFiles>,
     path: String,
     contents: String,
     expected: Option<String>,
+    expect_missing: Option<bool>,
 ) -> Result<(), String> {
-    let target = normalize(Path::new(&path))?;
+    let target = authorized_file(&path, &allowed)?;
+    project::write_standalone(
+        &target, contents.as_bytes(), expected.as_deref().map(str::as_bytes), expect_missing.unwrap_or(false),
+    )
+}
+
+fn authorized_file(path: &str, allowed: &AllowedFiles) -> Result<PathBuf, String> {
+    let requested = Path::new(path);
     let permitted = allowed
         .0
         .lock()
         .map_err(|_| "The file scope is unavailable".to_string())?
-        .contains(&target);
+        .contains(requested);
     if !permitted {
         return Err("The file was not selected through a native dialog".to_string());
     }
-    project::write_standalone(&target, contents.as_bytes(), expected.as_deref().map(str::as_bytes))
+    let target = normalize(requested)?;
+    if target.as_path() != requested {
+        return Err("File changed on disk".into());
+    }
+    Ok(target)
 }
 
 #[tauri::command]
@@ -245,14 +286,23 @@ async fn save_bytes(
 }
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    app.state::<WindowLifecycle>().close_confirmation_ready.store(false, Ordering::SeqCst);
     let native_smoke = cfg!(debug_assertions)
         && std::env::args_os().any(|arg| arg == "--lineae-native-workspace-smoke");
     let native_input_review = cfg!(debug_assertions)
         && std::env::args_os().any(|arg| arg == "--lineae-native-workspace");
+    let typing_check = cfg!(all(debug_assertions, target_os = "windows"))
+        && std::env::args_os().any(|arg| arg == "--lineae-typing-check");
+    let hybrid_typing = cfg!(all(debug_assertions, target_os = "windows"))
+        && std::env::args_os().any(|arg| arg == "--lineae-hybrid-typing-check");
     let entry = if native_smoke {
         "index.html?native-only-acceptance=1"
-    } else if native_input_review {
+    } else if native_input_review || typing_check {
         "index.html?native-workspace=1"
+    } else if hybrid_typing {
+        "index.html?native-workspace=1&lua-surface=hybrid"
+    } else if std::env::args_os().any(|arg| arg == "--lua-surface=hybrid") {
+        "index.html?native-workspace=1&lua-surface=hybrid"
     } else {
         "index.html"
     };
@@ -277,7 +327,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             )
         });
     #[cfg(all(debug_assertions, target_os = "windows"))]
-    let window = if std::env::args_os().any(|arg| arg == "--lineae-typing-check") {
+    let window = if typing_check {
         window.initialization_script(include_str!("desktop-typing-check.js"))
             .on_document_title_changed(|window, title| {
                 if title == "Lineae typing ready" || title == "Lineae typing equation" {
@@ -291,7 +341,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         window
     };
     #[cfg(all(debug_assertions, target_os = "windows"))]
-    let window = if std::env::args_os().any(|arg| arg == "--lineae-hybrid-typing-check") {
+    let window = if hybrid_typing {
         window.initialization_script(concat!(
             include_str!("../../../../tests/native-hybrid-typing-scenario.cjs"), "\n",
             include_str!("hybrid-typing-check.js")
@@ -346,8 +396,10 @@ pub fn run() {
         .manage(project::ProjectRoots::default())
         .invoke_handler(tauri::generate_handler![
             open_tex,
+            read_tex,
             take_finder_document,
             set_document_title,
+            enable_close_confirmation,
             close_main_window,
             quit_app,
             window_layout::window_action,
@@ -372,6 +424,7 @@ pub fn run() {
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         open_tex,
+        read_tex,
         pick_save_tex,
         write_tex,
         save_bytes,
@@ -392,15 +445,17 @@ pub fn run() {
         .on_window_event(|window, event| {
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
-                    #[cfg(target_os = "macos")]
+                    #[cfg(desktop)]
                     {
                         let lifecycle = window.state::<WindowLifecycle>();
-                        if !lifecycle.allow_close.swap(false, Ordering::SeqCst) {
+                        if lifecycle.close_confirmation_ready.load(Ordering::SeqCst)
+                            && !lifecycle.allow_close.swap(false, Ordering::SeqCst)
+                        {
                             api.prevent_close();
                             let _ = window.emit_to("main", "lineae-close-requested", ());
                         }
                     }
-                    #[cfg(not(target_os = "macos"))]
+                    #[cfg(not(desktop))]
                     let _ = api;
                 }
                 _ => {}
@@ -473,21 +528,25 @@ mod standalone_save_tests {
         fs::create_dir(&directory).unwrap();
         let target = directory.join("file.tex");
         let original = b"\xef\xbb\xbfOriginal\r\n";
-        project::write_standalone(&target, original, None).unwrap();
+        project::write_standalone(&target, original, None, true).unwrap();
         assert_eq!(fs::read(&target).unwrap(), original);
 
         fs::write(&target, b"External edit\n").unwrap();
         assert_eq!(
-            project::write_standalone(&target, b"New draft", Some(original)).unwrap_err(),
+            project::write_standalone(&target, b"New file", None, true).unwrap_err(),
+            "File changed on disk"
+        );
+        assert_eq!(
+            project::write_standalone(&target, b"New draft", Some(original), false).unwrap_err(),
             "File changed on disk"
         );
         assert_eq!(fs::read(&target).unwrap(), b"External edit\n");
-        project::write_standalone(&target, b"New draft\r\n", Some(b"External edit\n")).unwrap();
+        project::write_standalone(&target, b"New draft\r\n", Some(b"External edit\n"), false).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"New draft\r\n");
 
         fs::remove_file(&target).unwrap();
         assert_eq!(
-            project::write_standalone(&target, b"New draft", Some(original)).unwrap_err(),
+            project::write_standalone(&target, b"New draft", Some(original), false).unwrap_err(),
             "File changed on disk"
         );
         assert!(!target.exists());

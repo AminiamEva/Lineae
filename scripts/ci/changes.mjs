@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {appendFileSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
+import {loadVerifiedMainCandidates,verifiedMainBase} from './verified-main.mjs';
 
 export function classify(paths,{full=false,main=false}={}){
   const result={web:false,homepage:false,donate:false,windows:false,native:false,desktop:false,pages:false,preview:false,full:false,categories:[],reason:''};
@@ -35,6 +36,7 @@ export function classify(paths,{full=false,main=false}={}){
       categories.add(/rtex/.test(path)?'rtex':/lua/.test(path)?'lualatex':/native|hybrid/.test(path)?'hybrid':/xe(cjk|latex|-)/.test(path)?'xelatex':'shared-editor');
       // Profiles, projection and layout are imported across both engines and hosts.
       // Until dependency isolation is proven, all editor paths select the full graph.
+      result.homepage ||= path==='apps/web/assets/brand/theme.css'; // The homepage suite also visits /docs/.
       all('shared editor, engine or rendering dependency',{promo:path==='apps/web/assets/brand/lineae-logo.png'});continue;
     }
     if(path.startsWith('scripts/')){categories.add('build');all('shared build/resource script');continue;}
@@ -44,7 +46,7 @@ export function classify(paths,{full=false,main=false}={}){
   result.categories=[...categories].sort();return result;
 }
 
-export function selectFromEvent(event,name,git,ref){
+export function selectFromEvent(event,name,git,ref,loadCandidates=()=>[]){
   const main=name==='push'&&ref==='refs/heads/main';
   if(name!=='pull_request'&&name!=='push')return classify([],{full:true,main});
   if(ref?.startsWith('refs/tags/'))return classify([],{full:true,main});
@@ -53,16 +55,22 @@ export function selectFromEvent(event,name,git,ref){
     const head=name==='pull_request'?event.pull_request.head.sha:event.after;
     if(!/^[0-9a-f]{40}$/.test(base??'')||!/[1-9a-f]/.test(base)||!/^[0-9a-f]{40}$/.test(head??''))throw Error('missing event SHAs or new branch');
     git(['cat-file','-e',base+'^{commit}']);git(['cat-file','-e',head+'^{commit}']);
-    const from=name==='pull_request'?git(['merge-base',base,head]).trim():base;
+    let from=base;
+    if(name==='pull_request')from=git(['merge-base',base,head]).trim();
+    if(main){
+      from=verifiedMainBase(head,loadCandidates(),git);
+      if(!from)return {...classify([],{full:true,main}),reason:'no verified main ancestor; full validation'};
+    }
     // --no-renames reports both old/deleted and new paths. NUL preserves odd filenames.
     const paths=git(['diff','--no-renames','--name-only','-z',from,head,'--']).split('\0').filter(Boolean);
-    return classify(paths,{main});
+    return {...classify(paths,{main}),comparisonBase:from};
   }catch(error){return {...classify([],{full:true,main}),reason:'diff unavailable; full validation: '+error.message};}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
   const git=args=>execFileSync('git',args,{encoding:'utf8',timeout:30000});
-  const result=selectFromEvent(event,process.env.GITHUB_EVENT_NAME,git,process.env.GITHUB_REF);
+  const result=selectFromEvent(event,process.env.GITHUB_EVENT_NAME,git,process.env.GITHUB_REF,
+    ()=>loadVerifiedMainCandidates(process.env.GITHUB_REPOSITORY));
   for(const [key,value] of Object.entries(result))if(process.env.GITHUB_OUTPUT&&typeof value==='boolean')appendFileSync(process.env.GITHUB_OUTPUT,`${key}=${value}\n`);
   if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'### Selected validation\n```json\n'+JSON.stringify(result,null,2)+'\n```\n');
   console.log(JSON.stringify(result,null,2));

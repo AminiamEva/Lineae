@@ -1,3 +1,4 @@
+import {sourceOnlyRegions} from '../apps/web/src/typesetting/rtex/source-only.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Schema} from '@tiptap/pm/model';
@@ -45,6 +46,23 @@ test('consecutive authored blank lines survive source writeback and accept text 
     {type:'paragraph',content:[{type:'text',text:'Next'}]},original.content[1]]};
   assert.equal(standaloneParagraphDraft(draft,repeated.projection,JSON.stringify(opened),opened,typedAtGap,3)?.draft,
     draft.replace('Last.','Next\r\n\r\nLast.'));
+});
+
+test('spaces typed in a blank line keep their own source range',()=>{
+  const source='\\begin{document}\r\nFirst.\r\n\r\n \r\n\r\nLast~line.\r\n\\end{document}\r\n';
+  const original=parseDocument(source).blocks.flatMap(importBlocks);
+  const doc=text=>({type:'doc',content:[original[0],{
+    type:'paragraph',...(text?{content:[{type:'text',text}]}:{}),
+  },original[1]]});
+  let before=doc(''),draft=source,projection=sourceProjection(source,before);
+  for(const text of [' ','  ','  F','  ','']){
+    const after=doc(text);
+    const result=standaloneParagraphDraft(draft,projection,JSON.stringify(before),before,after,1);
+    assert.ok(result?.projection,JSON.stringify(text));
+    assert.equal(result.draft,text?source.replace('Last~line.',text+'\r\n\r\nLast~line.'):source);
+    ({draft,projection}=result);
+    before=after;
+  }
 });
 
 test('owned glyphless lines have separate physical caret stops',()=>{
@@ -439,4 +457,17 @@ test('edit routing follows nested source commands when neighboring immutable sub
   assert.equal(requiresSourceProjection(bare),false);
   assert.equal(requiresSourceProjection(doc([plain,s.node('raw')])),true);
   assert.equal(requiresSourceProjection(EditorState.create({doc:refDoc}).tr.insertText('!',2).doc),true);
+});
+
+test('source-only proof keeps all owned fragments or leaves the source visible',()=>{
+  const element={querySelector:selector=>selector.includes('.lua-atom-proof')?{}:null},owners=new Map([[7,{element}]]);
+  const line={x:1000,y:2000,w:2000,h:300,d:100};
+  const pages=new Map([[1,{dl:{page_width:5000,page_height:10000,lines:[line]}}]]);
+  const exact={page:1,first_line:1,last_line:1,xs:[1000],baselines:[2000]};
+  const regions=fragments=>sourceOnlyRegions({placements:[{par_id:7,fragments}]},pages,owners);
+  const [box]=regions([exact]).get(element);
+  assert.deepEqual([box.x,box.y,box.right,box.bottom],[.2,.17,.6,.21]);
+  assert.equal(regions([exact,{...exact,page:2}]).size,0);
+  assert.equal(regions([{...exact,approximate:true}]).size,0);
+  assert.equal(regions([{...exact,xs:[4000]}]).size,0);
 });

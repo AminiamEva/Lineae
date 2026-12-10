@@ -31,8 +31,8 @@ test('metadata insertion keeps preamble LF and body CRLF at the junction', () =>
   const result = writeDocumentMetadata(source, 'title', 'My Title');
   assert.ok(result);
   assert.equal(result.draft,
-    '\\documentclass{article}\n\\title{My Title}\n\\begin{document}\n\\maketitle\r\n\r\nFirst.\r\n\r\nSecond.\r\n\\end{document}\n');
-  assert.equal(result.change.insert, '\\title{My Title}\n\\begin{document}\n\\maketitle\r\n\r\n');
+    '\\documentclass{article}\n\\title{My Title}\n\\date{}\n\\begin{document}\n\\maketitle\r\n\r\nFirst.\r\n\r\nSecond.\r\n\\end{document}\n');
+  assert.equal(result.change.insert, '\\title{My Title}\n\\date{}\n\\begin{document}\n\\maketitle\r\n\r\n');
   assert.equal(result.addMaketitle, true);
 });
 

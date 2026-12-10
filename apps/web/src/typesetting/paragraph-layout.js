@@ -32,10 +32,10 @@ function textPieces(text,runs,metric){
     }
   }
   for(const run of runs){
-    if(!run.breakable)continue;
+    if(!run.breakable&&!run.explicitSpace)continue;
     ordinary(run.from);
     for(const {segment,index} of graphemes.segment(text.slice(run.from,run.to))){
-      pieces.push({0:segment,index:run.from+index,breakable:true,breakAfter:run.from+index+segment.length<run.to});
+      pieces.push({0:segment,index:run.from+index,explicitSpace:run.explicitSpace,breakable:run.breakable,breakAfter:run.from+index+segment.length<run.to});
     }
     start=run.to;
   }
@@ -130,7 +130,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       if(dom.nodeType===3)dom=dom.parentElement;
       const owner=dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom;
       if(!styles.has(owner))styles.set(owner,fontMeasurementStyle(getComputedStyle(owner)));
-      runs.push({from:text.length,to:text.length+child.text.length,breakable,style:styles.get(owner)});text+=child.text;
+      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='typedSpace'||mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:styles.get(owner)});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
     else if(child.isInline){
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
@@ -226,20 +226,20 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         if(profile.engine==='xelatex'&&(!previousToken||previousToken==='\n'))continue;
         const previousCjk=cjkChar(previousToken),nextCjk=cjkChar(nextToken);
         // CJKspace=false drops CJK–CJK source spaces, leaving only the CJK glue.
-        if(previousCjk&&nextCjk&&!options.cjkSpace){
+        if(!match.explicitSpace&&previousCjk&&nextCjk&&!options.cjkSpace){
           const glue=cjkCjkGlue(localEm,local);
           emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});
           continue;
         }
         // xCJKecglue replaces spaces at CJK boundaries with the non-breaking ecglue.
-        if(options.xCJKecGlue&&(previousCjk||nextCjk)){
+        if(!match.explicitSpace&&options.xCJKecGlue&&(previousCjk||nextCjk)){
           const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
           if(glue.width||glue.stretch||glue.shrink){emit({type:'penalty',width:0,cost:10000,from,to:from});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});continue;}
         }
         const space=measure(' ',local),em=parseFloat(local.fontSize),skip=options.spaceSkip;
         const factor = options.frenchSpacing ? 1 : spaceFactor / 1000;
         const extra = spaceFactor >= 2000 && !options.frenchSpacing;
-        emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space});
+        emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space,explicitSpace:match.explicitSpace});
         continue;
       }
       const jfmBox = metric && profile.cjk.box(metric, value, em);
@@ -723,7 +723,7 @@ export function installParagraphLayout(editor,profile){
     if(tr.docChanged&&tr.steps.some(step=>step.structure))lastSignature='';
     const native=document.body.classList.contains('native-tex-rich-edit');
     if(!tr.docChanged||mapped===DecorationSet.empty||editor.view.composing||composingText||
-        (!native&&profile?.engine!=='xelatex'))return mapped;
+        (!native&&profile?.engine!=='xelatex'&&!editable.hasAttribute('data-lua-document')))return mapped;
     // The formula edit changes no document positions. Keeping the line decorations
     // until remeasurement prevents ProseMirror from remounting its active field.
     if(tr.getMeta('lineae-math-field-input')||tr.mapping.maps.every(map=>map===StepMap.empty))return mapped;
@@ -983,7 +983,7 @@ export function installParagraphLayout(editor,profile){
         entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
         const spaceWidth=measure(' ',paragraphFont);
         for(const space of trailingSpaces){
-          const spacing=-(space.spaceWidth??spaceWidth);
+          const spacing=space.explicitSpace||editable.hasAttribute('data-lua-document')?0:-(space.spaceWidth??spaceWidth);
           entries.push(Decoration.inline(space.from,space.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+spacing+'px;text-indent:0'}));
           signature+='|space:'+space.from+','+space.to+','+spacing;
         }

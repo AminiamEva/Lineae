@@ -1,0 +1,163 @@
+% !TEX program = lualatex
+% Lineae project template · Computer science lab report · CC0-1.0
+% Build: lualatex → bibtex → lualatex → lualatex
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage[ruled,vlined]{algorithm2e}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue!60!black},
+  commentstyle=\color{green!35!black},
+  stringstyle=\color{orange!60!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  frame=single,
+  breaklines=true,
+  showstringspaces=false,
+  captionpos=b
+}
+
+\title{Unweighted Shortest Paths: Implementation and Measurements}
+\author{Alex Chen\\ Department of Computer Science, Example University}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This report implements breadth-first search for unweighted shortest paths, compares an
+adjacency-list representation with an adjacency-matrix representation, and measures the
+effect of graph density on running time. The implementation follows the standard queue-based
+formulation \cite{clrs}; measurements confirm the expected $\Theta(V + E)$ behaviour on sparse
+graphs and expose the quadratic cost of dense adjacency matrices.
+\end{abstract}
+
+\section{Objective}
+
+The experiment answers two questions. First, does the queue-based traversal return the correct
+hop count for every reachable vertex? Second, how much does the choice of graph representation
+change running time as the edge density grows?
+
+\section{Method}
+
+The algorithm visits each vertex at most once and relaxes every edge at most once
+\cite{clrs}. Algorithm~\ref{alg:bfs} states the procedure; the distance array is initialised to
+infinity, and a vertex is enqueued only when it is first discovered.
+
+\begin{algorithm}[htbp]
+  \caption{Breadth-first shortest paths}
+  \label{alg:bfs}
+  \KwIn{Adjacency list $G = (V, E)$ and source $s \in V$}
+  \KwOut{Hop count $d[v]$ for every $v \in V$}
+  \For{$v \in V$}{$d[v] \gets \infty$\;}
+  $d[s] \gets 0$\;
+  $Q \gets$ empty queue\;
+  enqueue $Q, s$\;
+  \While{$Q$ is not empty}{
+    $u \gets$ dequeue $Q$\;
+    \For{$v \in \operatorname{adj}(u)$}{
+      \If{$d[v] = \infty$}{
+        $d[v] \gets d[u] + 1$\;
+        enqueue $Q, v$\;
+      }
+    }
+  }
+  \Return{$d$}
+\end{algorithm}
+
+Because every vertex enters the queue once, the loop body over $\operatorname{adj}(u)$ executes
+exactly $|E|$ times in total. The running time is therefore $\Theta(|V| + |E|)$ with an
+adjacency list, and $\Theta(|V|^2)$ when the inner loop scans a full matrix row.
+
+\section{Implementation}
+
+The reference implementation is deliberately small: a dictionary maps each vertex to its
+neighbours, and the queue is a \texttt{deque} so that both operations are amortised $O(1)$.
+
+\begin{lstlisting}[language=Python]
+from collections import deque
+
+def bfs(adjacency, source):
+    """Return hop counts from source in an unweighted graph."""
+    distance = {vertex: None for vertex in adjacency}
+    distance[source] = 0
+    queue = deque([source])
+    while queue:
+        node = queue.popleft()
+        for neighbour in adjacency[node]:
+            if distance[neighbour] is None:
+                distance[neighbour] = distance[node] + 1
+                queue.append(neighbour)
+    return distance
+\end{lstlisting}
+
+Unreachable vertices keep the value \texttt{None}, which the caller may map to
+$\infty$. A matrix representation replaces the inner loop with a scan over a row of length
+$|V|$; the code below keeps the same interface so that both variants share the test harness.
+
+\begin{lstlisting}[language=Python]
+def bfs_matrix(matrix, source):
+    """Same contract, adjacency matrix input."""
+    size = len(matrix)
+    distance = [None] * size
+    distance[source] = 0
+    queue = deque([source])
+    while queue:
+        node = queue.popleft()
+        for neighbour in range(size):
+            if matrix[node][neighbour] and distance[neighbour] is None:
+                distance[neighbour] = distance[node] + 1
+                queue.append(neighbour)
+    return distance
+\end{lstlisting}
+
+\section{Results}
+
+Graphs were generated with Erd\H{o}s--R\'enyi parameters $p \in \{0.01, 0.05, 0.2\}$ and
+$|V| = 2000$. Each configuration was repeated ten times on the same machine, and the median
+wall-clock time is reported in Table~\ref{tab:runtime}. Correctness was checked against a
+Floyd--Warshall reference on small graphs.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Runtime by representation and density ($|V| = 2000$)}
+  \label{tab:runtime}
+  \begin{tabular}{lrrr}
+    \toprule
+    Representation & $p = 0.01$ & $p = 0.05$ & $p = 0.20$ \\
+    \midrule
+    Adjacency list   & 3.1 ms  & 14.6 ms & 61.2 ms \\
+    Adjacency matrix & 78.4 ms & 79.1 ms & 82.7 ms \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The list representation scales with the number of edges, while the matrix representation is
+dominated by the fixed $|V|^2$ scan and barely reacts to density. For the sparsest graph the
+list is 25 times faster; the gap narrows as the graph approaches completeness.
+
+\section{Discussion}
+
+Two limitations deserve mention. First, wall-clock measurements include allocation and
+garbage collection; a microbenchmark that reuses buffers would report lower constants but the
+same asymptotic ordering. Second, the generated graphs have no locality, so cache behaviour is
+pessimistic compared with road networks or social graphs of similar size.
+
+\section{Conclusion}
+
+The measured running times match the predicted $\Theta(|V| + |E|)$ and $\Theta(|V|^2)$ costs,
+and the traversal returns correct hop counts on every checked instance. The adjacency list
+should remain the default; the matrix variant is only attractive when the graph is dense or
+when the input already arrives in matrix form.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

@@ -1,0 +1,73 @@
+:root {
+  color-scheme: light dark;
+
+  /* The light and dark wordmark artwork uses these exact fills. */
+  --lineae-logo-light: #d5dac8;
+  --lineae-logo-dark: #626655;
+  --lineae-logo-hue: 77;
+  --lineae-brand: light-dark(var(--lineae-logo-light), var(--lineae-logo-dark));
+  --lineae-brand-hover: light-dark(#cbd1bc, #565b49);
+  --lineae-on-brand: light-dark(var(--lineae-native-ink), #fafafa);
+  --lineae-accent-ink: light-dark(#515840, var(--lineae-logo-light));
+  --lineae-focus: light-dark(#586049, #c8d5bd);
+
+  /* Retain the editor's project green for secondary selection. */
+  --lineae-selected: light-dark(#d8e6ce, #383c38);
+  --lineae-on-selected: var(--lineae-ink);
+  --lineae-selected-edge: light-dark(#a6b49b, #81927e);
+  --lineae-selection: color-mix(in srgb, var(--lineae-focus) 33%, transparent);
+
+  /* Neutral surfaces, typography and ordinary controls. */
+  --lineae-paper: light-dark(var(--lineae-white), #1e1e1e);
+  --lineae-workspace: light-dark(#f2f2f2, #161616);
+  --lineae-panel: light-dark(#f7f7f7, #262626);
+  --lineae-raised: light-dark(var(--lineae-white), #2c2c2c);
+  --lineae-field: light-dark(var(--lineae-white), #303030);
+  --lineae-control: light-dark(#efefef, #333);
+  --lineae-ink: light-dark(var(--lineae-native-ink), #ededed);
+  --lineae-muted: light-dark(#5e5e5e, #b8b8b8);
+  --lineae-divider: light-dark(#dedede, #454545);
+  --lineae-border: light-dark(#858585, #808080);
+  --lineae-hover: light-dark(#e8e8e8, #3a3a3a);
+  --lineae-formatting-mark: color-mix(in srgb, var(--lineae-muted) 62%, transparent);
+
+  --lineae-glass: color-mix(in srgb, var(--lineae-panel) 84%, transparent);
+  --lineae-floating: color-mix(in srgb, var(--lineae-raised) 96%, transparent);
+  --lineae-glass-highlight: light-dark(#ffffff70, #ffffff16);
+  --lineae-glass-edge: light-dark(#ffffffc4, #ffffff24);
+  --lineae-shadow: #000;
+  --lineae-shadow-soft: color-mix(in srgb, var(--lineae-shadow) 16%, transparent);
+  --lineae-shadow-strong: color-mix(in srgb, var(--lineae-shadow) 28%, transparent);
+  --lineae-scrim: color-mix(in srgb, var(--lineae-shadow) 42%, transparent);
+
+  --lineae-error: light-dark(#a1262a, #ffaba7);
+  --lineae-error-mark: color-mix(in srgb, var(--lineae-error) 22%, transparent);
+  --lineae-warning: light-dark(#795100, #ffd174);
+  --lineae-suggestion: light-dark(#246c39, #8fdda2);
+
+  /* Editor overlays on the white TeX and TikZ rendering surfaces. */
+  --lineae-white: #fff;
+  --lineae-native-ink: #202020;
+  --lineae-document-paper: light-dark(var(--lineae-white), #242424);
+  --lineae-document-rule: light-dark(#bbb, #606060);
+  --lineae-paper-ink: #4d5a3f;
+  --lineae-paper-mark: color-mix(in srgb, var(--lineae-native-ink) 16%, transparent);
+  --lineae-paper-guide: color-mix(in srgb, var(--lineae-native-ink) 36%, transparent);
+
+  /* Syntax roles retain distinct hues for scanning source. */
+  --lineae-syntax-keyword: light-dark(#6737a1, #c2a1f2);
+  --lineae-syntax-string: light-dark(#26724f, #9dd6b7);
+  --lineae-syntax-number: light-dark(#8d512c, #e5b289);
+  --lineae-syntax-property: light-dark(#1f5e8a, #8dc8f0);
+  --lineae-syntax-type: light-dark(#1c6b52, #8fd8b8);
+  --lineae-syntax-function: light-dark(#7a4c00, #e9c07a);
+  --lineae-syntax-tag: light-dark(#9c2f4d, #f0a6bc);
+  --lineae-syntax-attribute: light-dark(#7a5a00, #e2cb85);
+  --lineae-syntax-command: light-dark(#685596, #c3b2e8);
+  --lineae-syntax-environment: light-dark(#476d95, #9dbfe6);
+  --lineae-syntax-argument: light-dark(#426d72, #a6c7cd);
+  --lineae-syntax-math: light-dark(#525f95, #adb8ed);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

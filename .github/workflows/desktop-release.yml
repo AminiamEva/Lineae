@@ -7,6 +7,9 @@ on:
         default: false
         description: Legacy manual preview entry; false builds without publishing
   workflow_call:
+    outputs:
+      published:
+        value: ${{ jobs.release.outputs.published }}
     inputs:
       publish_preview:
         type: boolean
@@ -46,18 +49,21 @@ jobs:
     if: "!inputs.validated && (!inputs.publish_preview)"
     uses: ./.github/workflows/linux-release.yml
   native:
-    if: "!inputs.validated && (inputs.publish_preview)"
+    if: "!inputs.validated && (inputs.publish_preview || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))"
     uses: ./.github/workflows/native-ci.yml
   release:
-    if: ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && ((inputs.validated && inputs.tag == github.ref_name && needs.web.result == 'skipped' && needs.build.result == 'skipped' && needs.windows.result == 'skipped' && needs.linux.result == 'skipped') || (!inputs.validated && needs.web.result == 'success' && needs.build.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.build.outputs.tag == github.ref_name)) }}
+    if: ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && ((inputs.validated && inputs.tag == github.ref_name && needs.web.result == 'skipped' && needs.build.result == 'skipped' && needs.windows.result == 'skipped' && needs.linux.result == 'skipped' && needs.native.result == 'skipped') || (!inputs.validated && needs.web.result == 'success' && needs.build.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.native.result == 'success' && needs.build.outputs.tag == github.ref_name)) }}
     needs:
       - web
       - build
       - windows
       - linux
+      - native
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -75,12 +81,15 @@ jobs:
           name: lineae-linux-x86_64
           path: artifacts/linux
       - name: Publish verified desktop assets
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || needs.build.outputs.tag }}
           VERSION: ${{ inputs.version || needs.build.outputs.version }}
           PRERELEASE: ${{ inputs.validated && inputs.prerelease || needs.build.outputs.prerelease }}
-        run: bash apps/desktop/scripts/publish-desktop.sh
+        run: |
+          bash apps/desktop/scripts/publish-desktop.sh
+          echo 'published=true' >> "$GITHUB_OUTPUT"
   preview:
     if: "!inputs.validated && inputs.publish_preview"
     needs:

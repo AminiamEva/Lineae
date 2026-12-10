@@ -12,7 +12,7 @@ export function proseSpelling(raw,target,children=[]) {
   const atoms=children.filter(n=>n.type!=='text').map(serialize);
   if(atoms.some(a=>!a))return null;
   let normalized='', nextAtom=0,match;
-  const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\})?[ \t]*|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r?\n|$)|\r?\n[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
+  const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r?\n|$)|\r?\n[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
   while((match=tokens.exec(raw))){
     const {index}=match;
     let token=match[0],end=tokens.lastIndex;
@@ -91,7 +91,7 @@ export function mathSpelling(raw,nodes){
 export function paragraphSpelling(raw,canonical,nodes){
   if(nodes.length!==1||nodes[0].type!=='paragraph')return null;
   const source=raw.trim();
-  const match=source.match(/^\\(indent|noindent)(?![a-zA-Z])(?:\{\})?[ \t]*/);
+  const match=source.match(/^\\(indent|noindent)(?![a-zA-Z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)/);
   if(match) {
     const prefix='\\'+match[1]+' ';
     return canonical===prefix+source.slice(match[0].length)
