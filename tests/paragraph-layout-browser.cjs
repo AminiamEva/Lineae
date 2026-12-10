@@ -83,6 +83,50 @@ async function checkOrdinarySpaces(page) {
  await page.locator('[data-source-mode=body]').click();
 }
 
+async function checkPunctuationEndMarks(page) {
+ const body=['短段中文','逗号，后面还有文字','长段中文'.repeat(22)+'末尾，','下一段'];
+ const source=['\\documentclass{ctexart}','\\begin{document}',body.join('\n\n'),'\\end{document}',''].join('\n');
+ await page.locator('#file').setInputFiles({name:'punctuation.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ const first=page.locator('.ProseMirror p').first();
+ await first.filter({hasText:body[0]}).click();
+ await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
+ await page.keyboard.insertText('，');
+ await first.locator('.tex-cjk-punctuation').waitFor();
+ assert.equal(await first.textContent(),body[0]+'，');
+ await page.evaluate(()=>document.fonts.ready);
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ const marks=await page.evaluate(()=>{
+  const paper=document.querySelector('.document-page');
+  const zoom=paper.getBoundingClientRect().width/paper.offsetWidth;
+  const ends=[...paper.querySelectorAll('.space-overlay text')].filter(mark=>mark.textContent==='¶');
+  const probe=document.createElement('i');
+  probe.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+  return [...paper.querySelectorAll('.ProseMirror p')].map((paragraph,index)=>{
+   const mark=ends[index];
+   const anchor=new DOMPoint(Number(mark.getAttribute('x')),Number(mark.getAttribute('y'))).matrixTransform(mark.getScreenCTM());
+   // Measure where the browser puts an inline box after the final letter or
+   // punctuator. This includes its effective advance and final line baseline.
+   paragraph.append(probe);
+   const boundary=probe.getBoundingClientRect();
+   probe.remove();
+   return {text:paragraph.textContent.slice(-12),gap:(anchor.x-boundary.left)/zoom,
+    rise:(boundary.top-anchor.y)/zoom,wrapped:!!paragraph.querySelector('.tex-paragraph-break')};
+  });
+ });
+ assert.equal(marks.length,body.length);
+ assert.ok(marks[2].wrapped,'The long paragraph exercises a wrapped final line');
+ for(const mark of marks){
+  assert.ok(Math.abs(mark.gap-3)<1,'The mark follows the last inline advance: '+JSON.stringify(mark));
+  assert.ok(Math.abs(mark.rise-marks[3].rise)<1,'The mark follows the last line baseline: '+JSON.stringify(mark));
+ }
+ await page.keyboard.press('ControlOrMeta+z');
+ assert.equal(await first.textContent(),body[0]);
+ await page.locator('[data-source-mode=source]').click();
+ const draft=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n');
+ assert.equal(draft.trimEnd(),source.trimEnd());
+ await page.locator('[data-source-mode=body]').click();
+}
+
 (async()=>{
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({headless:true});
  try{
@@ -112,6 +156,7 @@ async function checkOrdinarySpaces(page) {
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
  await checkOrdinarySpaces(page);
+ await checkPunctuationEndMarks(page);
  await chooseEngine(page,'lualatex');
  const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';
  const source=['\\documentclass{article}','\\begin{document}','\\begin{abstract}',paragraph,'% keep this note',

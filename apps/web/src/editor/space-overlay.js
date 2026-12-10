@@ -15,6 +15,30 @@ function shape(name, attributes = {}) {
   return element;
 }
 
+function paragraphTail(container, range) {
+  // Follow the last rendered content in DOM order. A layout widget after
+  // punctuation can sit below its glyph and look like a later line.
+  for (let node=container.lastChild; node; node=node.previousSibling) {
+    if (node.nodeType===Node.TEXT_NODE) {
+      range.selectNodeContents(node);
+      const rect=[...range.getClientRects()].findLast(rect=>rect.width>0 && rect.height>0);
+      if (rect) return {rect,punctuation:node.parentElement.closest('.tex-cjk-punctuation')};
+      continue;
+    }
+    if (node.nodeType!==Node.ELEMENT_NODE ||
+        node.matches('.label-node,.ProseMirror-widget,.ProseMirror-trailingBreak,.ProseMirror-separator')) continue;
+    const atom=node.matches('.math-inline') ? node.querySelector('math-field') ?? node : node;
+    if (atom.matches('math-field,img,[contenteditable="false"],[data-boxed],[data-circled]')) {
+      const rect=[...atom.getClientRects()].findLast(rect=>rect.width>0 && rect.height>0);
+      if (rect) return {rect,punctuation:atom.closest('.tex-cjk-punctuation')};
+      continue;
+    }
+    const tail=paragraphTail(node,range);
+    if (tail) return tail;
+  }
+  return null;
+}
+
 export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {}) {
   const page = paper.closest('.document-page') ?? paper;
   const fontMetrics=nativeEditMetrics(paper.ownerDocument);
@@ -360,21 +384,12 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
         const style=getComputedStyle(block);
         const lineHeight=Number.parseFloat(style.lineHeight)||20;
         const indent=Number.parseFloat(style.textIndent)||0;
-        const rects=[];
-        for(const child of block.childNodes) {
-          if(child.matches?.('.label-node,.ProseMirror-trailingBreak'))continue;
-          if(child.nodeType===Node.TEXT_NODE)range.selectNodeContents(child);else range.selectNode(child);
-          rects.push(...Array.from(range.getClientRects()).map(local)
-            .filter(rect=>rect.width>0 && rect.bottom>=bounds.top-1 && rect.top<=bounds.bottom+1));
-        }
-        for (const atom of block.querySelectorAll('math-field,.ref-node,.cite-node,img')) {
-          if (atom.closest('.label-node')) continue;
-          const rect=local(atom.getBoundingClientRect());
-          if (rect.width>0 && rect.bottom>=bounds.top-1 && rect.top<=bounds.bottom+1) rects.push(rect);
-        }
-        const rect=rects.reduce((last, rect) => !last || rect.top>last.top+lineHeight/2 || (Math.abs(rect.top-last.top)<lineHeight/2 && rect.right>last.right) ? rect : last, null);
+        const tail=paragraphTail(block,range);
+        const rect=tail && local(tail.rect);
         let y=bounds.top+lineHeight/2, endY=rect?(rect.top+rect.bottom)/2:y;
-        let endX=rect?.right??bounds.left+indent;
+        // A glyph's range still includes sidebearing removed by TeX layout.
+        const trailingMargin=tail?.punctuation ? Number.parseFloat(getComputedStyle(tail.punctuation).marginRight)||0 : 0;
+        let endX=(rect?.right??bounds.left+indent)+trailingMargin;
         // Leaving a list retains its paragraph indent as a block margin.
         // The list marker itself already identifies the gutter inside an item.
         const marginIndent=block.hasAttribute('data-indent-level') && !block.closest('li')
@@ -392,7 +407,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
           const length=editor.state.doc.resolve(editor.view.posAtDOM(block,0)).parent.content.size;
           const endPoint=textBoundary(block,length);
           endY=center(endPoint);
-          if(endPoint)endX=(endPoint.x-pageRect.left)/zoom;
+          if(endPoint && !trailingMargin)endX=(endPoint.x-pageRect.left)/zoom;
         }
         const mark=shape('text',{
           x:endX+3,
