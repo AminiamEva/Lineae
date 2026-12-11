@@ -144,7 +144,7 @@ function matchListParagraph(entry,rows,next,limit){
   return group;
 }
 
-function listRowGroups(entries,rows){
+function paragraphRowGroups(entries,rows){
   const groups=[];
   let first=0,last=rows.length;
   const opaque=entries.findIndex(entry=>entry.text===null);
@@ -204,7 +204,8 @@ export function paragraphFrame(layout, pages, owners, warm) {
     if (!rows.length||!valid) continue;
     // Most paragraphs never receive a caret in this frame. Shape-to-text
     // alignment is only needed for a hit or the active selection.
-    for(const group of entry.listParagraphs?listRowGroups(entry.listParagraphs,rows):[{entry,rows}]){
+    const members=entry.listParagraphs??entry.proseParagraphs;
+    for(const group of members?paragraphRowGroups(members,rows):[{entry,rows}]){
       let stops;
       const paragraph={...group,get stops(){
         if(stops===undefined)stops=caretStops(group.rows,group.entry);

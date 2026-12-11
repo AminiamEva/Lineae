@@ -1362,7 +1362,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const warm=warmProse?.versions.source_revision===sourceRevision ? warmProse : null;
       if(!warm && (layout.versions.source_revision!==sourceRevision || layout.convergence?.state!=='Converged'))return;
       if(publishedProse?.doc===doc && publishedProse.layout===layout && publishedProse.warm===warm)return;
-      let owners=bindRichSpans(snapshot.richBindings,lastSpans),replacement;
+      let owners=bindRichSpans(snapshot.richBindings,lastSpans,{groupProse:!warm}),replacement;
       if(warm){
         const owner=owners.get(warm.par_id);
         if(!owner || owner.listParagraphs || owner.table)return;
