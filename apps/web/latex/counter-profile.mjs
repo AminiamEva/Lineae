@@ -3,10 +3,24 @@ import { chineseNumber } from './chinese-numbering.mjs';
 import { counterDeclarationAt, applyCounterDeclaration } from './counter-declarations.mjs';
 // The one chapter capability for import, serialization, style cards, heading
 // base and local layout. ctex classes map to their base class before use.
-const CHAPTERED_CLASSES = /^(?:book|report|ctexbook|ctexrep|extbook)$/;
+// memoir keeps \chapter with its article option (memoir.cls:2989), scrguide
+// inherits scrbook (scrguide.cls:154 \LoadClassWithOptions{scrbook}), mwrep is
+// the mwcls report variant; tufte-handout is article-like and the thesis class
+// is unidentified, so both stay chapterless instead of guessing book/report.
+const CHAPTERED_CLASSES = /^(?:book|report|ctexbook|ctexrep|extbook|scrbook|scrreprt|scrguide|memoir|tufte-book|mwrep)$/;
 export function isChapteredClass(className) {
   return CHAPTERED_CLASSES.test(String(className ?? '').trim().toLowerCase());
 }
+// Defaults measured on the real classes with a XeLaTeX 2026 \typeout probe of
+// \if@twoside, \if@openright and the depth counters. Classes not listed keep
+// the standard chaptered 2 / article 3 depths; depths here override that.
+const CLASS_DEFAULTS = {
+  scrbook: {openRight: true, twoside: true},
+  scrguide: {openRight: true, twoside: true},
+  memoir: {openRight: true, twoside: true, secnumdepth: 1, tocdepth: 1},
+  'tufte-book': {openRight: true, twoside: true, secnumdepth: -1, tocdepth: 0},
+  'tufte-handout': {openRight: true, twoside: true, secnumdepth: -1},
+};
 export function texDeclarations(source='') {
   return source.replace(/\\[%{}]|%[^\r\n]*/g, token=>token[0]==='%'?'':token);
 }
@@ -42,12 +56,21 @@ const EXTENDED_SIZES=new Set(['8pt','9pt','10pt','11pt','12pt','14pt','17pt','20
 const PAPER_OPTIONS=new Set(['a4paper','a5paper','letterpaper','legalpaper']);
 const LAYOUT_OPTIONS=new Set(['landscape','portrait','onecolumn','twocolumn','oneside','twoside','titlepage','notitlepage','draft','final','leqno','fleqn']);
 const BOOK_OPTIONS=new Set(['openany','openright']);
+const KOMA_CLASSES=new Set(['scrartcl','scrbook','scrreprt','scrlttr2','scrguide']);
+const LANGUAGE_OPTIONS=new Set(['english','ngerman','german','british','american','ukenglish','usenglish']);
+const MEMOIR_LAYOUT_OPTIONS=new Set(['oneside','twoside','onecolumn','twocolumn','openright','openany','openleft','draft','final','leqno','fleqn','ms','showtrims']);
 const CTEX_OPTION_KEYS=new Set(['scheme','zihao','heading','linespread','autoindent','punct','space','fontset','linestretch']);
 const CTEX_CLASSES={ctexart:'article',ctexrep:'report',ctexbook:'book'};
 function supportedOption(option,className){
   const base=CTEX_CLASSES[className]??className;
   if(base==='minimal')return false;
   if(CTEX_CLASSES[className]&&CTEX_OPTION_KEYS.has(option.split('=')[0].trim()))return true;
+  // KOMA key=value options (DIV=, BCOR=, parskip=, ...) stay diagnosed until
+  // the typearea and heading steps model them.
+  if(KOMA_CLASSES.has(base))return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option)||(base==='scrguide'&&LANGUAGE_OPTIONS.has(option));
+  if(base==='memoir')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||MEMOIR_LAYOUT_OPTIONS.has(option)||option==='article';
+  if(base==='tufte-book'||base==='tufte-handout')return LAYOUT_OPTIONS.has(option)||PAPER_OPTIONS.has(option);
+  if(base==='mwrep'||base==='artikel3')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option);
   if(!['article','report','book','extarticle','extbook'].includes(base))return false;
   if((base.startsWith('ext')?EXTENDED_SIZES:STANDARD_SIZES).has(option))return true;
   if(PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option))return true;
@@ -76,14 +99,18 @@ export function counterProfile(preamble='',engine){
   const source=texDeclarations(preamble);
   const declaration=classDeclaration(preamble);
   const className=declaration.rawClassName??'article',chapters=isChapteredClass(className);
+  const classDefaults=CLASS_DEFAULTS[String(className).trim().toLowerCase()]??{};
   const options=declaration.options;
   const packages=[...source.matchAll(/\\usepackage(?:\[[^\]]*\])?\{([^}]+)\}/g)].flatMap(match=>match[1].split(',').map(name=>name.trim())).filter(Boolean);
   const language=/\b(?:ngerman|germanb?)\b/.test(source)?'german':'english';
   const formats={part:'\\Roman{part}'},names={chapter:'Chapter',appendix:'Appendix',part:'Part'},resets={equation:chapters?'chapter':null,figure:chapters?'chapter':null,table:chapters?'chapter':null};
   const stockXe=engine==='xelatex'&&/^(?:report|book|extbook)$/.test(className);
   const openRight=stockXe ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
-    : options.includes('openright')||(/book$/.test(className)&&!options.includes('openany'));
-  const profile={className,chapters,openRight,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:chapters?2:3,tocdepth:chapters?2:3,lofdepth:1,lotdepth:1,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
+    : options.includes('openright')||((Boolean(classDefaults.openRight)||/book$/.test(className))&&!options.includes('openany'));
+  // Standard report/book default to twoside; article stays oneside. The probe
+  // shows scrbook, memoir and both tufte classes are twoside by default.
+  const twoside=options.includes('twoside')||(!options.includes('oneside')&&(Boolean(classDefaults.twoside)||/^(?:report|book|extbook)$/.test(className)));
+  const profile={className,chapters,openRight,twoside,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:classDefaults.secnumdepth??(chapters?2:3),tocdepth:classDefaults.tocdepth??(chapters?2:3),lofdepth:1,lotdepth:1,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
   for(const command of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)){
     const name=command[1]??command[2],value=group(source,command.index+command[0].length)?.value;
     if(value===undefined)continue;

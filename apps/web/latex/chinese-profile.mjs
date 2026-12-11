@@ -3,7 +3,7 @@
 // Parse order (later wins): standard-class defaults -> ctex defaults ->
 // documentclass/package options -> \ctexset in source order -> explicit
 // \renewcommand name overrides.
-import { texDeclarations } from './counter-profile.mjs';
+import { isChapteredClass, texDeclarations } from './counter-profile.mjs';
 
 const CTEX_BASE = { ctexart: 'article', ctexrep: 'report', ctexbook: 'book', ctexbeamer: 'beamer' };
 const NAME_KEYS = ['contentsname','listfigurename','listtablename','figurename','tablename','abstractname','indexname','bibname','refname','appendixname','proofname'];
@@ -316,7 +316,7 @@ export function resolveChineseProfile({ className, preamble = '' } = {}) {
     hasOtherCjkProvider: hasXeCJK,
     headingStyles: resolveHeadingStyles(scheme, enabled, sections, {
       ctexClass,
-      chapters: baseClassName === 'book' || baseClassName === 'report',
+      chapters: isChapteredClass(baseClassName),
       heading,
       fontset: settings.fontset,
     }),

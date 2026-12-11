@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {copyFileSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {copyFileSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -117,6 +117,79 @@ test('memoir controls compile under real XeLaTeX',{skip:!haveXeLaTeX()},()=>{
       assert.equal(result.status,0,name+'\n'+result.stdout+result.stderr);
       assert.doesNotMatch(readFileSync(join(directory,name.replace(/\.tex$/,'.log')),'utf8'),
         /Undefined control sequence/,name);
+    }
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+// Step 2 rows measured on the real classes (XeLaTeX 2026 probe): scrbook and
+// memoir are twoside/openright, scrreprt is oneside/openany, memoir keeps
+// \chapter with the article option but numbers only to sections (1/1),
+// tufte-book shows chapters only (-1/0) and tufte-handout has no chapter.
+const step2=[
+  ['D013','scrartcl',null,{chapters:false}],
+  ['D015','scrbook',null,{chapters:true,openRight:true,twoside:true,secnumdepth:2,tocdepth:2}],
+  ['D020','scrartcl','a4paper',{chapters:false}],
+  ['D024','scrartcl','a4paper,9pt',{chapters:false}],
+  ['D034','scrartcl','twoside',{chapters:false,twoside:true}],
+  ['D037','memoir',null,{chapters:true,openRight:true,twoside:true,secnumdepth:1,tocdepth:1}],
+  ['D046','scrreprt',null,{chapters:true,openRight:false,twoside:false,secnumdepth:2,tocdepth:2}],
+  ['D226','memoir','article',{chapters:true,secnumdepth:1}],
+  ['D236','mwrep',null,{chapters:true,secnumdepth:2,tocdepth:2}],
+  ['D271','scrguide','english',{chapters:true,openRight:true,twoside:true}],
+  ['D272','scrguide','ngerman',{chapters:true,language:'german'}],
+  ['D288','thesis','12pt,a4paper',{chapters:false}],
+  ['D289','tufte-book',null,{chapters:true,secnumdepth:-1,tocdepth:0}],
+  ['D290','tufte-handout',null,{chapters:false,secnumdepth:-1}],
+];
+
+test('step 2 class skeletons carry the measured per-class defaults',()=>{
+  for(const [id,name,options,expected] of step2){
+    const source='\\documentclass'+(options?'['+options+']':'')+'{'+name+'}';
+    const profile=counterProfile(source,'xelatex');
+    for(const [key,value] of Object.entries(expected))assert.equal(profile[key],value,id+' '+key);
+    const declaration=classDeclaration(source);
+    // The unidentified thesis class keeps its options diagnosed instead of
+    // guessing book/report semantics; every measured class accepts its row.
+    assert.deepEqual(declaration.unsupportedClassOptions,
+      id==='D288'?['12pt','a4paper']:[],id+' options');
+  }
+  // The gate itself is case-insensitive and does not widen ctex handling.
+  assert.equal(counterProfile('\\documentclass{Memoir}').chapters,true);
+  assert.equal(counterProfile('\\documentclass{scrguide}').chapters,true);
+  assert.equal(counterProfile('\\documentclass{ctexart}').chapters,false);
+  // Cross-class skeleton: KOMA book/report agree with their ctex counterparts
+  // on chapter level and depths; article-like scrartcl matches article, and
+  // tufte-handout only shares the chapterless (editable) skeleton.
+  const equal=(a,b,keys)=>{const pa=counterProfile('\\documentclass{'+a+'}'),pb=counterProfile('\\documentclass{'+b+'}');
+    for(const key of keys)assert.deepEqual(pa[key],pb[key],a+' vs '+b+' '+key);};
+  equal('scrbook','ctexbook',['chapters','secnumdepth','tocdepth']);
+  equal('scrreprt','ctexrep',['chapters','secnumdepth','tocdepth']);
+  equal('scrartcl','article',['chapters','secnumdepth','tocdepth']);
+  equal('tufte-handout','article',['chapters']);
+});
+
+test('step 2 classes compile part/chapter/section samples',{skip:!haveXeLaTeX()},()=>{
+  const samples=[
+    ['scrartcl',null,false],['scrartcl','twoside',false],
+    ['scrbook',null,true],['scrreprt',null,true],['memoir',null,true],
+    ['memoir','article',true],['tufte-book',null,true],['tufte-handout',null,false],
+    ['mwrep',null,true],['artikel3',null,false],
+  ];
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const sectioning=chapter=>'\\part{Part One}\n'+(chapter?'\\chapter{Chapter One}\n':'')+
+    '\\section{Section One}\n\\subsection{Subsection One}\n';
+  try{
+    for(const [name,option,chapter] of samples){
+      const file=name+(option?'-'+option:'')+'.tex';
+      const source='\\documentclass'+(option?'['+option+']':'')+'{'+name+'}\n'+
+        '\\begin{document}\n'+sectioning(chapter)+
+        '中文 mixed with Latin and $E=mc^2$.\n\\end{document}\n';
+      writeFileSync(join(directory,file),source);
+      const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error',file],
+        {cwd:directory,encoding:'utf8'});
+      assert.equal(result.status,0,file+'\n'+result.stdout+result.stderr);
+      const log=readFileSync(join(directory,file.replace(/\.tex$/,'.log')),'utf8');
+      assert.doesNotMatch(log,/Undefined control sequence|LaTeX Error/,file);
     }
   }finally{rmSync(directory,{recursive:true,force:true});}
 });
