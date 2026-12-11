@@ -71,10 +71,8 @@ body:has(.tex-workspace.is-expanded) {overflow:hidden}
 .tex-preview {overflow:auto;overscroll-behavior:contain;background:var(--lineae-workspace);padding:clamp(8px,1.5vw,24px)}
 .tex-preview-toggle {display:none}
 @media(min-width:900px){
-  .tex-workspace.is-expanded .tex-body {grid-template-columns:minmax(0,var(--tex-split,45%)) 9px minmax(0,1fr)}
   .is-expanded .tex-divider,.is-expanded .tex-preview {display:block}
-  .tex-divider {background:linear-gradient(90deg,transparent 4px,var(--lineae-divider) 4px 5px,transparent 5px);cursor:col-resize;touch-action:none}
-  .tex-divider:is(:hover,:active,:focus-visible) {background:var(--lineae-selection)}
+  .tex-divider {cursor:col-resize;touch-action:none}
 }
 @media(max-width:899px){
   .is-expanded.preview-only .tex-preview {display:block}
@@ -146,7 +144,7 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
   .document-status .tex-modes {width:max-content;grid-template-columns:repeat(3,1fr)}
 }
 @media(max-width:899px) {
-  .tex-workspace.is-expanded {inset:var(--tex-toolbar-bottom,110px) 0 36px}
+  .tex-workspace.is-expanded {inset:var(--tex-toolbar-bottom,110px) 0 var(--document-status-clearance)}
   .tex-workspace.is-expanded .tex-body {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
   .tex-workspace.is-expanded .tex-preview {display:block;border-top:1px solid var(--lineae-divider)}
   .tex-workspace.is-expanded .tex-preview-toggle {display:none}
@@ -186,7 +184,7 @@ header .floating-toolbar {position:relative;display:flex;justify-content:center;
 header .floating-toolbar>.ribbon {padding-right:8px;max-width:min(960px,calc(100vw - var(--sidebar-width) - 24px));}
 header .floating-toolbar.is-hidden>.ribbon {display:block;}
 header .floating-toolbar.is-hidden .ribbon>.tools {display:none!important;}
-header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;flex:0 1 64px;max-width:64px;height:24px;padding:2px 4px;border:1px solid var(--lineae-border);border-radius:6px;font:11px system-ui;}
+header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;flex:0 1 64px;max-width:64px;height:24px;padding:2px 4px;font:11px system-ui;}
 @media(max-width:700px) {.tex-head{gap:3px;padding-inline:6px;}.tex-head>.tex-filename{max-width:100px;}.tex-rich-title{display:none;}}
 @media(max-width:600px) {body.project-visible{--sidebar-width:150px;}}
 /* Fonts are inherited from the document, including its explicit CJK family. */

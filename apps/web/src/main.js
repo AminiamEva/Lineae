@@ -43,6 +43,7 @@ import {exitProjectHeading} from './project/editing.js';
 import {ProjectDocumentSession} from './project/document-session.mjs';
 import {splicePreamble} from './project/include-document.mjs';
 import {installFloatingToolbar} from './ui/floating-toolbar.js';
+import {applyControlVariants} from './ui/components.mjs';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
 import {visualLineEnd,rememberLineEnd} from './editor/visual-line-end.mjs';
@@ -417,6 +418,7 @@ function browserStorage() {
   try { return window.localStorage; } catch { return null; }
 }
 const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+applyControlVariants(document.documentElement);
 const config = createConfigStore(defaultConfigYaml, {
   storage: browserStorage(),
   isMac,
@@ -6991,8 +6993,12 @@ function updateShortcutHints() {
     const binding=config.bindings.scopes.get(scope)?.find(entry=>entry.command===command);
     control.dataset.tooltipZh=control.dataset.tooltipBaseZh??control.dataset.tooltipZh??'';
     control.dataset.tooltipEn=control.dataset.tooltipBaseEn??control.dataset.tooltipEn??'';
-    if (!binding) continue;
+    if (!binding) {
+      delete control.dataset.tooltipShortcut;
+      continue;
+    }
     const shortcut=[binding.first,binding.second].filter(Boolean).map(format).join(' ');
+    control.dataset.tooltipShortcut=shortcut;
     control.dataset.tooltipZh+=' · '+shortcut;
     control.dataset.tooltipEn+=' · '+shortcut;
   }
