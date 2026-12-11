@@ -49,7 +49,7 @@
 - **P150** `ignoreall, hmargin=1in, vmargin={.75in,1in},`：忽略页眉、页脚和旁注对 body 的占用，水平 1in，垂直上 .75in、下 1in，尾随逗号保留；**P078** 的 fullpage 不与本项混用。
 - **P807** `a4paper`：只指定 A4，其余按类与 geometry 默认自动补全；**P808** `a4paper, left=5mm, top=5mm` 只固定左/上，其余由自动分配求解，不能默认四边都 5mm。
 - **P809** `a4paper,left=2.25cm,right=2.25cm,top=2.5cm,bottom=2.5cm,nohead`：`nohead` 将 `\headheight` 和 `\headsep` 置为 0pt，再求正文盒，并非仅视觉隐藏页眉；**P810** `a4paper,top=3cm,bottom=3cm,left=3cm,right=3cm,marginparwidth=80pt` 同时求旁注宽。
-- **P811** `hdivide={3.0cm,\breite,}, vdivide={2.2cm,,2.2cm}`：hdivide 为左 3cm、正文宽宏 `\breite`、右侧自动，vdivide 为上 2.2cm、正文高自动、下 2.2cm；从真实 TeX 宏定义取得 `\breite`，无法安全求值时 Raw/诊断而非当零。
+- **P811** `hdivide={3.0cm,\breite,}, vdivide={2.2cm,,2.2cm}`：hdivide 为左 3cm、正文宽宏 `\breite`、右侧自动，vdivide 为上 2.2cm、正文高自动、下 2.2cm；从真实 TeX 定义取得 `\breite=160mm`，无法安全求值时保留源码并诊断。2F 在受支持的标准类中对照这些 geometry 配置，语料原文的 `scrartcl` 整体排版归 2B。
 - **P812** `headheight=15pt,top=1in, bottom=0.75in, outer=0.65in, inner=0.85in` 与 **P813** `headheight=15pt,top=1in, bottom=0.75in, outer=0.75in, inner=0.75in`：分别计算非对称与对称内外侧，并检查 twoside 奇偶页。
 - **P814** `hmargin=0.5in,vmargin=10pt`、**P815** `hmargin=1.25cm, vmargin=1.0cm`：两组分别设置左右相等、上下相等；**P816** `ignorehead, top=1in,` 只忽略 header，不能扩大解释成 noheadfoot。
 - **P817** `inner=0.75in,outer=0.75in,top=1.0in, bottom=1.0in, footnotesep=.4in`：四边之外还要把 `\skip\footins`（正文底部到脚注文字顶部的间距）设为 0.4in，并纳入 TeX 页面垂直模型。
@@ -78,6 +78,8 @@
 
 ### 6. 对齐 titlesec/sectsty 的章节标题形状、间距和分页约束
 
+- **P1044 本地样式验收**：独立验收标准 titlesec 接口。项目缺少语料引用的 LyryxMathStyle.sty 时，源码问题列表报错并提示创建或上传，预览使用默认样式。本阶段不执行该项目的本地宏。
+
 - **目标**：把标题的编号、文本、shape、label sep、before/after code、前后垂直间距、run-in/display 和分页惩罚建成语义，不只用固定 CSS 字体大小。**P110** `titlesec`（无选项）按 [titlesec/titletoc/titleps 官方手册](https://mirrors.ctan.org/macros/latex/contrib/titlesec/titlesec.pdf)启用 `\titleformat`、`\titlespacing` 等默认接口；**P251** `sectsty`（无选项）按 [sectsty 官方说明](https://ctan.org/pkg/sectsty)处理 `\sectionfont` 等字体声明，不能因无选项就认为无效果。
 - **P259** `titlesec`：`sf,bf,compact,topmarks,calcwidth,pagestyles` 逐项表示无衬线、粗体、紧凑标题间距、top marks、按标题宽度计算和启用 pagestyles；它们与正文显式 `\titleformat` 组合，不能只选最后一个布尔值。**P258** `titleps`（无选项）按同一官方手册接入其 pagestyle/mark 接口，并与 fancyhdr 的实际加载顺序判定赢家。
 - **P1044** `titlesec`：`explicit,sc,nobottomtitles` 分别要求标题正文由显式 `#1` 放置、默认小型大写、避免标题孤置页底；**P1045** `it` 为斜体标题默认，**P1046** `medium` 使用中等标题尺寸系列，**P1047** `raggedright` 使用右不齐标题。每项均据同一 [titlesec 手册](https://mirrors.ctan.org/macros/latex/contrib/titlesec/titlesec.pdf)，并允许局部 `\titleformat` 覆盖包默认。
@@ -94,10 +96,10 @@
 
 ### 8. 先完成 TOC/LOF/LOT 数据、多轮辅助文件与页码收敛，再谈引导点样式
 
-- **目标**：标准 `\tableofcontents`、`\listoffigures`、`\listoftables` 都由实际 `.toc/.lof/.lot` 条目构建，包含 `tocdepth/lofdepth/lotdepth`、短标题、星号、`\numberline`、`\addcontentsline`、`\addtocontents`、matter/appendix 和浮动标题来源；目录页码与 1E 的锚点/PageLabels/Annots 复用同一记录。
+- **目标**：标准 `\tableofcontents`、`\listoffigures`、`\listoftables` 使用前端条目模型，包含 `tocdepth/lofdepth/lotdepth`、短标题、星号、`\numberline`、`\addcontentsline`、`\addtocontents`、matter/appendix 和浮动标题来源；目录页码与 1E 的锚点/PageLabels/Annots 复用同一记录。验收以真实 XeLaTeX 生成的 `.toc/.lof/.lot` 为基准，预览运行时不要求执行 XeLaTeX 或读取外部辅助文件。
 - **权威行为**：[LaTeX2e 源码](https://mirrors.ctan.org/macros/latex/base/source2e.pdf)及[标准类文档](https://mirrors.ctan.org/macros/latex/base/classes.pdf)定义 `\@starttoc`、`\addcontentsline`、目录深度和 l@ 条目；辅助文件在后续轮次读入，修改分页后必须重跑到稳定。
 - **当前差异与窄范围**：`apps/web/latex/toc-model.mjs` 只自动生成 heading TOC，显式条目只收 toc，`addtocontents` 仅诊断；`apps/web/latex/counter-profile.mjs` 没有 lofdepth/lotdepth；`apps/web/latex/blocks.mjs` 只识别 tableofcontents，`apps/web/src/editor/latex-codec.js` 没有 LOF/LOT 节点；`apps/web/src/editor/references.js` 仅构建 TOC。应在这些现有入口补统一 list 模型，不新增 UI，不在本块重做 hyperref。
-- **验证**：中文、英文和混排标题含数学、短标题、手工条目、图/表 caption、动态深度及附录，至少三轮编译；比较 `.aux/.toc/.lof/.lot` 稳定哈希、PDF 页对象、条目页码和链接目标。导入→导出→再导入保持手工控制命令，不能由当前渲染结果反向生成一堆静态条目。
+- **验证**：中文、英文和混排标题含数学、短标题、手工条目、图/表 caption、动态深度及附录，至少三轮 XeLaTeX 编译；记录 `.aux/.toc/.lof/.lot` 稳定哈希，将收敛后的条目顺序、文本、编号、页码和链接目标逐项与前端模型及 PDF 页对象对照。导入→导出→再导入保持手工控制命令，不能由当前渲染结果反向生成一堆静态条目。
 
 ### 9. 逐项实现 titletoc、tocloft、tocdata 的条目格式、引导点和分页
 

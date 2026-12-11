@@ -118,6 +118,45 @@ const FIXTURES = [
         await page.waitForTimeout(400);
       }
     }
+    const perPage=[
+      {name:'thispage-empty',source:String.raw`\documentclass{article}
+\begin{document}
+Page one.
+\newpage
+\thispagestyle{empty}
+Page two.
+\end{document}`,expected:[['1'],[]]},
+      {name:'emptypage-blank',source:String.raw`\documentclass[twoside]{article}
+\usepackage{emptypage}
+\begin{document}
+Page one.
+\cleardoublepage
+Page three.
+\end{document}`,expected:[['1'],[],['3']]},
+      {name:'named-thispage',source:String.raw`\documentclass{article}
+\usepackage{fancyhdr}
+\pagestyle{plain}
+\fancypagestyle{stamped}{\fancyhead[C]{Draft}\fancyfoot[C]{Mark \thepage}}
+\begin{document}
+Page one.
+\newpage
+\thispagestyle{stamped}
+Page two.
+\end{document}`,expected:[['1'],['Draft','Mark 2']]},
+    ];
+    for(const {name,source,expected} of perPage){
+      await page.locator('input[type=file]').first().setInputFiles({name:name+'.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+      await page.waitForTimeout(1200);
+      const text=await page.evaluate(()=>[...document.querySelectorAll('.document-sheet')].map(sheet=>
+        [...sheet.querySelectorAll('.document-page-number,.document-page-header span,.document-page-footer span')]
+          .map(node=>node.textContent.trim()).filter(Boolean)));
+      assert.equal(text.length,expected.length,name);
+      for(const [index,wanted] of expected.entries())
+        assert.deepEqual(text[index],wanted,`${name} page ${index+1}: ${JSON.stringify(text[index])}`);
+      console.log(`ok   ${name}`);
+      await page.reload({waitUntil:'networkidle'});
+      await page.waitForTimeout(300);
+    }
     const plain = '\\documentclass{article}\n\\begin{document}\nTest document.\n\\end{document}\n';
     await page.locator('input#file').setInputFiles({name:'plain-footer.tex',mimeType:'text/plain',buffer:Buffer.from(plain)});
     const header = page.locator('.hf-switch[data-en="Enable header"]');

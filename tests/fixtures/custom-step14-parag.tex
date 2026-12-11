@@ -1,0 +1,12 @@
+\documentclass{article}
+\usepackage{amsthm}
+\newtheorem{parag}[subsubsection]{}
+\begin{document}
+\section{Outer}
+\subsection{Inner}
+\subsubsection{Indexed}
+\begin{parag}\label{intro1}
+	Theorem-like body with $x^2+1$.
+\end{parag}
+See item~\ref{intro1}.
+\end{document}

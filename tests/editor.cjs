@@ -18,11 +18,12 @@ const server=createServer(async(req,res)=>{
   }catch{res.writeHead(404).end();}
 });
 
-async function samplePaintedCaret(page, edit) {
-  const probe = await page.locator('.document-caret').evaluateHandle(caret => {
+async function samplePaintedCaret(page, edit, finalText) {
+  const probe = await page.locator('.document-caret').evaluateHandle((caret, finalText) => {
     const previous = new Set(caret.getAnimations());
     const editable = document.querySelector('.ProseMirror');
     const samples = [];
+    let sampledFinal = !finalText;
     return { result: new Promise(resolve => {
       let frame;
       const timeout = setTimeout(finish, 1500);
@@ -37,9 +38,11 @@ async function samplePaintedCaret(page, edit) {
           const selection = document.getSelection();
           const range = selection.getRangeAt(0).cloneRange();
           range.collapse(selection.direction === 'backward');
-          samples.push({ time: glide.currentTime, painted: caret.getBoundingClientRect().left,
-            target: range.getBoundingClientRect().left, text: editable.textContent });
-        } else if (samples.length) {
+          const text = editable.textContent;
+          samples.push({ time: glide.currentTime, duration: glide.effect.getTiming().duration, painted: caret.getBoundingClientRect().left,
+            target: range.getBoundingClientRect().left, text });
+          sampledFinal ||= text.includes(finalText);
+        } else if (samples.length && sampledFinal) {
           finish();
           return;
         }
@@ -47,7 +50,7 @@ async function samplePaintedCaret(page, edit) {
       }
       frame = requestAnimationFrame(sample);
     }) };
-  });
+  },finalText);
   try {
     await edit();
     return await probe.evaluate(({ result }) => result);
@@ -138,9 +141,14 @@ async function verifyCaretMotion(page, paper) {
   assertPaintedEdit(deleted,'!',-1,'Backspace');
   assert.doesNotMatch(await paper.locator('p').last().textContent(),/!b/);
   const beforeRepeat=await paper.locator('p').last().textContent();
-  await page.keyboard.type('abc');
-  assert.match(await paper.locator('p').last().textContent(),/!abc/);
-  for (let index=0;index<3;index++) await page.keyboard.down('Backspace');
+  const burst='abcdefgh';
+  const rapid=await samplePaintedCaret(page,()=>page.keyboard.type(burst,{delay:40}),'!'+burst);
+  assert.ok((await paper.locator('p').last().textContent()).includes('!'+burst));
+  const shortGlides=rapid.filter(frame=>frame.duration<100);
+  assert.ok(shortGlides.some(frame=>frame.target-frame.painted>.5) &&
+    rapid.some(frame=>frame.text.includes('!'+burst)),
+    'The caret shows movement through the last key in a typing burst: '+JSON.stringify(rapid));
+  for (let index=0;index<burst.length;index++) await page.keyboard.down('Backspace');
   await page.keyboard.up('Backspace');
   assert.equal(await paper.locator('p').last().textContent(),beforeRepeat);
   await settled();
@@ -2313,7 +2321,9 @@ A & B \\
       const page=document.querySelector('.document-page');
       return ['--page-width','--page-height','--page-margin-top','--page-margin-right'].map(name=>page.style.getPropertyValue(name));
     });
-    assert.deepEqual(pageLayout,['210mm','148mm','1.27cm','1.27cm'],'Layout controls update the page metrics');
+    [793.7008,559.3701,48.0002,48.0002].forEach((expected,index)=>
+      assert.ok(Math.abs(parseFloat(pageLayout[index])-expected)<.01,
+        'Layout controls update the page metrics: '+pageLayout[index]+' != '+expected+'px'));
     await page.keyboard.press('ControlOrMeta+z');
     assert.notEqual(await layoutSelects.nth(2).inputValue(),'narrow','Undo restores the previous margins');
     await page.keyboard.press('ControlOrMeta+y');
@@ -2329,7 +2339,7 @@ A & B \\
     const bottomMargin=page.locator('#layout-panel input').nth(2);
     await bottomMargin.fill('30mm');
     await bottomMargin.dispatchEvent('change');
-    await page.waitForFunction(()=>document.querySelector('.document-page')?.style.getPropertyValue('--page-margin-bottom')==='30mm');
+    await page.waitForFunction(()=>Math.abs(parseFloat(document.querySelector('.document-page')?.style.getPropertyValue('--page-margin-bottom'))-30*96/25.4)<.01);
     const wideNumberGap=await pageNumberGap();
     assert.ok(Math.abs((wideNumberGap-narrowNumberGap)-((30-12.7)*96/25.4))<2,
       'The page number follows the bottom margin: '+JSON.stringify({narrowNumberGap,wideNumberGap}));

@@ -1,0 +1,17 @@
+\documentclass[UTF8]{ctexart}
+\year=2024 \month=2 \day=29 \time=545
+\usepackage[en-GB,showdow,calc]{datetime2}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhead[L]{GB: \today}
+\title{GB \today}
+\author{Lineae}
+\date{\today}
+\begin{document}
+\maketitle
+GB: \today; now \DTMnow; time \DTMcurrenttime.\par
+中文 \today 混排 English \DTMdate{2024-02-29}.\par
+Weekday: \DTMweekdayname{3}.
+\newpage
+Zweite Seite: \today.
+\end{document}

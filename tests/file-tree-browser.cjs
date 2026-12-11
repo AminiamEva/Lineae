@@ -26,7 +26,7 @@ async function chooseProject(page) {
   for(const [name,text] of Object.entries(fixtures)) await fs.writeFile(path.join(root,name),text);
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
   const browser=await chromium.launch({headless:true,executablePath:process.env.LINEAE_CHROMIUM_EXECUTABLE});
-  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-US'});
   const errors=[],results=[];page.on('pageerror',error=>errors.push(error.message));
   let gate,release,gateOperation='move',entered,afterMove;
   const local=name=>{const target=path.resolve(root,name);assert.ok(target.startsWith(root+path.sep));return target;};

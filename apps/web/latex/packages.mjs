@@ -50,12 +50,44 @@ function withoutComments(source) {
   return source.replace(/\\[\\%]|%[^\r\n]*/g, match => match.startsWith('%') ? '' : match);
 }
 
+// Keep commas inside groups and comments out of the list grammar. Offsets
+// always refer to the original spelling, including empty and duplicate slots.
+export function readOptionList(source, from = 0) {
+  const options = [];
+  let start = 0, depth = 0;
+  const append = end => {
+    const raw = source.slice(start, end);
+    const semantic = withoutComments(raw).trim();
+    const equal = semantic.indexOf('=');
+    options.push({raw, from:from+start, to:from+end, semantic,
+      key:equal<0?semantic:semantic.slice(0,equal).trim(),
+      value:equal<0?null:semantic.slice(equal+1).trim()});
+  };
+  const delimiters = /%[^\r\n]*|\\[\s\S]|[{},]/g;
+  for(const {0:token,index} of source.matchAll(delimiters)){
+    if(token==='{')depth++;
+    else if(token==='}')depth--;
+    else if(token===','&&!depth){append(index);start=index+1;}
+  }
+  append(source.length);
+  return options;
+}
+
 export function usesCtex(preamble) {
   return analyzeCtexSource(preamble || '').enabled;
 }
 
 export function hasTitleCommand(source) {
   return /\\maketitle\b/.test(withoutComments(source));
+}
+
+// titlepages only supplies handcrafted example layout commands (e.g.
+// \titleJT); it never installs a generic \maketitle. Recognising the provider
+// must therefore not make the exporter invent one. titling keeps the standard
+// \maketitle command and adds \thetitle/\theauthor/\thedate instead.
+export function titlePageProviders(preamble = '') {
+  const packages = declaredPackages(preamble);
+  return { titlepages: packages.has('titlepages'), titling: packages.has('titling') };
 }
 
 // Read the hyperref option string exactly as written so the driver boundary
@@ -216,10 +248,10 @@ function maskedForScan(source) {
   // never trigger masking of real source.
   const visible = source.replace(/\\[\\%]|%[^\r\n]*/g, match => match.startsWith('%') ? ' '.repeat(match.length) : match);
   let masked = source;
-  const pattern = /\\(?:usepackage|RequirePackage)\s*\[?/g;
+  const pattern = /\\(?:usepackage|RequirePackage)(?![A-Za-z])/g;
   for (let match; (match = pattern.exec(source));) {
     if (visible[match.index] !== '\\') continue;
-    let cursor = match.index + match[0].length - (match[0].endsWith('[') ? 1 : 0);
+    let cursor = skipTrivia(source, pattern.lastIndex);
     if (source[cursor] === '[') {
       const close = groupEnd(source, cursor);
       if (close < 0) return masked;
@@ -243,7 +275,8 @@ export function packageDeclarations(preamble = '') {
   const masked = maskedForScan(text);
   const records = [];
   let condition = 0, skipOperand = false;
-  const push = (name, optionsRaw, from, to, opaque, reason) => records.push({ name, optionsRaw, from, to, opaque, reason });
+  const push = (name, optionsRaw, optionsFrom, from, to, opaque, reason) =>
+    records.push({name, optionsRaw, optionsFrom, from, to, opaque, reason});
   for (const token of sourceStructure(masked)) {
     if (token.kind === 'invalid') break;
     if (token.kind === 'begin' && token.topLevel && token.value === '\\begin{document}') break;
@@ -260,27 +293,28 @@ export function packageDeclarations(preamble = '') {
     }
     if (value === '\\fi') { condition = Math.max(0, condition - 1); continue; }
     if (!packageCommands.has(value) || !token.topLevel) continue;
-    let cursor = skipTrivia(masked, end), optionsRaw = null, optionsOpaque = false;
+    let cursor = skipTrivia(masked, end), optionsRaw = null, optionsFrom = null, optionsOpaque = false;
     if (masked[cursor] === '[') {
       const optionEnd = groupEnd(masked, cursor);
       if (optionEnd < 0) continue;
       optionsRaw = text.slice(cursor + 1, optionEnd - 1);
-      optionsOpaque = /[\\#]/.test(optionsRaw);
+      optionsFrom = cursor + 1;
+      optionsOpaque = /[\\#]/.test(withoutComments(optionsRaw));
       cursor = skipTrivia(masked, optionEnd);
     }
     if (masked[cursor] !== '{') continue;
     const listEnd = groupEnd(masked, cursor);
     if (listEnd < 0) continue;
-    const list = text.slice(cursor + 1, listEnd - 1);
+    const list = withoutComments(text.slice(cursor + 1, listEnd - 1));
     if (/[\\#{}]/.test(list)) {
-      push(list.trim(), optionsRaw, index, listEnd, true, 'Package list is not literal; not interpreted by the frontend.');
+      push(list.trim(), optionsRaw, optionsFrom, index, listEnd, true, 'Package list is not literal; not interpreted by the frontend.');
       continue;
     }
     const reason = condition ? 'Declared under a conditional; not interpreted by the frontend.'
       : optionsOpaque ? 'Options are not literal; not interpreted by the frontend.' : null;
     for (const part of list.split(',')) {
       const name = part.trim();
-      if (name) push(name, optionsRaw, index, listEnd, Boolean(reason), reason);
+      if (name) push(name, optionsRaw, optionsFrom, index, listEnd, Boolean(reason), reason);
     }
   }
   return records;
@@ -359,7 +393,10 @@ export function exportDocument({ start, end, eol }, body, options) {
     preamble=preamble.replace(/^\\begin\{document\}/m,()=>declaration+eol+'\\begin{document}');
   }
   const metadata = withoutComments(start);
-  if (/\\title\s*\{/.test(metadata) && !hasTitleCommand(body)) {
+  // titlepages is a collection of example title-page commands, not a
+  // \maketitle provider. Its presence must not turn a \\title declaration into
+  // an invented standard title page in the exported source.
+  if (/\\title\s*\{/.test(metadata) && !hasTitleCommand(body) && !titlePageProviders(start).titlepages) {
     body = '\\maketitle' + eol + eol + body;
   }
   const separator = body && !body.endsWith('\n') ? eol : '';

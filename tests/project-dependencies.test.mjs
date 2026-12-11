@@ -39,6 +39,21 @@ test('1D unsupported resources surface source ranges without generating attachme
   }
  }
 });
+test('missing Lyryx style is a source error for an active package declaration',()=>{
+ const source=[
+  '\\documentclass{book}',
+  '% \\usepackage{LyryxMathStyle}',
+  '\\iffalse\\RequirePackage{LyryxMathStyle}\\fi',
+  '\\usepackage{geometry,LyryxMathStyle}',
+  '\\begin{document}Body.\\end{document}',
+ ].join('\r\n');
+ assert.deepEqual(sourceDiagnostics(source),[]);
+ const entries=sourceDiagnostics(source,{missingLyryxStyle:true});
+ assert.equal(entries.length,1);
+ assert.equal(entries[0].severity,'error');
+ assert.equal(entries[0].from,source.lastIndexOf('LyryxMathStyle'));
+ assert.equal(source.slice(entries[0].from,entries[0].to),'LyryxMathStyle');
+});
 test('literal dependency metadata excludes comments and verbatim and records pending macros',()=>{
  const scan=scanDependencies('% \\input{ignored}\n\\documentclass{article}\n\\input{sections/a}\n\\include{missing}\n\\addbibresource{refs.bib}\n\\includegraphics[width=2cm]{image}\n\\input{\\chapterpath}\n\\begin{verbatim}\n\\input{ignored}\n\\end{verbatim}');
  assert.equal(scan.document,true);assert.equal(scan.dependencies.length,5);

@@ -1,0 +1,14 @@
+\documentclass{article}
+\usepackage{amsmath}
+\newenvironment{subsec}[1]{\vspace{\topsep}
+\refstepcounter{equation}\theequation.\ \textit{#1.}}{\vspace{\topsep}}
+\begin{document}
+\section{Main}
+\begin{subsec}{A title}
+	Editable body with $y = mx + b$.
+	\begin{equation}\label{eq:one}
+		a+b=c
+	\end{equation}
+\end{subsec}
+Refer to equation~\eqref{eq:one}.
+\end{document}

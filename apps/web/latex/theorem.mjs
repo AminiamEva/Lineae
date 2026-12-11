@@ -354,6 +354,21 @@ export function setTheoremSource(preamble=''){
   return currentEnvironments;
 }
 
+// Loaded class/style files may declare kinds the preamble text does not show;
+// merge those names into the same registry instead of replacing it.
+export function registerTheoremKinds(theorems){
+  const merged=new Map(currentEnvironments??[]);
+  for(const [name,entry] of theorems??[])
+    if(!merged.has(name))merged.set(name,{env:name,title:entry?.title??''});
+  currentEnvironments=merged;
+}
+export function theoremKindTitle(kind){
+  return Object.hasOwn(theoremNames,kind)?theoremNames[kind]:(currentEnvironments?.get(kind)?.title??'');
+}
+export function isTheoremKind(kind){
+  return Object.hasOwn(theoremNames,kind)||Boolean(currentEnvironments?.has(kind));
+}
+
 export function setRestatableSource(source=''){
   restatableMacros=new Map();
   const text=String(source??'');
@@ -389,6 +404,9 @@ function knownKind(kind,declared){
 }
 
 export function theoremParts(source,declared=currentEnvironments) {
+  // 2F callers pass {kinds}; keep 2A's preamble-parsed names too.
+  if(declared&&!declared.has&&declared.kinds)
+    declared=new Set([...declared.kinds,...(currentEnvironments?.keys()??[])]);
   const trimmed=String(source).trim();
   const start=String(source).indexOf(trimmed);
   if(start<0)return null;

@@ -893,9 +893,12 @@ export function installParagraphLayout(editor,profile){
       const boxRect=inlineTheorem?container.getBoundingClientRect():elementRect;
       const leftInset=parseFloat(boxStyle.paddingLeft)+parseFloat(boxStyle.borderLeftWidth);
       const rightInset=parseFloat(boxStyle.paddingRight)+parseFloat(boxStyle.borderRightWidth);
-      const baseWidth=(topLevel?cssLengthPx(classFrame.lineWidth):0)||boxRect.width/zoom-leftInset-rightInset;
+      const titleShape=profile.engine==='xelatex'&&node.type.name==='heading'&&style.getPropertyValue('--tex-title-shape');
+      const baseWidth=(topLevel&&!titleShape?cssLengthPx(classFrame.lineWidth):0)||boxRect.width/zoom-leftInset-rightInset;
       const displayContinuation=profile.engine==='xelatex'&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
       let indent=displayContinuation?0:parseFloat(style.textIndent)||0;
+      if(titleShape==='hang')indent=0;
+      if(titleShape==='block')indent=parseFloat(style.getPropertyValue('--tex-title-label-advance'))||0;
       if(inlineTheorem){
         const first=element.getClientRects()[0];
         if(!first)return false;
@@ -953,7 +956,8 @@ export function installParagraphLayout(editor,profile){
       function decorate({items,trailingSpaces,style:paragraphFont}){
         const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
         const wrapOptions=wraps.length?{...scoped,tolerance:9999}:scoped;
-        const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
+        const ragged=profile.engine==='xelatex'&&isHeading&&style.getPropertyValue('--tex-title-ragged')==='1';
+        const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
         if(!plan){if(active.length)consume(estimate());return;}
         // The token stream ends with infinite glue and a forced penalty. If the
         // optimizer leaves them on a trailing line with no text, rendering a

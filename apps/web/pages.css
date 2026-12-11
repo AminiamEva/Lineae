@@ -311,12 +311,32 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .table-insert-row:hover { background:var(--lineae-hover); }
 .ProseMirror blockquote { margin:.6em 0; padding-left:1em; border-left:3px solid var(--lineae-divider); }
 .ProseMirror blockquote[data-latex-environment] { border-left:0; padding:0; }
+.ProseMirror blockquote[data-latex-environment="appendices"] { margin:0; }
+/* \appendixpage: chapter classes use a part-like page title, article classes a
+   part-like in-flow heading. Both print \appendixpagename, not \appendixtocname. */
+.ProseMirror blockquote[data-appendix-page-title]:not([data-appendix-page-mode="chapter"])::before {
+  content:attr(data-appendix-page-title); display:block; font-weight:700;
+  font-size:2.05em; line-height:1.2; margin:4ex 0 3ex; text-align:left;
+}
+.ProseMirror blockquote[data-appendix-page-mode="chapter"]::before,
+.ProseMirror .appendix-start-page {
+  font-size:2.5em; font-weight:700; line-height:1.2; text-align:center; margin:4ex 0 3ex;
+}
+/* The `title` option only adds \appendixname before article appendix \section
+   headings; chapter classes already print it from \@chapapp. */
+.document-page .ProseMirror [data-appendix-section-prefix][data-section-number]::before {
+  content:attr(data-appendix-section-prefix) " " attr(data-section-number);
+}
 .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:2em; text-align:justify; }
 .ProseMirror blockquote[data-latex-environment="abstract"]::before { content: attr(data-abstract-name); display:block; text-align:center; font-weight:700; font-size:1.2em; margin:0 0 1em; }
 .ProseMirror blockquote[data-latex-environment="center"],
 .ProseMirror blockquote[data-latex-environment="center*"],
 .ProseMirror blockquote[data-latex-environment="tightcenter"],
-.ProseMirror blockquote[data-latex-environment="centering"] { text-align:center; }
+.ProseMirror blockquote[data-latex-environment="centering"],
+.ProseMirror blockquote[data-latex-environment="heading"] { text-align:center; }
+.ProseMirror blockquote[data-latex-environment="heading"] { margin-block:0 .5em; }
+.ProseMirror blockquote[data-latex-environment="subsect"]::before { content:"Subsection " attr(data-environment-heading); display:block; font-weight:700; }
+.ProseMirror blockquote[data-latex-environment="subsec"]::before { content:attr(data-environment-heading) "."; display:block; font-style:italic; }
 .document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="spacing"],[data-latex-environment="doublespace"],[data-latex-environment="fullwidth"],[data-latex-environment="center*"],[data-latex-environment="tightcenter"]) { margin:0; }
 .document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="spacing"],[data-latex-environment="doublespace"],[data-latex-environment="fullwidth"]) > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 .document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="fullwidth"] > p:first-child { text-indent:0; }
@@ -405,6 +425,14 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 #document-meta .doc-title { font-size:1.728em; font-weight:400; line-height:1.2; min-height:1.2em; }
 #document-meta .doc-author { font-size:1.2em; opacity:1; line-height:1.2; min-height:1.2em; }
 #document-meta .doc-date {
+  position:relative;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:inherit;
+  font-family:inherit;
+  font-weight:inherit;
+  cursor:pointer;
   font-size:var(--tex-title-date-size,1em);
   opacity:1;
   line-height:1.2;
@@ -412,9 +440,11 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   /* Keep the title block's reserved date space based on the body size. */
   margin-block-end:calc(1.2 * (var(--tex-font-size) - var(--tex-title-date-size,var(--tex-font-size))));
 }
-#document-meta .doc-title:empty::before,#document-meta .doc-author:empty::before,#document-meta .doc-date:empty::before { content:attr(data-placeholder); opacity:.35; }
+#document-meta .doc-title:empty::before,#document-meta .doc-author:empty::before { content:attr(data-placeholder); opacity:.35; }
 #document-meta .doc-title,#document-meta .doc-author,#document-meta .doc-date { outline:none; border-radius:4px; }
-#document-meta .doc-title:focus,#document-meta .doc-author:focus,#document-meta .doc-date:focus { background:var(--lineae-hover); }
+#document-meta .doc-title:focus,#document-meta .doc-author:focus,
+#document-meta .doc-date:hover,#document-meta .doc-date:focus-visible { background:var(--lineae-hover); }
+#document-meta .doc-date:focus-visible { outline:1px solid var(--lineae-accent-ink); }
 .ProseMirror .toc-block { padding:0; margin:.6em 0; --toc-pnumwidth:1.55em; --toc-tocrmarg:2.55em; --toc-dotsep:.778em; }
 .ProseMirror .toc-page-gap { height:0; margin:0; padding:0; }
 .ProseMirror .toc-title { font-weight:700; font-size:1.44em; margin:.4em 0 .6em; text-align:center; }
@@ -430,26 +460,42 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   min-width:0;
   outline:none;
 }
+.ProseMirror .toc-entry[data-toc-inline="true"] {
+  display:inline; padding:0; margin:0; line-height:inherit;
+}
+.ProseMirror .toc-entry[data-toc-inline="true"] .toc-entry-body,
+.ProseMirror .toc-entry[data-toc-inline="true"] .toc-number,
+.ProseMirror .toc-entry[data-toc-inline="true"] .toc-page { display:inline; text-align:inherit; }
+.ProseMirror .toc-entry[data-toc-inline="true"] .toc-leader { display:none; }
+.ProseMirror .toc-inline-separator { white-space:pre; }
 .ProseMirror .toc-number { align-self:start; min-width:0; text-align:left; white-space:nowrap; }
 .ProseMirror .toc-entry-body { display:flex; align-items:flex-end; min-width:0; }
 .ProseMirror .toc-entry-text { flex:0 1 auto; min-width:0; overflow-wrap:anywhere; }
+.ProseMirror .toc-data { flex:0 1 auto; min-width:0; margin-left:.5em; font-style:italic; font-size:.9em; opacity:.85; }
+.ProseMirror .toc-data[hidden] { display:none; }
+/* Real measured dot glyphs; the script fills only the gap that is left after
+   the title, so a leader can never be painted through the text. */
 .ProseMirror .toc-leader {
   flex:1 1 0;
   align-self:flex-end;
   min-width:0;
-  height:1em;
+  overflow:hidden;
+  white-space:nowrap;
+  line-height:inherit;
   margin:0 0 0 .15em;
-  /* TeX \leaders aligns each leader box to a grid on the line's left edge, so
-     every row shares one dot grid and the dots end at the same x. Anchor the
-     tile at the leader's right edge to reproduce that common grid. */
-  background-image:radial-gradient(circle,currentColor .05em,transparent .055em);
-  background-size:var(--toc-dotsep) 100%;
-  background-position:100% calc(100% + .062em);
-  background-repeat:repeat-x;
+}
+.ProseMirror .toc-leader[data-toc-leader="none"] { display:none; }
+.ProseMirror .toc-leader[data-toc-leader="rule"] {
+  align-self:center;
+  height:0;
+  border-bottom:.4pt solid currentColor;
 }
 .ProseMirror .toc-page { align-self:end; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+.ProseMirror .toc-entry[data-toc-page-numbers="false"] {
+  grid-template-columns:var(--toc-numwidth,2.3em) minmax(0,1fr) 0;
+  padding-right:var(--toc-tocrmarg);
+}
 .ProseMirror .toc-entry[data-toc-special="true"] { font-weight:700; }
-.ProseMirror .toc-entry[data-toc-special="true"] .toc-leader { display:none; }
 .ProseMirror .toc-entry[data-toc-command="part"] {
   grid-template-columns:max-content minmax(0,1fr) var(--toc-pnumwidth);
   column-gap:.5em;
@@ -964,6 +1010,9 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .longtable-section :is(th,td) { padding-block:0; border:0; vertical-align:top; }
 .longtable-section p { margin:0; text-indent:0; position:relative; top:var(--section-baseline-adjust); }
 .document-sheet { position:relative; flex:0 0 var(--page-height,11in); width:100%; background:var(--lineae-document-paper); box-shadow:0 2px 14px var(--lineae-shadow-soft); }
+/* background.sty material is a page object, painted by TikZ behind the text.
+   It must never colour the editor workspace outside this sheet. */
+.document-page-background-material { position:absolute; inset:0; z-index:0; display:grid; place-items:center; overflow:hidden; pointer-events:none; user-select:none; white-space:pre-wrap; text-align:center; transform-origin:center center; font:var(--tex-font-size)/var(--tex-line-height) var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
 .document-page-header,
 .document-page-footer {
   position:absolute;
@@ -977,6 +1026,18 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   pointer-events:none;
 }
 .document-page-header { top:var(--page-header-top); }
+.document-geometry-frame { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+/* Unmodified Latin Modern Sans from TeX Live, under the adjacent GUST license. */
+@font-face { font-family:"Latin Modern Sans"; src:url("./assets/fonts/latin-modern/lmsans10-regular.otf") format("opentype"); font-display:swap; }
+@font-face { font-family:"Latin Modern Sans"; src:url("./assets/fonts/latin-modern/lmsans10-oblique.otf") format("opentype"); font-style:oblique; font-display:swap; }
+@font-face { font-family:"Latin Modern Sans"; src:url("./assets/fonts/latin-modern/lmsans10-bold.otf") format("opentype"); font-weight:700; font-display:swap; }
+@font-face { font-family:"Latin Modern Sans"; src:url("./assets/fonts/latin-modern/lmsans10-boldoblique.otf") format("opentype"); font-style:oblique; font-weight:700; font-display:swap; }
+@font-face { font-family:"Latin Modern Sans 12"; src:url("./assets/fonts/latin-modern/lmsans12-regular.otf") format("opentype"); font-display:swap; }
+@font-face { font-family:"Latin Modern Sans 12"; src:url("./assets/fonts/latin-modern/lmsans12-oblique.otf") format("opentype"); font-style:oblique; font-display:swap; }
+@font-face { font-family:"Latin Modern Sans 9"; src:url("./assets/fonts/latin-modern/lmsans9-regular.otf") format("opentype"); font-display:swap; }
+@font-face { font-family:"Latin Modern Sans 9"; src:url("./assets/fonts/latin-modern/lmsans9-oblique.otf") format("opentype"); font-style:oblique; font-display:swap; }
+@font-face { font-family:"Latin Modern Sans 17"; src:url("./assets/fonts/latin-modern/lmsans17-regular.otf") format("opentype"); font-display:swap; }
+@font-face { font-family:"Latin Modern Sans 17"; src:url("./assets/fonts/latin-modern/lmsans17-oblique.otf") format("opentype"); font-style:oblique; font-display:swap; }
 .document-page-header > span { translate:0 -0.17em; }
 .document-page-footer { bottom:var(--page-footer-bottom); align-items:end; }
 .document-page-header::after {
@@ -2241,6 +2302,11 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
    width; \newpage, \thispagestyle{empty} and \setcounter stay with XeLaTeX. */
 .document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] { margin:0; }
 .document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
+/* Standard titlepage and titling's titlingpage: ordinary body paragraphs on
+   the full text width; \newpage, \thispagestyle{empty} and \setcounter stay
+   with XeLaTeX. The environment name is never rewritten into the other. */
+.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="titlepage"],[data-latex-environment="titlingpage"]) { margin:0; }
+.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="titlepage"],[data-latex-environment="titlingpage"]) > p[data-indent="true"] { text-indent:var(--tex-paragraph-indent); }
 /* fleqn starts the current display at the class \mathindent; leqno moves the
    number to the left margin. Only these local display parameters change: the
    equation counter and references stay with XeLaTeX. */
@@ -2443,7 +2509,19 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 @media(prefers-reduced-motion:reduce){.file-load-progress span::before,.file-load-progress::after{animation:none}}
 .ProseMirror[data-lua-document] [data-math-view]:focus-within { outline:1px solid var(--lineae-accent-ink); background-color:var(--lineae-selected); border-radius:3px; }
 
-[data-formatting-marks=true] .doc-date:not([hidden])::after { content:'¶'; color:var(--lineae-muted); font-size:.72em; position:absolute; margin-inline-start:.25em; }
+@media screen {
+  body:has(.document-page[data-formatting-marks=true]) [data-date-mark]::after {
+    content:attr(data-date-mark);
+    position:absolute;
+    inset-inline-start:100%;
+    margin-inline-start:.3em;
+    color:var(--lineae-paper-guide);
+    font-size:.72em;
+    white-space:nowrap;
+    pointer-events:none;
+    user-select:none;
+  }
+}
 
 .home-ribbon .ribbon-group:not(:last-child)::after {
   content:""; position:absolute; right:-1px; top:4px; bottom:4px;

@@ -27,6 +27,14 @@ export function documentLayoutBlocks(editable){
       Array.from(element.children).forEach((child,childIndex)=>{
         elements.push(child);selectors.push(selector+'>:nth-child('+(childIndex+1)+')');
       });
+    }else if(element.matches('[data-latex-environment="appendices"]')){
+      // The appendices wrapper owns only \begin/\end bytes; its headings and
+      // paragraphs are ordinary page-flow blocks and must paginate individually.
+      // The chapter-class \appendixpage title is a flow widget, so the first
+      // appendix chapter can force its own page without stranding the title.
+      Array.from(element.children).forEach((child,childIndex)=>{
+        elements.push(child);selectors.push(selector+'>:nth-child('+(childIndex+1)+')');
+      });
     }else{elements.push(element);selectors.push(selector);}
   });
   return {elements,selectors};

@@ -13,6 +13,7 @@ import {textCommands} from '../../latex/inline.mjs';
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import {serializeSourceFigure,tikzDrawingRanges} from '../../latex/images.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
+import {serializeCustomList} from '../../latex/custom-lists.mjs';
 import {parseTableFloat,sizeCommand} from '../../latex/table-floats.mjs';
 import {markedRuns} from './native-text/prose-runs.mjs';
 import {kernelPictureUnit,pictureLabelChange} from '../../latex/picture.mjs';
@@ -116,7 +117,9 @@ function projectBlocks(text, doc, options) {
   if (!parsed) return null;
   const styled=doc.content.some(function containsStyle(node){
     return node.attrs?.environmentColor||node.attrs?.paragraphColor||node.attrs?.tblrStyle?.backgroundColor||
-      node.marks?.some(mark=>mark.type==='latexStyle')||node.content?.some(containsStyle);
+      node.marks?.some(mark=>mark.type==='latexStyle')||
+      (node.type==='blockquote'&&node.attrs?.latexEnvironment==='appendices')||
+      node.content?.some(containsStyle);
   });
   const definitions=styled?loadEnvironmentDefinitions(parsed.start):null;
   let colors=definitions?colorContext(parsed.start,definitions.packages):null;
@@ -590,10 +593,13 @@ function typedProseChange(block,before,after) {
   let first=0,left=old.length,right=next.length;
   while(first<left && first<right && same(old[first],next[first]))first++;
   while(first<left && first<right && same(old[left-1],next[right-1])){left--;right--;}
-  if(left-first>1 || right-first>1 || (left===first && right===first))return null;
-  const removed=first<left?old[first]:null, inserted=first<right?next[first]:null;
-  if((removed && removed.type!=='text') || (inserted && inserted.type!=='text') ||
-      (removed && inserted && !same(removed.marks,inserted.marks)))return null;
+  const changed=[...old.slice(first,left),...next.slice(first,right)];
+  if(!changed.length)return null;
+  // Keeping a typed space in its own run can split a text node in two.
+  // Verify that all affected text still has the same author formatting.
+  const formatting=node=>(node.marks??[]).filter(mark=>mark.type!=='typedSpace');
+  const marks=formatting(changed[0]);
+  if(changed.some(node=>node.type!=='text'||!same(formatting(node),marks)))return null;
   const previous=serialize(before).slice(0,-2);
   // The importer trims outer source trivia before interpreting comments.
   // A tab between two comments is real rich content. An identical indent
@@ -1031,6 +1037,11 @@ function markedInlineProseChanges(block,nodes) {
       if(old.type!=='hardBreak'||JSON.stringify(old)!==JSON.stringify(next))return null;
       continue;
     }
+    if(part.kind==='atom'&&part.type==='dateCommand'){
+      if(old.type!=='text'||!old.marks?.some(mark=>mark.type==='dateCommand')||
+        serialize(old)!==part.source||JSON.stringify(old)!==JSON.stringify(next))return null;
+      continue;
+    }
     if(part.kind==='reference'||part.kind==='atom'){
       if(old.type!==part.type||serialize(old)!==part.source||JSON.stringify(old)!==JSON.stringify(next))return null;
       continue;
@@ -1112,6 +1123,7 @@ function patchBlock(block,nodes) {
       ...(node.attrs?.environmentSource?[node.attrs.environmentSource.source]:[]),...environments(node.content??[])]);
     if(JSON.stringify(environments(JSON.parse(block.snapshot)).sort())!==JSON.stringify(environments(nodes).sort()))return null;
     const unsafe=node=>Boolean(node.attrs?.environmentSource&&serializeTextEnvironment(node,serialize)===null)||
+      Boolean(node.attrs?.customListSource&&serializeCustomList(node,serialize)===null)||
       Boolean(node.type==='documentImage'&&node.attrs?.figureSource&&serializeSourceFigure(node.attrs)===null)||
       Boolean(node.type==='table'&&node.attrs?.tblr&&serializeTblr(node,serialize)===null)||
       Boolean(node.type==='table'&&node.attrs?.longtable&&serializeSourceTable(node,serialize,'longtable')===null)||

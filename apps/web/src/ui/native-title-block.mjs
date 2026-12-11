@@ -1,24 +1,12 @@
 import {placedRow,placedRowIndex} from '../typesetting/rtex/placed-rows.mjs';
-import {textCommands} from '../../latex/inline.mjs';
+import {literalTitleValue} from '../../latex/document-metadata.mjs';
+import {askText} from '../editor/dialog.js';
 import {t} from './i18n.mjs';
 
 const fieldNames=['title','author','date'];
 const label=key=>({title:t('标题','Title'),author:t('作者','Author'),date:t('日期','Date')})[key];
 const encoder=new TextEncoder();
 const normalized=text=>text.normalize('NFKC').replace(/\s/g,'');
-
-// Only decode literal spellings which the text serializer can represent.
-// TeX expressions belong to their source editor (including author affiliations).
-export function literalTitleValue(raw=''){
-  let value='',end=0;
-  for(const match of raw.matchAll(/\\([a-zA-Z]+)\{\}|\\([{}%$&#_])|([^\\{}%$&#_^\r\n]+)/g)){
-    if(match.index!==end)return null;
-    if(match[1]&&!Object.hasOwn(textCommands,match[1]))return null;
-    value+=match[1]?textCommands[match[1]]:match[2]??match[3].replace(/~/g,'\u00a0');
-    end=match.index+match[0].length;
-  }
-  return end===raw.length?value:null;
-}
 
 function rowBox(row){
   const {dl,line}=row,w=dl.page_width,h=dl.page_height;
@@ -63,7 +51,7 @@ export function measuredTitleBoxes(model,frame,spans){
   let i=0;
   for(const key of fieldNames){
     const raw=model.fields[key]?.value;
-    const dynamic=key==='date'&&(raw===undefined||raw==='\\today');
+    const dynamic=key==='date'&&(raw===undefined||raw.trim()==='\\today');
     if(!dynamic&&!raw)continue;
     const literal=dynamic?null:literalTitleValue(raw);
     if(literal!==null&&!normalized(literal))continue;
@@ -131,16 +119,30 @@ export function installNativeTitleBlock({pages,context,commit,metrics,fontSize,e
     Object.assign(input.style,{left:(rect.left+box.x*rect.width)+'px',top:(rect.top+box.y*rect.height)+'px',
       fontSize:size+'px',width:width+'px'});
   }
+  async function editDate(owner,initial){
+    const value=await askText(label('date'),initial);
+    const current=context();
+    if(!enabled()||owner.id!==current?.id||owner.model.source!==current.model?.source)return;
+    if(value!==null&&(value!==initial||!owner.model.fields.date?.value.trim())){
+      if(!commit(owner,'date',value)){message();return;}
+      invalidate();
+    }
+    restore(owner);
+  }
   function open(key){
     if(!enabled())return false;
     const owner=context(),model=owner?.model,raw=model?.fields[key]?.value;
-    const dynamic=key==='date'&&(raw===undefined||raw==='\\today');
     const measured=shown?.boxes[key]?.[0];
-    const initial=dynamic?(measured?.text??(raw??'\\today')):literalTitleValue(raw??'');
+    const initial=key==='date'&&(!raw?.trim()||raw.trim()==='\\today')?'\\today':literalTitleValue(raw??'');
     if(!model||initial===null||key==='author'&&model.make===null&&!model.fields.title&&!owner.createdBlank){
       close();message();return true;
     }
     leaveBody();notice.hidden=true;
+    if(key==='date'){
+      close();
+      void editDate(owner,initial);
+      return true;
+    }
     session={key,owner,initial,anchor:measured??fallback().boxes[key]?.[0]??fallback().boxes.author[0]};
     input.value=initial;input.placeholder=label(key);input.setAttribute('aria-label',label(key));input.hidden=false;
     position();input.focus({preventScroll:true});input.select();
@@ -167,17 +169,21 @@ export function installNativeTitleBlock({pages,context,commit,metrics,fontSize,e
     shown=result;
     lastWidth=sheet.getBoundingClientRect().width;
     for(const key of fieldNames){
-      if(key==='date')continue;
-      for(const box of result.boxes[key]??[]){
+      const boxes=result.boxes[key]??[];
+      for(const box of boxes){
         const b=document.createElement('button');
         b.type='button';b.className='native-title-hit';b.dataset.field=key;
         b.setAttribute('aria-label',label(key));
         if(!box.text)b.textContent=label(key);
+        if(key==='date'&&box===boxes.at(-1)){
+          const date=model.fields.date?.value;
+          b.dataset.dateMark=date===undefined||date.trim()==='\\today'?'\\today ¶':'¶';
+        }
         const h=box.height*100+'%';
         Object.assign(b.style,{left:box.x*100+'%',top:box.y*100+'%',height:h,width:box.width?box.width*100+'%':'auto',
           fontSize:box.height*sheet.getBoundingClientRect().height/1.2+'px'});
         b.addEventListener('pointerdown',event=>{
-          if(event.button!==0)return;
+          if(event.button!==0||key==='date')return;
           event.preventDefault();
           if(context()?.model?.source===model.source)open(key);
         });

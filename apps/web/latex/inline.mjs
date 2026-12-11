@@ -41,6 +41,7 @@ import {referenceAt} from './reference-commands.mjs';
 import {readBreakableWord} from './breakable-word.mjs';
 import {group as balancedGroup,trivia} from './tblr.mjs';
 import {colorHex,inlineColorCommand,mixedColor,texColor} from './colors.mjs';
+import {dateTimeCommandAt,dateTimePreview} from './date-time.mjs';
 
 const trailingSpace = /^(?:[ \t]+|\r?\n[ \t]*)/;
 const sizeDeclarationPattern = /^\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![A-Za-z])/;
@@ -219,6 +220,16 @@ export function parseInline(source, depth = 0, options = {}) {
       const command = rest.match(textCommandPattern);
       if (command && Object.hasOwn(textCommands,command[1])) {
         emit({textCommand:command[1]}); cursor+=command[0].length; continue;
+      }
+
+      const dateTime = dateTimeCommandAt(rest);
+      if (dateTime) {
+        const text = dateTimePreview(dateTime.raw);
+        if (text !== dateTime.raw) {
+          emit({dateCommand:{source:dateTime.raw,text}});
+          cursor += dateTime.end;
+          continue;
+        }
       }
 
       if (rest[0] === '~') { emit('\u00A0'); cursor += 1; continue; }

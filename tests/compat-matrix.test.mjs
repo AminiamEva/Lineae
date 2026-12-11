@@ -132,6 +132,11 @@ test('XeLaTeX package parameters consume literal options and preserve unmapped A
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
+  'appendix-step10-alone.tex',            // appendices scope stays source-backed with Raw example
+  'appendix-step10-article.tex',
+  'appendix-step10-book.tex',
+  'appendix-step10-page.tex',
+  'appendix-step10-toc.tex',
   'unknown-env/original-opaque.tex',      // unknown environment stays Raw
   'environments/step7-boxes.tex',
   'chinese/math-mixed.tex',                // literal skip assignments remain Source text
@@ -153,10 +158,36 @@ const EXPECTED_MIXED = new Set([
   'xelatex-2a/amsart-theorems.tex',
   'xelatex-2a/ctex-theorems.tex',
   'xelatex-2a/ntheorem-symbol.tex',
+  'custom-step14-heading.tex',
+  'custom-step14-keepfromtoc.tex',
+  'custom-step14-parag.tex',
+  'custom-step14-subsec.tex',
+  'custom-step14-subsect.tex',
+  'custom-step14-textblock.tex',
+  'date-step12-datetime2-engb.tex',
+  'date-step12-eukdate.tex',
+  'date-step12-isodate.tex',
+  'date-step12-time.tex',
+  'endnotes-step10.tex',
+  'textpos-step11.tex',
+  'title-step13-standard-en.tex',
+  'title-step13-standard-mixed.tex',
+  'title-step13-standard-zh.tex',
+  'title-step13-titling-en.tex',
+  'title-step13-titling-mixed.tex',
+  'title-step13-titling-zh.tex',
+  'toc-lof-lot.tex',
+  'toc-step9-titletoc.tex',
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics
   'tex-compat/macros/macros-preservation.tex',     // user macro invocations outside the model
+  'custom-step14-mysection.tex',                   // memoir lcode example with typo
+  'custom-step14-outline.tex',                     // outline example source
+  'custom-step14-overlay.tex',                     // seminar example, Raw by provider context
+  'custom-step14-para.tex',                        // provider unresolved in project chain
+  'custom-step14-prepareformargin.tex',            // KOMA local example, Raw
+  'titlepage-textpos-step11.tex',                  // titlepage-level textpos sample
 ]);
 
 const fixtures = resolve('tests/fixtures');

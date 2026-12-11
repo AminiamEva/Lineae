@@ -7,7 +7,8 @@ import {decodeProse} from './editor/native-text/prose-runs.mjs';
 import {tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
 import {nativeMathCommandNames,nativeOperatorBody,projectMath} from './editor/native-math/source.mjs';
 import {nativeMathContext} from './editor/native-math/resolve.mjs';
-import {documentMetadata,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
+import {documentMetadata,literalTitleValue,writeDocumentMetadata,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
+import {expandDateTimeMacros,normalizeClock,readDateTimeProfile,setDateTimeProfile} from '../latex/date-time.mjs';
 import {resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
 import {isBlock1dOpaqueEnvironment,literalEnvironmentClose,plainCommentParagraphs,sourceStructure} from '../latex/source-structure.mjs';
@@ -84,7 +85,7 @@ import { decorateToolbar, applyToolbarDescriptions, icon } from './editor/icons.
 import { PaperBehavior } from './editor/paper-behavior.js';
 import { MathNode, MathBlock, configureMathFences, focusInsertedOperator, focusMathKeyboard, insertFormula, isMathOperatorWithBody, mathEnvironment, mathPositionPath, mathOffsetAtPath, toggleDisplayStyle } from './editor/math-node.js';
 import { MathGlue } from './editor/math-glue.js';
-import { Ref, Label, Cite, Footnote, TableOfContents, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline } from './editor/references.js';
+import { Ref, Label, Cite, Footnote, TableOfContents, ListOfFigures, ListOfTables, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline } from './editor/references.js';
 import { createCitationLibrary, openCitationPanel } from './editor/citation-library.js';
 import { installProjectExplorer } from './project/explorer.js';
 import { applyCitationRenames } from '../bib/index.mjs';
@@ -113,7 +114,7 @@ import {
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath, projectDependencies } from './editor/project-zip.mjs';
 import { attachedPackagePaths } from './project/reference-paths.mjs';
-import { theoremNames, setTheoremSource, setRestatableSource } from '../latex/theorem.mjs';
+import { isTheoremKind, registerTheoremKinds, theoremKindTitle, theoremNames, setTheoremSource, setRestatableSource } from '../latex/theorem.mjs';
 import { MultiSelection } from './editor/multi-selection.js';
 import { installSpaceOverlay } from './editor/space-overlay.js';
 import {resolveEngine} from './typesetting/engine-resolution.mjs';
@@ -311,6 +312,16 @@ const TextCommand = Mark.create({
   } }],
   renderHTML: ({ mark }) => ['span', { 'data-text-command': mark.attrs.name }, 0],
 });
+const DateCommand = Mark.create({
+  name: 'dateCommand',
+  inclusive: false,
+  addAttributes: () => ({ source: { default: null } }),
+  parseHTML: () => [{ tag: 'span[data-date-command]', getAttrs: element => {
+    const source = element.dataset.dateCommand;
+    return typeof source === 'string' && source ? { source } : false;
+  } }],
+  renderHTML: ({ mark }) => ['span', { 'data-date-command': mark.attrs.source }, 0],
+});
 function insertTextCommand(name) {
   editor.chain().focus().insertContent({ type: 'text', text: textCommands[name], marks: [{ type: 'textCommand', attrs: { name } }] }).run();
 }
@@ -318,9 +329,16 @@ const TheoremBlock = Node.create({
   name:'theoremBlock',group:'block',content:'block+',defining:true,
   addAttributes:()=>({kind:{default:'theorem'},title:{default:null},begin:{default:null},end:{default:null},
     restatable:{default:null},restatableStar:{default:false}}),
-  parseHTML:()=>[{tag:'section[data-theorem]',getAttrs:element=>element.dataset.theorem?{kind:element.dataset.theorem,title:element.dataset.theoremTitle||null}:false}],
-  renderHTML:({node})=>['section',{'data-theorem':node.attrs.kind,'data-theorem-title':node.attrs.title??'',
-    'data-theorem-heading':(theoremNames[node.attrs.kind]??node.attrs.kind)+(node.attrs.title?' ('+node.attrs.title+')':'')+'.'},0],
+  parseHTML:()=>[{tag:'section[data-theorem]',getAttrs:element=>{
+    const kind=element.dataset.theorem;
+    return kind&&isTheoremKind(kind)?{kind,title:element.dataset.theoremTitle||null}:false;
+  }}],
+  renderHTML:({node})=>{
+    const title=theoremKindTitle(node.attrs.kind);
+    const heading=(title||node.attrs.title)?title+(node.attrs.title?' ('+node.attrs.title+')':'')+'.':'';
+    return ['section',{'data-theorem':node.attrs.kind,'data-theorem-title':node.attrs.title??'',
+      ...(heading?{'data-theorem-heading':heading}:{})},0];
+  },
 });
 // A \macro replay from thmtools restatable: the theorem body lives once in its
 // definition, so this block only shows the replayed head and the command.
@@ -988,7 +1006,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -1356,6 +1374,18 @@ function splitBlocks(text) {
   splitMapping={doc,projection,blocks};
   return blocks;
 }
+function missingLyryxStyle() {
+  if(activeEngine!=='xelatex')return false;
+  const style=path=>path.split('/').at(-1)==='LyryxMathStyle.sty';
+  const files=projectExplorer?.model?.files;
+  return files
+    ? ![...files.values()].some(file=>!file.missing&&style(file.path))
+    : !projectAssets().some(([path])=>style(path));
+}
+function refreshPackageProblems() {
+  sourceView.updatePackageProblems();
+  documentStatus?.updatePackageProblems();
+}
 const sourceView = createSourceWorkspace({
   configurableKeys: true,
   page: documentPage,
@@ -1373,6 +1403,7 @@ const sourceView = createSourceWorkspace({
     return (blocks.find(entry => editor.view.nodeDOM(entry.last)?.getBoundingClientRect?.().bottom > y) ?? blocks.at(-1))?.from;
   },
   getPreferences:()=>config.value,
+  missingLyryxStyle,
   onSourceFontChange:value=>{if(config.value.interface.sourceFontSize!==value)config.updateInterface({sourceFontSize:value});},
   render: text => {
     if (projectFileKind === 'bib') return;
@@ -1535,11 +1566,20 @@ function standaloneParagraphEdit(tr) {
         node.marks.every(mark=>['breakableWord','typedSpace'].includes(mark.type.name)))));
   return inline ? a.index(0) : -1;
 }
+let writebackNotice;
 function refuseStandaloneWriteback() {
   const status=document.querySelector('#status');
-  status.hidden=false;
-  status.textContent=t('该修改无法无损回写，请在源码中编辑；原文已保留。','This edit cannot round-trip safely. Edit the source; original text is preserved.');
+  if(!status.querySelector('.file-conflict-actions')){
+    writebackNotice=t('该修改无法无损回写，请在源码中编辑；原文已保留。','This edit cannot round-trip safely. Edit the source; original text is preserved.');
+    showStatusNotice(status,writebackNotice);
+  }
   return false;
+}
+function clearWritebackNotice() {
+  if(!writebackNotice)return;
+  const status=document.querySelector('#status');
+  if(status.textContent===writebackNotice)status.hidden=true;
+  writebackNotice=null;
 }
 const nativeParagraphTransitions=new NativeTransitionHistory();
 const standaloneSourceHistory=new StandaloneSourceHistory();
@@ -1699,17 +1739,11 @@ editor.registerPlugin(new Plugin({
           sourceProjection(importedSource,transaction.before.toJSON(),{fragment:projectFileKind==='tex'});
         if(!base)return true;
         const changes=richSourceChanges(base,transaction.doc.toJSON(),{editProse:true});
-        if(!changes){
-          sourceView.error(t('该修改无法无损回写，请在源码中编辑；原文已保留','This edit cannot round-trip safely. Edit the source; original text is preserved.'));
-          return false;
-        }
+        if(!changes)return refuseStandaloneWriteback();
         const draft=[...changes].sort((a,b)=>b.from-a.from).reduce((value,change)=>
           value.slice(0,change.from)+change.insert+value.slice(change.to),importedSource);
         const next=sourceProjection(draft,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
-        if(!next){
-          sourceView.error(t('该修改无法无损回写，请在源码中编辑；原文已保留','This edit cannot round-trip safely. Edit the source; original text is preserved.'));
-          return false;
-        }
+        if(!next)return refuseStandaloneWriteback();
         transaction.setMeta('standaloneParagraph',{draft,changes,projection:next});
         return true;
       }
@@ -1723,15 +1757,13 @@ editor.registerPlugin(new Plugin({
       return refuseStandaloneWriteback();
     }
     const changes = !syncPending && richSourceChanges(projection,transaction.doc.toJSON(),{editProse:true});
-    if (!changes) {
-      sourceView.error(t('该修改无法无损回写，请在源码中编辑；原文已保留','This edit cannot round-trip safely. Edit the source; original text is preserved.'));
-      return false;
-    }
-    return true;
+    return changes ? true : refuseStandaloneWriteback();
   },
 }));
 editor.on('update', ({transaction}) => {
-  if (syncApplying) return;
+  // A filtered transaction can still emit an update without changing the document.
+  if (syncApplying || editor.state.doc===transaction.before) return;
+  clearWritebackNotice();
   const nativeProject=transaction.getMeta('nativeProjectDraft');
   if(nativeProject&&editor.state.doc.eq(transaction.doc)){
     const {project,composition,drafts}=nativeProject;
@@ -1840,6 +1872,7 @@ editor.on('update', ({transaction}) => {
   sourceView.error('');
 });
 let documentParts=parseDocument(DEFAULT_DOCUMENT_SOURCE);
+let currentEnvironmentDefinitions=null;
 let pageSetup=readPageSetup(documentParts.start);
 let typesetPagination;
 let headerFooterPanel;
@@ -1849,12 +1882,12 @@ let imageSelection = null;
 let pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,layoutColumns,layoutLocalColumns;
 function applyFurnitureState(state){
   if(sourceView.hidden){
-    updateNativeLayout(preamble=>writePageFurniture(preamble,state));
+    updateNativeLayout(preamble=>writePageFurniture(preamble,state,activeEngine));
     return;
   }
   const preamble=parseDocument(sourceView.value,{fragment:true})?.start;
   if(!preamble)return;
-  const after=writePageFurniture(preamble,state);
+  const after=writePageFurniture(preamble,state,activeEngine);
   if(after===preamble)return;
   sourceView.applyChanges([{from:0,to:preamble.length,insert:after}]);
   sourceView.flush();
@@ -2092,7 +2125,7 @@ function updateDetachedProjectLayout(project,transform){
 }
 function updatePageSetup(patch){
   const project=projectExplorer?.model;
-  const transform=preamble=>writePageSetup(preamble,mergePageLayout(readPageSetup(preamble),patch));
+  const transform=preamble=>writePageSetup(preamble,mergePageLayout(readPageSetup(preamble,activeEngine),patch),activeEngine);
   if(projectFileKind==='tex'&&project&&project.activeFileId!==project.mainFileId){
     updateDetachedProjectLayout(project,transform);
     return;
@@ -2190,16 +2223,25 @@ function commitNativeTitle(owner,key,value){
   const current=nativeTitleContext();
   if(!current?.model||owner.id!==current.id||owner.model.source!==current.model.source)return false;
   const escaped=key==='date'&&value==='\\today'?value:serialize({type:'text',text:value});
-  if((current.model.fields[key]?.value??'')===escaped)return true;
+  if((current.model.fields[key]?.value??(key==='date'?undefined:''))===escaped)return true;
   const edit=writeNativeTitleField(current.model,key,escaped,current.createdBlank);
   return edit?applyMetadataEdit(current.model.source,edit):false;
 }
 async function editMetadata(key,label) {
   if(nativeTexPreview?.openMetadata?.(key))return;
   const raw=readMeta(key);
-  const current=key==='date'&&raw==='\\today'?raw:metaDisplay(raw);
-  const value=await askText(label,current);
+  const current=key==='date'?(literalTitleValue(raw)??raw).trim():metaDisplay(raw);
+  const initial=key==='date'&&!current?'\\today':current;
+  const generation=documentGeneration;
+  const focus=document.activeElement;
+  const value=await askText(label,initial);
+  if(generation!==documentGeneration)return;
   if(value!==null&&(value!==current||(key==='date'&&!documentMetadata(documentParts.start,key))))writeMeta(key,value);
+  if(key==='date'&&document.activeElement===document.body){
+    if(focus===metaDate&&!metaDate.hidden)metaDate.focus({preventScroll:true});
+    else if(sourceView.hidden)editor.view.focus();
+    else sourceView.focus();
+  }
 }
 function writeMeta(key,value) {
   const escaped=key==='date'&&value==='\\today'?value:serialize({type:'text',text:value});
@@ -2240,7 +2282,8 @@ function persistCitationState() {
 const metaBar=document.createElement('section');metaBar.id='document-meta';
 const metaTitle=document.createElement('div');metaTitle.className='doc-title';
 const metaAuthor=document.createElement('div');metaAuthor.className='doc-author';
-const metaDate=document.createElement('div');metaDate.className='doc-date';
+const metaDate=document.createElement('button');metaDate.type='button';metaDate.className='doc-date';
+metaDate.addEventListener('click',()=>editMetadata('date',t('日期','Date')));
 metaBar.append(metaTitle,metaAuthor,metaDate);documentPage.prepend(metaBar);
 function editMeta(element,key){
   element.contentEditable='true';element.spellcheck=false;
@@ -2258,27 +2301,28 @@ function editMeta(element,key){
 }
 editMeta(metaTitle,'title');editMeta(metaAuthor,'author');
 let metaDateDisplay='';
-function todayText(){
-  const locale=document.documentElement.lang?.toLowerCase().startsWith('zh')?'zh-CN':'en-US';
-  return new Intl.DateTimeFormat(locale,{year:'numeric',month:'long',day:'numeric'}).format(new Date());
-}
-function displayDate(raw){return raw.replace(/\\today\b/g,todayText()).trim();}
-metaDate.contentEditable='false';
+function dateTimeProfile(){return readDateTimeProfile(documentParts.start);}
+function todayText(){return expandDateTimeMacros('\\today',dateTimeProfile(),normalizeClock());}
+function displayDate(raw){return expandDateTimeMacros(raw,dateTimeProfile(),normalizeClock()).trim();}
 function metaDisplay(raw){
   const nodes=importBlocks(raw);
   const text=node=>node.type==='text'?node.text:(node.content??[]).map(text).join('');
   return nodes.some(node=>node.type==='raw')?raw:nodes.map(text).join('');
 }
 function renderMeta() {
-  metaTitle.textContent=metaDisplay(readMeta('title'));
+  const title=readMeta('title');
+  metaTitle.textContent=metaDisplay(title);
   metaAuthor.textContent=metaDisplay(readMeta('author'));
-  const date=documentMetadata(documentParts.start,'date');
-  metaDateDisplay=date?displayDate(date.value):readMeta('title')?todayText():'';
-  metaDate.textContent=metaDateDisplay;
-  metaDate.hidden=!metaDateDisplay;
+  const rawDate=documentMetadata(documentParts.start,'date')?.value??(title?'\\today':'');
+  const expandedDate=expandDateTimeMacros(rawDate,dateTimeProfile(),normalizeClock());
+  const dynamic=expandedDate!==rawDate;
+  const date=(literalTitleValue(expandedDate)??expandedDate).trim();
+  metaDate.textContent=date;
+  metaDate.hidden=!date;
+  metaDate.setAttribute('aria-label',t('编辑日期','Edit date')+' · '+date);
+  metaDate.dataset.dateMark=dynamic?'\\today ¶':'¶';
   metaTitle.dataset.zhPlaceholder='标题';metaTitle.dataset.enPlaceholder='Title';metaTitle.dataset.placeholder=t('标题','Title');
   metaAuthor.dataset.zhPlaceholder='作者';metaAuthor.dataset.enPlaceholder='Author';metaAuthor.dataset.placeholder=t('作者','Author');
-  metaDate.dataset.zhPlaceholder='日期';metaDate.dataset.enPlaceholder='Date';metaDate.dataset.placeholder=t('日期','Date');
 }
 renderMeta();
 const bootstrapEngine=document.documentElement.dataset.typesettingEngine;
@@ -2308,6 +2352,7 @@ function refreshEngine() {
   const resolved=forcedEngine()??engineSettingsState().result.resolvedEngine;
   if (activeEngine!==resolved) {
     activeEngine=resolved;
+    refreshPackageProblems();
     typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
     if(projectFileKind==='tex' && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{(?:subfiles|standalone)\}/.test(documentParts.start))applyPageSetup();
   }
@@ -2386,6 +2431,7 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   const parsed=parseDocument(text, {fragment:projectFileKind === 'tex'});
   if(!parsed || (requireDocumentEnd && projectFileKind!=='tex' && !parsed.end))
     throw new Error(t('无法识别文档','Invalid document'));
+  clearWritebackNotice();
   // A checkpoint restore reloads the exact pre-session text, and a source
   // session re-import reloads text the undo lineage still describes, so the
   // depth-keyed source entries for edits made before the session stay valid
@@ -2406,13 +2452,16 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   // Theorem environments follow the declarations in this document's preamble.
   setTheoremSource(context);
   setRestatableSource(text);
+  setDateTimeProfile(readDateTimeProfile(parsed.start));
   // Project include fragments have no preamble; keep the class of the main file.
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.
   documentParts=parsed;
   const environmentDefinitions=activeEngine==='xelatex'?loadEnvironmentDefinitions(context,{
     readFile:path=>projectExplorer?.model?.files?.get(path)?.draft,
-  }):{packages:[],definitions:new Map()};
+  }):{packages:[],definitions:new Map(),commands:new Map(),theorems:new Map()};
+  currentEnvironmentDefinitions=environmentDefinitions;
+  registerTheoremKinds(environmentDefinitions.theorems);
   let colors=activeEngine==='xelatex'?colorContext(context,environmentDefinitions.packages):null;
   const content=parsed.blocks.flatMap(block=>{
     const nodes=importBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
@@ -2641,12 +2690,12 @@ async function prepareExplicitSave(options={}) {
   // the ZIP export path applies the ctex notice and declaration explicitly.
   return options.autoCtex ? await ensureCtexBeforeSave(snapshot, options) : snapshot;
 }
-let savingFile=false,saveNoticeTimer;
-function showSaveNotice(status,text){
-  clearTimeout(saveNoticeTimer);
+let savingFile=false,statusNoticeTimer;
+function showStatusNotice(status,text){
+  clearTimeout(statusNoticeTimer);
   status.textContent=text;
   status.hidden=false;
-  saveNoticeTimer=setTimeout(()=>{
+  statusNoticeTimer=setTimeout(()=>{
     if(status.textContent===text)status.hidden=true;
   },3200);
 }
@@ -2752,7 +2801,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
       if((copyOnly&&sameFile)||(project&&await isProjectFile(handle,project,filename))){
         const message=chooseAnotherLocation();
         if(status.querySelector('.file-conflict-actions'))status.firstChild.textContent=message;
-        else showSaveNotice(status,message);
+        else showStatusNotice(status,message);
         return false;
       }
       if(!snapshot.isCurrentDocument())return;
@@ -2761,7 +2810,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
       if(!snapshot.isCurrentDocument())return;
       status.hidden=false;
       if(error?.name==='AbortError'){
-        if(!status.querySelector('.file-conflict-actions'))showSaveNotice(status,t('已取消保存','Save cancelled'));
+        if(!status.querySelector('.file-conflict-actions'))showStatusNotice(status,t('已取消保存','Save cancelled'));
         return false;
       }
       const reason=String(error?.message ?? error);
@@ -2779,7 +2828,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
       return false;
     }
     if(!snapshot.isCurrentDocument())return false;
-    if(project){showSaveNotice(status,t('已保存副本','Copy saved'));return true;}
+    if(project){showStatusNotice(status,t('已保存副本','Copy saved'));return true;}
     fileHandle=handle;
     if(handle.name)filename=handle.name;
     const key=await engineStorageKey(filename,new TextEncoder().encode(text),handle).catch(()=>null);
@@ -2790,7 +2839,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
     scheduleDesktopTitle();
     sourceView.refresh();
     const draft=sourceView.hidden?source():sourceView.value;
-    showSaveNotice(status,draft===savedSource ? t('已保存','Saved') :
+    showStatusNotice(status,draft===savedSource ? t('已保存','Saved') :
       t('已保存此前的版本，仍有未保存的更改','Saved snapshot. Newer changes are unsaved.'));
     return true;
   }
@@ -2857,7 +2906,7 @@ async function reloadStandalone(handle){
     const loaded=await readStandalone(file);
     if(before!==currentDocumentText()||!canLeaveDocument())return;
     mountStandalone(file,handle,loaded,standaloneKey);
-    showSaveNotice(document.querySelector('#status'),t('已重新读取','Reloaded from disk'));
+    showStatusNotice(document.querySelector('#status'),t('已重新读取','Reloaded from disk'));
   });
 }
 async function saveProjectCopy(project,file){
@@ -2872,7 +2921,7 @@ async function saveProjectCopy(project,file){
     const link=document.createElement('a');link.href=url;link.download=name;link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  showSaveNotice(document.querySelector('#status'),window.showSaveFilePicker?t('已保存副本','Copy saved'):t('已下载副本','Copy downloaded'));
+  showStatusNotice(document.querySelector('#status'),window.showSaveFilePicker?t('已保存副本','Copy saved'):t('已下载副本','Copy downloaded'));
 }
 let replacingDocument=false;
 function canLeaveDocument(){
@@ -3478,6 +3527,9 @@ const footer=document.createElement('footer');footer.className='document-status'
 const statusItems=document.createElement('div');statusItems.className='document-status-items';
 documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview,
   getSource:()=>projectFileKind==='bib'?'':source(),
+  getEnvironmentDefinitions:()=>currentEnvironmentDefinitions,
+  missingLyryxStyle,
+  showSuggestions:()=>config.value.interface.suggestions,
   openProblems:()=>{if(sourceView.hidden)setSourceMode(true);else sourceView.focusProblems();},
 });
 const saveProgress=document.createElement('span');
@@ -4901,7 +4953,7 @@ function openNativeMeasuredDrawing(drawing){
 function nativeSourceBlocks(){
   const results=[];
   const directives=new Set(['pageBreak','horizontalRule','appendixStart','matterStart',
-    'tableOfContents','layoutCommand','counterDirective']);
+    'tableOfContents','listOfFigures','listOfTables','layoutCommand','counterDirective']);
   const hasSource=node=>['raw','codeBlock'].includes(node.type.name)||directives.has(node.type.name)||
     node.type.name==='paragraph'&&node.childCount===1&&node.firstChild.type.name==='lipsum';
   forEachNativeDocumentBlock(hasSource,(node,position,block,path,text,base,fileId)=>{
@@ -5881,7 +5933,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
   showTextCommands:field=>showCommands(field,'text'),
 });
 editor.on('update',({transaction})=>nativeTexPreview.refresh(transaction));
-onAssetsChanged(()=>nativeTexPreview.refresh());
+onAssetsChanged(()=>{nativeTexPreview.refresh();refreshPackageProblems();});
 const compositionController=createCompositionController({
   explorer:()=>projectExplorer,fileKind:()=>projectFileKind,session:projectDocument,
   engine:()=>activeEngine,
@@ -6056,7 +6108,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
   },
   opened() { templatePicker?.finish(); startPage?.finish(); },
   saved(text) { savedSource = text; sourceView.refresh(); },
-  changed() { nativeTexPreview?.refresh(); },
+  changed() { nativeTexPreview?.refresh();refreshPackageProblems(); },
   error:reportFileError,
   end() {
     clearFileConflict();

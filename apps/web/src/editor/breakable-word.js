@@ -39,7 +39,7 @@ function hasLineWidth(doc,pos) {
   return true;
 }
 
-const protectedMarks = new Set(['textCommand','code','boxed','circled']);
+const protectedMarks = new Set(['textCommand','dateCommand','code','boxed','circled']);
 
 // Use the root transaction so validation, undo, clipboard and the native
 // snapshot all see the same authored text and break opportunities.

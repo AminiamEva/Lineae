@@ -1,4 +1,4 @@
-import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
+﻿import {layoutScale,lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {articleAppendicesBoxes} from '../../latex/opaque-layout.mjs';
 import {kernelPictureUnit} from '../../latex/picture.mjs';
 import {updateKernelPictures} from './picture-view.mjs';
@@ -16,9 +16,10 @@ import { kernelFloatParameters, planFloatColumn, planPagination, planTableRows, 
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
-import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, explicitMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
+import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks, explicitMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
 import { amsFrontmatter, amsPageMarks } from '../../latex/document-metadata.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
+import { readOverlayProfile,textblockMetrics,overlayEvent,resolvePageOverlays } from '../../latex/page-overlays.mjs';
 import { changedTextblocks } from './changed-textblocks.mjs';
 import { partitionPlan,replanSegment } from './pagination-segments.mjs';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
@@ -122,6 +123,13 @@ function finalLineRight(element) {
   if(!last)return null;
   const mid=(last.top+last.bottom)/2;
   return Math.max(...boxes.filter(rect=>rect.top<mid&&rect.bottom>mid).map(rect=>rect.right));
+}
+
+function headingLabelWidth(element,context){
+  const label=getComputedStyle(element,'::before');
+  if(!label.content.startsWith('"'))return 0;
+  context.font=label.fontStyle+' '+label.fontWeight+' '+label.fontSize+' '+label.fontFamily;
+  return context.measureText(label.content.slice(1,-1)).width;
 }
 
 function paragraphLines(editor, element, block, pageRect, zoom) {
@@ -239,7 +247,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   const paginationStyle = document.createElement('style');
   paginationStyle.dataset.lineaePagination = '';
   const environmentStyle = document.createElement('style');
-  document.head.append(paginationStyle,environmentStyle);
+  const headingStyle = document.createElement('style');
+  document.head.append(paginationStyle,environmentStyle,headingStyle);
   let appliedRules='';
   function setPaginationRules(rules){
     if(rules===appliedRules)return;
@@ -251,10 +260,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let profile = engineProfile.documentStyle();
   let displayFrame = null;
   let furniture = readPageFurniture();
+  let overlayProfile = readOverlayProfile('');
   let layoutBody = '';
   let amsStaticMarks = null;
   let myHeadMarks = null;
-  let blankPages = new Set();
   let pictureUnit = null;
   let maketitle = false;
   let lineBreaks = [];
@@ -278,7 +287,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
   let translations = [];
   let sheetCount = 0;
-  let chapterPages = new Set();
+  let chapterPages = new Set(),blankPages = new Set(),titlePagePages = new Set();
   let mode = 'pages';
   let continuedTables = true;
   let compactPageSpace = false;
@@ -367,6 +376,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const changes=changedTextblocks(transaction);
     const [position,node]=changes.entries().next().value??[];
     const original=before.nodeAt(position??0);
+    const adjacentTitle=node?.type.name==='paragraph'&&profile?.titleStyles&&
+      [doc.resolve(position).nodeBefore,doc.nodeAt(position+node.nodeSize)].some(neighbor=>
+        neighbor?.type.name==='heading'&&['display','block','hang'].includes(profile.titleStyles.styles[neighbor.attrs.command]?.shape));
     const prior=dirty.find(entry=>entry.node===original);
     const measurement=prior?.measurement??(original&&blockMeasurements.get(original));
     const sameMath=()=>{
@@ -374,7 +386,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const afterMath=node.content.content.filter(child=>!child.isText);
       return beforeMath.length===afterMath.length&&beforeMath.every((child,index)=>child===afterMath[index]);
     };
-    if(changes.size!==1||!original||!(measurement?.mixed?mixedParagraph(node)&&sameMath():plainParagraph(node))||!node.sameMarkup(original)||!doc.sameMarkup(before)||
+    if(changes.size!==1||!original||adjacentTitle||node?.type.name==='heading'&&profile?.titleStyles||
+        !(measurement?.mixed?mixedParagraph(node)&&sameMath():plainParagraph(node))||!node.sameMarkup(original)||!doc.sameMarkup(before)||
         before.childCount!==doc.childCount||doc.resolve(position).depth!==0||
         !transaction.steps.every(step=>
           Number.isInteger(step.from)&&step.from>position&&step.to<position+original.nodeSize)){
@@ -513,10 +526,22 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const container = document.createElement('div');
     container.className = `document-page-${kind}`;
     container.setAttribute('aria-hidden','true');
+    if(furniture.titlepsFont){
+      const {size,baseline,sans,oblique,bold}=furniture.titlepsFont;
+      if(size)container.style.fontSize=size*96/72.27+'px';
+      if(baseline)container.style.lineHeight=baseline*96/72.27+'px';
+      if(sans){
+        const family=!bold&&size>=8.5&&size<9.5?'Latin Modern Sans 9':'Latin Modern Sans';
+        container.style.fontFamily='"'+family+'",var(--tex-cjk-heading-font-family),FandolHei,sans-serif';
+      }
+      if(oblique)container.style.fontStyle='oblique';
+      if(bold)container.style.fontWeight='700';
+    }
     for (const slot of ['left', 'center', 'right']) {
       const item = document.createElement('span');
       item.className = `document-page-${kind}-${slot}`;
-      item.textContent = pageFurnitureText(slots[slot], pageNumber, marks);
+      item.textContent = pageFurnitureText(slots[slot], pageNumber,
+        {...marks, dateTime: furniture.dateTime, clock: furniture.clock});
       container.append(item);
     }
     return container;
@@ -537,40 +562,140 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
 
   const paintedFurniture=new WeakMap();
+  function sheetHeading(element,page){
+    // A source-backed custom environment (e.g. subsect) still carries a real
+    // heading title from its two arguments; use that instead of body text.
+    let outline=null;
+    try{outline=JSON.parse(element.dataset.environmentOutline??'null');}catch{}
+    if(outline)return {text:outline.title??'',shortTitle:outline.title??'',
+      command:outline.command??'subsection',number:'',page};
+    return furniture.style==='titleps'
+      ? {text:element.dataset.shortTitle??element.textContent,command:element.dataset.headingCommand,
+        number:element.dataset.sectionNumber,page}
+      : {text:element.textContent,level:element.tagName,number:element.dataset.sectionNumber??'',page};
+  }
+  function geometryFrame(context,geometry){
+    const {paperWidth,paperHeight,textWidth,textHeight,headHeight,headSep,footSkip,top,marginparWidth,marginparSep}=geometry;
+    const even=geometry.twoside&&context.parity==='even';
+    const left=even?geometry.evenLeft:geometry.left;
+    const right=left+textWidth,bottom=top+textHeight;
+    const headBottom=top-headSep;
+    const path=[
+      `M${left} ${top}H${right}V${bottom}H${left}Z`,
+      ...[headBottom-headHeight,headBottom,bottom+footSkip].map(y=>`M${left} ${y}H${right}`),
+    ];
+    if(marginparWidth&&marginparSep!==null){
+      const near=even?left-marginparSep:right+marginparSep;
+      const far=near+(even?-marginparWidth:marginparWidth);
+      path.push(`M${near} ${top}V${bottom} M${far} ${top}V${bottom}`);
+    }
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.classList.add('document-geometry-frame');
+    svg.setAttribute('aria-hidden','true');
+    svg.setAttribute('viewBox',`0 0 ${paperWidth} ${paperHeight}`);
+    const lines=document.createElementNS(svg.namespaceURI,'path');
+    lines.setAttribute('d',path.join(' '));
+    lines.setAttribute('fill','none');
+    lines.setAttribute('stroke','currentColor');
+    lines.setAttribute('stroke-width',String(.2*65536));
+    svg.append(lines);
+    return svg;
+  }
+  function applySheetBackgrounds(){
+    for(let index=0;index<sheets.children.length;index++){
+      const sheet=sheets.children[index],overlay=pageContexts[index]?.overlay;
+      if(overlay?.color)sheet.style.backgroundColor=overlay.color;
+      else sheet.style.removeProperty('background-color');
+      sheet.toggleAttribute('data-page-background',Boolean(overlay?.background));
+    }
+  }
+  function backgroundMaterialElement(){
+    const setup=overlayProfile.background?.setup;
+    if(!setup)return null;
+    const element=document.createElement('div');
+    element.className='document-page-background-material';
+    element.setAttribute('aria-hidden','true');
+    const contents=String(setup.contents??'')
+      .replace(/\\[A-Za-z@]+\*?(\[[^\]]*\])?/g,'').replace(/[{}]/g,'').trim();
+    if(contents)element.textContent=contents;
+    const opacity=Number.parseFloat(setup.opacity);
+    if(Number.isFinite(opacity))element.style.opacity=String(opacity);
+    const angle=Number.parseFloat(setup.angle);
+    const scale=Number.parseFloat(setup.scale);
+    const transforms=[];
+    if(Number.isFinite(angle)&&angle)transforms.push('rotate('+(-angle)+'deg)');
+    if(Number.isFinite(scale)&&scale&&scale!==1)transforms.push('scale('+scale+')');
+    if(transforms.length)element.style.transform=transforms.join(' ');
+    if(overlayProfile.background.color)element.style.color=overlayProfile.background.color;
+    const position=String(setup.position??'');
+    if(/north/.test(position))element.style.alignItems='start';
+    else if(/south/.test(position))element.style.alignItems='end';
+    return element;
+  }
   function renderSheets(count,geometry,plannedHeadings){
     if(count!==sheetCount)ensureSheets(count);
     const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
     const pitch=geometry?geometry.pageHeight+geometry.pageGap:
       sheets.firstElementChild.getBoundingClientRect().height/zoom+(parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
-    const usesMarks=[furniture.header,furniture.footer].some(region=>
+    const ams=/^(?:amsart|amsbook|amsproc)$/.test(profile.baseClassName);
+    const usesMarks=furniture.style==='titleps'||furniture.style==='fancy'&&[furniture.header,furniture.footer].some(region=>
       Object.values(region).some(slot=>Object.values(slot).some(value=>
         typeof value==='string'&&(value.includes(LEFTMARK_FIELD)||value.includes(RIGHTMARK_FIELD)))));
-    const headings=plannedHeadings??(usesMarks?[...editable.querySelectorAll('h1,h2,h3')].map(element=>({
-      text:element.textContent, level:element.tagName, number:element.dataset.sectionNumber??'',
-      page:Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch))})):[]);
-    const ams=/^(?:amsart|amsbook|amsproc)$/.test(profile.baseClassName);
+    const headings=plannedHeadings??(usesMarks||ams?[...editable.querySelectorAll(furniture.style==='titleps'?'h1,h2,h3,h4,[data-environment-outline]':'h1,h2,h3,[data-environment-outline]')].map(element=>
+      sheetHeading(element,Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch)))):[]);
     const frontmatter=page.dataset.frontmatter==='true';
     const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
     const backStart=page.dataset.backStart?Number(page.dataset.backStart):null;
+    const pageOffset=Number(page.dataset.pageOffset||0);
+    const pageReset=Number(page.dataset.pageReset||0);
+    const pageNumber=index=>displayPageNumber(index,{frontmatter,mainStart,pageOffset,pageReset});
+    const titleMarks=furniture.titlepsMarks?titlepsPageMarks(headings,count,furniture.titlepsMarks,profile.twoside,
+      index=>pageNumber(index).value%2?'odd':'even',furniture.titlepsLevels):null;
     let cursor=0;
     pageContexts=Array.from({length:count},(_,index)=>{
       while(cursor<headings.length&&headings[cursor].page<=index)cursor++;
       const current=headings[Math.max(0,cursor-1)],next=headings[cursor];
-      const display=displayPageNumber(index,{frontmatter,mainStart});
+      const display=pageNumber(index);
       return {index,display,parity:display.value%2?'odd':'even',
         matter:backStart!==null&&index>=backStart?'back':frontmatter&&(mainStart===null||index<mainStart)?'front':'main',
-        plainChapter:chapterPages.has(index),plainTitlePage:maketitle&&index===0,
-        emptyFirst:index===0&&furniture.firstPage==='empty',blank:blankPages.has(index),
-        amsTitle:profile.baseClassName==='amsbook'&&maketitle&&index===0,
+        plainChapter:chapterPages.has(index),
+        plainTitlePage:engineProfile.engine==='xelatex'?titlePagePages.has(index):maketitle&&index===0,
+        emptyFirst:index===0&&furniture.firstPage==='empty',
+        emptyPage:furniture.emptyPage&&blankPages.has(index),blank:blankPages.has(index),
+        amsTitle:ams&&profile.baseClassName==='amsbook'&&maketitle&&index===0,
         marks:ams?(myHeadMarks??amsPageMarks(profile.baseClassName,index,headings,amsStaticMarks)??{left:'',right:''}):
-          {left:current?.text??'',right:(next??current)?.text??''}};
+          {left:current?.text??'',right:(next??current)?.text??'',titleps:titleMarks?.[index],
+          total:pageNumber(count-1).value},pageStyle:''};
     });
-    furnitureStyle=JSON.stringify(furniture);
+    const pageStyles={},overlayEvents=[];
+    const markerPage=element=>{
+      let next=element.nextElementSibling;
+      while(next&&getComputedStyle(next).display==='none')next=next.nextElementSibling;
+      const target=next??element.previousElementSibling;
+      if(!target)return null;
+      return Math.min(count-1,Math.max(0,Math.floor(unscaledRect(target,pageRect,zoom).top/pitch)));
+    };
+    for(const element of editable.querySelectorAll('[data-layout-command]')){
+      const command=element.dataset.layoutCommand??'';
+      const name=/^\\thispagestyle\{([^{}]+)\}$/.exec(command)?.[1]?.trim();
+      const event=overlayEvent(command,overlayProfile.colorContext);
+      if(!name&&!event)continue;
+      const index=markerPage(element);
+      if(index===null)continue;
+      if(name)pageStyles[index]=name;
+      if(event)overlayEvents.push({...event,page:index});
+    }
+    const pageOverlays=resolvePageOverlays(overlayProfile,overlayEvents,count);
+    pageContexts=pageContexts.map(context=>({...context,pageStyle:pageStyles[context.index]??'',
+      overlay:pageOverlays[context.index]}));
+    applySheetBackgrounds();
+    furnitureStyle=JSON.stringify([furniture,profile.geometry?.showFrame?profile.geometry:null]);
     renderSheetWindow(true);
   }
 
   function renderSheetWindow(refresh=false,printAll=false){
     if(!sheetCount||pageContexts.length!==sheetCount||!sheets.getClientRects().length)return;
+    const ams=/^(?:amsart|amsbook|amsproc)$/.test(profile.baseClassName);
     let from=0,to=sheetCount-1,pinFrom=1,pinTo=0;
     if(engineProfile.engine==='xelatex'&&mode==='pages'&&sheetCount>1&&!printAll&&!printMedia.matches&&
         !document.body.classList.contains('native-tex-hybrid')&&!editable.querySelector('[data-project-region]')){
@@ -633,7 +758,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         labelPageGap(button);
         sheet.append(button);
       }
-      const context=pageContexts[index],{display,parity,plainChapter,plainTitlePage,emptyFirst,blank,amsTitle,marks}=context;
+      const context=pageContexts[index],{display,parity,plainChapter,plainTitlePage,emptyFirst,emptyPage,blank,amsTitle,marks,pageStyle}=context;
       const signature=furnitureStyle+JSON.stringify(context);
       if(paintedFurniture.get(sheet)===signature)continue;
       paintedFurniture.set(sheet,signature);
@@ -641,24 +766,28 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       sheet.dataset.parity=parity;
       sheet.dataset.plainPage=String(plainTitlePage||plainChapter);
       const pageNumber=display.value,nodes=[];
-      for(const previous of sheet.querySelectorAll(':scope > :is(.document-page-header,.document-page-footer,.document-page-number)'))previous.remove();
-      const hidden=plainTitlePage||plainChapter||emptyFirst||blank||amsTitle;
-      const headerSlots = hidden ? {} : furnitureSlots(furniture, 'header', pageNumber);
-      const footerSlots = hidden ? {} : furnitureSlots(furniture, 'footer', pageNumber);
-      const header = furnitureElement('header', headerSlots, pageNumber,
-        Object.values(headerSlots).some(Boolean) || (furniture.headerEnabled && !hidden && furniture.rules.headWidth !== '0pt'), marks);
-      const footer = furnitureElement('footer', footerSlots, pageNumber,
-        Object.values(footerSlots).some(Boolean) || (furniture.footerEnabled && !hidden && furniture.rules.footWidth !== '0pt'), marks);
-      const fancy = furniture.style === 'fancy' && !plainTitlePage && !plainChapter;
+      const styleFurniture=pageStyle==='plain'?{...furniture,style:'plain',headerEnabled:false,footerEnabled:false}:
+        pageStyle==='empty'?furniture:furniture.namedStyles?.[pageStyle]??furniture;
+      const suppress=pageStyle==='empty'||emptyPage||blank||amsTitle||((plainTitlePage||plainChapter||emptyFirst||emptyPage)&&styleFurniture===furniture);
       // amsclass headings keep the plain page number and add the centred mark.
-      const amsHead = !fancy && /^(?:amsart|amsbook|amsproc)$/.test(profile.baseClassName) &&
-        (furniture.style === 'headings' || furniture.style === 'myheadings') && !plainTitlePage && !plainChapter;
-      if (!emptyFirst && !blank && !amsTitle) {
-        if (fancy || amsHead) {
+      const amsHead=ams&&!suppress&&(styleFurniture.style==='headings'||styleFurniture.style==='myheadings');
+      for(const previous of sheet.querySelectorAll(':scope > :is(.document-page-header,.document-page-footer,.document-page-number,.document-geometry-frame,.document-page-background-material)'))previous.remove();
+      if(context.overlay?.background){const material=backgroundMaterialElement();if(material)nodes.push(material);}
+      if(profile.geometry?.showFrame&&!profile.geometry.diagnostics.length)nodes.push(geometryFrame(context,profile.geometry));
+      const headerSlots = suppress ? {} : furnitureSlots(styleFurniture, 'header', pageNumber);
+      const footerSlots = suppress ? {} : furnitureSlots(styleFurniture, 'footer', pageNumber);
+      const header = furnitureElement('header', headerSlots, pageNumber,
+        Object.values(headerSlots).some(Boolean) || (styleFurniture.headerEnabled && !suppress && styleFurniture.rules.headWidth !== '0pt'), marks);
+      const footer = furnitureElement('footer', footerSlots, pageNumber,
+        Object.values(footerSlots).some(Boolean) || (styleFurniture.footerEnabled && !suppress && styleFurniture.rules.footWidth !== '0pt'), marks);
+      // titlepage/titlingpage execute \thispagestyle{empty}; the class
+      // titlepage branch does the same, and amsbook blank versos stay numberless.
+      if (!titlePagePages.has(index) && !emptyFirst && !emptyPage && !blank && !amsTitle && pageStyle!=='empty') {
+        if (['fancy','titleps'].includes(styleFurniture.style)||amsHead) {
           if (header) nodes.push(header);
           if (footer) nodes.push(footer);
         }
-        if (!fancy) {
+        if (!['fancy','titleps'].includes(styleFurniture.style)) {
           const number = document.createElement('span');
           number.className = 'document-page-number';
           number.setAttribute('aria-hidden','true');
@@ -690,11 +819,17 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   function applyFrame() {
     const layout = profile?.pageLayout;
     const context = profile?.paragraphContext;
-    const setup = readPageSetup(paragraphPreamble);
+    const setup = readPageSetup(paragraphPreamble,engineProfile.engine);
+    const geometry=profile?.geometry;
+    const geometryFrame=geometry&&!geometry.diagnostics.length;
     const classFrame = engineProfile.engine === 'xelatex' && context?.frame === 'class' && layout &&
       (layout.paper === null ? profile.rawClassName === 'minimal' : layout.paper === setup.paper);
-    if (!classFrame) {
+    if (!classFrame&&!geometryFrame) {
       if (displayFrame) frameValues(displayFrame);
+      page.style.removeProperty('--page-header-top');
+      page.style.removeProperty('--page-footer-bottom');
+      page.style.removeProperty('--page-head-height');
+      page.style.removeProperty('--page-head-sep');
       editable.style.removeProperty('column-gap');
       return;
     }
@@ -712,6 +847,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       'page-margin-right': px(Math.max(0, width - layout.leftMargin - contentWidth)),
       'page-margin-bottom': px(Math.max(0, bottom)),
       'page-margin-left': px(layout.leftMargin),
+      'page-head-height': geometryFrame?px(geometry.headHeight/65536):'',
+      'page-head-sep': geometryFrame?px(geometry.headSep/65536):'',
+      'page-header-top': geometryFrame?px((geometry.top-geometry.headSep-geometry.headHeight)/65536):'',
+      'page-footer-bottom': geometryFrame?px((geometry.bottom-geometry.footSkip)/65536):'',
     });
     if (layout.twocolumn) editable.style.columnGap = px(layout.columnSep);
     else editable.style.removeProperty('column-gap');
@@ -720,10 +859,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   function applyProfile(preamble) {
     paragraphPreamble=preamble;
     profile = engineProfile.documentStyle(preamble);
-    furniture = readPageFurniture(preamble, layoutBody);
+    furniture = readPageFurniture(preamble, layoutBody, engineProfile.engine);
     amsStaticMarks = /^(?:amsart|amsproc)$/.test(profile.baseClassName)
       ? amsFrontmatter(preamble)?.marks ?? null : null;
     myHeadMarks = furniture.style === 'myheadings' ? explicitMarks(layoutBody) : null;
+    overlayProfile = engineProfile.engine==='xelatex' ? readOverlayProfile(preamble) :
+      {textpos:{loaded:false,absolute:false,overlay:false,grid:null,origin:null},
+        background:{loaded:false,pages:'all',firstpage:false,setup:null},colorContext:null,pageColor:null};
     page.dataset.documentClass = profile.baseClassName;
     page.dataset.rawDocumentClass = profile.rawClassName;
     page.dataset.indentFirst = String(profile.indentFirst);
@@ -788,17 +930,21 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.style.setProperty('--tex-chapter-label-size',(chapterSize===12?24.88:20.74)*texPx+'px');
     page.style.setProperty('--tex-chapter-label-line-height',(chapterSize===12?30:25)*texPx+'px');
     const headingCommands=['part','chapter','section','subsection','subsubsection'];
+    const titleRules=[];
     for(const command of headingCommands)for(const field of ['size','baseline','before','after'])
       page.style.removeProperty(`--tex-heading-${command}-${field}`);
     if(xelatexHeadings){
       // \@startsection skips resolve against the normalsize ex before the
       // heading font switches; Latin Modern's x-height is 0.431em.
-      const headingSkip=value=>{
-        const match=/^([\d.]+)(pt|ex)$/.exec(value??'');
+      const headingSkip=(value,relativeSize=Number.parseFloat(profile.fontSize))=>{
+        const match=/^([+-]?[\d.]+)(pt|ex|em|mm|cm|in)?(?:\s+(?:plus|minus)\b.*)?$/.exec(value??'');
         if(!match)return null;
-        return match[2]==='ex'
-          ?(Number(match[1])*0.431*Number.parseFloat(profile.fontSize)).toFixed(4)+'pt'
-          :cssPt(Number(match[1]));
+        const size=Number(match[1]);
+        if(!Number.isFinite(size))return null;
+        if(match[2]==='ex'||match[2]==='em')
+          return (size*(match[2]==='ex'?.431:1)*relativeSize).toFixed(4)+'pt';
+        if(['mm','cm','in'].includes(match[2]))return size+match[2];
+        return cssPt(size);
       };
       for(const [command,values] of Object.entries(xelatexHeadings)){
         page.style.setProperty(`--tex-heading-${command}-size`,cssPt(values.size));
@@ -810,8 +956,57 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           page.style.setProperty('--tex-chapter-label-size',cssPt(values.labelSize));
           page.style.setProperty('--tex-chapter-label-line-height',cssPt(values.labelBaseline));
         }
+        if(profile.titleStyles){
+          const selector=`.document-page[data-engine="xelatex"] .ProseMirror :is(h1,h2,h3,h4)[data-heading-command="${command}"]:not([data-heading-style="true"])`;
+          const styles=[];
+          const title=profile.titleStyles.styles[command];
+          const titleSize=title?.size??values.size,titleBaseline=title?.baseline??values.baseline;
+          if(title&&(title.size!==values.size||title.baseline!==values.baseline))
+            styles.push('font-size:'+cssPt(titleSize),'line-height:'+cssPt(titleBaseline));
+          const sans=values.series==='bold'||titleSize<11?'Latin Modern Sans':titleSize<15.5?'Latin Modern Sans 12':'Latin Modern Sans 17';
+          const romanCaps=values.variant==='small-caps'&&!profile.fonts.serif&&
+            (!values.family||values.family==='rmfamily')&&values.series==='normal';
+          const romanSize=titleSize<11?10:titleSize<15||values.series==='bold'||values.shapeFont==='italic'?12:17;
+          const font=values.family==='sffamily'?stack(profile.fonts.sans??sans,'FandolHei')+',sans-serif':
+            values.family==='ttfamily'?'var(--tex-mono-font-family),monospace':
+            romanCaps?stack('Latin Modern Roman Caps','FandolSong')+',serif':
+            values.family==='rmfamily'?'var(--tex-optical-'+romanSize+'),var(--tex-cjk-font-family),serif':null;
+          if(font)styles.push('font-family:'+font);
+          if(values.series==='normal')styles.push('font-weight:400');
+          if(values.shapeFont)styles.push('font-style:'+(values.family==='sffamily'&&values.shapeFont==='italic'?'oblique':values.shapeFont));
+          if(values.variant)styles.push('font-variant-caps:'+(romanCaps?'normal':values.variant));
+          if(values.align)styles.push('text-align:'+values.align,'--tex-title-ragged:1');
+          if(values.shape)styles.push('--tex-title-shape:'+values.shape);
+          if(values.shape==='runin')titleRules.push(selector+':has(+ p){width:max-content;max-width:100%;height:0;margin-bottom:0;overflow:visible}');
+          const left=values.resetSkips?'0px':headingSkip(values.left),right=values.resetSkips?'0px':headingSkip(values.right);
+          if(left)styles.push('margin-left:'+left);
+          if(right)styles.push('margin-right:'+right);
+          if(command==='chapter'&&values.explicitSpacing&&headingSkip(values.before))
+            styles.push('padding-top:calc(var(--tex-chapter-top-padding) - '+cssPt(50)+' + '+headingSkip(values.before)+')');
+          if(styles.length)titleRules.push(selector+'{'+styles.join(';')+'}');
+          const label=[];
+          const gap=/(\\qquad|\\quad)$/.exec(values.label??'');
+          const labelText=gap?values.label.slice(0,-gap[0].length):values.label;
+          const labelSep=gap?.[0]==='\\qquad'?'2em':gap?'1em':headingSkip(values.labelSep,(values.labelSize??values.size)*72/72.27);
+          if(values.label==='')label.push('content:none');
+          else if(labelText!==undefined&&!/[\\{}#]/.test(labelText))label.push('content:'+JSON.stringify(labelText));
+          else if(command!=='part'&&labelText?.startsWith('\\the'+command)){
+            const suffix=labelText.slice(4+command.length);
+            if(!/[\\{}#A-Za-z]/.test(suffix))
+              label.push('content:attr(data-section-number) '+JSON.stringify(suffix));
+          }
+          if(labelSep)label.push(values.shape==='display'?'margin-bottom:'+labelSep:'margin-inline-end:'+labelSep);
+          if(values.shape==='display')label.push('display:block');
+          else if(values.shape&&command==='chapter')label.push('display:inline','margin-bottom:0','font:inherit');
+          if(command==='chapter'&&title?.labelSize)
+            label.push('font-size:'+cssPt(title.labelSize),'line-height:'+cssPt(title.labelBaseline??titleBaseline));
+          if(label.length)titleRules.push(selector+'[data-section-number]::before,'+selector+'[data-chapter-label]::before{'+label.join(';')+'}');
+          if(values.afterIndent!==undefined&&values.shape!=='runin')titleRules.push(selector+' + p[data-indent="true"]:not([data-explicit-indent="true"]){text-indent:'+
+            (values.afterIndent?'var(--tex-paragraph-indent)':'0')+'!important}');
+        }
       }
     }
+    headingStyle.textContent=titleRules.join('\n');
     // Class abstract local paragraph context. Only the XeLaTeX page consumes
     // it; every other engine keeps the previous abstract presentation.
     const abstractFields=['size','baseline','parindent','margin','title-size','title-baseline','title-gap','before','after','title-align'];
@@ -1185,6 +1380,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(element.matches('[data-layout-command],[data-raw-zero-candidate],[data-savebox-declaration]')&&getComputedStyle(element).display==='none')return;
       children.push(element);blockSelectors.push(selectors[index]);
     });
+    const isTitlePageEnvironment=element=>engineProfile.engine==='xelatex'&&element.matches(
+      '[data-latex-environment="titlepage"],[data-latex-environment="titlingpage"]');
+    const firstTitlePage=Boolean(children.length&&isTitlePageEnvironment(children[0]));
+    // article/extarticle default \maketitle stays on the following body page;
+    // report/book/extbook and the titlepage option use the class titlepage
+    // branch. titlingpage and the standard titlepage environment always take
+    // their own page, independent of that option.
+    const separateTitlePage=firstTitlePage||(Boolean(maketitle)&&Boolean(profile.titlepageEnabled));
     const baseRules=[];
     const doubleColumn=engineProfile.engine==='xelatex'&&profile.pageLayout.twocolumn&&profile.classSizeAuthoritative;
     const wraps=children.filter(element=>element.matches('.document-image[data-wrap="true"]'));
@@ -1222,7 +1425,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // \@maketitle's trailing skip and the \tableofcontents \section* heading
     // are separate TeX skips; CSS margin collapsing between #document-meta and
     // .toc-block keeps only the larger one. Restore the missing 2.1em so the
-    // date→目录 distance matches XeLaTeX (56.251pt at 12pt).
+    // date鈫掔洰褰?distance matches XeLaTeX (56.251pt at 12pt).
     const metaBlock=maketitle&&children[0]?.matches('.toc-block')?page.querySelector(':scope > #document-meta'):null;
     if(metaBlock&&metaBlock.dataset.empty!=='true'&&metaBlock.textContent.trim()){
       baseRules.push('.document-page > #document-meta{padding-bottom:calc(2.1em + .375pt)}');
@@ -1251,11 +1454,121 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(index===0&&element.matches('.math-display'))baseRules.push(selector+'{margin-top:0}');
     });
     setPaginationRules(baseRules.join('\n'));
+    if(profile.titleStyles&&!reuse){
+      const zoom=layoutScale(page);
+      const metrics=document.createElement('canvas').getContext('2d');
+      for(const [index,element] of children.entries()){
+        const title=profile.titleStyles.styles[element.dataset.headingCommand];
+        const heading='.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[index]+
+          '[data-heading-command]:not([data-heading-style="true"])';
+        if(title?.shape==='hang'||title?.shape==='block'){
+          const width=headingLabelWidth(element,metrics);
+          if(width){
+            const advance=width+(parseFloat(getComputedStyle(element,'::before').marginInlineEnd)||0);
+            baseRules.push(heading+'{--tex-title-label-advance:'+advance+'px;'+(title.shape==='hang'
+              ? 'padding-inline-start:'+advance+'px;text-indent:'+(-advance)+'px'
+              : '')+'}');
+          }
+        }
+        const paragraph=children[index+1];
+        if(title?.shape!=='runin'||!paragraph?.matches('p')||paragraph.parentElement!==element.parentElement)continue;
+        const fontSize=parseFloat(getComputedStyle(paragraph).fontSize);
+        const gap=texDimension(title.after,fontSize);
+        const width=(element.getBoundingClientRect().right-paragraph.getBoundingClientRect().left)/zoom;
+        baseRules.push('.document-page .ProseMirror > '+blockSelectors[index+1]+
+          '{text-indent:'+Math.max(0,width+(gap??0))+'px!important}');
+      }
+      setPaginationRules(baseRules.join('\n'));
+    }
     if(work)work.tex={paragraphs:0,captions:0};
     if(paragraphLayout.layout(paragraphPreamble,reuse?focused.position:local?.position??null,work?.tex,
         reuse&&wraps.length?focused.old:null)===false){
       natural=null;
       return layout(background);
+    }
+    if(!reuse&&profile.titleStyles&&!maketitle&&first?.parentElement===editable&&
+      first.matches('[data-heading-command]:not([data-heading-style="true"])')){
+      const command=first.dataset.headingCommand,title=profile.titleStyles.styles[command];
+      if(title&&title.shape!=='runin'&&['section','subsection','subsubsection'].includes(command)){
+        const style=getComputedStyle(first),ink=inkMetrics(first.textContent,style);
+        const texPx=96/72.27;
+        const strutHeight=profile.titleStyles.titlesec?.7*title.baseline*texPx:0;
+        const skip=Math.max((profile.classSize<=9?9:profile.classSize)*texPx,ink?.a??0,strutHeight);
+        baseRules.push('.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[0]+
+          '[data-heading-command]:not([data-heading-style="true"]){top:0;margin-block-start:'+
+          (skip-lineBoxAscent(first))+'px}');
+        setPaginationRules(baseRules.join('\n'));
+      }
+    }
+    if(!reuse&&Object.values(profile.titleStyles?.styles??{}).some(style=>['display','block','hang'].includes(style.shape))){
+      const zoom=layoutScale(page);
+      const range=document.createRange();
+      const metrics=document.createElement('canvas').getContext('2d');
+      const texPx=96/72.27;
+      const selector=index=>'.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[index];
+      const singleLine=element=>{
+        if(!element?.matches('p')||!element.textContent||element.querySelector('math-field,img,br,strong,em,[data-tex-size]'))return null;
+        const style=getComputedStyle(element),height=element.getBoundingClientRect().height/zoom;
+        if(Math.abs(height-parseFloat(style.lineHeight))>.1)return null;
+        const ink=inkMetrics(element.textContent,style);
+        return ink&&{...ink,ascent:lineBoxAscent(element),height,style};
+      };
+      for(const [index,element] of children.entries()){
+        const title=profile.titleStyles.styles[element.dataset.headingCommand];
+        const rule=title?.afterRule;
+        if(!['display','block','hang'].includes(title?.shape)||element.dataset.headingStyle==='true')continue;
+        const heading=selector(index)+'[data-heading-command]:not([data-heading-style="true"])';
+        range.selectNodeContents(element);
+        const lines=[];
+        for(const rect of range.getClientRects()){
+          if(!rect.width||!rect.height)continue;
+          const mid=(rect.top+rect.bottom)/2;
+          const line=lines.find(line=>line.top<mid&&mid<line.bottom);
+          if(line){
+            line.left=Math.min(line.left,rect.left);
+            line.right=Math.max(line.right,rect.right);
+          }else lines.push(rect.toJSON());
+        }
+        const next=singleLine(children[index+1]),previous=singleLine(children[index-1]);
+        const style=getComputedStyle(element),ascent=lineBoxAscent(element);
+        const baseline=title.baseline*texPx,depth=Math.max(.3*baseline,inkMetrics(element.textContent,style)?.d??0);
+        let ruleTop=0;
+        // titlesec ends the title with a strut. A \titleline rule resets
+        // \prevdepth, so the next box contributes ink height without interline glue.
+        if(lines.length&&element.parentElement===editable&&!element.querySelector('math-field,img,sup,sub,[data-tex-size]')&&
+            !['chapter','part'].includes(element.dataset.headingCommand)){
+          if(previous&&parseFloat(previous.style.marginBottom)===0){
+            const boxTop=previous.d+.7*baseline;
+            const interline=boxTop>baseline?boxTop+texPx:baseline;
+            baseRules.push(heading+'{margin-block-start:'+
+              (parseFloat(style.marginTop)+interline-ascent-(previous.height-previous.ascent))+'px}');
+            if(index===1&&parseFloat(previous.style.marginTop)===0)
+              baseRules.push(selector(0)+'{margin-block-start:'+
+                (Math.max((profile.classSize<=9?9:profile.classSize)*texPx,previous.a)-previous.ascent)+'px}');
+          }
+          ruleTop=depth-(parseFloat(style.lineHeight)-ascent);
+          if(next&&parseFloat(next.style.marginTop)===0){
+            const nextBaseline=parseFloat(next.style.lineHeight);
+            const nextBox=depth+next.a;
+            const after=rule ? next.a : ruleTop+(nextBox>nextBaseline?next.a+texPx:nextBaseline-depth);
+            baseRules.push(heading+'{margin-block-end:'+
+              (parseFloat(style.marginBottom)+after-next.ascent)+'px}');
+          }
+        }
+        if(!rule)continue;
+        const labelAdvance=parseFloat(style.getPropertyValue('--tex-title-label-advance'))||0;
+        const hanging=title.shape==='hang'?labelAdvance:0;
+        const labelWidth=title.shape==='display'?headingLabelWidth(element,metrics):0;
+        const width=Math.max(labelWidth,...lines.map((line,index)=>(line.right-line.left)/zoom+
+          (index===0?labelAdvance:0)));
+        const margin=rule.align==='c'?'auto':rule.align==='r'?'auto 0':'0 auto';
+        const correction=rule.align==='r'?0:rule.align==='c'?-hanging/2:-hanging;
+        baseRules.push(heading+
+          '::after{content:"";display:block;width:'+(rule.align?width+'px':'calc(100% + '+hanging+'px)')+
+          ';margin-inline:'+margin+';translate:'+correction+'px 0'+
+          ';margin-block-start:'+ruleTop+'px;height:'+rule.height*texPx+'px;background:currentColor}');
+      }
+      setPaginationRules(baseRules.join('\n'));
     }
     const pageRect = page.getBoundingClientRect();
     const zoom = layoutScale(page);
@@ -1575,6 +1888,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         top: rect.top,
         height: element.tagName === 'P' && !element.textContent ? 0 : rect.height,
         keepWithNext: /^H[1-3]$/.test(element.tagName) || captionGroup,
+        minimumRemaining: ['section','subsection','subsubsection'].includes(element.dataset.headingCommand)&&profile.titleStyles?.bottomTitleSpace
+          ? bodyHeight*profile.titleStyles.bottomTitleSpace:0,
         keepWithPrevious: element.matches('.math-display'),
         hang: element.matches('.math-display') ? glyphDepth(element,zoom,engineProfile.engine) : 0,
         atomicTable: texBox && !longtable || element.matches('[data-picture-visible],[data-savebox-visible],[data-latex-environment="minipage"],[data-latex-environment="varwidth"]')||
@@ -1639,14 +1954,60 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       block.pageStartAdjustment=topSkip-textAscents.get(block.ascentKey)+block.lines[0].top-block.top;
     });
     children.forEach((element, index) => {
+      if(isTitlePageEnvironment(element)){
+        if(blocks[index]){
+          blocks[index].titlePage=true;
+          if(index>0)blocks[index].forceBreak=true;
+        }
+        if(blocks[index+1])blocks[index+1].forceBreak=true;
+      }
       if (element.matches('.page-break, [data-page-break]') && blocks[index + 1]) blocks[index + 1].forceBreak = true;
+      if(!element.matches('[data-raw],[data-layout-command]')||!blocks[index+1])return;
+      let command=element.dataset.layoutCommand??element.textContent;
+      if(element.dataset.rawSource){
+        try{command=JSON.parse(element.dataset.rawSource);}catch{}
+      }
+      command=String(command??'').trim();
+      if(command==='\\cleardoublepage')blocks[index+1].forceBreak=profile.pageLayout.twoside?'odd':true;
+      else if(command==='\\clearpage')blocks[index+1].forceBreak='clear';
     });
+    // The class titlepage branch prints its title in #document-meta, outside
+    // the editable block list. Force the first body block to a new sheet so
+    // the following text starts on page 2 as in XeLaTeX.
+    if(engineProfile.engine==='xelatex'&&maketitle&&profile.titlepageEnabled&&!firstTitlePage&&blocks[0])
+      blocks[0].forceBreak=true;
     const chapterProfile=counterProfile(paragraphPreamble,engineProfile.engine);
     if(chapterProfile.chapters){
+      // In a chaptered class \chapter* (hence \tableofcontents,
+      // \listoffigures and \listoftables) and the matter commands start with
+      // \cleardoublepage. On twoside book layout that is an odd-page break and
+      // may insert an empty page; oneside clears to the next page only.
+      const chapterBreak=profile.pageLayout.twoside&&chapterProfile.openRight?'odd':true;
+      const structuralRaw=node=>{
+        if(!node.matches('[data-raw]'))return false;
+        let source=node.dataset.rawSource??node.textContent;
+        try{source=JSON.parse(source);}catch{}
+        return /^\\(?:pagenumbering|pagestyle|thispagestyle|frontmatter|mainmatter|backmatter|tableofcontents|listoffigures|listoftables)\b/.test(String(source??'').trim());
+      };
+      const hasPreceding=index=>children.slice(0,index).some(node=>
+        !node.matches('[data-matter-start],[data-appendix-start],.page-break,[data-page-break]')&&
+        !structuralRaw(node)&&(node.textContent.trim()||node.querySelector('math-field,img,table')));
       children.forEach((element,index)=>{
+        if(element.matches('[data-latex-environment="appendices"]')&&blocks[index]&&
+            (element.matches('[data-appendix-page-mode="chapter"]')||
+              element.querySelector('h1[data-heading-command="chapter"]'))){
+          // In a chaptered class every appendix chapter starts with
+          // \cleardoublepage, including a chapter nested in the appendices
+          // environment. The part-like start page also takes a fresh page.
+          if(hasPreceding(index))blocks[index].forceBreak=chapterBreak;
+          return;
+        }
+        if(element.matches('[data-matter-start]')&&blocks[index+1]&&hasPreceding(index))
+          blocks[index+1].forceBreak=chapterBreak;
+        if(element.matches('.toc-block')&&blocks[index]&&hasPreceding(index))
+          blocks[index].forceBreak=chapterBreak;
         if(element.dataset.headingCommand!=='chapter')return;
-        const preceding=children.slice(0,index).some(node=>!node.matches('[data-appendix-start],.page-break,[data-page-break]')&&(node.textContent.trim()||node.querySelector('math-field,img,table')));
-        if(preceding)blocks[index].forceBreak=chapterProfile.openRight?'odd':true;
+        if(hasPreceding(index))blocks[index].forceBreak=chapterBreak;
       });
     }
     // The normal ctexart club penalty is finite. An otherwise full page
@@ -1776,7 +2137,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const items=[],captions=[];
       const origin=(pageRect.top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
       const breaks=doubleColumn?[...sourceStructure(layoutBody)].filter(token=>
-        token.topLevel&&['\\newpage','\\clearpage','\\pagebreak'].includes(token.value)):[];
+        token.topLevel&&['\\newpage','\\clearpage','\\cleardoublepage','\\pagebreak'].includes(token.value)):[];
       let breakIndex=0,forceBreak=null;
       let covered=0;
       for(let index=0;index<children.length;index++){
@@ -1784,7 +2145,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         if(doubleColumn&&element.matches('.page-break,[data-page-break]')){
           const token=breaks[breakIndex++];
           items.push({index:blockItems[index][0],height:0});
-          forceBreak=token?.value==='\\clearpage'?'clear':true;
+          forceBreak=token?.value==='\\clearpage'?'clear':token?.value==='\\cleardoublepage'?'odd':true;
           covered=index+1;continue;
         }
         if(element.matches('p')&&(!block.forceBreak||doubleColumn)){
@@ -1857,7 +2218,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const trimPitch = trimTop + trimBottom + trimGap;
     const sheetIndex = top => Math.min(plan.pageCount-1,Math.max(0,Math.floor((top+.01)/pitch)));
     const facingShift=profile.pageLayout.twoside
-      ? (profile.pageLayout.rightMargin-profile.pageLayout.leftMargin)*96/72.27:0;
+      ? (profile.geometry&&!profile.geometry.diagnostics.length
+        ? (profile.geometry.evenLeft-profile.geometry.left)/65536
+        : profile.pageLayout.rightMargin-profile.pageLayout.leftMargin)*96/72.27:0;
     const columnX=(column,physical)=>column*columnStride+(physical%2?facingShift:0);
     const compactOffset = top => trimTop + sheetIndex(top)*trimPitch;
     const pageBreaks = [];
@@ -1879,6 +2242,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
     if(doubleColumn&&floats)page.dataset.columnShipout='';
     translations = Array(blocks.length).fill(0);
+    const blockPage = Array(blocks.length).fill(0);
     let naturalGap = 0;
     let compactReduction = 0;
     let tableExtra = 0;
@@ -1900,10 +2264,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             `\n.document-page .ProseMirror > :nth-child(n+${blockIndex+1}){visibility:hidden}`);
           if(!published){
             const headings=children.flatMap((element,index)=>{
-              if(!element.matches('h1,h2,h3'))return [];
+              if(!element.matches('h1,h2,h3,[data-environment-outline]'))return [];
               const item=blockItems[index][0];
-              return [{text:element.textContent,level:element.tagName,number:element.dataset.sectionNumber??'',
-                page:sheetIndex(virtual[item].top+plan.translations[item])}];
+              return [sheetHeading(element,sheetIndex(virtual[item].top+plan.translations[item]))];
             });
             sizeSheets();
             renderSheets(plan.pageCount,geometry,headings);
@@ -1941,12 +2304,21 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const fullDistance = floats?distance:Math.max(0,distance);
       const compactDistance = fullDistance + compactReduction - previousPage*trimPitch;
       const fullwidth=children[blockIndex].dataset.latexEnvironment==='fullwidth';
+      if(engineProfile.engine==='xelatex'&&children[blockIndex].dataset.latexEnvironment==='adjustwidth*'){
+        const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
+        const pageOffset=Number(page.dataset.pageOffset||0);
+        const pageReset=Number(page.dataset.pageReset||0);
+        const display=displayPageNumber(firstPage,{mainStart,frontmatter:page.dataset.frontmatter==='true',pageOffset,pageReset});
+        if(display.value%2===0)rules.push('.document-page .ProseMirror > '+blockSelectors[blockIndex]+
+          '{--adjustwidth-left:var(--adjustwidth-odd-right);--adjustwidth-right:var(--adjustwidth-odd-left)}');
+      }
       const x=fullwidth&&firstPage%2?facingShift:0;
       if(previousPage%2===1&&fullwidth&&
           getComputedStyle(children[blockIndex]).getPropertyValue('--fullwidth-twoside').trim()==='1'){
         rules.push('.document-page .ProseMirror > '+blockSelectors[blockIndex]+'{--fullwidth-shift:var(--fullwidth-right)}');
       }
       translations[blockIndex] = distance;
+      blockPage[blockIndex] = firstPage;
       if (x || Math.abs(fullDistance) > .01 || Math.abs(compactDistance) > .01) {
         const length=displayLength(fullDistance,compactDistance);
         if(engineProfile.engine==='lualatex'&&!x){
@@ -1954,6 +2326,37 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           if(previous?.length===length&&children[previous.end].nextElementSibling===children[blockIndex])previous.end=blockIndex;
           else shifts.push({start:blockIndex,end:blockIndex,length});
         }else rules.push(`.document-page .ProseMirror > ${blockSelectors[blockIndex]}{translate:${x}px ${length}}`);
+      }
+      const textEnvironment=children[blockIndex].dataset.latexEnvironment;
+      if(textEnvironment==='textblock'||textEnvironment==='textblock*'){
+        // Absolute textpos boxes are positioned from the paper origin, not the
+        // body margin. The block stays a zero-height flow marker (overlay does
+        // not push the following text), and this rule moves it onto its page.
+        const element=children[blockIndex];
+        const parameters=JSON.parse(element.dataset.environmentParameters??'[]');
+        const geometryPaper=profile.geometry&&!profile.geometry.diagnostics?.length;
+        const paperWidth=geometryPaper?profile.geometry.paperWidth/65536:profile.pageLayout?.paperWidth??0;
+        const paperHeight=geometryPaper?profile.geometry.paperHeight/65536:profile.pageLayout?.paperHeight??0;
+        const metrics=textblockMetrics(parameters,overlayProfile.textpos,paperWidth,paperHeight);
+        if(metrics){
+          const rect=element.getBoundingClientRect();
+          const naturalLeft=(rect.left-pageRect.left)/zoom;
+          const naturalTop=(rect.top-pageRect.top)/zoom;
+          let contentBottom=rect.top;
+          for(const child of element.children){
+            const childRect=child.getBoundingClientRect();
+            if(childRect.height>0)contentBottom=Math.max(contentBottom,childRect.bottom);
+          }
+          const boxHeight=(contentBottom-rect.top)/zoom;
+          const widthPx=metrics.widthPt*96/72.27;
+          const paperX=metrics.xPt*96/72.27-metrics.referenceH*widthPx;
+          const paperY=metrics.yPt*96/72.27-metrics.referenceV*boxHeight;
+          const xDelta=paperX-naturalLeft;
+          const fullDelta=firstPage*pitch+paperY-naturalTop;
+          const compactDelta=fullDelta-firstPage*trimPitch-trimTop;
+          rules.push('.document-page .ProseMirror > '+blockSelectors[blockIndex]+
+            '{translate:'+displayLength(xDelta,xDelta)+' '+displayLength(fullDelta,compactDelta)+'}');
+        }
       }
       for (const [lineIndex,itemIndex] of items.slice(1).entries()) {
         const desired = floats?floats.positions[itemIndex]-virtual[itemIndex].top:plan.translations[itemIndex];
@@ -1992,6 +2395,60 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const compact = entry.headerTop ? Math.max(0,entry.padding-trimPitch) : entry.padding;
         compactReduction += entry.padding - compact;
         rules.push(`${selector} > table > tbody > tr:nth-child(${entry.row + table.dataStart + 1}) > :is(td,th){padding-top:${displayLength(entry.padding,compact)}}`);
+      }
+    }
+    // textblock inside another environment (the corpus titlepage is the common
+    // case) still uses the paper origin. The containing top-level block owns the
+    // physical page; its own translate is removed from the child delta so the
+    // two translations do not add twice.
+    // textblock inside another environment (the corpus titlepage is the common
+    // case) still uses the paper origin. The containing top-level block owns the
+    // physical page; its own translate is removed from the child delta so the
+    // two translations do not add twice. A selector rule survives ProseMirror's
+    // DOM re-render, unlike an inline style on a node-owned element.
+    const nestedSelector=element=>{
+      const parts=[];
+      for(let node=element;node&&node!==editable;node=node.parentElement){
+        const parent=node.parentElement;
+        if(!parent)break;
+        parts.unshift(':nth-child('+(Array.prototype.indexOf.call(parent.children,node)+1)+')');
+      }
+      return '.document-page .ProseMirror > '+parts.join(' > ');
+    };
+    const nestedTextblocks=[...editable.querySelectorAll(
+      '[data-latex-environment="textblock"],[data-latex-environment="textblock*"]')]
+      .filter(element=>element.parentElement!==editable);
+    if(nestedTextblocks.length){
+      const geometryPaper=profile.geometry&&!profile.geometry.diagnostics?.length;
+      const paperWidth=geometryPaper?profile.geometry.paperWidth/65536:profile.pageLayout?.paperWidth??0;
+      const paperHeight=geometryPaper?profile.geometry.paperHeight/65536:profile.pageLayout?.paperHeight??0;
+      for(const element of nestedTextblocks){
+        let owner=element;
+        while(owner.parentElement&&owner.parentElement!==editable)owner=owner.parentElement;
+        const ownerIndex=children.indexOf(owner);
+        if(ownerIndex<0)continue;
+        const parameters=JSON.parse(element.dataset.environmentParameters??'[]');
+        const metrics=textblockMetrics(parameters,overlayProfile.textpos,paperWidth,paperHeight);
+        if(!metrics)continue;
+        const rect=element.getBoundingClientRect();
+        const naturalLeft=(rect.left-pageRect.left)/zoom;
+        const naturalTop=(rect.top-pageRect.top)/zoom;
+        let contentBottom=rect.top;
+        for(const child of element.children){
+          const childRect=child.getBoundingClientRect();
+          if(childRect.height>0)contentBottom=Math.max(contentBottom,childRect.bottom);
+        }
+        const boxHeight=(contentBottom-rect.top)/zoom;
+        const widthPx=metrics.widthPt*96/72.27;
+        const paperX=metrics.xPt*96/72.27-metrics.referenceH*widthPx;
+        const paperY=metrics.yPt*96/72.27-metrics.referenceV*boxHeight;
+        const pageIndex=blockPage[ownerIndex]??0;
+        const ancestorTranslation=translations[ownerIndex]??0;
+        const xDelta=paperX-naturalLeft;
+        const fullDelta=pageIndex*pitch+paperY-naturalTop-ancestorTranslation;
+        const compactDelta=fullDelta-pageIndex*trimPitch-trimTop;
+        rules.push(nestedSelector(element)+'{translate:'+
+          displayLength(xDelta,xDelta)+' '+displayLength(fullDelta,compactDelta)+'}');
       }
     }
     setLineBreaks(pageBreaks);
@@ -2047,6 +2504,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         }
       });
     }
+    // \tableofcontents, \listoffigures and \listoftables run through \chapter*
+    // in a chaptered class, so their first page uses plain like a chapter head.
+    if (chaptered) editable.querySelectorAll('.toc-block').forEach((element) => chapterPages.add(chapterPage(element)));
     // The mainmatter marker often sits on the last front-matter page.  Arabic
     // numbering starts at the first chapter after that marker, not at the
     // marker's own page.
@@ -2082,6 +2542,31 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // Keep layout metadata off the contenteditable headings: writing data
     // attributes there makes ProseMirror re-observe the control during every
     // pagination pass and can detach a paragraph mid-click.
+    blankPages=new Set(Array.from({length:plan.pageCount},(_,index)=>index));
+    for(const [index,item] of virtual.entries()){
+      if(item.height<=0)continue;
+      const page=Math.min(plan.pageCount-1,Math.max(0,Math.floor((item.top+(plan.translations[index]??0)+.01)/pitch)));
+      blankPages.delete(page);
+    }
+    titlePagePages=new Set();
+    if(engineProfile.engine==='xelatex'){
+      for(const [index,block] of blocks.entries()){
+        if(!block.titlePage)continue;
+        const itemIndex=blockItems[index]?.[0];
+        if(itemIndex==null)continue;
+        const item=virtual[itemIndex];
+        titlePagePages.add(Math.min(plan.pageCount-1,Math.max(0,
+          Math.floor((item.top+(plan.translations[itemIndex]??0)+.01)/pitch))));
+      }
+      if(maketitle&&profile.titlepageEnabled&&!firstTitlePage)titlePagePages.add(0);
+    }
+    const titlePageAtStart=engineProfile.engine==='xelatex'&&
+      (firstTitlePage||(maketitle&&profile.titlepageEnabled&&!firstTitlePage));
+    if(titlePageAtStart)page.dataset.pageOffset='1';
+    else delete page.dataset.pageOffset;
+    const resetAt=titlePagePages.size?Math.max(...titlePagePages)+1:0;
+    if(resetAt>1)page.dataset.pageReset=String(resetAt);
+    else delete page.dataset.pageReset;
     sizeSheets();
     editedPage=null;
     editedViewport=null;
@@ -2250,8 +2735,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     editedViewport=null;
     pendingPages=null;
     blockMeasurements=new WeakMap();
-    natural=null;
-    paragraphLayout.invalidate();
+    blankPages=new Set();
     settled = false;
     layoutPass = 0;
     schedule();
@@ -2396,7 +2880,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(furnitureOnly){
         paragraphPreamble=preamble;
         layoutBody=body;
-        furniture=readPageFurniture(preamble,body);
+        furniture=readPageFurniture(preamble,body,engineProfile.engine);
         applyFrame();
         lastLayoutDoc=editor.state.doc;
         work=page.hasAttribute('data-pagination-probe')?{measured:0,planned:[],full:0,sheets:0,furniture:0}:null;

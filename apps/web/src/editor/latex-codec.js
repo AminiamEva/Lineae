@@ -13,6 +13,7 @@ export {parseTableFloat} from '../../latex/table-floats.mjs';
 import {isChapteredClass} from '../../latex/counter-profile.mjs';
 import {serializeTblr,serializeSourceTable} from '../../latex/tblr.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
+import {CUSTOM_LIST_ENVIRONMENTS,serializeCustomList} from '../../latex/custom-lists.mjs';
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
 
 // MathLive placeholders are editing aids with no LaTeX meaning.
@@ -98,11 +99,12 @@ export function serialize(node) {
     return canonicalChild(node,child,index,children);
   }).join('');
   if (node.type === 'text') {
+    const dateCommand = node.marks?.find(mark => mark.type === 'dateCommand')?.attrs?.source;
     const command = node.marks?.find(mark => mark.type === 'textCommand')?.attrs?.name;
     const glyph=Object.hasOwn(textCommands,command) ? textCommands[command] : '';
     const count=glyph ? node.text.length/glyph.length : 0;
-    let value = count && Number.isInteger(count) && glyph.repeat(count)===node.text
-      ? ('\\' + command + '{}').repeat(count) : escapeText(node.text);
+    let value = dateCommand ?? (count && Number.isInteger(count) && glyph.repeat(count)===node.text
+      ? ('\\' + command + '{}').repeat(count) : escapeText(node.text));
     if(node.marks?.some(mark=>mark.type==='typedSpace'))value=value.replaceAll(' ','\\space{}');
     if(node.marks?.some(mark=>mark.type==='breakableWord'))value=breakableWordSource(node.text)??value;
     // Wrap in a fixed mark order so nesting (and therefore the bytes) does not
@@ -203,6 +205,8 @@ export function serialize(node) {
     case 'lipsum': return '\\lipsum[' + (node.attrs.range || '1-7') + ']';
     case 'matterStart': return '\\' + (node.attrs.matter || 'main') + 'matter\n\n';
     case 'tableOfContents': return '\\tableofcontents\n\n';
+    case 'listOfFigures': return '\\listoffigures\n\n';
+    case 'listOfTables': return '\\listoftables\n\n';
     case 'pageBreak': return '\\newpage\n\n';
     case 'multiColumn': {
       const environment=node.attrs.starred?'multicols*':'multicols';
@@ -219,6 +223,17 @@ export function serialize(node) {
       return open + '\n' + content + '\\end{itemize}\n\n';
     }
     case 'orderedList': {
+      // Step 14: outline.tex's chapters/sections/subsections wrap enumerate in
+      // the definition. The instance carries only \item entries, so emit the
+      // wrapper name and never an inner enumerate or a sectioning command.
+      const custom = node.attrs?.latexEnvironment;
+      if (custom && CUSTOM_LIST_ENVIRONMENTS.has(custom)) {
+        const saved = serializeCustomList(node, serialize);
+        if (saved !== null) return saved + '\n\n';
+        const stored = node.attrs?.customListSource?.source;
+        if (typeof stored === 'string') return stored + '\n\n';
+        return '\\begin{' + custom + '}\n' + content + '\\end{' + custom + '}\n\n';
+      }
       const label = listLabel(node.attrs.labelStyle);
       const options = [label && 'label=' + label, node.attrs.start > 1 && 'start=' + node.attrs.start,
         ...(node.attrs.extraOptions??[])].filter(Boolean);

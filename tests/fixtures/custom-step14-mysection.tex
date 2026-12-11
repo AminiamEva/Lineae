@@ -1,0 +1,13 @@
+\documentclass{memoir}
+\usepackage{multicol}
+\newcounter{toccols}
+\setcounter{toccols}{3}
+\newenvironment{mysection}[1]{%
+  \section{#1}%
+  \addtocontents{toc}{\protect\begin{multicols}{\value{toccols}}}}%
+  {\addtocontents{toc}{\protect\end{multocols}}}
+\begin{document}
+\begin{mysection}{Columns}
+	MYSECTION MARKER
+\end{mysection}
+\end{document}

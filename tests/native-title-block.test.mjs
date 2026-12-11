@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nativeTitleSource,writeNativeTitleField} from '../apps/web/latex/document-metadata.mjs';
-import {literalTitleValue,measuredTitleBoxes} from '../apps/web/src/ui/native-title-block.mjs';
+import {literalTitleValue,nativeTitleSource,writeNativeTitleField} from '../apps/web/latex/document-metadata.mjs';
+import {measuredTitleBoxes} from '../apps/web/src/ui/native-title-block.mjs';
 import {escapeText} from '../apps/web/latex/inline.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../apps/web/src/editor/default-document.mjs';
 

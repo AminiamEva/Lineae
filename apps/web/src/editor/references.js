@@ -1,6 +1,6 @@
-import {documentNumbers} from '../../latex/document-numbering.mjs';
+﻿import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
-import {buildTocModel,pageIndexAtSourcePosition} from '../../latex/toc-model.mjs';
+import {buildListModel,pageIndexAtSourcePosition} from '../../latex/toc-model.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {createOutlinePanel} from '../ui/outline-panel.js';
 import { Node } from '@tiptap/core';
@@ -120,7 +120,9 @@ function pageInfoAt(editor,position){
   if(index==null)return null;
   const mainStart=page?.dataset.mainStart?Number(page.dataset.mainStart):null;
   const frontmatter=page?.dataset.frontmatter==='true'||mainStart!==null;
-  return displayPageNumber(index,{frontmatter,mainStart});
+  const pageOffset=Number(page?.dataset.pageOffset||0);
+  const pageReset=Number(page?.dataset.pageReset||0);
+  return displayPageNumber(index,{frontmatter,mainStart,pageOffset,pageReset});
 }
 const externalDecoder=new TextDecoder('utf-8',{fatal:false});
 function externalSource(file){
@@ -285,7 +287,7 @@ export const Ref = Node.create({
         dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?(pageText?'resolved':'page-unavailable'):number?'resolved':'unnumbered';
         dom.textContent=page?(pageText??'?'):command==='eqref'?`(${number??'?'})`:command==='autoref'?(number?[referenceName(target),number].filter(Boolean).join(' '):'?'):number??'?';
         dom.classList.toggle('missing', Boolean(target?.ambiguous)||!target||(page?!pageText:number==null));
-        dom.dataset.tooltip=serializeReference(node.attrs)+(page&&!pageText?' — '+t('页码需由 LaTeX 编译确定','Page number requires LaTeX compilation'):'');
+        dom.dataset.tooltip=serializeReference(node.attrs)+(page&&!pageText?' 鈥?'+t('椤电爜闇€鐢?LaTeX 缂栬瘧纭畾','Page number requires LaTeX compilation'):'');
       };
       render();
       dom.refreshRef = render;
@@ -337,7 +339,7 @@ export const Footnote = Node.create({
           });
         }
         dom.textContent = String(number || 1);
-        dom.dataset.tooltipZh = '脚注: ' + node.attrs.text;
+        dom.dataset.tooltipZh = '鑴氭敞: ' + node.attrs.text;
         dom.dataset.tooltipEn = 'Footnote: ' + node.attrs.text;
       };
       render();
@@ -385,7 +387,7 @@ export const Cite = Node.create({
         dom.dataset.referenceState=unresolved.some(t=>t.status==='ambiguous')?'ambiguous':unresolved.length?'missing':'resolved';
         dom.dataset.missingKeys=JSON.stringify(unresolved.map(t=>t.key));
         dom.classList.toggle('missing',unresolved.length>0);
-        dom.dataset.tooltip=serializeReference(node.attrs,'cite')+targets.filter(t=>t.entry).map(t=>'\n'+[t.entry.author,t.entry.title,t.entry.year].filter(Boolean).join(' — ')).join('');
+        dom.dataset.tooltip=serializeReference(node.attrs,'cite')+targets.filter(t=>t.entry).map(t=>'\n'+[t.entry.author,t.entry.title,t.entry.year].filter(Boolean).join(' 鈥?')).join('');
       };
       render();
       dom.refreshCite=render;
@@ -451,30 +453,64 @@ export const Label = Node.create({
   },
 });
 
-export const TableOfContents = Node.create({
-  name: 'tableOfContents',
+const LIST_CONFIG = {
+  toc: { name: 'tableOfContents', command: 'tableofcontents', titleKey: 'contentsname', titleZh: '鐩綍', titleEn: 'Contents' },
+  lof: { name: 'listOfFigures', command: 'listoffigures', titleKey: 'listfigurename', titleZh: '鎻掑浘', titleEn: 'List of Figures' },
+  lot: { name: 'listOfTables', command: 'listoftables', titleKey: 'listtablename', titleZh: '琛ㄦ牸', titleEn: 'List of Tables' },
+};
+function createList(kind) {
+  const config = LIST_CONFIG[kind];
+  return Node.create({
+  name: config.name,
   group: 'block',
   atom: true,
   selectable: true,
-  parseHTML: () => [{ tag: 'div[data-toc]' }],
-  renderHTML: () => ['div', { 'data-toc': '' }],
+  parseHTML: () => kind === 'toc'
+    ? [{ tag: 'div[data-toc]:not([data-list])' }]
+    : [{ tag: `div[data-toc][data-list="${kind}"]` }],
+  renderHTML: () => ['div', kind === 'toc' ? { 'data-toc': '' } : { 'data-toc': '', 'data-list': kind }],
   addNodeView() {
     return ({ editor }) => {
       const dom = document.createElement('div');
       dom.className = 'toc-block';
       dom.dataset.tocView = '';
+      if (kind !== 'toc') dom.dataset.tocList = kind;
       dom.contentEditable = 'false';
       let rows = [];
       let retry = 0;
       let pagesFrame = 0;
       let currentKeys = '';
-      const leaderSpacing = () => {
-        const leader = dom.querySelector('.toc-entry:not([data-toc-special="true"]) .toc-leader');
-        if (!leader) return;
-        const style = getComputedStyle(leader);
-        const context = document.createElement('canvas').getContext('2d');
-        context.font = style.font || [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
-        return (context.measureText('.').width + Number.parseFloat(style.fontSize) / 2) + 'px';
+      // TeX leaders are real glyphs measured against the available gap; a tiled
+      // background would paint dots through the title glyphs. Fill each leader
+      // with just enough measured dot glyphs and clip the remainder.
+      const updateLeaders = () => {
+        tocMeasureContext ??= document.createElement('canvas').getContext('2d');
+        for (const row of rows) {
+          const leader = row.leader;
+          if (!leader?.isConnected) continue;
+          if (leader.dataset.tocLeader !== 'dots') { if (leader.textContent) leader.textContent = ''; continue; }
+          const width = leader.getBoundingClientRect().width;
+          if (!(width > 0)) {
+            if (leader.textContent) leader.textContent = '';
+            leader.dataset.tocLeaderSignature = '';
+            continue;
+          }
+          const style = getComputedStyle(leader);
+          const fontSize = Number.parseFloat(style.fontSize) || 16;
+          tocMeasureContext.font = style.font || [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+          const dot = leader.dataset.tocDot || '.';
+          const dotWidth = tocMeasureContext.measureText(dot).width || fontSize;
+          const advance = leader.dataset.tocAdvanceEm != null
+            ? Number(leader.dataset.tocAdvanceEm) * fontSize
+            : dotWidth + (leader.dataset.tocSepEm != null ? Number(leader.dataset.tocSepEm) * fontSize : 0);
+          if (!(advance > 0)) continue;
+          const count = Math.max(1, Math.floor((width + 0.5) / advance));
+          const signature = `${count}|${advance.toFixed(3)}|${dot}`;
+          if (leader.dataset.tocLeaderSignature === signature) continue;
+          leader.dataset.tocLeaderSignature = signature;
+          leader.textContent = dot.repeat(count);
+          leader.style.letterSpacing = `${advance - dotWidth}px`;
+        }
       };
       // The entry's font (zoom, bold face) is finalized after the page lays out,
       // so the glue is re-measured on every layout pass and only rebuilt when
@@ -497,14 +533,16 @@ export const TableOfContents = Node.create({
         pagesFrame = 0;
         if (!dom.isConnected) return;
         mixRows();
+        updateLeaders();
         const page = editor.view.dom.closest('.document-page');
         const sheet = page?.querySelector('.document-sheet');
         if (!page || !sheet) return;
-        const dotStep = leaderSpacing();
         let pageRect, pitch, zoom;
         let unresolved = false;
         const mainStart = page.dataset.mainStart ? Number(page.dataset.mainStart) : null;
         const frontmatter = page.dataset.frontmatter === 'true' || mainStart !== null;
+        const pageOffset = Number(page.dataset.pageOffset || 0);
+        const pageReset = Number(page.dataset.pageReset || 0);
         const numbers = rows.map(row => {
           let index = pageIndexAtSourcePosition(editor.view, row.position);
           if (index == null) {
@@ -521,12 +559,12 @@ export const TableOfContents = Node.create({
           const pageIndex = row.matter === 'main' && mainStart !== null && index >= 0 && index < mainStart
             ? mainStart : index;
           return pageIndex >= 0
-            ? displayPageNumber(pageIndex, { frontmatter, mainStart }).text
+            ? displayPageNumber(pageIndex, { frontmatter, mainStart, pageOffset, pageReset }).text
             : '';
         });
-        if (dotStep && dom.style.getPropertyValue('--toc-dotsep') !== dotStep) dom.style.setProperty('--toc-dotsep', dotStep);
         rows.forEach((row,i) => {
-          if (row.page.textContent !== numbers[i]) row.page.textContent = numbers[i];
+          const value = row.pageNumbers ? numbers[i] : '';
+          if (row.page.textContent !== value) row.page.textContent = value;
         });
         if (unresolved && retry < 3) { retry += 1; schedulePages(); }
         else retry = 0;
@@ -540,9 +578,21 @@ export const TableOfContents = Node.create({
         const preamble = editor.state.doc.attrs.layoutPreamble || '';
         const chinese = resolveChineseProfile({ preamble });
         const cjk = chinese.enabled ? resolveCjkOptions(preamble, chinese) : null;
-        const model = buildTocModel(editor.state.doc);
+        const model = buildListModel(editor.state.doc, { kind });
         const chapters = Boolean(model.chapters);
-        const keys = model.entries.map(item => `${item.position}:${item.command}:${item.displayLabel || item.number}:${item.tocText}`).join('|');
+        const modelStyle = model.style ?? {};
+        const levelSignature = Object.fromEntries(Object.entries(modelStyle.levels ?? {}).map(([name, level]) => [name, {
+          indent: level.indentCss ?? level.indent, numwidth: level.numwidthCss ?? level.numwidth,
+          left: level.left, labelWidth: level.labelWidth, leader: level.leader,
+          pageWidth: level.pageWidth, rightMargin: level.rightMargin,
+          pageNumbers: level.pageNumbers, above: level.aboveCss, below: level.belowCss, before: level.beforeSkipCss,
+        }]));
+        const styleSignature = JSON.stringify({
+          w: modelStyle.pageWidthCss ?? modelStyle.pageWidth,
+          r: modelStyle.rightMarginCss ?? modelStyle.rightMargin,
+          d: modelStyle.dot, s: modelStyle.dotsep, levels: levelSignature,
+        });
+        const keys = kind + '|' + styleSignature + '|' + model.entries.map(item => `${item.position}:${item.command}:${item.tocPrefix ?? ''}:${item.displayLabel || item.number}:${item.tocText}:${item.tocDataText ?? ''}:${item.penalty ?? 0}`).join('|');
         if (keys === currentKeys) {
           // Pagination publishes the settled coordinates after a text edit.
           if (!afterEdit) schedulePages();
@@ -554,14 +604,25 @@ export const TableOfContents = Node.create({
         retry = 0;
         const title = document.createElement('div');
         title.className = 'toc-title';
-        title.dataset.zh = '目录';
-        title.dataset.en = 'Contents';
-        title.textContent = chinese.names.contentsname || 'Contents';
+        title.dataset.zh = config.titleZh;
+        title.dataset.en = config.titleEn;
+        title.textContent = chinese.names[config.titleKey] || config.titleEn;
         if (chinese.enabled) title.dataset.headingCjkFace = chinese.headingFace;
         dom.dataset.tocChapters = String(chapters);
+        dom.style.setProperty('--toc-pnumwidth', modelStyle.pageWidthCss ?? modelStyle.pageWidth ?? '1.55em');
+        dom.style.setProperty('--toc-tocrmarg', modelStyle.rightMarginCss ?? modelStyle.rightMargin ?? '2.55em');
         dom.append(title);
-        rows = model.entries.map(item => {
-          const config = tocLevelConfig(item.command, chapters);
+        rows = model.entries.map((item,itemIndex) => {
+          const entryConfig = kind === 'toc' ? tocLevelConfig(item.command, chapters) : { indent: 1.5, numwidth: 2.3, special: false };
+          const levelStyle = item.style ?? modelStyle.levels?.[item.command ?? item.kind] ?? null;
+          const indent = levelStyle?.indentCss ?? levelStyle?.indent ?? levelStyle?.left ?? (entryConfig.indent + 'em');
+          const numwidth = levelStyle?.numwidthCss ?? levelStyle?.numwidth ?? levelStyle?.labelWidth ?? (entryConfig.numwidth + 'em');
+          const leaderInfo = levelStyle?.leader ?? {
+            type: entryConfig.special ? 'none' : 'dots', dot: modelStyle.dot ?? '.',
+            advanceEm: null, sepEm: null, measureDot: true,
+          };
+          const pageNumbers = levelStyle?.pageNumbers !== false;
+          const inline = Boolean(levelStyle?.inline);
           const row = document.createElement('div');
           row.className = 'toc-entry';
           row.setAttribute('role','link');
@@ -571,24 +632,48 @@ export const TableOfContents = Node.create({
           row.dataset.tocDepth = String(item.depth);
           row.dataset.tocLevel = String(item.level);
           row.dataset.tocExplicit = String(item.explicit);
-          row.dataset.tocSpecial = String(Boolean(config.special));
-          if (config.special && chinese.enabled) row.dataset.headingCjkFace = chinese.headingFace;
-          row.style.setProperty('--toc-indent', config.indent + 'em');
-          row.style.setProperty('--toc-numwidth', config.numwidth + 'em');
+          row.dataset.tocList = kind;
+          row.dataset.tocSpecial = String(Boolean(entryConfig.special));
+          row.dataset.tocPenalty = String(item.penalty ?? 0);
+          row.dataset.tocPageNumbers = String(pageNumbers);
+          row.dataset.tocInline = String(inline);
+          if (item.tocDataText) row.dataset.tocData = item.tocDataText;
+          if (entryConfig.special && chinese.enabled) row.dataset.headingCjkFace = chinese.headingFace;
+          row.style.setProperty('--toc-indent', indent);
+          row.style.setProperty('--toc-numwidth', numwidth);
+          if (levelStyle?.pageWidth) row.style.setProperty('--toc-pnumwidth', levelStyle.pageWidth);
+          if (levelStyle?.rightMargin) row.style.setProperty('--toc-tocrmarg', levelStyle.rightMargin);
+          const above = levelStyle?.aboveCss ?? levelStyle?.beforeSkipCss;
+          if (above) row.style.marginTop = above;
+          if (levelStyle?.belowCss) row.style.marginBottom = levelStyle.belowCss;
           const number = document.createElement('span');
           number.className = 'toc-number';
-          number.textContent = item.displayLabel || item.number || '';
+          number.textContent = [item.tocPrefix, item.displayLabel || item.number]
+            .filter(Boolean).join(' ');
+          if (item.tocPrefix) row.dataset.tocPrefix = item.tocPrefix;
+          if (item.endnotesEntry) row.dataset.tocEndnotes = 'true';
+          if (item.appendicesStart) row.dataset.tocAppendicesStart = 'true';
           const body = document.createElement('span');
           body.className = 'toc-entry-body';
           const content = document.createElement('span');
           content.className = 'toc-entry-text';
           content.textContent = item.tocText ?? item.text;
+          const data = document.createElement('span');
+          data.className = 'toc-data';
+          data.textContent = item.tocDataText ?? '';
+          if (!item.tocDataText) data.hidden = true;
           const leader = document.createElement('span');
           leader.className = 'toc-leader';
           leader.setAttribute('aria-hidden','true');
-          body.append(content, leader);
+          leader.dataset.tocLeader = inline ? 'none' : leaderInfo.type ?? 'none';
+          if (leaderInfo.dot) leader.dataset.tocDot = leaderInfo.dot;
+          if (leaderInfo.advanceEm != null) leader.dataset.tocAdvanceEm = String(leaderInfo.advanceEm);
+          if (leaderInfo.sepEm != null) leader.dataset.tocSepEm = String(leaderInfo.sepEm);
+          leader.dataset.tocMeasureDot = String(leaderInfo.measureDot !== false);
+          body.append(content, data, leader);
           const pageNumber = document.createElement('span');
           pageNumber.className = 'toc-page';
+          pageNumber.dataset.tocPageNumbers = String(pageNumbers);
           const jump=()=>navigateTo(editor,item);
           row.addEventListener('click',jump);
           row.addEventListener('keydown',event=>{if(event.key==='Enter' || event.key===' '){event.preventDefault();jump();}});
@@ -596,8 +681,19 @@ export const TableOfContents = Node.create({
           const gap = document.createElement('div');
           gap.className = 'toc-page-gap';
           gap.setAttribute('aria-hidden','true');
-          dom.append(gap, row);
-          return {position:item.position,page:pageNumber,matter:item.matter,element:content,text:item.tocText ?? item.text,cjk,mixed:false,width:-1};
+          const previous = model.entries[itemIndex - 1];
+          const sameInline = inline && previous?.style?.inline &&
+            previous.command === item.command && previous.depth === item.depth;
+          if (sameInline) {
+            const separator = document.createElement('span');
+            separator.className = 'toc-inline-separator';
+            separator.textContent = String(levelStyle?.separator ?? '')
+              .replace(/\\(?:quad|qquad|,)/g, ' ').replace(/\\[a-zA-Z]+/g, '').trim() || ' ';
+            dom.append(separator, row);
+          } else {
+            dom.append(gap, row);
+          }
+          return {position:item.position,page:pageNumber,matter:item.matter,element:content,body,text:item.tocText ?? item.text,cjk,mixed:false,width:-1,leader,pageNumbers};
         });
         schedulePages();
         if (focusPosition) dom.querySelector(`.toc-entry[data-heading-position="${focusPosition}"]`)?.focus();
@@ -606,7 +702,7 @@ export const TableOfContents = Node.create({
       const layout = () => { retry = 0; schedulePages(); };
       window.addEventListener('lineae-layout',layout);
       // Glue widths depend on the web fonts; measure again once they settle.
-      document.fonts?.ready?.then(() => { if (dom.isConnected) mixRows(); });
+      document.fonts?.ready?.then(() => { if (dom.isConnected) { mixRows(); updateLeaders(); } });
       dom.refreshToc = render;
       return {
         dom,
@@ -619,7 +715,12 @@ export const TableOfContents = Node.create({
       };
     };
   },
-});
+  });
+}
+
+export const TableOfContents = createList('toc');
+export const ListOfFigures = createList('lof');
+export const ListOfTables = createList('lot');
 
 export function refreshReferences(root, editor, afterEdit=false) {
   if(editor){

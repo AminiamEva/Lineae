@@ -1,6 +1,7 @@
 import {readGroup} from '../../../latex/table-spans.mjs';
 import {fontFamilies,footnoteAt,lipsumAt,textCommands} from '../../../latex/inline.mjs';
 import {referenceAt} from '../../../latex/reference-commands.mjs';
+import {dateTimeCommandAt} from '../../../latex/date-time.mjs';
 
 const plainTokens=/^(?:\\(?:[%&_#${}]|[A-Za-z]+\{\})|[^\\{}$%&#_^])+/u;
 const namedLiteral=/^\\([A-Za-z]+)\{\}/;
@@ -62,6 +63,12 @@ export function markedRuns(text,offset=0,marks=[],inline,styles=[]) {
       const source=generated[0];
       runs.push({kind:'atom',type:'lipsum',source,from16:start,to16:start+source.length});
       cursor+=source.length;
+      continue;
+    }
+    const dateTime=!marks.length&&text[cursor]==='\\'&&dateTimeCommandAt(text.slice(cursor));
+    if(dateTime){
+      runs.push({kind:'atom',type:'dateCommand',source:dateTime.raw,from16:start,to16:start+dateTime.end});
+      cursor+=dateTime.end;
       continue;
     }
     const lineBreak=!marks.length&&/^(?:\\\\(?:\[[^\]\r\n]*\])?|\\(?:newline|linebreak)(?![A-Za-z]))[ \t]*(?:\r?\n)?/.exec(text.slice(cursor));

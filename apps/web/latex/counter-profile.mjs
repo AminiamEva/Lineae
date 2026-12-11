@@ -98,7 +98,7 @@ export function counterProfile(preamble='',engine){
   const openRight=ams ? chapters&&!options.includes('openany')
     : stockXe ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
     : options.includes('openright')||(/book$/.test(className)&&!options.includes('openany'));
-  const profile={className,chapters,openRight,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:ams?3:chapters?2:3,tocdepth:ams?2:chapters?2:3,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
+  const profile={className,chapters,openRight,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:ams?3:chapters?2:3,tocdepth:ams?2:chapters?2:3,lofdepth:1,lotdepth:1,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
   // Theorem declarations own their counters: a private counter follows its
   // parent, a shared one inherits the declaration that created the counter.
   profile.theorems=theoremEnvironments(source);
@@ -133,8 +133,12 @@ export function counterProfile(preamble='',engine){
   }
   const depth=[...source.matchAll(/\\setcounter\s*\{secnumdepth\}\s*\{(-?\d+)\}/g)].at(-1);
   const tocDepth=[...source.matchAll(/\\setcounter\s*\{tocdepth\}\s*\{(-?\d+)\}/g)].at(-1);
+  const lofDepth=[...source.matchAll(/\\setcounter\s*\{lofdepth\}\s*\{(-?\d+)\}/g)].at(-1);
+  const lotDepth=[...source.matchAll(/\\setcounter\s*\{lotdepth\}\s*\{(-?\d+)\}/g)].at(-1);
   if(depth)profile.secnumdepth=Number(depth[1]);
   if(tocDepth)profile.tocdepth=Number(tocDepth[1]);
+  if(lofDepth)profile.lofdepth=Number(lofDepth[1]);
+  if(lotDepth)profile.lotdepth=Number(lotDepth[1]);
   return profile;
 }
 function roman(number){

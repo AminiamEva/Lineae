@@ -2,8 +2,22 @@ import {parseDocument} from './document.mjs';
 import {sourceStructure} from './source-structure.mjs';
 import {group,trivia} from './tblr.mjs';
 import {eolAt} from './eol.mjs';
+import {titlePageProviders} from './packages.mjs';
+import {textCommands} from './inline.mjs';
 
 const metadataKeys=new Set(['title','author','date']);
+
+// Decode only literal spellings which the text serializer can represent.
+export function literalTitleValue(raw=''){
+  let value='',end=0;
+  for(const match of raw.matchAll(/\\([a-zA-Z]+)\{\}|\\([{}%$&#_])|([^\\{}%$&#_^\r\n]+)/g)){
+    if(match.index!==end)return null;
+    if(match[1]&&!Object.hasOwn(textCommands,match[1]))return null;
+    value+=match[1]?textCommands[match[1]]:match[2]??match[3].replace(/~/g,'\u00a0');
+    end=match.index+match[0].length;
+  }
+  return end===raw.length?value:null;
+}
 
 export function documentMetadata(preamble,key) {
   if(!metadataKeys.has(key))return null;
@@ -149,8 +163,11 @@ export function writeDocumentMetadata(source,key,value) {
   const insert=current?value:'\\'+key+'{'+value+'}'+eol;
   let preamble=parts.start.slice(0,from)+insert+parts.start.slice(to);
   const body=parts.blocks.join('');
-  const addMaketitle=key==='title'&&Boolean(value)&&![...sourceStructure(body)].some(token=>
-    token.kind==='command'&&token.topLevel&&token.value==='\\maketitle');
+  // titlepages supplies example title commands, not a generic \maketitle.
+  // Editing metadata in such a document must not insert one.
+  const addMaketitle=key==='title'&&Boolean(value)&&!titlePageProviders(parts.start).titlepages&&
+    ![...sourceStructure(body)].some(token=>
+      token.kind==='command'&&token.value==='\\maketitle');
   if(addMaketitle&&!documentMetadata(parts.start,'date')){
     const boundary=preamble.lastIndexOf('\\begin{document}');
     preamble=preamble.slice(0,boundary)+'\\date{}'+eol+preamble.slice(boundary);
@@ -222,7 +239,7 @@ export function nativeTitleSource(source) {
 export function writeNativeTitleField(model,key,value,createdBlank=false) {
   if(!model||!metadataKeys.has(key))return null;
   const {source,fields,make}=model;
-  if((fields[key]?.value??'')===value)return null;
+  if((fields[key]?.value??(key==='date'?undefined:''))===value)return null;
   if(key==='author'&&value&&createdBlank&&make===null&&model.empty){
     // Standard article requires a title even for a genuinely author-only
     // document. Both declarations and the body command share one transaction.
