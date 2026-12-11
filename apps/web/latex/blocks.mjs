@@ -3,7 +3,7 @@ import {importedCellAttributes} from './table-spans.mjs';
 import { parseInline, textCommands } from './inline.mjs';
 import { parseTable } from './tables.mjs';
 import { parseImageBlock, tikzLooksCircuit } from './images.mjs';
-import { theoremParts } from './theorem.mjs';
+import { theoremParts, replayParts } from './theorem.mjs';
 import { listStyleForLabel, bulletMarker } from './list-numbering.mjs';
 import {groupEnd,sourceStructure} from './source-structure.mjs';
 import {parseDocument} from './document.mjs';
@@ -421,10 +421,15 @@ export function importBlock(block, options={}) {
   if(textEnvironment)return textEnvironment;
   const theorem=theoremParts(block);
   if(theorem) {
-    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(importBlocks);
+    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(part=>
+      importBlocks(part,{...options,groups:true,environmentDepth:(options.environmentDepth??0)+1}));
     if (!content.some(node => node.type === 'raw'))
-      return {type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title},content:content.length?content:[{type:'paragraph'}]};
+      return {type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title,begin:theorem.begin,end:theorem.end,
+        ...(theorem.restatable&&{restatable:theorem.restatable,restatableStar:theorem.restatableStar})},
+        content:content.length?content:[{type:'paragraph'}]};
   }
+  const replay=replayParts(block);
+  if(replay)return {type:'theoremReplay',attrs:replay};
   const wrapped = unwrapParagraphWrappers(block);
   const text = wrapped.text;
   if (!text) return null;
@@ -742,9 +747,12 @@ export function importBlocks(block, options={}) {
   if(textEnvironment)return [textEnvironment];
   const theorem=theoremParts(block);
   if(theorem) {
-    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(importBlocks);
+    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(part=>
+      importBlocks(part,{...options,groups:true,environmentDepth:(options.environmentDepth??0)+1}));
     if (content.some(node => node.type === 'raw')) return [rawNode(block)];
-    return [{type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title},content:content.length?content:[{type:'paragraph'}]}];
+    return [{type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title,begin:theorem.begin,end:theorem.end,
+      ...(theorem.restatable&&{restatable:theorem.restatable,restatableStar:theorem.restatableStar})},
+      content:content.length?content:[{type:'paragraph'}]}];
   }
   const styled=tableStyleParts(block);
   if(styled&&Object.keys(styled.attrs).length){

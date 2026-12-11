@@ -1,4 +1,4 @@
-import { theoremNames } from './theorem.mjs';
+import { theoremNames, theoremEnvironments } from './theorem.mjs';
 import { analyzeCtexSource, LUA_CTEX_FONTSET } from './ctex-source.mjs';
 import { sourceStructure, groupEnd } from './source-structure.mjs';
 import { hyperrefDriver } from './reference-commands.mjs';
@@ -297,11 +297,16 @@ export function packageDiagnostics(preamble = '') {
   });
 }
 
+// amsart/amsbook/amsproc already contain amsthm; adding it again is redundant.
+const AMS_CLASS=/\\(?:documentclass|LoadClass)\s*(?:\[[^\]]*\])?\s*\{(?:amsart|amsbook|amsproc)\}/;
+
 export function resolvePackages(preamble, body, { chineseTypesetting=false } = {}) {
   const existing = declaredPackages(preamble);
   const source = withoutComments(body);
+  const amsClass=AMS_CLASS.test(withoutComments(preamble));
   const required=dependencies.filter(rule => {
     if (existing.has(rule.name) || !rule.pattern.test(source)) return false;
+    if (rule.name==='amsthm' && amsClass) return false;
     if(rule.name==='xcolor'&&existing.has('color')&&
         !/\\(?:colorlet\b|(?:textcolor|colorbox|fcolorbox)\s*\[HTML\]|definecolor\s*\{[^{}]*\}\s*\{HTML\})/i.test(source))return false;
     const alternative = rule.satisfies?.some(name => existing.has(name));
@@ -314,10 +319,20 @@ export function resolvePackages(preamble, body, { chineseTypesetting=false } = {
   return required;
 }
 
+// A declaration we already emitted sits inside \ifcsname...\fi, so the
+// parser must not double as the containment guard.
+function declaresEnvironment(source,kind){
+  const name=kind.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return new RegExp('\\\\(?:newtheorem|renewtheorem|declaretheorem)\\*?\\s*'+
+    '(?:\\[[^\\]]*\\]\\s*)*\\{'+name+'\\}').test(source);
+}
+
 export function resolveTheoremDeclarations(preamble,body){
   const declarations=[],source=withoutComments(preamble);
+  const declared=theoremEnvironments(source);
   for(const [kind,title] of Object.entries(theoremNames)){
-    if(kind==='proof'||!body.includes('\\begin{'+kind+'}')||new RegExp('\\\\newtheorem\\*?\\s*\\{'+kind+'\\}').test(source))continue;
+    if(kind==='proof'||declared.has(kind)||declaresEnvironment(source,kind)||
+      !body.includes('\\begin{'+kind+'}'))continue;
     declarations.push('\\ifcsname '+kind+'\\endcsname\\else\\newtheorem{'+kind+'}{'+title+'}\\fi');
   }
   return declarations;

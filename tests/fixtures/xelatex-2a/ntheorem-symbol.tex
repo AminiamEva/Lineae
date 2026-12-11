@@ -1,0 +1,18 @@
+\documentclass{article}
+\usepackage[amsthm]{ntheorem}
+\theoremstyle{nonumberbreak}
+\theoremsymbol{\ensuremath{\blacksquare}}
+\newtheorem{beweis}{Beweis}
+\theoremstyle{break}
+\theoremsymbol{}
+\newtheorem{satz}{Satz}[section]
+\begin{document}
+\section{Evidence}
+\begin{satz}\label{satz:one}
+A numbered statement.
+\end{satz}
+\begin{beweis}
+The proof carries a black square at its end.
+\end{beweis}
+See Satz~\ref{satz:one}.
+\end{document}

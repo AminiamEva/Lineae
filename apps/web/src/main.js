@@ -113,7 +113,7 @@ import {
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath, projectDependencies } from './editor/project-zip.mjs';
 import { attachedPackagePaths } from './project/reference-paths.mjs';
-import { theoremNames } from '../latex/theorem.mjs';
+import { theoremNames, setTheoremSource, setRestatableSource } from '../latex/theorem.mjs';
 import { MultiSelection } from './editor/multi-selection.js';
 import { installSpaceOverlay } from './editor/space-overlay.js';
 import {resolveEngine} from './typesetting/engine-resolution.mjs';
@@ -316,10 +316,25 @@ function insertTextCommand(name) {
 }
 const TheoremBlock = Node.create({
   name:'theoremBlock',group:'block',content:'block+',defining:true,
-  addAttributes:()=>({kind:{default:'theorem'},title:{default:null}}),
-  parseHTML:()=>[{tag:'section[data-theorem]',getAttrs:element=>Object.hasOwn(theoremNames,element.dataset.theorem)?{kind:element.dataset.theorem,title:element.dataset.theoremTitle||null}:false}],
+  addAttributes:()=>({kind:{default:'theorem'},title:{default:null},begin:{default:null},end:{default:null},
+    restatable:{default:null},restatableStar:{default:false}}),
+  parseHTML:()=>[{tag:'section[data-theorem]',getAttrs:element=>element.dataset.theorem?{kind:element.dataset.theorem,title:element.dataset.theoremTitle||null}:false}],
   renderHTML:({node})=>['section',{'data-theorem':node.attrs.kind,'data-theorem-title':node.attrs.title??'',
-    'data-theorem-heading':theoremNames[node.attrs.kind]+(node.attrs.title?' ('+node.attrs.title+')':'')+'.'},0],
+    'data-theorem-heading':(theoremNames[node.attrs.kind]??node.attrs.kind)+(node.attrs.title?' ('+node.attrs.title+')':'')+'.'},0],
+});
+// A \macro replay from thmtools restatable: the theorem body lives once in its
+// definition, so this block only shows the replayed head and the command.
+const TheoremReplay = Node.create({
+  name:'theoremReplay',group:'block',atom:true,selectable:true,
+  addAttributes:()=>({macro:{default:null},star:{default:false},kind:{default:null}}),
+  parseHTML:()=>[{tag:'div[data-theorem-replay]',getAttrs:element=>({macro:element.dataset.theoremReplay,
+    star:element.hasAttribute('data-theorem-replay-star'),kind:element.dataset.theoremReplayKind||null})}],
+  renderHTML:({node})=>{
+    const command='\\'+(node.attrs.macro??'')+(node.attrs.star?'*':'');
+    return ['div',{'data-theorem-replay':node.attrs.macro??'','data-theorem-replay-star':node.attrs.star?'':'',
+      'data-theorem-replay-kind':node.attrs.kind??'','data-theorem-heading':'',contenteditable:'false','aria-label':command},
+      ['span',{'data-theorem-replay-source':''},command]];
+  },
 });
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
@@ -973,7 +988,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -2199,7 +2214,19 @@ function applyMetadataEdit(before,edited) {
   if(!sourceView.hidden){sourceView.applyChanges([edited.change]);sourceView.flush();return true;}
   const {state}=editor;
   const tr=state.tr.setDocAttribute('layoutPreamble',edited.preamble);
-  if(edited.addMaketitle)tr.insert(0,editor.schema.nodes.layoutCommand.create({command:'\\maketitle'}));
+  if(edited.addMaketitle){
+    let position=0;
+    if(edited.maketitleAfterAbstract){
+      // AMS keeps the abstract before \maketitle; the command node goes after
+      // the abstract container so the rich document matches the new source.
+      for(let index=0;index<tr.doc.childCount;index++){
+        const child=tr.doc.child(index);
+        position+=child.nodeSize;
+        if(child.type.name==='blockquote'&&child.attrs.latexEnvironment==='abstract')break;
+      }
+    }
+    tr.insert(position,editor.schema.nodes.layoutCommand.create({command:'\\maketitle'}));
+  }
   const projected=sourceProjection(edited.draft,tr.doc.toJSON());
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,before,edited.draft,edited.change,projected));
 }
@@ -2376,6 +2403,9 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   setSerializationClass(documentClass);
   setHeadingBase(isChapteredDocument(documentClass) ? 'chapter' : null);
   setNamedFontSizes(namedFontSizes(parsed.start));
+  // Theorem environments follow the declarations in this document's preamble.
+  setTheoremSource(context);
+  setRestatableSource(text);
   // Project include fragments have no preamble; keep the class of the main file.
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.

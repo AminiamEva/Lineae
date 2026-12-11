@@ -90,9 +90,19 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-page .ProseMirror { counter-reset:lineae-figure lineae-table; }
 .ProseMirror p { margin:0; }
 @counter-style circled-decimal { system:fixed; symbols:"鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶? "鈶?; fallback:decimal; }
-.ProseMirror [data-theorem] { margin:.65em 0; }
+.ProseMirror [data-theorem] { margin:var(--theorem-space-above,.65em) 0 var(--theorem-space-below,.65em); }
 .ProseMirror [data-theorem]::before { content:attr(data-theorem-heading); font-weight:700; }
-.ProseMirror [data-theorem="proof"]::after { content:"□"; display:block; text-align:right; }
+.ProseMirror [data-theorem-head]::before { font-weight:400; font-style:normal; }
+.ProseMirror [data-theorem-head~="bold"]::before { font-weight:700; }
+.ProseMirror [data-theorem-head~="italic"]::before { font-style:italic; }
+.ProseMirror [data-theorem-body~="italic"] { font-style:italic; }
+/* Any declared end mark, not just amsthm proof; \qedhere leaves the attribute empty. */
+.ProseMirror [data-theorem][data-theorem-qed]:not([data-theorem-qed=""])::after { content:attr(data-theorem-qed); display:block; text-align:right; }
+/* thmtools restatable replay: a read-only head; the body stays in its definition. */
+.ProseMirror [data-theorem-replay] { margin:var(--theorem-space-above,.65em) 0 var(--theorem-space-below,.65em); }
+.ProseMirror [data-theorem-replay]::before { content:attr(data-theorem-heading); font-weight:700; margin-inline-end:.5em; }
+.ProseMirror [data-theorem-replay][data-theorem-head~="italic"]::before { font-style:italic; }
+.ProseMirror [data-theorem-replay-source] { color:var(--lineae-muted,#888); font:12px/1.4 monospace; }
 .document-image { margin:var(--image-intextsep,12pt) 0; }
 .document-image[data-figure="true"] { margin-block:var(--image-textfloatsep,20pt); }
 .document-fixed-rule { display:block; background:currentColor; }
@@ -1004,7 +1014,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 #editor,.document-page .ProseMirror { min-height:var(--editor-min-height,1.2em); }
 .document-page[data-column-shipout] > #editor,
 .document-page[data-column-shipout] .ProseMirror { height:var(--editor-min-height,1.2em); }
-.document-page .ProseMirror { line-height:var(--tex-line-height); text-align:justify; hyphens:auto; line-break:strict; counter-reset:lineae-equation lineae-theorem; }
+.document-page .ProseMirror { line-height:var(--tex-line-height); text-align:justify; hyphens:auto; line-break:strict; counter-reset:lineae-equation; }
 .document-page .ProseMirror .pagination-line-break { display:block; width:0; margin:0; padding:0; pointer-events:none; user-select:none; }
 .document-page .ProseMirror .page-break { position:relative; height:0; margin:0; padding:0; border:0; }
 .document-page .ProseMirror [data-multicol] { column-gap:2em; column-rule:1px solid var(--lineae-divider); }
@@ -1163,20 +1173,19 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   border:1px solid var(--lineae-divider);
 }
 
-.document-page .ProseMirror [data-theorem] { margin:5.9776pt 0; }
+.document-page .ProseMirror [data-theorem] { margin:var(--theorem-space-above,5.9776pt) 0 var(--theorem-space-below,5.9776pt); }
 .document-page .ProseMirror > [data-theorem]:first-child { margin-top:0; }
 .document-page .ProseMirror [data-theorem]::before { margin-inline-end:.5em; }
-.document-page .ProseMirror [data-theorem="theorem"] { counter-increment:lineae-theorem; }
-.document-page .ProseMirror [data-theorem="theorem"][data-theorem-title=""]::before { content:"Theorem " counter(lineae-theorem) "."; }
-.document-page .ProseMirror [data-theorem="theorem"]:not([data-theorem-title=""])::before { content:"Theorem " counter(lineae-theorem) " (" attr(data-theorem-title) ")."; }
-.document-page .ProseMirror [data-theorem]:not([data-theorem="proof"]):not([data-theorem="definition"]):not([data-theorem="remark"]) { font-style:italic; }
-.document-page .ProseMirror [data-theorem]:not([data-theorem="proof"]):not([data-theorem="definition"]):not([data-theorem="remark"]) > p:first-child { display:inline; }
+.document-page .ProseMirror [data-theorem-body~="italic"] { font-style:italic; }
+.document-page .ProseMirror [data-theorem] > p:first-child { display:inline; }
 .document-page .ProseMirror [data-theorem]::before { font-style:normal; }
 .document-page .ProseMirror [data-theorem] math-field { font-style:normal; }
-.document-page .ProseMirror [data-theorem="proof"]::before { font-style:italic; font-weight:400; }
+.document-page .ProseMirror [data-theorem-head]::before { font-weight:400; font-style:normal; }
+.document-page .ProseMirror [data-theorem-head~="bold"]::before { font-weight:700; }
+.document-page .ProseMirror [data-theorem-head~="italic"]::before { font-style:italic; }
 .document-page .ProseMirror [data-theorem="proof"] > p:first-child { display:inline; }
 .document-page .ProseMirror[contenteditable="true"] [data-theorem] > p:first-child:is(:empty,:has(> br.ProseMirror-trailingBreak:only-child)) { display:inline-block; min-inline-size:1ch; }
-.document-page .ProseMirror [data-theorem="proof"]::after { display:inline; float:right; }
+.document-page .ProseMirror [data-theorem][data-theorem-qed]:not([data-theorem-qed=""])::after { content:attr(data-theorem-qed); display:inline; float:right; }
 .document-page .ProseMirror .math-display { margin:9.9626pt 0 5.9776pt; }
 .document-page .ProseMirror .math-display[data-display-skip="short"] { margin:0 0 6.5pt; }
 .document-page .ProseMirror > .math-display:first-child { margin-top:0; }
@@ -2220,6 +2229,14 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 /* The titlepage branch's centered title list ends with \@noparlist: its first
    body paragraph is not indented either. */
 .document-page[data-engine="xelatex"][data-abstract-kind="titlepage"] .ProseMirror blockquote[data-latex-environment="abstract"] > p:first-child:not([data-explicit-indent="true"]) { text-indent:0; }
+/* amsclass \Small abstract: 3pc margins, run-in \scshape "Abstract." label.
+   The label stays a block in the browser; TeX runs it into the first line. */
+.document-page[data-engine="xelatex"][data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"] { margin-inline:var(--tex-abstract-margin,0); }
+.document-page[data-engine="xelatex"][data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"]::before {
+  content:attr(data-abstract-name) "."; font-weight:400; font-variant:small-caps;
+  text-align:left; margin:0 0 .2em;
+}
+.document-page[data-engine="xelatex"][data-abstract-kind="ams"] .ProseMirror blockquote[data-latex-environment="abstract"] > p { margin-inline:0; }
 /* Standard titlepage environment: ordinary body paragraphs on the full text
    width; \newpage, \thispagestyle{empty} and \setcounter stay with XeLaTeX. */
 .document-page[data-engine="xelatex"] .ProseMirror blockquote[data-latex-environment="titlepage"] { margin:0; }

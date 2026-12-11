@@ -141,7 +141,15 @@ export function serialize(node) {
     return value;
   }
   switch (node.type) {
-    case 'theoremBlock': return '\\begin{'+node.attrs.kind+'}'+(node.attrs.title?'['+node.attrs.title+']':'')+'\n'+content.trimEnd()+'\n\\end{'+node.attrs.kind+'}\n\n';
+    case 'theoremBlock': {
+      // The begin tag carries the note and any wrapper arguments; reuse its
+      // exact bytes so an unedited block round-trips.
+      const kind=node.attrs.kind;
+      const begin=node.attrs.begin??('\\begin{'+kind+'}'+(node.attrs.title?'['+node.attrs.title+']':''));
+      const end=node.attrs.end??('\\end{'+kind+'}');
+      return begin+'\n'+content.trimEnd()+'\n'+end+'\n\n';
+    }
+    case 'theoremReplay': return '\\'+node.attrs.macro+(node.attrs.star?'*':'')+'\n\n';
     case 'codeBlock': {
       const language=node.attrs?.language;
       // A real lstlisting import owns its wrapper bytes: unchanged content

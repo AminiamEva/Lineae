@@ -332,8 +332,18 @@ const TEXT_SIZES = {
   17: { normal: 17.28, baseline: 22, indent: 25.92, large: 20.74, largeBaseline: 25, Large: 24.88, LargeBaseline: 30, huge: 35.83, hugeBaseline: 41, Huge: 42.99, HugeBaseline: 52 },
   20: { normal: 20.74, baseline: 25, indent: 31.11, large: 24.88, largeBaseline: 30, Large: 29.86, LargeBaseline: 35, huge: 42.99, hugeBaseline: 52, Huge: 51.59, HugeBaseline: 63 },
 };
-const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [] };
-const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal' };
+const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [], ams: [8, 9, 10, 11, 12] };
+const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal', amsart: 'ams', amsbook: 'ams', amsproc: 'ams' };
+// amsclass \@typesizes, measured from XeLaTeX 2026. The steps differ from the
+// standard classes; amsbook/amsproc use an 18pt \parindent at every size.
+const AMS_TEXT_SIZES = {
+  8: { normal: 8, baseline: 10, large: 9, largeBaseline: 11, Large: 10, LargeBaseline: 12, huge: 12, hugeBaseline: 14, Huge: 14.4, HugeBaseline: 17, smallSize: 7, smallBaseline: 8 },
+  9: { normal: 9, baseline: 11, large: 10, largeBaseline: 12, Large: 10.95, LargeBaseline: 13, huge: 14.4, hugeBaseline: 17, Huge: 17.28, HugeBaseline: 20, smallSize: 8, smallBaseline: 10 },
+  10: { normal: 10, baseline: 12, large: 10.95, largeBaseline: 13, Large: 12, LargeBaseline: 14, huge: 17.28, hugeBaseline: 20, Huge: 20.74, HugeBaseline: 24, smallSize: 8, smallBaseline: 10 },
+  11: { normal: 10.95, baseline: 13, large: 12, largeBaseline: 14, Large: 14.4, LargeBaseline: 17, huge: 20.74, hugeBaseline: 24, Huge: 24.88, HugeBaseline: 30, smallSize: 9, smallBaseline: 11 },
+  12: { normal: 12, baseline: 14, large: 14.4, largeBaseline: 17, Large: 17.28, LargeBaseline: 20, huge: 24.88, hugeBaseline: 30, Huge: 24.88, HugeBaseline: 30, smallSize: 10, smallBaseline: 12 },
+};
+const AMS_INDENT = { amsart: 12, amsbook: 18, amsproc: 18 };
 const MINIMAL_METRICS = { normal: 10, baseline: 12, indent: 20 };
 
 // Class page geometry from size1x.clo/bk1x.clo and extsizes size*.clo, in TeX
@@ -393,6 +403,29 @@ function classPageLayout(baseClassName, size, metrics, options, authoritative, s
       textWidth: round5(textWidth), textHeight: round5(8 * IN),
       columnWidth: round5(textWidth), columnSep: 0,
       leftMargin: round5(IN), rightMargin: round5(IN), topMargin: round5(IN),
+    };
+  }
+  if (CLASS_GROUPS[baseClassName] === 'ams') {
+    // amsclass \calclayout: a fixed 30pc text block centred on the paper, with
+    // \headheight+\headsep removed from \textheight; a4paper raises the height
+    // to 54.5pc. The wider of a4paper/letterpaper wins in class order.
+    const paper = options.includes('letterpaper') || !options.includes('a4paper') ? 'letter' : 'a4';
+    const orientation = options.includes('landscape') ? 'landscape' : 'portrait';
+    const papers = PAPER_POINTS[paper];
+    const paperWidth = orientation === 'landscape' ? papers.height : papers.width;
+    const paperHeight = orientation === 'landscape' ? papers.width : papers.height;
+    const headHeight = 8, headSep = 14;
+    const textWidth = 30 * 12;
+    const textHeight = (options.includes('a4paper') ? 54.5 : 50.5) * 12 - headHeight - headSep;
+    const twoside = options.includes('twoside') || !options.includes('oneside');
+    const side = Math.max(0.5 * IN, (paperWidth - textWidth) / 2);
+    const top = Math.max(0.5 * IN, (paperHeight - textHeight - headHeight - headSep) / 2) + headHeight + headSep;
+    return {
+      paper, orientation, twocolumn, twoside, authoritative,
+      paperWidth: round5(paperWidth), paperHeight: round5(paperHeight),
+      textWidth: round5(textWidth), textHeight: round5(textHeight),
+      columnWidth: round5(twocolumn ? (textWidth - 10) / 2 : textWidth), columnSep: 10,
+      leftMargin: round5(side), rightMargin: round5(side), topMargin: round5(top),
     };
   }
   const geometry = classPageMetrics(baseClassName, size) ?? STANDARD_PAGE_METRICS[10];
@@ -468,6 +501,24 @@ const ABSTRACT_SIZES = {
 // minimal define no abstract, so their layout is null (the block stays Raw).
 // `normal` is the resolved \normalsize (ctex's 10.5bp differs from 10pt).
 function abstractLayout(baseClassName, classSize, metrics, normal, options, twocolumn, linespread, indent, headings, stockXe) {
+  // amsclass \Small list: 3pc both margins, \normalparindent, and a run-in
+  // \scshape "Abstract." label before the first paragraph.
+  if (baseClassName === 'amsart' || baseClassName === 'amsbook' || baseClassName === 'amsproc') {
+    if (metrics.smallSize == null) return null;
+    return {
+      kind: 'ams',
+      size: metrics.smallSize,
+      baseline: metrics.smallBaseline * linespread,
+      parindent: indent,
+      margin: 3 * 12,
+      titleSize: metrics.smallSize,
+      titleBaseline: metrics.smallBaseline * linespread,
+      titleAlign: 'left',
+      before: 20,
+      titleGap: 0,
+      after: 0,
+    };
+  }
   if (!['article', 'report', 'extarticle'].includes(baseClassName)) return null;
   const data = ABSTRACT_SIZES[classSize];
   if (!data) return null;
@@ -570,7 +621,7 @@ function displayMathLayout(metrics, options, twocolumn) {
 // class/size keeps the display fallback, and geometry.sty (or a runtime
 // \geometry) owns the text block. Everything else (macro preamble, packages,
 // language options) is opaque to this context and stays in Source.
-const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook']);
+const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook', 'amsart', 'amsbook', 'amsproc']);
 function paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline) {
   const source = texDeclarations(preamble);
   const geometry = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b[^}]*\}/.test(source) || /\\geometry\s*\{/.test(source);
@@ -615,16 +666,42 @@ const CTEX_SIZE_TABLES = {
   '-4': { tiny: '-6', scriptsize: '6', footnotesize: '-5', small: '5', normalsize: '-4', large: '-3', Large: '-2', LARGE: '2', huge: '-1', Huge: '1' },
 };
 
+// amsclass \@typesizes named sizes, measured from XeLaTeX 2026: the steps are
+// compressed, and 8pt/9pt are class options rather than extsizes values.
+const SIZE_NAMES = ['tiny', 'scriptsize', 'footnotesize', 'small', 'normalsize', 'large', 'Large', 'LARGE', 'huge', 'Huge'];
+const AMS_SIZE_TABLES = {
+  8: [5, 5, 6, 7, 8, 9, 10, 10.95, 12, 14.4],
+  9: [5, 6, 7, 8, 9, 10, 10.95, 12, 14.4, 17.28],
+  10: [6, 7, 8, 9, 10, 10.95, 12, 14.4, 17.28, 20.74],
+  11: [7, 8, 9, 10, 10.95, 12, 14.4, 17.28, 20.74, 24.88],
+  12: [8, 9, 10, 10.95, 12, 14.4, 17.28, 20.74, 24.88, 24.88],
+};
+const AMS_BASELINE_TABLES = {
+  8: [6, 6, 7, 8, 10, 11, 12, 13, 14, 17],
+  9: [6, 7, 8, 10, 11, 12, 13, 14, 17, 20],
+  10: [7, 8, 10, 11, 12, 13, 14, 17, 20, 24],
+  11: [8, 10, 11, 12, 13, 14, 17, 20, 24, 30],
+  12: [10, 11, 12, 13, 14, 17, 20, 24, 30, 30],
+};
+
 export function namedFontSizes(preamble = '') {
   const options = (/\\documentclass(?:\[([^\]]*)\])?/.exec(preamble)?.[1] ?? '')
     .split(',').map(option => option.trim());
-  const explicitSize = options.includes('12pt') ? 12 : options.includes('11pt') ? 11 : options.includes('10pt') ? 10 : null;
+  const rawClass = (/\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/.exec(preamble)?.[1] ?? '').trim().toLowerCase();
+  const ams = CLASS_GROUPS[rawClass] === 'ams';
+  const explicitSize = ams
+    ? [10, 11, 12, 8, 9].filter(size => options.includes(size + 'pt')).at(-1) ?? null
+    : options.includes('12pt') ? 12 : options.includes('11pt') ? 11 : options.includes('10pt') ? 10 : null;
   const chinese = resolveChineseProfile({ preamble });
   const zihao = chinese.scheme === 'chinese' ? String(chinese.zihao) : null;
   const ctexTable = zihao && (chinese.zihaoExplicit ? CTEX_SIZE_TABLES[zihao]
     : explicitSize === null ? CTEX_SIZE_TABLES['5'] : null);
-  const base = CLASS_SIZE_TABLES[explicitSize ?? 10];
-  const baselineTable = CLASS_BASELINE_TABLES[explicitSize ?? 10];
+  const base = ams
+    ? Object.fromEntries(SIZE_NAMES.map((name, index) => [name, AMS_SIZE_TABLES[explicitSize ?? 10][index]]))
+    : CLASS_SIZE_TABLES[explicitSize ?? 10];
+  const baselineTable = ams
+    ? Object.fromEntries(SIZE_NAMES.map((name, index) => [name, AMS_BASELINE_TABLES[explicitSize ?? 10][index]]))
+    : CLASS_BASELINE_TABLES[explicitSize ?? 10];
   // ctex sets \linespread{1.3} in the chinese scheme; an explicit preamble
   // \linespread replaces it. \selectfont applies it to every named size.
   const linespread = readLinespread(preamble) ?? (chinese.scheme === 'chinese' ? 1.3 : 1);
@@ -693,14 +770,15 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const classSizeAuthoritative = declaration.present && classGroup !== null &&
     !(classSize === null && options.some(option => sizeOption(option) !== null));
   const metrics = classGroup === 'minimal' ? MINIMAL_METRICS
+    : classGroup === 'ams' ? { ...AMS_TEXT_SIZES[effectiveClassSize], indent: AMS_INDENT[baseClassName] ?? 12 }
     : classGroup ? TEXT_SIZES[effectiveClassSize] : TEXT_SIZES[10];
   const standardBaseline = metrics.baseline;
   const standardIndent = metrics.indent;
   const zihao = chinese.zihao == null ? null : String(chinese.zihao).trim();
   const zihaoFalse = zihao !== null && /^(?:false|none)$/i.test(zihao);
   const zihaoSize = zihao && !zihaoFalse && chinese.zihaoExplicit ? ZIHAO_TEX[zihao] ?? null : null;
-  // Standard title dates use \large. CTeX's two Chinese size tables redefine it.
-  let titleDateSize = metrics.large ?? metrics.normal;
+  // Standard title dates use \large; amsclass \@settitle keeps \normalsize.
+  let titleDateSize = classGroup === 'ams' ? metrics.normal : metrics.large ?? metrics.normal;
   if (zihaoSize === ZIHAO_TEX['-4']) titleDateSize = ZIHAO_TEX['-3'];
   else if (zihaoSize === ZIHAO_TEX[5] || (chineseScheme && classSize === null && !zihaoFalse)) titleDateSize = ZIHAO_TEX['-4'];
 
@@ -746,12 +824,15 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const abstract = classSizeAuthoritative
     ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings, stockXe)
     : null;
+  // amsclass executes \ExecuteOptions{leqno,...}; reqno is the only switch off.
+  const mathOptions = classGroup === 'ams' && !options.includes('leqno') && !options.includes('reqno')
+    ? [...options, 'leqno'] : options;
   const displayMath = classSizeAuthoritative && classGroup !== 'minimal'
-    ? displayMathLayout(metrics, options, pageLayout.twocolumn) : null;
+    ? displayMathLayout(metrics, mathOptions, pageLayout.twocolumn) : null;
 
   // book.cls starts in headings, and ctex's heading machinery selects headings
   // for article-like classes; report (ctexrep included) keeps plain.
-  const defaultStyle = baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
+  const defaultStyle = baseClassName === 'book' || classGroup === 'ams' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
   return {
     className: baseClassName,
     rawClassName,

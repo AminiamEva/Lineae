@@ -17,6 +17,124 @@ export function documentMetadata(preamble,key) {
   return result;
 }
 
+// amsclass front matter is an ordered command stream, not three fields: the
+// address family belongs to the preceding \author, and \title/\author optional
+// arguments are the short forms used by \maketitle for the running heads.
+const AMS_CLASS=/^(?:amsart|amsbook|amsproc)$/;
+const AMS_FRONT_MATTER=new Set(['title','author','address','curraddr','email',
+  'urladdr','thanks','date','dedicatory','translator','subjclass','keywords']);
+const AMS_AUTHOR_FIELDS=new Set(['address','curraddr','email','urladdr']);
+
+export function amsClassName(preamble='') {
+  return /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}/.exec(preamble)?.[1]?.trim().toLowerCase()??'';
+}
+
+// Short arguments may contain braces; scan to the matching bracket instead of
+// stopping at the first ].
+function optionalGroup(source,index) {
+  const at=trivia(source,index);
+  if(source[at]!=='[')return null;
+  let depth=0;
+  for(let i=at+1;i<source.length;i++){
+    const ch=source[i];
+    if(ch==='\\'){i++;continue;}
+    if(ch==='{')depth++;
+    else if(ch==='}'&&depth>0)depth--;
+    else if(ch===']'&&!depth)return {value:source.slice(at+1,i),from:at+1,end:i+1};
+  }
+  return null;
+}
+
+// \and splits authors inside one \author argument; braces and math keep it out.
+function splitAnd(value) {
+  const parts=[];
+  let depth=0,start=0;
+  for(let i=0;i<value.length;i++){
+    const ch=value[i];
+    if(ch==='\\'){
+      if(ch==='\\'&&value.slice(i,i+4)==='\\and'&&!/[A-Za-z]/.test(value[i+4]??'')&&!depth){
+        parts.push(value.slice(start,i).trim());
+        start=i+4;
+        i+=3;
+        continue;
+      }
+      i++;
+      continue;
+    }
+    if(ch==='{')depth++;
+    else if(ch==='}'&&depth>0)depth--;
+  }
+  parts.push(value.slice(start).trim());
+  return parts.filter(Boolean);
+}
+
+// amsclass \author@andify: "A and B", "A, B, and C".
+function andifyNames(names) {
+  if(names.length<=2)return names.join(' and ');
+  return names.slice(0,-1).join(', ')+', and '+names.at(-1);
+}
+
+// \MakeUppercase leaves math and control sequences alone; a line break in a
+// short author/title becomes a space in \leftmark/\rightmark.
+function amsUppercase(text) {
+  return String(text).split(/(\$[^$]*\$)/).map((part,index)=>index%2?part:
+    part.replace(/\\[A-Za-z]+|\\.|[a-z]+/g,match=>match[0]==='\\'?match:match.toUpperCase()))
+    .join('').replace(/\\\\/g,' ').replace(/\s+/g,' ').trim();
+}
+
+export function amsFrontmatter(preamble='') {
+  const className=amsClassName(preamble);
+  if(!AMS_CLASS.test(className))return null;
+  const records=[],authors=[];
+  let current=null;
+  for(const token of sourceStructure(preamble)){
+    if(!token.topLevel||token.kind!=='command')continue;
+    const name=token.value.slice(1);
+    if(!AMS_FRONT_MATTER.has(name))continue;
+    const optional=optionalGroup(preamble,token.end);
+    const open=trivia(preamble,optional?.end??token.end);
+    const argument=group(preamble,open);
+    if(!argument)continue;
+    const record={command:name,optional:optional?.value??null,value:argument.value,
+      from:open+1,to:argument.end-1,start:token.index,end:argument.end};
+    records.push(record);
+    if(name==='author'){
+      current={short:optional?.value??null,value:argument.value,record,fields:[]};
+      authors.push(current);
+    }else if(AMS_AUTHOR_FIELDS.has(name)&&current){
+      current.fields.push(record);
+    }
+  }
+  const title=records.find(record=>record.command==='title')??null;
+  const shortTitle=title?(title.optional??title.value):null;
+  // \author appends to \shortauthors only when it has a short argument; with
+  // none at all \maketitle falls back to the short title.
+  const names=authors.flatMap(author=>author.short===null?[]:splitAnd(author.short));
+  const shortAuthors=names.length?andifyNames(names):shortTitle;
+  // amsbook initializes the marks from chapter/section instead of \maketitle.
+  const marks=className!=='amsbook'&&shortTitle!==null
+    ? {left:shortAuthors?amsUppercase(shortAuthors):'',
+      right:amsUppercase(shortTitle)}
+    : null;
+  return {className,records,authors,title,shortTitle,shortAuthors,marks};
+}
+
+// Running-head text: amsart/amsproc fix it in \maketitle, while amsbook's
+// \chaptermark/\sectionmark keep left=chapter, right=last section.
+export function amsPageMarks(className,index,headings,staticMarks){
+  if(className==='amsart'||className==='amsproc')return staticMarks??{left:'',right:''};
+  if(className!=='amsbook')return null;
+  let chapter=null,section=null;
+  for(const heading of headings){
+    if(heading.page>index)break;
+    if(heading.level==='H1'){chapter=heading;section=null;}
+    else if(heading.level==='H2')section=heading;
+  }
+  const runhead=heading=>heading?(heading.number?heading.number+'. ':'')+amsUppercase(heading.text):'';
+  const left=runhead(chapter);
+  return {left,right:section?runhead(section):left};
+}
+
 export function writeDocumentMetadata(source,key,value) {
   const parts=parseDocument(source);
   if(!parts||!metadataKeys.has(key))return null;
@@ -36,6 +154,17 @@ export function writeDocumentMetadata(source,key,value) {
   if(addMaketitle&&!documentMetadata(parts.start,'date')){
     const boundary=preamble.lastIndexOf('\\begin{document}');
     preamble=preamble.slice(0,boundary)+'\\date{}'+eol+preamble.slice(boundary);
+  }
+  // AMS collects the abstract before \maketitle; inserting the command at the
+  // body start would invert that order and lose the abstract box.
+  const abstractEnd=addMaketitle&&AMS_CLASS.test(amsClassName(parts.start))
+    ? body.lastIndexOf('\\end{abstract}') : -1;
+  if(abstractEnd>=0){
+    const cut=abstractEnd+'\\end{abstract}'.length;
+    const maketitle='\\maketitle'+bodyEol;
+    return {draft:preamble+body.slice(0,cut)+maketitle+body.slice(cut)+parts.end,
+      preamble,addMaketitle,maketitleAfterAbstract:true,
+      change:{from,to:parts.start.length+cut,insert:preamble.slice(from)+body.slice(0,cut)+maketitle}};
   }
   const draft=preamble+(addMaketitle?'\\maketitle'+bodyEol+bodyEol:'')+body+parts.end;
   const change=addMaketitle?{from,to:parts.start.length,insert:preamble.slice(from)+'\\maketitle'+bodyEol+bodyEol}:
