@@ -12,15 +12,17 @@ body { margin:0; }
 [hidden] { display:none!important; }
 ::selection { background:var(--lineae-selection); }
 header { position:fixed; inset:12px 12px auto; display:flex; justify-content:center; z-index:5; pointer-events:none; }
+:is(.floating-toolbar,.ribbon) { border-radius:14px; }
+/* The fixed wrapper paints the outer shadow independently of the glass filter. */
+header .floating-toolbar { box-shadow:0 7px 24px var(--lineae-shadow-soft); }
 .ribbon {
   pointer-events:auto;
   max-width:min(960px,calc(100vw - 24px));
   padding:4px 6px;
   border:1px solid var(--lineae-glass-edge);
-  border-radius:14px;
   background:linear-gradient(165deg,var(--lineae-glass-highlight),transparent 46%),
     var(--lineae-glass);
-  box-shadow:inset 0 1px 0 var(--lineae-glass-highlight),0 7px 24px var(--lineae-shadow-soft);
+  box-shadow:inset 0 1px 0 var(--lineae-glass-highlight);
   -webkit-backdrop-filter:blur(10px) saturate(145%);
   backdrop-filter:blur(10px) saturate(145%);
 }
@@ -40,7 +42,7 @@ header { position:fixed; inset:12px 12px auto; display:flex; justify-content:cen
 .ribbon-tabs button { padding:4px 8px; font-size:12px; }
 .tools button,.tools select,.tools .open { padding:3px 6px; font-size:12px; line-height:1.2; }
 .tools button:disabled { opacity:.4; cursor:default; }
-@media (max-width:600px) { .ribbon { border-radius:12px; } .tools { gap:2px; } .tools button { padding:4px 6px; } }
+@media (max-width:600px) { :is(.floating-toolbar,.ribbon) { border-radius:12px; } .tools { gap:2px; } .tools button { padding:4px 6px; } }
 @keyframes toolbar-appear { from { opacity:0; transform:translateY(-3px); } to { opacity:1; transform:translateY(0); } }
 @media (prefers-reduced-motion:reduce) { .tools { animation:none; } }
 button,select,input { font:inherit; }
@@ -2526,4 +2528,15 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .home-ribbon .ribbon-group:not(:last-child)::after {
   content:""; position:absolute; right:-1px; top:4px; bottom:4px;
   width:1px; background:var(--lineae-divider); pointer-events:none;
+}
+
+/* MathLive control padding must not contribute to Lua display pagination. */
+.document-page[data-engine="lualatex"] .math-display[data-lua-display-spacing] math-field::part(container),
+.document-page[data-engine="lualatex"] .math-display[data-lua-display-spacing] math-field::part(content) { padding-block:0; }
+
+.document-page .ProseMirror .math-display[data-lua-display-spacing] {
+  margin-block-start:var(--lua-display-above);
+}
+.document-page .ProseMirror .math-display[data-lua-display-spacing="both"] {
+  margin-block-end:var(--lua-display-below);
 }

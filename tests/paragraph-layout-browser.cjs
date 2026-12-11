@@ -129,6 +129,11 @@ async function checkPunctuationEndMarks(page) {
  await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowRight':'End');
  await page.keyboard.insertText('，');
  await first.locator('.tex-cjk-punctuation').waitFor();
+ await page.waitForFunction(()=>{
+  const caret=document.querySelector('.document-caret');
+  const end=[...document.querySelectorAll('.space-overlay text')].find(mark=>mark.textContent==='¶');
+  return caret && !caret.hidden && end && end.getBoundingClientRect().left-caret.getBoundingClientRect().right>=2;
+ });
  assert.equal(await first.textContent(),body[0]+'，');
  await page.evaluate(()=>document.fonts.ready);
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -143,17 +148,20 @@ async function checkPunctuationEndMarks(page) {
    const anchor=new DOMPoint(Number(mark.getAttribute('x')),Number(mark.getAttribute('y'))).matrixTransform(mark.getScreenCTM());
    // Measure where the browser puts an inline box after the final letter or
    // punctuator. This includes its effective advance and final line baseline.
+   const glyph=document.createRange();
+   glyph.selectNodeContents(paragraph);
+   const lastGlyph=[...glyph.getClientRects()].filter(r=>r.width>0).at(-1);
    paragraph.append(probe);
    const boundary=probe.getBoundingClientRect();
    probe.remove();
-   return {text:paragraph.textContent.slice(-12),gap:(anchor.x-boundary.left)/zoom,
+   return {text:paragraph.textContent.slice(-12),gap:(anchor.x-Math.max(lastGlyph.right,boundary.left))/zoom,zoom,
     rise:(boundary.top-anchor.y)/zoom,wrapped:!!paragraph.querySelector('.tex-paragraph-break')};
   });
  });
  assert.equal(marks.length,body.length);
  assert.ok(marks[2].wrapped,'The long paragraph exercises a wrapped final line');
  for(const mark of marks){
-  assert.ok(Math.abs(mark.gap-3)<1,'The mark follows the last inline advance: '+JSON.stringify(mark));
+  assert.ok(Math.abs(mark.gap-Math.max(3,5/mark.zoom))<1,'The mark clears the last glyph and inline advance: '+JSON.stringify(mark));
   assert.ok(Math.abs(mark.rise-marks[3].rise)<1,'The mark follows the last line baseline: '+JSON.stringify(mark));
  }
  await page.keyboard.press('ControlOrMeta+z');
