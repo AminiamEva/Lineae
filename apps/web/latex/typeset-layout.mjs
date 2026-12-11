@@ -4,6 +4,7 @@ import { classDeclaration, isChapteredClass, texDeclarations } from './counter-p
 import { fontspecDeclarations } from '../src/typesetting/font-measurement.mjs';
 import { staticCommands } from './source-structure.mjs';
 import { standardClassPaper, xeGeometryRegisters } from './geometry.mjs';
+import { typeareaRegisters, memoirRegisters } from './typearea.mjs';
 import { xeHeadingStyles } from './headings.mjs';
 
 function cssPoints(texPoints) {
@@ -333,8 +334,8 @@ const TEXT_SIZES = {
   17: { normal: 17.28, baseline: 22, indent: 25.92, large: 20.74, largeBaseline: 25, Large: 24.88, LargeBaseline: 30, LARGE: 29.86, LARGEBaseline: 35, huge: 35.83, hugeBaseline: 41, Huge: 42.99, HugeBaseline: 52 },
   20: { normal: 20.74, baseline: 25, indent: 31.11, large: 24.88, largeBaseline: 30, Large: 29.86, LargeBaseline: 35, LARGE: 35.83, LARGEBaseline: 41, huge: 42.99, hugeBaseline: 52, Huge: 51.59, HugeBaseline: 63 },
 };
-const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [] };
-const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal' };
+const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [], koma: [9, 10, 11, 12], memoir: [9, 10, 11, 12] };
+const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal', scrartcl: 'koma', scrreprt: 'koma', scrbook: 'koma', scrguide: 'koma', memoir: 'memoir' };
 const MINIMAL_METRICS = { normal: 10, baseline: 12, indent: 20 };
 
 // Class page geometry from size1x.clo/bk1x.clo and extsizes size*.clo, in TeX
@@ -577,7 +578,8 @@ function displayMathLayout(metrics, options, twocolumn) {
 // class/size keeps the display fallback, and geometry.sty (or a runtime
 // \geometry) owns the text block. Everything else (macro preamble, packages,
 // language options) is opaque to this context and stays in Source.
-const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook']);
+const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook',
+  'scrartcl', 'scrreprt', 'scrbook', 'scrguide', 'memoir']);
 function paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline) {
   const source = texDeclarations(preamble);
   const geometry = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b[^}]*\}/.test(source) || /\\geometry\s*\{/.test(source);
@@ -688,18 +690,26 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const explicit = staticFonts ? staticFonts.font : readFontsize(preamble);
   const baselineskip = staticFonts ? staticFonts.baseline : readBaselineskip(preamble);
   const classGroup = CLASS_GROUPS[baseClassName] ?? null;
-  const sizeOption = option => /^\d+(?:\.\d+)?pt$/.test(option) ? Number.parseFloat(option) : null;
+  const koma = classGroup === 'koma';
+  // KOMA-Script also accepts fontsize=<n>pt; the stock classes keep the exact
+  // <n>pt token.
+  const sizeOption = option => {
+    const match = /^(?:fontsize\s*=\s*)?(\d+(?:\.\d+)?)\s*pt$/i.exec(option);
+    return match ? Number.parseFloat(match[1]) : null;
+  };
   const sizes = CLASS_SIZES[classGroup] ?? [];
   // The stock classes use unstarred \ProcessOptions, which runs declarations in class order.
   const stockXe = (!engineOverride || engineOverride==='xelatex') && Boolean(CLASS_GROUPS[rawClassName]);
-  const classSize = (stockXe ? sizes.findLast(size=>options.includes(size+'pt'))
+  const classSize = (koma ? options.map(sizeOption).findLast(size=>sizes.includes(size))
+    : stockXe ? sizes.findLast(size=>options.includes(size+'pt'))
     : options.map(sizeOption).findLast(size=>sizes.includes(size))) ?? null;
-  const effectiveClassSize = classSize ?? 10;
+  const effectiveClassSize = classSize ?? (koma ? 11 : 10);
   // An unknown class or a size-like option the class does not implement leaves
   // the 10pt display fallback, which must not pose as a legal class size.
-  const classSizeAuthoritative = declaration.present && classGroup !== null &&
+  let classSizeAuthoritative = declaration.present && classGroup !== null &&
     !(classSize === null && options.some(option => sizeOption(option) !== null));
   const metrics = classGroup === 'minimal' ? MINIMAL_METRICS
+    : classGroup === 'memoir' && effectiveClassSize === 9 ? { ...TEXT_SIZES[9], baseline: 10, indent: 12 }
     : classGroup ? TEXT_SIZES[effectiveClassSize] : TEXT_SIZES[10];
   const standardBaseline = metrics.baseline;
   const standardIndent = metrics.indent;
@@ -743,6 +753,8 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const twocolumn = stockXe ? options.includes('twocolumn')
     : options.findLast(option=>/^(?:onecolumn|twocolumn)$/.test(option))==='twocolumn';
   if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
+  // KOMA-Script sets \parindent to 1em of \normalsize for every class size.
+  if (koma && !chinese.enabled) indent = metrics.normal;
   if (staticFonts?.indent != null && !chinese.enabled) indent = staticFonts.indent;
 
   const pageStyleCommand = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1);
@@ -771,6 +783,23 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
       columnSep:pt(geometry.columnSep),
       columnWidth:pt(pageLayout.twocolumn?(geometry.textWidth-geometry.columnSep)/2:geometry.textWidth),
     });
+  }
+  // KOMA-Script typearea and memoir own the page when no geometry provider
+  // does; their derived registers replace the display page layout. A model
+  // that cannot certify the class layout keeps the display fallback.
+  if(engine==='xelatex'&&classSizeAuthoritative&&!geometry){
+    const registers = classGroup==='memoir' ? memoirRegisters(preamble) : typeareaRegisters(preamble);
+    if(registers&&!registers.diagnostics.length){
+      const pt=value=>value/65536;
+      Object.assign(pageLayout,{
+        paper:registers.paper,orientation:registers.orientation,twoside:registers.twoside,
+        paperWidth:pt(registers.paperWidth),paperHeight:pt(registers.paperHeight),
+        textWidth:pt(registers.textWidth),textHeight:pt(registers.textHeight),
+        leftMargin:pt(registers.left),rightMargin:pt(registers.right),topMargin:pt(registers.top),
+        columnSep:pt(registers.columnSep),
+        columnWidth:pt(registers.twocolumn?(registers.textWidth-registers.columnSep)/2:registers.textWidth),
+      });
+    } else if(registers||classGroup==='koma'||classGroup==='memoir') classSizeAuthoritative=false;
   }
   const twoside = pageLayout.twoside;
   const abstract = classSizeAuthoritative

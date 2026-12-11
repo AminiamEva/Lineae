@@ -46,12 +46,13 @@ test('几何包、未知类与非权威字号落到展示回退', () => {
     '\\documentclass{article}\n\\usepackage{geometry}\n\\geometry{margin=2cm}',
     '\\documentclass{article}\n\\usepackage{fontspec}\n\\geometry{a4paper}',
     '\\documentclass{ctexart}',
-    '\\documentclass{memoir}',
     '\\documentclass[9pt]{article}',
     '\\begin{document}',
   ]) {
     assert.equal(typesetProfile(source).paragraphContext.frame, 'display', source);
   }
+  // memoir owns the page through its own class layout, so its frame is class.
+  assert.equal(typesetProfile('\\documentclass{memoir}').paragraphContext.frame, 'class');
   // A commented geometry line is Source, not a package.
   assert.equal(typesetProfile('\\documentclass{article}\n% \\usepackage{geometry}').paragraphContext.frame, 'class');
 });

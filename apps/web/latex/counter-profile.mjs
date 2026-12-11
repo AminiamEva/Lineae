@@ -58,17 +58,29 @@ const LAYOUT_OPTIONS=new Set(['landscape','portrait','onecolumn','twocolumn','on
 const BOOK_OPTIONS=new Set(['openany','openright']);
 const KOMA_CLASSES=new Set(['scrartcl','scrbook','scrreprt','scrlttr2','scrguide']);
 const LANGUAGE_OPTIONS=new Set(['english','ngerman','german','british','american','ukenglish','usenglish']);
-const MEMOIR_LAYOUT_OPTIONS=new Set(['oneside','twoside','onecolumn','twocolumn','openright','openany','openleft','draft','final','leqno','fleqn','ms','showtrims']);
+const MEMOIR_LAYOUT_OPTIONS=new Set(['oneside','twoside','onecolumn','twocolumn','openright','openany','openleft','draft','final','leqno','fleqn','ms','showtrims','landscape','portrait','fullptlayout']);
+const MEMOIR_PAPER_OPTIONS=new Set(['a3paper','b5paper','executivepaper']);
 const CTEX_OPTION_KEYS=new Set(['scheme','zihao','heading','linespread','autoindent','punct','space','fontset','linestretch']);
 const CTEX_CLASSES={ctexart:'article',ctexrep:'report',ctexbook:'book'};
+// The typearea keys the local page model interprets (step 3); every other
+// KOMA key (parskip=, headings=, titlepage, ...) stays diagnosed until its step.
+const KOMA_TYPEAREA_OPTIONS=new RegExp('^(?:'+
+  'fontsize\\s*=\\s*(?:9|10|11|12)pt|'+
+  'DIV(?:=\\d+|=(?:calc|classic|default))|DIV(?:calc|classic|\\d+)|'+
+  'BCOR(?:=[+-]?[\\d.]+(?:mm|cm|in|pt|pc|bp|dd|cc|sp))?|BCOR[+-]?[\\d.]+(?:mm|cm|in|pt|pc|bp|dd|cc|sp)|'+
+  'paper=(?:[a-d]\\d{1,2}|letter|legal|executive|landscape|portrait|seascape|[\\d.]+(?:mm|cm|in|pt):[\\d.]+(?:mm|cm|in|pt))|'+
+  '(?:b5|executive)paper|seascape|twoside\\s*=\\s*semi|'+
+  '(?:head|foot)lines=[\\d.]+|'+
+  '(?:head|foot)height=[+-]?[\\d.]+(?:mm|cm|in|pt|pc|bp|dd|cc|sp)|'+
+  '(?:headinclude|footinclude|mpinclude|areasetadvanced)(?:=(?:true|false))?|'+
+  'pagesize(?:=(?:auto|pdftex|dvips|dvipdfmx|xetex|vtex|luatex))?'+
+ ')$','i');
 function supportedOption(option,className){
   const base=CTEX_CLASSES[className]??className;
   if(base==='minimal')return false;
   if(CTEX_CLASSES[className]&&CTEX_OPTION_KEYS.has(option.split('=')[0].trim()))return true;
-  // KOMA key=value options (DIV=, BCOR=, parskip=, ...) stay diagnosed until
-  // the typearea and heading steps model them.
-  if(KOMA_CLASSES.has(base))return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option)||(base==='scrguide'&&LANGUAGE_OPTIONS.has(option));
-  if(base==='memoir')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||MEMOIR_LAYOUT_OPTIONS.has(option)||option==='article';
+  if(KOMA_CLASSES.has(base))return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option)||KOMA_TYPEAREA_OPTIONS.test(option)||(base==='scrguide'&&LANGUAGE_OPTIONS.has(option));
+  if(base==='memoir')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||MEMOIR_PAPER_OPTIONS.has(option)||MEMOIR_LAYOUT_OPTIONS.has(option)||option==='article';
   if(base==='tufte-book'||base==='tufte-handout')return LAYOUT_OPTIONS.has(option)||PAPER_OPTIONS.has(option);
   if(base==='mwrep'||base==='artikel3')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option);
   if(!['article','report','book','extarticle','extbook'].includes(base))return false;
