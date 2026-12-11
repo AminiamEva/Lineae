@@ -16,6 +16,7 @@ import {resolvePunctuationStyle,punctuationMetrics,pairKerning,punctuationBreakR
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
 import {setFormulaProfile} from '../editor/math-field-style.js';
 import {verticalCaretTarget} from './vertical-caret.mjs';
+import {CSS_PER_SP} from './rtex/page-pixels.mjs';
 import {nativeProseLinePlan} from './rtex/prose-line-plan.mjs';
 
 const key=new PluginKey('texParagraphLayout');
@@ -1154,11 +1155,35 @@ export function installParagraphLayout(editor,profile){
             doc.nodeAt(position)===node && getComputedStyle(element).direction==='ltr')
           paragraphs.set(position,paragraph);
       }
-      if(paragraphs.size){
-        const candidate={doc,paragraphs,pages,ranges:[]};
-        const entries=layout(current,null,null,null,candidate);
-        if(candidate.ranges.length)next={doc,ranges:candidate.ranges,entries};
+      const candidate={doc,paragraphs,pages,ranges:[]};
+      const entries=paragraphs.size ? layout(current,null,null,null,candidate) : [];
+      // Use the neighbour's verified baseline to place a standalone display.
+      // MathLive keeps its own DOM, focus, selection and intrinsic height.
+      for(const {entry,rows} of frame.byPosition.values()){
+        const {node,element,position}=entry;
+        if(node.type.name!=='mathBlock' || rows.length!==1 || element.parentElement!==editable ||
+            doc.nodeAt(position)!==node || element.contains(document.activeElement))continue;
+        const [row]=rows,page=pages.get(row.page);
+        const before=frame.byElement.get(element.previousElementSibling);
+        const after=frame.byElement.get(element.nextElementSibling);
+        const prev=before?.rows.at(-1),nextRow=after?.rows[0];
+        if(!page?.exact || prev?.page!==row.page || !paragraphs.has(before.entry.position) || !before.stops)continue;
+        const scale=page.dl.page_height*CSS_PER_SP;
+        const p=before.entry.element;
+        const descent=parseFloat(getComputedStyle(p).lineHeight)-naturalLineAscent(p,'x');
+        const above=(row.top-prev.baseline)*scale-descent;
+        if(!Number.isFinite(above) || above<0)continue;
+        let style='--lua-display-above:'+above+'px', sides='above';
+        if(nextRow?.page===row.page && paragraphs.has(after.entry.position) && after.stops){
+          const below=(nextRow.baseline-row.bottom)*scale-naturalLineAscent(after.entry.element,'x');
+          if(Number.isFinite(below) && below>=0){
+            style+=';--lua-display-below:'+below+'px';
+            sides='both';
+          }
+        }
+        entries.push(Decoration.node(position,position+node.nodeSize,{'data-lua-display-spacing':sides,style}));
       }
+      if(entries.length)next={doc,ranges:candidate.ranges,entries};
     }
     if(!next && !proof)return false;
     proof=next;

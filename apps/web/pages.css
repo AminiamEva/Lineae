@@ -2508,3 +2508,14 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
   content:""; position:absolute; right:-1px; top:4px; bottom:4px;
   width:1px; background:var(--lineae-divider); pointer-events:none;
 }
+
+/* MathLive control padding must not contribute to Lua display pagination. */
+.document-page[data-engine="lualatex"] .math-display[data-lua-display-spacing] math-field::part(container),
+.document-page[data-engine="lualatex"] .math-display[data-lua-display-spacing] math-field::part(content) { padding-block:0; }
+
+.document-page .ProseMirror .math-display[data-lua-display-spacing] {
+  margin-block-start:var(--lua-display-above);
+}
+.document-page .ProseMirror .math-display[data-lua-display-spacing="both"] {
+  margin-block-end:var(--lua-display-below);
+}
