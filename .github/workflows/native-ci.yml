@@ -193,7 +193,7 @@ jobs:
         if: ${{ !inputs.browser_only }}
         with:
           path: apps/desktop/src-tauri/resources/rtex
-          key: rtex-source-${{ matrix.target }}-${{ hashFiles('apps/desktop/scripts/stage-rtex.mjs') }}
+          key: rtex-source-${{ matrix.target }}-${{ hashFiles('apps/desktop/scripts/stage-rtex.mjs','apps/desktop/scripts/rtex-core.patch') }}
       - name: Build and stage the pinned rtex release
         if: ${{ !inputs.browser_only }}
         run: node apps/desktop/scripts/stage-rtex.mjs

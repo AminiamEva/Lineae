@@ -7,3 +7,4 @@ tests/fixtures/toc-lof-lot.tex text eol=lf
 apps/desktop/src-tauri/src/default-writing-paper.tex text eol=lf
 # BUG-116 reproducer is a byte-exact copy of the stage-06 original.
 tests/fixtures/bug-116-original.tex -text
+apps/desktop/scripts/rtex-core.patch text eol=lf
