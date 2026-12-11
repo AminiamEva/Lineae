@@ -22,6 +22,22 @@ async function templateCards(container){
   const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-US'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('.ProseMirror').waitFor();
+  const ribbon=page.locator('header .ribbon');
+  await ribbon.waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  const shadowClip=await ribbon.evaluate(element=>{
+    const bounds=element.getBoundingClientRect();
+    return {x:Math.round(bounds.left+bounds.width/2)-32,y:Math.ceil(bounds.bottom)+2,width:64,height:5};
+  });
+  const shadow=await page.screenshot({clip:shadowClip});
+  try{
+    await ribbon.evaluate(element=>{element.style.opacity='0';});
+    const withoutGlass=await page.screenshot({clip:shadowClip});
+    assert.ok(shadow.equals(withoutGlass),'The outer shadow stays visible independently of the glass surface');
+  }finally{
+    await ribbon.evaluate(element=>element.style.removeProperty('opacity'));
+  }
+  assert.notEqual(await page.locator('.floating-toolbar').evaluate(element=>getComputedStyle(element).boxShadow),'none');
   await page.locator('.ProseMirror').click();await page.keyboard.insertText('Document typing');await page.waitForTimeout(1100);
   assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),true,'Document toolbar stays open while typing');
   await page.locator('#toolbar-collapse').click();assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),false,'Document allows manual folding');await revealToolbar(page);
