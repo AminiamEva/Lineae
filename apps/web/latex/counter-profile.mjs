@@ -64,6 +64,14 @@ export function classDeclaration(preamble=''){
   const unsupportedClassOptions=className===null?[]:options.filter(option=>!supportedOption(option,className));
   return {present:Boolean(match),className,rawClassName,classOptionsRaw:optionsRaw,options,unsupportedClassOptions};
 }
+// memman syntax examples such as [...] / [...*pt...] / [twocolumn...] are
+// document fragments: keep the bytes and say so; never parse a size or a
+// column count out of the dots.
+export function fragmentClassOptions(preamble=''){
+  return classDeclaration(preamble).options
+    .filter(option=>/^\.\.\.|\.\.\.$/.test(option))
+    .map(option=>({option,reason:'Document fragment, not a compilable document.'}));
+}
 export function counterProfile(preamble='',engine){
   const source=texDeclarations(preamble);
   const declaration=classDeclaration(preamble);
