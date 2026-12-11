@@ -5032,6 +5032,7 @@ function focusRichMath(field,point){
 ctexControl=installEnableCtex({getSource:ctexEffectiveSource,setEnabled:updateCtexEnabled});
 nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:desktopEngineToggle()||nativeWorkspaceRequested(),documentZoom:Number(zoom.value),
   richEditor:editor.view.dom,
+  reconcileProse:(doc,frame,pages)=>typesetPagination?.reconcileProse(doc,frame,pages),
   titleContext:nativeTitleContext,commitTitle:commitNativeTitle,
   titleBodyParagraph:()=>{
     if(projectExplorer?.active||!nativeTitleContext()?.model?.onlyTitle)return null;

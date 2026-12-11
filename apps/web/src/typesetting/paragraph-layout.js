@@ -16,6 +16,7 @@ import {resolvePunctuationStyle,punctuationMetrics,pairKerning,punctuationBreakR
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
 import {setFormulaProfile} from '../editor/math-field-style.js';
 import {verticalCaretTarget} from './vertical-caret.mjs';
+import {nativeProseLinePlan} from './rtex/prose-line-plan.mjs';
 
 const key=new PluginKey('texParagraphLayout');
 const canvas=typeof document==='undefined'?null:document.createElement('canvas');
@@ -712,9 +713,29 @@ export function installParagraphLayout(editor,profile){
   setFormulaProfile(editable,profile.engine);
   let current='',lastSignature='',running=false,preferredX=null,wrappedParagraphs=new WeakSet(),wrapContexts=new WeakMap(),captionLayouts=new WeakMap();
   let overlappingWraps=false;
+  // Keep the predictive decorations available during proof publication. The
+  // first edit can display them again without shaping the whole document.
+  let proof=null;
+  function visibleDecorations(state){
+    const predicted=key.getState(state);
+    if(!proof || proof.doc!==state.doc)return predicted;
+    if(proof.predicted!==predicted){
+      const removed=proof.ranges.flatMap(([from,to])=>
+        predicted.find(from,to).filter(d=>d.from>=from && d.to<=to));
+      proof.visible=predicted.remove(removed).add(state.doc,proof.entries);
+      proof.predicted=predicted;
+    }
+    return proof.visible;
+  }
   editor.view.dom.addEventListener('pointerdown',()=>{preferredX=null;});
   editor.on('transaction',({transaction})=>{if(transaction.docChanged)preferredX=null;});
   editor.registerPlugin(new Plugin({key,state:{init:()=>DecorationSet.empty,apply(tr,previous){
+    if(tr.docChanged && proof){
+      // Keep the mounted composition range until the browser commits it.
+      if(editor.view.composing && proof.visible)previous=proof.visible;
+      proof=null;
+      lastSignature='';
+    }
     const replacement=tr.getMeta(key);
     if(replacement)return replacement;
     const mapped=previous.map(tr.mapping,tr.doc);
@@ -737,7 +758,7 @@ export function installParagraphLayout(editor,profile){
     }
     if(expired.length)lastSignature='';
     return mapped.remove(expired);
-  }},props:{decorations:state=>key.getState(state),handleKeyDown(view,event){
+  }},props:{decorations:visibleDecorations,handleKeyDown(view,event){
     if(event.isComposing||event.ctrlKey||event.metaKey||event.altKey||!['ArrowUp','ArrowDown'].includes(event.key)||event.target.closest?.('math-field')||!view.dom.querySelector('[data-tex-paragraph]')){if(!['Shift','Control','Alt','Meta'].includes(event.key))preferredX=null;return false;}
     const selection=view.state.selection;if(!selection.$head.parent.isTextblock)return false;
     const direction=event.key==='ArrowUp'?-1:1,origin=view.coordsAtPos(selection.head,1);
@@ -755,7 +776,7 @@ export function installParagraphLayout(editor,profile){
     if(target!==undefined)view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,event.shiftKey?selection.anchor:target,target)).scrollIntoView());
     return true;
   }}}));
-  function layout(preamble=current,paragraphPosition=null,work=null,previousNode=null){
+  function layout(preamble=current,paragraphPosition=null,work=null,previousNode=null,native=null){
     current=preamble;if(!profile||running||editor.view.composing)return;
     if(composingParagraph&&!composingText&&(paragraphPosition===null||
         editor.view.nodeDOM(paragraphPosition)===composingParagraph||!composingParagraph.isConnected)){
@@ -957,7 +978,10 @@ export function installParagraphLayout(editor,profile){
         const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
         const wrapOptions=wraps.length?{...scoped,tolerance:9999}:scoped;
         const ragged=profile.engine==='xelatex'&&isHeading&&style.getPropertyValue('--tex-title-ragged')==='1';
-        const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
+        const paragraph=native?.paragraphs.get(start);
+        const plan=paragraph
+          ? nativeProseLinePlan(paragraph,native.pages.get(paragraph.rows[0].page),items)
+          : optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
         if(!plan){if(active.length)consume(estimate());return;}
         // The token stream ends with infinite glue and a forced penalty. If the
         // optimizer leaves them on a trailing line with no text, rendering a
@@ -976,11 +1000,12 @@ export function installParagraphLayout(editor,profile){
           sameWrap=previousWrap?.geometry===geometry&&previousWrap.outgoing===outgoing;
           wrapContexts.set(node,{incoming,geometry,outgoing});
         }
-        if(plan.lines.length===1&&!containsCjk(node.textContent)){
+        if(!paragraph && plan.lines.length===1&&!containsCjk(node.textContent)){
           if(active.length)consume(1);
           return;
         }
         entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
+        if(paragraph)native.ranges.push([start,start+node.nodeSize]);
         const spaceWidth=measure(' ',paragraphFont);
         for(const space of trailingSpaces){
           const spacing=space.explicitSpace||editable.hasAttribute('data-lua-document')?0:-(space.spaceWidth??spaceWidth);
@@ -1071,6 +1096,11 @@ export function installParagraphLayout(editor,profile){
         else walk(child,at,childScope);
       });
     };
+    if(native){
+      for(const [position,paragraph] of native.paragraphs)visit(paragraph.entry.node,position);
+      flushParagraphs();
+      return entries;
+    }
     if(paragraphPosition!==null){
       const {doc}=editor.state,node=doc.nodeAt(paragraphPosition);
       let scope={parameters:{}};
@@ -1107,8 +1137,33 @@ export function installParagraphLayout(editor,profile){
     running=true;try{editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.create(editor.state.doc,entries)).setMeta('addToHistory',false));}finally{running=false;}
   }
   function invalidate(){lastSignature='';captionLayouts=new WeakMap();}
-  return {layout, isWrapped:node=>wrappedParagraphs.has(node), hasOverlappingWraps:()=>overlappingWraps, invalidate, setProfile(next) {
+  function reconcileProse(doc,frame,pages){
+    if(doc && (doc!==editor.state.doc || editor.view.composing || profile?.engine!=='lualatex'))return false;
+    let next=null;
+    if(frame && (editable.closest('.document-page')?.dataset.globalColumns??'1')==='1' &&
+        !editable.querySelector('.document-image[data-wrap="true"]')){
+      const paragraphs=new Map();
+      for(const paragraph of frame.byPosition.values()){
+        const {position,node,element,text}=paragraph.entry;
+        if(element.parentElement===editable && text && node.type.name==='paragraph' &&
+            node.content.content.every(child=>child.isText && !child.marks.length) &&
+            doc.nodeAt(position)===node && getComputedStyle(element).direction==='ltr')
+          paragraphs.set(position,paragraph);
+      }
+      if(paragraphs.size){
+        const candidate={doc,paragraphs,pages,ranges:[]};
+        const entries=layout(current,null,null,null,candidate);
+        if(candidate.ranges.length)next={doc,ranges:candidate.ranges,entries};
+      }
+    }
+    if(!next && !proof)return false;
+    proof=next;
+    editor.view.updateState(editor.state);
+    return true;
+  }
+  return {layout,reconcileProse, isWrapped:node=>wrappedParagraphs.has(node), hasOverlappingWraps:()=>overlappingWraps, invalidate, setProfile(next) {
     if (profile === next) return;
+    proof=null;
     if(profile?.engine==='xelatex'&&next?.engine!=='xelatex')for(const caption of editor.view.dom.querySelectorAll('.document-image:not([data-subfigure="true"]) > figcaption,.table-caption-widget')){
       const captionText=caption.querySelector(':scope > .document-caption-text,:scope > .table-caption-text');
       if(!captionText)continue;
