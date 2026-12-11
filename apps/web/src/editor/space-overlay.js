@@ -387,9 +387,9 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
         const tail=paragraphTail(block,range);
         const rect=tail && local(tail.rect);
         let y=bounds.top+lineHeight/2, endY=rect?(rect.top+rect.bottom)/2:y;
-        // A glyph's range still includes sidebearing removed by TeX layout.
+        // A browser caret can sit at the full glyph edge even when TeX trims its sidebearing.
         const trailingMargin=tail?.punctuation ? Number.parseFloat(getComputedStyle(tail.punctuation).marginRight)||0 : 0;
-        let endX=(rect?.right??bounds.left+indent)+trailingMargin;
+        let endX=(rect?.right??bounds.left+indent)+Math.max(0,trailingMargin);
         // Leaving a list retains its paragraph indent as a block margin.
         // The list marker itself already identifies the gutter inside an item.
         const marginIndent=block.hasAttribute('data-indent-level') && !block.closest('li')
@@ -410,7 +410,8 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
           if(endPoint && !trailingMargin)endX=(endPoint.x-pageRect.left)/zoom;
         }
         const mark=shape('text',{
-          x:endX+3,
+          // The caret keeps its screen width when the paper is zoomed out.
+          x:endX+Math.max(3,5/zoom),
           y:endY,
           'font-size':lineHeight*.55,
           'font-family':'sans-serif',
