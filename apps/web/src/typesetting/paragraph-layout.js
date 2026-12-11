@@ -1004,7 +1004,11 @@ export function installParagraphLayout(editor,profile){
           if(active.length)consume(1);
           return;
         }
-        entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
+        const paragraphStyle = [
+          displayContinuation && 'text-indent:0',
+          paragraph && plan.lineHeight && 'line-height:'+plan.lineHeight+'px',
+        ].filter(Boolean).join(';');
+        entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(paragraphStyle?{style:paragraphStyle}:{})}));
         if(paragraph)native.ranges.push([start,start+node.nodeSize]);
         const spaceWidth=measure(' ',paragraphFont);
         for(const space of trailingSpaces){

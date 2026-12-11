@@ -52,5 +52,10 @@ export function nativeProseLinePlan(paragraph, page, items) {
     start = end + 1;
     while (start < items.length && items[start].type !== 'box') start++;
   }
-  return {lines};
+  // A single CSS line-height can represent uniform baseline spacing.
+  const steps = rows.slice(1).map((row, i) =>
+    (row.baseline - rows[i].baseline) * page.dl.page_height * CSS_PER_SP);
+  const lineHeight = steps[0];
+  return {lines, lineHeight:lineHeight > 0 && steps.every(step =>
+    Math.abs(step - lineHeight) < 1 / 64) ? lineHeight : null};
 }

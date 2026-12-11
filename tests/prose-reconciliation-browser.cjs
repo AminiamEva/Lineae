@@ -27,7 +27,7 @@ function installBridge(text) {
   host.emit = (revision = host.revision, rows = ['Alpha beta', 'gamma delta.'], version = revision, warm = false) => {
     const x = 5000000;
     const lines = rows.map((word, i) => {
-      const y = x + 800000*i;
+      const y = x + 1310720*i;
       const items = [...word].flatMap((c,j) => c === ' ' ? [] : [['g',1,c.codePointAt(0),0,x+j*327680,y,327680,0]]);
       return {x,y,h:420000,d:80000,items};
     });
@@ -92,6 +92,9 @@ async function run() {
       return hit?.pos === position && state.doc === beforeProof.doc && state.selection.eq(beforeProof.selection) &&
         dom.editor.can().undo() === beforeProof.undo && proofHost.source === beforeProof.source && proofHost.updates === beforeProof.updates;
     }));
+    const step = await body.evaluate(dom => (lineY('gamma') - lineY('Alpha')) /
+      (dom.getBoundingClientRect().width / dom.offsetWidth));
+    assert.ok(Math.abs(step - 20 * 96 / 72.27) < 0.2, 'DOM baseline interval: ' + step);
     const revision = await page.evaluate(() => proofHost.revision);
     await body.evaluate(dom => {
       dom.editor.commands.setTextSelection(1 + dom.editor.state.doc.firstChild.content.size);
