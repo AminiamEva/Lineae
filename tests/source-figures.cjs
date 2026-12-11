@@ -72,7 +72,11 @@ module.exports=async function(context,url){
     await open(sample);await attach();
     await page.locator('.document-image[data-resource-state=ready]').waitFor();
     assert.equal(await page.locator('.document-image img').evaluate(el=>el.naturalWidth),1);
-    assert.equal(await page.locator('.document-image img').evaluate(el=>el.style.width),'100%');
+    // Step 3 maps the authored width onto an explicit TeX box; the image now
+    // fills that measured frame instead of an inline percentage.
+    const frameWidth=await page.locator('.document-image-frame').evaluate(el=>el.getBoundingClientRect().width);
+    const imageWidth=await page.locator('.document-image img').evaluate(el=>el.getBoundingClientRect().width);
+    assert.ok(Math.abs(imageWidth-frameWidth)<1,'the image fills its geometry frame');
     await page.locator('[data-source-mode=source]').click();assert.equal(await read(),sample);
     console.log('figure browser: PASS attached project asset, extensionless path and textwidth');
     writeFileSync(synthetic,'intentionally invalid PNG for error handling');await attach();

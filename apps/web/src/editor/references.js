@@ -187,6 +187,7 @@ function referenceEntry(labels,key,editor){
   const page=pageInfo?.text??(item?.external?item.page??null:null);
   return {key,item,page,pageInfo,type:item?.type??item?.kind??'label',kind:item?.kind,
     number:item?.ambiguous?null:item?.number??null,title:item?.title??'',
+    subNumber:item?.subNumber??null,subLabel:item?.subLabel??null,subRef:item?.subRef??null,
     anchor:item?.anchor??'',ambiguous:Boolean(item?.ambiguous),missing:!item};
 }
 const AUTOREF_NAMES={chapter:['章','Chapter'],section:['节','Section'],subsection:['小节','Subsection'],
@@ -278,10 +279,13 @@ export const Ref = Node.create({
         const number = target?.number ?? null;
         const page=command==='pageref';
         const pageText=target?.page??null;
+        const subText=target?.subRef??target?.subNumber??null;
         dom.dataset.referenceAnchor=target?.anchor??'';
-        dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?(pageText?'resolved':'page-unavailable'):number?'resolved':'unnumbered';
-        dom.textContent=page?(pageText??'?'):command==='eqref'?`(${number??'?'})`:command==='autoref'?(number?[fallbackName(target?.type??target?.kind),number].filter(Boolean).join(' '):'?'):number??'?';
-        dom.classList.toggle('missing', Boolean(target?.ambiguous)||!target||(page?!pageText:number==null));
+        dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?(pageText?'resolved':'page-unavailable'):
+          command==='subref'?(subText?'resolved':'unnumbered'):number?'resolved':'unnumbered';
+        dom.textContent=page?(pageText??'?'):command==='subref'?(subText??'?'):
+          command==='eqref'?`(${number??'?'})`:command==='autoref'?(number?[fallbackName(target?.type??target?.kind),number].filter(Boolean).join(' '):'?'):number??'?';
+        dom.classList.toggle('missing', Boolean(target?.ambiguous)||!target||(page?!pageText:command==='subref'?!subText:number==null));
         dom.dataset.tooltip=serializeReference(node.attrs)+(page&&!pageText?' 鈥?'+t('椤电爜闇€鐢?LaTeX 缂栬瘧纭畾','Page number requires LaTeX compilation'):'');
       };
       render();
@@ -727,6 +731,16 @@ export function refreshReferences(root, editor, afterEdit=false) {
         ? dom.querySelector('.document-subfigures-caption .document-caption-label')
         : dom?.querySelector('.document-caption-label,.caption-label');
       if(label)label.dataset.captionValue=item.number;
+      if(item.kind==='subfigure'||item.kind==='subtable'){
+        if(label)label.textContent=item.subLabel?item.subLabel+' ':'';
+        const holder=dom?.matches?.('.document-image')?dom:dom?.querySelector?.('.document-image');
+        if(holder){
+          if(item.subNumber)holder.dataset.subfigureNumber=item.subNumber;
+          else delete holder.dataset.subfigureNumber;
+          if(item.anchor)holder.dataset.subfigureAnchor=item.anchor;
+          else delete holder.dataset.subfigureAnchor;
+        }
+      }
     }
   }
   root.querySelectorAll('[data-ref-view]').forEach(element => element.refreshRef?.());

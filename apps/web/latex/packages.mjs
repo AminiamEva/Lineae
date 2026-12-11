@@ -24,7 +24,7 @@ const dependencies = [
   { name: 'adjustbox', pattern: /\\adjustbox\b/ },
   { name: 'caption', pattern: /\\caption\*/ },
   { name: 'wrapfig', pattern: /\\begin\{wrapfigure\}/ },
-  { name: 'float', pattern: /\\begin\{figure\}\[H\]/ },
+  { name: 'float', pattern: /\\begin\{(?:figure|table)\*?\}\[H\]/, satisfies: ['here'] },
   { name: 'amsthm', pattern: /\\begin\{proof\}/ },
   { name: 'listings', pattern: /\\begin\{lstlisting\}/ },
   { name: 'lipsum', pattern: /\\lipsum\b/ },
@@ -329,6 +329,112 @@ export function packageDiagnostics(preamble = '') {
     seen.add(key);
     return [{ key: record.name, value: record.optionsRaw ?? '', reason: record.reason }];
   });
+}
+
+// LaTeX loads a package at most once. A later \usepackage with the same
+// options is a harmless repeat; a different option set is an option clash and
+// the first load remains in force. Every record keeps its ordered options and
+// exact source range so a patch can target one declaration without rewriting
+// the preamble.
+export function packageConfiguration(preamble = '', { engine = 'xelatex' } = {}) {
+  const loads = [], packages = new Map(), repeatedLoads = [], optionClashes = [];
+  const optionKey = options => [...new Set(options.map(option =>
+    option && typeof option === 'object' ? option.semantic : option).filter(Boolean))]
+    .sort().join('\u0000');
+  for (const [index, record] of packageDeclarations(preamble).entries()) {
+    const options = record.optionsRaw === null
+      ? [] : readOptionList(record.optionsRaw, record.optionsFrom);
+    const load = {...record, index, position: record.from, options,
+      semanticOptions: options.map(option => option.semantic).filter(Boolean)};
+    loads.push(load);
+    const previous = packages.get(record.name);
+    if (!previous) {
+      packages.set(record.name, {name: record.name, loads: [load], opaque: record.opaque,
+        options, optionsRaw: record.optionsRaw, from: record.from, to: record.to});
+      continue;
+    }
+    const identical = optionKey(previous.loads[0].semanticOptions) === optionKey(load.semanticOptions);
+    const repeat = {name: record.name, position: record.from, digest: record.index,
+      firstPosition: previous.from, identical, clash: !identical,
+      options, firstOptions: previous.loads[0].options};
+    load.repeated = true;
+    load.identical = identical;
+    load.clash = !identical;
+    previous.loads.push(load);
+    repeatedLoads.push(repeat);
+    if (!identical) optionClashes.push(repeat);
+  }
+  return {engine, loads, packages: [...packages.values()], repeatedLoads, optionClashes};
+}
+
+const GRAPHICS_PACKAGES = new Set(['graphicx', 'graphics']);
+const GRAPHICS_DRIVERS = new Set(['xetex', 'pdftex', 'dvips', 'dvipdfm', 'dvipdfmx',
+  'luatex', 'vtex', 'textures', 'dvipsone', 'dviwin', 'pctexps', 'pctexwin',
+  'pctex32', 'oztex', 'tcidvi', 'truetex']);
+const ENGINE_DRIVERS = {xelatex: 'xetex', lualatex: 'luatex', pdflatex: 'pdftex'};
+
+function graphicsDriverOption(options) {
+  for (const option of options) {
+    const key = String(option.key ?? '').toLowerCase();
+    const value = option.value === null ? null : String(option.value).trim().toLowerCase();
+    if (key === 'driver' && value) return value;
+    if (option.value === null && GRAPHICS_DRIVERS.has(key)) return key;
+    if (key === '...') return '...';
+  }
+  return null;
+}
+
+function graphicsPackageConfiguration(entry, engine) {
+  const first = entry.loads[0], options = first.options;
+  const fallback = ENGINE_DRIVERS[engine] ?? 'xetex';
+  const explicitDriver = graphicsDriverOption(options);
+  const unknown = explicitDriver === '...';
+  const driver = unknown ? fallback : explicitDriver ?? fallback;
+  const opaque = entry.loads.some(load => load.opaque);
+  let draft = false, demo = false, finalOption = false, modeOption = null;
+  for (const option of options) {
+    const key = String(option.key ?? '').toLowerCase();
+    if (key === 'draft') {draft = true; finalOption = false; modeOption = 'draft';}
+    else if (key === 'final') {draft = false; finalOption = true; modeOption = 'final';}
+    else if (key === 'demo') {demo = option.value === null || option.value === 'true'; modeOption = 'demo';}
+  }
+  const supported = !opaque && !unknown && driver === fallback;
+  return {
+    interface: entry.name, package: entry.name, engine,
+    driver, explicitDriver, fallbackDriver: fallback, supported, unknown,
+    ...(supported ? {} : {unsupportedReason: opaque
+      ? 'Options are not literal; the source is preserved unchanged.'
+      : unknown
+        ? 'Unknown graphics driver option; the source is preserved unchanged.'
+        : 'Explicit '+driver+' driver is not the '+fallback+' driver selected by '+engine+'.'}),
+    draft, final: !draft, finalOption, demo, mode: demo ? 'demo' : draft ? 'draft' : 'final',
+    options, optionsRaw: entry.optionsRaw, from: entry.from, to: entry.to,
+    loads: entry.loads, clash: entry.loads.some(load => load.clash),
+    opaque,
+  };
+}
+
+// graphicx and graphics are distinct interfaces (keyval vs classic), so both
+// declarations are reported in source order. A document that loads both keeps
+// two configurations; no option is rewritten to the engine's default.
+export function graphicsConfigurations(preamble = '', options = {}) {
+  const configuration = packageConfiguration(preamble, options);
+  return configuration.packages
+    .filter(entry => GRAPHICS_PACKAGES.has(entry.name))
+    .map(entry => graphicsPackageConfiguration(entry, configuration.engine));
+}
+
+// The document-scoped graphics configuration is graphicx when present, else
+// the classic graphics interface. Callers that need both use the plural form.
+export function graphicsConfiguration(preamble = '', options = {}) {
+  const configurations = graphicsConfigurations(preamble, options);
+  return configurations.find(config => config.interface === 'graphicx') ?? configurations[0] ?? null;
+}
+
+// Ordered options of every load of one package, preserving empty slots.
+export function packageOptions(preamble, name, options = {}) {
+  const entry = packageConfiguration(preamble, options).packages.find(pkg => pkg.name === name);
+  return entry ? entry.loads.flatMap(load => load.options) : [];
 }
 
 export function resolvePackages(preamble, body, { chineseTypesetting=false } = {}) {

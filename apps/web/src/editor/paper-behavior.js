@@ -15,7 +15,9 @@ import {clean} from '../../latex/tblr.mjs';
 import { t } from '../ui/i18n.mjs';
 import { generalTikzPreviewWidget, openTikzStudio, tikzStagingFromPreamble, setTikzPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
-import { captionMetrics, renderCaptionPreview } from './caption-preview.js';
+import { applyCaptionConfiguration, applySideCaptionLayout, captionMetrics, currentCaptionConfiguration, renderCaptionPreview } from './caption-preview.js';
+import { sidecapConfiguration, sidecapLayout } from '../../latex/sidecap.mjs';
+import { floatrowConfiguration, floatrowSidecapLayout } from '../../latex/floatrow.mjs';
 import { editingCluster } from '../ui/native-edit-metrics.mjs';
 
 function captionNameForPage(){
@@ -52,7 +54,7 @@ function deleteBesideSpace(view,event,selection) {
 // One caption widget instance per semantic key. The DOM is created once and
 // only its text/number/data attributes are updated; async measurement is
 // epoch-guarded so stale frames cannot touch a replaced widget.
-function createCaptionWidget(caption,number,placement) {
+function createCaptionWidget(caption,number,placement,preamble='') {
   const element=document.createElement('div');
   element.className='table-caption-widget';
   element.dataset.captionNumbered='true';
@@ -61,7 +63,81 @@ function createCaptionWidget(caption,number,placement) {
   const text=document.createElement('span');
   text.className='table-caption-text';
   element.append(label,text);
-  let frame=0,epoch=0,currentCaption='';
+  let frame=0,epoch=0,currentCaption='',sidecapAttrs=null,naturalWidth=0,renderedSidecap=false,sidecapWrapper=null,relayout=null;
+  const layoutScale=element=>{
+    const editor=element?.closest?.('.ProseMirror');
+    if(!editor)return 1;
+    const rect=editor.getBoundingClientRect().width;
+    return rect>0&&editor.clientWidth>0?rect/editor.clientWidth:1;
+  };
+  const clearTableSidecap=()=>{
+    applySideCaptionLayout(element,element,null,{mode:'table',reset:true});
+    const wrapper=sidecapWrapper;
+    if(wrapper){
+      for(const name of ['width','max-width','display','vertical-align','margin-inline','margin-inline-start','margin-inline-end'])
+        wrapper.style.removeProperty(name);
+      const table=wrapper.querySelector?.(':scope > table');
+      if(table)table.style.removeProperty('margin-inline');
+    }
+    sidecapWrapper=null;
+    renderedSidecap=false;
+  };
+  const applyTableSidecap=()=>{
+    const wrapper=element.nextElementSibling?.matches?.('.tableWrapper')?element.nextElementSibling:
+      element.nextElementSibling?.querySelector?.('.tableWrapper');
+    if(!sidecapAttrs||!wrapper){
+      if(renderedSidecap||sidecapWrapper)clearTableSidecap();
+      return;
+    }
+    sidecapWrapper=wrapper;
+    const page=element.closest?.('.document-page');
+    const pageStyle=page?getComputedStyle(page):getComputedStyle(document.documentElement);
+    const readPx=name=>{
+      const value=pageStyle.getPropertyValue(name).trim();
+      const number=Number.parseFloat(value);
+      return Number.isFinite(number)?number:null;
+    };
+    const scale=layoutScale(wrapper)||1;
+    const editor=element.closest('.ProseMirror');
+    const editorWidth=editor?editor.clientWidth/scale:0;
+    const textWidth=readPx('--tex-text-width')??editorWidth;
+    const columnWidth=readPx('--tex-column-width')??editorWidth;
+    const marginparWidth=readPx('--tex-marginpar-width')??0;
+    const marginparSep=readPx('--tex-marginpar-sep')??0;
+    if(!naturalWidth){
+      wrapper.style.removeProperty('width');
+      wrapper.style.removeProperty('max-width');
+      naturalWidth=wrapper.getBoundingClientRect().width/scale;
+    }
+    const parity=(getComputedStyle(element).getPropertyValue('--sidecap-page-parity')||'').trim();
+    const oddPage=parity?parity==='odd':true;
+    const floatrow=sidecapAttrs.sidecapProvider==='floatrow'?floatrowConfiguration(preamble):null;
+    const layout=floatrow
+      ?floatrowSidecapLayout(floatrow,{
+        twoside:page?.dataset.twoside==='true',oddPage,
+        textWidth,columnWidth,marginparWidth,marginparSep,
+        objectWidth:naturalWidth,relWidth:sidecapAttrs.sidecapRelWidth,
+        em:(Number.parseFloat(pageStyle.fontSize)||16)/scale,
+        columnsep:readPx('--tex-columnsep')??(Number.parseFloat(pageStyle.fontSize)||16)/scale,
+      })
+      :sidecapLayout(sidecapConfiguration(preamble),{
+        twoside:page?.dataset.twoside==='true',oddPage,
+        starred:String(sidecapAttrs.sidecapEnvironment??'').endsWith('*'),
+        twocolumn:editor?getComputedStyle(editor).columnGap!==''&&getComputedStyle(editor).columnGap!=='normal':false,
+        textWidth,columnWidth,marginparWidth,marginparSep,
+        objectWidth:naturalWidth,relWidth:sidecapAttrs.sidecapRelWidth,
+      });
+    applySideCaptionLayout(element,element,layout,{mode:'table'});
+    element.dataset.sidecapVpos=floatrow?layout.vertical:sidecapAttrs.sidecapVpos??'t';
+    element.dataset.sidecapProvider=sidecapAttrs.sidecapProvider??'sidecap';
+    wrapper.style.width=layout.bodyWidth+'px';
+    wrapper.style.maxWidth='none';
+    wrapper.style.display='inline-block';
+    wrapper.style.verticalAlign='top';
+    const table=wrapper.querySelector(':scope > table');
+    if(table)table.style.marginInline=layout.bodyJustification==='centering'?'auto':'';
+    renderedSidecap=true;
+  };
   // Measurements coalesce into one frame instead of cancelling each other:
   // the pagination pipeline can call update() on consecutive frames, and a
   // pending frame already reads the latest rendered caption.
@@ -71,21 +147,41 @@ function createCaptionWidget(caption,number,placement) {
     frame=requestAnimationFrame(()=>{
       frame=0;
       if(!element.isConnected||token!==epoch)return;
+      const config=currentCaptionConfiguration();
       const labelWidth=label.getBoundingClientRect().width;
-      const gap=Number.parseFloat(getComputedStyle(element).columnGap)||0;
+      const gap=(Number.parseFloat(getComputedStyle(label).marginRight)||0)+
+        (Number.parseFloat(getComputedStyle(element).columnGap)||0);
       const {lines,width}=captionMetrics(text);
-      const next=!currentCaption||(lines<=1&&labelWidth+gap+width<=element.clientWidth+0.5)?'single':'multi';
+      const single=config?.singlelinecheck!==false &&
+        (!currentCaption||(lines<=1&&labelWidth+gap+width<=element.clientWidth+0.5));
+      const next=single?'single':'multi';
       if(element.dataset.captionStyle!==next)element.dataset.captionStyle=next;
+      if(config?.format==='hang'&&!single&&element.dataset.captionLabelsep!=='newline'){
+        const hang=labelWidth+gap;
+        element.style.paddingLeft=hang+'px';
+        element.style.textIndent=(-hang)+'px';
+      }else{
+        element.style.removeProperty('padding-left');
+        element.style.removeProperty('text-indent');
+      }
+      applyTableSidecap();
       if(document.fonts?.status==='loading')document.fonts.ready.then(()=>{if(token===epoch&&element.isConnected)measure();});
     });
   };
-  const update=(nextCaption,nextNumber,nextPlacement)=>{
+  const update=(nextCaption,nextNumber,nextPlacement,nextPosition,nextAttrs)=>{
     const numberText=nextNumber==null?'':String(nextNumber);
     element.dataset.placement=nextPlacement??'';
+    element.dataset.captionPosition=nextPosition??'below';
     if(numberText)label.dataset.captionValue=numberText;else delete label.dataset.captionValue;
     label.dataset.captionName=captionNameForPage();
-    if(currentCaption!==nextCaption)renderCaptionPreview(text,nextCaption);
+    const nextSidecap=nextAttrs?.sidecap?nextAttrs:null;
+    if(nextSidecap!==sidecapAttrs){
+      sidecapAttrs=nextSidecap;
+      naturalWidth=0;
+    }
+    if(currentCaption!==nextCaption)renderCaptionPreview(text,nextCaption,{kind:'table'});
     currentCaption=nextCaption;
+    applyCaptionConfiguration(element,currentCaptionConfiguration(),{kind:'table'});
     measure();
   };
   update(caption,number,placement);
@@ -96,6 +192,8 @@ function createCaptionWidget(caption,number,placement) {
     update,
     destroy(){
       observer.disconnect();
+      window.removeEventListener('lineae-layout',relayout);
+      if(sidecapWrapper)clearTableSidecap();
       if(frame)cancelAnimationFrame(frame);
       frame=0;epoch++;
       // A destroyed widget can still be rendered by a ProseMirror state that
@@ -110,11 +208,25 @@ function createCaptionWidget(caption,number,placement) {
 // cached widget decides internally whether its text/number must be updated.
 function captionState(doc,widgets){
   const decorations=[],seen=new Map(),used=new Set();
+  const preamble=doc.attrs?.layoutPreamble??'';
   const numbers=documentNumbers(doc).objects;
   doc.descendants((node,position)=>{
     if(node.type.name!=='table'||!(node.attrs.captionEnabled||node.attrs.caption))return;
     const number=numbers.get(position)?.number;
     const numberText=number==null?'':String(number);
+    if(node.attrs.longtable){
+      const tableName=resolveChineseProfile({preamble}).names.tablename;
+      if(numberText)node.forEach((row,offset)=>{
+        if(!row.attrs.longtableRow?.caption)return;
+        decorations.push(Decoration.widget(position+offset+4,()=>{
+          const label=document.createElement('span');
+          label.className='table-caption-label';
+          label.textContent=tableName+'\u00a0'+numberText+': ';
+          return label;
+        },{side:-1,key:'longtable-caption-'+numberText}));
+      });
+      return;
+    }
     const captionText=node.attrs.caption??'';
     // The key is semantic and stable across content/language changes: table
     // number, or an occurrence index for repeated unnumbered tables.
@@ -123,8 +235,8 @@ function captionState(doc,widgets){
     const occurrence=seen.get(base)||0;seen.set(base,occurrence+1);
     const key=`${base}:${occurrence}`;used.add(key);
     let widget=widgets.get(key);
-    if(!widget){widget=createCaptionWidget(captionText,numberText,node.attrs.placement);widgets.set(key,widget);}
-    widget.update(captionText,numberText,node.attrs.placement);
+    if(!widget){widget=createCaptionWidget(captionText,numberText,node.attrs.placement,node.attrs.captionPosition,preamble);widgets.set(key,widget);}
+    widget.update(captionText,numberText,node.attrs.placement,node.attrs.captionPosition,node.attrs);
     // A rebuilt widget cache must replace the old DOM even when its table number matches.
     decorations.push(Decoration.widget(position,widget.dom,{side:-1}));
   });
@@ -798,6 +910,51 @@ export const PaperBehavior = Extension.create({
           },
           renderHTML:({environmentParameters})=>environmentParameters?{'data-environment-parameters':JSON.stringify(environmentParameters)}:{},
         },
+        boxRotation:{
+          default:false,
+          parseHTML:element=>element.dataset.boxRotation==='true',
+          renderHTML:({boxRotation})=>boxRotation?{'data-box-rotation':'true'}:{},
+        },
+        rotationEnvironment:{
+          default:null,
+          parseHTML:element=>element.dataset.rotationEnvironment||null,
+          renderHTML:({rotationEnvironment})=>rotationEnvironment?{'data-rotation-environment':rotationEnvironment}:{},
+        },
+        rotationAngle:{
+          default:null,
+          parseHTML:element=>element.dataset.rotationAngle==null?null:Number(element.dataset.rotationAngle),
+          renderHTML:({rotationAngle})=>Number.isFinite(rotationAngle)?{'data-rotation-angle':String(rotationAngle)}:{},
+        },
+        rotationOrigin:{
+          default:null,
+          parseHTML:element=>element.dataset.rotationOrigin||null,
+          renderHTML:({rotationOrigin})=>rotationOrigin?{'data-rotation-origin':rotationOrigin}:{},
+        },
+        rotationNoSpace:{
+          default:false,
+          parseHTML:element=>element.dataset.rotationNoSpace==='true',
+          renderHTML:({rotationNoSpace})=>rotationNoSpace?{'data-rotation-no-space':'true'}:{},
+        },
+        landscape:{
+          default:false,
+          parseHTML:element=>element.dataset.landscape==='true',
+          renderHTML:({landscape})=>landscape?{'data-landscape':'true'}:{},
+        },
+        landscapeProvider:{
+          default:null,
+          parseHTML:element=>element.dataset.landscapeProvider||null,
+          renderHTML:({landscapeProvider})=>landscapeProvider?{'data-landscape-provider':landscapeProvider}:{},
+        },
+        landscapeAngle:{
+          default:null,
+          parseHTML:element=>element.dataset.landscapeAngle==null?null:Number(element.dataset.landscapeAngle),
+          renderHTML:({landscapeAngle})=>Number.isFinite(landscapeAngle)?{'data-landscape-angle':String(landscapeAngle)}:{},
+        },
+        landscapePageRotate:{
+          default:null,
+          parseHTML:element=>element.dataset.landscapePageRotate==null?null:Number(element.dataset.landscapePageRotate),
+          renderHTML:({landscapePageRotate})=>Number.isFinite(landscapePageRotate)?{'data-landscape-page-rotate':String(landscapePageRotate)}:{},
+        },
         environmentOutline:{
           default:null,
           parseHTML:element=>{
@@ -1015,6 +1172,16 @@ export const PaperBehavior = Extension.create({
           parseHTML: element => element.dataset.captionStarred === 'true',
           renderHTML: attributes => attributes.captionStarred ? { 'data-caption-starred': 'true' } : {},
         },
+        captionCommand: {
+          default: null,
+          parseHTML: element => element.dataset.captionCommand ?? null,
+          renderHTML: attributes => attributes.captionCommand ? { 'data-caption-command': attributes.captionCommand } : {},
+        },
+        captionPosition: {
+          default: 'below',
+          parseHTML: element => element.dataset.captionPosition ?? 'below',
+          renderHTML: attributes => ({ 'data-caption-position': attributes.captionPosition ?? 'below' }),
+        },
         label: {
           default: null,
           parseHTML: element => element.dataset.label ?? null,
@@ -1024,6 +1191,67 @@ export const PaperBehavior = Extension.create({
           default: null,
           parseHTML: element => element.dataset.placement ?? null,
           renderHTML: attributes => attributes.placement ? { 'data-placement': attributes.placement } : {},
+        },
+        floatType: {
+          default: null,
+          parseHTML: element => element.dataset.floatType ?? null,
+          renderHTML: attributes => attributes.floatType ? { 'data-float-type': attributes.floatType } : {},
+        },
+        floatEnvironment: {
+          default: null,
+          parseHTML: element => element.dataset.floatEnvironment ?? null,
+          renderHTML: attributes => attributes.floatEnvironment ? { 'data-float-environment-name': attributes.floatEnvironment } : {},
+        },
+        floatStarred: {
+          default: false,
+          parseHTML: element => element.dataset.floatStarred === 'true',
+          renderHTML: attributes => attributes.floatStarred ? { 'data-float-starred': 'true' } : {},
+        },
+        sideways: {
+          default: false,
+          parseHTML: element => element.dataset.sideways === 'true',
+          renderHTML: attributes => attributes.sideways ? { 'data-sideways': 'true' } : {},
+        },
+        sidecap: {
+          default: false,
+          parseHTML: element => element.dataset.sidecap === 'true',
+          renderHTML: attributes => attributes.sidecap ? { 'data-sidecap': 'true' } : {},
+        },
+        sidecapEnvironment: {
+          default: null,
+          parseHTML: element => element.dataset.sidecapEnvironment ?? null,
+          renderHTML: attributes => attributes.sidecapEnvironment
+            ? { 'data-sidecap-environment': attributes.sidecapEnvironment } : {},
+        },
+        sidecapRelWidth: {
+          default: null,
+          parseHTML: element => element.dataset.sidecapRelWidth ?? null,
+          renderHTML: attributes => attributes.sidecapRelWidth
+            ? { 'data-sidecap-rel-width': attributes.sidecapRelWidth } : {},
+        },
+        sidecapVpos: {
+          default: null,
+          parseHTML: element => element.dataset.sidecapVpos ?? null,
+          renderHTML: attributes => attributes.sidecapVpos
+            ? { 'data-sidecap-vpos': attributes.sidecapVpos } : {},
+        },
+        sidecapProvider: {
+          default: null,
+          parseHTML: element => element.dataset.sidecapProvider ?? null,
+          renderHTML: attributes => attributes.sidecapProvider
+            ? { 'data-sidecap-provider': attributes.sidecapProvider } : {},
+        },
+        sidecapSep: {
+          default: null,
+          parseHTML: element => element.dataset.sidecapSep ?? null,
+          renderHTML: attributes => attributes.sidecapSep
+            ? { 'data-sidecap-sep': attributes.sidecapSep } : {},
+        },
+        sidecapFrame: {
+          default: false,
+          parseHTML: element => element.dataset.sidecapFrame === 'true',
+          renderHTML: attributes => attributes.sidecapFrame
+            ? { 'data-sidecap-frame': 'true' } : {},
         },
         floatSource: {
           default:null,

@@ -5,6 +5,7 @@ import { fontspecDeclarations } from '../src/typesetting/font-measurement.mjs';
 import { staticCommands } from './source-structure.mjs';
 import { standardClassPaper, xeGeometryRegisters } from './geometry.mjs';
 import { xeHeadingStyles } from './headings.mjs';
+import { packageConfiguration } from './packages.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -758,6 +759,9 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     const outside=(pageLayout.paperWidth-pageLayout.textWidth)*(pageLayout.twoside?.6:.5);
     const marginparWidth=Math.trunc(Math.min(2*IN,outside-marginparSep-(pageLayout.twoside?.4:.8)*IN));
     classFurniture={marginparSep,marginparWidth,footnoteSep:({10:9,11:10,12:10.8})[effectiveClassSize]};
+    // sidecap's margincaption and wide options allocate into this register.
+    Object.defineProperty(pageLayout,'marginparWidth',{value:marginparWidth,enumerable:false,configurable:true,writable:true});
+    Object.defineProperty(pageLayout,'marginparSep',{value:marginparSep,enumerable:false,configurable:true,writable:true});
   }
   const geometry=engine==='xelatex'&&classSizeAuthoritative&&geometryClass&&
     xeGeometryRegisters(preamble,{...pageLayout,...geometryClass,...classFurniture,baseline,classSize:effectiveClassSize});
@@ -770,6 +774,8 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
       leftMargin:pt(geometry.left),rightMargin:pt(geometry.right),topMargin:pt(geometry.top),
       columnSep:pt(geometry.columnSep),
       columnWidth:pt(pageLayout.twocolumn?(geometry.textWidth-geometry.columnSep)/2:geometry.textWidth),
+      ...(Number.isFinite(geometry.marginparWidth)&&{marginparWidth:pt(geometry.marginparWidth)}),
+      ...(Number.isFinite(geometry.marginparSep)&&{marginparSep:pt(geometry.marginparSep)}),
     });
   }
   const twoside = pageLayout.twoside;
@@ -838,7 +844,7 @@ export function listGeometryFor(preamble = '', engineOverride) {
 }
 
 // LaTeX's single-column queues, after paragraph and caption boxes have been measured.
-export function planFloatColumn(items,geometry,{topnumber=2,bottomnumber=1,totalnumber=3,topfraction=.7,bottomfraction=.3,
+function planFloatColumnLegacy(items,geometry,{topnumber=2,bottomnumber=1,totalnumber=3,topfraction=.7,bottomfraction=.3,
   textfraction=.2,floatpagefraction=.5,floatsep=12*96/72.27,textfloatsep=20*96/72.27,intextsep=12*96/72.27,
   dbltopnumber=2,dbltopfraction=.7,dblfloatpagefraction=.5,dblfloatsep=floatsep,dbltextfloatsep=textfloatsep,
   floatPageSep=8*96/72.27,dblFloatPageSep=floatPageSep}={}){
@@ -970,23 +976,779 @@ export function planFloatColumn(items,geometry,{topnumber=2,bottomnumber=1,total
   return {positions,columnAt,pageCount:Math.max(1,pages)};
 }
 
+const FLOAT_DEFAULTS={topnumber:2,bottomnumber:1,totalnumber:3,topfraction:.7,bottomfraction:.3,
+  textfraction:.2,floatpagefraction:.5,floatsep:12*96/72.27,textfloatsep:20*96/72.27,
+  intextsep:12*96/72.27,floatPageSep:8*96/72.27};
+
+// The kernel's \@dbflt defaults starred floats to [tp]; stfloats and
+// dblfloatfix extend that to [tbp] so a spanning float may reach the bottom.
+function floatPlacement(item,spanBottom=false){
+  const fallback=item.span?(spanBottom?'tbp':'tp'):'tbp';
+  const raw=String(item.placement??fallback).replace(/\s+/g,'');
+  const force=raw.includes('!');
+  let bits=raw.replace('!','')||fallback;
+  if(!/^[htbp]+$/.test(bits))return null;
+  if(bits==='h')bits='ht';
+  return {force,bits:new Set(bits.split('')),text:bits};
+}
+
+// fewerfloatpages only unravels a prospective float page when the floats are
+// few enough, do not require a float page, and leave more free space than
+// \floatpagekeepfraction. A float whose size makes t/b impossible behaves as
+// p-only (the package's default checktb strategy) so it is never unravelled.
+function floatIsPageOnly(item,capacity,spanBottom,params,topFraction,bottomFraction){
+  const spec=floatPlacement(item,spanBottom);
+  if(!spec)return false;
+  if(!spec.bits.has('p'))return false;
+  if(spec.force)return !spec.bits.has('t')&&!spec.bits.has('b');
+  const canTop=spec.bits.has('t')&&item.height<=topFraction*capacity;
+  const canBottom=spec.bits.has('b')&&item.height<=bottomFraction*capacity;
+  return !canTop&&!canBottom;
+}
+
+function fewerKeepFloatPage(selected,height,body,deferredCount,params,trace,capacity,topFraction,bottomFraction,spanBottom){
+  if(!params.fewerfloatpages||params.floatPageDeferLimit===0)return true;
+  if(deferredCount>params.floatPageDeferLimit){return true;}
+  if(selected.length>=params.floatPageKeepLimit)return true;
+  if(selected.some(item=>floatIsPageOnly(item,capacity,spanBottom,params,topFraction,bottomFraction)))return true;
+  const free=body-height;
+  const keep=fp=>free<=fp*body;
+  if(!keep(params.floatPageKeepFraction)){
+    if(params.floatPageTrace)trace?.push('fewerfloatpages: ----- current float page unraveled (free space '+
+      free.toFixed(5)+' > '+(params.floatPageKeepFraction*body).toFixed(5)+')');
+    return false;
+  }
+  if(params.floatPageTrace)trace?.push('fewerfloatpages: ----- current float page kept, full enough (free space '+
+    free.toFixed(5)+' < '+(params.floatPageKeepFraction*body).toFixed(5)+')');
+  return true;
+}
+
+function floatBreakMode(value){
+  if(value==='clear')return 'clear';
+  if(value==='odd'||value==='clearodd')return 'clearodd';
+  return 'break';
+}
+
+function floatLimit(value,force){
+  return force&&value===0?1:value;
+}
+
+// Single-column LaTeX output routine: each page collects top floats, body
+// text, bottom floats and separate float pages. Deferred floats keep their
+// per-type source order and are retried at the start of every following page.
+export function planFloatColumn(items,geometry,options={}){
+  const columns=geometry?.columns??1;
+  if(columns===2)return planDoubleColumnFloats(items,geometry,options);
+  if(columns!==1)return planFloatColumnLegacy(items,geometry,options);
+  return planSingleColumnFloats(items,geometry,options);
+}
+
+function planSingleColumnFloats(items,geometry,options={}){
+  const {pageHeight,pageGap,marginTop,marginBottom}=geometry;
+  const body=pageHeight-marginTop-marginBottom;
+  if(!(body>0)||!items.every(item=>Number.isFinite(item.height)&&item.height>=0))return null;
+  const params={...FLOAT_DEFAULTS,...options};
+  if(params.fewerfloatpages){
+    params.floatPageDeferLimit??=3;
+    params.floatPageKeepLimit??=3;
+    params.floatPageKeepFraction??=params.textfraction??.2;
+  }
+  const pitch=pageHeight+pageGap;
+  const positions=[],columnAt=[],pages=[],floatPages=new Set(),pageStyles={};
+  const typePlace=new Map(),trace=[];
+  let deferred=[],pageIndex=0,nonConvergent=false,flushed=false,suppressTop=false;
+  const itemTotal=items.reduce((sum,item)=>sum+item.height,0);
+  const pageLimit=Math.max(4,items.length+2+Math.ceil(itemTotal/body)*2);
+  const makePage=()=>({index:pageIndex,top:[],body:[],bottom:[],topUsed:0,bottomUsed:0,
+    flowHeight:0,hFloatHeight:0,topCount:0,bottomCount:0,totalCount:0,
+    topRoom:params.topfraction*body,bottomRoom:params.bottomfraction*body});
+  let page=makePage();
+  const place=(item,y)=>{positions[item.index]=y;columnAt[item.index]=0;};
+  const newPage=()=>{pageIndex++;page=makePage();typePlace.clear();suppressTop=false;};
+  const defer=item=>{typePlace.set(item.kind,'deferred');deferred.push(item);};
+  const styleOf=entries=>{
+    let style=null;
+    for(const item of entries)if(item.floatPageStyle)style=item.floatPageStyle;
+    return style;
+  };
+
+  function tryPlaceOnPage(item,allowHere){
+    const spec=floatPlacement(item);
+    if(!spec)return false;
+    if(params.dpfloat&&(item.fullPage||item.leftFullPage))return false;
+    const kind=item.kind,prior=typePlace.get(kind);
+    if(prior==='deferred')return false;
+    const textMin=spec.force?0:params.textfraction*body;
+    const reserve=Math.max(page.flowHeight,textMin+page.hFloatHeight);
+    const colRoom=body-page.topUsed-page.bottomUsed;
+    const totalAllows=spec.force||page.totalCount<params.totalnumber;
+    if(allowHere&&prior!=='bottom'&&spec.bits.has('h')){
+      const sep=params.intextsep;
+      if(totalAllows&&colRoom>reserve+item.height+sep){
+        page.body.push({...item,float:true,before:sep,after:sep});
+        page.flowHeight+=item.height+2*sep;page.hFloatHeight+=item.height+2*sep;
+        page.totalCount++;typePlace.set(kind,'here');
+        return 'here';
+      }
+    }
+    if(spec.bits.has('t')&&prior!=='here'&&prior!=='bottom'&&!suppressTop){
+      const sep=page.top.length?params.floatsep:params.textfloatsep;
+      const fraction=spec.force||page.topRoom-page.topUsed>item.height;
+      const count=spec.force||page.topCount<floatLimit(params.topnumber,false);
+      if(count&&totalAllows&&colRoom>reserve+item.height+sep&&fraction){
+        page.top.push(item);page.topUsed+=item.height+sep;
+        page.topCount++;page.totalCount++;typePlace.set(kind,'top');
+        return 'top';
+      }
+    }
+    if(spec.bits.has('b')){
+      const sep=page.bottom.length?params.floatsep:params.textfloatsep;
+      const fraction=spec.force||page.bottomRoom-page.bottomUsed>item.height;
+      const count=spec.force||page.bottomCount<floatLimit(params.bottomnumber,false);
+      if(count&&totalAllows&&colRoom>reserve+item.height+sep&&fraction){
+        page.bottom.push(item);page.bottomUsed+=item.height+sep;
+        page.bottomCount++;page.totalCount++;typePlace.set(kind,'bottom');
+        return 'bottom';
+      }
+    }
+    return false;
+  }
+
+  function shipPage(){
+    if(!page.top.length&&!page.body.length&&!page.bottom.length)return false;
+    const pageTop=page.index*pitch+marginTop;
+    let y=pageTop;
+    for(const [index,item] of page.top.entries()){
+      place(item,y);y+=item.height+(index===page.top.length-1?params.textfloatsep:params.floatsep);
+    }
+    y=pageTop+page.topUsed;
+    for(const [index,item] of page.body.entries()){
+      if(item.float){
+        y+=item.before??params.intextsep;
+        place(item,y);y+=item.height+(item.after??params.intextsep);
+      }else{
+        if(index===0&&!page.top.length)y+=item.startInset??0;
+        place(item,y);y+=item.height;
+      }
+    }
+    const bottomBottom=pageTop+body;
+    y=bottomBottom-page.bottomUsed+(page.bottom.length?params.textfloatsep:0);
+    for(const item of page.bottom){place(item,y);y+=item.height+params.floatsep;}
+    const hasText=page.body.some(item=>!item.float&&item.height>0);
+    const floatPage=!hasText&&(page.top.length>0||page.bottom.length>0||page.body.length>0);
+    pages.push({index:page.index,top:page.top.map(item=>item.index),body:page.body.map(item=>item.index),
+      text:page.body.filter(item=>!item.float).map(item=>item.index),
+      bottom:page.bottom.map(item=>item.index),floatPage,
+      textHeight:page.flowHeight,topHeight:page.topUsed,bottomHeight:page.bottomUsed});
+    if(floatPage){
+      floatPages.add(page.index);
+      const style=styleOf([...page.top,...page.bottom,...page.body]);
+      if(style)pageStyles[page.index]=style;
+    }
+    newPage();
+    return true;
+  }
+
+  function tryFloatPage(clear){
+    if(page.top.length||page.body.length||page.bottom.length)return false;
+    const blocked=new Set(),selected=[];
+    let height=0;
+    for(const item of deferred){
+      if(blocked.has(item.kind))continue;
+      const spec=floatPlacement(item);
+      const sep=selected.length?params.floatPageSep:0;
+      const full=Boolean(params.dpfloat&&(item.fullPage||item.leftFullPage));
+      if(!clear&&!spec?.bits.has('p')){blocked.add(item.kind);continue;}
+      if(full&&selected.length){blocked.add(item.kind);continue;}
+      if(!full&&height+sep+item.height>body){blocked.add(item.kind);continue;}
+      if(full&&item.height>body){blocked.add(item.kind);continue;}
+      selected.push(item);height+=sep+item.height;
+      if(full)break;
+    }
+    if(!selected.length)return false;
+    const full=selected.some(item=>params.dpfloat&&(item.fullPage||item.leftFullPage));
+    if(!clear&&!full&&height<=params.floatpagefraction*body)return false;
+    if(!clear&&!full&&!fewerKeepFloatPage(selected,height,body,deferred.length,params,trace,
+      body,params.topfraction,params.bottomfraction,false))return false;
+    // dpfloat's leftfullpage must land on an even-numbered (left) page. The
+    // output routine rejects it on an odd page, so insert the facing blank.
+    if(full&&selected.some(item=>item.leftFullPage)&&pageIndex%2===0){
+      pages.push({index:pageIndex,top:[],body:[],text:[],bottom:[],floatPage:false,blank:true,
+        textHeight:0,topHeight:0,bottomHeight:0});
+      newPage();
+    }
+    const pageTop=pageIndex*pitch+marginTop;
+    const fil=(body-height)/(2*selected.length);
+    let y=pageTop+fil;
+    for(const item of selected){
+      place(item,y);y+=item.height+params.floatPageSep+2*fil;
+    }
+    const chosen=new Set(selected);
+    deferred=deferred.filter(item=>!chosen.has(item));
+    pages.push({index:pageIndex,top:[],body:[],text:[],bottom:selected.map(item=>item.index),
+      floatPage:true,textHeight:0,topHeight:0,bottomHeight:height});
+    floatPages.add(pageIndex);
+    const style=styleOf(selected);
+    if(style)pageStyles[pageIndex]=style;
+    newPage();
+    return true;
+  }
+
+  function flushDeferred(){
+    let guard=0;
+    while(deferred.length){
+      if(!tryFloatPage(true)||++guard>pageLimit){nonConvergent=true;break;}
+    }
+    if(deferred.length){
+      const pageTop=pageIndex*pitch+marginTop;
+      let y=pageTop;
+      const remaining=deferred;deferred=[];
+      for(const item of remaining){place(item,y);y+=item.height+params.floatPageSep;}
+      pages.push({index:pageIndex,top:[],body:[],text:[],bottom:remaining.map(item=>item.index),
+        floatPage:true,textHeight:0,topHeight:0,bottomHeight:y-pageTop});
+      floatPages.add(pageIndex);
+      const style=styleOf(remaining);
+      if(style)pageStyles[pageIndex]=style;
+      newPage();
+    }
+    flushed=true;
+  }
+
+  function retryDeferred(){
+    const pending=deferred;deferred=[];
+    for(const item of pending){
+      if(typePlace.get(item.kind)==='deferred'){deferred.push(item);continue;}
+      if(!tryPlaceOnPage(item,false)){typePlace.set(item.kind,'deferred');deferred.push(item);}
+    }
+  }
+
+  function advancePage(mode){
+    shipPage();
+    if(mode==='clear'||mode==='clearodd')flushDeferred();
+    while(tryFloatPage(false)){}
+    if((mode==='clearodd')&&pageIndex%2!==0){
+      pages.push({index:pageIndex,top:[],body:[],text:[],bottom:[],floatPage:false,blank:true,
+        textHeight:0,topHeight:0,bottomHeight:0});
+      newPage();
+    }
+    page=makePage();typePlace.clear();
+    retryDeferred();
+  }
+
+  const nextFlowHeight=from=>{
+    let total=0;
+    for(let index=from+1;index<items.length;index++){
+      const next=items[index];
+      if(next.forceBreak)break;
+      if(next.kind&&next.placement!=='H')continue;
+      total+=next.height;
+      if(!next.keepWithNext)break;
+    }
+    return total;
+  };
+  // \FloatBarrier ships the floats that would otherwise cross it. It only
+  // ejects a page when something is actually held; the default strict rules
+  // also pull the current bottom list back into the deferred queue.
+  function handleBarrier(){
+    if(!params.placeinsBelow&&page.bottom.length){
+      for(const item of page.bottom){typePlace.delete(item.kind);deferred.push(item);}
+      page.totalCount-=page.bottom.length;
+      page.bottom=[];page.bottomUsed=0;page.bottomCount=0;
+    }
+    if(deferred.length){
+      shipPage();
+      flushDeferred();
+    }
+    suppressTop=!params.placeinsAbove;
+  }
+  for(let itemIndex=0;itemIndex<items.length;itemIndex++){
+    const item=items[itemIndex];
+    const dpFull=Boolean(params.dpfloat&&(item.fullPage||item.leftFullPage));
+    if(item.height>body&&!dpFull)return null;
+    if(item.forceBreak){
+      if(item.forceBreak==='barrier')handleBarrier();
+      else advancePage(floatBreakMode(item.forceBreak));
+      if(!item.kind&&!item.text&&item.height===0)continue;
+    }
+    if(item.kind&&item.placement!=='H'){
+      const spec=floatPlacement(item);
+      if(!spec||(!dpFull&&item.height>=body))return null;
+      if(typePlace.get(item.kind)==='deferred'){defer(item);continue;}
+      if(!tryPlaceOnPage(item,true))defer(item);
+      continue;
+    }
+    const pair=item.keepWithNext?nextFlowHeight(itemIndex):0;
+    const needed=Math.max(item.height+pair,item.minimumRemaining??0);
+    let guard=0;
+    while(page.flowHeight+needed>body-page.topUsed-page.bottomUsed+3){
+      const before=pageIndex;
+      advancePage('break');
+      if(!page.top.length&&!page.body.length&&!page.bottom.length)break;
+      if(pageIndex===before&&++guard>items.length+2){nonConvergent=true;break;}
+    }
+    page.body.push(item);page.flowHeight+=item.height;
+  }
+  if(page.top.length||page.body.length||page.bottom.length)shipPage();
+  flushDeferred();
+  const pageCount=Math.max(1,pageIndex);
+  return {positions,columnAt,pageCount,pages,floatPages:[...floatPages],pageStyles,
+    converged:!nonConvergent,nonConvergent,flushed,trace};
+}
+
+// Two-column output routine. Body text fills the left column, then the right;
+// each column owns its top/bottom float lists while starred floats live in a
+// separate page-wide list and are only considered where both columns share an
+// edge (the start of a page). A starred float therefore never shrinks into a
+// column, and \clearpage/barriers flush both lists.
+function planDoubleColumnFloats(items,geometry,options={}){
+  const {pageHeight,pageGap,marginTop,marginBottom}=geometry;
+  const body=pageHeight-marginTop-marginBottom;
+  if(!(body>0)||!items.every(item=>Number.isFinite(item.height)&&item.height>=0))return null;
+  const params={...FLOAT_DEFAULTS,...options};
+  if(params.fewerfloatpages){
+    params.floatPageDeferLimit??=3;
+    params.floatPageKeepLimit??=3;
+    params.floatPageKeepFraction??=params.textfraction??.2;
+  }
+  const spanBottom=Boolean(params.spanBottom??(params.stfloats||params.dblfloatfix));
+  const dblTopNumber=params.dbltopnumber??2;
+  const dblBottomNumber=spanBottom?(params.dblbotnumber??2):0;
+  const dblTopFraction=params.dbltopfraction??params.topfraction;
+  const dblBottomFraction=params.dblbottomfraction??dblTopFraction;
+  const dblFloatPageFraction=params.dblfloatpagefraction??params.floatpagefraction;
+  const dblFloatSep=params.dblfloatsep??params.floatsep;
+  const dblTextFloatSep=params.dbltextfloatsep??params.textfloatsep;
+  const dblFloatPageSep=params.dblFloatPageSep??params.floatPageSep;
+  const pitch=pageHeight+pageGap;
+  const positions=[],columnAt=[],pages=[],floatPages=new Set(),pageStyles={},trace=[];
+  let deferred=[],pageIndex=0,column=0,nonConvergent=false,flushed=false;
+  const itemTotal=items.reduce((sum,item)=>sum+item.height,0);
+  const pageLimit=Math.max(4,items.length+2+Math.ceil(itemTotal/body)*2);
+  const spanKey=item=>item.span?item.kind+'*':item.kind;
+  const styleOf=list=>{let style=null;for(const item of list)if(item.floatPageStyle)style=item.floatPageStyle;return style;};
+  const makeColumn=()=>({top:[],body:[],bottom:[],topUsed:0,bottomUsed:0,flowHeight:0,
+    hFloatHeight:0,topCount:0,bottomCount:0,totalCount:0,typePlace:new Map()});
+  const makePage=()=>({index:pageIndex,wideTop:[],wideBottom:[],wideTopUsed:0,wideBottomUsed:0,
+    wideHeight:0,wideTopCount:0,wideBottomCount:0,wideAssigned:false,suppressTop:false,
+    cols:[makeColumn(),makeColumn()],shipped:[null,null]});
+  let page=makePage();
+  const place=(item,y,at=column)=>{positions[item.index]=y;columnAt[item.index]=at;};
+  const isColumnEmpty=index=>{
+    const col=page.cols[index];
+    return !col.top.length&&!col.body.length&&!col.bottom.length;
+  };
+  const pageHasContent=()=>Boolean(page.wideTop.length||page.wideBottom.length||
+    page.shipped.some(Boolean)||!isColumnEmpty(0)||!isColumnEmpty(1));
+  const nextPage=()=>{pageIndex++;page=makePage();column=0;};
+  const defer=item=>{deferred.push(item);};
+
+  function assignWide(){
+    if(page.wideAssigned)return;
+    const pageTop=pageIndex*pitch+marginTop;
+    let y=pageTop;
+    for(const [index,item] of page.wideTop.entries()){
+      place(item,y,0);
+      y+=item.height+(index===page.wideTop.length-1?dblTextFloatSep:dblFloatSep);
+    }
+    let bottom=pageTop+body-page.wideBottomUsed+(page.wideBottom.length?dblTextFloatSep:0);
+    for(const item of page.wideBottom){place(item,bottom,0);bottom+=item.height+dblFloatSep;}
+    page.wideAssigned=true;
+  }
+
+  function shipColumn(index){
+    if(page.shipped[index])return;
+    const col=page.cols[index];
+    if(!col.top.length&&!col.body.length&&!col.bottom.length)return;
+    const pageTop=pageIndex*pitch+marginTop;
+    let y=pageTop+page.wideTopUsed;
+    for(const [position,item] of col.top.entries()){
+      place(item,y,index);
+      y+=item.height+(position===col.top.length-1?params.textfloatsep:params.floatsep);
+    }
+    y=pageTop+page.wideTopUsed+col.topUsed;
+    for(const [position,item] of col.body.entries()){
+      if(item.float){
+        y+=item.before??params.intextsep;
+        place(item,y,index);y+=item.height+(item.after??params.intextsep);
+      }else{
+        if(position===0)y+=item.startInset??0;
+        place(item,y,index);y+=item.height;
+      }
+    }
+    const bottomBase=pageTop+body-page.wideBottomUsed;
+    y=bottomBase-col.bottomUsed+(col.bottom.length?params.textfloatsep:0);
+    for(const item of col.bottom){place(item,y,index);y+=item.height+params.floatsep;}
+    page.shipped[index]={top:col.top.map(item=>item.index),body:col.body.map(item=>item.index),
+      text:col.body.filter(item=>!item.float).map(item=>item.index),
+      bottom:col.bottom.map(item=>item.index),all:[...col.top,...col.body,...col.bottom]};
+  }
+
+  function publishPage(){
+    assignWide();
+    shipColumn(0);shipColumn(1);
+    const columns=page.shipped.map(entry=>entry??{top:[],body:[],text:[],bottom:[],all:[]});
+    const text=columns.flatMap(entry=>entry.text);
+    const top=[...page.wideTop.map(item=>item.index),...columns.flatMap(entry=>entry.top)];
+    const bottom=[...page.wideBottom.map(item=>item.index),...columns.flatMap(entry=>entry.bottom)];
+    const allFloats=[...page.wideTop,...page.wideBottom,...columns.flatMap(entry=>entry.all)];
+    const hasBodyText=text.length>0;
+    const floatPage=!hasBodyText&&allFloats.length>0;
+    if(!pageHasContent())return false;
+    pages.push({index:pageIndex,top,body:columns.flatMap(entry=>entry.body),text,bottom,
+      wideTop:page.wideTop.map(item=>item.index),wideBottom:page.wideBottom.map(item=>item.index),
+      columns:columns.map((entry,index)=>({index,top:entry.top,body:entry.body,text:entry.text,bottom:entry.bottom})),
+      floatPage,textHeight:columns.reduce((sum,entry)=>sum+entry.body.length,0),
+      topHeight:page.wideTopUsed,wideHeight:page.wideHeight,bottomHeight:page.wideBottomUsed});
+    if(floatPage){
+      floatPages.add(pageIndex);
+      const style=styleOf(allFloats);
+      if(style)pageStyles[pageIndex]=style;
+    }
+    nextPage();
+    return true;
+  }
+
+  function tryPlaceColumnFloat(item,allowHere=true){
+    if(item.span)return false;
+    if(params.dpfloat&&(item.fullPage||item.leftFullPage))return false;
+    const spec=floatPlacement(item);
+    if(!spec)return false;
+    const col=page.cols[column],prior=col.typePlace.get(item.kind);
+    if(prior==='deferred')return false;
+    const capacity=body-page.wideHeight;
+    const room=capacity-col.topUsed-col.bottomUsed;
+    const textMin=spec.force?0:params.textfraction*capacity;
+    const reserve=Math.max(col.flowHeight,textMin+col.hFloatHeight);
+    const totalAllows=spec.force||col.totalCount<params.totalnumber;
+    if(allowHere&&prior!=='bottom'&&spec.bits.has('h')){
+      const sep=params.intextsep;
+      if(totalAllows&&room>reserve+item.height+sep){
+        col.body.push({...item,float:true,before:sep,after:sep});
+        col.flowHeight+=item.height+2*sep;col.hFloatHeight+=item.height+2*sep;
+        col.totalCount++;col.typePlace.set(item.kind,'here');
+        return 'here';
+      }
+    }
+    if(spec.bits.has('t')&&prior!=='here'&&prior!=='bottom'&&!page.suppressTop){
+      const sep=col.top.length?params.floatsep:params.textfloatsep;
+      const fraction=spec.force||params.topfraction*capacity-col.topUsed>item.height;
+      const count=spec.force||col.topCount<params.topnumber;
+      if(count&&totalAllows&&room>reserve+item.height+sep&&fraction){
+        col.top.push(item);col.topUsed+=item.height+sep;col.topCount++;col.totalCount++;
+        col.typePlace.set(item.kind,'top');
+        return 'top';
+      }
+    }
+    if(spec.bits.has('b')){
+      const sep=col.bottom.length?params.floatsep:params.textfloatsep;
+      const fraction=spec.force||params.bottomfraction*capacity-col.bottomUsed>item.height;
+      const count=spec.force||col.bottomCount<params.bottomnumber;
+      if(count&&totalAllows&&room>reserve+item.height+sep&&fraction){
+        col.bottom.push(item);col.bottomUsed+=item.height+sep;col.bottomCount++;col.totalCount++;
+        col.typePlace.set(item.kind,'bottom');
+        return 'bottom';
+      }
+    }
+    return false;
+  }
+
+  function tryPlaceSpanning(item,allowBottom=true){
+    if(!item.span)return false;
+    const spec=floatPlacement(item,spanBottom);
+    if(!spec)return false;
+    if(params.dpfloat&&(item.fullPage||item.leftFullPage))return false;
+    const prior=page.cols[0].typePlace.get(item.kind+'*')??page.cols[1].typePlace.get(item.kind+'*');
+    if(prior==='deferred')return false;
+    if(spec.bits.has('t')&&!page.suppressTop){
+      const sep=page.wideTop.length?dblFloatSep:dblTextFloatSep;
+      const fraction=spec.force||dblTopFraction*body-page.wideTopUsed>item.height;
+      const count=spec.force||page.wideTopCount<dblTopNumber;
+      if(count&&fraction&&item.height+sep<=body-page.wideHeight){
+        page.wideTop.push(item);page.wideTopUsed+=item.height+sep;page.wideHeight+=item.height+sep;
+        page.wideTopCount++;page.cols[0].typePlace.set(item.kind+'*','top');
+        return 'top';
+      }
+    }
+    if(spanBottom&&allowBottom&&spec.bits.has('b')){
+      const sep=page.wideBottom.length?dblFloatSep:dblTextFloatSep;
+      const fraction=spec.force||dblBottomFraction*body-page.wideBottomUsed>item.height;
+      const count=spec.force||page.wideBottomCount<dblBottomNumber;
+      if(count&&fraction&&item.height+sep<=body-page.wideHeight){
+        page.wideBottom.push(item);page.wideBottomUsed+=item.height+sep;page.wideHeight+=item.height+sep;
+        page.wideBottomCount++;page.cols[0].typePlace.set(item.kind+'*','bottom');
+        return 'bottom';
+      }
+    }
+    return false;
+  }
+
+  function spanningSlot(){
+    return column===0&&isColumnEmpty(0)&&!page.shipped[0];
+  }
+
+  function placeSpanningFromDeferred(){
+    const blocked=new Set();
+    const pending=deferred;deferred=[];
+    let placed=false;
+    for(const item of pending){
+      if(!item.span){deferred.push(item);continue;}
+      const key=spanKey(item);
+      if(blocked.has(key)||!tryPlaceSpanning(item,true)){
+        blocked.add(key);
+        page.cols[0].typePlace.set(key,'deferred');
+        deferred.push(item);
+      }else placed=true;
+    }
+    return placed;
+  }
+
+  function retryDeferred(allowSpanning=false){
+    const blocked=new Set(),pending=deferred;deferred=[];
+    for(const item of pending){
+      const key=spanKey(item);
+      if(blocked.has(key)){deferred.push(item);continue;}
+      if(item.span){
+        if(!allowSpanning||!tryPlaceSpanning(item,true)){blocked.add(key);deferred.push(item);}
+      }else if(!tryPlaceColumnFloat(item,false)){blocked.add(key);deferred.push(item);}
+    }
+  }
+
+  function tryFloatPage(clear){
+    if(pageHasContent())return false;
+    if(!deferred.length)return false;
+    const wide=Boolean(deferred[0].span);
+    const blocked=new Set(),selected=[];
+    let height=0;
+    for(const item of deferred){
+      if(Boolean(item.span)!==wide)continue;
+      const key=spanKey(item);
+      if(blocked.has(key))continue;
+      const spec=floatPlacement(item,spanBottom);
+      const sep=selected.length?(wide?dblFloatPageSep:params.floatPageSep):0;
+      const full=Boolean(params.dpfloat&&(item.fullPage||item.leftFullPage));
+      if(!clear&&!spec?.bits.has('p')){blocked.add(key);continue;}
+      if(full&&selected.length){blocked.add(key);continue;}
+      if(item.height+(full?0:sep)>body){blocked.add(key);continue;}
+      selected.push(item);height+=sep+item.height;
+      if(full)break;
+    }
+    if(!selected.length)return false;
+    const full=selected.some(item=>params.dpfloat&&(item.fullPage||item.leftFullPage));
+    const fraction=wide?dblFloatPageFraction:params.floatpagefraction;
+    if(!clear&&!full&&height<=fraction*body)return false;
+    if(!clear&&!full&&!fewerKeepFloatPage(selected,height,body,deferred.length,params,trace,
+      body,wide?dblTopFraction:params.topfraction,wide?dblBottomFraction:params.bottomfraction,spanBottom))return false;
+    if(full&&selected.some(item=>item.leftFullPage)&&pageIndex%2===0){
+      pages.push({index:pageIndex,top:[],body:[],text:[],bottom:[],floatPage:false,blank:true,
+        textHeight:0,topHeight:0,bottomHeight:0});
+      nextPage();
+    }
+    const pageTop=pageIndex*pitch+marginTop;
+    const sep=wide?dblFloatPageSep:params.floatPageSep;
+    const fil=(body-height)/(2*selected.length);
+    let y=pageTop+fil;
+    for(const item of selected){place(item,y,0);y+=item.height+sep+2*fil;}
+    const chosen=new Set(selected);
+    deferred=deferred.filter(item=>!chosen.has(item));
+    pages.push({index:pageIndex,top:[],body:[],text:[],bottom:selected.map(item=>item.index),
+      wideTop:wide?selected.map(item=>item.index):[],wideBottom:wide?[]:[],
+      columns:[],floatPage:true,textHeight:0,topHeight:0,bottomHeight:height});
+    floatPages.add(pageIndex);
+    const style=styleOf(selected);
+    if(style)pageStyles[pageIndex]=style;
+    nextPage();
+    return true;
+  }
+
+  function flushDeferred(){
+    let guard=0;
+    while(deferred.length){
+      if(!tryFloatPage(true)||++guard>pageLimit){nonConvergent=true;break;}
+    }
+    if(deferred.length){
+      const remaining=deferred;deferred=[];
+      const pageTop=pageIndex*pitch+marginTop;
+      let y=pageTop;
+      for(const item of remaining){place(item,y,0);y+=item.height+(item.span?dblFloatPageSep:params.floatPageSep);}
+      pages.push({index:pageIndex,top:[],body:[],text:[],bottom:remaining.map(item=>item.index),
+        wideTop:remaining.filter(item=>item.span).map(item=>item.index),wideBottom:[],
+        columns:[],floatPage:true,textHeight:0,topHeight:0,bottomHeight:y-pageTop});
+      floatPages.add(pageIndex);
+      const style=styleOf(remaining);
+      if(style)pageStyles[pageIndex]=style;
+      nextPage();
+    }
+    flushed=true;
+  }
+
+  function startPage(){
+    // Float pages are generated before the next text page is opened.
+    let guard=0;
+    while(tryFloatPage(false)){if(++guard>pageLimit){nonConvergent=true;break;}}
+    placeSpanningFromDeferred();
+    retryDeferred(false);
+  }
+
+  function finishPage(){
+    publishPage();
+    startPage();
+  }
+
+  function breakColumn(){
+    if(column===0){
+      if(isColumnEmpty(0)&&!page.wideTop.length&&!page.wideBottom.length)return false;
+      shipColumn(0);column=1;retryDeferred(false);return true;
+    }
+    if(isColumnEmpty(1))return false;
+    shipColumn(1);finishPage();return true;
+  }
+
+  function releaseBottomForBarrier(){
+    if(params.placeinsBelow)return;
+    for(const index of [0,1]){
+      const col=page.cols[index];
+      if(!col.bottom.length)continue;
+      for(const item of col.bottom){col.typePlace.delete(item.kind);deferred.push(item);}
+      col.totalCount-=col.bottom.length;col.bottom=[];col.bottomUsed=0;col.bottomCount=0;
+    }
+  }
+
+  function handleBarrier(){
+    releaseBottomForBarrier();
+    if(deferred.length){publishPage();flushDeferred();}
+    page.suppressTop=!params.placeinsAbove;
+  }
+
+  function handleBreak(mode){
+    if(mode==='barrier'){handleBarrier();return;}
+    if(mode==='clear'||mode==='clearodd'){
+      publishPage();
+      flushDeferred();
+      if(mode==='clearodd'&&pageIndex%2!==0){
+        pages.push({index:pageIndex,top:[],body:[],text:[],bottom:[],floatPage:false,blank:true,
+          textHeight:0,topHeight:0,bottomHeight:0});
+        nextPage();
+      }
+      return;
+    }
+    breakColumn();
+  }
+
+  const nextFlowHeight=from=>{
+    let total=0;
+    for(let index=from+1;index<items.length;index++){
+      const next=items[index];
+      if(next.forceBreak)break;
+      if(next.kind&&next.placement!=='H')continue;
+      total+=next.height;
+      if(!next.keepWithNext)break;
+    }
+    return total;
+  };
+  for(let itemIndex=0;itemIndex<items.length;itemIndex++){
+    const item=items[itemIndex];
+    const dpFull=Boolean(params.dpfloat&&(item.fullPage||item.leftFullPage));
+    if(item.height>body&&!dpFull)return null;
+    if(item.forceBreak){
+      handleBreak(item.forceBreak);
+      if(!item.kind&&!item.text&&item.height===0)continue;
+    }
+    if(item.kind&&item.placement!=='H'){
+      const spec=floatPlacement(item,spanBottom);
+      if(!spec||(!dpFull&&item.height>=body))return null;
+      if(item.span){
+        if(spanningSlot()&&tryPlaceSpanning(item,true))continue;
+        page.cols[0].typePlace.set(item.kind+'*','deferred');
+        defer(item);continue;
+      }
+      if(!tryPlaceColumnFloat(item,true)){
+        page.cols[column].typePlace.set(item.kind,'deferred');
+        defer(item);
+      }
+      continue;
+    }
+    const pair=item.keepWithNext?nextFlowHeight(itemIndex):0;
+    const needed=Math.max(item.height+pair,item.minimumRemaining??0);
+    let guard=0;
+    while(page.cols[column].flowHeight+needed>
+      body-page.wideHeight-page.cols[column].topUsed-page.cols[column].bottomUsed+3){
+      const before=pageIndex;
+      if(!breakColumn())break;
+      if(pageIndex===before&&++guard>items.length+2){nonConvergent=true;break;}
+    }
+    page.cols[column].body.push(item);page.cols[column].flowHeight+=item.height;
+  }
+  if(pageHasContent())publishPage();
+  flushDeferred();
+  const pageCount=Math.max(1,pageIndex);
+  return {positions,columnAt,pageCount,pages,floatPages:[...floatPages],pageStyles,
+    converged:!nonConvergent,nonConvergent,flushed,trace,
+    packages:{stfloats:Boolean(params.stfloats),dblfloatfix:Boolean(params.dblfloatfix),
+      fewerfloatpages:Boolean(params.fewerfloatpages),placeins:Boolean(params.placeins),
+      dpfloat:Boolean(params.dpfloat),conflict:params.floatPackageConflict??null}};
+}
+
 export function kernelFloatParameters(preamble,classSize=10){
   const pt=96/72.27;
   const result=classSize===12?{floatsep:14*pt,intextsep:14*pt,dblfloatsep:14*pt,floatPageSep:10*pt}:{};
   for(const token of staticCommands(preamble)){
     const argumentsAt=token.index+token.value.length;
     if(token.value==='\\setcounter'){
-      const match=/^\s*\{(topnumber|bottomnumber|totalnumber|dbltopnumber)\}\s*\{\s*(\d+)\s*\}/.exec(preamble.slice(argumentsAt));
+      const match=/^\s*\{(topnumber|bottomnumber|totalnumber|dbltopnumber|dblbotnumber|floatpagedeferlimit|floatpagekeeplimit)\}\s*\{\s*(\d+)\s*\}/.exec(preamble.slice(argumentsAt));
       if(match)result[match[1]]=Number(match[2]);
     }else if(token.value==='\\renewcommand'){
-      const match=/^\s*\{?\s*\\((?:dbl)?topfraction|bottomfraction|textfraction|(?:dbl)?floatpagefraction)\s*\}?\s*\{\s*((?:0?(?:\.\d+)|[01]))\s*\}/.exec(preamble.slice(argumentsAt));
+      const match=/^\s*\{?\s*\\((?:dbl)?topfraction|bottomfraction|textfraction|(?:dbl)?floatpagefraction|floatpagekeepfraction)\s*\}?\s*\{\s*((?:0?(?:\.\d+)|[01]))\s*\}/.exec(preamble.slice(argumentsAt));
       if(match)result[match[1]]=Number(match[2]);
     }else if(token.value==='\\setlength'){
       const match=/^\s*\{\s*\\((?:dbl)?(?:text)?floatsep|intextsep)\s*\}\s*\{\s*(\d*\.?\d+)\s*(pt|bp|cm|mm|in)(?=\s|\})/.exec(preamble.slice(argumentsAt));
       if(match)result[match[1]]=Number(match[2])*{pt,bp:96/72,cm:96/2.54,mm:96/25.4,in:96}[match[3]];
     }
   }
+  // Placement-fix packages are behavioural, not additive: dblfloatfix already
+  // merges stfloats' bottom-spanning facilities, and loading both is an error
+  // in real XeLaTeX. Record the conflict but apply the fixes once.
+  const configuration=packageConfiguration(preamble,{engine:'xelatex'});
+  const loaded=new Set(configuration.packages.map(entry=>entry.name));
+  const optionsOf=name=>new Set(configuration.packages.find(entry=>entry.name===name)
+    ?.loads[0]?.semanticOptions??[]);
+  const stfloats=loaded.has('stfloats'),dblfloatfix=loaded.has('dblfloatfix');
+  result.stfloats=stfloats;
+  result.dblfloatfix=dblfloatfix;
+  result.spanBottom=stfloats||dblfloatfix;
+  result.dbltopnumber??=2;
+  result.dblbotnumber??=(result.spanBottom?2:0);
+  if(stfloats&&dblfloatfix)result.floatPackageConflict='stfloats+dblfloatfix';
+  result.fewerfloatpages=loaded.has('fewerfloatpages');
+  result.floatPageTrace=false;
+  if(result.fewerfloatpages){
+    const options=optionsOf('fewerfloatpages');
+    result.floatPageTrace=options.has('trace');
+    result.floatPageDeferLimit??=3;
+    result.floatPageKeepLimit??=3;
+    result.floatPageKeepFraction??=result.floatpagekeepfraction??result.textfraction??.2;
+  }
+  result.placeins=loaded.has('placeins');
+  result.placeinsSection=false;
+  result.placeinsAbove=false;
+  result.placeinsBelow=false;
+  if(result.placeins){
+    const options=optionsOf('placeins');
+    result.placeinsSection=options.has('section');
+    result.placeinsAbove=options.has('above');
+    result.placeinsBelow=options.has('below');
+  }
+  result.dpfloat=loaded.has('dpfloat');
   return result;
+}
+
+// floatpagestyle applies to the page of the floating environment that carries
+// the command; the last command in that float wins.
+export function floatPageStyleFromSource(source){
+  let style=null;
+  for(const match of String(source??'').matchAll(/\\(emptyfloatpage|thisfloatpagestyle|floatpagestyle)\b\s*(?:\{([^{}]*)\})?/g)){
+    style=(match[1]==='emptyfloatpage'?'empty':match[2]?.trim())||null;
+  }
+  return style;
 }
 
 export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginBottom }) {
@@ -1101,9 +1863,30 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
   return { breaks, translations, pageCount: Math.max(1, pageIndex + 1) };
 }
 
+// Page properties are a separate projection of the pagination plan: lscape
+// switches the page range to the swapped text dimensions while the physical
+// page stays unchanged. `translations` is indexed like `blocks`.
+export function planPageProperties(blocks, translations, {pageHeight, pageGap, marginTop, marginBottom}) {
+  const pitch = pageHeight + pageGap;
+  const properties = new Map();
+  for (let index = 0; index < blocks.length; index++) {
+    const block = blocks[index];
+    if (!block?.landscape) continue;
+    const top = block.top + (translations?.[index] ?? 0);
+    const bottom = top + block.height;
+    const startPage = Math.max(0, Math.floor((top - marginTop) / pitch + 1e-6));
+    const endPage = Math.max(startPage, Math.floor((bottom - marginBottom) / pitch + 1e-6));
+    const page = {...block.landscape, orientation: 'landscape',
+      pageRotate: block.landscape.pageRotate ?? null};
+    for (let current = startPage; current <= endPage; current++) properties.set(current, {...page});
+  }
+  return properties;
+}
+
 export function planTableRows(rows, {
   top, pageHeight, pageGap, marginTop, marginBottom,
   headerHeight = 0, repeatHeader = true, lastRowDepth = 0, pageInset = 0, sections = null,
+  allowOversizePage = false,
 }) {
   if (!rows.length) return { breaks:[], extra:0, pageCount:1 };
   const pitch = pageHeight + pageGap;
@@ -1114,20 +1897,37 @@ export function planTableRows(rows, {
   let pageIndex = Math.max(0, Math.floor(top / pitch));
   let bodyBottom = pageIndex * pitch + pageHeight - marginBottom;
 
-  const copies=[];
+  const copies=[],ruleCopies=[];
   const firstHead=sections?.firsthead ?? sections?.head;
   const finalFoot=sections?.lastfoot ?? sections?.foot;
   const copy=(section,y)=>{if(section?.height)copies.push({section:section.kind,top:y});};
   const atTop=Math.abs(top-(pageIndex*pitch+marginTop))<tolerance;
   let firstPadding=(atTop?pageInset:0)+(firstHead?.height??0);
+  const source=[];
+  if(rows.some(row=>row.noBreak)){
+    const groups=[];
+    for(let index=0;index<rows.length;){
+      const start=index,top=rows[index].top;
+      while(index+1<rows.length&&rows[index].noBreak)index++;
+      source.push(start);
+      groups.push({top,height:rows[index].top+rows[index].height-top,breakRule:rows[start].breakRule});
+      index++;
+    }
+    rows=groups;
+  }
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index];
     let rowTop = top + row.top + extra;
     let rowBottom = rowTop + row.height - lastRowDepth;
     const foot=index===rows.length-1?finalFoot:sections?.foot;
     const reserve=(foot?.height??0)+(index===0?firstPadding:0);
-    if (rowBottom + reserve > bodyBottom + tolerance && row.height <= bodyHeight + tolerance) {
-      if(index)copy(sections?.foot,rowTop);
+    const fits=row.height<=bodyHeight+tolerance;
+    const belowTop=rowTop>pageIndex*pitch+marginTop+tolerance;
+    if (rowBottom + reserve > bodyBottom + tolerance && (fits||allowOversizePage&&belowTop)) {
+      if(index){
+        if(row.breakRule)ruleCopies.push({...row.breakRule,top:rowTop});
+        copy(sections?.foot,rowTop+(row.breakRule?.thickness??0));
+      }
       const nextPage = pageIndex + 1;
       const bodyTop = nextPage * pitch + marginTop;
       const section=index===0?firstHead:sections?.head;
@@ -1136,7 +1936,7 @@ export function planTableRows(rows, {
       firstPadding=0;
       const padding = Math.max(0, bodyTop + header - rowTop);
       if (padding > .01) {
-        breaks.push({ row:index, padding, headerTop:bodyTop });
+        breaks.push({ row:source[index]??index, padding, headerTop:bodyTop });
         extra += padding;
         pageIndex = nextPage;
         bodyBottom = pageIndex * pitch + pageHeight - marginBottom;
@@ -1154,7 +1954,10 @@ export function planTableRows(rows, {
       copy(finalFoot,rowBottom+lastRowDepth);
       extra+=finalFoot.height;
     }
-    while (rowBottom > pageIndex * pitch + pageHeight - marginBottom + tolerance) pageIndex++;
+    // TeX ships a single overfull longtable row with its page. The next row
+    // considers that page full even when the row reaches into the margin.
+    if(!allowOversizePage)while (rowBottom > pageIndex * pitch + pageHeight - marginBottom + tolerance) pageIndex++;
   }
-  return { breaks, extra, ...(sections?{copies}:{}), pageCount: Math.max(1, pageIndex + 1) };
+  return { breaks, extra, ...(sections?{copies}:{}), ...(ruleCopies.length?{ruleCopies}:{}),
+    pageCount: Math.max(1, pageIndex + 1) };
 }

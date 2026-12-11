@@ -5,6 +5,7 @@ import {fandolPunctuation} from './fandol-punctuation.mjs';
 import {interwordGlue,paragraphParameters,resolveCjkOptions,texDimension} from './paragraph-parameters.mjs';
 import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
 import {columnSpecs} from '../../latex/table-spans.mjs';
+import {wrapParameters,wrapPlacement} from '../../latex/images.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
 import {StepMap} from '@tiptap/pm/transform';
@@ -47,10 +48,25 @@ function cssLengthPx(value){
   if(!match)return 0;
   return Number(match[1])*{px:1,pt:4/3,in:96,cm:96/2.54,mm:96/25.4}[match[2]];
 }
-function wrapWidthPx(value,baseWidth){
-  const relative=/^\s*(\d*(?:\.\d+)?)\s*\\(?:textwidth|linewidth|columnwidth)\s*$/.exec(String(value??''));
+function wrapWidthPx(value,baseWidth,{em=16,ex=7}={}){
+  const text=String(value??'').trim();
+  const relative=/^(\d*(?:\.\d+)?)\s*\\(?:textwidth|linewidth|columnwidth)$/.exec(text);
   if(relative)return (relative[1]?Number(relative[1]):1)*baseWidth;
-  return cssLengthPx(value);
+  const unit=/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(bp|pc|em|ex|sp)$/.exec(text);
+  if(unit)return Number(unit[1])*{bp:96/72,pc:16,em,ex,sp:96/72.27/65536}[unit[2]];
+  return cssLengthPx(text);
+}
+// wrapfig accepts \width (the actual figure width) and relative font units in
+// \wrapoverhang. They are evaluated against the resolved figure box here; an
+// unknown expression stays zero rather than inventing a browser size.
+function wrapOverhangPx(value,{width=0,em=16,ex=7}={}){
+  const text=String(value??'').trim();
+  if(!text)return 0;
+  const widthUnit=/^(\d*(?:\.\d+)?)\s*\\width$/.exec(text);
+  if(widthUnit)return (widthUnit[1]?Number(widthUnit[1]):1)*width;
+  const fontUnit=/^(\d*(?:\.\d+)?)\s*(em|ex)$/.exec(text);
+  if(fontUnit)return (fontUnit[1]?Number(fontUnit[1]):1)*(fontUnit[2]==='em'?em:ex);
+  return cssLengthPx(text);
 }
 function elementTranslateY(element){
   const value=getComputedStyle(element).translate;
@@ -342,7 +358,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
     return {items,trailingSpaces,style};
   }
 }
-function layoutXeCaption(dom,options,profile,metric,fontMetrics){
+function layoutXeCaption(dom,options,profile,metric,fontMetrics,zoom=1){
   const {measure}=fontMetrics;
   const caption=dom.querySelector(':scope > figcaption');
   const captionText=caption?.querySelector(':scope > .document-caption-text');
@@ -787,6 +803,8 @@ export function installParagraphLayout(editor,profile){
     // calibration below, which was verified against a real XeLaTeX box dump.
     if(profile.engine==='xelatex'&&/SimSun/i.test(family??''))options.punctuationPairs={'）。':{width:-.5,stretch:.5,shrink:.703125/12}};
     const metric = profile.cjk.assess?.(preamble, family).metric;
+    const wrapDefaults=wrapParameters(preamble);
+    const twosideDocument=Boolean(profile.pageLayout?.twoside);
     const pending=[];
     const previousWrap=previousNode&&wrapContexts.get(previousNode);
     if(previousNode&&wrappedParagraphs.has(previousNode)&&!previousWrap)return false;
@@ -838,6 +856,7 @@ export function installParagraphLayout(editor,profile){
       }
       // The bottom margin is spacing only; it must not add another narrowed line.
       const marginBottom=intextsep;
+      wrap.dom.style.minHeight='';
       wrap.dom.style.marginBlockStart=marginTop.toFixed(2)+'px';
       wrap.dom.style.marginBlockEnd=marginBottom.toFixed(2)+'px';
       const raw=(intextsep+lineHeight*.5+wrap.dom.offsetHeight+marginBottom)/lineHeight;
@@ -846,10 +865,27 @@ export function installParagraphLayout(editor,profile){
       const guess=wrap.attrs.rule
         ? Math.floor((ruleDepth+(topRule?1:2)*intextsep)/lineHeight+2.6)-1
         : Math.ceil(raw-1e-6);
-      const lines=Math.max(1,wrap.attrs.rule && Number(wrap.attrs.wrapLines) || guess);
+      // An explicit optional line count is authoritative in wrapfig, even when
+      // the figure itself is shorter or taller than the guessed band.
+      const explicit=Number(wrap.attrs.wrapLines);
+      const lines=Math.max(1,Number.isFinite(explicit)&&explicit>0?explicit:guess);
+      // An explicit line count can outlast the visible figure. Extend the
+      // float's margin box to the full band so the browser keeps shifting and
+      // narrowing the same number of line boxes as wrapfig's parshape.
+      if(Number.isFinite(explicit)&&explicit>0){
+        const naturalBottom=marginTop+wrap.dom.offsetHeight+marginBottom;
+        // A quarter-line of slack keeps the first full line below the float's
+        // margin box; the final narrowed line still overlaps the band.
+        const bandBottom=(lines-.25)*lineHeight;
+        if(bandBottom>naturalBottom+.5)
+          wrap.dom.style.minHeight=(wrap.dom.offsetHeight+(bandBottom-naturalBottom)).toFixed(2)+'px';
+      }
       wrap.remaining=lines;
       wrap.dom.dataset.wrapLines=String(lines);
+      wrap.dom.dataset.wrapLineCount=String(lines);
+      wrap.dom.dataset.wrapLinesExplicit=Number.isFinite(explicit)&&explicit>0?String(explicit):'';
       wrap.dom.dataset.wrapStart='0';
+      wrap.dom.dataset.wrapVerticalCorrection=marginTop.toFixed(2);
       wrap.marginTop=marginTop;wrap.marginBottom=marginBottom;
     }
     // Independent paragraphs can share a browser font measurement. Resolve
@@ -867,7 +903,7 @@ export function installParagraphLayout(editor,profile){
         if(dom&&profile.engine==='xelatex'&&!node.attrs.wrap){
           const caption=dom.querySelector(':scope > figcaption');
           layoutCaption(caption,caption?.querySelector(':scope > .document-caption-text'),
-            caption?.querySelector(':scope > .document-caption-label'),()=>layoutXeCaption(dom,{...options},profile,metric,fontMetrics));
+            caption?.querySelector(':scope > .document-caption-label'),()=>layoutXeCaption(dom,{...options},profile,metric,fontMetrics,zoom));
         }
         if(node.attrs.wrap&&dom){
           flushParagraphs();
@@ -920,11 +956,23 @@ export function installParagraphLayout(editor,profile){
       // TeX narrows the first n lines after the figure, even across paragraphs.
       const wraps=active.map(wrap=>{
         const image=wrap.dom,imageStyle=getComputedStyle(image);
-        const side=wrap.attrs.wrapSide||image.dataset.wrapSide||'r';
-        const columnsep=parseFloat(/^[lL]$/.test(side)?imageStyle.marginInlineEnd:imageStyle.marginInlineStart)||0;
-        const overhang=cssLengthPx(wrap.attrs.wrapOverhang);
-        const width=wrapWidthPx(wrap.attrs.wrapWidth,baseWidth)||image.getBoundingClientRect().width/zoom;
-        return {rect:{top:elementTop,bottom:elementTop+wrap.remaining*lineHeight,width},width,side,columnsep,overhang,remaining:wrap.remaining,marginTop:wrap.marginTop??0,marginBottom:wrap.marginBottom??0};
+        const placement=wrapPlacement(wrap.attrs.wrapSide,{twoside:twosideDocument,
+          oddPage:image.dataset.wrapPageParity!=='even',floatfltDefault:wrapDefaults.floatfltDefault});
+        // The NodeView records the resolved side for the first/odd page; a
+        // caller may supply wrapPageParity once a later page is known.
+        const side=image.dataset.wrapResolvedSide==='left'||image.dataset.wrapResolvedSide==='right'
+          ?image.dataset.wrapResolvedSide:placement.side;
+        const resolved=side==='left'?'l':'r';
+        const localEm=parseFloat(style.fontSize)||16;
+        const widthValue=wrapWidthPx(wrap.attrs.wrapWidth,baseWidth,{em:localEm,ex:localEm*.43});
+        // A 0pt width selects the figure's own width (wrapfig manual).
+        const width=widthValue||image.getBoundingClientRect().width/zoom;
+        const columnsep=parseFloat(/^l$/.test(resolved)?imageStyle.marginInlineEnd:imageStyle.marginInlineStart)||0;
+        const overhang=wrapOverhangPx(wrap.attrs.wrapOverhang,{width,em:localEm,ex:localEm*.43});
+        image.dataset.wrapLogicalSide=placement.logical;
+        image.dataset.wrapResolvedSide=side;
+        return {rect:{top:elementTop,bottom:elementTop+wrap.remaining*lineHeight,width},width,side:resolved,
+          logicalSide:side,columnsep,overhang,remaining:wrap.remaining,marginTop:wrap.marginTop??0,marginBottom:wrap.marginBottom??0};
       });
       const consume=lines=>{
         for(const wrap of active)wrap.remaining=Math.max(0,wrap.remaining-lines);
@@ -934,7 +982,9 @@ export function installParagraphLayout(editor,profile){
       const isHeading=node.type.name==='heading',cell=element.closest('td,th'),inTable=Boolean(cell);
       const table=cell?.closest('table'),specs=table?.dataset.columns?columnSpecs(table.dataset.columns):null;
       const column=cell?[...cell.parentElement.cells].slice(0,cell.cellIndex).reduce((sum,sibling)=>sum+sibling.colSpan,0):-1;
-      const naturalTableCell=cell?.colSpan===1&&specs?.[column]?.width===null;
+      const naturalTableCell=cell?.colSpan===1&&specs?.[column]?.width===null&&
+        !cell.style.getPropertyValue('--tabularx-x-weight')&&!cell.style.getPropertyValue('--tex-multirow-width')&&
+        !cell.style.getPropertyValue('--tex-cellbox-width');
       if((!isHeading&&!inTable&&node.attrs.align&&node.attrs.align!=='justify')||(!isHeading&&!inTable&&!element.hasAttribute('data-tex-paragraph')&&!['justify','start'].includes(style.textAlign))||(!inTable&&element.closest('[data-columns],.image-wrap-left,.image-wrap-right'))){
         if(active.length)consume(estimate());
         return false;

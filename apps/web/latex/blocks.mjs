@@ -12,11 +12,15 @@ import {headingAt} from './headings.mjs';
 import {parseTableFloat} from './table-floats.mjs';
 import {importTblr,environmentEnd,trivia,delimiters} from './tblr.mjs';
 import {importTabularx,importLongtable,importExtendedTabular} from './tabularx.mjs';
+import {importNiceMatrix} from './nicematrix.mjs';
 import {importTextEnvironment} from './text-environments.mjs';
 import {bodyColorContext,colorHex,mixedColor,standaloneColorDeclaration} from './colors.mjs';
 import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
 import {displayEnvironment,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
+import {environmentOwner} from './environment-definitions.mjs';
+import {sidecapConfiguration} from './sidecap.mjs';
+import {floatrowConfiguration} from './floatrow.mjs';
 
 // TeX skips the endline and following indentation after a control word.
 export const paragraphIndentPrefix = /^\\(noindent|indent)(?![A-Za-z])[ \t]*(?:(?:\r\n?|\n)[ \t]*)?/;
@@ -40,6 +44,36 @@ function importedTableCells(row,specs,layout) {
 }
 
 const rawNode = source => ({type:'raw', attrs:{source}});
+
+// These names have hard-coded structural importers below. A definition owned
+// by the current document, class or style file takes precedence over that
+// name-based assumption, so the construct stays Raw until its real definition
+// is modelled. Unknown environments already fall through to Raw.
+const BUILTIN_STRUCTURAL_ENVIRONMENTS = new Set([
+  'figure', 'figure*', 'table', 'table*', 'subfigure', 'subtable', 'wrapfigure',
+  'wraptable', 'wrapfloat', 'floatingfigure', 'floatingtable',
+  'sidewaysfigure', 'sidewaysfigure*', 'sidewaystable', 'sidewaystable*',
+  'SCfigure', 'SCfigure*', 'SCtable', 'SCtable*',
+  'floatrow', 'subfloatrow', 'captionbeside', 'sidecaption',
+  'longtable', 'tabular', 'tabular*', 'tabularx', 'tblr',
+]);
+function locallyDefinedEnvironment(source, definitions) {
+  if (!definitions) return null;
+  const name = /^\s*\\begin\{([^{}\r\n]+)\}/.exec(source)?.[1];
+  if (!name || !BUILTIN_STRUCTURAL_ENVIRONMENTS.has(name)) return null;
+  const owner = environmentOwner(name, definitions);
+  return owner.owner === 'document' ? owner : null;
+}
+
+// Only literal float declarations grant a structural importer. A declaration
+// whose counter, extension or placement is not a literal value stays Raw.
+function declaredFloatTypes(definitions) {
+  const types = new Map();
+  for (const [name, entry] of definitions?.floats ?? []) {
+    if (!entry?.opaque) types.set(name, {...entry, counter: name});
+  }
+  return types;
+}
 
 // Background/textpos commands the frontend does not model stay source-backed:
 // rewriting their spelling or whitespace would lose a TeX-visible declaration.
@@ -500,11 +534,27 @@ export function importBlock(block, options={}) {
     if (!content.some(node => node.type === 'raw'))
       return {type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title},content:content.length?content:[{type:'paragraph'}]};
   }
+  if(options.engine==='xelatex'&&locallyDefinedEnvironment(block,options.environmentDefinitions))return rawNode(block);
   const wrapped = unwrapParagraphWrappers(block);
   const text = wrapped.text;
   if (!text) return null;
   if(standaloneColorDeclaration(text,options.colors))return {type:'layoutCommand',attrs:{command:text}};
-  const image = parseImageBlock(block);
+  const floatTypes=options.engine==='xelatex'?declaredFloatTypes(options.environmentDefinitions):null;
+  if(options.engine==='xelatex'&&/\\begin\{(?:[pBbVv]?Nice(?:Array|Matrix)|NiceTabularX?)\}/.test(text)){
+    const imported=importNiceMatrix(block,value=>inlineContent(value,false,{colors:options.colors}),
+      options.environmentDefinitions,options.colors,floatTypes);
+    if(imported)return imported;
+  }
+  const rotating=Boolean((options.environmentDefinitions?.packages??[]).some(entry=>entry.name==='rotating'));
+  const sidecap=options.engine==='xelatex'
+    ? sidecapConfiguration('',{packages:options.environmentDefinitions?.packages??null}) : {loaded:false};
+  const floatrow=options.engine==='xelatex'
+    ? floatrowConfiguration('',{packages:options.environmentDefinitions?.packages??null,
+      source:options.environmentDefinitions?.preamble??null}) : {loaded:false};
+  // SCfigure/SCtable exist only while sidecap is loaded. A local definition of
+  // the same name was already kept Raw above.
+  if(/^\s*\\begin\{SCfigure\*?\}/.test(block)&&!sidecap.loaded)return rawNode(block);
+  const image = parseImageBlock(block,true,{types:floatTypes,rotating,floatrow});
   if (image) return image;
   const title = headingAt(text,0,headingBase);
   if (title && title.end===text.length) return heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block);
@@ -566,16 +616,26 @@ export function importBlock(block, options={}) {
   const customLists=options.engine==='xelatex'&&options.environmentDefinitions?CUSTOM_LIST_ENVIRONMENTS:null;
   const list = parseAnyListBlock(text,null,customLists,options.environmentDefinitions?.definitions);
   if (list) return list;
-  if (/^\\begin\{longtable\}/.test(text)) return importLongtable(block,inlineContent) ?? rawNode(block);
-  const tblr=importTblr(block,inlineContent);
+  if (/^\\begin\{longtable\}/.test(text))
+    return importLongtable(block,inlineContent,options.engine,options.environmentDefinitions,
+      options.engine==='xelatex'?options.colors:undefined) ?? rawNode(block);
+  const tblr=importTblr(block,inlineContent,floatTypes);
   if(tblr)return tblr;
-  const tabularx=importTabularx(block,inlineContent);
+  const tabularx=importTabularx(block,inlineContent,options.engine,
+    options.engine==='xelatex'?options.environmentDefinitions:undefined,
+    options.engine==='xelatex'?options.colors:undefined,0,floatTypes);
   if(tabularx)return tabularx;
   if(options.engine!=='lualatex'&&options.engine!=='pdflatex'){
-    const extended=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors);
+    const extended=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors,
+      options.engine==='xelatex'?options.environmentDefinitions:undefined,options.engine==='xelatex',floatTypes);
     if(extended)return extended;
   }
-  const tableFloat = parseTableFloat(text);
+  if(/^\\begin\{SCtable\*?\}/.test(text)&&!sidecap.loaded)return rawNode(block);
+  // Table floatrow composition needs the same box grammar as the figure path;
+  // leaving it Raw is safer than silently treating a row as one table.
+  if(floatrow.loaded&&/^\\begin\{(?:table\*?)\}/.test(text)&&/\\begin\{(?:floatrow|subfloatrow)\}/.test(text))
+    return rawNode(block);
+  const tableFloat = parseTableFloat(text,{types:floatTypes,sideways:rotating,floatrow});
   if (tableFloat) {
     if (tableFloat.other) return rawNode(block);
     if (tableFloat.caption != null && !inlineContent(tableFloat.caption)) return rawNode(block);
@@ -610,9 +670,33 @@ export function importBlock(block, options={}) {
           caption: tableFloat.caption,
           shortCaption: tableFloat.shortCaption,
           captionStarred: tableFloat.captionStarred,
+          captionCommand: tableFloat.captionCommand,
+          captionPosition: tableFloat.captionPosition,
           label: tableFloat.label,
           placement: tableFloat.placement,
           centered: tableFloat.centered,
+          ...(tableFloat.sideways&&{
+            sideways:true,
+            floatEnvironment:tableFloat.environment,
+            floatStarred:tableFloat.floatStarred,
+          }),
+          ...(tableFloat.sidecap&&{
+            sidecap:true,
+            sidecapEnvironment:tableFloat.sidecapEnvironment,
+            sidecapRelWidth:tableFloat.sidecapRelWidth,
+            sidecapVpos:tableFloat.sidecapVpos,
+            floatEnvironment:tableFloat.environment,
+            floatStarred:tableFloat.floatStarred,
+          }),
+          ...(tableFloat.floatType!=='table'&&{
+            floatType: tableFloat.floatType,
+            floatEnvironment: tableFloat.environment,
+            counter: tableFloat.counter,
+            listExtension: tableFloat.listExtension,
+            defaultPlacement: tableFloat.defaultPlacement,
+            fixed: tableFloat.fixed,
+            deferred: tableFloat.deferred,
+          }),
           floatSource: {
             open: tableFloat.open,
             body: tableFloat.body,
@@ -791,7 +875,12 @@ function importSegment(block,options) {
       append(before);
       if (supportedMathBody(token.latex))
         append({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}},token.end);
-      else append(rawNode(block.slice(token.index, token.end)));
+      else {
+        const source=block.slice(token.index,token.end);
+        const imported=options.engine==='xelatex'&&importNiceMatrix(source,inlineContent,
+          options.environmentDefinitions,options.colors);
+        append(imported||rawNode(source),imported?token.end:null);
+      }
       cursor=token.end;
       continue;
     }
@@ -822,7 +911,9 @@ export function importBlocks(block, options={}) {
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
     ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions})});
   if(options.engine!=='lualatex'&&options.engine!=='pdflatex'&&/^\s*\\noindent(?![A-Za-z])/.test(block)){
-    const table=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors);
+    const floatTypes=options.engine==='xelatex'?declaredFloatTypes(options.environmentDefinitions):null;
+    const table=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors,
+      options.engine==='xelatex'?options.environmentDefinitions:undefined,options.engine==='xelatex',floatTypes);
     if(table)return [table];
   }
   const textEnvironment=importTextEnvironment(block,importChildren,options);

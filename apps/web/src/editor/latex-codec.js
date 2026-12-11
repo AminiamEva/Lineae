@@ -271,6 +271,7 @@ export function serialize(node) {
     case 'raw': return node.attrs.source;
     case 'hardBreak': return '\\\\\n';
     case 'table': {
+      if(node.attrs.nicematrix)return serializeSourceTable(node,serialize,'nicematrix')??node.attrs.nicematrix.source;
       if(node.attrs.longtable)return serializeSourceTable(node,serialize,'longtable')??node.attrs.longtable.source;
       if(node.attrs.tblr)return serializeTblr(node,serialize)??node.attrs.tblr.source;
       if(node.attrs.tabularx)return serializeSourceTable(node,serialize,'tabularx')??node.attrs.tabularx.source;
@@ -308,12 +309,13 @@ export function serialize(node) {
       }
       const tabular=serializeTableStyle(bare,node.attrs);
       const hasCaption = node.attrs.captionEnabled || node.attrs.caption!=null;
+      const tableEnvironment=node.attrs.floatEnvironment??(node.attrs.sideways?'sidewaystable':'table');
       if (hasCaption || node.attrs.label || node.attrs.centered || node.attrs.placement)
-        return '\\begin{table}'+(node.attrs.placement?'['+node.attrs.placement+']':'')+'\n'
+        return '\\begin{'+tableEnvironment+'}'+(node.attrs.placement?'['+node.attrs.placement+']':'')+'\n'
           +(node.attrs.centered?'\\centering\n':'')
           +(hasCaption?'\\caption{'+(node.attrs.caption??'')+'}\n':'')
           +(node.attrs.label?'\\label{'+node.attrs.label+'}\n':'')
-          +tabular+'\n\\end{table}\n\n';
+          +tabular+'\n\\end{'+tableEnvironment+'}\n\n';
       return tabular+'\n\n';
     }
     case 'tableRow': return (node.content??[]).map(cell => serialize(cell)).join(' & ') + ' \\\\\n';

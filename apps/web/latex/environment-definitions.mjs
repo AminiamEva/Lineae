@@ -1,4 +1,5 @@
-import {sourceStructure, groupEnd} from './source-structure.mjs';
+import {sourceStructure, groupEnd, staticCommands} from './source-structure.mjs';
+import {graphicsConfigurations, packageConfiguration} from './packages.mjs';
 
 // Kernel environments are the ones LaTeX2e defines itself. A preamble
 // \newenvironment/\renewenvironment of the same name still owns its meaning;
@@ -34,6 +35,12 @@ const PACKAGE_ENVIRONMENTS = new Map([
   ['textpos', new Set(['textblock','textblock*'])],
   // titling.sty owns titlingpage; memoir reimplements it in the class itself.
   ['titling', new Set(['titlingpage'])],
+  ['rotating', new Set(['sideways','turn','rotate','sidewaysfigure','sidewaystable',
+    'sidewaysfigure*','sidewaystable*'])],
+  ['lscape', new Set(['landscape'])],
+  ['pdflscape', new Set(['landscape'])],
+  ['sidecap', new Set(['SCfigure','SCfigure*','SCtable','SCtable*'])],
+  ['floatrow', new Set(['floatrow','subfloatrow','captionbeside','sidecaption'])],
 ]);
 
 function skipTrivia(source, index) {
@@ -88,6 +95,11 @@ export function parseEnvironmentDefinitions(source, {
   const definitions = new Map();
   const commands = new Map();
   const theorems = new Map();
+  const floats = new Map();
+  const columnTypes = new Map();
+  let tabcolsep,extrarowheight,tabularxColumn,longtableCaptionWidth;
+  const tableRegisters={};
+  let cellBoxRedefined=false,gapedCells=false,cellGapes=null;
   const endDefs = new Map();
   const documentClasses = [];
   const packages = [];
@@ -99,10 +111,13 @@ export function parseEnvironmentDefinitions(source, {
     definitions.set(name, entry);
   };
 
-  let skipUntil = 0;
+  let skipUntil = 0, preambleEnd=source.length;
   for (const token of sourceStructure(source)) {
     if (token.index < skipUntil) continue;
-    if (token.topLevel && token.kind === 'begin' && /^\\begin\{document\}/.test(token.value)) break;
+    if (token.topLevel && token.kind === 'begin' && /^\\begin\{document\}/.test(token.value)){
+      preambleEnd=token.index;
+      break;
+    }
     if (token.kind !== 'command' && token.kind !== 'definition') continue;
     const name = token.value;
     // `definition` tokens already advanced past their replacement text.
@@ -187,6 +202,81 @@ export function parseEnvironmentDefinitions(source, {
       });
       continue;
     }
+    if (name === '\\newboxedtheorem') {
+      // clp1's generator creates a boxed environment and an optional counter
+      // from literal arguments: \newboxedtheorem[opts]{name}{Printed title}{counter}.
+      // Only the literal name is registered; the generated TikZ box remains
+      // unmodelled, so importers keep the whole environment Raw.
+      const options = optionalChain(source, after, 1);
+      const env = braced(source, options.index);
+      if (!env) continue;
+      const title = braced(source, env.end);
+      if (!title) continue;
+      const counter = braced(source, title.end);
+      if (!counter) continue;
+      const envName = env.value.trim();
+      if (!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(envName)) continue;
+      skipUntil = counter.end;
+      record(envName, {
+        name: envName, kind: 'boxedtheorem', origin,
+        options: options.values, title: title.value, shared: counter.value.trim(),
+        source: source.slice(token.index, counter.end),
+      });
+      continue;
+    }
+    if (name === '\\newfloat') {
+      // float.sty: \newfloat{type}{placement}{ext}[within]
+      // memoir:    \newfloat[within]{type}{ext}{caption title}
+      // The leading optional argument distinguishes the two owner files; the
+      // declaration only registers its literal name, never a guessed float.
+      const leading = optionalChain(source, after, 1);
+      const first = braced(source, leading.index);
+      const second = first && braced(source, first.end);
+      const third = second && braced(source, second.end);
+      if (!third) continue;
+      const floatName = first.value.trim();
+      if (!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(floatName)) continue;
+      const signature = leading.values.length ? 'memoir' : 'float';
+      let endAt = third.end, within = leading.values[0]?.trim() ?? null;
+      let placement = null, extension = null, captionTitle = null;
+      if (signature === 'memoir') {
+        extension = second.value.trim();
+        captionTitle = third.value;
+      } else {
+        placement = second.value.trim();
+        extension = third.value.trim();
+        const withinGroup = optionalChain(source, third.end, 1);
+        if (withinGroup.values.length) { within = withinGroup.values[0].trim(); endAt = withinGroup.index; }
+      }
+      skipUntil = endAt;
+      const literal = value => value===null || !/[\\#]/.test(String(value));
+      const entry = {name: floatName, kind: 'float', origin, declaration: 'newfloat',
+        signature, placement, extension, within, captionTitle,
+        ...(![placement,extension,within].every(literal) && {opaque:true}),
+        source: source.slice(token.index, endAt)};
+      floats.set(floatName, entry);
+      record(floatName, entry);
+      continue;
+    }
+    if (name === '\\DeclareFloatingEnvironment') {
+      // newfloat.sty declares the environment and its counter/list in one
+      // command. Options stay source text; only a literal environment name is
+      // registered, so a dynamic declaration remains unresolved.
+      const options = optionalChain(source, after, 1);
+      const env = braced(source, options.index);
+      if (!env) continue;
+      const floatName = env.value.trim();
+      if (!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(floatName)) continue;
+      skipUntil = env.end;
+      const entry = {name: floatName, kind: 'float', origin,
+        declaration: 'DeclareFloatingEnvironment',
+        ...(options.values.length && {options: options.values}),
+        ...(options.values.some(value => /[\\#]/.test(value)) && {opaque:true}),
+        source: source.slice(token.index, env.end)};
+      floats.set(floatName, entry);
+      record(floatName, entry);
+      continue;
+    }
     if (name === '\\newtcolorbox' || name === '\\renewtcolorbox') {
       let cursor = after;
       const init = bracketed(source, cursor);
@@ -257,7 +347,50 @@ export function parseEnvironmentDefinitions(source, {
     });
   }
 
-  return {definitions, commands, theorems, documentClasses, packages, loads};
+  for(const token of /\\(?:newcolumntype|tabcolsep|extrarowheight|tabularxcolumn|LTcapwidth|bigstrutjot|tablinesep|arraylinesep|extrarulesep|rotheadsize|dashlinedash|dashlinegap|hdashlinewidth|hdashlinegap|doublerulesep|arrayrulewidth|setcellgapes|makegapedcells|nomakegapedcells|makecell|theadfont|theadalign|cellalign|cellset|cellrotangle|ADLdrawingmode)\b/.test(source)
+      ?staticCommands(source.slice(0,preambleEnd),{definitions:true}):[]){
+    if(token.value==='\\setlength'){
+      const target=braced(source,token.end);
+      if(target?.value.trim()==='\\tabcolsep')tabcolsep=braced(source,target.end)?.value.trim()??null;
+      if(target?.value.trim()==='\\extrarowheight')extrarowheight=braced(source,target.end)?.value.trim()??null;
+      if(target?.value.trim()==='\\LTcapwidth')longtableCaptionWidth=braced(source,target.end)?.value.trim()??null;
+      const name=target?.value.trim().slice(1);
+      const register=({hdashlinewidth:'dashlinedash',hdashlinegap:'dashlinegap'})[name]??name;
+      if(['bigstrutjot','tablinesep','arraylinesep','extrarulesep','rotheadsize','dashlinedash','dashlinegap',
+        'doublerulesep','arrayrulewidth'].includes(register))
+        tableRegisters[register]=braced(source,target.end)?.value.trim()??null;
+    }
+    if(token.value==='\\ADLdrawingmode')tableRegisters.ADLdrawingmode=braced(source,token.end)?.value.trim()??null;
+    if(token.value==='\\renewcommand'){
+      const target=braced(source,token.index+token.value.length);
+      if(target?.value.trim()==='\\tabularxcolumn'){
+        const options=optionalChain(source,target.end);
+        tabularxColumn=options.values.length===1&&options.values[0]==='1'?braced(source,options.index)?.value??null:null;
+      }
+      if(/^\\(?:makecell|theadfont|theadalign|cellalign|cellset|cellrotangle)$/.test(target?.value.trim()))cellBoxRedefined=true;
+    }
+    if(token.value==='\\def'){
+      const target=controlSequence(source,skipTrivia(source,token.index+token.value.length));
+      if(target?.value==='\\tabularxcolumn'){
+        const argument=/^\s*#1\s*/.exec(source.slice(target.end));
+        tabularxColumn=argument?braced(source,target.end+argument[0].length)?.value??null:null;
+      }
+    }
+    if(token.value==='\\makegapedcells'||token.value==='\\nomakegapedcells')gapedCells=token.value==='\\makegapedcells';
+    if(token.value==='\\setcellgapes'){
+      const options=optionalChain(source,token.end);
+      const value=braced(source,options.index);
+      cellGapes=value&&{sides:options.values[0]??'tb',size:value.value};
+    }
+    if(token.value!=='\\newcolumntype')continue;
+    const column=braced(source,token.end);
+    if(!column||!/^[A-Za-z]$/.test(column.value)||/[lcrpmbXwW]/.test(column.value))continue;
+    const options=optionalChain(source,column.end,1),arity=options.values[0]??'0';
+    const body=braced(source,options.index);
+    if(body&&/^[0-9]$/.test(arity))columnTypes.set(column.value,{arity:Number(arity),body:body.value});
+  }
+  return {definitions, commands, theorems, floats, columnTypes, tabcolsep, extrarowheight, tabularxColumn, longtableCaptionWidth,
+    tableRegisters,cellBoxRedefined,gapedCells,cellGapes,documentClasses,packages,loads};
 }
 
 function fileCandidates(load) {
@@ -269,15 +402,27 @@ function fileCandidates(load) {
 // Resolve preamble declarations through the project's own file reader. A
 // missing file is not an error: the environment simply stays unresolved and
 // the caller keeps Raw instead of guessing.
-export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 8, origin = 'document'} = {}) {
-  const merged = {definitions: new Map(), commands: new Map(), theorems: new Map(),
-    documentClasses: [], packages: [], files: []};
+export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 8, origin = 'document', engine = 'xelatex'} = {}) {
+  const merged = {preamble: source, definitions: new Map(), commands: new Map(), theorems: new Map(), floats:new Map(),
+    columnTypes:new Map(), tableRegisters:{}, documentClasses: [], packages: [], files: [],
+    packageConfiguration: packageConfiguration(source, {engine}),
+    graphics: graphicsConfigurations(source, {engine})};
   const visited = new Set();
   const visit = (text, origin, depth) => {
     const parsed = parseEnvironmentDefinitions(text, {origin, readFile, depth});
     for (const [name, entry] of parsed.definitions) merged.definitions.set(name, entry);
     for (const [name, entry] of parsed.commands) merged.commands.set(name, entry);
     for (const [name, entry] of parsed.theorems) merged.theorems.set(name, entry);
+    for (const [name, entry] of parsed.floats) merged.floats.set(name, entry);
+    for (const [name, entry] of parsed.columnTypes) merged.columnTypes.set(name,merged.columnTypes.has(name)?null:entry);
+    if(parsed.tabcolsep!==undefined)merged.tabcolsep=merged.tabcolsep===undefined?parsed.tabcolsep:null;
+    if(parsed.extrarowheight!==undefined)merged.extrarowheight=merged.extrarowheight===undefined?parsed.extrarowheight:null;
+    if(parsed.tabularxColumn!==undefined)merged.tabularxColumn=merged.tabularxColumn===undefined?parsed.tabularxColumn:null;
+    if(parsed.longtableCaptionWidth!==undefined)merged.longtableCaptionWidth=merged.longtableCaptionWidth===undefined?parsed.longtableCaptionWidth:null;
+    for(const [name,value] of Object.entries(parsed.tableRegisters))
+      merged.tableRegisters[name]=Object.hasOwn(merged.tableRegisters,name)?null:value;
+    if(parsed.cellBoxRedefined)merged.cellBoxRedefined=true;
+    if(parsed.gapedCells){merged.gapedCells=true;merged.cellGapes=parsed.cellGapes;}
     merged.documentClasses.push(...parsed.documentClasses);
     merged.packages.push(...parsed.packages);
     if (!readFile || depth >= maxDepth) return;

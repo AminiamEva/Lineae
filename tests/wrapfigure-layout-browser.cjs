@@ -184,8 +184,12 @@ async function checkResize(page, figure, side, wrapped=true) {
       else assert.ok(after.x < data.figure.right, 'The first line after the wrap uses the full width');
       assert.ok(Math.abs(data.figure.marginTop - (data.intextsep + data.lineHeight / 2)) < .6, `Float keeps its top gap: ${data.figure.marginTop} vs ${data.intextsep + data.lineHeight / 2}`);
       const raw = (data.figure.marginTop + data.figure.height + data.figure.marginBottom) / data.lineHeight;
-      assert.equal(data.n, Math.max(1, Math.ceil(raw - 1e-6)), `Wrap count includes a partially overlapped line: ${raw}`);
-      assert.ok(raw > data.n - 1, 'The float reaches into the last narrowed line');
+      if (lines) {
+        assert.equal(data.n, Number(lines.slice(1, -1)), 'An explicit optional line count is authoritative');
+      } else {
+        assert.equal(data.n, Math.max(1, Math.ceil(raw - 1e-6)), `Wrap count includes a partially overlapped line: ${raw}`);
+        assert.ok(raw > data.n - 1, 'The float reaches into the last narrowed line');
+      }
       if (lines && !overhang) await checkResize(page, figure, side);
     }
     const ordinary=`\\documentclass{article}\\usepackage{graphicx}\n\\begin{document}\n\\begin{figure}[h]\n\\includegraphics[width=0.2\\linewidth]{plot.png}\n\\end{figure}\n\n${paragraph}\n\\end{document}`;

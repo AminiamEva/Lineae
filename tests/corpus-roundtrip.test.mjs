@@ -22,7 +22,8 @@ const fixtures = resolve('tests/fixtures');
 // EOLs belong to separators, and source-carrier attrs (floatSource etc.) may
 // re-derive their inner spelling — the byte fixpoint covers those bytes.
 const SOURCE_CARRIER_ATTRS = ['floatSource', 'tblr', 'tabularx', 'longtable', 'environmentSource',
-  'figureSource', 'listingSource', 'ruleSource', 'labelSource', 'sourceCommand', 'tikzSource'];
+  'figureSource', 'imageSource', 'graphicsOptions', 'listingSource', 'ruleSource', 'labelSource',
+  'sourceCommand', 'tikzSource'];
 function normalized(nodes) {
   const sortMarks = marks => [...(marks ?? [])].sort((a, b) => String(a.type).localeCompare(String(b.type)));
   const sameMarks = (a, b) => JSON.stringify(sortMarks(a)) === JSON.stringify(sortMarks(b));

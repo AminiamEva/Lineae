@@ -13,6 +13,7 @@ const COMMANDS = {
   ref:{kind:'ref',args:['key']},
   pageref:{kind:'ref',args:['key']},
   eqref:{kind:'ref',args:['key'],star:false},
+  subref:{kind:'ref',args:['key']},
   autoref:{kind:'ref',args:['key']},
   nameref:{kind:'ref',args:['key']},
   Nameref:{kind:'ref',args:['key']},

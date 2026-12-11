@@ -2,6 +2,9 @@
 import {articleAppendicesBoxes} from '../../latex/opaque-layout.mjs';
 import {kernelPictureUnit} from '../../latex/picture.mjs';
 import {updateKernelPictures} from './picture-view.mjs';
+import {cellBoxRules,dashColumnPaint,dashColumnRules,dashContinuationPaint,dashRuleLayers,diagonalWidthRules,measureDiagonalCells,tableRuleLayers,fitTabularx,fitLongtable,multirowRules,spanPanelRules} from './tabularx-extension.js';
+import {niceMatrixLayers} from './nicematrix-extension.js';
+import {installMathFieldStyle} from './math-field-style.js';
 import {localEnvironmentRules,fullwidthBoundary,updateSavedBoxes} from './environment-layout.mjs';
 import {sourceStructure,standardOpaquePresentation} from '../../latex/source-structure.mjs';
 import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
@@ -12,7 +15,7 @@ import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
 import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
 import {appendPageRegionGuides} from '../ui/page-region-guides.mjs';
-import { kernelFloatParameters, planFloatColumn, planPagination, planTableRows, namedFontSizes, namedTableFontMetrics, listGeometryFor } from '../../latex/typeset-layout.mjs';
+import { kernelFloatParameters, floatPageStyleFromSource, planFloatColumn, planPagination, planPageProperties, planTableRows, namedFontSizes, namedTableFontMetrics, listGeometryFor } from '../../latex/typeset-layout.mjs';
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
@@ -212,6 +215,50 @@ function paragraphLines(editor, element, block, pageRect, zoom) {
   }));
 }
 
+// wrapfig/floatflt narrow a fixed number of the following text lines. Publish
+// each paragraph line's remaining width so pagination, hit-testing and the
+// inline layout all read the same TeX band instead of guessing from CSS floats.
+function publishWrapLineWidths(children, blockItems, virtual, editable, zoom) {
+  const textWidth=editable.getBoundingClientRect().width/zoom;
+  for(const line of virtual) if((line.text||line.lineIndex!==undefined)&&line.availableWidth===undefined)line.availableWidth=textWidth;
+  for(const [index,element] of children.entries()) {
+    if(!element.matches('.document-image[data-wrap="true"]'))continue;
+    const lines=Number(element.dataset.wrapLines??element.dataset.wrapLineCount??0);
+    if(!(lines>0))continue;
+    const style=getComputedStyle(element);
+    const em=parseFloat(style.fontSize)||16,ex=em*.430556;
+    const widthValue=element.dataset.wrapWidth??'';
+    let width=/^\s*0*(?:\.0*)?\s*(?:pt|bp|cm|mm|in|px)\s*$/.test(widthValue)
+      ?element.getBoundingClientRect().width/zoom
+      :texDimension(widthValue,em);
+    if(!width||width<=0)width=element.getBoundingClientRect().width/zoom;
+    const overhangText=element.dataset.wrapOverhang??'';
+    const widthUnit=/^(\d*(?:\.\d+)?)\s*\\width$/.exec(overhangText.trim());
+    const overhang=widthUnit?Number(widthUnit[1]||1)*width:texDimension(overhangText,em)||0;
+    const side=element.dataset.wrapResolvedSide==='left'?'left':'right';
+    const columnsep=parseFloat(side==='left'?style.marginInlineEnd:style.marginInlineStart)||0;
+    const reduction=Math.max(0,width+columnsep-overhang);
+    let remaining=lines;
+    for(let childIndex=index+1;childIndex<children.length&&remaining>0;childIndex++) {
+      for(const itemIndex of blockItems[childIndex]??[]) {
+        if(remaining<=0)break;
+        const line=virtual[itemIndex];
+        if(!line||line.lineIndex===undefined)continue;
+        line.availableWidth=Math.max(0,(line.availableWidth??textWidth)-reduction);
+        line.wrapSide=side;
+        line.wrapBand=true;
+        remaining--;
+      }
+    }
+  }
+}
+
+function tableBoxAscent(position,height,rowBaseline,fontSize){
+  if(position==='t')return .7*rowBaseline;
+  if(position==='b')return height-.3*rowBaseline;
+  return height/2+fontSize/4;
+}
+
 function captionedTableBox(caption,wrapper,table,zoom){
   if(caption.dataset.captionStyle!=='single'||table.hasAttribute('data-booktabs')||
       table.hasAttribute('data-horizontal-rule-mode')||Number(table.dataset.tableScale??1)!==1)return null;
@@ -227,8 +274,7 @@ function captionedTableBox(caption,wrapper,table,zoom){
   const capBaseline=parseFloat(style.lineHeight),skip=parseFloat(style.marginBottom)||0;
   const tableHeight=rows.length*rowBaseline,rowAscent=.7*rowBaseline;
   const position=table.lineaeStandardTable?.position?.trim();
-  const ascent=position==='t'?rowAscent:position==='b'?tableHeight-.3*rowBaseline:
-    tableHeight/2+parseFloat(getComputedStyle(first).fontSize)/4;
+  const ascent=tableBoxAscent(position,tableHeight,rowBaseline,parseFloat(getComputedStyle(first).fontSize));
   const baselineGlue=capBaseline-ink.d-ascent;
   const tableTop=skip+ink.a+ink.d+(baselineGlue<0?96/72.27:baselineGlue);
   const cellBaseline=(first.getBoundingClientRect().top-wrapper.getBoundingClientRect().top)/zoom+lineBoxAscent(first);
@@ -290,6 +336,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let compactPageSpace = false;
   let headerClones = [];
   let pageContexts=[];
+  let pageProperties=new Map();
+  let floatPageSet=new Set(),floatPageStyles={};
   const mountedSheets=new Set();
   let sheetFrame=0,furnitureStyle='';
   const printMedia=window.matchMedia('print');
@@ -406,10 +454,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     .map(element=>[element.className,element.textContent])]);
 
   function labelPageGap(gap) {
-    const name = compactPageSpace ? t('显示页边距','Show page margins') : t('隐藏页边距','Hide page margins');
+    const name = compactPageSpace ? t('???????','Show page margins') : t('????????','Hide page margins');
     gap.setAttribute('aria-label',name);
-    gap.title = compactPageSpace ? t('双击显示页边距','Double-click to show page margins') :
-      t('双击隐藏页边距','Double-click to hide page margins');
+    gap.title = compactPageSpace ? t('??????????','Double-click to show page margins') :
+      t('???????????','Double-click to hide page margins');
   }
 
   function togglePageSpace(event) {
@@ -443,8 +491,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const wrapperRect = wrapper.getBoundingClientRect();
     const tableRect = table.getBoundingClientRect();
     const rowRect = row => row.getBoundingClientRect();
+    const dashColumns=Boolean(table.lineaeLongtable?.dashlines);
+    const breakRules=new Map((table.lineaeLongtable?.rules??[])
+      .filter(rule=>/^(?:hline|hdashline)$/.test(rule.name)&&!rule.sectionEnd).map(rule=>[rule.boundary,rule]));
     return {
       longtable:table.hasAttribute("data-longtable"),
+      ruleRows:table.hasAttribute('data-tex-rule-rows'),
+      dashColumns,
+      tabcolsep:getComputedStyle(table).getPropertyValue('--tabcolsep'),
+      captionWidth:table.style.getPropertyValue('--tex-longtable-caption-width'),
       sections,
       dataStart:sections ? Math.max(...Object.values(sections).map(s=>s.end)) : 0,
       rows: [...table.rows].filter(row=>getComputedStyle(row).display!=='none').map(row => {
@@ -452,6 +507,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         return {
           top: (rect.top - tableRect.top) / zoom,
           height: rect.height / zoom,
+          sourceIndex:row.rowIndex,
+          noBreak:row.hasAttribute('data-longtable-keep-next'),
+          breakRule:breakRules.get(row.rowIndex),
         };
       }),
       headerHeight: table.hasAttribute('data-longtable') ? 0 : rowRect(table.rows[0]).height / zoom,
@@ -467,10 +525,26 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     };
   }
 
-  function renderTableHeaders(plans, blocks, compactOffset) {
+  function renderTableHeaders(plans, blocks, children, compactOffset) {
     clearHeaderClones();
     for (const [index, plan] of plans) {
       const block = blocks[index];
+      const source=block.table.dashColumns?children[index].querySelector(':scope > table[data-longtable]'):null;
+      const sectionRows=[];
+      for(const rule of plan.ruleCopies??[]){
+        const layer=document.createElement('div');
+        layer.className='table-continuation-header longtable-section';
+        layer.setAttribute('aria-hidden','true');
+        layer.style.left=block.table.left+'px';
+        layer.style.top=displayLength(rule.top,rule.top-compactOffset(rule.top));
+        layer.style.width=block.table.width+'px';
+        layer.style.height=rule.thickness+'px';
+        if(rule.patternDash)layer.style.background=dashContinuationPaint(rule,block.table.width,
+          parseFloat(getComputedStyle(source??page).fontSize));
+        else layer.style.backgroundColor=rule.color??'currentColor';
+        page.append(layer);
+        headerClones.push(layer);
+      }
       for(const copy of plan.copies??[]){
         const section=block.table.sections[copy.section];
         const layer=document.createElement('div');
@@ -480,14 +554,61 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         layer.style.left = block.table.left + 'px';
         layer.style.top = displayLength(copy.top,copy.top-compactOffset(copy.top));
         layer.style.width = block.table.width + 'px';
+        const profileOwner=page.querySelector('.ProseMirror[data-paragraph-profile]');
+        if(profileOwner)layer.dataset.paragraphProfile=profileOwner.dataset.paragraphProfile;
         const table=document.createElement('table'),body=document.createElement('tbody');
+        table.toggleAttribute('data-tex-rule-rows',block.table.ruleRows);
+        table.style.setProperty('--tabcolsep',block.table.tabcolsep);
+        table.style.setProperty('--tex-longtable-caption-width',block.table.captionWidth);
         layer.style.setProperty('--section-baseline-adjust',section.baselineAdjust+'px');
         for(const [index,row] of section.rows.entries()){
           const clone=row.cloneNode(true);
-          Array.from(clone.cells).forEach((cell,i)=>cell.style.width=section.widths[index][i]+'px');
+          for(const field of clone.querySelectorAll('math-field')){
+            field.setAttribute('read-only','');
+            field.addEventListener('mount',()=>installMathFieldStyle(field,{matchLineHeight:true,profileOwner}),{once:true});
+          }
+          if(block.table.ruleRows){
+            const style=getComputedStyle(row);
+            for(const side of ['top','bottom'])for(const suffix of ['','-paint']){
+              const name='--tex-table-rule-'+side+suffix;
+              clone.style.setProperty(name,style.getPropertyValue(name));
+            }
+          }
+          if(source)sectionRows.push({row:clone,sourceIndex:row.rowIndex});
+          Array.from(clone.cells).forEach((cell,i)=>{
+            cell.style.width=section.widths[index][i]+'px';
+            if(source||cell.style.getPropertyValue('--tex-panel-fill')){
+              const style=getComputedStyle(row.cells[i]);
+              cell.style.boxSizing='border-box';
+              cell.style.paddingInlineStart=style.paddingInlineStart;
+              cell.style.paddingInlineEnd=style.paddingInlineEnd;
+            }
+          });
           body.append(clone);
         }
         table.append(body);layer.append(table);page.append(layer);headerClones.push(layer);
+      }
+      if(source){
+        const zoom=layoutScale(page),origin=page.getBoundingClientRect();
+        const sourceRows=block.table.rows.map(({sourceIndex,height})=>({row:source.rows[sourceIndex],sourceIndex,height}));
+        const rows=[...sourceRows,...sectionRows].map(({row,sourceIndex,height})=>{
+          const rect=row.getBoundingClientRect();
+          const bottom=rect.bottom/zoom;
+          return {sourceIndex,top:height===undefined?rect.top/zoom:bottom-height,bottom};
+        }).sort((a,b)=>a.top-b.top);
+        const paint=dashColumnPaint(source,zoom,source.lineaeLongtable,rows,origin.left/zoom+block.table.left,rows[0].top);
+        if(paint){
+          const layer=document.createElement('div');
+          layer.className='longtable-dash-paint';
+          layer.setAttribute('aria-hidden','true');
+          layer.style.left=block.table.left+'px';
+          layer.style.top=rows[0].top-origin.top/zoom+'px';
+          layer.style.width=block.table.width+'px';
+          layer.style.height=rows.at(-1).bottom-rows[0].top+'px';
+          layer.style.background=paint;
+          page.append(layer);
+          headerClones.push(layer);
+        }
       }
       for (const entry of plan.breaks) {
         if (!entry.headerTop || !block.table.headerHeight) continue;
@@ -653,6 +774,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const current=headings[Math.max(0,cursor-1)],next=headings[cursor];
       const display=pageNumber(index);
       return {index,display,parity:display.value%2?'odd':'even',
+        landscape:pageProperties.get(index)??null,
         matter:backStart!==null&&index>=backStart?'back':frontmatter&&(mainStart===null||index<mainStart)?'front':'main',
         plainChapter:chapterPages.has(index),
         plainTitlePage:engineProfile.engine==='xelatex'?titlePagePages.has(index):maketitle&&index===0,
@@ -680,7 +802,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(event)overlayEvents.push({...event,page:index});
     }
     const pageOverlays=resolvePageOverlays(overlayProfile,overlayEvents,count);
-    pageContexts=pageContexts.map(context=>({...context,pageStyle:pageStyles[context.index]??'',
+    pageContexts=pageContexts.map(context=>({...context,
+      pageStyle:pageStyles[context.index]??(floatPageSet.has(context.index)?floatPageStyles[context.index]??'':''),
+      floatPage:floatPageSet.has(context.index),
       overlay:pageOverlays[context.index]}));
     applySheetBackgrounds();
     furnitureStyle=JSON.stringify([furniture,profile.geometry?.showFrame?profile.geometry:null]);
@@ -758,6 +882,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(work)work.furniture++;
       sheet.dataset.parity=parity;
       sheet.dataset.plainPage=String(plainTitlePage||plainChapter);
+      sheet.dataset.floatPage=String(Boolean(context.floatPage));
+      sheet.dataset.pageOrientation=context.landscape?.orientation??'portrait';
+      sheet.toggleAttribute('data-landscape-page',Boolean(context.landscape));
+      if(Number.isFinite(context.landscape?.pageRotate))sheet.dataset.pageRotate=String(context.landscape.pageRotate);
+      else delete sheet.dataset.pageRotate;
       const pageNumber=display.value,nodes=[];
       const styleFurniture=pageStyle==='plain'?{...furniture,style:'plain',headerEnabled:false,footerEnabled:false}:
         pageStyle==='empty'?furniture:furniture.namedStyles?.[pageStyle]??furniture;
@@ -821,11 +950,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       page.style.removeProperty('--page-footer-bottom');
       page.style.removeProperty('--page-head-height');
       page.style.removeProperty('--page-head-sep');
+      for(const name of ['tex-text-width','tex-column-width','tex-marginpar-width','tex-marginpar-sep'])
+        page.style.removeProperty('--'+name);
       editable.style.removeProperty('column-gap');
       return;
     }
     const texPx = 96 / 72.27;
     const px = value => (value * texPx).toFixed(4) + 'px';
+    const pxOrEmpty = value => Number.isFinite(value) ? px(value) : '';
     // Keep the physical text block wide enough for both columns and page furniture.
     const contentWidth = layout.paper === null || mode === 'flow' || layout.twocolumn ? layout.textWidth : layout.columnWidth;
     const width = layout.paper === null ? layout.textWidth + layout.leftMargin + layout.rightMargin : layout.paperWidth;
@@ -842,6 +974,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       'page-head-sep': geometryFrame?px(geometry.headSep/65536):'',
       'page-header-top': geometryFrame?px((geometry.top-geometry.headSep-geometry.headHeight)/65536):'',
       'page-footer-bottom': geometryFrame?px((geometry.bottom-geometry.footSkip)/65536):'',
+      'tex-text-width': pxOrEmpty(layout.textWidth),
+      'tex-column-width': pxOrEmpty(layout.columnWidth),
+      'tex-marginpar-width': pxOrEmpty(layout.marginparWidth),
+      'tex-marginpar-sep': pxOrEmpty(layout.marginparSep),
     });
     if (layout.twocolumn) editable.style.columnGap = px(layout.columnSep);
     else editable.style.removeProperty('column-gap');
@@ -849,6 +985,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
   function applyProfile(preamble) {
     paragraphPreamble=preamble;
+    pageProperties=new Map();
     profile = engineProfile.documentStyle(preamble);
     furniture = readPageFurniture(preamble, layoutBody, engineProfile.engine);
     overlayProfile = engineProfile.engine==='xelatex' ? readOverlayProfile(preamble) :
@@ -1406,9 +1543,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const width=(profile.pageLayout.textWidth*96/72.27)+'px';
       const column=(profile.pageLayout.columnWidth*96/72.27)+'px';
       baseRules.push('.document-page .ProseMirror{width:'+column+'}'+
-        '.document-page .ProseMirror > :is([data-float-environment="figure*"],.table-caption-widget:has(+.tableWrapper > table[data-float-environment="table*"])){width:'+width+';max-width:none}'+
-        '.document-page .ProseMirror > .tableWrapper:has(>table[data-float-environment="table*"]){width:'+width+';max-width:none;margin-inline:0}'+
-        '.document-page .ProseMirror > .tableWrapper:has(>table[data-float-environment="table*"]) > table:is([data-float-centered],[data-table-align="center"]){margin-inline:auto}');
+        '.document-page .ProseMirror > :is([data-float-environment="figure*"],[data-float-environment="sidewaysfigure*"],[data-float-environment="SCfigure*"],.table-caption-widget:has(+.tableWrapper > table:is([data-float-environment="table*"],[data-float-environment="sidewaystable*"],[data-float-environment="SCtable*"]))){width:'+width+';max-width:none}'+
+        '.document-page .ProseMirror > .tableWrapper:has(>table:is([data-float-environment="table*"],[data-float-environment="sidewaystable*"],[data-float-environment="SCtable*"])){width:'+width+';max-width:none;margin-inline:0}'+
+        '.document-page .ProseMirror > .tableWrapper:has(>table:is([data-float-environment="table*"],[data-float-environment="sidewaystable*"],[data-float-environment="SCtable*"])) > table:is([data-float-centered],[data-table-align="center"]){margin-inline:auto}');
     }
     // \@maketitle's trailing skip and the \tableofcontents \section* heading
     // are separate TeX skips; CSS margin collapsing between #document-meta and
@@ -1442,6 +1579,30 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(index===0&&element.matches('.math-display'))baseRules.push(selector+'{margin-top:0}');
     });
     setPaginationRules(baseRules.join('\n'));
+    let diagonals;
+    if(!reuse&&page.dataset.engine==='xelatex'){
+      if(editable.querySelector('[data-tex-diagonal]')){
+        diagonals=measureDiagonalCells(editable,layoutScale(page),inkMetrics);
+        for(const [index,wrapper] of children.entries()){
+          const table=wrapper.matches('.tableWrapper')?wrapper.querySelector(':scope > table'):null;
+          if(table?.querySelector('[data-tex-diagonal]')){
+            const selector='.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[index];
+            baseRules.push(...diagonalWidthRules(table,selector,diagonals));
+          }
+        }
+        setPaginationRules(baseRules.join('\n'));
+      }
+      const tables=editable.querySelectorAll('table:is([data-tabularx],[data-longtable])');
+      if(tables.length){
+        const zoom=layoutScale(page);
+        const lineWidth=editable.getBoundingClientRect().width/zoom;
+        const textWidth=profile.pageLayout.textWidth*96/72.27;
+        for(const table of [...tables].reverse()){
+          if(table.hasAttribute('data-longtable'))fitLongtable(table,zoom);
+          else fitTabularx(table,lineWidth,textWidth,zoom);
+        }
+      }
+    }
     if(profile.titleStyles&&!reuse){
       const zoom=layoutScale(page);
       const metrics=document.createElement('canvas').getContext('2d');
@@ -1723,6 +1884,60 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const align=sourceTable.dataset.tableAlign;
         if(!align)baseRules.push(selector+'{margin-inline:'+(standard.noindent?'0':'var(--tex-paragraph-indent)')+' auto}');
         if(target!==null)baseRules.push(selector+'{width:'+target+'px}');
+        const texPx=96/72.27;
+        const addedHeight=standard.extrarowheight??0;
+        if(addedHeight){
+          baseRules.push(selector+' > table > tbody > tr > :is(td,th){padding-block-start:'+addedHeight+'px}');
+        }
+        const firstRule=standard.rules.some(rule=>rule.name==='firsthline');
+        const lastRule=standard.rules.some(rule=>rule.name==='lasthline');
+        const topSurround=firstRule?2*texPx:0,bottomSurround=lastRule?2*texPx:0;
+        const booktabs=tableRuleLayers(sourceTable,wrapper,selector,zoom,standard);
+        if(booktabs.rules.length){
+          baseRules.push(selector+' > table > tbody > tr > :is(td,th){padding-top:calc('+
+            addedHeight+'px + var(--tex-table-rule-space, 0px))}');
+        }
+        if(firstRule||lastRule){
+          baseRules.push(selector+'{position:relative;padding-block:'+topSurround+'px '+bottomSurround+'px}');
+          const rect=sourceTable.getBoundingClientRect();
+          const offset=(rect.left-wrapper.getBoundingClientRect().left)/zoom;
+          for(const [shown,pseudo,side] of [[firstRule,'before','top'],[lastRule,'after','bottom']]){
+            if(shown)baseRules.push(selector+'::'+pseudo+'{content:"";position:absolute;pointer-events:none;left:'+
+              offset+'px;width:'+rect.width/zoom+'px;height:'+(.4*texPx)+'px;'+side+':'+(1.6*texPx)+'px;background:currentColor}');
+          }
+        }
+        if(wrapper===children[0]&&wrapper.parentElement===editable&&!maketitle&&cell&&
+           !sourceTable.hasAttribute('data-float-environment')&&
+           standard.rules.every(rule=>rule.pattern||rule.thickness!==undefined||/^(?:first|last)hline$/.test(rule.name))){
+          const style=getComputedStyle(cell);
+          const height=sourceTable.getBoundingClientRect().height/zoom+addedHeight*sourceTable.rows.length+topSurround+bottomSurround+booktabs.height;
+          const position=standard.position?.trim();
+          let ascent=tableBoxAscent(position,height,parseFloat(style.lineHeight),parseFloat(style.fontSize));
+          if(position==='t')ascent+=addedHeight+topSurround;
+          if(position==='b')ascent-=bottomSurround;
+          const glue=Math.max(0,topSkip-ascent);
+          if(glue)baseRules.push(selector+'{margin-block-start:'+glue+'px}');
+        }
+        if(standard.specs.some(spec=>spec.type==='w'||spec.type==='W')){
+          const range=document.createRange();
+          for(const row of sourceTable.rows){
+            let column=0;
+            for(const cell of row.cells){
+              const spec=standard.specs[column];
+              column+=cell.colSpan;
+              const paragraph=cell.firstElementChild;
+              if(!['w','W'].includes(spec?.type)||cell.colSpan!==1||!paragraph?.matches('p')||
+                 !cell.matches('[data-tblr-style*=\'"whiteSpace":"nowrap"\']'))continue;
+              range.selectNodeContents(paragraph);
+              const overflow=(range.getBoundingClientRect().width-paragraph.getBoundingClientRect().width)/zoom;
+              if(overflow<=.01)continue;
+              // array's W suppresses negative stretch, so only w can spill to the left.
+              const shift=spec.type==='W'?0:spec.align==='right'?overflow:spec.align==='center'?overflow/2:0;
+              baseRules.push(selector+' > table > tbody > :nth-child('+(row.sectionRowIndex+1)+
+                ') > :nth-child('+(cell.cellIndex+1)+') > p{text-align:left;text-indent:'+(-shift)+'px}');
+            }
+          }
+        }
         const fill=standard.gaps.find(gap=>gap.fill)?.column;
         const count=standard.specs.length-Math.max(1,fill??0);
         if(target!==null&&fill!==undefined&&count>0){
@@ -1736,7 +1951,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
               '){padding-left:calc('+padding+' + '+extra+'px)!important}');
           }
         }
-        if(standard.specs.some(spec=>spec.widthCSS)){
+        if(standard.specs.some(spec=>spec.widthCSS||spec.xColumn==='m'||spec.xColumn==='b')){
           for(const row of sourceTable.rows){
             const rowSelector=selector+' > table > tbody > tr:nth-child('+(row.sectionRowIndex+1)+')';
             const heights=[...row.cells].map(cell=>{
@@ -1745,13 +1960,25 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
               const extra=Math.max(0,height-baseline);
               const align=getComputedStyle(cell).verticalAlign;
               // array.sty leaves a one-line m cell on its natural baseline.
-              return align==='bottom'?extra:align==='middle'?Math.max(0,(extra-baseline)/2):0;
+              return align==='bottom'?extra:align==='middle'?extra/2:0;
             });
             const rowHeight=Math.max(...heights);
             heights.forEach((height,index)=>baseRules.push(rowSelector+' > :nth-child('+(index+1)+
-              '){vertical-align:top!important;padding-top:'+(rowHeight-height)+'px}'));
+              '){vertical-align:top!important;padding-top:calc('+(rowHeight-height+addedHeight)+
+              'px + var(--tex-table-rule-space, 0px))}'));
           }
         }
+        baseRules.push(...booktabs.rules);
+      }
+      if(sourceTable?.lineaeLongtable?.environment==='longtable'){
+        const selector='.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[children.indexOf(wrapper)];
+        if(sourceTable.hasAttribute('data-tex-rule-rows'))
+          baseRules.push(...tableRuleLayers(sourceTable,wrapper,selector,zoom,sourceTable.lineaeLongtable).rules);
+        for(const [row,settings] of Object.entries(sourceTable.lineaeLongtable.rowDirectives)){
+          if(settings.spacing>0)baseRules.push(selector+' > table > tbody > tr:nth-child('+(Number(row)+1)+
+            ') > :is(td,th){padding-bottom:calc(var(--tex-table-rule-bottom,0px) + '+settings.spacing+'px)}');
+        }
+        setPaginationRules(baseRules.join('\n'));
       }
       if(sourceTable?.lineaeSections && Math.max(...Object.values(sourceTable.lineaeSections).map(r=>r[1]))<sourceTable.rows.length){
         const sections={};
@@ -1835,6 +2062,28 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       else wrapper.removeAttribute('title');
     }
     setPaginationRules(baseRules.join('\n'));
+    if(!reuse&&page.dataset.engine==='xelatex'){
+      const before=baseRules.length;
+      for(const [index,wrapper] of children.entries()){
+        if(!wrapper.matches('.tableWrapper'))continue;
+        const table=wrapper.querySelector(':scope > table');
+        const selector='.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[index];
+        if(table&&(table.lineaeStandardTable?.tabls||table.lineaeLongtable?.tabls||
+            table.querySelector('[data-tex-cell-box],[data-tex-bigstrut]'))){
+          baseRules.push(...cellBoxRules(table,selector,zoom,inkMetrics,diagonals));
+          setPaginationRules(baseRules.join('\n'));
+        }
+        if(table?.querySelector('[data-tex-multirow]'))baseRules.push(...multirowRules(table,selector,zoom));
+        if(table?.querySelector('[data-tex-span-panels]'))baseRules.push(...spanPanelRules(table,selector,zoom));
+        if(wrapper.querySelector('[data-tex-dash-rule]'))baseRules.push(...dashRuleLayers(wrapper,selector,zoom));
+        if(table?.lineaeStandardTable?.dashlines){
+          baseRules.push(...dashColumnRules(table,selector,zoom,table.lineaeStandardTable));
+        }
+        if(table?.hasAttribute('data-nicematrix')&&table.lineaeStandardTable)
+          baseRules.push(...niceMatrixLayers(table,selector,zoom,table.lineaeStandardTable));
+      }
+      if(baseRules.length!==before)setPaginationRules(baseRules.join('\n'));
+    }
     const textAscents=new Map();
     const childPositions=[];
     if(local)editor.state.doc.forEach((_node,pos)=>childPositions.push(pos));
@@ -1887,6 +2136,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         // header; TeX single boxes never split.
         table: longtable || editorTable ? tableMeta(element, pageRect, zoom, sectionMetrics.get(element)) : null,
         canMove: !longtable,
+        landscape: element.dataset.latexEnvironment==='landscape'&&element.dataset.landscape==='true'
+          ? {orientation:'landscape',
+            provider:element.dataset.landscapeProvider||null,
+            pageRotate:element.dataset.landscapePageRotate?Number(element.dataset.landscapePageRotate):null,
+            angle:Number(element.dataset.landscapeAngle)||90}
+          : null,
       };
       block.lines = element.tagName === 'P' ? paragraphLines(editor, element, block, pageRect, zoom) : null;
       // shortcut: split paragraph-only fullwidth boxes, extend when nested blocks expose their breakpoints.
@@ -1942,6 +2197,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       block.pageStartAdjustment=topSkip-textAscents.get(block.ascentKey)+block.lines[0].top-block.top;
     });
     children.forEach((element, index) => {
+      if(blocks[index]?.landscape){
+        // \landscape starts and ends with \clearpage: the page range is
+        // independent of the surrounding portrait flow.
+        if(index>0)blocks[index].forceBreak='clear';
+        if(blocks[index+1])blocks[index+1].forceBreak='clear';
+      }
       if(isTitlePageEnvironment(element)){
         if(blocks[index]){
           blocks[index].titlePage=true;
@@ -1956,7 +2217,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         try{command=JSON.parse(element.dataset.rawSource);}catch{}
       }
       command=String(command??'').trim();
-      if(command==='\\cleardoublepage')blocks[index+1].forceBreak=profile.pageLayout.twoside?'odd':true;
+      if(command==='\\cleardoublepage')blocks[index+1].forceBreak=profile.pageLayout.twoside?'odd':'clear';
       else if(command==='\\clearpage')blocks[index+1].forceBreak='clear';
     });
     // The class titlepage branch prints its title in #document-meta, outside
@@ -1970,7 +2231,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       // \listoffigures and \listoftables) and the matter commands start with
       // \cleardoublepage. On twoside book layout that is an odd-page break and
       // may insert an empty page; oneside clears to the next page only.
-      const chapterBreak=profile.pageLayout.twoside&&chapterProfile.openRight?'odd':true;
+      const chapterBreak=profile.pageLayout.twoside&&chapterProfile.openRight?'odd':'clear';
       const structuralRaw=node=>{
         if(!node.matches('[data-raw]'))return false;
         let source=node.dataset.rawSource??node.textContent;
@@ -2045,6 +2306,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if (children.at(-1)?.matches('.page-break, [data-page-break]')) {
       virtual.push({ top: blocks.at(-1).top, height: 0, forceBreak: true });
     }
+    publishWrapLineWidths(children, blockItems, virtual, editable, zoom);
 
     const sizedFrom = extras => {
       let added = 0;
@@ -2066,9 +2328,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           top: sized[blockItems[index][0]].top + plan.translations[blockItems[index][0]] + block.table.tableTop,
           headerHeight: block.table.headerHeight,
           sections:block.table.sections,
-          pageInset:block.table.longtable?Math.max(0,topSkip-.7*block.table.rows[0].height):0,
+          pageInset:block.table.longtable?Math.max(0,topSkip-(block.table.ruleRows?
+            (block.table.sections?.firsthead??block.table.sections?.head)?.height??.7*block.table.rows[0].height:
+            .7*block.table.rows[0].height)):0,
+          allowOversizePage:block.table.longtable,
           repeatHeader: !block.table.longtable,
-          lastRowDepth: block.table.longtable ? block.table.rows[0].height*.3 : 0,
+          lastRowDepth: block.table.longtable && !block.table.dashColumns ? block.table.rows[0].height*.3 : 0,
         });
         next.set(index, rows);
       }
@@ -2119,69 +2384,194 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       tablePlans = computeTablePlans(sized, plan);
     }
 
+    const landscapeTranslations=blocks.map((_,index)=>plan.translations?.[blockItems[index]?.[0]]??0);
+    pageProperties=planPageProperties(blocks,landscapeTranslations,geometry);
+    for(const properties of pageProperties.values()) {
+      properties.textWidth=profile.pageLayout?profile.pageLayout.textHeight*96/72.27:null;
+      properties.textHeight=profile.pageLayout?profile.pageLayout.textWidth*96/72.27:null;
+      properties.paperWidth=profile.pageLayout?profile.pageLayout.paperWidth*96/72.27:null;
+      properties.paperHeight=profile.pageLayout?profile.pageLayout.paperHeight*96/72.27:null;
+    }
+
     let floats=null;
+    floatPageSet=new Set();floatPageStyles={};
     if(engineProfile.engine==='xelatex'&&profile.classSizeAuthoritative&&
         !maketitle&&children.every(el=>el.parentElement===editable)){
       const items=[],captions=[];
+      const floatParameters=kernelFloatParameters(paragraphPreamble,profile.classSize);
       const origin=(pageRect.top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
       const breaks=doubleColumn?[...sourceStructure(layoutBody)].filter(token=>
         token.topLevel&&['\\newpage','\\clearpage','\\cleardoublepage','\\pagebreak'].includes(token.value)):[];
       let breakIndex=0,forceBreak=null;
       let covered=0;
-      for(let index=0;index<children.length;index++){
-        const element=children[index],block=blocks[index];
-        if(doubleColumn&&element.matches('.page-break,[data-page-break]')){
-          const token=breaks[breakIndex++];
-          items.push({index:blockItems[index][0],height:0});
-          forceBreak=token?.value==='\\clearpage'?'clear':token?.value==='\\cleardoublepage'?'odd':true;
-          covered=index+1;continue;
-        }
-        if(element.matches('p')&&(!block.forceBreak||doubleColumn)){
-          const indices=blockItems[index],head=indices[0];
-          let firstAscent=0,baseline=0;
-          if(doubleColumn){
+      const figureStyle=element=>floatPageStyleFromSource(element.dataset.figureSource??'');
+      const tableStyle=table=>{
+        try{
+          const saved=JSON.parse(table.dataset.tableFloatSource??'null');
+          return floatPageStyleFromSource((saved?.open??'')+'\n'+(saved?.body??''));
+        }catch{return null;}
+      };
+      const rawSource=element=>{
+        let source=element.dataset.rawSource??element.textContent;
+        try{source=JSON.parse(source);}catch{}
+        return String(source??'').trim();
+      };
+      const isFloatBarrier=element=>Boolean(floatParameters.placeins)&&
+        element.matches('[data-raw]')&&/\\FloatBarrier\b/.test(rawSource(element));
+      const isSectionBarrier=element=>Boolean(floatParameters.placeinsSection)&&
+        element.dataset.headingCommand==='section';
+      const dpfloatSource=source=>{
+        if(!floatParameters.dpfloat)return {};
+        if(/\\begin\{leftfullpage\}/.test(source))return {leftFullPage:true,fullPage:true};
+        if(/\\begin\{fullpage\}/.test(source))return {fullPage:true};
+        return {};
+      };
+      const tableSource=table=>{
+        try{
+          const saved=JSON.parse(table.dataset.tableFloatSource??'null');
+          return (saved?.open??'')+'\n'+(saved?.body??'');
+        }catch{return table.dataset.tableFloatSource??'';}
+      };
+      // dpfloat wraps the float contents in fullpage/leftfullpage, which the
+      // ordinary figure/table importer keeps Raw. The raw block still carries
+      // the float opening, so the output routine can treat it as a page-wide
+      // float without inventing an editable image node.
+      const rawFigureFloat=(element,parameters)=>{
+        if(!parameters.dpfloat||!element.matches('[data-raw]'))return null;
+        const source=rawSource(element);
+        const opening=/^\s*\\begin\{(figure\*?|table\*?)\}\s*(?:\[([^\]]*)\])?/.exec(source);
+        if(!opening)return null;
+        const dp=dpfloatSource(source);
+        if(!dp.fullPage)return null;
+        return {kind:opening[1].startsWith('figure')?'figure':'table',placement:opening[2]??null,
+          span:opening[1].endsWith('*'),...dp,floatPageStyle:floatPageStyleFromSource(source)};
+      };
+      if(doubleColumn){
+        for(let index=0;index<children.length;index++){
+          const element=children[index],block=blocks[index];
+          if(isFloatBarrier(element)){
+            items.push({index:blockItems[index][0],height:0,forceBreak:'barrier'});
+            covered=index+1;continue;
+          }
+          if(isSectionBarrier(element))items.push({index:blockItems[index][0],height:0,forceBreak:'barrier'});
+          const rawFloat=rawFigureFloat(element,floatParameters);
+          if(rawFloat){
+            items.push({index:blockItems[index][0],height:block.height,...rawFloat});
+            covered=index+1;continue;
+          }
+          if(element.matches('.page-break,[data-page-break]')){
+            const token=breaks[breakIndex++];
+            items.push({index:blockItems[index][0],height:0});
+            forceBreak=token?.value==='\\clearpage'?'clear':token?.value==='\\cleardoublepage'?'odd':true;
+            covered=index+1;continue;
+          }
+          if(element.matches('p')){
+            const indices=blockItems[index],head=indices[0];
+            let firstAscent=0,baseline=0;
             const style=getComputedStyle(element),key=[style.fontFamily,style.fontSize,style.lineHeight].join(' ');
             if(!textAscents.has(key))textAscents.set(key,lineBoxAscent(element));
             firstAscent=textAscents.get(key);
             baseline=parseFloat(style.lineHeight);
+            for(const [lineIndex,line] of indices.entries()){
+              const naturalBaseline=block.top+firstAscent+lineIndex*baseline;
+              items.push({index:line,height:virtual[line].height,text:true,forceBreak:line===head&&forceBreak,
+                startInset:topSkip-origin-(naturalBaseline-virtual[line].top)});
+            }
+            forceBreak=null;
+            covered=index+1;
+            continue;
           }
-          for(const [lineIndex,line] of indices.entries()){
-            const naturalBaseline=block.top+firstAscent+lineIndex*baseline;
-            items.push({index:line,height:virtual[line].height,text:true,forceBreak:line===head&&forceBreak,
-              startInset:doubleColumn?topSkip-origin-(naturalBaseline-virtual[line].top):0});
+          if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"])')){
+            items.push({index:blockItems[index][0],height:block.height,kind:'figure',placement:element.dataset.placement,
+              span:/^(?:sideways|SC)?figure\*$/.test(element.dataset.floatEnvironment??''),floatPageStyle:figureStyle(element),
+              ...dpfloatSource(element.dataset.figureSource??'')});
+            covered=index+1;
+            continue;
           }
-          forceBreak=null;
+          const next=children[index+1],caption=element.matches('.table-caption-widget');
+          const table=(caption?next:element)?.querySelector(':scope > table[data-float-environment]');
+          if(table&&!table.hasAttribute('data-longtable')){
+            const metrics=caption&&table.dataset.placement!=='H'?(reuse?block.floatCaption:
+              captionedTableBox(element,next,table,zoom)):null;
+            block.floatCaption=metrics;
+            const height=caption?blocks[index+1].top-block.top+blocks[index+1].height:block.height;
+            items.push({index:blockItems[index][0],height,kind:'table',placement:table.dataset.placement,
+              span:/^(?:sideways|SC)?table\*$/.test(table.dataset.floatEnvironment??''),floatPageStyle:tableStyle(table),
+              ...dpfloatSource(tableSource(table))});
+            if(caption)captions.push({index:index++,metrics});
+            covered=index+1;
+            continue;
+          }
+          if(!block.table&&!block.toc){
+            items.push({index:blockItems[index][0],height:block.height,forceBreak});
+            forceBreak=null;covered=index+1;continue;
+          }
+          break;
+        }
+      }else{
+        for(let index=0;index<children.length;index++){
+          const element=children[index],block=blocks[index]??{};
+          const indices=blockItems[index]??[];
+          const firstIndex=indices[0]??0;
+          if(block.forceBreak)items.push({index:-1,height:0,forceBreak:block.forceBreak});
+          if(isFloatBarrier(element)){
+            items.push({index:firstIndex,height:0,forceBreak:'barrier'});
+            covered=index+1;continue;
+          }
+          if(isSectionBarrier(element))items.push({index:firstIndex,height:0,forceBreak:'barrier'});
+          const rawFloat=rawFigureFloat(element,floatParameters);
+          if(rawFloat){
+            items.push({index:firstIndex,height:block.height,...rawFloat});
+            covered=index+1;continue;
+          }
+          if(element.matches('.page-break,[data-page-break]')){
+            items.push({index:firstIndex,height:0,text:true});
+            covered=index+1;continue;
+          }
+          if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"])')){
+            items.push({index:firstIndex,height:block.height,kind:'figure',placement:element.dataset.placement,
+              span:/^(?:sideways|SC)?figure\*$/.test(element.dataset.floatEnvironment??''),floatPageStyle:figureStyle(element),
+              ...dpfloatSource(element.dataset.figureSource??'')});
+            covered=index+1;continue;
+          }
+          const next=children[index+1],caption=element.matches('.table-caption-widget');
+          const table=(caption?next:element)?.querySelector(':scope > table[data-float-environment]');
+          if(table&&!table.hasAttribute('data-longtable')){
+            const metrics=caption&&table.dataset.placement!=='H'?(reuse?block.floatCaption:
+              captionedTableBox(element,next,table,zoom)):null;
+            block.floatCaption=metrics;
+            const height=caption?blocks[index+1].top-block.top+blocks[index+1].height:block.height;
+            items.push({index:firstIndex,height,kind:'table',placement:table.dataset.placement,
+              span:/^(?:sideways|SC)?table\*$/.test(table.dataset.floatEnvironment??''),floatPageStyle:tableStyle(table),
+              ...dpfloatSource(tableSource(table))});
+            if(caption){captions.push({index,metrics});index++;}
+            covered=index+1;continue;
+          }
+          if(indices.length>1){
+            for(const line of indices){
+              const entry=virtual[line];
+              items.push({index:line,height:entry.height,text:true,startInset:0,
+                keepWithNext:entry.keepWithNext,keepWithPrevious:entry.keepWithPrevious,
+                minimumRemaining:entry.minimumRemaining});
+            }
+          }else{
+            items.push({index:firstIndex,height:block.height??virtual[firstIndex]?.height??0,text:true,
+              keepWithNext:block.keepWithNext,keepWithPrevious:block.keepWithPrevious,
+              minimumRemaining:block.minimumRemaining});
+          }
           covered=index+1;
-          continue;
         }
-        if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"])')){
-          items.push({index:blockItems[index][0],height:block.height,kind:'figure',placement:element.dataset.placement,
-            span:element.dataset.floatEnvironment==='figure*'});
-          covered=index+1;
-          continue;
-        }
-        const next=children[index+1],caption=element.matches('.table-caption-widget');
-        const table=(caption?next:element)?.querySelector(':scope > table[data-float-environment]');
-        if(table&&!table.hasAttribute('data-longtable')){
-          const metrics=caption&&table.dataset.placement!=='H'?(reuse?block.floatCaption:
-            captionedTableBox(element,next,table,zoom)):null;
-          block.floatCaption=metrics;
-          const height=metrics?.height??(caption?blocks[index+1].top-block.top+blocks[index+1].height:block.height);
-          items.push({index:blockItems[index][0],height,kind:'table',placement:table.dataset.placement,
-            span:table.dataset.floatEnvironment==='table*'});
-          if(caption)captions.push({index:index++,metrics});
-          covered=index+1;
-          continue;
-        }
-        if(doubleColumn&&!block.table&&!block.toc){
-          items.push({index:blockItems[index][0],height:block.height,forceBreak});
-          forceBreak=null;covered=index+1;continue;
-        }
-        break;
       }
-      if(covered===children.length&&(doubleColumn||items.some(item=>item.kind))){
-        floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},kernelFloatParameters(paragraphPreamble,profile.classSize));
+      // Article sections and display math still depend on the 1F keep/penalty
+      // plan; only a clear page asks the output routine to take over.
+      const hasClearBreak=blocks.some(block=>block.forceBreak==='clear'||block.forceBreak==='odd');
+      const structuralWithoutClear=!isChapteredClass(profile.baseClassName)&&!hasClearBreak&&
+        children.some(element=>element.matches('h1,h2,h3,h4,.math-display'));
+      if(covered===children.length&&!structuralWithoutClear&&(doubleColumn||items.some(item=>item.kind))){
+        floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},floatParameters);
         if(floats){
+          floatPageSet=new Set(floats.floatPages??[]);
+          floatPageStyles=floats.pageStyles??{};
           for(const {index,metrics} of captions){
             const target=blockItems[index][0],caption=children[index],style=getComputedStyle(caption);
             const tableTarget=blockItems[index+1][0];
@@ -2195,7 +2585,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             }
           }
           plan={...plan,pageCount:floats.pageCount};
+          page.dataset.floatConvergence=floats.nonConvergent?'nonconvergent':'stable';
+        }else{
+          floatPageSet=new Set();floatPageStyles={};
+          delete page.dataset.floatConvergence;
         }
+      }else{
+        floatPageSet=new Set();floatPageStyles={};
+        delete page.dataset.floatConvergence;
       }
     }
 
@@ -2270,6 +2667,16 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const offset=target-virtual[first].top,physical=sheetIndex(target);
         const x=columnX(floats.columnAt[first]??0,physical);
         translations[blockIndex]=offset;
+        const parityElement=children[blockIndex].matches?.('[data-sidecap]')||
+          children[blockIndex].querySelector?.('table[data-sidecap]');
+        if(parityElement){
+          const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
+          const pageOffset=Number(page.dataset.pageOffset||0);
+          const pageReset=Number(page.dataset.pageReset||0);
+          const display=displayPageNumber(physical,{mainStart,frontmatter:page.dataset.frontmatter==='true',pageOffset,pageReset});
+          rules.push('.document-page .ProseMirror > '+blockSelectors[blockIndex]+
+            '{--sidecap-page-parity:'+(display.value%2?'odd':'even')+'}');
+        }
         rules.push('.document-page .ProseMirror > '+blockSelectors[blockIndex]+'{translate:'+x+'px '+
           displayLength(offset,offset-physical*trimPitch)+'}');
         for(const [line,id] of items.entries()){
@@ -2307,6 +2714,16 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       translations[blockIndex] = distance;
       blockPage[blockIndex] = firstPage;
+      const parityElement=children[blockIndex].matches?.('[data-sidecap]')||
+        children[blockIndex].querySelector?.('table[data-sidecap]');
+      if(parityElement){
+        const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
+        const pageOffset=Number(page.dataset.pageOffset||0);
+        const pageReset=Number(page.dataset.pageReset||0);
+        const display=displayPageNumber(firstPage,{mainStart,frontmatter:page.dataset.frontmatter==='true',pageOffset,pageReset});
+        rules.push('.document-page .ProseMirror > '+blockSelectors[blockIndex]+
+          '{--sidecap-page-parity:'+(display.value%2?'odd':'even')+'}');
+      }
       if (x || Math.abs(fullDistance) > .01 || Math.abs(compactDistance) > .01) {
         const length=displayLength(fullDistance,compactDistance);
         if(engineProfile.engine==='lualatex'&&!x){
@@ -2382,7 +2799,25 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       for (const entry of tablePlan.breaks) {
         const compact = entry.headerTop ? Math.max(0,entry.padding-trimPitch) : entry.padding;
         compactReduction += entry.padding - compact;
-        rules.push(`${selector} > table > tbody > tr:nth-child(${entry.row + table.dataStart + 1}) > :is(td,th){padding-top:${displayLength(entry.padding,compact)}}`);
+        const row=`${selector} > table > tbody > tr:nth-child(${table.rows[entry.row].sourceIndex + 1})`;
+        const length=displayLength(entry.padding,compact);
+        rules.push(table.ruleRows?row+'{--tex-table-page-padding:'+length+'}':
+          row+' > :is(td,th){padding-top:'+length+'}');
+      }
+      if(table.longtable&&tablePlan.breaks.length){
+        const source=children[blockIndex].querySelector(':scope > table[data-longtable]');
+        for(const cell of source?.querySelectorAll('[data-tex-multirow][rowspan]')??[]){
+          if(cell.closest('table')!==source||JSON.parse(cell.dataset.texMultirow).count>=0)continue;
+          const row=cell.parentElement;
+          const entries=tablePlan.breaks.filter(({row:index})=>{
+            const source=table.rows[index].sourceIndex;
+            return source>row.rowIndex&&source<row.rowIndex+cell.rowSpan;
+          });
+          if(!entries.length)continue;
+          const full=entries.reduce((sum,entry)=>sum+entry.padding,0);
+          const compact=entries.reduce((sum,entry)=>sum+(entry.headerTop?Math.max(0,entry.padding-trimPitch):entry.padding),0);
+          rules.push(`${selector} > table > tbody > tr:nth-child(${row.sectionRowIndex+1}) > :nth-child(${cell.cellIndex+1}){--tex-multirow-page-shift:${displayLength(full,compact)}}`);
+        }
       }
     }
     // textblock inside another environment (the corpus titlepage is the common
@@ -2548,7 +2983,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     editedViewport=null;
     pendingPages=null;
     renderSheets(plan.pageCount,geometry);
-    renderTableHeaders(tablePlans, blocks, compactOffset);
+    renderTableHeaders(tablePlans, blocks, children, compactOffset);
     const doc=editor.state.doc;
     incremental=null;
     // shortcut: cache only independent prose and explicit page controls, extend when other blocks expose their dependencies.

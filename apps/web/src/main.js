@@ -34,6 +34,7 @@ import {canIndentList} from './project/list-policy.js';
 import {createCompositionController} from './project/composition-controller.js';
 import {applicationCommandActions} from './editor/application-commands.js';
 import {captureRichSession,restoreRichSession,copyModeHistory,readModeHistory} from './project/rich-session.js';
+import {applyCaptionConfiguration, setDocumentCaptionConfiguration} from './editor/caption-preview.js';
 import {mountDocumentFormulas} from './editor/math-field-style.js';
 import {changePageLayout,mergePageLayout,PageLayoutHistory,textPatch} from './editor/page-layout-history.js';
 import {indentationAttributes,setParagraphIndent,paragraphHasIndent} from './editor/paragraph-format.js';
@@ -113,7 +114,9 @@ import {
   writeBibliographyMetadata,
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath, projectDependencies } from './editor/project-zip.mjs';
-import { attachedPackagePaths } from './project/reference-paths.mjs';
+import {
+  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
+} from './project/reference-paths.mjs';
 import { isTheoremKind, registerTheoremKinds, theoremKindTitle, theoremNames } from '../latex/theorem.mjs';
 import { MultiSelection } from './editor/multi-selection.js';
 import { installSpaceOverlay } from './editor/space-overlay.js';
@@ -125,6 +128,7 @@ import { readDelimiterPair } from './editor/delimiter-input.js';
 import { serialize, importBlocks, parseTableFloat, setSerializationClass } from './editor/latex-codec.js';
 import {TblrSource} from './editor/tblr-extension.js';
 import {TabularxSource,syncTabularxWidths} from './editor/tabularx-extension.js';
+import {NiceMatrixSource} from './editor/nicematrix-extension.js';
 import { setHeadingBase, setNamedFontSizes } from '../latex/blocks.mjs';
 import { namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
@@ -489,9 +493,12 @@ class PaperTableView extends Table.options.View {
     // TableView recalculates/clears its inline width on every node update.
     // Restore the source-declared width after that calculation, including
     // selection-only updates which do not emit an editor document update.
-    syncTabularxWidths(this.table,node.attrs.tabularx);
+    syncTabularxWidths(this.table,node.attrs.tabularx??node.attrs.nicematrix);
+    this.table.toggleAttribute('data-nicematrix',Boolean(node.attrs.nicematrix));
     this.table.toggleAttribute('data-longtable',Boolean(node.attrs.longtable));
     this.table.lineaeSections=node.attrs.longtable?.sections;
+    this.table.lineaeLongtable=node.attrs.longtable;
+    this.table.toggleAttribute('data-tex-rule-rows',Boolean(node.attrs.longtable?.rules?.some(rule=>rule.thickness!==undefined||rule.pattern)));
     this.table.toggleAttribute('data-atomic-tabular',Boolean(node.attrs.atomicTabular));
   }
 }
@@ -506,6 +513,8 @@ const HistoryTable = Table.extend({
       'toggleHeaderRow','toggleHeaderColumn','toggleHeaderCell']) {
       const command=commands[name];
       commands[name]=(...args)=>props=>{
+        if(name!=='deleteTable'&&name!=='insertTable'&&isInTable(props.state)&&selectedRect(props.state).table.attrs.nicematrix)
+          return false;
         let columns,rect;
         if(isInTable(props.state) && ['addColumnBefore','addColumnAfter','deleteColumn'].includes(name)) {
           rect=selectedRect(props.state);
@@ -991,7 +1000,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -1089,9 +1098,22 @@ function syncTableAttributes() {
     syncedTableNodes.set(table,node);
     syncTabularxWidths(table,node.attrs.tabularx);
     const floatSource=node.attrs.floatSource?.open??node.attrs.tabularx?.source??node.attrs.tblr?.source;
-    const floatEnvironment=/^\s*\\begin\{(table\*?)\}/.exec(floatSource??'')?.[1];
+    const floatEnvironment=node.attrs.floatSource?.open
+      ?/^\s*\\begin\{([^{}]+)\}/.exec(node.attrs.floatSource.open)?.[1]
+      :/^\s*\\begin\{(table\*?)\}/.exec(floatSource??'')?.[1];
     if(floatEnvironment)table.dataset.floatEnvironment=floatEnvironment;
     else delete table.dataset.floatEnvironment;
+    if(node.attrs.floatType)table.dataset.floatType=node.attrs.floatType;
+    else delete table.dataset.floatType;
+    table.dataset.sideways=String(Boolean(node.attrs.sideways));
+    if(node.attrs.sidecap)table.dataset.sidecap='true';
+    else delete table.dataset.sidecap;
+    if(node.attrs.sidecapEnvironment)table.dataset.sidecapEnvironment=node.attrs.sidecapEnvironment;
+    else delete table.dataset.sidecapEnvironment;
+    if(node.attrs.sidecapRelWidth)table.dataset.sidecapRelWidth=node.attrs.sidecapRelWidth;
+    else delete table.dataset.sidecapRelWidth;
+    if(node.attrs.sidecapVpos)table.dataset.sidecapVpos=node.attrs.sidecapVpos;
+    else delete table.dataset.sidecapVpos;
     table.toggleAttribute('data-float-centered',Boolean(floatEnvironment&&node.attrs.centered));
     if(node.attrs.placement)table.dataset.placement=node.attrs.placement;
     else delete table.dataset.placement;
@@ -2046,6 +2068,7 @@ function applyPageSetup(){
   const globalColumns=readGlobalColumns(layoutPreamble,activeEngine);
   documentPage.dataset.globalColumns=String(globalColumns);
   const chinese=resolveChineseProfile({preamble:layoutPreamble});
+  const captionConfig=setDocumentCaptionConfiguration(layoutPreamble);
   documentPage.dataset.ctexEnabled=String(chinese.enabled);
   documentPage.dataset.ctexScheme=chinese.scheme;
   documentPage.dataset.captionLanguage=chinese.scheme==='chinese'?'zh':'en';
@@ -2057,6 +2080,10 @@ function applyPageSetup(){
     if(label.dataset.captionName!==name)label.dataset.captionName=name;
     if(figureCaption&&figureCaption.dataset.captionName!==name)figureCaption.dataset.captionName=name;
   }
+  for(const caption of documentPage.querySelectorAll(
+    '.document-image:not([data-subfigure="true"]) > figcaption,.table-caption-widget,.document-subfigures-caption'))
+    applyCaptionConfiguration(caption,captionConfig,
+      {kind:caption.matches('.table-caption-widget')?'table':'figure'});
   documentPage.dataset.abstractName=chinese.names.abstractname;
   documentPage.dataset.proofName=chinese.names.proofname;
   documentPage.dataset.contentsName=chinese.names.contentsname;
@@ -2601,7 +2628,23 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
   const status=document.querySelector('#status');
   try {
     const assets=new Map(projectAssets().filter(([path])=>safeProjectPath(path)));
-    const dependencies=new Set(projectDependencies(text));
+    // \includegraphics arguments are resolved through the graphics rules instead
+    // of being treated as literal ZIP paths; the raw spelling is dropped so a
+    // resolved file is not also reported missing.
+    const dependencies=new Set();
+    const addGraphicsDependencies=(source,ownerPath)=>{
+      const references=[...literalGraphicsReferences(source)];
+      const raw=new Set(references.map(reference=>reference.path));
+      for(const dependency of projectDependencies(source))if(!raw.has(dependency))dependencies.add(dependency);
+      if(!references.length)return;
+      if(activeEngine!=='xelatex'){for(const reference of references)dependencies.add(reference.path);return;}
+      const graphics=graphicsReferenceConfiguration(source,{engine:activeEngine,ownerPath});
+      for(const reference of references){
+        const resolution=resolveGraphicsReference(reference.path,{ownerPath,config:graphics,assets});
+        dependencies.add(resolution.status==='resolved'?resolution.path:reference.path);
+      }
+    };
+    addGraphicsDependencies(text,nameAtSave);
     if(activeEngine==='xelatex')for(const path of attachedPackagePaths(text,nameAtSave,assets))dependencies.add(path);
     const required=new Map();
     const missing=[];
@@ -2613,7 +2656,7 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
       required.set(actual,file);
       if(actual.endsWith('.tex')){
         const child=await file.text();
-        for(const dependency of projectDependencies(child))dependencies.add(dependency);
+        addGraphicsDependencies(child,actual);
         if(activeEngine==='xelatex')for(const dependency of attachedPackagePaths(child,actual,assets))dependencies.add(dependency);
       }
     }

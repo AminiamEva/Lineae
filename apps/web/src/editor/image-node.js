@@ -2,12 +2,16 @@ import {localizedLabel,localizedPlaceholder} from '../ui/localized-control.mjs';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
-import { relativeImageWidth, tikzLooksCircuit } from '../../latex/images.mjs';
+import { relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters } from '../../latex/images.mjs';
 import { rememberAsset, resolveImageAsset, onAssetsChanged } from './project-assets.js';
 import { renderTikz, getTikzPreamble, openTikzStudio, tikzStagingFromPreamble } from '../ui/tikz-studio.js';
 import { TikzEditor } from '../tikz/controllers/tikzEditor.js';
-import { captionMetrics, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
+import { applyCaptionConfiguration, applySideCaptionLayout, captionMetrics, currentCaptionConfiguration, focusCaptionSource, renderCaptionPreview, calibrateXeCaptionMath } from './caption-preview.js';
+import { sidecapConfiguration, sidecapLayout } from '../../latex/sidecap.mjs';
+import { floatrowConfiguration, floatrowSidecapLayout, floatrowSeparator } from '../../latex/floatrow.mjs';
 import { layoutScale } from '../typesetting/layout-geometry.js';
+import { documentNumbers } from '../../latex/document-numbering.mjs';
+import { subfigureConfiguration, subfigureCaptionConfig } from '../../latex/subfigure-model.mjs';
 
 const rasterTypes = new Set(['image/png','image/jpeg','image/jpg','image/pjpeg','image/webp','image/gif','image/avif']);
 let suppressImageClickUntil = 0;
@@ -16,10 +20,23 @@ function applyCaptionStyle(caption,captionLabel,captionText){
   if(!caption.getClientRects().length)return;
   const numbered=caption.dataset.captionNumbered==='true';
   const labelWidth=numbered?captionLabel.getBoundingClientRect().width:0;
-  const gap=numbered?(Number.parseFloat(getComputedStyle(caption).columnGap)||0):0;
+  const gap=numbered?((Number.parseFloat(getComputedStyle(captionLabel).marginRight)||0)+
+    (Number.parseFloat(getComputedStyle(caption).columnGap)||0)):0;
   const {lines,width}=captionMetrics(captionText);
-  const next=!captionText.textContent||(lines<=1&&labelWidth+gap+width<=caption.clientWidth+0.5)?'single':'multi';
+  const single=caption.dataset.captionSinglelinecheck!=='false' &&
+    (!captionText.textContent||(lines<=1&&labelWidth+gap+width<=caption.clientWidth+0.5));
+  const next=single?'single':'multi';
   if(caption.dataset.captionStyle!==next)caption.dataset.captionStyle=next;
+  // TeX format=hang indents continuation lines by the label box; plain and
+  // newline separators never receive this indentation.
+  if(caption.dataset.captionFormat==='hang'&&!single&&caption.dataset.captionLabelsep!=='newline'){
+    const hang=labelWidth+gap;
+    caption.style.paddingLeft=hang+'px';
+    caption.style.textIndent=(-hang)+'px';
+  }else{
+    caption.style.removeProperty('padding-left');
+    caption.style.removeProperty('text-indent');
+  }
 }
 
 export function chooseImageFile(callback, {multiple=false}={}) {
@@ -191,7 +208,16 @@ export const Subfigures = Node.create({
   addAttributes:()=>({
     placement:{default:null},fixed:{default:false},
     caption:{default:null},captionEnabled:{default:false},captionNumbered:{default:true},
+    captionShort:{default:null},captionCommand:{default:null},
     label:{default:null},spacing:{default:'\\quad'},
+    floatRow:{default:false},subfloatRow:{default:false},floatRowIndependent:{default:false},
+    floatRowEnvironment:{default:null},floatRowColumns:{default:null},
+    floatRowSeparator:{default:null},floatRowStyle:{default:null},
+    floatRowCapposition:{default:null},floatStarred:{default:false},
+    floatRowCaptionLead:{default:null},
+    floatRowPrefix:{default:null},floatRowSuffix:{default:null},
+    floatRowOpen:{default:null},floatRowClose:{default:null},
+    floatRowSource:{default:null},floatRowOriginal:{default:null},
   }),
   parseHTML(){return [{tag:'div[data-subfigures]'}];},
   renderHTML({HTMLAttributes}){return ['div',mergeAttributes(HTMLAttributes,{'data-subfigures':'true'}),0];},
@@ -251,9 +277,23 @@ export const Subfigures = Node.create({
         caption.dataset.captionName=page?.dataset.figureName||(zh?t('图','Figure'):'Figure');
         captionLabel.dataset.captionName=caption.dataset.captionName;
         captionText.setAttribute('data-placeholder',zh?t('题注','Caption'):'Caption');
+        applyCaptionConfiguration(caption,currentCaptionConfiguration(),{kind:'figure'});
         if(document.activeElement!==captionText)renderCaptionPreview(captionText,node.attrs.caption??'');
         const spacing=node.attrs.spacing??'\\quad';
         row.dataset.spacing=/hfill/.test(spacing)?'hfill':/quad/.test(spacing)?'quad':'other';
+        dom.dataset.floatRow=String(Boolean(node.attrs.floatRow));
+        dom.dataset.subfloatRow=String(Boolean(node.attrs.subfloatRow));
+        dom.dataset.floatRowIndependent=String(Boolean(node.attrs.floatRowIndependent));
+        dom.dataset.floatStarred=String(Boolean(node.attrs.floatStarred));
+        if(node.attrs.floatRowEnvironment)dom.dataset.floatRowEnvironment=node.attrs.floatRowEnvironment;
+        else delete dom.dataset.floatRowEnvironment;
+        if(node.attrs.floatRowColumns!=null)dom.dataset.floatRowColumns=String(node.attrs.floatRowColumns);
+        else delete dom.dataset.floatRowColumns;
+        const gap=node.attrs.floatRowSeparator==='qquad'?'2em':
+          node.attrs.floatRowSeparator==='quad'?'1em':
+          node.attrs.floatRowSeparator==='none'?'0':null;
+        if(gap)dom.style.setProperty('--floatrow-sep',gap);
+        else dom.style.removeProperty('--floatrow-sep');
         requestAnimationFrame(measureCaption);
       };
       const selectGroup=event=>{
@@ -286,15 +326,32 @@ function cssDimension(value) {
 export const DocumentImage = Node.create({
   name:'documentImage', group:'block', atom:true, draggable:true,
   addAttributes:()=>({
-    rule:{default:null},ruleSource:{default:null},figureSource:{default:null},path:{default:''},tikzSource:{default:null},tikzEditor:{default:null},width:{default:null},height:{default:null},scale:{default:null},pos:{default:'c'},
-    angle:{default:null},origin:{default:null},keepAspect:{default:true},
+    rule:{default:null},ruleSource:{default:null},figureSource:{default:null},graphicsSource:{default:null},imageSource:{default:null},epsfig:{default:false},path:{default:''},tikzSource:{default:null},tikzEditor:{default:null},width:{default:null},height:{default:null},totalheight:{default:null},scale:{default:null},pos:{default:'c'},
+    angle:{default:null},origin:{default:null},keepAspect:{default:null},keepaspectratio:{default:null},
+    clip:{default:null},trim:{default:null},viewport:{default:null},bb:{default:null},
+    graphicsOptions:{default:null},graphicsOpaqueKeys:{default:null},
+    adjustboxOptions:{default:null},adjustboxMaxWidth:{default:null},adjustboxMinWidth:{default:null},
+    adjustboxMaxHeight:{default:null},adjustboxMinHeight:{default:null},
+    adjustboxMaxTotalHeight:{default:null},adjustboxMinTotalHeight:{default:null},
+    adjustboxScale:{default:null},adjustboxValign:{default:null},adjustboxRaise:{default:null},
+    adjustboxClip:{default:null},adjustboxOpaqueKeys:{default:null},imageWrappers:{default:null},
+    graphboxAlign:{default:null},
     flipH:{default:false},flipV:{default:false},
-    figure:{default:false},placement:{default:null},fixed:{default:false},
+    figure:{default:false},placement:{default:null},fixed:{default:false},floatType:{default:null},
+    floatEnvironment:{default:null},floatStarred:{default:false},sideways:{default:false},
+    sidecap:{default:false},sidecapEnvironment:{default:null},sidecapProvider:{default:null},
+    sidecapRelWidth:{default:null},sidecapVpos:{default:null},sidecapPosition:{default:null},
+    sidecapSep:{default:null},sidecapFrame:{default:false},besideOriginal:{default:null},
+    floatRowBox:{default:null},floatRowWidth:{default:null},floatRowOptions:{default:null},
+    floatRowCapbeside:{default:false},floatRowIndependent:{default:false},
     centered:{default:false},align:{default:null},caption:{default:null},
     captionEnabled:{default:false},captionNumbered:{default:true},
+    captionShort:{default:null},captionCommand:{default:null},
     captionPosition:{default:'below'},label:{default:null},
-    wrap:{default:false},wrapSide:{default:'r'},wrapWidth:{default:'0.4\\textwidth'},
-    wrapOverhang:{default:null},wrapLines:{default:null},
+    wrap:{default:false},wrapKind:{default:null},wrapFloatType:{default:null},parpicSource:{default:null},
+    wrapSide:{default:'r'},wrapPosition:{default:null},wrapLogicalSide:{default:null},
+    wrapMovable:{default:false},wrapLineCount:{default:null},wrapVerticalCorrection:{default:null},
+    wrapWidth:{default:'0.4\\textwidth'},wrapOverhang:{default:null},wrapLines:{default:null},
     border:{default:false},borderWidth:{default:'0.4pt'},borderColor:{default:'#000000'},
     background:{default:null},cropLeft:{default:null},cropBottom:{default:null},
     cropRight:{default:null},cropTop:{default:null},
@@ -314,9 +371,22 @@ export const DocumentImage = Node.create({
       dom.contentEditable='false';
       if(node.attrs.rule){
         const {rule,wrapSide,wrapWidth}=node.attrs;
+        const wrapConfig=/[pv]/i.test(wrapSide??'')?wrapParameters(editor.state.doc.attrs?.layoutPreamble??''):null;
+        const page=editor.view.dom.closest('.document-page');
+        const resolved=wrapPlacement(wrapSide,{twoside:page?.dataset.twoside==='true',
+          oddPage:true,floatfltDefault:wrapConfig?.floatfltDefault??'vflt'});
         dom.dataset.wrap='true';
-        dom.dataset.wrapSide=wrapSide;
-        dom.style.float=/^l$/i.test(wrapSide)?'left':'right';
+        dom.dataset.wrapKind=node.attrs.wrapKind??'wrapfigure';
+        dom.dataset.wrapSide=wrapSide??'r';
+        dom.dataset.wrapPosition=node.attrs.wrapPosition??wrapSide??'r';
+        dom.dataset.wrapLogicalSide=resolved.logical;
+        dom.dataset.wrapResolvedSide=resolved.side;
+        dom.dataset.wrapMovable=String(node.attrs.wrapMovable??resolved.movable);
+        dom.dataset.wrapOverhang=node.attrs.wrapOverhang??'';
+        dom.dataset.wrapWidth=wrapWidth??'';
+        if(node.attrs.wrapLines!==null&&node.attrs.wrapLines!==undefined&&node.attrs.wrapLines!=='')
+          dom.dataset.wrapLinesExplicit=String(node.attrs.wrapLines);
+        dom.style.float=resolved.side;
         dom.style.width=cssDimension(wrapWidth);
         const rect=document.createElement('span');
         const length=value=>value.endsWith('bp')?parseFloat(value)*96/72+'px':
@@ -598,6 +668,7 @@ export const DocumentImage = Node.create({
         const label=labels[resourceState];
         if(label)localizedLabel(resourceStatus,label[0]+node.attrs.path,label[1]+node.attrs.path);
       };
+      let renderedSidecap=false;
       const refresh=()=>{
         const file=resolveImageAsset(node.attrs.path);
         if(file!==previewFile) {
@@ -609,9 +680,17 @@ export const DocumentImage = Node.create({
           }
         }
         showResourceState();
-        let subIndex=-1;
-        try{const $pos=editor.state.doc.resolve(getPos());if($pos.parent.type.name==='subfigures')subIndex=$pos.index();}catch{}
+        let subIndex=-1,subParent=null;
+        try{
+          const $pos=editor.state.doc.resolve(getPos());
+          if($pos.parent.type.name==='subfigures'){
+            subParent=$pos.parent;
+            if(!(subParent.attrs?.floatRow&&subParent.attrs?.floatRowIndependent))subIndex=$pos.index();
+          }
+        }catch{}
         dom.dataset.subfigure=String(subIndex>=0);
+        dom.dataset.floatRowBox=node.attrs.floatRowBox??'';
+        dom.dataset.floatRowIndependent=String(Boolean(node.attrs.floatRowIndependent));
         const tikz=node.attrs.tikzSource;
         if(tikz){
           dom.classList.add('is-tikz');
@@ -655,20 +734,64 @@ export const DocumentImage = Node.create({
         caption.dataset.captionName=page?.dataset.figureName||(captionLanguage==='zh'?t('图','Figure'):'Figure');
         captionText.setAttribute('data-placeholder',captionLanguage==='zh'?t('题注','Caption'):'Caption');
         captionLabel.dataset.captionName=caption.dataset.captionName;
+        let subfigureNumber=null,subfigureConfig=null;
+        if(subIndex<0)applyCaptionConfiguration(caption,currentCaptionConfiguration(),{kind:'figure'});
+        else{
+          subfigureConfig=subfigureConfiguration(editor.state.doc.attrs?.layoutPreamble??'');
+          applyCaptionConfiguration(caption,subfigureCaptionConfig(subfigureConfig,node.attrs.floatKind??'figure'),{kind:'subfigure'});
+          try{subfigureNumber=documentNumbers(editor.state.doc).objects.get(getPos())??null;}catch{}
+        }
         dom.dataset.captionNumbered=caption.dataset.captionNumbered;
         dom.dataset.centered=String(node.attrs.centered);        dom.dataset.figure=String(Boolean(node.attrs.figure));
         dom.dataset.placement=node.attrs.placement??'';
-        if(node.attrs.figureSource)dom.dataset.floatEnvironment=/^\s*\\begin\{figure\*\}/.test(node.attrs.figureSource)?'figure*':'figure';
-        else delete dom.dataset.floatEnvironment;
+        if(node.attrs.figureSource){
+          const environment=/^\s*\\begin\{([^{}]+)\}/.exec(node.attrs.figureSource)?.[1];
+          dom.dataset.floatEnvironment=environment??'figure';
+        }else delete dom.dataset.floatEnvironment;
+        dom.dataset.sideways=String(Boolean(node.attrs.sideways));
+        if(node.attrs.figureSource)dom.dataset.figureSource=node.attrs.figureSource;
+        else delete dom.dataset.figureSource;
         dom.dataset.wrap=String(Boolean(node.attrs.wrap));
+        const wrapConfig=/[pv]/i.test(node.attrs.wrapSide??'')?wrapParameters(editor.state.doc.attrs?.layoutPreamble??''):null;
+        const wrapSide=wrapPlacement(node.attrs.wrapSide,{twoside:page?.dataset.twoside==='true',
+          oddPage:true,floatfltDefault:wrapConfig?.floatfltDefault??'vflt'});
+        dom.dataset.wrapKind=node.attrs.wrapKind??'wrapfigure';
         dom.dataset.wrapSide=node.attrs.wrapSide??'r';
+        dom.dataset.wrapPosition=node.attrs.wrapPosition??node.attrs.wrapSide??'r';
+        dom.dataset.wrapLogicalSide=wrapSide.logical;
+        dom.dataset.wrapResolvedSide=wrapSide.side;
+        dom.dataset.wrapMovable=String(node.attrs.wrapMovable??wrapSide.movable);
         dom.dataset.wrapOverhang=node.attrs.wrapOverhang??'';
-        dom.dataset.captionPosition=node.attrs.captionPosition??'below';
-        if(subIndex>=0){captionLabel.textContent='('+String.fromCharCode(97+subIndex)+') ';dom.dataset.subfigurePos=node.attrs.pos??'c';}
-        else delete dom.dataset.subfigurePos;
+        dom.dataset.wrapWidth=node.attrs.wrapWidth??'';
+        if(node.attrs.wrapFloatType)dom.dataset.wrapFloatType=node.attrs.wrapFloatType;
+        else delete dom.dataset.wrapFloatType;
+        if(node.attrs.wrapLines!==null&&node.attrs.wrapLines!==undefined&&node.attrs.wrapLines!=='')
+          dom.dataset.wrapLinesExplicit=String(node.attrs.wrapLines);
+        else delete dom.dataset.wrapLinesExplicit;
+        const captionPosition=subfigureConfig?.position==='above'?'above':node.attrs.captionPosition??'below';
+        dom.dataset.captionPosition=captionPosition;
+        if(subIndex>=0){
+          captionLabel.textContent=subfigureNumber?.subLabel?subfigureNumber.subLabel+' ':'';
+          if(subfigureNumber?.subNumber)dom.dataset.subfigureNumber=subfigureNumber.subNumber;
+          else delete dom.dataset.subfigureNumber;
+          if(subfigureNumber?.anchor)dom.dataset.subfigureAnchor=subfigureNumber.anchor;
+          else delete dom.dataset.subfigureAnchor;
+          dom.dataset.subfigurePos=node.attrs.pos??'c';
+          dom.dataset.subfigurePackage=subfigureConfig?.implementation??'';
+          dom.dataset.subfigureCaptionskip=subfigureConfig?.captionskip??'';
+          dom.dataset.subfigureFarskip=subfigureConfig?.farskip??'';
+          dom.dataset.subfigureNearskip=subfigureConfig?.nearskip??'';
+          dom.dataset.subfigurePosition=captionPosition;
+        }
+        else {delete dom.dataset.subfigurePos;delete dom.dataset.subfigureNumber;
+          delete dom.dataset.subfigurePackage;delete dom.dataset.subfigureCaptionskip;
+          delete dom.dataset.subfigureFarskip;delete dom.dataset.subfigureNearskip;delete dom.dataset.subfigurePosition;}
         if(node.attrs.wrap&&subIndex<0){
-          dom.style.float=node.attrs.wrapSide==='l'||node.attrs.wrapSide==='L'?'left':'right';
-          dom.style.width=cssDimension(node.attrs.wrapWidth||'0.4\\textwidth');
+          // wrapfig's 0pt width means "use the figure's natural width", not a
+          // zero-wide box.
+          const zeroWidth=/^\s*0*(?:\.0*)?\s*(?:pt|bp|cm|mm|in|px)\s*$/.test(node.attrs.wrapWidth??'');
+          dom.style.float=wrapSide.side;
+          dom.style.width=zeroWidth?'':cssDimension(node.attrs.wrapWidth||'0.4\\textwidth');
           dom.style.margin='';
         }else{
           dom.style.float='';dom.style.width='';dom.style.margin='';
@@ -686,47 +809,148 @@ export const DocumentImage = Node.create({
               ? relativeImageWidth(node.attrs.width,node.attrs.wrapWidth||'0.4\\textwidth')
               : cssDimension(node.attrs.width);
         tikzPreview.classList.toggle('natural-size',naturalTikz);
+        // TeX box geometry comes from the authored keys and the image's natural
+        // pixel size. It is never read back from a CSS transform rectangle.
+        const layoutZoom=layoutScale(dom)||1;
+        const viewStyle=getComputedStyle(editor.view.dom);
+        const textwidth=editor.view.dom.clientWidth/layoutZoom||1;
+        const lineWidth=(node.attrs.wrap||subIndex>=0)?(dom.clientWidth/layoutZoom||textwidth):textwidth;
+        const fontSize=(Number.parseFloat(viewStyle.fontSize)||16)/layoutZoom;
+        const geometryContext={
+          textwidth,linewidth:lineWidth,columnwidth:lineWidth,
+          baselineskip:(Number.parseFloat(viewStyle.lineHeight)||fontSize*1.2)/layoutZoom,
+          ex:fontSize*0.43,em:fontSize,
+        };
+        const intrinsic={width:image.naturalWidth||0,height:image.naturalHeight||0};
+        const geometry=!tikz&&intrinsic.width>0&&intrinsic.height>0
+          ?imageBoxGeometry(node.attrs,intrinsic,geometryContext):null;
+        dom.dataset.imageGeometry=geometry?(geometry.complete?'complete':'approximate'):'unknown';
+        if(geometry){
+          for(const [name,value] of Object.entries({width:geometry.width,height:geometry.height,
+            depth:geometry.depth,baseline:geometry.baseline,totalheight:geometry.totalHeight,
+            visiblewidth:geometry.visibleBBox.width,visibleheight:geometry.visibleBBox.height}))
+            dom.dataset['image'+name[0].toUpperCase()+name.slice(1)]=value.toFixed(3);
+        }else{
+          for(const name of ['imageWidth','imageHeight','imageDepth','imageBaseline','imageTotalheight','imageVisiblewidth','imageVisibleheight'])
+            delete dom.dataset[name];
+        }
         // Clear any previous crop geometry before measuring the full image.
         imageFrame.style.height='';
         imageFrame.style.overflow='';
         image.style.position='';
         image.style.left='';
         image.style.top='';
-        imageFrame.style.width=imageWidth||'max-content';
+        image.style.clipPath='';
+        image.style.maxWidth='';
+        image.style.transform='';
+        image.style.transformOrigin='';
         image.style.width=imageWidth?'100%':'';
         image.style.height=cssDimension(node.attrs.height);
-        image.style.maxWidth='100%';
-        image.style.clipPath='';
+        if(geometry&&!cropping){
+          imageFrame.style.width=geometry.width+'px';
+          imageFrame.style.height=geometry.totalHeight+'px';
+          imageFrame.style.overflow=node.attrs.clip||node.attrs.adjustboxClip?'hidden':'visible';
+          image.style.position='absolute';
+          image.style.left=(-geometry.render.offsetLeft)+'px';
+          image.style.top=(-geometry.render.offsetTop)+'px';
+          image.style.width=geometry.render.width+'px';
+          image.style.height=geometry.render.height+'px';
+          image.style.maxWidth='none';
+          const cropTopPx=cropPx(node.attrs.cropTop),cropRightPx=cropPx(node.attrs.cropRight);
+          const cropBottomPx=cropPx(node.attrs.cropBottom),cropLeftPx=cropPx(node.attrs.cropLeft);
+          if([cropTopPx,cropRightPx,cropBottomPx,cropLeftPx].some(Boolean)){
+            image.style.clipPath=`inset(${cropTopPx}px ${cropRightPx}px ${cropBottomPx}px ${cropLeftPx}px)`;
+            imageFrame.style.overflow='visible';
+          }
+        }else{
+          imageFrame.style.width=imageWidth||'max-content';
+        }
         const transforms=[];
-        if(node.attrs.angle)transforms.push(`rotate(${node.attrs.angle}deg)`);
-        if(node.attrs.scale && !node.attrs.width && !node.attrs.height)transforms.push(`scale(${node.attrs.scale})`);
+        const angle=Number.parseFloat(node.attrs.angle??'')||geometry?.rotated?.angle||0;
+        if(angle)transforms.push(`rotate(${-angle}deg)`);
+        if(!geometry&&node.attrs.scale && !node.attrs.width && !node.attrs.height && !node.attrs.totalheight)transforms.push(`scale(${node.attrs.scale})`);
         if(node.attrs.flipH)transforms.push('scaleX(-1)');
         if(node.attrs.flipV)transforms.push('scaleY(-1)');
         image.style.transform=transforms.join(' ');
-        image.style.transformOrigin={c:'center',l:'left center',r:'right center',t:'center top',b:'center bottom',lt:'left top',lb:'left bottom',rt:'right top',rb:'right bottom'}[node.attrs.origin??'c']??'center';
+        image.style.transformOrigin=(()=>{
+          const origin=geometry?.rotated?.origin??node.attrs.origin;
+          if(origin===null||origin===undefined)return 'left bottom';
+          return ({c:'center',l:'left center',r:'right center',t:'center top',b:'center bottom',
+            B:'left center',m:'center',M:'center',T:'center top'}[origin])??'center';
+        })();
         tikzPreview.style.transform=tikz?image.style.transform:'';
         tikzPreview.style.transformOrigin=tikz?image.style.transformOrigin:'';
-        const crops=[node.attrs.cropTop,node.attrs.cropRight,node.attrs.cropBottom,node.attrs.cropLeft];
-        const cropLeft=cropPx(node.attrs.cropLeft),cropRight=cropPx(node.attrs.cropRight);
-        const cropTop=cropPx(node.attrs.cropTop),cropBottom=cropPx(node.attrs.cropBottom);
-        const fullWidth=imageFrame.clientWidth,fullHeight=imageFrame.clientHeight;
-        if(!tikz&&!cropping&&crops.some(Boolean)&&fullWidth>0&&fullHeight>0){
-          const visibleWidth=Math.max(1,fullWidth-cropLeft-cropRight);
-          const visibleHeight=Math.max(1,fullHeight-cropTop-cropBottom);
-          imageFrame.style.width=visibleWidth+'px';
-          imageFrame.style.height=visibleHeight+'px';
-          image.style.position='absolute';
-          image.style.left=(-cropLeft)+'px';
-          image.style.top=(-cropTop)+'px';
-          image.style.width=fullWidth+'px';
-          image.style.height=fullHeight+'px';
-          image.style.maxWidth='none';
-          image.style.clipPath=`inset(${cropTop}px ${cropRight}px ${cropBottom}px ${cropLeft}px)`;
+        if(geometry&&cropping){
+          imageFrame.style.width=imageWidth||'max-content';
+        }
+        if(!geometry){
+          const crops=[node.attrs.cropTop,node.attrs.cropRight,node.attrs.cropBottom,node.attrs.cropLeft];
+          const cropLeft=cropPx(node.attrs.cropLeft),cropRight=cropPx(node.attrs.cropRight);
+          const cropTop=cropPx(node.attrs.cropTop),cropBottom=cropPx(node.attrs.cropBottom);
+          const fullWidth=imageFrame.clientWidth,fullHeight=imageFrame.clientHeight;
+          if(!tikz&&!cropping&&crops.some(Boolean)&&fullWidth>0&&fullHeight>0){
+            const visibleWidth=Math.max(1,fullWidth-cropLeft-cropRight);
+            const visibleHeight=Math.max(1,fullHeight-cropTop-cropBottom);
+            imageFrame.style.width=visibleWidth+'px';
+            imageFrame.style.height=visibleHeight+'px';
+            image.style.position='absolute';
+            image.style.left=(-cropLeft)+'px';
+            image.style.top=(-cropTop)+'px';
+            image.style.width=fullWidth+'px';
+            image.style.height=fullHeight+'px';
+            image.style.maxWidth='none';
+            image.style.clipPath=`inset(${cropTop}px ${cropRight}px ${cropBottom}px ${cropLeft}px)`;
+          }
         }
         dom.style.border=node.attrs.border ? `${node.attrs.borderWidth||'0.4pt'} solid ${node.attrs.borderColor||'#000000'}` : '';
         dom.style.background=node.attrs.background||'';
-        if(node.attrs.captionPosition==='above') dom.insertBefore(caption,imageFrame);
+        if(!node.attrs.sidecap&&captionPosition==='above') dom.insertBefore(caption,imageFrame);
         else dom.append(caption);
+        if(node.attrs.sidecap){
+          const preamble=editor.state.doc.attrs?.layoutPreamble??'';
+          const pageStyle=page?getComputedStyle(page):getComputedStyle(document.documentElement);
+          const readPx=name=>{
+            const value=pageStyle.getPropertyValue(name).trim();
+            if(!value)return null;
+            const number=Number.parseFloat(value);
+            return Number.isFinite(number)?number:null;
+          };
+          const editorWidth=editor.view.dom.clientWidth/layoutZoom||1;
+          const columnWidth=readPx('--tex-column-width')??editorWidth;
+          const textWidth=readPx('--tex-text-width')??editorWidth;
+          const marginparWidth=readPx('--tex-marginpar-width')??0;
+          const marginparSep=readPx('--tex-marginpar-sep')??0;
+          const parity=(getComputedStyle(dom).getPropertyValue('--sidecap-page-parity')||'').trim();
+          const oddPage=parity?parity==='odd':true;
+          const twocolumn=getComputedStyle(editor.view.dom).columnGap!==''&&getComputedStyle(editor.view.dom).columnGap!=='normal';
+          const objectWidth=geometry?.width??(imageFrame.getBoundingClientRect().width/layoutZoom||columnWidth);
+          const floatrow=node.attrs.sidecapProvider==='floatrow'?floatrowConfiguration(preamble):null;
+          const layout=floatrow
+            ?floatrowSidecapLayout(floatrow,{
+              twoside:page?.dataset.twoside==='true',oddPage,
+              textWidth,columnWidth,marginparWidth,marginparSep,objectWidth,
+              relWidth:node.attrs.sidecapRelWidth,
+              em:(Number.parseFloat(viewStyle.fontSize)||16)/layoutZoom,
+              columnsep:readPx('--tex-columnsep')??(Number.parseFloat(viewStyle.fontSize)||16)/layoutZoom,
+            })
+            :sidecapLayout(sidecapConfiguration(preamble),{
+              twoside:page?.dataset.twoside==='true',oddPage,starred:Boolean(node.attrs.floatStarred)||
+                String(node.attrs.sidecapEnvironment??'').endsWith('*'),
+              twocolumn,textWidth,columnWidth,marginparWidth,marginparSep,
+              objectWidth,relWidth:node.attrs.sidecapRelWidth,
+            });
+          dom.dataset.sidecapVpos=floatrow?layout.vertical:node.attrs.sidecapVpos??'b';
+          dom.dataset.sidecapProvider=node.attrs.sidecapProvider??'sidecap';
+          dom.dataset.sidecapFrame=String(Boolean(floatrow?.capbesideframe));
+          applySideCaptionLayout(dom,caption,layout,{body:imageFrame,mode:'figure'});
+          renderedSidecap=true;
+        }else if(renderedSidecap){
+          applySideCaptionLayout(dom,caption,null,{body:imageFrame,mode:'figure',reset:true});
+          delete dom.dataset.sidecapVpos;
+          delete dom.dataset.sidecapProvider;
+          delete dom.dataset.sidecapFrame;
+          renderedSidecap=false;
+        }
         requestAnimationFrame(measureCaption);
       };
       image.addEventListener('load',()=>{if(!destroyed && previewURL && image.currentSrc===previewURL){resourceState='ready';showResourceState();refresh();}});
@@ -811,8 +1035,13 @@ export const DocumentImage = Node.create({
         });
       });
       layoutObserver.observe(dom);
+      const relayoutSidecap=()=>{
+        if(destroyed||!dom.isConnected)return;
+        if(node.attrs.sidecap||renderedSidecap)refresh();
+      };
+      window.addEventListener('lineae-layout',relayoutSidecap);
       refresh();
-      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
+      return {dom,stopEvent:event=>button.contains(event.target)||caption.contains(event.target)||cropLayer.contains(event.target)||resizeHandles.some(handle=>handle.contains(event.target)),update(next){if(next.type!==node.type)return false;node=next;refresh();return true;},destroy(){captionObserver.disconnect();layoutObserver.disconnect();window.removeEventListener('lineae-layout',relayoutSidecap);if(layoutFrame)cancelAnimationFrame(layoutFrame);destroyed=true;cancelResize?.();document.removeEventListener('keydown',cropKeydown,true);unsubscribe();if(previewURL)URL.revokeObjectURL(previewURL);}};
     };
   },
 });
