@@ -161,6 +161,8 @@ const EXPECTED_MIXED = new Set([
   'date-step12-datetime2-engb.tex',
   'date-step12-eukdate.tex',
   'date-step12-isodate.tex',
+  'date-step12-scrtime-12h.tex',           // \thistime stays Raw without the ambient date profile
+  'date-step12-scrtime.tex',
   'date-step12-time.tex',
   'endnotes-step10.tex',
   'textpos-step11.tex',

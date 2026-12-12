@@ -9,8 +9,8 @@ const MONTHS_DE = ['Januar','Februar','März','April','Mai','Juni','Juli','Augus
 const WEEKDAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const WEEKDAYS_EUK = ['Saturday','Sunday','Monday','Tuesday','Wednesday','Thursday','Friday'];
 
-const DATE_PACKAGES = new Set(['isodate','eukdate','datetime2','datetime2-calc','time']);
-const DATE_MACROS = /^\\(?:today|Today|weekday|monthname|now|printdate|printdateTeX|daterange|DTM(?:today|Today|now|Now|currenttime|currentzone|date|Date|time|weekdayname|Weekdayname|monthname|Monthname))\b/;
+const DATE_PACKAGES = new Set(['isodate','eukdate','datetime2','datetime2-calc','time','scrtime']);
+const DATE_MACROS = /^\\(?:today|Today|weekday|monthname|now|thistime|printdate|printdateTeX|daterange|DTM(?:today|Today|now|Now|currenttime|currentzone|date|Date|time|weekdayname|Weekdayname|monthname|Monthname))\b/;
 
 export const DATE_TIME_TOKEN_PREFIX = '@@lineae-date:';
 const tokenPattern = /@@lineae-date:([^@]*)@@/g;
@@ -109,7 +109,7 @@ export function normalizeClock(clock = {}){
 
 function emptyProfile(){
   return {
-    packages: {isodate:false,eukdate:false,datetime2:false,calc:false,time:false},
+    packages: {isodate:false,eukdate:false,datetime2:false,calc:false,time:false,scrtime:false},
     order: [],
     today: 'latex',
     isodate: {
@@ -117,6 +117,7 @@ function emptyProfile(){
       cleanlook:false, inputFormat:'english', twodigit:'twodigitarabic',
     },
     eukdate: {active:false, weekday:true, usdate:false, julian:false},
+    scrtime: {twelveHour:false},
     datetime2: {
       active:false, style:'default', explicitStyle:null, regional:'none', dialect:null,
       datesep:'-', datesepExplicit:false, yearmonthsep:'-', monthdaysep:'-', dayyearsep:'-',
@@ -181,6 +182,16 @@ export function readDateTimeProfile(preamble = ''){
     const options = record.optionsRaw == null ? [] : readOptionList(record.optionsRaw);
     profile.order.push(record.name);
     if(record.name==='time')profile.packages.time=true;
+    if(record.name==='scrtime'){
+      profile.packages.scrtime=true;
+      // shortcut: \settime overrides are not modeled, upgrade when the corpus
+      // uses them. 12h keeps 12 as 12 and subtracts only above it (scrtime.sty).
+      for(const option of options){
+        if(option.key==='12h')profile.scrtime.twelveHour=!(option.value!==undefined&&/^(?:false|no|off|0)$/i.test(option.value));
+        else if(option.key==='24h')profile.scrtime.twelveHour=false;
+      }
+      continue;
+    }
     if(record.name==='datetime2-calc'){
       profile.packages.calc=true;
       profile.datetime2.active=true;
@@ -428,10 +439,15 @@ function renderToday(profile, clock){
   return `${MONTHS[clock.month-1]} ${clock.day}, ${clock.year}`;
 }
 
-function expandOne(name,args,profile,clock){
+function expandOne(name,args,profile,clock,starred=false){
   if(name==='today'||name==='Today'||name==='DTMtoday'||name==='DTMToday'){
     if(name==='DTMtoday'||name==='DTMToday')return datetime2Date(profile,clock);
     return renderToday(profile,clock);
+  }
+  if(name==='thistime'){
+    if(!profile.packages.scrtime)return null;
+    const hour = profile.scrtime.twelveHour && clock.hour>12 ? clock.hour-12 : clock.hour;
+    return `${hour}:${starred?clock.minute:pad2(clock.minute)}`;
   }
   if(name==='DTMnow'||name==='DTMNow')return datetime2Full(profile,clock);
   if(name==='DTMcurrenttime')return datetime2Time(profile,clock);
@@ -468,7 +484,7 @@ function expandOne(name,args,profile,clock){
   return null;
 }
 
-const macroPattern = /\\(today|Today|weekday|monthname|now|printdateTeX|printdate|daterange|DTM(?:today|Today|now|Now|currenttime|currentzone|date|Date|time|weekdayname|Weekdayname|monthname|Monthname))\b(\*)?/g;
+const macroPattern = /\\(today|Today|weekday|monthname|now|thistime|printdateTeX|printdate|daterange|DTM(?:today|Today|now|Now|currenttime|currentzone|date|Date|time|weekdayname|Weekdayname|monthname|Monthname))\b(\*)?/g;
 
 // Replace only the date/time macros whose behaviour is fully determined by the
 // package options. Any other macro stays in place rather than being guessed.
@@ -499,7 +515,7 @@ export function expandDateTimeMacros(value, profile = emptyProfile(), clock = no
       // Datum ranges are two dates with a separator; leave them to TeX.
       continue;
     }
-    const rendered = expandOne(name,args,profile,clock);
+    const rendered = expandOne(name,args,profile,clock,starred);
     if(rendered==null)continue;
     result += text.slice(cursor,match.index);
     result += rendered;
@@ -522,7 +538,7 @@ function balancedGroupEnd(text,index){
 // exact spelling and balanced arguments.
 export function dateTimeCommandAt(source){
   const text = String(source ?? '');
-  const match = /^\\(today|Today|weekday|monthname|now|printdateTeX|printdate|DTM(?:today|Today|now|Now|currenttime|currentzone|date|Date|time|weekdayname|Weekdayname|monthname|Monthname))\b(\*)?/.exec(text);
+  const match = /^\\(today|Today|weekday|monthname|now|thistime|printdateTeX|printdate|DTM(?:today|Today|now|Now|currenttime|currentzone|date|Date|time|weekdayname|Weekdayname|monthname|Monthname))\b(\*)?/.exec(text);
   if(!match)return null;
   let end = match[0].length;
   if(match[2])end = match[0].length;

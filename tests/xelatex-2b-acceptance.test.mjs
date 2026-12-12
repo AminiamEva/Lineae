@@ -1069,3 +1069,147 @@ test('step 7 raw scrlayer layers and note columns render where LaTeX puts them',
     assert.ok(note&&note.xMin>450&&note.yMin<130,'note column right margin');
   }finally{rmSync(directory,{recursive:true,force:true});}
 });
+
+// Step 8 KOMA helper packages: the title feature only exists when activated,
+// scrlfile hooks stay authored source and run only inside TeX, scrhack changes
+// no KOMA+listings warning, and title/body edits round-trip in all three
+// scripts.
+const step8Title=(host,options)=>'\\documentclass{'+host+'}\n'+
+  '\\usepackage'+(options?'['+options+']':'')+'{scrextend}\n'+
+  '\\title{Title}\n\\author{Lineae}\n\\date{2024}\n'+
+  '\\begin{document}\n\\maketitle\nBody.\n\\end{document}\n';
+
+test('step 8 scrextend title pages follow the feature only',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const pages=name=>{
+    const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error',name+'.tex'],
+      {cwd:directory,encoding:'utf8'});
+    assert.equal(result.status,0,name+'\n'+result.stdout+result.stderr);
+    const pdf=spawnSync(pdftotext,['-layout',name+'.pdf','-'],
+      {cwd:directory,encoding:'utf8',maxBuffer:1<<24});
+    return String(pdf.stdout).split('\f').filter(page=>page.trim()).length;
+  };
+  try{
+    // P996: no feature, the article title stays on the first page.
+    writeFileSync(join(directory,'plain.tex'),step8Title('article',''));
+    // P569: feature plus the titlepage key moves the title to its own page.
+    writeFileSync(join(directory,'page.tex'),step8Title('article','extendedfeature=title,titlepage'));
+    // A book host keeps its native title page with the feature alone.
+    writeFileSync(join(directory,'book.tex'),step8Title('book','extendedfeature=title'));
+    assert.equal(pages('plain'),1);
+    assert.equal(pages('page'),2);
+    assert.equal(pages('book'),2);
+    for(const [name,expected] of [['plain.tex',false],['page.tex',true],['book.tex',true]]){
+      const source=readFileSync(join(directory,name),'utf8');
+      const parsed=parseDocument(source);
+      assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,name+' round-trip');
+      assert.equal(typesetProfile(step7Preamble(source)).titlepageEnabled,expected,name+' model');
+    }
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+const step8Scrlfile=String.raw`\documentclass{article}
+\usepackage{scrlfile}
+\BeforePackage{fancyhdr}{\typeout{LINEAE-HOOK-RAN}}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\title{Hook}
+\begin{document}
+Body text.
+\end{document}
+`;
+
+test('step 8 scrlfile hooks stay source and only run in the real compile',
+  {skip:!haveXeLaTeX()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    const parsed=parseDocument(step8Scrlfile);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,step8Scrlfile,'round-trip');
+    const preamble=step7Preamble(step8Scrlfile);
+    assert.equal(packageDeclarations(preamble).find(item=>item.name==='scrlfile')?.name,'scrlfile');
+    // The editor never executes the hook, so the declaration stays verbatim
+    // and nothing pretends fancyhdr arrived through it.
+    assert.match(preamble,/\\BeforePackage\{fancyhdr\}\{\\typeout\{LINEAE-HOOK-RAN\}\}/);
+    writeFileSync(join(directory,'hook.tex'),step8Scrlfile);
+    const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error','hook.tex'],
+      {cwd:directory,encoding:'utf8'});
+    assert.equal(result.status,0,result.stdout+result.stderr);
+    assert.match(readFileSync(join(directory,'hook.log'),'utf8'),/LINEAE-HOOK-RAN/,'hook ran');
+    // A body edit leaves every preamble byte alone.
+    const edited=step8Scrlfile.replace('Body text.','Edited body.');
+    assert.equal(step7Preamble(edited),preamble,'preamble unchanged');
+    assert.ok(parseDocument(edited).blocks.join('').includes('Edited body.'));
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+const step8Hack=hack=>'\\documentclass{scrartcl}\n'+(hack?'\\usepackage{scrhack}\n':'')+
+  '\\usepackage{listings}\n\\begin{document}\n\\begin{lstlisting}[language=TeX]\n'+
+  'xelatex main.tex\n\\end{lstlisting}\nText.\n\\end{document}\n';
+
+test('step 8 scrhack leaves KOMA+listings logs unchanged',
+  {skip:!haveXeLaTeX()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const warnings=name=>{
+    const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error',name+'.tex'],
+      {cwd:directory,encoding:'utf8'});
+    assert.equal(result.status,0,name+'\n'+result.stdout+result.stderr);
+    return readFileSync(join(directory,name+'.log'),'utf8').split(/\r?\n/)
+      .filter(line=>/warning/i.test(line));
+  };
+  try{
+    writeFileSync(join(directory,'with.tex'),step8Hack(true));
+    writeFileSync(join(directory,'without.tex'),step8Hack(false));
+    assert.deepEqual(warnings('with'),warnings('without'),'log warnings');
+    const source=step8Hack(true);
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,'round-trip');
+    assert.equal(packageDeclarations(step7Preamble(source))
+      .find(item=>item.name==='scrhack')?.optionsRaw??null,null);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+const step8Edit=(title,body)=>String.raw`\documentclass{article}
+\usepackage[extendedfeature=title,titlepage]{scrextend}
+\usepackage{scrlfile}
+\usepackage{scrtime}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\title{`+title+String.raw`}
+\author{Lineae}
+\date{\thistime}
+\begin{document}
+\maketitle
+`+body+String.raw`
+\end{document}
+`;
+
+test('step 8 title and body edits round-trip in Chinese, English and mixed text',
+  {skip:!haveXeLaTeX()},()=>{
+  const variants=[
+    ['中文标题 测试','正文中文。\n\n第二段。'],
+    ['English Title','English body text.\n\nSecond paragraph.'],
+    ['混排 Mixed Title','中文与 English 混排。\n\nSecond paragraph 第二段。'],
+  ];
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const packageLines=source=>source.split(/\r?\n/)
+    .filter(line=>line.startsWith('\\documentclass')||line.startsWith('\\usepackage'));
+  try{
+    for(const [title,body] of variants){
+      const source=step8Edit(title,body);
+      const parsed=parseDocument(source);
+      assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,title+' round-trip');
+      const edited=step8Edit(title+' E',body+'\n\nEdited line.');
+      assert.deepEqual(packageLines(edited),packageLines(source),title+' package lines');
+      const reparsed=parseDocument(edited);
+      assert.equal(reparsed.start+reparsed.blocks.join('')+reparsed.end,edited,title+' edited round-trip');
+      assert.ok(reparsed.start.includes(title+' E'),title+' title edit kept');
+      assert.ok(reparsed.blocks.join('').includes('Edited line.'),title+' body edit kept');
+    }
+    writeFileSync(join(directory,'mixed.tex'),
+      step8Edit('混排 Mixed Title','中文与 English 混排。\n\nSecond paragraph 第二段。'));
+    const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error','mixed.tex'],
+      {cwd:directory,encoding:'utf8'});
+    assert.equal(result.status,0,result.stdout+result.stderr);
+    assert.doesNotMatch(readFileSync(join(directory,'mixed.log'),'utf8'),/Undefined control sequence/);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});

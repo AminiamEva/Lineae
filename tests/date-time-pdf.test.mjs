@@ -44,11 +44,11 @@ function assertSourceKeepsMacros(source,label){
   assert.ok(parsed,label+' parses');
   const furniture=readPageFurniture(parsed.start,'','xelatex');
   const written=writePageFurniture(parsed.start,furniture,'xelatex');
-  for(const macro of [String.raw`\today`,String.raw`\DTMnow`,String.raw`\DTMdate`,String.raw`\DTMcurrenttime`,String.raw`\DTMweekdayname`,String.raw`\now`,String.raw`\weekday`,String.raw`\monthname`]){
+  for(const macro of [String.raw`\today`,String.raw`\DTMnow`,String.raw`\DTMdate`,String.raw`\DTMcurrenttime`,String.raw`\DTMweekdayname`,String.raw`\now`,String.raw`\thistime`,String.raw`\weekday`,String.raw`\monthname`]){
     if(parsed.start.includes(macro))assert.match(written,new RegExp(macro.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')),`${label} furniture keeps ${macro}`);
   }
   const body=parsed.blocks.map(block=>importBlocks(block,{documentClass:'article'})).flat().map(node=>serialize(node)).join('');
-  for(const macro of [String.raw`\today`,String.raw`\DTMnow`,String.raw`\DTMdate`,String.raw`\DTMcurrenttime`,String.raw`\DTMweekdayname`,String.raw`\now`,String.raw`\weekday`,String.raw`\monthname`]){
+  for(const macro of [String.raw`\today`,String.raw`\DTMnow`,String.raw`\DTMdate`,String.raw`\DTMcurrenttime`,String.raw`\DTMweekdayname`,String.raw`\now`,String.raw`\thistime`,String.raw`\weekday`,String.raw`\monthname`]){
     if(body.includes(macro))assert.match(body,new RegExp(macro.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')),`${label} body keeps ${macro}`);
   }
 }
@@ -60,6 +60,8 @@ const cases=[
   {file:'date-step12-datetime2-sep.tex',macros:[String.raw`\today`,String.raw`\DTMnow`,String.raw`\DTMcurrentzone`,String.raw`\DTMdate{2024-02-29}`]},
   {file:'date-step12-datetime2-iso.tex',macros:[String.raw`\today`,String.raw`\DTMnow`,String.raw`\DTMdate{2024-02-29}`]},
   {file:'date-step12-time.tex',macros:[String.raw`\now`]},
+  {file:'date-step12-scrtime.tex',macros:[String.raw`\thistime`,String.raw`\thistime*`],minutes:845},
+  {file:'date-step12-scrtime-12h.tex',macros:[String.raw`\thistime`],minutes:845},
   {file:'date-step12-ctex.tex',macros:[String.raw`\today`],skipPdfText:true},
 ];
 
@@ -71,10 +73,11 @@ test('XeLaTeX date/time packages expand title, header and body from the compile 
     for(const item of cases){
       const source=readFileSync(join(here,'fixtures',item.file),'utf8');
       const profile=readDateTimeProfile(source);
+      const caseClock=item.minutes===undefined?clock:normalizeClock({year:2024,month:2,day:29,minutes:item.minutes});
       const pdf=compile(source,dir);
       const text=normalize(pdfText(pdf));
       for(const macro of item.macros){
-        const expected=normalize(expandDateTimeMacros(macro,profile,clock));
+        const expected=normalize(expandDateTimeMacros(macro,profile,caseClock));
         if(!item.skipPdfText)assert.ok(text.includes(expected),`${item.file} PDF contains ${JSON.stringify(expected)}`);
       }
       if(item.skipPdfText){
@@ -84,6 +87,32 @@ test('XeLaTeX date/time packages expand title, header and body from the compile 
       }
       assertSourceKeepsMacros(source,item.file);
     }
+  }finally{
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+test('scrtime prints the compile clock and a recompile with another \\time changes',{
+  skip:!available&&'xelatex + poppler required',
+},()=>{
+  const dir=mkdtempSync(join(tmpdir(),'lineae-date-'));
+  try{
+    const source=readFileSync(join(here,'fixtures','date-step12-scrtime.tex'),'utf8');
+    const first=normalize(pdfText(compile(source,dir)));
+    const second=normalize(pdfText(compile(source.replace('\\time=845','\\time=545'),dir)));
+    assert.ok(first.includes('TIME: 14:05'),'first compile uses \\time=845');
+    assert.ok(second.includes('TIME: 9:05'),'second compile uses \\time=545');
+    assert.notEqual(first,second,'the same document recompiles to another hour');
+    // The sampled hour never reaches the editor: furniture and body export
+    // still hold the macros, byte for byte.
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,'round-trip');
+    const written=writePageFurniture(parsed.start,readPageFurniture(parsed.start,'','xelatex'),'xelatex');
+    assert.ok(written.includes(String.raw`\thistime`),'furniture keeps \\thistime');
+    assert.doesNotMatch(written,/14:05/,'no sampled clock in the furniture');
+    const body=parsed.blocks.map(block=>importBlocks(block,{documentClass:'article'})).flat()
+      .map(node=>serialize(node)).join('');
+    assert.ok(body.includes(String.raw`\thistime*`),'body keeps \\thistime*');
   }finally{
     rmSync(dir,{recursive:true,force:true});
   }

@@ -611,3 +611,23 @@ test('kernel list geometry follows the class size and column mode', () => {
   assert.equal(two.leftmargins[1], '21.9178pt');
   assert.equal(listGeometryFor('\\documentclass{minimal}'), null);
 });
+
+test('scrextend title keys only exist with extendedfeature=title', () => {
+  const enabled = (host, load) => typesetProfile(`\\documentclass{${host}}\n${load}`).titlepageEnabled;
+  // P996: without the feature the package changes no title behaviour, even
+  // when a titlepage option is spelled out.
+  assert.equal(enabled('article', String.raw`\usepackage{scrextend}`), false);
+  assert.equal(enabled('article', String.raw`\usepackage[titlepage]{scrextend}`), false);
+  // P569: the feature activates KOMA's title keys on the stock host.
+  assert.equal(enabled('article', String.raw`\usepackage[extendedfeature=title]{scrextend}`), false);
+  assert.equal(enabled('article', String.raw`\usepackage[extendedfeature=title,titlepage]{scrextend}`), true);
+  assert.equal(enabled('article', String.raw`\usepackage[extendedfeature=title,titlepage=false]{scrextend}`), false);
+  assert.equal(enabled('article', String.raw`\usepackage[extendedfeature=title,firstiscover]{scrextend}`), true);
+  // The host class default is kept or overridden, and the class name never
+  // becomes a KOMA class.
+  assert.equal(enabled('book', String.raw`\usepackage[extendedfeature=title]{scrextend}`), true);
+  assert.equal(enabled('book', String.raw`\usepackage[extendedfeature=title,notitlepage]{scrextend}`), false);
+  const host = typesetProfile('\\documentclass{book}\n' + String.raw`\usepackage[extendedfeature=title]{scrextend}`);
+  assert.equal(host.className, 'book');
+  assert.equal(host.baseClassName, 'book');
+});

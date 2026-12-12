@@ -515,6 +515,18 @@ function resolvedTitlepageOption(baseClassName, options, stockXe) {
   return ['report', 'book', 'extbook'].includes(baseClassName);
 }
 
+// scrextend's extendedfeature=title activates KOMA's title machinery on any
+// host class; its titlepage key then overrides the class default. Without the
+// feature the package changes no title behaviour (P996), so the key is not read.
+function scrextendTitlepage(preamble) {
+  const load = [...preamble.matchAll(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{[^}]*\bscrextend\b[^}]*\}/g)].at(-1);
+  const options = String(load?.[1] ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  if (!options.includes('extendedfeature=title')) return null;
+  const key = options.findLast(value => /^(?:titlepage|notitlepage|firstiscover)(?:=(?:true|false))?$/.test(value));
+  if (!key) return null;
+  return !/^(?:notitlepage|titlepage=false)$/.test(key);
+}
+
 function abstractLayout(baseClassName, classSize, metrics, normal, options, twocolumn, linespread, indent, headings, stockXe) {
   if (!['article', 'report', 'extarticle'].includes(baseClassName)) return null;
   const data = ABSTRACT_SIZES[classSize];
@@ -888,7 +900,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     // title block; report/book/extbook and an explicit titlepage option do not.
     // KOMA classes resolve their own default (scrartcl false, others true).
     titlepageEnabled: classSizeAuthoritative
-      ? (komaText ? komaText.titlepage : resolvedTitlepageOption(baseClassName, options, stockXe)) : false,
+      ? (scrextendTitlepage(preamble) ?? (komaText ? komaText.titlepage : resolvedTitlepageOption(baseClassName, options, stockXe))) : false,
     // KOMA parskip modes replace the first-line indent with inter-paragraph
     // glue: half = .5\baselineskip, full = \baselineskip of the class size.
     ...(komaText && komaText.parskip !== 'off'
