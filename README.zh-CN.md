@@ -63,6 +63,8 @@
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="多文件项目" width="100%"></p>
 
+[LaTeX 命令支持清单](docs/supported-commands.md)
+
 ## 开始使用
 
 **网页版：** 访问 [lineae.aminiam.com](https://lineae.aminiam.com/) 即可使用。

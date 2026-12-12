@@ -2,6 +2,7 @@ import {sourceOnlyRegions,paintSourceOnly} from '../typesetting/rtex/source-only
 import {compareProseBreaks} from '../typesetting/rtex/compare-prose-breaks.mjs';
 import {paragraphFrame} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {warmRows} from '../typesetting/rtex/warm-rows.mjs';
+import {luaCtexCompiler} from '../typesetting/rtex/lua-ctex-compiler.mjs';
 import {suppliedBibliography} from '../typesetting/rtex/supplied-bibliography.mjs';
 import {nativeEventOrder,nativeLayoutDelivery} from '../typesetting/rtex/frame-stream.mjs';
 import {CSS_PER_SP} from '../typesetting/rtex/page-pixels.mjs';
@@ -1278,7 +1279,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       while(active && attempt===generation && wantedSnapshot?.signature!==sentSnapshot?.signature) {
         const snapshot=wantedSnapshot;
         const changedEntry=snapshot.mainFile!==sentSnapshot.mainFile;
-        const files=!changedEntry&&snapshot.dependencySignature===sentSnapshot.dependencySignature?undefined:snapshot.compilerFiles;
+        const files=!changedEntry&&snapshot.compilerKey===sentSnapshot.compilerKey&&snapshot.dependencySignature===sentSnapshot.dependencySignature?undefined:snapshot.compilerFiles;
         const sample=pendingLatency;
         const result=await invoke('native_tex_update',{sessionId:session,source:snapshot.compilerSource,files,
           mainFile:changedEntry?snapshot.mainFile:undefined,spanPaths:spanPaths(snapshot)});
@@ -1313,10 +1314,16 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   async function readSnapshot() {
     const input=getSnapshot?await getSnapshot():{source:getSource(),mainFile:'main.tex'};
     const snapshot=getSnapshot&&engineToggle?withEmptyWritingPaper(input):input;
-    const bibliography=suppliedBibliography(snapshot);
-    return {...snapshot,authoredSource:input.source,signature:snapshot.signature??snapshot.source,bibliography,
-      compilerSource:bibliography?bibliography.compileText(snapshot.source):snapshot.source,
-      compilerFiles:bibliography?.files??snapshot.files};
+    const lua=luaCtexCompiler(snapshot);
+    const compiled=lua?{...snapshot,source:lua.compileText(snapshot.source),files:lua.files}:snapshot;
+    const bibliography=suppliedBibliography(compiled);
+    const compileText=text=>{
+      const adapted=lua?lua.compileText(text):text;
+      return bibliography?bibliography.compileText(adapted):adapted;
+    };
+    return {...snapshot,authoredSource:input.source,signature:snapshot.signature??snapshot.source,compileText,compilerKey:lua?.key,
+      compilerSource:compileText(snapshot.source),
+      compilerFiles:bibliography?.files??compiled.files};
   }
   function needsHanMetrics(){
     return !singleDom && active && engineToggle && !richComposition?.isConnected && isDocumentMode() &&
@@ -1355,7 +1362,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const warm=warmProse?.versions.source_revision===sourceRevision ? warmProse : null;
       if(!warm && (layout.versions.source_revision!==sourceRevision || layout.convergence?.state!=='Converged'))return;
       if(publishedProse?.doc===doc && publishedProse.layout===layout && publishedProse.warm===warm)return;
-      let owners=bindRichSpans(snapshot.richBindings,lastSpans),replacement;
+      let owners=bindRichSpans(snapshot.richBindings,lastSpans,{groupProse:!warm}),replacement;
       if(warm){
         const owner=owners.get(warm.par_id);
         if(!owner || owner.listParagraphs || owner.table)return;
@@ -1635,10 +1642,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           return;
         }
         try {
-          const bibliography=snapshot.bibliography;
+          const compileText=snapshot.compileText;
           const frames=await invoke('native_tex_observe_formula',{...stamp,
-            projection:bibliography?bibliography.compileText(prepared.projection):prepared.projection,
-            files:bibliography?prepared.files?.map(file=>({...file,source:bibliography.compileText(file.source)})):prepared.files});
+            projection:compileText(prepared.projection),
+            files:prepared.files?.map(file=>({...file,source:compileText(file.source)}))});
           if(!currentStamp())return;
           projection=await positions.read(prepared.key,currentStamp);
           if(!projection||!currentStamp())return;

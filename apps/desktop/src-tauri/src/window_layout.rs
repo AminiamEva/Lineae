@@ -24,6 +24,22 @@ fn window_error(error: tauri::Error) -> String {
     error.to_string()
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn macos_titlebar_height(window: WebviewWindow) -> Result<f64, String> {
+    extern "C" {
+        fn lineae_macos_titlebar_height(webview: *mut std::ffi::c_void) -> f64;
+    }
+    let (send, height) = tokio::sync::oneshot::channel();
+    window
+        .with_webview(move |webview| {
+            // AppKit points match the editor's CSS pixels, including on Retina.
+            let _ = send.send(unsafe { lineae_macos_titlebar_height(webview.inner()) });
+        })
+        .map_err(window_error)?;
+    height.await.map_err(|error| error.to_string())
+}
+
 fn frame(window: &WebviewWindow) -> Result<Frame, String> {
     Ok(Frame {
         position: window.outer_position().map_err(window_error)?,

@@ -12,12 +12,27 @@ module.exports=async function(context,url) {
       name:'xelatex-source-fallback.tex',mimeType:'text/plain',buffer:Buffer.from(fixture),
     });
     const status=page.locator('.document-status-problems');
+    const panel=page.locator('.tex-problems');
+    await status.waitFor({state:'hidden'});
+    await panel.waitFor({state:'hidden'});
+    await page.locator('[data-source-mode=source]').click();
     await status.waitFor();
+    assert.equal(await status.getAttribute('aria-expanded'),'false');
+    assert.ok(await status.evaluate(button=>button.nextElementSibling.matches('.document-status-counts') &&
+      getComputedStyle(button.nextElementSibling).borderInlineStartWidth==='1px'));
     assert.match(await status.textContent(),/4/);
     assert.equal(await status.locator('[data-severity=error]').count(),0);
     await status.click();
-    const panel=page.locator('.tex-problems');
     await panel.waitFor();
+    assert.ok(await panel.evaluate(node=>{
+      const dock=node.parentElement;
+      return dock.previousElementSibling.id==='project-toggle' && dock.nextElementSibling.id==='project-search-toggle' &&
+        node.getBoundingClientRect().bottom<=dock.getBoundingClientRect().top;
+    }));
+    await page.keyboard.press('Escape');
+    await panel.waitFor({state:'hidden'});
+    assert.ok(await status.evaluate(button=>button===document.activeElement));
+    await status.click();
     assert.equal(await panel.locator('.tex-problem[data-severity=warning]').count(),4);
     const cd=panel.locator('.tex-problem').filter({hasText:'· CD'});
     assert.match(await cd.locator('.tex-problem-location').textContent(),new RegExp(cdLine+':1'));
@@ -47,11 +62,39 @@ module.exports=async function(context,url) {
     await page.keyboard.press('Enter');
     await page.waitForFunction(line=>[...document.querySelectorAll('.tex-problem-location')]
       .some(location=>location.textContent.endsWith(' '+line+':1')),cdLine+1);
+    await page.locator('[data-source-mode=body]').click();
+    await panel.waitFor({state:'hidden'});
+    await status.waitFor({state:'hidden'});
+    await page.locator('[data-source-mode=split]').click();
+    await status.waitFor();
+    assert.equal(await status.getAttribute('aria-expanded'),'false');
 
     await page.locator('input[type=file]').setInputFiles({
       name:'clean.tex',mimeType:'text/plain',buffer:Buffer.from('\\begin{document}\n$x$\n\\end{document}\n'),
     });
-    await status.waitFor({state:'hidden'});
-    await panel.waitFor({state:'hidden'});
+    for(const mode of ['source','split']){
+      await page.locator('[data-source-mode='+mode+']').click();
+      await status.waitFor();
+      assert.equal(await status.textContent(),'Problems 0');
+      await status.click();
+      await panel.getByText('No problems found').waitFor();
+      await page.keyboard.press('Escape');
+      await panel.waitFor({state:'hidden'});
+    }
+    await page.locator('[data-source-mode=source]').click();
+    const input=page.locator('.tex-code .cm-content');
+    await input.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('\\begin{document}\n} \\label{x}\\label{x}\n\\end{document}\nunused');
+    await status.click();
+    for(const severity of ['error','warning','info']){
+      await panel.locator('.tex-problem[data-severity='+severity+']').waitFor();
+    }
+    await panel.locator('[data-severity=error] .tex-problem-jump').click();
+    assert.equal(await page.evaluate(()=>getSelection().toString()),'}');
+    await page.keyboard.press('Backspace');
+    await panel.locator('[data-severity=error]').waitFor({state:'detached'});
+    await panel.locator('[data-severity=info] .tex-problem-jump').click();
+    assert.equal(await page.evaluate(()=>getSelection().toString()),'unused');
   } finally { await page.close(); }
 };

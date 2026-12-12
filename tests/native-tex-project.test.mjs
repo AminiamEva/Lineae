@@ -412,3 +412,21 @@ test('a published bibliography is a compiler-only input with stable editor offse
   assert.equal(view.files.at(-1).path,'lb1.ltx');
   assert.equal(new TextDecoder().decode(Uint8Array.from(view.files[2].bytes)),view.compileText(text));
 });
+
+test('CTeX Lua compiler preserves source addresses across package compatibility edits',async()=>{
+  const {luaCtexCompiler}=await import('../apps/web/src/typesetting/rtex/lua-ctex-compiler.mjs');
+  const source=String.raw`\documentclass{ctexart}
+\usepackage{breqn}
+\usepackage{xeCJK}
+\begin{document}
+正文\verb|\usepackage{xeCJK}|
+\end{document}`;
+  const snapshot={source,mainFile:'main.tex',files:[]};
+  const compiler=luaCtexCompiler(snapshot),result=compiler.compileText(source);
+  assert.equal(result.indexOf('正文'),source.indexOf('正文'));
+  assert.equal(result.slice(result.indexOf('正文')),source.slice(source.indexOf('正文')));
+  assert.ok(result.includes('{'+compiler.key+'}'));
+  assert.equal(compiler.files.at(-1).path,compiler.key+'.sty');
+  assert.equal(luaCtexCompiler({...snapshot,source:source.replace('ctexart','article')}),null);
+  assert.equal(snapshot.files.length,0);
+});

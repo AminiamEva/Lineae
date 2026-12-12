@@ -15,6 +15,21 @@ function shape(name, attributes = {}) {
   return element;
 }
 
+function publishMarks(group, next) {
+  let current=group.firstChild;
+  for(const mark of [...next.childNodes]){
+    const following=current?.nextSibling;
+    if(!current)group.append(mark);
+    else if(!mark.isEqualNode(current))current.replaceWith(mark);
+    current=following;
+  }
+  while(current){
+    const following=current.nextSibling;
+    current.remove();
+    current=following;
+  }
+}
+
 function paragraphTail(container, range) {
   // Follow the last rendered content in DOM order. A layout widget after
   // punctuation can sit below its glyph and look like a later line.
@@ -45,6 +60,9 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
   const overlay = shape('svg', { class:'space-overlay', 'aria-hidden':'true' });
   const activeBoxOverlay = shape('g');
   const marksOverlay = shape('g');
+  let blockMarks = new Map();
+  let measured = new WeakMap();
+  const labels = shape('g');
   const preeditCaret = shape('rect', {class:'preedit-caret', fill:'currentColor', visibility:'hidden'});
   overlay.append(activeBoxOverlay, marksOverlay, preeditCaret);
   page.append(overlay);
@@ -342,6 +360,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     marksOverlay.style.display=visible?'':'none';
     if (!visible) {
       marksOverlay.replaceChildren();
+      blockMarks.clear();
       return;
     }
     const width=page.clientWidth;
@@ -354,7 +373,8 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     const visibleBottom=Math.min(height,(Math.min(screen,viewport?.bottom??screen)-pageRect.top+screen)/zoom);
     // The marks are already in unzoomed CSS pixels. An SVG viewBox would
     // rescale and center them when pagination changes the sheet height.
-    const marks=document.createDocumentFragment();
+    const nextBlocks=new Map();
+    const updates=new Map();
     const color='var(--lineae-formatting-mark)';
     const range=document.createRange();
     const local=rect=>({
@@ -380,6 +400,14 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       if(block.closest('[data-project-region]')&&(!block.getClientRects().length||getComputedStyle(block).visibility==='hidden'))continue;
       const bounds=local(block.getBoundingClientRect());
       if(bounds.bottom<visibleTop || bounds.top>visibleBottom || bounds.right<0 || bounds.left>width)continue;
+      const previous=blockMarks.get(block);
+      const geometry=[zoom,width,bounds.left,bounds.top,bounds.right,bounds.bottom,
+        Math.max(bounds.top,visibleTop),Math.min(bounds.bottom,visibleBottom)].join('|');
+      if(previous && measured.get(block)===geometry){
+        nextBlocks.set(block,previous);
+        continue;
+      }
+      const marks=document.createDocumentFragment();
       if (block.tagName==='P') {
         const style=getComputedStyle(block);
         const lineHeight=Number.parseFloat(style.lineHeight)||20;
@@ -453,7 +481,12 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
           }
         }
       }
+      measured.set(block,geometry);
+      const group=previous??shape('g');
+      updates.set(group,marks);
+      nextBlocks.set(block,group);
     }
+    const marks=document.createDocumentFragment();
     const contentLeft=local(editor.view.dom.getBoundingClientRect()).left;
     const label=(text,element)=>{
       const rect=local(element.getBoundingClientRect());
@@ -489,7 +522,22 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       const element=page.querySelector(selector);
       if(element?.textContent.trim())label(text,element);
     }
-    marksOverlay.replaceChildren(marks);
+    // Publish only the paragraphs whose marks actually moved or changed.
+    // Reusing their SVG groups also preserves ink across pagination callbacks.
+    for(const [block,group] of blockMarks)if(!nextBlocks.has(block))group.remove();
+    for(const [group,children] of updates)publishMarks(group,children);
+    blockMarks=nextBlocks;
+    let cursor=marksOverlay.firstChild;
+    const added=document.createDocumentFragment();
+    for(const group of blockMarks.values()){
+      if(group===cursor){
+        if(added.childElementCount)marksOverlay.insertBefore(added,cursor);
+        cursor=cursor.nextSibling;
+      }else added.append(group);
+    }
+    if(added.childElementCount)marksOverlay.insertBefore(added,labels.parentNode?labels:null);
+    if(!labels.isConnected)marksOverlay.append(labels);
+    publishMarks(labels,marks);
     page.dispatchEvent(new Event('lineae-markers-layout'));
   }
   function scheduleCaret(intent=null,activity=false) {
@@ -500,8 +548,8 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
   function rememberEdit() {
     rowDirection=0;
     const doc=editor.state.doc;
-    if (pendingEdit?.doc===doc && performance.now()<pendingEdit.expires) return;
-    pendingEdit={doc,expires:performance.now()+150,origin:textCaret.prepareEdit()};
+    if (pendingEdit?.doc===doc) return;
+    pendingEdit={doc,origin:textCaret.prepareEdit()};
   }
   function scheduleMarks() {
     if (!marksFrame) marksFrame=requestAnimationFrame(drawMarks);
@@ -509,6 +557,10 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
   function scheduleLayout() {
     scheduleCaret();
     scheduleMarks();
+  }
+  function invalidateLayout() {
+    measured=new WeakMap();
+    scheduleLayout();
   }
   function yieldCaret() {
     caretIntent=null;
@@ -525,7 +577,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       const edit=pendingEdit;
       pendingEdit=null;
       if (!composing && !editor.view.composing && caretIntent!=='composition') {
-        if (edit?.doc===transaction.before && performance.now()<edit.expires) {
+        if (edit?.doc===transaction.before) {
           caretOrigin=edit.origin ?? caretOrigin;
           const now=performance.now();
           editBurst=now-lastEditTransactionAt<120?editBurst+1:1;
@@ -606,29 +658,38 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     scheduleCaret('navigate',true);
     if(document.body.classList.contains('native-tex-rich-edit'))scheduleMarks();
   },{signal});
-  document.addEventListener('lineae-desktop-engine',scheduleLayout,{signal});
+  document.addEventListener('lineae-desktop-engine',invalidateLayout,{signal});
   document.addEventListener('pointerdown',()=>{pendingEdit=null;},{capture:true,signal});
   document.addEventListener('visibilitychange',()=>{yieldCaret();scheduleCaret();},{signal});
   window.addEventListener('blur',yieldCaret,{signal});
   window.addEventListener('focus',()=>scheduleCaret(null,true),{signal});
   window.addEventListener('scroll',scheduleLayout,{capture:true,passive:true,signal});
-  window.addEventListener('resize',scheduleLayout,{signal});
+  window.addEventListener('resize',invalidateLayout,{signal});
   // Pagination changes block translations through a stylesheet, which is not
   // observable from the page subtree.
-  window.addEventListener('lineae-layout',()=>{
+  window.addEventListener('lineae-layout',event=>{
+    if(event.detail?.scope!=='paragraph')measured=new WeakMap();
     if(!document.body.classList.contains('native-tex-rich-edit')){scheduleLayout();return;}
     cancelAnimationFrame(marksFrame);drawMarks();scheduleCaret();
   },{signal});
-  paper.addEventListener('load',scheduleLayout,{capture:true,signal});
-  document.fonts?.addEventListener('loadingdone',scheduleLayout,{signal});
+  paper.addEventListener('load',invalidateLayout,{capture:true,signal});
+  document.fonts?.addEventListener('loadingdone',invalidateLayout,{signal});
   textCaret.watchPreferences(()=>scheduleCaret(),signal);
   const observer=new ResizeObserver(scheduleLayout);
   observer.observe(page);
   observer.observe(editor.view.dom);
   // The browser can change the editable DOM during composition before a
   // ProseMirror transaction is emitted. Refresh the visual layer in either case.
-  const contentObserver=new MutationObserver(scheduleLayout);
-  contentObserver.observe(paper,{subtree:true,childList:true,characterData:true});
+  const contentObserver=new MutationObserver(records=>{
+    for(const {target} of records){
+      const element=target.nodeType===Node.ELEMENT_NODE?target:target.parentElement;
+      const block=element?.closest('p,h1,h2,h3,pre');
+      if(block)measured.delete(block);
+      else if(element===page || element===editor.view.dom || element?.querySelector('p,h1,h2,h3,pre'))measured=new WeakMap();
+    }
+    scheduleLayout();
+  });
+  contentObserver.observe(paper,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','data-indent-level']});
   contentObserver.observe(page,{attributes:true,attributeFilter:['style','hidden','data-caret-motion'],childList:true});
   editor.on('destroy',()=>{
     listeners.abort();
