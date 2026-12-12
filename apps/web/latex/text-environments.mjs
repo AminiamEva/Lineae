@@ -32,6 +32,11 @@ const TEXT_ENVIRONMENTS=new Map([
   // the class. It is a distinct environment from titlepage: the provider must
   // be known and the imported node keeps its own name.
   ['titlingpage',{providerPackages:['titling'],classes:new Set(['memoir']),classless:false}],
+  // scrlttr2's letter env: \begin{letter}[options]{recipient}. The recipient
+  // and letter keys stay in environmentSource; \opening/\closing/\setkomavar
+  // paragraphs stay Raw (protected) and only blank-line-separated prose parts
+  // become editable. No letter state machine is rebuilt here.
+  ['letter',{classes:new Set(['scrlttr2']),classless:false,optional:1,arguments:1}],
   // \list has two mandatory arguments; trivlist has none. Both keep their
   // source and only the body becomes editable, never a guessed <ul>.
   ['list',{arguments:2}],

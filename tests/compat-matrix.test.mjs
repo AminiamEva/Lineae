@@ -190,6 +190,11 @@ const EXPECTED_RAW = new Set([
   'custom-step14-para.tex',                        // provider unresolved in project chain
   'custom-step14-prepareformargin.tex',            // KOMA local example, Raw
   'titlepage-textpos-step11.tex',                  // titlepage-level textpos sample
+  'xelatex-2b/letter-valid.tex',                   // \letter env needs the scrlttr2 class to leave Raw
+  'xelatex-2b/letter-version.tex',
+  'xelatex-2b/letter-visualize.tex',
+  'xelatex-2b/letter-komaold.tex',
+  'xelatex-2b/letter-komaold-sections.tex',
 ]);
 
 const fixtures = resolve('tests/fixtures');

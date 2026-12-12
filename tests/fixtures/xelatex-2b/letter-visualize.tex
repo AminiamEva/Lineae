@@ -1,0 +1,16 @@
+\documentclass[visualize]{scrlttr2}
+\setkomavar{fromname}{Jane Doe}
+\setkomavar{fromaddress}{Example Street 2\\54321 Exampletown}
+\setkomavar{subject}{A letter subject}
+\setkomafont{field}{\color{yellow}}
+\showfields{head,address,location,refline,foot}
+\date{December 12, 2026}
+\begin{document}
+\begin{letter}{Kevin Mustermann\\Musterstra\ss e 1\\12345 Musterstadt}
+\opening{Dear Kevin,}
+This is the letter body. \textbf{Bold text.}
+
+Second body paragraph in English.
+\closing{Kind regards}
+\end{letter}
+\end{document}

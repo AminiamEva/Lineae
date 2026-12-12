@@ -71,8 +71,11 @@ function komaPaperSize(value) {
   return width <= height ? [width, height] : [height, width];
 }
 
-const KOMA_CLASSES = new Set(['scrartcl', 'scrreprt', 'scrbook', 'scrguide']);
-const KOMA_TWOSIDE = { scrartcl: false, scrreprt: false, scrbook: true, scrguide: true };
+const KOMA_CLASSES = new Set(['scrartcl', 'scrreprt', 'scrbook', 'scrguide', 'scrlttr2']);
+// scrlttr2 defaults to 12pt (scrkernel-fonts: \@ptsize{12}); the sectioned
+// KOMA classes default to 11pt.
+const KOMA_DEFAULT_SIZE = { scrlttr2: 12 };
+const KOMA_TWOSIDE = { scrartcl: false, scrreprt: false, scrbook: true, scrguide: true, scrlttr2: false };
 // Non-KOMA classes need an explicit literal \usepackage{typearea} record.
 const STOCK_CLASSES = { article: false, report: false, book: true, extarticle: false, extbook: true };
 
@@ -208,7 +211,7 @@ export function typeareaRegisters(preamble = '') {
     },
   };
   Object.assign(style, {
-    fontSize: koma ? 11 : 10,
+    fontSize: KOMA_DEFAULT_SIZE[raw] ?? (koma ? 11 : 10),
     twoside: koma ? KOMA_TWOSIDE[raw] : STOCK_CLASSES[stock],
     twocolumn: false, semi: false, bcor: 0, div: 0, orientation: 'portrait',
     mpinclude: false, hincl: false, fincl: false,

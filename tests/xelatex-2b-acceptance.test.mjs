@@ -25,6 +25,8 @@ import {typeareaRegisters,memoirRegisters} from '../apps/web/latex/typearea.mjs'
 import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
 import {readPageFurniture,pageFurnitureText,scrHeadingMarks} from '../apps/web/latex/page-furniture.mjs';
 import {readPageSetup,writePageSetup,PAGE_PAPERS} from '../apps/web/latex/geometry.mjs';
+import {serialize} from '../apps/web/src/editor/latex-codec.js';
+import {serializeTextEnvironment} from '../apps/web/latex/text-environments.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const breakdown=readFileSync(join(here,'..','docs','xelatex-documentclass-audit','02-work-breakdown.md'),'utf8');
@@ -124,6 +126,7 @@ const pdftotext=(()=>{try{
   return existsSync(binary)?binary:'pdftotext';
 }catch{return 'pdftotext';}})();
 const havePdftotext=()=>{try{execFileSync(pdftotext,['-v'],{stdio:'ignore'});return true;}catch(error){return error.code!=='ENOENT'&&error.code!=='EACCES';}};
+const havePyMuPDF=()=>{try{execFileSync('python',['-c','import pymupdf'],{stdio:'ignore'});return true;}catch{return false;}};
 
 test('memoir controls compile under real XeLaTeX',{skip:!haveXeLaTeX()},()=>{
   const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
@@ -1601,5 +1604,194 @@ test('step 9 memoir title and body edits round-trip in Chinese, English and mixe
       {cwd:directory,encoding:'utf8'});
     assert.equal(result.status,0,result.stdout+result.stderr);
     assert.doesNotMatch(readFileSync(join(directory,'mixed.log'),'utf8'),/Undefined control sequence/);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+// Step 10 scrlttr2: the class is a letter, not a sectioned article. The five
+// breakdown rows pin the letter profile, the typearea page the class shares
+// with scrartcl 12pt, and the fold/field furniture measured on XeLaTeX 2026.
+const step10Rows=[
+  // file, letter flags, unsupported class options
+  ['letter-valid.tex',{lco:[],visualize:false,version:null},[]],
+  ['letter-version.tex',{lco:[],visualize:false,version:'last'},[]],
+  ['letter-visualize.tex',{lco:['visualize'],visualize:true,version:null},[]],
+  ['letter-komaold.tex',{lco:['KOMAold'],visualize:false,version:null},[]],
+  ['letter-komaold-sections.tex',{lco:['KOMAold'],visualize:false,version:null},['sections']],
+];
+// Measured scrlttr2 12pt A4 registers; identical to scrartcl 12pt because both
+// classes hand the page to the same typearea defaults.
+const step10Registers={textWidth:29368710,textHeight:41648128,oddsidemargin:158499,
+  topmargin:-2734451,headHeight:1187840,headSep:1425408,footSkip:3325952};
+
+test('step 10 scrlttr2 is a letter profile with the measured typearea page',()=>{
+  for(const [file,letter,unsupported] of step10Rows){
+    const source=readFileSync(fixture(file),'utf8');
+    assert.deepEqual(classDeclaration(source).unsupportedClassOptions,unsupported,file+' options');
+    const counters=counterProfile(source);
+    assert.deepEqual(counters.letter,letter,file+' letter flags');
+    // The letter class defines no \section, so no KOMA heading or chapter
+    // profile may leak into the block model from scrartcl/scrreprt.
+    assert.equal(counters.chapters,false,file+' no chapters');
+    assert.equal(counters.koma,undefined,file+' no koma text keys');
+    const typeset=typesetProfile(source);
+    assert.equal(typeset.classSize,12,file+' default size');
+    assert.equal(typeset.classSizeAuthoritative,true,file+' authoritative');
+    assert.equal(typeset.headingParameters,null,file+' no headings');
+    assert.equal(typeset.titlepageEnabled,false,file+' no titlepage');
+    assert.equal(typeset.pageStyle,'plain',file+' page style');
+    assert.equal(typeset.paragraphContext.frame,'class',file+' frame');
+    assert.equal(typeset.paragraphContext.lineWidth,'446.4567pt',file+' line width');
+    assert.equal(typeset.paragraphContext.parIndent,'11.9552pt',file+' indent');
+    assert.equal(typeset.paragraphContext.baselineSkip,'14.4458pt',file+' baseline');
+    const registers=typeareaRegisters(source);
+    assert.ok(registers&&!registers.diagnostics.length,file+' registers');
+    for(const [key,value] of Object.entries(step10Registers))
+      assert.equal(registers[key],value,file+' '+key);
+    assert.equal(typeset.pageLayout.paper,'a4',file+' paper');
+    assert.equal(Math.round(typeset.pageLayout.textWidth*65536),registers.textWidth,file+' width');
+    assert.equal(Math.round(typeset.pageLayout.textHeight*65536),registers.textHeight,file+' height');
+    assert.equal(Math.round(typeset.pageLayout.leftMargin*65536),registers.left,file+' left');
+    assert.equal(Math.round(typeset.pageLayout.topMargin*65536),registers.top,file+' top');
+  }
+});
+
+const step10Letter=(lco,body)=>String.raw`\documentclass[`+lco+String.raw`]{scrlttr2}
+\setkomavar{fromname}{Jane Doe}
+\setkomavar{fromaddress}{Example Street 2\\54321 Exampletown}
+\setkomavar{subject}{A letter subject}
+\date{December 12, 2026}
+\begin{document}
+\begin{letter}{Kevin Mustermann\\Musterstra\ss e 1\\12345 Musterstadt}
+\opening{Dear Kevin,}
+`+body+String.raw`
+\closing{Kind regards}
+\end{letter}
+\end{document}
+`;
+
+test('step 10 letter body edits keep the variables, recipient and LCO bytes',()=>{
+  const variants=[
+    ['中文正文','第一段中文，公式 $E=mc^2$。\n\n第二段中文需要编辑。\n\n第三段中文收尾。'],
+    ['English body','First English paragraph.\n\nSecond English paragraph.\n\nThird English paragraph.'],
+    ['混排 body','第一段中文 mixed English.\n\nSecond paragraph 第二段混排。\n\n第三段 third paragraph.'],
+  ];
+  for(const [name,body] of variants){
+    const source=step10Letter('version=last,KOMAold',body);
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,name+' round-trip');
+    const {nodes}=step9Import(source);
+    assert.equal(nodes.length,1,name+' one block');
+    const letter=nodes[0];
+    assert.equal(letter.attrs.latexEnvironment,'letter',name+' env');
+    // Opening and closing paragraphs are Raw; only the blank-line isolated
+    // prose between them is editable, never the letter's transaction fields.
+    const parts=letter.attrs.environmentSource.parts;
+    assert.deepEqual(parts.map(part=>part.protected),[true,false,true],name+' parts');
+    assert.equal(serializeTextEnvironment(letter,serialize),parsed.blocks[0],name+' unchanged');
+    const part=parts[1],original=letter.attrs.environmentSource.source.slice(part.from,part.to);
+    letter.content[part.index].content[0].text+=' Edited.';
+    const edited=serializeTextEnvironment(letter,serialize);
+    assert.equal(edited,parsed.blocks[0].replace(original,original+' Edited.'),name+' splice');
+    const document=parsed.start+edited+parsed.end;
+    for(const kept of [String.raw`[version=last,KOMAold]`,String.raw`\setkomavar{fromname}{Jane Doe}`,
+      String.raw`\setkomavar{fromaddress}{Example Street 2\\54321 Exampletown}`,
+      String.raw`Kevin Mustermann\\Musterstra\ss e 1`,String.raw`\opening{Dear Kevin,}`,
+      String.raw`\closing{Kind regards}`])
+      assert.ok(document.includes(kept),name+' keeps '+kept);
+    // A changed protected part refuses the splice; the export keeps the saved
+    // bytes instead of rebuilding the letter from the edited tree.
+    const fresh=step9Import(source).nodes[0];
+    fresh.content[fresh.attrs.environmentSource.parts[0].index].attrs.source=String.raw`\opening{Changed,}`;
+    assert.equal(serializeTextEnvironment(fresh,serialize),null,name+' refuses');
+    assert.equal(serialize(fresh),parsed.blocks[0],name+' saved source');
+  }
+});
+
+test('step 10 five scrlttr2 fixtures compile to the measured letter sheet',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    for(const [file] of step10Rows)copyFileSync(fixture(file),join(directory,file));
+    for(const [file] of step10Rows)step9Compile(directory,file.replace(/\.tex$/,''));
+    for(const [file] of step10Rows){
+      const name=file.replace(/\.tex$/,'');
+      const page=step9Pages(directory,name).join(' ');
+      // Xpdf pdftotext writes Latin-1, so the sharp s is compared on the
+      // PyMuPDF side; the ASCII address lines are enough here.
+      for(const expected of ['Jane Doe','Example Street 2','54321 Exampletown','Kevin Mustermann',
+        '12345 Musterstadt','December 12, 2026','A letter subject',
+        'Dear Kevin,','This is the letter body. Bold text.','Second body paragraph in English.',
+        'Kind regards'])
+        assert.ok(page.includes(expected),file+' shows '+expected);
+      // Page one is the letter head: \pagemark belongs to continuation pages.
+      const raw=spawnSync(pdftotext,[name+'.pdf','-'],{cwd:directory,encoding:'utf8',maxBuffer:1<<24}).stdout;
+      assert.ok(!raw.split(/\f/)[0].split(/\r?\n/).includes('1'),file+' no page number');
+    }
+    // DIN keeps the joined backaddress line above the rule; KOMAold suppresses
+    // it and moves the fold marks to its own positions.
+    assert.ok(step9Pages(directory,'letter-valid').join(' ')
+      .includes('Jane Doe, Example Street 2, 54321 Exampletown'),'DIN backaddress line');
+    assert.ok(!step9Pages(directory,'letter-komaold').join(' ')
+      .includes('Jane Doe, Example Street 2, 54321 Exampletown'),'KOMAold backaddress off');
+    const log=file=>readFileSync(join(directory,file.replace(/\.tex$/,'.log')),'utf8');
+    assert.match(log('letter-visualize.tex'),/loading of LCO via class option `visualize'/);
+    for(const file of ['letter-komaold.tex','letter-komaold-sections.tex'])
+      assert.match(log(file),/loading of LCO via class option `KOMAold'/);
+    for(const file of ['letter-valid.tex','letter-version.tex','letter-visualize.tex','letter-komaold.tex'])
+      assert.doesNotMatch(log(file),/Unused global option\(s\)/,file+' all options used');
+    // `sections` is not a scrlttr2 key: LaTeX reports it unused and it must not
+    // become a scrartcl-style section definition.
+    assert.match(log('letter-komaold-sections.tex'),/Unused global option\(s\):[\s\S]*?\[sections\]/);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 10 scrlttr2 fold marks and visualize frames match the measured PDF',
+  {skip:!haveXeLaTeX()||!havePyMuPDF()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    for(const [file] of step10Rows)copyFileSync(fixture(file),join(directory,file));
+    for(const [file] of step10Rows)step9Compile(directory,file.replace(/\.tex$/,''));
+    const probe=join(directory,'probe.py');
+    writeFileSync(probe,String.raw`import sys, json
+import fitz
+sys.stdout.reconfigure(encoding='utf-8')
+out = {}
+for name in ['letter-valid', 'letter-version', 'letter-visualize', 'letter-komaold', 'letter-komaold-sections']:
+    doc = fitz.open(sys.argv[1] + '/' + name + '.pdf')
+    page = doc[0]
+    rects = [[round(d['rect'].x0, 1), round(d['rect'].y0, 1), round(d['rect'].x1, 1), round(d['rect'].y1, 1)] for d in page.get_drawings()]
+    out[name] = {'pages': doc.page_count, 'width': round(page.rect.width, 1), 'height': round(page.rect.height, 1), 'rects': rects, 'text': page.get_text()}
+print(json.dumps(out))
+`);
+    const data=JSON.parse(execFileSync('python',[probe,directory],{encoding:'utf8',maxBuffer:1<<24}));
+    const hasRect=(name,rect)=>data[name].rects.some(candidate=>
+      candidate.length===4&&candidate.every((value,index)=>Math.abs(value-rect[index])<=.05));
+    const hasFold=(name,y)=>data[name].rects.some(([x0,start,x1,end])=>
+      Math.abs(start-y)<=.05&&Math.abs(end-y)<=.05&&x0<10&&x1<22);
+    for(const name of Object.keys(data)){
+      assert.equal(data[name].pages,1,name+' pages');
+      assert.equal(data[name].width,595.3,name+' width');
+      assert.equal(data[name].height,841.9,name+' height');
+      // Unicode text (the sharp s is lost to pdftotext's Latin-1 output).
+      assert.ok(data[name].text.includes('Musterstra\u00dfe 1'),name+' address umlaut');
+    }
+    // DIN: three fold marks plus the backaddress rule.
+    for(const name of ['letter-valid','letter-version']){
+      assert.equal(data[name].rects.length,4,name+' drawing count');
+      for(const y of [297.6,420.9,595.3])assert.ok(hasFold(name,y),name+' fold '+y);
+      assert.ok(hasRect(name,[56.7,146.0,232.6,146.0]),name+' backaddress rule');
+    }
+    // KOMAold: its own tfold/bfold and no backaddress rule.
+    for(const name of ['letter-komaold','letter-komaold-sections']){
+      assert.equal(data[name].rects.length,3,name+' drawing count');
+      for(const y of [293.4,420.9,574.0])assert.ok(hasFold(name,y),name+' fold '+y);
+      assert.ok(!hasRect(name,[56.7,146.0,232.6,146.0]),name+' no backaddress rule');
+    }
+    // visualize draws its field frames around the same letter; they are page
+    // aids, never editable body text.
+    assert.equal(data['letter-visualize'].rects.length,21,'visualize drawing count');
+    for(const rect of [[56.7,22.7,538.6,22.7],[56.7,127.6,297.6,127.6],[56.7,255.1,297.6,255.1],
+      [418.1,127.6,538.6,127.6],[418.1,255.1,538.6,255.1],[74.4,279.2,520.9,279.2],[56.7,753.8,538.6,753.8]])
+      assert.ok(hasRect('letter-visualize',rect),'visualize frame '+rect);
   }finally{rmSync(directory,{recursive:true,force:true});}
 });

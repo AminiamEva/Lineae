@@ -334,8 +334,8 @@ const TEXT_SIZES = {
   17: { normal: 17.28, baseline: 22, indent: 25.92, large: 20.74, largeBaseline: 25, Large: 24.88, LargeBaseline: 30, LARGE: 29.86, LARGEBaseline: 35, huge: 35.83, hugeBaseline: 41, Huge: 42.99, HugeBaseline: 52 },
   20: { normal: 20.74, baseline: 25, indent: 31.11, large: 24.88, largeBaseline: 30, Large: 29.86, LargeBaseline: 35, LARGE: 35.83, LARGEBaseline: 41, huge: 42.99, hugeBaseline: 52, Huge: 51.59, HugeBaseline: 63 },
 };
-const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [], koma: [9, 10, 11, 12], memoir: [9, 10, 11, 12] };
-const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal', scrartcl: 'koma', scrreprt: 'koma', scrbook: 'koma', scrguide: 'koma', memoir: 'memoir' };
+const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [], koma: [9, 10, 11, 12], memoir: [9, 10, 11, 12], letter: [10, 11, 12] };
+const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal', scrartcl: 'koma', scrreprt: 'koma', scrbook: 'koma', scrguide: 'koma', memoir: 'memoir', scrlttr2: 'letter' };
 const MINIMAL_METRICS = { normal: 10, baseline: 12, indent: 20 };
 
 // Class page geometry from size1x.clo/bk1x.clo and extsizes size*.clo, in TeX
@@ -629,7 +629,7 @@ function displayMathLayout(metrics, options, twocolumn) {
 // \geometry) owns the text block. Everything else (macro preamble, packages,
 // language options) is opaque to this context and stays in Source.
 const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook',
-  'scrartcl', 'scrreprt', 'scrbook', 'scrguide', 'memoir']);
+  'scrartcl', 'scrreprt', 'scrbook', 'scrguide', 'memoir', 'scrlttr2']);
 function paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline) {
   const source = texDeclarations(preamble);
   const geometry = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b[^}]*\}/.test(source) || /\\geometry\s*\{/.test(source);
@@ -741,6 +741,8 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const baselineskip = staticFonts ? staticFonts.baseline : readBaselineskip(preamble);
   const classGroup = CLASS_GROUPS[baseClassName] ?? null;
   const koma = classGroup === 'koma';
+  // A letter class owns typearea's page but no sectioning and no title page.
+  const letter = classGroup === 'letter';
   // Class options that steer KOMA text layout (headings, parskip, titlepage,
   // numbers, captions); null for every other class family.
   const komaText = komaTextProfile(options, rawClassName);
@@ -753,10 +755,10 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const sizes = CLASS_SIZES[classGroup] ?? [];
   // The stock classes use unstarred \ProcessOptions, which runs declarations in class order.
   const stockXe = (!engineOverride || engineOverride==='xelatex') && Boolean(CLASS_GROUPS[rawClassName]);
-  const classSize = (koma ? options.map(sizeOption).findLast(size=>sizes.includes(size))
+  const classSize = (koma || letter ? options.map(sizeOption).findLast(size=>sizes.includes(size))
     : stockXe ? sizes.findLast(size=>options.includes(size+'pt'))
     : options.map(sizeOption).findLast(size=>sizes.includes(size))) ?? null;
-  const effectiveClassSize = classSize ?? (koma ? 11 : 10);
+  const effectiveClassSize = classSize ?? (koma ? 11 : letter ? 12 : 10);
   // An unknown class or a size-like option the class does not implement leaves
   // the 10pt display fallback, which must not pose as a legal class size.
   let classSizeAuthoritative = declaration.present && classGroup !== null &&
@@ -807,12 +809,14 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     : options.findLast(option=>/^(?:onecolumn|twocolumn)$/.test(option))==='twocolumn';
   if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
   // KOMA-Script sets \parindent to 1em of \normalsize for every class size,
-  // and the parskip modes cancel the first-line indent instead.
+  // and the parskip modes cancel the first-line indent instead. scrlttr2 keeps
+  // the same 1em indent with parskip off and defines no parskip class keys.
   if (koma && !chinese.enabled) indent = komaText.parskip !== 'off' ? 0 : metrics.normal;
+  if (letter && !chinese.enabled) indent = metrics.normal;
   if (staticFonts?.indent != null && !chinese.enabled) indent = staticFonts.indent;
 
   const pageStyleCommand = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1);
-  const headings = classGroup && classGroup !== 'minimal'
+  const headings = classGroup && classGroup !== 'minimal' && !letter
     ? headingParameters(baseClassName, metrics, komaText) : null;
   const titleStyles=engine==='xelatex'&&headings?xeHeadingStyles(preamble,headings,metrics):null;
   const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockXe,twocolumn);

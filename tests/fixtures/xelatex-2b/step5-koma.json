@@ -129,22 +129,22 @@
    "probe": {"chapter":20.74,"chapterprefix":20.74,"prefix":1,"cbs":"-3.3\\baselineskip -\\parskip","cas":"1.725\\baselineskip plus.115\\baselineskip minus.192\\baselineskip","titlepage":1,"section":14.4,"ps":"0.0pt plus 1.0pt","pi":"10.0pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"15.0pt"}
   },
   "D273": {
-   "unsupported": ["KOMAold"],
+   "unsupported": [],
    "koma": null,
    "className": "scrlttr2",
-   "classSize": 10,
-   "paragraphIndent": "14.9440pt",
+   "classSize": 12,
+   "paragraphIndent": "11.9552pt",
    "paragraphSpacing": null,
    "titlepageEnabled": false,
    "headings": null,
    "chapter": null
   },
   "D274": {
-   "unsupported": ["KOMAold","sections"],
+   "unsupported": ["sections"],
    "koma": null,
    "className": "scrlttr2",
-   "classSize": 10,
-   "paragraphIndent": "14.9440pt",
+   "classSize": 12,
+   "paragraphIndent": "11.9552pt",
    "paragraphSpacing": null,
    "titlepageEnabled": false,
    "headings": null,

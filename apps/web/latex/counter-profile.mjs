@@ -57,6 +57,12 @@ const PAPER_OPTIONS=new Set(['a4paper','a5paper','letterpaper','legalpaper']);
 const LAYOUT_OPTIONS=new Set(['landscape','portrait','onecolumn','twocolumn','oneside','twoside','titlepage','notitlepage','draft','final','leqno','fleqn']);
 const BOOK_OPTIONS=new Set(['openany','openright']);
 const KOMA_CLASSES=new Set(['scrartcl','scrbook','scrreprt','scrlttr2','scrguide']);
+// scrlttr2 is a letter class: its standard sizes are 10/11/12pt and its class
+// options either steer typearea, name an LCO file, or set letter keys. Only the
+// first two groups plus version= are consumed by this profile.
+const LETTER_SIZES=new Set(['10pt','11pt','12pt']);
+// LCO files shipped with KOMA-Script; DIN is also the class default.
+const LETTER_LCO_OPTIONS=new Set(['DIN','KOMAold','visualize']);
 const LANGUAGE_OPTIONS=new Set(['english','ngerman','german','british','american','ukenglish','usenglish']);
 const MEMOIR_LAYOUT_OPTIONS=new Set(['oneside','twoside','onecolumn','twocolumn','openright','openany','openleft','draft','final','leqno','fleqn','ms','showtrims','landscape','portrait','fullptlayout']);
 const MEMOIR_PAPER_OPTIONS=new Set(['a3paper','b5paper','a6paper','executivepaper']);
@@ -140,6 +146,11 @@ function supportedOption(option,className){
   const base=CTEX_CLASSES[className]??className;
   if(base==='minimal')return false;
   if(CTEX_CLASSES[className]&&CTEX_OPTION_KEYS.has(option.split('=')[0].trim()))return true;
+  // The letter class ignores the sectioned KOMA text keys and the book
+  // openany/openright pair; a bare token it does not know is an LCO test in
+  // the class (scrkernel-letterclassoptions), so only the distributed layouts
+  // are reclaimed. `sections` is exactly such an unused global option.
+  if(base==='scrlttr2')return LETTER_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||KOMA_TYPEAREA_OPTIONS.test(option)||LETTER_LCO_OPTIONS.has(option)||/^version\s*=\s*(?:last|first|\d+(?:\.\d+)*)$/i.test(option);
   if(KOMA_CLASSES.has(base))return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option)||KOMA_TYPEAREA_OPTIONS.test(option)||(base==='scrguide'&&LANGUAGE_OPTIONS.has(option))||
     (KOMA_SECTION_CLASSES.has(base)&&KOMA_TEXT_OPTIONS.test(option))||/^version\s*=\s*(?:last|first|\d+(?:\.\d+)*)$/i.test(option);
   if(base==='memoir')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||MEMOIR_PAPER_OPTIONS.has(option)||MEMOIR_LAYOUT_OPTIONS.has(option)||option==='article'||option==='extrafontsizes';
@@ -195,6 +206,13 @@ export function counterProfile(preamble='',engine){
     profile.memoir=memoir;
     profile.formats.book='\\Roman{book}';
     if(memoir.article)profile.resets.equation=profile.resets.figure=profile.resets.table=null;
+  }
+  // The letter class carries no sectioning; its class options either reach
+  // typearea, load an LCO (scrkernel-letterclassoptions) or set a letter key.
+  // The profile records the LCO/version facts and leaves the keys to Source.
+  if(String(className).trim().toLowerCase()==='scrlttr2'){
+    const version=options.map(option=>/^version\s*=\s*(.+)$/i.exec(option)).find(Boolean)?.[1]?.trim()??null;
+    profile.letter={lco:options.filter(option=>LETTER_LCO_OPTIONS.has(option)),visualize:options.includes('visualize'),version};
   }
   for(const command of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)){
     const name=command[1]??command[2],value=group(source,command.index+command[0].length)?.value;
