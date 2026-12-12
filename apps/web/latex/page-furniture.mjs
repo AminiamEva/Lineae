@@ -7,6 +7,7 @@ const PAGE_TOKEN = '@@lineae-page@@';
 const LASTPAGE_TOKEN = '@@lineae-lastpage@@';
 const LEFTMARK_TOKEN = '@@lineae-leftmark@@';
 const RIGHTMARK_TOKEN = '@@lineae-rightmark@@';
+const HEADMARK_TOKEN = '@@lineae-headmark@@';
 const START = '% lineae:furniture:start';
 const END = '% lineae:furniture:end';
 const SLOTS = ['left', 'center', 'right'];
@@ -33,8 +34,10 @@ function pageText(value) {
   let text = String(value ?? '')
     .replace(/\\pageref\s*\{\s*LastPage\s*\}/g, LASTPAGE_TOKEN)
     .replace(/\\thepage\b/g, PAGE_TOKEN)
+    .replace(/\\pagemark\b/g, PAGE_TOKEN)
     .replace(/\\leftmark\b/g, LEFTMARK_TOKEN)
     .replace(/\\rightmark\b/g, RIGHTMARK_TOKEN)
+    .replace(/\\headmark\b/g, HEADMARK_TOKEN)
     .replace(/\\(?:textbf|textit|emph|textsl|textsc|textrm|textsf|texttt)\{([^{}]*)\}/g, '$1')
     .replace(formattingCommands, '')
     .replace(/\\textbackslash\{\}/g, '\\')
@@ -187,6 +190,104 @@ function hasContent(slots) {
   return SLOTS.some(slot => slots[slot].odd || slots[slot].even);
 }
 
+// scrheadings and KOMA's native headings share one layer layout: the running
+// mark sits in the outer head and the page number in the outer foot on
+// two-sided pages; one-sided pages centre both. pagestyleset=standard instead
+// prints the page number in the outer head (scrlayer-scrpage on stock classes).
+function layerFurniture(state, profile, native) {
+  const twoside = Boolean(profile.twoside);
+  const komaSet = native || (profile.scrlayer ? profile.scrlayer.pagestyleset === 'KOMA-Script'
+    : /^scr(?:artcl|reprt|book|guide)$/i.test(profile.baseClassName));
+  state.oddEven = twoside;
+  state.rules.headWidth = '0pt';
+  state.rules.footWidth = '0pt';
+  if (komaSet) {
+    if (twoside) {
+      assignSlot(state.header, 'left', 'even', HEADMARK_TOKEN);
+      assignSlot(state.header, 'right', 'odd', HEADMARK_TOKEN);
+      assignSlot(state.footer, 'left', 'even', PAGE_TOKEN);
+      assignSlot(state.footer, 'right', 'odd', PAGE_TOKEN);
+    } else {
+      assignSlot(state.header, 'center', 'both', HEADMARK_TOKEN);
+      assignSlot(state.footer, 'center', 'both', PAGE_TOKEN);
+    }
+  } else if (twoside) {
+    assignSlot(state.header, 'left', 'odd', HEADMARK_TOKEN);
+    assignSlot(state.header, 'right', 'even', HEADMARK_TOKEN);
+    assignSlot(state.header, 'right', 'odd', PAGE_TOKEN);
+    assignSlot(state.header, 'left', 'even', PAGE_TOKEN);
+  } else {
+    assignSlot(state.header, 'left', 'both', HEADMARK_TOKEN);
+    assignSlot(state.header, 'right', 'both', PAGE_TOKEN);
+  }
+  state.headerEnabled = true;
+  state.footerEnabled = hasContent(state.footer);
+  // autooneside only special-cases one-sided \headmark selection; the native
+  // headings style always shows the higher-level mark there.
+  state.scrMarks = {
+    autooneside: native ? true : profile.scrlayer?.autooneside ?? true,
+    levels: profile.headingParameters?.chapter ? ['chapter', 'section'] : ['section', 'subsection'],
+    // pagestyleset=standard runs marks through \MakeUppercase; KOMA-Script
+    // keeps the authored case (measured on scrbook and article, 3.49.2).
+    upper: !komaSet,
+  };
+  // scrlayer-scrpage keeps a paired plain style that chapter pages select.
+  // The KOMA set installs the outer page number there through optional-
+  // argument commands; the standard set leaves it empty (3.49.2 source and
+  // measured scrbook pages: chapter openings print the outer number).
+  state.plainSlots = {header: emptySlots(), footer: emptySlots()};
+  if (komaSet) {
+    if (twoside) {
+      assignSlot(state.plainSlots.footer, 'left', 'even', PAGE_TOKEN);
+      assignSlot(state.plainSlots.footer, 'right', 'odd', PAGE_TOKEN);
+    } else {
+      assignSlot(state.plainSlots.footer, 'center', 'both', PAGE_TOKEN);
+    }
+  }
+}
+
+const SCRLAYER_SIDES = {
+  c: [['center', 'odd'], ['center', 'even']],
+  i: [['left', 'odd'], ['right', 'even']],
+  o: [['right', 'odd'], ['left', 'even']],
+  le: [['left', 'even']], lo: [['left', 'odd']],
+  re: [['right', 'even']], ro: [['right', 'odd']],
+};
+
+// scrlayer-scrpage's o/i/c and le/lo/re/ro declarations replace one layer
+// each; an unstarred command with one argument fills both parities. Starred
+// or optional-even forms also rewrite the paired plain style, which is why
+// \clearpairofpagestyles (implemented with []{} forms) clears both.
+function scrlayerCommands(text, state) {
+  const pattern = /\\(clearpairofpagestyles|lehead|lohead|rehead|rohead|chead|ihead|ohead|lefoot|lofoot|refoot|rofoot|cfoot|ifoot|ofoot)\b/g;
+  for (const match of String(text).matchAll(pattern)) {
+    const name = match[1];
+    if (name === 'clearpairofpagestyles') {
+      state.header = emptySlots();
+      state.footer = emptySlots();
+      if (state.plainSlots) {
+        state.plainSlots.header = emptySlots();
+        state.plainSlots.footer = emptySlots();
+      }
+      continue;
+    }
+    const args = /^\s*(\*)?\s*(?:\[([^\]]*)\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(text.slice(match.index + match[0].length));
+    if (!args) continue;
+    const footer = name.endsWith('foot');
+    const region = footer ? state.footer : state.header;
+    const plain = footer ? state.plainSlots?.footer : state.plainSlots?.header;
+    const paired = Boolean(args[1]) || args[2] !== undefined;
+    const odd = pageText(args[3] ?? '');
+    const even = args[1] || args[2] === undefined ? odd : pageText(args[2]);
+    for (const [slot, parity] of SCRLAYER_SIDES[name.slice(0, -4)]) {
+      assignSlot(region, slot, parity, parity === 'odd' ? odd : even);
+      if (paired && plain) assignSlot(plain, slot, parity, parity === 'odd' ? odd : even);
+    }
+  }
+  state.headerEnabled = hasContent(state.header);
+  state.footerEnabled = hasContent(state.footer);
+}
+
 const managedBlock = /^% lineae:furniture:start\r?\n[\s\S]*?^% lineae:furniture:end(?:\r?\n|$)/m;
 
 export function readPageFurniture(preamble = '', body = '', engine) {
@@ -253,12 +354,31 @@ export function readPageFurniture(preamble = '', body = '', engine) {
     assignSlot(state.footer, 'center', 'both', PAGE_TOKEN);
     state.footerEnabled = true;
   } else if (state.style === 'headings' || state.style === 'myheadings') {
-    const {twoside} = typesetProfile(source);
-    assignSlot(state.header, 'right', 'odd', PAGE_TOKEN);
-    assignSlot(state.header, twoside ? 'left' : 'right', 'even', PAGE_TOKEN);
-    state.headerEnabled = true;
-    state.oddEven = twoside;
-    state.rules.headWidth = '0pt';
+    if (/^scr(?:artcl|reprt|book|guide)$/i.test(profile.baseClassName)) {
+      // KOMA's native headings put the running mark in the head and the page
+      // number in the foot, not the stock page-number-in-head layout.
+      layerFurniture(state, profile, true);
+      // myheadings resets the class mark commands: heads show only manual
+      // \markboth content, never the automatic chapter/section marks.
+      if (state.style === 'myheadings') state.scrMarks.levels = [];
+    } else {
+      const {twoside} = typesetProfile(source);
+      assignSlot(state.header, 'right', 'odd', PAGE_TOKEN);
+      assignSlot(state.header, twoside ? 'left' : 'right', 'even', PAGE_TOKEN);
+      state.headerEnabled = true;
+      state.oddEven = twoside;
+      state.rules.headWidth = '0pt';
+    }
+  } else if (state.style === 'scrheadings') {
+    layerFurniture(state, profile, false);
+    scrlayerCommands(source, state);
+    // Without automark only scrbook keeps mark updates: its native default
+    // headings style installs them at class load. Stock classes and the
+    // plain-starting scrartcl/scrreprt install none (measured N1/N2/N3).
+    // shortcut: a preamble \automark command is not detected, upgrade when the
+    // corpus uses marks outside the package options.
+    if (!profile.scrlayer?.automark && !/^scrbook$/i.test(profile.baseClassName))
+      delete state.scrMarks;
   }
   state.dateTime = readDateTimeProfile(String(preamble));
   state.clock = normalizeClock();
@@ -300,6 +420,7 @@ function latexField(value) {
     .replaceAll(LASTPAGE_TOKEN, '\\pageref{LastPage}')
     .replaceAll(LEFTMARK_TOKEN, '\\leftmark')
     .replaceAll(RIGHTMARK_TOKEN, '\\rightmark')
+    .replaceAll(HEADMARK_TOKEN, '\\headmark')
     .replace(/@@lineae-date:[^@]*@@/g, token => decodeDateTimeToken(token) ?? token);
 }
 
@@ -457,6 +578,7 @@ export function pageFurnitureText(value, pageNumber, marks = {}) {
     .replaceAll(LASTPAGE_TOKEN, String(marks.total ?? pageNumber))
     .replaceAll(LEFTMARK_TOKEN, marks.left ?? '')
     .replaceAll(RIGHTMARK_TOKEN, marks.right ?? '')
+    .replaceAll(HEADMARK_TOKEN, marks.headmark ?? '')
     .replace(/@@lineae-titleps-(chapter|section|subsection)(-number)?@@/g,
       (_,level,number)=>marks.titleps?.[level]?.[number?'number':'text']??'')
     .replace(/@@lineae-date:[^@]*@@/g, token => {
@@ -483,6 +605,36 @@ export function titlepsPageMarks(headings,count,mode,twoside,parity,levels=['cha
     const odd=!twoside||parity(page)==='odd';
     pages.push(mode==='topmarks'||mode==='outermarks'&&(!twoside||!odd)?top:
       mode==='innermarks'&&odd?first??bottom:bottom);
+  }
+  return pages;
+}
+
+// scrheadings/headings marks per page, measured on scrlayer 2025-05-13:
+// \rightmark is the FIRST right-class mark on the page and \leftmark the last
+// chapter-class mark; both carry the previous page's value forward. A chapter
+// writes an empty right half on two-sided pages, so the odd head stays empty
+// until the first section. One-sided pages centre \rightmark only: level-one
+// marks write it always, deeper marks only when autooneside=false.
+export function scrHeadingMarks(headings,count,twoside,autooneside,parity,levels=['chapter','section','subsection'],upper=false){
+  const pages=[];
+  let index=0,left='',right='';
+  const format=entry=>(entry.number?entry.number+' ':'')+(upper?entry.text.toUpperCase():entry.text);
+  for(let page=0;page<count;page++){
+    let pageLeft=null,pageRight;
+    while(headings[index]?.page===page){
+      const heading=headings[index++];
+      const level=levels.indexOf(heading.command);
+      if(level<0||!heading.number)continue;
+      const text=format(heading);
+      if(level===0){
+        pageLeft=left=text;
+        if(twoside){pageRight??='';right='';}
+        else{pageRight??=text;right=text;}
+      }else if(twoside||!autooneside){
+        pageRight??=text;right=text;
+      }
+    }
+    pages.push(twoside&&parity(page)==='even'?left:pageRight??right);
   }
   return pages;
 }

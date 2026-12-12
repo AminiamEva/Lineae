@@ -20,6 +20,7 @@ import {readOptionList,packageDeclarations} from '../apps/web/latex/packages.mjs
 import {parseEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {typeareaRegisters,memoirRegisters} from '../apps/web/latex/typearea.mjs';
 import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
+import {readPageFurniture,pageFurnitureText,scrHeadingMarks} from '../apps/web/latex/page-furniture.mjs';
 import {readPageSetup,writePageSetup,PAGE_PAPERS} from '../apps/web/latex/geometry.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
@@ -876,3 +877,195 @@ test('step 6 tocbasic lists survive bilingual edits and stable recompiles',
   }finally{rmSync(directory,{recursive:true,force:true});}
 });
 
+
+// Step 7 scrlayer-scrpage: the layer style keeps the measured slot layout and
+// the expl3 first-right/last-left mark channels; chapter openings select the
+// paired plain style instead of inheriting the running mark. Raw layer and
+// note-column declarations stay authored source, never flattened into slots.
+const scrlayerFixture=JSON.parse(readFileSync(fixture('step7-scrlayer.json'),'utf8'));
+const step7Source=row=>'\\documentclass'+(row.options?'['+row.options+']':'')+'{'+row.class+'}\n'+
+  row.preamble+row.body.split('{{filler}}').join(scrlayerFixture.filler);
+const step7Preamble=source=>source.slice(0,source.indexOf('\\begin{document}'));
+const step7Parity=index=>(index+1)%2?'odd':'even';
+const step7Sides=['left','center','right'];
+function step7Segments(cells,region,parity,index,marks){
+  return cells.filter(cell=>cell[0]===region&&cell[2]===parity)
+    .map(([,side,,value])=>({text:value==='page'?String(index+1):
+      value==='headmark'?marks:value,side}))
+    .filter(segment=>segment.text)
+    .sort((a,b)=>step7Sides.indexOf(a.side)-step7Sides.indexOf(b.side));
+}
+
+test('step 7 scrlayer layers keep the measured slots, marks and pages',()=>{
+  for(const [id,row] of Object.entries(scrlayerFixture.rows)){
+    const source=step7Source(row),preamble=step7Preamble(source);
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,id+' round-trip');
+    const record=packageDeclarations(preamble).find(item=>item.name==='scrlayer-scrpage');
+    assert.equal(record?.optionsRaw??null,row.optionsRaw,id+' scrlayer options');
+    const state=readPageFurniture(preamble,'','xelatex');
+    assert.equal(state.style,row.style,id+' style');
+    assert.equal(state.oddEven,row.twoside,id+' twoside');
+    if(row.scrMarks)assert.deepEqual(state.scrMarks,row.scrMarks,id+' scrMarks');
+    else assert.equal(state.scrMarks,undefined,id+' scrMarks');
+    assert.ok(state.plainSlots,id+' paired plain');
+    const expectCells=(cells,slots,label)=>{
+      for(const region of ['header','footer'])
+        for(const slot of step7Sides)
+          for(const parity of ['odd','even']){
+            const cell=cells.find(entry=>entry[0]===region&&entry[1]===slot&&entry[2]===parity);
+            const text=pageFurnitureText(slots[region][slot][parity],1,{headmark:'H'});
+            if(!cell)assert.equal(text,'',id+' '+label+' '+region+'.'+slot+'.'+parity);
+            else assert.equal(text,cell[3]==='page'?'1':cell[3]==='headmark'?'H':cell[3],
+              id+' '+label+' '+region+'.'+slot+'.'+parity);
+          }
+    };
+    expectCells(row.slots,state,'slot');
+    expectCells(row.plain,state.plainSlots,'plain');
+    // Without automark on a stock class no mark channel is installed; the
+    // layer still prints its page band (measured article, 3.49.2).
+    const marks=state.scrMarks?scrHeadingMarks(row.headings,row.count,row.twoside,state.scrMarks.autooneside,
+      step7Parity,state.scrMarks.levels,state.scrMarks.upper):Array(row.count).fill('');
+    assert.deepEqual(marks,row.marks,id+' marks');
+    // Every measured page agrees with the model: chapter openings show the
+    // plain cells (no inherited mark), the rest show the running mark.
+    for(let index=0;index<row.count;index++){
+      const plain=row.plainPages.includes(index),cells=plain?row.plain:row.slots;
+      // One-sided pages always select the odd layer, whatever their parity.
+      const parity=row.twoside?step7Parity(index):'odd';
+      assert.deepEqual(row.pages[index],{
+        h:step7Segments(cells,'header',parity,index,marks[index]),
+        f:step7Segments(cells,'footer',parity,index,marks[index]),
+      },id+' page '+(index+1));
+    }
+  }
+});
+
+function step7Pages(pdfText,row){
+  const width=Number(/<page[^>]*width="([\d.]+)"/.exec(pdfText)?.[1]??0);
+  const height=Number(/<page[^>]*height="([\d.]+)"/.exec(pdfText)?.[1]??0);
+  return pdfText.split(/<page /).slice(1).map(page=>{
+    const words=[...page.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)]
+      .map(([,xMin,yMin,xMax,yMax,text])=>({xMin:+xMin,yMin:+yMin,xMax:+xMax,yMax:+yMax,text}));
+    const line=filter=>{
+      const selected=words.filter(filter).sort((a,b)=>a.xMin-b.xMin);
+      if(!selected.length)return [];
+      const segments=[];
+      let last=null;
+      for(const word of selected){
+        if(last&&word.xMin-last.xMax>40)segments.push([]);
+        (segments.at(-1)??segments[segments.push([])-1]).push(word);
+        last=word;
+      }
+      return segments.map(segment=>{
+        const xMin=segment[0].xMin,xMax=segment.at(-1).xMax;
+        const side=Math.abs((xMin+xMax)/2-width/2)<40?'center':xMin<width/2?'left':'right';
+        return {text:segment.map(word=>word.text).join(' '),side};
+      });
+    };
+    return {h:line(word=>word.yMax<row.headBand),f:line(word=>word.yMin>height-row.footBand)};
+  });
+}
+
+test('step 7 scrlayer page furniture reproduces the measured PDF boxes',
+  {skip:!haveXeLaTeX()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    for(const [id,row] of Object.entries(scrlayerFixture.rows)){
+      const file='s7-'+id+'.tex';
+      writeFileSync(join(directory,file),step7Source(row));
+      for(let pass=0;pass<2;pass++){
+        const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error',file],
+          {cwd:directory,encoding:'utf8'});
+        assert.equal(result.status,0,id+'\n'+result.stdout+result.stderr);
+      }
+      const log=readFileSync(join(directory,file.replace(/\.tex$/,'.log')),'utf8');
+      const version=/Package: scrlayer-scrpage [^ ]+ v([\d.]+)/.exec(log)?.[1];
+      if(row.scrlayer)assert.equal(version,scrlayerFixture.oracle.version,id+' scrlayer version');
+      if(!havePdftotext())continue;
+      const pdf=spawnSync(pdftotext,['-bbox',file.replace(/\.tex$/,'.pdf'),'-'],
+        {cwd:directory,encoding:'utf8',maxBuffer:1<<24});
+      const pages=step7Pages(String(pdf.stdout),row);
+      assert.equal(pages.length,row.count,id+' pages');
+      assert.deepEqual(pages,row.pages,id+' boxes');
+    }
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+const step7LayerSource=String.raw`\documentclass{article}
+\usepackage{scrlayer}
+\DeclareNewLayer[head,contents={\hfill\small Layer Text}]{lineae.head}
+\DeclareNewLayer[head,contents={\small Added Layer}]{lineae.added}
+\DeclareNewPageStyleByLayers{lineaeStyle}{lineae.head}
+\AddLayersToPageStyle{lineaeStyle}{lineae.added}
+\pagestyle{lineaeStyle}
+\begin{document}
+Body text only.
+\end{document}
+`;
+const step7NoteSource=String.raw`\documentclass{scrartcl}
+\usepackage[automark]{scrlayer-scrpage}
+\usepackage{scrlayer-notecolumn}
+\begin{document}
+Main text here. Note follows.
+\makenote{Margin note text}
+More text.
+\end{document}
+`;
+
+test('step 7 raw scrlayer layers and note columns stay untouched source',()=>{
+  const parsed=parseDocument(step7LayerSource);
+  assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,step7LayerSource,'layer round-trip');
+  const layerState=readPageFurniture(step7Preamble(step7LayerSource),'','xelatex');
+  // An unknown layer page style stays by name; the layer contents are not
+  // copied into header/footer slots as if they were \fancyhead text.
+  assert.equal(layerState.style,'lineaeStyle');
+  for(const region of ['header','footer'])
+    for(const slot of step7Sides)
+      for(const parity of ['odd','even'])
+        assert.equal(layerState[region][slot][parity],'','layer '+region+'.'+slot+'.'+parity);
+  const notes=parseDocument(step7NoteSource);
+  assert.equal(notes.start+notes.blocks.join('')+notes.end,step7NoteSource,'note round-trip');
+  const noteState=readPageFurniture(step7Preamble(step7NoteSource),'','xelatex');
+  assert.equal(JSON.stringify([noteState.header,noteState.footer]).includes('Margin'),false,
+    'note text is not furniture');
+  // A body edit leaves the preamble, options and raw declarations byte-for-byte.
+  const edited=step7LayerSource.replace('Body text only.','Edited body only.');
+  assert.equal(step7Preamble(edited),step7Preamble(step7LayerSource),'preamble unchanged');
+  assert.ok(parseDocument(edited).blocks.join('').includes('Edited body only.'));
+});
+
+test('step 7 raw scrlayer layers and note columns render where LaTeX puts them',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const compile=file=>{
+    for(let pass=0;pass<2;pass++){
+      const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error',file],
+        {cwd:directory,encoding:'utf8'});
+      assert.equal(result.status,0,file+'\n'+result.stdout+result.stderr);
+    }
+  };
+  const words=file=>[...String(spawnSync(pdftotext,['-bbox',file.replace(/\.tex$/,'.pdf'),'-'],
+    {cwd:directory,encoding:'utf8',maxBuffer:1<<24}).stdout)
+    .matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)]
+    .map(([,xMin,yMin,xMax,yMax,text])=>({xMin:+xMin,yMin:+yMin,xMax:+xMax,yMax:+yMax,text}));
+  try{
+    writeFileSync(join(directory,'s7-layer.tex'),step7LayerSource);
+    compile('s7-layer.tex');
+    const layerWords=words('s7-layer.tex');
+    const added=layerWords.find(word=>word.text==='Added');
+    const text=layerWords.find(word=>word.text==='Text');
+    assert.ok(added&&added.yMin<120&&added.xMin<250,'added layer left head');
+    assert.ok(text&&text.yMin<120&&text.xMin>400,'main layer right head');
+    writeFileSync(join(directory,'s7-layer2.tex'),
+      step7LayerSource.replace('Body text only.','Edited body only.'));
+    compile('s7-layer2.tex');
+    const edited=words('s7-layer2.tex');
+    assert.ok(edited.some(word=>word.text==='Edited'),'edited body');
+    assert.ok(edited.find(word=>word.text==='Text'&&word.xMin>400),'layer survives');
+    writeFileSync(join(directory,'s7-note.tex'),step7NoteSource);
+    compile('s7-note.tex');
+    const note=words('s7-note.tex').find(word=>word.text==='Margin');
+    assert.ok(note&&note.xMin>450&&note.yMin<130,'note column right margin');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});

@@ -16,7 +16,7 @@ import { kernelFloatParameters, planFloatColumn, planPagination, planTableRows, 
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
-import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
+import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks, scrHeadingMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import { readOverlayProfile,textblockMetrics,overlayEvent,resolvePageOverlays } from '../../latex/page-overlays.mjs';
 import { changedTextblocks } from './changed-textblocks.mjs';
@@ -566,7 +566,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     try{outline=JSON.parse(element.dataset.environmentOutline??'null');}catch{}
     if(outline)return {text:outline.title??'',shortTitle:outline.title??'',
       command:outline.command??'subsection',number:'',page};
-    return furniture.style==='titleps'
+    return furniture.style==='titleps'||furniture.scrMarks
       ? {text:element.dataset.shortTitle??element.textContent,command:element.dataset.headingCommand,
         number:element.dataset.sectionNumber,page}
       : {text:element.dataset.markText??element.textContent,page};
@@ -634,10 +634,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
     const pitch=geometry?geometry.pageHeight+geometry.pageGap:
       sheets.firstElementChild.getBoundingClientRect().height/zoom+(parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
-    const usesMarks=furniture.style==='titleps'||furniture.style==='fancy'&&[furniture.header,furniture.footer].some(region=>
+    const usesMarks=furniture.style==='titleps'||Boolean(furniture.scrMarks)||furniture.style==='fancy'&&[furniture.header,furniture.footer].some(region=>
       Object.values(region).some(slot=>Object.values(slot).some(value=>
         typeof value==='string'&&(value.includes(LEFTMARK_FIELD)||value.includes(RIGHTMARK_FIELD)))));
-    const headings=plannedHeadings??(usesMarks?[...editable.querySelectorAll(furniture.style==='titleps'?'h1,h2,h3,h4,[data-environment-outline]':'h1,h2,h3,[data-environment-outline]')].map(element=>
+    const headings=plannedHeadings??(usesMarks?[...editable.querySelectorAll(furniture.style==='titleps'||furniture.scrMarks?'h1,h2,h3,h4,[data-environment-outline]':'h1,h2,h3,[data-environment-outline]')].map(element=>
       sheetHeading(element,Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch)))):[]);
     const frontmatter=page.dataset.frontmatter==='true';
     const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
@@ -647,6 +647,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const pageNumber=index=>displayPageNumber(index,{frontmatter,mainStart,pageOffset,pageReset});
     const titleMarks=furniture.titlepsMarks?titlepsPageMarks(headings,count,furniture.titlepsMarks,profile.twoside,
       index=>pageNumber(index).value%2?'odd':'even',furniture.titlepsLevels):null;
+    const scrMarks=furniture.scrMarks?scrHeadingMarks(headings,count,profile.twoside,furniture.scrMarks.autooneside,
+      index=>pageNumber(index).value%2?'odd':'even',furniture.scrMarks.levels,furniture.scrMarks.upper):null;
     let cursor=0;
     pageContexts=Array.from({length:count},(_,index)=>{
       while(cursor<headings.length&&headings[cursor].page<=index)cursor++;
@@ -659,7 +661,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         emptyFirst:index===0&&furniture.firstPage==='empty',
         emptyPage:furniture.emptyPage&&blankPages.has(index),
         marks:{left:current?.text??'',right:(next??current)?.text??'',titleps:titleMarks?.[index],
-          total:pageNumber(count-1).value},pageStyle:''};
+          headmark:scrMarks?.[index]??'',total:pageNumber(count-1).value},pageStyle:''};
     });
     const pageStyles={},overlayEvents=[];
     const markerPage=element=>{
@@ -759,7 +761,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       sheet.dataset.parity=parity;
       sheet.dataset.plainPage=String(plainTitlePage||plainChapter);
       const pageNumber=display.value,nodes=[];
-      const styleFurniture=pageStyle==='plain'?{...furniture,style:'plain',headerEnabled:false,footerEnabled:false}:
+      // scrlayer keeps a paired plain style that chapter openings select;
+      // other furniture prints KOMA plain pages' number centred here
+      // (upgrade when the page-number span gains parity rules).
+      const pairedPlain=(pageStyle==='plain'||plainChapter)&&furniture.plainSlots;
+      const styleFurniture=pairedPlain?{...furniture,...furniture.plainSlots,scrMarks:null,
+        headerEnabled:Object.values(furniture.plainSlots.header).some(pair=>pair.odd||pair.even),
+        footerEnabled:Object.values(furniture.plainSlots.footer).some(pair=>pair.odd||pair.even)}:
+        pageStyle==='plain'?{...furniture,style:'plain',headerEnabled:false,footerEnabled:false,scrMarks:null}:
         pageStyle==='empty'?furniture:furniture.namedStyles?.[pageStyle]??furniture;
       const suppress=pageStyle==='empty'||emptyPage||((plainTitlePage||plainChapter||emptyFirst||emptyPage)&&styleFurniture===furniture);
       for(const previous of sheet.querySelectorAll(':scope > :is(.document-page-header,.document-page-footer,.document-page-number,.document-geometry-frame,.document-page-background-material)'))previous.remove();
@@ -775,7 +784,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       // titlepage branch does the same. Keep the sheet truly numberless rather
       // than merely marking it as a plain page.
       if (!titlePagePages.has(index) && !emptyFirst && !emptyPage && pageStyle!=='empty') {
-        if (['fancy','titleps'].includes(styleFurniture.style) && !suppress) {
+        if ((['fancy','titleps','scrheadings'].includes(styleFurniture.style) || styleFurniture.scrMarks) && !suppress) {
           if (header) nodes.push(header);
           if (footer) nodes.push(footer);
         } else {

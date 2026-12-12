@@ -851,8 +851,24 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     ? displayMathLayout(metrics, options, pageLayout.twocolumn) : null;
 
   // book.cls starts in headings, and ctex's heading machinery selects headings
-  // for article-like classes; report (ctexrep included) keeps plain.
-  const defaultStyle = baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
+  // for article-like classes; report (ctexrep included) keeps plain. KOMA
+  // classes install scrlayer-scrpage's scrheadings when that package loads;
+  // otherwise only scrbook starts in headings (scrartcl/scrreprt end in plain,
+  // measured on the installed 3.49.2 sources).
+  const scrlayerLoad = [...preamble.matchAll(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{[^}]*\bscrlayer-scrpage\b[^}]*\}/g)].at(-1);
+  const scrlayerOptions = String(scrlayerLoad?.[1] ?? '').split(',').map(option => option.trim()).filter(Boolean);
+  const scrlayerSet = scrlayerOptions.find(option => /^pagestyleset\s*=/.test(option))?.split('=')[1]?.trim();
+  const scrlayer = scrlayerLoad ? {
+    loaded: true,
+    automark: scrlayerOptions.includes('automark'),
+    // scrlayer's default is autooneside=true; only an explicit false turns the
+    // one-sided special case off.
+    autooneside: !scrlayerOptions.some(option => /^autooneside\s*=\s*false$/i.test(option)),
+    pagestyleset: scrlayerSet ?? (koma ? 'KOMA-Script' : 'standard'),
+  } : null;
+  const defaultStyle = scrlayer ? 'scrheadings'
+    : koma ? (baseClassName === 'scrbook' ? 'headings' : 'plain')
+    : baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
   return {
     className: baseClassName,
     rawClassName,
@@ -880,6 +896,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     displayMath,
     pageStyle: geometry?.style&&(!pageStyleCommand||geometry.styleFrom>pageStyleCommand.index)
       ? geometry.style : pageStyleCommand?.[1]?.trim() || defaultStyle,
+    ...(scrlayer && {scrlayer}),
     twoside,
     pageLayout,
     ...(geometry&&{geometry}),

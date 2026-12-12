@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   readPageFurniture, writePageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks,
+  scrHeadingMarks,
 } from '../apps/web/latex/page-furniture.mjs';
 
 test('titleps uses the selected named style and TeX page marks',()=>{
@@ -211,4 +212,143 @@ Body.
   assert.equal(readBack.style,'titleps');
   assert.equal(readBack.header.left.odd,'Draft');
   assert.equal(pageFurnitureText(readBack.footer.center.odd,4,{total:9}),'Page 4 of 9');
+});
+
+test('KOMA classes keep the native headings layers as measured',()=>{
+  const book=readPageFurniture('\\documentclass{scrbook}','','xelatex');
+  assert.equal(book.style,'headings');
+  assert.deepEqual(book.scrMarks,{autooneside:true,levels:['chapter','section'],upper:false});
+  // Twoside: the mark sits outer in the head and the number outer in the foot.
+  assert.equal(pageFurnitureText(furnitureSlots(book,'header',1).right,1,{headmark:'1 Chapter One'}),'1 Chapter One');
+  assert.equal(pageFurnitureText(furnitureSlots(book,'header',2).left,2,{headmark:'1 Chapter One'}),'1 Chapter One');
+  assert.equal(furnitureSlots(book,'header',1).left,'');
+  assert.equal(pageFurnitureText(furnitureSlots(book,'footer',2).left,2),'2');
+  assert.equal(furnitureSlots(book,'footer',1).center,'');
+  // scrartcl and scrreprt end in plain until scrlayer-scrpage is loaded.
+  const article=readPageFurniture('\\documentclass{scrartcl}','','xelatex');
+  assert.equal(article.style,'plain');
+  assert.equal(article.scrMarks,undefined);
+  const report=readPageFurniture('\\documentclass{scrreprt}','','xelatex');
+  assert.equal(report.style,'plain');
+  assert.equal(report.scrMarks,undefined);
+  // myheadings keeps the same foot number with frozen marks: KOMA resets the
+  // mark commands, so automatic chapter/section marks never reach the head.
+  const frozen=readPageFurniture('\\documentclass{scrbook}\n\\pagestyle{myheadings}','','xelatex');
+  assert.equal(pageFurnitureText(furnitureSlots(frozen,'footer',1).right,1),'1');
+  assert.deepEqual(scrHeadingMarks(
+    [{command:'chapter',page:0,number:'1',text:'One'}],2,true,true,index=>index%2?'even':'odd',
+    frozen.scrMarks.levels),['','']);
+});
+
+test('scrlayer-scrpage keeps the KOMA layer set and its overrides',()=>{
+  const book=readPageFurniture('\\documentclass{scrbook}\n\\usepackage[automark]{scrlayer-scrpage}','','xelatex');
+  assert.equal(book.style,'scrheadings');
+  assert.deepEqual(book.scrMarks,{autooneside:true,levels:['chapter','section'],upper:false});
+  assert.equal(pageFurnitureText(furnitureSlots(book,'header',1).right,1,{headmark:'2 Short Two'}),'2 Short Two');
+  assert.equal(pageFurnitureText(furnitureSlots(book,'footer',1).right,1),'1');
+  // The KOMA set writes the outer page number into the paired plain style,
+  // which chapter openings then show (measured scrbook p1).
+  assert.equal(pageFurnitureText(book.plainSlots.footer.right.odd,1),'1');
+  assert.equal(pageFurnitureText(book.plainSlots.footer.left.even,2),'2');
+  assert.equal(book.plainSlots.header.right.odd,'');
+
+  const oneside=readPageFurniture('\\documentclass{scrartcl}\n\\usepackage[automark]{scrlayer-scrpage}','','xelatex');
+  assert.deepEqual(oneside.scrMarks,{autooneside:true,levels:['section','subsection'],upper:false});
+  assert.equal(pageFurnitureText(furnitureSlots(oneside,'header',1).center,1,{headmark:'1 Section One'}),'1 Section One');
+  assert.equal(furnitureSlots(oneside,'header',1).left,'');
+  assert.equal(pageFurnitureText(furnitureSlots(oneside,'footer',2).center,2),'2');
+
+  // autooneside=false is not automark=false: the layers stay and only the
+  // one-sided mark selection changes.
+  const manual=readPageFurniture('\\documentclass{scrartcl}\n\\usepackage[automark,autooneside=false]{scrlayer-scrpage}','','xelatex');
+  assert.equal(manual.scrMarks.autooneside,false);
+  assert.equal(manual.headerEnabled,true);
+
+  const overrides=readPageFurniture('\\documentclass{scrbook}\n\\usepackage[automark]{scrlayer-scrpage}\n\\ohead{Right Head}\n\\ihead*{Both Inner}\n\\cfoot{Foot Center}','','xelatex');
+  assert.equal(overrides.header.right.odd,'Right Head');
+  assert.equal(overrides.header.left.even,'Right Head');
+  assert.equal(overrides.header.left.odd,'Both Inner');
+  assert.equal(overrides.header.right.even,'Both Inner');
+  assert.equal(overrides.footer.center.odd,'Foot Center');
+  assert.equal(pageFurnitureText(furnitureSlots(overrides,'footer',1).right,1),'1');
+  // \ihead* also rewrites the plain pair; the unstarred forms do not.
+  assert.equal(overrides.plainSlots.header.left.odd,'Both Inner');
+  assert.equal(overrides.plainSlots.header.right.odd,'');
+
+  const cleared=readPageFurniture('\\documentclass{scrbook}\n\\usepackage[automark]{scrlayer-scrpage}\n\\clearpairofpagestyles\n\\ohead{\\headmark}\n\\ofoot{\\pagemark}','','xelatex');
+  assert.equal(cleared.header.left.odd,'');
+  assert.equal(cleared.header.center.odd,'');
+  assert.equal(pageFurnitureText(furnitureSlots(cleared,'header',1).right,1,{headmark:'1 Chapter One'}),'1 Chapter One');
+  assert.equal(pageFurnitureText(furnitureSlots(cleared,'footer',1).right,1),'1');
+  // \clearpairofpagestyles uses []{} forms, so it also empties plain: cleared
+  // chapter openings print no number (measured).
+  assert.equal(cleared.plainSlots.footer.right.odd,'');
+  assert.equal(cleared.plainSlots.footer.center.odd,'');
+});
+
+test('scrlayer-scrpage on stock classes uses the standard set',()=>{
+  const state=readPageFurniture('\\documentclass{article}\n\\usepackage[automark]{scrlayer-scrpage}','','xelatex');
+  assert.equal(state.style,'scrheadings');
+  assert.deepEqual(state.scrMarks,{autooneside:true,levels:['section','subsection'],upper:true});
+  assert.equal(state.headerEnabled,true);
+  assert.equal(state.footerEnabled,false);
+  assert.equal(pageFurnitureText(furnitureSlots(state,'header',1).right,1),'1');
+  assert.equal(pageFurnitureText(furnitureSlots(state,'header',1).left,1,{headmark:'1 Section One'}),'1 Section One');
+});
+
+test('scrlayer-scrpage without automark leaves stock classes unmarked',()=>{
+  // Without automark the stock layers still print the page number but no mark
+  // channel is installed (measured article, 3.49.2).
+  const stock=readPageFurniture('\\documentclass{article}\n\\usepackage{scrlayer-scrpage}','','xelatex');
+  assert.equal(stock.style,'scrheadings');
+  assert.equal(stock.scrMarks,undefined);
+  assert.equal(pageFurnitureText(furnitureSlots(stock,'header',1).right,1),'1');
+  assert.equal(pageFurnitureText(furnitureSlots(stock,'header',1).left,1),'');
+  // KOMA classes write their own marks, so the head mark survives.
+  const koma=readPageFurniture('\\documentclass{scrbook}\n\\usepackage{scrlayer-scrpage}','','xelatex');
+  assert.deepEqual(koma.scrMarks,{autooneside:true,levels:['chapter','section'],upper:false});
+  assert.equal(pageFurnitureText(furnitureSlots(koma,'header',1).right,1,{headmark:'1 Chapter One'}),'1 Chapter One');
+  // scrartcl starts in plain, so scrlayer alone installs no marks there either
+  // (measured N3: empty head, centred foot number).
+  const article=readPageFurniture('\\documentclass{scrartcl}\n\\usepackage{scrlayer-scrpage}','','xelatex');
+  assert.equal(article.style,'scrheadings');
+  assert.equal(article.scrMarks,undefined);
+  assert.equal(pageFurnitureText(furnitureSlots(article,'header',1).center,1),'');
+  assert.equal(pageFurnitureText(furnitureSlots(article,'footer',1).center,1),'1');
+});
+
+test('scrHeadingMarks reproduces the measured KOMA mark pages',()=>{
+  const parity=index=>index%2?'even':'odd';
+  const book=[
+    {command:'chapter',page:0,number:'1',text:'第一章 中文 Chapter One'},
+    {command:'section',page:0,number:'1.1',text:'混排 Mixed Section'},
+    {command:'section',page:2,number:'1.2',text:'Second 第二节'},
+    {command:'chapter',page:4,number:'2',text:'Short Chapter'},
+  ];
+  // Odd chapter pages are plain and suppressed; even pages carry the left
+  // mark, and the first section of a page fills the odd head, not the last.
+  assert.deepEqual(scrHeadingMarks(book,6,true,true,parity,['chapter','section']),
+    ['','1 第一章 中文 Chapter One','1.2 Second 第二节','1 第一章 中文 Chapter One','','2 Short Chapter']);
+  assert.deepEqual(scrHeadingMarks(book,6,false,true,parity,['chapter','section']),
+    ['1 第一章 中文 Chapter One','1 第一章 中文 Chapter One','1 第一章 中文 Chapter One',
+      '1 第一章 中文 Chapter One','2 Short Chapter','2 Short Chapter']);
+  const article=[
+    {command:'section',page:0,number:'1',text:'混排 Mixed Section'},
+    {command:'subsection',page:0,number:'1.1',text:'Sub One'},
+    {command:'subsection',page:1,number:'1.2',text:'Sub Two'},
+  ];
+  // autooneside=true keeps subsection marks inert one-sided; false lets the
+  // first subsection of a later page replace the section.
+  assert.deepEqual(scrHeadingMarks(article,4,false,true,parity,['section','subsection']),
+    Array(4).fill('1 混排 Mixed Section'));
+  assert.deepEqual(scrHeadingMarks(article,4,false,false,parity,['section','subsection']),
+    ['1 混排 Mixed Section','1.2 Sub Two','1.2 Sub Two','1.2 Sub Two']);
+  // Two same-level headings on one page: the first fills the page, the last
+  // carries to the next.
+  const two=[{command:'section',page:1,number:'2',text:'TWO'},{command:'section',page:1,number:'3',text:'THREE'}];
+  assert.deepEqual(scrHeadingMarks(two,3,false,false,parity,['section','subsection']),['','2 TWO','3 THREE']);
+  // The standard styleset uppercases; unnumbered headings never make a mark.
+  assert.deepEqual(scrHeadingMarks([{command:'section',page:0,number:'1',text:'Section One'}],1,false,true,parity,['section'],true),
+    ['1 SECTION ONE']);
+  assert.deepEqual(scrHeadingMarks([{command:'section',page:0,number:'',text:'Starred'}],1,true,true,parity,['section']),['']);
 });
