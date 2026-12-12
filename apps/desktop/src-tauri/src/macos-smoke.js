@@ -13,24 +13,21 @@ async function verifyMacWindowMotion(desktopWindow) {
     const [{x,y},{width,height}]=await Promise.all([desktopWindow.outerPosition(),desktopWindow.outerSize()]);
     return {x,y,width,height,viewportWidth:innerWidth,viewportHeight:innerHeight};
   }
-  async function transition(start,run,onFrame) {
+  async function transition(name,start,run,reached,onFrame) {
     const frames=[start];
     async function collect() {
-      const deadline=performance.now()+2500;
-      let lastChange=performance.now();
+      const deadline=performance.now()+5000;
       while(performance.now()<deadline){
         const frame=await snapshot();
         const previous=frames.at(-1);
         if(Object.keys(frame).some(key=>frame[key]!==previous[key])){
           frames.push(frame);
-          lastChange=performance.now();
           onFrame?.(frame);
-        }else if(frames.length>1&&performance.now()-lastChange>=120){
-          return;
         }
+        if(frames.length>1&&reached(frame))return;
         await new Promise(resolve=>setTimeout(resolve,12));
       }
-      throw new Error('macOS window transition did not settle');
+      throw new Error('macOS '+name+' missed its destination: '+JSON.stringify({start,last:frames.at(-1),screen:[screen.availWidth,screen.availHeight,devicePixelRatio]}));
     }
     await Promise.all([collect(),Promise.resolve().then(run)]);
     return frames;
@@ -55,29 +52,29 @@ async function verifyMacWindowMotion(desktopWindow) {
     if(window.dispatchEvent(event))throw new Error('the macOS Center shortcut was not handled');
   };
   const initial=await snapshot();
-  const fillFrames=await transition(initial,fill);
+  // A pause in IPC samples can occur mid-animation. Finish at the requested
+  // geometry, including the WebView, even when the interrupted trip ends at its start.
+  const scale=devicePixelRatio;
+  const fits=(value,target)=>Math.abs(value-target)<=1;
+  const viewportMatches=frame=>fits(frame.viewportWidth-initial.viewportWidth,(frame.width-initial.width)/scale)&&
+    fits(frame.viewportHeight-initial.viewportHeight,(frame.height-initial.height)/scale);
+  const fillFrames=await transition('Fill',initial,fill,frame=>
+    fits(frame.width,screen.availWidth*scale)&&fits(frame.height,screen.availHeight*scale)&&viewportMatches(frame));
   requireMotion(fillFrames,'Fill');
   const filled=fillFrames.at(-1);
-  const centerFrames=await transition(filled,center);
-  function requireCentered(frame) {
-    const expected={width:initial.width,height:initial.height,
-      x:filled.x+(filled.width-initial.width)/2,y:filled.y+(filled.height-initial.height)/2};
-    if(Object.keys(expected).some(key=>Math.abs(frame[key]-expected[key])>3)){
-      throw new Error('macOS Center lost the original window size or visible-frame center');
-    }
-  }
-  const centered=centerFrames.at(-1);
-  requireCentered(centered);
+  const expected={width:initial.width,height:initial.height,
+    x:filled.x+(filled.width-initial.width)/2,y:filled.y+(filled.height-initial.height)/2};
+  const isCentered=frame=>Object.keys(expected).every(key=>Math.abs(frame[key]-expected[key])<=3)&&viewportMatches(frame);
+  const centerFrames=await transition('Center',filled,center,isCentered);
   requireMotion(centerFrames,'Center');
+  const centered=centerFrames.at(-1);
   let retargeted=false;
-  const interrupted=await transition(centered,fill,frame=>{
+  await transition('interrupted Fill',centered,fill,frame=>retargeted&&isCentered(frame),frame=>{
     if(!retargeted&&intermediateSize(frame,centered,filled)){
       retargeted=true;
       center();
     }
   });
-  if(!retargeted)throw new Error('macOS Fill offered no intermediate frame to retarget');
-  requireCentered(interrupted.at(-1));
 }
 
 window.addEventListener('load', async () => {
