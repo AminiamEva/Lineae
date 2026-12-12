@@ -1,0 +1,43 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+\documentclass[UTF8,11pt,fontset=fandol]{ctexart}
+\usepackage[a4paper,margin=24mm]{geometry}
+\usepackage{xcolor,amsmath,tabularx,booktabs}
+\definecolor{navy}{HTML}{25395C}
+\definecolor{orange}{HTML}{BD6434}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.32}
+\newcommand{\heading}[1]{\par\bigskip{\large\bfseries\color{navy}#1}\par}
+\begin{document}
+\pagestyle{empty}
+{\small 数据分析挑战赛 \hfill 校园运营赛道／示例答卷}\par
+{\color{orange}\rule{.19\linewidth}{3pt}}\par
+{\Huge\bfseries 午餐窗口要备多少份？}\par
+{\large\color{navy}四个窗口的一周销量回测}\par
+\bigskip
+
+窗口备餐需要在当天开门前完成。我们按窗口预测未来五个工作日的销量，将预测与当天售出的实际份数逐笔比较。本例使用教学数据，四个窗口各有五个测试日，合计二十笔。
+
+\heading{训练、冻结与回测}
+前六周用于构造特征、选择参数。最后一周整段留出，测试周的销量只用于评分。基线直接复制上一周同窗口、同工作日的销量，候选方案取此前三个同星期几销量的中位数。两者都在测试周开始前一次性预测五天。
+\heading{统一分母的计分表}
+五天累计绝对误差记为 $E=\sum_t |\hat y_t-y_t|$，单位为份。主指标为全部二十笔的平均绝对误差，因此先合计误差，再除以 20。
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}Xrrrr@{}}
+\toprule 测试窗口 & 记录数 & 基线 $E$ & 候选 $E$ & 少错份数\\\midrule
+东侧主食 & 5 & 35 & 25 & 10\\
+西侧面点 & 5 & 30 & 20 & 10\\
+北侧简餐 & 5 & 25 & 20 & 5\\
+南侧汤食 & 5 & 10 & 15 & $-5$\\\midrule
+合计 & 20 & 100 & 80 & 20\\\bottomrule
+\end{tabularx}
+\end{center}
+\heading{结论与失分复盘}
+平均绝对误差由每笔 5 份降至 4 份，降幅为 20\%。三个窗口有改善，南侧汤食的误差却增加了 5 份。仅凭绝对误差无法判断多备或少备，下一轮应补报带符号的偏差与缺货次数。
+\heading{交付与复算}
+预测表以窗口编号、服务日期为联合主键，每个键只有一条预测。提交训练截止日、预测表和逐笔误差表，并检查实际销量是否受到售罄影响；若售罄，实际销量只能作为真实需求的下界。
+\vfill
+{\small\color{navy}\rule{\linewidth}{.5pt}\par 提交物：回测预测、指标底稿、复盘记录 \hfill 赛题 D--02}
+\end{document}

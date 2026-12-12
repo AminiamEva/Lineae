@@ -1,0 +1,87 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 毕业论文开题示例，人物与课题均为虚构。按本校要求补齐审批材料。
+\documentclass[UTF8,fontset=fandol,a4paper,12pt]{ctexart}
+\usepackage[margin=26mm]{geometry}
+\usepackage{xcolor,booktabs}
+\definecolor{umber}{HTML}{893E22}
+\ctexset{section={format=\large\bfseries\raggedright\color{umber},
+ number=\chinese{section},aftername=、}}
+\renewcommand{\arraystretch}{1.28}
+\pagestyle{plain}
+\begin{document}
+\noindent\textbf{毕业论文开题报告}\hfill 环境设计专业\quad 2026 年春季\par
+
+\smallskip
+
+{\color{umber}\hrule height 1.2pt}
+
+\bigskip
+
+\noindent{\LARGE\bfseries 廊架投影与午间步道遮阴的关系\par}
+
+\medskip
+
+\noindent 申请人\quad 池小满\qquad 学号\quad 202205017\qquad 导师\quad 任青禾
+
+\section{选题缘由}
+
+沿校园南侧步道行走，廊架下的影子有时整片落在花坛里，路面反而晒得发白。若直接以廊架的长度估算可供步行的阴凉路段，就会把这些偏离路面的阴影也算进去。本文拟在同一路段内，比较廊架覆盖范围与行人实际经过位置的遮阴情况。
+
+\section{研究问题与资料准备}
+
+在同一天的三个时刻，步道中心线上有多少测点落在廊架投影内？影子向哪一侧偏移？拟将中心线与两侧平行线的观测并排绘出，检查中心线的结果能否代表整条步道。
+
+文献梳理分两组。第一组检索步行环境研究中遮阴比例的定义，逐篇记录分母用的是长度、面积还是测点数。第二组整理日影观测方法，重点摘录采样时刻和阴影边缘的判定方式。只有分母相同的结果才作数值比较。
+
+\section{布点与测量}
+
+选择宽 3 米、长 24 米的直线路段，从起点后 1 米起每隔 2 米布设一组测点，末组位于 23 米处。在底图上描出廊架垂直投影轮廓。每组含中心点及向两侧各平移 1 米的两个点。观察者按固定方向巡查，描出阴影边界并标注以下状态。
+\begin{center}
+\begin{tabular*}{.96\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+代码 & 现场情况 & 统计处理 \\
+\midrule
+S & 廊架阴影覆盖测点 & 计入廊架遮阴 \\
+L & 阳光直射测点 & 计入有效点 \\
+T & 只有树木或建筑遮挡 & 单列来源，计入有效点 \\
+X & 遮挡来源或边缘无法辨认 & 标为缺测并注明原因 \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\clearpage
+
+\section{采样计划与分析方法}
+
+拟在同一周选三个晴天，分别于 11 时、12 时和 13 时开始巡查。每轮检查 $12\times3=36$ 个点，九轮共计划记录 324 个点次。记录表保留每轮起止时间。若途中云层遮挡导致阴影消失，保留该轮记录并在另一晴天同一时刻补测整轮。
+
+以每轮每条测线为单位，记四种状态的数量为 $n_S,n_L,n_T,n_X$。廊架遮阴的有效点比例为
+\[
+    p=\frac{n_S}{n_S+n_L+n_T}.
+\]
+若中心线有 7 点遮阴、3 点直晒、1 点仅受树荫遮挡、1 点缺测，则 $p=7/11\approx63.6\%$。这组数字只用于检验计算方法。分母为零时保留缺测标记，不填零。
+
+\section{进度与阶段成果}
+
+\begin{center}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+周次 & 工作内容 & 可核查的阶段成果 \\
+\midrule
+第 1 至 2 周 & 整理相关研究，实测步道尺寸 & 文献对照表与布点底图 \\
+第 3 周 & 两人独立试记同一轮 & 分歧清单与修订后的记录表 \\
+第 4 至 5 周 & 正式巡查，预留阴天补测时间 & 九轮有效记录与补测日志 \\
+第 6 至 7 周 & 比较三条测线，绘制分时投影图 & 三幅图与逐点数据表 \\
+第 8 周 & 撰写讨论，复核图表及引文 & 论文初稿与附录 \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\section{可行性与预期限制}
+
+测量只需卷尺、底图与计时工具。试记时两人若对同一点的阴影来源判断不同，先沿投影边缘回查，仍无法确认时记为 X。正式巡查不拍摄行人，也不在通道内留下固定标记。
+
+论文拟用分时图标出连续暴晒的区段，供后续调整廊架位置时参考。测点比例只能近似反映三条测线的遮阴状况。春季一周的观测也不足以说明盛夏表现，需在相同点位进行跨季复测。
+\end{document}

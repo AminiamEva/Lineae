@@ -13,7 +13,8 @@ const paths = {
   chevronLeft:'M15 6l-6 6 6 6',
   chevronRight:'M9 6l6 6-6 6',
   // Six-tooth gear: radial teeth at 0/60/120/180/240/300 degrees.
-  settings:'M12 2v4.4M20.7 7l-2.2 1.3M20.7 17l-2.2-1.3M12 22v-4.4M3.3 17l2.2-1.3M3.3 7l2.2 1.3 M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
+  settings:'M4 8h4m5 0h7M4 16h8m5 0h3 M13 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm4 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
+  fileTree:'M5 6v10a2 2 0 0 0 2 2h4M5 10h6M15 10h6m-6 8h6M5 2.5a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5Zm8 5.75a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5Zm0 8a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5Z',
 
   sourceFile:'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 16h5',
   sourceFind:'M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
@@ -103,6 +104,13 @@ const paths = {
   find:'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
   upload:'M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4',
   link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
+  recentTemplates:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l-4 1',
+  reportTemplate:'M4 3h16v18H4zM8 17v-4m4 4V7m4 10v-7',
+  bookTemplate:'M3 4q5-1 9 2 4-3 9-2v15q-5-1-9 2-4-3-9-2zM12 6v15',
+  educationTemplate:'M2 9l10-5 10 5-10 5zM6 12v5q6 4 12 0v-5M2 9v8',
+  businessTemplate:'M3 7h18v13H3zM8 7V4h8v3M3 11q9 5 18 0M12 12v3',
+  letterTemplate:'M2 5h20v14H2zM3 6l9 8 9-8',
+  filterTemplates:'M3 7h5m4 0h9M3 17h10m4 0h4M8 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   template:'M5 3h11l3 3v15H5zM16 3v4h4M8 12h8M8 16h5',
   replace:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3',
   replaceAll:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3M6 21h12',

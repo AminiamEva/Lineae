@@ -1,0 +1,62 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 项目、参与角色与预算均为示例。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,top=19mm,bottom=22mm,left=22mm,right=22mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{clay}{HTML}{713D2C}
+\definecolor{stone}{HTML}{F5EBE4}
+\ctexset{section={format=\large\sffamily\bfseries\color{clay},
+  beforeskip=1.05em,afterskip=0.45em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.24}
+\pagestyle{empty}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{clay} 馆内服务改进\hfill 提交运营组审议}\par
+{\Huge\bfseries 自助还书导引改造提案}\par
+\smallskip
+\setlength{\fboxsep}{8pt}
+\noindent\colorbox{stone}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \textbf{申请批准}\quad 使用 1,200 元，在四周内完成一层入口到还书机的导引试点。}}\par
+
+\section*{问题和目标}
+
+服务台在 4 个工作日记录了 32 位前来自助还书的读者，其中 11 位到台前询问
+机器的位置。还书机能从入口到达，但走廊转弯处缺少方向提示。本项目将修改
+从入口至设备的导引，并检验读者是否能在无口头提示的情况下到达。
+
+\section*{工作范围}
+
+在入口、走廊转角和设备旁更换三块临时导引。图书馆继续使用现有设备及借阅
+流程，值班人员负责每日开馆前检查导引是否仍在指定位置。
+
+\section*{里程碑与责任}
+
+\begin{tabularx}{\linewidth}{@{}p{17mm}p{27mm}X@{}}
+\toprule
+\textbf{时间} & \textbf{负责人} & \textbf{完成标准} \\
+\midrule
+第 1 周 & 读者服务组 & 确认三处位置、现有动线和记录表。 \\
+第 2 周 & 设计协作组 & 输出三张等比例样稿，完成现场走查。 \\
+第 3 周 & 场地管理组 & 完成安装并拍摄三处留档照片。 \\
+第 4 周 & 读者服务组 & 组织试走，提交计数结果和是否保留的建议。 \\
+\bottomrule
+\end{tabularx}
+
+\section*{资源与验收}
+
+预算用于样张打印 180 元、三块临时标牌 720 元、安装耗材 180 元及预留
+120 元。获批后由场地管理组确认张贴位置、材料与拆除方式，再开始制作。
+
+验收时招募 20 名首次使用该还书机的读者，从同一入口出发。至少 16 人能在
+两分钟内独立到达还书机，且三处导引均可辨认、无松动，方可保留试点。
+若未达标，记录误转位置，先修改对应导引，再用同一口径另行测试。
+
+\end{document}

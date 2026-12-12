@@ -152,6 +152,42 @@ button,.open { border-radius:var(--ui-button-radius,9px); }
 :where([data-ui-search=icon]) :is(input[type=search],[data-ui-control=search]) { box-shadow:inset 2px 0 var(--lineae-divider); }
 :where([data-ui-search=icon]) [data-ui-control=search]:has(> button):not(:focus-within) > input { inline-size:0; padding-inline:0; border:0; visibility:hidden; }
 
+:where([data-ui-search=compact]) [data-ui-control=search] {
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  gap:var(--ui-search-gap,7px);
+  min-inline-size:0;
+  padding-inline:9px;
+  font:12px/1.4 system-ui,sans-serif;
+}
+:where([data-ui-search=compact]) [data-ui-control=search]:focus-within {
+  outline:2px solid var(--ui-search-focus,var(--lineae-focus));
+}
+:where([data-ui-search=compact]) [data-ui-control=search] > .ui-icon {
+  --ui-icon-size:15px;
+  --ui-icon-color:var(--ui-search-icon,var(--lineae-muted));
+  flex:none;
+  width:var(--ui-icon-size);
+  height:var(--ui-icon-size);
+  color:var(--ui-icon-color);
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.6;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+:where([data-ui-search=compact]) [data-ui-control=search] > input[type=search] {
+  width:100%;
+  min-width:0;
+  min-block-size:0;
+  padding:0;
+  border:0;
+  outline:0;
+  background:transparent;
+  font:inherit;
+}
+
 select,[data-ui-control=select] {
   border:1px solid var(--ui-select-edge,var(--ui-edge));
   border-radius:var(--ui-select-radius,8px);
@@ -652,3 +688,25 @@ progress::-moz-progress-bar { background:var(--ui-progress-fill,var(--lineae-foc
   input:is([type=checkbox],[role=switch])::before,input[role=switch]::after { display:none; }
   :is(.ribbon-tabs[data-pill],.tex-modes[data-pill]) > button[aria-pressed=true] { outline:1px solid Highlight; outline-offset:-2px; }
 }
+
+/* Keep the document thumb easy to grab without widening pane scrollbars. */
+:is(main,.tex-preview,.native-tex-pages) { --ui-scrollbar-track-width:var(--document-scrollbar-width,10px); --ui-scrollbar-track-radius:999px; }
+@supports selector(::-webkit-scrollbar) {
+  .native-tex-pages::-webkit-scrollbar { width:var(--document-scrollbar-width,10px); }
+  .native-tex-pages::-webkit-scrollbar-thumb { background:var(--ui-scroll-thumb,var(--lineae-border)); border-radius:999px; }
+}
+@supports not selector(::-webkit-scrollbar) { :is(main,.tex-preview,.native-tex-pages) { scrollbar-width:auto; } }
+
+/* macOS tool windows use a leading traffic-light close affordance. */
+html[data-mac-controls] .mac-window-close {
+  position:relative; flex:0 0 24px; width:24px; min-width:24px; height:24px; min-height:24px; padding:0; margin:0 3px 0 0; border:0; border-radius:6px; background:transparent; color:transparent; font-size:0; box-shadow:none;
+}
+html[data-mac-controls] .mac-window-close::before {
+  content:""; position:absolute; inset:6px; border-radius:50%; background:#ff6058; box-shadow:inset 0 0 0 1px #0002;
+}
+html[data-mac-controls] .mac-window-close:is(:hover,:focus-visible)::after {
+  content:""; position:absolute; inset:9px; background:linear-gradient(45deg,transparent 42%,#67211e 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#67211e 42% 58%,transparent 58%);
+}
+html[data-mac-controls] .document-find-close svg { visibility:hidden; }
+html[data-mac-controls] .cm-search button[name=close] { left:4px; right:auto; }
+html[data-mac-controls] .cm-search { padding-left:26px; }

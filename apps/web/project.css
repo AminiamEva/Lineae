@@ -212,3 +212,12 @@ body.project-search-visible header {z-index:13;}
 #project-toggle:focus-visible,#project-search-toggle:focus-visible,#settings-open:focus-visible {
   background:var(--lineae-selected);color:var(--lineae-on-selected);outline:none;box-shadow:none;
 }
+
+/* Keep the navigation panel below the measured toolbar on either platform. */
+#project-search,#project-explorer { top:calc(var(--tex-toolbar-bottom,100px) + 3px); bottom:calc(var(--document-status-clearance) + 4px); left:5px; padding:9px; border:1px solid var(--lineae-divider); border-radius:10px; }
+#project-search { width:calc(var(--project-search-width) - 10px); }
+#project-explorer { width:calc(var(--sidebar-width,230px) - 10px); }
+#project-explorer>.project-actions { top:9px; }
+html[data-full-web-ribbon] header:not([data-desktop-chrome]) { inset-inline:10px; }
+html[data-full-web-ribbon] header:not([data-desktop-chrome]) .floating-toolbar { width:100%; max-width:none; transform:none; }
+html[data-full-web-ribbon] header:not([data-desktop-chrome]) .floating-toolbar>.ribbon[data-ribbon-page] { width:100%; max-width:none; }

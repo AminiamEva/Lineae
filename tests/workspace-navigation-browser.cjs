@@ -1,4 +1,4 @@
-const {revealToolbar,openFileRibbon,revealRibbonControl,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {decodeTemplateCovers,revealToolbar,openFileRibbon,revealRibbonControl,createTreeEntry}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const installMockNativeTex=require('./native-math/mock-bridge.cjs');
 const {createServer}=require('node:http');
@@ -11,9 +11,9 @@ const server=createServer(async(req,res)=>{
  if(!path.startsWith(root+sep))return res.writeHead(403).end();
  try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png'}[extname(path)]??'application/octet-stream');res.end(await readFile(path));}catch{res.writeHead(404).end();}
 });
-async function templateCards(container){
- const cards=container.locator('[data-template-id]');
- await cards.locator('img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+async function templateCards(container,selector='[data-template-id]'){
+ const cards=container.locator(selector);
+ await decodeTemplateCovers(cards);
  return cards.evaluateAll(nodes=>nodes.map(card=>[card.dataset.templateId,card.textContent,card.querySelector('img').getAttribute('src')]));
 }
 (async()=>{
@@ -77,16 +77,23 @@ async function templateCards(container){
   const fileRibbon=await openFileRibbon(page);
   assert.equal(await page.locator('dialog[open]').count(),0,'The File tab stays in the editor');
   await fileRibbon.locator('#open-start-page').click();
-  assert.deepEqual((await templateCards(startPage.locator('#start-document-templates'))).map(([id])=>id),['report-xetex','book-xetex'],'Start page keeps the document templates');
-  const projectTemplates=startPage.locator('#start-project-templates');
-  await projectTemplates.locator('[data-template-id]').first().waitFor();
-  const catalog=await templateCards(projectTemplates);
-  assert.deepEqual(catalog.map(([id,,cover])=>[id,cover]),[
+  await startPage.locator('[data-start-action=library]').click();
+  await startPage.locator('[data-kind=project]').first().waitFor();
+  assert.deepEqual((await templateCards(startPage,'[data-kind=file]')).map(([id])=>id),['report-xetex','book-xetex'],'Start page keeps the document templates');
+  const catalog=JSON.parse(await readFile(resolve(root,'templates/projects/catalog.json'),'utf8'));
+  const firstRow=['business-plan-zh','formal-letter-en','technical-manual-zh','critical-reading-zh','physics-lab-zh'];
+  const recommended=[...firstRow.map(id=>catalog.templates.find(t=>t.id===id)),...catalog.templates.filter(t=>!firstRow.includes(t.id))];
+  const cards=await templateCards(startPage,'[data-kind=project]');
+  assert.deepEqual(cards.map(([id,,cover])=>[id,cover]),recommended.map(template=>[template.id,template.preview]));
+  const covers=new Map(cards.map(([id,,cover])=>[id,cover]));
+  for(const [id,cover] of [
     ['academic-paper-zh','assets/templates/projects/academic-paper-zh.png'],
     ['cs-lab-report','assets/templates/projects/cs-lab-report.png'],
     ['thesis-multifile','assets/templates/projects/thesis-multifile.png'],
     ['math-homework','assets/templates/projects/math-homework.png'],
-  ]);
+  ])assert.equal(covers.get(id),cover);
+  await page.keyboard.press('Escape');
+  assert.ok(await startPage.locator('[data-start-action=back]').isVisible());
   await page.keyboard.press('Escape');
   await startPage.waitFor({state:'hidden'});
   assert.match(await page.locator('.cm-content').textContent(),/Document typing/,'Leaving the start page preserves the source workspace');
@@ -126,7 +133,8 @@ async function templateCards(container){
   await page.locator('#sidebar-includes>summary').click();await page.locator('#settings-open').click();
   assert.equal(await page.locator('[data-setting="interface.sidebar.includes"]').isChecked(),false,'Section state is stored in YAML');await page.locator('#settings-close').click();
   const ribbonBox=await page.locator('.floating-toolbar').boundingBox(),sidebarBox=await page.locator('#project-explorer').boundingBox();
-  assert.ok(Math.abs(ribbonBox.x+ribbonBox.width/2-(1440+sidebarBox.width)/2)<2,'Toolbar centered over editing surface');
+  assert.ok(ribbonBox.x<16&&Math.abs(1440-ribbonBox.width-2*ribbonBox.x)<2,'Web toolbar spans the viewport symmetrically with the sidebar open');
+  assert.ok(sidebarBox.y>ribbonBox.y+ribbonBox.height,'Sidebar starts below the toolbar');
   const desktop=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
   desktop.on('pageerror',e=>errors.push(e.message));
   await desktop.addInitScript(installMockNativeTex);
@@ -204,16 +212,16 @@ async function templateCards(container){
       const shell=getComputedStyle(ribbon,'::before');
       return {
         continuous:getComputedStyle(header).backgroundColor===getComputedStyle(document.documentElement).backgroundColor,
-        detached:commands.top>caption.bottom && commands.left>0 && commands.right<innerWidth,
-        capsule:shell.content!=='none' && parseFloat(shell.borderRadius)>=commands.height/2 && shell.boxShadow!=='none',
+        detached:commands.top-caption.bottom>=10 && commands.left>0 && commands.right<innerWidth,
+        roundedPanel:shell.content!=='none' && parseFloat(shell.borderRadius)>0 && parseFloat(shell.borderRadius)<commands.height/2 && shell.boxShadow!=='none',
       };
     });
-    assert.deepEqual(appearance,{continuous:true,detached:true,capsule:true},colorScheme+' desktop chrome');
+    assert.deepEqual(appearance,{continuous:true,detached:true,roundedPanel:true},colorScheme+' desktop chrome');
   }
   await desktop.emulateMedia({colorScheme:'light'});
   await caption.locator('#toolbar-collapse').click();
   assert.equal(await desktopRibbon.evaluate(ribbon=>getComputedStyle(ribbon,'::before').content),'none',
-    'Collapsing the toolbar removes the command capsule');
+    'Collapsing the toolbar removes the command panel background');
   await revealToolbar(desktop);
   assert.equal(await caption.locator('.desktop-titlebar-drag[data-tauri-drag-region]').count(),1);
   assert.equal(await caption.locator('button[data-tauri-drag-region]').count(),0);
@@ -289,6 +297,7 @@ async function templateCards(container){
   assert.equal(await desktop.evaluate(()=>exitRequests),0);
   await confirmation.locator('[data-save-choice=cancel]').click();
   assert.equal(await desktopSource.evaluate(el=>el.contains(document.activeElement)),true,'Cancel returns focus to the source editor');
+  assert.equal(await desktopSource.evaluate(el=>el.contains(document.getSelection().focusNode)),true,'The native typing range is back inside the source editor');
   await desktop.keyboard.type(' still editable');
   await desktop.waitForFunction(()=>document.querySelector('.cm-content')?.textContent.includes('Keep this draft still editable'));
   await desktop.evaluate(()=>menuAction('quit'));
@@ -353,6 +362,18 @@ async function templateCards(container){
   await fallback.locator('.ProseMirror').getByText('Browser file selection',{exact:true}).waitFor();
   assert.equal(await fallback.locator('input[type=file]').count(),1,'The editor reuses the local file chooser');
   await fallback.close();
+  const mac=await browser.newPage();
+  await mac.addInitScript(()=>Object.defineProperty(navigator,'platform',{value:'MacIntel'}));
+  await mac.goto(url);
+  await mac.locator('.rb-find').click();
+  assert.ok(await mac.locator('.document-find-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').borderRadius==='50%'),'macOS Find uses a leading circular close control');
+  await mac.locator('.document-find-close').click();
+  await mac.locator('.ribbon-tabs [data-group=insert]').click();
+  await mac.getByRole('button',{name:'TikZ',exact:true}).click();
+  assert.ok(await mac.locator('.tikz-studio-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').backgroundColor==='rgb(255, 96, 88)'),'macOS TikZ uses a leading red close control');
+  await mac.locator('.tikz-studio-close').click();
+  await mac.close();
+  await require('./start-page-browser.cjs')(browser,url);
   assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;server.close();});

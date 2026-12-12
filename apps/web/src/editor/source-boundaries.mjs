@@ -64,6 +64,16 @@ export function splitEditableBoundaries(blocks,doc){
       if(!canonical)break;
       let start=block.raw.indexOf(canonical,cursor),spelling=null,length=canonical.length,sourceMapped=false;
       if(start>=0 && block.raw.slice(cursor,start).trim())start=-1;
+      // A proof serializes with LF even when its source uses CRLF. Use the
+      // original extent to locate the next node and preserve the proof bytes.
+      if(start<0 && node.type==='theoremBlock' && block.raw.includes('\r\n')){
+        const crlf=canonical.replace(/\r?\n/g,'\r\n');
+        start=block.raw.indexOf(crlf,cursor);
+        if(start>=0 && !block.raw.slice(cursor,start).trim()){
+          length=crlf.length;
+          sourceMapped=true;
+        }else start=-1;
+      }
       if(start<0){
         displays??=sourceStructure(block.raw);
         while(!nextDisplay || nextDisplay.index<cursor){

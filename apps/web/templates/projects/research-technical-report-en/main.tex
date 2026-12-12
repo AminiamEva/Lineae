@@ -1,0 +1,84 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Update the acceptance criterion, grid data, and conclusion together.
+\documentclass[11pt,a4paper]{article}
+\usepackage[top=22mm,bottom=22mm,left=24mm,right=24mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor,tikz}
+\definecolor{reportink}{HTML}{263B54}
+\definecolor{reportwash}{HTML}{EEF2F6}
+\definecolor{reportaccent}{HTML}{A45236}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\pagestyle{empty}
+
+\begin{document}
+{\small\sffamily\bfseries\color{reportink} NUMERICAL METHODS \hfill TECHNICAL REPORT\par}
+\vspace{3mm}
+{\huge\bfseries\color{reportink} Grid convergence of a periodic\par centered derivative\par}
+\vspace{2mm}
+{\small Verification record \hfill Data source: analytic test case}\par
+\textcolor{reportink}{\rule{\linewidth}{1pt}}
+
+\begingroup
+\setlength{\fboxsep}{9pt}
+\noindent\colorbox{reportwash}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \textbf{Finding.} The maximum derivative error drops by approximately a factor of four
+    each time the grid spacing is halved. The three observed rates are between 1.9917 and 1.9995,
+    satisfying the specified verification interval of $[1.95,2.05]$.}}
+\endgroup
+
+\section*{Test design}
+Use the reference profile $f(x)=\sin(2\pi x)$ on the unit interval with periodic boundaries.
+Sample $x_j=j/N$ for $0\leq j<N$ at spacing $h=1/N$. Apply the centered difference
+$D_h f_j=(f_{j+1}-f_{j-1})/(2h)$ with indices wrapped modulo $N$.
+The test has an exact reference derivative available at every node, including the
+first and last sampled nodes where wraparound is exercised.
+
+\section*{Results}
+The centered formula yields $D_h f_j=N\sin(2\pi/N)\cos(2\pi x_j)$. Since a sampled node
+at $x_0=0$ attains $|\cos(2\pi x_j)|=1$, the maximum error is
+\[
+  E_N=2\pi-N\sin(2\pi/N), \qquad p_N=\log_2(E_{N/2}/E_N).
+\]
+
+\noindent\begin{minipage}[c]{.46\linewidth}
+\centering
+\renewcommand{\arraystretch}{1.23}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+Grid $N$ & Max. error $E_N$ & Rate $p_N$ \\
+\midrule
+16 & 0.160250 & --- \\
+32 & 0.040295 & 1.9917 \\
+64 & 0.010088 & 1.9979 \\
+128 & 0.002523 & 1.9995 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{.51\linewidth}
+\centering
+\begin{tikzpicture}[x=1.11cm,y=.72cm,font=\footnotesize,>=latex]
+  \draw[->] (-.08,0)--(3.55,0) node[right] {$\log_2 N$};
+  \draw[->] (0,-.08)--(0,4.1) node[above] {$\log_2 E_N$};
+  \foreach \x/\value in {0/4,1/5,2/6,3/7}
+    \draw (\x,0)--(\x,-.07) node[below] {\value};
+  \foreach \y/\value in {.5/-8,1.5/-6,2.5/-4,3.5/-2}{
+    \draw[reportink!17] (0,\y)--(3.29,\y);
+    \draw (0,\y)--(-.07,\y) node[left] {$\value$};
+  }
+  \draw[reportaccent,thick] (0,3.1792)--(1,2.1834)--(2,1.1844)--(3,.1847);
+  \foreach \x/\y in {0/3.1792,1/2.1834,2/1.1844,3/.1847}
+    \fill[reportaccent] (\x,\y) circle (2.25pt);
+\end{tikzpicture}
+\end{minipage}
+
+\section*{Reproduction and scope}
+Evaluate the exact expression for each listed $N$ and calculate rates from unrounded
+errors. To verify a program, compute the maximum nodal difference against the exact
+derivative and compare it with the table at the printed precision. The listed results
+come from the exact expression. This smooth periodic case exercises the centered
+stencil and index wraparound. Boundary formulas for nonperiodic grids require a separate test.
+
+\end{document}

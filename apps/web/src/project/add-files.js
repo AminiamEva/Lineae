@@ -1,3 +1,4 @@
+import {placeWindowClose} from '../ui/window-controls.mjs';
 import { t } from '../ui/i18n.mjs';
 import { popIn } from '../ui/motion.mjs';
 import { icon } from '../editor/icons.js';
@@ -31,6 +32,7 @@ export function openAddFilesDialog({
     closeButton.textContent = '×';
     closeButton.dataset.addFilesClose = '';
     head.append(title, closeButton);
+    placeWindowClose(closeButton);
 
     const body = document.createElement('div');
     body.className = 'add-files-body';

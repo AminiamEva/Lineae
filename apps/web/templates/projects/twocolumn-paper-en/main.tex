@@ -1,0 +1,117 @@
+% !TEX program = lualatex
+% Lineae project template · Two-column paper · CC0-1.0
+% The author and affiliation are fictional. The results follow from the
+% synthetic timetable below. Run LuaLaTeX twice to resolve references.
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+
+\setlength{\tabcolsep}{4pt}
+\setlength{\belowcaptionskip}{5pt}
+\setlength{\columnsep}{7mm}
+\raggedbottom
+\title{The Waiting Cost of Uneven Shuttle Departures}
+\author{Ada Rowan\\[2pt]\small Mobility Studio, Willow Strand College}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Two shuttles leave a stop once each in a repeating twelve-minute cycle.
+How much does their spacing matter if riders arrive on the minute?
+We enumerate twelve arrival times and derive an exact expression for
+the mean wait. Moving one departure two minutes away from the midpoint
+raises the mean by twenty seconds and the longest wait by two minutes.
+\end{abstract}
+
+\section{Setting}
+
+Two campus routes share a stop and a destination. Riders can take
+either route. The operator can move the second departure within each
+cycle but must keep the first at minute zero. The choice is whether
+to space departures evenly or to leave more time for a transfer.
+
+We use a synthetic timetable with one rider arriving at each integer
+minute from 0 through 11. A rider can board a shuttle that departs
+at the instant of arrival. All riders take the next available shuttle,
+and every shuttle has enough space.
+
+\section{Counting the wait}
+
+Let $d$ denote the minute of the second departure, with
+$1\le d\le 11$. The two gaps have lengths $d$ and $12-d$.
+In a gap of $g$ minutes we count arrivals from the minute after one
+departure through the instant of the next. Their total wait in
+rider-minutes is
+\begin{equation}
+  S(g)=\sum_{j=1}^{g}(g-j)=\frac{g(g-1)}{2}.
+  \label{eq:gap}
+\end{equation}
+The cycle repeats, so the last arrival in the second gap represents
+the rider at minute zero. Each of the twelve riders is counted once.
+
+Dividing the two gap totals by the number of riders gives the
+mean wait in minutes,
+\begin{equation}
+  \begin{aligned}
+    W(d)&=\frac{S(d)+S(12-d)}{12}\\
+        &=\frac{5}{2}+\frac{(d-6)^2}{12}.
+  \end{aligned}
+  \label{eq:mean}
+\end{equation}
+
+\begin{table}[t]
+  \centering
+  \caption{Waiting times in minutes for four schedules.
+  The first shuttle always departs at minute zero.}
+  \label{tab:waits}
+  \begin{tabular}{rrrr}
+    \toprule
+    $d$ & Gaps & Mean & Maximum \\
+    \midrule
+    2 & 2, 10 & 3.83 & 9 \\
+    4 & 4, 8  & 2.83 & 7 \\
+    5 & 5, 7  & 2.58 & 6 \\
+    6 & 6, 6  & 2.50 & 5 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Results}
+
+The final term in Equation~\eqref{eq:mean} vanishes only at $d=6$.
+A one-minute shift in either direction adds five seconds to the
+average wait. A two-minute shift costs four times as much.
+Table~\ref{tab:waits} reports the corresponding changes in the
+longest wait, $\max(d,12-d)-1$.
+
+\subsection{A direct check}
+
+Suppose the second shuttle leaves at minute four. For arrivals in
+chronological order the waits are
+\[
+  0,\ 3,\ 2,\ 1,\ 0,\ 7,\ 6,\ 5,\ 4,\ 3,\ 2,\ 1.
+\]
+Their sum is 34 rider-minutes. Equation~\eqref{eq:gap} gives the
+same total, $S(4)+S(8)=6+28$. The rider arriving at minute five
+waits seven minutes for the next cycle to begin.
+
+\subsection{A transfer constraint}
+
+If the second shuttle must wait until minute eight for a connection,
+$d=8$ is optimal. The gaps reverse relative to $d=4$. Both measures
+stay the same, but now the rider at minute one waits longest.
+
+\section{Scope and conclusion}
+
+Equal spacing minimises both measures for these twelve arrivals.
+The longest wait changes by a full minute for every minute of
+displacement, even when the mean barely moves.
+
+For a rush after class, the operator should weight each wait by
+the number of arrivals at that minute. Uneven demand could favour
+a different schedule.
+
+\end{document}

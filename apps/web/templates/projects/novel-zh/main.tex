@@ -1,0 +1,74 @@
+% !TEX program = lualatex
+% Lineae 项目模板 · 中文小说《借个道》 · CC0-1.0
+% 书名在扉页和偶数页页眉各出现一次。续写时直接添加下一章。
+\documentclass[UTF8,11pt,a5paper,fontset=fandol,openany,twoside]{ctexbook}
+\usepackage[inner=21mm,outer=18mm,top=21mm,bottom=20mm,headheight=16pt]{geometry}
+\usepackage{fancyhdr}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{\small\thepage}
+\fancyhead[RE]{\small 借个道}
+\fancyhead[LO]{\small\leftmark}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\ctexset{chapter={
+  pagestyle=fancy,
+  format=\centering\Large\bfseries,
+  nameformat=\small\mdseries,
+  aftername=\par\medskip,
+  beforeskip=12pt,
+  afterskip=22pt
+}}
+\raggedbottom
+
+\title{借个道}
+\author{于青禾}
+\date{}
+
+\begin{document}
+\maketitle
+
+\chapter{靠岸第二条}
+
+我们家吃饭，桌上总有一碗菜是搁在我膝盖上的。
+
+四条船并排拴着，我们家靠岸数第二条。外头两家人出门买盐、打针、送小孩上学，都得从我家船头过。船头搭了棚，落雨天我们就在棚里支一张折脚桌。桌子一支，路就断了。
+
+听见谁在外头喊一声“借个道”，我就端起那碗菜，妈把桌子靠外的一扇折下来。等人过去，再翻上来。
+
+雨打在油毡上，吵得很。有时我只看见一双胶鞋，等胶鞋走了，膝盖上就多出一只橘子。
+
+送橘子的是周婆。她住最外头，卖水果。别人过我们家都侧着身，只有她，扁担一头挑一只筐，得正正经经走个直线。她一来，我跟妈连人带桌退到舱里。
+
+那年腊月，河埠头贴了搬家的日子。妈把折脚桌卖给收旧货的，喜滋滋拿回一张印着家具的彩纸。她看中一张圆桌，叫我用红笔圈起来。
+
+“这么大，”我说，“人怎么过去？”
+
+妈拿过我的红笔，在桌边又添了把椅子。
+
+“让他们游过去。”
+
+\chapter{四楼东户}
+
+圆桌进不了电梯。两个送货的把它竖起来，一路滚到四楼。妈跟在后头，手心里攥着一把螺丝，听那桌面一级一级磕着水泥台阶，心疼得直抽气。
+
+头一顿吃的是面。三碗面，一碗浇头，摆在桌子当中，离我们都远。爸说这下好了，胳膊肘有地方搁了。他把两条胳膊平平地摆在桌面上，像个刚领到课本的一年级学生。
+
+吃到一半，门口有人喊，借个道。
+
+我跟妈同时伸手去端那碗浇头，手背碰得生疼。
+
+周婆站在门外。搬上岸以后，她跟小儿子住在对面那幢楼里。隔着天井，洗衣裳的时候能看见她家阳台上的两只筐，筐里如今种了蒜苗。
+
+“你要上哪儿去？”妈问。
+
+周婆朝屋里望了一眼。饭厅往里是我的小房间，再往里是堵雪白的墙。她好像也觉得蹊跷，回过头去看了看楼梯。
+
+“就上你这儿。”她说。
+
+妈回厨房又下了一把面。周婆脱了鞋，在门垫上站了一会儿，挑了张最靠里的椅子坐下。她从大衣口袋里掏出一只橘子，搁在圆桌上，轻轻一推。
+
+那橘子走了好远才到我手边。
+
+\end{document}

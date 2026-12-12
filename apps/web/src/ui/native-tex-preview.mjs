@@ -92,16 +92,22 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(!sheet.querySelector('.page-region-guide'))appendPageRegionGuides(sheet);
     }
   }
+  function setCompactPageSpace(value){
+    if(value===panel.hasAttribute('data-compact-page-space'))return;
+    panel.toggleAttribute('data-compact-page-space',value);
+    redrawPresentation();
+  }
   function nativePageTrim(edge){
-    return panel.hasAttribute('data-compact-page-space')?Math.max(0,paperMargins[edge]-8):0;
+    return panel.hasAttribute('data-compact-page-space')?paperMargins[edge]:0;
   }
   function nativePageGap({clientX,clientY}){
     const trimTop=nativePageTrim('top'),trimBottom=nativePageTrim('bottom');
+    const hitSlop=panel.hasAttribute('data-compact-page-space')?4:0;
     let previous, previousRect;
     for(const sheet of pages.children){
       if(sheet.hidden)continue;
       const rect=sheet.getBoundingClientRect();
-      if(previousRect && clientY>=previousRect.bottom-trimBottom && clientY<=rect.top+trimTop &&
+      if(previousRect && clientY>=previousRect.bottom-trimBottom-hitSlop && clientY<=rect.top+trimTop+hitSlop &&
          clientX>=Math.max(previousRect.left,rect.left) && clientX<=Math.min(previousRect.right,rect.right)){
         return previous;
       }
@@ -116,9 +122,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const gap=nativePageGap(event);
       if(gap){
         const top=gap.getBoundingClientRect().bottom-nativePageTrim('bottom');
-        panel.toggleAttribute('data-compact-page-space');
+        const compact=!panel.hasAttribute('data-compact-page-space');
+        setCompactPageSpace(compact);
+        panel.dispatchEvent(new CustomEvent('lineae-page-space-change',{bubbles:true,detail:compact}));
         panel.scrollTop+=gap.getBoundingClientRect().bottom-nativePageTrim('bottom')-top;
-        redrawPresentation();
         return;
       }
     }
@@ -2099,6 +2106,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     },
     insertLiteralText:text=>(startingText()||nativeDocument.surface.caret?.kind==='text')&&
       submitInput({insert:text,paste:true,started:performance.now()}),
+    setCompactPageSpace,
     clipboardSelection,
     selectAll(){
       if(richEditing)return false;

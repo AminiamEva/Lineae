@@ -1,0 +1,77 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% A self-contained counting argument. Compile twice for cross-references.
+\documentclass[11pt,a4paper]{article}
+\usepackage[hmargin=32mm,vmargin=27mm]{geometry}
+\usepackage{amsmath,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem*{example}{Example}
+\title{Choosing separated seats on a circle}
+\author{Discrete Mathematics Seminar}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+We count selections of labelled seats around a table with a prescribed
+minimum number of empty places between neighbours. Marking one
+occupied seat turns the circle into a list of gaps. The same count
+also yields the probability that a uniformly chosen selection is valid.
+\end{abstract}
+
+\section{The gap representation}
+
+A round table has $n$ seats numbered clockwise. Choose $k$ of them,
+leaving at least $b$ vacant seats between successive choices, including
+the gap that crosses the numbering origin. We take $k,b\geq 1$ and
+$n\geq (b+1)k$. Rotating a selection can change its labels.
+
+\begin{lemma}\label{lem:gaps}
+For a fixed occupied starting seat, the possible selections correspond
+bijectively to ordered lists of $k$ nonnegative integers summing to
+$R=n-(b+1)k$.
+\end{lemma}
+
+\begin{proof}
+Walk clockwise from the starting seat. For each occupied seat record
+the number of vacant places following it, less $b$. All $n-k$ vacancies
+are visited once. Conversely, given entries $x_1,\ldots,x_k$, advance
+$1+b+x_i$ positions at step $i$. These lengths are positive and sum to
+$n$, so the first return to the starting seat occurs at step $k$.
+\end{proof}
+
+\section{Counting marked selections}
+
+\begin{theorem}\label{thm:count}
+The number of valid selections is
+\begin{equation}
+ N(n,k,b)=\frac{n}{k}\binom{n-bk-1}{k-1}.
+ \label{eq:total}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+There are $n$ choices of the marked seat. By Lemma~\ref{lem:gaps} we
+then distribute $R$ identical tokens among $k$ gaps. Choosing the $k-1$
+divider positions in a row of $R+k-1$ tokens and dividers gives
+$\binom{R+k-1}{k-1}$ lists. Each unmarked selection has exactly $k$
+possible marks, even when the gaps repeat. Divide by $k$.
+\end{proof}
+
+\begin{corollary}
+For a uniformly sampled $k$-subset, the probability of valid spacing is
+$N(n,k,b)/\binom nk$. At capacity, $n=(b+1)k$, there are precisely
+$b+1$ valid selections.
+\end{corollary}
+
+\begin{example}
+For $n=10$, $k=3$ and $b=2$, one vacancy remains after reserving
+the six required vacancies. It can go into any of three gaps.
+Equation~\eqref{eq:total} gives $10$ selections out of $\binom{10}{3}=120$,
+so the probability is $1/12$. One selection is $\{1,4,7\}$, with
+vacant runs of lengths $2,2,3$.
+\end{example}
+\end{document}

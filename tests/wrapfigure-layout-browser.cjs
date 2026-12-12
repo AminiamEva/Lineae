@@ -257,6 +257,7 @@ async function checkResize(page, figure, side, wrapped=true) {
     await caption.click();
     assert.ok(await caption.evaluate(el=>document.activeElement===el));
     await caption.blur();
+    await page.waitForFunction(()=>document.querySelector('.document-page[data-float-convergence="stable"]'));
     const geometry=await wrap.evaluate(el=>{
       const figure=el.getBoundingClientRect(),paragraph=el.nextElementSibling;
       const text=document.createRange();

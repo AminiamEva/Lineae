@@ -1,0 +1,61 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 申请方向、时间和项目经历均为示例。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{pine}{HTML}{225447}
+\ctexset{section={format=\large\bfseries\sffamily\color{pine},
+  beforeskip=1.2em,afterskip=0.45em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.25}
+\pagestyle{empty}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{pine} 申请方向\quad 城市步行可达性}\par
+{\Huge\bfseries 科研实习申请}\par
+{\large 申请人姓名}\quad 本科三年级，地理信息科学\hfill
+{\small name@example.org}\par
+\vspace{4pt}{\color{pine}\hrule height 0.7pt}
+\smallskip
+\textbf{可参与时间} \quad 2027 年 1 月 11 日至 2 月 19 日，每周 16 小时
+
+\section*{希望参与的问题}
+
+我想参与公共服务点的步行可达性研究，尤其希望了解地图上的路径与现场
+能走通的路线有多大差别。例如，学校附近的围墙和开放时间会改变可用入口，
+用建筑中心点估算路程时，这些绕行不容易被看见。我想先从少量点位做起，
+把入口位置、可通行时段和核查证据整理到同一份记录里。
+
+\section*{相关准备}
+
+在一门空间数据课程中，我为 20 个社区服务点核对了公开地址，按入口和建筑
+两个层级标注坐标，并与同学独立复查了其中 6 个点位。两人的标注有 2 处
+相差超过 15 米，我们回到地图与现场记录检查，把差异归因于入口选择，
+并在任务说明中写清楚什么情况下应标注多个入口。我可以用 Python 清理
+表格，用地理信息工具检查路线拓扑，并为数据处理过程保留操作记录。
+
+\section*{六周工作安排}
+
+\begin{tabularx}{\linewidth}{@{}p{22mm}XX@{}}
+\toprule
+\textbf{时段} & \textbf{工作} & \textbf{交付} \\
+\midrule
+第 1--2 周 & 熟悉点位定义，试标 10 处入口。 & 试标表、字段说明和待定规则。 \\
+第 3--4 周 & 按确认的规则标注其余点位，交叉复核。 & 标注表、抽样复核记录及待核实清单。 \\
+第 5--6 周 & 对比两种入口设定的步行距离。 & 可复跑脚本、差值表和一页摘要。 \\
+\bottomrule
+\end{tabularx}
+
+\section*{可提供的材料}
+
+随申请附上个人简历与课程项目节选。节选包括字段说明、匿名点位示例和
+可运行的距离比较脚本。如获面谈机会，我愿意演示如何从原始记录得到差值表，
+并讨论哪些步骤需要研究组复核。
+
+\end{document}

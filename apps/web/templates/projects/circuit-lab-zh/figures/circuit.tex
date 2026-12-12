@@ -1,0 +1,28 @@
+% SPDX-License-Identifier: CC0-1.0
+% Lineae 原创示意图 · 电源、串联电阻、并联电容及测量端口
+\begin{tikzpicture}[x=1cm,y=1cm,semithick]
+  % 输入支路与电压源。节点标记为电容上端的测量点。
+  \draw (0,0) -- (0,0.96) (0,1.84) -- (0,2.8) -- (1.8,2.8);
+  \draw (0,1.4) circle[radius=0.44];
+  \node at (0,1.57) {\scriptsize $+$};
+  \node at (0,1.22) {\scriptsize $-$};
+  \node[anchor=east] at (-0.62,1.4) {$v_{\mathrm{in}}(t)$};
+
+  % 矩形表示电阻，平行极板表示无极性电容。
+  \draw (1.8,2.55) rectangle (3.2,3.05);
+  \node[above=2pt] at (2.5,3.05) {$R=10.0\,\mathrm{k}\Omega$};
+  \draw (3.2,2.8) -- (5,2.8) -- (5,1.52);
+  \draw (4.60,1.52) -- (5.40,1.52) (4.60,1.28) -- (5.40,1.28);
+  \draw (5,1.28) -- (5,0) -- (0,0);
+  \node[anchor=east] at (4.46,1.40) {$C=100\,\mathrm{nF}$};
+
+  % 开放端口表示测量点，共地符号连接到回线。
+  \draw (5,2.8) -- (6.65,2.8) (5,0) -- (6.65,0);
+  \fill (5,2.8) circle[radius=0.055] (5,0) circle[radius=0.055];
+  \draw[fill=white] (6.65,2.8) circle[radius=0.065]
+                    (6.65,0) circle[radius=0.065];
+  \node[anchor=west] at (6.80,2.8) {$v_C(t)$};
+  \node[anchor=west] at (6.80,0) {$0\,\mathrm V$};
+  \draw (5,0) -- (5,-0.22) (4.75,-0.22) -- (5.25,-0.22)
+        (4.83,-0.32) -- (5.17,-0.32) (4.92,-0.42) -- (5.08,-0.42);
+\end{tikzpicture}

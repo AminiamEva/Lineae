@@ -1,0 +1,103 @@
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Lineae 原创模板 · 大学课程试卷
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+
+% 编译考生版时改为 \printanswersfalse。教师评分页见 answers.tex。
+\newif\ifprintanswers
+\printanswerstrue
+
+\begin{document}
+
+\begin{center}
+  {\huge\bfseries 线性代数期末试卷}\par
+  \medskip
+  90 分钟\qquad 满分 100 分\qquad 闭卷
+\end{center}
+\medskip
+\noindent 姓名 \rule{25mm}{0.4pt}\quad
+学号 \rule{28mm}{0.4pt}\quad
+班级 \rule{25mm}{0.4pt}
+\medskip
+
+\begin{center}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    题号 & 1--4 & 5 & 6 & 7 & 合计 \\
+    \midrule
+    满分 & 24 & 20 & 26 & 30 & 100 \\
+    得分 & \rule{11mm}{0.4pt} & \rule{11mm}{0.4pt} & \rule{11mm}{0.4pt}
+         & \rule{11mm}{0.4pt} & \rule{11mm}{0.4pt} \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\section*{一、单项选择题}
+每题只有一个正确选项。请在题号后的括号内填写选项字母。
+
+\begin{enumerate}
+  \item （\phantom{A}）向量 $(1,0,1),(0,1,1),(2,1,3)$ 张成空间的维数为\hfill （6 分）
+
+        A.\ $1$\qquad B.\ $2$\qquad C.\ $3$\qquad D.\ $4$
+
+  \item （\phantom{A}）若 $A=\begin{pmatrix}2&1\\1&3\end{pmatrix}$，则 $\det(A^{-1})$ 等于\hfill （6 分）
+
+        A.\ $5$\qquad B.\ $-5$\qquad C.\ $\tfrac{1}{5}$\qquad D.\ $0$
+
+  \item （\phantom{A}）若 $3\times 4$ 矩阵的秩为 $2$，则其零空间的维数为\hfill （6 分）
+
+        A.\ $0$\qquad B.\ $1$\qquad C.\ $2$\qquad D.\ $3$
+
+  \item （\phantom{A}）向量 $(1,3)$ 在直线 $y=x$ 上的正交投影为\hfill （6 分）
+
+        A.\ $(2,2)$\qquad B.\ $(1,1)$\qquad C.\ $(3,3)$\qquad D.\ $(0,0)$
+\end{enumerate}
+
+\section*{二、解答题}
+写出主要推导步骤。请在题目下方的空白处作答。
+
+\subsection*{5. 线性方程组（20 分）}
+用行变换求解下列方程组，并给出它的齐次方程组的一组基础解系。
+\begin{equation*}
+  \begin{cases}
+    x_1+x_2+x_3=2,\\
+    2x_1+3x_2+4x_3=5,\\
+    x_1+2x_2+3x_3=3.
+  \end{cases}
+\end{equation*}
+
+\newpage
+\noindent{\large\bfseries 二、解答题（续）}\par
+
+\subsection*{6. 最小二乘拟合（26 分）}
+用最小二乘直线 $y=a+bx$ 拟合数据 $(0,1),(1,2),(2,2)$。
+\begin{enumerate}
+  \item 写出设计矩阵、观测向量及正规方程。（8 分）
+  \item 求出拟合系数 $a,b$。（10 分）
+  \item 求三个残差（观测值减拟合值）及残差平方和。（8 分）
+\end{enumerate}
+\vspace*{48mm}
+
+\subsection*{7. 矩阵迭代（30 分）}
+某系统的两个状态由列向量 $x_k$ 表示，满足
+\begin{equation*}
+  x_{k+1}=Ax_k,\qquad
+  A=\begin{pmatrix}3/4&1/4\\1/4&3/4\end{pmatrix},\qquad
+  x_0=\begin{pmatrix}80\\20\end{pmatrix}.
+\end{equation*}
+\begin{enumerate}
+  \item 求 $A$ 的特征值和各自对应的一个特征向量。（14 分）
+  \item 写出 $x_k$ 的通项公式。（9 分）
+  \item 求两个分量的差的绝对值首次小于 $5$ 时的整数 $k\ge 0$。（7 分）
+\end{enumerate}
+
+% 以下内容只在教师版中出现。
+\ifprintanswers
+  \clearpage
+  \input{answers.tex}
+\fi
+
+\end{document}

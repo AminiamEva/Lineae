@@ -1,0 +1,76 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% All records are synthetic and are reproduced in the grid below.
+\documentclass[11pt,a4paper]{article}
+\usepackage[hmargin=25mm,vmargin=23mm]{geometry}
+\usepackage{xcolor,booktabs,amsmath}
+\definecolor{night}{HTML}{193949}
+\definecolor{sun}{HTML}{EFA72A}
+\newcommand{\reading}[2]{\colorbox{sun!#1}{\makebox[18mm]{\strut #2}}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\begin{document}
+{\sffamily\bfseries\color{night} DATA DESCRIPTOR \hfill Release 1.0 \quad / \quad GRID 04}\par
+{\color{night}\hrule height 1.4pt}
+\bigskip
+{\huge\bfseries A daylight grid for a model workshop\par}
+{\large Built Environment Data Group}
+
+\textbf{Abstract.} We supply a synthetic grid of desktop illuminance at twenty
+locations. One value is deliberately withheld so that readers can test how
+an interpolation method handles a missing interior cell. All observed values
+and the rule used to generate them appear below.
+
+\section*{Spatial sampling}
+
+The window spans the north wall. Each row represents a line of desks
+parallel to that wall. Row A lies half a metre from the window, and each
+subsequent row lies one metre farther south. Columns run from west to east at
+one-metre intervals. The first column is half a metre from the west wall.
+
+\begin{figure}[ht]
+\centering
+\setlength{\tabcolsep}{1.5pt}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{rccccc}
+\multicolumn{1}{c}{} & \multicolumn{5}{c}{\sffamily NORTH WINDOW} \\
+\cmidrule{2-6}
+ & 1 & 2 & 3 & 4 & 5 \\
+A\quad & \reading{75}{740} & \reading{80}{760} & \reading{85}{780} & \reading{80}{760} & \reading{75}{740}\\
+B\quad & \reading{55}{620} & \reading{60}{640} & \reading{65}{660} & \reading{60}{640} & \reading{55}{620}\\
+C\quad & \reading{35}{500} & \reading{40}{520} & \reading{45}{540} & \colorbox{night!12}{\makebox[18mm]{\strut NA}} & \reading{35}{500}\\
+D\quad & \reading{15}{380} & \reading{20}{400} & \reading{25}{420} & \reading{20}{400} & \reading{15}{380}\\
+\end{tabular}
+\caption{Illuminance in lux. Deeper amber indicates higher values. Grey marks the holdout.}
+\label{fig:grid}
+\end{figure}
+
+\section*{Record layout and generation}
+
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+Field & Type & Interpretation \\
+\midrule
+\texttt{row} & Letter & A through D, indexed by $r=0,1,2,3$ \\
+\texttt{column} & Integer & Desk position $c=1,\ldots,5$ \\
+\texttt{lux} & Nullable integer & Illuminance in lux, missing only at C4 \\
+\bottomrule
+\end{tabular*}
+
+Each row and column pair identifies a unique record in Figure~\ref{fig:grid}.
+Before masking C4 we assigned the following value to each location.
+\[
+   E(r,c)=720-120r+20\bigl(3-|c-3|\bigr).
+\]
+The rule creates a fixed falloff with distance and a small central rise.
+It describes a test pattern and carries no claim about real daylight levels.
+
+\section*{Validation and reuse}
+
+The nineteen visible values sum to 11,000 and range from 380 to 780 lux.
+For a blind test, use only the grid as input. Averaging the two horizontal
+neighbours of C4 gives $(540+500)/2=520$ lux. The generating rule returns
+the same value at $(2,4)$. Treating the missing cell as zero would instead
+lower the full-grid mean by $520/20=26$ lux.
+\end{document}

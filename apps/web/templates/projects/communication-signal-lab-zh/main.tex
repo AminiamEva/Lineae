@@ -1,0 +1,74 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 同步修改采样频率、样本数、谱线图与各频点结果。
+\documentclass[UTF8,11pt,a4paper,landscape,fontset=fandol]{ctexart}
+\usepackage[top=19mm,bottom=19mm,left=23mm,right=23mm]{geometry}
+\usepackage{amsmath,xcolor,tikz}
+\definecolor{spectrum}{HTML}{3C477F}
+\definecolor{offbin}{HTML}{AE552D}
+\ctexset{section={format=\large\bfseries\color{spectrum},beforeskip=9pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+
+\newcommand{\spectrumaxes}{%
+  \draw[->] (-.25,0)--(7.55,0) node[right] {$k$};
+  \draw[->] (-.25,0)--(-.25,1.20) node[above] {$|X[k]|$};
+  \foreach \position/\label in {0/7,1/8,2/9,3/10,4/11,5/12,6/13,7/14}
+    \draw (\position,0)--(\position,-.037) node[below] {\label};
+  \foreach \height/\label in {.5/0.5,1/1.0}{
+    \draw[spectrum!22] (-.25,\height)--(7.22,\height);
+    \draw (-.25,\height)--(-.38,\height) node[left] {\label};
+  }%
+}
+\newcommand{\spectrummark}[3]{%
+  \draw[#1,thick] (#2,0)--(#2,#3);
+  \fill[#1] (#2,#3) circle (2.2pt);%
+}
+
+\begin{document}
+\noindent{\small\bfseries\color{spectrum} 通信信号分析实验 \hfill 数据类型：离散模型仿真}\par
+\vspace{2mm}
+\noindent{\huge\bfseries 频点错位与矩形截断的频谱泄漏}\par
+\vspace{2mm}
+\noindent\textcolor{spectrum}{\rule{\linewidth}{0.75pt}}
+
+\section{实验设置}
+以 $f_s=6400\,\mathrm{Hz}$ 生成 $N=64$ 点的复单频序列
+$x[n]=\exp(\mathrm{j}2\pi f_0 n/f_s)$，取 $n=0,\ldots,N-1$。
+截取后直接计算离散傅里叶变换，每个系数除以 $N$。相邻频点间隔为
+$f_s/N=100\,\mathrm{Hz}$。分别取 $f_0=1000$ Hz 和 $1050$ Hz，观察谱线能量如何分配。
+
+\begin{center}
+\begin{minipage}{.47\linewidth}
+  \centering\textbf{整频点：$1000$ Hz}\par\vspace{1.5mm}
+  \begin{tikzpicture}[x=.90cm,y=2.35cm,font=\small,>=latex]
+    \spectrumaxes
+    \foreach \point in {0,1,2,4,5,6,7}
+      {\spectrummark{spectrum}{\point}{0}}
+    \spectrummark{spectrum}{3}{1}
+  \end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{.47\linewidth}
+  \centering\textbf{半频点偏移：$1050$ Hz}\par\vspace{1.5mm}
+  \begin{tikzpicture}[x=.90cm,y=2.35cm,font=\small,>=latex]
+    \spectrumaxes
+    \foreach \point/\amplitude in {0/.091395,1/.127644,2/.212398,3/.636684,4/.636684,5/.212398,6/.127644,7/.091395}
+      {\spectrummark{offbin}{\point}{\amplitude}}
+  \end{tikzpicture}
+\end{minipage}\par\vspace{1mm}
+\small 两图使用相同纵轴尺度，仅展示 $k=7$ 至 $14$ 的局部频段。
+\end{center}
+
+\section{验证与讨论}
+令 $d=N f_0/f_s-k$。把变换中的等比数列求和可得
+$|X[k]|=|\sin(\pi d)/(N\sin(\pi d/N))|$，分母为零时按极限取值。
+第一组在 $k=10$ 处幅度为 1，其余频点为 0。第二组在 $k=10$ 和 $11$ 的幅度均为
+$0.636684$。由归一化后的能量关系，$\sum_{k=0}^{N-1}|X[k]|^2=1$，
+所以这两条谱线合计含有约 $81.07\%$ 的能量。
+
+要复核采样时长的影响，可保持采样频率并真正采集 128 点。新频点间隔为 50 Hz，
+1050 Hz 落在 $k=21$。若只是给原有 64 点补零，频谱显示会更密，
+但原先截取的观测时间不变，谱峰周围的泄漏形状仍然存在。
+\end{document}

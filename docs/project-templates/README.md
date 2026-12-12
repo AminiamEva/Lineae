@@ -1,126 +1,41 @@
 # Project templates
 
-Lineae ships a small catalogue of complete LaTeX projects that a new project can be
-copied from. A template is not a visual shell and not a single `.tex` file: it is a
-directory of sources that compiles on its own and contains real content — theorems,
-matrices, code, tables, chapters, a bibliography.
+File → Templates and Start → New from template open the same library. The back button returns to the invoking surface. Add files inside an existing project still offers only insertable standalone documents. The library combines the projects listed in `apps/web/templates/projects/catalog.json` with two legacy XeLaTeX files defined in `apps/web/src/ui/tex-templates.mjs`. Only projects belong to the CC0 source directory. The two legacy files have no independently verified template licence.
 
-## Where the files live
+See the [sample index](index.md), [acceptance record](acceptance.md), [engine observations](engine-observations.md) and [file review](review.json). The review records the original snapshot, project versions, input and preview SHA-256 hashes, preview pages and observed edits. Recheck modified files before releasing a new version.
 
-```
-apps/web/templates/projects/
-├── catalog.json          # metadata for every template
-├── LICENSE               # CC0-1.0 dedication for the template sources
-├── academic-paper-zh/    # main.tex, refs.bib
-├── cs-lab-report/        # main.tex, refs.bib
-├── thesis-multifile/     # main.tex, chapters/*.tex, refs.bib
-└── math-homework/        # main.tex
-apps/web/assets/templates/projects/*.png   # real first-page renders
-```
+## Browsing
 
-`apps/web/src/project/project-templates.mjs` reads the catalogue and the files over
-HTTP. `apps/web/src/project/opening.js` copies them into the directory the user chose
-when creating a project. The start page lists them under its project templates; the
-File → Templates dialog keeps the two single-file document templates.
+Each template has one stable ID, a primary `category`, one `subcategory`, one or more `scenes`, a `paper` format and a `layout`. Use the bilingual dictionaries in `project-templates.mjs` for these values. Keep stable filenames and IDs when changing labels or classifications. A template that includes student answers can provide a localized `warning` for the detail page.
 
-## Catalogue schema
+Search matches every term against the combined names, categories, uses, tags, language, format and engine. Typing from a category searches across the library and retains explicit filters. Picking a new category clears the previous search and filters. Featured links reuse existing entries. Recently viewed and successfully used templates are tracked separately for this session. Cancelling creation must not count as use.
 
-`catalog.json` has `schemaVersion: 1` and a `templates` array. Every entry carries:
+## Catalogue and creation
 
-| Field | Meaning |
-| --- | --- |
-| `id` | Stable slug, also the directory name. |
-| `name` | `{zh, en}` display name. |
-| `category` | `academic`, `report`, `thesis` or `homework`. |
-| `description` | `{zh, en}` one-sentence summary; also the card tooltip. |
-| `language` | `zh` or `en`, the main authoring language. |
-| `engine` | `lualatex` (the engine Lineae's native preview runs) or `xelatex`. |
-| `entry` | Main document path, must be one of `files`. |
-| `version` | Semantic version of the template itself. |
-| `license` | Licence of the template sources. |
-| `dependencies` | TeX packages or classes the sources load, without `\usepackage`. |
-| `files` | Every file in the template directory, relative, `/`-separated. |
-| `preview` | Path of the compiled first-page PNG. |
-| `compatibility` | `native`, `browser` and a `{zh, en}` note. |
+Schema version 1 uses unique directory slugs. Supply Chinese and English names, descriptions and editing notes, searchable tags, a language, category, engine, entry file, semantic version, licence, package dependencies, the complete relative file list and a PNG preview path. Categories live in TEMPLATE_CATEGORIES. Empty categories are hidden. Presentations are reserved until slide editing is available.
 
-`tests/project-templates.test.mjs` enforces the schema, that `files` matches the
-directory exactly, that every `\input`/`\include`/`\bibliography` target exists inside
-the template, that `dependencies` matches the packages the sources actually load, and
-that every preview is a non-trivial PNG.
+Project creation reads UTF-8 files and copies independent sources into a new directory. Put the Lineae credit and CC0-1.0 declaration in the entry file. Do not embed external code, articles, fonts, imagery, logos or prebuilt PDFs. Keep source text and drawings original. Separate custom layout commands from ordinary paragraphs. Verify figures, units, totals and answers. Mark illustrative data and avoid implying official endorsement.
 
-## Creating a project from a template
+Compile a clean copy with the declared engine and bibliography tools. Render the representative page from the resulting PDF to `apps/web/assets/templates/projects/<id>.png`. Record its page number in the review. Keep auxiliary files outside the source directory.
 
-1. The user picks a template card or a template id.
-2. Every file is fetched as text and passed to `Project.create`, parent directories
-   first; directories come from the file paths, so no directory list is duplicated.
-3. The entry file becomes the main document and the template's engine becomes the
-   project engine preference.
-4. Nothing keeps a reference to `apps/web/templates/projects`; later edits, saves and
-   exports only touch the user's directory. Template sources are never modified.
+## Third-party review
 
-Only text files are copied. Templates must not bundle fonts, images or third-party
-code, which keeps them licence-clean and avoids path rewriting.
+The [upstream survey](candidates.md) covers 24 earlier leads. [Gallery metadata](discovery.json) covers 300 additional unique gallery pages. Each gallery entry records the displayed author, title, link, platform tag, licence label and next review step. The records are leads only. Neither document is copied into a user project.
 
-## Previews
+1. Find the original author and repository, pin a release or commit, archive the exact licence evidence and record the review date and reviewer.
+2. Check every source, style, example, dataset, font, image and preview separately. Record the basis for commercial use, changes, redistribution and user reuse. Resolve marks and personal rights independently. Withhold unresolved entries.
+3. Obtain approval for a separate third-party distribution policy before importing anything. Keep pending material outside the staged templates tree. Never assign the project's CC0 declaration to other authors' work.
+4. Verify required notices, links, attribution, changes and source obligations in both the installer and created project. Reopen review on any upstream, content, licence or dependency change.
 
-The preview is the first page (or a representative page) of a real compile, rendered
-to PNG, not a mock-up. Rebuild one after editing its source:
+## Verification
 
-```bash
-cd apps/web/templates/projects/<id>
-lualatex -interaction=nonstopmode -halt-on-error main.tex
-bibtex main            # only when the template has refs.bib
-lualatex main.tex && lualatex main.tex
-pdftoppm -png -r 110 -f 1 -l 1 main.pdf ../../assets/templates/projects/<id>
+```sh
+npm run build
+LINEAE_TEMPLATE_COMPILE=1 node --test tests/project-templates.test.mjs tests/project-disk.test.mjs tests/template-browse.test.mjs tests/recent-documents.test.mjs
+node tests/project-templates-browser.cjs
+node tests/workspace-navigation-browser.cjs
 ```
 
-Commit the PNG, delete the auxiliary files. `thesis-multifile` uses page 3 (the first
-chapter) because its page 1 is the title page.
+Use reviewed sources only. The compiler tests select LuaLaTeX or XeLaTeX per entry, run BibTeX on demand and fail on missing tools, missing glyphs, unresolved citations or invalid output. They disable shell escape. This does not sandbox arbitrary TeX. Without the environment flag the real compiler subtests are skipped.
 
-## Compile verification
-
-The catalogue is checked on every web CI run without a TeX installation. The real
-compile check is opt-in because CI images do not ship TeX:
-
-```bash
-LINEAE_TEMPLATE_COMPILE=1 node --test tests/project-templates.test.mjs
-```
-
-It needs `lualatex` and `bibtex` on `PATH` (or `LINEAE_TEX_ENGINE` pointing at the
-binary). It copies each template to a temporary directory, runs
-`lualatex → bibtex → lualatex → lualatex`, and fails if no PDF is produced.
-
-Verification record: 2026-12-07, MiKTeX 26.2, LuaLaTeX, all four templates compile and
-produce 2–8 pages with resolved citations and contents. The desktop native preview
-uses the pinned `rtex 0.0.8` + TeX Live pipeline instead; the sources target the same
-LuaLaTeX engine and load only packages from a TeX Live scheme.
-
-## Compatibility with the editor
-
-The browser editor typesets with its own engine. A template that compiles is not
-automatically editable in the rich view for every construct:
-
-- Supported in the rich view: sections, abstracts, lists, theorems and proofs,
-  equations, `align`, matrices, `cases`, booktabs tables, `lstlisting` code blocks,
-  TikZ pictures, citations and bibliography declarations.
-- Shown as a preserved source block: `algorithm2e` floats and other environments the
-  editor does not model. The source stays editable and compiles unchanged.
-- Produced only by the compiler: the table of contents, cross-reference numbers, the
-  reference list, and page layout.
-
-`beamer` was deliberately left out: the editor has no slide surface, so a presentation
-template would compile but not be editable as slides.
-
-## Adding a template
-
-1. Write the project under `apps/web/templates/projects/<id>/`; declare its class and
-   packages honestly, use only packages available in TeX Live, and do not copy
-   third-party text, code, fonts or images.
-2. Compile it with LuaLaTeX, add the first-page PNG to `apps/web/assets/templates/projects/`.
-3. Add the catalogue entry with every field, including the real `dependencies` and a
-   `compatibility.note` describing what the rich view does and does not show.
-4. Run `node --test tests/project-templates.test.mjs` and
-   `node tests/project-templates-browser.cjs`; the browser test creates a project from
-   every template and compares the copied bytes with the sources.
-5. Do not add near-duplicates that only change fonts, colours or the title style. A new
-   template must bring a different document type or a genuinely different structure.
+The source tests check file coverage, dependencies, preview headers, language metadata and edits to plain paragraphs. The disk tests create, edit, save and reopen projects. Browser creation tests compare new project bytes to source files. Verify input, undo, complex elements, paper size, saving and export separately before assigning an editing compatibility rating. A successful native compile only verifies typesetting.

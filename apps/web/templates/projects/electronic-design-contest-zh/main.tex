@@ -1,0 +1,111 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 更换比赛任务后同步核对功能指标、校准数据、测试结果及器材预算。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[top=23mm,bottom=21mm,left=24mm,right=24mm]{geometry}
+\usepackage{amsmath,booktabs,tabularx,xcolor,tikz}
+\definecolor{device}{HTML}{233947}
+\definecolor{deviceaccent}{HTML}{B0572B}
+\definecolor{devicewash}{HTML}{EEF2F3}
+\ctexset{section={format=\large\bfseries\color{device},beforeskip=13pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.28}
+\pagestyle{plain}
+
+\begin{document}
+\noindent\colorbox{device}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+  \vspace{2mm}\small\bfseries\color{white}
+  电子设计竞赛报告\hfill 双通道测量题\par\vspace{2mm}}}\par
+\vspace{5mm}
+\noindent{\huge\bfseries 双探头相对照度计}\par
+\vspace{3mm}
+\noindent 队伍\,\rule{32mm}{0.4pt}\quad 版本\,\rule{20mm}{0.4pt}\quad
+日期\,\rule{28mm}{0.4pt}\par
+
+\section{任务与验收口径}
+仪器比较同一光源照亮的两个测点的照度，屏幕显示 B 点相对于 A 点的比值。
+在参考比值 0.50、0.75 和 1.00 处，目标为绝对误差不超过 0.03。
+稳定的照度阶跃发生后，读数更新应在 300 ms 内完成。两路同处测试台上时，
+先使入射方向一致，以免余弦响应差异混入探头增益校准。
+
+\section{信号流程}
+光电探头各自输出与入射光强相关的电流，由相同结构的前端转成电压。
+两路以 20 Hz 成对采样，每路对最近五个样本取中位数，再扣除暗电压。
+显示端按阈值判定输入是否可用，以免 A 路接近零时放大噪声。
+
+\begin{center}
+\begin{tikzpicture}[>=latex,font=\small,
+  stage/.style={draw=device,fill=devicewash,text width=2.48cm,
+    minimum height=9.5mm,align=center,inner sep=1.5pt}]
+  \node[stage] (as) at (0,1.05) {探头 A $\to$ 转换};
+  \node[stage] (bs) at (0,-1.05) {探头 B $\to$ 转换};
+  \node[stage] (ad) at (3.6,0) {成对采样\\五点中值};
+  \node[stage] (ratio) at (7.2,0) {扣除暗电压\\增益校准与判定};
+  \node[stage] (display) at (10.8,0) {比值\\状态提示};
+  \draw[->,thick,deviceaccent] (as.east)-|(ad.north);
+  \draw[->,thick,deviceaccent] (bs.east)-|(ad.south);
+  \draw[->,thick,deviceaccent] (ad)--(ratio);
+  \draw[->,thick,deviceaccent] (ratio)--(display);
+\end{tikzpicture}
+\end{center}
+
+\section{示例校准与保护阈值}
+暗电压示例为 $A_0=4$ mV、$B_0=5$ mV。同一照度下，两路读数分别为 120 mV 和
+117 mV，按扣除暗电压后的增益比修正 B 路。若两个中值分别为 $A$ 和 $B$，则计算
+\[
+ K=\frac{120-4}{117-5}=\frac{29}{28},
+ \qquad R=K\frac{B-B_0}{A-A_0}.
+\]
+当 $A-A_0<20$ mV 或 $B-B_0<0$ 时显示信号不足。任一路原始中值高于 240 mV
+时显示超量程。在稳定阶跃之后，收齐五个新样本最多用时 250 ms，
+因此将显示与调度的额外用时限制在 50 ms 内。
+
+\newpage
+\noindent{\large\bfseries\color{device} 比对记录与器材预算}\par
+\noindent\textcolor{device}{\rule{\linewidth}{0.75pt}}
+
+\section{比值验证}
+下表为计算示例，使用第一页的暗电压与增益系数。照度参考比值视为已知，
+正式验收时应由独立参考仪给出。先判断两路读数是否可用，再报告误差；
+保留原始中值便于复算。
+
+\begin{center}
+\begin{tabular}{@{}rrrrrl@{}}
+\toprule
+参考比值 & $A$/mV & $B$/mV & 显示比值 & 绝对误差 & 示例判定 \\
+\midrule
+0.50 & 140 &  67 & 0.472 & 0.028 & 通过 \\
+0.75 & 147 & 110 & 0.760 & 0.010 & 通过 \\
+1.00 & 126 & 120 & 0.976 & 0.024 & 通过 \\
+\multicolumn{1}{@{}l}{低光工况} & 14 & 11 & --- & --- & 信号不足 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+响应时间应通过光源切换信号与屏幕状态的同步记录确认。每个测试点覆盖多次切换，
+报告从阶跃发生到读数进入目标误差带的最长用时。还应各测一次 A 路过量程、
+B 路过量程，以及两路均处暗处的状态。
+
+\section{预计器材费}
+\noindent\begin{tabularx}{\linewidth}{@{}X r r@{}}
+\toprule
+项目 & 数量 & 小计 / 元 \\
+\midrule
+光电探头 & 2 & 8 \\
+前端及被动器件 & 2 套 & 14 \\
+采样控制模块 & 1 & 8 \\
+显示模块 & 1 & 6 \\
+连接及固定材料 & 1 套 & 4 \\
+\midrule
+合计 & & 40 \\
+\bottomrule
+\end{tabularx}
+
+\section{提交前核对}
+按同一参考比值旋转探头后再测一次，检查机械固定对读数的影响。
+若两次比对的偏差明显不同，应固定探头方向并重做同光校准。
+计算示例中的三点满足误差目标。实际比值误差、阶跃响应时间和器材实付金额
+均留待实物组装后填写。
+\end{document}
