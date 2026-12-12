@@ -361,7 +361,9 @@ function buildListPaginationLayouts({editor, children, blockSelectors, page, bas
       const items = [];
       const labels = [];
       let ordinal = node.attrs?.start ?? (model?.start?.kind === 'literal' ? model.start.value : undefined) ?? 1;
-      node.content?.forEach((item, index) => {
+      // Fragment.forEach passes (node, offset, index); the DOM child index is
+      // the third argument, not the byte offset.
+      node.content?.forEach((item, _offset, index) => {
         const itemDom = dom.children[index];
         const explicit = environment === 'description' ? item.attrs?.term : item.attrs?.itemLabel;
         const itemStyle = itemDom && getComputedStyle(itemDom);

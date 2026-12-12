@@ -1214,7 +1214,6 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror [data-section-number]::before { content:attr(data-section-number); margin-inline-end:1em; }
 
 .native-tex-hybrid .ProseMirror[data-native-article-lists] > p + :is(ol,ul,dl) { margin-block:calc(var(--list-topsep) + var(--list-partopsep)); }
-.native-tex-hybrid .ProseMirror[data-native-article-lists] li > p + :is(ol,ul) { margin-block-start:calc(var(--list-parsep) + var(--native-nested-item-gap)); }
 .native-tex-hybrid .ProseMirror[data-native-article-lists] li > :is(ol,ul) { --list-itemsep:var(--native-nested-item-gap); --list-parsep:0px; }
 .native-tex-hybrid .ProseMirror[data-native-article-lists] li li > :is(ol,ul) { --list-itemsep:var(--native-deep-item-gap); --list-parsep:0px; }
 
