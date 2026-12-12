@@ -603,6 +603,49 @@ async function verifySelectionGeometry(page, paper, importSource) {
       await page.keyboard.press('ControlOrMeta+e');
       await page.keyboard.press(key);
     };
+    const rawCommand='\\custom{Sample}';
+    await importSource([rawCommand,'Between.',rawCommand].join('\n\n'));
+    const rawBlocks=paper.locator('pre[data-raw]');
+    const secondBlock=rawBlocks.nth(1);
+    await secondBlock.dblclick();
+    const blockInput=secondBlock.locator('.cm-content');
+    await expect(blockInput).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('\\custom{Changed}');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(secondBlock).toHaveAttribute('data-raw-source',JSON.stringify('\\custom{Changed}'));
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(secondBlock).toHaveAttribute('data-raw-source',JSON.stringify(rawCommand));
+    for(const mode of ['source','split']){
+      await secondBlock.click({button:'right'});
+      await page.locator('[data-command=open-block-'+mode+']').click();
+      await expect(page.locator('.tex-code .cm-content')).toBeFocused();
+      const selection=await page.locator('.tex-code .cm-content').evaluate(el=>el.ownerDocument.getSelection().toString());
+      assert.equal(selection,rawCommand);
+      await expect(page.locator('[data-source-mode='+mode+']')).toHaveAttribute('aria-pressed','true');
+      await page.keyboard.insertText('\\custom{Second}');
+      const lines=await page.locator('.tex-code .cm-line').allTextContents();
+      assert.ok(lines.indexOf(rawCommand)<lines.indexOf('Between.')&&lines.indexOf('\\custom{Second}')>lines.indexOf('Between.'));
+      await page.keyboard.press('ControlOrMeta+z');
+      await page.locator('[data-source-mode=body]').click();
+    }
+    await secondBlock.click({button:'right'});
+    await page.locator('[data-command=edit-block-inline]').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('discard');
+    await page.keyboard.press('Escape');
+    await expect(secondBlock).toHaveAttribute('data-raw-source',JSON.stringify(rawCommand));
+    for (const body of [rawCommand+'\\par '+rawCommand,'\\begin{center}\n'+rawCommand+'\n\n'+rawCommand+'\n\\end{center}']) {
+      await importSource(body);
+      await secondBlock.dblclick();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.insertText('\\custom{Second}');
+      await page.keyboard.press('ControlOrMeta+Enter');
+      await page.locator('[data-source-mode=source]').click();
+      const source=await page.locator('.tex-code .cm-line').allTextContents();
+      assert.ok(source.join('\n').includes(body.slice(0,body.lastIndexOf(rawCommand))+'\\custom{Second}'+body.slice(body.lastIndexOf(rawCommand)+rawCommand.length)));
+      await page.locator('[data-source-mode=body]').click();
+    }
     await importSource('Mode before');
     await page.locator('[data-source-mode="source"]').click();
     await page.locator('.tex-code .cm-line').filter({hasText:'Mode before'}).click();

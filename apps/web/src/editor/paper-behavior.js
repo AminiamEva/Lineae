@@ -700,10 +700,23 @@ function paperFormatting(editor = null) {
 
 function namedEnvironments(doc) {
   const chinese = resolveChineseProfile({ preamble: doc.attrs?.layoutPreamble ?? '' });
+  const numbers = documentNumbers(doc).objects;
   const decorations = [];
   doc.descendants((node, position) => {
-    if (node.type.name === 'theoremBlock' && node.attrs.kind === 'proof' && chinese.names.proofname && chinese.names.proofname !== 'Proof') {
-      decorations.push(Decoration.node(position, position + node.nodeSize, { 'data-theorem-heading': chinese.names.proofname.replace(/\.$/, '') + '.' }));
+    // Head text, fonts and QED follow the declaration and the current number,
+    // so they ride on decorations: an imperative DOM write is wiped whenever
+    // pagination redraws a block to apply its line breaks.
+    if (node.type.name === 'theoremBlock' || node.type.name === 'theoremReplay') {
+      const item = numbers.get(position);
+      if (item?.kind === 'theorem') {
+        const attrs = { 'data-theorem-heading': item.heading, 'data-theorem-head': item.head ?? '',
+          'data-theorem-body': item.body ?? '', 'data-theorem-qed': item.qed ?? '' };
+        const style = [['--theorem-space-above', item.above], ['--theorem-space-below', item.below]]
+          .filter(([, value]) => value).map(([property, value]) => property + ':' + value).join(';');
+        if (style) attrs.style = style;
+        decorations.push(Decoration.node(position, position + node.nodeSize, attrs));
+      }
+      return;
     }
     if (node.type.name === 'blockquote' && node.attrs.latexEnvironment === 'abstract') {
       decorations.push(Decoration.node(position, position + node.nodeSize, { 'data-abstract-name': chinese.names.abstractname || 'Abstract' }));

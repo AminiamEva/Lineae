@@ -1,8 +1,90 @@
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
+#include <stdbool.h>
 
-void lineae_fill_window(NSWindow *window) {
-    NSScreen *screen = window.screen;
-    if (screen && !(window.styleMask & NSWindowStyleMaskFullScreen)) {
-        [window setFrame:screen.visibleFrame display:YES animate:YES];
+// Keep in sync with window_layout.rs. Frames here are AppKit screen points.
+typedef NS_ENUM(uint32_t, LineaeWindowAction) {
+    LineaeFill, LineaeLeft, LineaeRight, LineaeTop, LineaeBottom, LineaeCenter, LineaeRestore
+};
+
+static char untiledFrameKey;
+static char pendingFrameKey;
+
+static NSSize allowedSize(NSWindow *window, NSSize size) {
+    NSSize min = window.minSize;
+    NSSize max = window.maxSize;
+    return NSMakeSize(MAX(min.width, MIN(size.width, max.width)),
+                      MAX(min.height, MIN(size.height, max.height)));
+}
+
+static void animateFrame(NSWindow *window, NSRect frame, bool animateForSmoke) {
+    NSValue *target = [NSValue valueWithRect:frame];
+    objc_setAssociatedObject(window, &pendingFrameKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        BOOL animate = animateForSmoke || !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+        context.duration = animate ? 0.25 : 0;
+        // Let AppKit commit the frame and the layer-backed view updates together.
+        [[window animator] setFrame:frame display:NO];
+    } completionHandler:^{
+        if (objc_getAssociatedObject(window, &pendingFrameKey) == target) {
+            objc_setAssociatedObject(window, &pendingFrameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }];
+}
+
+void lineae_arrange_window(NSWindow *window, LineaeWindowAction action, bool animateForSmoke) {
+    NSScreen *screen = window.screen ?: NSScreen.mainScreen;
+    if (!screen || (window.styleMask & NSWindowStyleMaskFullScreen)) return;
+
+    NSValue *pending = objc_getAssociatedObject(window, &pendingFrameKey);
+    NSValue *untiled = objc_getAssociatedObject(window, &untiledFrameKey);
+    NSRect current = pending ? pending.rectValue : window.frame;
+    NSRect area = screen.visibleFrame;
+    NSRect target = area;
+
+    switch (action) {
+        case LineaeCenter: {
+            NSSize size = untiled ? untiled.rectValue.size : current.size;
+            target.size = allowedSize(window, NSMakeSize(MIN(size.width, area.size.width), MIN(size.height, area.size.height)));
+            target.origin = NSMakePoint(NSMidX(area) - target.size.width / 2,
+                                        NSMidY(area) - target.size.height / 2);
+            break;
+        }
+        case LineaeRestore:
+            if (!untiled) return;
+            target = untiled.rectValue;
+            break;
+        case LineaeLeft:
+        case LineaeRight:
+            target.size.width = area.size.width / 2;
+            break;
+        case LineaeTop:
+        case LineaeBottom:
+            target.size.height = area.size.height / 2;
+            break;
+        case LineaeFill:
+            break;
     }
+
+    if (action == LineaeCenter || action == LineaeRestore) {
+        objc_setAssociatedObject(window, &untiledFrameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else {
+        target.size = allowedSize(window, target.size);
+        if (action == LineaeRight) target.origin.x = NSMaxX(area) - target.size.width;
+        if (action == LineaeTop) target.origin.y = NSMaxY(area) - target.size.height;
+        if (!untiled && !NSEqualRects(current, target)) {
+            objc_setAssociatedObject(window, &untiledFrameKey, [NSValue valueWithRect:current], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+    if (!NSEqualRects(current, target)) animateFrame(window, target, animateForSmoke);
+}
+
+double lineae_macos_titlebar_height(NSView *webview) {
+    NSButton *button = [webview.window standardWindowButton:NSWindowCloseButton];
+    if (!button) {
+        return 0;
+    }
+    NSRect contentFrame = [webview convertRect:webview.bounds toView:nil];
+    NSRect buttonFrame = [button convertRect:button.bounds toView:nil];
+    return 2 * (NSMaxY(contentFrame) - NSMidY(buttonFrame));
 }

@@ -68,7 +68,7 @@ import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
 import { structuralProseDraft, sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
-import { createSourceWorkspace } from './editor/source-workspace.js';
+import { createSourceWorkspace, createInlineSourceEditor } from './editor/source-workspace.js';
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
 import { indentLatex } from './editor/latex-indent.mjs';
 import { installContextMenu } from './editor/context-menu.js';
@@ -118,7 +118,7 @@ import { buildProjectZip, safeProjectPath, projectDependencies } from './editor/
 import {
   attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
 } from './project/reference-paths.mjs';
-import { isTheoremKind, registerTheoremKinds, theoremKindTitle, theoremNames } from '../latex/theorem.mjs';
+import { isTheoremKind, registerTheoremKinds, theoremKindTitle, theoremNames, setTheoremSource, setRestatableSource } from '../latex/theorem.mjs';
 import { MultiSelection } from './editor/multi-selection.js';
 import { installSpaceOverlay } from './editor/space-overlay.js';
 import {resolveEngine} from './typesetting/engine-resolution.mjs';
@@ -333,7 +333,8 @@ function insertTextCommand(name) {
 }
 const TheoremBlock = Node.create({
   name:'theoremBlock',group:'block',content:'block+',defining:true,
-  addAttributes:()=>({kind:{default:'theorem'},title:{default:null}}),
+  addAttributes:()=>({kind:{default:'theorem'},title:{default:null},begin:{default:null},end:{default:null},
+    restatable:{default:null},restatableStar:{default:false}}),
   parseHTML:()=>[{tag:'section[data-theorem]',getAttrs:element=>{
     const kind=element.dataset.theorem;
     return kind&&isTheoremKind(kind)?{kind,title:element.dataset.theoremTitle||null}:false;
@@ -345,6 +346,21 @@ const TheoremBlock = Node.create({
       ...(heading?{'data-theorem-heading':heading}:{})},0];
   },
 });
+// A \macro replay from thmtools restatable: the theorem body lives once in its
+// definition, so this block only shows the replayed head and the command.
+const TheoremReplay = Node.create({
+  name:'theoremReplay',group:'block',atom:true,selectable:true,
+  addAttributes:()=>({macro:{default:null},star:{default:false},kind:{default:null}}),
+  parseHTML:()=>[{tag:'div[data-theorem-replay]',getAttrs:element=>({macro:element.dataset.theoremReplay,
+    star:element.hasAttribute('data-theorem-replay-star'),kind:element.dataset.theoremReplayKind||null})}],
+  renderHTML:({node})=>{
+    const command='\\'+(node.attrs.macro??'')+(node.attrs.star?'*':'');
+    return ['div',{'data-theorem-replay':node.attrs.macro??'','data-theorem-replay-star':node.attrs.star?'':'',
+      'data-theorem-replay-kind':node.attrs.kind??'','data-theorem-heading':'',contenteditable:'false','aria-label':command},
+      ['span',{'data-theorem-replay-source':''},command]];
+  },
+});
+let inlineBlockEditor;
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
   addAttributes:()=>({source:{default:''}}),
@@ -360,17 +376,65 @@ const Raw = Node.create({
     const edit=document.createElement('button');
     edit.type='button';edit.className='lua-atom-edit';edit.append(icon('ban'));
     edit.title=edit.ariaLabel=t('仅可编辑源码','Edit in source');
-    const open=()=>{
-      const block=nativeSourceBlocks().find(block=>block.position===getPos());
-      if(block)void openNativeSourceBlock(block);
-      else setSourceMode(true);
+    const locate=()=>rawSourceBlockAt(getPos());
+    let pane;
+    function close() {
+      if (!pane) return;
+      pane.destroy();
+      pane=null;
+      inlineBlockEditor=null;
+    }
+    function expand() {
+      if (pane) {pane.focus();return;}
+      if (inlineBlockEditor && !inlineBlockEditor.apply()) return;
+      const initial=locate();
+      if (!initial) return refuseStandaloneWriteback();
+      const original=initial.text.slice(initial.from,initial.to);
+      const apply=()=>{
+        if (!pane || pane.composing()) return false;
+        const insert=pane.read();
+        if (insert!==original) {
+          const block=locate();
+          if (!block || block.fileId!==initial.fileId || block.text.slice(block.from,block.to)!==original ||
+              !replaceRawBlock(block,insert)) return refuseStandaloneWriteback();
+        }
+        close();
+        return true;
+      };
+      pane=createInlineSourceEditor(dom,original,{
+        apply:()=>{if(apply())editor.view.focus();},
+        cancel:()=>{close();editor.view.focus();},
+        save:()=>saveDocument(),
+      });
+      inlineBlockEditor={apply};
+    }
+    const jump=async mode=>{
+      if (!pane && inlineBlockEditor && !inlineBlockEditor.apply()) return;
+      const block=locate();
+      if (!block) return refuseStandaloneWriteback();
+      if (pane) {
+        const insert=pane.read();
+        if (!inlineBlockEditor.apply()) return;
+        block.text=block.text.slice(0,block.from)+insert+block.text.slice(block.to);
+        block.to=block.from+insert.length;
+      }
+      await openNativeSourceBlock(block,mode);
     };
-    edit.onclick=open;
+    dom.sourceBlockCommands=()=>dom.querySelector('[data-picture-editable]')?null:[
+      {id:'edit-block-inline',icon:'code',labels:['原地编辑源码','Edit source inline'],run:expand},
+      {id:'open-block-source',icon:'code',labels:['在源码中打开','Open in Source'],run:()=>jump('source')},
+      {id:'open-block-split',icon:'split',labels:['在分栏中打开','Open in Split'],run:()=>jump('split')},
+    ];
+    edit.onclick=()=>jump('source');
     dom.addEventListener('dblclick',event=>{
-      if(dom.closest('[data-lua-document]')&&!edit.contains(event.target)&&!dom.querySelector('[data-picture-editable]'))open();
+      if (event.target.closest('.inline-block-source,button') || dom.querySelector('[data-picture-editable]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      expand();
     });
     dom.append(proof,edit);
-    return {dom,ignoreMutation:()=>true,stopEvent:event=>edit.contains(event.target)||Boolean(picture?.stopEvent?.(event))};
+    return {dom,ignoreMutation:()=>true,destroy:close,
+      stopEvent:event=>edit.contains(event.target)||Boolean(event.target.closest?.('.inline-block-source'))||Boolean(picture?.stopEvent?.(event))};
   },
   parseHTML:()=>[{tag:'pre[data-raw]',priority:1000,getAttrs:element=>{
     try {
@@ -1077,7 +1141,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -2342,7 +2406,19 @@ function applyMetadataEdit(before,edited) {
   if(!sourceView.hidden){sourceView.applyChanges([edited.change]);sourceView.flush();return true;}
   const {state}=editor;
   const tr=state.tr.setDocAttribute('layoutPreamble',edited.preamble);
-  if(edited.addMaketitle)tr.insert(0,editor.schema.nodes.layoutCommand.create({command:'\\maketitle'}));
+  if(edited.addMaketitle){
+    let position=0;
+    if(edited.maketitleAfterAbstract){
+      // AMS keeps the abstract before \maketitle; the command node goes after
+      // the abstract container so the rich document matches the new source.
+      for(let index=0;index<tr.doc.childCount;index++){
+        const child=tr.doc.child(index);
+        position+=child.nodeSize;
+        if(child.type.name==='blockquote'&&child.attrs.latexEnvironment==='abstract')break;
+      }
+    }
+    tr.insert(position,editor.schema.nodes.layoutCommand.create({command:'\\maketitle'}));
+  }
   const projected=sourceProjection(edited.draft,tr.doc.toJSON());
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,before,edited.draft,edited.change,projected));
 }
@@ -2523,6 +2599,9 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   setSerializationClass(documentClass);
   setHeadingBase(isChapteredDocument(documentClass) ? 'chapter' : null);
   setNamedFontSizes(namedFontSizes(parsed.start));
+  // Theorem environments follow the declarations in this document's preamble.
+  setTheoremSource(context);
+  setRestatableSource(text);
   setDateTimeProfile(readDateTimeProfile(parsed.start));
   // Project include fragments have no preamble; keep the class of the main file.
   if (/\\documentclass/.test(parsed.start)) homeRibbon?.setDocumentClass?.(documentClass);
@@ -2579,6 +2658,7 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
 }
 let returnedDraft, sourceModeDoc, sourceModeState, sourceModeComposition;
 function setSourceMode(active,{focus=true}={}) {
+  if(active && inlineBlockEditor && !inlineBlockEditor.apply())return;
   if (!active && projectFileKind==='bib') {sourceView.error(t('BibTeX 文件只能使用源码模式','BibTeX files use Source mode'));return;}
   if (editor.view.composing || sourceView.composing) { sourceView.error(t("请先完成当前输入。","Finish the current composition before switching modes.")); return; }
   if (active === !sourceView.hidden) return;
@@ -2824,6 +2904,7 @@ function reportSaveConflict(error,name,{copy,reload,retry}){
 }
 async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false}={}) {
   if(replacingDocument&&!duringReplacement)return false;
+  if(inlineBlockEditor && !inlineBlockEditor.apply())return false;
   if(projectExplorer?.busy)return false;
   if(savingFile){
     const status=document.querySelector('#status');
@@ -3025,6 +3106,7 @@ async function withDocumentReplacement(action){
   finally{replacingDocument=false;}
 }
 async function approveDocumentReplacement(ask=true) {
+  if(inlineBlockEditor && !inlineBlockEditor.apply())return false;
   if(!canLeaveDocument())return false;
   const question=t('放弃当前文档的未保存修改？','Discard unsaved changes in the current document?');
   if(projectExplorer?.active){
@@ -4165,6 +4247,7 @@ installKeybindings(window, {
   getBindings: () => config.bindings,
   nativeBindings,
   getContext(event) {
+    if(event.target.closest?.('.inline-block-source'))return {element:event.target,scopes:[]};
     if(event.target.closest?.('.save-changes-dialog'))return {element:event.target,scopes:[]};
     if(templatePicker?.open||startPage?.open)return {element:event.target,scopes:[]};
     if(nativeTexPreview?.hasMathInput?.(event))
@@ -5105,20 +5188,103 @@ async function editNativeSourceContent(block,project,file){
   }
   nativeTexPreview.refocusTextInput();
 }
-async function openNativeSourceBlock(block){
+function rawSourceBlockAt(position) {
+  if (!sourceView.hidden || typeof position!=='number') return;
+  const {doc}=editor.state, at=doc.resolve(position), node=at.nodeAfter;
+  if (node?.type.name!=='raw') return;
+  const project=projectExplorer?.model;
+  if (projectDocument.composition && !projectDocument.rebase(currentNativeProjectComposition(),editor.getJSON())) return;
+  const region=projectDocument.composition?.regions[at.index(0)];
+  const depth=region?1:0, index=at.index(depth);
+  const file=project?.file(region?.id??project.activeFileId);
+  const text=file?.draft??source();
+  const mapped=region?region.projection:projection?.text===text?projection:sourceProjection(text,editor.getJSON(),{fragment:projectFileKind==='tex'});
+  const block=mapped?.blocks.find(b=>b.index<=index && index<b.index+b.count);
+  if (!block) return;
+  const base=(region?.from??0)+block.from;
+  if (text.slice(base,base+block.raw.length)!==block.raw) return;
+  const options={engine:activeEngine,environmentDefinitions:currentEnvironmentDefinitions,
+    documentClass:documentClassFromSource(doc.attrs.layoutPreamble??''),colors:block.colors};
+  let offset=base, raw=block.raw, group=block;
+  for(let level=depth;level<=at.depth;level++){
+    const child=at.node(level).child(at.index(level));
+    const owned=child.attrs.source??child.attrs.environmentSource?.source;
+    if(group.count>1 || (owned && raw.trim()!==owned.trim())){
+      // One TeX block may produce several editor nodes, including identical commands.
+      const ranges=new Map();
+      const parsed=importBlocks(raw,options,(part,from,to)=>ranges.set(part,{from,to}));
+      const range=ranges.get(parsed[at.index(level)-group.index]);
+      if (!range || parsed.length!==group.count) return;
+      offset+=range.from;
+      raw=raw.slice(range.from,range.to);
+    }
+    if(level===at.depth)break;
+    const owner=child.attrs.environmentSource;
+    if(!owner || raw.trim()!==owner.source.trim())return;
+    offset+=(raw.length-raw.trimStart().length)-(owner.source.length-owner.source.trimStart().length);
+    raw=owner.source;
+    const next=at.index(level+1);
+    group=owner.parts.find(part=>part.index<=next && next<part.index+part.count);
+    if(!group)return;
+    offset+=group.from;
+    raw=raw.slice(group.from,group.to);
+  }
+  const spelling=raw.trim();
+  if(!spelling || spelling!==node.attrs.source.trim())return;
+  const from=offset+raw.length-raw.trimStart().length;
+  if(text.slice(from,from+spelling.length)!==spelling)return;
+  return {position,text,from,to:from+spelling.length,path:file?.path??filename,fileId:file?.id,
+    blockFrom:base,blockTo:base+block.raw.length,options,
+    docFrom:at.posAtIndex(block.index,depth),docTo:at.posAtIndex(block.index+block.count,depth)};
+}
+function replaceRawBlock(block,insert) {
+  const {state}=editor, node=state.doc.nodeAt(block.position);
+  const project=projectExplorer?.model, file=block.fileId ? project?.files.get(block.path) : null;
+  if (node?.type.name!=='raw' || (block.fileId && file?.id!==block.fileId) ||
+      (file?.draft??source())!==block.text) return false;
+  const draft=block.text.slice(0,block.from)+insert+block.text.slice(block.to);
+  // Reparse the owning block so enclosing environments receive their updated source snapshot.
+  const blockSource=block.text.slice(block.blockFrom,block.from)+insert+block.text.slice(block.to,block.blockTo);
+  const nodes=importBlocks(blockSource,block.options).map(value=>editor.schema.nodeFromJSON(value));
+  const tr=state.tr.replaceWith(block.docFrom,block.docTo,nodes);
+  const composition=projectDocument.composition;
+  if (composition) {
+    if (!file) return false;
+    if(composition.repeatedFiles.has(file.id)){
+      const at=state.doc.resolve(block.position);
+      const selected=at.index(0), region=composition.regions[selected], start=at.start(1);
+      state.doc.forEach((_,pos,index)=>{
+        const other=composition.regions[index];
+        if(index===selected || other.id!==region.id || other.from!==region.from || other.to!==region.to)return;
+        const delta=pos+1-start;
+        tr.replaceWith(tr.mapping.map(block.docFrom+delta),tr.mapping.map(block.docTo+delta),nodes);
+      });
+    }
+    return dispatchNativeProjectChange(state,tr,project,new Map([[file.id,draft]]));
+  }
+  const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
+  return projected && dispatchNativeParagraphChange(state,tr,block.text,draft,{from:block.from,to:block.to,insert},projected);
+}
+async function openNativeSourceBlock(block,mode){
   if(!sourceView.hidden)return;
   const project=projectExplorer?.model;
   const file=block.fileId?project?.files.get(block.path):null;
   if(block.fileId&&file?.id!==block.fileId)return;
   if((file?.draft??source())!==block.text)return;
-  if(block.edit)return editNativeSourceContent(block,project,file);
+  if(block.edit&&!mode)return editNativeSourceContent(block,project,file);
   setSourceMode(true);
   if(sourceView.hidden)return;
   if(file&&project.activeFileId!==file.id){
     await projectExplorer.openFile(file.id);
     if(projectExplorer.model!==project||project.activeFileId!==file.id)return;
   }
-  if(!sourceView.hidden&&sourceView.value===block.text)sourceView.select(block.from,block.to);
+  if(!sourceView.hidden&&sourceView.value===block.text){
+    if(mode){
+      sourceView.setSplit(mode==='split');
+      if(projectExplorer?.active)projectWorkspace.select(mode,projectFileKind);
+    }
+    sourceView.select(block.from,block.to);
+  }
 }
 function nativeProjectEntry(project){
   const main=project.file(project.mainFileId),active=project.file(project.activeFileId);
@@ -6142,7 +6308,10 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
   editIncludes:editIncludeSource,citations:()=>manageCitations(),
   saveFileIds:()=>{const project=projectExplorer.model;const ids=new Set(projectDocument.composition?projectDocument.composition.regions.map(region=>region.id):[project.activeFileId]);for(const file of project.files.values())if(file.dirty)ids.add(file.id);return [...ids];},
   includeFile:appendInclude,
-  ensureIdle() { if (editor.view.composing || sourceView.composing) throw new Error(t('请先完成当前输入','Finish composition first')); },
+  ensureIdle() {
+    if (editor.view.composing || sourceView.composing || (inlineBlockEditor && !inlineBlockEditor.apply()))
+      throw new Error(t('请先完成当前编辑','Finish the current edit first'));
+  },
   text:() => sourceView.hidden ? source() : sourceView.value,
   capture:text => {
     if(sourceView.hidden && sourceView.value!==text)sourceView.reset(text);

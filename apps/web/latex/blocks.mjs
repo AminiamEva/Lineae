@@ -3,7 +3,7 @@ import {importedCellAttributes} from './table-spans.mjs';
 import { parseInline, textCommands } from './inline.mjs';
 import { parseTable } from './tables.mjs';
 import { parseImageBlock, tikzLooksCircuit } from './images.mjs';
-import { theoremParts, theoremNames } from './theorem.mjs';
+import { theoremParts, replayParts, theoremNames } from './theorem.mjs';
 import { CUSTOM_LIST_ENVIRONMENTS, customListDefinitionVerified } from './custom-lists.mjs';
 import {
   listStyleForLabel, listLabel, bulletLabel, bulletMarker, parseEnumitemOptions,
@@ -1278,16 +1278,19 @@ export function importBlock(block, options={}) {
     : null;
   const theorem=theoremParts(block,knownTheorems?{kinds:knownTheorems}:undefined);
   if(theorem) {
-    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(block => importBlocks(block,
-      options.engine==='xelatex' ? {engine:'xelatex', documentClass:options.documentClass,
-        environmentDefinitions:options.environmentDefinitions} : undefined));
+    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(part=>
+      importBlocks(part,{...options,groups:true,environmentDepth:(options.environmentDepth??0)+1}));
     if (!content.some(node => node.type === 'raw'))
-      return {type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title},content:content.length?content:[{type:'paragraph'}]};
+      return {type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title,begin:theorem.begin,end:theorem.end,
+        ...(theorem.restatable&&{restatable:theorem.restatable,restatableStar:theorem.restatableStar})},
+        content:content.length?content:[{type:'paragraph'}]};
   }
   if(options.engine==='xelatex'&&locallyDefinedEnvironment(block,options.environmentDefinitions))return rawNode(block);
   if(options.engine==='xelatex'&&/^\s*\\begin\{tabbing\}/.test(block))
     return options.environmentDefinitions?.definitions?.has('tabbing')?rawNode(block):
       importTabbing(block,text=>inlineContent(text,false,{colors:options.colors}),options.environmentDefinitions)??rawNode(block);
+  const replay=replayParts(block);
+  if(replay)return {type:'theoremReplay',attrs:replay};
   const wrapped = unwrapParagraphWrappers(block);
   const text = wrapped.text;
   if (!text) return null;
@@ -1598,26 +1601,31 @@ export function structuralCommandAt(source,token,engine){
     end:title?.end??(layout?token.index+layout[0].length:overlay?token.index+overlay[0].length:token.end)};
 }
 
-function importSegment(block,options,recordProse) {
+function importSegment(block,options,recordRange) {
   const inlineParagraph = options.engine === 'xelatex'
     ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
     : null;
-  if (inlineParagraph) return [inlineParagraph];
+  if (inlineParagraph) {
+    recordRange?.(inlineParagraph,0,block.length);
+    return [inlineParagraph];
+  }
   const nodes = [];
   let cursor = 0, displayEnd = null;
-  function append(node, mathEnd = null) {
+  function append(node, mathEnd = null, from = cursor) {
     if (node?.type === 'paragraph' && displayEnd !== null) {
       const start = trivia(block,displayEnd);
       const blank = Array.from(sourceStructure(block.slice(displayEnd,start))).some(token => token.kind === 'blank');
       if (!blank) node = {...node,attrs:{...node.attrs,afterDisplay:true}};
     }
     if (node) nodes.push(node);
+    const source=node?.type==='raw'?node.attrs.source:node?.attrs?.environmentSource?.source;
+    if (recordRange && source && block.startsWith(source,from)) recordRange(node,from,from+source.length);
     displayEnd = mathEnd;
   }
   function appendText(from,to) {
     const node=importBlock(block.slice(from,to),options);
-    append(node);
-    if(node?.type==='paragraph')recordProse?.(nodes.at(-1),from,to);
+    append(node,null,from);
+    if(node?.type==='paragraph')recordRange?.(nodes.at(-1),from,to);
   }
   for (const token of sourceStructure(block)) {
     if (!token.topLevel || token.index<cursor) continue;
@@ -1625,7 +1633,8 @@ function importSegment(block,options,recordProse) {
       const prefix=block.slice(cursor,token.index);
       if (prefix.trim()) append(trivia(prefix)===prefix.length?rawNode(prefix):importBlock(prefix,options));
       const end=token.end+(block.slice(token.end).match(/^\s*/)?.[0].length??0);
-      append(rawNode(block.slice(prefix.trim()?token.index:cursor,end)));
+      const start=prefix.trim()?token.index:cursor;
+      append(rawNode(block.slice(start,end)),null,start);
       cursor=end;
       continue;
     }
@@ -1643,7 +1652,7 @@ function importSegment(block,options,recordProse) {
       if(prefix.trim()) {
         const before=trivia(prefix)===prefix.length?rawNode(prefix):importBlock(prefix,options);
         append(before);
-        if(before?.type==='paragraph')recordProse?.(nodes.at(-1),cursor,token.index);
+        if(before?.type==='paragraph')recordRange?.(nodes.at(-1),cursor,token.index);
         const colors=bodyColorContext(prefix,options.colors);
         if(colors!==options.colors)options={...options,colors};
       }
@@ -1651,14 +1660,14 @@ function importSegment(block,options,recordProse) {
       // between environments stay opaque rather than being discarded as text.
       const end=closing.end+(block.slice(closing.end).match(/^\s*/)?.[0].length??0);
       const imported=importBlock(block.slice(start,end),options);
-      append(imported,imported?.type==='mathBlock'?closing.end:null);
+      append(imported,imported?.type==='mathBlock'?closing.end:null,start);
       cursor=trivia(block,end);
-      if(cursor>end)nodes.push(rawNode(block.slice(end,cursor)));
+      if(cursor>end)append(rawNode(block.slice(end,cursor)),displayEnd,end);
       continue;
     }
     if (token.kind==='inlineMath' && !supportedMathBody(token.latex)) {
       appendText(cursor,token.index);
-      append(rawNode(block.slice(token.index,token.end)));
+      append(rawNode(block.slice(token.index,token.end)),null,token.index);
       cursor=token.end;
       continue;
     }
@@ -1672,7 +1681,7 @@ function importSegment(block,options,recordProse) {
         const source=block.slice(token.index,token.end);
         const imported=options.engine==='xelatex'&&importNiceMatrix(source,inlineContent,
           options.environmentDefinitions,options.colors);
-        append(imported||rawNode(source),imported?token.end:null);
+        append(imported||rawNode(source),imported?token.end:null,token.index);
       }
       cursor=token.end;
       continue;
@@ -1686,7 +1695,7 @@ function importSegment(block,options,recordProse) {
     if (toc) append(importBlock(token.value,options));
     else if(structural)append(importBlock(token.value,options));
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
-    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)));
+    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)),null,token.index);
     cursor = end;
     // The line ending after a structural command belongs to the separator the
     // canonical serializer re-creates; leaving it on the remainder would
@@ -1698,7 +1707,7 @@ function importSegment(block,options,recordProse) {
   return nodes;
 }
 
-export function importBlocks(block, options={}, recordProse) {
+export function importBlocks(block, options={}, recordRange) {
   if((options.environmentDepth??0)>32)return [rawNode(block)];
   const leadingControl = /^\s*(\\[A-Za-z]+\*?(?:\[[^\]]*\])?(?:\{[^{}]*\})?)(?:[ \t]*(?:\r\n|\r|\n)[ \t]*|[ \t]+)([\s\S]+)$/.exec(block);
   if (leadingControl &&
@@ -1736,11 +1745,12 @@ export function importBlocks(block, options={}, recordProse) {
     : null;
   const theorem=theoremParts(block,knownTheorems?{kinds:knownTheorems}:undefined);
   if(theorem) {
-    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(part=>importBlocks(part,
-      options.engine==='xelatex' ? {engine:'xelatex', documentClass:options.documentClass,
-        environmentDefinitions:options.environmentDefinitions} : undefined));
+    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(part=>
+      importBlocks(part,{...options,groups:true,environmentDepth:(options.environmentDepth??0)+1}));
     if (content.some(node => node.type === 'raw')) return [rawNode(block)];
-    return [{type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title},content:content.length?content:[{type:'paragraph'}]}];
+    return [{type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title,begin:theorem.begin,end:theorem.end,
+      ...(theorem.restatable&&{restatable:theorem.restatable,restatableStar:theorem.restatableStar})},
+      content:content.length?content:[{type:'paragraph'}]}];
   }
   const styled=tableStyleParts(block);
   if(styled&&Object.keys(styled.attrs).length){
@@ -1754,7 +1764,7 @@ export function importBlocks(block, options={}, recordProse) {
   return splitParagraphs(block).flatMap(part=>{
     const start=offset;
     offset+=part.length+'\\par'.length;
-    return importSegment(part,options,typeof recordProse==='function'
-      ?(node,from,to)=>recordProse(node,start+from,start+to):null);
+    return importSegment(part,options,typeof recordRange==='function'
+      ?(node,from,to)=>recordRange(node,start+from,start+to):null);
   });
 }

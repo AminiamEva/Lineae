@@ -287,6 +287,7 @@ async fn save_bytes(
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     app.state::<WindowLifecycle>().close_confirmation_ready.store(false, Ordering::SeqCst);
+    let legacy_smoke = std::env::args_os().any(|arg| arg == "--lineae-smoke-test");
     let native_smoke = cfg!(debug_assertions)
         && std::env::args_os().any(|arg| arg == "--lineae-native-workspace-smoke");
     let native_input_review = cfg!(debug_assertions)
@@ -330,7 +331,14 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = window
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(12.0, 9.0));
+        .traffic_light_position(tauri::LogicalPosition::new(16.0, 14.0));
+    #[cfg(target_os = "macos")]
+    let window = if native_smoke || legacy_smoke {
+        // Start below the available screen size on small CI displays.
+        window.min_inner_size(640.0, 440.0).inner_size(800.0, 540.0)
+    } else {
+        window
+    };
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     let window = window.decorations(false);
     #[cfg(all(debug_assertions, target_os = "windows"))]
@@ -354,7 +362,6 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             include_str!("hybrid-typing-check.js")
         )).on_document_title_changed(hybrid_typing_check::on_title)
     } else { window };
-    let legacy_smoke = std::env::args_os().any(|arg| arg == "--lineae-smoke-test");
     let window = if !native_smoke && !native_input_review && !legacy_smoke {
         window.initialization_script("window.__LINEAE_DESKTOP_ENGINE_TOGGLE__ = true;")
     } else { window };
@@ -409,6 +416,8 @@ pub fn run() {
             enable_close_confirmation,
             close_main_window,
             quit_app,
+            #[cfg(target_os = "macos")]
+            window_layout::macos_titlebar_height,
             window_layout::window_action,
             pick_save_tex,
             write_tex,

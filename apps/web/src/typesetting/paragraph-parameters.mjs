@@ -25,7 +25,7 @@ export function texDimension(value,em=16){
 export function xeMathOptions(preamble) {
  const starts=new Set([...staticCommands(preamble)].map(token=>token.index));
  const classOptions=new Set(),amsOptions=new Set();
- let loaded=false, mathIndent=null;
+ let loaded=false, mathIndent=null, amsClass=false;
  for(const token of sourceStructure(preamble)){
   if(token.kind==='begin'&&token.topLevel&&token.value==='\\begin{document}')break;
   const rest=preamble.slice(token.end);
@@ -41,6 +41,8 @@ export function xeMathOptions(preamble) {
   if(!declaration)continue;
   const [,options='',names]=declaration;
   const classes=token.value==='\\documentclass';
+  // amsclass loads amsmath itself; its class options are amsmath options.
+  if(classes)amsClass=/^(?:amsart|amsbook|amsproc)$/.test(names.trim());
   if(!classes&&!names.split(',').some(name=>/^(?:amsmath|mathtools)$/.test(name.trim())))continue;
   if(!starts.has(token.index))return {};
   if(classes&&loaded)return {};
@@ -50,10 +52,11 @@ export function xeMathOptions(preamble) {
   for(const key of options.split(','))target.add(key.trim());
  }
  // amsmath uses unstarred \ProcessOptions and sees class options as well.
- const options=loaded?new Set([...classOptions,...amsOptions]):new Set();
+ const options=loaded||amsClass?new Set([...classOptions,...amsOptions]):new Set();
  const state=(on,off)=>options.has(off)?false:options.has(on)?true:undefined;
  const flushLeft=options.has('fleqn')||classOptions.has('fleqn');
- return {numberOnLeft:loaded?state('leqno','reqno'):classOptions.has('leqno')?true:undefined,
+ const left=state('leqno','reqno');
+ return {numberOnLeft:left!==undefined?left:amsClass?true:loaded?undefined:classOptions.has('leqno')?true:undefined,
    intLimits:state('intlimits','nointlimits'), ...(flushLeft&&{flushLeft, ...(mathIndent!==null&&{mathIndent})})};
 }
 
