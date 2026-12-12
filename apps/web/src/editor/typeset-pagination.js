@@ -355,7 +355,7 @@ function buildListPaginationLayouts({editor, children, blockSelectors, page, bas
       const model = node.attrs?.enumitem ??
         enumitemModel([...hierarchy, ...listOptionsFromSource(node.attrs?.customListSource?.source)]);
       const sourceQueue = sourceModes.get(sourceName);
-      const vertical = sourceQueue?.index < sourceQueue.values.length
+      const vertical = sourceQueue && sourceQueue.index < sourceQueue.values.length
         ? sourceQueue.values[sourceQueue.index++]
         : dom.parentElement === editor.view.dom;
       const items = [];
