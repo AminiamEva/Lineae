@@ -2,7 +2,7 @@ import {sourceStructure,staticCommands} from './source-structure.mjs';
 import {group,trivia,environmentEnd} from './tblr.mjs';
 import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inline.mjs';
 import {canonicalLanguage} from '../src/typesetting/paragraph-parameters.mjs';
-import {environmentOwner} from './environment-definitions.mjs';
+import {environmentGroupContainer,environmentOwner,environmentDefinitionContainer} from './environment-definitions.mjs';
 import {fullwidthOptions} from './fullwidth.mjs';
 import {xeLengthSp} from './geometry.mjs';
 import {supportedMathBody} from './math-environments.mjs';
@@ -112,11 +112,18 @@ function declaredArguments(entry) {
 }
 
 function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions,engine) {
-  const names=[...TEXT_ENVIRONMENTS].filter(([,config])=>includeQuote||config.blocksByDefault!==false)
-    .map(([name])=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
-  const open=new RegExp('^\\\\begin\\{('+names+')\\}').exec(source.slice(start));
+  const open=/^\\begin\{([^{}\r\n]+)\}/.exec(source.slice(start));
   if(!open)return null;
-  const config=TEXT_ENVIRONMENTS.get(open[1]);
+  let config=TEXT_ENVIRONMENTS.get(open[1]);
+  // A document/class/style definition that only opens a local group around its
+  // body (LyryxMathStyle's enumialphparenastyle, for example) uses the same
+  // source-backed container. It is not treated as a list or a package alias.
+  if(!config&&engine==='xelatex'&&environmentGroupContainer(open[1],environmentDefinitions))
+    config={definitionGroup:true};
+  if(!config&&engine==='xelatex'&&environmentDefinitionContainer(open[1],environmentDefinitions))
+    config={definitionFill:true};
+  if(!config)return null;
+  if(!includeQuote&&config.blocksByDefault===false)return null;
   if(config.providerPackages){
     // Provider-aware: titlingpage is only importable when the preamble loads
     // titling, the class provides it (memoir), or the project defines it.
@@ -232,7 +239,7 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     landscape={provider,angle:90,origin:null,noSpace:false,pageRotate:provider==='pdflscape'?90:null};
   }
   return close?{name:open[1],language,bodyStart,bodyEnd:close.start,end:close.end,atomic:Boolean(config.atomic),
-    rotation,landscape,
+    rotation,landscape,fill:Boolean(config.definitionFill),
     outline:config.outline??null,listTocSuppressor:Boolean(config.listTocSuppressor),
     ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline||config.rotation||config.landscape)&&{parameters})}:null;
 }
@@ -393,6 +400,7 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
     ...(outline&&{environmentOutline:outline}),
     ...(environmentHeading&&{environmentHeading}),
     ...(env.listTocSuppressor&&{listTocSuppressor:true}),
+    ...(env.fill&&{verticalFill:true,environmentFill:'center'}),
     environmentSource:{source,name:env.name,...(env.language&&{language:env.language}),parts,count:content.length}},content};
 }
 

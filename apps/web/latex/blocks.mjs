@@ -5,22 +5,32 @@ import { parseTable } from './tables.mjs';
 import { parseImageBlock, tikzLooksCircuit } from './images.mjs';
 import { theoremParts, theoremNames } from './theorem.mjs';
 import { CUSTOM_LIST_ENVIRONMENTS, customListDefinitionVerified } from './custom-lists.mjs';
-import { listStyleForLabel, bulletMarker } from './list-numbering.mjs';
+import {
+  listStyleForLabel, listLabel, bulletLabel, bulletMarker, parseEnumitemOptions,
+  enumitemModel, parseEnumitemDeclarations, enumitemHierarchy, enumitemShortLabel,
+  parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
+} from './list-numbering.mjs';
 import {groupEnd,sourceStructure} from './source-structure.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
 import {parseTableFloat} from './table-floats.mjs';
-import {importTblr,environmentEnd,trivia,delimiters} from './tblr.mjs';
-import {importTabularx,importLongtable,importExtendedTabular} from './tabularx.mjs';
+import {importTblr,environmentEnd,trivia} from './tblr.mjs';
+import {importTabularx,importLongtable,importXtabular,importExtendedTabular,importDelarrayArray,importThreeparttable} from './tabularx.mjs';
+import {importTabu} from './tabu.mjs';
+import {xtabDeclaration,xtabSourceAt} from './xtab-source.mjs';
 import {importNiceMatrix} from './nicematrix.mjs';
+import {importTabbing} from './tabbing.mjs';
+import {importDesctabular} from './desctabular.mjs';
 import {importTextEnvironment} from './text-environments.mjs';
 import {bodyColorContext,colorHex,mixedColor,standaloneColorDeclaration} from './colors.mjs';
 import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
 import {displayEnvironment,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
-import {environmentOwner} from './environment-definitions.mjs';
+import {environmentOwner,environmentWrapper,environmentListDefinition} from './environment-definitions.mjs';
 import {sidecapConfiguration} from './sidecap.mjs';
+import {lineNumberCommandAt,marginNoteCommandAt} from './line-notes.mjs';
 import {floatrowConfiguration} from './floatrow.mjs';
+import {isColumnBreakSource,parseMulticolumn} from './multicols.mjs';
 
 // TeX skips the endline and following indentation after a control word.
 export const paragraphIndentPrefix = /^\\(noindent|indent)(?![A-Za-z])[ \t]*(?:(?:\r\n?|\n)[ \t]*)?/;
@@ -45,6 +55,41 @@ function importedTableCells(row,specs,layout) {
 
 const rawNode = source => ({type:'raw', attrs:{source}});
 
+// delarray's array form is still a math alignment, but its delimiters change
+// the box's baseline. Keep the display-math source and render the array as a
+// source table whose cells stay math nodes. Only the documented
+// \begin{array}[pos]<delim>{preamble}<delim> shape is accepted.
+function delarrayMathNode(source,options){
+  if(options.engine!=='xelatex'||!source.includes('\\begin{array}'))return null;
+  const definitions=options.environmentDefinitions;
+  if(!(definitions?.packages??[]).some(pkg=>pkg.name==='delarray'))return null;
+  const text=source.trim();
+  const wrapped=/^\\\[([\s\S]*)\\\]$/.exec(text)??/^\$\$([\s\S]*)\$\$$/.exec(text);
+  if(!wrapped)return null;
+  const body=wrapped[1],open=/^\s*\\begin\{array\}/.exec(body);
+  if(!open)return null;
+  const after=body.slice(open[0].length);
+  if(!/^\s*(?:\[[^\]]*\]\s*)?[^{]/.test(after))return null;
+  const end=environmentEnd(body,open.index+open[0].indexOf('\\begin'),'array');
+  if(!end||body.slice(end.end).trim())return null;
+  const arraySource=body.slice(open.index,end.end);
+  const node=importDelarrayArray(arraySource,value=>inlineContent(value,false,{colors:options.colors}),
+    definitions,options.colors);
+  if(!node)return null;
+  const prefix=source.indexOf(arraySource);
+  if(prefix<0)return null;
+  node.attrs.tabularx.source=source;
+  for(const cell of node.attrs.tabularx.cells){
+    cell.from+=prefix;cell.to+=prefix;
+    for(const part of cell.parts??[]){part.from+=prefix;part.to+=prefix;}
+  }
+  for(const rule of node.attrs.tabularx.rules??[]){
+    if(rule.sourceFrom!==undefined)rule.sourceFrom+=prefix;
+    if(rule.sourceTo!==undefined)rule.sourceTo+=prefix;
+  }
+  return node;
+}
+
 // These names have hard-coded structural importers below. A definition owned
 // by the current document, class or style file takes precedence over that
 // name-based assumption, so the construct stays Raw until its real definition
@@ -55,7 +100,8 @@ const BUILTIN_STRUCTURAL_ENVIRONMENTS = new Set([
   'sidewaysfigure', 'sidewaysfigure*', 'sidewaystable', 'sidewaystable*',
   'SCfigure', 'SCfigure*', 'SCtable', 'SCtable*',
   'floatrow', 'subfloatrow', 'captionbeside', 'sidecaption',
-  'longtable', 'tabular', 'tabular*', 'tabularx', 'tblr',
+  'longtable', 'tabular', 'tabular*', 'tabularx', 'tblr', 'threeparttable',
+  'tabu', 'longtabu',
 ]);
 function locallyDefinedEnvironment(source, definitions) {
   if (!definitions) return null;
@@ -118,7 +164,22 @@ function inlineContent(text, groups=false, options={}) {
       }
       if (part.ref !== undefined) return [{ type: 'ref', attrs: { key: part.ref, ...part.referenceAttrs, ...(part.equation && {equation:true}) } }];
       if (part.cite !== undefined) return [{ type: 'cite', attrs: { key: part.cite, ...part.referenceAttrs } }];
-      if (part.footnote !== undefined) return [{ type: 'footnote', attrs: { text: part.footnote } }];
+      if (part.footnote !== undefined) return [{ type: 'footnote', attrs: {
+        text: part.footnote,
+        ...(part.footnoteNumber !== undefined && {number: part.footnoteNumber}),
+        ...(part.footnoteCommand && part.footnoteCommand !== 'footnote' &&
+          {command: part.footnoteCommand}),
+      } }];
+      if (part.marginNote) {
+        const note = part.marginNote;
+        return [{ type: 'marginnote', attrs: {
+          text: note.text,
+          command: note.command,
+          ...(note.left != null && {left: note.left}),
+          ...(note.offset != null && {offset: note.offset}),
+          source: note.source,
+        } }];
+      }
       if (part.label !== undefined) return [{ type: 'label', attrs: { key: part.label, ...part.referenceAttrs } }];
       if (part.hardBreak) return [{ type: 'hardBreak', ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')}) }];
       if(part.latexStyle){
@@ -189,25 +250,86 @@ function heading(name, star, short, title, label, labelSource) {
 }
 
 const LIST_ENVIRONMENTS = new Set(['itemize','enumerate','description']);
+const INLINE_LIST_ENVIRONMENTS = new Set(['itemize*','enumerate*','description*']);
 
-// Options are split at top-level commas only, so braced values such as
-// label={[a,b]} stay one option. Unknown options are kept verbatim; dropping
-// an enumitem key would silently change the user's list.
-function splitListOptions(raw) {
-  if (raw == null) return {label:null,start:null,extra:[]};
-  const commas = delimiters(raw, [','], true);
-  if (!commas) return null;
-  const result = {label:null,start:null,extra:[]};
-  let cursor = 0;
-  for (const comma of [...commas, {index:raw.length,end:raw.length}]) {
-    const token = raw.slice(cursor, comma.index).trim();
-    cursor = comma.end;
-    if (!token) continue;
-    const label = /^label\s*=\s*([\s\S]+)$/.exec(token);
-    if (label) { result.label = label[1].trim(); continue; }
-    const start = /^start\s*=\s*([1-9]\d*)$/.exec(token);
-    if (start) { result.start = Number(start[1]); continue; }
-    result.extra.push(token);
+// paralist and mdwlist define ordinary list environments rather than enumitem
+// keys. Their package/option semantics are carried in `listVariant` so the
+// source grammar (label templates, \pl... lengths, \suspend) stays untouched.
+const PARALIST_LIST_ENVIRONMENTS = new Map([
+  ['compactitem', {type: 'bulletList', base: 'itemize', compact: true}],
+  ['compactenum', {type: 'orderedList', base: 'enumerate', compact: true}],
+  ['asparaenum', {type: 'orderedList', base: 'enumerate', aspara: true}],
+  ['inparaenum', {type: 'orderedList', base: 'enumerate', inpara: true}],
+]);
+const MDWLIST_LIST_ENVIRONMENTS = new Map([
+  ['itemize*', {type: 'bulletList', base: 'itemize'}],
+  ['enumerate*', {type: 'orderedList', base: 'enumerate'}],
+  ['description*', {type: 'descriptionList', base: 'description'}],
+]);
+
+// Bare enumitem keys are not short-label shorthands even when the token happens
+// to contain `a`, `i` or `1`; enumitem itself checks the known key table first.
+const BARE_ENUMITEM_KEYS = new Set([
+  'label','label*','ref','font','format','align','start','resume','resume*','series',
+  'before','before*','after','after*','first','first*','widest','widest*',
+  'itemjoin','itemjoin*','afterlabel','mode',
+  ...['labelindent','labelindent*','labelwidth','labelsep','labelsep*','leftmargin',
+    'itemindent','rightmargin','listparindent','topsep','partopsep','itemsep','parsep',
+    'parskip','nosep','noitemsep','nolistsep','wide'],
+]);
+
+// Bracket/brace/environment aware lexical split. Unknown keys stay in the
+// ordered model instead of being dropped or reordered by a key whitelist. When
+// the enumerate package owns the optional argument the whole list is a template
+// instead; enumitem[shortlabels] turns a bare shorthand into `label=`.
+function splitListOptions(raw, environment = 'enumerate', config = {}) {
+  if ((config.grammar === 'enumerate' || config.grammar === 'paralist') &&
+      environment === 'enumerate') {
+    const parsed = raw == null ? null : parseEnumerateTemplate(raw);
+    if (raw != null && !parsed) return null;
+    return {
+      label: parsed?.label ?? null, start: null, extra: [], options: parsed?.counters
+        ? [{key: 'label', value: parsed.label, raw}] : [], source: raw ?? null,
+      labelStyle: parsed?.style ?? null, template: parsed ?? null,
+      ...(parsed?.ref && {refTemplate: parsed.ref, refStyle: parsed.refStyle}),
+    };
+  }
+  if (environment === 'itemize' && config.itemGrammar === 'paralist') {
+    if (raw == null) return {label:null,start:null,extra:[],options:[],source:null};
+    return {label: raw, marker: bulletMarker(raw), extra: [], options: [],
+      source: raw, paralistLabel: true, itemLabel: raw};
+  }
+  const parsed = parseEnumitemOptions(raw);
+  if (!parsed) return null;
+  const result = {label:null,start:null,extra:[],options:[...parsed.options],source:raw ?? null};
+  for (const option of parsed.options) {
+    if (option.key === 'label' && environment === 'enumerate') {
+      const style = listStyleForLabel(option.value);
+      if (style) { result.label = option.value; result.labelStyle = style; continue; }
+    } else if (option.key === 'label' && environment === 'itemize') {
+      const marker = bulletMarker(option.value);
+      if (marker != null) { result.label = option.value; result.marker = marker; continue; }
+    } else if (option.key === 'start' && environment === 'enumerate' &&
+        /^[+-]?\d+$/.test(option.value ?? '')) {
+      result.start = Number(option.value);
+      continue;
+    } else if (option.value === null && environment === 'enumerate' &&
+        config.shortlabels && !BARE_ENUMITEM_KEYS.has(option.key)) {
+      const short = enumitemShortLabel(option.key);
+      if (short) {
+        result.label = short.template;
+        result.labelStyle = short.style;
+        result.shortLabel = short;
+        result.refTemplate = short.ref;
+        result.refStyle = short.refStyle;
+        // Mirror enumitem's default ref=<label> in the model without touching
+        // the source bytes; the list stays source-backed.
+        result.options.push({key: 'ref', value: short.ref, raw: ''});
+        continue;
+      }
+    }
+    if (option.key === 'label') result.extra.unshift(option.raw);
+    else result.extra.push(option.raw);
   }
   return result;
 }
@@ -222,21 +344,9 @@ function splitListItems(body) {
     const start = trivia(body,token.end);
     item = {from:token.end, label:null};
     if (body[start] !== '[' || [...sourceStructure(body.slice(token.end,start))].some(t=>t.kind==='blank')) continue;
-    // TeX's delimited argument ends at the first unbraced closing bracket.
-    const delimiter = /%[^\r\n]*|\\[\s\S]|[{\]]/g;
-    delimiter.lastIndex = start+1;
-    for (let match; (match=delimiter.exec(body));) {
-      if (match[0] === ']') {
-        item = {from:delimiter.lastIndex,label:body.slice(start+1,match.index)};
-        break;
-      }
-      if (match[0] === '{') {
-        const end=groupEnd(body,match.index);
-        if (end<0) return null;
-        delimiter.lastIndex=end;
-      }
-    }
-    if (item.label === null) return null;
+    const end = groupEnd(body, start);
+    if (end < 0) return null;
+    item = {from:end,label:body.slice(start+1,end-1)};
   }
   if (!item) return null;
   items.push({...item,to:body.length});
@@ -270,7 +380,90 @@ function paragraphs(text,record) {
   return nodes.every(node=>node.content) ? nodes : null;
 }
 
-function itemParts(content,location,customLists,definitions) {
+// A document-defined wrapper around the kernel enumerate is a list, but its
+// wrapper name is not a global alias: environmentWrapper follows the actual
+// definition and rejects an inline base unless enumitem[inline] is loaded.
+function definitionListWrapper(name, customLists, definitions) {
+  const wrapper = environmentWrapper(name, definitions);
+  const map = definitions instanceof Map ? definitions : definitions?.definitions;
+  if (wrapper?.base === 'enumerate') return wrapper;
+  // A \newlist over itemize/description is a list (todolist); a plain
+  // \newenvironment wrapper around \begin{itemize} still has no counter or
+  // label semantics and stays Raw, as step 2 requires.
+  if (wrapper && ['itemize','description'].includes(wrapper.base) &&
+      wrapper.chain?.some(step => map?.get(step)?.kind === 'list')) return wrapper;
+  if (wrapper && INLINE_LIST_ENVIRONMENTS.has(wrapper.base) &&
+      listConfiguration(definitions).inline) return wrapper;
+  if (customLists?.has(name) && customListDefinitionVerified(name, map)) {
+    return {base: 'enumerate', options: []};
+  }
+  return null;
+}
+
+// enumitem[inline] and mdwlist both define itemize*/enumerate*/description*.
+// The package loaded last owns the environment; a document definition always
+// wins and stays with the definition-driven paths.
+function enumitemInlineOwnsStarList(definitions) {
+  const config = listConfiguration(definitions);
+  if (!config.inline) return false;
+  if (!config.mdwlist?.loaded) return true;
+  const order = config.order ?? [];
+  const enumIndex = config.enumitem?.order ?? order.lastIndexOf('enumitem');
+  const mdwIndex = config.mdwlist.order ?? order.lastIndexOf('mdwlist');
+  return enumIndex > mdwIndex;
+}
+
+function packageListDefinition(name, definitions) {
+  if (!definitions || definitions.definitions?.has(name)) return null;
+  const config = listConfiguration(definitions);
+  if (config.paralist?.loaded && PARALIST_LIST_ENVIRONMENTS.has(name)) {
+    return {kind: 'paralist', ...PARALIST_LIST_ENVIRONMENTS.get(name)};
+  }
+  if (config.mdwlist?.loaded && MDWLIST_LIST_ENVIRONMENTS.has(name) &&
+      !enumitemInlineOwnsStarList(definitions)) {
+    return {kind: 'mdwlist', ...MDWLIST_LIST_ENVIRONMENTS.get(name)};
+  }
+  return null;
+}
+
+function paralistVariant(environment, base, config, extra = {}) {
+  return {
+    kind: 'paralist', environment, base,
+    compact: false, aspara: false, inpara: false,
+    align: config.flushleft ? 'left' : 'right',
+    alwaysadjust: Boolean(config.alwaysadjust),
+    pointlessenum: Boolean(config.pointlessenum),
+    pointedenum: Boolean(config.pointedenum),
+    enumLabels: config.enumLabels ?? null,
+    itemLabels: config.itemLabels ?? null,
+    lengths: config.lengths ?? null,
+    leftMargins: config.leftMargins ?? null,
+    ...extra,
+  };
+}
+
+function inlineListEnvironment(name, definitions) {
+  const model = environmentListDefinition(name, definitions);
+  if (model) return model.kind === 'inline-list';
+  if (definitions?.definitions?.has(name)) return false;
+  if (name === 'inparaenum') return Boolean(listConfiguration(definitions).paralist?.loaded);
+  if (!INLINE_LIST_ENVIRONMENTS.has(name)) return false;
+  return enumitemInlineOwnsStarList(definitions);
+}
+
+function isListEnvironment(name, customLists, definitions) {
+  const model = environmentListDefinition(name, definitions);
+  if (model) return model.kind === 'list' || model.kind === 'inline-list';
+  if (LIST_ENVIRONMENTS.has(name)) return true;
+  if (packageListDefinition(name, definitions)) return true;
+  if (PIFONT_LIST_ENVIRONMENTS.has(name) &&
+      listConfiguration(definitions).pifont?.loaded &&
+      !definitions?.definitions?.has(name)) return true;
+  if (inlineListEnvironment(name, definitions)) return true;
+  return Boolean(definitionListWrapper(name, customLists, definitions));
+}
+
+function itemParts(content,location,customLists,definitions,depth=1) {
   const parts = [];
   let cursor = 0;
   function append(from,to) {
@@ -294,7 +487,7 @@ function itemParts(content,location,customLists,definitions) {
     const name = /^\\begin\{([^{}]+)\}$/.exec(token.value)?.[1];
     const close = name ? environmentEnd(content, token.index, name) : null;
     if (!close) return null;
-    if (!LIST_ENVIRONMENTS.has(name) && !customLists?.has(name)) {
+    if (!isListEnvironment(name, customLists, definitions)) {
       // An unknown environment inside a list item stays one opaque child; the
       // list itself can still be edited around it.
       if (!append(cursor, token.index)) return null;
@@ -305,7 +498,7 @@ function itemParts(content,location,customLists,definitions) {
     if (!append(cursor, token.index)) return null;
     const nested = parseAnyListBlock(content.slice(token.index, close.end), location && {
       ...location, offset: location.offset + token.index, path: [...location.path, parts.length],
-    }, customLists, definitions);
+    }, customLists, definitions, depth + 1);
     if (!nested) return null;
     parts.push(nested);
     cursor = close.end;
@@ -314,64 +507,280 @@ function itemParts(content,location,customLists,definitions) {
   return parts.length ? parts : [{ type: 'paragraph' }];
 }
 
-function parseListBlock(text,location,customLists,definitions) {
-  const open = /^\\begin\{(itemize|enumerate|description)\}/.exec(text);
+function listNeedsSourceBacking(environment, options, inline = false) {
+  // Inline lists keep before/after/itemjoin and their horizontal source order;
+  // the enumerate package, short labels and paralist's itemize template
+  // likewise have no canonical enumitem spelling.
+  if (inline || options.template || options.shortLabel || options.paralistLabel) return true;
+  if (environment === 'description' && options.options.length) return true;
+  for (const option of options.options) {
+    if (option.key === 'label') {
+      if (environment === 'enumerate' && listStyleForLabel(option.value)) continue;
+      if (environment === 'itemize' && bulletMarker(option.value) != null) continue;
+      return true;
+    }
+    if (option.key === 'start' && environment === 'enumerate' &&
+        /^[+-]?\d+$/.test(option.value ?? '')) continue;
+    return true;
+  }
+  return false;
+}
+
+function canonicalListOptions(environment, options) {
+  const parts = [];
+  if (environment === 'enumerate') {
+    const label = options.labelStyle ? listLabel(options.labelStyle) : null;
+    if (label) parts.push('label=' + label);
+    if (options.start != null && options.start !== 1) parts.push('start=' + options.start);
+  } else if (environment === 'itemize') {
+    const marker = options.marker != null ? bulletLabel(options.marker) : null;
+    if (marker) parts.push('label=' + marker);
+  }
+  parts.push(...options.extra);
+  return parts.join(',');
+}
+
+const enumitemDeclarationCache = new WeakMap();
+function enumitemDeclarationsFor(definitions) {
+  if (!definitions || typeof definitions !== 'object') return parseEnumitemDeclarations('');
+  if (!enumitemDeclarationCache.has(definitions)) {
+    enumitemDeclarationCache.set(definitions,
+      definitions.enumitem ?? parseEnumitemDeclarations(definitions.preamble ?? ''));
+  }
+  return enumitemDeclarationCache.get(definitions);
+}
+
+function listOptionAttrs(environment, options, definitions, depth, forceModel = false, inline = false,
+    hierarchyName = environment) {
+  const attrs = {};
+  const extra = [...options.extra];
+  if (inline) attrs.inline = true;
+  if (options.labelStyle) attrs.labelStyle = options.labelStyle;
+  else if (options.marker != null) attrs.marker = options.marker;
+  if (options.start != null) attrs.start = options.start;
+  if (options.template) {
+    attrs.enumerate = {
+      source: options.source, label: options.template.label, ref: options.template.ref,
+      style: options.template.style, refStyle: options.template.refStyle,
+      counters: options.template.counters,
+    };
+  } else if (options.shortLabel) {
+    attrs.shortLabel = {source: options.shortLabel.source, template: options.shortLabel.template,
+      ref: options.shortLabel.ref, refStyle: options.shortLabel.refStyle};
+  }
+  if (extra.length) attrs.extraOptions = extra;
+  const declarations = enumitemDeclarationsFor(definitions);
+  const hierarchy = enumitemHierarchy(declarations, hierarchyName, depth);
+  const sourceNeeded = options.source != null &&
+    options.source.trim() !== canonicalListOptions(environment, options);
+  if (sourceNeeded || forceModel || hierarchy.length) {
+    attrs.enumitem = enumitemModel([...hierarchy, ...options.options]);
+    attrs.enumitemLocal = enumitemModel(options.options);
+    if (sourceNeeded || forceModel) {
+      attrs.listOptions = options.options;
+      if (options.source != null) attrs.listOptionsSource = options.source;
+    }
+  }
+  return attrs;
+}
+
+function parseListBlock(text,location,customLists,definitions,depth=1) {
+  const open = /^\\begin\{(itemize|enumerate|description)(\*?)\}/.exec(text);
   if (!open) return null;
   const env = open[1];
-  const close = '\\end{' + env + '}';
+  const inline = open[2] === '*';
+  const listEnvironment = env + open[2];
+  const config = listConfiguration(definitions);
+  // A starred list belongs to enumitem[inline] only when enumitem owns the
+  // definition; mdwlist's same-named compact environments and document
+  // redefinitions take the other paths.
+  if (inline && !inlineListEnvironment(listEnvironment, definitions)) return null;
+  // enumitem's inline environment still takes enumitem keys; the enumerate
+  // package never touches the starred names.
+  const grammar = !inline && env === 'enumerate' &&
+    (config.grammar === 'enumerate' || config.grammar === 'paralist')
+    ? config.grammar : 'enumitem';
+  const optionConfig = {...config, grammar,
+    shortlabels: grammar === 'enumitem' && config.shortlabels};
+  const close = '\\end{' + listEnvironment + '}';
   const end = text.lastIndexOf(close);
   if (end < open[0].length || text.slice(end + close.length).trim()) return null;
-  let header = open[0].length, option = null;
+  let header = open[0].length, option = null, widest = null;
   if (text[header] === '[') {
     const optionEnd = groupEnd(text, header);
     if (optionEnd < 0) return null;
     option = text.slice(header + 1, optionEnd - 1);
     header = optionEnd;
+    if (grammar === 'paralist' && text[header] === '[') {
+      const widestEnd = groupEnd(text, header);
+      if (widestEnd < 0) return null;
+      widest = text.slice(header + 1, widestEnd - 1);
+      header = widestEnd;
+    }
   }
-  const options = splitListOptions(option);
+  const options = splitListOptions(option, env, optionConfig);
   if (!options) return null;
   const items = splitListItems(text.slice(header, end));
   if (!items) return null;
-  const content = [];
+  const sourceBacked = inline || listNeedsSourceBacking(env, options, inline);
+  const content = [], records = [];
   for (const item of items) {
     const from=header+item.from;
     const body=text.slice(from,header+item.to);
-    const parts = itemParts(body,location&&{...location,offset:location.offset+from,path:[...location.path,content.length]},customLists,definitions);
+    const parts = itemParts(body,location&&{...location,offset:location.offset+from,path:[...location.path,content.length]},customLists,definitions,depth);
     if (!parts) return null;
-    if (env === 'description') content.push({ type: 'descriptionItem', attrs: { term:item.label??'' }, content: parts });
-    else content.push({ type: 'listItem', ...(item.label!==null&&{attrs:{itemLabel:item.label}}), content: parts });
+    const node = env === 'description'
+      ? { type: 'descriptionItem', attrs: { term:item.label??'' }, content: parts }
+      : { type: 'listItem', ...(item.label!==null&&{attrs:{itemLabel:item.label}}), content: parts };
+    if (sourceBacked) records.push({from, to:header+item.to, index:content.length, count:1, nodes:[compactSnapshot(node)]});
+    content.push(node);
   }
   if (!content.length) return null;
-  const attrs = {};
-  const extra = [...options.extra];
-  if (options.label) {
-    if (env === 'enumerate') {
-      const style=listStyleForLabel(options.label);
-      if (style) attrs.labelStyle=style;
-      else extra.unshift('label=' + options.label);
-    } else if (env === 'itemize') attrs.marker = bulletMarker(options.label);
-    else extra.unshift('label=' + options.label);
+  const attrs = listOptionAttrs(env, options, definitions, depth, sourceBacked, inline);
+  if (inline) attrs.listEnvironment = listEnvironment;
+  // paralist redefines the plain enumerate/itemize environments unless
+  // oldenum/olditem was requested. Its global label, alignment and length
+  // declarations therefore apply to an ordinary list in the same project.
+  const paralistRedefines = config.paralist?.loaded &&
+    (env === 'enumerate' ? config.paralist.newenum
+      : env === 'itemize' ? config.paralist.newitem : false);
+  if (!inline && (env === 'enumerate' || env === 'itemize') && paralistRedefines) {
+    const ownerIsParalist = env === 'enumerate'
+      ? config.grammar === 'paralist' : config.itemGrammar === 'paralist';
+    // flushleft and alwaysadjust change paralist's own environment definition;
+    // when enumitem/enumerate was loaded later they do not reach the plain
+    // environment, although the global label defaults still can.
+    const variantConfig = ownerIsParalist ? config.paralist
+      : {...config.paralist, flushleft: false, alwaysadjust: false};
+    // paralist adjusts the label box for an explicit optional label unless
+    // neveradjust was requested; alwaysadjust extends that to every label.
+    const adjustOnLabel = ownerIsParalist && options.source != null &&
+      !config.paralist.neveradjust;
+    attrs.listVariant = paralistVariant(env, env, {
+      ...variantConfig,
+      alwaysadjust: variantConfig.alwaysadjust || adjustOnLabel,
+    }, {
+      ...(options.labelStyle && {labelStyle: options.labelStyle}),
+      ...(options.template && {labelTemplate: options.template.template}),
+      ...(widest != null && {widestLabel: widest}),
+      ...(env === 'itemize' && options.itemLabel && {itemLabel: options.itemLabel}),
+    });
   }
-  if (options.start) {
-    if (env === 'enumerate') attrs.start = options.start;
-    else extra.push('start=' + options.start);
+  if (sourceBacked) {
+    attrs.customListSource = {source:text.slice(0,end+close.length), items:records, count:content.length};
   }
-  if (extra.length) attrs.extraOptions = extra;
-  if (env === 'description') return { type: 'descriptionList', ...(options.extra.length&&{attrs}), content };
+  if (env === 'description') return { type: 'descriptionList', ...(Object.keys(attrs).length&&{attrs}), content };
   return { type: env === 'itemize' ? 'bulletList' : 'orderedList', attrs, content };
+}
+
+// paralist's compact/aspara/inpara environments and mdwlist's compact
+// itemize*/enumerate*/description* are ordinary lists with different glue or
+// paragraph structure. Keep the wrapper and every option byte; expose the
+// package semantics through listVariant instead of enumitem keys.
+function parsePackageListBlock(text,location,customLists,definitions,depth=1) {
+  const open = /^\\begin\{([^{}]+)\}/.exec(text);
+  if (!open) return null;
+  const environment = open[1];
+  const meta = packageListDefinition(environment, definitions);
+  if (!meta) return null;
+  // \suspend splits one list into non-contiguous pieces. A single source-backed
+  // list cannot represent that safely, so keep the entire environment Raw.
+  if (/\\(?:suspend|resume)(?![A-Za-z@])/.test(text)) return null;
+  const close = '\\end{' + environment + '}';
+  const end = text.lastIndexOf(close);
+  if (end < open[0].length || text.slice(end + close.length).trim()) return null;
+  let header = open[0].length, option = null, widest = null;
+  if (text[header] === '[') {
+    const optionEnd = groupEnd(text, header);
+    if (optionEnd < 0) return null;
+    option = text.slice(header + 1, optionEnd - 1);
+    header = optionEnd;
+    if (meta.type === 'orderedList' && meta.kind === 'paralist' && text[header] === '[') {
+      const widestEnd = groupEnd(text, header);
+      if (widestEnd < 0) return null;
+      widest = text.slice(header + 1, widestEnd - 1);
+      header = widestEnd;
+    }
+  }
+  const body = text.slice(header, end);
+  const items = splitListItems(body);
+  if (!items) return null;
+  const config = listConfiguration(definitions);
+  const template = meta.type === 'orderedList' && meta.kind === 'paralist' && option != null
+    ? parseEnumerateTemplate(option) : null;
+  if (meta.type === 'orderedList' && meta.kind === 'paralist' && option != null && !template) return null;
+  const content = [], records = [];
+  for (const item of items) {
+    const from = header + item.from;
+    const bodyText = text.slice(from, header + item.to);
+    const parts = itemParts(bodyText, location && {
+      ...location, offset: location.offset + from, path: [...location.path, content.length],
+    }, customLists, definitions, depth);
+    if (!parts) return null;
+    const node = meta.type === 'descriptionList'
+      ? {type: 'descriptionItem', attrs: {term: item.label ?? ''}, content: parts}
+      : {type: 'listItem', ...(item.label !== null && {attrs: {itemLabel: item.label}}), content: parts};
+    records.push({from, to: header + item.to, index: content.length, count: 1,
+      nodes: [compactSnapshot(node)]});
+    content.push(node);
+  }
+  if (!content.length) return null;
+  const autoAdjust = config.paralist.alwaysadjust ||
+    (meta.compact && option != null && !config.paralist.neveradjust);
+  const variant = meta.kind === 'paralist'
+    ? paralistVariant(environment, meta.base, config.paralist, {
+      compact: Boolean(meta.compact), aspara: Boolean(meta.aspara), inpara: Boolean(meta.inpara),
+      alwaysadjust: autoAdjust,
+      ...(option != null && meta.type === 'bulletList' && {itemLabel: option}),
+      ...(template && {labelTemplate: template.template, labelStyle: template.style}),
+      ...(widest != null && {widestLabel: widest}),
+    })
+    : {
+      kind: 'mdwlist', environment, base: meta.base,
+      compact: true, aspara: false, inpara: false, align: 'right',
+      ...(option != null && {baseOption: option}),
+    };
+  if (meta.aspara || meta.inpara) variant.align = 'left';
+  const attrs = {
+    latexEnvironment: environment,
+    listVariant: variant,
+    ...(meta.inpara && {inline: true, listEnvironment: environment}),
+    customListSource: {source: text.slice(0, end + close.length), items: records, count: content.length},
+  };
+  if (template) {
+    attrs.enumerate = {
+      source: option, label: template.label, ref: template.ref,
+      style: template.style, refStyle: template.refStyle, counters: template.counters,
+    };
+    if (template.style) attrs.labelStyle = template.style;
+  }
+  return {type: meta.type, attrs, content};
 }
 
 // The outline.tex wrappers are exactly an enumitem enumerate with options in
 // their definition. Importing them as lists keeps item editing while the
 // wrapper name and \item bytes stay in the source.
-function parseCustomListBlock(text,location,customLists,definitions) {
+function parseCustomListBlock(text,location,customLists,definitions,depth=1) {
   const open = /^\\begin\{([^{}]+)\}/.exec(text);
-  if (!open || !customLists?.has(open[1])) return null;
-  if (!customListDefinitionVerified(open[1], definitions)) return null;
+  if (!open) return null;
   const environment = open[1];
+  const wrapper = definitionListWrapper(environment, customLists, definitions);
+  if (!wrapper) return null;
+  const config = listConfiguration(definitions);
+  const inline = INLINE_LIST_ENVIRONMENTS.has(wrapper.base) && config.inline;
+  if (INLINE_LIST_ENVIRONMENTS.has(wrapper.base) && !inline) return null;
+  const base = wrapper.base.replace(/\*$/, '');
+  const type = base === 'itemize' ? 'bulletList'
+    : base === 'description' ? 'descriptionList' : 'orderedList';
   const close = '\\end{' + environment + '}';
   const end = text.lastIndexOf(close);
   if (end < open[0].length || text.slice(end + close.length).trim()) return null;
+  // A \newlist wrapper always takes enumitem keys, independent of which package
+  // owns the plain enumerate environment.
+  const options = splitListOptions(wrapper.options?.length ? wrapper.options.join(',') : null,
+    base, {...config, grammar: 'enumitem', itemGrammar: 'kernel',
+      shortlabels: config.shortlabels});
+  if (!options) return null;
   const body = text.slice(open[0].length, end);
   const items = splitListItems(body);
   if (!items) return null;
@@ -381,20 +790,32 @@ function parseCustomListBlock(text,location,customLists,definitions) {
     const partBody = body.slice(from, item.to);
     const parts_nodes = itemParts(partBody, location && {
       ...location, offset: location.offset + open[0].length + from, path: [...location.path, content.length],
-    }, customLists, definitions);
+    }, customLists, definitions, depth);
     if (!parts_nodes) return null;
-    const itemNode = { type: 'listItem', ...(item.label !== null && { attrs: { itemLabel: item.label } }), content: parts_nodes };
+    const itemNode = base === 'description'
+      ? { type: 'descriptionItem', attrs: { term: item.label ?? '' }, content: parts_nodes }
+      : { type: 'listItem', ...(item.label !== null && { attrs: { itemLabel: item.label } }), content: parts_nodes };
     parts.push({from: open[0].length + from, to: open[0].length + item.to,
       index: content.length, count: 1, nodes: [compactSnapshot(itemNode)]});
     content.push(itemNode);
   }
   if (!content.length) return null;
-  return {
-    type: 'orderedList',
-    attrs: { latexEnvironment: environment, customList: true,
-      customListSource: {source: text, items: parts, count: content.length} },
-    content,
-  };
+  const optionAttrs = listOptionAttrs(base, options, definitions, depth, true, inline, environment);
+  // A \newlist over itemize has no counter of its own: its label is the
+  // bullet. Expose the real math glyph (todolist's $\square$) so the label
+  // box is measured instead of falling back to the kernel bullet.
+  if (type === 'bulletList') {
+    const template = optionAttrs.enumitem?.label?.template ?? null;
+    const marker = mathBulletMarker(template) ?? bulletMarker(template);
+    if (marker != null) optionAttrs.marker = marker;
+    optionAttrs.listVariant = {kind: 'newlist', environment, base: 'itemize',
+      labelTemplate: template};
+  }
+  const attrs = { latexEnvironment: environment, customList: true,
+    ...(inline && {inline: true, inlineEnvironment: wrapper.base}),
+    customListSource: {source: text.slice(0,end+close.length), items: parts, count: content.length},
+    ...optionAttrs };
+  return { type, attrs, content };
 }
 
 // The unchanged-item proof compares serialized snapshots, not raw bytes, so
@@ -402,8 +823,8 @@ function parseCustomListBlock(text,location,customLists,definitions) {
 function compactSnapshot(node) {
   if (node.attrs?.environmentSource) return {type: 'raw', attrs: {source: node.attrs.environmentSource.source}};
   if (node.attrs?.customListSource) return {
-    type: 'orderedList',
-    attrs: {latexEnvironment: node.attrs.latexEnvironment, customList: true,
+    type: node.type,
+    attrs: {latexEnvironment: node.attrs.latexEnvironment, customList: node.attrs.customList,
       customListSource: {source: node.attrs.customListSource.source, items: [], count: 0}},
     content: [],
   };
@@ -415,8 +836,271 @@ function compactSnapshot(node) {
   };
 }
 
-function parseAnyListBlock(text,location,customLists,definitions) {
-  return parseListBlock(text,location,customLists,definitions) ?? parseCustomListBlock(text,location,customLists,definitions);
+// pifont's four list environments take their symbol as a mandatory argument,
+// not as an option. Pilist/Piautolist name the font first; dinglist and
+// dingautolist always use pzd. The character code is kept with the font so the
+// label never becomes a guessed Unicode Dingbat.
+const PIFONT_LIST_ENVIRONMENTS = new Map([
+  ['dinglist', {type: 'bulletList', base: 'itemize', font: 'pzd', args: 1, auto: false}],
+  ['Pilist', {type: 'bulletList', base: 'itemize', font: null, args: 2, auto: false}],
+  ['dingautolist', {type: 'orderedList', base: 'enumerate', font: 'pzd', args: 1, auto: true}],
+  ['Piautolist', {type: 'orderedList', base: 'enumerate', font: null, args: 2, auto: true}],
+]);
+
+function bracedArgument(source, index) {
+  const start = trivia(source, index);
+  if (source[start] !== '{') return null;
+  const end = groupEnd(source, start);
+  return end < 0 ? null : {value: source.slice(start + 1, end - 1), end};
+}
+
+function parsePifontListBlock(text, location, customLists, definitions, depth = 1) {
+  const open = /^\\begin\{([^{}]+)\}/.exec(text);
+  if (!open) return null;
+  const environment = open[1];
+  const meta = PIFONT_LIST_ENVIRONMENTS.get(environment);
+  if (!meta) return null;
+  // A local definition of the same name owns the meaning, and the package
+  // must actually be loaded.
+  if (definitions?.definitions?.has(environment)) return null;
+  if (!listConfiguration(definitions).pifont?.loaded) return null;
+  let cursor = open[0].length;
+  const args = [];
+  for (let index = 0; index < meta.args; index++) {
+    const argument = bracedArgument(text, cursor);
+    if (!argument) return null;
+    args.push(argument.value);
+    cursor = argument.end;
+  }
+  const font = meta.args === 2 ? args[0].trim() : meta.font;
+  const symbol = meta.args === 2 ? args[1] : args[0];
+  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(font ?? '')) return null;
+  const code = pifontSymbolCode(symbol);
+  if (!code) return null;
+  const close = '\\end{' + environment + '}';
+  const end = text.lastIndexOf(close);
+  if (end < cursor || text.slice(end + close.length).trim()) return null;
+  const body = text.slice(cursor, end);
+  const items = splitListItems(body);
+  if (!items) return null;
+  const content = [], records = [];
+  for (const item of items) {
+    const from = cursor + item.from;
+    const partBody = text.slice(from, cursor + item.to);
+    const parts = itemParts(partBody, location && {
+      ...location, offset: location.offset + from, path: [...location.path, content.length],
+    }, customLists, definitions, depth);
+    if (!parts) return null;
+    const node = {type: 'listItem',
+      ...(item.label !== null && {attrs: {itemLabel: item.label}}), content: parts};
+    records.push({from, to: cursor + item.to, index: content.length, count: 1,
+      nodes: [compactSnapshot(node)]});
+    content.push(node);
+  }
+  if (!content.length) return null;
+  const variant = {
+    kind: 'pifont', environment, base: meta.base, auto: Boolean(meta.auto),
+    font, symbol: code.raw, symbolCode: code.code, startCode: code.code,
+    args: [...args],
+  };
+  const attrs = {
+    latexEnvironment: environment,
+    listVariant: variant,
+    customListSource: {source: text.slice(0, end + close.length), items: records, count: content.length},
+  };
+  return {type: meta.type, attrs, content};
+}
+
+// A real \list{}{...}\endlist definition, memsty's inline lineitems, probsoln's
+// textenum and a definition that emits \item[] by itself are parsed from their
+// begin/end code. Only the exact definition grants this shape; a same-named
+// environment defined differently stays on the ordinary Raw path.
+function splitFootnoteItems(body) {
+  const items = [];
+  let cursor = 0, current = null;
+  for (const token of sourceStructure(body)) {
+    if (!token.topLevel || token.kind !== 'command') continue;
+    if (token.value !== '\\footnote' && token.value !== '\\footcite') continue;
+    if (token.index < cursor) continue;
+    // The source between two items must be trivia only.
+    if (body.slice(cursor, token.index).trim()) return null;
+    // \footcite expands to \Cite, which is not modelled; keep the whole list Raw.
+    if (token.value === '\\footcite') return null;
+    const open = trivia(body, token.end);
+    if (body[open] !== '{') return null;
+    const end = groupEnd(body, open);
+    if (end < 0) return null;
+    if (current) items.push(current);
+    current = {from: token.index, to: end,
+      prefix: body.slice(token.index, open + 1), suffix: body.slice(end - 1, end),
+      content: body.slice(open + 1, end - 1)};
+    cursor = end;
+  }
+  if (!current) return null;
+  if (body.slice(cursor).trim()) return null;
+  items.push(current);
+  return items;
+}
+
+// memsty's lineitems starts with the first item text and uses \item only as a
+// separator for the following items. Split on that separator instead of
+// requiring an \item before the first item.
+function splitSeparatorItems(body) {
+  const items = [];
+  let cursor = 0, current = null;
+  for (const token of sourceStructure(body)) {
+    if (!token.topLevel || token.kind !== 'command' || token.value !== '\\item') continue;
+    if (token.index < cursor) continue;
+    if (!current) {
+      if (trivia(body, 0) < token.index) items.push({from: 0, to: token.index, label: null});
+      current = {from: token.end, label: null};
+    } else {
+      items.push({...current, to: token.index});
+      current = {from: token.end, label: null};
+    }
+    cursor = token.end;
+  }
+  if (!current) {
+    if (!body.trim()) return null;
+    return [{from: 0, to: body.length, label: null}];
+  }
+  items.push({...current, to: body.length});
+  return items.filter(item => item.to > item.from || body.slice(item.from, item.to).trim());
+}
+
+function parseDefinitionListBlock(text,location,customLists,definitions,depth=1) {
+  const open = /^\\begin\{([^{}]+)\}/.exec(text);
+  if (!open) return null;
+  const environment = open[1];
+  const model = environmentListDefinition(environment, definitions);
+  if (!model || model.kind === 'raw') return null;
+  const close = '\\end{' + environment + '}';
+  const end = text.lastIndexOf(close);
+  if (end < open[0].length || text.slice(end + close.length).trim()) return null;
+  let header = open[0].length;
+  const parameters = [];
+  const variant = {...model.variant,
+    ...(model.variant?.lengths && {lengths: {...model.variant.lengths}})};
+  if (model.autoItem) {
+    const argument = bracedArgument(text, header);
+    if (!argument) return null;
+    // A width that cannot be resolved to a TeX length keeps the construct Raw
+    // instead of silently using the class default.
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*(?:pt|bp|mm|cm|in|pc|em|ex|px|sp)?$|^\\(?:parindent|leftmargin|linewidth|textwidth|columnwidth|onelineskip)$/.test(argument.value.trim())) return null;
+    parameters.push(argument.value);
+    header = argument.end;
+    if (variant.lengths?.leftmargin === '#1') variant.lengths.leftmargin = argument.value;
+  }
+  const body = text.slice(header, end);
+  const records = [], content = [];
+  const partsAt = (source, offset) => itemParts(source, location && {
+    ...location, offset: location.offset + offset, path: [...location.path, content.length],
+  }, customLists, definitions, depth);
+
+  if (variant.itemAlias === '\\footnote') {
+    const items = splitFootnoteItems(body);
+    if (!items) return null;
+    for (const item of items) {
+      const parts = partsAt(item.content, header + item.from);
+      if (!parts) return null;
+      const node = {type: 'listItem', content: parts};
+      records.push({from: header + item.from, to: header + item.to, index: content.length,
+        count: 1, nodes: [compactSnapshot(node)], prefix: item.prefix, suffix: item.suffix});
+      content.push(node);
+    }
+  } else if (model.autoItem) {
+    const parts = partsAt(body, header);
+    if (!parts) return null;
+    const node = {type: 'listItem', content: parts};
+    records.push({from: header, to: end, index: 0, count: 1, nodes: [compactSnapshot(node)]});
+    content.push(node);
+  } else {
+    const items = variant.kind === 'lineitems' ? splitSeparatorItems(body) : splitListItems(body);
+    if (!items) return null;
+    for (const item of items) {
+      const from = header + item.from;
+      const parts = partsAt(text.slice(from, header + item.to), from);
+      if (!parts) return null;
+      const node = model.type === 'descriptionList'
+        ? {type: 'descriptionItem', attrs: {term: item.label ?? ''}, content: parts}
+        : {type: 'listItem', ...(item.label !== null && {attrs: {itemLabel: item.label}}), content: parts};
+      records.push({from, to: header + item.to, index: content.length, count: 1,
+        nodes: [compactSnapshot(node)]});
+      content.push(node);
+    }
+  }
+  if (!content.length) return null;
+  const attrs = {
+    latexEnvironment: environment,
+    listVariant: variant,
+    customListSource: {source: text.slice(0, end + close.length), items: records, count: content.length},
+    ...(model.inline && {inline: true, listEnvironment: environment}),
+    ...((variant.suppressMarker || model.autoItem) && {marker: ''}),
+    ...(parameters.length && {environmentParameters: parameters}),
+  };
+  return {type: model.type, attrs, content};
+}
+
+function parseAnyListBlock(text,location,customLists,definitions,depth=1) {
+  return parseListBlock(text,location,customLists,definitions,depth) ??
+    parsePackageListBlock(text,location,customLists,definitions,depth) ??
+    parsePifontListBlock(text,location,customLists,definitions,depth) ??
+    parseDefinitionListBlock(text,location,customLists,definitions,depth) ??
+    parseCustomListBlock(text,location,customLists,definitions,depth);
+}
+
+// An inline list shares its paragraph with the surrounding text. The block AST
+// cannot nest a list inside a paragraph, so the whole paragraph becomes one
+// source-backed container: each list item stays an editable list node and the
+// text before/between/after stays editable paragraphs. Serialization splices
+// edits into the saved paragraph, keeping the inline joins byte-exact.
+function importInlineListParagraph(block, options, config) {
+  if (!options.environmentDefinitions) return null;
+  const text = block.trim();
+  if (!text || !text.includes('\\begin{')) return null;
+  const ranges = [];
+  for (const token of sourceStructure(text)) {
+    if (!token.topLevel || token.kind !== 'begin') continue;
+    const name = /^\\begin\{([^{}]+)\}$/.exec(token.value)?.[1];
+    if (!inlineListEnvironment(name, options.environmentDefinitions)) continue;
+    const close = environmentEnd(text, token.index, name);
+    if (!close) return null;
+    ranges.push({start: token.index, end: close.end, name});
+  }
+  if (!ranges.length) return null;
+  // A block that is only the inline list is handled as a normal list node.
+  if (ranges.length === 1 && !text.slice(0, ranges[0].start).trim() &&
+      !text.slice(ranges[0].end).trim()) return null;
+  const content = [], parts = [];
+  let cursor = 0;
+  const appendText = (from, to) => {
+    if (from >= to) return true;
+    const raw = text.slice(from, to);
+    if (!raw.trim()) return true;
+    const nodes = importBlocks(raw, options);
+    if (!nodes.length || nodes.some(node => node.type === 'raw')) return false;
+    parts.push({from, to, index: content.length, count: nodes.length,
+      nodes: nodes.map(compactSnapshot), protected: false});
+    content.push(...nodes);
+    return true;
+  };
+  for (const range of ranges) {
+    if (!appendText(cursor, range.start)) return null;
+    const source = text.slice(range.start, range.end);
+    const node = parseListBlock(source, null, null, options.environmentDefinitions, 1) ??
+      parsePackageListBlock(source, null, null, options.environmentDefinitions, 1) ??
+      parseDefinitionListBlock(source, null, null, options.environmentDefinitions, 1);
+    if (!node) return null;
+    parts.push({from: range.start, to: range.end, index: content.length, count: 1,
+      nodes: [compactSnapshot(node)]});
+    content.push(node);
+    cursor = range.end;
+  }
+  if (!appendText(cursor, text.length)) return null;
+  return {type: 'blockquote', attrs: {latexEnvironment: 'inline-list',
+    inlineListParagraph: true,
+    environmentSource: {source: text, name: 'inline-list', parts, count: content.length}},
+    content};
 }
 
 export function listParagraphRanges(source) {
@@ -511,12 +1195,76 @@ export function unwrapParagraphWrappers(block) {
   return {text,attrs,from};
 }
 export function multicolParts(source){
-  const text=source.trim();
-  const match=/^\\begin\{(multicols\*?)\}\{(\d+)\}([\s\S]*?)\\end\{\1\}$/.exec(text);
-  if(!match||Number(match[2])<2||Number(match[2])>20)return null;
-  const [,environment,count,body]=match;
-  return {count:Number(count),starred:environment.endsWith('*'),body,
-    bodyFrom:source.indexOf(text)+text.length-body.length-environment.length-6};
+  const parsed=parseMulticolumn(source);
+  return parsed ? {...parsed,bodyFrom:parsed.bodyFrom} : null;
+}
+
+// multicol's floats and marginpars have no column output implementation, and
+// nested multicols would need a boxed output routine.  Keep the whole
+// environment as its original source rather than half-importing it.
+function unsupportedMulticolumnBody(body){
+  if(/\\begin\{multicols\*?\}/.test(body))return true;
+  return /\\begin\{(?:figure\*?|table\*?|wrapfigure|wraptable|SCfigure\*?|SCtable\*?|sidewaysfigure\*?|sidewaystable\*?)\}/.test(body)||
+    /\\(?:marginpar|marginnote)\b/.test(body);
+}
+
+function snapshotMulticolumnNode(node){
+  return node.attrs?.environmentSource
+    ? {type:'raw',attrs:{source:node.attrs.environmentSource.source}}
+    : structuredClone(node);
+}
+
+function importMulticolumn(source,options){
+  const parsed=parseMulticolumn(source);
+  if(!parsed)return null;
+  if(options.engine==='xelatex'&&options.environmentDefinitions){
+    const packages=options.environmentDefinitions.packages??[];
+    const definitions=options.environmentDefinitions.definitions;
+    if(!packages.some(pkg=>pkg.name==='multicol')&&!definitions?.has(parsed.name))return null;
+  }
+  if(unsupportedMulticolumnBody(parsed.body))return null;
+  const childOptions={
+    groups:true,
+    documentClass:options.documentClass,
+    environmentDepth:(options.environmentDepth??0)+1,
+    declaration:options.declaration,
+    colors:options.colors,
+    ...(options.engine==='xelatex'&&{engine:options.engine,
+      environmentDefinitions:options.environmentDefinitions}),
+  };
+  const importChild=raw=>importBlocks(raw,childOptions);
+  const prefaceNodes=[];
+  if(parsed.preface!=null&&parsed.preface.trim()){
+    const preface=parseDocument(parsed.preface,{fragment:true})?.blocks.flatMap(importChild)??[];
+    if(!preface.length||preface.some(node=>node.type==='raw'))return null;
+    prefaceNodes.push({type:'blockquote',attrs:{latexEnvironment:'multicol-preface'},
+      content:preface});
+  }
+  const content=[...prefaceNodes];
+  const parts=[];
+  const parsedBody=parseDocument(parsed.body,{fragment:true});
+  let cursor=0;
+  for(const raw of parsedBody?.blocks??[]){
+    if(!raw.trim())continue;
+    const at=parsed.body.indexOf(raw,cursor);
+    if(at>=0)cursor=at+raw.length;
+    const imported=importChild(raw);
+    if(!imported.length)continue;
+    if(imported.some(node=>node.type==='raw'&&!isColumnBreakSource(node.attrs?.source)))
+      return null;
+    const index=content.length;
+    content.push(...imported);
+    if(at>=0)parts.push({from:parsed.bodyFrom+at,to:parsed.bodyFrom+at+raw.length,
+      index,count:imported.length,nodes:imported.map(snapshotMulticolumnNode)});
+  }
+  if(!content.length)content.push({type:'paragraph'});
+  return {type:'multiColumn',attrs:{count:parsed.count,starred:parsed.starred,
+    multicolumnSource:{source:parsed.source,name:parsed.name,count:parsed.count,
+      starred:parsed.starred,preface:parsed.preface,
+      prefaceFrom:parsed.prefaceFrom,prefaceTo:parsed.prefaceTo,
+      premulticolsOverride:parsed.premulticolsOverride,
+      bodyFrom:parsed.bodyFrom,bodyTo:parsed.closeFrom,
+      prefaceCount:prefaceNodes.length,parts,nodeCount:content.length}},content};
 }
 
 export function importBlock(block, options={}) {
@@ -530,16 +1278,26 @@ export function importBlock(block, options={}) {
     : null;
   const theorem=theoremParts(block,knownTheorems?{kinds:knownTheorems}:undefined);
   if(theorem) {
-    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(importBlocks);
+    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(block => importBlocks(block,
+      options.engine==='xelatex' ? {engine:'xelatex', documentClass:options.documentClass,
+        environmentDefinitions:options.environmentDefinitions} : undefined));
     if (!content.some(node => node.type === 'raw'))
       return {type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title},content:content.length?content:[{type:'paragraph'}]};
   }
   if(options.engine==='xelatex'&&locallyDefinedEnvironment(block,options.environmentDefinitions))return rawNode(block);
+  if(options.engine==='xelatex'&&/^\s*\\begin\{tabbing\}/.test(block))
+    return options.environmentDefinitions?.definitions?.has('tabbing')?rawNode(block):
+      importTabbing(block,text=>inlineContent(text,false,{colors:options.colors}),options.environmentDefinitions)??rawNode(block);
   const wrapped = unwrapParagraphWrappers(block);
   const text = wrapped.text;
   if (!text) return null;
   if(standaloneColorDeclaration(text,options.colors))return {type:'layoutCommand',attrs:{command:text}};
   const floatTypes=options.engine==='xelatex'?declaredFloatTypes(options.environmentDefinitions):null;
+  if(options.engine==='xelatex'&&/\\begin\{desctabular\}/.test(text)){
+    const table=importDesctabular(block,value=>inlineContent(value,false,{colors:options.colors}),
+      options.environmentDefinitions,options.colors,floatTypes);
+    if(table)return table;
+  }
   if(options.engine==='xelatex'&&/\\begin\{(?:[pBbVv]?Nice(?:Array|Matrix)|NiceTabularX?)\}/.test(text)){
     const imported=importNiceMatrix(block,value=>inlineContent(value,false,{colors:options.colors}),
       options.environmentDefinitions,options.colors,floatTypes);
@@ -568,12 +1326,12 @@ export function importBlock(block, options={}) {
   if (text === '\\listoftables') return { type: 'listOfTables' };
   if (/^\\(?:newpage|clearpage|pagebreak)(?:\[[^\]]*\])?$/.test(text)) return { type: 'pageBreak' };
   if (text === '\\hrule') return { type: 'horizontalRule' };
-  const multicol = multicolParts(block);
-  if (multicol) {
-    const {count,starred,body}=multicol;
-    const content=parseDocument(body,{fragment:true})?.blocks.flatMap(raw=>importBlocks(raw))??[];
-    return {type:'multiColumn',attrs:{count,starred},content:content.length?content:[{type:'paragraph'}]};
-  }
+  if (lineNumberCommandAt(text) || marginNoteCommandAt(text))
+    return {type: 'layoutCommand', attrs: {command: text}};
+  const multicol = importMulticolumn(block, options);
+  if (multicol) return multicol;
+  const delarray=delarrayMathNode(block,options);
+  if(delarray)return delarray;
   const wrappedMath = /^\\begin\{(equation\*?|displaymath)\}/.exec(text);
   const wrappedEnd = wrappedMath && environmentEnd(text, 0, wrappedMath[1]);
   const math = text.match(/^\\\[([\s\S]*?)\\\]$/) ?? text.match(/^\$\$([\s\S]*?)\$\$$/) ??
@@ -613,12 +1371,21 @@ export function importBlock(block, options={}) {
     if (!content) return rawNode(block);
     return { type: 'blockquote', content: content.length ? content : [{ type: 'paragraph' }] };
   }
+  const inlineParagraph = options.engine === 'xelatex'
+    ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
+    : null;
+  if (inlineParagraph) return inlineParagraph;
   const customLists=options.engine==='xelatex'&&options.environmentDefinitions?CUSTOM_LIST_ENVIRONMENTS:null;
-  const list = parseAnyListBlock(text,null,customLists,options.environmentDefinitions?.definitions);
+  const list = parseAnyListBlock(text,null,customLists,options.environmentDefinitions,1);
   if (list) return list;
   if (/^\\begin\{longtable\}/.test(text))
     return importLongtable(block,inlineContent,options.engine,options.environmentDefinitions,
       options.engine==='xelatex'?options.colors:undefined) ?? rawNode(block);
+  if(options.engine==='xelatex'&&/^\s*\\begin\{(?:tabu|longtabu)\}/.test(block)){
+    const tabu=importTabu(block,inlineContent,options.engine,options.environmentDefinitions,
+      options.colors,floatTypes);
+    return tabu??rawNode(block);
+  }
   const tblr=importTblr(block,inlineContent,floatTypes);
   if(tblr)return tblr;
   const tabularx=importTabularx(block,inlineContent,options.engine,
@@ -629,6 +1396,14 @@ export function importBlock(block, options={}) {
     const extended=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors,
       options.engine==='xelatex'?options.environmentDefinitions:undefined,options.engine==='xelatex',floatTypes);
     if(extended)return extended;
+  }
+  // threeparttable keeps its caption, measured body and notes as one source
+  // projection. An unrecognised structure, or a missing/redefined package,
+  // keeps the whole container Raw instead of exposing only the inner tabular.
+  if(options.engine==='xelatex'&&/\\begin\{threeparttable\}/.test(text)){
+    const threeparttable=importThreeparttable(block,inlineContent,options.engine,
+      options.environmentDefinitions,options.colors,floatTypes);
+    return threeparttable??rawNode(block);
   }
   if(/^\\begin\{SCtable\*?\}/.test(text)&&!sidecap.loaded)return rawNode(block);
   // Table floatrow composition needs the same box grammar as the figure path;
@@ -811,12 +1586,23 @@ export function structuralCommandAt(source,token,engine){
   // markers) are block-level like \thispagestyle, not ordinary text.
   const overlay=engine==='lualatex'?null:
     /^(?:\\pagecolor\{[^{}]*\}|\\nopagecolor(?![A-Za-z])|\\BgThispage(?![A-Za-z])|\\NoBgThispage(?![A-Za-z]))/.exec(source.slice(token.index));
+  const lineControl=engine==='xelatex'?/^\\(?:linenumbers|nolinenumbers|runninglinenumbers|pagewiselinenumbers|leftlinenumbers|rightlinenumbers|switchlinenumbers|runningpagewiselinenumbers|realpagewiselinenumbers|linenumberdisplaymath|nolinenumberdisplaymath)(?![A-Za-z])\s*\*?(?:\s*\[[^\]]*\])?|^\\(?:resetlinenumber|firstlinenumber|modulolinenumbers)(?![A-Za-z])\s*\*?(?:\s*(?:\[[^\]]*\]|\{[^{}]*\}))?|^\\(?:reversemarginpar|normalmarginpar|marginnotevadjust)(?![A-Za-z])\s*(?:\{[^{}]*\})?/.exec(source.slice(token.index)):null;
+  if(lineControl){
+    const command=lineControl[0].trim();
+    if(lineNumberCommandAt(command)||marginNoteCommandAt(command))
+      return {toc:false,list:null,title:null,structural:false,layout:[command],
+        end:token.index+lineControl[0].length};
+  }
   if(!toc&&!title&&!structural&&!layout&&!overlay)return null;
   return {toc,list:list?.[1]??null,title,structural,layout:layout??overlay,
     end:title?.end??(layout?token.index+layout[0].length:overlay?token.index+overlay[0].length:token.end)};
 }
 
 function importSegment(block,options) {
+  const inlineParagraph = options.engine === 'xelatex'
+    ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
+    : null;
+  if (inlineParagraph) return [inlineParagraph];
   const nodes = [];
   let cursor = 0, displayEnd = null;
   function append(node, mathEnd = null) {
@@ -873,6 +1659,8 @@ function importSegment(block,options) {
     if (token.kind==='displayMath') {
       const before=importBlock(block.slice(cursor,token.index),options);
       append(before);
+      const array=delarrayMathNode(block.slice(token.index,token.end),options);
+      if(array){append(array);cursor=token.end;continue;}
       if (supportedMathBody(token.latex))
         append({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}},token.end);
       else {
@@ -906,8 +1694,28 @@ function importSegment(block,options) {
 }
 
 export function importBlocks(block, options={}) {
-  if (Array.from(sourceStructure(block)).some(token => token.kind === 'invalid')) return [rawNode(block)];
   if((options.environmentDepth??0)>32)return [rawNode(block)];
+  const leadingControl = /^\s*(\\[A-Za-z]+\*?(?:\[[^\]]*\])?(?:\{[^{}]*\})?)(?:[ \t]*(?:\r\n|\r|\n)[ \t]*|[ \t]+)([\s\S]+)$/.exec(block);
+  if (leadingControl &&
+      (lineNumberCommandAt(leadingControl[1]) || marginNoteCommandAt(leadingControl[1]))) {
+    return [{type: 'layoutCommand', attrs: {command: leadingControl[1]}},
+      ...importBlocks(leadingControl[2], options)];
+  }
+  if(options.engine==='xelatex'&&/^\s*\\begin\{(?:tabu|longtabu)\}/.test(block)){
+    const tabu=importBlock(block,options);
+    if(tabu?.type==='table')return [tabu];
+  }
+  if (Array.from(sourceStructure(block)).some(token => token.kind === 'invalid')) return [rawNode(block)];
+  if(xtabDeclaration.test(block.trimStart())&&xtabSourceAt(block)){
+    const rendered=options.engine==='xelatex'&&importXtabular(block,text=>inlineContent(text,false,{colors:options.colors}),
+      options.environmentDefinitions,options.colors);
+    return [rendered||rawNode(block)];
+  }
+  if(/^\s*\\noindent\s*\\begin\{desctabular\}/.test(block)){
+    const rendered=options.engine==='xelatex'&&importDesctabular(block,text=>inlineContent(text,false,{colors:options.colors}),
+      options.environmentDefinitions,options.colors);
+    return [rendered||rawNode(block)];
+  }
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
     ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions})});
   if(options.engine!=='lualatex'&&options.engine!=='pdflatex'&&/^\s*\\noindent(?![A-Za-z])/.test(block)){
@@ -923,7 +1731,9 @@ export function importBlocks(block, options={}) {
     : null;
   const theorem=theoremParts(block,knownTheorems?{kinds:knownTheorems}:undefined);
   if(theorem) {
-    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(importBlocks);
+    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(part=>importBlocks(part,
+      options.engine==='xelatex' ? {engine:'xelatex', documentClass:options.documentClass,
+        environmentDefinitions:options.environmentDefinitions} : undefined));
     if (content.some(node => node.type === 'raw')) return [rawNode(block)];
     return [{type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title},content:content.length?content:[{type:'paragraph'}]}];
   }

@@ -319,6 +319,204 @@ export function floatDescriptor(source,{types=null,sideways=false}={}) {
   return result;
 }
 
+function environmentBounds(source,start,name){
+  let depth=0;
+  for(const token of sourceStructure(source.slice(start))){
+    if(token.kind==='begin'&&token.value==='\\begin{'+name+'}')depth++;
+    if(token.kind==='end'&&token.value==='\\end{'+name+'}'&&!--depth)
+      return {start:start+token.index,end:start+token.end};
+  }
+  return null;
+}
+
+function shiftRange(range,offset){
+  return range?{from:range.from+offset,to:range.to+offset}:null;
+}
+
+// threeparttable binds the caption, one measured table body and the tablenotes
+// list to the body width. This parser records their exact child spans; it does
+// not try to convert a body that is not one of the documented environments.
+function parseThreeparttableAt(source){
+  const opening=/^\s*\\begin\{threeparttable\}/.exec(source);
+  if(!opening)return null;
+  const beginIndex=opening[0].lastIndexOf('\\begin{threeparttable}');
+  if(beginIndex<0)return null;
+  const closing=environmentBounds(source,beginIndex,'threeparttable');
+  if(!closing||source.slice(closing.end).trim())return null;
+  let cursor=skipTrivia(source,beginIndex+'\\begin{threeparttable}'.length);
+  let position='t',positionRange=null;
+  if(source[cursor]==='['){
+    const option=argument(source,cursor,'[',']');
+    if(!option)return null;
+    const value=option.value.trim();
+    if(!/^[tbc]$/.test(value))return null;
+    position=value;
+    positionRange={from:cursor,to:option.end};
+    cursor=option.end;
+  }
+  const bodyStart=cursor,bodyEnd=closing.start,body=source.slice(bodyStart,bodyEnd);
+  let caption=null,label=null,bodyPart=null,notes=null;
+  for(const token of sourceStructure(body)){
+    if(!token.topLevel)continue;
+    if(token.kind==='begin'){
+      const name=/^\\begin\{([^{}\r\n]+)\}$/.exec(token.value)?.[1];
+      const bounds=name&&environmentBounds(body,token.index,name);
+      if(!bounds)return null;
+      if(name==='tabular'||name==='tabular*'||name==='tabularx'){
+        if(bodyPart)return null;
+        bodyPart={environment:name,start:bodyStart+token.index,end:bodyStart+bounds.end,
+          source:body.slice(token.index,bounds.end)};
+        continue;
+      }
+      if(name==='tablenotes'){
+        if(notes)return null;
+        notes=readTableNotes(body,token.index,bounds);
+        if(!notes)return null;
+        continue;
+      }
+      return null;
+    }
+    if(token.kind!=='command')continue;
+    if(token.value==='\\caption'){
+      const parsed=captionCommandAt(body,token.index);
+      if(!parsed||caption)return null;
+      caption={title:parsed.body,short:parsed.short??null,starred:!parsed.numbered,command:parsed.command,
+        from:bodyStart+token.index,to:bodyStart+parsed.to,
+        bodyFrom:bodyStart+parsed.bodyRange.from,bodyTo:bodyStart+parsed.bodyRange.to};
+      continue;
+    }
+    if(token.value==='\\label'){
+      const parsed=labelCommandAt(body,token.index);
+      if(!parsed||label)return null;
+      label={value:parsed.value,from:bodyStart+token.index,to:bodyStart+parsed.argRange.to};
+      continue;
+    }
+    return null;
+  }
+  if(!bodyPart)return null;
+  const consumed=[[bodyPart.start-bodyStart,bodyPart.end-bodyStart]];
+  if(notes)consumed.push([notes.start,notes.end]);
+  if(caption)consumed.push([caption.from-bodyStart,caption.to-bodyStart]);
+  if(label)consumed.push([label.from-bodyStart,label.to-bodyStart]);
+  consumed.sort((left,right)=>right[0]-left[0]);
+  let leftover=body;
+  for(const [from,to] of consumed)leftover=leftover.slice(0,from)+leftover.slice(to);
+  if(leftover.replace(/%[^\r\n]*/g,'').replace(/\s+/g,''))return null;
+  const markers=readTnoteMarkers(body,bodyPart.start-bodyStart,bodyPart.end-bodyStart);
+  if(markers===null)return null;
+  const tnotes=markers.map(marker=>({...marker,from:bodyStart+marker.from,to:bodyStart+marker.to}));
+  const absoluteNotes=notes&&{...notes,start:bodyStart+notes.start,end:bodyStart+notes.end,
+    innerStart:bodyStart+notes.innerStart,innerEnd:bodyStart+notes.innerEnd,
+    optionRange:shiftRange(notes.optionRange,bodyStart),
+    items:notes.items.map(item=>({...item,from:bodyStart+item.from,to:bodyStart+item.to,
+      labelRange:shiftRange(item.labelRange,bodyStart)}))};
+  return {source,environment:'threeparttable',position,positionRange,
+    open:source.slice(0,bodyStart),close:source.slice(bodyEnd),
+    openRange:{from:0,to:bodyStart},bodyRange:{from:bodyStart,to:bodyEnd},
+    closeRange:{from:bodyEnd,to:closing.end},
+    caption,label,body:bodyPart,notes:absoluteNotes,tnotes};
+}
+
+function readTableNotes(body,start,bounds){
+  let cursor=skipTrivia(body,start+'\\begin{tablenotes}'.length);
+  let options=null,optionRange=null;
+  if(body[cursor]==='['){
+    const option=argument(body,cursor,'[',']');
+    if(!option)return null;
+    options=option.value;
+    optionRange={from:cursor,to:option.end};
+    cursor=option.end;
+  }
+  const innerStart=cursor,innerEnd=bounds.end-'\\end{tablenotes}'.length;
+  if(innerEnd<innerStart)return null;
+  const inner=body.slice(innerStart,innerEnd);
+  const markers=[];
+  for(const token of sourceStructure(inner)){
+    if(token.topLevel&&token.kind==='command'&&token.value==='\\item')markers.push(token);
+  }
+  const items=markers.map((token,index)=>{
+    const end=index+1<markers.length?markers[index+1].index:inner.length;
+    let at=skipTrivia(inner,token.end);
+    let itemLabel=null,labelRange=null;
+    if(inner[at]==='['){
+      const label=argument(inner,at,'[',']');
+      if(!label)return null;
+      itemLabel=label.value.trim();
+      labelRange={from:innerStart+at+1,to:innerStart+label.end-1};
+      at=label.end;
+    }
+    const from=skipTrivia(inner,at),to=end-(inner.slice(at,end).match(/\s*$/)?.[0].length??0);
+    if(to<from)return null;
+    return {label:itemLabel,labelRange,from:innerStart+from,to:innerStart+to,
+      text:inner.slice(from,to)};
+  });
+  const layout={para:false,flushleft:false,online:false};
+  for(const raw of (options??'').split(',')){
+    const option=raw.trim();
+    if(!option)continue;
+    if(option==='normal'){layout.para=false;layout.flushleft=false;layout.online=false;}
+    else if(option==='para')layout.para=true;
+    else if(option==='flushleft')layout.flushleft=true;
+    else if(option==='online')layout.online=true;
+    else return null;
+  }
+  return {start,end:bounds.end,innerStart,innerEnd,optionRange,
+    options:options?options.split(',').map(option=>option.trim()).filter(Boolean):[],
+    layout,items};
+}
+
+// \tnote tags are author-paired with \item labels; record every marker inside
+// the body so cell edits never need to regenerate the pairing.
+function readTnoteMarkers(body,from,to){
+  const segment=body.slice(from,to),result=[];
+  for(const match of segment.matchAll(/\\tnote(?![A-Za-z])/g)){
+    const at=skipTrivia(segment,match.index+match[0].length);
+    const label=argument(segment,at,'{','}');
+    if(!label)return null;
+    result.push({label:label.value.trim(),from:from+match.index,to:from+label.end});
+  }
+  return result;
+}
+
+function shiftThreeparttable(descriptor,offset){
+  const shift=range=>shiftRange(range,offset);
+  return {...descriptor,
+    openRange:shift(descriptor.openRange),bodyRange:shift(descriptor.bodyRange),
+    closeRange:shift(descriptor.closeRange),positionRange:shift(descriptor.positionRange),
+    caption:descriptor.caption&&{...descriptor.caption,from:descriptor.caption.from+offset,
+      to:descriptor.caption.to+offset,bodyFrom:descriptor.caption.bodyFrom+offset,
+      bodyTo:descriptor.caption.bodyTo+offset},
+    label:descriptor.label&&{...descriptor.label,from:descriptor.label.from+offset,
+      to:descriptor.label.to+offset},
+    body:{...descriptor.body,start:descriptor.body.start+offset,end:descriptor.body.end+offset},
+    notes:descriptor.notes&&{...descriptor.notes,start:descriptor.notes.start+offset,
+      end:descriptor.notes.end+offset,innerStart:descriptor.notes.innerStart+offset,
+      innerEnd:descriptor.notes.innerEnd+offset,optionRange:shift(descriptor.notes.optionRange),
+      items:descriptor.notes.items.map(item=>({...item,labelRange:shift(item.labelRange),
+        from:item.from+offset,to:item.to+offset}))},
+    tnotes:descriptor.tnotes.map(marker=>({...marker,from:marker.from+offset,to:marker.to+offset}))};
+}
+
+// The environment is not a float, but it is commonly placed inside a table
+// float. Both forms keep one descriptor; the float wrapper is left byte-exact.
+export function parseThreeparttable(source,{types=null}={}) {
+  const direct=parseThreeparttableAt(source);
+  if(direct)return {...direct,float:null};
+  const float=floatDescriptor(source,{types});
+  if(!float||float.type!=='table'||float.captionRange||float.labelRange)return null;
+  const inner=float.body,innerStart=float.bodyRange.from;
+  const begins=[...sourceStructure(inner)].filter(token=>token.topLevel&&token.kind==='begin');
+  if(begins.length!==1||begins[0].value!=='\\begin{threeparttable}')return null;
+  const start=begins[0].index,container=parseThreeparttableAt(inner.slice(start));
+  if(!container)return null;
+  const leftover=(inner.slice(0,start)+inner.slice(start+container.source.length))
+    .replace(/\\centering(?![A-Za-z])/g,'').replace(/%[^\r\n]*/g,'').replace(/\s+/g,'');
+  if(leftover)return null;
+  return {...shiftThreeparttable(container,innerStart+start),source,float:{
+    environment:float.environment,placement:float.placement,
+    centered:/\\(?:centering)(?![A-Za-z])/.test(inner.slice(0,start))}};
+}
+
 // A lossless description of the outer table float, not a conversion of its
 // contents. Complex floats remain Raw nodes; this descriptor is also used by
 // their view.

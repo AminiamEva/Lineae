@@ -5,7 +5,8 @@ import { fontspecDeclarations } from '../src/typesetting/font-measurement.mjs';
 import { staticCommands } from './source-structure.mjs';
 import { standardClassPaper, xeGeometryRegisters } from './geometry.mjs';
 import { xeHeadingStyles } from './headings.mjs';
-import { packageConfiguration } from './packages.mjs';
+import { packageConfiguration, paragraphPackageConfiguration } from './packages.mjs';
+import { listMarkerCSS } from './list-numbering.mjs';
 
 function cssPoints(texPoints) {
   return `${(texPoints * TEX_POINT_SCALE).toFixed(4)}pt`;
@@ -280,6 +281,204 @@ function readFontsize(preamble) {
   return Number.isFinite(size) && Number.isFinite(baseline) ? { size, baseline } : null;
 }
 
+// setspace's point-size-specific factors (setspace.sty v6.7b). Sizes outside
+// 10/11/12pt use the 10pt defaults, exactly as the package documents.
+const SETSPACE_FACTORS = {
+  onehalf: {10: 1.25, 11: 1.213, 12: 1.241},
+  double: {10: 1.667, 11: 1.618, 12: 1.655},
+};
+function setspaceFactor(kind, classSize) {
+  if (kind === 'single') return 1;
+  return SETSPACE_FACTORS[kind]?.[classSize] ?? SETSPACE_FACTORS[kind]?.[10] ?? 1;
+}
+
+// Split a \usepackage optional argument without expanding macros. Values such
+// as `skip=3pt plus 1pt minus 1pt` stay in one slot.
+function packageLoadOptions(argument) {
+  const match = /^\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}/.exec(argument);
+  if (!match) return null;
+  const text = match[1] ?? '';
+  const options = [];
+  let depth = 0, start = 0;
+  const append = end => {
+    const raw = text.slice(start, end).trim();
+    if (!raw) return;
+    const equal = raw.indexOf('=');
+    options.push(equal < 0
+      ? {key: raw.trim(), value: null}
+      : {key: raw.slice(0, equal).trim(), value: raw.slice(equal + 1).trim()});
+  };
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === '{') depth++;
+    else if (char === '}') depth = Math.max(0, depth - 1);
+    else if (char === ',' && depth === 0) { append(index); start = index + 1; }
+  }
+  append(text.length);
+  return {names: match[2].split(',').map(name => name.trim()).filter(Boolean), options};
+}
+
+// Read the line-spacing and paragraph-spacing declarations in source order.
+// This replaces the old single \linespread regex: setspace's package options,
+// \setstretch/\onehalfspacing/\doublespacing and leading's \leading{length}
+// all change \baselinestretch at a specific point, and parskip reads the
+// baselineskip that is in force when its package is loaded.
+function lineSpacingDeclarations(preamble, {
+  classSize = 10, baseBaselinePx = 12 * TEX_PX, baseSpread = 1, emPx = 10 * TEX_PX,
+} = {}) {
+  const source = texDeclarations(preamble);
+  let spread = null, currentSpread = baseSpread;
+  let designBaselinePx = baseBaselinePx;
+  let currentBaselinePx = designBaselinePx * currentSpread;
+  let pendingFont = null;
+  let parskip = null, parfillskip = null, parindent = null;
+  let indentfirst = false, setspaceLoaded = false, nodisplayskipstretch = false;
+  const registers = () => ({
+    baselineskip: currentBaselinePx,
+    parindent: Number.isFinite(parindent) ? parindent : emPx * 1.5,
+    parskip: parskip?.width ?? 0,
+  });
+  const unwrap = value => {
+    let text = String(value ?? '').trim();
+    while (text.startsWith('{') && text.endsWith('}')) text = text.slice(1, -1).trim();
+    return text;
+  };
+  const lengthPx = value => definitionLengthPx(unwrap(value),
+    {registers: registers(), emPx, exPx: emPx * 0.430556});
+  const gluePx = value => {
+    const text = unwrap(value);
+    const match = /^([\s\S]+?)(?:\s+plus\s+([\s\S]+?))?(?:\s+minus\s+([\s\S]+))?$/.exec(text);
+    if (!match) return null;
+    const width = lengthPx(match[1]);
+    const stretch = match[2] === undefined ? 0 : lengthPx(match[2]);
+    const shrink = match[3] === undefined ? 0 : lengthPx(match[3]);
+    if (!Number.isFinite(width)) return null;
+    return {width, stretch: Number.isFinite(stretch) ? stretch : 0,
+      shrink: Number.isFinite(shrink) ? shrink : 0};
+  };
+  const applySpread = factor => {
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    spread = factor;
+    currentSpread = factor;
+    currentBaselinePx = designBaselinePx * factor;
+  };
+  const applyParindent = value => {
+    const px = lengthPx(value);
+    if (Number.isFinite(px)) parindent = px;
+  };
+  const applyParfillskip = value => {
+    const glue = gluePx(value);
+    if (glue) parfillskip = glue;
+  };
+  const applyParskip = value => {
+    const glue = gluePx(value);
+    if (!glue) return;
+    parskip = {...glue, list: parskip?.list ?? glue.width > 0,
+      toc: parskip?.toc ?? glue.width};
+  };
+  for (const {value, end} of staticCommands(source)) {
+    const argument = source.slice(end);
+    if (value === '\\linespread') {
+      const match = /^\s*\{(\d*\.?\d+)\}/.exec(argument);
+      if (match) {
+        spread = Number(match[1]);
+        currentSpread = spread;
+      }
+    } else if (value === '\\setstretch') {
+      const match = /^\s*\{(\d*\.?\d+)\}/.exec(argument);
+      if (match) applySpread(Number(match[1]));
+    } else if (value === '\\renewcommand') {
+      const match = /^\*?\s*(?:\{\s*\\baselinestretch\s*\}|\\baselinestretch)\s*\{(\d*\.?\d+)\}/.exec(argument);
+      if (match) {
+        spread = Number(match[1]);
+        currentSpread = spread;
+      }
+    } else if (value === '\\onehalfspacing' || value === '\\doublespacing' || value === '\\singlespacing') {
+      setspaceLoaded = true;
+      applySpread(setspaceFactor(value === '\\onehalfspacing' ? 'onehalf'
+        : value === '\\doublespacing' ? 'double' : 'single', classSize));
+    } else if (value === '\\leading') {
+      const match = /^\s*\{([^{}]*)\}/.exec(argument);
+      const px = match ? lengthPx(match[1]) : null;
+      if (Number.isFinite(px) && px > 0 && designBaselinePx > 0)
+        applySpread(px / designBaselinePx);
+    } else if (value === '\\fontsize') {
+      const match = /^\s*\{(\d*\.?\d+)\s*(?:pt)?\}\s*\{(\d*\.?\d+)\s*(?:pt)?\}/.exec(argument);
+      if (match) pendingFont = {size: Number(match[1]), baseline: Number(match[2])};
+    } else if (value === '\\selectfont') {
+      if (pendingFont) designBaselinePx = pendingFont.baseline * TEX_PX;
+      currentBaselinePx = designBaselinePx * currentSpread;
+    } else if (value === '\\usepackage' || value === '\\RequirePackage') {
+      const load = packageLoadOptions(argument);
+      if (!load) continue;
+      if (load.names.includes('indentfirst')) indentfirst = true;
+      if (load.names.includes('setspace')) {
+        setspaceLoaded = true;
+        let spacing = null;
+        for (const option of load.options) {
+          if (option.key === 'nodisplayskipstretch') nodisplayskipstretch = true;
+          else if (['singlespacing', 'onehalfspacing', 'doublespacing'].includes(option.key))
+            spacing = option.key;
+        }
+        if (spacing) applySpread(setspaceFactor(spacing.replace('spacing', ''), classSize));
+      }
+      if (load.names.includes('parskip') && !parskip) {
+        let indentState = {present: false, value: null};
+        let parfillState = {present: false, value: null};
+        let skipState = {present: false, value: null};
+        let tocskipState = {present: false, value: null};
+        for (const option of load.options) {
+          if (option.key === 'indent') indentState = {present: true, value: option.value};
+          else if (option.key === 'parfill') parfillState = {present: true, value: option.value};
+          else if (option.key === 'skip') skipState = {present: true, value: option.value};
+          else if (option.key === 'tocskip') tocskipState = {present: true, value: option.value};
+        }
+        if (!indentState.present) parindent = 0;
+        else if (indentState.value != null) applyParindent(indentState.value);
+        else parindent = 'keep';
+        let width, stretch = 2 * TEX_PX, shrink = 0;
+        const skipGlue = skipState.present && skipState.value != null
+          ? gluePx(skipState.value) : null;
+        if (skipGlue) ({width, stretch, shrink} = skipGlue);
+        else width = currentBaselinePx * 0.5;
+        const parfill = parfillState.present
+          ? (parfillState.value == null ? 30 * TEX_PX : lengthPx(parfillState.value))
+          : 0;
+        const tocskip = tocskipState.present
+          ? (tocskipState.value == null ? width : lengthPx(tocskipState.value))
+          : 0;
+        parskip = {width, stretch, shrink, list: width > 0,
+          toc: Number.isFinite(tocskip) ? tocskip : 0};
+        parfillskip = {width: Number.isFinite(parfill) ? parfill : 0, stretch: 0, shrink: 0};
+      }
+    } else if (value === '\\setlength') {
+      const match = /^\s*\{\s*\\(parindent|parskip|parfillskip|baselineskip)\s*\}\s*\{([^{}]*)\}/.exec(argument);
+      if (!match) continue;
+      if (match[1] === 'parindent') applyParindent(match[2]);
+      else if (match[1] === 'parskip') applyParskip(match[2]);
+      else if (match[1] === 'parfillskip') applyParfillskip(match[2]);
+      else {
+        const px = lengthPx(match[2]);
+        if (Number.isFinite(px)) currentBaselinePx = px;
+      }
+    } else if (['\\parindent', '\\parskip', '\\parfillskip', '\\baselineskip'].includes(value)) {
+      const match = /^\s*=?\s*([^{}\r\n]*)/.exec(argument);
+      const valueText = match?.[1]?.trim();
+      if (!valueText) continue;
+      if (value === '\\parindent') applyParindent(valueText);
+      else if (value === '\\parskip') applyParskip(valueText);
+      else if (value === '\\parfillskip') applyParfillskip(valueText);
+      else {
+        const px = lengthPx(valueText);
+        if (Number.isFinite(px)) currentBaselinePx = px;
+      }
+    }
+  }
+  const displayStretch = setspaceLoaded && !nodisplayskipstretch ? (spread ?? 1) : 1;
+  return {spread, parskip, parfillskip, parindent, indentfirst,
+    designBaselinePx, setspaceLoaded, nodisplayskipstretch, displayStretch};
+}
+
 function staticFontDeclarations(preamble) {
   const source = texDeclarations(preamble);
   let spread = null, font = null, baseline = null, indent = null, pendingFont = null;
@@ -544,20 +743,472 @@ const LIST_GLUE = {
   20: {topsep:16, partopsep:6, itemsep:8, parsep:8},
 };
 
+// \@listii / \@listiii override the level-one glue. \@listiv..\@listvi only
+// change \leftmargin and \labelwidth, so deeper lists keep the enclosing
+// level's topsep/parsep/itemsep/partopsep.
+function listDepthGlue(classSize, glue, depth) {
+  if (depth === 0) return glue;
+  if (depth === 1) {
+    if (classSize === 10) return {topsep:4, partopsep:glue.partopsep, itemsep:2, parsep:2};
+    if (classSize === 11) return {topsep:4.5, partopsep:glue.partopsep, itemsep:2, parsep:2};
+    if (classSize === 12) return {topsep:5, partopsep:glue.partopsep, itemsep:2.5, parsep:2.5};
+    return {topsep:glue.topsep/2, partopsep:glue.partopsep, itemsep:glue.parsep/2, parsep:glue.parsep/2};
+  }
+  if (classSize === 10) return {topsep:2, partopsep:1, itemsep:2, parsep:0};
+  if (classSize === 11) return {topsep:2, partopsep:1, itemsep:2, parsep:0};
+  if (classSize === 12) return {topsep:2.5, partopsep:1, itemsep:2.5, parsep:0};
+  return {topsep:Math.max(1.5, glue.topsep/4), partopsep:Math.max(1, glue.partopsep/2),
+    itemsep:Math.max(1.5, glue.topsep/4), parsep:0};
+}
+
+const TEX_PX = 96 / 72.27;
+function texPx(points) { return points * TEX_PX; }
+
 function listGeometry(classGroup, classSize, metrics, twocolumn) {
   if (!classGroup || classGroup === 'minimal') return null;
   const glue = LIST_GLUE[classSize];
   if (!glue) return null;
   const em = metrics.normal;
   const factors = twocolumn ? [2, 2.2, 1.87, 1.7, 1, 1] : [2.5, 2.2, 1.87, 1.7, 1, 1];
+  const labelsep = em * 0.5;
+  const depths = factors.map((factor, depth) => {
+    const level = listDepthGlue(classSize, glue, depth);
+    const leftmargin = em * factor;
+    return {
+      leftmargin: texPx(leftmargin),
+      labelwidth: texPx(leftmargin - labelsep),
+      labelsep: texPx(labelsep),
+      itemindent: 0,
+      rightmargin: 0,
+      listparindent: 0,
+      topsep: texPx(level.topsep),
+      partopsep: texPx(level.partopsep),
+      itemsep: texPx(level.itemsep),
+      parsep: texPx(level.parsep),
+    };
+  });
+  // article.cls description: \labelwidth 0 and \itemindent-\leftmargin with
+  // \descriptionlabel inserting \hspace\labelsep before the term.
+  const description = {
+    ...depths[0],
+    labelwidth: 0,
+    itemindent: texPx(labelsep) - depths[0].leftmargin,
+  };
   return {
     leftmargins: factors.map(factor => cssPoints(em * factor)),
-    labelsep: cssPoints(em * 0.5),
+    labelsep: cssPoints(labelsep),
     topsep: cssPoints(glue.topsep),
     partopsep: cssPoints(glue.partopsep),
     itemsep: cssPoints(glue.itemsep),
     parsep: cssPoints(glue.parsep),
+    depths,
+    description,
+    // article.cls sets all three to -\@lowpenalty (= -51).
+    penalties: listPenalties(''),
   };
+}
+
+// Classes and packages may change the three paragraph-list penalties. Keep
+// the literal values so the pagination plan can honour \nobreak-like settings
+// instead of hard-coding the article defaults.
+function listPenalties(preamble) {
+  const value = (name, fallback) => {
+    const matches = [...String(preamble ?? '').matchAll(new RegExp('\\\\@' + name + '\\s*=?\\s*(-?\\d+)', 'g'))];
+    return matches.length ? Number(matches.at(-1)[1]) : fallback;
+  };
+  return {begin: value('beginparpenalty', -51), end: value('endparpenalty', -51),
+    item: value('itempenalty', -51)};
+}
+
+function texLengthPx(raw, context) {
+  let text = String(raw ?? '').trim();
+  while (text.startsWith('{') && text.endsWith('}')) {
+    let depth = 0, complete = true;
+    for (let index = 0; index < text.length; index++) {
+      if (text[index] === '{') depth++;
+      else if (text[index] === '}' && --depth === 0 && index !== text.length - 1) { complete = false; break; }
+    }
+    if (!complete) break;
+    text = text.slice(1, -1).trim();
+  }
+  if (text === '*' || text.startsWith('!')) return {auto: true, primary: text.startsWith('!')};
+  if (text === '\\z@') return {auto: false, value: 0};
+  if (text === '\\p@') return {auto: false, value: TEX_PX};
+  const registers = context?.registers ?? {};
+  text = text.replace(/\\(leftmargin|labelwidth|labelsep|labelindent|itemindent|rightmargin|listparindent|parindent|parskip|baselineskip|topsep|partopsep|itemsep|parsep)\b/g,
+    (_match, name) => String(registers[name] ?? 0));
+  const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(pt|bp|mm|cm|in|pc|em|ex|px|sp)?$/.exec(text);
+  if (!match) return null;
+  const value = Number(match[1]);
+  const unit = match[2] ?? 'pt';
+  if (unit === 'em') return {auto: false, value: value * (context?.emPx ?? texPx(10))};
+  if (unit === 'ex') return {auto: false, value: value * (context?.exPx ?? (context?.emPx ?? texPx(10)) * 0.430556)};
+  if (unit === 'px') return {auto: false, value};
+  if (unit === 'sp') return {auto: false, value: value * TEX_PX / 65536};
+  const points = {pt:1, bp:72.27/72, mm:72.27/25.4, cm:72.27/2.54, in:72.27, pc:12}[unit] ?? 1;
+  return {auto: false, value: value * points * TEX_PX};
+}
+
+function listOptionPx(model, key, context) {
+  const length = model?.lengths?.[key];
+  if (!length) return null;
+  return texLengthPx(length.value, context);
+}
+
+function listOption(model, key) {
+  const length = model?.lengths?.[key];
+  if (!length) return null;
+  return {auto: length.auto, primary: length.primary, value: length.value};
+}
+
+// Definition-driven list lengths come from a real \list{}{} block. The raw
+// value keeps \z@, \parindent, \onelineskip and simple sums; evaluate it with
+// the enclosing list registers already resolved.
+function definitionLengthPx(raw, context) {
+  const text = String(raw ?? '').trim();
+  if (!text) return null;
+  if (text === '\\z@') return 0;
+  if (text === '\\p@') return TEX_PX;
+  let value = text
+    .replace(/\\onelineskip\b|\\baselineskip\b/g,
+      `(${context?.baselineskipPx ?? context?.registers?.baselineskip ?? 0})`)
+    .replace(/\\([A-Za-z@]+)/g, (match, name) =>
+      Object.hasOwn(context?.registers ?? {}, name) ? `(${context.registers[name]})` : match)
+    .replace(/(-?(?:\d+(?:\.\d*)?|\.\d+))\s*(pt|bp|mm|cm|in|pc|em|ex|px|sp)/g,
+      (match, number, unit) => {
+        const points = {pt: 1, bp: 72.27 / 72, mm: 72.27 / 25.4, cm: 72.27 / 2.54,
+          in: 72.27, pc: 12}[unit];
+        if (unit === 'em') return `(${Number(number) * (context?.emPx ?? TEX_PX * 10)})`;
+        if (unit === 'ex') return `(${Number(number) * (context?.exPx ?? TEX_PX * 10 * 0.430556)})`;
+        if (unit === 'px') return `(${Number(number)})`;
+        if (unit === 'sp') return `(${Number(number) * TEX_PX / 65536})`;
+        return `(${Number(number) * points * TEX_PX})`;
+      })
+    .replace(/(\d)\s*\(/g, '$1*(');
+  if (!/^[\d\s.+\-*/()]+$/.test(value)) return null;
+  const result = evaluateLengthExpression(value);
+  return Number.isFinite(result) ? result : null;
+}
+
+// A tiny arithmetic parser for resolved length expressions. It avoids eval so
+// the same module works under the editor's content security policy.
+function evaluateLengthExpression(text) {
+  let index = 0;
+  const space = () => { while (index < text.length && /\s/.test(text[index])) index++; };
+  function expression() {
+    let value = term();
+    if (value === null) return null;
+    for (;;) {
+      space();
+      const operator = text[index];
+      if (operator !== '+' && operator !== '-') return value;
+      index++;
+      const right = term();
+      if (right === null) return null;
+      value = operator === '+' ? value + right : value - right;
+    }
+  }
+  function term() {
+    let value = factor();
+    if (value === null) return null;
+    for (;;) {
+      space();
+      const operator = text[index];
+      if (operator !== '*' && operator !== '/') return value;
+      index++;
+      const right = factor();
+      if (right === null) return null;
+      value = operator === '*' ? value * right : value / right;
+    }
+  }
+  function factor() {
+    space();
+    if (text[index] === '+' || text[index] === '-') {
+      const sign = text[index++] === '-' ? -1 : 1;
+      const value = factor();
+      return value === null ? null : sign * value;
+    }
+    if (text[index] === '(') {
+      index++;
+      const value = expression();
+      space();
+      if (value === null || text[index] !== ')') return null;
+      index++;
+      return value;
+    }
+    const match = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(text.slice(index));
+    if (!match) return null;
+    index += match[0].length;
+    return Number(match[0]);
+  }
+  const value = expression();
+  space();
+  return index === text.length ? value : null;
+}
+
+// Resolve the enumitem horizontal/vertical lengths into browser pixels. The
+// caller supplies the widest measured label for labelwidth=* / ! so the same
+// numbers drive the CSS box, the line breaker and the pagination plan.
+// `verticalMode` is TeX's \ifvmode at the \begin: only then is \partopsep
+// added to the list entry and exit glue.
+export function resolveListLayout(base, {
+  environment = 'enumerate', depth = 1, model = null,
+  emPx = texPx(10), widestPx = null, labelPx = null, verticalMode = true,
+  variant = null,
+} = {}) {
+  if (!base) return null;
+  const levels = base.depths ?? [];
+  const index = Math.max(0, Math.min(depth - 1, levels.length - 1));
+  const fallback = environment === 'description' ? { ...base.description } : { ...levels[index] };
+  if (!fallback || !Number.isFinite(fallback.leftmargin)) return null;
+  const context = {
+    emPx, exPx: emPx * 0.430556,
+    registers: {
+      leftmargin: fallback.leftmargin, labelwidth: fallback.labelwidth,
+      labelsep: fallback.labelsep, labelindent: 0,
+      itemindent: fallback.itemindent, rightmargin: fallback.rightmargin,
+      listparindent: fallback.listparindent, parindent: base.paragraphIndentPx ?? 0,
+      parskip: 0, baselineskip: base.baselinePx ?? 0,
+      topsep: fallback.topsep, partopsep: fallback.partopsep,
+      itemsep: fallback.itemsep, parsep: fallback.parsep,
+    },
+  };
+  const numeric = (key, defaultValue) => {
+    const raw = listOptionPx(model, key, context);
+    return {present: Boolean(raw), auto: Boolean(raw?.auto), primary: Boolean(raw?.primary),
+      value: raw && Number.isFinite(raw.value) ? raw.value : defaultValue};
+  };
+  const labelsepOption = numeric('labelsep', fallback.labelsep);
+  const labelsep = labelsepOption.auto ? fallback.labelsep : labelsepOption.value;
+  // labelindent* is relative to the final \leftmargin; the plain key is absolute.
+  const labelindentStar = listOption(model, 'labelindent*');
+  const labelindentOption = numeric('labelindent', 0);
+  const widest = widestPx ?? labelPx ?? fallback.labelwidth;
+  const labelwidthOption = numeric('labelwidth', fallback.labelwidth);
+  const leftmarginOption = numeric('leftmargin', fallback.leftmargin);
+  const itemindentOption = numeric('itemindent',
+    environment === 'description' ? labelsep - fallback.leftmargin : fallback.itemindent);
+  const leftmarginExplicit = leftmarginOption.present && !leftmarginOption.auto;
+  const itemindentExplicit = itemindentOption.present && !itemindentOption.auto;
+  // A computed label width is the widest label. A bare list without a
+  // computed key keeps the class value (article's 2em at depth one).
+  const computedWidth = labelwidthOption.present && (labelwidthOption.auto || labelwidthOption.primary);
+  let labelwidth = computedWidth ? widest : labelwidthOption.value;
+  let labelindent = labelindentOption.auto
+    ? leftmarginOption.value + itemindentOption.value - labelsep - labelwidth
+    : labelindentOption.value;
+  let itemindent = itemindentExplicit ? itemindentOption.value
+    : environment === 'description' ? labelsep - leftmarginOption.value
+      : itemindentOption.value;
+  let leftmargin;
+  if (leftmarginExplicit) {
+    leftmargin = leftmarginOption.value;
+  } else {
+    // \leftmargin=* solves the label-box identity with the widest label.
+    if (leftmarginOption.auto) labelwidth = widest;
+    leftmargin = labelwidth + labelsep + labelindent - itemindent;
+  }
+  if (itemindentOption.auto) itemindent = labelwidth + labelsep + labelindent - leftmargin;
+  if (labelindentStar) {
+    const star = texLengthPx(labelindentStar.value, context);
+    if (star && !star.auto) labelindent = star.value + leftmargin;
+  }
+  const length = key => {
+    if (key === 'leftmargin') return leftmargin;
+    if (key === 'labelwidth') return labelwidth;
+    if (key === 'labelsep') return labelsep;
+    if (key === 'itemindent') return itemindent;
+    const option = listOptionPx(model, key, context);
+    return option && !option.auto ? option.value : fallback[key];
+  };
+  const partopsep = length('partopsep');
+  const topsep = length('topsep');
+  const resolved = {
+    environment, depth,
+    leftmargin, labelwidth, labelsep, itemindent,
+    rightmargin: length('rightmargin'), listparindent: length('listparindent'),
+    topsep, partopsep, verticalMode: Boolean(verticalMode),
+    entryTop: topsep + (verticalMode ? partopsep : 0),
+    itemsep: length('itemsep'), parsep: length('parsep'),
+    parskip: listOptionPx(model, 'parskip', context)?.value ?? null,
+    align: model?.align || (environment === 'description' ? 'left' : 'right'),
+    penalties: base.penalties,
+  };
+  // paralist/mdwlist are list environments, not enumitem key bags. Apply their
+  // real \leftmargin/\labelwidth, \pl... glue and adjustment rules here.
+  if (variant && (variant.kind === 'paralist' || variant.kind === 'mdwlist')) {
+    const plLength = (name, fallback) => {
+      const raw = variant.lengths?.[name];
+      const parsed = raw == null ? null : texLengthPx(raw, context);
+      return parsed && !parsed.auto && Number.isFinite(parsed.value) ? parsed.value : fallback;
+    };
+    if (variant.kind === 'paralist' && variant.compact) {
+      resolved.parsep = plLength('plparsep', 0);
+      resolved.itemsep = plLength('plitemsep', 0);
+      resolved.topsep = plLength('pltopsep', 0);
+      resolved.partopsep = plLength('plpartopsep', 0);
+    } else if (variant.kind === 'mdwlist') {
+      // \makecompactlist sets \itemsep and \parskip to zero; topsep and
+      // partopsep remain the class values.
+      resolved.itemsep = 0;
+      resolved.parsep = 0;
+    } else if (variant.aspara) {
+      // asparaenum/asparaitem/asparadesc: no left margin, a zero label box,
+      // itemindent=\parindent+\labelsep and no item/entry glue beyond parskip.
+      resolved.leftmargin = 0;
+      resolved.labelwidth = 0;
+      resolved.labelsep = emPx * 0.5;
+      resolved.itemindent = (base.paragraphIndentPx ?? 0) + resolved.labelsep;
+      resolved.parsep = 0;
+      resolved.itemsep = 0;
+      resolved.topsep = 0;
+      resolved.partopsep = 0;
+    } else if (variant.inpara) {
+      resolved.leftmargin = 0;
+      resolved.labelwidth = 0;
+      resolved.labelsep = emPx * 0.5;
+      resolved.itemindent = 0;
+      resolved.itemsep = 0;
+      resolved.parsep = 0;
+    }
+    const leftMargin = variant.leftMargins?.[Math.max(0, depth - 1)];
+    if (leftMargin) {
+      const parsed = texLengthPx(leftMargin, context);
+      if (parsed && !parsed.auto && Number.isFinite(parsed.value)) {
+        resolved.leftmargin = parsed.value;
+        resolved.labelwidth = Math.max(0, parsed.value - resolved.labelsep);
+      }
+    }
+    if (variant.alwaysadjust) {
+      const widest = widestPx ?? labelPx;
+      if (Number.isFinite(widest)) {
+        resolved.labelwidth = widest;
+        resolved.leftmargin = widest + resolved.labelsep;
+      }
+    }
+    if (variant.align === 'left' || variant.align === 'right' || variant.align === 'center') {
+      resolved.align = variant.align;
+    }
+    resolved.entryTop = resolved.topsep + (verticalMode ? resolved.partopsep : 0);
+  }
+  // Definition-driven lists carry the lengths read from their real \list
+  // settings. Registers are resolved in the order TeX applies them; a computed
+  // \labelwidth=\leftmargin-\labelsep is kept symbolic via its flag.
+  if (variant && ['definition', 'autoitem', 'lineitems', 'textenum', 'pseudofootnotes']
+    .includes(variant.kind)) {
+    const registers = {...context.registers,
+      leftmargin: resolved.leftmargin, labelwidth: resolved.labelwidth,
+      labelsep: resolved.labelsep, itemindent: resolved.itemindent,
+      rightmargin: resolved.rightmargin, listparindent: resolved.listparindent,
+      parindent: base.paragraphIndentPx ?? 0, parskip: resolved.parskip ?? 0,
+      baselineskip: base.baselinePx ?? 0, topsep: resolved.topsep,
+      partopsep: resolved.partopsep, itemsep: resolved.itemsep, parsep: resolved.parsep};
+    const lengthContext = {...context, registers};
+    const apply = key => {
+      const raw = variant.lengths?.[key];
+      if (raw == null) return;
+      const value = definitionLengthPx(raw, lengthContext);
+      if (value == null) return;
+      resolved[key] = value;
+      registers[key] = value;
+    };
+    for (const key of ['leftmargin', 'labelsep', 'itemindent', 'rightmargin',
+      'listparindent', 'topsep', 'partopsep', 'itemsep', 'parsep']) apply(key);
+    apply('labelwidth');
+    if (variant.labelwidthFromLeftmargin) {
+      resolved.labelwidth = Math.max(0, resolved.leftmargin - resolved.labelsep);
+    }
+    if (variant.autoItem || variant.kind === 'autoitem') {
+      resolved.labelwidth = 0;
+      resolved.labelsep = 0;
+      resolved.itemindent = 0;
+    }
+    if (variant.kind === 'textenum' || variant.kind === 'lineitems') {
+      resolved.labelsep = 0;
+      resolved.leftmargin = 0;
+      resolved.itemindent = 0;
+    }
+    resolved.entryTop = resolved.topsep + (verticalMode ? resolved.partopsep : 0);
+  }
+  return resolved;
+}
+
+// TeX's label box: right-aligned by default. A label wider than \labelwidth
+// uses its natural width; with left alignment that pushes the first body line
+// right by (actual - labelwidth), otherwise the label overhangs to the left.
+export function listItemLabelBox(layout, actualWidth) {
+  const overflow = Math.max(0, actualWidth - layout.labelwidth);
+  const shift = layout.align === 'left' ? -Math.max(0, layout.labelwidth - actualWidth)
+    : layout.align === 'center' ? -(layout.labelwidth - actualWidth) / 2 : 0;
+  return {width: Math.max(actualWidth, layout.labelwidth), shift, overflows: overflow > 0, overflow};
+}
+
+// The first line of an item is shifted by \itemindent. Description's
+// \descriptionlabel adds \labelsep before the term, so its body follows the
+// actual label width rather than a fixed indent. A left-aligned over-wide
+// label pushes the following body by the amount it exceeds \labelwidth.
+export function listItemFirstIndent(layout, actualWidth) {
+  const overflow = Math.max(0, actualWidth - layout.labelwidth);
+  if (layout.align === 'left') return layout.itemindent + overflow;
+  if (layout.environment === 'description') return layout.itemindent + actualWidth;
+  return layout.itemindent;
+}
+
+const LIST_ALPHA = 'abcdefghijklmnopqrstuvwxyz';
+function formatListCounter(name, value) {
+  const number = Math.max(0, Math.trunc(Number(value) || 0));
+  if (name === 'decimal') return String(number);
+  if (name === 'lower-alpha' || name === 'upper-alpha') {
+    let n = Math.max(1, number), text = '';
+    while (n > 0) { const digit = (n - 1) % 26; text = LIST_ALPHA[digit] + text; n = Math.floor((n - 1) / 26); }
+    return name === 'upper-alpha' ? text.toUpperCase() : text;
+  }
+  if (name === 'lower-roman' || name === 'upper-roman') {
+    let n = Math.max(0, number), text = '';
+    for (const [amount, symbol] of [[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],
+      [90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']]) {
+      while (n >= amount) { text += symbol; n -= amount; }
+    }
+    return name === 'upper-roman' ? text.toUpperCase() : text;
+  }
+  if (name === 'cjk-heavenly-stem') return '甲乙丙丁戊己庚辛壬癸'[(Math.max(1, number) - 1) % 10];
+  if (name === 'cjk-ideographic') {
+    if (number <= 10) return number === 10 ? '十' : '一二三四五六七八九'[number - 1] ?? '';
+    return String(number);
+  }
+  if (name === 'circled-decimal') return String.fromCodePoint(0x2460 + Math.max(0, number - 1));
+  return String(number);
+}
+
+// Formatting commands in a label template affect the glyph shape, not the
+// text used to measure the label box in the browser.
+function labelTemplateText(template) {
+  return String(template ?? '')
+    .replace(/\\[A-Za-z@]+\*?/g, '')
+    .replace(/[{}]/g, '')
+    .replace(/\\/g, '');
+}
+
+export function listLabelText({style, template, ordinal}) {
+  if (template) {
+    const token = /\\(arabic|alph|Alph|roman|Roman|chinese)\s*\*/.exec(template);
+    if (!token) return labelTemplateText(template) || null;
+    const names = {arabic:'decimal', alph:'lower-alpha', Alph:'upper-alpha', roman:'lower-roman',
+      Roman:'upper-roman', chinese:'cjk-heavenly-stem'};
+    return labelTemplateText(template.slice(0, token.index)) +
+      formatListCounter(names[token[1]], ordinal) +
+      labelTemplateText(template.slice(token.index + token[0].length));
+  }
+  const css = listMarkerCSS(style);
+  if (!css) return null;
+  const name = /--list-counter:([^;]+)/.exec(css)?.[1];
+  if (!name) return null;
+  const prefix = /--list-prefix:(.+?);--list-suffix:/.exec(css)?.[1];
+  const suffix = /--list-suffix:(.+)$/.exec(css)?.[1];
+  const decode = text => {
+    try { return JSON.parse(text ?? '""'); } catch { return ''; }
+  };
+  return decode(prefix) + formatListCounter(name, ordinal) + decode(suffix);
 }
 
 // fleqn.clo sets \mathindent to \leftmargini (2.5em of the class normalsize,
@@ -635,7 +1286,17 @@ export function namedFontSizes(preamble = '') {
   const baselineTable = CLASS_BASELINE_TABLES[explicitSize ?? 10];
   // ctex sets \linespread{1.3} in the chinese scheme; an explicit preamble
   // \linespread replaces it. \selectfont applies it to every named size.
-  const linespread = readLinespread(preamble) ?? (chinese.scheme === 'chinese' ? 1.3 : 1);
+  // setspace's \onehalfspacing/\doublespacing and leading's \leading{length}
+  // are baselinestretch declarations too.
+  const namedBaseline = ctexTable ? ZIHAO_TEX[ctexTable.normalsize] * 1.2
+    : baselineTable.normalsize;
+  const spacing = lineSpacingDeclarations(preamble, {
+    classSize: explicitSize ?? 10,
+    baseBaselinePx: namedBaseline * TEX_PX,
+    baseSpread: chinese.scheme === 'chinese' ? 1.3 : 1,
+    emPx: base.normalsize * TEX_PX,
+  });
+  const linespread = spacing.spread ?? (chinese.scheme === 'chinese' ? 1.3 : 1);
   const sizes = Object.fromEntries(Object.keys(base).map(name => [
     name,
     Number((ctexTable ? ZIHAO_TEX[ctexTable[name]] : base[name]).toFixed(4)),
@@ -662,7 +1323,14 @@ export function namedTableFontMetrics(preamble, classSize) {
   }[classSize];
   if (!baselines) return {};
   const sizes = namedFontSizes(preamble);
-  const spread = readLinespread(preamble) ?? (resolveChineseProfile({preamble}).scheme === 'chinese' ? 1.3 : 1);
+  const chinese = resolveChineseProfile({preamble}).scheme === 'chinese';
+  const spacing = lineSpacingDeclarations(preamble, {
+    classSize,
+    baseBaselinePx: (CLASS_BASELINE_TABLES[classSize].normalsize) * TEX_PX,
+    baseSpread: chinese ? 1.3 : 1,
+    emPx: (CLASS_SIZE_TABLES[classSize].normalsize) * TEX_PX,
+  });
+  const spread = spacing.spread ?? (chinese ? 1.3 : 1);
   return Object.fromEntries(Object.entries(baselines).map(([name, baseline]) => {
     const size = sizes[name];
     const line = size === CLASS_SIZE_TABLES[classSize][name] ? baseline : size * 1.2;
@@ -682,12 +1350,6 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     !options.some(option=>/^class\s*=/.test(option));
   const baseClassName = standalone ? 'article' : chinese.enabled ? chinese.baseClassName : rawClassName;
   const fonts = readFonts(preamble, options, activeFonts, engine);
-  const staticFonts = !engineOverride || engineOverride === 'xelatex' ? staticFontDeclarations(preamble) : null;
-  const explicitSpread = staticFonts ? staticFonts.spread : readLinespread(preamble);
-  const chineseScheme = chinese.scheme === 'chinese';
-  const linespread = explicitSpread ?? (chineseScheme ? 1.3 : 1);
-  const explicit = staticFonts ? staticFonts.font : readFontsize(preamble);
-  const baselineskip = staticFonts ? staticFonts.baseline : readBaselineskip(preamble);
   const classGroup = CLASS_GROUPS[baseClassName] ?? null;
   const sizeOption = option => /^\d+(?:\.\d+)?pt$/.test(option) ? Number.parseFloat(option) : null;
   const sizes = CLASS_SIZES[classGroup] ?? [];
@@ -707,6 +1369,21 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const zihao = chinese.zihao == null ? null : String(chinese.zihao).trim();
   const zihaoFalse = zihao !== null && /^(?:false|none)$/i.test(zihao);
   const zihaoSize = zihao && !zihaoFalse && chinese.zihaoExplicit ? ZIHAO_TEX[zihao] ?? null : null;
+  const staticFonts = !engineOverride || engineOverride === 'xelatex' ? staticFontDeclarations(preamble) : null;
+  const chineseScheme = chinese.scheme === 'chinese';
+  const spacingDesignBaseline = staticFonts?.font?.baseline ??
+    (zihaoSize !== null ? zihaoSize * 1.2 : standardBaseline);
+  const lineSpacing = lineSpacingDeclarations(preamble, {
+    classSize: effectiveClassSize,
+    baseBaselinePx: spacingDesignBaseline * TEX_PX,
+    baseSpread: chineseScheme ? 1.3 : 1,
+    emPx: metrics.normal * TEX_PX,
+  });
+  const explicitSpread = lineSpacing.spread ??
+    (staticFonts ? staticFonts.spread : readLinespread(preamble));
+  const linespread = explicitSpread ?? (chineseScheme ? 1.3 : 1);
+  const explicit = staticFonts ? staticFonts.font : readFontsize(preamble);
+  const baselineskip = staticFonts ? staticFonts.baseline : readBaselineskip(preamble);
   // Standard title dates use \large. CTeX's two Chinese size tables redefine it.
   let titleDateSize = metrics.large ?? metrics.normal;
   if (zihaoSize === ZIHAO_TEX['-4']) titleDateSize = ZIHAO_TEX['-3'];
@@ -745,6 +1422,10 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     : options.findLast(option=>/^(?:onecolumn|twocolumn)$/.test(option))==='twocolumn';
   if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
   if (staticFonts?.indent != null && !chinese.enabled) indent = staticFonts.indent;
+  // parskip owns \parindent after its load: plain parskip removes it, a bare
+  // `indent` option keeps the class value, and `indent=<length>` sets it.
+  if (lineSpacing.parindent !== 'keep' && Number.isFinite(lineSpacing.parindent))
+    indent = lineSpacing.parindent * 72.27 / 96;
 
   const pageStyleCommand = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1);
   const headings = classGroup && classGroup !== 'minimal'
@@ -788,7 +1469,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   // book.cls starts in headings, and ctex's heading machinery selects headings
   // for article-like classes; report (ctexrep included) keeps plain.
   const defaultStyle = baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
-  return {
+  const profile = {
     className: baseClassName,
     rawClassName,
     baseClassName,
@@ -814,7 +1495,9 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     pageLayout,
     ...(geometry&&{geometry}),
     paragraphContext: paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline),
-    indentFirst: chineseScheme ? chinese.autoindent : /\\usepackage(?:\[[^\]]*\])?\{[^}]*indentfirst\b/.test(preamble),
+    // indentfirst changes only the first paragraph after a heading; ctex's
+    // autoindent is the same switch for its Chinese scheme.
+    indentFirst: lineSpacing.indentfirst || (chineseScheme && chinese.autoindent),
     fonts,
     // Only an explicit Kerning/Ligatures declaration changes the DOM feature
     // settings; an absent declaration keeps the browser defaults untouched.
@@ -823,15 +1506,36 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     classOptionsRaw: declaration.classOptionsRaw,
     unsupportedClassOptions: declaration.unsupportedClassOptions,
   };
+  // Paragraph-spacing fields stay non-enumerable so existing profile snapshots
+  // keep their exact shape, as the named-size maps already do.
+  const parskipWidth = lineSpacing.parskip?.width ?? 0;
+  Object.defineProperties(profile, {
+    parskip: {value: parskipWidth > 0 ? `${parskipWidth.toFixed(4)}px` : '0pt'},
+    parskipPx: {value: parskipWidth},
+    parskipList: {value: Boolean(lineSpacing.parskip?.list)},
+    parskipTocPx: {value: lineSpacing.parskip?.toc ?? 0},
+    parfillskip: {value: lineSpacing.parfillskip ?? {width: 0, stretch: 0, shrink: 0}},
+    displayStretch: {value: lineSpacing.displayStretch},
+    designBaselinePx: {value: lineSpacing.designBaselinePx},
+    setspace: {value: {loaded: lineSpacing.setspaceLoaded,
+      factor: lineSpacing.spread ?? 1,
+      nodisplayskipstretch: lineSpacing.nodisplayskipstretch}},
+  });
+  return profile;
 }
 
 // Kernel list geometry for the current class size. This stays outside the
 // profile object so existing profile snapshots keep their exact shape.
 export function setspaceBaseline(preamble,profile,factor) {
-  const current=staticFontDeclarations(preamble).spread ??
-    (resolveChineseProfile({preamble}).scheme==='chinese'?1.3:1);
-  const baseline=Number.parseFloat(profile.lineHeight)/current;
-  return Number.isFinite(factor)&&factor>0&&factor<=20 ? baseline*factor : null;
+  const spacing = lineSpacingDeclarations(preamble, {
+    classSize: profile.classSize,
+    baseBaselinePx: profile.designBaselinePx ?? 12 * TEX_PX,
+    baseSpread: resolveChineseProfile({preamble}).scheme === 'chinese' ? 1.3 : 1,
+  });
+  const current = spacing.spread ??
+    (resolveChineseProfile({preamble}).scheme === 'chinese' ? 1.3 : 1);
+  const baseline = Number.parseFloat(profile.lineHeight) / current;
+  return Number.isFinite(factor) && factor > 0 && factor <= 20 ? baseline * factor : null;
 }
 
 export function listGeometryFor(preamble = '', engineOverride) {
@@ -840,7 +1544,28 @@ export function listGeometryFor(preamble = '', engineOverride) {
   const classGroup = CLASS_GROUPS[profile.baseClassName] ?? null;
   const metrics = classGroup === 'minimal' ? MINIMAL_METRICS
     : classGroup ? TEXT_SIZES[profile.classSize] : TEXT_SIZES[10];
-  return listGeometry(classGroup, profile.classSize, metrics, profile.pageLayout.twocolumn);
+  const geometry = listGeometry(classGroup, profile.classSize, metrics, profile.pageLayout.twocolumn);
+  if (!geometry) return null;
+  // parskip's nonzero \parskip replaces \@listI..\@listiii: no topsep, itemsep
+  // or partopsep, and \parsep follows the current \parskip. Deeper levels keep
+  // their class glue, exactly as the package leaves \@listiv onward alone.
+  if (profile.parskipList) {
+    // \partopsep is set to zero once, so every depth sees it.
+    for (const depth of geometry.depths) depth.partopsep = 0;
+    for (const depth of geometry.depths.slice(0, 3)) {
+      depth.topsep = 0;
+      depth.itemsep = 0;
+      depth.parsep = profile.parskipPx;
+    }
+    for (const key of ['topsep', 'partopsep', 'itemsep']) geometry[key] = '0pt';
+    geometry.parsep = `${profile.parskipPx.toFixed(4)}px`;
+    for (const key of ['topsep', 'partopsep', 'itemsep']) geometry.description[key] = 0;
+    geometry.description.parsep = profile.parskipPx;
+  }
+  geometry.penalties = listPenalties(preamble);
+  geometry.paragraphIndentPx = Number.parseFloat(profile.paragraphIndent) * 96 / 72;
+  geometry.baselinePx = Number.parseFloat(profile.lineHeight) * 96 / 72;
+  return geometry;
 }
 
 // LaTeX's single-column queues, after paragraph and caption boxes have been measured.
@@ -1767,6 +2492,22 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
   let translation = 0;
   let pageIndex = 0;
   let fragmentStart = 0;
+  // Footnote insertions consume page height at the bottom of the page where
+  // their reference line lands. A note taller than one page carries the
+  // remaining height to following pages through footnoteSplit.
+  const footnoteHeights = new Map();
+  const footnoteHeightAt = page => footnoteHeights.get(page) ?? 0;
+  const ownFootnoteHeight = block => Array.isArray(block.footnoteSplit)
+    ? (block.footnoteSplit[0] ?? 0) : (block.footnoteHeight ?? 0);
+  const addFootnotes = (block, page) => {
+    const chunks = Array.isArray(block.footnoteSplit) ? block.footnoteSplit
+      : block.footnoteHeight ? [block.footnoteHeight] : [];
+    for (const [offset, height] of chunks.entries()) {
+      if (!(height > 0)) continue;
+      const target = page + offset;
+      footnoteHeights.set(target, footnoteHeightAt(target) + height);
+    }
+  };
 
   for (let index = 0; index < blocks.length; index++) {
     const block = blocks[index];
@@ -1781,6 +2522,8 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     groupBottom=Math.max(groupBottom,top+(block.minimumRemaining??0));
     const groupHeight = groupBottom - top;
     const canMove = block.canMove !== false && block.height <= bodyHeight + tolerance && groupHeight <= bodyHeight + tolerance;
+    const ownFootnote = ownFootnoteHeight(block);
+    const pageFootnote = footnoteHeightAt(pageIndex);
 
     if (block.forceBreak) {
       let nextPage = pageIndex + 1;
@@ -1817,7 +2560,8 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     // A display's trailing depth hangs into the margin (TeX breaks at
     // \postdisplaypenalty, before \belowdisplayskip), so admit `hang` more
     // than an ordinary line.
-    if ((canMove || block.atomicTable) && top > bodyTop + tolerance && groupBottom > bodyBottom + tolerance + (block.hang ?? 0)) {
+    if ((canMove || block.atomicTable) && top > bodyTop + tolerance &&
+        groupBottom + pageFootnote + ownFootnote > bodyBottom + tolerance + (block.hang ?? 0)) {
       // Move a keep-with-previous chain as a unit when it fits on the next
       // page. This covers display formulas and the first two lines of a
       // paragraph without changing the editable document.
@@ -1846,6 +2590,7 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
 
     if(block.minimumRemaining)fragmentStart=pageIndex;
     translations[index] = translation;
+    addFootnotes(block, pageIndex);
 
     // A single table, image, or paragraph can be taller than the body. Do not
     // split its editable DOM; account for every sheet it visually reaches.
@@ -1860,7 +2605,9 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     while (bottom > pageIndex * pitch + pageHeight - marginBottom + tolerance) pageIndex++;
   }
 
-  return { breaks, translations, pageCount: Math.max(1, pageIndex + 1) };
+  let lastFootnotePage = pageIndex;
+  for (const page of footnoteHeights.keys()) lastFootnotePage = Math.max(lastFootnotePage, page);
+  return { breaks, translations, pageCount: Math.max(1, lastFootnotePage + 1) };
 }
 
 // Page properties are a separate projection of the pagination plan: lscape
@@ -1887,8 +2634,11 @@ export function planTableRows(rows, {
   top, pageHeight, pageGap, marginTop, marginBottom,
   headerHeight = 0, repeatHeader = true, lastRowDepth = 0, pageInset = 0, sections = null,
   allowOversizePage = false,
+  separateLastFooter = false,
+  xtab = null,
 }) {
   if (!rows.length) return { breaks:[], extra:0, pageCount:1 };
+  if(xtab)return planXtabularRows(rows,{top,pageHeight,pageGap,marginTop,marginBottom,sections,xtab});
   const pitch = pageHeight + pageGap;
   const bodyHeight = pageHeight - marginTop - marginBottom;
   const tolerance = .5;
@@ -1899,7 +2649,8 @@ export function planTableRows(rows, {
 
   const copies=[],ruleCopies=[];
   const firstHead=sections?.firsthead ?? sections?.head;
-  const finalFoot=sections?.lastfoot ?? sections?.foot;
+  const regularFoot=sections?.foot,finalFoot=sections?.lastfoot ?? regularFoot;
+  let endReserve,lastFootOnNewPage=false,lastFootDrawing;
   const copy=(section,y)=>{if(section?.height)copies.push({section:section.kind,top:y});};
   const atTop=Math.abs(top-(pageIndex*pitch+marginTop))<tolerance;
   let firstPadding=(atTop?pageInset:0)+(firstHead?.height??0);
@@ -1919,7 +2670,7 @@ export function planTableRows(rows, {
     const row = rows[index];
     let rowTop = top + row.top + extra;
     let rowBottom = rowTop + row.height - lastRowDepth;
-    const foot=index===rows.length-1?finalFoot:sections?.foot;
+    const foot=!separateLastFooter&&index===rows.length-1?finalFoot:regularFoot;
     const reserve=(foot?.height??0)+(index===0?firstPadding:0);
     const fits=row.height<=bodyHeight+tolerance;
     const belowTop=rowTop>pageIndex*pitch+marginTop+tolerance;
@@ -1951,13 +2702,121 @@ export function planTableRows(rows, {
       rowBottom+=firstPadding;
     }
     if(index===rows.length-1 && finalFoot?.height){
-      copy(finalFoot,rowBottom+lastRowDepth);
-      extra+=finalFoot.height;
+      const bodyEnd=rowBottom+lastRowDepth;
+      let footTop=bodyEnd;
+      // LT@output can ship the continuation footer and open a final page
+      // containing only the repeated head and the larger last footer.
+      const finalHeight=(finalFoot.endsWithRule?bodyEnd:rowBottom)+finalFoot.height;
+      if(separateLastFooter&&finalFoot.height>(regularFoot?.height??0)&&finalHeight>bodyBottom+tolerance&&
+         rowBottom+(regularFoot?.height??0)<=bodyBottom+tolerance){
+        copy(regularFoot,bodyEnd);
+        pageIndex++;
+        const headTop=pageIndex*pitch+marginTop+pageInset;
+        copy(sections?.head,headTop);
+        footTop=headTop+(sections?.head?.height??0);
+        lastFootOnNewPage=true;
+      }
+      copy(finalFoot,footTop);
+      endReserve=footTop-bodyEnd+finalFoot.height;
+      if(lastFootOnNewPage&&finalFoot.dashBox){
+        // On a head/foot-only page arydshln's initial \vsplit consumes both
+        // boxes. The drawing then starts at zero, so each vertical-rule
+        // alignment row has depth through its last rule endpoint.
+        const head=sections?.head?.dashBox,foot=finalFoot.dashBox;
+        const depth={};
+        for(const side of ['left','right']){
+          depth[side]=foot.depth[side]?(head?.height??0)+foot.depth[side]:head?.depth[side]??0;
+        }
+        lastFootDrawing={top:footTop+finalFoot.height,depth,rows:[...(head?.rows??[]),...(foot.rows??[])]};
+        endReserve+=depth.left+depth.right;
+      }
+      extra+=endReserve;
     }
     // TeX ships a single overfull longtable row with its page. The next row
     // considers that page full even when the row reaches into the margin.
     if(!allowOversizePage)while (rowBottom > pageIndex * pitch + pageHeight - marginBottom + tolerance) pageIndex++;
   }
   return { breaks, extra, ...(sections?{copies}:{}), ...(ruleCopies.length?{ruleCopies}:{}),
+    ...(endReserve!==undefined?{endReserve}:{}),
+    ...(lastFootOnNewPage&&{lastFootOnNewPage}),...(lastFootDrawing&&{lastFootDrawing}),
     pageCount: Math.max(1, pageIndex + 1) };
+}
+
+function planXtabularRows(rows,{top,pageHeight,pageGap,marginTop,marginBottom,sections,xtab}){
+  const pitch=pageHeight+pageGap,initial=Math.max(0,Math.floor(top/pitch));
+  const bodyHeight=pageHeight-marginTop-marginBottom;
+  const head=sections?.head,foot=sections?.foot,final=sections?.lastfoot;
+  const first=sections?.firsthead??(xtab.hasFirstHead?null:head);
+  const last=xtab.hasLastHead?sections?.lasthead:head;
+  const height=section=>section?.height??0;
+  const estimatedLine=(xtab.baseline+96/72.27)*1.1;
+  const estimate=row=>Math.max(estimatedLine,1.1*row.height+96/72.27);
+  const estimates=rows.map(estimate);
+  let initialBudget=initial*pitch+pageHeight-marginBottom-top;
+  const firstFoot=height(foot)+estimatedLine;
+  const firstHead=first?.rowHeights?.reduce((sum,height)=>sum+height,0)??0;
+  const captionReserve=first?.captionReserve??0;
+  const minimum=firstHead+firstFoot+estimatedLine+(captionReserve||(xtab.caption==='bottom'?10:20)*96/72.27);
+  const noteLine=xtab.noteBaseline||9.5*96/72.27;
+  const noteDepth=.3*noteLine,noteFirst=6.65*96/72.27;
+  const noteHeight=count=>count?noteFirst+noteDepth+(count-1)*noteLine:0;
+  const move=initialBudget<minimum&&initialBudget<bodyHeight-.1;
+  const start=move?initial+1:initial;
+  if(move)initialBudget=bodyHeight;
+  const measure=expected=>{
+    const pages=[];
+    const firstHeadEstimates=xtab.hasFirstHead?sections.firsthead?.rowHeights?.reduce((sum,rowHeight)=>
+      sum+estimate({height:rowHeight}),0)??0:0;
+    let firstRow=0,n=0,notes=0,left=initialBudget-firstHead-firstFoot-firstHeadEstimates-captionReserve;
+    for(const [index,estimate] of estimates.entries()){
+      left-=estimate;
+      notes+=rows[index].notes?.length??0;
+      const onLast=n===expected;
+      const footReserve=notes?noteHeight(notes)-noteDepth+3*96/72.27:0;
+      if(index===rows.length-1||!onLast&&left<firstFoot+estimate+footReserve){
+        pages.push([firstRow,index+1]);
+        firstRow=index+1;
+        n++;
+        notes=0;
+        const finalPage=n===expected;
+        left=bodyHeight-height(finalPage?last:head)-height(finalPage?final:foot);
+      }
+    }
+    return pages;
+  };
+  let expected=Infinity,positions=measure(expected);
+  for(let attempt=0;attempt<rows.length&&positions.length-1!==expected;attempt++){
+    const target=positions.length-1;
+    const measured=measure(target);
+    const [startOfLast]=measured.at(-1);
+    const tail=estimates.slice(startOfLast).reduce((sum,estimate)=>sum+estimate,0);
+    const available=target===0?initialBudget-height(first)-height(final):bodyHeight-height(last)-height(final);
+    positions=tail<=available||measured.length>positions.length?measured:measure(target+1);
+    expected=target;
+  }
+  const breaks=[],copies=[],footnotes=[];
+  let extra=0,endReserve=0;
+  const copy=(section,at)=>{if(section?.height)copies.push({section:section.kind,top:at});};
+  for(const [index,[firstRow,end]] of positions.entries()){
+    const page=start+index,finish=index===positions.length-1;
+    const preceding=index===0?first:finish?last:head;
+    const following=finish?final:foot;
+    const row=rows[firstRow],lastRow=rows[end-1];
+    const origin=index===0&&!move?top:page*pitch+marginTop;
+    copy(preceding,origin);
+    const padding=Math.max(0,origin+height(preceding)-(top+row.top+extra));
+    if(padding>.01){
+      breaks.push({row:firstRow,padding,...((index||move)&&{headerTop:origin})});
+      extra+=padding;
+    }
+    const bottom=top+lastRow.top+lastRow.height+extra;
+    copy(following,bottom);
+    const notes=rows.slice(firstRow,end).flatMap(row=>row.notes??[]);
+    if(notes.length)footnotes.push({top:bottom+height(following),notes});
+    if(finish){
+      endReserve=height(following)+(notes.length?9*96/72.27+noteHeight(notes.length):0);
+      extra+=endReserve;
+    }
+  }
+  return {breaks,copies,footnotes,extra,endReserve,pageCount:start+positions.length};
 }

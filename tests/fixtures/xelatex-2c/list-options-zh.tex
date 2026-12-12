@@ -1,0 +1,26 @@
+\documentclass{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage[shortlabels,inline]{enumitem}
+\usepackage{amsmath}
+\begin{document}
+\section{中文短标签与行内列表}
+
+中文短标签列表：
+\begin{enumerate}[a)]
+	\item 中文第一项 Alpha。
+	\item 中文第二项 Beta。\label{item:zh-short}
+\end{enumerate}
+
+引用短标签项第\ref{item:zh-short}项。
+
+中文行内列表：前文 \begin{enumerate*}[label=(\chinese*),itemjoin={；},itemjoin*={以及}]
+	\item 第一项中文混排ABC内容
+	\item 第二项包含公式 $x+y$
+	\item 第三项结束
+\end{enumerate*} 后文继续。
+
+混排行内列表前 \begin{enumerate*}[label=\roman*.,itemjoin={、}]
+	\item Mixed 中文与 Latin 之间的粘连测试
+	\item 第二项 with English words
+\end{enumerate*} 混排后文。
+\end{document}

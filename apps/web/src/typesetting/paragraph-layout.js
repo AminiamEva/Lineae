@@ -68,6 +68,37 @@ function wrapOverhangPx(value,{width=0,em=16,ex=7}={}){
   if(fontUnit)return (fontUnit[1]?Number(fontUnit[1]):1)*(fontUnit[2]==='em'?em:ex);
   return cssLengthPx(text);
 }
+// lettrine's parshape: the initial occupies the left of the first `lines`
+// baselines, then the indentation grows by `slope` before a final full-width
+// line. Lengths resolve against the paragraph em; the initial's width is
+// measured with its scaled font so the first-line indent matches the box.
+export function lettrineParshape(meta, defaults = {}, {measure, font, em = 16, baseline = em * 1.2} = {}) {
+  if (!meta || !measure || !font) return null;
+  const options = {...defaults, ...(meta.options ?? {})};
+  const lines = Number.isInteger(options.lines) && options.lines > 0 ? options.lines : 2;
+  const depth = Number.isInteger(options.depth) && options.depth > 0 ? options.depth : 0;
+  const lhang = Number.isFinite(options.lhang) ? options.lhang : 0;
+  const loversize = Number.isFinite(options.loversize) ? options.loversize : 0;
+  const lraise = Number.isFinite(options.lraise) ? options.lraise : 0;
+  const lengthPx = value => {
+    const px = wrapWidthPx(value, 0, {em, ex: em * .43});
+    return Number.isFinite(px) ? px : 0;
+  };
+  const findent = lengthPx(options.findent ?? '0pt');
+  const nindent = lengthPx(options.nindent ?? '0.5em');
+  const slope = lengthPx(options.slope ?? '0pt');
+  const target = Math.max(baseline, lines * baseline);
+  const capFontSize = Math.max(em, target * (1 + loversize) / .7);
+  const capWidth = measure(meta.initial ?? '', {...font, fontStyle: 'normal', fontSize: capFontSize + 'px'});
+  const shaped = lines + 1 + depth;
+  const firstIndent = capWidth * (1 - lhang) + findent;
+  const indentAt = line => line === 0 ? firstIndent
+    : line < shaped - 1 ? firstIndent + nindent + (line - 1) * slope : 0;
+  return {initial:meta.initial ?? '', lines, depth, shaped, capFontSize, capWidth,
+    firstIndent, lhang, lraise, findent, nindent, slope, indentAt,
+    widthAt:(lineWidth, line = 0) => lineWidth - indentAt(line)};
+}
+
 function elementTranslateY(element){
   const value=getComputedStyle(element).translate;
   if(!value||value==='none')return 0;
@@ -140,13 +171,20 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       // to that node (skipping the widget spans our decorations insert) so a
       // sized run measures with its own font instead of the block's.
       const breakable=child.marks?.some(mark=>mark.type.name==='breakableWord');
+      const latexStack=child.marks?.find(mark=>mark.type.name==='latexStyle')?.attrs?.stack??[];
+      const noHyphens=latexStack.some(entry=>entry?.noHyphenate);
+      const hyphenBreak=latexStack.some(entry=>entry?.command==='hyp');
+      const letterSpacing=latexStack.find(entry=>entry?.letterSpacing)?.letterSpacing??null;
+      const lettrine=latexStack.find(entry=>entry?.command==='lettrine')?.lettrine??null;
+      const align=latexStack.find(entry=>entry?.align)?.align??null;
       const xe=profile.engine==='xelatex';
       const point=editor.view.domAtPos(from,xe||breakable?1:0);let dom=point.node;
       if(xe&&dom.nodeType===1){let rendered=dom.childNodes[point.offset];while(rendered?.nodeType===1&&rendered.classList?.contains('ProseMirror-widget'))rendered=rendered.nextSibling;if(rendered)dom=rendered;}
       if(dom.nodeType===3)dom=dom.parentElement;
       const owner=dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom;
       if(!styles.has(owner))styles.set(owner,fontMeasurementStyle(getComputedStyle(owner)));
-      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='typedSpace'||mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:styles.get(owner)});text+=child.text;
+      const runStyle=styles.get(owner);
+      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='typedSpace'||mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:runStyle,noHyphens,hyphenBreak,letterSpacing,lettrine,align,italic:/italic|oblique/.test(runStyle?.fontStyle??'')});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
     else if(child.isInline){
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
@@ -166,10 +204,11 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
     }
     return low;
   };
-  const styleAt=offset=>{
+  const runAt=offset=>{
     const run=runs[firstRun(offset)];
-    return run && run.from<=offset ? run.style : style;
+    return run && run.from<=offset && offset<run.to ? run : null;
   };
+  const styleAt=offset=>runAt(offset)?.style??style;
   const chinese=containsCjk(text),baseline=options.baselineSkipPx??(parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2);
   const cjkFamily=(node.type.name==='heading'&&computed.getPropertyValue('--tex-heading-cjk-family'))||computed.getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'FandolSong';
   const em=parseFloat(style.fontSize)||16;
@@ -208,6 +247,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
     };
     for(let n=0;n<pieces.length;n++){
       const match=pieces[n],value=match[0],at=match.index,from=start+1+at,local=styleAt(at);
+      const run=runAt(at);
       const em = parseFloat(local.fontSize);
       const symbol = piece => atoms.get(piece?.index)?.kind === 'math' ? '$x$' : piece?.[0];
       if (metric && n > 0) {
@@ -303,7 +343,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         if(after)emit({type:'glue',width:after,stretch:0,shrink:afterShrink,from:from+value.length,to:from+value.length,cjk:true});
         // 行尾禁则: an opening punctuation may not end a line.
         if(rules.noBreakAfter&&pieces[n+1]&&!/^\s*$/.test(pieces[n+1][0]))emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
-      }else if(options.hyphenation!=='none'&&/^[A-Za-z]{5,}$/.test(value)){
+      }else if(options.hyphenation!=='none'&&!run?.noHyphens&&/^[A-Za-z]{5,}$/.test(value)){
         const exception=options.exceptions.get(value.toLowerCase());
         const parts=exception?exception.map((part,i)=>value.slice(exception.slice(0,i).join('').length,exception.slice(0,i+1).join('').length)):profile.englishHyphenation(value,{leftMin:options.leftHyphenMin,rightMin:options.rightHyphenMin});let position=0;
         for(let i=0;i<parts.length;i++){
@@ -314,12 +354,34 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         emit({type:'box',width:measure(value==='--'?'–':'—',local),from,to:from+value.length,dashLigature:true});
         emit({type:'penalty',width:0,cost:0,from:from+value.length,to:from+value.length});
       }else {
-        const previous = pieces[n-1]?.[0];
-        // Keep the kern across the word/punctuation token boundary (e.g. y.).
-        // The browser shapes both characters in the same uninterrupted run.
-        const advance = profile.engine === 'lualatex' && /^[A-Za-z]+$/.test(previous ?? '') && /^[.,:;!?]$/.test(value)
-          ? width(previous + value, at-previous.length) - width(previous, at-previous.length) : width(value,at);
-        emit({type:'box',width:advance,from,to:from+value.length});
+        const embrac=options.inlinePackages?.embrac;
+        const bracket=embrac?.loaded&&/italic|oblique/.test(local.fontStyle)?embrac.brackets[value]:null;
+        if(bracket){
+          // embrac keeps the bracket upright and inserts the documented kerns
+          // on both sides. CJK punctuation is handled by the branches above and
+          // is never rewritten here.
+          const opening=value==='('||value==='[';
+          const before=(opening?bracket.outer:bracket.inner)*em;
+          const after=(opening?bracket.inner:bracket.outer)*em;
+          const upright={...local,fontStyle:'normal'};
+          if(before)emit({type:'glue',width:before,stretch:0,shrink:0,from,to:from});
+          emit({type:'penalty',width:0,cost:10000,from,to:from});
+          emit({type:'box',width:measure(value,upright),from,to:from+value.length});
+          if(after)emit({type:'glue',width:after,stretch:0,shrink:0,from:from+value.length,to:from+value.length});
+          const next=pieces[n+1]?.[0];
+          if(opening||next&&!/^\s+$/u.test(next))emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
+        }else{
+          const previous = pieces[n-1]?.[0];
+          // Keep the kern across the word/punctuation token boundary (e.g. y.).
+          // The browser shapes both characters in the same uninterrupted run.
+          const advance = profile.engine === 'lualatex' && /^[A-Za-z]+$/.test(previous ?? '') && /^[.,:;!?]$/.test(value)
+            ? width(previous + value, at-previous.length) - width(previous, at-previous.length) : width(value,at);
+          emit({type:'box',width:advance,from,to:from+value.length});
+        }
+        // hyphenat's \hyp keeps the visible '-' and adds a discretionary break
+        // after it. A zero-cost penalty is exactly an allowed break with no
+        // inserted hyphen glyph.
+        if(run?.hyphenBreak)emit({type:'penalty',width:0,cost:0,from:from+value.length,to:from+value.length});
       }
       updateFactor(value.at(-1));
       const next=pieces[n+1]?.[0];
@@ -354,8 +416,17 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       if(glue.to>glue.from)trailingSpaces.push(glue);
     }
     const end=start+node.nodeSize-1;
-    emit({type:'glue',width:0,stretch:1e10,shrink:0,from:end,to:end});emit({type:'penalty',width:0,cost:-10000,from:end,to:end});
-    return {items,trailingSpaces,style};
+    // \parfillskip limits the final line width. parskip's [parfill] leaves at
+    // least 30pt before the infinite fill; the kernel/default parskip value is
+    // a bare 0pt plus 1fil.
+    const parfillskip=options.parfillskip?.width
+      ?texDimension(options.parfillskip.width,parseFloat(style.fontSize)||16):0;
+    emit({type:'glue',width:Number.isFinite(parfillskip)?parfillskip:0,stretch:1e10,shrink:0,from:end,to:end});emit({type:'penalty',width:0,cost:-10000,from:end,to:end});
+    return {items,trailingSpaces,style,
+      letterSpacingRuns:runs.filter(run=>run.letterSpacing&&run.to>run.from),
+      italicRuns:runs.filter(run=>run.italic&&run.to>run.from),
+      lettrine:runs.find(run=>run.lettrine&&!text.slice(0,run.from).trim())?.lettrine??null,
+      declaredAlign:runs.find(run=>run.align)?.align??null};
   }
 }
 function layoutXeCaption(dom,options,profile,metric,fontMetrics,zoom=1){
@@ -932,7 +1003,22 @@ export function installParagraphLayout(editor,profile){
       const titleShape=profile.engine==='xelatex'&&node.type.name==='heading'&&style.getPropertyValue('--tex-title-shape');
       const baseWidth=(topLevel&&!titleShape?cssLengthPx(classFrame.lineWidth):0)||boxRect.width/zoom-leftInset-rightInset;
       const displayContinuation=profile.engine==='xelatex'&&node.attrs.afterDisplay&&editor.state.doc.resolve(start).nodeBefore?.type.name==='mathBlock';
+      // List item paragraphs take their first-line indent from the resolved
+      // label box (\itemindent, or the description term width) and later
+      // paragraphs from \listparindent. Reading the published variables keeps
+      // the breaker, CSS box and pagination on the same TeX lengths.
+      const listItem=element.closest('td,th')?null:element.closest('li,dd');
+      const listRoot=listItem?.parentElement?.matches('ul,ol,dl')?listItem.parentElement:null;
       let indent=displayContinuation?0:parseFloat(style.textIndent)||0;
+      if(listRoot&&listItem&&!displayContinuation){
+        const itemStyle=getComputedStyle(listItem);
+        const firstIndent=parseFloat(itemStyle.getPropertyValue('--list-first-indent'));
+        const paragraphIndent=parseFloat(itemStyle.getPropertyValue('--list-listparindent'));
+        const expected=element.previousElementSibling?paragraphIndent:firstIndent;
+        // Respect an explicit local text-indent (\noindent and similar) that
+        // differs from the list variable instead of overwriting it.
+        if(Number.isFinite(expected)&&Math.abs(expected-indent)<.5)indent=expected;
+      }
       if(titleShape==='hang')indent=0;
       if(titleShape==='block')indent=parseFloat(style.getPropertyValue('--tex-title-label-advance'))||0;
       if(inlineTheorem){
@@ -980,12 +1066,18 @@ export function installParagraphLayout(editor,profile){
       };
       const estimate=()=>Math.max(1,Math.round(elementRect.height/lineHeight));
       const isHeading=node.type.name==='heading',cell=element.closest('td,th'),inTable=Boolean(cell);
-      const table=cell?.closest('table'),specs=table?.dataset.columns?columnSpecs(table.dataset.columns):null;
+      const table=cell?.closest('table');
+      // The legacy column scanner does not understand X; use the verified
+      // tabularx preamble so its ordinary l/c/r cells stay in horizontal mode.
+      const sourceSpecs=profile.engine==='xelatex'&&table?.lineaeTabularx?.specs;
+      const specs=sourceSpecs||(table?.dataset.columns?columnSpecs(table.dataset.columns):null);
       const column=cell?[...cell.parentElement.cells].slice(0,cell.cellIndex).reduce((sum,sibling)=>sum+sibling.colSpan,0):-1;
       const naturalTableCell=cell?.colSpan===1&&specs?.[column]?.width===null&&
         !cell.style.getPropertyValue('--tabularx-x-weight')&&!cell.style.getPropertyValue('--tex-multirow-width')&&
         !cell.style.getPropertyValue('--tex-cellbox-width');
-      if((!isHeading&&!inTable&&node.attrs.align&&node.attrs.align!=='justify')||(!isHeading&&!inTable&&!element.hasAttribute('data-tex-paragraph')&&!['justify','start'].includes(style.textAlign))||(!inTable&&element.closest('[data-columns],.image-wrap-left,.image-wrap-right'))){
+      // CSS columns and wrapfloats still own their own horizontal flow; the
+      // paragraph breaker cannot publish line boxes into those layouts.
+      if(!inTable&&element.closest('[data-columns],.image-wrap-left,.image-wrap-right')){
         if(active.length)consume(estimate());
         return false;
       }
@@ -993,6 +1085,23 @@ export function installParagraphLayout(editor,profile){
       // and its part's leading line-breaking parameters; everything else comes
       // from the document snapshot.
       const scoped={...options,...scope.parameters,...(scope.language?{hyphenation:scope.language==='english'?'english':'none'}:{})};
+      if(scoped.hyphenationDisabled)scoped.hyphenation='none';
+      // Alignment is part of the paragraph's TeX line-breaking state, not a
+      // CSS-only overlay. A source paragraph's own wrapper/attr wins, then a
+      // centered/flush environment's CSS, then ragged2e[document]'s global
+      // RaggedRight default, and finally the kernel justified default.
+      const cssAlign=style.textAlign;
+      const documentAlign=scoped.inlinePackages?.ragged2e?.defaultAlign??null;
+      // Once we publish data-tex-paragraph, pages.css forces text-align:left so
+      // every visual line can be positioned by the breaker. That CSS value is
+      // our own output, not an authored alignment; read the published value and
+      // fall back to the document default instead.
+      const publishedAlign=element.getAttribute('data-tex-align');
+      const alignment=node.attrs?.align ?? publishedAlign ??
+        (element.hasAttribute('data-tex-paragraph') ? documentAlign??'justify'
+          : ['left','right','center'].includes(cssAlign)?cssAlign:documentAlign??'justify');
+      // \RaggedRight, \Centering and \raggedleft all set \parindent=0.
+      if(!isHeading&&alignment!=='justify')indent=0;
       if(work)work.paragraphs++;
       const shape=prepareTokens(editor,node,start,element,{...scoped,linewidthPx:baseWidth,parindentPx:indent,baselineSkipPx:classBaseline||undefined},profile,metric,baseWidth,style,zoom);
       if(profile.engine==='lualatex' && paragraphPosition===null && !active.length){
@@ -1003,11 +1112,22 @@ export function installParagraphLayout(editor,profile){
       }
       return false;
 
-      function decorate({items,trailingSpaces,style:paragraphFont}){
+      function decorate({items,trailingSpaces,style:paragraphFont,letterSpacingRuns,italicRuns,lettrine:lettrineMeta,declaredAlign}){
         const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
         const wrapOptions=wraps.length?{...scoped,tolerance:9999}:scoped;
-        const ragged=profile.engine==='xelatex'&&isHeading&&style.getPropertyValue('--tex-title-ragged')==='1';
-        const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-(line===0?indent:0),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
+        // An in-paragraph \RaggedRight/\Centering declaration is part of the
+        // measured shape; the paragraph attr and document default still win at
+        // the call sites that set them earlier.
+        const effectiveAlignment=node.attrs?.align??declaredAlign??alignment;
+        const ragged=(profile.engine==='xelatex'&&isHeading&&style.getPropertyValue('--tex-title-ragged')==='1')||
+          (!isHeading&&!inTable&&effectiveAlignment!=='justify');
+        const lettrineLayout=lettrineMeta?lettrineParshape(lettrineMeta,
+          scoped.inlinePackages?.lettrine?.defaults??{},
+          {measure,font:paragraphFont,em:parseFloat(paragraphFont.fontSize)||16,
+            baseline:lineHeightLayout}):null;
+        const lineIndent=line=>lettrineLayout?lettrineLayout.indentAt(line):
+          (line===0?(effectiveAlignment==='justify'?indent:0):0);
+        const plan=optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-lineIndent(line),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
         if(!plan){if(active.length)consume(estimate());return;}
         // The token stream ends with infinite glue and a forced penalty. If the
         // optimizer leaves them on a trailing line with no text, rendering a
@@ -1030,7 +1150,50 @@ export function installParagraphLayout(editor,profile){
           if(active.length)consume(1);
           return;
         }
-        entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,...(displayContinuation?{style:'text-indent:0'}:{})}));
+        const nodeStyle=[];
+        if(displayContinuation)nodeStyle.push('text-indent:0');
+        if(lettrineLayout){
+          nodeStyle.push('position:relative','text-indent:'+lettrineLayout.firstIndent.toFixed(2)+'px');
+        }else if(!isHeading&&!inTable&&effectiveAlignment!=='justify'){
+          nodeStyle.push('text-align:'+effectiveAlignment,'text-indent:0');
+        }
+        entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-paragraph':'true','data-tex-engine':profile.engine,
+          ...(!isHeading&&!inTable&&effectiveAlignment!=='justify'?{'data-tex-align':effectiveAlignment}:{}),
+          ...(lettrineLayout?{'data-tex-lettrine':'true'}:{}),
+          ...(nodeStyle.length?{style:nodeStyle.join(';')}:{})}));
+        if(lettrineLayout){
+          // The initial is a box outside the editable text. It is absolutely
+          // positioned over the reserved parshape indent; the rest of the
+          // paragraph keeps its ordinary line boxes.
+          entries.push(Decoration.widget(start+1,()=>{
+            const cap=document.createElement('span');cap.className='tex-lettrine-cap';
+            cap.contentEditable='false';cap.setAttribute('aria-hidden','true');
+            cap.textContent=lettrineLayout.initial;
+            cap.style.cssText='position:absolute;left:'+(-lettrineLayout.lhang*lettrineLayout.capWidth).toFixed(2)+
+              'px;top:'+(-lettrineLayout.lraise*lettrineLayout.capFontSize).toFixed(2)+
+              'px;font-size:'+lettrineLayout.capFontSize.toFixed(2)+'px;line-height:1;pointer-events:none;';
+            return cap;
+          },{side:-1,key:'lettrine'+start}));
+        }
+        // soul's \so/\caps letter spacing is per run, not a paragraph-wide
+        // declaration. The inner word skip is applied as extra word-spacing.
+        const runEm=parseFloat(paragraphFont.fontSize)||16;
+        for(const run of letterSpacingRuns??[]){
+          const letter=(Number(run.letterSpacing.letter)||0)*runEm;
+          const inner=(Number(run.letterSpacing.inner)||0)*runEm;
+          const word=Math.max(0,inner-letter);
+          entries.push(Decoration.inline(start+1+run.from,start+1+run.to,
+            {style:'letter-spacing:'+letter+'px;word-spacing:'+word+'px;text-indent:0'}));
+          signature+='|ls:'+run.from+','+run.to+','+letter.toFixed(2)+','+word.toFixed(2);
+        }
+        // ulem's default (no normalem) turns emphasis into an underline and
+        // leaves the face upright. Without a parse-time package flag the model
+        // cannot distinguish \emph from \textit, so this applies to italic runs.
+        if(!isHeading&&!inTable&&scoped.inlinePackages?.ulem?.ulForEm){
+          for(const run of italicRuns??[])entries.push(Decoration.inline(start+1+run.from,start+1+run.to,
+            {style:'font-style:normal;text-decoration:underline'}));
+          signature+='|ulforem:'+(italicRuns??[]).map(run=>run.from+','+run.to).join(';');
+        }
         const spaceWidth=measure(' ',paragraphFont);
         for(const space of trailingSpaces){
           const spacing=space.explicitSpace||editable.hasAttribute('data-lua-document')?0:-(space.spaceWidth??spaceWidth);
@@ -1059,6 +1222,14 @@ export function installParagraphLayout(editor,profile){
         let strutSignature='';
         for(const [lineNumber,line] of plan.lines.entries()){
           const last=lineNumber===plan.lines.length-1;
+          if(lettrineLayout&&lineNumber>0&&lineNumber<lettrineLayout.shaped){
+            const indent=lettrineLayout.indentAt(lineNumber);
+            if(indent>0.5){
+              const first=items[line.start];
+              const position=first?Math.max(first.from,first.to):start+1+node.content.size;
+              entries.push(widget(position,'tex-interchar-glue',indent));
+            }
+          }
           if(vertical&&vertical.extras[lineNumber]>0.05){
             const extra=vertical.extras[lineNumber],first=items[line.start];
             entries.push(lineStrut(first.type==='glue'?Math.max(first.from,first.to):first.from,naturalLineAscent(element,vertical.probe)+extra,lineNumber));
@@ -1097,7 +1268,10 @@ export function installParagraphLayout(editor,profile){
             if(!end.forced)entries.push(widget(end.to,'tex-paragraph-break'));
           }
         }
-        signature+='|'+start+':'+baseWidth+':'+wraps.map(w=>w.remaining+','+w.width.toFixed(1)+','+w.columnsep.toFixed(1)+','+w.overhang.toFixed(1)+','+w.side+','+w.marginTop.toFixed(2)+','+w.marginBottom.toFixed(2)).join(';')+':'+items.map(item=>item.punctuation && metric ? [item.width,item.before,item.after,item.font].join('/') : item.width.toFixed(3)).join(',')+':'+plan.lines.map(line=>line.end+','+line.ratio.toFixed(5)).join(';')+'|'+strutSignature;
+        signature+='|'+start+':'+baseWidth+':'+effectiveAlignment+':'+
+          (lettrineLayout?[lettrineLayout.initial,lettrineLayout.lines,lettrineLayout.shaped,
+            lettrineLayout.capWidth.toFixed(2),lettrineLayout.firstIndent.toFixed(2)].join(','):'')+':'+
+          wraps.map(w=>w.remaining+','+w.width.toFixed(1)+','+w.columnsep.toFixed(1)+','+w.overhang.toFixed(1)+','+w.side+','+w.marginTop.toFixed(2)+','+w.marginBottom.toFixed(2)).join(';')+':'+items.map(item=>item.punctuation && metric ? [item.width,item.before,item.after,item.font].join('/') : item.width.toFixed(3)).join(',')+':'+plan.lines.map(line=>line.end+','+line.ratio.toFixed(5)).join(';')+'|'+strutSignature;
         if(active.length)consume(plan.lines.length);
       }
     };

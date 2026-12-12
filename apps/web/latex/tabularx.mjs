@@ -1,13 +1,112 @@
 import {sourceStructure} from './source-structure.mjs';
-import {group,trivia,clean,environmentEnd,delimiters,importSourceTable} from './tblr.mjs';
-import {parseTableFloat} from './table-floats.mjs';
+import {group,trivia,clean,environmentEnd,delimiters,importSourceTable,tableShape} from './tblr.mjs';
+import {parseTableFloat,parseThreeparttable} from './table-floats.mjs';
 import {parseTable} from './tables.mjs';
+import {environmentOwner} from './environment-definitions.mjs';
 import {wrapCell,readGroup} from './table-spans.mjs';
 import {tableColorAt,colorHex,texColor} from './colors.mjs';
 import {xeLengthSp} from './geometry.mjs';
+import {xtabSourceAt} from './xtab-source.mjs';
 
 const alignments={l:'left',c:'center',r:'right'};
 const dimension=/^(?:\d+(?:\.\d+)?|\.\d+)(?:pt|px|cm|mm|in|em|ex)$/;
+// tabu's X column option grammar: coefficient, horizontal alignment, vertical
+// type and the math shortcut. Commas are optional, as in the package source.
+const tabuAlignments={l:'left',c:'center',r:'right',j:'justify'};
+function parseTabuXOptions(source){
+  let coefficient=1, align='justify', type='p', math=null;
+  let seenCoefficient=false, seenAlign=false, seenType=false;
+  for(let i=0;i<source.length;){
+    const character=source[i];
+    if(character===','||/\s/.test(character)){i++;continue;}
+    if(character==='$'){
+      if(math)return null;
+      if(source[i+1]==='$'){math='display';i+=2;}
+      else {math='inline';i++;}
+      continue;
+    }
+    if(/[lcrjLCRJ]/.test(character)){
+      if(seenAlign)return null;
+      align=tabuAlignments[character.toLowerCase()];
+      seenAlign=true;i++;continue;
+    }
+    if(/[pmb]/.test(character)){
+      if(seenType)return null;
+      type=character;seenType=true;i++;continue;
+    }
+    const number=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)/.exec(source.slice(i));
+    if(!number||seenCoefficient)return null;
+    coefficient=Number(number[0]);
+    if(!Number.isFinite(coefficient))return null;
+    seenCoefficient=true;i+=number[0].length;
+  }
+  if(coefficient===0)coefficient=1;
+  return {coefficient,align,type,math};
+}
+// \rowfont only promises a row-wide font/alignment declaration; an unknown
+// command would change the meaning, so the table stays Raw instead.
+function tabuFontStyle(source){
+  const style={};
+  for(let cursor=trivia(source,0);cursor<source.length;cursor=trivia(source,cursor)){
+    const command=/^\\[A-Za-z]+/.exec(source.slice(cursor))?.[0];
+    if(!command)return null;
+    cursor+=command.length;
+    if(command==='\\bfseries')style.fontWeight='700';
+    else if(command==='\\mdseries')style.fontWeight='400';
+    else if(command==='\\itshape')style.fontStyle='italic';
+    else if(command==='\\upshape')style.fontStyle='normal';
+    else if(command==='\\normalfont'){style.fontWeight='400';style.fontStyle='normal';}
+    else return null;
+  }
+  return style;
+}
+// |[width color] in a tabu preamble. A named line style stays unsupported.
+function readTabuVerticalRule(source,index,colors){
+  if(source[index]!=='[')return {width:null,color:null,end:index};
+  const argument=group(source,index,'[',']');
+  if(!argument)return null;
+  let rest=clean(argument.value), width=null, color=null;
+  const size=/^(?:\d+(?:\.\d+)?|\.\d+)(?:pt|px|cm|mm|in|em|ex)/.exec(rest);
+  if(size){
+    width=ruleLength(size[0]);
+    if(width===null)return null;
+    rest=rest.slice(size[0].length).trim();
+  }
+  if(rest){
+    if(/\b(?:on|off)\b/.test(rest))return null;
+    color=colors&&colorHex(texColor(rest,colors));
+    if(!color)return null;
+  }
+  return {width,color,end:argument.end};
+}
+// dcolumn / collcell only promise their documented display forms. A macro that
+// is not a static, side-effect-free wrapper stays Raw instead of showing the
+// argument as if the macro had run.
+const collectMacros=new Map([
+  ['fbox',{frame:true}],
+  ['textbf',{fontWeight:'700'}],
+  ['textit',{fontStyle:'italic'}],
+  ['emph',{fontStyle:'italic'}],
+]);
+function decimalPlaces(value) {
+  const match=/^\s*([+-]?\d+)\s*([\s\S]*?)\s*$/.exec(value);
+  if(!match)return null;
+  const count=Number(match[1]),rest=match[2];
+  if(count<0)return rest?null:{mode:'center'};
+  if(!rest)return {mode:'right',places:count};
+  const pair=/^([\s\S])\s*(\d+)$/.exec(rest);
+  return pair?{mode:'fixed',left:count,right:Number(pair[2])}:null;
+}
+function readDelimiter(source,index) {
+  const at=trivia(source,index);
+  if(at>=source.length)return null;
+  if(source[at]==='\\'){
+    const command=/^\\(?:[A-Za-z]+|[\s\S])/.exec(source.slice(at));
+    return command?{value:command[0],end:at+command[0].length}:null;
+  }
+  if(/[{}%\s]/.test(source[at]))return null;
+  return {value:source[at],end:at+1};
+}
 function relativeWidth(value) {
   const match=/^(\d+(?:\.\d+)?|\.\d+)?\\(?:textwidth|linewidth)$/.exec(clean(value));
   return match?Number(match[1]??1):null;
@@ -17,7 +116,7 @@ function widthCSS(value,total='\\textwidth') {
   if(fraction!==null&&parent>0)return Number((100*fraction/parent).toFixed(6))+'%';
   return dimension.test(text)?text:null;
 }
-function declaration(source,unsupported,colors,weighted) {
+function declaration(source,unsupported,colors,weighted,collcell) {
   const result={};let known=true;
   for(let cursor=trivia(source,0);cursor<source.length;cursor=trivia(source,cursor)){
     const command=/^\\[A-Za-z]+/.exec(source.slice(cursor))?.[0];
@@ -43,6 +142,16 @@ function declaration(source,unsupported,colors,weighted) {
         else {result.columnPaint=column;cursor=column.end;}
         break;
       }
+      case '\\collectcell':{
+        const macro=/^\s*\\([A-Za-z]+)/.exec(source.slice(cursor));
+        const display=macro&&collectMacros.get(macro[1]);
+        if(!collcell||!display)known=false;
+        else {
+          result.collect={macro:macro[1],...display};
+          cursor+=macro[0].length;
+        }
+        break;
+      }
       default:known=false;
     }
     if(!known)break;
@@ -50,7 +159,7 @@ function declaration(source,unsupported,colors,weighted) {
   if(!known)unsupported.push('>{'+source+'}');
   return result;
 }
-function parseColumns(preamble,total,unsupported,{standard=false,xColumn,colors,repeats=true,columnTypes,dashlines,depth=0,expanding=[]}={}) {
+function parseColumns(preamble,total,unsupported,{standard=false,xColumn,colors,repeats=true,columnTypes,dashlines,dcolumn=false,collcell=false,depth=0,expanding=[],tabu=false}={}) {
   if(depth>16)return null;
   const specs=[],gaps=[],vertical=[],verticalRules=[],starts=[],ends=[];let prefix='',style={};
   for(let i=0;i<preamble.length;) {
@@ -78,7 +187,7 @@ function parseColumns(preamble,total,unsupported,{standard=false,xColumn,colors,
         i=body.end;
       }
       if(copies>4096)return null;
-      const repeated=parseColumns(expanded,total,unsupported,{standard,xColumn,colors,repeats,columnTypes,dashlines,depth:depth+1,
+      const repeated=parseColumns(expanded,total,unsupported,{standard,xColumn,colors,repeats,columnTypes,dashlines,dcolumn,collcell,depth:depth+1,tabu,
         expanding:definition?[...expanding,token]:expanding});
       if(!repeated||specs.length+copies*repeated.specs.length>4096)return null;
       for(let copy=0;copy<copies;copy++){
@@ -95,22 +204,52 @@ function parseColumns(preamble,total,unsupported,{standard=false,xColumn,colors,
       continue;
     }
     if(token==='|'||token===':'||token===';'){
-      if(token==='|')vertical.push(specs.length);
-      else if(!dashlines)return null;
-      let pattern=token==='|'?null:dashlines.pattern;
+      if(token==='|'){
+        vertical.push(specs.length);
+        let rule={column:specs.length,pattern:null,width:null,color:null};
+        if(tabu&&preamble[i]==='['){
+          const parsed=readTabuVerticalRule(preamble,i,colors);
+          if(!parsed)return null;
+          rule={...rule,...parsed};
+          i=parsed.end;
+        }
+        verticalRules.push(rule);
+        continue;
+      }
+      if(!dashlines)return null;
+      let pattern=dashlines.pattern;
       if(token===';'){
         const arg=group(preamble,trivia(preamble,i));
         pattern=arg&&dashPattern(arg.value);
         if(!pattern)return null;
         i=arg.end;
       }
-      verticalRules.push({column:specs.length,pattern});
+      verticalRules.push({column:specs.length,pattern,width:null,color:null});
+      continue;
+    }
+    if(token==='D'){
+      if(!dcolumn)return null;
+      const sepTex=group(preamble,trivia(preamble,i));
+      const sepDvi=sepTex&&group(preamble,trivia(preamble,sepTex.end));
+      const places=sepDvi&&group(preamble,trivia(preamble,sepDvi.end));
+      const decimal=places&&decimalPlaces(places.value);
+      if(!decimal||[...clean(sepTex.value)].length!==1||!clean(sepDvi.value))return null;
+      i=places.end;
+      specs.push({type:'D',width:null,widthCSS:null,prefix,source:preamble.slice(tokenStart,i),
+        decimal:{...decimal,sepTex:clean(sepTex.value),sepDvi:clean(sepDvi.value)},
+        align:'center',style});
+      starts.push(tokenStart);ends.push(i);prefix='';style={};
+      if(specs.length>4096)return null;
       continue;
     }
     if(['>','<','@','!'].includes(token)) {
       const start=trivia(preamble,i),arg=group(preamble,start);if(!arg)return null;i=arg.end;
-      if(token==='>'){prefix+=preamble.slice(tokenStart,arg.end);Object.assign(style,declaration(arg.value,unsupported,colors,Boolean(xColumn)));}
-      else if(token==='@'||standard&&token==='!'){
+      if(token==='>'){prefix+=preamble.slice(tokenStart,arg.end);Object.assign(style,declaration(arg.value,unsupported,colors,Boolean(xColumn),collcell));}
+      else if(token==='<'&&collcell&&/^\\endcollectcell\s*$/.test(clean(arg.value))){
+        if(style.collect)style.collectEnd=true;
+        else if(specs.at(-1)?.collect&&!specs.at(-1).collectEnd)specs.at(-1).collectEnd=true;
+        else unsupported.push(token+'{'+arg.value+'}');
+      }else if(token==='@'||standard&&token==='!'){
         const fill=standard&&token==='@'&&/^\\extracolsep\s*\{\s*\\fill\s*\}$/.test(clean(arg.value));
         const literal=standard&&/^\\hspace\*?\s*\{([^{}]+)\}$/.exec(clean(arg.value));
         const length=literal?xeLengthSp(literal[1]):null;
@@ -119,6 +258,24 @@ function parseColumns(preamble,total,unsupported,{standard=false,xColumn,colors,
           ...(fill&&{fill:true}),...(spacing!==null&&{spacing})});
         if(clean(arg.value)&&!fill&&spacing===null)unsupported.push(token+'{'+arg.value+'}');
       }else if(!(standard&&token==='<'&&/^\\arraybackslash\s*$/.test(clean(arg.value))))unsupported.push(token+'{'+arg.value+'}');
+      continue;
+    }
+    if(token==='X'&&tabu){
+      let options={coefficient:1,align:'justify',type:'p',math:null};
+      if(preamble[i]==='['){
+        const argument=group(preamble,i,'[',']');
+        const parsed=argument&&parseTabuXOptions(argument.value);
+        if(!parsed)return null;
+        options=parsed;i=argument.end;
+      }
+      const {align,xWeight,columnPaint,collect,collectEnd,...css}=style;
+      if(columnPaint||collect||collectEnd||xWeight!==undefined)return null;
+      specs.push({type:'X',width:null,widthCSS:null,prefix,source:preamble.slice(tokenStart,i),
+        xWeight:options.coefficient,xColumn:options.type,align:options.align,
+        ...(options.math&&{math:options.math}),style:css});
+      starts.push(tokenStart);ends.push(i);
+      if(specs.length>4096)return null;
+      prefix='';style={};
       continue;
     }
     if(!(standard?'lcrpmbwW'+(xColumn?'X':''):'Xlcrp').includes(token))return null;
@@ -134,8 +291,9 @@ function parseColumns(preamble,total,unsupported,{standard=false,xColumn,colors,
       const arg=group(preamble,trivia(preamble,i));if(!arg)return null;
       width=arg.value;i=arg.end;
     }
-    const {align,xWeight,columnPaint,...css}=style;
-    if(xWeight!==undefined&&token!=='X')return null;
+    const {align,xWeight,columnPaint,collect,collectEnd,...css}=style;
+    if(xWeight!==undefined&&token!=='X'||collectEnd&&!collect)return null;
+    if(collect&&!collectMacros.has(collect.macro))return null;
     const absolute=standard&&width!==null?xeLengthSp(clean(width)):null;
     const layoutWidth=absolute!==null&&absolute>=0?(absolute*96/(65536*72.27)).toFixed(6)+'px':
       width===null?null:widthCSS(width,total);
@@ -143,13 +301,15 @@ function parseColumns(preamble,total,unsupported,{standard=false,xColumn,colors,
     specs.push({type:token,width,widthCSS:layoutWidth,prefix,source:preamble.slice(tokenStart,i),
       ...(xColumn&&token==='X'&&{xWeight:xWeight??1,xColumn}),
       ...(columnPaint&&{columnPaint}),
+      ...(collect&&{collect}),...(collectEnd&&{collectEnd}),
       align:boxAlign??align??alignments[token]??'left',style:fixedBox?{...css,whiteSpace:'nowrap'}:css});
     starts.push(tokenStart);
     ends.push(i);
     if(specs.length>4096)return null;
     prefix='';style={};
   }
-  return specs.length&&!prefix?{specs,gaps,vertical,verticalRules,starts,ends}:null;
+  return specs.length&&!prefix&&specs.every(spec=>Boolean(spec.collect)===Boolean(spec.collectEnd))?
+    {specs,gaps,vertical,verticalRules,starts,ends}:null;
 }
 
 export function parseTabularx(source,options) {
@@ -506,40 +666,109 @@ function readDiagonal(source,diagonal,colors) {
 
 export function parseColumnTable(source,environment,{allowMultirow=false,trackRowSpans=environment==='tabularx',
   standard=false,xColumn,colors,repeats=true,columnTypes,tabcolsep,bigstrut=false,longtableCaptionWidth,
-  makecell=false,rotating=false,rotationWidth,bigstrutJot=2*96/72.27,cellGapes,tabls,diagonal,dashlines}={}) {
-  const opening=/^\s*\\begin\{(tabularx|tabular\*?|longtable)\}/.exec(source);
+  makecell=false,rotating=false,rotationWidth,bigstrutJot=2*96/72.27,cellGapes,tabls,diagonal,dashlines,
+  dcolumn=false,delarray=false,collcell=false,tabuSpacing,xtab=false}={}) {
+  const opening=/^\s*\\begin\{(tabularx|tabular\*?|longtable|array|tabu|longtabu)\}/.exec(source);
   if(opening?.[1]!==environment)return null;
   if(standard&&(cellGapes===null||tabls===null))return null;
-  if([...sourceStructure(source)].some(t=>t.kind==='invalid'))return null;
-  const close=environmentEnd(source,opening[0].indexOf('\\begin'),environment);
-  if(!close||source.slice(close.end).trim())return null;
-  const width=environment==='tabularx'||environment==='tabular*'?group(source,trivia(source,opening[0].length))
-    :{end:opening[0].length,value:'\\textwidth'};
-  if(!width)return null;
-  let at=trivia(source,width.end),position=null;
+  const tabuEnvironment=environment==='tabu'||environment==='longtabu';
+  let at=trivia(source,opening[0].length),tabuMode=null,tabuTargetRaw=null;
+  let width=null;
+  if(environment==='tabularx'||environment==='tabular*'){
+    width=group(source,at);
+    if(!width)return null;
+    at=trivia(source,width.end);
+  }else if(tabuEnvironment){
+    const spelling=/^(to|spread)(?![A-Za-z@])/.exec(source.slice(at));
+    if(spelling){
+      tabuMode=spelling[1];
+      at=trivia(source,at+spelling[0].length);
+      if(source[at]==='{'){
+        const target=group(source,at);
+        if(!target||!target.value.trim())return null;
+        tabuTargetRaw=target.value.trim();
+        at=trivia(source,target.end);
+      }else{
+        const target=/^(?:\d+(?:\.\d+)?|\.\d+)?\\(?:textwidth|linewidth)|^(?:\d+(?:\.\d+)?|\.\d+)(?:pt|px|cm|mm|in|em|ex)/.exec(source.slice(at));
+        if(!target)return null;
+        tabuTargetRaw=target[0];
+        at=trivia(source,at+target[0].length);
+      }
+    }else tabuMode='natural';
+    width={end:at,value:tabuTargetRaw??'\\linewidth'};
+  }else{
+    width={end:opening[0].length,value:'\\textwidth'};
+  }
+  let position=null,arrayDelimiters=null;
   if(source[at]==='['){const pos=group(source,at,'[',']');if(!pos)return null;position=pos.value;at=trivia(source,pos.end);}
-  if(standard&&position!==null&&!(environment==='longtable'?/^[lcr]$/:/^[tcb]$/).test(position.trim()))return null;
-  const preamble=group(source,at);if(!preamble||preamble.end>close.start)return null;
+  if(standard&&position!==null&&!((environment==='longtable'||environment==='longtabu')?/^[lcr]$/:/^[tcb]$/).test(position.trim()))return null;
+  let preamble=null,bodyStart=null;
+  if(standard&&delarray&&(environment==='tabular'||environment==='array')&&source[at]!=='{'){
+    const left=readDelimiter(source,at);
+    const body=left&&group(source,trivia(source,left.end));
+    const right=body&&readDelimiter(source,body.end);
+    if(!left||!body||!right)return null;
+    preamble=body;
+    bodyStart=right.end;
+    arrayDelimiters={left:left.value,right:right.value,position:position?.trim()||'c'};
+    at=trivia(source,right.end);
+  }else preamble=group(source,at);
+  if(!preamble)return null;
+  // tabu's X[$] and X[$$] put literal math dollars in the preamble. They are
+  // not inline math, so mask only that region before structural validation;
+  // all indices remain the original ones.
+  let structureSource=source;
+  if(tabuEnvironment){
+    const from=opening[0].length,to=preamble.end;
+    structureSource=source.slice(0,from)+source.slice(from,to).replace(/\$/g,' ')+source.slice(to);
+  }
+  if([...sourceStructure(structureSource)].some(t=>t.kind==='invalid'))return null;
+  const close=environmentEnd(structureSource,opening[0].indexOf('\\begin'),environment);
+  if(!close||source.slice(close.end).trim()||preamble.end>close.start)return null;
   const longtable=environment==='longtable'&&standard;
+  const longRows=(environment==='longtable'||environment==='longtabu')&&standard;
   if(environment==='longtable'&&(!standard&&!/^(?:[lcr|\s]|p\{\d+(?:\.\d+)?(?:mm|cm|pt|in)\})+$/.test(preamble.value)||
      (longtable?/\\noalign\b/:/\\(?:caption|kill|noalign)\b/).test(source.slice(preamble.end,close.start))))return null;
-  const unsupported=[],columns=parseColumns(preamble.value,width.value,unsupported,{standard,xColumn,colors,repeats,columnTypes,dashlines});if(!columns)return null;
+  // longtabu reuses the longtable row plan but not its section/caption syntax.
+  if(environment==='longtabu'&&/\\(?:caption|kill|noalign)(?![A-Za-z@])|\\end(?:firsthead|head|foot|lastfoot)(?![A-Za-z])/.test(source.slice(preamble.end,close.start)))return null;
+  const unsupported=[],columns=parseColumns(preamble.value,width.value,unsupported,{standard,xColumn,colors,repeats,columnTypes,dashlines,dcolumn,collcell,tabu:tabuEnvironment});if(!columns)return null;
   const {specs,gaps,vertical,verticalRules}=columns;
-  const absoluteTarget=xColumn?xeLengthSp(clean(width.value)):null;
-  const target=xColumn&&(absoluteTarget!==null?{px:absoluteTarget*96/(65536*72.27)}:
-    relativeWidth(width.value)!==null?{fraction:relativeWidth(width.value),register:/\\textwidth$/.test(clean(width.value))?'textwidth':'linewidth'}:null);
   const flexible=specs.filter(spec=>spec.type==='X');
-  if(xColumn&&(!target||(target.px??target.fraction)<=0||gaps.some(gap=>gap.fill)||
-     Math.abs(flexible.reduce((sum,spec)=>sum+spec.xWeight,0)-flexible.length)>1e-6))return null;
+  let target=null,spread=null;
+  const normalizeTarget=value=>{
+    const absolute=xeLengthSp(clean(value));
+    if(absolute!==null)return {px:absolute*96/(65536*72.27)};
+    const fraction=relativeWidth(value);
+    if(fraction!==null)return {fraction,register:/\\textwidth$/.test(clean(value))?'textwidth':'linewidth'};
+    return null;
+  };
+  if(tabuEnvironment){
+    if(tabuMode==='spread'){
+      spread=normalizeTarget(tabuTargetRaw??'');
+      if(!spread)return null;
+    }else if(tabuTargetRaw!==null){
+      target=normalizeTarget(tabuTargetRaw);
+      if(!target||(target.px??target.fraction)<=0)return null;
+    }else if(flexible.length){
+      target={fraction:1,register:'linewidth'};
+    }
+  }else{
+    const absoluteTarget=xColumn?xeLengthSp(clean(width.value)):null;
+    target=xColumn&&(absoluteTarget!==null?{px:absoluteTarget*96/(65536*72.27)}:
+      relativeWidth(width.value)!==null?{fraction:relativeWidth(width.value),register:/\\textwidth$/.test(clean(width.value))?'textwidth':'linewidth'}:null);
+    if(xColumn&&(!target||(target.px??target.fraction)<=0||gaps.some(gap=>gap.fill)||
+       Math.abs(flexible.reduce((sum,spec)=>sum+spec.xWeight,0)-flexible.length)>1e-6))return null;
+  }
   if(environment==='tabular'&&(specs.some(spec=>spec.type==='X')||
     /\\cline(?![A-Za-z])/.test(source)||!standard&&/\\cmidrule(?![A-Za-z])/.test(source)||
     !allowMultirow&&/\\multirow(?![A-Za-z])/.test(source)))return null;
-  const body=source.slice(preamble.end,close.start);
-  const tokens=delimiters(body,longtable?['&','\\\\','\\kill']:['&','\\\\']);
+  const bodyOffset=bodyStart??preamble.end;
+  const body=source.slice(bodyOffset,close.start);
+  const tokens=delimiters(body,longRows?['&','\\\\','\\kill']:['&','\\\\']);
   if(!tokens)return null;
   let from=0,cells=[],sectionStart=0;
   let ruleColor=colors?.arrayRuleColor,gapColor=colors?.doubleRuleGapColor,dashColor=colors?.dashGapColor,stripes=true;
-  const rawRows=[],rowEnds=[],rowDirectives={},rules=[],sections={},rowColors=[],ruleColors=[],dashColors=[],verticalRows=[];
+  const rawRows=[],rowEnds=[],rowDirectives={},rules=[],sections={},rowColors=[],ruleColors=[],dashColors=[],verticalRows=[],rowStyles={};
   let caption=null;
   for(const token of [...tokens,{index:body.length,end:body.length,value:'end'}]) {
     if(token.index<from)continue;
@@ -578,9 +807,10 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
           continue;
         }
         if(environment==='longtable'){
-          const marker=/^\\end(firsthead|head|foot|lastfoot)(?![a-zA-Z])/.exec(body.slice(begin));
+          const marker=/^\\end(firsthead|head|lasthead|foot|lastfoot)(?![a-zA-Z])/.exec(body.slice(begin));
           if(marker){
             const kind=marker[1];
+            if(kind==='lasthead'&&!xtab)return null;
             if(Object.hasOwn(sections,kind))return null;
             for(let index=rules.length-1;index>=0&&rules[index].boundary===rawRows.length;index--){
               if(rules[index].sectionEnd)break;
@@ -592,11 +822,40 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
             continue;
           }
         }
+        if(tabuEnvironment){
+          const rowfont=/^\\rowfont(?![A-Za-z@])/.exec(body.slice(begin));
+          if(rowfont){
+            let cursor=trivia(body,begin+rowfont[0].length),align=null;
+            if(body[cursor]==='['){
+              const option=group(body,cursor,'[',']');
+              if(!option)return null;
+              const value=clean(option.value);
+              if(value&&!Object.hasOwn(tabuAlignments,value.toLowerCase()))return null;
+              align=value?tabuAlignments[value.toLowerCase()]:null;
+              cursor=trivia(body,option.end);
+            }
+            let style=null,end=cursor;
+            if(body[cursor]==='{'){
+              const font=group(body,cursor);
+              if(!font)return null;
+              style=tabuFontStyle(font.value);
+              end=font.end;
+            }else{
+              const command=/^\\[A-Za-z]+/.exec(body.slice(cursor));
+              style=command&&tabuFontStyle(command[0]);
+              end=command?cursor+command[0].length:cursor;
+            }
+            if(!style)return null;
+            rowStyles[rawRows.length]={...(rowStyles[rawRows.length]??{}),...style,...(align&&{align})};
+            begin=trivia(body,end);
+            continue;
+          }
+        }
         const rich=standard&&booktabsHead.test(body.slice(begin));
         if(rich){
           const rule=readBooktabsRule(body,begin,specs.length);
           if(!rule)return null;
-          rules.push({...rule,boundary:rawRows.length,color:ruleColor,sourceFrom:preamble.end+begin,sourceTo:preamble.end+rule.end});
+          rules.push({...rule,boundary:rawRows.length,color:ruleColor,sourceFrom:bodyOffset+begin,sourceTo:bodyOffset+rule.end});
           begin=trivia(body,rule.end);
           continue;
         }
@@ -605,14 +864,14 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
           const arg=group(body,trivia(body,begin+hhline[0].length));
           const pattern=arg&&hhlinePattern(arg.value);
           if(!pattern||[...pattern].filter(token=>'-~='.includes(token)).length!==specs.length)return null;
-          rules.push({name:'hhline',pattern,boundary:rawRows.length,color:ruleColor,gapColor,sourceFrom:preamble.end+begin,sourceTo:preamble.end+arg.end});
+          rules.push({name:'hhline',pattern,boundary:rawRows.length,color:ruleColor,gapColor,sourceFrom:bodyOffset+begin,sourceTo:bodyOffset+arg.end});
           begin=trivia(body,arg.end);
           continue;
         }
         const dashed=standard&&/^\\(hdashline|cdashline)(?![A-Za-z@])/.exec(body.slice(begin));
         if(dashed){
           if(!dashlines)return null;
-          const sourceFrom=preamble.end+begin;
+          const sourceFrom=bodyOffset+begin;
           begin=trivia(body,begin+dashed[0].length);
           let first=0,last=specs.length;
           if(dashed[1]==='cdashline'){
@@ -628,11 +887,11 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
           if(option)begin=trivia(body,option.end);
           rules.push({name:dashed[1],boundary:rawRows.length,from:first,to:last,above:0,below:0,left:0,right:0,
             thickness:dashlines.weight,patternDash:pattern,color:ruleColor,dashColor,
-            gapColor,sourceFrom,sourceTo:preamble.end+begin});
+            gapColor,sourceFrom,sourceTo:bodyOffset+begin});
           continue;
         }
         const rule=/^\\(toprule|midrule|bottomrule|hline|firsthline|lasthline)(?![A-Za-z])/.exec(body.slice(begin));
-        if(!rule||rule[1]==='hline'&&!longtable&&!dashlines&&environment!=='tabular'&&environment!=='tabular*')break;
+        if(!rule||rule[1]==='hline'&&!longRows&&!dashlines&&environment!=='tabular'&&environment!=='tabular*'&&environment!=='tabu')break;
         if(/^(?:first|last)hline$/.test(rule[1])&&!standard)return null;
         const ruleStart=begin;begin=trivia(body,begin+rule[0].length);
         let weight=rule[1].endsWith('hline')?'0.3985pt':rule[1]==='midrule'?'0.5pt':'0.8pt';
@@ -648,9 +907,9 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
           else unsupported.push(body.slice(ruleStart,arg.end));
           begin=trivia(body,arg.end);
         }
-        rules.push(rule[1]==='hline'&&(longtable||tabls||dashlines)?
+        rules.push(rule[1]==='hline'&&(longRows||tabls||dashlines)?
           {name:'hline',boundary:rawRows.length,color:ruleColor,gapColor,from:0,to:specs.length,left:0,right:0,
-            thickness:dashlines?.weight??.4*96/72.27,above:0,below,sourceFrom:preamble.end+ruleStart,sourceTo:preamble.end+begin}:
+            thickness:dashlines?.weight??.4*96/72.27,above:0,below,sourceFrom:bodyOffset+ruleStart,sourceTo:bodyOffset+begin}:
           {boundary:rawRows.length,name:rule[1],css:weight+' solid currentColor'});
       }
       const stripe=colors?.rowColors;
@@ -662,16 +921,16 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
       dashColors[rawRows.length]=dashColor;
     }
     if(begin>token.index)return null;
-    cells.push({from:preamble.end+begin,to:preamble.end+token.index,raw:body.slice(begin,token.index)});
+    cells.push({from:bodyOffset+begin,to:bodyOffset+token.index,raw:body.slice(begin,token.index)});
     from=token.end;
     if(token.value==='&')continue;
     const directive={};
     if(token.value==='\\\\') {
       let next=trivia(body,from);
-      if(body[next]==='*'){from=++next;next=trivia(body,next);if(longtable)directive.noBreak=true;}
+      if(body[next]==='*'){from=++next;next=trivia(body,next);if(longRows)directive.noBreak=true;}
       if(body[next]==='['){
         const spacing=group(body,next,'[',']');if(!spacing)return null;
-        if(longtable){
+        if(longRows){
           const length=xeLengthSp(clean(spacing.value));
           if(length===null||length<0)return null;
           directive.spacing=length*96/(65536*72.27);
@@ -680,16 +939,27 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
       }
     }
     if(token.value==='\\kill')directive.kill=true;
-    if(longtable&&Object.keys(directive).length)rowDirectives[rawRows.length]=directive;
+    if(longRows&&Object.keys(directive).length)rowDirectives[rawRows.length]=directive;
     if(token.value!=='end'||cells.length>1||clean(cells[0].raw)){
       rawRows.push(cells);
-      rowEnds.push({start:cells[0].from,from:preamble.end+(token.value==='end'?body.trimEnd().length:from),
+      rowEnds.push({start:cells[0].from,from:bodyOffset+(token.value==='end'?body.trimEnd().length:from),
         terminated:token.value!=='end'});
     }
     cells=[];
   }
   if(rawRows.length<=sectionStart)return null;
   const preciseVertical=rules.some(rule=>rule.name==='hhline');
+  const verticalPaints=new Map();
+  for(const rule of verticalRules)if(rule.width!==null||rule.color)verticalPaints.set(rule.column,rule);
+  const verticalBorder=boundary=>{
+    const paint=verticalPaints.get(boundary);
+    if(paint){
+      const width=typeof paint.width==='number'?paint.width.toFixed(4)+'px':
+        paint.width??(.4*96/72.27).toFixed(4)+'px';
+      return width+' solid '+(paint.color??'currentColor');
+    }
+    return vertical.includes(boundary)?'0.4pt solid currentColor':'0px solid currentColor';
+  };
   const rows=[],sourceRows=[],spanning=[];
   for(let r=0;r<rawRows.length;r++) {
     let column=0;const row=[],slots=[];
@@ -722,7 +992,7 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
         const format=count&&group(raw.raw,trivia(raw.raw,count.end));
         const text=format&&group(raw.raw,trivia(raw.raw,format.end));
         if(!text||clean(raw.raw.slice(text.end))||!/^\s*\d+\s*$/.test(count.value))return null;
-        span=Number(count.value);override=parseColumns(format.value,width.value,unsupported,{standard,colors,repeats,columnTypes,dashlines});
+        span=Number(count.value);override=parseColumns(format.value,width.value,unsupported,{standard,colors,repeats,columnTypes,dashlines,dcolumn,collcell});
         if(!override||override.specs.length!==1)return null;spec=override.specs[0];
         // Patch only the third argument; keep the multicolumn wrapper intact.
         begin=trivia(raw.raw,trivia(raw.raw,format.end)+1);end=begin+raw.raw.slice(begin,text.end-1).trimEnd().length;
@@ -742,10 +1012,15 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
       if(span<1||column+span>specs.length||anchor<0||anchor+rowspan>rawRows.length)return null;
       const top=rules.findLast(rule=>rule.boundary===anchor&&rule.name!=='firsthline'),
         bottom=rules.findLast(rule=>rule.boundary===anchor+rowspan&&rule.name!=='lasthline');
+      const rowStyle=rowStyles[r]??{};
+      const cellAlign=rowStyle.align??spec.align;
       const css={verticalAlign:({m:'middle',b:'bottom'})[spec.xColumn??spec.type]??'top',...spec.style,
+        ...(rowStyle.fontWeight&&{fontWeight:rowStyle.fontWeight}),
+        ...(rowStyle.fontStyle&&{fontStyle:rowStyle.fontStyle}),
         borderTop:top?.css??'0px solid currentColor',borderBottom:bottom?.css??'0px solid currentColor',
-        borderLeft:(override?override.vertical.includes(0):vertical.includes(column))?'0.4pt solid currentColor':'0px solid currentColor',
-        borderRight:(override?override.vertical.includes(1):vertical.includes(column+span))?'0.4pt solid currentColor':'0px solid currentColor'};
+        borderLeft:override?(override.vertical.includes(0)?'0.4pt solid currentColor':'0px solid currentColor'):verticalBorder(column),
+        borderRight:override?(override.vertical.includes(1)?'0.4pt solid currentColor':'0px solid currentColor'):
+          (column+span===specs.length?verticalBorder(column+span):'0px solid currentColor')};
       const rowPaint=rowColors[r],columnPaint=spec.columnPaint;
       const color=cellPaint?.color??rowPaint?.color??columnPaint?.color;
       if(color){
@@ -755,6 +1030,12 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
       }
       if(spec.widthCSS)css.width=spec.widthCSS;
       if(spec.xWeight!==undefined)css.xWeight=spec.xWeight;
+      if(spec.decimal)css.decimal=spec.decimal;
+      if(spec.collect){
+        css.collectBox=spec.collect;
+        if(spec.collect.fontWeight)css.fontWeight=spec.collect.fontWeight;
+        if(spec.collect.fontStyle)css.fontStyle=spec.collect.fontStyle;
+      }
       if(multirow&&standard){
         const {count,vpos,width,offset,struts,topStrut,bottomStrut}=multirow;
         if(bigstrut&&bigstrutJot===null)return null;
@@ -779,8 +1060,8 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
         const width=count=>count?count*dashlines.weight+(count-1)*dashlines.separation:0;
         css.borderLeft=css.borderRight='0px solid currentColor';
         if(left.length||right.length)css.arrayEdges={left:width(left.length),right:width(right.length),paint:false};
-        if(left.length||override)verticalRow.set(column,{attachment:'left',rules:left});
-        if(right.length||override)verticalRow.set(column+span,{attachment:'right',rules:right});
+        if(left.length||override)verticalRow.set(column,{attachment:'left',drawingSide:override||!column?'left':'right',rules:left});
+        if(right.length||override)verticalRow.set(column+span,{attachment:'right',drawingSide:'right',rules:right});
       }else if(preciseVertical||ruleColors[r]){
         const left=override?override.vertical.includes(0):vertical.includes(column);
         const right=column+span===specs.length&&(override?override.vertical.includes(1):vertical.includes(column+span));
@@ -822,9 +1103,10 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
       if(dash&&dash.leader!==null&&!(spec.widthCSS||spec.xWeight))return null;
       if(dash)css.dashRule=dash;
       const cell={text,from:raw.from+begin,to:raw.from+end,column,nested,dash,
+        ...((environment==='array'||spec.math)&&{math:true}),
         ...(box&&{parts:box.rows.map(part=>({...part,from:raw.from+begin+part.from,to:raw.from+begin+part.to}))}),
         sourceStart:raw.from,sourceEnd,sourceDelimiter:raw.to,spanRange,rowspanRange,
-        attrs:{colspan:span,rowspan,align:spec.align,tblrStyle:css}};
+        attrs:{colspan:span,rowspan,align:cellAlign,tblrStyle:css}};
       row.push(cell);
       if(rowspan>1)spanning.push({cell,r,anchor});
       for(let i=0;i<span;i++)slots.push(cell);
@@ -833,7 +1115,7 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
     if(column!==specs.length)return null;
     rows.push(row);
     sourceRows.push(slots);
-    verticalRows.push([...verticalRow].map(([column,{attachment,rules}])=>({column,attachment,rules,
+    verticalRows.push([...verticalRow].map(([column,{attachment,drawingSide,rules}])=>({column,attachment,drawingSide,rules,
       color:ruleColors[r],dashColor:dashColors[r]})));
   }
   const covered=sourceRows.map(()=>Array(specs.length).fill(false)),upward=new Map();
@@ -871,29 +1153,44 @@ export function parseColumnTable(source,environment,{allowMultirow=false,trackRo
   for(let r=0;r<rows.length;r++){
     rows[r]=rows[r].filter(cell=>upward.has(cell)?upward.get(cell)===r:!covered[r][cell.column]).sort((a,b)=>a.column-b.column);
   }
-  return {source,columns:specs.map(s=>alignments[s.type]?s.type:'pmb'.includes(s.type)?s.type+'{'+s.width+'}':'l').join(''),
+  return {source,columns:specs.map(s=>s.type==='X'?'X':alignments[s.type]?s.type:'pmb'.includes(s.type)?s.type+'{'+s.width+'}':'l').join(''),
     booktabs:rules.some(rule=>!rule.name.endsWith('hline')&&!rule.patternDash),rows,sourceRows,rowEnds,unsupported,
     columnStarts:columns.starts.map(start=>preamble.end-preamble.value.length-1+start),
     columnEnds:columns.ends.map(end=>preamble.end-preamble.value.length-1+end),
     metadata:{...(Object.keys(sections).length?{sections}:{}),width:width.value,
-      ...(longtable&&{rowDirectives,caption,longtableCaptionWidth}),
+      ...(longRows&&{rowDirectives}),
+      ...(longtable&&{caption,longtableCaptionWidth}),
       ...(standard&&tabls&&{tabls}),
       ...(dashlines&&{dashlines:{...dashlines,verticalRows}}),
       widthCSS:standard&&!(environment==='tabular*'&&gaps.some(gap=>gap.fill))?null:widthCSS(width.value),
-      ...(xColumn?{target,tabcolsep}:standard?{environment,boxWidth:environment==='tabular*'?widthCSS(width.value):null}:{}),
-      position,preamble:preamble.value,specs,gaps,rules}};
+      ...(tabuEnvironment?{environment,target,tabuTargetMode:tabuMode,spread,long:environment==='longtabu',
+        tabcolsep,...(tabuSpacing!==undefined&&{tabuSpacing})}:
+        xColumn?{target,tabcolsep}:standard?{environment,boxWidth:environment==='tabular*'?widthCSS(width.value):null}:{}),
+      position,preamble:preamble.value,specs,gaps,rules,...(arrayDelimiters&&{delimiters:arrayDelimiters})}};
 
 }
 
 function tableCellPackages(definitions){
-  const declared=name=>definitions?.packages?.some(pkg=>pkg.name===name);
+  const packages=definitions?.packages??[];
+  const packageIndex=name=>packages.findIndex(pkg=>pkg.name===name);
+  const declared=name=>packageIndex(name)>=0;
   const read=(register,fallback)=>{
     const value=definitions?.tableRegisters?.[register];
     if(value===undefined)return fallback*96/72.27;
     const size=typeof value==='string'?xeLengthSp(value):null;
     return size===null?null:size*96/(65536*72.27);
   };
-  const makecell=declared('makecell')&&!definitions?.cellBoxRedefined&&!definitions?.commands?.has('makecell');
+  const makecellIndex=packageIndex('makecell'),tablsIndex=packageIndex('tabls');
+  // tabls loaded after makecell replaces the array preamble used by makecell
+  // with one that requires tabls's own row measurement setup.
+  const makecell=makecellIndex>=0&&tablsIndex<makecellIndex&&
+    !definitions?.cellBoxRedefined&&!definitions?.commands?.has('makecell');
+  const dcolumn=declared('dcolumn')&&!definitions?.commands?.has('D');
+  const delarray=declared('delarray');
+  const collectRedefined=/\\(?:renewcommand|providecommand|DeclareRobustCommand)\s*\{\\(?:end)?collectcell\}|\\def\s*\\(?:end)?collectcell(?![A-Za-z@])/
+    .test(definitions?.preamble??'');
+  const collcell=declared('collcell')&&!collectRedefined&&!definitions?.commands?.has('collectcell')&&
+    !definitions?.commands?.has('endcollectcell');
   let cellGapes,tabls;
   if(makecell&&definitions?.gapedCells){
     const {sides,size}=definitions.cellGapes??{};
@@ -907,7 +1204,6 @@ function tableCellPackages(definitions){
   }
   const diagonal=Object.fromEntries(['diagbox','slashbox','backslashbox'].map(name=>[name,
     !definitions?.commands?.has(name)&&(declared('diagbox')?'diagbox':name!=='diagbox'&&declared('slashbox')?'legacy':null)]));
-  const packages=definitions?.packages??[];
   const index=packages.findIndex(pkg=>pkg.name==='arydshln');
   let dashlines;
   if(index>=0){
@@ -919,7 +1215,8 @@ function tableCellPackages(definitions){
     dashlines=invalidOrder||mode!==undefined&&!/^[01]$/.test(mode??'')||
       [...pattern,weight,separation].some(value=>value===null||value<0)?null:{pattern,weight,separation};
   }
-  return {makecell,cellGapes,tabls,diagonal,dashlines,rotating:declared('rotating'),rotationWidth:read('rotheadsize',0),
+  return {makecell,cellGapes,tabls,diagonal,dashlines,dcolumn,delarray,collcell,
+    rotating:declared('rotating'),rotationWidth:read('rotheadsize',0),
     bigstrut:declared('bigstrut')&&!definitions?.commands?.has('bigstrut'),bigstrutJot:read('bigstrutjot',2)};
 }
 
@@ -933,6 +1230,73 @@ export function importLongtable(source,inline,engine,definitions,colors) {
       ...tableCellPackages(definitions)});
     return standard&&table?.unsupported.length?null:table;
   },'longtable');
+}
+
+export function importXtabular(source,inline,definitions,colors){
+  if(!definitions?.packages?.some(pkg=>pkg.name==='xtab'))return null;
+  return importSourceTable(source,inline,raw=>{
+    const combined=xtabSourceAt(raw);
+    if(!combined||trivia(raw,combined.end)!==raw.length||
+      definitions.definitions?.has(combined.environment))return null;
+    const minipage=combined.environment==='mpxtabular';
+    const {sections,content,bodyEnd}=combined;
+    // xtab keeps these declarations globally across tables. A partial
+    // group does not tell us which sections the previous table left active.
+    if(!sections.head||!sections.foot||!sections.lasthead||!sections.lastfoot)return null;
+    const pos=group(raw,content,'[',']');
+    if(pos&&!/^[tbc]$/.test(clean(pos.value)))return null;
+    const columnsAt=pos?trivia(raw,pos.end):content;
+    const columns=group(raw,columnsAt);
+    if(!columns||columns.end>bodyEnd)return null;
+    const maps=[];
+    let draft='\\begin{longtable}[l]{'+columns.value+'}\n';
+    const append=(part,label)=>{
+      const start=draft.length;
+      draft+=part.value;
+      maps.push({start,end:draft.length,from:part.from,label});
+      draft+='\n';
+    };
+    const caption=combined.caption;
+    const insertCaption=key=>{
+      if(!caption||(caption.position==='top'?'firsthead':'lastfoot')!==key)return;
+      draft+='\\caption'+(caption.short===null?'':'['+caption.short+']')+'{';
+      const start=draft.length;
+      draft+=caption.value;
+      maps.push({start,end:draft.length,from:caption.from,label:key});
+      draft+='}'+(combined.label?'\\label{'+combined.label+'}':'')+'\\\\\n';
+    };
+    for(const key of ['firsthead','head','lasthead','foot','lastfoot']){
+      const part=sections[key]??(key==='firsthead'&&caption?.position==='top'?sections.head:null);
+      const start=draft.length;
+      if(key==='firsthead')insertCaption(key);
+      if(part&&clean(part.value))append(part,key);
+      if(key==='lastfoot')insertCaption(key);
+      if(draft.length>start)draft+='\\end'+key+'\n';
+    }
+    append({value:raw.slice(columns.end,bodyEnd),from:columns.end},null);
+    draft+='\\end{longtable}';
+    const table=parseColumnTable(draft,'longtable',{standard:true,colors,columnTypes:definitions.columnTypes,xtab:true,
+      longtableCaptionWidth:0});
+    if(!table||table.unsupported.length||!table.metadata.specs.every(spec=>spec.widthCSS)||
+      Object.values(table.metadata.rowDirectives).some(row=>row.kill))return null;
+    const notes=[...sourceStructure(raw.slice(columns.end,bodyEnd))].filter(token=>token.value==='\\footnote');
+    if(notes.length>26||notes.length&&!minipage||Object.values(sections).some(part=>/\\footnote\b/.test(part.value)))return null;
+    const body=raw.slice(columns.end,bodyEnd);
+    if(notes.some(note=>{
+      const arg=group(body,trivia(body,note.end));
+      return !arg||/[\\{}$%&#_^~\r\n]/.test(arg.value);
+    }))return null;
+    for(const row of table.rows)for(const cell of row){
+      const map=maps.find(map=>cell.from>=map.start&&cell.to<=map.end);
+      if(!map)return null;
+      cell.from+=map.from-map.start;cell.to+=map.from-map.start;
+      if(map.label)cell.protected=true;
+    }
+    table.metadata.environment='xtabular';
+    table.metadata.xtab={hasFirstHead:Boolean(sections.firsthead),hasLastHead:Boolean(sections.lasthead),
+      caption:caption?.position??null,minipage};
+    return table;
+  },'longtable','xtabular');
 }
 
 function columnTableSource(source,options){
@@ -1162,6 +1526,13 @@ export function splitTableSourceRowspan(source,row,column,offset){
   return {from:start+cell.from,to:start+cell.to,insert:body.value,offset:Math.max(start+cell.from,offset-width.end-1)};
 }
 
+export function importDelarrayArray(source,inline,definitions={},colors){
+  return importSourceTable(source,inline,text=>{
+    const table=parseColumnTable(text,'array',{standard:true,colors,delarray:true,...tableCellPackages(definitions)});
+    return table?.unsupported.length?null:table;
+  },'tabularx','array');
+}
+
 export function importTabularx(source,inline,engine,definitions={},colors,depth=0,floatTypes=null) {
   if(depth>16)return null;
   const {columnTypes,tabcolsep,tabularxColumn}=definitions;
@@ -1193,11 +1564,15 @@ export function importExtendedTabular(source,inline,colors,definitions={},xe=fal
   const preamble=tableStart&&group(candidate,tableStart[0].length);
   const dashSyntax=preamble&&/[:;]/.test(preamble.value)&&
     (cellPackages.dashlines!==undefined||/[:;]\s*(?:[lcrpmb]|$|\{[^{}]+\/)/.test(preamble.value));
+  // Plain styled floats already own font-size and arraystretch editing. Use
+  // this adapter for basic booktabs rules only when it is needed for the table.
+  const styledFloat=float&&(float.fontSize||float.commands.some(command=>command.command==='arraystretch'));
   const richRules=xe&&(dashSyntax||cellPackages.tabls!==undefined||cellPackages.cellGapes!==undefined||
+    !styledFloat&&/\\(?:toprule|midrule|bottomrule)(?![A-Za-z@])/.test(candidate)||
     /\\(?:hdashline|cdashline|dashgapcolor|nodashgapcolor)(?![A-Za-z@])/.test(candidate)||
-    /\\(?:toprule|midrule|bottomrule|cmidrule|morecmidrules|addlinespace|specialrule|hhline|dashrule|dashrulefill|makecell|thead|rothead|gape|Gape|bigstrut|diagbox|slashbox|backslashbox)(?![A-Za-z@])/.test(candidate));
+    /\\(?:cmidrule|morecmidrules|addlinespace|specialrule|hhline|dashrule|dashrulefill|makecell|thead|rothead|gape|Gape|bigstrut|diagbox|slashbox|backslashbox)(?![A-Za-z@])/.test(candidate));
   if(!environment||environment==='tabular'&&!colors?.table&&!columnTypes?.size&&tabcolsep===undefined&&extrarowheight===undefined&&
-      !/^\s*\\begin\{tabular\}\s*(?:\[|\{[^\r\n]*[>!@<mbwW*]\{)/.test(candidate)&&!/\\(?:first|last)hline\b/.test(candidate)&&!allowMultirow&&!richRules)return null;
+      !/^\s*\\begin\{tabular\}\s*(?:\[|\{[^\r\n]*[>!@<mbwWD*]\{)/.test(candidate)&&!/\\(?:first|last)hline\b/.test(candidate)&&!allowMultirow&&!richRules)return null;
   let unsupportedDeclaration=false;
   const imported=importSourceTable(source.slice(noindent),inline,text=>{
     const table=parseColumnTable(text,environment,{standard:true,colors,columnTypes,allowMultirow,trackRowSpans:allowMultirow,
@@ -1221,4 +1596,70 @@ export function importExtendedTabular(source,inline,colors,definitions={},xe=fal
     for(const cell of saved.cells){cell.from+=noindent;cell.to+=noindent;}
   }
   return imported;
+}
+
+// threeparttable is a measured, non-floating container: one caption, exactly
+// one tabular/tabular*/tabularx body and an optional tablenotes list share the
+// body width. The whole container stays one source projection so the notes and
+// wrapper bytes are never dropped.
+export function importThreeparttable(source,inline,engine,definitions={},colors,floatTypes=null) {
+  if(engine!=='xelatex')return null;
+  const owner=environmentOwner('threeparttable',definitions);
+  if(owner.owner!=='package'||owner.package!=='threeparttable')return null;
+  const packageEntry=definitions.packages.find(entry=>entry.name==='threeparttable');
+  // Package-wide tablenotes options are outside this block's supported scope.
+  if(!packageEntry||packageEntry.options?.length)return null;
+  const container=parseThreeparttable(source,{types:floatTypes});
+  if(!container)return null;
+  if(container.notes&&environmentOwner('tablenotes',definitions).owner==='document')return null;
+  if(container.tnotes.length&&definitions.commands?.has('tnote'))return null;
+  const environment=container.body.environment,flexible=environment==='tabularx';
+  const cellPackages=tableCellPackages(definitions);
+  const xColumn=flexible?(definitions.tabularxColumn===undefined?'p':
+    /^([pmb])\s*\{\s*#1\s*\}$/.exec(clean(definitions.tabularxColumn??''))?.[1]):undefined;
+  const separation=definitions.tabcolsep===undefined?undefined:
+    typeof definitions.tabcolsep==='string'?xeLengthSp(definitions.tabcolsep):null;
+  if(flexible&&(!xColumn||separation===null||separation<0))return null;
+  let parsedBody=null;
+  const parse=text=>{
+    const table=parseColumnTable(text,environment,{standard:true,xColumn,colors,repeats:true,
+      columnTypes:definitions.columnTypes,...cellPackages,
+      tabcolsep:separation===undefined?undefined:separation*96/(65536*72.27)});
+    if(!table||table.unsupported.length)return null;
+    parsedBody=table;
+    const metadata={...table.metadata};
+    if(container.caption)metadata.caption={title:container.caption.title,
+      label:container.label?.value??null,starred:container.caption.starred,short:container.caption.short};
+    return {...table,metadata};
+  };
+  const node=importSourceTable(container.body.source,inline,parse,'threeparttable',environment,null,floatTypes);
+  if(!node||!parsedBody)return null;
+  const saved=node.attrs.threeparttable,bodyStart=container.body.start;
+  for(const cell of saved.cells){
+    cell.from+=bodyStart;cell.to+=bodyStart;
+    for(const part of cell.parts??[]){part.from+=bodyStart;part.to+=bodyStart;}
+  }
+  saved.source=source;
+  saved.position=container.position;
+  saved.body=container.body;
+  saved.captionSource=container.caption;
+  saved.labelSource=container.label;
+  saved.tnotes=container.tnotes;
+  saved.notes=container.notes&&{...container.notes,
+    items:container.notes.items.map(item=>({...item,sourceText:item.text}))};
+  const target=parsedBody.metadata.target;
+  saved.width=target?.px?{kind:'target',px:target.px}:
+    target?.fraction?{kind:'fraction',fraction:target.fraction,register:target.register}:
+    environment==='tabular*'&&parsedBody.metadata.boxWidth?
+      {kind:'css',value:parsedBody.metadata.boxWidth}:{kind:'natural'};
+  if(saved.notes)saved.notes.width=saved.width;
+  saved.float=container.float&&{environment:container.float.environment,
+    placement:container.float.placement,centered:container.float.centered};
+  saved.noindent=!container.float;
+  if(container.float?.placement)node.attrs.placement=container.float.placement;
+  if(container.float?.centered)node.attrs.centered=true;
+  node.attrs.captionPosition=container.caption?
+    (container.caption.from<container.body.start?'above':'below'):null;
+  node.attrs.threeparttable.shape=tableShape(node.attrs);
+  return node;
 }

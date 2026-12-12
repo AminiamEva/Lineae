@@ -1,0 +1,51 @@
+\documentclass[UTF8]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[inline]{enumitem}
+\newenvironment{liste}{\begin{enumerate}}{\end{enumerate}}
+\newenvironment{alphenumerate}{\begin{enumerate}[label=\textup{(\alph*)}]}{\end{enumerate}}
+\newenvironment{enumialphparenastyle}{%
+  \begingroup%
+  \def\labelenumi{\textrm{(\alph{enumi})}}%
+}{%
+  \endgroup%
+}
+\begin{document}
+
+\section{Mixed CJK and Latin custom environments}
+
+Mixed CJK and Latin prose keeps its automatic CJK--Latin glue while a custom
+environment wraps the paragraph. 中英文混排 段落 ABC 与 def 之间保持间距。
+
+\begin{liste}
+	\item Mixed item with English words, 中文词语, and inline math $a+b$.
+	\item Another mixed item that wraps over the measure without changing the
+	wrapper bytes. 混排内容继续换行。
+\end{liste}
+
+\begin{alphenumerate}
+	\item 混排 alpha item with Latin text.
+	\item 混排 beta item 含中文。
+\end{alphenumerate}
+
+\begin{enumialphparenastyle}
+	混排分组文字 Mixed grouped prose.
+
+	\begin{enumerate}
+		\item 分组混排甲项 mixed.
+		\item 分组混排乙项 mixed.
+	\end{enumerate}
+\end{enumialphparenastyle}
+
+\begin{displaymath}
+	e^{i\pi}+1=0
+\end{displaymath}
+
+\newpage
+分页后的混排段落 Mixed paragraph after the page break.
+
+\begin{liste}
+	\item 第二页 mixed first item.
+	\item 第二页 mixed second item.
+\end{liste}
+
+\end{document}

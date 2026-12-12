@@ -1,0 +1,44 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\begin{document}
+\begin{threeparttable}[t]
+	\caption{Vertical t 顶部}
+	\begin{tabular}{@{}ll@{}}
+		\toprule
+		中文 & English \\
+		\bottomrule
+	\end{tabular}
+	\begin{tablenotes}
+		\item[a] Top note 顶部注释.
+	\end{tablenotes}
+\end{threeparttable}
+
+\begin{threeparttable}[b]
+	\caption{Vertical b 底部}
+	\begin{tabular}{@{}ll@{}}
+		\toprule
+		中文 & English \\
+		\bottomrule
+	\end{tabular}
+	\begin{tablenotes}
+		\item[a] Bottom note 底部注释.
+	\end{tablenotes}
+\end{threeparttable}
+
+\begin{threeparttable}[c]
+	\caption{Vertical c 居中}
+	\begin{tabular}{@{}ll@{}}
+		\toprule
+		中文 & English \\
+		\bottomrule
+	\end{tabular}
+	\begin{tablenotes}
+		\item[a] Center note 居中注释.
+	\end{tablenotes}
+\end{threeparttable}
+\end{document}

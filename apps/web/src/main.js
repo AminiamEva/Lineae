@@ -34,7 +34,7 @@ import {canIndentList} from './project/list-policy.js';
 import {createCompositionController} from './project/composition-controller.js';
 import {applicationCommandActions} from './editor/application-commands.js';
 import {captureRichSession,restoreRichSession,copyModeHistory,readModeHistory} from './project/rich-session.js';
-import {applyCaptionConfiguration, setDocumentCaptionConfiguration} from './editor/caption-preview.js';
+import {applyCaptionConfiguration, renderCaptionPreview, setDocumentCaptionConfiguration} from './editor/caption-preview.js';
 import {mountDocumentFormulas} from './editor/math-field-style.js';
 import {changePageLayout,mergePageLayout,PageLayoutHistory,textPatch} from './editor/page-layout-history.js';
 import {indentationAttributes,setParagraphIndent,paragraphHasIndent} from './editor/paragraph-format.js';
@@ -86,7 +86,7 @@ import { decorateToolbar, applyToolbarDescriptions, icon } from './editor/icons.
 import { PaperBehavior } from './editor/paper-behavior.js';
 import { MathNode, MathBlock, configureMathFences, focusInsertedOperator, focusMathKeyboard, insertFormula, isMathOperatorWithBody, mathEnvironment, mathPositionPath, mathOffsetAtPath, toggleDisplayStyle } from './editor/math-node.js';
 import { MathGlue } from './editor/math-glue.js';
-import { Ref, Label, Cite, Footnote, TableOfContents, ListOfFigures, ListOfTables, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline } from './editor/references.js';
+import { Ref, Label, Cite, Footnote, MarginNote, TableOfContents, ListOfFigures, ListOfTables, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline } from './editor/references.js';
 import { createCitationLibrary, openCitationPanel } from './editor/citation-library.js';
 import { installProjectExplorer } from './project/explorer.js';
 import { applyCitationRenames } from '../bib/index.mjs';
@@ -129,6 +129,7 @@ import { serialize, importBlocks, parseTableFloat, setSerializationClass } from 
 import {TblrSource} from './editor/tblr-extension.js';
 import {TabularxSource,syncTabularxWidths} from './editor/tabularx-extension.js';
 import {NiceMatrixSource} from './editor/nicematrix-extension.js';
+import {TabbingSource} from './editor/tabbing-extension.js';
 import { setHeadingBase, setNamedFontSizes } from '../latex/blocks.mjs';
 import { namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
@@ -487,19 +488,93 @@ class PaperTableView extends Table.options.View {
     // its NodeView would discard scroll position and measured overflow.
     if(mutation.type==='attributes' && mutation.target===this.dom &&
        ['data-paper-overflow','data-native-live-block','title','style'].includes(mutation.attributeName))return true;
+    // The threeparttable notes are a decorative, non-editable sibling of the
+    // table body; their updates never belong to the editable document.
+    if(this.dom.querySelector?.(':scope > .lineae-threeparttable-notes')?.contains(mutation.target)||
+       mutation.target?.classList?.contains('lineae-threeparttable-notes'))return true;
     return super.ignoreMutation(mutation);
   }
   syncEnvironment(node){
     // TableView recalculates/clears its inline width on every node update.
     // Restore the source-declared width after that calculation, including
     // selection-only updates which do not emit an editor document update.
-    syncTabularxWidths(this.table,node.attrs.tabularx??node.attrs.nicematrix);
+    syncTabularxWidths(this.table,node.attrs.tabu??node.attrs.tabularx??node.attrs.nicematrix??node.attrs.threeparttable);
     this.table.toggleAttribute('data-nicematrix',Boolean(node.attrs.nicematrix));
-    this.table.toggleAttribute('data-longtable',Boolean(node.attrs.longtable));
+    const longtable=node.attrs.longtable??(node.attrs.tabu?.long?node.attrs.tabu:null);
+    this.table.toggleAttribute('data-longtable',Boolean(longtable));
     this.table.lineaeSections=node.attrs.longtable?.sections;
-    this.table.lineaeLongtable=node.attrs.longtable;
-    this.table.toggleAttribute('data-tex-rule-rows',Boolean(node.attrs.longtable?.rules?.some(rule=>rule.thickness!==undefined||rule.pattern)));
+    this.table.lineaeLongtable=longtable;
+    this.table.toggleAttribute('data-xtabular',Boolean(longtable?.xtab));
+    this.table.toggleAttribute('data-tex-rule-rows',Boolean(longtable?.rules?.some(rule=>rule.thickness!==undefined||rule.pattern)));
     this.table.toggleAttribute('data-atomic-tabular',Boolean(node.attrs.atomicTabular));
+    this.syncThreeparttable(node);
+  }
+  // threeparttable caption, body and notes are one measured box. The notes are
+  // view-only: they are rebuilt from saved source metadata, never edited here.
+  syncThreeparttable(node){
+    const metadata=node.attrs.threeparttable;
+    this.table.toggleAttribute('data-threeparttable',Boolean(metadata));
+    this.table.toggleAttribute('data-threeparttable-standalone',Boolean(metadata&&!metadata.float));
+    if(metadata)this.table.dataset.threeparttablePosition=metadata.position??'t';
+    else delete this.table.dataset.threeparttablePosition;
+    let notes=this.dom.querySelector(':scope > .lineae-threeparttable-notes');
+    const source=metadata?.notes;
+    if(!source){notes?.remove();this.tptObserver?.disconnect();return;}
+    if(!notes){
+      notes=document.createElement('div');
+      notes.className='lineae-threeparttable-notes';
+      notes.contentEditable='false';
+      notes.setAttribute('aria-hidden','true');
+      this.dom.append(notes);
+    }
+    const layout=source.layout??{};
+    notes.dataset.threeparttableLayout=layout.para?'para':layout.flushleft?'flushleft':layout.online?'online':'normal';
+    const signature=JSON.stringify([layout,source.items.map(item=>[item.label,item.text])]);
+    if(notes.dataset.signature!==signature){
+      notes.dataset.signature=signature;
+      notes.replaceChildren(...source.items.map(item=>{
+        const row=document.createElement('div');
+        row.className='lineae-threeparttable-note';
+        const marker=document.createElement('span');
+        marker.className='lineae-threeparttable-marker';
+        if(item.label!=null)marker.textContent=item.label;
+        const text=document.createElement('span');
+        text.className='lineae-threeparttable-note-text';
+        renderCaptionPreview(text,item.text,{kind:'table'});
+        row.append(marker,text);
+        return row;
+      }));
+    }
+    this.tptNotes=notes;
+    if(!this.tptObserver&&typeof ResizeObserver!=='undefined'){
+      this.tptObserver=new ResizeObserver(()=>this.alignThreeparttable());
+    }
+    this.tptObserver?.disconnect();
+    this.tptObserver?.observe(this.table);
+    this.tptObserver?.observe(notes);
+    this.alignThreeparttable();
+    requestAnimationFrame(()=>this.alignThreeparttable());
+  }
+  alignThreeparttable(){
+    const notes=this.tptNotes;
+    if(!notes?.isConnected||!this.table.isConnected)return;
+    const editor=this.dom.closest('.ProseMirror');
+    const rect=editor?.getBoundingClientRect();
+    const zoom=rect&&editor.clientWidth?rect.width/editor.clientWidth:1;
+    const tableRect=this.table.getBoundingClientRect();
+    const width=tableRect.width/zoom;
+    if(!(width>0))return;
+    notes.style.width=width+'px';
+    notes.style.maxWidth=width+'px';
+    const caption=this.dom.previousElementSibling;
+    if(caption?.classList?.contains('table-caption-widget')){
+      // The body wrapper carries the paragraph indent; the caption is a block
+      // sibling and must start at the same measured left edge.
+      const offset=rect?(tableRect.left-rect.left)/zoom:0;
+      caption.style.marginInlineStart=offset+'px';
+      caption.style.width=width+'px';
+      caption.style.maxWidth=width+'px';
+    }
   }
 }
 const HistoryTable = Table.extend({
@@ -1000,7 +1075,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,DocumentImage,TheoremBlock,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -1096,7 +1171,7 @@ function syncTableAttributes() {
     const table = dom?.tagName === 'TABLE' ? dom : dom?.querySelector?.('table');
     if (!table || syncedTableNodes.get(table)===node) return;
     syncedTableNodes.set(table,node);
-    syncTabularxWidths(table,node.attrs.tabularx);
+    syncTabularxWidths(table,node.attrs.tabu??node.attrs.tabularx??node.attrs.nicematrix??node.attrs.threeparttable);
     const floatSource=node.attrs.floatSource?.open??node.attrs.tabularx?.source??node.attrs.tblr?.source;
     const floatEnvironment=node.attrs.floatSource?.open
       ?/^\s*\\begin\{([^{}]+)\}/.exec(node.attrs.floatSource.open)?.[1]
@@ -2455,7 +2530,11 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   // Preserve imported source exactly. Unsupported blocks remain directly accessible in source mode.
   documentParts=parsed;
   const environmentDefinitions=activeEngine==='xelatex'?loadEnvironmentDefinitions(context,{
-    readFile:path=>projectExplorer?.model?.files?.get(path)?.draft,
+    readFile:path=>{
+      const file=projectExplorer?.model?.files?.get(path);
+      if(!file||file.missing)return null;
+      return file.draft??(file.bytes&&new TextDecoder('utf-8',{fatal:true}).decode(file.bytes));
+    },
   }):{packages:[],definitions:new Map(),commands:new Map(),theorems:new Map()};
   currentEnvironmentDefinitions=environmentDefinitions;
   registerTheoremKinds(environmentDefinitions.theorems);

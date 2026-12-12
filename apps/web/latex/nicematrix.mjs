@@ -66,13 +66,16 @@ function blockCell(source,defaultAlign,colors){
   const options=fields(keys?.value??'');
   if(!options)return null;
   const result={rows:Number(range[1])||0,columns:Number(range[2])||0,
-    align:Number(range[2])===1?defaultAlign:'center',vertical:'center'};
+    align:Number(range[2])===1?defaultAlign:'center',vertical:'center',defaultVertical:true};
   if(range[1]==='*'||!range[1])result.rows=null;
   if(range[2]==='*'||!range[2])result.columns=null;
   if(result.rows===0||result.columns===0)return null;
   for(const [key,value] of options){
     if(value===null&&/^[lcr]$/.test(key))result.align={l:'left',c:'center',r:'right'}[key];
-    else if(value===null&&/^[tbm]$/.test(key))result.vertical={t:'top',b:'bottom',m:'center'}[key];
+    else if(value===null&&/^[tbm]$/.test(key)){
+      result.vertical={t:'top',b:'bottom',m:'center'}[key];
+      result.defaultVertical=false;
+    }
     else if(key==='fill'||key==='draw'||key==='color'){
       result[key]=key==='draw'&&value===null?'currentColor':resolveInk(value,colors);
       if(!result[key])return null;
@@ -209,7 +212,8 @@ function projectBlocks(table,colors){
       cell.to=cell.from+stop;cell.from+=start;cell.text=text;
       Object.assign(cell.attrs,{rowspan:bottom-row,colspan:right-col,align:style.align});
       cell.attrs.tblrStyle.niceBlock={vertical:style.vertical,overlay:bottom-row>1&&right-col>1,color:style.color};
-      blocks.push({row,col,bottom,right,fill:style.fill,draw:style.draw??style.color,lineWidth:style.lineWidth});
+      blocks.push({row,col,bottom,right,defaultVertical:style.defaultVertical,
+        fill:style.fill,draw:style.draw??style.color,lineWidth:style.lineWidth});
     }
   }
   table.rows=table.rows.map((cells,row)=>cells.filter(cell=>!occupied[row][cell.column]));
@@ -291,11 +295,17 @@ function niceTable(source,definitions,colors){
   const layouts=axis=>Array.from({length:axis==='horizontal'?table.rows.length+1:table.metadata.specs.length+1},
     (_,i)=>options[axis]==='all'||options[axis]?.includes(i+1));
   const hlines=layouts('horizontal'),vlines=layouts('vertical');
+  const adl=definitions?.packages?.findIndex(pkg=>pkg.name==='arydshln')??-1;
+  const colortbl=definitions?.packages?.findIndex(pkg=>pkg.name==='colortbl'||pkg.name==='xcolor'&&
+    pkg.options.some(option=>option.split(',').some(value=>value.trim()==='table')))??-1;
+  const colorDashNodes=name==='NiceTabular'&&colortbl>=0&&adl>colortbl;
   if(table.metadata.rules.length&&hlines.some(Boolean))return null;
   for(const [boundary,rule] of hlines.entries()){
     if(rule)table.metadata.rules.push({name:'nicehline',boundary,from:0,to:table.metadata.specs.length,
       left:0,right:0,thickness:options.borderWidth,above:0,below:0,paint:false});
   }
+  if(colorDashNodes&&hlines.at(-1)&&/\\\\$/.test(clean(body)))
+    table.metadata.rules.at(-1).thickness+=options.borderWidth;
   const delta=cursor-prefix.length;
   for(const row of table.rows)for(const cell of row){
     cell.from+=delta;cell.to+=delta;
@@ -306,7 +316,7 @@ function niceTable(source,definitions,colors){
     const right=last===vlines.length-1&&vlines[last]?options.borderWidth:0;
     if(left||right)style.arrayEdges={left,right,paint:false};
   }
-  return {...table,metadata:{...table.metadata,name,display:Boolean(wrapped),niceBlocks:blocks,niceOptions:options,
+  return {...table,metadata:{...table.metadata,name,display:Boolean(wrapped),niceBlocks:blocks,niceOptions:options,colorDashNodes,
     niceBefore:before,niceAfter:after,hlines,vlines,dots,...(tabcolsep!==undefined&&{tabcolsep})}};
 }
 

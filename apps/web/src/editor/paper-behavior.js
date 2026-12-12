@@ -10,7 +10,7 @@ import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { ReplaceStep } from '@tiptap/pm/transform';
 import { closeHistory } from '@tiptap/pm/history';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { listMarkerCSS,listPresentation } from '../../latex/list-numbering.mjs';
+import { ancestorListOrdinals,listMarkerCSS,listPresentation } from '../../latex/list-numbering.mjs';
 import {clean} from '../../latex/tblr.mjs';
 import { t } from '../ui/i18n.mjs';
 import { generalTikzPreviewWidget, openTikzStudio, tikzStagingFromPreamble, setTikzPreamble } from '../ui/tikz-studio.js';
@@ -888,7 +888,7 @@ export const PaperBehavior = Extension.create({
   name: 'paperBehavior',
   addGlobalAttributes() {
     return [{
-      types:['blockquote','orderedList'],
+      types:['blockquote','orderedList','bulletList','descriptionList'],
       attributes:{
         latexEnvironment:{
           default:null,
@@ -978,6 +978,11 @@ export const PaperBehavior = Extension.create({
           default:false,
           parseHTML:element=>element.dataset.listTocSuppressor==='true',
           renderHTML:({listTocSuppressor})=>listTocSuppressor?{'data-list-toc-suppressor':'true'}:{},
+        },
+        verticalFill:{
+          default:false,
+          parseHTML:element=>element.dataset.environmentFill==='true',
+          renderHTML:({verticalFill})=>verticalFill?{'data-environment-fill':'true'}:{},
         },
           environmentColor:{
             default:null,
@@ -1416,6 +1421,21 @@ export const PaperBehavior = Extension.create({
           renderHTML: attributes => attributes.itemLabel == null ? {} : {'data-item-label':attributes.itemLabel},
         },
       },
+    }, {
+      types: ['orderedList', 'bulletList', 'descriptionList'],
+      attributes: {
+        listVariant: {
+          default: null,
+          parseHTML: element => {
+            try {
+              const value = JSON.parse(element.dataset.listVariant ?? 'null');
+              return value && typeof value === 'object' ? value : null;
+            } catch { return null; }
+          },
+          renderHTML: ({listVariant}) => listVariant
+            ? {'data-list-variant': JSON.stringify(listVariant)} : {},
+        },
+      },
     }];
   },
   addProseMirrorPlugins() {
@@ -1432,7 +1452,9 @@ export const PaperBehavior = Extension.create({
           const path=doc.resolve(position);
           let depth=1;
           for(let d=1;d<=path.depth;d++)if(path.node(d).type===node.type)depth++;
-          const labels=listPresentation(node,depth);
+          const labels=listPresentation(node,depth,{
+            ancestors:ancestorListOrdinals(doc,position,node.type.name),
+          });
           node.forEach((item,offset,index)=>{
             const start=position+1+offset;
             if(labels[index])decorations.push(Decoration.node(start,start+item.nodeSize,labels[index]));

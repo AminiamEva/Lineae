@@ -15,6 +15,7 @@ import {environmentEnd} from '../../latex/tblr.mjs';
 import {isCjk,isCjkPunctuation,isClosing,isOpening} from '../typesetting/cjk-characters.mjs';
 import {evaluateCjkGlue} from '../typesetting/cjk-glue.mjs';
 import {resolveCjkOptions} from '../typesetting/paragraph-parameters.mjs';
+import {lineLabelTarget} from '../../latex/line-notes.mjs';
 
 function hasNumberedCaption(attrs) {
   if(attrs.caption===null || attrs.caption===undefined)return false;
@@ -149,7 +150,14 @@ export function projectExternalLabels(project,preamble='',ownerPath=null) {
 }
 
 export function collectReferenceLabels(doc,pageAt,external=[]) {
-  const labels=documentNumbers(doc).labels.map(label=>({...label}));
+  const labels=documentNumbers(doc).labels.map(label=>{
+    const copy={...label};
+    if(copy.kind==='line'){
+      const target=lineLabelTarget(copy.key);
+      if(target){copy.number=target.number??null;copy.lineNumber=target.number??null;}
+    }
+    return copy;
+  });
   for(const label of labels)label.page=pageAt?pageAt(label)?.text??null:null;
   if(!external.length)return labels;
   const byKey=new Map(labels.map(label=>[label.key,label]));
@@ -192,7 +200,7 @@ function referenceEntry(labels,key,editor){
 }
 const AUTOREF_NAMES={chapter:['章','Chapter'],section:['节','Section'],subsection:['小节','Subsection'],
   subsubsection:['小节','Subsubsection'],part:['部分','Part'],figure:['图','Figure'],
-  table:['表','Table'],equation:['公式','Equation'],page:['页','Page']};
+  table:['表','Table'],equation:['公式','Equation'],page:['页','Page'],line:['行','Line']};
 function fallbackName(kind){return t(...(AUTOREF_NAMES[kind]??['','']));}
 
 export const Ref = Node.create({
@@ -321,9 +329,19 @@ export const Footnote = Node.create({
   inline: true,
   atom: true,
   selectable: true,
-  addAttributes: () => ({ text: { default: '' } }),
-  parseHTML: () => [{ tag: 'sup[data-footnote]', getAttrs: dom => ({ text: dom.dataset.footnote }) }],
-  renderHTML: ({ node }) => ['sup', { 'data-footnote': node.attrs.text }, ''],
+  addAttributes: () => ({ text: { default: '' }, number: { default: null },
+    command: { default: 'footnote' } }),
+  parseHTML: () => [{ tag: 'sup[data-footnote]', getAttrs: dom => ({
+    text: dom.dataset.footnote,
+    ...(dom.dataset.footnoteNumber ? { number: dom.dataset.footnoteNumber } : {}),
+    ...(dom.dataset.footnoteCommand ? { command: dom.dataset.footnoteCommand } : {}),
+  }) }],
+  renderHTML: ({ node }) => ['sup', {
+    'data-footnote': node.attrs.text,
+    ...(node.attrs.number ? { 'data-footnote-number': node.attrs.number } : {}),
+    ...(node.attrs.command && node.attrs.command !== 'footnote'
+      ? { 'data-footnote-command': node.attrs.command } : {}),
+  }, ''],
   addNodeView() {
     return ({ node, editor, getPos }) => {
       const dom = document.createElement('sup');
@@ -337,7 +355,11 @@ export const Footnote = Node.create({
             if (child.type.name === 'footnote' && childPosition <= position) number++;
           });
         }
-        dom.textContent = String(number || 1);
+        dom.textContent = node.attrs.number || String(number || 1);
+        dom.dataset.footnote=node.attrs.text;
+        if (node.attrs.number) dom.dataset.footnoteNumber = node.attrs.number;
+        if (node.attrs.command && node.attrs.command !== 'footnote')
+          dom.dataset.footnoteCommand = node.attrs.command;
         dom.dataset.tooltipZh = '鑴氭敞: ' + node.attrs.text;
         dom.dataset.tooltipEn = 'Footnote: ' + node.attrs.text;
       };
@@ -355,6 +377,42 @@ export const Footnote = Node.create({
           if (next.type !== node.type) return false;
           node = next;
           render();
+          return true;
+        },
+        ignoreMutation: () => true,
+      };
+    };
+  },
+});
+
+export const MarginNote = Node.create({
+  name: 'marginnote',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({text: {default: ''}, command: {default: 'marginnote'},
+    left: {default: null}, offset: {default: null}, source: {default: null}}),
+  parseHTML: () => [{tag: 'span[data-margin-note]', getAttrs: dom => {
+    try { return JSON.parse(dom.dataset.marginNote); } catch { return false; }
+  }}],
+  renderHTML: ({node}) => ['span', {'data-margin-note': JSON.stringify(node.attrs),
+    'aria-hidden': 'true'}],
+  addNodeView() {
+    return ({node}) => {
+      const dom = document.createElement('span');
+      dom.className = 'marginnote-node';
+      dom.contentEditable = 'false';
+      dom.setAttribute('aria-hidden', 'true');
+      dom.dataset.marginNote = JSON.stringify(node.attrs);
+      dom.dataset.tooltipZh = '边注: ' + node.attrs.text;
+      dom.dataset.tooltipEn = 'Margin note: ' + node.attrs.text;
+      return {
+        dom,
+        update(next) {
+          if (next.type !== node.type) return false;
+          node = next;
+          dom.dataset.marginNote = JSON.stringify(node.attrs);
           return true;
         },
         ignoreMutation: () => true,

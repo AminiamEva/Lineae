@@ -1,0 +1,28 @@
+\documentclass{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage{paralist}
+\begin{document}
+\section{Mixed CJK and Latin paralist}
+混排段落 before the compact lists.
+
+\begin{compactitem}
+	\item MixedCompactOne with 中文 and a long Latin tail that forces a continuation line at the right edge.
+	\item MixedCompactTwo.
+\end{compactitem}
+
+\begin{compactenum}
+	\item MixedEnumOne 混合项一。
+	\item MixedEnumTwo with nested:
+	\begin{compactenum}
+		\item 嵌套 Mixed Nested Alpha.
+		\item 嵌套 Mixed Nested Beta.
+	\end{compactenum}
+\end{compactenum}
+
+\begin{asparaenum}
+	\item 段式 Mixed AsparaOne is its own paragraph.
+	\item 段式 Mixed AsparaTwo is the next paragraph.
+\end{asparaenum}
+
+段内混排：\begin{inparaenum}\item 混排 InlineOne,\item 混排 InlineTwo,\item InlineThree\end{inparaenum} 后续文字。
+\end{document}

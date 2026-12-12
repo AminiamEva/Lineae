@@ -7,6 +7,7 @@ import { parseDocument } from '../../latex/document.mjs';
 import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
+import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {headingAt} from '../../latex/headings.mjs';
 import {textCommands} from '../../latex/inline.mjs';
@@ -64,7 +65,7 @@ export function requiresSourceProjection(doc){
   // A keystroke replaces only its ancestors in the immutable ProseMirror
   // tree. Never serialize the entire document just to choose a writeback path.
   return containsSourceReference(doc) || doc.content.content.some(node=>node.type.name==='raw' ||
-    node.attrs.longtable || node.attrs.tblr || node.attrs.tabularx || node.attrs.nicematrix || node.attrs.figureSource);
+    node.attrs.longtable || node.attrs.tblr || node.attrs.tabularx || node.attrs.nicematrix || node.attrs.tabbingSource || node.attrs.figureSource);
 }
 
 export function sourceProjection(text, doc, options) {
@@ -1135,6 +1136,7 @@ function patchBlock(block,nodes) {
       ...(node.attrs?.environmentSource?[node.attrs.environmentSource.source]:[]),...environments(node.content??[])]);
     if(JSON.stringify(environments(JSON.parse(block.snapshot)).sort())!==JSON.stringify(environments(nodes).sort()))return null;
     const unsafe=node=>Boolean(node.attrs?.environmentSource&&serializeTextEnvironment(node,serialize)===null)||
+      Boolean(node.attrs?.tabbingSource&&serializeTabbing(node,serialize)===null)||
       Boolean(node.attrs?.customListSource&&serializeCustomList(node,serialize)===null)||
       Boolean(node.type==='documentImage'&&node.attrs?.figureSource&&serializeSourceFigure(node.attrs)===null)||
       Boolean(node.type==='table'&&node.attrs?.tblr&&serializeTblr(node,serialize)===null)||

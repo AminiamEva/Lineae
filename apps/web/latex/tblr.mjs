@@ -506,8 +506,8 @@ export function importSourceTable(source,inline,parse,name,environment=name,nest
   const caption=metadata.caption;
   const attrs={columns:parsed.columns,booktabs:parsed.booktabs??false,borderMode:null,borderWidth:null,
     caption:float?.caption??caption?.title??null,label:float?.label??caption?.label??null,placement:float?.placement??null,centered:float?.centered??false,
-    align:metadata.environment==='longtable'?({l:'left',r:'right',c:'center'})[metadata.position?.trim()]??null:
-      name==='nicematrix'&&metadata.display?'center':null,
+    align:['longtable','xtabular'].includes(metadata.environment)?({l:'left',r:'right',c:'center'})[metadata.position?.trim()]??null:
+      (metadata.environment==='array'||name==='nicematrix'&&metadata.display)?'center':null,
     ...(caption&&{captionEnabled:true,captionStarred:caption.starred,shortCaption:caption.short}),
     ...(float&&float.floatType!=='table'&&{floatType:float.floatType,floatEnvironment:float.environment,
       counter:float.counter,listExtension:float.listExtension,fixed:float.fixed,deferred:float.deferred})};
@@ -526,7 +526,7 @@ export function importSourceTable(source,inline,parse,name,environment=name,nest
       saved.push({from:offset+cell.from,to:offset+cell.to,content:structuredClone(node.content),shape:cellShape(node),
         ...(cell.math&&{math:true}),
         ...(cell.parts&&{parts:parts.map(part=>({from:offset+part.from,to:offset+part.to,protected:part.text.includes('%')}))}),
-        protected:Boolean(cell.dash)||!cell.nested&&/%|\\(?:hspace|vspace|newpage|clearpage|pagebreak|smallskip|medskip|bigskip)\b/.test(cell.text)});
+        protected:Boolean(cell.dash||cell.protected)||!cell.nested&&/%|\\(?:hspace|vspace|newpage|clearpage|pagebreak|smallskip|medskip|bigskip)\b/.test(cell.text)});
     }
     const rowDirectives=metadata.rowDirectives?.[index];
     content.push({type:'tableRow',...(rowDirectives&&{attrs:{longtableRow:rowDirectives}}),content:cells});
@@ -542,7 +542,11 @@ export function serializeTblr(node,serialize) {
 
 export function serializeSourceTable(node,serialize,name) {
   const saved=node.attrs?.[name];if(!saved)return null;
-  if(tableShape(node.attrs)!==saved.shape||JSON.stringify(node.content.map(row=>row.content?.length??0))!==JSON.stringify(saved.rows))return null;
+  // threeparttable's caption/label source ranges are patched separately, so the
+  // shape comparison must use the imported values rather than the edited attrs.
+  const shapeAttrs=saved.captionSource?{...node.attrs,caption:saved.captionSource.title,
+    label:saved.labelSource?saved.labelSource.value:node.attrs.label}:node.attrs;
+  if(tableShape(shapeAttrs)!==saved.shape||JSON.stringify(node.content.map(row=>row.content?.length??0))!==JSON.stringify(saved.rows))return null;
   const cells=node.content.flatMap(row=>row.content??[]),edits=[];
   for(let i=0;i<cells.length;i++) {
     const cell=cells[i],original=saved.cells[i];
@@ -579,9 +583,22 @@ export function serializeSourceTable(node,serialize,name) {
       edits.push({from:part.from,to:part.to,value:tokens.length?'{'+value+'}':value});
     }
   }
+  // threeparttable note text is a non-editable decoration; an explicit text
+  // edit still patches only that note's own source range.
+  for(const item of saved.notes?.items??[]) {
+    if(typeof item.text!=='string'||item.text===item.sourceText)continue;
+    if(!Number.isInteger(item.from)||!Number.isInteger(item.to)||item.from<0||
+       item.to<item.from||item.to>saved.source.length||saved.source.slice(item.from,item.to)!==item.sourceText)return null;
+    edits.push({from:item.from,to:item.to,value:item.text});
+  }
+  if(saved.captionSource&&(node.attrs.caption??'')!==saved.captionSource.title)
+    edits.push({from:saved.captionSource.bodyFrom,to:saved.captionSource.bodyTo,
+      value:node.attrs.caption??''});
+  if(saved.labelSource&&(node.attrs.label??'')!==saved.labelSource.value)
+    edits.push({from:saved.labelSource.from,to:saved.labelSource.to,value:node.attrs.label??''});
   edits.sort((a,b)=>a.from-b.from);
   if(edits.some((edit,i)=>i>0&&edit.from<edits[i-1].to))return null;
   return edits.reverse().reduce((text,e)=>text.slice(0,e.from)+e.value+text.slice(e.to),saved.source);
 }
 
-export {group,trivia,clean,environmentEnd,delimiters};
+export {group,trivia,clean,environmentEnd,delimiters,tableShape};

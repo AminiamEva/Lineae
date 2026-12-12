@@ -1,0 +1,21 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[paperwidth=260pt,paperheight=145pt,margin=30pt]{geometry}
+\setlength{\tabbingsep}{4pt}
+\begin{document}
+\begin{tabbing}
+\hspace{52pt}\=\hspace{72pt}\=\kill
+中文单元格 \> English cell \> $E=mc^2$ \\
+One \> 中文 English $\alpha$ \> Alpha \+ \\
+Indented \> Beta \- \\
+\pushtabs
+\hspace{65pt}\=\hspace{55pt}\=\kill
+Local \> Middle \> Delta \\*
+Kept \> Together \> Zeta \\
+\poptabs
+Restored \> Back \> Eta \\
+Next \> Following \> Theta \\
+Left \> Prefix\hspace{6pt}Label\'Body \` Right\hspace{4pt}Edge \\
+End \> Caf\a'{e} \> Done
+\end{tabbing}
+\end{document}

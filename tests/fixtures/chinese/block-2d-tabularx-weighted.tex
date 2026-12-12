@@ -1,0 +1,12 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{tabularx}
+\renewcommand{\tabularxcolumn}[1]{m{#1}}
+\newcolumntype{N}{>{\hsize=.6\hsize\linewidth=\hsize\raggedright\arraybackslash}X}
+\begin{document}
+\begin{tabularx}{250pt}{@{}N >{\hsize=1.4\hsize\linewidth=\hsize\raggedright\arraybackslash}X l@{}}
+中文单元格 & English cell & 中文 English $\alpha$ \\
+短句 & $E=mc^2$ & Natural \\
+跨列 & \multicolumn{2}{l@{}}{Visible span} \\
+\end{tabularx}
+\end{document}

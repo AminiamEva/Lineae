@@ -4,6 +4,8 @@ import {readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
+import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
+import {bodyColorContext,colorContext} from '../apps/web/latex/colors.mjs';
 import {sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
 import {mathDocumentSource,mathEditorSource} from '../apps/web/latex/math-environments.mjs';
 import {xeMathOptions} from '../apps/web/src/typesetting/paragraph-parameters.mjs';
@@ -182,7 +184,22 @@ const EXPECTED_RAW = new Set([
   'custom-step14-para.tex',                        // provider unresolved in project chain
   'custom-step14-prepareformargin.tex',            // KOMA local example, Raw
   'titlepage-textpos-step11.tex',                  // titlepage-level textpos sample
+  'chinese/block-2d-collcell-raw.tex',             // unknown collectcell display macro stays Raw
 ]);
+
+// The Chinese corpus is compiled by XeLaTeX (see chinese-xelatex.spec.mjs), so
+// its blocks must import through the same definition-aware path the editor
+// uses. The remaining fixtures exercise the engine-neutral fallback.
+function corpusNodes(label, parsed) {
+  if (!label.startsWith('chinese/')) return parsed.blocks.flatMap(raw => importBlocks(raw));
+  const environmentDefinitions = loadEnvironmentDefinitions(parsed.start);
+  let colors = colorContext(parsed.start, environmentDefinitions.packages);
+  return parsed.blocks.flatMap(block => {
+    const nodes = importBlocks(block, {engine: 'xelatex', environmentDefinitions, colors});
+    colors = bodyColorContext(block, colors);
+    return nodes;
+  });
+}
 
 const fixtures = resolve('tests/fixtures');
 function walk(dir) {
@@ -203,7 +220,7 @@ test('every corpus fixture keeps its documented handling tier', () => {
     const source = readFileSync(file, 'utf8');
     const parsed = parseDocument(source) ?? parseDocument(source, {fragment: true});
     assert.ok(parsed, label + ': parses');
-    const nodes = parsed.blocks.flatMap(raw => importBlocks(raw));
+    const nodes = corpusNodes(label, parsed);
     if (label === 'source-fidelity/adjacent-minipage.tex') {
       const box = nodes.find(node => node.attrs?.latexEnvironment === 'minipage');
       assert.equal(box?.attrs.atomicBox, true);

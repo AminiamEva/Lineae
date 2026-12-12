@@ -271,7 +271,7 @@ function parseSpans(pdf, fonts) {
 // Horizontal rule geometry (booktabs/midrule) from the vector PDF. Text
 // bounding boxes cannot tell a top rule from a cell baseline, so the table
 // baselines need the actual stroked paths.
-function parseRules(pdf, pageCount, outDir, name) {
+function parseRules(pdf, pageCount, outDir, name, panels, diagonals) {
   const pages = [];
   for (let page = 1; page <= pageCount; page++) {
     const svgPath = join(outDir, `${name}-${page}.svg`);
@@ -283,30 +283,91 @@ function parseRules(pdf, pageCount, outDir, name) {
     }
     if (!existsSync(svgPath)) { pages.push([]); continue; }
     const svg = readFileSync(svgPath, 'utf8');
-    const rules = [];
+    const rules = [],rectangles=[],diagonalPaths=[];
     for (const match of svg.matchAll(/<path\b([^>]*)\/>/g)) {
       const attrs = attributes(match[1]);
+      if(panels&&!attrs.transform&&attrs.d){
+        const ink=/fill:rgb\(([\d.]+)%,([\d.]+)%,([\d.]+)%\)/.exec(attrs.style??'');
+        const points=/^M\s+([\d.]+)\s+([\d.]+)\s+L\s+([\d.]+)\s+([\d.]+)\s+L\s+([\d.]+)\s+([\d.]+)\s+L\s+([\d.]+)\s+([\d.]+)\s+Z/.exec(attrs.d.trim());
+        if(ink&&points){
+          const [x1,y1,x2,y2,x3,y3,x4,y4]=points.slice(1).map(Number);
+          if(x1===x4&&x2===x3&&y1===y2&&y3===y4){
+            const color='#'+ink.slice(1).map(channel=>Math.round(Number(channel)*255/100).toString(16).padStart(2,'0')).join('');
+            rectangles.push({color,x:Math.min(x1,x2),y:Math.min(y1,y3),width:Math.abs(x2-x1),height:Math.abs(y1-y3)});
+          }
+        }
+      }
       if (!/fill:none/.test(attrs.style || '') || !attrs.d || !attrs.transform) continue;
       const matrix = /matrix\(([^)]+)\)/.exec(attrs.transform);
       const d = /^M\s+(-?[\d.]+)\s+(-?[\d.]+)\s+L\s+(-?[\d.]+)\s+(-?[\d.]+)$/.exec(attrs.d.trim());
       if (!matrix || !d) continue;
       const [a, b, c, d0, e, f] = matrix[1].split(',').map(Number);
       const [x1, y1, x2, y2] = d.slice(1).map(Number);
-      if (Math.abs(y1 - y2) > 1) continue;
       // SVG matrix(a b c d e f): x'=a*x+c*y+e, y'=b*x+d*y+f.
       const yLine = b * x1 + d0 * y1 + f;
       const xLine = a * x1 + c * y1 + e;
       const xLine2 = a * x2 + c * y2 + e;
+      const yLine2 = b * x2 + d0 * y2 + f;
+      const width=Number(/stroke-width:([\d.]+)/.exec(attrs.style || '')?.[1] || 0)*Math.abs(a);
+      const dashedTable=/^block-2d-(?:arydshln|combinations)/.test(name);
+      if (Math.abs(yLine-yLine2) > (dashedTable?.001:1)) {
+        if(diagonals)diagonalPaths.push({x:xLine,y:yLine,x2:xLine2,y2:yLine2,width,
+          color:(/stroke:(rgb\([^)]*\))/.exec(attrs.style)?.[1]??null)});
+        continue;
+      }
       rules.push({
         x: Number(Math.min(xLine, xLine2).toFixed(3)),
         xMax: Number(Math.max(xLine, xLine2).toFixed(3)),
         y: Number(yLine.toFixed(3)),
-        width: Number((Number(/stroke-width:([\d.]+)/.exec(attrs.style || '')?.[1] || 0) * Math.abs(a)).toFixed(3)),
+        width: Number(width.toFixed(3)),
+        ...(panels&&{color:(/stroke:(rgb\([^)]*\))/.exec(attrs.style)?.[1]??null)}),
       });
     }
+    if(name==='block-2d-slashbox'){
+      // In this fixture the first embedded font is the LaTeX picture line
+      // font. XeTeX draws each diagonal as a row of copies of one glyph.
+      const runs=new Map();
+      for(const match of svg.matchAll(/<use xlink:href="#(glyph0-[1-9]\d*)" x="([^"]+)" y="([^"]+)"\/>/g)){
+        if(!runs.has(match[1]))runs.set(match[1],[]);
+        runs.get(match[1]).push({x:Number(match[2]),y:Number(match[3])});
+      }
+      for(const run of runs.values()){
+        const [first,next]=run,last=run.at(-1);
+        if(!next||next.x<=first.x)continue;
+        const dx=next.x-first.x,dy=next.y-first.y;
+        const raise=Math.max(0,dy);
+        diagonalPaths.push({x:first.x,y:first.y-raise,x2:last.x+dx,y2:last.y+dy-raise,
+          width:.4*72/72.27,color:'rgb(0%,0%,0%)'});
+      }
+    }
     pages.push(rules.sort((left, right) => left.y - right.y || left.x - right.x));
+    if(panels)panels.push(rectangles);
+    if(diagonals)diagonals.push(diagonalPaths);
   }
   return pages;
+}
+
+// Decimal columns align the separator's leading edge, so the glyph x position
+// (or the right edge of an unseparated integer) is the contract to compare.
+function parseDecimalAnchors(pdf,pages,outDir,name){
+  const anchors=[];
+  for(let page=1;page<=pages.length;page++){
+    const svgPath=join(outDir,`${name}-${page}.svg`);
+    if(!existsSync(svgPath))continue;
+    const svg=readFileSync(svgPath,'utf8');
+    const glyphs=[...svg.matchAll(/<use xlink:href="#([^"]+)" x="([-\d.]+)" y="([-\d.]+)"\/>/g)]
+      .map(match=>({href:match[1],x:Number(match[2]),y:Number(match[3])}));
+    for(const word of pages[page-1].words){
+      if(word.y>pages[page-1].height/2||word.h<7||!/^[-\u2212]?[.,]?\d+(?:[.,]\d+)?$/.test(word.text))continue;
+      const row=glyphs.filter(glyph=>glyph.y>=word.y-.5&&glyph.y<=word.y+word.h+.5&&
+        glyph.x>=word.x-1&&glyph.x<=word.x+word.w+1).sort((left,right)=>left.x-right.x);
+      if(row.length!==word.text.length)continue;
+      const index=word.text.search(/[.,]/);
+      anchors.push({page,text:word.text,x:word.x,y:word.y,
+        anchor:index>=0?row[index].x:word.x+word.w});
+    }
+  }
+  return anchors;
 }
 
 function compileOne(texPath) {
@@ -332,7 +393,11 @@ function compileOne(texPath) {
   const pages = parseBbox(readFileSync(bboxPath, 'utf8'));
   const fonts = /^pr56-/.test(name) ? parseFonts(pdf) : [];
   const spans = /^pr56-/.test(name) ? parseSpans(pdf, fonts) : [];
-  const rules = /^pr56-visual-table/.test(name) ? parseRules(pdf, pages.length, outDir, name) : [];
+  const panels = /^block-2d-(?:colortbl|arydshln|tabu-styles)/.test(name)?[]:null;
+  const diagonals = /^block-2d-(?:diagbox|slashbox|arydshln|collcell|combinations|tabu-styles)/.test(name)?[]:null;
+  const rules = /^(?:pr56-visual-table|block-2d-(?:baseline|array-outer-rules|booktabs|hhline|nccrules|longtable-(?:rules|widths)|colortbl|tabls|diagbox|slashbox|arydshln|collcell|combinations|dcolumn|desctabular|threeparttable|tabu-(?:target|spread|styles|align|longtabu)))/.test(name)
+    ? parseRules(pdf, pages.length, outDir, name,panels,diagonals) : [];
+  const decimalAnchors = name==='block-2d-dcolumn' ? parseDecimalAnchors(pdf,pages,outDir,name) : null;
   const tocPath = join(outDir, `${name}.toc`);
   const toc = existsSync(tocPath) ? parseToc(readFileSync(tocPath, 'utf8')) : [];
   const logPath = join(outDir, `${name}.log`);
@@ -345,6 +410,9 @@ function compileOne(texPath) {
     pages,
     ...(spans.length ? { fonts, spans } : {}),
     ...(rules.length ? { rules } : {}),
+    ...(panels&&{panels}),
+    ...(diagonals&&{diagonals}),
+    ...(decimalAnchors?.length&&{decimalAnchors}),
     toc,
     probes: diagnostics.probes,
     diagnostics: { missing: diagnostics.missing, overfull: diagnostics.overfull, underfull: diagnostics.underfull },

@@ -1,0 +1,33 @@
+\documentclass[11pt]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{multicol}
+\setlength{\columnseprule}{.4pt}
+\begin{document}
+\section{分栏之前}
+这一段用于建立通栏的行宽，随后比较多栏环境前后的垂直间距。
+
+\begin{multicols}{2}
+	[\textbf{跨栏前言。} 前言必须先跨越整个文本宽度排版，而不是进入某一栏。]
+	中文正文在第一栏中排版，包含足够的文字以形成多行。Alpha beta gamma delta
+	epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau
+	upsilon phi chi psi omega。中文与英文混排时，标点、字距和行距必须保持稳定。
+
+	\begin{enumerate}
+		\item 第一栏中的第一个列表项，内容足够形成一行以上。
+		\item 第二个列表项，包含 alpha beta gamma 等拉丁词语。
+	\end{enumerate}
+
+	\begin{displaymath}
+		\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+	\end{displaymath}
+
+	\columnbreak
+
+	第二栏由强制分栏开始。Alpha beta gamma delta epsilon zeta eta theta iota
+	kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega。再次
+	重复这段混排文字，以确保分栏与断行的位置稳定。
+\end{multicols}
+
+分栏结束后，收尾段落回到整行宽度。Alpha beta gamma delta epsilon zeta eta
+theta。
+\end{document}

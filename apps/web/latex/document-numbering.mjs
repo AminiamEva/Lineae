@@ -14,6 +14,8 @@ function hasNumberedCaption(attrs) {
 import {counterDeclarationAt,applyCounterDeclaration} from './counter-declarations.mjs';
 import {counterProfile,formatCounter} from './counter-profile.mjs';
 import {headingOutline} from './heading-numbering.mjs';
+import {parseEnvironmentDefinitions} from './environment-definitions.mjs';
+import {pifontLabelCode} from './list-numbering.mjs';
 import {numberedMathRows} from './math-environments.mjs';
 import {isAppendixEnvironmentNode} from './appendix-package.mjs';
 import {subfigureConfiguration,subfigureLabel,subfigureSubref} from './subfigure-model.mjs';
@@ -41,6 +43,62 @@ function continuedFloat(node) {
   return /(^|[^A-Za-z])\\ContinuedFloat(?![A-Za-z])/.test(String(source??''));
 }
 
+const LIST_CONTAINER_TYPES=new Set(['orderedList','bulletList','descriptionList']);
+const theoremDeclarationCache=new Map();
+function theoremDeclarations(preamble){
+  const key=String(preamble??'');
+  if(!theoremDeclarationCache.has(key)){
+    let theorems=new Map();
+    try{theorems=parseEnvironmentDefinitions(key).theorems;}catch{theorems=new Map();}
+    theoremDeclarationCache.set(key,theorems);
+  }
+  return theoremDeclarationCache.get(key);
+}
+
+function itemCounterText(style,value){
+  const number=Math.trunc(Number(value)||0);
+  if(style==='alph'||style==='Alph'){
+    let n=Math.max(1,number),text='';
+    while(n>0){const digit=(n-1)%26;text=String.fromCharCode((style==='Alph'?65:97)+digit)+text;n=Math.floor((n-1)/26);}
+    return text;
+  }
+  if(style==='roman'||style==='Roman'){
+    let n=Math.max(0,number),text='';
+    for(const [amount,symbol] of [[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],
+      [50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']]){
+      while(n>=amount){text+=symbol;n-=amount;}
+    }
+    return style==='Roman'?text.toUpperCase():text;
+  }
+  return String(number);
+}
+
+// An enumitem ref can mix the enclosing counters with the item counter, e.g.
+// shortcuts.sty's ref=\textup{\thedefinition.\alph*}. Resolve only the
+// counters and formatting commands the model already owns; unknown control
+// sequences stay opaque rather than being guessed.
+function listRefText(template,ordinal,counters,profile,appendix){
+  if(template==null)return null;
+  let text=String(template);
+  text=text.replace(/\\the([A-Za-z]+)/g,(_,name)=>formatCounter(name,{...counters},profile,appendix));
+  text=text.replace(/\\(arabic|alph|Alph|roman|Roman)\s*\*/g,
+    (_,style)=>itemCounterText(style,ordinal));
+  text=text.replace(/\\(?:textup|textnormal|textrm|textsf|texttt|textmd|textbf|textit|emph|mathrm|operatorname)\s*\{/g,'{');
+  text=text.replace(/\\(?:,|;|:|!|quad|qquad| )/g,' ');
+  text=text.replace(/~|\$/g,' ');
+  text=text.replace(/[{}]/g,'');
+  text=text.replace(/\\([A-Za-z@]+)\s*/g,(match,name)=>name===' '?' ':'');
+  return text.replace(/\s+/g,' ').trim();
+}
+
+function listStartValue(node){
+  const own=node.attrs?.start;
+  if(Number.isFinite(own))return own;
+  const start=node.attrs?.enumitem?.start;
+  if(start?.kind==='literal')return start.value;
+  return 1;
+}
+
 const cache=new WeakMap();
 export function documentNumbers(doc){
  if(cache.has(doc))return cache.get(doc);
@@ -58,8 +116,10 @@ export function documentNumbers(doc){
  profile.formats.subfigure??='\\alph{subfigure}';
  profile.formats.subtable??='\\alph{subtable}';
  const subConfig=subfigureConfiguration(preamble);
+ const theorems=theoremDeclarations(preamble);
  const primary=profile.chapters?'chapter':'section';
  const scopes=[];
+ const listScopes=[];
  const inside=(parent,target)=>{for(let node=parent;node;node=node.parent)if(node===target)return true;return false;};
  const restoreScopes=parent=>{
   while(scopes.length&&!inside(parent,scopes[scopes.length-1].node)){
@@ -70,11 +130,53 @@ export function documentNumbers(doc){
    appendix=scope.savedAppendix;
   }
  };
+ const restoreListScopes=position=>{
+  while(listScopes.length){
+   const scope=listScopes[listScopes.length-1];
+   if(position>=scope.start&&position<scope.end)break;
+   listScopes.pop();
+  }
+ };
  const record=details=>({number:null,page:null,title:'',kind:'label',type:'label',anchor:null,position:null,...details});
  let current=record({});
  const add=(key,details)=>{if(!key)return;const old=labels.find(item=>item.key===key);if(old){Object.assign(old,{ambiguous:true,number:null,page:null,position:null,anchor:null});return;}labels.push({key,...record(details)});};
  doc.descendants((node,position,parent)=>{
   restoreScopes(parent);
+  restoreListScopes(position);
+  if(node.type.name==='theoremBlock'){
+   const kind=node.attrs?.kind;
+   const declaration=theorems.get(kind);
+   if(kind&&kind!=='proof'&&!declaration?.starred){
+    const counter=declaration?.shared??kind;
+    counters[counter]=(counters[counter]??0)+1;
+    current=record({number:formatCounter(counter,{...counters},profile,appendix),
+      title:node.attrs?.title??'',kind:'theorem',type:kind,anchor:`${kind}.${counters[counter]}`});
+   }
+  }
+  if(LIST_CONTAINER_TYPES.has(node.type.name)){
+   const variant=node.attrs?.listVariant;
+   const ref=node.attrs?.enumitem?.ref??null;
+   const pifont=variant?.kind==='pifont'?variant:null;
+   const ordered=node.type.name==='orderedList'&&(ref?.template!=null||Boolean(pifont?.auto));
+   listScopes.push({node,ordered,template:ref?.template??null,
+     ordinal:listStartValue(node)-1,pifont,
+     start:position+1,end:position+1+node.content.size});
+  }else if((node.type.name==='listItem'||node.type.name==='descriptionItem')&&parent){
+   const state=listScopes[listScopes.length-1];
+   if(state&&state.node===parent&&state.ordered&&node.attrs?.itemLabel==null){
+    // \item[explicit] prints the given label without stepping the counter.
+    state.ordinal++;
+    if(state.pifont){
+     const code=pifontLabelCode(state.pifont,state.ordinal);
+     current=record({number:null,title:'',kind:'item',type:'item',position,
+       symbol:code==null?null:{font:state.pifont.font,code}});
+    }else if(state.template!=null){
+     const number=listRefText(state.template,state.ordinal,counters,profile,appendix);
+     current=record({number,title:'',kind:'item',type:'item',position,
+       anchor:number?`item.${number}`:null});
+    }
+   }
+  }
   if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
   if(node.type.name==='appendixStart'){appendix=true;delete profile.formats[primary];counters[primary]=0;counters.section=0;if(!profile.chapters)counters.subsection=0;return false;}
   if(isAppendixEnvironmentNode(node)){
@@ -171,7 +273,11 @@ export function documentNumbers(doc){
     add(node.attrs?.label,childObject);
     return false;
    }
-   if(node.type.name==='label')add(node.attrs.key,current.kind==='label'?{...current,position}:current);
+   if(node.type.name==='label'){
+     if(node.attrs?.command==='linelabel')
+       add(node.attrs.key,record({number:null,title:'',kind:'line',type:'line',position}));
+     else add(node.attrs.key,current.kind==='label'?{...current,position}:current);
+   }
  });
  const result={profile,headings,objects,labels};cache.set(doc,result);return result;
 }

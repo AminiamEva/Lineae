@@ -1,6 +1,6 @@
 import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
 import { importBlock, importBlocks } from '../../latex/blocks.mjs';
-import { listLabel, bulletLabel } from '../../latex/list-numbering.mjs';
+import { listLabel, bulletLabel, bulletMarker } from '../../latex/list-numbering.mjs';
 import { escapeText, textCommands } from '../../latex/inline.mjs';
 import {breakableWordSource} from '../../latex/breakable-word.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
@@ -13,8 +13,10 @@ export {parseTableFloat} from '../../latex/table-floats.mjs';
 import {isChapteredClass} from '../../latex/counter-profile.mjs';
 import {serializeTblr,serializeSourceTable} from '../../latex/tblr.mjs';
 import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
+import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,serializeCustomList} from '../../latex/custom-lists.mjs';
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
+import {serializeMulticolumn} from '../../latex/multicols.mjs';
 
 // MathLive placeholders are editing aids with no LaTeX meaning.
 const withoutPlaceholders = latex => latex.replace(/\\placeholder\{[^{}]*\}/g, '');
@@ -92,6 +94,93 @@ function canonicalChild(parent,child,index,children) {
   const crlf = /\r\n/.test(body);
   return body + (crlf ? '\r\n\r\n' : '\n\n');
 }
+function listItemBody(item, serialize) {
+  const text = serialize(item);
+  if (item.type === 'descriptionItem') {
+    const prefix = '\\item[' + (item.attrs?.term ?? '') + '] ';
+    return text.startsWith(prefix) ? text.slice(prefix.length) : text;
+  }
+  const label = item.attrs?.itemLabel;
+  const prefix = '\\item' + (label == null ? '' : '[' + label + ']') + ' ';
+  return text.startsWith(prefix) ? text.slice(prefix.length) : text;
+}
+
+// A complex enumitem declaration keeps its complete source. Only an item body
+// that still matches its snapshot is patched; any Raw child or noncanonical
+// wrapper returns null so the caller keeps the untouched bytes.
+function serializeSourceList(node, serialize) {
+  const saved = node.attrs?.customListSource;
+  if (!saved || !Array.isArray(saved.items) || (node.content ?? []).length !== saved.count) return null;
+  const edits = [];
+  for (const part of saved.items) {
+    const item = node.content[part.index];
+    if (!item) return null;
+    const current = serialize(item).trim();
+    const original = (part.nodes ?? []).map(serialize).join('').trim();
+    if (current === original) continue;
+    const before = saved.source.slice(part.from, part.to);
+    // A definition-driven item may be written with another command
+    // (\footnote{...}) or emitted by the environment itself (\item[]). Keep the
+    // surrounding bytes and splice only the content inside them.
+    const prefix = part.prefix ?? '';
+    const suffix = part.suffix ?? '';
+    const rawBody = listItemBody(item, serialize).trim();
+    const after = (prefix + rawBody + suffix).trim();
+    // Canonical serialization uses LF even when the saved wrapper is CRLF;
+    // compare normalized text but splice into the original bytes.
+    const normalized = text => text.replace(/\r\n?/g, '\n');
+    if (normalized(before.trim()) === after) continue;
+    const canonicalBefore = part.nodes?.[0]
+      ? (prefix + listItemBody(part.nodes[0], serialize).trim() + suffix).trim() : null;
+    if (canonicalBefore === null || normalized(before.trim()) !== canonicalBefore) return null;
+    if ((item.content ?? []).some(child => child.type === 'raw')) return null;
+    const leading = before.match(/^\s*/)[0];
+    const trailing = before.slice(leading.length).match(/\s*$/)[0];
+    const body = /\r\n/.test(before) ? after.replace(/\n/g, '\r\n') : after;
+    edits.push({from: part.from, to: part.to, value: leading + body + trailing});
+  }
+  return edits.reverse().reduce((source, edit) =>
+    source.slice(0, edit.from) + edit.value + source.slice(edit.to), saved.source);
+}
+
+function storedListSource(node) {
+  const stored = node.attrs?.customListSource?.source;
+  return typeof stored === 'string' ? stored + '\n\n' : null;
+}
+
+function localListOptionsCurrent(node) {
+  const local = node.attrs?.enumitemLocal;
+  if (!local) return true;
+  if (local.label) {
+    if (node.type === 'bulletList') {
+      const expected = bulletMarker(local.label.template);
+      if ((node.attrs.marker ?? null) !== (expected ?? null)) return false;
+    } else if ((node.attrs.labelStyle ?? null) !== (local.label.style ?? null)) {
+      return false;
+    }
+  }
+  if (local.start && (node.attrs.start ?? null) !==
+      (local.start.kind === 'literal' ? local.start.value : null)) return false;
+  return true;
+}
+
+function listOptionText(node, kind) {
+  if (node.attrs?.listOptionsSource != null && localListOptionsCurrent(node)) {
+    return node.attrs.listOptionsSource;
+  }
+  if (kind === 'bullet') {
+    const marker = bulletLabel(node.attrs.marker);
+    return [marker && 'label=' + marker, ...(node.attrs.extraOptions ?? [])].filter(Boolean).join(',');
+  }
+  if (kind === 'ordered') {
+    const label = listLabel(node.attrs.labelStyle);
+    return [label && 'label=' + label,
+      node.attrs.start != null && node.attrs.start !== 1 && 'start=' + node.attrs.start,
+      ...(node.attrs.extraOptions ?? [])].filter(Boolean).join(',');
+  }
+  return (node.attrs?.extraOptions ?? []).join(',');
+}
+
 export function serialize(node) {
   const content = (node.content??[]).some(child=>child.marks?.some(mark=>mark.type==='latexStyle'))
     ? styledInline(node.content)
@@ -107,21 +196,30 @@ export function serialize(node) {
       ? ('\\' + command + '{}').repeat(count) : escapeText(node.text));
     if(node.marks?.some(mark=>mark.type==='typedSpace'))value=value.replaceAll(' ','\\space{}');
     if(node.marks?.some(mark=>mark.type==='breakableWord'))value=breakableWordSource(node.text)??value;
+    // A latexStyle wrapper may already own the command that produced a
+    // decoration mark. Do not write the decoration twice; hyp has no mark at
+    // all, so its visible '-' text is replaced by the command spelling.
+    const latexStack = node.marks?.find(mark => mark.type === 'latexStyle')?.attrs?.stack ?? [];
+    const stackCommands = new Set(latexStack.map(entry => entry?.command).filter(Boolean));
+    const owns = (...names) => names.some(name => stackCommands.has(name));
+    const ulForeEm = latexStack.some(entry => entry?.ulforem);
+    if (owns('hyp')) value = '\\hyp{}';
     // Wrap in a fixed mark order so nesting (and therefore the bytes) does not
     // flip between canonicalizations of the same content.
     const orderedMarks = [...(node.marks ?? [])].sort((a,b)=>String(a.type).localeCompare(String(b.type)));
     for (const mark of orderedMarks) {
       if (mark.type === 'bold') value = '\\textbf{' + value + '}';
-      if (mark.type === 'italic') value = '\\textit{' + value + '}';
-      if (mark.type === 'strike') value = '\\sout{' + value + '}';
-      if (mark.type === 'code') value = '\\texttt{' + value + '}';
-      if (mark.type === 'underline') {
-        const command={double:'uuline',wavy:'uwave'}[mark.attrs?.style]??'underline';
+      if (mark.type === 'italic' && !ulForeEm && !owns('emph','textit','textsl')) value = '\\textit{' + value + '}';
+      if (mark.type === 'strike' && !owns('sout','xout','soul-st')) value = '\\sout{' + value + '}';
+      if (mark.type === 'code' && !owns('textnhtt')) value = '\\texttt{' + value + '}';
+      if (mark.type === 'underline' && !ulForeEm &&
+          !owns('uline','uuline','uwave','dashuline','dotuline','soul-ul')) {
+        const command={double:'uuline',wavy:'uwave',dashed:'dashuline',dotted:'dotuline'}[mark.attrs?.style]??'underline';
         value='\\'+command+'{'+value+'}';
       }
       if (mark.type === 'superscript') value = '\\textsuperscript{' + value + '}';
       if (mark.type === 'subscript') value = '\\textsubscript{' + value + '}';
-      if (mark.type === 'smallcaps') value = '\\textsc{' + value + '}';
+      if (mark.type === 'smallcaps' && !owns('soul-caps')) value = '\\textsc{' + value + '}';
       if (mark.type === 'boxed') value = '\\fbox{' + value + '}';
       if (mark.type === 'circled') value = '\\textcircled{' + value + '}';
       if (mark.type === 'textStyle') {
@@ -201,36 +299,47 @@ export function serialize(node) {
     case 'listOfTables': return '\\listoftables\n\n';
     case 'pageBreak': return '\\newpage\n\n';
     case 'multiColumn': {
+      const saved=serializeMulticolumn(node,serialize);
+      if(saved!==null)return saved;
       const environment=node.attrs.starred?'multicols*':'multicols';
       return '\\begin{'+environment+'}{'+(node.attrs.count??2)+'}\n'+content+'\\end{'+environment+'}\n\n';
     }
-    case 'blockquote': return node.attrs?.environmentSource
+    case 'blockquote': return node.attrs?.tabbingSource
+      ? serializeTabbing(node,serialize)??node.attrs.tabbingSource.source
+      : node.attrs?.environmentSource
       ? serializeTextEnvironment(node,serialize)??node.attrs.environmentSource.source
       : '\\begin{quote}\n' + content + '\\end{quote}\n\n';
     case 'horizontalRule': return '\\hrule\n\n';
     case 'bulletList': {
-      const marker = bulletLabel(node.attrs.marker);
-      const options = [marker && 'label=' + marker, ...(node.attrs.extraOptions??[])].filter(Boolean);
-      const open = '\\begin{itemize}' + (options.length ? '['+options.join(',')+']' : '');
-      return open + '\n' + content + '\\end{itemize}\n\n';
+      const source = serializeSourceList(node, serialize);
+      if (source !== null) return source + '\n\n';
+      const stored = storedListSource(node);
+      if (stored !== null) return stored;
+      const options = listOptionText(node, 'bullet');
+      const environment = node.attrs?.inline ? 'itemize*' : 'itemize';
+      const open = '\\begin{' + environment + '}' + (options ? '['+options+']' : '');
+      return open + '\n' + content + '\\end{' + environment + '}\n\n';
     }
     case 'orderedList': {
       // Step 14: outline.tex's chapters/sections/subsections wrap enumerate in
       // the definition. The instance carries only \item entries, so emit the
       // wrapper name and never an inner enumerate or a sectioning command.
       const custom = node.attrs?.latexEnvironment;
-      if (custom && CUSTOM_LIST_ENVIRONMENTS.has(custom)) {
+      if (custom && (node.attrs?.customList || CUSTOM_LIST_ENVIRONMENTS.has(custom))) {
         const saved = serializeCustomList(node, serialize);
         if (saved !== null) return saved + '\n\n';
         const stored = node.attrs?.customListSource?.source;
         if (typeof stored === 'string') return stored + '\n\n';
         return '\\begin{' + custom + '}\n' + content + '\\end{' + custom + '}\n\n';
       }
-      const label = listLabel(node.attrs.labelStyle);
-      const options = [label && 'label=' + label, node.attrs.start > 1 && 'start=' + node.attrs.start,
-        ...(node.attrs.extraOptions??[])].filter(Boolean);
-      const open = '\\begin{enumerate}' + (options.length ? '['+options.join(',')+']' : '');
-      return open + '\n' + content + '\\end{enumerate}\n\n';
+      const source = serializeSourceList(node, serialize);
+      if (source !== null) return source + '\n\n';
+      const stored = storedListSource(node);
+      if (stored !== null) return stored;
+      const options = listOptionText(node, 'ordered');
+      const environment = node.attrs?.inline ? 'enumerate*' : 'enumerate';
+      const open = '\\begin{' + environment + '}' + (options ? '['+options+']' : '');
+      return open + '\n' + content + '\\end{' + environment + '}\n\n';
     }
     case 'listItem': {
       const body = node.content.some(child => child.type === 'bulletList' || child.type === 'orderedList')
@@ -240,9 +349,14 @@ export function serialize(node) {
       return '\\item' + (label==null?'':'['+label+']') + ' ' + body.trim() + '\n';
     }
     case 'descriptionList': {
-      const options = node.attrs?.extraOptions??[];
-      const open = '\\begin{description}' + (options.length ? '['+options.join(',')+']' : '');
-      return open + '\n' + content + '\\end{description}\n\n';
+      const source = serializeSourceList(node, serialize);
+      if (source !== null) return source + '\n\n';
+      const stored = storedListSource(node);
+      if (stored !== null) return stored;
+      const options = listOptionText(node, 'description');
+      const environment = node.attrs?.inline ? 'description*' : 'description';
+      const open = '\\begin{' + environment + '}' + (options ? '['+options+']' : '');
+      return open + '\n' + content + '\\end{' + environment + '}\n\n';
     }
     case 'descriptionItem': return '\\item[' + node.attrs.term + '] ' + content.trim() + '\n';
     case 'mathBlock': {
@@ -266,12 +380,26 @@ export function serialize(node) {
     }
     case 'ref': return serializeReference(node.attrs,'ref');
     case 'cite': return serializeReference(node.attrs,'cite');
-    case 'footnote': return '\\footnote{' + node.attrs.text + '}';
+    case 'footnote': {
+      const command = node.attrs.command === 'tablefootnote' ? 'tablefootnote' : 'footnote';
+      const number = node.attrs.number == null || node.attrs.number === ''
+        ? '' : '[' + node.attrs.number + ']';
+      return '\\' + command + number + '{' + node.attrs.text + '}';
+    }
+    case 'marginnote': {
+      if (node.attrs.source) return node.attrs.source;
+      const command = node.attrs.command === 'marginpar' ? 'marginpar' : 'marginnote';
+      const left = node.attrs.left == null ? '' : '[' + node.attrs.left + ']';
+      const offset = node.attrs.offset == null ? '' : '[' + node.attrs.offset + ']';
+      return '\\' + command + left + '{' + (node.attrs.text ?? '') + '}' + offset;
+    }
     case 'label': return serializeReference(node.attrs,'label');
     case 'raw': return node.attrs.source;
     case 'hardBreak': return '\\\\\n';
     case 'table': {
+      if(node.attrs.threeparttable)return serializeSourceTable(node,serialize,'threeparttable')??node.attrs.threeparttable.source;
       if(node.attrs.nicematrix)return serializeSourceTable(node,serialize,'nicematrix')??node.attrs.nicematrix.source;
+      if(node.attrs.tabu)return serializeSourceTable(node,serialize,'tabu')??node.attrs.tabu.source;
       if(node.attrs.longtable)return serializeSourceTable(node,serialize,'longtable')??node.attrs.longtable.source;
       if(node.attrs.tblr)return serializeTblr(node,serialize)??node.attrs.tblr.source;
       if(node.attrs.tabularx)return serializeSourceTable(node,serialize,'tabularx')??node.attrs.tabularx.source;
@@ -290,10 +418,23 @@ export function serialize(node) {
       // explicit non-'none' value suppresses the booktabs path.
       const customRules = !border && (node.attrs.topRule || node.attrs.bottomRule ||
         (node.attrs.midRuleMode !== undefined && node.attrs.midRuleMode !== 'none'));
+      const ruleName = rule => /^\\([A-Za-z]+)/.exec(String(rule).trim())?.[1] ?? String(rule).trim();
       node.content.forEach((row, index) => {
-        if (border === 'grid' || border === 'horizontal' || ((border==='outer'||border==='ends') && index===0)) body += '\\hline\n';
-        if (!border && !customRules && node.attrs.booktabs && index === 0) body += '\\toprule\n';
-        if (customRules && index === 0 && node.attrs.topRule) body += '\\toprule\n';
+        const leading = border === 'grid' || border === 'horizontal' || ((border==='outer'||border==='ends') && index===0) ? '\\hline'
+          : !border && !customRules && node.attrs.booktabs && index === 0 ? '\\toprule'
+            : customRules && index === 0 && node.attrs.topRule ? '\\toprule' : null;
+        if (leading) body += leading + '\n';
+        // Rules between authored rows are not re-derived by the border,
+        // booktabs or custom-rule paths, so canonicalization must keep them
+        // instead of silently dropping an intermediate \hline.
+        const generated = leading && ruleName(leading);
+        for (const rule of row.attrs?.rules ?? []) {
+          const name = ruleName(rule);
+          if (generated === name) continue;
+          if (!border && !customRules && node.attrs.booktabs && ['toprule','midrule','bottomrule'].includes(name)) continue;
+          if (customRules && ['toprule','midrule','bottomrule'].includes(name)) continue;
+          body += rule + '\n';
+        }
         body += richTableRow(row,occupied,serialize);
         const mid = node.attrs.midRuleMode;
         if (!border && !customRules && node.attrs.booktabs && index === 0 && node.content.length > 1) body += '\\midrule\n';

@@ -1,0 +1,23 @@
+\documentclass{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumitem}
+\begin{document}
+列表前的中文正文。Alpha beta gamma delta epsilon zeta eta theta。
+
+\begin{enumerate}[label=\chinese*、,ref=\chinese*,leftmargin=*,widest=四]
+	\item AlphaItem 第一项第一段，含有中文和 Latin words so the line wraps and
+	      the continuation returns to the list body edge.
+
+	      ContinuationAlpha 第一项续段，中文继续增长。
+	\item BetaItem 第二项。
+	\item GammaItem 第三项。
+	\item DeltaItem 第四项。
+\end{enumerate}
+
+\begin{description}
+	\item[很长的中文标签超过默认标签盒] DescriptionAlpha 正文从实际标签宽度之后开始。
+	\item[短] DescriptionBeta 短标签。
+\end{description}
+
+结束段落。
+\end{document}

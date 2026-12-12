@@ -186,11 +186,11 @@ export function setFormulaProfile(owner,engine) {
     if(fallback)fallback.textContent=style;
   }
 }
-export function installMathFieldStyle(field, {matchLineHeight = false} = {}) {
+export function installMathFieldStyle(field, {matchLineHeight = false, profileOwner} = {}) {
   const root = field.shadowRoot;
   if (!root) return;
   const doc = field.ownerDocument, Sheet = doc.defaultView?.CSSStyleSheet;
-  const owner=field.closest('[data-paragraph-profile],.ProseMirror')??doc;
+  const owner=profileOwner??field.closest('[data-paragraph-profile],.ProseMirror')??doc;
   const rules=owner.dataset?.paragraphProfile==='xelatex'?mathFieldStyle:commonFieldStyle;
   if ('adoptedStyleSheets' in root && Sheet?.prototype.replaceSync) {
     let sharedStyle = editorStyles.get(owner);
