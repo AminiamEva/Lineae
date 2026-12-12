@@ -1,0 +1,106 @@
+--- a/crates/rtex-core/src/eligibility/scan_envs.rs
++++ b/crates/rtex-core/src/eligibility/scan_envs.rs
+@@ -14,6 +14,13 @@
+             self.push(Reason::UnbalancedEnvironment);
+             return;
+         };
++        // The full capture closes the prose paragraph before placing the float.
++        // Replaying the combined span would append the float's rows to that paragraph.
++        if FLOAT_ENVS.contains(&env.as_str()) && self.env_depth == 0
++            && self.shape == UnitShape::Par && has_content(&text[..begin_pos])
++        {
++            self.push(Reason::EnvironmentBoundary);
++        }
+         self.i = after;
+         if self.block_env_closed_at.is_some() && self.env_depth == 0 {
+             // a second block environment after one closed: still fine (both inside the unit)
+--- a/crates/rtex-core/src/eligibility/tests.rs
++++ b/crates/rtex-core/src/eligibility/tests.rs
+@@ -593,3 +593,11 @@
+     assert!(!pkg.standalone_class);
+     assert!(classify_source("Some text.", &pkg).1.is_empty());
+ }
++
++#[test]
++fn fixed_float_after_text_requires_page_context_even_in_probe_mode() {
++    let src = r"Text.
++\begin{figure}[H]\rule{12pt}{12pt}\caption{Sample}\end{figure}";
++    assert!(classify_source_with(src, &pol(), true).1.contains(&Reason::EnvironmentBoundary));
++    assert!(classify_source_with(r"Ordinary text.", &pol(), true).1.is_empty());
++}
+--- a/crates/rtex-core/src/background/mod.rs
++++ b/crates/rtex-core/src/background/mod.rs
+@@ -181,35 +181,46 @@
+         // again when a pass cites more (an entry whose note cites another entry)
+         if wants_bib && bib_ran_on != bib_now {
+             let tool = if bcf.exists() { "biber" } else { "bibtex" };
+-            let mut cmd = Command::new(tool);
+-            // in the main file's folder, as `latexmk -cd` runs it: a document-relative database
+-            // (`\bibliography{../../refs}`) is found from there; the outputs go to the pass
+-            // directory
+-            cmd.current_dir(&main_dir);
+-            if tool == "biber" {
+-                cmd.arg(format!("--output-directory={}", crate::paths::tex(out_dir)))
+-                    .arg(&jobname);
+-            } else {
+-                // writing the .bbl outside the working directory
+-                cmd.arg(crate::paths::tex(&out_dir.join(&jobname)))
+-                    .env("openout_any", "a")
+-                    .env("MIKTEX_ALLOWUNSAFEOUTPUTFILES", "1");
++            let run = |tool: &str| {
++                let mut cmd = Command::new(tool);
++                if tool == "bibtex8" { cmd.arg("-8"); }
++                // in the main file's folder, as `latexmk -cd` runs it: a document-relative database
++                // (`\bibliography{../../refs}`) is found from there; the outputs go to the pass
++                // directory
++                cmd.current_dir(&main_dir);
++                if tool == "biber" {
++                    cmd.arg(format!("--output-directory={}", crate::paths::tex(out_dir)))
++                        .arg(&jobname);
++                } else {
++                    // writing the .bbl outside the working directory
++                    cmd.arg(crate::paths::tex(&out_dir.join(&jobname)))
++                        .env("openout_any", "a")
++                        .env("MIKTEX_ALLOWUNSAFEOUTPUTFILES", "1");
++                }
++                if let Some(d) = &tl.bin_dir {
++                    crate::paths::prepend_bin_dir(&mut cmd, d);
++                }
++                // .bib and .bst files at the top of the snapshot; biblatex's BibTeX backend
++                // writes its control database (<jobname>-blx.bib) next to the aux file
++                let search = format!(
++                    "{}{sep}{}{sep}",
++                    crate::paths::tex(snapshot_dir),
++                    crate::paths::tex(out_dir),
++                    sep = crate::paths::SEARCH_SEP
++                );
++                cmd.env("BIBINPUTS", &search).env("BSTINPUTS", &search);
++                cmd.output().with_context(|| format!("running {tool}"))
++            };
++            let mut out = run(tool)?;
++            let mut used = tool;
++            // Some MiKTeX BibTeX builds crash on 8-bit bibliography input.
++            if cfg!(windows) && tool == "bibtex" && out.status.code().is_some_and(|code| (code as u32) >> 30 == 3) {
++                used = "bibtex8";
++                out = run(used)?;
+             }
+-            if let Some(d) = &tl.bin_dir {
+-                crate::paths::prepend_bin_dir(&mut cmd, d);
+-            }
+-            // .bib and .bst files at the top of the snapshot; biblatex's BibTeX backend
+-            // writes its control database (<jobname>-blx.bib) next to the aux file
+-            let search = format!(
+-                "{}{sep}{}{sep}",
+-                crate::paths::tex(snapshot_dir),
+-                crate::paths::tex(out_dir),
+-                sep = crate::paths::SEARCH_SEP
+-            );
+-            cmd.env("BIBINPUTS", &search).env("BSTINPUTS", &search);
+-            let out = cmd.output().with_context(|| format!("running {tool}"))?;
+             if !out.status.success() {
+-                log::warn!("{tool} failed: {}", String::from_utf8_lossy(&out.stderr));
++                anyhow::bail!("{used} exited {}: {} {}", out.status,
++                    String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
+             }
+             bib_ran_on = bib_now;
+         }
