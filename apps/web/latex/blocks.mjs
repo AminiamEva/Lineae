@@ -1598,7 +1598,7 @@ export function structuralCommandAt(source,token,engine){
     end:title?.end??(layout?token.index+layout[0].length:overlay?token.index+overlay[0].length:token.end)};
 }
 
-function importSegment(block,options) {
+function importSegment(block,options,recordProse) {
   const inlineParagraph = options.engine === 'xelatex'
     ? importInlineListParagraph(block, options, listConfiguration(options.environmentDefinitions))
     : null;
@@ -1613,6 +1613,11 @@ function importSegment(block,options) {
     }
     if (node) nodes.push(node);
     displayEnd = mathEnd;
+  }
+  function appendText(from,to) {
+    const node=importBlock(block.slice(from,to),options);
+    append(node);
+    if(node?.type==='paragraph')recordProse?.(nodes.at(-1),from,to);
   }
   for (const token of sourceStructure(block)) {
     if (!token.topLevel || token.index<cursor) continue;
@@ -1638,6 +1643,7 @@ function importSegment(block,options) {
       if(prefix.trim()) {
         const before=trivia(prefix)===prefix.length?rawNode(prefix):importBlock(prefix,options);
         append(before);
+        if(before?.type==='paragraph')recordProse?.(nodes.at(-1),cursor,token.index);
         const colors=bodyColorContext(prefix,options.colors);
         if(colors!==options.colors)options={...options,colors};
       }
@@ -1651,14 +1657,13 @@ function importSegment(block,options) {
       continue;
     }
     if (token.kind==='inlineMath' && !supportedMathBody(token.latex)) {
-      append(importBlock(block.slice(cursor,token.index),options));
+      appendText(cursor,token.index);
       append(rawNode(block.slice(token.index,token.end)));
       cursor=token.end;
       continue;
     }
     if (token.kind==='displayMath') {
-      const before=importBlock(block.slice(cursor,token.index),options);
-      append(before);
+      appendText(cursor,token.index);
       const array=delarrayMathNode(block.slice(token.index,token.end),options);
       if(array){append(array);cursor=token.end;continue;}
       if (supportedMathBody(token.latex))
@@ -1673,11 +1678,11 @@ function importSegment(block,options) {
       continue;
     }
     const declaration=counterDeclarationAt(block,token.index);
-    if(declaration){append(importBlock(block.slice(cursor,token.index),options));append({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
+    if(declaration){appendText(cursor,token.index);append({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
     const command=structuralCommandAt(block,token,options.engine);
     if(!command)continue;
     const {toc,title,structural,layout,end}=command;
-    append(importBlock(block.slice(cursor, token.index),options));
+    appendText(cursor,token.index);
     if (toc) append(importBlock(token.value,options));
     else if(structural)append(importBlock(token.value,options));
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
@@ -1689,11 +1694,11 @@ function importSegment(block,options) {
     if(block[cursor]==='\r'&&block[cursor+1]==='\n')cursor+=2;
     else if(block[cursor]==='\n'||block[cursor]==='\r')cursor+=1;
   }
-  append(importBlock(block.slice(cursor),options));
+  appendText(cursor,block.length);
   return nodes;
 }
 
-export function importBlocks(block, options={}) {
+export function importBlocks(block, options={}, recordProse) {
   if((options.environmentDepth??0)>32)return [rawNode(block)];
   const leadingControl = /^\s*(\\[A-Za-z]+\*?(?:\[[^\]]*\])?(?:\{[^{}]*\})?)(?:[ \t]*(?:\r\n|\r|\n)[ \t]*|[ \t]+)([\s\S]+)$/.exec(block);
   if (leadingControl &&
@@ -1745,5 +1750,11 @@ export function importBlocks(block, options={}) {
   const listingSource=block.trim();
   const listing = /^\\begin\{lstlisting\}(?:\[language=([A-Za-z0-9+_-]+)\])?\r?\n([\s\S]*?)\r?\n\\end\{lstlisting\}$/.exec(listingSource);
   if (listing) return [{type:'codeBlock',attrs:{language:listing[1]??null,listingSource},content:listing[2]?[{type:'text',text:listing[2]}]:[]}];
-  return splitParagraphs(block).flatMap(part=>importSegment(part,options));
+  let offset=0;
+  return splitParagraphs(block).flatMap(part=>{
+    const start=offset;
+    offset+=part.length+'\\par'.length;
+    return importSegment(part,options,typeof recordProse==='function'
+      ?(node,from,to)=>recordProse(node,start+from,start+to):null);
+  });
 }

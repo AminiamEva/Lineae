@@ -44,6 +44,7 @@ import {exitProjectHeading} from './project/editing.js';
 import {ProjectDocumentSession} from './project/document-session.mjs';
 import {splicePreamble} from './project/include-document.mjs';
 import {installFloatingToolbar} from './ui/floating-toolbar.js';
+import {applyControlVariants} from './ui/components.mjs';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
 import {visualLineEnd,rememberLineEnd} from './editor/visual-line-end.mjs';
@@ -422,6 +423,7 @@ function browserStorage() {
   try { return window.localStorage; } catch { return null; }
 }
 const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+applyControlVariants(document.documentElement);
 const config = createConfigStore(defaultConfigYaml, {
   storage: browserStorage(),
   isMac,
@@ -1464,10 +1466,6 @@ function missingLyryxStyle() {
     ? ![...files.values()].some(file=>!file.missing&&style(file.path))
     : !projectAssets().some(([path])=>style(path));
 }
-function refreshPackageProblems() {
-  sourceView.updatePackageProblems();
-  documentStatus?.updatePackageProblems();
-}
 const sourceView = createSourceWorkspace({
   configurableKeys: true,
   page: documentPage,
@@ -2427,7 +2425,7 @@ function refreshEngine() {
   const resolved=forcedEngine()??engineSettingsState().result.resolvedEngine;
   if (activeEngine!==resolved) {
     activeEngine=resolved;
-    refreshPackageProblems();
+    sourceView.updatePackageProblems();
     typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
     if(projectFileKind==='tex' && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{(?:subfiles|standalone)\}/.test(documentParts.start))applyPageSetup();
   }
@@ -3617,13 +3615,7 @@ document.addEventListener('keydown', event => {
 
 const footer=document.createElement('footer');footer.className='document-status';
 const statusItems=document.createElement('div');statusItems.className='document-status-items';
-documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview,
-  getSource:()=>projectFileKind==='bib'?'':source(),
-  getEnvironmentDefinitions:()=>currentEnvironmentDefinitions,
-  missingLyryxStyle,
-  showSuggestions:()=>config.value.interface.suggestions,
-  openProblems:()=>{if(sourceView.hidden)setSourceMode(true);else sourceView.focusProblems();},
-});
+documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview});
 const saveProgress=document.createElement('span');
 saveProgress.className='document-status-save';
 saveProgress.setAttribute('role','status');
@@ -4285,7 +4277,7 @@ const statusActions=document.createElement('div');statusActions.className='docum
 statusActions.append(statusItems,paginationButton,modes,zoomControls);
 footer.append(documentStatus.metrics,documentStatus.notices,environment,statusActions);
 document.body.append(footer);
-sourceView.mountStatus(documentStatus.metrics,documentStatus.notices);
+sourceView.mountStatus(documentStatus);
 scale();updatePaginationButton();
 const shortcutPriority=installShortcutPriority({getBindings:()=>config.bindings});
 function nativeProsePosition(paragraph,from,to){
@@ -5154,6 +5146,7 @@ function focusRichMath(field,point){
 ctexControl=installEnableCtex({getSource:ctexEffectiveSource,setEnabled:updateCtexEnabled});
 nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:desktopEngineToggle()||nativeWorkspaceRequested(),documentZoom:Number(zoom.value),
   richEditor:editor.view.dom,
+  reconcileProse:(doc,frame,pages)=>typesetPagination?.reconcileProse(doc,frame,pages),
   titleContext:nativeTitleContext,commitTitle:commitNativeTitle,
   titleBodyParagraph:()=>{
     if(projectExplorer?.active||!nativeTitleContext()?.model?.onlyTitle)return null;
@@ -6025,7 +6018,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
   showTextCommands:field=>showCommands(field,'text'),
 });
 editor.on('update',({transaction})=>nativeTexPreview.refresh(transaction));
-onAssetsChanged(()=>{nativeTexPreview.refresh();refreshPackageProblems();});
+onAssetsChanged(()=>{nativeTexPreview.refresh();sourceView.updatePackageProblems();});
 const compositionController=createCompositionController({
   explorer:()=>projectExplorer,fileKind:()=>projectFileKind,session:projectDocument,
   engine:()=>activeEngine,
@@ -6125,7 +6118,7 @@ documentOutline.panel.addEventListener('lineae-outline-file-navigate',event=>{
 installProjectNavigation({outline:documentOutline.panel,paper,sourceView,editor,getProjection:()=>projection,appendInclude,editIncludeSource});
 const projectWorkspace=new ProjectWorkspaceState();
 let standaloneSession;
-projectExplorer = installProjectExplorer({footer, filePanel:document.querySelector('header .tools'), sessions:{
+projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.problemsDock, filePanel:document.querySelector('header .tools'), sessions:{
   engineChanged:()=>{scheduleEngine();scheduleDesktopTitle();},
   prepareSave:prepareExplicitSave,
   outline:documentOutline,preferences:()=>config.value,
@@ -6200,7 +6193,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
   },
   opened() { templatePicker?.finish(); startPage?.finish(); },
   saved(text) { savedSource = text; sourceView.refresh(); },
-  changed() { nativeTexPreview?.refresh();refreshPackageProblems(); },
+  changed() { nativeTexPreview?.refresh();sourceView.updatePackageProblems(); },
   error:reportFileError,
   end() {
     clearFileConflict();
@@ -7112,8 +7105,12 @@ function updateShortcutHints() {
     const binding=config.bindings.scopes.get(scope)?.find(entry=>entry.command===command);
     control.dataset.tooltipZh=control.dataset.tooltipBaseZh??control.dataset.tooltipZh??'';
     control.dataset.tooltipEn=control.dataset.tooltipBaseEn??control.dataset.tooltipEn??'';
-    if (!binding) continue;
+    if (!binding) {
+      delete control.dataset.tooltipShortcut;
+      continue;
+    }
     const shortcut=[binding.first,binding.second].filter(Boolean).map(format).join(' ');
+    control.dataset.tooltipShortcut=shortcut;
     control.dataset.tooltipZh+=' · '+shortcut;
     control.dataset.tooltipEn+=' · '+shortcut;
   }

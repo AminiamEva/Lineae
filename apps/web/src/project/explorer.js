@@ -16,7 +16,7 @@ import {openAddFilesDialog} from './add-files.js';
 import {listTexTemplates} from '../ui/tex-templates.mjs';
 import {fileConflictKind} from '../editor/file-write.mjs';
 
-export function installProjectExplorer({footer, filePanel, sessions}) {
+export function installProjectExplorer({footer, problemsDock, filePanel, sessions}) {
   let project = null, busy = false, switching = false;
   const expanded = new Set();
 
@@ -65,7 +65,7 @@ export function installProjectExplorer({footer, filePanel, sessions}) {
       searchWasProjectVisible = false;
     },
   });
-  footer.prepend(searchToggle); footer.prepend(toggle);
+  footer.prepend(toggle,problemsDock,searchToggle);
   toggle.onclick = () => { if (search?.isOpen()) search.hide(false); visible(panel.hidden); };
   visible(false);
   function button(parent, label, action, id) {

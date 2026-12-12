@@ -1,5 +1,5 @@
 import {parseDocument} from '../../../latex/document.mjs';
-import {serialize} from '../../editor/latex-codec.js';
+import {importBlocks,serialize} from '../../editor/latex-codec.js';
 
 // All offsets originate in the source being sent to rtex. DOM and ProseMirror
 // positions belong to this snapshot only. Empty editing paragraphs have no ink.
@@ -34,6 +34,24 @@ function generatedBlocks(source, doc) {
   return blocks.map(block => ({...block, from:base + block.from, to:base + block.to}));
 }
 
+// A lossless block may contain several editor nodes. Recover positions
+// from the original parse, including repeated text and explicit TeX
+// paragraph breaks. Cache by immutable source block, never by spelling.
+const proseRangeCache=new WeakMap();
+function groupedProse(block,engine){
+  const cached=proseRangeCache.get(block);
+  if(cached && cached.engine===engine)return cached.prose;
+  const ranges=new Map();
+  const nodes=importBlocks(block.raw,{engine},(node,from,to)=>ranges.set(node,{from,to}));
+  const prose=[];
+  if(nodes.length===block.count)nodes.forEach((node,index)=>{
+    const range=ranges.get(node);
+    if(range)prose.push({index,canonical:serialize(node),...range});
+  });
+  proseRangeCache.set(block,{engine,prose});
+  return prose;
+}
+
 // Capture before awaiting asset reads. A subsequent transaction may reuse an
 // element for its modified paragraph, so retain the immutable text as well.
 export function richSourceMap(view, {path, source, projection, composition, prefix = ''}) {
@@ -43,6 +61,17 @@ export function richSourceMap(view, {path, source, projection, composition, pref
     if (!group) files.set(file, group = {source:bytes, entries:[]});
     if (group.source !== bytes) return;
     const index = new Map(blocks.filter(b => b.count > 0).map(b => [b.index,b]));
+    for(const block of blocks){
+      if(block.count<2 || !block.snapshot || bytes.slice(base+block.from,base+block.to)!==block.raw)continue;
+      const nodes=Array.from({length:block.count},(_,i)=>doc.maybeChild(block.index+i));
+      if(nodes.some(node=>!node) || JSON.stringify(nodes.map(node=>node.toJSON()))!==block.snapshot)continue;
+      for(const range of groupedProse(block,view.dom?.dataset?.paragraphProfile)){
+        const node=nodes[range.index];
+        if(node.type.name!=='paragraph' || serializedBlock(node)!==range.canonical)continue;
+        index.set(block.index+range.index,{from:block.from+range.from,to:block.from+range.to,
+          raw:block.raw.slice(range.from,range.to)});
+      }
+    }
     doc.forEach((node, offset, i) => {
       const list=['orderedList','bulletList','descriptionList'].includes(node.type.name);
       if (!list && !['paragraph','heading','mathBlock','table','raw'].includes(node.type.name)) return;
@@ -108,8 +137,9 @@ export function richSourceMap(view, {path, source, projection, composition, pref
 }
 
 // A span can include a directive (e.g. \newpage). If several editable blocks
-// share one rtex container, only the independent observer can disambiguate it.
-export function bindRichSpans(files, spans) {
+// share one body span, a complete page may disambiguate plain paragraphs by
+// matching all their shaped rows. Other callers still require a unique owner.
+export function bindRichSpans(files, spans, {groupProse=false}={}) {
   const owners = new Map();
   for (const [path,entries] of files ?? []) {
     const ranges = (spans?.[path] ?? []).filter(s => s.kind !== 'Preamble' && s.kind !== 'Trailer').sort((a,b)=>a.range.start-b.range.start);
@@ -118,7 +148,12 @@ export function bindRichSpans(files, spans) {
       while (i<ranges.length && ranges[i].range.end<=entry.start) i++;
       const span=ranges[i];
       if (!span || span.range.start>entry.start || span.range.end<entry.end) continue;
-      owners.set(span.id,owners.has(span.id) ? null : entry);
+      if(!owners.has(span.id)){owners.set(span.id,entry);continue;}
+      const previous=owners.get(span.id);
+      const plain=e=>e?.node?.type.name==='paragraph' && typeof e.text==='string' && e.text.length>0;
+      if(!groupProse || !['Body','Paragraph'].includes(span.kind) || !plain(entry))owners.set(span.id,null);
+      else if(previous?.proseParagraphs)previous.proseParagraphs.push(entry);
+      else owners.set(span.id,plain(previous)?{proseParagraphs:[previous,entry]}:null);
     }
   }
   return owners;

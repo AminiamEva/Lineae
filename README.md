@@ -67,6 +67,8 @@ Organise documents and their resources, work with multiple source files, and ins
 
 <!-- Optional D08: docs/media/dark-mode.png, under Write directly on the page. -->
 
+[Supported LaTeX commands (中文)](docs/supported-commands.md)
+
 ## Getting started
 
 **Web.** Try Lineae at [lineae.aminiam.com](https://lineae.aminiam.com/).

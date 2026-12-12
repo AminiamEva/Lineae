@@ -4520,6 +4520,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   printMedia.addEventListener('change',()=>{if(printMedia.matches&&projection?.waiting)projection.advance(true);renderSheetWindow(true);});
 
   return {
+    reconcileProse(doc,frame,pages) {
+      if(paragraphLayout.reconcileProse(doc,frame,pages))repaginate();
+    },
     setEngine(next) {
       if(typeof next==='string')next=getTypesettingProfile(next);
       paragraphLayout.setProfile(next);
