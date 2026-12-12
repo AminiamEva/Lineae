@@ -74,16 +74,23 @@
   }
 
   const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent);
+  let measurement = 0;
+  async function syncTitlebarHeight() {
+    const request = ++measurement;
+    const height = await invoke('macos_titlebar_height');
+    if (request === measurement && height > 0) {
+      document.documentElement.style.setProperty('--desktop-titlebar-height', height + 'px');
+    }
+  }
+  if (isMac) {
+    window.addEventListener('resize', () => syncTitlebarHeight().catch(reportError));
+  }
   window.lineaeDesktop = {
     isMac,
     get windowControls() { return window.__TAURI__.window.getCurrentWindow(); },
     async setTitle(filename, dirty) {
       await invoke('set_document_title', { filename, dirty });
-      if (isMac) {
-        // AppKit lays out the native buttons again when the window title changes.
-        const height = await invoke('macos_titlebar_height');
-        if (height > 0) document.documentElement.style.setProperty('--desktop-titlebar-height', `${height}px`);
-      }
+      if (isMac) await syncTitlebarHeight();
     },
     onMenuAction: callback => window.__TAURI__.event.listen('lineae-menu-action', event => callback(event.payload)),
     async onCloseRequested(callback) {

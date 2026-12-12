@@ -85,6 +85,7 @@ double lineae_macos_titlebar_height(NSView *webview) {
     if (!button) {
         return 0;
     }
+    [webview.window.contentView.superview layoutSubtreeIfNeeded];
     NSRect contentFrame = [webview convertRect:webview.bounds toView:nil];
     NSRect buttonFrame = [button convertRect:button.bounds toView:nil];
     return 2 * (NSMaxY(contentFrame) - NSMidY(buttonFrame));
