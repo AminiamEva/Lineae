@@ -104,7 +104,6 @@ window.addEventListener('load', async () => {
     if(!title||!caption.querySelector('.ribbon-tabs')||await desktopWindow.isDecorated()!==isMac){
       throw new Error('the ribbon is not integrated with the desktop title bar');
     }
-    if(isMac)await verifyMacWindowMotion(desktopWindow);
     // Linux smoke runs under Xvfb without a window manager.
     if(/^Win/.test(navigator.platform)){
       const maximize=caption.querySelector('[data-window-action=maximize]');
@@ -173,6 +172,7 @@ window.addEventListener('load', async () => {
     await window.lineaeDesktop.setTitle('smoke.tex', false);
     if (await desktopWindow.title() !== 'Lineae - smoke.tex') throw new Error('saved window title not applied');
     if (isMac) {
+      await verifyMacWindowMotion(desktopWindow);
       const height = await invoke('macos_titlebar_height');
       const row = caption.getBoundingClientRect();
       const titleBounds = title.getBoundingClientRect();

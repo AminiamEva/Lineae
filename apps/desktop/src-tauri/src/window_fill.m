@@ -21,8 +21,9 @@ static void animateFrame(NSWindow *window, NSRect frame, bool animateForSmoke) {
     NSValue *target = [NSValue valueWithRect:frame];
     objc_setAssociatedObject(window, &pendingFrameKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-        BOOL animate = animateForSmoke || !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
-        context.duration = animate ? 0.25 : 0;
+        // The smoke WebView observes AppKit through asynchronous IPC on shared runners.
+        context.duration = animateForSmoke ? 1.0 :
+            (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 0.0 : 0.25);
         // Let AppKit commit the frame and the layer-backed view updates together.
         [[window animator] setFrame:frame display:NO];
     } completionHandler:^{
