@@ -10,8 +10,40 @@
 <script src="./locales.js" defer></script>
 <script src="/homepage/src/main.js" defer onerror="document.documentElement.removeAttribute('data-localizing')"></script>
 <style>html[data-localizing] body{visibility:hidden}</style>
-<title>文档 — Lineæ</title>
-<meta name="description" content="Lineæ 文档：三分钟上手，按顶栏顺序的功能参考，以及常见问题。">
+<title>Lineae 文档 · 原生 .tex 与可视化编辑</title>
+<meta name="description" content="学习用 Lineae 打开和保存原生 .tex，在文档与源码视图间切换，编辑公式、参考文献和多文件 LaTeX 项目。">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://lineae.aminiam.com/docs/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lineæ">
+<meta property="og:title" content="Lineae 文档 · 原生 .tex 与可视化编辑">
+<meta property="og:description" content="学习用 Lineae 打开和保存原生 .tex，在文档与源码视图间切换，编辑公式、参考文献和多文件 LaTeX 项目。">
+<meta property="og:url" content="https://lineae.aminiam.com/docs/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://lineae.aminiam.com/homepage/assets/overview.png">
+<meta property="og:image:alt" content="Lineae 编辑器正在排版含数学公式的 LaTeX 文档">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Lineae 文档 · 原生 .tex 与可视化编辑">
+<meta name="twitter:description" content="学习用 Lineae 打开和保存原生 .tex，在文档与源码视图间切换，编辑公式、参考文献和多文件 LaTeX 项目。">
+<meta name="twitter:image" content="https://lineae.aminiam.com/homepage/assets/overview.png">
+<meta name="twitter:image:alt" content="Lineae 编辑器正在排版含数学公式的 LaTeX 文档">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://lineae.aminiam.com/docs/#page",
+  "url": "https://lineae.aminiam.com/docs/",
+  "name": "Lineae 文档 · 原生 .tex 与可视化编辑",
+  "description": "学习用 Lineae 打开和保存原生 .tex，在文档与源码视图间切换，编辑公式、参考文献和多文件 LaTeX 项目。",
+  "inLanguage": "zh-CN",
+  "isPartOf": {
+    "@id": "https://lineae.aminiam.com/#website"
+  },
+  "about": {
+    "@id": "https://lineae.aminiam.com/homepage/#application"
+  }
+}
+</script>
 <link rel="icon" type="image/png" sizes="256x256" href="media/lineae-logo.png">
 <link rel="stylesheet" href="/assets/brand/theme.css">
 <link rel="stylesheet" href="/homepage/src/site-chrome.css">
@@ -322,14 +354,17 @@
       <h3 data-i18n="docs.guide.135">和 Overleaf 上的文档兼容吗？</h3>
       <p data-i18n-html="docs.guide.136">Lineae 直接读写原生 <code>.tex</code>。打开已有文件后，支持的结构进入可视化编辑，暂不支持的命令原样保留，可在源码模式修改；导出的 <code>.tex</code> 或项目 zip 可以直接拿回 Overleaf 编译。注意：经过可视化编辑的源码写法可能被规范化，不保证逐字不变。</p>
 
+      <h3 data-i18n="docs.compare.title">如何在 Lineae、Overleaf 和 LyX 之间选择？</h3>
+      <p data-i18n-html="docs.compare.body">需要分享项目和实时协作时，可以用 <a href="https://docs.overleaf.com/collaborating/sharing-a-project">Overleaf</a>。<a href="https://wiki.lyx.org/FAQ/Compatibility">LyX</a> 使用自己的文档格式，并可导入或导出 LaTeX。如果希望在本地读写原生 <code>.tex</code>，同时用可视化界面编辑正文和公式，可以用 Lineae。</p>
+
       <h3 data-i18n="docs.guide.137">支持中文排版吗？</h3>
       <p data-i18n-html="docs.guide.138">支持。中文按 ctex 文档类与选项（例如 <code>ctexart</code>）和字体设置排版；中西混排的断行、标点压缩、行距与字号都以 XeLaTeX 的实际编译结果为基准。原文若使用自定义中文字体或 xeCJK 设置，请保留导言区对应命令。</p>
 
       <h3 data-i18n="docs.guide.139">能直接导出 PDF 吗？需要安装 TeX 吗？</h3>
-      <p data-i18n-html="docs.guide.140">编辑和排版在浏览器里完成，不需要本地 TeX。导出的是 <code>.tex</code> 或项目 <code>.zip</code>，用本地 XeLaTeX 编译成 PDF。桌面版目前同样不含编译与 PDF 预览，见 <a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/desktop-preview.md" target="_blank" rel="noopener">desktop-preview</a> 的 Deferred 清单。</p>
+      <p data-i18n-html="docs.guide.140">网页版可直接编辑和导出 <code>.tex</code> 或项目 <code>.zip</code>。要从桌面版编译和导出 LuaLaTeX 文档的 PDF，请先安装包含 LuaLaTeX 的 TeX 发行版。<a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/native-tex/README.md">桌面编译说明</a>列出了运行条件。</p>
 
       <h3 data-i18n="docs.guide.141">文档存在哪里？会上传吗？</h3>
-      <p data-i18n="docs.guide.142">网页版没有账号和云端存储：文件由你在本地打开、另存或打包下载，编辑内容只存在于当前页面。只有你主动从链接导入资源时，浏览器才会请求那个链接。</p>
+      <p data-i18n="docs.guide.142">网页版无需账号。编辑在浏览器内完成，文件可保存到设备或打包下载，Lineae 不提供云文档存储。通过链接导入资源时，浏览器会向该链接发出请求。</p>
 
       <h3 data-i18n="docs.guide.143">为什么和编译出的 PDF 仍有细微差别？</h3>
       <p data-i18n-html="docs.guide.144">渲染以真实 XeLaTeX 输出校准，但仍在完善中：复杂宏包、浮动体位置等可能与编译结果不同。已知差异与精度记录在 <a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/dual-engine/ACCURACY_MATRIX.md" target="_blank" rel="noopener">Accuracy matrix</a> 与 <a class="link" href="https://github.com/AminiamEva/Lineae/blob/main/docs/KNOWN_ISSUES.md" target="_blank" rel="noopener">Known issues</a>。</p>

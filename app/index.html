@@ -8,9 +8,81 @@
 <script src="./src/preferences.js"></script>
 <script src="./src/locales.js" defer></script>
 <script src="./src/main.js" defer onerror="document.documentElement.removeAttribute('data-localizing')"></script>
-<title>Lineæ — 像写普通文档一样写 LaTeX</title>
+<title>Lineae（Lineæ）· 开源所见即所得 LaTeX 编辑器</title>
 <link rel="icon" type="image/png" sizes="256x256" href="../assets/brand/lineae-logo.png">
-<meta name="description" content="Lineæ 是一款开源的所见即所得 LaTeX 编辑器：在排好版的文档上直接编辑，文件仍然是原生 .tex。">
+<meta name="description" content="Lineae 是面向学术写作和技术文档的开源 WYSIWYG LaTeX 编辑器。直接在排版视图中编辑正文和公式，在网页和桌面端读写原生 .tex。">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://lineae.aminiam.com/homepage/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lineæ">
+<meta property="og:title" content="Lineae（Lineæ）· 开源所见即所得 LaTeX 编辑器">
+<meta property="og:description" content="Lineae 是面向学术写作和技术文档的开源 WYSIWYG LaTeX 编辑器。直接在排版视图中编辑正文和公式，在网页和桌面端读写原生 .tex。">
+<meta property="og:url" content="https://lineae.aminiam.com/homepage/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://lineae.aminiam.com/homepage/assets/overview.png">
+<meta property="og:image:alt" content="Lineae 编辑器正在排版含数学公式的 LaTeX 文档">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Lineae（Lineæ）· 开源所见即所得 LaTeX 编辑器">
+<meta name="twitter:description" content="Lineae 是面向学术写作和技术文档的开源 WYSIWYG LaTeX 编辑器。直接在排版视图中编辑正文和公式，在网页和桌面端读写原生 .tex。">
+<meta name="twitter:image" content="https://lineae.aminiam.com/homepage/assets/overview.png">
+<meta name="twitter:image:alt" content="Lineae 编辑器正在排版含数学公式的 LaTeX 文档">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://lineae.aminiam.com/#website",
+      "url": "https://lineae.aminiam.com/",
+      "name": "Lineae",
+      "alternateName": "Lineæ"
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://lineae.aminiam.com/homepage/#page",
+      "url": "https://lineae.aminiam.com/homepage/",
+      "name": "Lineae（Lineæ）· 开源所见即所得 LaTeX 编辑器",
+      "description": "Lineae 是面向学术写作和技术文档的开源 WYSIWYG LaTeX 编辑器。直接在排版视图中编辑正文和公式，在网页和桌面端读写原生 .tex。",
+      "inLanguage": "zh-CN",
+      "isPartOf": {
+        "@id": "https://lineae.aminiam.com/#website"
+      },
+      "mainEntity": {
+        "@id": "https://lineae.aminiam.com/homepage/#application"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://lineae.aminiam.com/homepage/#application",
+      "name": "Lineae",
+      "alternateName": "Lineæ",
+      "url": "https://lineae.aminiam.com/",
+      "description": "Lineae 是面向学术写作和技术文档的开源 WYSIWYG LaTeX 编辑器。直接在排版视图中编辑正文和公式，在网页和桌面端读写原生 .tex。",
+      "applicationCategory": "ProductivityApplication",
+      "operatingSystem": "Web browsers, macOS, Windows",
+      "isAccessibleForFree": true,
+      "license": "https://spdx.org/licenses/AGPL-3.0-only.html",
+      "softwareHelp": {
+        "@type": "WebPage",
+        "url": "https://lineae.aminiam.com/docs/"
+      },
+      "mainEntityOfPage": {
+        "@id": "https://lineae.aminiam.com/homepage/#page"
+      }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://lineae.aminiam.com/homepage/#source",
+      "name": "Lineae source code",
+      "codeRepository": "https://github.com/AminiamEva/Lineae",
+      "license": "https://spdx.org/licenses/AGPL-3.0-only.html",
+      "targetProduct": {
+        "@id": "https://lineae.aminiam.com/homepage/#application"
+      }
+    }
+  ]
+}
+</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="./src/site-chrome.css">
 <link rel="stylesheet" href="./src/homepage.css">
@@ -114,13 +186,12 @@
       <button class="carousel-arrow next" type="button" data-carousel="next" aria-label="下一张" data-i18n-aria="ui.next">›</button>
     </div>
     <div class="hero-sub">
-      <p data-i18n="hero.sub1">Lineae 致力于为原生的 .tex 提供更加便捷的编辑体验，将原始的 LaTeX 排版与 Word 一般的编辑体验融会贯通。</p>
-      <p data-i18n="hero.sub2">你可能无法理解这句话的分量，我们换个说法：</p>
-      <p><strong data-i18n="hero.sub3">我们创造了适用于 .tex 的 Word。</strong></p>
+      <p data-i18n="hero.sub1">Lineae 是一款面向学术写作和技术文档的开源所见即所得 LaTeX 编辑器。在排版视图中编辑正文和公式，文件以原生 .tex 格式保存。</p>
     </div>
     <div class="hero-cta">
       <!-- 部署时如需更改「在线试用」地址，改这里即可 -->
       <a class="btn solid" href="https://lineae.aminiam.com/" target="_blank" rel="noopener" data-i18n="cta.try2">在线试用</a>
+      <a class="btn" href="/docs/" data-i18n="nav.docs">文档</a>
       <a class="btn" href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub ↗</a>
       <a class="btn" href="/donate/" data-i18n="cta.donate">捐献</a>
     </div>

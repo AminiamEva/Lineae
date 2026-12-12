@@ -1,9 +1,9 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/assets/brand/lineae-new-dark.png"><img src="apps/web/assets/brand/lineae-new-light.png" alt="Lineæ" width="207" height="96"></picture></p>
 
 <h3 align="center">Write naturally. Typeset beautifully.</h3>
-<p align="center">An open-source WYSIWYG LaTeX editor.</p>
+<p align="center">Lineae is an open-source WYSIWYG LaTeX editor for academic and technical writing with native .tex files.</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/">Try online</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Download</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Report an issue</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/homepage/">Website</a> · <a href="https://lineae.aminiam.com/docs/">User guide</a> · <a href="https://lineae.aminiam.com/">Try online</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Download</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Report an issue</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -22,6 +22,8 @@
 ## About
 
 Lineae is a visual LaTeX editor for academic and technical writing. It brings the familiar editing experience of a word processor to mathematical documents while keeping ordinary `.tex` files at the centre of the workflow.
+
+If you are looking for an Overleaf or LyX alternative for working with local `.tex` files, see the [workflow comparison](https://lineae.aminiam.com/docs/#faq).
 
 The aim is to make the document you edit look like the document you compile. Rather than treating typesetting as a separate preview, Lineae seeks to bring TeX's typography into the editing surface itself. The project is in active development; exact agreement with compiled output is not yet guaranteed.
 
