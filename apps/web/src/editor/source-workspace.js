@@ -155,14 +155,14 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   const suggestions=new Compartment();
   const packages=new Compartment();
   let renderedProblems, problemsLanguage;
-  const diagnostics = () => view?.state.field(problemsState, false)?.entries;
+  const diagnostics = () => view?.state.field(problemsState, false)?.entries ?? null;
   function toggleProblems(open) {
     problemsDock.hidden=!open;
     for(const button of [summary,dockToggle])button.setAttribute('aria-expanded',String(open));
     if(open){
       renderedProblems=undefined;
       refreshProblems();
-      problemsList.querySelector('.tex-problem-jump')?.focus();
+      (problemsList.querySelector('.tex-problem-jump') ?? dockToggle).focus();
     }else{
       problemsList.replaceChildren();
       if(!summary.hidden)summary.focus();
@@ -176,24 +176,19 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     refreshProblems();
   }
   function refreshProblems() {
+    if(panel.hidden)return;
     const entries = diagnostics();
     const language = document.documentElement.lang;
     if (renderedProblems === entries && problemsLanguage === language) return;
     renderedProblems = entries;
     problemsLanguage = language;
-    const hasProblems=Boolean(entries?.length) && !panel.hidden;
-    summary.hidden=!hasProblems;
-    code.toggleAttribute('data-has-problems',hasProblems);
-    if(!hasProblems){
-      if(!problemsDock.hidden)toggleProblems(false);
-      problemsList.replaceChildren();
-      return;
-    }
+    summary.hidden=false;
+    code.toggleAttribute('data-has-problems',Boolean(entries?.length));
     const severityNames={error:t('错误','Error'),warning:t('警告','Warning'),info:t('信息','Info'),suggestion:t('建议','Suggestion')};
     const labels=[];
     const totals=[];
     for(const [severity,name] of Object.entries(severityNames)){
-      const count=entries.filter(entry=>entry.severity===severity).length;
+      const count=entries?.filter(entry=>entry.severity===severity).length ?? 0;
       if(!count)continue;
       const badge=element('span','tex-problem-count');
       badge.dataset.severity=severity;
@@ -204,15 +199,23 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       badge.append(icon(severity),formatted);
       totals.push(badge);
     }
-    summary.replaceChildren(...totals);
-    summary.title=t('源码问题','Source problems')+' · '+labels.join(', ');
+    const heading=t('问题','Problems');
+    const emptyLabel=entries ? t('未发现问题','No problems found') : t('当前文件类型没有可用的诊断','No diagnostics available for this file type');
+    summary.replaceChildren(entries && !entries.length ? heading+' 0' : heading,...totals);
+    summary.title=heading+' · '+(labels.join(', ') || emptyLabel);
     summary.setAttribute('aria-label',summary.title);
     dockToggle.title=t('收起问题窗口','Close Problems');
     dockToggle.setAttribute('aria-label',dockToggle.title);
     if(problemsDock.hidden)return;
     const suggestionsCount = entries?.filter(entry => entry.severity === 'suggestion').length ?? 0;
-    problemsTitle.textContent = t('问题','Problems') + (suggestionsCount ? ' · ' + t(suggestionsCount+' 个建议', suggestionsCount+(suggestionsCount===1?' suggestion':' suggestions')) : '');
+    problemsTitle.textContent = heading + (suggestionsCount ? ' · ' + t(suggestionsCount+' 个建议', suggestionsCount+(suggestionsCount===1?' suggestion':' suggestions')) : '');
     problems.setAttribute('aria-label', problemsTitle.textContent);
+    if(!entries?.length){
+      const empty=element('li','tex-problems-empty');
+      empty.textContent=emptyLabel;
+      problemsList.replaceChildren(empty);
+      return;
+    }
     problemsList.replaceChildren(...(entries ?? []).map(entry => {
       const row = element('li', 'tex-problem');
       row.dataset.severity = entry.severity;

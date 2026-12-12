@@ -72,8 +72,15 @@ module.exports=async function(context,url) {
     await page.locator('input[type=file]').setInputFiles({
       name:'clean.tex',mimeType:'text/plain',buffer:Buffer.from('\\begin{document}\n$x$\n\\end{document}\n'),
     });
-    await status.waitFor({state:'hidden'});
-    await panel.waitFor({state:'hidden'});
+    for(const mode of ['source','split']){
+      await page.locator('[data-source-mode='+mode+']').click();
+      await status.waitFor();
+      assert.equal(await status.textContent(),'Problems 0');
+      await status.click();
+      await panel.getByText('No problems found').waitFor();
+      await page.keyboard.press('Escape');
+      await panel.waitFor({state:'hidden'});
+    }
     await page.locator('[data-source-mode=source]').click();
     const input=page.locator('.tex-code .cm-content');
     await input.click();
