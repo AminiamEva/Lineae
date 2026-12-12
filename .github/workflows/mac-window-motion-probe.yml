@@ -41,8 +41,9 @@ jobs:
               if (width && ![width isEqual:server.lastObject]) [server addObject:width];
             }
             [center removeObserver:listener];
-            fprintf(stderr, "%s AppKit/WebView frames: %s. WindowServer widths: %s\n", name.UTF8String,
-              frames.description.UTF8String, server.description.UTF8String);
+            NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"mode":name, @"appKitAndView":frames, @"windowServer":server} options:0 error:nil];
+            NSString *result = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+            fprintf(stderr,"CI_PROBE %s\n", result.UTF8String);
           }
 
           int main(void) {
@@ -79,4 +80,9 @@ jobs:
           }
           EOF
           xcrun clang -fobjc-arc -fblocks -framework AppKit -framework WebKit -framework CoreGraphics "$RUNNER_TEMP/lineae-window-probe.m" -o "$RUNNER_TEMP/lineae-window-probe"
-          "$RUNNER_TEMP/lineae-window-probe"
+          "$RUNNER_TEMP/lineae-window-probe" 2>&1 | while IFS= read -r result; do
+            printf '%s\n' "$result"
+            case "$result" in
+              CI_PROBE*|SYSTEM_REDUCE_MOTION=*|*'returned after '*) printf '::notice::%s\n' "$result" ;;
+            esac
+          done
