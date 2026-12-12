@@ -326,6 +326,13 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 include_str!("bridge.js")
             )
         });
+    #[cfg(target_os = "macos")]
+    let window = window
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(12.0, 9.0));
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let window = window.decorations(false);
     #[cfg(all(debug_assertions, target_os = "windows"))]
     let window = if typing_check {
         window.initialization_script(include_str!("desktop-typing-check.js"))

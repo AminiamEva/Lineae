@@ -34,6 +34,11 @@ const source = [
     await page.locator('.document-page[data-page-count="2"]').waitFor();
 
     const statusBar = page.locator('.document-status');
+    const chrome = await statusBar.evaluate(footer=>{
+      const bounds=footer.getBoundingClientRect();
+      return {height:bounds.height,gap:bounds.top-document.querySelector('main').getBoundingClientRect().bottom};
+    });
+    assert.deepEqual(chrome,{height:26,gap:4},'The compact bar returns space to the editor');
     const pageLabel = statusBar.locator('.document-status-page');
     const wordLabel = statusBar.locator('.document-status-words');
     const characterLabel = statusBar.locator('.document-status-characters');
@@ -80,14 +85,14 @@ const source = [
         const tabs=[...modes.querySelectorAll('button')];
         const widths=tabs.map(tab=>tab.getBoundingClientRect().width);
         const zoomButtons=[...footer.querySelectorAll('.document-zoom button')].map(button=>button.getBoundingClientRect());
-        const result=[word.top===characters.top,characters.right<=actions.left,
+        const result=[bounds.height===26,word.top===characters.top,characters.right<=actions.left,
           zoomButtons.length===2&&zoomButtons.every(button=>button.width>0&&
             button.left>=modes.getBoundingClientRect().right-1&&button.right<=bounds.right-1),
           tabs.length===3&&tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)&&Math.max(...widths)-Math.min(...widths)<.1];
         notice.textContent=previous.text;notice.hidden=previous.hidden;
         return result;
       });
-      assert.deepEqual(compactStats,[true,true,true,true],`Counts, zoom and mode labels remain visible with a notice at ${width}px`);
+      assert.deepEqual(compactStats,[true,true,true,true,true],`Counts, zoom and mode labels fit the compact bar with a notice at ${width}px`);
       assert.ok(await compileNotice.isVisible(), `The notice remains visible at ${width}px`);
     }
     await compileNotice.evaluate(notice => {

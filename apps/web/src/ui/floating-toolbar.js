@@ -1,4 +1,5 @@
 import {icon} from '../editor/icons.js';
+import {mountDesktopTitlebar} from './desktop-titlebar.js';
 import {t} from './i18n.mjs';
 
 export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide}) {
@@ -25,11 +26,14 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   const next = scrollControl(1);
   tabs.before(tabRow);
   tabRow.append(previous,tabs,button,next);
+  const lifetime = new AbortController();
+  const options = {signal:lifetime.signal};
+  const desktop = window.lineaeDesktop
+    ? mountDesktopTitlebar(header,tabRow,window.lineaeDesktop,lifetime.signal)
+    : null;
   holder.append(ribbon);
   header.append(holder);
 
-  const lifetime = new AbortController();
-  const options = {signal:lifetime.signal};
   let collapsed = false;
   const view = () => sourceView.hidden ? 'document' : sourceView.split ? 'split' : 'source';
   let currentView = view();
@@ -94,6 +98,7 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   tabChanges.observe(tabs,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden']});
   const geometry = new ResizeObserver(() => { measure(); updateTabOverflow(); });
   geometry.observe(holder);
+  if(desktop)geometry.observe(tabRow);
   const mode = new MutationObserver(() => {
     const next = view();
     if (next !== currentView) {
@@ -114,5 +119,6 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   collapse(getAutoHide());
   // Importing preferences is an explicit reset, so the remembered choices go too.
   function refresh() { remembered.clear(); collapse(getAutoHide()); }
-  return {button,show,destroy,refresh,relocalize:label};
+  function relocalize() { label(); desktop?.relocalize?.(); }
+  return {button,show,destroy,refresh,relocalize,desktop};
 }

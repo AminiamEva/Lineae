@@ -24,6 +24,7 @@ async function templateCards(container){
   await page.locator('.ProseMirror').waitFor();
   const ribbon=page.locator('header .ribbon');
   await ribbon.waitFor();
+  assert.equal(await ribbon.locator('.desktop-titlebar').count(),0);
   await page.evaluate(()=>document.fonts.ready);
   const shadowClip=await ribbon.evaluate(element=>{
     const bounds=element.getBoundingClientRect();
@@ -132,8 +133,16 @@ async function templateCards(container){
   await desktop.addInitScript(()=>{
    window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
    window.startTitles=[];
+   window.minimizeRequests=0;
+   let maximized=false;
    window.lineaeDesktop={
     isMac:false,
+    windowControls:{
+     minimize:async()=>{window.minimizeRequests++;},
+     isMaximized:async()=>maximized,
+     toggleMaximize:async()=>{maximized=!maximized;},
+     close:async()=>window.closeRequest(),
+    },
     setTitle:async(name,dirty)=>startTitles.push({name,dirty}),
     onMenuAction:async fn=>{window.menuAction=fn;},
     onCloseRequested:async fn=>{window.closeRequest=fn;},
@@ -157,11 +166,23 @@ async function templateCards(container){
   assert.equal(await desktop.locator('#native-tex-toggle').getAttribute('data-engine'),'xe','A fresh desktop uses XeLaTeX');
   assert.equal(await desktop.locator('.ProseMirror').getAttribute('data-paragraph-profile'),'xelatex');
   assert.equal(await desktop.locator('#native-tex-preview').isVisible(),false);
-  await desktop.locator('#start-page[open]').waitFor();
+  const caption=desktop.locator('.desktop-titlebar');
+  const documentTitle=caption.locator('.desktop-document-title');
+  const startMinimize=desktop.locator('#start-page[open]').getByRole('button',{name:'Minimize',exact:true});
+  await startMinimize.click();
+  assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
   await desktop.keyboard.press('Escape');
   await desktop.locator('#start-page[open]').waitFor({state:'hidden'});
   assert.equal(await desktop.locator('dialog[open]').count(),0,'Dismissing the start page returns to the document');
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));
+  assert.equal(await documentTitle.textContent(),'lineae.tex*');
+  assert.equal(await documentTitle.evaluate(el=>el.previousElementSibling.matches('.ribbon-tab-row')&&
+   el.previousElementSibling.querySelector('.ribbon-tabs[data-pill]')!==null),true,'The animated ribbon tabs precede the document title');
+  assert.equal(await caption.locator('.desktop-titlebar-drag[data-tauri-drag-region]').count(),1);
+  assert.equal(await caption.locator('button[data-tauri-drag-region]').count(),0);
+  await caption.getByRole('button',{name:'Maximize',exact:true}).click();
+  await caption.getByRole('button',{name:'Restore window',exact:true}).click();
+  await caption.getByRole('button',{name:'Maximize',exact:true}).waitFor();
   await desktop.locator('#settings-open').click();
   assert.equal(await desktop.locator('[data-setting="typesetting.defaultEngine"]').inputValue(),'xelatex');
   await desktop.locator('#settings-close').click();
@@ -202,6 +223,14 @@ async function templateCards(container){
   assert.ok(startBounds&&exportBounds&&startBounds.y+startBounds.height<=exportBounds.y,'Start page and Export PDF use separate rows');
   await desktop.setViewportSize({width:390,height:900});
   await desktop.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const titleBounds=await documentTitle.boundingBox();
+  const [tabsBounds,closeBounds]=await Promise.all([
+   caption.locator('.ribbon-tab-row').boundingBox(),caption.getByRole('button',{name:'Close window'}).boundingBox(),
+  ]);
+  assert.ok(tabsBounds.x+tabsBounds.width<=titleBounds.x&&titleBounds.x+titleBounds.width<closeBounds.x&&
+   closeBounds.x+closeBounds.width<=390,'Narrow title bars keep the filename and window buttons visible');
+  await caption.getByRole('button',{name:'Scroll toolbar tabs right'}).click();
+  assert.ok(await caption.locator('.ribbon-tabs').evaluate(el=>el.scrollLeft>0));
   await revealRibbonControl(desktop,'file-document',exportPdf);
   assert.equal(await startControl.isVisible(),true,'Both commands are accessible from the narrow File ribbon');
   await desktop.keyboard.press('Escape');
@@ -217,13 +246,11 @@ async function templateCards(container){
   await desktop.locator('[data-source-mode=source]').click();
   const desktopSource=desktop.locator('.cm-content');
   await desktopSource.click();await desktop.keyboard.press('Control+End');await desktop.keyboard.insertText('% Keep this draft');
-  await desktop.evaluate(()=>{
-    window.exitRequests=0;
-    menuAction('new');
-  });
+  await desktop.evaluate(()=>{window.exitRequests=0;});
+  await caption.getByRole('button',{name:'Close window'}).click();
   const confirmation=desktop.locator('.save-changes-dialog[open]');
   await confirmation.waitFor();
-  await desktop.evaluate(()=>{closeRequest();menuAction('quit');});
+  await desktop.evaluate(()=>{closeRequest();menuAction('new');menuAction('quit');});
   await desktop.waitForTimeout(100);
   assert.match(await desktopSource.textContent(),/Keep this draft/,'Draft must survive while the desktop prompt is pending');
   assert.equal(await confirmation.count(),1);
@@ -238,6 +265,7 @@ async function templateCards(container){
   await desktop.goto(url+'/?finder=1&native-workspace=1');
   await desktop.locator('.ProseMirror').getByText('Opened from Finder',{exact:true}).waitFor({state:'attached'});
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='finder.tex'&&!dirty));
+  assert.equal(await documentTitle.textContent(),'finder.tex');
   const repeated='好了朱墨涵坏坏感觉没有那么'.repeat(40);
   const wrappedSource='\\documentclass[UTF8]{ctexart}\n\\usepackage[margin=22.3mm,paperwidth=12.2cm]{geometry}\n\\begin{document}\n前页\n\\newpage\n\n'+repeated+'\n\\end{document}';
   await desktop.locator('input#file').setInputFiles({name:'wrapped.tex',mimeType:'text/plain',buffer:Buffer.from(wrappedSource)});
