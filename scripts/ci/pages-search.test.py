@@ -1,6 +1,8 @@
 """Check Pages deployment deltas without sending an IndexNow request."""
 
+from contextlib import redirect_stdout
 import importlib.util
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -17,7 +19,7 @@ spec.loader.exec_module(search)
 
 class PagesSearchTest(unittest.TestCase):
     def test_first_deploy_unchanged_build_edit_and_removal(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()):
             site = Path(directory) / "site"
             logo = Path("assets/brand/lineae-logo.png")
             (site / logo.parent).mkdir(parents=True)

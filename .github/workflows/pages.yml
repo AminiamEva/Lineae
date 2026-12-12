@@ -74,7 +74,7 @@ jobs:
     if: ${{ !cancelled() && ((inputs.validated && needs.web.result == 'skipped') || needs.web.result == 'success') }}
   indexnow:
     needs: deploy
-    if: needs.deploy.outputs.search_changed == 'true'
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.search_changed == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
