@@ -4,9 +4,9 @@
 // explicit \addcontentsline entries stay explicit source records. Rendering and
 // CSS are intentionally untouched.
 import { headingOutline } from './heading-numbering.mjs';
-import { counterProfile } from './counter-profile.mjs';
+import { counterProfile, classDeclaration } from './counter-profile.mjs';
 import { documentNumbers } from './document-numbering.mjs';
-import { declaredPackages } from './packages.mjs';
+import { declaredPackages, packageDeclarations, readOptionList } from './packages.mjs';
 import { resolveChineseProfile } from './chinese-profile.mjs';
 import {
   appendixConfiguration, endnotesConfiguration, isAppendixEnvironmentNode,
@@ -530,11 +530,49 @@ function applyTocloftDefaults(style, chapters) {
     set('subtable', '3.8em', '2.5em', dots);
   }
 }
+// tocbasic keys: every patch name the package knows (other spellings are
+// ignored with a warning, e.g. the manual's singular listofigure), the
+// accumulated enablepatch flags, and the caption keys added in 3.46. A bare
+// tablecaptionabove means true. The chapter patch is only installed outside
+// KOMA classes; current tocbasic aborts on it inside them instead of warning.
+const TOCBASIC_PATCHES = ['all', 'starttoc', 'chapter', 'chapter*', 'listoffigures', 'listoftables', 'caption'];
+const KOMA_CLASSES = /^scr(?:artcl|book|reprt|guide|lttr2)$/i;
+export function tocbasicProfile(preamble = '') {
+  const records = packageDeclarations(preamble).filter(record => record.name === 'tocbasic');
+  const profile = {
+    present: records.length > 0,
+    patches: Object.fromEntries(TOCBASIC_PATCHES.map(name => [name, false])),
+    unknown: [],
+    tableCaptionAbove: null,
+    komaClass: KOMA_CLASSES.test(classDeclaration(preamble).rawClassName),
+    diagnostics: [],
+  };
+  for (const record of records) {
+    if (record.opaque || !record.optionsRaw) continue;
+    for (const option of readOptionList(record.optionsRaw)) {
+      if (option.key === 'enablepatch' || option.key === 'disablepatch') {
+        const enable = option.key === 'enablepatch';
+        for (const name of String(option.value ?? '').replace(/[{}]/g, '').split(',')) {
+          const patch = name.trim();
+          if (!patch) continue;
+          if (Object.hasOwn(profile.patches, patch)) profile.patches[patch] = enable;
+          else profile.unknown.push({ name: patch, enable });
+        }
+      } else if (option.key === 'tablecaptionabove') {
+        profile.tableCaptionAbove = option.value !== 'false';
+      }
+    }
+  }
+  if (profile.patches.chapter && profile.komaClass)
+    profile.diagnostics.push({ reason: 'KOMA classes do not take the chapter patch; tocbasic aborts on it' });
+  return profile;
+}
 export function resolveListStyle(preamble, kind = 'toc', { chapters = false } = {}) {
   const packages = declaredPackages(preamble);
   const style = {
     kind,
     packages: { titletoc: packages.has('titletoc'), tocloft: packages.has('tocloft'), tocdata: packages.has('tocdata') },
+    tocbasic: tocbasicProfile(preamble),
     dot: '.',
     dotsep: 4.5,
     pageWidth: null,

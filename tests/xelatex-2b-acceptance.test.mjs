@@ -1,6 +1,7 @@
-// 2B steps 1-5: the block inventory, lossless class/package option views, the
+// 2B steps 1-6: the block inventory, lossless class/package option views, the
 // memoir fragment diagnostics, definition ownership, the KOMA/memoir page
-// register model and the KOMA heading/parskip/numbering/titlepage semantics.
+// register model, the KOMA heading/parskip/numbering/titlepage semantics and
+// the tocbasic patch/caption keys.
 // Later steps extend this file; every D/P/E row of the breakdown is accounted
 // for here.
 import test from 'node:test';
@@ -13,7 +14,7 @@ import {fileURLToPath} from 'node:url';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {classDeclaration,counterProfile,fragmentClassOptions} from '../apps/web/latex/counter-profile.mjs';
 import {headingOutline} from '../apps/web/latex/heading-numbering.mjs';
-import {buildTocModel} from '../apps/web/latex/toc-model.mjs';
+import {buildTocModel,tocbasicProfile,resolveListStyle} from '../apps/web/latex/toc-model.mjs';
 import {readGlobalColumns} from '../apps/web/latex/columns.mjs';
 import {readOptionList,packageDeclarations} from '../apps/web/latex/packages.mjs';
 import {parseEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
@@ -594,3 +595,284 @@ test('step 5 three-way titles, chapter prefix and endperiod reach the PDF',
     assert.ok(mark269.includes('1 Short Chapter'),'D269 header mark');
   }finally{rmSync(directory,{recursive:true,force:true});}
 });
+
+// Step 6 tocbasic: the option surface keeps every enablepatch name the package
+// knows, records unknown spellings without fixing them, and only the 3.46+
+// caption keys change caption placement.
+const tocbasicFixture=JSON.parse(readFileSync(fixture('step6-tocbasic.json'),'utf8'));
+
+test('step 6 tocbasic keeps patches, unknown names and caption keys apart',()=>{
+  assert.equal(Object.keys(tocbasicFixture.rows).length,8);
+  for(const [id,row] of Object.entries(tocbasicFixture.rows)){
+    const profile=tocbasicProfile(row.preamble);
+    const patches=Object.fromEntries(Object.keys(profile.patches)
+      .map(name=>[name,row.patches.includes(name)]));
+    assert.deepEqual(profile.patches,patches,id+' patches');
+    assert.deepEqual(profile.unknown,row.unknown,id+' unknown');
+    assert.equal(profile.tableCaptionAbove,row.tableCaptionAbove,id+' caption above');
+    assert.equal(profile.komaClass,row.komaClass,id+' koma');
+    assert.equal(profile.present,true,id+' present');
+    // The TOC model carries the same profile instead of reinterpreting it.
+    assert.deepEqual(resolveListStyle(row.preamble,'lof').tocbasic,profile,id+' list style');
+    // The original package option text stays byte-for-byte, braces included.
+    const [,options]=/\\usepackage(\[[^\]]*\])?\{tocbasic\}/.exec(row.preamble);
+    const record=packageDeclarations(row.preamble).find(item=>item.name==='tocbasic');
+    assert.equal(record.optionsRaw,options?options.slice(1,-1):null,id+' options');
+  }
+  // The manual's singular listofigure never enables listoffigures; two
+  // enablepatch keys accumulate instead of overwriting each other.
+  const p585=tocbasicProfile(tocbasicFixture.rows.P585.preamble);
+  assert.equal(p585.patches.listoffigures,false);
+  const p589=tocbasicProfile(tocbasicFixture.rows.P589.preamble);
+  assert.equal(p589.patches.chapter&&p589.patches.listoffigures,true);
+  // KOMA classes refuse the chapter patch; the diagnostic carries that fact.
+  const koma=tocbasicProfile(tocbasicFixture.rows.KOMA.preamble);
+  assert.equal(koma.diagnostics.length,1);
+  assert.match(koma.diagnostics[0].reason,/chapter patch/);
+});
+
+// One \typeout line per key so log wrapping cannot split a value. \in@ does
+// not expand its macro argument, so each call is pre-expanded under \edef.
+const step6Probe=String.raw`\makeatletter
+\AtBeginDocument{%
+\typeout{KX tb=\csname ver@tocbasic.sty\endcsname}%
+\edef\lineae@lo{\meaning\listoffigures}%
+\edef\lineae@a{\noexpand\in@{\string\listoftoc}{\lineae@lo}}\lineae@a
+\ifin@\typeout{KX lolist=1}\else\typeout{KX lolist=0}\fi
+\edef\lineae@b{\noexpand\in@{\string\@starttoc}{\lineae@lo}}\lineae@b
+\ifin@\typeout{KX lostart=1}\else\typeout{KX lostart=0}\fi
+}
+\makeatother
+`;
+const step6BookBody=String.raw`\begin{document}
+\tableofcontents
+\listoffigures
+\listoftables
+\chapter{Alpha}
+\section{Alpha One}
+Text alpha.
+\begin{figure}[h]\centering\rule{1cm}{1cm}\caption{Fig Alpha}\end{figure}
+\begin{table}[h]\centering\begin{tabular}{c}x\end{tabular}\caption{Tab Alpha}\end{table}
+\chapter{Beta}
+\section{Beta One}
+Text beta.
+\begin{figure}[h]\centering\rule{1cm}{1cm}\caption{Fig Beta}\end{figure}
+\begin{table}[h]\centering\begin{tabular}{c}y\end{tabular}\caption{Tab Beta}\end{table}
+\end{document}
+`;
+function step6LogRecord(log){
+  const record={};
+  for(const line of log.split(/\r?\n/)){
+    if(!line.startsWith('KX '))continue;
+    const pair=line.slice(3),eq=pair.indexOf('=');
+    if(eq<0)continue;
+    record[pair.slice(0,eq).trim()]=pair.slice(eq+1).trim();
+  }
+  return record;
+}
+
+test('step 6 tocbasic patches reproduce the measured book behavior',{skip:!haveXeLaTeX()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const patched=['P586','P589','P590'];
+  const chapterPatch=['P585','P586','P588','P589'];
+  let p261Text=null;
+  try{
+    for(const id of ['P261','P585','P586','P588','P589','P590']){
+      const file='s6-'+id+'.tex';
+      writeFileSync(join(directory,file),
+        tocbasicFixture.rows[id].preamble+'\n'+step6Probe+step6BookBody);
+      for(let pass=0;pass<2;pass++){
+        const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error',file],
+          {cwd:directory,encoding:'utf8'});
+        assert.equal(result.status,0,id+'\n'+result.stdout+result.stderr);
+      }
+      const log=readFileSync(join(directory,file.replace(/\.tex$/,'.log')),'utf8');
+      const lof=readFileSync(join(directory,file.replace(/\.tex$/,'.lof')),'utf8');
+      const lot=readFileSync(join(directory,file.replace(/\.tex$/,'.lot')),'utf8');
+      const version=/Package: tocbasic [^ ]+ v([\d.]+)/.exec(log);
+      assert.equal(version?.[1],tocbasicFixture.oracle.version,id+' tocbasic version');
+      // Only enablepatch=chapter asks for the dangerous note; the singular
+      // listofigure is warned and ignored verbatim, typo included.
+      assert.equal(log.includes(tocbasicFixture.oracle.chapterInfo),chapterPatch.includes(id),id+' chapter info');
+      assert.equal(log.includes(tocbasicFixture.oracle.unknownWarning),id==='P585',id+' unknown patch');
+      const record=step6LogRecord(log);
+      assert.equal(record.lolist,patched.includes(id)?'1':'0',id+' listoffigures meaning');
+      assert.equal(record.lostart,patched.includes(id)?'0':'1',id+' @starttoc meaning');
+      // book.cls already writes the chapter skip into both float lists; the
+      // tocbasic chapter patch must not double it.
+      assert.equal((lof.match(/\\addvspace/g)||[]).length,2,id+' lof skip');
+      assert.equal((lot.match(/\\addvspace/g)||[]).length,2,id+' lot skip');
+      // The patched \listoffigures goes through \listoftoc and leaves its end
+      // marker in the lof only; listoftables was never enabled.
+      assert.equal(lof.includes(tocbasicFixture.oracle.endMarker),patched.includes(id),id+' lof end marker');
+      assert.equal(lot.includes(tocbasicFixture.oracle.endMarker),false,id+' lot end marker');
+      if(havePdftotext()&&(id==='P261'||id==='P586')){
+        // The list patch keeps the rendered list identical.
+        const pdf=spawnSync(pdftotext,['-layout',file.replace(/\.tex$/,'.pdf'),'-'],
+          {cwd:directory,encoding:'utf8'});
+        const pageText=String(pdf.stdout).replace(/\f/g,'').replace(/[ \t]+$/gm,'').trim();
+        if(id==='P261')p261Text=pageText;
+        else assert.equal(pageText,p261Text,id+' PDF layout');
+      }
+    }
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+// P587: enablepatch=caption plus tablecaptionabove. Without the caption
+// package the patch only swaps \abovecaptionskip/\belowcaptionskip, so the
+// already written caption moves 10pt closer to the tabular.
+test('step 6 tablecaptionabove swaps the caption gap in the real PDF',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const body=String.raw`\begin{document}
+\begin{table}[h]\centering
+\begin{tabular}{c}CELLONE\end{tabular}
+\caption{Tab Base}
+\end{table}
+\end{document}
+`;
+  const rows=[
+    ['CAP0','\\documentclass{article}'],
+    ['CAP1',tocbasicFixture.rows.P587.preamble],
+    ['CAP2','\\documentclass{article}\n\\usepackage[enablepatch=caption]{tocbasic}'],
+  ];
+  let cap0Gap=null;
+  const gapOf=name=>{
+    const result=spawnSync(pdftotext,['-bbox',name+'.pdf','-'],
+      {cwd:directory,encoding:'utf8'});
+    const words=[...String(result.stdout).matchAll(
+      /<word xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">([^<]*)<\/word>/g)]
+      .map(([,yMin,yMax,text])=>({text,yMin:Number(yMin),yMax:Number(yMax)}));
+    const cell=words.find(word=>word.text==='CELLONE');
+    const caption=words.find(word=>word.text==='Tab');
+    assert.ok(cell&&caption,name+' bbox words');
+    return caption.yMin-cell.yMax;
+  };
+  try{
+    for(const [id,head] of rows){
+      writeFileSync(join(directory,id+'.tex'),head+'\n'+body);
+      for(let pass=0;pass<2;pass++){
+        const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error',id+'.tex'],
+          {cwd:directory,encoding:'utf8'});
+        assert.equal(result.status,0,id+'\n'+result.stdout+result.stderr);
+      }
+      const log=readFileSync(join(directory,id+'.log'),'utf8');
+      const version=/Package: tocbasic [^ ]+ v([\d.]+)/.exec(log)?.[1]??'0';
+      // The caption keys exist since 3.46; older tocbasic rejects them, so the
+      // version decides which real behavior is asserted.
+      if(id==='CAP1'&&version.localeCompare('3.46','en',{numeric:true})<0){
+        assert.match(log,/Unknown key|undefined/i,id+' old tocbasic');
+        continue;
+      }
+      const gap=gapOf(id);
+      if(id==='CAP0')cap0Gap=gap;
+      else if(id==='CAP1')
+        assert.ok(Math.abs((cap0Gap-gap)-tocbasicFixture.oracle.captionGapPt)<0.6,
+          id+' caption gap '+gap.toFixed(2));
+      else assert.ok(Math.abs(gap-cap0Gap)<0.6,id+' caption gap '+gap.toFixed(2));
+    }
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+// The installed tocbasic 3.49.2 calls an undefined \msg_warn on KOMA hosts:
+// enablepatch=chapter aborts instead of warning. The model already reports it.
+test('step 6 KOMA classes refuse the chapter patch like the installed tocbasic',
+  {skip:!haveXeLaTeX()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    writeFileSync(join(directory,'KOMA.tex'),
+      '\\documentclass{scrbook}\n\\usepackage[enablepatch=chapter]{tocbasic}\n'+
+      '\\begin{document}\nText.\n\\end{document}\n');
+    const result=spawnSync('xelatex',['-interaction=nonstopmode','KOMA.tex'],
+      {cwd:directory,encoding:'utf8'});
+    const log=readFileSync(join(directory,'KOMA.log'),'utf8');
+    const version=/Package: tocbasic [^ ]+ v([\d.]+)/.exec(log)?.[1];
+    if(version===tocbasicFixture.oracle.version){
+      assert.notEqual(result.status,0,'KOMA chapter patch must abort');
+      assert.match(log,/\\msg_warn:nnnn/);
+      assert.match(log,/dangerous-patch/);
+    }else{
+      assert.ok(result.status===0||/dangerous chapter patch/.test(log),'KOMA chapter patch');
+    }
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+// Bilingual chapter/float lists: the list patch must leave page numbers and
+// hyperref anchors stable across edits, and the optional chapter argument must
+// keep feeding the TOC slot while the mandatory title stays in the body.
+const step6Chinese=chapter2=>String.raw`\documentclass[UTF8,fontset=fandol]{ctexbook}
+\usepackage[enablepatch={chapter,listoffigures}]{tocbasic}
+\usepackage{hyperref}
+\begin{document}
+\tableofcontents
+\listoffigures
+\listoftables
+\chapter[短章一]{第一章 中文标题}
+\section[Short One]{第一节 混排 Mixed Section}
+正文中文 Latin text.
+\begin{figure}[h]\centering\rule{1cm}{1cm}\caption{中文图题 Mixed caption}\end{figure}
+\begin{table}[h]\centering\begin{tabular}{c}x\end{tabular}\caption{表题 Table caption}\end{table}
+\chapter{`+chapter2+String.raw`}
+\section{第二节 English Section}
+More text. 更多文字。
+\begin{figure}[h]\centering\rule{1cm}{1cm}\caption{Second figure}\end{figure}
+\end{document}
+`;
+const step6ListTokens=text=>text.split(/\r?\n/)
+  .filter(line=>line.startsWith('\\contentsline'))
+  .map(line=>{
+    const match=/\}\{(\d+)\}\{([^}]*)\}%?$/.exec(line.trim());
+    return match?match[1]+'|'+match[2]:line.trim();
+  });
+
+test('step 6 tocbasic lists survive bilingual edits and stable recompiles',
+  {skip:!haveXeLaTeX()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const compile=name=>{
+    const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error',name+'.tex'],
+      {cwd:directory,encoding:'utf8'});
+    assert.equal(result.status,0,name+'\n'+result.stdout+result.stderr);
+  };
+  try{
+    const first=step6Chinese('第二章 混合 Chapter Two');
+    // Byte-identical editor round-trip before any compile.
+    const parsed=parseDocument(first);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,first,'round-trip');
+    writeFileSync(join(directory,'CH.tex'),first);
+    compile('CH');compile('CH');
+    const toc2=readFileSync(join(directory,'CH.toc'),'utf8');
+    const lof2=readFileSync(join(directory,'CH.lof'),'utf8');
+    const lot2=readFileSync(join(directory,'CH.lot'),'utf8');
+    compile('CH');
+    assert.equal(readFileSync(join(directory,'CH.toc'),'utf8'),toc2,'toc stable');
+    assert.equal(readFileSync(join(directory,'CH.lof'),'utf8'),lof2,'lof stable');
+    // ctex puts the chapter string into the TOC slot; the optional argument
+    // fills it, and the mandatory title stays only in the body.
+    assert.match(toc2,/\\numberline \{第一章\\hspace \{\.3em\}\}短章一\}\{\d+\}\{chapter\.1\}/);
+    assert.match(toc2,/\\numberline \{1\.1\}Short One\}\{\d+\}\{section\.1\.1\}/);
+    assert.match(toc2,/第二章 混合 Chapter Two\}\{\d+\}\{chapter\.2\}/);
+    assert.match(toc2,/\\numberline \{2\.1\}第二节 English Section\}\{\d+\}\{section\.2\.1\}/);
+    assert.match(lof2,/中文图题 Mixed caption\}\}\{\d+\}\{figure\.1\.1\}/);
+    assert.match(lof2,/Second figure\}\}\{\d+\}\{figure\.2\.1\}/);
+    // ctexbook writes the chapter skip itself; the list patch only adds its
+    // end marker to the lof, never the lot.
+    assert.equal((lof2.match(/\\addvspace/g)||[]).length,2);
+    assert.equal((lot2.match(/\\addvspace/g)||[]).length,2);
+    assert.ok(lof2.includes(tocbasicFixture.oracle.endMarker),'lof end marker');
+    assert.equal(lot2.includes(tocbasicFixture.oracle.endMarker),false,'lot end marker');
+    // An edit in chapter 2 keeps every page and anchor of the two lists.
+    const edited=step6Chinese('第二章 混合 Chapter Two EDITED');
+    writeFileSync(join(directory,'CH2.tex'),edited);
+    compile('CH2');compile('CH2');
+    const tocEdited=readFileSync(join(directory,'CH2.toc'),'utf8');
+    assert.match(tocEdited,/Chapter Two EDITED\}\{\d+\}\{chapter\.2\}/);
+    assert.deepEqual(step6ListTokens(tocEdited),step6ListTokens(toc2),'toc tokens');
+    assert.deepEqual(step6ListTokens(readFileSync(join(directory,'CH2.lof'),'utf8')),
+      step6ListTokens(lof2),'lof tokens');
+    // The authored option line is never rewritten by the edit.
+    const optionLine='\\usepackage[enablepatch={chapter,listoffigures}]{tocbasic}';
+    assert.equal(edited.replace(' EDITED',''),first,'only the title changed');
+    assert.ok(edited.split(/\r?\n/).includes(optionLine),'options untouched');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
