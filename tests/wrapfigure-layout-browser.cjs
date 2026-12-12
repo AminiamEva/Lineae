@@ -19,6 +19,29 @@ const sentence = 'The quick brown fox jumps over the lazy dog while the typesett
 const paragraph = sentence.repeat(26);
 const source = (side, lines, overhang) => `\\documentclass{article}\\usepackage{wrapfig}\\usepackage{graphicx}\n\\begin{document}\n\\begin{wrapfigure}${lines}{${side}}${overhang}{0.2\\linewidth}\n\\includegraphics[width=\\linewidth]{plot.png}\n\\end{wrapfigure}\n${paragraph}\n\\end{document}\n`;
 
+function measureWrapText(el){
+  const figure=el.parentElement.querySelector('figure').getBoundingClientRect();
+  const paragraph=el.getBoundingClientRect();
+  const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,{
+    acceptNode:node=>node.parentElement.closest('[contenteditable="false"],.ProseMirror-widget')?
+      NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT,
+  });
+  const range=document.createRange(),lines=new Map();
+  while(walker.nextNode()){
+    const node=walker.currentNode;
+    for(let index=0;index<node.length;index++){
+      const character=node.textContent[index];
+      if(!character.trim())continue;
+      range.setStart(node,index);range.setEnd(node,index+1);
+      const rect=range.getBoundingClientRect(),y=Math.round(rect.top);
+      const line=lines.get(y)??{left:rect.left,right:rect.right,text:''};
+      line.left=Math.min(line.left,rect.left);line.right=Math.max(line.right,rect.right);line.text+=character;
+      lines.set(y,line);
+    }
+  }
+  return {lines:[...lines.values()],left:figure.left,right:figure.right,origin:paragraph.left};
+}
+
 async function checkResize(page, figure, side, wrapped=true) {
   const edge = side === 'r' ? 'right' : 'left';
   const handle = figure.locator(`[data-resize-dir="${side === 'r' ? 'w' : 'e'}"]`);
@@ -246,31 +269,31 @@ async function checkResize(page, figure, side, wrapped=true) {
       await page.locator('input#file').setInputFiles({name:'wrap-display.tex',mimeType:'text/plain',buffer:Buffer.from(tex)});
       const prose=page.locator('.math-display + p[data-tex-paragraph]');
       await prose.waitFor();
-      const shape=await prose.evaluate(el=>{
-        const figure=el.parentElement.querySelector('figure').getBoundingClientRect();
-        const paragraph=el.getBoundingClientRect();
-        const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-        const range=document.createRange(),lines=new Map();
-        while(walker.nextNode()){
-          const node=walker.currentNode;
-          for(let index=0;index<node.length;index++){
-            const character=node.textContent[index];
-            if(!character.trim())continue;
-            range.setStart(node,index);range.setEnd(node,index+1);
-            const rect=range.getBoundingClientRect(),y=Math.round(rect.top);
-            const line=lines.get(y)??{left:rect.left,right:rect.right,text:''};
-            line.left=Math.min(line.left,rect.left);line.right=Math.max(line.right,rect.right);line.text+=character;
-            lines.set(y,line);
-          }
-        }
-        return {lines:[...lines.values()],left:figure.left,right:figure.right,origin:paragraph.left};
-      });
+      const shape=await prose.evaluate(measureWrapText);
       const short=slots-4;
       assert.equal(shape.lines[short].text.slice(0,4),short?'NNNN':'AAAA',JSON.stringify(shape));
       assert.ok(Math.abs(shape.lines[short].left-shape.origin)<1,JSON.stringify(shape));
       for(const line of shape.lines.slice(0,short))
         assert.ok(side==='l'?line.left>=shape.right:line.right<=shape.left,JSON.stringify(shape));
       if(side==='r')assert.ok(shape.lines[short].right>shape.left,JSON.stringify(shape));
+    }
+
+    for(const [kind,rows] of [['inline',[]],['verbatim',['one','two']],['lstlisting',['one','two','three','four','five']]]){
+      const content=kind==='inline'?['Before $a+b=c$ '+words+' '+words]:
+        ['Before the code.','','\\begin{'+kind+'}',...rows,'\\end{'+kind+'}','',''+words+' '+words];
+      const tex=['\\documentclass{article}','\\usepackage{amsmath,wrapfig,listings}','\\begin{document}',
+        '\\begin{wrapfigure}[6]{l}{120pt}','\\rule{120pt}{60pt}','\\end{wrapfigure}',...content,'\\end{document}'].join('\n');
+      await page.locator('input#file').setInputFiles({name:'wrap-'+kind+'.tex',mimeType:'text/plain',buffer:Buffer.from(tex)});
+      const prose=kind==='inline'?page.locator('p[data-tex-paragraph]:has(.math-inline)'):
+        page.locator('pre[data-tex-wrap-code] + p[data-tex-paragraph]');
+      await prose.waitFor();
+      const shape=await prose.evaluate(measureWrapText);
+      // The inline formula stays in its text line. Code consumes one slot
+      // in addition to the preceding line of text.
+      const short=kind==='inline'?6:4;
+      assert.equal(shape.lines[short].text.slice(0,4),kind==='inline'?'RRRR':'FFFF',JSON.stringify(shape));
+      assert.ok(Math.abs(shape.lines[short].left-shape.origin)<1,JSON.stringify(shape));
+      for(const line of shape.lines.slice(0,short))assert.ok(line.left>=shape.right,JSON.stringify(shape));
     }
 
     const longDocument='\\documentclass{article}\n\\begin{document}\n'+

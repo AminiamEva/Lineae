@@ -766,9 +766,15 @@ export function wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom
   return Math.max(24,available);
 }
 
-// XeTeX's resume_after_display adds three to \prevgraf. wrapfig subtracts
-// that count from its remaining parshape lines, even for a multiline display.
-export const XE_DISPLAY_LINE_SLOTS=3;
+export function xeWrapInterruptionLines(element){
+  // XeTeX's resume_after_display adds three to \prevgraf, including align.
+  if(element?.matches('.math-display'))return 3;
+  // The paragraph ending the code environment uses one wrapfig slot. The
+  // individual code lines use the environment's own paragraph handling.
+  if(element?.matches('pre:not([data-raw],[data-language="tikz"]):has(> code)'))return 1;
+  if(element?.matches('pre[data-raw]')&&/^\s*\\begin\{verbatim\*?\}/.test(element.textContent))return 1;
+  return 0;
+}
 export function installParagraphLayout(editor,profile){
   const fontMetrics=createFontMeasurement(context,globalThis.document?.fonts,globalThis.document);
   const {measure}=fontMetrics;
@@ -992,7 +998,7 @@ export function installParagraphLayout(editor,profile){
           marginTop=lineBoxAscent(paragraph)-correction+intextsep;
       }
       // The bottom margin is spacing only; it must not add another narrowed line.
-      const marginBottom=intextsep;
+      let marginBottom=intextsep;
       wrap.dom.style.minHeight='';
       wrap.dom.style.marginBlockStart=marginTop.toFixed(2)+'px';
       wrap.dom.style.marginBlockEnd=marginBottom.toFixed(2)+'px';
@@ -1006,9 +1012,8 @@ export function installParagraphLayout(editor,profile){
       // the figure itself is shorter or taller than the guessed band.
       const explicit=Number(wrap.attrs.wrapLines);
       const lines=Math.max(1,Number.isFinite(explicit)&&explicit>0?explicit:guess);
-      // An explicit line count can outlast the visible figure. Extend the
-      // float's margin box to the full band so the browser keeps shifting and
-      // narrowing the same number of line boxes as wrapfig's parshape.
+      // The explicit band can end before or after the image's margin box.
+      // Keep the visible box and make the browser follow wrapfig's parshape.
       if(Number.isFinite(explicit)&&explicit>0){
         const naturalBottom=marginTop+wrap.dom.offsetHeight+marginBottom;
         // A quarter-line of slack keeps the first full line below the float's
@@ -1016,6 +1021,10 @@ export function installParagraphLayout(editor,profile){
         const bandBottom=(lines-.25)*lineHeight;
         if(bandBottom>naturalBottom+.5)
           wrap.dom.style.minHeight=(wrap.dom.offsetHeight+(bandBottom-naturalBottom)).toFixed(2)+'px';
+        else if(profile.engine==='xelatex'&&naturalBottom>bandBottom+.5){
+          marginBottom+=bandBottom-naturalBottom;
+          wrap.dom.style.marginBlockEnd=marginBottom.toFixed(2)+'px';
+        }
       }
       wrap.remaining=lines;
       wrap.dom.dataset.wrapLines=String(lines);
@@ -1049,16 +1058,24 @@ export function installParagraphLayout(editor,profile){
         }
         return false;
       }
-      if(profile.engine==='xelatex'&&node.type.name==='mathBlock'&&pending.length){
-        flushParagraphs();
-        const display=editor.view.nodeDOM(start);
-        if(!display)return false;
-        for(const wrap of pending){
-          if(!/^wrap(?:figure|table|float)$/.test(wrap.attrs.wrapKind??''))continue;
-          if(wrap.remaining===null)anchorWrap(wrap,parseFloat(getComputedStyle(display).lineHeight)||16,display);
-          if(wrap.remaining>0){
-            wrap.remaining=Math.max(0,wrap.remaining-XE_DISPLAY_LINE_SLOTS);
-            wrap.afterDisplay=true;
+      if(profile.engine==='xelatex'&&pending.length&&['mathBlock','raw','codeBlock'].includes(node.type.name)){
+        const block=editor.view.nodeDOM(start);
+        const slots=xeWrapInterruptionLines(block);
+        if(slots){
+          flushParagraphs();
+          let wrapsCode=false;
+          for(const wrap of pending){
+            if(!/^wrap(?:figure|table|float)$/.test(wrap.attrs.wrapKind??''))continue;
+            if(wrap.remaining===null)anchorWrap(wrap,parseFloat(getComputedStyle(block).lineHeight)||16,block);
+            if(wrap.remaining>0){
+              wrap.remaining=Math.max(0,wrap.remaining-slots);
+              wrap.afterInterruption=true;
+              wrapsCode||=node.type.name!=='mathBlock';
+            }
+          }
+          if(wrapsCode){
+            entries.push(Decoration.node(start,start+node.nodeSize,{'data-tex-wrap-code':''}));
+            signature+='|wrap-code:'+start;
           }
         }
         return false;
@@ -1115,14 +1132,14 @@ export function installParagraphLayout(editor,profile){
       const lineHeight=lineHeightLayout*zoom;
       for(let index=pending.length-1;index>=0;index--){
         const wrap=pending[index];
-        if(!wrap.afterDisplay)continue;
-        // The display's physical height can be larger or smaller than three
-        // baselines. End the CSS float at the same line as TeX's parshape.
+        if(!wrap.afterInterruption)continue;
+        // Physical block height varies independently of the TeX slot count.
+        // End the CSS float at the same line as TeX's parshape.
         const bottom=wrap.dom.getBoundingClientRect().bottom-elementTranslateY(wrap.dom)*zoom;
         const end=elementTop+Math.max(0,wrap.remaining-.25)*lineHeight;
         wrap.marginBottom=(end-bottom)/zoom;
         wrap.dom.style.marginBlockEnd=wrap.marginBottom.toFixed(2)+'px';
-        wrap.afterDisplay=false;
+        wrap.afterInterruption=false;
         if(!wrap.remaining)pending.splice(index,1);
       }
       const active=pending.filter(wrap=>wrap.remaining===null||wrap.remaining>0);
@@ -1388,7 +1405,7 @@ export function installParagraphLayout(editor,profile){
       node.forEach((child,offset,index)=>{
         const at=start+1+offset,childScope=partScope(node,index,scope);
         if(child.type.name==='blockquote')walk(child,at,enterScope(child,childScope));
-        else if(child.type.name==='paragraph'||child.type.name==='heading'||child.isLeaf)visit(child,at,childScope);
+        else if(child.isTextblock||child.isLeaf)visit(child,at,childScope);
         else walk(child,at,childScope);
       });
     };

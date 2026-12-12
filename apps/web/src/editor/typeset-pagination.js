@@ -9,7 +9,7 @@ import {installMathFieldStyle} from './math-field-style.js';
 import {localEnvironmentRules,fullwidthBoundary,updateSavedBoxes} from './environment-layout.mjs';
 import {sourceStructure,standardOpaquePresentation} from '../../latex/source-structure.mjs';
 import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
-import {inkMetrics,installParagraphLayout,XE_DISPLAY_LINE_SLOTS} from '../typesetting/paragraph-layout.js';
+import {inkMetrics,installParagraphLayout,xeWrapInterruptionLines} from '../typesetting/paragraph-layout.js';
 import {texDimension,xeDisplayParameters,xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {displayEnvironment} from '../../latex/math-environments.mjs';
 import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
@@ -625,10 +625,11 @@ function publishWrapLineWidths(children, blockItems, virtual, editable, zoom, en
     const columnsep=parseFloat(side==='left'?style.marginInlineEnd:style.marginInlineStart)||0;
     const reduction=Math.max(0,width+columnsep-overhang);
     let remaining=lines;
+    const wrapfig=engine==='xelatex'&&/^wrap(?:figure|table|float)$/.test(element.dataset.wrapKind??'');
     for(let childIndex=index+1;childIndex<children.length&&remaining>0;childIndex++) {
-      if(engine==='xelatex'&&/^wrap(?:figure|table|float)$/.test(element.dataset.wrapKind??'')&&
-          children[childIndex].matches('.math-display')){
-        remaining-=XE_DISPLAY_LINE_SLOTS;
+      const interrupted=wrapfig?xeWrapInterruptionLines(children[childIndex]):0;
+      if(interrupted){
+        remaining-=interrupted;
         continue;
       }
       for(const itemIndex of blockItems[childIndex]??[]) {
@@ -3411,7 +3412,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           if(element.matches('.document-image[data-wrap="true"]')&&children[index+1]?.matches('p')){
             const anchor=blockItems[index+1][0];
             const offset=virtual[firstIndex].top-virtual[anchor].top;
-            const bottom=offset+block.height+(parseFloat(getComputedStyle(element).marginBlockEnd)||0);
+            const bottom=offset+block.height+Math.max(0,parseFloat(getComputedStyle(element).marginBlockEnd)||0);
             if(bottom<=bodyHeight){
               // The wrap box shares the first paragraph line's vertical space.
               // Charging its height again sends the shortened lines below it.
