@@ -9,7 +9,7 @@ import { search, searchKeymap, openSearchPanel, closeSearchPanel } from '@codemi
 import { tags } from '@lezer/highlight';
 import { icon } from './icons.js';
 import { t } from '../ui/i18n.mjs';
-import { latexAssist, insertLatexSnippet } from './latex-assist.js';
+import { latexAssist, insertLatexSnippet, latexSyntaxDiagnostics } from './latex-assist.js';
 import { undo, redo, isolateHistory } from '@codemirror/commands';
 import { preserveSourceEndings, sourceEolExtensions, sourceWithEndings } from './source-eol-state.js';
 import { clampFont, FONT_DEFAULT, FONT_MIN, FONT_MAX, installFontWheel } from './editor-font.mjs';
@@ -36,7 +36,8 @@ const showSuggestions = Facet.define({combine:values=>values[0]??true});
 const missingStyle = Facet.define({combine:values=>values[0]??false});
 function documentProblems(state) {
   const {doc}=state;
-  const entries = sourceDiagnostics(doc.toString(),{suggestions:state.facet(showSuggestions),missingLyryxStyle:state.facet(missingStyle)});
+  const entries = sourceDiagnostics(doc.toString(),{suggestions:state.facet(showSuggestions),missingLyryxStyle:state.facet(missingStyle)})
+    .concat(latexSyntaxDiagnostics(state)).sort((a,b)=>a.from-b.from);
   const lines = new Map();
   for (const entry of entries) {
     const from = doc.lineAt(entry.from).from;
@@ -45,7 +46,7 @@ function documentProblems(state) {
     lines.set(from, line);
   }
   const markers = RangeSet.of([...lines].map(([from, line]) => new ProblemMarker(
-    ['error','warning','suggestion'].find(severity=>line.some(entry=>entry.severity===severity)),
+    ['error','warning','info','suggestion'].find(severity=>line.some(entry=>entry.severity===severity)),
     line.map(entry => t(entry.detailZh??entry.detail,entry.detail)).join('\n'),
   ).range(from)), true);
   return {entries, markers};
@@ -164,6 +165,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       const jump = element('button', 'tex-problem-jump');
       jump.type = 'button';
       const kind = entry.severity === 'error' ? t('错误','Error') :
+        entry.severity === 'info' ? t('信息','Info') :
         entry.severity === 'suggestion' ? t('建议','Suggestion') : t('警告','Warning');
       const location = element('span', 'tex-problem-location');
       location.textContent = kind + ' · ' + t('行','Ln') + ' ' + number + ':' + (entry.from - from + 1);

@@ -1,6 +1,7 @@
 import {applicationCompletionOptions} from './application-commands.js';
 import { Prec, StateEffect, StateField } from '@codemirror/state';
-import { EditorView, keymap, Decoration } from '@codemirror/view';
+import { EditorView, keymap } from '@codemirror/view';
+import {definitionEnd, literalArgumentEnd, literalEnvironmentClose} from '../../latex/source-structure.mjs';
 import { autocompletion, completionKeymap, acceptCompletion, snippetCompletion, snippet,
   nextSnippetField, prevSnippetField, closeBrackets, closeBracketsKeymap, startCompletion } from '@codemirror/autocomplete';
 import { indentMore, indentLess, isolateHistory, invertedEffects } from '@codemirror/commands';
@@ -16,40 +17,96 @@ export function commentAt(line) {
 }
 
 export function scanLatex(text) {
-  const stack = [], folds = [], errors = [], literals = [];
-  const pattern = /%[^\n]*|\\(?:begin|end)\{([^{}\n]+)\}|\\[^a-zA-Z]|[{}]/g;
-  let literal;
-  for (const match of text.matchAll(pattern)) {
+  const groups = [], environments = [], math = [], folds = [], diagnostics = [], literals = [];
+  const labels = new Set();
+  const pattern = /%[^\r\n]*|\\(?:begin|end)[ \t]*\{([^{}\r\n]+)\}|\\label\{([\w:./-]+)\}|\\verb\*?(?![a-zA-Z])([^\s])|\\[a-zA-Z@]+|\\[\s\S]|[{}$]/g;
+  function unmatched(from, to, token) {
+    diagnostics.push({from,to,severity:'error',message:'Unmatched '+token,messageZh:'没有匹配的起始符 '+token,
+      detail:'Check the opening delimiter in this file.',detailZh:'请检查本文件中对应的起始符。'});
+  }
+  let match;
+  while ((match = pattern.exec(text))) {
     const value = match[0], from = match.index, to = from + value.length;
-    if (literal) {
-      if (value === '\\end{' + literal.name + '}') {
-        literals.push({from:literal.from,to});
-        folds.push({from:literal.to,to:from}); literal = null;
-      }
+    if (value[0] === '%') continue;
+    if (match[3]) {
+      let end = to;
+      while (end < text.length && text[end] !== match[3] && text[end] !== '\n' && text[end] !== '\r') end++;
+      const closed = text[end] === match[3];
+      pattern.lastIndex = closed ? end+1 : end;
+      literals.push({from,to:pattern.lastIndex});
+      if (!closed) diagnostics.push({from,to,severity:'error',message:'Unterminated \\verb',messageZh:'\\verb 未闭合',
+        detail:'Repeat the delimiter on the same line.',detailZh:'请在同一行用相同的分隔符结束。'});
       continue;
     }
-    if (value[0] === '%') continue;
-    if (/^\\begin\{(?:verbatim\*?|lstlisting|minted)\}/.test(value)) {
-      literal = {name:match[1],from,to}; continue;
+    if (value === '\\url' || value === '\\href') {
+      const end = literalArgumentEnd(text,to);
+      if (end >= 0) pattern.lastIndex = end;
+      continue;
     }
-    if (value.startsWith('\\begin') || value === '{') stack.push({name:match[1] || '{',from,to});
-    else if (value.startsWith('\\end') || value === '}') {
-      const expected = match[1] || '{', open = stack.at(-1);
-      if (open?.name === expected) { stack.pop(); if (expected !== '{') folds.push({from:open.to,to:from}); }
-      else errors.push({from,to,message:'Unmatched ' + value});
+    if (/^\\(?:newcommand|renewcommand|providecommand)$/.test(value)) {
+      const end = definitionEnd(text,to);
+      if (end >= 0) pattern.lastIndex = end;
+      continue;
+    }
+    if (match[2]) {
+      if (labels.has(match[2])) diagnostics.push({from,to,severity:'warning',message:'Repeated label '+match[2],
+        messageZh:'标签重复 '+match[2],detail:'This label already appears in this file.',detailZh:'本文件中已经出现过这个标签。'});
+      labels.add(match[2]);
+      continue;
+    }
+    if (match[1]) {
+      const name = match[1];
+      if (value.startsWith('\\begin')) {
+        const close = literalEnvironmentClose(text,name,to);
+        if (close) {
+          literals.push({from,to:close.end + (close.unbounded ? 1 : 0)});
+          pattern.lastIndex = close.end;
+          if (!close.unbounded) { folds.push({from:to,to:close.index}); continue; }
+        }
+        environments.push({name,from,to});
+      } else if (environments.at(-1)?.name === name) {
+        folds.push({from:environments.pop().to,to:from});
+        if (name === 'document') {
+          const tail = /(?:\s|%[^\r\n]*)*/y;
+          tail.lastIndex = to;
+          tail.exec(text);
+          const start = tail.lastIndex;
+          const ignored = /^[^\s%]+/.exec(text.slice(start));
+          if (ignored) diagnostics.push({from:start,to:start+ignored[0].length,severity:'info',
+            message:'Text after \\end{document}',messageZh:'文档结束后还有内容',
+            detail:'LaTeX stops reading at \\end{document}.',detailZh:'LaTeX 在 \\end{document} 处停止读取。'});
+          break;
+        }
+      } else unmatched(from,to,value);
+    } else if (value === '{') groups.push({from,to,name:value});
+    else if (value === '}' && !groups.pop()) unmatched(from,to,value);
+    else if (value === '$') {
+      const open = math.at(-1);
+      if (open?.name === '$') math.pop();
+      else {
+        const display = text[to] === '$';
+        if (display) pattern.lastIndex++;
+        if (display && open?.name === '$$') math.pop();
+        else math.push({from,to:pattern.lastIndex,name:display?'$$':'$'});
+      }
+    } else if (value === '\\(' || value === '\\[') math.push({from,to,name:value});
+    else if (value === '\\)' || value === '\\]') {
+      if (math.at(-1)?.name === (value === '\\)' ? '\\(' : '\\[')) math.pop();
+      else unmatched(from,to,value);
     }
   }
-  if (literal) { literals.push({from:literal.from,to:text.length+1}); stack.push(literal); }
-  for (const open of stack) errors.push({from:open.from,to:open.to,message:'Unclosed ' + open.name});
-  return {folds,errors,literals};
+  for (const {from,to,name} of [...groups,...environments,...math]) diagnostics.push({from,to,severity:'error',
+    message:'Unclosed '+name,messageZh:'未闭合 '+name,
+    detail:'Check the closing delimiter in this file.',detailZh:'请检查本文件中对应的结束符。'});
+  return {folds,diagnostics,literals,errors:diagnostics.filter(entry=>entry.severity==='error')};
 }
 
 const structure = StateField.define({
   create: state => scanLatex(state.doc.toString()),
   update: (value, tr) => tr.docChanged ? scanLatex(tr.newDoc.toString()) : value,
-  provide: field => EditorView.decorations.from(field, value => Decoration.set(
-    value.errors.map(error => Decoration.mark({class:'tex-structure-error',attributes:{title:error.message}}).range(error.from,error.to)), true)),
 });
+
+export const latexSyntaxDiagnostics = state => state.field(structure).diagnostics;
 
 function excluded(state, pos) {
   const line = state.doc.lineAt(pos), comment = commentAt(line.text);

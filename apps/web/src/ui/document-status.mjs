@@ -138,7 +138,9 @@ export function installDocumentStatus({editor,sourceView,paper,main,getNative,ge
     const warningLabel=t(warningCount+' 个警告',warningCount+(warnings===1?' warning':' warnings'));
     const suggestionCount=numberFormat.format(suggestions);
     const suggestionLabel=t(suggestionCount+' 个建议',suggestionCount+(suggestions===1?' suggestion':' suggestions'));
-    const notices=[[errors,errorLabel,'error'],[warnings,warningLabel,'warning'],[suggestions,suggestionLabel,'suggestion']]
+    const infos=diagnostics.filter(entry=>entry.severity==='info').length;
+    const infoCount=numberFormat.format(infos);
+    const notices=[[errors,errorLabel,'error'],[warnings,warningLabel,'warning'],[infos,t(infoCount+' 条信息',infoCount+' info'),'info'],[suggestions,suggestionLabel,'suggestion']]
       .filter(([count])=>count);
     const label=notices.map(([,text])=>text).join(' · ');
     if(problems.textContent!==label){

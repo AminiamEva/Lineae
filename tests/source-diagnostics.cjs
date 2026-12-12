@@ -53,5 +53,19 @@ module.exports=async function(context,url) {
     });
     await status.waitFor({state:'hidden'});
     await panel.waitFor({state:'hidden'});
+    await page.locator('[data-source-mode=source]').click();
+    const input=page.locator('.tex-code .cm-content');
+    await input.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('\\begin{document}\n} \\label{x}\\label{x}\n\\end{document}\nunused');
+    for(const severity of ['error','warning','info']){
+      await panel.locator('.tex-problem[data-severity='+severity+']').waitFor();
+    }
+    await panel.locator('[data-severity=error] .tex-problem-jump').click();
+    assert.equal(await page.evaluate(()=>getSelection().toString()),'}');
+    await page.keyboard.press('Backspace');
+    await panel.locator('[data-severity=error]').waitFor({state:'detached'});
+    await panel.locator('[data-severity=info] .tex-problem-jump').click();
+    assert.equal(await page.evaluate(()=>getSelection().toString()),'unused');
   } finally { await page.close(); }
 };
