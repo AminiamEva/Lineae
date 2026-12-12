@@ -11,7 +11,7 @@ const normalize=text=>toTraditional(text.normalize('NFKD')).replace(/\p{Diacriti
 export function templateFilter(query,kind='all',options={}) {
   const terms=normalize(query).trim().split(/\s+/).filter(Boolean);
   return item=>{
-    if(kind!=='all'&&item.kind!==kind)return false;
+    if(kind&&kind!=='all'&&item.kind!==kind)return false;
     if(options.scene&&!item.scenes?.includes(options.scene))return false;
     for(const field of ['language','layout','paper','engine','subcategory']){
       if(options[field]&&options[field]!==item[field])return false;
