@@ -371,7 +371,10 @@ function installResponsiveGroups(panel,states) {
   document.fonts?.ready.then(schedule);
   schedule();
   return {
-    refresh: schedule,
+    refresh() {
+      cancelAnimationFrame(frame);
+      apply();
+    },
     disconnect() { observer?.disconnect(); window.removeEventListener('resize',schedule); },
   };
 }
