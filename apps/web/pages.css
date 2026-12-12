@@ -254,7 +254,7 @@ main { padding:125px 24px 60px; overflow:auto; }
   --list-itemsep:var(--list-itemsep-1);
   --list-parsep:var(--list-parsep-1);
   --list-first-indent:var(--list-itemindent);
-  padding-inline-start:var(--list-leftmargin);
+  padding-inline-start:clamp(0px,100% - 10em,var(--list-leftmargin));
   padding-inline-end:var(--list-rightmargin);
   margin-block:calc(var(--list-topsep) + var(--list-partopsep) + var(--list-entry-parsep,0pt));
 }

@@ -4376,12 +4376,27 @@ function commitNativeContainerDraft(state,tr,target,paragraph,change,offset){
   const {range,composition,project,file}=target;
   const draft=source.slice(0,change.from)+change.insert+source.slice(change.to);
   const result={source:draft,offset,path};
-  if(composition)return dispatchNativeProjectChange(state,tr,project,new Map([[file.id,draft]]))?result:null;
+  const columns=paragraph.container?.type==='multiColumn';
+  if(composition&&!columns)return dispatchNativeProjectChange(state,tr,project,new Map([[file.id,draft]]))?result:null;
   const block=range.match.sourceBlock;
   if(!block||change.from<block.from||change.to>block.to)return null;
   const raw=draft.slice(block.from,block.to+draft.length-source.length);
   const parsed=parseDocument(raw,{fragment:true})?.blocks.flatMap(importBlocks);
-  if(parsed?.length!==1||!state.schema.nodeFromJSON(parsed[0]).eq(tr.doc.child(range.match.index)))return null;
+  if(parsed?.length!==1)return null;
+  const verified=state.schema.nodeFromJSON(parsed[0]);
+  if(columns){
+    const resolved=state.doc.resolve(range.from);
+    let depth=resolved.depth;
+    while(depth>0&&resolved.node(depth).type.name!=='multiColumn')depth--;
+    if(!depth||verified.type.name!=='multiColumn')return null;
+    const position=tr.mapping.map(resolved.before(depth),-1);
+    if(tr.doc.nodeAt(position)?.type!==verified.type)return null;
+    tr.setNodeAttribute(position,'multicolumnSource',verified.attrs.multicolumnSource);
+    // Only the carrier can come from reparsing. The transaction must still
+    // produce exactly the verified contents and column attributes.
+    if(!verified.eq(tr.doc.nodeAt(position)))return null;
+  }else if(!verified.eq(tr.doc.child(range.match.index)))return null;
+  if(composition)return dispatchNativeProjectChange(state,tr,project,new Map([[file.id,draft]]))?result:null;
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
   return projected&&dispatchNativeParagraphChange(state,tr,source,draft,change,projected)?result:null;
 }

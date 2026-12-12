@@ -418,6 +418,10 @@ function buildListPaginationLayouts({editor, children, blockSelectors, page, bas
         });
       }
       const partopsep = vertical ? layout.partopsep : 0;
+      // The editor can retain deeper lists than LaTeX's six-level kernel.
+      // Keep those levels editable without changing supported TeX margins.
+      const inset = depth > base.depths.length
+        ? 'clamp(0px,100% - 10em,var(--list-leftmargin))' : px(layout.leftmargin);
       const listRule = selector + '{' +
         '--list-leftmargin:' + px(layout.leftmargin) + ';' +
         '--list-labelwidth:' + px(layout.labelwidth) + ';' +
@@ -430,7 +434,7 @@ function buildListPaginationLayouts({editor, children, blockSelectors, page, bas
         '--list-itemsep:' + px(layout.itemsep) + ';' +
         '--list-parsep:' + px(layout.parsep) + ';' +
         '--list-first-indent:' + px(baseFirst) + ';' +
-        'padding-inline-start:' + px(layout.leftmargin) + ';' +
+        'padding-inline-start:' + inset + ';' +
         'padding-inline-end:' + px(layout.rightmargin) + '}';
       rules.push(listRule);
       items.forEach((item, index) => {

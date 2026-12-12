@@ -528,9 +528,9 @@ export function parseInline(source, depth = 0, options = {}) {
         continue;
       }
 
-      const emphasis = rest.match(/^\\(textbf|textit|emph|textsl|underline)\{/);
+      const emphasis = rest.match(/^\\(textbf|textit|emph|textsl|sout|underline)\{/);
       const underline = rest.match(/^\\(uline|uuline|uwave|dashuline|dotuline)\{/);
-      const strikethrough = rest.match(/^\\(sout|xout)\{/);
+      const strikethrough = rest.match(/^\\(xout)\{/);
       const noHyphens = rest.match(/^\\nohyphens\{/);
       const textnhtt = rest.match(/^\\textnhtt\{/);
       const soul = rest.match(/^\\(hl|st|ul|so|caps)\{/);
@@ -658,7 +658,7 @@ export function parseInline(source, depth = 0, options = {}) {
       }
       if (emphasis) {
         const command = emphasis[1];
-        let node = {tag:{textbf:'strong',textit:'em',emph:'em',textsl:'em',underline:'u'}[command],children};
+        let node = {tag:{textbf:'strong',textit:'em',emph:'em',textsl:'em',sout:'strike',underline:'u'}[command],children};
         // ulem's default (no normalem) replaces \emph with an underline and
         // leaves the surrounding font upright. A caller that knows the package
         // options asks for that here; the exporter keeps the \emph spelling.

@@ -1347,7 +1347,7 @@ const server=createServer(async(req,res)=>{
       await page.keyboard.press('Backslash');
       await prosePalette.getByRole('combobox',{name:'LaTeX command',exact:true}).fill('multicols*');
       await page.keyboard.press('Enter');
-      const wrappedColumns=pagedProse.replace('Alpha','\\begin{multicols*}{2}\nAlpha\n\n\\end{multicols*}')
+      const wrappedColumns=pagedProse.replace('Alpha','\\begin{multicols*}{2}\nAlpha\n\\end{multicols*}')
         .replace('\\begin{document}','\\usepackage{multicol}\n\\begin{document}');
       await page.waitForFunction(expected=>nativeProbe.source===expected,wrappedColumns);
       assert.equal(await page.locator('.ProseMirror [data-multicol-starred]').count(),1);
