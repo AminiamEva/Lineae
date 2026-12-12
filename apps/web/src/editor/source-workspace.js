@@ -101,11 +101,26 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   const code = element('div', 'tex-code');
   const codeEditor = element('div', 'tex-code-editor');
   const problems = element('section', 'tex-problems');
+  problems.id = 'source-problems-panel';
+  const problemsDock = element('div','tex-problems-dock');
+  const dockToggle = element('button','tex-problems-toggle');
+  const summary = element('button','document-status-problems');
+  summary.hidden = problemsDock.hidden = true;
+  for (const button of [summary,dockToggle]) {
+    button.type = 'button';
+    button.setAttribute('aria-controls',problems.id);
+    button.setAttribute('aria-expanded','false');
+    button.addEventListener('click',()=>toggleProblems(problemsDock.hidden));
+  }
+  dockToggle.append(icon('list'));
   const problemsTitle = element('h2', 'tex-problems-title');
   const problemsList = element('ul', 'tex-problems-list');
-  problems.hidden = true;
   problems.append(problemsTitle, problemsList);
-  code.append(codeEditor, problems);
+  problemsDock.append(dockToggle,problems);
+  problemsDock.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.stopPropagation();toggleProblems(false);}
+  });
+  code.append(codeEditor);
   const divider = element('div', 'tex-divider');
   const preview = element('div', 'tex-preview');
   preview.tabIndex = 0;
@@ -113,6 +128,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   const foot = element('div', 'tex-foot');
   const position = element('span', 'tex-position');
   const message = element('span', 'tex-message');
+  message.hidden = true;
   message.setAttribute('role', 'status');
   const format = element('span', 'tex-format');
   const indentOnSave=()=>getPreferences()?.editing.indentOnSave??false;
@@ -139,7 +155,19 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   const suggestions=new Compartment();
   const packages=new Compartment();
   let renderedProblems, problemsLanguage;
-  const diagnostics = () => view?.state.field(problemsState, false)?.entries;
+  const diagnostics = () => view?.state.field(problemsState, false)?.entries ?? null;
+  function toggleProblems(open) {
+    problemsDock.hidden=!open;
+    for(const button of [summary,dockToggle])button.setAttribute('aria-expanded',String(open));
+    if(open){
+      renderedProblems=undefined;
+      refreshProblems();
+      (problemsList.querySelector('.tex-problem-jump') ?? dockToggle).focus();
+    }else{
+      problemsList.replaceChildren();
+      if(!summary.hidden)summary.focus();
+    }
+  }
   function updatePackageProblems() {
     if(!view)return;
     const missing=missingLyryxStyle();
@@ -148,30 +176,59 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     refreshProblems();
   }
   function refreshProblems() {
+    if(panel.hidden)return;
     const entries = diagnostics();
     const language = document.documentElement.lang;
     if (renderedProblems === entries && problemsLanguage === language) return;
     renderedProblems = entries;
     problemsLanguage = language;
-    problems.hidden = !entries?.length;
-    code.toggleAttribute('data-has-problems', !problems.hidden);
+    summary.hidden=false;
+    code.toggleAttribute('data-has-problems',Boolean(entries?.length));
+    const severityNames={error:t('错误','Error'),warning:t('警告','Warning'),info:t('信息','Info'),suggestion:t('建议','Suggestion')};
+    const labels=[];
+    const totals=[];
+    for(const [severity,name] of Object.entries(severityNames)){
+      const count=entries?.filter(entry=>entry.severity===severity).length ?? 0;
+      if(!count)continue;
+      const badge=element('span','tex-problem-count');
+      badge.dataset.severity=severity;
+      const formatted=count.toLocaleString(language||undefined);
+      const label=name+' · '+formatted;
+      labels.push(label);
+      badge.title=label;
+      badge.append(icon(severity),formatted);
+      totals.push(badge);
+    }
+    const heading=t('问题','Problems');
+    const emptyLabel=entries ? t('未发现问题','No problems found') : t('当前文件类型没有可用的诊断','No diagnostics available for this file type');
+    summary.replaceChildren(entries && !entries.length ? heading+' 0' : heading,...totals);
+    summary.title=heading+' · '+(labels.join(', ') || emptyLabel);
+    summary.setAttribute('aria-label',summary.title);
+    dockToggle.title=t('收起问题窗口','Close Problems');
+    dockToggle.setAttribute('aria-label',dockToggle.title);
+    if(problemsDock.hidden)return;
     const suggestionsCount = entries?.filter(entry => entry.severity === 'suggestion').length ?? 0;
-    problemsTitle.textContent = t('问题','Problems') + (suggestionsCount ? ' · ' + t(suggestionsCount+' 个建议', suggestionsCount+(suggestionsCount===1?' suggestion':' suggestions')) : '');
+    problemsTitle.textContent = heading + (suggestionsCount ? ' · ' + t(suggestionsCount+' 个建议', suggestionsCount+(suggestionsCount===1?' suggestion':' suggestions')) : '');
     problems.setAttribute('aria-label', problemsTitle.textContent);
+    if(!entries?.length){
+      const empty=element('li','tex-problems-empty');
+      empty.textContent=emptyLabel;
+      problemsList.replaceChildren(empty);
+      return;
+    }
     problemsList.replaceChildren(...(entries ?? []).map(entry => {
       const row = element('li', 'tex-problem');
       row.dataset.severity = entry.severity;
       const {number,from} = view.state.doc.lineAt(entry.from);
       const jump = element('button', 'tex-problem-jump');
       jump.type = 'button';
-      const kind = entry.severity === 'error' ? t('错误','Error') :
-        entry.severity === 'info' ? t('信息','Info') :
-        entry.severity === 'suggestion' ? t('建议','Suggestion') : t('警告','Warning');
+      const kind = severityNames[entry.severity];
       const location = element('span', 'tex-problem-location');
       location.textContent = kind + ' · ' + t('行','Ln') + ' ' + number + ':' + (entry.from - from + 1);
       jump.append(location, document.createTextNode(t(entry.messageZh??entry.message,entry.message) +
         (entry.environment?' · '+entry.environment:'')));
       jump.addEventListener('click', () => {
+        if(previewOnly){previewOnly=false;layout();}
         view.dispatch({selection:{anchor:entry.from,head:entry.to},
           effects:EditorView.scrollIntoView(entry.from,{y:'center'})});
         focus();
@@ -459,6 +516,8 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     view?.destroy();
     view = undefined;
     panel.remove();
+    problemsDock.remove();
+    summary.remove();
     anchor.remove();
   }
   window.addEventListener('pagehide', event => {
@@ -483,19 +542,15 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       refresh();
       updatePreview();
     },
-    mountStatus(metrics,notices){metrics.append(foot);notices.append(message);},
+    mountStatus({metrics,counts,notices}){counts.before(summary);metrics.append(foot);notices.append(message);},
+    problemsDock,
     setPreviewZoom,
     get hidden() { return panel.hidden; },
     get split() { return expanded; },
     get previewHost() { return preview; },
     get composing() { return view?.composing ?? false; },
     get editorView() { return view; },
-    get diagnostics() { return diagnostics() ?? []; },
     updatePackageProblems,
-    focusProblems() {
-      if (previewOnly) { previewOnly=false; layout(); }
-      problemsList.querySelector('button')?.focus();
-    },
     get indentOnSave() { return indentOnSave(); },
     configure(){
       const preferences=getPreferences()?.interface;
@@ -569,8 +624,12 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       // Collapsing Split runs layout. Close the workspace before layout can
       // render the outgoing source over the active document.
       panel.hidden = true;
+      summary.hidden = true;
+      if(!problemsDock.hidden)toggleProblems(false);
+      renderedProblems=undefined;
       if (expanded) setExpanded(false);
       foot.hidden=true;
+      message.hidden=true;
       document.body.classList.remove('source-workspace-visible');
       restorePage();
     },
