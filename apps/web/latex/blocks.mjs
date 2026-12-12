@@ -732,22 +732,24 @@ export function structuralCommandAt(source,token,engine){
     end:title?.end??(layout?token.index+layout[0].length:overlay?token.index+overlay[0].length:token.end)};
 }
 
-function importSegment(block,options,recordProse) {
+function importSegment(block,options,recordRange) {
   const nodes = [];
   let cursor = 0, displayEnd = null;
-  function append(node, mathEnd = null) {
+  function append(node, mathEnd = null, from = cursor) {
     if (node?.type === 'paragraph' && displayEnd !== null) {
       const start = trivia(block,displayEnd);
       const blank = Array.from(sourceStructure(block.slice(displayEnd,start))).some(token => token.kind === 'blank');
       if (!blank) node = {...node,attrs:{...node.attrs,afterDisplay:true}};
     }
     if (node) nodes.push(node);
+    const source=node?.type==='raw'?node.attrs.source:node?.attrs?.environmentSource?.source;
+    if (recordRange && source && block.startsWith(source,from)) recordRange(node,from,from+source.length);
     displayEnd = mathEnd;
   }
   function appendText(from,to) {
     const node=importBlock(block.slice(from,to),options);
-    append(node);
-    if(node?.type==='paragraph')recordProse?.(nodes.at(-1),from,to);
+    append(node,null,from);
+    if(node?.type==='paragraph')recordRange?.(nodes.at(-1),from,to);
   }
   for (const token of sourceStructure(block)) {
     if (!token.topLevel || token.index<cursor) continue;
@@ -755,7 +757,8 @@ function importSegment(block,options,recordProse) {
       const prefix=block.slice(cursor,token.index);
       if (prefix.trim()) append(trivia(prefix)===prefix.length?rawNode(prefix):importBlock(prefix,options));
       const end=token.end+(block.slice(token.end).match(/^\s*/)?.[0].length??0);
-      append(rawNode(block.slice(prefix.trim()?token.index:cursor,end)));
+      const start=prefix.trim()?token.index:cursor;
+      append(rawNode(block.slice(start,end)),null,start);
       cursor=end;
       continue;
     }
@@ -773,7 +776,7 @@ function importSegment(block,options,recordProse) {
       if(prefix.trim()) {
         const before=trivia(prefix)===prefix.length?rawNode(prefix):importBlock(prefix,options);
         append(before);
-        if(before?.type==='paragraph')recordProse?.(nodes.at(-1),cursor,token.index);
+        if(before?.type==='paragraph')recordRange?.(nodes.at(-1),cursor,token.index);
         const colors=bodyColorContext(prefix,options.colors);
         if(colors!==options.colors)options={...options,colors};
       }
@@ -781,14 +784,14 @@ function importSegment(block,options,recordProse) {
       // between environments stay opaque rather than being discarded as text.
       const end=closing.end+(block.slice(closing.end).match(/^\s*/)?.[0].length??0);
       const imported=importBlock(block.slice(start,end),options);
-      append(imported,imported?.type==='mathBlock'?closing.end:null);
+      append(imported,imported?.type==='mathBlock'?closing.end:null,start);
       cursor=trivia(block,end);
-      if(cursor>end)nodes.push(rawNode(block.slice(end,cursor)));
+      if(cursor>end)append(rawNode(block.slice(end,cursor)),displayEnd,end);
       continue;
     }
     if (token.kind==='inlineMath' && !supportedMathBody(token.latex)) {
       appendText(cursor,token.index);
-      append(rawNode(block.slice(token.index,token.end)));
+      append(rawNode(block.slice(token.index,token.end)),null,token.index);
       cursor=token.end;
       continue;
     }
@@ -796,7 +799,7 @@ function importSegment(block,options,recordProse) {
       appendText(cursor,token.index);
       if (supportedMathBody(token.latex))
         append({type:'mathBlock',attrs:{latex:token.latex,display:true,delimiter:token.delimiter}},token.end);
-      else append(rawNode(block.slice(token.index, token.end)));
+      else append(rawNode(block.slice(token.index, token.end)),null,token.index);
       cursor=token.end;
       continue;
     }
@@ -809,7 +812,7 @@ function importSegment(block,options,recordProse) {
     if (toc) append(importBlock(token.value,options));
     else if(structural)append(importBlock(token.value,options));
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
-    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)));
+    else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)),null,token.index);
     cursor = end;
     // The line ending after a structural command belongs to the separator the
     // canonical serializer re-creates; leaving it on the remainder would
@@ -821,7 +824,7 @@ function importSegment(block,options,recordProse) {
   return nodes;
 }
 
-export function importBlocks(block, options={}, recordProse) {
+export function importBlocks(block, options={}, recordRange) {
   if (Array.from(sourceStructure(block)).some(token => token.kind === 'invalid')) return [rawNode(block)];
   if((options.environmentDepth??0)>32)return [rawNode(block)];
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
@@ -853,7 +856,7 @@ export function importBlocks(block, options={}, recordProse) {
   return splitParagraphs(block).flatMap(part=>{
     const start=offset;
     offset+=part.length+'\\par'.length;
-    return importSegment(part,options,typeof recordProse==='function'
-      ?(node,from,to)=>recordProse(node,start+from,start+to):null);
+    return importSegment(part,options,typeof recordRange==='function'
+      ?(node,from,to)=>recordRange(node,start+from,start+to):null);
   });
 }

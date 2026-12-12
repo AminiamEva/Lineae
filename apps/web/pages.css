@@ -2502,9 +2502,18 @@ header[data-desktop-chrome=mac] .desktop-file-title { padding-inline-start:70px;
   .start-page { background:var(--lineae-raised); -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
 
+.inline-block-source {
+  display:block; margin-block-start:6px; border:1px solid var(--lineae-divider); border-radius:6px;
+  background:var(--lineae-panel); color:var(--lineae-ink); font:13px/1.45 monospace;
+  text-align:start; text-indent:0; white-space:normal;
+}
+.inline-block-source .cm-editor { max-height:12em; }
+.inline-block-source .cm-scroller { overflow:auto; }
+.inline-source-actions { display:flex; justify-content:flex-end; gap:4px; padding:4px; }
+@media print { .inline-block-source { display:none; } }
 .lua-atom-edit,.lua-atom-proof { display:none; }
 [data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }
-[data-lua-document] [data-raw][data-proof-ready] > :not(.lua-atom-proof,.lua-atom-edit) { display:none; }
+[data-lua-document] [data-raw][data-proof-ready] > :not(.lua-atom-proof,.lua-atom-edit,.inline-block-source) { display:none; }
 [data-lua-document] [data-raw][data-proof-ready] > .lua-atom-proof { display:block; }
 .lua-atom-proof canvas { display:block; max-width:100%; height:auto; }
 [data-formatting-marks=true] [data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { outline:1px solid var(--line, #ccc); }

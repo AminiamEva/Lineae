@@ -83,6 +83,35 @@ const highlight = HighlightStyle.define([
   { tag: tags.comment, color: 'var(--lineae-muted)', fontStyle: 'italic' },
 ]);
 
+export function createInlineSourceEditor(parent, source, {apply, cancel, save}) {
+  const panel = element('div', 'inline-block-source');
+  panel.contentEditable = 'false';
+  parent.append(panel);
+  const view = new EditorView({parent:panel, state:EditorState.create({
+    doc:source, extensions:[latex, syntaxHighlighting(highlight), history(), ...sourceEolExtensions(source),
+      EditorView.lineWrapping, EditorView.contentAttributes.of({'aria-label':t('模块源码','Block source')}),
+      keymap.of([
+        {key:'Mod-Enter',run:()=>{apply();return true;}},
+        {key:'Escape',run:()=>{cancel();return true;}},
+        {key:'Mod-s',run:()=>{save();return true;}},
+        ...defaultKeymap,...historyKeymap,
+      ]),
+    ],
+  })});
+  const actions = element('div','inline-source-actions');
+  for (const [text, action] of [[t('应用','Apply'),apply],[t('取消','Cancel'),cancel]]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.onclick = action;
+    actions.append(button);
+  }
+  panel.append(actions);
+  view.focus();
+  return {focus:()=>view.focus(), read:()=>sourceWithEndings(view.state), composing:()=>view.composing,
+    destroy(){view.destroy();panel.remove();}};
+}
+
 function element(tag, className) {
   const node = document.createElement(tag);
   node.className = className;
