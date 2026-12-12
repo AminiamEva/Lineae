@@ -1369,10 +1369,6 @@ function missingLyryxStyle() {
     ? ![...files.values()].some(file=>!file.missing&&style(file.path))
     : !projectAssets().some(([path])=>style(path));
 }
-function refreshPackageProblems() {
-  sourceView.updatePackageProblems();
-  documentStatus?.updatePackageProblems();
-}
 const sourceView = createSourceWorkspace({
   configurableKeys: true,
   page: documentPage,
@@ -2327,7 +2323,7 @@ function refreshEngine() {
   const resolved=forcedEngine()??engineSettingsState().result.resolvedEngine;
   if (activeEngine!==resolved) {
     activeEngine=resolved;
-    refreshPackageProblems();
+    sourceView.updatePackageProblems();
     typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
     if(projectFileKind==='tex' && /\\documentclass\s*(?:\[[^\]]*\])?\s*\{(?:subfiles|standalone)\}/.test(documentParts.start))applyPageSetup();
   }
@@ -3497,13 +3493,7 @@ document.addEventListener('keydown', event => {
 
 const footer=document.createElement('footer');footer.className='document-status';
 const statusItems=document.createElement('div');statusItems.className='document-status-items';
-documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview,
-  getSource:()=>projectFileKind==='bib'?'':source(),
-  getEnvironmentDefinitions:()=>currentEnvironmentDefinitions,
-  missingLyryxStyle,
-  showSuggestions:()=>config.value.interface.suggestions,
-  openProblems:()=>{if(sourceView.hidden)setSourceMode(true);else sourceView.focusProblems();},
-});
+documentStatus=installDocumentStatus({editor,sourceView,paper:documentPage,main:paperScrollPane,getNative:()=>nativeTexPreview});
 const saveProgress=document.createElement('span');
 saveProgress.className='document-status-save';
 saveProgress.setAttribute('role','status');
@@ -4165,7 +4155,7 @@ const statusActions=document.createElement('div');statusActions.className='docum
 statusActions.append(statusItems,paginationButton,modes,zoomControls);
 footer.append(documentStatus.metrics,documentStatus.notices,environment,statusActions);
 document.body.append(footer);
-sourceView.mountStatus(documentStatus.metrics,documentStatus.notices);
+sourceView.mountStatus(documentStatus);
 scale();updatePaginationButton();
 const shortcutPriority=installShortcutPriority({getBindings:()=>config.bindings});
 function nativeProsePosition(paragraph,from,to){
@@ -5906,7 +5896,7 @@ nativeTexPreview=installNativeTexPreview({host:statusItems,before:null,primary:d
   showTextCommands:field=>showCommands(field,'text'),
 });
 editor.on('update',({transaction})=>nativeTexPreview.refresh(transaction));
-onAssetsChanged(()=>{nativeTexPreview.refresh();refreshPackageProblems();});
+onAssetsChanged(()=>{nativeTexPreview.refresh();sourceView.updatePackageProblems();});
 const compositionController=createCompositionController({
   explorer:()=>projectExplorer,fileKind:()=>projectFileKind,session:projectDocument,
   engine:()=>activeEngine,
@@ -6006,7 +5996,7 @@ documentOutline.panel.addEventListener('lineae-outline-file-navigate',event=>{
 installProjectNavigation({outline:documentOutline.panel,paper,sourceView,editor,getProjection:()=>projection,appendInclude,editIncludeSource});
 const projectWorkspace=new ProjectWorkspaceState();
 let standaloneSession;
-projectExplorer = installProjectExplorer({footer, filePanel:document.querySelector('header .tools'), sessions:{
+projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.problemsDock, filePanel:document.querySelector('header .tools'), sessions:{
   engineChanged:()=>{scheduleEngine();scheduleDesktopTitle();},
   prepareSave:prepareExplicitSave,
   outline:documentOutline,preferences:()=>config.value,
@@ -6081,7 +6071,7 @@ projectExplorer = installProjectExplorer({footer, filePanel:document.querySelect
   },
   opened() { templatePicker?.finish(); startPage?.finish(); },
   saved(text) { savedSource = text; sourceView.refresh(); },
-  changed() { nativeTexPreview?.refresh();refreshPackageProblems(); },
+  changed() { nativeTexPreview?.refresh();sourceView.updatePackageProblems(); },
   error:reportFileError,
   end() {
     clearFileConflict();

@@ -23,13 +23,20 @@
 .tex-code-editor {flex:1;min-height:0}
 .document-status-problems [data-severity=error] {color:var(--lineae-error)}
 .document-status-problems [data-severity=warning] {color:var(--lineae-warning)}
+.document-status-problems [data-severity=info] {color:var(--lineae-syntax-property)}
 .document-status-problems [data-severity=suggestion] {color:var(--lineae-suggestion)}
-.tex-problems {flex:0 1 auto;max-height:38%;min-height:0;overflow:auto;background:var(--lineae-raised);border-top:1px solid var(--lineae-divider);font:13px/1.45 system-ui,sans-serif}
-.tex-problems[hidden] {display:none}
+.document-status .document-status-problems:not([hidden]),.tex-problem-count {display:inline-flex;align-items:center;gap:4px}
+.document-status-problems:not([hidden]) + .document-status-counts {border-inline-start:1px solid var(--lineae-divider);padding-inline-start:6px}
+.tex-problem-count .ui-icon {width:14px;height:14px}
+.tex-problems-dock {position:relative;flex:none}
+.tex-problems-dock[hidden],.document-status-problems[hidden] {display:none}
+.tex-problems {position:absolute;inset-inline-start:0;bottom:calc(100% + 8px);width:min(28rem,calc(100vw - 4rem));max-height:min(42dvh,22rem);overflow:auto;overscroll-behavior:contain;background:var(--lineae-raised);color:var(--lineae-ink);border:1px solid var(--lineae-border);border-radius:8px;box-shadow:0 4px 18px var(--lineae-shadow-soft);font:13px/1.45 system-ui,sans-serif;white-space:normal}
+.document-status .tex-problems button {white-space:normal;box-shadow:none;text-overflow:clip}
 .tex-problems-title {margin:0;padding:6px 14px;color:var(--lineae-muted);font:600 12px/1.5 system-ui,sans-serif}
 .tex-problems-list {margin:0;padding:0 10px 6px;list-style:none}
 .tex-problem {--problem-color:var(--lineae-warning);display:grid;grid-template-columns:28px minmax(0,1fr);border-top:1px solid var(--lineae-divider)}
 .tex-problem[data-severity=error],.tex-problem-dot[data-severity=error] {--problem-color:var(--lineae-error)}
+.tex-problem[data-severity=info],.tex-problem-dot[data-severity=info] {--problem-color:var(--lineae-syntax-property)}
 .tex-problem[data-severity=suggestion],.tex-problem-dot[data-severity=suggestion] {--problem-color:var(--lineae-suggestion)}
 .tex-problem button {border:0;border-radius:4px;background:transparent;color:inherit;font:inherit}
 .tex-problem button:is(:hover,:focus-visible) {background:var(--lineae-hover)}
@@ -44,6 +51,7 @@
 .tex-problem-dot {--problem-color:var(--lineae-warning);display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--problem-color);vertical-align:middle}
 .tex-code .tex-problem-range {text-decoration:underline wavy var(--lineae-warning);text-underline-offset:3px}
 .tex-code .tex-problem-range[data-severity=error] {text-decoration-color:var(--lineae-error)}
+.tex-code .tex-problem-range[data-severity=info] {text-decoration-color:var(--lineae-syntax-property)}
 .tex-code .tex-problem-range[data-severity=suggestion] {text-decoration-color:var(--lineae-suggestion)}
 .tex-code .cm-editor {height:100%;font-size:16px}
 .tex-code .cm-focused {outline:0}
@@ -109,7 +117,6 @@ body:has(.tex-workspace:not([hidden])) {overflow:hidden}
 .tex-code .cm-tooltip {border:1px solid var(--lineae-divider);border-radius:8px;background:var(--lineae-raised);color:inherit;box-shadow:0 8px 24px var(--lineae-shadow-soft)}
 .tex-code .cm-tooltip-autocomplete ul li[aria-selected] {background:var(--lineae-selected);color:var(--lineae-on-selected)}
 .tex-code .cm-completionDetail {color:var(--lineae-muted);font-size:.85em}
-.tex-code .tex-structure-error {text-decoration:underline wavy var(--lineae-error);text-underline-offset:3px}
 .tex-code .cm-foldPlaceholder {background:var(--lineae-hover);border-color:var(--lineae-divider);color:var(--lineae-muted)}
 .tex-code .cm-snippetField {background:var(--lineae-hover)}
 .ribbon [data-source-unavailable] {opacity:.35;cursor:not-allowed}
