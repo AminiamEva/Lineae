@@ -7,6 +7,75 @@ window.addEventListener('error',event=>{
 window.addEventListener('unhandledrejection',event=>{
   smokeErrors.push(String(event.reason?.message??event.reason));
 });
+
+async function verifyMacWindowMotion(desktopWindow) {
+  async function snapshot() {
+    const [{x,y},{width,height}]=await Promise.all([desktopWindow.outerPosition(),desktopWindow.outerSize()]);
+    return {x,y,width,height,viewportWidth:innerWidth,viewportHeight:innerHeight};
+  }
+  async function transition(start,run,onFrame) {
+    const frames=[start];
+    await run();
+    const deadline=performance.now()+2500;
+    let lastChange=performance.now();
+    while(performance.now()<deadline){
+      const frame=await snapshot();
+      const previous=frames.at(-1);
+      if(Object.keys(frame).some(key=>frame[key]!==previous[key])){
+        frames.push(frame);
+        lastChange=performance.now();
+        onFrame?.(frame);
+      }else if(frames.length>1&&performance.now()-lastChange>=120){
+        return frames;
+      }
+      await new Promise(resolve=>setTimeout(resolve,12));
+    }
+    throw new Error('macOS window transition did not settle');
+  }
+  function between(value,from,to) {
+    return value>Math.min(from,to)+1&&value<Math.max(from,to)-1;
+  }
+  function intermediateSize(frame,from,to) {
+    return between(frame.width,from.width,to.width)||between(frame.height,from.height,to.height);
+  }
+  function requireMotion(frames,name) {
+    const [from]=frames,to=frames.at(-1);
+    if(!frames.some(frame=>intermediateSize(frame,from,to))||!frames.some(frame=>
+      between(frame.viewportWidth,from.viewportWidth,to.viewportWidth)||between(frame.viewportHeight,from.viewportHeight,to.viewportHeight))){
+      throw new Error('macOS '+name+' did not animate the window and WebView together ('+frames.length+' samples)');
+    }
+  }
+  const fill=()=>window.lineaeDesktop.windowAction('fill');
+  const center=()=>{
+    const event=new KeyboardEvent('keydown',{code:'KeyC',ctrlKey:true,bubbles:true,cancelable:true});
+    if(window.dispatchEvent(event))throw new Error('the macOS Center shortcut was not handled');
+  };
+  const initial=await snapshot();
+  const fillFrames=await transition(initial,fill);
+  requireMotion(fillFrames,'Fill');
+  const filled=fillFrames.at(-1);
+  const centerFrames=await transition(filled,center);
+  function requireCentered(frame) {
+    const expected={width:initial.width,height:initial.height,
+      x:filled.x+(filled.width-initial.width)/2,y:filled.y+(filled.height-initial.height)/2};
+    if(Object.keys(expected).some(key=>Math.abs(frame[key]-expected[key])>3)){
+      throw new Error('macOS Center lost the original window size or visible-frame center');
+    }
+  }
+  const centered=centerFrames.at(-1);
+  requireCentered(centered);
+  requireMotion(centerFrames,'Center');
+  let retargeted=false;
+  const interrupted=await transition(centered,fill,frame=>{
+    if(!retargeted&&intermediateSize(frame,centered,filled)){
+      retargeted=true;
+      center();
+    }
+  });
+  if(!retargeted)throw new Error('macOS Fill offered no intermediate frame to retarget');
+  requireCentered(interrupted.at(-1));
+}
+
 window.addEventListener('load', async () => {
   try {
     if(location.protocol!=='tauri:'&&location.hostname!=='tauri.localhost'){
@@ -31,6 +100,7 @@ window.addEventListener('load', async () => {
     if(!title||!caption.querySelector('.ribbon-tabs')||await desktopWindow.isDecorated()!==isMac){
       throw new Error('the ribbon is not integrated with the desktop title bar');
     }
+    if(isMac)await verifyMacWindowMotion(desktopWindow);
     // Linux smoke runs under Xvfb without a window manager.
     if(/^Win/.test(navigator.platform)){
       const maximize=caption.querySelector('[data-window-action=maximize]');
