@@ -653,8 +653,10 @@ function numberedHeadings(doc){
     'data-heading-position':String(item.position),
     'data-heading-numbered':String(item.numbered),
   };
-  if(item.number||item.displayLabel)attrs['data-section-number']=item.command==='part'?item.displayLabel:item.number;
+  if(item.number||item.displayLabel)attrs['data-section-number']=item.command==='part'?item.displayLabel:(item.displayNumber??item.number);
   if(item.chapterLabel)attrs['data-chapter-label']=item.chapterLabel;
+  if(item.command==='chapter'&&item.number&&!item.chapterLabel)attrs['data-chapter-inline']='true';
+  if(item.markText!=null&&item.markText!==item.text)attrs['data-mark-text']=item.markText;
   if(item.appendix)attrs['data-appendix-heading']='true';
   if(item.bodyPrefix)attrs['data-appendix-section-prefix']=item.bodyPrefix;
   if(item.matter)attrs['data-matter']=item.matter;

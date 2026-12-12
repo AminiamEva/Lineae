@@ -115,15 +115,23 @@ export function headingOutline(doc) {
     }
     const headingLabel = displayLabel(command, number);
     const insideAppendixEnvironment = extra.appendixEnvironment ?? appendixEnvironment;
+    // KOMA's headings key selects the optional argument per channel; its
+    // numbers key appends \autodot to every level but part.
+    const komaHeadings = profile.koma?.headings;
+    const short = shortTitle ?? null;
+    const komaNumber = profile.koma?.numbers?.endPeriod && command !== 'part' ? '.' : '';
     items.push({
       level: index + 1,
       depth,
       command,
       number,
+      displayNumber: number ? number + komaNumber : '',
       displayLabel: headingLabel,
       numberParts: { ...counters },
       text,
-      shortTitle: shortTitle ?? null,
+      shortTitle: short,
+      tocText: short === null || komaHeadings?.optionToToc !== false ? (short ?? text) : text,
+      markText: short === null || komaHeadings?.optionToHead !== false ? (short ?? text) : text,
       label: label || null,
       position,
       numbered,
@@ -136,8 +144,11 @@ export function headingOutline(doc) {
       afterIndent: extra.afterIndent ?? null,
       afterName: ctexClass && ['part', 'chapter'].includes(command)
         ? (chinese.ctexset[command + '/aftername'] ?? '\\quad') : null,
-      chapterLabel: command === 'chapter' && headingLabel
-        ? (ctexClass && appendixEnvironment ? appendix.appendixname + ' ' + headingLabel : headingLabel) : null,
+      // KOMA without chapterprefix prints the chapter number inline with the
+      // title; standard classes and chapterprefix=true keep the block label.
+      chapterLabel: command === 'chapter' && headingLabel &&
+        (!komaHeadings || komaHeadings.chapterPrefix)
+        ? (ctexClass && appendixEnvironment ? appendix.appendixname + ' ' + headingLabel : headingLabel) + komaNumber : null,
       counters: Object.fromEntries(ALL_COUNTERS.map(name => [name, counters[name] ?? 0])),
       ...extra,
     });

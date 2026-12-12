@@ -569,7 +569,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return furniture.style==='titleps'
       ? {text:element.dataset.shortTitle??element.textContent,command:element.dataset.headingCommand,
         number:element.dataset.sectionNumber,page}
-      : {text:element.textContent,page};
+      : {text:element.dataset.markText??element.textContent,page};
   }
   function geometryFrame(context,geometry){
     const {paperWidth,paperHeight,textWidth,textHeight,headHeight,headSep,footSkip,top,marginparWidth,marginparSep}=geometry;
@@ -882,6 +882,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.style.setProperty('--tex-title-date-size', engineProfile.engine === 'xelatex' ? profile.titleDateFontSize : '');
     page.style.setProperty('--tex-line-height', profile.lineHeight);
     page.style.setProperty('--tex-paragraph-indent', profile.paragraphIndent);
+    page.style.setProperty('--tex-parskip', engineProfile.engine==='xelatex'?(profile.paragraphSpacing??'0pt'):'0pt');
     const list = listGeometryFor(preamble, engineProfile.engine);
     if (list) {
       list.leftmargins.forEach((value, index) =>
@@ -944,6 +945,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           page.style.setProperty('--tex-chapter-label-size',cssPt(values.labelSize));
           page.style.setProperty('--tex-chapter-label-line-height',cssPt(values.labelBaseline));
         }
+        if(values.labelGap)page.style.setProperty('--tex-chapter-label-gap',cssPt(values.labelGap));
+        else page.style.removeProperty('--tex-chapter-label-gap');
         if(profile.titleStyles){
           const selector=`.document-page[data-engine="xelatex"] .ProseMirror :is(h1,h2,h3,h4)[data-heading-command="${command}"]:not([data-heading-style="true"])`;
           const styles=[];

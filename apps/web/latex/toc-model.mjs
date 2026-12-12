@@ -121,8 +121,10 @@ function automaticHeadingEntries(outline, tocDepth, { ctexClass = false } = {}) 
     kind: 'heading',
     // The TOC writes \numberline, not the body label ("Chapter 1"). ctex puts
     // its own chapter string (\CTEXthechapter, e.g. 第一章) into that slot.
-    displayLabel: item.command === 'chapter' && !ctexClass ? item.number : item.displayLabel,
-    tocText: item.shortTitle ?? item.text,
+    // Sections follow the same slot, so numbers=endperiod's dot reaches them.
+    displayLabel: item.command === 'part' || (item.command === 'chapter' && ctexClass)
+      ? item.displayLabel : (item.displayNumber ?? item.number),
+    tocText: item.tocText ?? item.shortTitle ?? item.text,
     anchor: item.number ? `${item.appendix && item.command === 'chapter' ? 'appendix' : item.command}.${item.number}` : null,
   }));
 }

@@ -75,11 +75,73 @@ const KOMA_TYPEAREA_OPTIONS=new RegExp('^(?:'+
   '(?:headinclude|footinclude|mpinclude|areasetadvanced)(?:=(?:true|false))?|'+
   'pagesize(?:=(?:auto|pdftex|dvips|dvipdfmx|xetex|vtex|luatex))?'+
  ')$','i');
+// Step 5 keys of the sectioned KOMA classes, with only the values the local
+// profile interprets. Values whose behavior is not modeled (caption above,
+// relative parskip, appendix prefix) stay diagnosed instead of half-working.
+const KOMA_SECTION_CLASSES=new Set(['scrartcl','scrbook','scrreprt','scrguide']);
+const KOMA_TEXT_OPTIONS=new RegExp('^(?:'+
+  'parskip(?:=(?:never|false|off|no|full[+-]?|full\\*|half[+-]?|half\\*|true|on|yes))?|'+
+  'headings=(?:big|normal|small|standardclasses|twolinechapter|onelinechapter|optiontohead|optiontotoc|optiontotocandhead|optiontoheadandtoc)|'+
+  'captions=(?:(?:top|bottom|centered|middle|right|left|inner|outer)beside|beside(?:top|bottom|centered|middle|right|left|inner|outer))|'+
+  'numbers=(?:autoendperiod|autoenddot|auto|endperiod|withendperiod|periodatend|enddot|withenddot|dotatend|noendperiod|noperiodatend|noenddot|nodotatend)|'+
+  'titlepage(?:=(?:true|false|firstiscover))?|'+
+  'chapterprefix(?:=(?:true|false))?'+
+ ')$','i');
+// Measured on scrbook/scrreprt/scrartcl 3.49.2 with a XeLaTeX 2026 probe:
+// the default headings mode is big; optiontohead takes the optional argument
+// for the running head only, optiontotoc for the TOC only, and both/tocandhead
+// for both. parskip defaults to off; chaptered classes default to titlepage.
+export function komaTextProfile(options=[],className=''){
+  const base=String(className??'').trim().toLowerCase();
+  if(!KOMA_SECTION_CLASSES.has(base))return null;
+  const chaptered=/^(?:scrbook|scrreprt|scrguide)$/.test(base);
+  const koma={
+    headings:{size:'big',chapterPrefix:false,optionToToc:true,optionToHead:true},
+    parskip:'off',
+    titlepage:chaptered,
+    numbers:{endPeriod:false},
+    captions:{position:'right',valign:'bottom',oneline:true},
+  };
+  const setParSkip=value=>{const token=String(value??'true').toLowerCase();
+    koma.parskip=/^(?:half[+-]?|half\*)$/.test(token)?'half':/^(?:full[+-]?|full\*|true|on|yes)$/.test(token)?'full':'off';};
+  for(const option of options){
+    const text=String(option).trim();
+    let match;
+    if((match=/^headings\s*=\s*(\w+)$/i.exec(text))){
+      const value=match[1].toLowerCase();
+      if(['big','normal','small','standardclasses'].includes(value)){
+        koma.headings.size=value;
+        if(value==='standardclasses')koma.headings.chapterPrefix=true;
+      }else if(value==='twolinechapter')koma.headings.chapterPrefix=true;
+      else if(value==='onelinechapter')koma.headings.chapterPrefix=false;
+      else if(value==='optiontohead'){koma.headings.optionToToc=false;koma.headings.optionToHead=true;}
+      else if(value==='optiontotoc'){koma.headings.optionToToc=true;koma.headings.optionToHead=false;}
+      else if(/^(?:optiontotocandhead|optiontoheadandtoc)$/.test(value)){
+        koma.headings.optionToToc=true;koma.headings.optionToHead=true;
+      }
+    }else if((match=/^parskip(?:=(.+))?$/i.exec(text)))setParSkip(match[1]);
+    else if(/^titlepage$/i.test(text))koma.titlepage=true;
+    else if(/^notitlepage$/i.test(text))koma.titlepage=false;
+    else if((match=/^titlepage\s*=\s*(true|false|firstiscover)$/i.exec(text)))koma.titlepage=match[1].toLowerCase()!=='false';
+    else if((match=/^chapterprefix\s*=\s*(true|false)$/i.exec(text)))koma.headings.chapterPrefix=match[1].toLowerCase()==='true';
+    else if((match=/^numbers\s*=\s*(\w+)$/i.exec(text)))
+      koma.numbers.endPeriod=/^(?:endperiod|withendperiod|periodatend|enddot|withenddot|dotatend)$/i.test(match[1]);
+    else if((match=/^captions\s*=\s*(\w+)$/i.exec(text))){
+      // <side>beside and beside<side> name the same key: horizontal values set
+      // \scap@pos, vertical ones \scap@valign (scrbook.cls:1549-1593).
+      const side=match[1].toLowerCase().replace('beside','');
+      if(/^(?:right|left|inner|outer)$/.test(side))koma.captions.position=side;
+      else koma.captions.valign=side==='top'?'top':side==='bottom'?'bottom':'center';
+    }
+  }
+  return koma;
+}
 function supportedOption(option,className){
   const base=CTEX_CLASSES[className]??className;
   if(base==='minimal')return false;
   if(CTEX_CLASSES[className]&&CTEX_OPTION_KEYS.has(option.split('=')[0].trim()))return true;
-  if(KOMA_CLASSES.has(base))return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option)||KOMA_TYPEAREA_OPTIONS.test(option)||(base==='scrguide'&&LANGUAGE_OPTIONS.has(option));
+  if(KOMA_CLASSES.has(base))return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option)||KOMA_TYPEAREA_OPTIONS.test(option)||(base==='scrguide'&&LANGUAGE_OPTIONS.has(option))||
+    (KOMA_SECTION_CLASSES.has(base)&&KOMA_TEXT_OPTIONS.test(option))||/^version\s*=\s*(?:last|first|\d+(?:\.\d+)*)$/i.test(option);
   if(base==='memoir')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||MEMOIR_PAPER_OPTIONS.has(option)||MEMOIR_LAYOUT_OPTIONS.has(option)||option==='article';
   if(base==='tufte-book'||base==='tufte-handout')return LAYOUT_OPTIONS.has(option)||PAPER_OPTIONS.has(option);
   if(base==='mwrep'||base==='artikel3')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option);
@@ -123,6 +185,8 @@ export function counterProfile(preamble='',engine){
   // shows scrbook, memoir and both tufte classes are twoside by default.
   const twoside=options.includes('twoside')||(!options.includes('oneside')&&(Boolean(classDefaults.twoside)||/^(?:report|book|extbook)$/.test(className)));
   const profile={className,chapters,openRight,twoside,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:classDefaults.secnumdepth??(chapters?2:3),tocdepth:classDefaults.tocdepth??(chapters?2:3),lofdepth:1,lotdepth:1,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
+  const koma=komaTextProfile(options,className);
+  if(koma)profile.koma=koma;
   for(const command of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)){
     const name=command[1]??command[2],value=group(source,command.index+command[0].length)?.value;
     if(value===undefined)continue;

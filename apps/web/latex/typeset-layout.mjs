@@ -1,6 +1,6 @@
 ﻿const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
-import { classDeclaration, isChapteredClass, texDeclarations } from './counter-profile.mjs';
+import { classDeclaration, isChapteredClass, komaTextProfile, texDeclarations } from './counter-profile.mjs';
 import { fontspecDeclarations } from '../src/typesetting/font-measurement.mjs';
 import { staticCommands } from './source-structure.mjs';
 import { standardClassPaper, xeGeometryRegisters } from './geometry.mjs';
@@ -432,7 +432,24 @@ function classPageLayout(baseClassName, size, metrics, options, authoritative, s
 // chaptered ones; chapter titles are \Huge with 50pt/40pt skips. A negative
 // \@startsection before skip only marks a display heading, so the local skip
 // is its magnitude.
-function headingParameters(baseClassName, metrics) {
+// KOMA-Script heading modes measured on scrbook/scrartcl 3.49.2: each mode
+// re-fonts the heading commands and rescales the chapter skips (big 3.3/1.725
+// baselines, normal 3/1.5, small 2.8/1.35); headings=standardclasses keeps the
+// standard table, and every KOMA prefix line is set at the chapter size.
+const KOMA_HEADING_SIZES = {
+  chaptered: {
+    big: { part: 'Huge', chapter: 'huge', section: 'Large', subsection: 'large', subsubsection: 'normal', before: 3.3, after: 1.725 },
+    normal: { part: 'huge', chapter: 'LARGE', section: 'Large', subsection: 'large', subsubsection: 'normal', before: 3, after: 1.5 },
+    small: { part: 'LARGE', chapter: 'Large', section: 'large', subsection: 'normal', subsubsection: 'normal', before: 2.8, after: 1.35 },
+  },
+  article: {
+    big: { part: 'Huge', section: 'Large', subsection: 'large', subsubsection: 'normal' },
+    normal: { part: 'huge', section: 'large', subsection: 'normal', subsubsection: 'normal' },
+    small: { part: 'LARGE', section: 'normal', subsection: 'normal', subsubsection: 'normal' },
+  },
+};
+
+function headingParameters(baseClassName, metrics, komaText) {
   if (!metrics) return null;
   const chaptered = isChapteredClass(baseClassName);
   const style = (size, before, after) => ({
@@ -440,6 +457,27 @@ function headingParameters(baseClassName, metrics) {
     baseline: size === 'normal' ? metrics.baseline : metrics[size + 'Baseline'],
     series: 'bold', before, after,
   });
+  const komaMode = komaText?.headings.size;
+  const koma = komaMode && komaMode !== 'standardclasses'
+    ? KOMA_HEADING_SIZES[chaptered ? 'chaptered' : 'article'][komaMode] : null;
+  if (koma) {
+    // \chapterheadstartvskip turns -factor\baselineskip-\parskip into that
+    // magnitude above the head; the prefix line adds .5\baselineskip.
+    const parskip = komaText.parskip === 'half' ? .5 : komaText.parskip === 'full' ? 1 : 0;
+    const baselineSkip = factor => round5(factor * metrics.baseline) + 'pt';
+    return {
+      part: chaptered ? style(koma.part, null, null) : style(koma.part, '4ex', '3ex'),
+      ...(chaptered ? { chapter: {
+        ...style(koma.chapter, baselineSkip(koma.before + parskip), baselineSkip(koma.after)),
+        labelSize: metrics[koma.chapter],
+        labelBaseline: metrics[koma.chapter + 'Baseline'],
+        labelGap: round5(.5 * metrics.baseline),
+      } } : {}),
+      section: style(koma.section, '3.5ex', '2.3ex'),
+      subsection: style(koma.subsection, '3.25ex', '1.5ex'),
+      subsubsection: style(koma.subsubsection, '3.25ex', '1.5ex'),
+    };
+  }
   return {
     part: chaptered ? style('Huge', null, null) : style('huge', '4ex', '3ex'),
     // \@makechapterhead prints "Chapter N" at \huge, then the title at \Huge.
@@ -691,6 +729,9 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const baselineskip = staticFonts ? staticFonts.baseline : readBaselineskip(preamble);
   const classGroup = CLASS_GROUPS[baseClassName] ?? null;
   const koma = classGroup === 'koma';
+  // Class options that steer KOMA text layout (headings, parskip, titlepage,
+  // numbers, captions); null for every other class family.
+  const komaText = komaTextProfile(options, rawClassName);
   // KOMA-Script also accepts fontsize=<n>pt; the stock classes keep the exact
   // <n>pt token.
   const sizeOption = option => {
@@ -753,13 +794,14 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const twocolumn = stockXe ? options.includes('twocolumn')
     : options.findLast(option=>/^(?:onecolumn|twocolumn)$/.test(option))==='twocolumn';
   if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
-  // KOMA-Script sets \parindent to 1em of \normalsize for every class size.
-  if (koma && !chinese.enabled) indent = metrics.normal;
+  // KOMA-Script sets \parindent to 1em of \normalsize for every class size,
+  // and the parskip modes cancel the first-line indent instead.
+  if (koma && !chinese.enabled) indent = komaText.parskip !== 'off' ? 0 : metrics.normal;
   if (staticFonts?.indent != null && !chinese.enabled) indent = staticFonts.indent;
 
   const pageStyleCommand = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1);
   const headings = classGroup && classGroup !== 'minimal'
-    ? headingParameters(baseClassName, metrics) : null;
+    ? headingParameters(baseClassName, metrics, komaText) : null;
   const titleStyles=engine==='xelatex'&&headings?xeHeadingStyles(preamble,headings,metrics):null;
   const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockXe,twocolumn);
   const geometryClass=classPageMetrics(baseClassName,effectiveClassSize);
@@ -828,8 +870,13 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     // The stock classes split \maketitle onto its own page only in the
     // \if@titlepage branch. article/extarticle default to the same-page
     // title block; report/book/extbook and an explicit titlepage option do not.
+    // KOMA classes resolve their own default (scrartcl false, others true).
     titlepageEnabled: classSizeAuthoritative
-      ? resolvedTitlepageOption(baseClassName, options, stockXe) : false,
+      ? (komaText ? komaText.titlepage : resolvedTitlepageOption(baseClassName, options, stockXe)) : false,
+    // KOMA parskip modes replace the first-line indent with inter-paragraph
+    // glue: half = .5\baselineskip, full = \baselineskip of the class size.
+    ...(komaText && komaText.parskip !== 'off'
+      ? { paragraphSpacing: cssPoints((komaText.parskip === 'half' ? .5 : 1) * standardBaseline) } : {}),
     displayMath,
     pageStyle: geometry?.style&&(!pageStyleCommand||geometry.styleFrom>pageStyleCommand.index)
       ? geometry.style : pageStyleCommand?.[1]?.trim() || defaultStyle,

@@ -1,0 +1,176 @@
+{
+ "_comment": "Step 5 (2B-4): KOMA headings, parskip, numbering, titlepage and caption semantics measured on XeLaTeX 2026 + KOMA-Script 3.49.2. 'probe' is the exact \\typeout register state; the model oracle is what typesetProfile must produce for the same row.",
+ "rows": {
+  "D074": "\\documentclass[headings=optiontotocandhead]{scrbook}",
+  "D124": "\\documentclass[captions=topbeside]{scrbook}",
+  "D125": "\\documentclass[headheight=19.6pt]{scrbook}",
+  "D182": "\\documentclass[parskip=false, DIV=8, headings=normal, pagesize=auto]{artikel3}%{scrartcl}",
+  "D256": "\\documentclass[a4paper,parskip=half]{scrartcl}",
+  "D262": "\\documentclass[fontsize=12pt,parskip=half]{scrartcl}",
+  "D266": "\\documentclass[parskip=false, DIV=8, headings=normal, pagesize=auto]{scrartcl}",
+  "D267": "\\documentclass[parskip=half, pagesize=auto, version=last]{scrartcl}",
+  "D269": "\\documentclass[headings=optiontohead]{scrbook}",
+  "D270": "\\documentclass[paper=6in:9in,10pt,twoside,pagesize=pdftex,openright,headings=twolinechapter,chapterprefix=true]{scrbook}",
+  "D273": "\\documentclass[a4paper, 12pt, KOMAold]{scrlttr2}",
+  "D274": "\\documentclass[a4paper, 12pt, KOMAold, sections]{scrlttr2}",
+  "D275": "\\documentclass[a4paper,notitlepage,parskip=half]{scrreprt}",
+  "D276": "\\documentclass[paper=a4, pagesize, DIV=20, english, headings=small,11pt, titlepage=false, numbers=noendperiod]{scrreprt}",
+  "XEND": "\\documentclass[numbers=endperiod]{scrbook}"
+ },
+ "oracle": {
+  "D074": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"big","chapterPrefix":false,"optionToToc":true,"optionToHead":true},"parskip":"off","titlepage":true,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 11,
+   "paragraphIndent": "10.9091pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": true,
+   "headings": {"part":24.88,"section":14.4,"subsection":12},
+   "chapter": {"size":20.74,"baseline":25,"before":"44.88pt","after":"23.46pt","labelSize":20.74,"labelGap":6.8},
+   "probe": {"chapter":20.74,"chapterprefix":20.74,"prefix":0,"cbs":"-3.3\\baselineskip -\\parskip","cas":"1.725\\baselineskip plus.115\\baselineskip minus.192\\baselineskip","titlepage":1,"section":14.4,"ps":"0.0pt plus 1.0pt","pi":"10.95pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"17.0pt"}
+  },
+  "D124": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"big","chapterPrefix":false,"optionToToc":true,"optionToHead":true},"parskip":"off","titlepage":true,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"top","oneline":true}},
+   "classSize": 11,
+   "paragraphIndent": "10.9091pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": true,
+   "headings": {"part":24.88,"section":14.4,"subsection":12},
+   "chapter": {"size":20.74,"baseline":25,"before":"44.88pt","after":"23.46pt","labelSize":20.74,"labelGap":6.8},
+   "probe": {"chapter":20.74,"chapterprefix":20.74,"prefix":0,"cbs":"-3.3\\baselineskip -\\parskip","cas":"1.725\\baselineskip plus.115\\baselineskip minus.192\\baselineskip","titlepage":1,"section":14.4,"ps":"0.0pt plus 1.0pt","pi":"10.95pt","scappos":"r","scapvalign":"t","oneline":1,"hh":"17.0pt"}
+  },
+  "D125": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"big","chapterPrefix":false,"optionToToc":true,"optionToHead":true},"parskip":"off","titlepage":true,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 11,
+   "paragraphIndent": "10.9091pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": true,
+   "headings": {"part":24.88,"section":14.4,"subsection":12},
+   "chapter": {"size":20.74,"baseline":25,"before":"44.88pt","after":"23.46pt","labelSize":20.74,"labelGap":6.8},
+   "probe": {"chapter":20.74,"chapterprefix":20.74,"prefix":0,"cbs":"-3.3\\baselineskip -\\parskip","cas":"1.725\\baselineskip plus.115\\baselineskip minus.192\\baselineskip","titlepage":1,"section":14.4,"ps":"0.0pt plus 1.0pt","pi":"10.95pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"19.6pt"}
+  },
+  "D182": {
+   "unsupported": ["parskip=false","DIV=8","headings=normal","pagesize=auto"],
+   "koma": null,
+   "className": "artikel3",
+   "classSize": 10,
+   "paragraphIndent": "14.9440pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": false,
+   "headings": null,
+   "chapter": null
+  },
+  "D256": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"big","chapterPrefix":false,"optionToToc":true,"optionToHead":true},"parskip":"half","titlepage":false,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 11,
+   "paragraphIndent": "0.0000pt",
+   "paragraphSpacing": "6.7746pt",
+   "titlepageEnabled": false,
+   "headings": {"part":24.88,"section":14.4,"subsection":12},
+   "chapter": null,
+   "probe": {"titlepage":0,"section":14.4,"ps":"6.8pt plus 6.8pt","pi":"0.0pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"17.0pt"}
+  },
+  "D262": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"big","chapterPrefix":false,"optionToToc":true,"optionToHead":true},"parskip":"half","titlepage":false,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 12,
+   "paragraphIndent": "0.0000pt",
+   "paragraphSpacing": "7.2229pt",
+   "titlepageEnabled": false,
+   "headings": {"part":24.88,"section":17.28,"subsection":14.4},
+   "chapter": null,
+   "probe": {"titlepage":0,"section":17.28,"ps":"7.25pt plus 7.25pt","pi":"0.0pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"18.125pt"}
+  },
+  "D266": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"normal","chapterPrefix":false,"optionToToc":true,"optionToHead":true},"parskip":"off","titlepage":false,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 11,
+   "paragraphIndent": "10.9091pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": false,
+   "headings": {"part":20.74,"section":12,"subsection":10.95},
+   "chapter": null,
+   "probe": {"titlepage":0,"section":12,"ps":"0.0pt plus 1.0pt","pi":"10.95pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"17.0pt"}
+  },
+  "D267": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"big","chapterPrefix":false,"optionToToc":true,"optionToHead":true},"parskip":"half","titlepage":false,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 11,
+   "paragraphIndent": "0.0000pt",
+   "paragraphSpacing": "6.7746pt",
+   "titlepageEnabled": false,
+   "headings": {"part":24.88,"section":14.4,"subsection":12},
+   "chapter": null,
+   "probe": {"titlepage":0,"section":14.4,"ps":"6.8pt plus 6.8pt","pi":"0.0pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"17.0pt"}
+  },
+  "D269": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"big","chapterPrefix":false,"optionToToc":false,"optionToHead":true},"parskip":"off","titlepage":true,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 11,
+   "paragraphIndent": "10.9091pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": true,
+   "headings": {"part":24.88,"section":14.4,"subsection":12},
+   "chapter": {"size":20.74,"baseline":25,"before":"44.88pt","after":"23.46pt","labelSize":20.74,"labelGap":6.8},
+   "probe": {"chapter":20.74,"chapterprefix":20.74,"prefix":0,"cbs":"-3.3\\baselineskip -\\parskip","cas":"1.725\\baselineskip plus.115\\baselineskip minus.192\\baselineskip","titlepage":1,"section":14.4,"ps":"0.0pt plus 1.0pt","pi":"10.95pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"17.0pt"}
+  },
+  "D270": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"big","chapterPrefix":true,"optionToToc":true,"optionToHead":true},"parskip":"off","titlepage":true,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 10,
+   "paragraphIndent": "9.9626pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": true,
+   "headings": {"part":24.88,"section":14.4,"subsection":12},
+   "chapter": {"size":20.74,"baseline":25,"before":"39.6pt","after":"20.7pt","labelSize":20.74,"labelGap":6},
+   "probe": {"chapter":20.74,"chapterprefix":20.74,"prefix":1,"cbs":"-3.3\\baselineskip -\\parskip","cas":"1.725\\baselineskip plus.115\\baselineskip minus.192\\baselineskip","titlepage":1,"section":14.4,"ps":"0.0pt plus 1.0pt","pi":"10.0pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"15.0pt"}
+  },
+  "D273": {
+   "unsupported": ["KOMAold"],
+   "koma": null,
+   "className": "scrlttr2",
+   "classSize": 10,
+   "paragraphIndent": "14.9440pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": false,
+   "headings": null,
+   "chapter": null
+  },
+  "D274": {
+   "unsupported": ["KOMAold","sections"],
+   "koma": null,
+   "className": "scrlttr2",
+   "classSize": 10,
+   "paragraphIndent": "14.9440pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": false,
+   "headings": null,
+   "chapter": null
+  },
+  "D275": {
+   "unsupported": [],
+   "koma": {"headings":{"size":"big","chapterPrefix":false,"optionToToc":true,"optionToHead":true},"parskip":"half","titlepage":false,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 11,
+   "paragraphIndent": "0.0000pt",
+   "paragraphSpacing": "6.7746pt",
+   "titlepageEnabled": false,
+   "headings": {"part":24.88,"section":14.4,"subsection":12},
+   "chapter": {"size":20.74,"baseline":25,"before":"51.68pt","after":"23.46pt","labelSize":20.74,"labelGap":6.8},
+   "probe": {"chapter":20.74,"chapterprefix":20.74,"prefix":0,"cbs":"-3.3\\baselineskip -\\parskip","cas":"1.725\\baselineskip plus.115\\baselineskip minus.192\\baselineskip","titlepage":0,"section":14.4,"ps":"6.8pt plus 6.8pt","pi":"0.0pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"17.0pt"}
+  },
+  "D276": {
+   "unsupported": ["english"],
+   "koma": {"headings":{"size":"small","chapterPrefix":false,"optionToToc":true,"optionToHead":true},"parskip":"off","titlepage":false,"numbers":{"endPeriod":false},"captions":{"position":"right","valign":"bottom","oneline":true}},
+   "classSize": 11,
+   "paragraphIndent": "10.9091pt",
+   "paragraphSpacing": null,
+   "titlepageEnabled": false,
+   "headings": {"part":17.28,"section":12,"subsection":10.95},
+   "chapter": {"size":14.4,"baseline":18,"before":"38.08pt","after":"18.36pt","labelSize":14.4,"labelGap":6.8},
+   "probe": {"chapter":14.4,"chapterprefix":14.4,"prefix":0,"cbs":"-2.8\\baselineskip -\\parskip","cas":"1.35\\baselineskip plus0.09\\baselineskip minus.15\\baselineskip","titlepage":0,"section":12,"ps":"0.0pt plus 1.0pt","pi":"10.95pt","scappos":"r","scapvalign":"b","oneline":1,"hh":"17.0pt"}
+  }
+ }
+}

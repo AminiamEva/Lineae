@@ -2181,7 +2181,10 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .document-page .ProseMirror .table-caption-widget[data-caption-numbered="true"] .table-caption-label[data-caption-value]::before{content:attr(data-caption-name) " " attr(data-caption-value) ":";}
 .document-page .ProseMirror h1[data-heading-command="chapter"]{position:relative;top:0;margin:0 0 39.8506pt;padding-top:var(--tex-chapter-top-padding,64.7572pt);font-size:24.7871pt;line-height:29.8879pt;font-weight:700;}
 .document-page .ProseMirror h1[data-heading-command="chapter"]::before{content:none;}
-.document-page .ProseMirror h1[data-heading-command="chapter"][data-chapter-label]::before{content:attr(data-chapter-label);display:block;margin:0 0 19.9253pt;font-size:var(--tex-chapter-label-size,20.6625pt);line-height:var(--tex-chapter-label-line-height,24.9066pt);}
+.document-page .ProseMirror h1[data-heading-command="chapter"][data-chapter-label]::before{content:attr(data-chapter-label);display:block;margin:0 0 var(--tex-chapter-label-gap,19.9253pt);font-size:var(--tex-chapter-label-size,20.6625pt);line-height:var(--tex-chapter-label-line-height,24.9066pt);}
+/* KOMA without chapterprefix keeps the number inline in the title line
+   (\chapterformat adds an \enskip after it). */
+.document-page .ProseMirror h1[data-heading-command="chapter"][data-chapter-inline]::before{content:attr(data-section-number);display:inline;margin:0 .5em 0 0;font-size:inherit;line-height:inherit;}
 /* Declarative ctex heading styles (article part/section; numbering comes from
    the outline decoration, never from a separate CSS counter). */
 .document-page .ProseMirror [data-heading-style="true"] {

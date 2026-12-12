@@ -172,6 +172,7 @@ const EXPECTED_MIXED = new Set([
   'title-step13-titling-zh.tex',
   'toc-lof-lot.tex',
   'toc-step9-titletoc.tex',
+  'xelatex-2b/comment-artikel3.tex',       // real CTAN document kept byte-identical
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics
