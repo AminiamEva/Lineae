@@ -282,10 +282,28 @@ function checkTable(table, name, expectedMath) {
       assert.ok(Math.abs(table.font-10.95*texToCss)<.02,JSON.stringify(table));
       assert.ok(Math.abs(table.pitch-17.68004*.7*texToCss)<.05,JSON.stringify(table));
       assert.ok(Math.abs(table.height-[260.27032,87.63678][index]*texToCss)<.35,JSON.stringify(table));
-      assert.ok(Math.abs(table.width-464.85739*texToCss)<2,JSON.stringify(table));
+      assert.ok(Math.abs(table.width-464.85739*texToCss)<.25,JSON.stringify(table));
     }
     assert.ok(Math.abs(sized[1].top-sized[0].bottom-76.845)<.5,JSON.stringify(sized));
     console.log('PASS XeLaTeX small booktabs font, dimensions and consecutive H spacing');
+    // With this page goal XeLaTeX shrinks the [H] skips to retain the final
+    // sentence on page 1. The uncompressed float boxes exceed the page goal.
+    const fittedSource=sizedSource.replace(command+'geometry{a4paper,margin=1.2cm}',
+      command+'geometry{a4paper,left=1.2cm,right=1.2cm,top=1.2cm,textheight=490pt}');
+    await page.locator('input[type=file]').first().setInputFiles({
+      name:'sized-booktabs-page-fit.tex',mimeType:'text/plain',buffer:Buffer.from(fittedSource),
+    });
+    await small.nth(1).waitFor();
+    const fit=await page.locator('.document-page').evaluate(paper=>{
+      const [first,second]=paper.querySelectorAll('table[data-table-font-size=small]');
+      const paragraph=second.closest('.tableWrapper').nextElementSibling;
+      const zoom=paper.getBoundingClientRect().width/parseFloat(getComputedStyle(paper).width);
+      return {pages:Number(paper.dataset.pageCount),text:paragraph.textContent,
+        gap:(second.getBoundingClientRect().top-first.getBoundingClientRect().bottom)/zoom};
+    });
+    assert.equal(fit.pages,1,JSON.stringify(fit));
+    assert.equal(fit.text,'表格后的普通段落。');
+    assert.ok(fit.gap<76.845,JSON.stringify(fit));
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

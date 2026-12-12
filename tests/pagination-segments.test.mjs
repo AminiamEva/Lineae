@@ -29,10 +29,20 @@ test('ordinary breaks and openRight retain their page alignment and offsets',()=
 });
 
 test('keep chains, crossing tables and page-sensitive boxes require FULL',()=>{
-  for(const property of ['keepWithNext','atomicTable','table','crossesBoundary','minimumRemaining','reserveBottom']){
+  for(const property of ['keepWithNext','atomicTable','table','crossesBoundary','minimumRemaining','reserveBottom','shrinkBefore']){
     assert.equal(paginationSegments([box(10,12,{[property]:1}),box(24,14,{forceBreak:true})]),null,property);
   }
   assert.equal(paginationSegments([box(10,12),box(24,14,{forceBreak:'odd',keepWithPrevious:true})]),null);
+});
+
+test('page fitting distributes only the needed shrink across same-page glue',()=>{
+  const blocks=[box(10,20),box(35,38,{shrinkBefore:4}),box(82,25,{shrinkBefore:4}),
+    box(115,20,{shrinkBefore:12,forceBreak:true})];
+  const plan=planPagination(blocks,geometry);
+  assert.deepEqual(plan.translations,[0,-2,-4,15]);
+  assert.deepEqual(plan.breaks.map(({index,page})=>[index,page]),[[3,2]]);
+  const withoutEnoughGlue=blocks.slice(0,3).map(({shrinkBefore,...block})=>({...block,shrinkBefore:1}));
+  assert.equal(planPagination(withoutEnoughGlue,geometry).pageCount,2);
 });
 
 test('segment planning preserves every FULL break across many block sequences',()=>{
