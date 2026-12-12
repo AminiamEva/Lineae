@@ -1852,9 +1852,14 @@ header[data-desktop-chrome] .ribbon[data-ribbon-page]>.tools {
   grid-template-columns:minmax(var(--desktop-caption-side),1fr) minmax(0,max-content) minmax(var(--desktop-caption-side),1fr);
   align-items:center;
   gap:8px;
-  min-height:var(--desktop-titlebar-height,36px);
+  min-height:36px;
 }
-header[data-desktop-chrome=mac] .desktop-titlebar { --desktop-caption-side:126px; }
+header[data-desktop-chrome=mac] .desktop-titlebar {
+  --desktop-caption-side:126px;
+  grid-template-rows:minmax(0,1fr);
+  height:var(--desktop-titlebar-height,36px);
+  min-height:0;
+}
 .desktop-titlebar > .ribbon-tab-row {
   padding-inline-start:calc(var(--ribbon-tab-button-size) + var(--ribbon-tab-gap));
 }

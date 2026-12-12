@@ -99,12 +99,14 @@ window.addEventListener('load', async () => {
     await window.lineaeDesktop.setTitle('smoke.tex', false);
     if (await desktopWindow.title() !== 'Lineae - smoke.tex') throw new Error('saved window title not applied');
     if (isMac) {
-      const height = await window.lineaeDesktop.macosTitlebarHeight();
+      const height = await invoke('macos_titlebar_height');
       const row = caption.getBoundingClientRect();
       const titleBounds = title.getBoundingClientRect();
-      if (height <= 0 || Math.abs(row.top + row.bottom - height) > 1 ||
-          Math.abs(titleBounds.top + titleBounds.bottom - height) > 1) {
-        throw new Error('macOS title bar and window buttons are not centered on the same row');
+      const buttonCenter = height / 2;
+      const rowCenter = row.top + row.height / 2;
+      const titleCenter = titleBounds.top + titleBounds.height / 2;
+      if (height <= 0 || Math.abs(rowCenter - buttonCenter) > .5 || Math.abs(titleCenter - buttonCenter) > .5) {
+        throw new Error(`macOS title bar centers differ: buttons ${buttonCenter}px, row ${rowCenter}px, title ${titleCenter}px`);
       }
     }
     document.title = 'Lineae smoke: ok';
