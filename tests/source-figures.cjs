@@ -27,7 +27,8 @@ module.exports=async function(context,url){
     const missing=page.locator('.document-image[data-resource-state=missing]');
     assert.equal(await missing.count(),11);
     assert.equal(await missing.locator('img[src]').count(),0);
-    for(const entry of entries)assert.ok((await missing.locator('[role=status]').allTextContents()).some(text=>text.includes(entry.path)));
+    assert.equal(await missing.locator('[role=status]:visible').count(),0);
+    for(const entry of entries)assert.ok((await missing.locator('button.document-image-locate').allTextContents()).some(text=>text.includes(entry.path)));
     console.log('figure browser: PASS all 11 synthetic figures, missing states and exact source');
     const roundtrip=await page.locator('.ProseMirror').evaluate(el=>{
       const editor=el.editor,div=document.createElement('div');div.innerHTML=editor.getHTML();
