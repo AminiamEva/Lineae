@@ -31,7 +31,7 @@ function collectMatches(doc, query, options = {}) {
   return matches;
 }
 
-export function installDocumentFind(editor,{reveal,focusDocument}={}) {
+export function installDocumentFind(editor,{reveal,focusDocument,scroll}={}) {
   let query = '';
   let activeFrom = -1;
   let resultStatus = '';
@@ -143,7 +143,9 @@ export function installDocumentFind(editor,{reveal,focusDocument}={}) {
     activeFrom = matches[current].from;
     resultStatus = '';
     editor.chain().setTextSelection(matches[current]).scrollIntoView().run();
-    reveal?.(matches[current]);
+    // ProseMirror skips scrollIntoView while the find input owns the selection,
+    // so the visible surface scrolls to the match explicitly.
+    if (!reveal?.(matches[current])) scroll?.(matches[current]);
     refresh();
     status.textContent = `${current + 1} / ${matches.length}`;
   }

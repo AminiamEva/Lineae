@@ -1,12 +1,22 @@
 :root{
-  --ink:var(--lineae-ink);
-  --paper:var(--lineae-paper);
-  --line:color-mix(in srgb,var(--lineae-border) 40%,var(--lineae-paper));
-  --ink-3:var(--lineae-muted);
-  --accent:var(--lineae-focus);
-  --font-text: "Palatino Linotype", "Book Antiqua", Palatino, "Source Serif 4", "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
   --font-mono: ui-monospace, "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --ease: cubic-bezier(.22, .61, .21, 1);
+  /* The documentation page shares the promotional palette from homepage.css. */
+  --lineae-ink: var(--ink);
+  --lineae-paper: var(--paper);
+  --lineae-border: var(--line);
+  --lineae-muted: var(--ink-3);
+  --lineae-focus: var(--accent);
+  --lineae-brand: var(--accent);
+  --lineae-on-brand: var(--paper);
+  --lineae-accent-ink: var(--accent-ink);
+  --lineae-raised: var(--paper);
+  --lineae-panel: var(--paper);
+  --lineae-hover: color-mix(in srgb, var(--ink) 8%, var(--paper));
+  --lineae-selected: color-mix(in srgb, var(--accent) 22%, var(--paper));
+  --lineae-on-selected: var(--ink);
+  --lineae-white: #fff;
+  --lineae-shadow-soft: color-mix(in srgb, #000 16%, transparent);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}

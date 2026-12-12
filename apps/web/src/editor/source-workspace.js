@@ -434,7 +434,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     refresh();
     view?.requestMeasure();
   }
-  function setExpanded(next) {
+  function setExpanded(next, { preserveDocumentScroll = false } = {}) {
     if (expanded === next) return;
     expanded = next;
     previewOnly = false;
@@ -451,7 +451,16 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     layout();
     onLayout(expanded);
     focus();
-    if (expanded) followSourceCursor();
+    if (!expanded) return;
+    if (preserveDocumentScroll && pageState) {
+      // Entering Split from Document keeps the reader at the same place in the
+      // paper instead of aligning a fresh source cursor at offset 0.
+      const pageRect = page.getBoundingClientRect();
+      const previewRect = preview.getBoundingClientRect();
+      const contentOffset = pageRect.top - previewRect.top + preview.scrollTop;
+      preview.scrollTop = Math.max(0, contentOffset + pageState.fraction * pageRect.height);
+      previewScroll = preview.scrollTop;
+    } else followSourceCursor();
   }
   wide.addEventListener('change', layout, {signal:lifecycle.signal});
   document.addEventListener('keydown', e => {
@@ -607,7 +616,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
         default: return false;
       }
     },
-    setSplit(next) { if (!panel.hidden) setExpanded(next); },
+    setSplit(next, options) { if (!panel.hidden) setExpanded(next, options); },
     flush: updatePreview,
     insertLatexSnippet(spec) { if(view) insertLatexSnippet(view, spec); },
     undo() { if(view) undo(view); }, redo() { if(view) redo(view); },
@@ -634,7 +643,9 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
       if (lifecycle.signal.aborted) return;
       if (!pageState) {
         const viewport = page.closest('main') ?? document.scrollingElement;
-        pageState = {hidden:page.getAttribute('hidden'), inert:page.inert, viewport, x:viewport.scrollLeft, y:viewport.scrollTop};
+        const pageRect = page.getBoundingClientRect(), viewportRect = viewport.getBoundingClientRect();
+        pageState = {hidden:page.getAttribute('hidden'), inert:page.inert, viewport, x:viewport.scrollLeft, y:viewport.scrollTop,
+          fraction:pageRect.height > 0 ? (viewportRect.top - pageRect.top) / pageRect.height : 0};
       }
       panel.hidden = false;
       replace(text);

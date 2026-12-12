@@ -43,7 +43,9 @@ function stripTextcolor(latex) {
 export function setMathColor(latex, color) {
   const stripped = stripTextcolor(latex);
   if (!color) return stripped;
-  if (/^#[0-9a-f]{6}$/i.test(color)) return `\\textcolor[HTML]{${color.slice(1).toUpperCase()}}{${stripped}}`;
+  // MathLive only renders the CSS form; mathDocumentSource converts it back to
+  // xcolor's [HTML] model when the formula is written to the document.
+  if (/^#[0-9a-f]{6}$/i.test(color)) return `\\textcolor{#${color.slice(1).toLowerCase()}}{${stripped}}`;
   return `\\textcolor{${color}}{${stripped}}`;
 }
 export function setMathSize(latex, size) {
@@ -370,11 +372,6 @@ export function installMathFloatToolbar({ editor }) {
     const before = field.value;
     field.applyStyle(style);
     if (field.value === before) return false;
-    const hex = /^#([0-9a-f]{6})$/i.exec(style.color ?? '');
-    if (hex) {
-      const next = field.value.split(`\\textcolor{${style.color}}`).join(`\\textcolor[HTML]{${hex[1].toUpperCase()}}`);
-      if (next !== field.value) field.value = next;
-    }
     holdToolbarUntil = performance.now() + 1000;
     field.dispatchEvent(new Event('input', { bubbles: true }));
     field.focus();
@@ -396,14 +393,15 @@ export function installMathFloatToolbar({ editor }) {
     const grid = document.createElement('div');
     grid.className = 'mft-colors';
     for (const { name: c, hex } of LATEX_COLOR_SWATCHES) {
+      const color = hex.toLowerCase();
       const s = document.createElement('button');
       s.type = 'button'; s.className = 'mft-swatch'; s.dataset.color = c;
       s.style.background = hex;
-      s.title = c; s.setAttribute('aria-label', '\\textcolor{' + c + '}');
+      s.title = `${c} ${hex}`; s.setAttribute('aria-label', `\\textcolor[HTML]{${hex.slice(1)}}`);
       s.addEventListener('mousedown', e => e.preventDefault());
       s.addEventListener('click', () => current?.partial
-        ? applySelectionStyle({ color: c })
-        : applyLatex(l => setMathColor(l, c)));
+        ? applySelectionStyle({ color })
+        : applyLatex(l => setMathColor(l, color)));
       grid.append(s);
     }
     const custom = document.createElement('button');
