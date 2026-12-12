@@ -1,0 +1,109 @@
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Lineae 原创模板 · 电路实验报告
+% 编译两遍以更新图表引用。接入实测数据时，一并修改表格、图和拟合结果。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=23mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+
+\definecolor{labblue}{HTML}{164958}
+\pagestyle{plain}
+
+\begin{document}
+
+\noindent{\small\bfseries\color{labblue} 电路基础实验\hfill 实验报告}\par
+\vspace{5mm}
+\noindent{\huge\bfseries RC 电路的阶跃响应}\par
+\vspace{4mm}
+\noindent 姓名 \rule{29mm}{0.4pt}\quad
+学号 \rule{29mm}{0.4pt}\quad
+实验日期 \rule{28mm}{0.4pt}\par
+\vspace{3mm}
+\noindent{\color{labblue}\rule{\linewidth}{0.6pt}}
+
+\section{实验目的}
+观察串联 RC 电路的充电过程，根据电容端的采样电压估计时间常数，
+并与电阻和电容标称值的乘积比较。本报告的数据由模型生成，用于演示记录和分析方法。
+
+\section{电路与预期}
+图~\ref{fig:circuit} 给出接线。电阻标称值为 $10.0\,\mathrm{k}\Omega$，
+电容标称值为 $100\,\mathrm{nF}$。输入为从 $0$ 跳变至 $5.000\,\mathrm V$
+的理想阶跃，输出取自电容上端。以跳变时刻为 $t=0$，且 $v_C(0)=0$。
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/circuit.tex}
+  \caption{一阶 RC 电路。输入低端与输出低端共地。}
+  \label{fig:circuit}
+\end{figure}
+
+在理想电源和高阻测量条件下，由回路电压关系得到
+\begin{equation}
+  RC\,\frac{\mathrm d v_C}{\mathrm d t}+v_C=V_s,
+  \qquad v_C(t)=V_s\bigl(1-\mathrm e^{-t/\tau}\bigr),
+  \qquad \tau=RC .
+  \label{eq:step}
+\end{equation}
+代入标称值可得 $\tau_0=1.00\,\mathrm{ms}$。当 $t=\tau$ 时，
+电容电压应达到稳态值 $V_s$ 的 $1-\mathrm e^{-1}\approx 63.2\%$。
+
+\section{测量步骤}
+\begin{enumerate}
+  \item 按图接线。示波器两通道分别观测输入端与电容上端，并接到同一参考地。
+  \item 使用低电平为 $0\,\mathrm V$ 的方波模拟阶跃。高、低电平各持续
+        $10\,\mathrm{ms}$，以输入的上升沿触发采样，确认触发前电容电压接近零。
+  \item 自触发时刻起记录各采样点。同时记录实际高电平与元件实测值，
+        计算时使用同一次采样的高电平。
+\end{enumerate}
+
+\clearpage
+
+\section{数据记录}
+表~\ref{tab:samples} 用式~\eqref{eq:step} 生成，设 $V_s=5.000\,\mathrm V$
+和 $\tau=1.020\,\mathrm{ms}$，电压取到 $0.001\,\mathrm V$。
+图~\ref{fig:response} 将采样点与标称模型画在同一坐标上。
+
+\begin{table}[htbp]
+  \centering
+  \caption{阶跃响应模拟数据}
+  \label{tab:samples}
+  \small
+  \begin{tabular}{@{}lrrrrrrrr@{}}
+    \toprule
+    $t$ / ms     & 0.00 & 0.25 & 0.50 & 1.00 & 1.50 & 2.00 & 3.00 & 4.00 \\
+    $v_C$ / V    & 0.000 & 1.087 & 1.937 & 3.124 & 3.851 & 4.296 & 4.736 & 4.901 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/response.tex}
+  \caption{模拟采样点（圆点）与 $\tau_0=1.00\,\mathrm{ms}$ 的标称曲线（实线）}
+  \label{fig:response}
+\end{figure}
+
+\section{拟合与误差分析}
+令 $y_i=-\ln\bigl(1-v_C(t_i)/V_s\bigr)$，则 $y_i=t_i/\tau$。
+用 $0.25$ 至 $3.00\,\mathrm{ms}$ 的六个采样点作过原点的最小二乘拟合。
+保留 $4.00\,\mathrm{ms}$ 的采样点用于检验。
+\begin{equation}
+  \widehat{\tau}
+  =\frac{\sum_i t_i^2}{\sum_i t_i y_i}
+  \approx 1.020\,\mathrm{ms},
+  \qquad
+  \frac{\widehat{\tau}-\tau_0}{\tau_0}\times 100\%
+  \approx 2.0\%.
+\end{equation}
+在 $4.00\,\mathrm{ms}$ 处，拟合曲线给出约 $4.901\,\mathrm V$，
+与保留点在记录精度内一致。接近 $V_s$ 时，对数变换会放大电压误差。
+实测时可分别检查元件公差、信号源输出电阻和探头输入阻抗，判断偏差来源。
+
+\section{结论}
+用阶跃响应估计的时间常数为 $1.020\,\mathrm{ms}$，比标称值高约 $2.0\%$。
+该差值来自本例设定的模拟时间常数与标称值之差。实测报告应注明采样条件与重复测量的变化范围。
+
+\end{document}

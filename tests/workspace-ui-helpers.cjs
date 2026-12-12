@@ -50,4 +50,20 @@ async function readEngineSettings(page){
   await page.locator('#settings-close').click();
   return state;
 }
-module.exports={openEngineSettings,chooseEngine,readEngineSettings,revealToolbar,openFileRibbon,revealRibbonControl,setIndentOnSave,createTreeEntry};
+async function decodeTemplateCovers(cards){
+  await cards.locator('img').evaluateAll(async images=>{
+    for(const img of images){
+      if(!img.complete){
+        await new Promise((resolve,reject)=>{
+          img.addEventListener('load',resolve,{once:true});
+          img.addEventListener('error',()=>reject(new Error('Failed to load '+img.src)),{once:true});
+          img.loading='eager';
+        });
+      }
+      // Release each decoded cover before checking the next full-size preview.
+      const bitmap=await createImageBitmap(img);
+      bitmap.close();
+    }
+  });
+}
+module.exports={decodeTemplateCovers,openEngineSettings,chooseEngine,readEngineSettings,revealToolbar,openFileRibbon,revealRibbonControl,setIndentOnSave,createTreeEntry};

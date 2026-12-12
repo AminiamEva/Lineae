@@ -1,0 +1,113 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 答案解析册 · 每页两道题。修改分值后请同步速查表和评分要点。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor}
+\definecolor{plum}{HTML}{732C55}
+\definecolor{shade}{HTML}{F7F0F4}
+\newcommand{\rubric}[1]{\par\medskip\noindent
+  \colorbox{shade}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+  \small\strut\textcolor{plum}{\bfseries 评分要点}\quad #1\strut}}\par}
+\ctexset{section/format=\Large\bfseries\raggedright\color{plum}}
+\renewcommand{\arraystretch}{1.15}
+\begin{document}
+\noindent{\huge\bfseries 概率论\quad 答案解析册}\hfill 第 2 单元 \quad 共 40 分
+\par\medskip
+\noindent\textcolor{plum}{\rule{\linewidth}{1.1pt}}\par
+
+\smallskip
+
+袋子里装有三枚蓝色棋子和两枚白色棋子，棋子大小和手感相同。
+每次都从袋中等可能地抽出一枚。除第 4 题外，抽出的棋子均不放回。
+
+\begin{center}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}clcr@{}}
+\toprule
+题号 & 所求量 & 参考答案 & 分值 \\
+\midrule
+01 & 两次抽到同色的概率 & $2/5$ & 10 \\
+02 & 已知同色，抽到两枚蓝子的概率 & $3/4$ & 10 \\
+03 & 首次抽到白子所需次数的期望 & $2$ 次 & 10 \\
+04 & 改为有放回抽样后，同色概率的增量 & $3/25$ & 10 \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\section*{01 \quad 两次抽到同色}
+
+记两枚均为蓝子的事件为 $B$，两枚均为白子的事件为 $W$。这两种情况互斥，
+同色事件为 $S=B\cup W$。不考虑顺序时，共有 $\binom52=10$ 种等可能的棋子组合。
+\[
+ P(S)=\frac{\binom32+\binom22}{\binom52}
+     =\frac{3+1}{10}=\frac25.
+\]
+\textbf{另一种算法}\quad 按抽取顺序计算，得到
+$\frac35\cdot\frac24+\frac25\cdot\frac14=\frac25$。分母从 5 变成 4，是因为袋内只剩四枚棋子。
+
+\rubric{列出两种互斥情况 3 分，正确计数或写出连乘式 5 分，化简 2 分。}
+
+\section*{02 \quad 已知同色，求两枚都是蓝子的概率}
+
+同色这一条件排除了所有一蓝一白的组合。剩下的四种组合中，有三种由两枚蓝子组成。
+由 $B\subseteq S$ 可得
+\[
+ P(B\mid S)=\frac{P(B\cap S)}{P(S)}
+           =\frac{3/10}{4/10}=\frac34.
+\]
+\textbf{易错点}\quad $3/5$ 是第一枚为蓝子的先验概率。收到同色信息后，样本范围已经改变。
+
+\rubric{说明条件样本空间 4 分，求出其中蓝色组合的占比 4 分，结果 2 分。}
+
+\newpage
+
+\noindent{\Large\bfseries 概率论\quad 答案解析册}\hfill 第 2 单元 \quad 续
+\par\medskip
+\noindent\textcolor{plum}{\rule{\linewidth}{1.1pt}}
+
+\section*{03 \quad 第几次抽到第一枚白子？}
+
+用 $T$ 表示首次抽到白子时累计抽取的次数，包含最后这一次。袋里只有三枚蓝子，
+所以连续三次抽出蓝子后，第四次必定抽到白子。
+
+\begin{center}
+\begin{tabular*}{.91\linewidth}{@{\extracolsep{\fill}}cllc@{}}
+\toprule
+$t$ & 抽取顺序 & 计算过程 & $P(T=t)$ \\
+\midrule
+1 & 白 & $2/5$ & $4/10$ \\
+2 & 蓝白 & $(3/5)(2/4)$ & $3/10$ \\
+3 & 蓝蓝白 & $(3/5)(2/4)(2/3)$ & $2/10$ \\
+4 & 蓝蓝蓝白 & $(3/5)(2/4)(1/3)(2/2)$ & $1/10$ \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+四项概率之和为 $1$。按每种结果的等待次数加权，得到
+\[
+ E[T]=1\cdot\frac4{10}+2\cdot\frac3{10}
+      +3\cdot\frac2{10}+4\cdot\frac1{10}=2.
+\]
+\textbf{复核}\quad 也可累加尾概率。第 $k$ 次仍需抽取，意味着前 $k-1$ 次全是蓝子。
+因此 $E[T]=1+3/5+3/10+1/10=2$。
+
+\rubric{取值范围 2 分，分布列或尾概率 5 分，期望表达式与结果 3 分。}
+
+\section*{04 \quad 放回棋子会带来多大变化？}
+
+每次抽取后都放回并混匀。第二次抽到蓝子的概率始终为 $3/5$，与第一次的结果无关。
+两次抽到同色的概率变为
+\[
+ P_{\mathrm{new}}(S)=\left(\frac35\right)^2+
+               \left(\frac25\right)^2=\frac{13}{25}.
+\]
+与第 1 题相比，同色概率增加了 $13/25-2/5=3/25$，也就是 12 个百分点。
+如果题目要求相对增幅，还需要除以原概率，得到 $(3/25)/(2/5)=30\%$。
+
+\rubric{说明独立性 2 分，求有放回同色概率 5 分，计算差值 3 分。}
+
+\bigskip
+
+\noindent\textbf{阅卷说明}\quad 等价方法按对应步骤给分。第 4 题沿用第 1 题的错误数值时，只要比较方法正确，差值步骤仍可给分。
+\end{document}

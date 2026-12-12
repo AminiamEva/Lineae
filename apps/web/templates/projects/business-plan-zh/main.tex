@@ -1,0 +1,108 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 用示例假设展示试运营测算。金额单位为人民币元。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,top=20mm,bottom=23mm,left=23mm,right=23mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{night}{HTML}{1C3540}
+\definecolor{teal}{HTML}{25665C}
+\ctexset{section={format=\large\sffamily\bfseries\color{teal},
+  beforeskip=1.3em,afterskip=0.5em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.3}
+\pagestyle{plain}
+
+\newcommand{\measure}[2]{%
+  \begin{minipage}[t]{0.31\linewidth}
+    {\huge\bfseries\color{night}#1}\par\smallskip
+    {\small #2}
+  \end{minipage}}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{teal} 商业计划书\hfill 试营业方案}\par
+{\Huge\bfseries 社区自行车检修站}\par
+{\large 提供预约制基础检修服务}\par
+
+\section*{客户与服务}
+
+检修站面向需要定期保养的通勤骑行者。基础服务包括胎压、制动、车轮和链条
+检查，每单预留 35 分钟，收费 90 元。若检查发现需要更换零件，技师先说明
+原因和费用，客户同意后另行安排。本计划只测算基础检修收入和成本。
+
+前四周通过社区活动室公告栏和车棚张贴开放时间，预约时收集车型、到店时间
+和服务类型。试运营第一个月拟完成 70 单。每场结束后记录预约数、实际到店数、
+实际用时和耗材使用量，作为下一轮排班与报价的依据。
+
+\section*{试运营参数}
+
+\noindent
+\measure{90 元}{每单基础检修收费}\hfill
+\measure{70 单}{首月计划完成量}\hfill
+\measure{96 单}{首月可预约上限}\par
+\vspace{6pt}
+
+每周开放 3 场，每场提供 8 个时段，按 4 周计算可提供 96 个时段。
+每个时段排 35 分钟服务和 5 分钟交接，一场共需 5 小时 20 分钟。
+安排一名技师按预约工单结算，另由一名协调员负责预约和收款。
+
+\section*{首月经营测算}
+
+\begin{tabularx}{\linewidth}{@{}lXr@{}}
+\toprule
+\textbf{项目} & \textbf{测算依据} & \textbf{首月金额（元）} \\
+\midrule
+服务收入 & 70 单，每单 90 元 & 6,300 \\
+变动成本 & 70 单，每单 32 元工费及 8 元耗材 & 2,800 \\
+固定成本 & 场地 1,500 元，协调 600 元，工具租用 400 元 & 2,500 \\
+\midrule
+\textbf{经营结余} & 服务收入减去上述两项成本 & \textbf{1,000} \\
+\bottomrule
+\end{tabularx}
+
+\smallskip
+每单可贡献 50 元用于覆盖固定成本，达到 50 单时收支相抵。在每单用量和
+固定成本保持不变的假设下，完成 40 单将亏损 500 元，完成 80 单将结余
+1,500 元。以上为经营口径，税费与启动资金另行核算。
+
+\clearpage
+
+{\small\sffamily\bfseries\color{teal} 社区自行车检修站}\par
+{\LARGE\bfseries 开业安排与复盘}\par
+
+\section*{四周运营安排}
+
+\begin{tabularx}{\linewidth}{@{}p{19mm}X p{38mm}@{}}
+\toprule
+\textbf{节点} & \textbf{工作} & \textbf{记录} \\
+\midrule
+开业前 & 确认场地时段和技师排班，完成工具点验与工单试填。 & 场地单、排班表、工单样张 \\
+第 1 周 & 开放 24 个时段，检查预约填写是否完整。 & 预约缺项和实际到店数 \\
+第 2--3 周 & 维持每周 24 个时段，每周核对收款与工单。 & 每单耗材和维修时长 \\
+第 4 周 & 汇总经营账和客户回访，决定下月开放频次。 & 完成单量、经营结余、反馈 \\
+\bottomrule
+\end{tabularx}
+
+\section*{主要风险与处理}
+
+\textbf{到店人数低于计划。} 若首两周完成少于 25 单，协调员先按渠道核对
+咨询与预约数量，并回访未到店客户。若客户主要受开放时间限制，下月用一场
+周末时段替换一场工作日时段，再观察变化。
+
+\textbf{服务超时。} 若连续两场有超过四分之一的工单占用交接时间，技师
+复查哪些检查项目经常超时，预约时提前注明复杂车型需要更长时段。
+
+\textbf{超出基础检修范围。} 工单记录发现的问题、车主确认和后续联系情况。
+需要额外零件或工时的工作单独报价，在当场服务结束后重新预约。
+
+\section*{续办条件}
+
+月末如已完成至少 50 单且无未关闭的服务质量问题，维持现有开放频次一个月。
+若完成量或服务质量未达到条件，项目负责人根据实际成本与客户反馈，决定调整
+开放时段、缩减服务范围或暂停试运营。
+
+\end{document}

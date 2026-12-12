@@ -1,0 +1,95 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 报价、订单、预算和试点指标均为计划假设；替换后重算损益与容量。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[top=23mm,bottom=22mm,left=25mm,right=25mm]{geometry}
+\usepackage{amsmath,booktabs,array,tabularx,xcolor}
+\definecolor{venture}{HTML}{603546}
+\definecolor{paperrose}{HTML}{F6EDF0}
+\definecolor{rulepink}{HTML}{D9BFC9}
+\ctexset{section={format=\large\bfseries\color{venture},beforeskip=14pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.28}
+\pagestyle{plain}
+
+\begin{document}
+\noindent{\small\bfseries\color{venture} 创新创业竞赛计划 \hfill 四周试点方案}\par
+\vspace{4mm}
+\noindent{\Huge\bfseries 校园展板共享服务}\par
+\vspace{3mm}
+\noindent{\large 面向社团招新、小型展览和课程汇报}\par
+\noindent\textcolor{rulepink}{\rule{\linewidth}{1pt}}
+
+\section{服务对象与付费假设}
+小型活动经常只用一两天展板，活动结束后仍须找地方存放。试点面向有临时展示需求的
+社团和课程小组，提供可换画面的展板。预约单位为一个板次，也就是一张展板使用一周，
+费用按板次计算。领用和归还均在同一处办理，交接时记录板面和支件状态。
+
+团队假设借用者愿为集中取还和固定时段支付每板次 18 元。
+四周内向至少 15 个有明确日期和数量的申请小组发出报价，记录报价是否被接受及其原因，
+并用实际付费板次检验需求。全部数量与价格为可替换的计划假设。
+
+\section{周转安排}
+总库存 18 张，连续使用四个一周档期，理论容量为 72 板次。
+每周固定一个发放窗口和一个回收窗口，回收后登记损伤并留出整备时间。
+试点只接收能在当周归还的订单。损坏停用的库存从下一档可预约量中扣除。
+
+\section{经营测算}
+\noindent\colorbox{paperrose}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+   \vspace{2mm}\centering\textbf{每板次边际贡献}\quad $18-9=9$ 元
+   \hspace{10mm}\textbf{月度盈亏平衡}\quad $450/9=50$ 板次
+   \par\vspace{2mm}}}
+
+每板次 9 元变动支出包括 4 元整备耗材、3 元交接工时和 2 元小修分摊。
+月度固定支出按 450 元估算，其中场地与排班 375 元，展板购置费按 12 个月
+分摊 75 元。押金作为待退往来款单独登记。
+
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+情形 & 付费板次 & 收入 / 元 & 变动支出 / 元 & 月度结余 / 元 \\
+\midrule
+需求偏低 & 40 & 720 & 360 & $-90$ \\
+基准目标 & 60 & 1\,080 & 540 & 90 \\
+档期全满 & 72 & 1\,296 & 648 & 198 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+基准情形需要约 $83.3\%$ 的容量利用率。若连续两周的可用库存下降，优先修复损坏展板，
+并用剩余容量重新估算月度结余。
+
+\newpage
+\noindent{\large\bfseries\color{venture} 四周试点与复盘}\par
+\noindent\textcolor{rulepink}{\rule{\linewidth}{1pt}}
+
+\section{执行分工}
+\noindent\begin{tabularx}{\linewidth}{@{}p{22mm}p{31mm}X@{}}
+\toprule
+时间 & 责任角色 & 交付与记录 \\
+\midrule
+第 1 周 & 库存与交接 & 编号入库，测试预约时段，记录首批领用及归还情况 \\
+第 2 周 & 预约与客服 & 向有明确需求的小组报价，记录已接受与未接受的理由 \\
+第 3 周 & 库存与交接 & 整理损坏、超时归还和订单时间冲突，登记每次补救耗时 \\
+第 4 周 & 财务与复盘 & 按展板编号对账，核算付费板次、准时归还率及实际支出 \\
+\bottomrule
+\end{tabularx}
+
+\section{启动资金}
+试点准备资金上限设为 1\,200 元。采购 18 张展板预计花费 900 元，
+编号材料与存放隔档 120 元，其余 180 元为备用金。月度经营测算已经包含
+展板购置费的分摊。现金台账应在采购当月记入全额支出，并分开核对押金余额。
+
+\section{继续运行的条件}
+在四周结束时核对三项指标。至少触达 15 份明确需求、形成至少 9 份报价接受记录，
+用于检验付费意愿。累计付费使用至少 50 板次，用于核对盈亏平衡条件。
+应在试点期内归还的板次中至少 $90\%$ 在约定时段内完成交接，用于判断周转能否维持。
+未到归还时间和已经超期的板次应分开记录。
+
+若付费板次不足，先按报价未接受的原因区分价格、档期和取还地点问题。
+若交接拖延占多数，则调整取还窗口后进行下一轮小规模测试。
+试点结论根据付费记录、核对后的支出和实际周转数据填写。
+\end{document}

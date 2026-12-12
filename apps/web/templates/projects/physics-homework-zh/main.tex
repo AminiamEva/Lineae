@@ -1,0 +1,65 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 大学物理作业 · 图中时间单位为秒，速度单位为米每秒。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,tikz}
+\definecolor{sea}{HTML}{075966}
+\definecolor{rust}{HTML}{A34523}
+\ctexset{section/format=\large\bfseries\raggedright\color{sea}}
+\pagestyle{empty}
+\begin{document}
+\noindent{\color{sea}\bfseries 大学物理作业 \quad 03 \hfill 质点运动学与动力学}
+\par\smallskip\hrule
+\bigskip
+\noindent{\huge\bfseries 小车何时离原点最远？}\par
+\medskip
+\noindent 姓名 \rule{28mm}{0.4pt}\hfill 学号 \rule{34mm}{0.4pt}\hfill 班级 \rule{25mm}{0.4pt}\par
+\bigskip
+
+一辆质量为 $0.50\,\mathrm{kg}$ 的小车从原点出发，沿水平直轨运动。规定向右为正方向。
+图中每段直线都表示速度随时间的变化。求解时保留速度的正负号。
+
+\begin{center}
+\begin{tikzpicture}[x=1.42cm,y=0.85cm,font=\small]
+  \draw[gray!30,step=1] (0,-2) grid (8,2);
+  \fill[sea,opacity=.15] (0,0)--(2,2)--(4,2)--(6,0)--cycle;
+  \fill[rust,opacity=.19] (6,0)--(8,-2)--(8,0)--cycle;
+  \draw[->] (-.3,0)--(9,0) node[right] {$t/\mathrm{s}$};
+  \draw[->] (0,-2.4)--(0,2.9) node[right] {$v/(\mathrm{m}\,\mathrm{s}^{-1})$};
+  \foreach \x in {2,4,6,8} \draw (\x,.08)--(\x,-.08) node[below] {$\x$};
+  \foreach \y in {-2,-1,1,2} \node[left] at (0,\y) {$\y$};
+  \node[below left] at (0,0) {$0$};
+  \draw[sea,very thick] (0,0)--(2,2)--(4,2)--(6,0);
+  \draw[rust,very thick] (6,0)--(8,-2);
+  \foreach \x/\y in {0/0,2/2,4/2,6/0,8/-2} \fill (\x,\y) circle (1.7pt);
+  \node[sea] at (3,1) {向右};
+  \node[rust] at (7.15,-1.65) {向左};
+\end{tikzpicture}
+\end{center}
+
+\section*{一 \quad 从图像读出转向时刻}
+小车在哪一刻转向？这一刻的加速度是否为零？
+
+在 $4$ 到 $8$ 秒内，速度从 $2$ 均匀降到 $-2\,\mathrm{m/s}$，图线的斜率为
+$( -2-2)/(8-4)=-1\,\mathrm{m/s^2}$。第 $6$ 秒末速度过零，方向由右变左，此时加速度仍向左。
+
+\section*{二 \quad 区分位移与路程}
+计算最远位置、末位置和全程路程。速度图线与时间轴围成的面积，轴上取正，轴下取负。
+\begin{align*}
+  x(6)&=\bigl(\tfrac12\times2\times2+2\times2+\tfrac12\times2\times2\bigr)\,\mathrm m
+        =8\,\mathrm m,\\
+  x(8)&=8\,\mathrm m-2\,\mathrm m=6\,\mathrm m,\qquad
+  s=8\,\mathrm m+2\,\mathrm m=10\,\mathrm m.
+\end{align*}
+小车返回时没有经过原点，因此第 $6$ 秒末离原点最远，距离为 $8\,\mathrm m$。
+
+\section*{三 \quad 用冲量核对合力}
+求最后 $4$ 秒内小车所受的合力。由动量定理，合力的冲量和平均合力分别为
+\[
+  I=m\,[v(8)-v(4)]=-2.0\,\mathrm{N\,s},\qquad
+  \bar F=\frac{I}{4\,\mathrm s}=-0.50\,\mathrm N.
+\]
+这段时间内加速度恒定，合力也恒定。用 $F=ma$ 算得同样的结果，负号表示向左。
+\end{document}

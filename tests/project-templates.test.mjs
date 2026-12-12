@@ -1,145 +1,314 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync} from 'node:fs';
+import {lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join, resolve} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {projectDependencies} from '../apps/web/src/editor/project-zip.mjs';
+import {parseDocument} from '../apps/web/latex/document.mjs';
+import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
+import {sourceProjection, richSourceChanges} from '../apps/web/src/editor/source-sync.js';
+import {analyzeCtexSource} from '../apps/web/latex/ctex-source.mjs';
+import {projectDependencies, safeProjectPath} from '../apps/web/src/editor/project-zip.mjs';
+import {packageReferences} from '../apps/web/src/project/reference-paths.mjs';
+import {
+  TEMPLATE_CATEGORIES, TEMPLATE_LAYOUTS, TEMPLATE_PAPERS, TEMPLATE_SCENES, TEMPLATE_SUBCATEGORIES,
+} from '../apps/web/src/project/project-templates.mjs';
+import {listTexTemplates} from '../apps/web/src/ui/tex-templates.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const templates = resolve(root, 'apps/web/templates/projects');
-const catalog = JSON.parse(readFileSync(join(templates, 'catalog.json'), 'utf8'));
-const CATEGORIES = new Set(['academic', 'report', 'thesis', 'homework']);
-const ENGINES = new Set(['lualatex', 'xelatex']);
+const web = fileURLToPath(new URL('../apps/web/', import.meta.url));
+const projects = join(web, 'templates/projects');
+const catalog = JSON.parse(readFileSync(join(projects, 'catalog.json'), 'utf8'));
+const singleFiles = listTexTemplates();
+const engines = new Set(['lualatex', 'xelatex']);
+const standardClasses = new Set(['article', 'report', 'book', 'letter', 'slides', 'proc', 'ltxdoc', 'ltxguide', 'ltnews', 'minimal']);
+const compile = process.env.LINEAE_TEMPLATE_COMPILE === '1';
+const decoder = new TextDecoder('utf-8', {fatal: true});
 
-function filesUnder(directory, prefix = '') {
+function checkPath(path) {
+  // These paths are also interpolated into fetch URLs by the web client.
+  assert.ok(safeProjectPath(path) && !/[?#%]/.test(path), `invalid template path: ${path}`);
+}
+
+function readAsset(path) {
+  checkPath(path);
+  let current = web;
+  for (const part of path.split('/')) {
+    current = join(current, part);
+    assert.ok(!lstatSync(current).isSymbolicLink(), `linked template asset: ${path}`);
+  }
+  assert.ok(lstatSync(current).isFile(), `expected a regular file: ${path}`);
+  return readFileSync(current);
+}
+
+function filesUnder(directory) {
   return readdirSync(directory, {withFileTypes: true}).flatMap(entry => {
-    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-    return entry.isDirectory() ? filesUnder(join(directory, entry.name), path) : [path];
+    if (entry.isDirectory()) {
+      return filesUnder(join(directory, entry.name)).map(path => `${entry.name}/${path}`);
+    }
+    assert.ok(entry.isFile(), `unexpected non-regular file: ${join(directory, entry.name)}`);
+    return [entry.name];
   });
 }
 
-function readTemplate(template, path) {
-  return readFileSync(join(templates, template.id, path), 'utf8');
+function checkText(text, field) {
+  assert.ok(typeof text === 'string' && text.trim(), `missing ${field}`);
 }
 
-function packagesIn(template) {
+function checkLocalized(text, field) {
+  for (const language of ['zh', 'en']) checkText(text?.[language], `${field}.${language}`);
+}
+
+function checkMetadata(template) {
+  assert.match(template.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  checkLocalized(template.name, 'name');
+  checkLocalized(template.description, 'description');
+  assert.ok(Object.hasOwn(TEMPLATE_CATEGORIES, template.category), `unknown category: ${template.category}`);
+  assert.ok(Object.hasOwn(TEMPLATE_SUBCATEGORIES, template.subcategory), `unknown subcategory: ${template.subcategory}`);
+  assert.ok(Object.hasOwn(TEMPLATE_PAPERS, template.paper), `unknown paper size: ${template.paper}`);
+  assert.ok(Object.hasOwn(TEMPLATE_LAYOUTS, template.layout), `unknown layout: ${template.layout}`);
+  assert.ok(Array.isArray(template.scenes) && template.scenes.length > 0, 'missing scenes');
+  assert.equal(new Set(template.scenes).size, template.scenes.length, 'duplicate scene');
+  for (const scene of template.scenes) assert.ok(Object.hasOwn(TEMPLATE_SCENES, scene), `unknown scene: ${scene}`);
+  if ('warning' in template) checkLocalized(template.warning, 'warning');
+  assert.ok(Array.isArray(template.tags) && template.tags.length > 0, 'missing search tags');
+  assert.equal(new Set(template.tags).size, template.tags.length, 'duplicate search tag');
+  for (const tag of template.tags) checkText(tag, 'tag');
+  assert.ok(['zh', 'en'].includes(template.language), `unknown language: ${template.language}`);
+  assert.ok(engines.has(template.engine), `unsupported native engine: ${template.engine}`);
+}
+
+function checkPreview(path, prefix) {
+  checkPath(path);
+  assert.ok(path.startsWith(prefix) && path.endsWith('.png'), `invalid preview path: ${path}`);
+  const png = readAsset(path);
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', path);
+  assert.equal(png.toString('ascii', 12, 16), 'IHDR', path);
+  assert.ok(png.readUInt32BE(16) > 1 && png.readUInt32BE(20) > 1, `empty preview: ${path}`);
+  assert.equal(png.toString('ascii', png.length - 8, png.length - 4), 'IEND', path);
+}
+
+function projectSources(template) {
+  const directory = join(projects, template.id);
+  assert.ok(lstatSync(directory).isDirectory(), `missing project source directory: ${template.id}`);
+  assert.deepEqual([...template.files].sort(), filesUnder(directory).sort(), 'catalog file list drifted');
+  const sources = new Map();
+  for (const path of template.files) {
+    checkPath(path);
+    // The template loader copies UTF-8 text. No built artifacts, fonts or binary assets.
+    assert.match(path, /\.(?:tex|bib|sty|cls|bst|csv|tsv|txt|md)$/i, `unexpected source type: ${path}`);
+    const text = decoder.decode(readAsset(`templates/projects/${template.id}/${path}`));
+    assert.ok(!text.includes('\0'), `binary data in text asset: ${path}`);
+    sources.set(path, text);
+  }
+  return sources;
+}
+
+function checkProseEdits(sources, id) {
+  let checked = 0;
+  for (const [path, source] of sources) {
+    if (!path.endsWith('.tex')) continue;
+    const full = parseDocument(source);
+    const options = full ? undefined : {fragment: true};
+    const parsed = full ?? parseDocument(source, options);
+    const doc = {type: 'doc', content: parsed.blocks.flatMap(block => importBlocks(block))};
+    const projection = sourceProjection(source, doc, options);
+    assert.equal(projection?.text, source, id + '/' + path + ': source round trip');
+    // Exercise prose separately from preserved raw blocks, including in chapter files.
+    for (const [index, block] of doc.content.entries()) {
+      if (block.type !== 'paragraph') continue;
+      const changed = structuredClone(block);
+      const span = changed.content?.find(node =>
+        node.type === 'text' && node.text.trim().length >= 4 && !node.marks?.length);
+      if (!span) continue;
+      const marker = 'LineaeProseCheck';
+      span.text = marker + span.text;
+      const edited = {...doc, content: doc.content.with(index, changed)};
+      const changes = richSourceChanges(projection, edited, {editProse: true});
+      const where = id + '/' + path + ': paragraph ' + index;
+      const result = changes?.toSorted((a, b) => b.from - a.from).reduce((text, edit) =>
+        text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
+      assert.ok(result?.includes(marker), where + ' did not receive the edit');
+      assert.equal(result.replace(marker, ''), source, where + ' changed surrounding source');
+      checked++;
+    }
+  }
+  assert.ok(checked, id + ': expected at least one editable prose paragraph');
+}
+
+function checkSources(entry, engine, sources) {
+  checkPath(entry);
+  assert.ok(entry.endsWith('.tex') && sources.has(entry), `missing TeX entry: ${entry}`);
+  const source = sources.get(entry);
+  const {className, baseClassName} = analyzeCtexSource(source);
+  assert.ok(className, 'entry is missing a document class');
+  assert.match(source, /\\begin\{document\}/);
+  assert.match(source, /\\end\{document\}/);
+  const directive = /^%\s*!TEX\s+program\s*=\s*(\S+)/im.exec(source);
+  if (directive) assert.equal(directive[1].toLowerCase(), engine, 'engine directive differs from catalog');
+
   const packages = new Set();
-  const classes = new Set();
-  for (const path of template.files.filter(file => file.endsWith('.tex'))) {
-    const source = readTemplate(template, path)
-      .replace(/\\[\\%]|%[^\r\n]*/g, match => match.startsWith('%') ? '' : match);
-    for (const match of source.matchAll(/\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}/g)) {
-      classes.add(match[1].trim());
+  if (className !== baseClassName) packages.add('ctex');
+  else if (!standardClasses.has(className) && !sources.has(className + '.cls')) packages.add(className);
+  for (const [path, text] of sources) {
+    if (!/\.(?:tex|sty|cls)$/i.test(path)) continue;
+    for (const reference of projectDependencies(text)) {
+      const name = reference.replace(/^\.\//, '');
+      assert.ok(sources.has(name), `${path} refers to missing project resource: ${reference}`);
     }
-    for (const match of source.matchAll(/\\usepackage\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}/g)) {
-      for (const name of match[1].split(',')) if (name.trim()) packages.add(name.trim());
+    for (const {path: name} of packageReferences(text)) {
+      if (!sources.has(name + '.sty')) packages.add(name);
     }
   }
-  for (const name of classes) {
-    // A ctex document class provides the ctex dependency without \usepackage{ctex}.
-    if (/^ctex(?:art|rep|book|beamer)$/.test(name)) packages.add('ctex');
-  }
-  return {packages, classes};
+  return packages;
 }
 
-test('catalog declares complete, unique template metadata', () => {
+test('catalog lists every project directory once and template IDs are unique', () => {
   assert.equal(catalog.schemaVersion, 1);
   assert.ok(Array.isArray(catalog.templates) && catalog.templates.length > 0);
-  const ids = new Set();
-  for (const template of catalog.templates) {
-    assert.ok(template.id && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(template.id), `bad id: ${template.id}`);
-    assert.ok(!ids.has(template.id), `duplicate id: ${template.id}`);
-    ids.add(template.id);
-    for (const field of ['name', 'description']) {
-      for (const language of ['zh', 'en']) {
-        assert.equal(typeof template[field]?.[language], 'string', `${template.id}.${field}.${language}`);
-        assert.ok(template[field][language].trim(), `${template.id}.${field}.${language} is empty`);
-      }
+  for (const id of ['report-xetex', 'book-xetex']) {
+    assert.ok(singleFiles.some(template => template.id === id), `missing built-in document template: ${id}`);
+  }
+  const ids = [...catalog.templates, ...singleFiles].map(template => template.id);
+  assert.equal(new Set(ids).size, ids.length, 'duplicate template id');
+  const directories = readdirSync(projects, {withFileTypes: true})
+    .filter(entry => entry.isDirectory()).map(entry => entry.name);
+  assert.deepEqual(catalog.templates.map(template => template.id).sort(), directories.sort());
+  const license = decoder.decode(readAsset('templates/projects/LICENSE'));
+  assert.match(license, /written for Lineae/i, 'project sources require an originality declaration');
+  assert.match(license, /CC0[ -]1\.0/i, 'missing CC0 dedication');
+});
+
+test('template filters have stable IDs and bilingual labels', () => {
+  for (const labels of [TEMPLATE_CATEGORIES, TEMPLATE_SUBCATEGORIES, TEMPLATE_SCENES, TEMPLATE_PAPERS, TEMPLATE_LAYOUTS]) {
+    for (const [id, pair] of Object.entries(labels)) {
+      assert.match(id, /^[a-z]+(?:-[a-z]+|[0-9]+)*$/);
+      assert.ok(Array.isArray(pair) && pair.length === 2, id);
+      pair.forEach(label => checkText(label, id));
     }
-    assert.ok(CATEGORIES.has(template.category), `${template.id}: unknown category`);
-    assert.ok(['zh', 'en'].includes(template.language), `${template.id}: unknown language`);
-    assert.ok(ENGINES.has(template.engine), `${template.id}: unknown engine`);
+  }
+  assert.deepEqual(Object.keys(TEMPLATE_CATEGORIES), [
+    'papers', 'reports', 'books', 'education', 'applications', 'business', 'technical', 'letters',
+    'notes', 'writing', 'poster', 'presentation',
+  ]);
+  assert.deepEqual(Object.keys(TEMPLATE_SCENES), [
+    'research', 'university', 'school', 'business', 'engineering', 'career', 'publishing',
+    'competition', 'public', 'personal',
+  ]);
+});
+
+test('reviewed templates carry their distribution warnings and page formats', () => {
+  const byId = new Map([...catalog.templates, ...singleFiles].map(item => [item.id, item]));
+  for (const id of ['course-exam-zh', 'linear-algebra-exercises-zh', 'reading-practice-en']) {
+    const {warning} = byId.get(id);
+    checkLocalized(warning, id);
+    assert.match(warning.zh, /答案/);
+    assert.match(warning.en, /answer/i);
+  }
+  assert.equal(byId.get('quiz-answer-sheet-zh').warning, undefined);
+  assert.equal(byId.get('communication-signal-lab-zh').layout, 'landscape');
+  assert.equal(byId.get('twocolumn-paper-en').layout, 'double');
+  assert.equal(byId.get('graph-coursebook-zh').paper, 'custom');
+  assert.equal(byId.get('book-xetex').paper, 'default');
+});
+
+test('library combines type, category, multilingual aliases and tags', async () => {
+  const {templateFilter} = await import('../apps/web/src/ui/start-template-library.mjs');
+  const all = [...singleFiles.map(item => ({...item, kind: 'file'})),
+    ...catalog.templates.map(item => ({...item, kind: 'project'}))];
+  const ids = (query, kind) => all.filter(templateFilter(query, kind)).map(item => item.id);
+  assert.ok(ids('  abstract 占位圖  ', 'file').includes('report-xetex'));
+  assert.ok(ids('數學作業 Problem SET').includes('math-homework'));
+  assert.ok(ids('电子 RC', 'project').includes('circuit-lab-zh'));
+  assert.ok(ids('résumé 个人', 'project').includes('resume-zh'));
+  assert.ok(ids('resume 个人', 'project').includes('resume-zh'));
+  assert.ok(ids('theses').includes('thesis-multifile'));
+  assert.ok(ids('教学与学习').includes('math-homework'));
+  assert.ok(ids('multi-file dissertation', 'project').includes('thesis-multifile'));
+  assert.deepEqual(ids('电子 RC', 'file'), []);
+  assert.equal(ids('  ').length, all.length);
+});
+
+for (const template of catalog.templates) {
+  test(`project template: ${template.id}`, async t => {
+    checkMetadata(template);
+    if (template.language === 'zh') assert.match(template.name.zh, /\p{Script=Han}/u);
     assert.match(template.version, /^\d+\.\d+\.\d+$/);
-    assert.match(template.license, /^[A-Za-z0-9.+-]+$/);
-    assert.equal(template.compatibility?.native, 'verified', `${template.id}: native compile is not verified`);
-    assert.ok(['full', 'partial'].includes(template.compatibility?.browser));
-    assert.ok(template.compatibility?.note?.zh && template.compatibility?.note?.en);
-    assert.ok(template.preview.startsWith('assets/templates/projects/') && template.preview.endsWith('.png'));
-    if (template.language === 'zh') {
-      assert.match(template.name.zh, /\p{Script=Han}/u, `${template.id}: Chinese name has no Chinese text`);
-    }
-  }
-});
+    assert.equal(template.license, 'CC0-1.0', 'license differs from project sources dedication');
+    assert.equal(template.compatibility?.native, 'verified');
+    assert.ok(['full', 'partial', 'unverified'].includes(template.compatibility?.browser));
+    checkLocalized(template.compatibility.note, 'compatibility.note');
+    checkPreview(template.preview, 'assets/templates/projects/');
 
-test('declared files match the template directories and are self-contained', () => {
-  for (const template of catalog.templates) {
-    const directory = join(templates, template.id);
-    assert.ok(statSync(directory).isDirectory(), `${template.id}: missing directory`);
-    assert.deepEqual([...template.files].sort(), filesUnder(directory).sort(), `${template.id}: file list drifted`);
-    assert.ok(template.files.includes(template.entry), `${template.id}: entry is not listed`);
-    for (const path of template.files) {
-      assert.ok(!path.startsWith('/') && !path.includes('\\') && !path.split('/').includes('..'), `${template.id}: unsafe path ${path}`);
-    }
-    const entry = readTemplate(template, template.entry);
-    assert.match(entry, /\\documentclass/, `${template.id}: entry has no document class`);
-    assert.match(entry, /\\begin\{document\}/);
-    assert.match(entry, /\\end\{document\}/);
-    const known = new Set(template.files);
-    for (const file of template.files.filter(path => path.endsWith('.tex'))) {
-      for (const dependency of projectDependencies(readTemplate(template, file))) {
-        assert.ok(known.has(dependency), `${template.id}: ${file} refers to missing ${dependency}`);
-      }
-    }
-  }
-});
-
-test('declared dependencies match the packages the sources load', () => {
-  for (const template of catalog.templates) {
-    const {packages} = packagesIn(template);
-    assert.deepEqual([...template.dependencies].sort(), [...packages].sort(), `${template.id}: dependency metadata drifted`);
-  }
-});
-
-test('compiled preview exists for every template', () => {
-  for (const template of catalog.templates) {
-    const preview = resolve(root, 'apps/web', template.preview);
-    const bytes = readFileSync(preview);
-    assert.deepEqual([...bytes.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], `${template.id}: preview is not a PNG`);
-    assert.ok(bytes.length > 10_000, `${template.id}: preview looks blank`);
-  }
-});
-
-function texEngine() {
-  const name = process.env.LINEAE_TEX_ENGINE ?? 'lualatex';
-  try {
-    execFileSync(name, ['--version'], {stdio: 'ignore'});
-    return name;
-  } catch {
-    return null;
-  }
+    const sources = projectSources(template);
+    checkProseEdits(sources, template.id);
+    const packages = checkSources(template.entry, template.engine, sources);
+    const entryComments = sources.get(template.entry).split(/\r?\n/).filter(line => /^\s*%/.test(line)).join('\n');
+    assert.match(entryComments, /Lineae/i, 'entry requires a Lineae source credit');
+    assert.ok(entryComments.includes(template.license), 'entry requires its declared license');
+    assert.deepEqual([...template.dependencies].sort(), [...packages].sort(), 'package/class metadata drifted');
+    await testNative(t, template.engine, template.entry, sources);
+  });
 }
 
-const engine = process.env.LINEAE_TEMPLATE_COMPILE === '1' ? texEngine() : null;
+for (const template of singleFiles) {
+  test(`single-file template: ${template.id}`, async t => {
+    checkMetadata(template);
+    checkLocalized(template.editingNote, 'editingNote');
+    checkPreview(template.cover, 'assets/templates/');
+    assert.equal(basename(template.filename), template.filename, 'single-file template needs a plain filename');
+    t.mock.method(globalThis, 'fetch', async path => {
+      assert.ok(typeof path === 'string' && path.startsWith('templates/'), `non-local single-file source: ${path}`);
+      return new Response(readAsset(path));
+    });
+    const sources = new Map([[template.filename, await template.loadSource()]]);
+    checkSources(template.filename, template.engine, sources);
+    await testNative(t, template.engine, template.filename, sources);
+  });
+}
 
-test('templates compile with the native TeX engine', {skip: !engine && 'set LINEAE_TEMPLATE_COMPILE=1 with LuaLaTeX installed'}, () => {
-  for (const template of catalog.templates) {
+async function testNative(t, engine, entry, sources) {
+  await t.test(`compile with ${engine}`, {skip: !compile && 'set LINEAE_TEMPLATE_COMPILE=1 for reviewed sources'}, () => {
+    // Reviewed, bundled sources only. A temp directory and disabled shell escape are not a sandbox.
     const work = mkdtempSync(join(tmpdir(), 'lineae-template-'));
     try {
-      cpSync(join(templates, template.id), work, {recursive: true});
-      const run = (command, args) => execFileSync(engine, [command, ...args], {
-        cwd: work, stdio: 'pipe', timeout: 120_000,
-      });
-      run('-interaction=nonstopmode', ['-halt-on-error', template.entry]);
-      if (template.files.some(path => path.endsWith('.bib'))) {
-        execFileSync('bibtex', [template.entry.replace(/\.tex$/, '')], {cwd: work, stdio: 'pipe', timeout: 120_000});
+      for (const [path, text] of sources) {
+        const target = join(work, path);
+        mkdirSync(dirname(target), {recursive: true});
+        writeFileSync(target, text);
       }
-      for (let pass = 0; pass < 2; pass++) run('-interaction=nonstopmode', ['-halt-on-error', template.entry]);
-      const pdf = join(work, template.entry.replace(/\.tex$/, '.pdf'));
-      assert.ok(existsSync(pdf) && statSync(pdf).size > 20_000, `${template.id}: no PDF produced`);
+      const run = (command, args) => {
+        try {
+          execFileSync(command, args, {cwd: work, stdio: 'pipe', timeout: 120_000, encoding: 'utf8'});
+        } catch (error) {
+          if (error.code === 'ENOENT') throw new Error(`Required native tool missing from PATH: ${command}`);
+          throw new Error(`${command} failed: ${error.message}\n${(error.stdout ?? '').slice(-3000)}`);
+        }
+      };
+      const latex = () => run(engine, ['-no-shell-escape', '-interaction=nonstopmode', '-halt-on-error', './' + entry]);
+      const job = basename(entry, '.tex');
+      latex();
+      const usesBibtex = filesUnder(work).filter(path => path.endsWith('.aux')).some(path =>
+        /^\\bibdata\{/m.test(readFileSync(join(work, path), 'utf8')));
+      if (usesBibtex) run('bibtex', ['./' + job]);
+
+      const unresolved = /^.*(?:Citation|Reference)\b[^\n]*\bundefined\b.*$|^.*There were undefined (?:references|citations).*$/im;
+      const rerun = /^LaTeX Warning: Label\(s\) may have changed.*$|^Package rerunfilecheck Warning: File .+ has changed.*$/m;
+      for (let pass = 2; pass <= 5; pass++) {
+        latex();
+        const log = readFileSync(join(work, job + '.log'), 'utf8');
+        const warning = unresolved.exec(log) ?? rerun.exec(log);
+        if (warning && pass < 5) continue;
+        assert.ok(!warning, `unresolved after ${pass} ${engine} passes: ${warning?.[0]}`);
+        const missingGlyph = /^Missing character:.*$/m.exec(log);
+        assert.ok(!missingGlyph, `final ${engine} log: ${missingGlyph?.[0]}`);
+        break;
+      }
+      const pdf = readFileSync(join(work, job + '.pdf'));
+      assert.equal(pdf.toString('ascii', 0, 5), '%PDF-');
+      assert.match(pdf.subarray(-1024).toString('latin1'), /%%EOF\s*$/);
     } finally {
       rmSync(work, {recursive: true, force: true});
     }
-  }
-});
+  });
+}

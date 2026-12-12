@@ -1,0 +1,72 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+\documentclass[UTF8,11pt,fontset=fandol,oneside,openany]{ctexbook}
+\usepackage[paperwidth=160mm,paperheight=230mm,inner=18mm,outer=17mm,top=19mm,bottom=19mm]{geometry}
+\usepackage{amsmath,booktabs,tabularx,xcolor,tikz}
+\definecolor{indigo}{HTML}{344B84}
+\ctexset{chapter={format=\raggedright\LARGE\bfseries\color{indigo},beforeskip=8pt,afterskip=12pt},section={format=\large\bfseries\raggedright}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\newcommand{\topic}[1]{\par\medskip{\large\bfseries\color{indigo}#1}\par}
+\begin{document}
+\pagestyle{plain}
+
+\chapter{从实物到二分图}
+
+{\small\color{indigo}离散数学课程笔记 \hfill 图论单元}\par
+
+四位同学轮流使用三间工作室。若只需知道谁能使用哪间，把学生与工作室画在两列，就能保留全部可行关系。下面将甲、乙、丙、丁分别简记为 A、B、C、D，将三间教室记为 X、Y、Z。
+
+\begin{center}
+\begin{tikzpicture}[x=13mm,y=6.8mm]
+\foreach \a/\b in {0/0,0/1,1/1,2/1,2/2,3/2}
+  \draw[indigo!70,line width=.8pt] (0,-\a)--(4,-\b-.5);
+\foreach \i/\s in {0/A,1/B,2/C,3/D}
+  {\fill[indigo] (0,-\i) circle(2.5pt);\node[left] at (0,-\i) {\s};}
+\foreach \i/\s in {0/X,1/Y,2/Z}
+  {\fill[indigo] (4,-\i-.5) circle(2.5pt);\node[right] at (4,-\i-.5) {\s};}
+\end{tikzpicture}\par
+
+{\small 图 1 \quad 边表示有资格使用，不表示已分配。}
+\end{center}
+
+\topic{定义写进自己的话}
+
+二分图的顶点能分成互不相交的两组，每一条边的两个端点分属不同组。一组边若两两没有公共端点，称为匹配。每位同学与每间工作室在同一时段至多出现一次。
+
+\topic{课堂推演}
+
+先给 A 分 X、B 分 Y、C 分 Z，得到三条不相交的边。只剩 D 未分配，而右侧只有三个顶点，因此任何匹配都不可能超过三条边。本例的上界和已构造的匹配大小相同。
+
+\topic{课后自测}
+
+去掉 C 与 Z 之间的连线后，能否仍分配三间工作室？画出所选边，再说明为什么没有更大的解。
+
+\chapter{沿交错路调整分配}
+
+有时一个看似挤满的局部安排仍能改进。试从 A 分 Y、C 分 Z 开始，B 和 D 都未分配，X 仍空闲。沿着 B 到 Y、Y 到 A、A 到 X 走一遍，可以让空闲位置传给 B。
+
+\topic{一条路，两次状态}
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule 路上的边 & B--Y & A--Y & A--X\\\midrule
+调整前 & 空 & 占用 & 空\\
+调整后 & 占用 & 空 & 占用\\\bottomrule
+\end{tabular}
+\end{center}
+路径两端原先都未匹配，中间顶点各有一条原匹配边。把路径上的占用与空闲全部互换，中间顶点仍各用一次，两端却各得到一个搭档。
+
+\topic{为什么匹配数增加一}
+
+若增广路含有 $k$ 条原匹配边，它还有 $k+1$ 条原先空闲的边。翻转后，匹配规模从 $m$ 变为
+\[
+m-k+(k+1)=m+1.
+\]
+本例从两条增为三条，C 与 Z 的搭配保持不动。
+
+\topic{上一章自测答案}
+
+可以。让 A 使用 X、B 使用 Y、D 使用 Z，三间都有使用者。上界仍是右侧顶点数三，因此这个匹配达到最大值。
+\end{document}

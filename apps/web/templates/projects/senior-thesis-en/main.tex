@@ -1,0 +1,153 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Fictional names and original source texts. Compile twice for references.
+\documentclass[12pt,letterpaper]{article}
+\usepackage[left=1.35in,right=1.15in,top=1.1in,bottom=1.1in]{geometry}
+\usepackage{booktabs,microtype}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+\linespread{1.15}
+\setcounter{tocdepth}{1}
+\begin{document}
+\begin{titlepage}
+\centering
+{\large\scshape North Inlet College\par}
+Department of English\par
+
+\vspace{1.35in}
+\rule{.18\linewidth}{.8pt}\par
+
+\bigskip
+
+{\Huge\bfseries The Last Ferry Home\par}
+
+\medskip
+
+{\Large Time and Voice in Two Harbor Notices\par}
+
+\bigskip
+
+\rule{.18\linewidth}{.8pt}\par
+
+\vfill
+A senior thesis submitted in partial fulfillment\\
+of the requirements for the degree of\\
+\textit{Bachelor of Arts in English}\par
+
+\bigskip
+
+{\Large Arden Vale\par}
+
+\medskip
+
+Advisor \quad Rowan Lark\par
+
+\vfill
+May 2026
+\end{titlepage}
+
+\pagenumbering{roman}
+
+\section*{Abstract}
+
+What does a passenger need to know to catch the last ferry? This thesis compares two imagined notices for the same sailing. One counts down from a departure time. The other asks passengers to listen for a bell. Both give the final departure as six, yet they offer different answers to a practical question. Can someone who hears the bell from the lane still board? I show how the choice of grammatical subject assigns responsibility for the crossing to different people. A short critical edition preserves both notices alongside a third version that tests the interpretation.
+
+\bigskip
+
+\noindent\textit{Keywords}\quad close reading, public writing, narrative time
+\tableofcontents
+\vfill
+
+\section*{Acknowledgments}
+
+I thank the workshop reader who drew a small clock in the margin of my first draft and asked where the passenger was standing.
+
+\clearpage
+
+\pagenumbering{arabic}
+
+\section{The passenger in the lane}
+
+At five minutes to six a passenger walks down a lane toward the water. The turn at the bakery hides the landing. From here a silver bell can be heard on the pier, but the gate itself is out of sight. Two notices at the head of the lane describe the last crossing. Only one names the deadline for the walk.
+
+I wrote the notices in Appendix~\ref{app:texts} to isolate a problem of reference. Both describe a ferry leaving at six. In the imagined timetable the bell sounds at five minutes to six, and the gate closes two minutes later. Neither notice gives the whole sequence. The question is what a reader can infer from the words on each board alone.\footnote{The lane, timetable and notices are fictional. The analysis concerns the wording of the texts. It makes no claim about observed passenger behavior.}
+
+\section{Reading the two boards}
+
+\subsection{A clock at the gate}
+
+The first sentence of Notice~A gives the gate a verb of its own. It “closes at 5:57.” A passenger with a watch can use that sentence anywhere along the lane. Even the person who has missed the bell can work out how long the gate will remain open.
+
+The second sentence shifts the subject to the ferry. The three minutes between closing and sailing now belong to the crew. A passenger who arrives at 5:58 can see a boat at the pier and still understand why the gate has shut. The two subjects let the board name two distinct endings to the same trip.
+
+\clearpage
+
+\subsection{A bell on the pier}
+
+Notice~B begins with an instruction. Its first word, “Listen,” gives the reader a task. The next line offers a second cue.
+
+\begin{quote}
+When you hear it, come down to the gate.
+\end{quote}
+
+The word “when” starts a clock at the instant of hearing. Nothing in the sentence tells the listener how long that clock runs. The invitation sounds equally direct at the bakery and on the pier, even though the two walks take different amounts of time.
+
+\begin{table}[ht]
+\centering
+\caption{Information available from each board}\label{tab:cues}
+
+\medskip
+
+\begin{tabular*}{.96\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+Question & Notice A & Notice B \\
+\midrule
+When does the gate close? & 5:57 & Unspecified \\
+What starts the walk? & Unspecified & The bell \\
+When does the ferry sail? & 6:00 & 6:00 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{A revision and its limits}
+
+Table~\ref{tab:cues} suggests a small test. Keep the invitation in B and add the closing time from A. The revision in Appendix~\ref{app:texts} leaves the passenger two kinds of evidence. The bell draws attention to the trip, and the printed deadline gives a reason to estimate the walk.
+
+The revision also exposes a limit of the comparison. The board cannot tell a passenger how long it will take to cover the distance. The usefulness of the deadline depends on knowing the lane and having access to a clock. A study of actual readers could ask them to explain their choices at several points along the route.
+
+\clearpage
+
+\appendix
+
+\section{A small critical edition}\label{app:texts}
+
+The three texts below use the same destination and departure time. Each printed line corresponds to a single line on the imagined board. The first two texts form the primary material for this thesis. The third records the editorial test.
+
+\subsection*{A \quad Gate notice}
+
+\begin{quote}
+The gate closes at 5:57.\\
+The last ferry to North Inlet sails at six.
+\end{quote}
+
+\subsection*{B \quad Lane notice}
+
+\begin{quote}
+Listen for the bell.\\
+When you hear it, come down to the gate.\\
+The last ferry to North Inlet sails at six.
+\end{quote}
+
+\subsection*{C \quad Editorial revision}
+
+\begin{quote}
+Listen for the bell.\\
+When you hear it, come down to the gate.\\
+The gate closes at 5:57.\\
+The last ferry to North Inlet sails at six.
+\end{quote}
+
+\subsection*{Editorial note}
+
+Version C inserts the opening line of A immediately before the last line of B. All other wording and line breaks come from B. The departure time remains in words in every version so that changes in numeral style do not introduce a second difference between B and C.
+\end{document}

@@ -1,4 +1,4 @@
-const {revealToolbar,openFileRibbon,revealRibbonControl,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {decodeTemplateCovers,revealToolbar,openFileRibbon,revealRibbonControl,createTreeEntry}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const installMockNativeTex=require('./native-math/mock-bridge.cjs');
 const {createServer}=require('node:http');
@@ -11,9 +11,9 @@ const server=createServer(async(req,res)=>{
  if(!path.startsWith(root+sep))return res.writeHead(403).end();
  try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png'}[extname(path)]??'application/octet-stream');res.end(await readFile(path));}catch{res.writeHead(404).end();}
 });
-async function templateCards(container){
- const cards=container.locator('[data-template-id]');
- await cards.locator('img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+async function templateCards(container,selector='[data-template-id]'){
+ const cards=container.locator(selector);
+ await decodeTemplateCovers(cards);
  return cards.evaluateAll(nodes=>nodes.map(card=>[card.dataset.templateId,card.textContent,card.querySelector('img').getAttribute('src')]));
 }
 (async()=>{
@@ -77,16 +77,23 @@ async function templateCards(container){
   const fileRibbon=await openFileRibbon(page);
   assert.equal(await page.locator('dialog[open]').count(),0,'The File tab stays in the editor');
   await fileRibbon.locator('#open-start-page').click();
-  assert.deepEqual((await templateCards(startPage.locator('#start-document-templates'))).map(([id])=>id),['report-xetex','book-xetex'],'Start page keeps the document templates');
-  const projectTemplates=startPage.locator('#start-project-templates');
-  await projectTemplates.locator('[data-template-id]').first().waitFor();
-  const catalog=await templateCards(projectTemplates);
-  assert.deepEqual(catalog.map(([id,,cover])=>[id,cover]),[
+  await startPage.locator('[data-start-action=library]').click();
+  await startPage.locator('[data-kind=project]').first().waitFor();
+  assert.deepEqual((await templateCards(startPage,'[data-kind=file]')).map(([id])=>id),['report-xetex','book-xetex'],'Start page keeps the document templates');
+  const catalog=JSON.parse(await readFile(resolve(root,'templates/projects/catalog.json'),'utf8'));
+  const firstRow=['business-plan-zh','formal-letter-en','technical-manual-zh','critical-reading-zh','physics-lab-zh'];
+  const recommended=[...firstRow.map(id=>catalog.templates.find(t=>t.id===id)),...catalog.templates.filter(t=>!firstRow.includes(t.id))];
+  const cards=await templateCards(startPage,'[data-kind=project]');
+  assert.deepEqual(cards.map(([id,,cover])=>[id,cover]),recommended.map(template=>[template.id,template.preview]));
+  const covers=new Map(cards.map(([id,,cover])=>[id,cover]));
+  for(const [id,cover] of [
     ['academic-paper-zh','assets/templates/projects/academic-paper-zh.png'],
     ['cs-lab-report','assets/templates/projects/cs-lab-report.png'],
     ['thesis-multifile','assets/templates/projects/thesis-multifile.png'],
     ['math-homework','assets/templates/projects/math-homework.png'],
-  ]);
+  ])assert.equal(covers.get(id),cover);
+  await page.keyboard.press('Escape');
+  assert.ok(await startPage.locator('[data-start-action=back]').isVisible());
   await page.keyboard.press('Escape');
   await startPage.waitFor({state:'hidden'});
   assert.match(await page.locator('.cm-content').textContent(),/Document typing/,'Leaving the start page preserves the source workspace');
@@ -353,6 +360,7 @@ async function templateCards(container){
   await fallback.locator('.ProseMirror').getByText('Browser file selection',{exact:true}).waitFor();
   assert.equal(await fallback.locator('input[type=file]').count(),1,'The editor reuses the local file chooser');
   await fallback.close();
+  await require('./start-page-browser.cjs')(browser,url);
   assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;server.close();});

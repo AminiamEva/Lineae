@@ -68,8 +68,9 @@ async function verifyVariants(page,origin) {
   });
   assert.equal(results.length,24);
   for (const {kind,variants,appearances} of results) {
-    assert.equal(variants,4,kind+' offers four variants');
-    assert.equal(appearances,4,kind+' produces four distinct appearances');
+    const expected=kind==='search'?5:4;
+    assert.equal(variants,expected,kind+' offers the expected variants');
+    assert.equal(appearances,expected,kind+' produces distinct appearances');
   }
 }
 
@@ -148,7 +149,7 @@ async function verifyMotion(page,group,target) {
     const durations = await page.locator('.ribbon-tabs,.tex-modes').evaluateAll(groups=>groups.map(group=>getComputedStyle(group,'::before').transitionDuration));
     assert.deepEqual(durations,['0s','0s']);
     assert.deepEqual(errors,[]);
-    console.log('PASS 96 control variants, first-look editor defaults, and preserved toolbar and view animations');
+    console.log('PASS 97 control variants, first-look editor defaults, and preserved toolbar and view animations');
   } finally {
     await browser.close();
   }

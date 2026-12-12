@@ -1,0 +1,70 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 三篇资料均为虚构示例。换成真实文献时，请一并更新筛选范围和表内数据。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[hmargin=25mm,top=23mm,bottom=24mm]{geometry}
+\usepackage{booktabs,xcolor}
+\definecolor{pine}{HTML}{215C58}
+\ctexset{section={format=\large\bfseries\color{pine},beforeskip=12pt,afterskip=5pt}}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{5pt}
+\pagestyle{plain}
+\begin{document}
+
+\noindent{\color{pine}\sffamily 水文与城市设计 \hfill 专题综述 \quad 01}
+\par\noindent{\color{pine}\rule{\linewidth}{1pt}}
+\begin{center}
+  {\LARGE\bfseries 雨水花园能留住多少雨水？}\par
+  \medskip
+  {\large 三种观测口径下的径流削减率}\par
+  \medskip
+  城市水文读书组
+\end{center}
+
+\noindent\textbf{摘要}\quad
+同一座雨水花园的两份记录给出相差十个百分点的削减率。本文按观测时段、分母和出口范围重读三篇模拟报告。追踪雨停后的出流可解释前两篇报告的差异。第三篇只测峰值，无法据此判断截留体积。
+
+\smallskip
+\noindent\textbf{关键词}\quad 雨水花园；径流体积；观测窗口；峰值流量
+
+\section{问题与资料范围}
+
+一场雨结束时，花园里暂存的水可能还会从排水管流走。若把雨停当作记录终点，这部分水就会被计入截留量。比较不同研究时，首先要查清各自何时停止计量。
+
+本综述选取同一场模拟降雨的三份记录，纳入条件为同时报告入口和出口读数。只有积水深度的照片不进入比较。两份体积记录采用同一台流量计，出口均包括排水管与溢流口，因而只能算一次观测的两种汇总。
+
+\section{指标与证据对照}
+
+对体积记录，按“入口总量减出口总量，再除以入口总量”重算削减率。对峰值记录，分别取入口与出口的最大流量，两处达到峰值的时刻可以不同。
+
+\begin{table}[ht]
+\centering
+\caption{同一场降雨的三种汇总口径}\label{tab:evidence}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrl@{}}
+\toprule
+来源 & 计量终点 & 入口 & 出口 & 削减率 & 比较对象 \\
+\midrule
+短窗记录\cite{short} & 雨停 & 500 L & 300 L & 40\% & 体积 \\
+延时记录\cite{long} & 雨停后两小时 & 500 L & 350 L & 30\% & 体积 \\
+峰值记录\cite{peak} & 雨停后两小时 & 8 L/min & 4 L/min & 50\% & 流量峰值 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{差异解释与研究空白}
+
+表~\ref{tab:evidence} 中，雨停后又流出 50 L，恰占总入流的十分之一。即使出口峰值只有入口的一半，出口也可能以较低流量持续排水。因此，把三个百分数取平均会混合两种量，还会重复计算同一场雨。
+
+延时记录结束时仍有 150 L 去向未定。下一轮观测应延长至出口流量回到雨前水平，并在起止时刻测量土壤储水量，才能进一步区分暂存与深层渗漏。
+
+\begingroup
+\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{0pt}
+\bibitem{short} 观测组．东园降雨过程水量表（模拟资料 A）．场次 04，表 1．
+\bibitem{long} 观测组．东园雨后排水补测（模拟资料 B）．场次 04，表 2．
+\bibitem{peak} 分析组．东园进出水流量曲线（模拟资料 C）．场次 04，图 1．
+\end{thebibliography}
+\endgroup
+\end{document}

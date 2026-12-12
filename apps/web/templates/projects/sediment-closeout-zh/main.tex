@@ -1,0 +1,58 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+\documentclass[UTF8,11pt,fontset=fandol]{ctexart}
+\usepackage[a4paper,left=22mm,right=22mm,top=22mm,bottom=20mm]{geometry}
+\usepackage{xcolor,booktabs,tabularx,array}
+\definecolor{ink}{HTML}{23493F}
+\definecolor{mint}{HTML}{DCEDE5}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.4}
+\newcommand{\head}[1]{\par\medskip{\large\bfseries\color{ink}#1}\par}
+\newcommand{\metric}[2]{\begin{minipage}[t]{.30\linewidth}{\LARGE\bfseries\color{ink}#1}\par{\small #2}\end{minipage}}
+\begin{document}
+\pagestyle{empty}
+{\small\color{ink}研究管理办公室 \hfill 项目结题记录 \quad S--04 / 教学样例}\par
+
+{\color{ink}\rule{\linewidth}{1.3pt}}\par
+
+{\Huge\bfseries 雨水取样瓶的沉降复核}\par
+
+{\large 项目结题总结 \quad 现场监测方法组}\par
+
+\bigskip
+
+同一桶雨水静置后，上层取出的样本可能漏掉较快沉降的颗粒。小组以六桶独立采集的径流水为单位，比较两种取样流程的固体回收量，并把混匀时长写进交接卡。
+
+\head{验收决定}
+
+\colorbox{mint}{\parbox{\dimexpr\linewidth-2\fboxsep}{\strut 六桶均完成配对观察，按计划交付采样卡与称量底稿。批准结题。\strut}}\par
+
+\medskip
+
+\metric{6 对}{独立水样及配对记录}\hfill
+\metric{9 mg}{摇匀后增量的中位数}\hfill
+\metric{2\,340 元}{实际经费，预算 2\,500 元}
+
+\head{与立项指标逐项对照}
+
+\begin{tabularx}{\linewidth}{@{}p{29mm}Xp{42mm}@{}}
+\toprule
+验收项目 & 约定口径 & 核验结果\\\midrule
+样本完整性 & 每桶分取等体积的两份样本，保留原始称量记录 & 6 桶共 12 份，齐全\\
+回收量比较 & 记录每对样本的质量差，不剔除负差 & 差值为 4、6、8、10、12、14 mg\\
+操作移交 & 交由新成员依卡独立完成一次采样 & 完成，补记摇匀后取样时点\\
+\bottomrule
+\end{tabularx}
+
+\head{经费与移交}
+
+滤膜及耗材 980 元、设备使用 860 元、运输 500 元，合计 2\,340 元，结余 160 元。原始称量表与空白校正记录一同归入项目档案，采样卡由值班负责人保管。
+
+\head{使用边界}
+
+六桶水来自同一场降雨。本次结果支持在相同现场按统一步骤取样，后续若改用不同体积的容器，应重新观察静置和摇匀带来的差异。
+\vfill
+{\small\color{ink}\rule{\linewidth}{.4pt}\par 归档件：采样卡第 2 版、称量记录 12 份、预算执行表 1 份。}
+\end{document}

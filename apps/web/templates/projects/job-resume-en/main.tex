@@ -1,0 +1,77 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Sample experience and results. Replace them with your own verified details.
+\documentclass[10pt,letterpaper]{article}
+\usepackage[letterpaper,margin=20mm]{geometry}
+\usepackage{xcolor}
+
+\definecolor{navy}{HTML}{182F45}
+\definecolor{quiet}{HTML}{475665}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\leftmargini}{1.3em}
+\pagestyle{empty}
+
+\newcommand{\resumeheading}[1]{%
+  \par\addvspace{13pt}%
+  {\large\sffamily\bfseries\color{navy}#1}\par
+  \vspace{1pt}{\color{navy}\hrule height 0.4pt}\vspace{4pt}}
+\newcommand{\role}[3]{%
+  \par\addvspace{6pt}\textbf{#1}\hfill{\small\color{quiet}#3}\par
+  {\small\itshape #2}\par\nopagebreak}
+
+\begin{document}
+{\sffamily\bfseries\fontsize{30}{34}\selectfont\color{navy} Your Name}\par
+
+{\large\sffamily Operations Analyst}\par
+
+{\small\color{quiet} City, Region \quad\textbar\quad name@example.org
+  \quad\textbar\quad example.org/portfolio}\par
+
+\resumeheading{Profile}
+
+Early-career analyst with experience in service operations and reporting.
+I use SQL to reconcile request logs, check how totals were counted, and turn findings
+into instructions that coordinators can use during a shift.
+
+\resumeheading{Experience}
+
+\role{Operations Assistant}{Community Equipment Service}{Sep 2025--Jun 2026}
+\begin{itemize}
+  \setlength{\itemsep}{2pt}\setlength{\topsep}{3pt}
+  \item Reconciled 420 loan records against the return ledger and sent a weekly list
+    of unresolved matches to the inventory coordinator.
+  \item Built a SQL report for overdue loans. Replaced a manual three-sheet check
+    with a single review queue and documented which records required follow-up.
+  \item Timed the old and new checklist across six sample shifts. Median closeout
+    time fell from 24 to 16 minutes.
+\end{itemize}
+
+\role{Data Support Intern}{Campus Service Desk}{Jun 2025--Aug 2025}
+\begin{itemize}
+  \setlength{\itemsep}{2pt}\setlength{\topsep}{3pt}
+  \item Reviewed 180 help requests to identify recurring access problems.
+    Wrote four response guides and tested each with two incoming desk staff.
+  \item Maintained a weekly table of first-response times. Reported the median and
+    the number of requests so readers could compare weeks with different volumes.
+\end{itemize}
+
+\resumeheading{Selected Project}
+
+\role{Shift Coverage Dashboard}{Independent practice project}{2026}
+Used synthetic staffing data to flag hours with planned coverage below two people.
+Added input checks for overlapping shifts and wrote a short guide to reproduce the report.
+
+\resumeheading{Education}
+
+\role{B.S. in Information Systems}{Example College}{2022--2026}
+Relevant coursework in database design, applied statistics, and service management.
+
+\resumeheading{Skills}
+
+\textbf{Data:} SQL, Python, spreadsheets, reporting
+
+\textbf{Operations:} Process documentation, metric definitions, data validation
+
+\end{document}

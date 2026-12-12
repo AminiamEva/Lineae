@@ -1,0 +1,76 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Revision dates refer to this illustrative manuscript.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=29mm,top=24mm,bottom=25mm]{geometry}
+\usepackage{amsmath,xcolor}
+\definecolor{ink}{HTML}{243E6C}
+\setlength{\parindent}{1.2em}
+\begin{document}
+
+\noindent\textsf{\color{ink}\textbf{AUDIO ARCHIVES}\quad / \quad Working paper 07}
+\hfill{\small Preprint v2 \quad 14 May 2026}
+\par\bigskip
+\noindent{\fontsize{23}{26}\selectfont\bfseries
+How much overlap keeps a phrase\\
+intact in an audio archive?\par}
+\medskip
+\noindent Sound Collections Methods Group \quad $\cdot$ \quad Technical series
+
+\begin{abstract}
+An archive splits long recordings into fixed windows. A phrase that
+crosses a cut may be hard to identify when listeners play one window
+at a time. We count the start positions that preserve an entire phrase
+and derive the least overlap that guarantees coverage. A phrase of
+four frames needs only three frames of overlap.
+\end{abstract}
+
+\section{A cut through a word}
+
+An editor marks a call lasting four frames in a field recording. If the call
+begins in the final frame of a clip, a listener hears just its opening.
+The next clip must start early enough to recover the whole call.
+How far back should the editor move the cut?
+
+Number frames from zero. Take clips of $L$ frames starting every $s$ frames,
+with $1\leq s\leq L$. A call lasts $m$ consecutive frames, $1\leq m\leq L$.
+We consider interior clips only and assume that all start positions
+within a stride are equally likely.
+
+\section{Coverage by start position}
+
+Let $r$ count frames from the most recent clip start up to, but excluding,
+the first frame of the call. This clip ends at offset $L-1$. Earlier clips
+end sooner, and later clips miss the onset. The call fits exactly when
+$r+m-1\leq L-1$. Of the $s$ possible offsets $0,\ldots,s-1$, the
+number that fit is therefore $\min(s,L-m+1)$. The coverage probability is
+\begin{equation}
+ P(L,s,m)=\min\left(1,\frac{L-m+1}{s}\right).
+ \label{eq:coverage}
+\end{equation}
+
+\noindent\textbf{\color{ink}Design rule.}
+To guarantee coverage even at the last offset, choose the overlap
+$h=L-s$ so that
+\[
+  s-1\leq L-m \qquad\Longleftrightarrow\qquad h\geq m-1 .
+\]
+This guarantee holds for any distribution of start positions.
+
+\section{A twelve-frame check}
+
+For $L=12$ and $m=4$, the allowed offsets run from 0 through 8.
+With disjoint clips, Equation~\eqref{eq:coverage} gives $9/12=75\%$.
+Moving the stride to ten raises coverage to $90\%$. At stride nine the
+last possible call occupies frames 8 through 11 and fits exactly.
+
+The calculation assumes complete clips. At the end of a finite recording,
+the editor can add a final clip aligned with the last frame, provided
+the recording contains at least $L$ frames.
+
+\bigskip
+\noindent{\color{ink}\rule{\linewidth}{0.5pt}}\par
+\noindent\small\textsf{Revision history}\quad
+v1, 6 May 2026: interior clips.\quad v2: added the endpoint convention.
+\end{document}

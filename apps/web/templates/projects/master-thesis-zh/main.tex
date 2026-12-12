@@ -1,0 +1,157 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 通用示例，单位与人物均为虚构。所有数据按给定规则生成。请编译两遍。
+\documentclass[UTF8,fontset=fandol,12pt,a4paper,openany,oneside]{ctexbook}
+\usepackage[inner=32mm,outer=28mm,top=28mm,bottom=28mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+\definecolor{indigo}{HTML}{253966}
+\ctexset{chapter={format=\centering\LARGE\bfseries\color{indigo},
+  beforeskip=6pt,afterskip=22pt},
+  section={format=\large\bfseries\raggedright}}
+\renewcommand{\arraystretch}{1.3}
+\setcounter{tocdepth}{1}
+\begin{document}
+\begin{titlepage}
+\noindent 海屿大学研究生院\hfill 学科代码\quad 0714\par
+\noindent{\color{indigo}\rule{\linewidth}{2pt}}
+\vspace{28mm}
+\begin{center}
+{\LARGE 硕士学位论文\par}
+\vspace{19mm}
+{\color{indigo}\Huge\bfseries 短时需求突增下的\par}
+\medskip
+{\color{indigo}\Huge\bfseries 滚动预测误差研究\par}
+\bigskip
+{\Large Rolling Forecast Errors During Demand Surges\par}
+\vspace{30mm}
+\begin{tabular}{@{}rl@{}}
+申请人 & 梁闻溪 \\
+学号 & 202301062 \\
+学科 & 统计学 \\
+研究方向 & 时间序列分析 \\
+导师 & 纪海青 教授 \\
+申请学位 & 理学硕士 \\
+\end{tabular}
+\end{center}
+\vfill
+\noindent 统计与数据学院 \hfill 二〇二六年五月
+\end{titlepage}
+\frontmatter
+\chapter{摘要}
+食堂窗口临时接到一批团餐订单，次日应准备多少份餐食？这一问题取决于订单能持续几天。本文固定突增幅度，改变高需求持续时间，在相同的六个预测日内比较三日均值与三日中位数。
+
+在构造的日需求序列中，基线为十二份，高位为三十份。高位持续一天时，中位数法的日均绝对误差为三份，均值法为六份。持续两天时，两法的误差分别为十二份和十份。若需求一直保持高位至观察结束，两法的平均绝对误差相同，但到达新水平所需的时间不同。结果说明，判断预测规则是否适用，还需区分需求回落与持续上升两种情形。
+
+\medskip
+\noindent\textbf{关键词}\quad 滚动预测；移动中位数；持续时间；绝对误差
+
+\section*{Abstract}
+A lunch counter receives an unusually large order. How many meals should it prepare tomorrow? We compare forecasts based on the mean and the median of the previous three days. Each simulated series begins at twelve meals per day and rises to thirty. We vary the duration of the surge while holding the forecast horizon fixed at six days.
+
+The median reduces mean absolute error from six meals to three for a one-day surge. For a two-day surge the mean performs better, with an error of ten meals against twelve. When demand stays high, the rules incur equal total absolute error but reach the new level on different days. The timing of the return to baseline explains the change in ranking.
+
+\medskip
+\noindent\textbf{Keywords}\quad rolling forecast, moving median, surge duration
+\tableofcontents
+
+\mainmatter
+\chapter{研究问题与实验设计}
+\section{短期增量的持续时间}
+窗口每天收摊后登记当日订单量，并估计下一天要备多少餐。临时团餐可能只订一天，也可能连续订两天。第一笔大单出现时，记录里看不出这两种情况的差别。只有再过一天，变化才会反映在历史窗口中。
+
+设窗口原先以最近三天的平均订单量为参照。本研究把这一算法作为基准，考察改用中位数能否减轻单次大单的影响。为隔离持续时间的作用，设定没有其他波动的三组对照序列，所有订单均可被记录，不受售罄影响。
+
+\section{共同的比较条件}
+记第 $t$ 日订单量为 $y_t$。第 1 至第 3 日均为 12 份，从第 4 日开始升到 30 份。表~\ref{tab:design} 给出所有待预测日的实际需求。持续组只描述观察期内的情况，对第 9 日之后的需求不作假定。
+
+\begin{table}[ht]
+\centering
+\caption{三组实验的需求轨迹（份）}\label{tab:design}
+\begin{tabular*}{.96\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+组别 & 第 4 日 & 第 5 日 & 第 6 日 & 第 7 日 & 第 8 日 & 第 9 日 \\
+\midrule
+单日组 & 30 & 12 & 12 & 12 & 12 & 12 \\
+双日组 & 30 & 30 & 12 & 12 & 12 & 12 \\
+持续组 & 30 & 30 & 30 & 30 & 30 & 30 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{评价范围}
+每天只作一步预测，下一次计算时使用刚观测到的真实订单量。六个预测日覆盖了双日组恢复常态后所需的完整三天窗口。研究同时记录每天的偏差和整个观察期的平均误差，以免平均数掩盖调整过程。
+
+\chapter{滚动规则与误差分解}
+\section{预测函数}
+对 $4\leq t\leq9$，两种方法使用完全相同的三次历史观测。分别用 $M$ 与 $D$ 表示均值法和中位数法，其预测量为
+\begin{align}
+ M_t &= (y_{t-3}+y_{t-2}+y_{t-1})/3, \\
+ D_t &= \operatorname{median}(y_{t-3},y_{t-2},y_{t-1}).
+\end{align}
+若窗口中有 $k$ 个高需求日，均值就是 $12+6k$。中位数只有两个可能值，$k$ 不超过 1 时取 12，其余情况取 30。由此可将两种预测的变化归结为高需求日进入与离开窗口的时点。
+
+\section{不足量和剩余量}
+令 $F_t$ 表示某一规则给出的备餐量，以 $x_+=\max(x,0)$ 记正部。定义六日内的总不足量 $U$ 与总剩余量 $V$，再由两者计算平均绝对误差：
+\begin{equation}\label{eq:loss}
+ U=\sum_{t=4}^{9}(y_t-F_t)_+,\qquad
+ V=\sum_{t=4}^{9}(F_t-y_t)_+,\qquad
+ L=\frac{U+V}{6}.
+\end{equation}
+两种误差方向在式~\eqref{eq:loss} 中权重相同。分别保存 $U$ 和 $V$，可以在备餐不足更受关注时重新计算指标。
+
+\section{双日组的转折点}
+第 6 日窗口恰好包含两个高需求日，中位数刚升至 30 份，实际需求却已回落到 12 份。第 7 日窗口仍有两个高值，这一偏差会重复一次。均值法在这两天均给出 24 份，多备量每天少 6 份。逐日结果见附录~\ref{app:detail}。
+
+\chapter{比较结果与结论}
+\section{误差汇总}
+表~\ref{tab:result} 按式~\eqref{eq:loss} 汇总。单日组中，中位数法避开了峰值过去后连续三天的多备。双日组中，中位数法在上升与回落两个阶段均慢了一步。
+
+\begin{table}[ht]
+\centering
+\caption{六日合计与日均误差（份）}\label{tab:result}
+\begin{tabular*}{.92\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+组别 & 方法 & 总不足量 $U$ & 总剩余量 $V$ & 日均误差 $L$ \\
+\midrule
+单日 & 均值 & 18 & 18 & 6 \\
+     & 中位数 & 18 & 0 & 3 \\
+\addlinespace
+双日 & 均值 & 30 & 30 & 10 \\
+     & 中位数 & 36 & 36 & 12 \\
+\addlinespace
+持续 & 均值 & 36 & 0 & 6 \\
+     & 中位数 & 36 & 0 & 6 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{同分时的判断}
+持续组的两条不足量序列分别为 $(18,12,6,0,0,0)$ 和 $(18,18,0,0,0,0)$。若关心何时能足量备餐，中位数法在第 6 日就达到新水平，比均值法早一天。若关心第 5 日能否少缺几份，均值法则能多准备 6 份。
+
+\section{适用边界}
+在给定的三日窗口内，高需求持续一天或两天会改变两法的排序。持续时间在首次接单时未知，因此不能根据事后分组直接选择次日的算法。实际应用还须引入订单预约信息，并用独立日期检验预测结果。本文的构造序列仅用于解释误差来源。
+\appendix
+\chapter{双日组逐日核算}\label{app:detail}
+每行先写预测当天之前的三个实测值，再查当天订单量。最后两列以预测减实测，负数表示少备，正数表示多备。
+
+\begin{center}
+\begin{tabular}{@{}clrrrrr@{}}
+\toprule
+日序 & 历史窗口 & $y_t$ & $M_t$ & $D_t$ & $M_t-y_t$ & $D_t-y_t$ \\
+\midrule
+4 & 12，12，12 & 30 & 12 & 12 & $-18$ & $-18$ \\
+5 & 12，12，30 & 30 & 18 & 12 & $-12$ & $-18$ \\
+6 & 12，30，30 & 12 & 24 & 30 & 12 & 18 \\
+7 & 30，30，12 & 12 & 24 & 30 & 12 & 18 \\
+8 & 30，12，12 & 12 & 18 & 12 & 6 & 0 \\
+9 & 12，12，12 & 12 & 12 & 12 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+两列偏差直接相加都为零。逐项取绝对值后再相加，得到 60 份和 72 份，除以 6 即为正文表~\ref{tab:result} 双日组的结果。
+
+\section*{补充检验}
+若少备一份按两份剩余量计，评分改为 $(2U+V)/6$。代入双日组数据，均值法得 15，中位数法得 18。此项检验只更改误差权重，预测规则和逐日记录均不变。
+\end{document}

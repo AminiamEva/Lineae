@@ -1,0 +1,133 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 课堂用短教材，所有算例和图均在本文件内。编译两遍以更新目录和引用。
+\documentclass[UTF8,fontset=fandol,11pt,oneside,openany]{ctexbook}
+\usepackage[paperwidth=170mm,paperheight=235mm,margin=20mm]{geometry}
+\usepackage{amsmath,booktabs,tikz}
+\usepackage[hidelinks]{hyperref}
+\definecolor{pine}{HTML}{1F5260}
+\definecolor{clay}{HTML}{A84C22}
+\ctexset{chapter={format=\LARGE\bfseries\raggedright\color{pine},
+ beforeskip=0pt,afterskip=14pt},
+ section={format=\large\bfseries\raggedright,beforeskip=14pt,afterskip=6pt}}
+
+\renewcommand{\arraystretch}{1.28}
+\raggedbottom
+\begin{document}
+\thispagestyle{empty}
+\noindent{\large\bfseries 数学建模基础}\hfill 第一单元\par
+\smallskip
+{\color{pine}\hrule height 1pt}
+\vspace{14mm}
+\noindent{\Huge\bfseries\color{pine} 平均数在哪里？}\par
+\medskip
+\noindent{\Large 从一条数轴走向最小二乘法}\par
+\vspace{8mm}
+\begin{center}
+% 圆面积与件数成正比，三堆材料位于 1、4、7 米处，均值为 3.5 米。
+\begin{tikzpicture}[x=1.28cm,y=1cm]
+\draw[thick,pine] (0,0)--(8,0);
+\foreach \x in {0,...,8}{
+ \draw[pine] (\x,0)--(\x,-.1) node[below]{\small \x};
+}
+\foreach \x/\n in {1/2,4/3,7/1}{
+ \draw[pine] (\x,0)--(\x,1.15);
+ \fill[pine] (\x,1.15) circle[radius={sqrt(\n)*6pt}];
+ \node[above] at (\x,1.62) {\n 件};
+}
+\fill[clay] (3.5,0)--(3.35,-.25)--(3.65,-.25)--cycle;
+\draw[clay] (3.5,-.2)--(3.5,-.86) node[below]{\bfseries 3.5 米};
+\end{tikzpicture}
+\end{center}
+
+三堆材料沿走廊摆放。要是给每一件材料同样的分量，用一个位置代表全部六件，该选三个地点的平均位置，还是把每一件的位置都算一次？
+
+\section*{学习路线}
+\noindent 读频数表，计算平均位置 \dotfill\ 第 \pageref{ch:weights} 页\par
+\noindent 用配方解释平均数的意义 \dotfill\ 第 \pageref{ch:least} 页\par
+\noindent 比较两种距离指标，核对解答 \dotfill\ 第 \pageref{ch:practice} 页
+\vfill
+\noindent 应用数学教研室 \hfill 课堂读本
+\chapter{给每件材料一票}\label{ch:weights}
+\noindent\textbf{\color{clay}本节目标}\quad 用频数表还原一组数据，算出它的加权平均数。
+
+\section*{从清单到频数表}
+把走廊西端作为原点。第一堆有两件材料，所以读数 1 要写两次。依次记下六件材料的位置，得到 $1,1,4,4,4,7$。同样的信息可以压缩成下表。
+
+\begin{center}
+\begin{tabular*}{.9\linewidth}{@{\extracolsep{\fill}}rrr@{}}
+\toprule
+位置 $x_i$（米）& 件数 $w_i$ & 位置与件数的积 $w_i x_i$ \\
+\midrule
+1 & 2 & 2 \\
+4 & 3 & 12 \\
+7 & 1 & 7 \\
+\midrule
+合计 & 6 & 21 \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\section*{计算加权平均数}
+用第三列的合计除以第二列的合计，得到
+\[
+ \bar{x}=\frac{\sum_i w_i x_i}{\sum_i w_i}
+ =\frac{2\times1+3\times4+1\times7}{2+3+1}=3.5\ \text{米} .
+\]
+如果直接把三个位置相加再除以三，所得的 4 米代表每堆投一票的结果。清单中左侧材料件数多于右侧，所以按件计数时结果会向左偏。
+
+\section*{随堂检验}
+若在 7 米处再放一件材料，平均位置会移到哪里？此时总和是 $21+7=28$，总件数为 7，新的平均位置恰好是 4 米。
+\chapter{为什么选平均数}\label{ch:least}
+\noindent\textbf{\color{clay}本节目标}\quad 证明加权平均数使加权平方距离之和最小。
+
+\section*{用距离给候选点打分}
+沿用第~\ref{ch:weights} 章原来的六件材料。设代表点在 $a$ 米处，把每件材料到此处的距离平方后相加，记为
+\[
+ Q(a)=2(1-a)^2+3(4-a)^2+(7-a)^2 .
+\]
+取 $a=4$ 时，得分为 $2\times9+3\times0+9=27$。取 $a=3.5$ 时，得分为 $2\times6.25+3\times0.25+12.25=25.5$。还有得分更低的位置吗？
+
+\section*{配方}
+将 $Q(a)$ 展开，合并同类项，再将含 $a$ 的部分写成完全平方：
+\begin{align*}
+ Q(a)&=6a^2-42a+99\\
+     &=6(a-3.5)^2+25.5 .
+\end{align*}
+第一项总是非负，且仅在 $a=3.5$ 时为零。因此最低分就是 $25.5$，取到最低分的位置正是上章算出的平均数。
+
+\section*{推广到任意一组正权重}
+令 $W=\sum_i w_i$。把 $x_i-a$ 写成 $(x_i-\bar{x})+(\bar{x}-a)$，展开平方后，交叉项因 $\sum_i w_i(x_i-\bar{x})=0$ 而消失。因此
+\[
+ \sum_i w_i(x_i-a)^2
+ =\sum_i w_i(x_i-\bar{x})^2+W(\bar{x}-a)^2 .
+\]
+因为 $W>0$，等式右边在 $a=\bar{x}$ 时唯一取到最小值。
+
+\chapter{练习与解析}\label{ch:practice}
+\section*{独立练习}
+\begin{enumerate}
+\item \textbf{读表。} 另一条走廊在 2 米处有三件材料，8 米处有一件。求四件材料的平均位置，并说明它为何偏向 2 米处。
+\item \textbf{检验。} 沿用第一题的数据，求平方距离之和的最小值。若把代表点向右移动 1 米，得分会增加多少？
+\item \textbf{辨析。} 若评价指标改成所有材料到代表点的距离之和，分别计算在 2 米与 3.5 米处的得分。原来的平均位置还最优吗？
+\end{enumerate}
+
+\bigskip
+{\color{pine}\hrule}
+\section*{参考解答}
+\noindent\textbf{\color{clay}第 1 题}\quad 总件数为 4，位置总和为 $3\times2+8=14$ 米，平均位置为 $14/4=3.5$ 米。靠左的三件材料占总件数的四分之三。
+
+\medskip
+\noindent\textbf{\color{clay}第 2 题}\quad 代入第~\ref{ch:least} 章的公式，
+\[
+ 3(2-a)^2+(8-a)^2=27+4(a-3.5)^2 .
+\]
+最小值为 27 平方米，向右移动 1 米会增加 $4\times1^2=4$ 平方米。
+
+\medskip
+\noindent\textbf{\color{clay}第 3 题}\quad 在 2 米处，总距离是 $3\times0+6=6$ 米。在 3.5 米处，总距离是 $3\times1.5+4.5=9$ 米。已经找到比平均位置更好的候选点，所以本题的平均位置不再最优。
+
+\medskip
+\noindent\textbf{课后思考}\quad 试把代表点从 2 米处向右移一小段，逐件看距离如何变化。能否用这种方式证明 2 米处就是总距离最小的位置？
+\end{document}

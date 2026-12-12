@@ -76,11 +76,11 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if (id) node.id = id;
     node.onclick = () => run(action); parent.append(node); return node;
   }
-  async function run(action) {
+  async function run(action,onFailure) {
     if (busy) return;
     busy = true; panel.setAttribute('aria-busy','true');
     try { message.textContent = ''; return await action(); }
-    catch (error) { if (error.name !== 'AbortError') { message.textContent = error.message; sessions.error(error.message); } }
+    catch (error) { if (error.name !== 'AbortError') { message.textContent = error.message; sessions.error(error.message); return onFailure?.(); } }
     finally { busy = false; panel.setAttribute('aria-busy','false'); render(); sessions.changed?.(); }
   }
   function show(file) {
@@ -131,7 +131,10 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if (!project && !await sessions.approveOpen(newOrOpen)) return;
     const createNew=await newProjectIntent(adapter,newOrOpen);
     const next = await new Project(adapter).open();
+    const initialFileCount=next.files.size;
     await seedNewProject(next,createNew,createNew&&typeof template==='function'?await template():template);
+    // Recovery can open a project without seeding the requested template.
+    const seeded=createNew && next.files.size>initialFileCount;
     let recoveryNotice='';
     try {
       const recovery=await recoveryOffers(next.recoveryVersions,next.storage,adapter.root);
@@ -172,6 +175,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if(recoveryNotice){message.textContent=recoveryNotice;sessions.error(recoveryNotice);}
     if(next.persistenceError){message.textContent=next.persistenceError;sessions.error(next.persistenceError);}
     sessions.opened?.(adapter);
+    return seeded;
   }
   async function save() {
     const snapshot=await sessions.prepareSave();
@@ -426,7 +430,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   });
   render();
   return {get model(){return project;},get busy(){return busy;},get active() { return !!project; }, save:() => run(save),openFile:id=>run(()=>activate(id)),
-    openProject:(intent=false,template=null)=>run(()=>open(intent,template)),
+    openProject:(intent=false,template=null)=>run(()=>open(intent,template),()=>false),
     close(beforeCommit) {
       if (busy) { sessions.error(t('请等待当前文件操作完成','Wait for the current file operation'));return false; }
       return run(()=>close(beforeCommit));

@@ -1,0 +1,2706 @@
+{
+  "checked": "2026-12-12",
+  "scope": "Overleaf 详情页元数据，按页面 ID 和规范化标题去重。作者为页面署名，未验证权属。版本均未锁定，商业使用、修改与再分发权限均未复核。未导入文件。",
+  "candidates": [
+    {
+      "id": "G001",
+      "tag": "academic-journal",
+      "title": "ACM Journals Primary Article Template",
+      "authorAsListed": "Association for Computing Machinery (ACM)",
+      "source": "https://www.overleaf.com/latex/templates/acm-journals-primary-article-template/cpkjqttwbshg",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G002",
+      "tag": "book",
+      "title": "A Tufte-Style Book with VDQI Title and Contents Page",
+      "authorAsListed": "Example by The Tufte-LaTeX Developers with modifications",
+      "source": "https://www.overleaf.com/latex/templates/a-tufte-style-book-with-vdqi-title-and-contents-page/xqkjxvmrhmmp",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G003",
+      "tag": "conference-paper",
+      "title": "13th World Bamboo Congress 2027 paper template",
+      "authorAsListed": "World Bamboo Organization, Summum Engineering Cooperative",
+      "source": "https://www.overleaf.com/latex/templates/13th-world-bamboo-congress-2027-paper-template/tmmhqkyyrckh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G004",
+      "tag": "cv",
+      "title": "CV Template",
+      "authorAsListed": "Manuel Paul",
+      "source": "https://www.overleaf.com/latex/templates/cv-template/wygvdjdbxqcy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G005",
+      "tag": "formal-letter",
+      "title": "A Letter Template for the Centre for International Cooperation at the Masaryk University in Brno",
+      "authorAsListed": "Vít Novotný",
+      "source": "https://www.overleaf.com/latex/templates/a-letter-template-for-the-centre-for-international-cooperation-at-the-masaryk-university-in-brno/fdnfrhybjqtk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G006",
+      "tag": "homework",
+      "title": "24.241 Pset Template",
+      "authorAsListed": "24.241",
+      "source": "https://www.overleaf.com/latex/templates/24-dot-241-pset-template/dqjpybnbvqjm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G007",
+      "tag": "poster",
+      "title": "Academic Research Poster Template (3-Column tikzposter)",
+      "authorAsListed": "Nazmul Hasan",
+      "source": "https://www.overleaf.com/latex/templates/academic-research-poster-template-3-column-tikzposter/mycbwkhktgcp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G008",
+      "tag": "report",
+      "title": "Apostila Didática - IFF Itaperuna",
+      "authorAsListed": "RODOLFO RIBEIRO; MARCOS RABELO; MARIANA GUALHANO",
+      "source": "https://www.overleaf.com/latex/templates/apostila-didatica-iff-itaperuna/yctvxtkzqhpw",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G009",
+      "tag": "research-proposal",
+      "title": "CACHET Study Protocol Template",
+      "authorAsListed": "Jakob E. Bardram",
+      "source": "https://www.overleaf.com/latex/templates/cachet-study-protocol-template/dstgwxngnypz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G010",
+      "tag": "thesis",
+      "title": "BSC Research Plan and Thesis - BSC PhD Training Programme",
+      "authorAsListed": "Pedro J. Martinez-Ferrer",
+      "source": "https://www.overleaf.com/latex/templates/bsc-research-plan-and-thesis-bsc-phd-training-programme/csttkgzwnvkz",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G011",
+      "tag": "academic-journal",
+      "title": "ACM TPC TechBrief Template",
+      "authorAsListed": "Simson L. Garfinkel",
+      "source": "https://www.overleaf.com/latex/templates/acm-tpc-techbrief-template/zgncvfwdfhrk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G012",
+      "tag": "book",
+      "title": "A book cover template - A dust jacket",
+      "authorAsListed": "Tibor Tómács",
+      "source": "https://www.overleaf.com/latex/templates/a-book-cover-template-a-dust-jacket/fpsmgmgngxky",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G013",
+      "tag": "conference-paper",
+      "title": "2017年度人工知能学会全国大会（JSAI2017）の原稿テンプレート",
+      "authorAsListed": "Yuya Yoshikawa",
+      "source": "https://www.overleaf.com/latex/templates/2017nian-du-ren-gong-zhi-neng-xue-hui-quan-guo-da-hui-jsai2017-falseyuan-gao-tenpureto/zhcwmvfhwrfy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G014",
+      "tag": "cv",
+      "title": "Charles's CV Template",
+      "authorAsListed": "Charles Rambo",
+      "source": "https://www.overleaf.com/latex/templates/charless-cv-template/mnhkbhwyytfv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G015",
+      "tag": "formal-letter",
+      "title": "A Letter Template for the Faculty of Arts at the Masaryk University in Brno",
+      "authorAsListed": "Vít Novotný",
+      "source": "https://www.overleaf.com/latex/templates/a-letter-template-for-the-faculty-of-arts-at-the-masaryk-university-in-brno/bfwjbqpgjhbq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G016",
+      "tag": "homework",
+      "title": "A soft template for homework solutions",
+      "authorAsListed": "Lucas R. Ximenes (Jimeens)",
+      "source": "https://www.overleaf.com/latex/templates/a-soft-template-for-homework-solutions/gsbwqcqkyyzt",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G017",
+      "tag": "poster",
+      "title": "Beamerposter Template based on Jacobs Landscape Poster and Masaryk University's Fibeamer Theme",
+      "authorAsListed": "Jumaidil Awal",
+      "source": "https://www.overleaf.com/latex/templates/beamerposter-template-based-on-jacobs-landscape-poster-and-masaryk-universitys-fibeamer-theme/xkpsdcshzygg",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G018",
+      "tag": "report",
+      "title": "CACHET Technical Report Template",
+      "authorAsListed": "Jakob E. Bardram",
+      "source": "https://www.overleaf.com/latex/templates/cachet-technical-report-template/yrhcctsfmywd",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G019",
+      "tag": "research-proposal",
+      "title": "CISUC Projects Call",
+      "authorAsListed": "Nuno Laranjeiro, Catarina Silva",
+      "source": "https://www.overleaf.com/latex/templates/cisuc-projects-call/gqtpcgfppcxz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G020",
+      "tag": "thesis",
+      "title": "Binghamton University Thesis Dissertation Template 2026",
+      "authorAsListed": "Binghamton University Graduate School",
+      "source": "https://www.overleaf.com/latex/templates/binghamton-university-thesis-dissertation-template-2026/vmyvfbmbnpjz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G021",
+      "tag": "academic-journal",
+      "title": "Artificial Intelligence Confluence (AIC) Journal Template",
+      "authorAsListed": "KF Publishers",
+      "source": "https://www.overleaf.com/latex/templates/artificial-intelligence-confluence-aic-journal-template/svckkxgprgpp",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G022",
+      "tag": "book",
+      "title": "Basic book template (by Amber Jain)",
+      "authorAsListed": "Uploaded from ShareLaTeX",
+      "source": "https://www.overleaf.com/latex/templates/basic-book-template-by-amber-jain/pdhjnypqfzsv",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G023",
+      "tag": "conference-paper",
+      "title": "AAAI Press LaTeX Template",
+      "authorAsListed": "AAAI Inc",
+      "source": "https://www.overleaf.com/latex/templates/aaai-press-latex-template/jymjdgdpdmxp",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G024",
+      "tag": "cv",
+      "title": "Curriculum Vitae",
+      "authorAsListed": "Md Nazmus Sakib Miazi",
+      "source": "https://www.overleaf.com/latex/templates/curriculum-vitae/jjhmpqwcnjzx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G025",
+      "tag": "formal-letter",
+      "title": "A Letter Template for the Faculty of Law at the Masaryk University in Brno",
+      "authorAsListed": "Vít Novotný",
+      "source": "https://www.overleaf.com/latex/templates/a-letter-template-for-the-faculty-of-law-at-the-masaryk-university-in-brno/przmnqsyjszd",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G026",
+      "tag": "homework",
+      "title": "Assignment Template for Software Engineering",
+      "authorAsListed": "Zarkli Leonardo",
+      "source": "https://www.overleaf.com/latex/templates/assignment-template-for-software-engineering/tyxksrsqczsy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G027",
+      "tag": "poster",
+      "title": "Better Portrait Poster Template",
+      "authorAsListed": "Daniel Bradford, Rafael Bailo, Mike Morrison",
+      "source": "https://www.overleaf.com/latex/templates/better-portrait-poster-template/rnfzsnvbhxgr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G028",
+      "tag": "report",
+      "title": "CEFET-RJ-NI - ECA - Template de Projeto Final - v2021",
+      "authorAsListed": "Coordenadoria do Curso de Engenharia de Controle e Automação",
+      "source": "https://www.overleaf.com/latex/templates/cefet-rj-ni-eca-template-de-projeto-final-v2021/dkdtzjddbvjb",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G029",
+      "tag": "research-proposal",
+      "title": "DFG Research Grants Programme Proposal Template",
+      "authorAsListed": "Johannes Köster",
+      "source": "https://www.overleaf.com/latex/templates/dfg-research-grants-programme-proposal-template/xbbjqskssjxq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G030",
+      "tag": "thesis",
+      "title": "CEFET-RJ - Nortese",
+      "authorAsListed": "Eduardo Ogasawara",
+      "source": "https://www.overleaf.com/latex/templates/cefet-rj-nortese/crqtxmqfryts",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G031",
+      "tag": "academic-journal",
+      "title": "Artificial Life : journal submission template",
+      "authorAsListed": "Acacia Ackles, Susan Stepney",
+      "source": "https://www.overleaf.com/latex/templates/artificial-life-journal-submission-template/zhhhjdgvhryt",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G032",
+      "tag": "book",
+      "title": "Book Spine Template",
+      "authorAsListed": "Huangrui Mo",
+      "source": "https://www.overleaf.com/latex/templates/book-spine-template/rsnyzcjxrdqn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G033",
+      "tag": "conference-paper",
+      "title": "ACM Conference Proceedings Primary Article Template",
+      "authorAsListed": "Association for Computing Machinery (ACM)",
+      "source": "https://www.overleaf.com/latex/templates/acm-conference-proceedings-primary-article-template/wbvnghjbzwpc",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G034",
+      "tag": "cv",
+      "title": "Curriculum Vitae Template",
+      "authorAsListed": "Ulla Aeschbacher",
+      "source": "https://www.overleaf.com/latex/templates/curriculum-vitae-template/bszfdjjrmrhh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G035",
+      "tag": "formal-letter",
+      "title": "A Letter Template for the Management of the Masaryk University Campus at Bohunice",
+      "authorAsListed": "Vít Novotný",
+      "source": "https://www.overleaf.com/latex/templates/a-letter-template-for-the-management-of-the-masaryk-university-campus-at-bohunice/qgfdrrnmyfqv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G036",
+      "tag": "homework",
+      "title": "Assignment_Template",
+      "authorAsListed": "Tim Healy",
+      "source": "https://www.overleaf.com/latex/templates/assignment-template/hwddqynqfrhn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G037",
+      "tag": "poster",
+      "title": "Better Poster for scientific presentation",
+      "authorAsListed": "Lana Sinapayen",
+      "source": "https://www.overleaf.com/latex/templates/better-poster-for-scientific-presentation/xpcssnwsgwqp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G038",
+      "tag": "report",
+      "title": "CHPB LaTeX Template",
+      "authorAsListed": "Zechao Lu",
+      "source": "https://www.overleaf.com/latex/templates/chpb-latex-template/wsnfvwnnbmff",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G039",
+      "tag": "research-proposal",
+      "title": "Imperial College London - MSc Health Data Analytics Project Template",
+      "authorAsListed": "Matt Whitaker, Sabrina Rodruigues",
+      "source": "https://www.overleaf.com/latex/templates/imperial-college-london-msc-health-data-analytics-project-template/hfkgnbdrhddt",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G040",
+      "tag": "thesis",
+      "title": "CoppeTeX - A LaTeX toolkit for writing thesis and dissertations at Coppe/UFRJ - v4.1",
+      "authorAsListed": "Geraldo Xexéo, Eduardo Mangeli, Paulo Laranjeira da C. Lage, Vicente Helano, George O. Ainsworth Jr",
+      "source": "https://www.overleaf.com/latex/templates/coppetex-a-latex-toolkit-for-writing-thesis-and-dissertations-at-coppe-slash-ufrj-v4-dot-1/xbgnmkxnmksj",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G041",
+      "tag": "academic-journal",
+      "title": "Association for Computing Machinery (ACM) - Generic Journal Manuscript Template",
+      "authorAsListed": "Association for Computing Machinery (ACM)",
+      "source": "https://www.overleaf.com/latex/templates/association-for-computing-machinery-acm-generic-journal-manuscript-template/yffvrvzbhhpt",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G042",
+      "tag": "book",
+      "title": "Book Template for Amazon KDP, Leanpub, and Google Play (e-book and PDF) 2023",
+      "authorAsListed": "Clemens Lode",
+      "source": "https://www.overleaf.com/latex/templates/book-template-for-amazon-kdp-leanpub-and-google-play-e-book-and-pdf-2023/ymygsdrsyvsq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G043",
+      "tag": "conference-paper",
+      "title": "AI Communications - Example of Submission",
+      "authorAsListed": "Carville G. Bevans, Ph.D.",
+      "source": "https://www.overleaf.com/latex/templates/ai-communications-example-of-submission/rrzvsvcbstzq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G044",
+      "tag": "cv",
+      "title": "Elegant Resume",
+      "authorAsListed": "Hari B Kurup",
+      "source": "https://www.overleaf.com/latex/templates/elegant-resume/nwjbrwykcwjx",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G045",
+      "tag": "formal-letter",
+      "title": "A Letter Template for the Masaryk University University Center Telč",
+      "authorAsListed": "Vít Novotný",
+      "source": "https://www.overleaf.com/latex/templates/a-letter-template-for-the-masaryk-university-university-center-telc/qnwdpjhpvpht",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G046",
+      "tag": "homework",
+      "title": "Atividade - UNIFESP - Template",
+      "authorAsListed": "Jéferson André Sales Fortunato",
+      "source": "https://www.overleaf.com/latex/templates/atividade-unifesp-template/fvpxbgvzspfb",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G047",
+      "tag": "poster",
+      "title": "Conference Poster Template from the Faculty of Electrical Engineering and Information Technology at the Otto von Guericke University in Magdeburg, Germany",
+      "authorAsListed": "Mathias Magdowski",
+      "source": "https://www.overleaf.com/latex/templates/conference-poster-template-from-the-faculty-of-electrical-engineering-and-information-technology-at-the-otto-von-guericke-university-in-magdeburg-germany/wjtngggdsryk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G048",
+      "tag": "report",
+      "title": "ETH Zürich IVT Thesis Template",
+      "authorAsListed": "Julius Schlapbach",
+      "source": "https://www.overleaf.com/latex/templates/eth-zurich-ivt-thesis-template/qcpxckthjdff",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G049",
+      "tag": "research-proposal",
+      "title": "PhD Thesis Plan UTAD Template",
+      "authorAsListed": "José Baptista",
+      "source": "https://www.overleaf.com/latex/templates/phd-thesis-plan-utad-template/qfvgtrhtybfg",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G050",
+      "tag": "thesis",
+      "title": "Exemplos de Documentos LaTeX da UFPel",
+      "authorAsListed": "Prof. Marilton Sanchotene de Aguiar",
+      "source": "https://www.overleaf.com/latex/templates/exemplos-de-documentos-latex-da-ufpel/hzjpshmchtpp",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G051",
+      "tag": "academic-journal",
+      "title": "Association for Computing Machinery (ACM) - Large 1-Column Format Template",
+      "authorAsListed": "Association for Computing Machinery (ACM)",
+      "source": "https://www.overleaf.com/latex/templates/association-for-computing-machinery-acm-large-1-column-format-template/fsyrjmfzcwyy",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G052",
+      "tag": "book",
+      "title": "Book template for World Scientific (9.00 x 6.00 inches)",
+      "authorAsListed": "Uploaded from ShareLaTeX",
+      "source": "https://www.overleaf.com/latex/templates/book-template-for-world-scientific-9-dot-00-x-6-dot-00-inches/fcdqkrckjbhb",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G053",
+      "tag": "conference-paper",
+      "title": "Abstract Template for SST 2022 -- Canberra, ACT, Australia",
+      "authorAsListed": "SST2022 Organising Committee",
+      "source": "https://www.overleaf.com/latex/templates/abstract-template-for-sst-2022-canberra-act-australia/cvwhyfmjgpkc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G054",
+      "tag": "cv",
+      "title": "Elegant resume template",
+      "authorAsListed": "Christian Maria Giannetti",
+      "source": "https://www.overleaf.com/latex/templates/elegant-resume-template/gcnbfnxkcwby",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G055",
+      "tag": "formal-letter",
+      "title": "A Letter Template for the Masaryk University in Brno",
+      "authorAsListed": "Vít Novotný",
+      "source": "https://www.overleaf.com/latex/templates/a-letter-template-for-the-masaryk-university-in-brno/vsdwyqmvfcyf",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G056",
+      "tag": "homework",
+      "title": "Bates College Physics Homework Template",
+      "authorAsListed": "Jeff Oishi",
+      "source": "https://www.overleaf.com/latex/templates/bates-college-physics-homework-template/mfhjgfvtwjsd",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G057",
+      "tag": "poster",
+      "title": "E-COMP 2014 Beamer Poster Template",
+      "authorAsListed": "Ezequiel França",
+      "source": "https://www.overleaf.com/latex/templates/e-comp-2014-beamer-poster-template/jqdtghyjcjfp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G058",
+      "tag": "report",
+      "title": "FCC Document Template",
+      "authorAsListed": "Francesco Pinzauti (CERN), Beatriz Arias Alonso (CERN)",
+      "source": "https://www.overleaf.com/latex/templates/fcc-document-template/zkmgtvbcvxjt",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G059",
+      "tag": "research-proposal",
+      "title": "Research Proposal",
+      "authorAsListed": "ALON MUHAME",
+      "source": "https://www.overleaf.com/latex/templates/research-proposal/vckyfbqkxmwr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G060",
+      "tag": "thesis",
+      "title": "HPI – PhD Thesis Template",
+      "authorAsListed": "Martin S. Krejca",
+      "source": "https://www.overleaf.com/latex/templates/hpi-phd-thesis-template/tggbwxzmzvkr",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G061",
+      "tag": "academic-journal",
+      "title": "Association for Computing Machinery (ACM) - Small Standard Format Template",
+      "authorAsListed": "Association for Computing Machinery (ACM)",
+      "source": "https://www.overleaf.com/latex/templates/association-for-computing-machinery-acm-small-standard-format-template/sksvmbxyfhnw",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G062",
+      "tag": "book",
+      "title": "Book template using the ClassicThesis package",
+      "authorAsListed": "Uploaded from ShareLaTeX",
+      "source": "https://www.overleaf.com/latex/templates/book-template-using-the-classicthesis-package/kkbxhcwrmdgk",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G063",
+      "tag": "conference-paper",
+      "title": "Association for Computing Machinery (ACM) - SIG Conference Proceedings with Small Format Template",
+      "authorAsListed": "Association for Computing Machinery (ACM)",
+      "source": "https://www.overleaf.com/latex/templates/association-for-computing-machinery-acm-sig-conference-proceedings-with-small-format-template/kxbkrwxkdgdh",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G064",
+      "tag": "cv",
+      "title": "Europass CV",
+      "authorAsListed": "Giacomo Mazzamuto",
+      "source": "https://www.overleaf.com/latex/templates/europass-cv/kpcsxfcfvxhx",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G065",
+      "tag": "formal-letter",
+      "title": "A Letter Template for the Technology Transfer Office at the Masaryk University in Brno",
+      "authorAsListed": "Vít Novotný",
+      "source": "https://www.overleaf.com/latex/templates/a-letter-template-for-the-technology-transfer-office-at-the-masaryk-university-in-brno/ypnkjtjymnzv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G066",
+      "tag": "homework",
+      "title": "CHR Homework Template",
+      "authorAsListed": "Chase Rensberger",
+      "source": "https://www.overleaf.com/latex/templates/chr-homework-template/hdcmdqjkdfgx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G067",
+      "tag": "poster",
+      "title": "EPB 2022 - Poster Template",
+      "authorAsListed": "Matheus H. Pimenta-Zanon",
+      "source": "https://www.overleaf.com/latex/templates/epb-2022-poster-template/bxzbxkrctfhr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G068",
+      "tag": "report",
+      "title": "Frontpage Genomics Unibo",
+      "authorAsListed": "Federica Bichicchi",
+      "source": "https://www.overleaf.com/latex/templates/frontpage-genomics-unibo/pdccphsnpsqz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G069",
+      "tag": "research-proposal",
+      "title": "Snowmass2021 LOI Template - Cosmic Frontier",
+      "authorAsListed": "Alex Drlica-Wagner",
+      "source": "https://www.overleaf.com/latex/templates/snowmass2021-loi-template-cosmic-frontier/zvxqrbmqksky",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G070",
+      "tag": "thesis",
+      "title": "ICS-ULisboa PhD Thesis Template (Comparative Politics)",
+      "authorAsListed": "Hugo Ferrinho Lopes",
+      "source": "https://www.overleaf.com/latex/templates/ics-ulisboa-phd-thesis-template-comparative-politics/syjnwcdgkkcj",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G071",
+      "tag": "academic-journal",
+      "title": "Cahiers de Linguistique Asie Orientale",
+      "authorAsListed": "Thomas Pellard",
+      "source": "https://www.overleaf.com/latex/templates/cahiers-de-linguistique-asie-orientale/jfsnbfcvcywy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G072",
+      "tag": "book",
+      "title": "BookCalculus — Professional Calculus Textbook Template",
+      "authorAsListed": "TexDrop",
+      "source": "https://www.overleaf.com/latex/templates/bookcalculus-professional-calculus-textbook-template/fdckcrwrtmgn",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G073",
+      "tag": "conference-paper",
+      "title": "BIOSIG 2026 Author Kit",
+      "authorAsListed": "Marta Gomez-Barrero",
+      "source": "https://www.overleaf.com/latex/templates/biosig-2026-author-kit/yrrbpcxksczb",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G074",
+      "tag": "cv",
+      "title": "First year resume template for CS",
+      "authorAsListed": "Santiago",
+      "source": "https://www.overleaf.com/latex/templates/first-year-resume-template-for-cs/sdmvdsgzxpwy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G075",
+      "tag": "formal-letter",
+      "title": "A Simple Tsinghua Letterhead Template",
+      "authorAsListed": "文豪",
+      "source": "https://www.overleaf.com/latex/templates/a-simple-tsinghua-letterhead-template/zhpywsjswnjs",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G076",
+      "tag": "homework",
+      "title": "CSE 490V, W20, HW4 Solutions Template",
+      "authorAsListed": "Doug Lanman, Kirit Narain, Ethan Gordon",
+      "source": "https://www.overleaf.com/latex/templates/cse-490v-w20-hw4-solutions-template/vxpddpcrkzxx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G077",
+      "tag": "poster",
+      "title": "Emory Poster Template",
+      "authorAsListed": "Blair J. Rossetti",
+      "source": "https://www.overleaf.com/latex/templates/emory-poster-template/skpfmpxjnqdh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G078",
+      "tag": "report",
+      "title": "HiLumi report",
+      "authorAsListed": "High Luminosity LHC (HL-LHC) project",
+      "source": "https://www.overleaf.com/latex/templates/hilumi-report/cxrcdjwwhvyn",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G079",
+      "tag": "research-proposal",
+      "title": "Unofficial Template for ANR proposals",
+      "authorAsListed": "Vincent Labatut",
+      "source": "https://www.overleaf.com/latex/templates/unofficial-template-for-anr-proposals/yqgzsxkzrqkw",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G080",
+      "tag": "thesis",
+      "title": "ISU Template with Traditional Format (ver 6.01 2026)",
+      "authorAsListed": "Iowa State University Graduate College",
+      "source": "https://www.overleaf.com/latex/templates/isu-template-with-traditional-format-ver-6-dot-01-2026/hggfysdwxwzw",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G081",
+      "tag": "academic-journal",
+      "title": "Cambridge Medium Template Class File",
+      "authorAsListed": "Cambridge University Press and Overleaf",
+      "source": "https://www.overleaf.com/latex/templates/cambridge-medium-template-class-file/zshzqdxjjqkq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G082",
+      "tag": "book",
+      "title": "Calladium simple",
+      "authorAsListed": "Libertad Pantoja, Carlo Fabrizzio Moncada Rangel, Aaron Martinez, José Antonio Sayago, Santiago Torres Casillas,",
+      "source": "https://www.overleaf.com/latex/templates/calladium-simple/ntfxjqhcyyfz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G083",
+      "tag": "conference-paper",
+      "title": "CDIO Conference 2025 Template",
+      "authorAsListed": "Joseph T. Foley",
+      "source": "https://www.overleaf.com/latex/templates/cdio-conference-2025-template/gwwxzykqxsjf",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G084",
+      "tag": "cv",
+      "title": "IIIT Guwahati Resume",
+      "authorAsListed": "Satyam Kumar",
+      "source": "https://www.overleaf.com/latex/templates/iiit-guwahati-resume/xxdbvsypzbqw",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G085",
+      "tag": "formal-letter",
+      "title": "Arthur Letter",
+      "authorAsListed": "Arthur Bernard",
+      "source": "https://www.overleaf.com/latex/templates/arthur-letter/qnqrqxpjqsjx",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G086",
+      "tag": "homework",
+      "title": "Collingwood Template",
+      "authorAsListed": "Krishna Panchapagesan",
+      "source": "https://www.overleaf.com/latex/templates/collingwood-template/wwwkcxrrcyqt",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G087",
+      "tag": "poster",
+      "title": "GANArt Poster - Landscape",
+      "authorAsListed": "Evan Russenberger-Rosica",
+      "source": "https://www.overleaf.com/latex/templates/ganart-poster-landscape/qqdrkpzqbbqr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G088",
+      "tag": "report",
+      "title": "Imperial College Individual Project Template",
+      "authorAsListed": "Nuri C.",
+      "source": "https://www.overleaf.com/latex/templates/imperial-college-individual-project-template/bhgyjxmsvwqj",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G089",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 2021年夏応募 日本学術振興会 科学研究費補助金 | 挑戦的研究(萌芽)概要 | 2021.08.03",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-2021nian-xia-ying-mu-ri-ben-xue-shu-zhen-xing-hui-ke-xue-yan-jiu-fei-bu-zhu-jin-tiao-zhan-de-yan-jiu-meng-ya-gai-yao-2021-dot-08-dot-03/dtwvwtmddghc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G090",
+      "tag": "thesis",
+      "title": "Kathmandu University Thesis Template",
+      "authorAsListed": "Mausam Bhurtel",
+      "source": "https://www.overleaf.com/latex/templates/kathmandu-university-thesis-template/wngjqxcqbzky",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G091",
+      "tag": "academic-journal",
+      "title": "Computational Communication Research Template",
+      "authorAsListed": "Wouter van Atteveldt, Damian Trilling & Rupert Kiddle",
+      "source": "https://www.overleaf.com/latex/templates/computational-communication-research-template/rdypnbpwjqrd",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G092",
+      "tag": "book",
+      "title": "Conlang Grammar Template",
+      "authorAsListed": "J Rain De Jager",
+      "source": "https://www.overleaf.com/latex/templates/conlang-grammar-template/ysvrsjwftmfx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G093",
+      "tag": "conference-paper",
+      "title": "CEURART Template for submissions to SemREC Challenge",
+      "authorAsListed": "Gunjan Singh",
+      "source": "https://www.overleaf.com/latex/templates/ceurart-template-for-submissions-to-semrec-challenge/qktzxsbyhsdp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G094",
+      "tag": "cv",
+      "title": "IIT bombay Resume template 2021",
+      "authorAsListed": "yadnyesh",
+      "source": "https://www.overleaf.com/latex/templates/iit-bombay-resume-template-2021/fndpyhthjqpm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G095",
+      "tag": "formal-letter",
+      "title": "CANADA client information and funding letter for Study Permit VISA",
+      "authorAsListed": "Dara Rahmat Samii",
+      "source": "https://www.overleaf.com/latex/templates/canada-client-information-and-funding-letter-for-study-permit-visa/tdhwgxfwsbcy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G096",
+      "tag": "homework",
+      "title": "Discrete Mathematics - Assignment \\#X",
+      "authorAsListed": "Matthew Lukas",
+      "source": "https://www.overleaf.com/latex/templates/discrete-mathematics-assignment-slash-number-x/fycmpcwsrmyc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G097",
+      "tag": "poster",
+      "title": "IISER Mohali Thesis Poster Template",
+      "authorAsListed": "Rudranil Roy, Mayukh Chakrabarty",
+      "source": "https://www.overleaf.com/latex/templates/iiser-mohali-thesis-poster-template/jzjvbrtkndgk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G098",
+      "tag": "report",
+      "title": "Imperial College Report Template",
+      "authorAsListed": "James Williams",
+      "source": "https://www.overleaf.com/latex/templates/imperial-college-report-template/wncnzptkhnbc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G099",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 2021年夏応募 日本学術振興会 科学研究費補助金 | 若手研究 | 2021.08.04",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-2021nian-xia-ying-mu-ri-ben-xue-shu-zhen-xing-hui-ke-xue-yan-jiu-fei-bu-zhu-jin-ruo-shou-yan-jiu-2021-dot-08-dot-04/zyxjbppjrcsg",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G100",
+      "tag": "thesis",
+      "title": "LENA-Template for Degree Thesis",
+      "authorAsListed": "Jonte Dancker; Martin Fritsch; Christian Klabunde; Christoph Andres",
+      "source": "https://www.overleaf.com/latex/templates/lena-template-for-degree-thesis/rcyfjpkxhnzw",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G101",
+      "tag": "academic-journal",
+      "title": "Constructions",
+      "authorAsListed": "Stefan Hartmann",
+      "source": "https://www.overleaf.com/latex/templates/constructions/vqhvxmnfgcbh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G102",
+      "tag": "book",
+      "title": "Dungeon World Playbook Template",
+      "authorAsListed": "TheDarkLumo (modified by David Lombardo)",
+      "source": "https://www.overleaf.com/latex/templates/dungeon-world-playbook-template/trprzrmbfzry",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G103",
+      "tag": "conference-paper",
+      "title": "CHIL 2027 Template",
+      "authorAsListed": "Nitya Thakkar, Simon Lee",
+      "source": "https://www.overleaf.com/latex/templates/chil-2027-template/kpsjhfpkbrnp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G104",
+      "tag": "cv",
+      "title": "Infographics CV",
+      "authorAsListed": "jkuester",
+      "source": "https://www.overleaf.com/latex/templates/infographics-cv/hdgkztmhztph",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G105",
+      "tag": "formal-letter",
+      "title": "Carleton letter template",
+      "authorAsListed": "Andrew Gainer-Dewar",
+      "source": "https://www.overleaf.com/latex/templates/carleton-letter-template/ysbwbzvzhfkp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G106",
+      "tag": "homework",
+      "title": "Fun Template 2",
+      "authorAsListed": "Senan Sekhon",
+      "source": "https://www.overleaf.com/latex/templates/fun-template-2/sgqjnsftvysf",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G107",
+      "tag": "poster",
+      "title": "Inria Poster",
+      "authorAsListed": "Inria Chile",
+      "source": "https://www.overleaf.com/latex/templates/inria-poster/vkqrvvstytqs",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G108",
+      "tag": "report",
+      "title": "KTH Thesis Template",
+      "authorAsListed": "Hannes Rabo",
+      "source": "https://www.overleaf.com/latex/templates/kth-thesis-template/cmrfdqvmkbns",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G109",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 文部科学省 2021(R03)年度 (2020年秋応募分) | 新学術領域研究 | 学術変革領域研究(A) (計画研究) 書き方マニュアル | 2020.12.03",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-wen-bu-ke-xue-sheng-2021-r03-nian-du-2020nian-qiu-ying-mu-fen-xin-xue-shu-ling-yu-yan-jiu-xue-shu-bian-ge-ling-yu-yan-jiu-a-ji-hua-yan-jiu-shu-kifang-maniyuaru-2020-dot-12-dot-03/kzcbfcyqxkjz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G110",
+      "tag": "thesis",
+      "title": "Modelo Monografia TCC IC-UFF (Sistemas de Informação - SI)",
+      "authorAsListed": "Raphael Guerra e Viviane Aceti",
+      "source": "https://www.overleaf.com/latex/templates/modelo-monografia-tcc-ic-uff-sistemas-de-informacao-si/jprdvxbmpmfs",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G111",
+      "tag": "academic-journal",
+      "title": "FCS LaTeX Template 2026",
+      "authorAsListed": "Frontiers of Computer Science",
+      "source": "https://www.overleaf.com/latex/templates/fcs-latex-template-2026/wwjvvwfchyrn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G112",
+      "tag": "book",
+      "title": "Example and Guidelines for ACTA OULU LaTeX",
+      "authorAsListed": "Harri Saarnisaari",
+      "source": "https://www.overleaf.com/latex/templates/example-and-guidelines-for-acta-oulu-latex/gfwrtsmmnhmt",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G113",
+      "tag": "conference-paper",
+      "title": "CIBB Template for short papers",
+      "authorAsListed": "Francesco Masulli, Davide Chicco",
+      "source": "https://www.overleaf.com/latex/templates/cibb-template-for-short-papers/yskhdfdgtdpx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G114",
+      "tag": "cv",
+      "title": "Jake's Resume",
+      "authorAsListed": "Jake Gutierrez",
+      "source": "https://www.overleaf.com/latex/templates/jakes-resume/syzfjbzwjncs",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G115",
+      "tag": "formal-letter",
+      "title": "Cover Letter Template",
+      "authorAsListed": "Arijus Grotuzas",
+      "source": "https://www.overleaf.com/latex/templates/cover-letter-template/snjpnphwrrjh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G116",
+      "tag": "homework",
+      "title": "HomeWork Assignment - University of Alberta Engineering",
+      "authorAsListed": "Amin Bashiri",
+      "source": "https://www.overleaf.com/latex/templates/homework-assignment-university-of-alberta-engineering/nhjgtbxrfwqc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G117",
+      "tag": "poster",
+      "title": "Iowa State University (ISU) Poster Template",
+      "authorAsListed": "Yonghyun Kwon",
+      "source": "https://www.overleaf.com/latex/templates/iowa-state-university-isu-poster-template/gyfqmwsbhsrh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G118",
+      "tag": "report",
+      "title": "LHCb documents template",
+      "authorAsListed": "The LHCb collaboration",
+      "source": "https://www.overleaf.com/latex/templates/lhcb-documents-template/zxwrkmhbjtxp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G119",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 文部科学省 2022(R04)年度 (2021年秋応募分) | 学術変革領域研究(A) (総括班) | 2021.08.20",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-wen-bu-ke-xue-sheng-2022-r04-nian-du-2021nian-qiu-ying-mu-fen-xue-shu-bian-ge-ling-yu-yan-jiu-a-zong-gua-ban-2021-dot-08-dot-20/wwrkzxtcscts",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G120",
+      "tag": "thesis",
+      "title": "National University of Mongolia Thesis template",
+      "authorAsListed": "Altantsooj Batsukh",
+      "source": "https://www.overleaf.com/latex/templates/national-university-of-mongolia-thesis-template/nrjbnnvrndnd",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G121",
+      "tag": "academic-journal",
+      "title": "Global Science Today Official Overleaf Template",
+      "authorAsListed": "Empirion Publishers",
+      "source": "https://www.overleaf.com/latex/templates/global-science-today-official-overleaf-template/xcwthzrrjzwx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G122",
+      "tag": "book",
+      "title": "Fancy Analysis Report",
+      "authorAsListed": "Stef",
+      "source": "https://www.overleaf.com/latex/templates/fancy-analysis-report/hdygfmftrpds",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G123",
+      "tag": "conference-paper",
+      "title": "DBDBD 2026 - Official Template for Abstract Submission",
+      "authorAsListed": "Aditya Shankar, Oto Mráz, Eva Eleonora Ferradosa, Tim Littau, Yuandou Wang, Rihan Hai",
+      "source": "https://www.overleaf.com/latex/templates/dbdbd-2026-official-template-for-abstract-submission/mdbzvczwpsrq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G124",
+      "tag": "cv",
+      "title": "Jan Küster's Left sidebar CV",
+      "authorAsListed": "Jan Küster",
+      "source": "https://www.overleaf.com/latex/templates/jan-kusters-left-sidebar-cv/tmmnhrkcmpgv",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G125",
+      "tag": "formal-letter",
+      "title": "Cover Letter Template for Chang'an University",
+      "authorAsListed": "Shuaiming Chen",
+      "source": "https://www.overleaf.com/latex/templates/cover-letter-template-for-changan-university/czsxcvzncsbw",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G126",
+      "tag": "homework",
+      "title": "Homework",
+      "authorAsListed": "Vineet Apte",
+      "source": "https://www.overleaf.com/latex/templates/homework/qfkmrpwjmfpk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G127",
+      "tag": "poster",
+      "title": "Konferenzpostervorlage der Fakultät für Elektro- und Informationstechnik an der Otto-von-Guericke-Universität Magdeburg",
+      "authorAsListed": "Mathias Magdowski",
+      "source": "https://www.overleaf.com/latex/templates/konferenzpostervorlage-der-fakultat-fur-elektro-und-informationstechnik-an-der-otto-von-guericke-universitat-magdeburg/fgjkyczmcrcb",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G128",
+      "tag": "report",
+      "title": "LaCaixaJL_template",
+      "authorAsListed": "Davide G",
+      "source": "https://www.overleaf.com/latex/templates/lacaixajl-template/nvwkmgjhtkkb",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G129",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 文部科学省 2022(R04)年度 (2021年秋応募分) | 学術変革領域研究(B) (領域計画書(概要版)) | 2021.08.20",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-wen-bu-ke-xue-sheng-2022-r04-nian-du-2021nian-qiu-ying-mu-fen-xue-shu-bian-ge-ling-yu-yan-jiu-b-ling-yu-ji-hua-shu-gai-yao-ban-2021-dot-08-dot-20/bdpssgpgnqhm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G130",
+      "tag": "thesis",
+      "title": "PhD Dissertation - BGU Template",
+      "authorAsListed": "Dr. Michael Sidorov",
+      "source": "https://www.overleaf.com/latex/templates/phd-dissertation-bgu-template/thqghrxcqysn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G131",
+      "tag": "academic-journal",
+      "title": "Harvard Data Science Review",
+      "authorAsListed": "Ethan Cowan",
+      "source": "https://www.overleaf.com/latex/templates/harvard-data-science-review/yrwybcjxxwyd",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G132",
+      "tag": "book",
+      "title": "ILM Report",
+      "authorAsListed": "Jenny Lantair",
+      "source": "https://www.overleaf.com/latex/templates/ilm-report/ycszftwbvmhp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G133",
+      "tag": "conference-paper",
+      "title": "DPSWS2022 Template",
+      "authorAsListed": "Yutaka Arakawa",
+      "source": "https://www.overleaf.com/latex/templates/dpsws2022-template/wdwgmpsthjhh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G134",
+      "tag": "cv",
+      "title": "Jan Küster's Modern CV",
+      "authorAsListed": "Jan Küster",
+      "source": "https://www.overleaf.com/latex/templates/jan-kusters-modern-cv/kbfxhgjtxhgh",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G135",
+      "tag": "formal-letter",
+      "title": "DIN5008A Letter Template",
+      "authorAsListed": "T.M. Blaha",
+      "source": "https://www.overleaf.com/latex/templates/din5008a-letter-template/cbqwyrgfqsnz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G136",
+      "tag": "homework",
+      "title": "Homework 0 MHF 2191",
+      "authorAsListed": "Stephen Rigo",
+      "source": "https://www.overleaf.com/latex/templates/homework-0-mhf-2191/vnngvvsxxxgq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G137",
+      "tag": "poster",
+      "title": "MUL_poster",
+      "authorAsListed": "David Holec, Johann Grillitsch",
+      "source": "https://www.overleaf.com/latex/templates/mul-poster/rkhjyyfszkyx",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G138",
+      "tag": "report",
+      "title": "Mal for helseatlasrapporter",
+      "authorAsListed": "Arnfinn Hykkerud Steindal",
+      "source": "https://www.overleaf.com/latex/templates/mal-for-helseatlasrapporter/tskddvxrfbzt",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G139",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 文部科学省 2022(R04)年度 (2021年秋応募分) | 学術変革領域研究(B) (領域計画書（全体版)) | 2021.08.20",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-wen-bu-ke-xue-sheng-2022-r04-nian-du-2021nian-qiu-ying-mu-fen-xue-shu-bian-ge-ling-yu-yan-jiu-b-ling-yu-ji-hua-shu-quan-ti-ban-2021-dot-08-dot-20/nqgrkqkbgkps",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G140",
+      "tag": "thesis",
+      "title": "PhD thesis template - Faculty of Physics, University of Vienna",
+      "authorAsListed": "Faculty of Physics, University of Vienna",
+      "source": "https://www.overleaf.com/latex/templates/phd-thesis-template-faculty-of-physics-university-of-vienna/vrmtjcxpxdsk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G141",
+      "tag": "academic-journal",
+      "title": "Journal of Emerging Supply Chain, Clean Energy, and Process Engineering (JESCEE) LaTeX Template",
+      "authorAsListed": "JESCEE Editorial Team",
+      "source": "https://www.overleaf.com/latex/templates/journal-of-emerging-supply-chain-clean-energy-and-process-engineering-jescee-latex-template/tcnbjprnfnfv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G142",
+      "tag": "book",
+      "title": "Instructions for Authors of SBC Book Chapters",
+      "authorAsListed": "Luís Gustavo Coutinho do Rêgo",
+      "source": "https://www.overleaf.com/latex/templates/instructions-for-authors-of-sbc-book-chapters/yyfwffnhzzkg",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G143",
+      "tag": "conference-paper",
+      "title": "GCH2026 - Official LaTeX Template",
+      "authorAsListed": "Dieter W. Fellner, Stefanie Behnke (adapted to GCH 2026 by Ruggero Pintus, Carles Bosch and Carla Schroer)",
+      "source": "https://www.overleaf.com/latex/templates/gch2026-official-latex-template/mksydnbgwydx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G144",
+      "tag": "cv",
+      "title": "Kyvernetes CV",
+      "authorAsListed": "Aritra Sen",
+      "source": "https://www.overleaf.com/latex/templates/kyvernetes-cv/fmbbmmbvwxxy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G145",
+      "tag": "formal-letter",
+      "title": "DTU Letter",
+      "authorAsListed": "DTU LaTeX support",
+      "source": "https://www.overleaf.com/latex/templates/dtu-letter/bzhkhvcgrqjv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G146",
+      "tag": "homework",
+      "title": "Homework Template for Chemical Engineers (UCR)",
+      "authorAsListed": "Stuar Tencio",
+      "source": "https://www.overleaf.com/latex/templates/homework-template-for-chemical-engineers-ucr/gssqbsbxkcrm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G147",
+      "tag": "poster",
+      "title": "Modelo Pôster - I Workshop de Matemática Pura e Aplicada de MS",
+      "authorAsListed": "Adriano Barbosa",
+      "source": "https://www.overleaf.com/latex/templates/modelo-poster-i-workshop-de-matematica-pura-e-aplicada-de-ms/hrgdmvvjyfng",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G148",
+      "tag": "report",
+      "title": "Massey University New Zealand - Template for Reports",
+      "authorAsListed": "Fukuzawa Yukio",
+      "source": "https://www.overleaf.com/latex/templates/massey-university-new-zealand-template-for-reports/ncjbqcgxjgyh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G149",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 文部科学省 2023(R05)年度 (2022年夏応募分) | 学術変革領域研究 | 学術変革領域研究(B) (総括班) | 2022.05.23",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-wen-bu-ke-xue-sheng-2023-r05-nian-du-2022nian-xia-ying-mu-fen-xue-shu-bian-ge-ling-yu-yan-jiu-xue-shu-bian-ge-ling-yu-yan-jiu-b-zong-gua-ban-2022-dot-05-dot-23/drsrwwjshzgz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G150",
+      "tag": "thesis",
+      "title": "Praca Dyplomowa AGH",
+      "authorAsListed": "Krzysztof Malarz",
+      "source": "https://www.overleaf.com/latex/templates/praca-dyplomowa-agh/kbwcrcmczypy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G151",
+      "tag": "academic-journal",
+      "title": "Journal of the Audio Engineering Society (JAES) template",
+      "authorAsListed": "Audio Engineering Society",
+      "source": "https://www.overleaf.com/latex/templates/journal-of-the-audio-engineering-society-jaes-template/sbvwbwjptgts",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G152",
+      "tag": "book",
+      "title": "Italian Template for Springer Monographs/Textbooks",
+      "authorAsListed": "Springer Milan (uploaded by LianTze Lim)",
+      "source": "https://www.overleaf.com/latex/templates/italian-template-for-springer-monographs-slash-textbooks/kjwmvgqdcmnk",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G153",
+      "tag": "conference-paper",
+      "title": "HAIC 2027 Template",
+      "authorAsListed": "Ziang Xiao",
+      "source": "https://www.overleaf.com/latex/templates/haic-2027-template/xknkdkdhkzbz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G154",
+      "tag": "cv",
+      "title": "Libre CV",
+      "authorAsListed": "Samuel Boïté",
+      "source": "https://www.overleaf.com/latex/templates/libre-cv/bmdtjqdhwtsz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G155",
+      "tag": "formal-letter",
+      "title": "Din A4 letter template with scrlttr2",
+      "authorAsListed": "Simon Stemper",
+      "source": "https://www.overleaf.com/latex/templates/din-a4-letter-template-with-scrlttr2/tpvycrryrmrg",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G156",
+      "tag": "homework",
+      "title": "Homework assignment template: version 1 (Ted Pavlic)",
+      "authorAsListed": "Uploaded from ShareLaTeX",
+      "source": "https://www.overleaf.com/latex/templates/homework-assignment-template-1-of-2-ted-pavlic/mtvqqdrxyydw",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G157",
+      "tag": "poster",
+      "title": "Nirma University (ITNU) Poster Template",
+      "authorAsListed": "Shrey Dabhi",
+      "source": "https://www.overleaf.com/latex/templates/nirma-university-itnu-poster-template/rzbhzspbfhvq",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G158",
+      "tag": "report",
+      "title": "Modelo de Projeto FAPESP",
+      "authorAsListed": "André Leon Sampaio Gradvohl",
+      "source": "https://www.overleaf.com/latex/templates/modelo-de-projeto-fapesp/zgzcbzngdmtx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G159",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 文部科学省 2023(R05)年度 (2022年夏応募分) | 学術変革領域研究 | 学術変革領域研究(B) (計画研究) | 2022.05.23",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-wen-bu-ke-xue-sheng-2023-r05-nian-du-2022nian-xia-ying-mu-fen-xue-shu-bian-ge-ling-yu-yan-jiu-xue-shu-bian-ge-ling-yu-yan-jiu-b-ji-hua-yan-jiu-2022-dot-05-dot-23/trvchhnddpfj",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G160",
+      "tag": "thesis",
+      "title": "RUET B.Sc. Thesis Book Template",
+      "authorAsListed": "Touha Zohair",
+      "source": "https://www.overleaf.com/latex/templates/ruet-b-dot-sc-thesis-book-template/nkqcmjccbzrx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G161",
+      "tag": "academic-journal",
+      "title": "Khulna University Studies Template",
+      "authorAsListed": "Atanu Shome",
+      "source": "https://www.overleaf.com/latex/templates/khulna-university-studies-template/qttkdxxhchzk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G162",
+      "tag": "book",
+      "title": "Krantz book template",
+      "authorAsListed": "Slava Lyubchich, Shashi Kumar",
+      "source": "https://www.overleaf.com/latex/templates/krantz-book-template/vfrsjggghjcd",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G163",
+      "tag": "conference-paper",
+      "title": "ISCS extended abstract template",
+      "authorAsListed": "ISCS general chairs",
+      "source": "https://www.overleaf.com/latex/templates/iscs-extended-abstract-template/jhqynswbfjbx",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G164",
+      "tag": "cv",
+      "title": "Minimal Academic CV Template",
+      "authorAsListed": "Mariia Steeghs-Turchina",
+      "source": "https://www.overleaf.com/latex/templates/minimal-academic-cv-template/dztfsxjnjvhy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G165",
+      "tag": "formal-letter",
+      "title": "Formal Letter (Official Addressee)",
+      "authorAsListed": "Tanmoy Talukdar",
+      "source": "https://www.overleaf.com/latex/templates/formal-letter-official-addressee/spykjymnxxxs",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G166",
+      "tag": "homework",
+      "title": "Hudson School Lab Report Template",
+      "authorAsListed": "Rusty Laracuenti",
+      "source": "https://www.overleaf.com/latex/templates/hudson-school-lab-report-template/wnjsnsrzjzfm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G167",
+      "tag": "poster",
+      "title": "Plantilla Póster - Ingeniería Electrónica UD",
+      "authorAsListed": "David Corredor Ramírez",
+      "source": "https://www.overleaf.com/latex/templates/plantilla-poster-ingenieria-electronica-ud/bgdtbfshymkc",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G168",
+      "tag": "report",
+      "title": "Modelo de Relatório Final de Iniciação Científica",
+      "authorAsListed": "Leonardo Luiz e Castro",
+      "source": "https://www.overleaf.com/latex/templates/modelo-de-relatorio-final-de-iniciacao-cientifica/vbqrfyjqfkys",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G169",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 文部科学省 2024(R06)年度 (2023年春夏応募分) 学術変革領域研究 | 学術変革領域研究(B) (領域計画書（全体版)) | 2023.04.21",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-wen-bu-ke-xue-sheng-2024-r06-nian-du-2023nian-chun-xia-ying-mu-fen-xue-shu-bian-ge-ling-yu-yan-jiu-xue-shu-bian-ge-ling-yu-yan-jiu-b-ling-yu-ji-hua-shu-quan-ti-ban-2023-dot-04-dot-21/jwqqhbgdsmcr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G170",
+      "tag": "thesis",
+      "title": "TU Delft dissertation",
+      "authorAsListed": "Novanext",
+      "source": "https://www.overleaf.com/latex/templates/tu-delft-dissertation/mfbtwcrcgmvy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G171",
+      "tag": "academic-journal",
+      "title": "LATEX2ε Class File for Computability, published by IOS Press",
+      "authorAsListed": "Kenneth Rogers and Oliver Parton",
+      "source": "https://www.overleaf.com/latex/templates/latex2e-class-file-for-computability-published-by-ios-press/snfrknknkkzm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G172",
+      "tag": "book",
+      "title": "LaTeX ePub / eBook Template",
+      "authorAsListed": "writeLaTeX",
+      "source": "https://www.overleaf.com/latex/templates/latex-epub-slash-ebook-template/csjgmvzppmcr",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G173",
+      "tag": "conference-paper",
+      "title": "Interspeech Paper Kit",
+      "authorAsListed": "TPC Chairs Interspeech 2027",
+      "source": "https://www.overleaf.com/latex/templates/interspeech-paper-kit/svqkgcpdbxfg",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G174",
+      "tag": "cv",
+      "title": "Minimal CV Template",
+      "authorAsListed": "Matheus Hostert",
+      "source": "https://www.overleaf.com/latex/templates/minimal-cv-template/hnvkvrchysmg",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G175",
+      "tag": "formal-letter",
+      "title": "Formato Carta Universidad de Pamplona",
+      "authorAsListed": "Sebastián Díaz Vivas",
+      "source": "https://www.overleaf.com/latex/templates/formato-carta-universidad-de-pamplona/tjdjqnsmwvgh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G176",
+      "tag": "homework",
+      "title": "Informatik Übungszettel Vorlage - FU Berlin",
+      "authorAsListed": "Mentoring @ Informatik FU Berlin",
+      "source": "https://www.overleaf.com/latex/templates/informatik-ubungszettel-vorlage-fu-berlin/jvqbzrxfnfzv",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G177",
+      "tag": "poster",
+      "title": "Poster INPE WorCAP",
+      "authorAsListed": "Henrique Niwa",
+      "source": "https://www.overleaf.com/latex/templates/poster-inpe-worcap/bgwzjxdgmqvc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G178",
+      "tag": "report",
+      "title": "Modelo de Reporte - U La Salle Fac Negocios",
+      "authorAsListed": "Jesús Batta",
+      "source": "https://www.overleaf.com/latex/templates/modelo-de-reporte-u-la-salle-fac-negocios/drspfgjfgvsf",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G179",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2021年夏応募分 | 2022(R04)年度 若手研究者海外挑戦プログラム 第１回 | 2021.08.06",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2021nian-xia-ying-mu-fen-2022-r04-nian-du-ruo-shou-yan-jiu-zhe-hai-wai-tiao-zhan-puroguramu-di-1hui-2021-dot-08-dot-06/fhjspwysmqbg",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G180",
+      "tag": "thesis",
+      "title": "Template for theses at Faculty of Science (Masaryk University)",
+      "authorAsListed": "Petr Zemanek",
+      "source": "https://www.overleaf.com/latex/templates/template-for-theses-at-faculty-of-science-masaryk-university/ryngwhjgbddt",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G181",
+      "tag": "academic-journal",
+      "title": "Length-check LaTeX template for preparing an article for submission to Optica Publishing Group journals AO, JOCN, JOSA A, JOSA B, OL, Optica",
+      "authorAsListed": "Optica Publishing Group",
+      "source": "https://www.overleaf.com/latex/templates/length-check-latex-template-for-preparing-an-article-for-submission-to-optica-publishing-group-journals-ao-jocn-josa-a-josa-b-ol-optica/xjznbfqymcxm",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G182",
+      "tag": "book",
+      "title": "Landscape Book Template",
+      "authorAsListed": "Ciro Garcia",
+      "source": "https://www.overleaf.com/latex/templates/landscape-book-template/vrryhtsjvrdz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G183",
+      "tag": "conference-paper",
+      "title": "LaTeX Template for Annual Conference of the Virtual Reality Society of Japan (2016)",
+      "authorAsListed": "Takefumi Hiraki",
+      "source": "https://www.overleaf.com/latex/templates/latex-template-for-annual-conference-of-the-virtual-reality-society-of-japan-2016/hsfztzsbqtbp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G184",
+      "tag": "cv",
+      "title": "Modern CV/Resume template",
+      "authorAsListed": "Habib Semouma",
+      "source": "https://www.overleaf.com/latex/templates/modern-cv-slash-resume-template/vjrqdkpjckwj",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G185",
+      "tag": "formal-letter",
+      "title": "HITsz Letter of Recommendation Template",
+      "authorAsListed": "LeeHITsz",
+      "source": "https://www.overleaf.com/latex/templates/hitsz-letter-of-recommendation-template/dwkdrxjyyvrp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G186",
+      "tag": "homework",
+      "title": "Lab Notes Template",
+      "authorAsListed": "Sarah Mount",
+      "source": "https://www.overleaf.com/latex/templates/lab-notes-template/jmxkphwhqsbb",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G187",
+      "tag": "poster",
+      "title": "Poster Sefim",
+      "authorAsListed": "Clovis Caface",
+      "source": "https://www.overleaf.com/latex/templates/poster-sefim/fcrvgzmhtvjx",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G188",
+      "tag": "report",
+      "title": "Plantilla LaTeX TFT ETSII",
+      "authorAsListed": "Jvier Soto Perez-Olivares",
+      "source": "https://www.overleaf.com/latex/templates/plantilla-latex-tft-etsii/prqfqwmvbdsj",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G189",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022(R04)年度 (2021年春応募分) | 海外特別研究員(RRA) | 2021.02.03",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022-r04-nian-du-2021nian-chun-ying-mu-fen-hai-wai-te-bie-yan-jiu-yuan-rra-2021-dot-02-dot-03/dfjvcmhrxfkv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G190",
+      "tag": "thesis",
+      "title": "Template | NISER PhD Thesis",
+      "authorAsListed": "Subhankar Mishra",
+      "source": "https://www.overleaf.com/latex/templates/template-niser-phd-thesis/ybppbvftptjc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G191",
+      "tag": "academic-journal",
+      "title": "MDPI Article Template",
+      "authorAsListed": "MDPI",
+      "source": "https://www.overleaf.com/latex/templates/mdpi-article-template/fcpwsspfzsph",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G192",
+      "tag": "book",
+      "title": "LatHex Forta",
+      "authorAsListed": "github.com/apehex/lathex-template",
+      "source": "https://www.overleaf.com/latex/templates/lathex-forta/nvgcrrhcwqjt",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G193",
+      "tag": "conference-paper",
+      "title": "LaTeX template for Building Simulation 2027 (BS2027)",
+      "authorAsListed": "IBPSA",
+      "source": "https://www.overleaf.com/latex/templates/latex-template-for-building-simulation-2027-bs2027/dvrzpghzpmjk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G194",
+      "tag": "cv",
+      "title": "ModernFancyCV",
+      "authorAsListed": "Matthias Reccius",
+      "source": "https://www.overleaf.com/latex/templates/modernfancycv/bkjntytgpcmq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G195",
+      "tag": "formal-letter",
+      "title": "HKUST Reference Letter Template",
+      "authorAsListed": "Liangyawei Kuang",
+      "source": "https://www.overleaf.com/latex/templates/hkust-reference-letter-template/qtdynqsdngfr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G196",
+      "tag": "homework",
+      "title": "Lab Report Template",
+      "authorAsListed": "Andrew Patterson",
+      "source": "https://www.overleaf.com/latex/templates/lab-report-template/yvsdmgpdzqvz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G197",
+      "tag": "poster",
+      "title": "Project Canvas",
+      "authorAsListed": "Michael Thurm",
+      "source": "https://www.overleaf.com/latex/templates/project-canvas/bmwzqcsgqqgh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G198",
+      "tag": "report",
+      "title": "QIM Technical Report Template",
+      "authorAsListed": "Behnaz Pirzamanbein",
+      "source": "https://www.overleaf.com/latex/templates/qim-technical-report-template/yphbhydnkkqc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G199",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022(R04)年度 (2021年春応募分) | 特別研究員 RPD | 2021.02.12",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022-r04-nian-du-2021nian-chun-ying-mu-fen-te-bie-yan-jiu-yuan-rpd-2021-dot-02-dot-12/qwjjrxtgxcxn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G200",
+      "tag": "thesis",
+      "title": "Thesis Template EAS TU Graz",
+      "authorAsListed": "Tobias Scheipel",
+      "source": "https://www.overleaf.com/latex/templates/thesis-template-eas-tu-graz/hhgkgbdgycmz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G201",
+      "tag": "academic-journal",
+      "title": "MJEST LaTeX Template – Multidisciplinary Journal of Engineering, Science and Technology",
+      "authorAsListed": "Dr. Muhammad Siddique",
+      "source": "https://www.overleaf.com/latex/templates/mjest-latex-template-multidisciplinary-journal-of-engineering-science-and-technology/pfmpwnnswxjf",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G202",
+      "tag": "book",
+      "title": "Little Book",
+      "authorAsListed": "François Fleuret",
+      "source": "https://www.overleaf.com/latex/templates/little-book/wzbbdmdtvtkn",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G203",
+      "tag": "conference-paper",
+      "title": "ML4H 2021 Author Response",
+      "authorAsListed": "Emma Rocheteau",
+      "source": "https://www.overleaf.com/latex/templates/ml4h-2021-author-response/rtcsjwcghwgb",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G204",
+      "tag": "cv",
+      "title": "Modular Professional CV",
+      "authorAsListed": "Rodrigo Zanini",
+      "source": "https://www.overleaf.com/latex/templates/modular-professional-cv/cffcktvtxxmr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G205",
+      "tag": "formal-letter",
+      "title": "Heriot-Watt MACS letter template",
+      "authorAsListed": "Oliver Lemon",
+      "source": "https://www.overleaf.com/latex/templates/heriot-watt-macs-letter-template/rshvrwfrmxxg",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G206",
+      "tag": "homework",
+      "title": "MATH 141 (Adelphi University) Portfolio Problem Template/Example",
+      "authorAsListed": "Sarah Wright",
+      "source": "https://www.overleaf.com/latex/templates/math-141-adelphi-university-portfolio-problem-template-slash-example/jggdtsnwtbvh",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G207",
+      "tag": "poster",
+      "title": "Sample tikzposter Poster (Landscape)",
+      "authorAsListed": "LianTze Lim",
+      "source": "https://www.overleaf.com/latex/templates/sample-tikzposter-poster-landscape/kznwhykxbttm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G208",
+      "tag": "report",
+      "title": "RGU Thesis Template 2026",
+      "authorAsListed": "RGU-SoCET",
+      "source": "https://www.overleaf.com/latex/templates/rgu-thesis-template-2026/jjzgwddwzmqm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G209",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年夏応募分 (特別推進研究、基盤研究、挑戦的研究、若手研究) | 基盤研究（C）(一般) | 2022.08.02",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-xia-ying-mu-fen-te-bie-tui-jin-yan-jiu-ji-pan-yan-jiu-tiao-zhan-de-yan-jiu-ruo-shou-yan-jiu-ji-pan-yan-jiu-c-ban-2022-dot-08-dot-02/xmsyzznzyrdm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G210",
+      "tag": "thesis",
+      "title": "Tips for writing (in LaTeX)",
+      "authorAsListed": "Svend Bram",
+      "source": "https://www.overleaf.com/latex/templates/tips-for-writing-in-latex/kxtvhpxbmdrs",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G211",
+      "tag": "academic-journal",
+      "title": "Manuscript Template for Econ Journal Watch (EJW)",
+      "authorAsListed": "Econ Journal Watch, Alexis Akira Toda, Maxwell Laraia",
+      "source": "https://www.overleaf.com/latex/templates/manuscript-template-for-econ-journal-watch-ejw/xxvbryjywqhh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G212",
+      "tag": "book",
+      "title": "Manuscript Template for Walter de Gruyter Books and Journals",
+      "authorAsListed": "Walter de Gruyter GmbH",
+      "source": "https://www.overleaf.com/latex/templates/manuscript-template-for-walter-de-gruyter-books-and-journals/gjpwcwpwhgmb",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G213",
+      "tag": "conference-paper",
+      "title": "MME&HB Abstract Template",
+      "authorAsListed": "Antoni Vidal Ferrandiz",
+      "source": "https://www.overleaf.com/latex/templates/mme-and-hb-abstract-template/ybtqfjwszsxb",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G214",
+      "tag": "cv",
+      "title": "NIT Allahabad Resume",
+      "authorAsListed": "Vachan Kapoor",
+      "source": "https://www.overleaf.com/latex/templates/nit-allahabad-resume/tbvscwfxxdsx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G215",
+      "tag": "formal-letter",
+      "title": "IIT Madras Letterhead Template",
+      "authorAsListed": "John Augustine",
+      "source": "https://www.overleaf.com/latex/templates/iit-madras-letterhead-template/bwqhrgsmvwjc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G216",
+      "tag": "homework",
+      "title": "MATH243 problem set template",
+      "authorAsListed": "Makano Takeuchi",
+      "source": "https://www.overleaf.com/latex/templates/math243-problem-set-template/xjwxpbyyjrjp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G217",
+      "tag": "poster",
+      "title": "Sample tikzposter Poster (Portrait)",
+      "authorAsListed": "LianTze Lim",
+      "source": "https://www.overleaf.com/latex/templates/sample-tikzposter-poster-portrait/jfffnxhjdpgn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G218",
+      "tag": "report",
+      "title": "Reykjavik University Physics Lab Report Template",
+      "authorAsListed": "Hákon Örn Árnason",
+      "source": "https://www.overleaf.com/latex/templates/reykjavik-university-physics-lab-report-template/csfdskvychsq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G219",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年夏応募分 (特別推進研究、基盤研究、挑戦的研究、若手研究) | 基盤研究（S） | 2022.10.26",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-xia-ying-mu-fen-te-bie-tui-jin-yan-jiu-ji-pan-yan-jiu-tiao-zhan-de-yan-jiu-ruo-shou-yan-jiu-ji-pan-yan-jiu-s-2022-dot-10-dot-26/sjdfkjczdfrp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G220",
+      "tag": "thesis",
+      "title": "Trent University Graduate Thesis Template (Unofficial)",
+      "authorAsListed": "Md Robiuddin",
+      "source": "https://www.overleaf.com/latex/templates/trent-university-graduate-thesis-template-unofficial/bztvznptjtsq",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G221",
+      "tag": "academic-journal",
+      "title": "Manuscript Template for Solar Physics",
+      "authorAsListed": "VTeX for Springer Nature",
+      "source": "https://www.overleaf.com/latex/templates/manuscript-template-for-solar-physics/rwdwvrmxjytz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G222",
+      "tag": "book",
+      "title": "NIST Handbook Template",
+      "authorAsListed": "National Institute of Standards and Technology",
+      "source": "https://www.overleaf.com/latex/templates/nist-handbook-template/hnygzzwnhzdx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G223",
+      "tag": "conference-paper",
+      "title": "Modelo SBC/SIRC 2017",
+      "authorAsListed": "Eric Felipe Barros Marques",
+      "source": "https://www.overleaf.com/latex/templates/modelo-sbc-slash-sirc-2017/mfgmqqgpdnzw",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G224",
+      "tag": "cv",
+      "title": "Personal resume of Shriram Jadhav (network engineer)",
+      "authorAsListed": "Shriram Jadhav",
+      "source": "https://www.overleaf.com/latex/templates/personal-resume-of-shriram-jadhav-network-engineer/zzcxzhmqyddy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G225",
+      "tag": "formal-letter",
+      "title": "IPGP Letter template",
+      "authorAsListed": "G. Moguilny - uploaded by A. Lucas",
+      "source": "https://www.overleaf.com/latex/templates/ipgp-letter-template/cqsmfkhgwjhm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G226",
+      "tag": "homework",
+      "title": "MTH 210 Portfolio Template",
+      "authorAsListed": "Ted Sundstrom",
+      "source": "https://www.overleaf.com/latex/templates/mth-210-portfolio-template/zxkjwvvgkfjm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G227",
+      "tag": "poster",
+      "title": "Senac Poster with the Sciposter Package",
+      "authorAsListed": "Ezequiel França",
+      "source": "https://www.overleaf.com/latex/templates/senac-poster-with-the-sciposter-package/jzsxddxcvncm",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G228",
+      "tag": "report",
+      "title": "SRS Report Template 2026-2027 AMSI",
+      "authorAsListed": "Australian Mathematical Sciences Institute",
+      "source": "https://www.overleaf.com/latex/templates/srs-report-template-2026-2027-amsi/tfpxdqbxjqdz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G229",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年夏応募分 (特別推進研究、基盤研究、挑戦的研究、若手研究) | 挑戦的研究(開拓) | 2022.08.02",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-xia-ying-mu-fen-te-bie-tui-jin-yan-jiu-ji-pan-yan-jiu-tiao-zhan-de-yan-jiu-ruo-shou-yan-jiu-tiao-zhan-de-yan-jiu-kai-tuo-2022-dot-08-dot-02/ktqcntcbnkjf",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G230",
+      "tag": "thesis",
+      "title": "UC Berkeley Thesis Template (Accessible)",
+      "authorAsListed": "Chrystal Chern and Claudio Perez",
+      "source": "https://www.overleaf.com/latex/templates/uc-berkeley-thesis-template-accessible/zmfmywbvmshw",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G231",
+      "tag": "academic-journal",
+      "title": "PASP (Publications of the Astronomical Society of the Pacific) AASTeX Template",
+      "authorAsListed": "Publications of the Astronomical Society of the Pacific (modified version) American Astronomical Society (original version)",
+      "source": "https://www.overleaf.com/latex/templates/aastex-template-for-submissions-to-pasp-publications-of-the-astronomical-society-of-the-pacific/ytkhngjgpmty",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G232",
+      "tag": "book",
+      "title": "Physics Book Template",
+      "authorAsListed": "Charles Averill",
+      "source": "https://www.overleaf.com/latex/templates/physics-book-template/ncpnbrqpttwv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G233",
+      "tag": "conference-paper",
+      "title": "Modelo para Submissão de Resumos no EncBioMat 2027 | 7° EncBioMat",
+      "authorAsListed": "Encontro de Biomatemática - EncBioMat",
+      "source": "https://www.overleaf.com/latex/templates/modelo-para-submissao-de-resumos-no-encbiomat-2027-7-degrees-encbiomat/dddycsjrsntz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G234",
+      "tag": "cv",
+      "title": "Pirate Engineer Template",
+      "authorAsListed": "Pietro Di Leo",
+      "source": "https://www.overleaf.com/latex/templates/pirate-engineer-template/sqfvydxkztqj",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G235",
+      "tag": "formal-letter",
+      "title": "KOMA-Script scrlttr2 letter draft with symbols",
+      "authorAsListed": "Nico Baden",
+      "source": "https://www.overleaf.com/latex/templates/koma-script-scrlttr2-letter-draft-with-symbols/xqrfmtkjhvnk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G236",
+      "tag": "homework",
+      "title": "Plantilla F Ciencias",
+      "authorAsListed": "Frida Vargas & Federico Vargas",
+      "source": "https://www.overleaf.com/latex/templates/plantilla-f-ciencias/cvwfwcbxnhnt",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G237",
+      "tag": "poster",
+      "title": "TU Berlin Fachgebiet Energietechnik und Umweltschutz Vorlage Rechnerpraktikum Poster",
+      "authorAsListed": "Mathias Hofmann",
+      "source": "https://www.overleaf.com/latex/templates/tu-berlin-fachgebiet-energietechnik-und-umweltschutz-vorlage-rechnerpraktikum-poster/mvctxnmkddbv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G238",
+      "tag": "report",
+      "title": "TMU SD ICS THESIS TEMPLATE",
+      "authorAsListed": "Shohei Yokoyama",
+      "source": "https://www.overleaf.com/latex/templates/tmu-sd-ics-thesis-template/gyqhzhvbmbkc",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G239",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年夏応募分 (特別推進研究、基盤研究、挑戦的研究、若手研究) | 特別推進研究（新規）・日本語版その１ | 2022.07.01",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-xia-ying-mu-fen-te-bie-tui-jin-yan-jiu-ji-pan-yan-jiu-tiao-zhan-de-yan-jiu-ruo-shou-yan-jiu-te-bie-tui-jin-yan-jiu-xin-gui-ri-ben-yu-ban-sofalse1-2022-dot-07-dot-01/nnsrtjycfntd",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G240",
+      "tag": "thesis",
+      "title": "UFCIRJ - Nortese",
+      "authorAsListed": "Eduardo Ogasawara",
+      "source": "https://www.overleaf.com/latex/templates/ufcirj-nortese/ymdkyfcqgxzs",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G241",
+      "tag": "academic-journal",
+      "title": "Plantilla revista Anales AFA",
+      "authorAsListed": "Equipo Editorial",
+      "source": "https://www.overleaf.com/latex/templates/plantilla-revista-anales-afa/kkzzgnvtjxxn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G242",
+      "tag": "book",
+      "title": "Plantilla del libro de la asignatura: materiales docentes en acceso abierto URJC 2026-2027",
+      "authorAsListed": "Sergio Cavero",
+      "source": "https://www.overleaf.com/latex/templates/plantilla-del-libro-de-la-asignatura-materiales-docentes-en-acceso-abierto-urjc-2026-2027/dyzwsrcqkdyz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G243",
+      "tag": "conference-paper",
+      "title": "NUMGE2027_Template_LaTeX",
+      "authorAsListed": "Franz Tschuchnigg, Johannes Leo, Haris Felić",
+      "source": "https://www.overleaf.com/latex/templates/numge2027-template-latex/ggfjbjnbdptf",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G244",
+      "tag": "cv",
+      "title": "ReCeiVe",
+      "authorAsListed": "Gedlex",
+      "source": "https://www.overleaf.com/latex/templates/receive/dbzynfgjmxqy",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G245",
+      "tag": "formal-letter",
+      "title": "Layout Lettera motivazionale",
+      "authorAsListed": "Fabio Gimondo",
+      "source": "https://www.overleaf.com/latex/templates/layout-lettera-motivazionale/mphxvdrwkxhx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G246",
+      "tag": "homework",
+      "title": "Plantilla para Prácticas, Reportes o Tareas FI UNAM",
+      "authorAsListed": "JTGlez",
+      "source": "https://www.overleaf.com/latex/templates/plantilla-para-practicas-reportes-o-tareas-fi-unam/qxtcnpwtykhd",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G247",
+      "tag": "poster",
+      "title": "TU Delft Poster Template",
+      "authorAsListed": "Joost van Zwieten (TU Delft)",
+      "source": "https://www.overleaf.com/latex/templates/tu-delft-poster-template/dhysymhnrwvr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G248",
+      "tag": "report",
+      "title": "TU Delft Report/Thesis Template",
+      "authorAsListed": "Daan Zwaneveld",
+      "source": "https://www.overleaf.com/latex/templates/tu-delft-report-slash-thesis-template/swythjmksywm",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G249",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年夏応募分 (特別推進研究、基盤研究、挑戦的研究、若手研究) | 特別推進研究（新規）・日本語版その２ | 2022.07.01",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-xia-ying-mu-fen-te-bie-tui-jin-yan-jiu-ji-pan-yan-jiu-tiao-zhan-de-yan-jiu-ruo-shou-yan-jiu-te-bie-tui-jin-yan-jiu-xin-gui-ri-ben-yu-ban-sofalse2-2022-dot-07-dot-01/npmfwfzdjztw",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G250",
+      "tag": "thesis",
+      "title": "UPM Report Template",
+      "authorAsListed": "KNODIS Research Group (https://knodis-research-group.github.io/)",
+      "source": "https://www.overleaf.com/latex/templates/upm-report-template/sxtmzsytgthp",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G251",
+      "tag": "academic-journal",
+      "title": "Revista Alteridad Ecuador",
+      "authorAsListed": "Revista Alteridad - UPS Ecuador",
+      "source": "https://www.overleaf.com/latex/templates/revista-alteridad-ecuador/svvjcbgmcrrv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G252",
+      "tag": "book",
+      "title": "Preprint Book Manuscript Template",
+      "authorAsListed": "Agni Datta",
+      "source": "https://www.overleaf.com/latex/templates/preprint-book-manuscript-template/ghrbwppzhzjx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G253",
+      "tag": "conference-paper",
+      "title": "Paper Template for SST 2022 -- Canberra, ACT, Australia",
+      "authorAsListed": "SST2022 Organising Committee",
+      "source": "https://www.overleaf.com/latex/templates/paper-template-for-sst-2022-canberra-act-australia/xmdtpqcsrjvt",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G254",
+      "tag": "cv",
+      "title": "Recent Grad Resume Template",
+      "authorAsListed": "Michael DeCorte, Venkat Krishnamurthy, Daniel Marks",
+      "source": "https://www.overleaf.com/latex/templates/recent-grad-resume-template/gjxncvsftpqr",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G255",
+      "tag": "formal-letter",
+      "title": "Letter template (German)",
+      "authorAsListed": "Uploaded from ShareLaTeX",
+      "source": "https://www.overleaf.com/latex/templates/letter-template-german/tvvjwxhsrqgq",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G256",
+      "tag": "homework",
+      "title": "Proof Methods Showcase (MAT 3100 assignment template)",
+      "authorAsListed": "The BFG",
+      "source": "https://www.overleaf.com/latex/templates/proof-methods-showcase-mat-3100-assignment-template/rqnwfzqmswhz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G257",
+      "tag": "poster",
+      "title": "TU Delft poster",
+      "authorAsListed": "Novanext",
+      "source": "https://www.overleaf.com/latex/templates/tu-delft-poster/ycvzjkgkrfgm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G258",
+      "tag": "report",
+      "title": "TU Delft report",
+      "authorAsListed": "Novanext",
+      "source": "https://www.overleaf.com/latex/templates/tu-delft-report/hswxghsnfsbw",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G259",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年夏応募分 (特別推進研究、基盤研究、挑戦的研究、若手研究) | 特別推進研究（新規）・英語版 書き方マニュアル | 2022.07.01",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-xia-ying-mu-fen-te-bie-tui-jin-yan-jiu-ji-pan-yan-jiu-tiao-zhan-de-yan-jiu-ruo-shou-yan-jiu-te-bie-tui-jin-yan-jiu-xin-gui-ying-yu-ban-shu-kifang-maniyuaru-2022-dot-07-dot-01/qhfhwpyqzmjh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G260",
+      "tag": "thesis",
+      "title": "UQ-Exeter Institute Thesis Template (Official)",
+      "authorAsListed": "University of Queensland",
+      "source": "https://www.overleaf.com/latex/templates/uq-exeter-institute-thesis-template-official/gcxvhrxnhwvn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G261",
+      "tag": "academic-journal",
+      "title": "Springer Nature Lecture Notes in Computer Science",
+      "authorAsListed": "Springer Nature",
+      "source": "https://www.overleaf.com/latex/templates/springer-nature-lecture-notes-in-computer-science/kzwwpvhwnvfj",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G262",
+      "tag": "book",
+      "title": "RRI - Web book of Regional Science",
+      "authorAsListed": "Juan Tomas Sayago",
+      "source": "https://www.overleaf.com/latex/templates/rri-web-book-of-regional-science/kgzyfmtjjkwf",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G263",
+      "tag": "conference-paper",
+      "title": "Preparation of Papers for IEEE Sponsored Conferences and Symposia",
+      "authorAsListed": "Huibert Kwakernaak and Pradeep Misra",
+      "source": "https://www.overleaf.com/latex/templates/preparation-of-papers-for-ieee-sponsored-conferences-and-symposia/zfnqfzzzxghk",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G264",
+      "tag": "cv",
+      "title": "Resume(CV)",
+      "authorAsListed": "Meng",
+      "source": "https://www.overleaf.com/latex/templates/resume-cv/fbwkrgfrcsby",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G265",
+      "tag": "formal-letter",
+      "title": "Memo Template",
+      "authorAsListed": "Using the TexMemo package created by Rob Oakes",
+      "source": "https://www.overleaf.com/latex/templates/memo-template/xfgfwnxzcgkf",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G266",
+      "tag": "homework",
+      "title": "Proof template for real analysis",
+      "authorAsListed": "Diana Davis",
+      "source": "https://www.overleaf.com/latex/templates/proof-template-for-real-analysis/ztkshxkdstfk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G267",
+      "tag": "poster",
+      "title": "TU Dublin EC&DT Poster Template",
+      "authorAsListed": "Karen Nolan, Gary Clynch",
+      "source": "https://www.overleaf.com/latex/templates/tu-dublin-ec-and-dt-poster-template/mpnrbxzvjgsr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G268",
+      "tag": "report",
+      "title": "Template para Anotações de Aula - UTFPR",
+      "authorAsListed": "Willian Chamma",
+      "source": "https://www.overleaf.com/latex/templates/template-para-anotacoes-de-aula-utfpr/nvhqbmhdzqrg",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G269",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年夏応募分 | 基盤研究（S）書き方マニュアル | 2023.04.18",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-xia-ying-mu-fen-ji-pan-yan-jiu-s-shu-kifang-maniyuaru-2023-dot-04-dot-18/zthpnwdwgkcv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G270",
+      "tag": "thesis",
+      "title": "UniPD modern thesis template",
+      "authorAsListed": "Francesco Pio Barone",
+      "source": "https://www.overleaf.com/latex/templates/unipd-modern-thesis-template/qxcgfbvhfjtn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G271",
+      "tag": "academic-journal",
+      "title": "Template for In­ter­na­tional Jour­nal of Stu­dent Re­search in Ar­chae­ol­ogy (IJSRA)",
+      "authorAsListed": "Lukas C. Bossert",
+      "source": "https://www.overleaf.com/latex/templates/template-for-international-journal-of-student-research-in-archaeology-ijsra/nwdmgkqqxkhd",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G272",
+      "tag": "book",
+      "title": "Schwangerschaftstagebuch Download-Vorlage zum Eintragen am Rechner",
+      "authorAsListed": "Katharina Tolle",
+      "source": "https://www.overleaf.com/latex/templates/schwangerschaftstagebuch-download-vorlage-zum-eintragen-am-rechner/mfgyygkryckx",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G273",
+      "tag": "conference-paper",
+      "title": "Ráðstefna Kennsluakademíu opinberu háskólanna",
+      "authorAsListed": "Helga Ingimundardóttir",
+      "source": "https://www.overleaf.com/latex/templates/radstefna-kennsluakademiu-opinberu-haskolanna/jkkpnbtxyfzv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G274",
+      "tag": "cv",
+      "title": "Rezume",
+      "authorAsListed": "Nanu Panchamurthy",
+      "source": "https://www.overleaf.com/latex/templates/rezume/kfrvqywfkwjs",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G275",
+      "tag": "formal-letter",
+      "title": "Modelo de documento timbrado do INPE",
+      "authorAsListed": "José Paulo Marchezi",
+      "source": "https://www.overleaf.com/latex/templates/modelo-de-documento-timbrado-do-inpe/fdnztnryfpzk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G276",
+      "tag": "homework",
+      "title": "Psychology Assignment",
+      "authorAsListed": "1kastner",
+      "source": "https://www.overleaf.com/latex/templates/psychology-assignment/wyrnxjfnrhzh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G277",
+      "tag": "poster",
+      "title": "Template poster scientifique - DataIA - vertical",
+      "authorAsListed": "Institut DataIA",
+      "source": "https://www.overleaf.com/latex/templates/template-poster-scientifique-dataia-vertical/rsxcfrcjwrgg",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G278",
+      "tag": "report",
+      "title": "Template relazione: Lab. Ottica prof. Antonio Perreca",
+      "authorAsListed": "Isacco Gobbi",
+      "source": "https://www.overleaf.com/latex/templates/template-relazione-lab-ottica-prof-antonio-perreca/xnrsnfysgrhx",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G279",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年春応募分 | 国際先導研究 | S-64 (3) | 2022.03.23",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-chun-ying-mu-fen-guo-ji-xian-dao-yan-jiu-s-64-3-2022-dot-03-dot-23/dncctrsbywbn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G280",
+      "tag": "thesis",
+      "title": "UniTyLab HHN Thesis Template",
+      "authorAsListed": "Veronika Landhaeusser",
+      "source": "https://www.overleaf.com/latex/templates/unitylab-hhn-thesis-template/cdznkjhcqrhj",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G281",
+      "tag": "academic-journal",
+      "title": "Template for Lecture Notes in Business Information Processing (LNBIP)",
+      "authorAsListed": "Springer-Verlag (uploaded by LianTze Lim)",
+      "source": "https://www.overleaf.com/latex/templates/template-for-lecture-notes-in-business-information-processing-lnbip/mxswjzvrxbmt",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G282",
+      "tag": "book",
+      "title": "Simple A5 book template",
+      "authorAsListed": "Uploaded from ShareLaTeX",
+      "source": "https://www.overleaf.com/latex/templates/simple-a5-book-template/gkryymktcyzs",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G283",
+      "tag": "conference-paper",
+      "title": "SIG-MR (日本 VR 学会 複合現実感研究会) Template",
+      "authorAsListed": "Kiyoshi Kiyokawa",
+      "source": "https://www.overleaf.com/latex/templates/sig-mr-ri-ben-vr-xue-hui-fu-he-xian-shi-gan-yan-jiu-hui-template/cqgnsngxgjjy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G284",
+      "tag": "cv",
+      "title": "SFIUCR template CV/resume",
+      "authorAsListed": "ComplexityExplorer",
+      "source": "https://www.overleaf.com/latex/templates/sfiucr-template-cv-slash-resume/xqvshnpvtsbv",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G285",
+      "tag": "formal-letter",
+      "title": "Nice Formal Letter with Second Column",
+      "authorAsListed": "Piotr Bogdan Placzek, Ivan Erik Kragh (Original Design)",
+      "source": "https://www.overleaf.com/latex/templates/nice-formal-letter-with-second-column/whwjyrszgswy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G286",
+      "tag": "homework",
+      "title": "Reading Algorithm from Math 495",
+      "authorAsListed": "Bob Wieman",
+      "source": "https://www.overleaf.com/latex/templates/reading-algorithm-from-math-495/skrrfnttyhqz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G287",
+      "tag": "poster",
+      "title": "Template scientific poster DataIA",
+      "authorAsListed": "Institut DataIA",
+      "source": "https://www.overleaf.com/latex/templates/template-scientific-poster-dataia/tmbjgndvzdkt",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G288",
+      "tag": "report",
+      "title": "Templates — Technical University of Munich — LaTeX-Klassen des Lehrstuhls LDV",
+      "authorAsListed": "Lehrstuhl für Datenverarbeitung",
+      "source": "https://www.overleaf.com/latex/templates/templates-technical-university-of-munich-latex-klassen-des-lehrstuhls-ldv/rrpsfqxmpxfh",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G289",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年春応募分 | 国際先導研究 | S-64 (4) | 2022.03.23",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-chun-ying-mu-fen-guo-ji-xian-dao-yan-jiu-s-64-4-2022-dot-03-dot-23/mwmzgfqfhdkm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G290",
+      "tag": "thesis",
+      "title": "University of Iowa Thesis Template",
+      "authorAsListed": "Zhiya Zuo, Marina Zhang and Erin Kaufman",
+      "source": "https://www.overleaf.com/latex/templates/university-of-iowa-thesis-template/jfjmwynjgqxm",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G291",
+      "tag": "academic-journal",
+      "title": "Template for Mathematics of Operations Research",
+      "authorAsListed": "Mirko Janc (INFORMS)",
+      "source": "https://www.overleaf.com/latex/templates/template-for-mathematics-of-operations-research/rjqzbsbwcjqq",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G292",
+      "tag": "book",
+      "title": "Smart Kanji Book XeTeX template",
+      "authorAsListed": "Uploaded from ShareLaTeX",
+      "source": "https://www.overleaf.com/latex/templates/smart-kanji-book-xetex-template/rxhqrxytcqtj",
+      "licenseAsListed": "Other (as stated in the work)",
+      "triage": "暂缓，待取明确许可文本"
+    },
+    {
+      "id": "G293",
+      "tag": "conference-paper",
+      "title": "SURF 2022 Symposium Abstract Booklet Template - shared",
+      "authorAsListed": "Jie Zhu",
+      "source": "https://www.overleaf.com/latex/templates/surf-2022-symposium-abstract-booklet-template-shared/vmykdmzrfvbz",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G294",
+      "tag": "cv",
+      "title": "SWE Resume Template",
+      "authorAsListed": "Audric Serador",
+      "source": "https://www.overleaf.com/latex/templates/swe-resume-template/bznbzdprjfyy",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G295",
+      "tag": "formal-letter",
+      "title": "PKU Letter Template",
+      "authorAsListed": "Yue Wu, Brian Wood, Nesime Tatbul",
+      "source": "https://www.overleaf.com/latex/templates/pku-letter-template/dbbmncttgcrn",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G296",
+      "tag": "homework",
+      "title": "Sample LaTeX Document with Mathematic Scratch Work",
+      "authorAsListed": "Sarah Wright",
+      "source": "https://www.overleaf.com/latex/templates/sample-latex-document-with-mathematic-scratch-work/twhrqbrjvqgj",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G297",
+      "tag": "poster",
+      "title": "UIOPOSTER",
+      "authorAsListed": "Martin Helsø",
+      "source": "https://www.overleaf.com/latex/templates/uioposter/tsmrpnztthrr",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G298",
+      "tag": "report",
+      "title": "Transferleistung #VORLAGE - Nordakademie",
+      "authorAsListed": "Joshua Möckelmann",
+      "source": "https://www.overleaf.com/latex/templates/transferleistung-number-vorlage-nordakademie/xmswsrzjqbdz",
+      "licenseAsListed": "LaTeX Project Public License 1.3c",
+      "triage": "待核文件范围与维护要求"
+    },
+    {
+      "id": "G299",
+      "tag": "research-proposal",
+      "title": "科研費LaTeX | 日本学術振興会 2022年春応募分 | 海外特別研究員 | 2022.02.02",
+      "authorAsListed": "山中 卓",
+      "source": "https://www.overleaf.com/latex/templates/ke-yan-fei-latex-ri-ben-xue-shu-zhen-xing-hui-2022nian-chun-ying-mu-fen-hai-wai-te-bie-yan-jiu-yuan-2022-dot-02-dot-02/pjtwqmkxzknk",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    },
+    {
+      "id": "G300",
+      "tag": "thesis",
+      "title": "University of Regensburg - MLUQ Thesis Template",
+      "authorAsListed": "Prof. Dr. Daniel Schnurr, Andreas Schauer",
+      "source": "https://www.overleaf.com/latex/templates/university-of-regensburg-mluq-thesis-template/sfxbgqrggmds",
+      "licenseAsListed": "Creative Commons CC BY 4.0",
+      "triage": "待核署名、改编与素材"
+    }
+  ]
+}

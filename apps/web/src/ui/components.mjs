@@ -5,7 +5,7 @@ const catalogue = {
   'split-button': {joined:[9,34,8],outline:[5,28,6],separate:[12,36,6],quiet:[4,31,7]},
   toolbar: {classic:[6,29,5],floating:[13,33,8],grouped:[8,28,5],labeled:[6,28,5]},
   field: {outline:[8,34,8],filled:[10,35,9],underline:[3,28,5],inset:[11,37,8]},
-  search: {toolbar:[7,31,7],capsule:[20,36,9],underline:[4,29,5],icon:[10,34,8]},
+  search: {toolbar:[7,31,7],capsule:[20,36,9],underline:[4,29,5],icon:[10,34,8],compact:[6,32,7]},
   select: {outline:[8,34,8],divided:[5,28,7],filled:[12,37,9],quiet:[4,29,5]},
   stepper: {horizontal:[8,32,7],vertical:[5,31,5],separate:[15,35,6],unit:[5,27,4]},
   slider: {thin:[2,3,14],soft:[8,8,20],ticks:[2,3,13],glass:[9,10,23]},
