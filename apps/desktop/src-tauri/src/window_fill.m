@@ -79,13 +79,12 @@ void lineae_arrange_window(NSWindow *window, LineaeWindowAction action, bool ani
     if (!NSEqualRects(current, target)) animateFrame(window, target, animateForSmoke);
 }
 
-double lineae_macos_titlebar_height(NSWindow *window) {
-    NSButton *button = [window standardWindowButton:NSWindowCloseButton];
-    NSView *content = window.contentView;
-    if (!button || !content) {
+double lineae_macos_titlebar_height(NSView *webview) {
+    NSButton *button = [webview.window standardWindowButton:NSWindowCloseButton];
+    if (!button) {
         return 0;
     }
-    NSRect contentFrame = [content convertRect:content.bounds toView:nil];
+    NSRect contentFrame = [webview convertRect:webview.bounds toView:nil];
     NSRect buttonFrame = [button convertRect:button.bounds toView:nil];
     return 2 * (NSMaxY(contentFrame) - NSMidY(buttonFrame));
 }
