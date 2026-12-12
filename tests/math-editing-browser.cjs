@@ -143,6 +143,13 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
         assert.ok(Math.abs(value-bounds[2][index])<0.1,'Imported formula and newly typed formula have the same metrics '+JSON.stringify(bounds));
       const last=fields.nth(79);
       await last.click();
+      const handleOffset=await last.evaluate(field=>{
+        const wrapper=field.closest('.math-inline'),box=wrapper.getBoundingClientRect();
+        const handle=wrapper.querySelector('.math-drag-handle').getBoundingClientRect();
+        return {left:handle.right<=box.left,dy:(handle.top+handle.bottom-box.top-box.bottom)/2};
+      });
+      assert.ok(handleOffset.left && Math.abs(handleOffset.dy)<1,
+        'Inline formula handle is centered to the left: '+JSON.stringify(handleOffset));
       await last.press('b');
       assert.match(await last.evaluate(field=>field.value),/b/);
       assert.equal(await fields.nth(78).evaluate(field=>field.value),await fields.first().evaluate(field=>field.value));

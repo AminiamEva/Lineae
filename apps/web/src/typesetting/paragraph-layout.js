@@ -8,7 +8,7 @@ import {columnSpecs} from '../../latex/table-spans.mjs';
 import {wrapParameters,wrapPlacement} from '../../latex/images.mjs';
 import {englishHyphenation} from './english-hyphenation.mjs';
 import {TextSelection,Plugin,PluginKey} from '@tiptap/pm/state';
-import {StepMap} from '@tiptap/pm/transform';
+import {ReplaceStep,StepMap} from '@tiptap/pm/transform';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
 import {optimumParagraph} from './optimum-paragraph.mjs';
 import {containsCjk,isCjk,isCjkPunctuation,isMiddlePunct,isOpening,isClosing,parseCjkClassDeclarations} from './cjk-characters.mjs';
@@ -836,6 +836,20 @@ export function installParagraphLayout(editor,profile){
     // The formula edit changes no document positions. Keeping the line decorations
     // until remeasurement prevents ProseMirror from remounting its active field.
     if(tr.getMeta('lineae-math-field-input')||tr.mapping.maps.every(map=>map===StepMap.empty))return mapped;
+    // Keep the mapped lines on screen for an in-paragraph text deletion.
+    // Removing the whole decoration set here paints a browser-wrapped caret
+    // between the delete and the next measured paragraph layout.
+    if(tr.steps.length===1){
+      const step=tr.steps[0];
+      if(step instanceof ReplaceStep && step.from<step.to && !step.slice.size){
+        const from=tr.before.resolve(step.from),to=tr.before.resolve(step.to);
+        if(from.sameParent(to) && from.parent.type.name==='paragraph' &&
+            from.parent.content.cut(from.parentOffset,to.parentOffset).content.every(node=>node.isText)){
+          lastSignature='';
+          return mapped;
+        }
+      }
+    }
     // A computed break belongs to the text that was measured. Mapping it
     // through a split can hide the first character of the new line until idle.
     const expired=[];
@@ -851,16 +865,42 @@ export function installParagraphLayout(editor,profile){
     const selection=view.state.selection;if(!selection.$head.parent.isTextblock)return false;
     const direction=event.key==='ArrowUp'?-1:1,origin=view.coordsAtPos(selection.head,1);
     preferredX??=origin.left;
-    const blocks=[];
     const singleColumn=(view.dom.closest('.document-page')?.dataset.globalColumns??'1')==='1';
-    view.state.doc.descendants((node,start)=>{
-      if(!node.isTextblock)return;
-      const element=view.nodeDOM(start),bounds=element?.getBoundingClientRect();if(!bounds||!bounds.height||getComputedStyle(element).visibility==='hidden')return false;
+    function measureBlock(node,start){
+      const element=view.nodeDOM(start),bounds=element?.getBoundingClientRect();
+      if(!bounds?.height||getComputedStyle(element).visibility==='hidden')return null;
       const monotone=singleColumn && !element.closest('[data-columns]') && node.content.content.every(child=>child.isText&&!child.marks.length);
-      blocks.push({from:start+1,to:start+1+node.content.size,top:bounds.top,bottom:bounds.bottom,monotone});
-      return false;
-    });
-    const target=verticalCaretTarget(blocks,pos=>view.coordsAtPos(pos,1),origin,direction,preferredX);
+      return {from:start+1,to:start+1+node.content.size,top:bounds.top,bottom:bounds.bottom,monotone};
+    }
+    const findTarget=blocks=>verticalCaretTarget(blocks,pos=>view.coordsAtPos(pos,1),origin,direction,preferredX);
+    const head=selection.$head;
+    let target;
+    if(singleColumn && head.depth===1 && head.parent.type.name==='paragraph'){
+      // In ordinary document flow a neighbouring visual row is either in
+      // this paragraph or the paragraph immediately before/after it.
+      const current=measureBlock(head.parent,head.before());
+      if(current?.monotone){
+        target=findTarget([current]);
+        if(target===undefined){
+          const index=head.index(0)+direction,adjacent=view.state.doc.maybeChild(index);
+          if(adjacent?.type.name==='paragraph'){
+            const block=measureBlock(adjacent,direction>0?head.after():head.before()-adjacent.nodeSize);
+            if(block?.monotone && (direction>0?block.top>=current.bottom-1:block.bottom<=current.top+1))
+              target=findTarget([block]);
+          }
+        }
+      }
+    }
+    if(target===undefined){
+      const blocks=[];
+      view.state.doc.descendants((node,start)=>{
+        if(!node.isTextblock)return;
+        const block=measureBlock(node,start);
+        if(block)blocks.push(block);
+        return false;
+      });
+      target=findTarget(blocks);
+    }
     if(target!==undefined)view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,event.shiftKey?selection.anchor:target,target)).scrollIntoView());
     return true;
   }}}));

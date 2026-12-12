@@ -21,7 +21,29 @@ window.addEventListener('load', async () => {
     }
     const back = document.querySelector('#start-page[open] [data-start-action=back]');
     if (!back) throw new Error('the packaged start page did not open');
+    const {isMac,windowControls:desktopWindow}=window.lineaeDesktop;
+    if(!isMac&&!document.querySelector('#start-page[open] [data-window-action=close]')){
+      throw new Error('the start page has no window controls');
+    }
     back.click();
+    const caption=document.querySelector('.desktop-titlebar');
+    const title=caption?.querySelector('.desktop-file-title:has(+ .ribbon-tab-row) .desktop-document-title');
+    if(!title||!caption.querySelector('.ribbon-tabs')||await desktopWindow.isDecorated()!==isMac){
+      throw new Error('the ribbon is not integrated with the desktop title bar');
+    }
+    // Linux smoke runs under Xvfb without a window manager.
+    if(/^Win/.test(navigator.platform)){
+      const maximize=caption.querySelector('[data-window-action=maximize]');
+      const initial=await desktopWindow.isMaximized();
+      for(const expected of [!initial,initial]){
+        maximize.click();
+        const deadline=performance.now()+3000;
+        while(await desktopWindow.isMaximized()!==expected&&performance.now()<deadline){
+          await new Promise(resolve=>setTimeout(resolve,50));
+        }
+        if(await desktopWindow.isMaximized()!==expected)throw new Error('the title bar could not maximize or restore');
+      }
+    }
     const nativeWorkspace = new URLSearchParams(location.search).has('native-only-acceptance');
     if (nativeWorkspace) {
       if (customElements.get('math-field') || document.querySelector('.document-sheets')) {
@@ -72,7 +94,6 @@ window.addEventListener('load', async () => {
     const words=(await page.getTextContent()).items.map(item=>item.str??'').join(' ');
     if(!words.includes('Offline LuaLaTeX PDF preview'))throw new Error('packaged PDF worker/font preview failed');
     await task.destroy();canvas.remove();
-    const desktopWindow = window.__TAURI__.window.getCurrentWindow();
     await window.lineaeDesktop.setTitle('smoke.tex', true);
     if (await desktopWindow.title() !== 'Lineae - smoke.tex*') throw new Error('dirty window title not applied');
     await window.lineaeDesktop.setTitle('smoke.tex', false);

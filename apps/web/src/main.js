@@ -2279,6 +2279,7 @@ function scheduleDesktopTitle(){
     if(sentDesktopTitle?.name===name&&sentDesktopTitle.dirty===dirty)return;
     const requested={name,dirty};
     sentDesktopTitle=requested;
+    toolbarController.desktop?.setTitle(name,dirty);
     desktop.setTitle(name,dirty).catch(error=>{
       if(sentDesktopTitle===requested)sentDesktopTitle=null;
       console.error(error);
@@ -6543,6 +6544,7 @@ const formattingMarks = groupButton(formatGroup,'¶',()=>{
 function updateEditorDisplayPreferences() {
   const { formattingMarks:showMarks, caretMotion }=config.value.interface;
   documentPage.dataset.formattingMarks=String(showMarks);
+  document.body.toggleAttribute('data-show-formatting-marks',showMarks);
   documentPage.dataset.caretMotion=String(caretMotion);
   spaceOverlay.setFormattingMarks(showMarks);
   formattingMarks.setAttribute('aria-pressed',String(showMarks));
@@ -7527,8 +7529,12 @@ startPage=installStartPage({
   importFile:importSelectedFile,
   openProject:()=>projectExplorer.openProject(),
   createProject:(template)=>projectExplorer.openProject('create',template),
-  onShow:scheduleDesktopTitle,
+  onShow:()=>{
+    toolbarController.desktop?.mountInStartPage(startPage.dialog.querySelector('.start-identity'));
+    scheduleDesktopTitle();
+  },
   onClose:()=>{
+    toolbarController.desktop?.mountInStartPage();
     nativeTexPreview.documentModeChanged?.();
     scheduleDesktopTitle();
   },
