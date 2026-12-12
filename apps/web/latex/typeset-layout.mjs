@@ -880,6 +880,8 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   } : null;
   const defaultStyle = scrlayer ? 'scrheadings'
     : koma ? (baseClassName === 'scrbook' ? 'headings' : 'plain')
+    // memoir ends in headings, or plain under the article option (memoir.cls:12303-12308).
+    : baseClassName === 'memoir' ? (options.includes('article') ? 'plain' : 'headings')
     : baseClassName === 'book' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
   return {
     className: baseClassName,

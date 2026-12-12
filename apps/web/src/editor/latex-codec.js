@@ -184,7 +184,7 @@ export function serialize(node) {
       const command = node.attrs.command;
       // Keep the imported command: level alone clamps a book/report
       // subsubsection (level 4) onto \subsection.
-      const name = command === 'part' || command === 'chapter' ? command
+      const name = command === 'part' || command === 'chapter' || command === 'book' ? command
         : ['section','subsection','subsubsection'].includes(command) ? command
         : names[Math.min(Math.max(node.attrs.level,1),3)-1];
       const short = node.attrs.shortTitle ? '[' + node.attrs.shortTitle + ']' : '';
@@ -195,7 +195,7 @@ export function serialize(node) {
     case 'appendixStart': return '\\appendix\n\n';
     case 'layoutCommand': return node.attrs.command + '\n\n';
     case 'lipsum': return '\\lipsum[' + (node.attrs.range || '1-7') + ']';
-    case 'matterStart': return '\\' + (node.attrs.matter || 'main') + 'matter\n\n';
+    case 'matterStart': return '\\' + (node.attrs.matter || 'main') + 'matter' + (node.attrs.starred ? '*' : '') + '\n\n';
     case 'tableOfContents': return '\\tableofcontents\n\n';
     case 'listOfFigures': return '\\listoffigures\n\n';
     case 'listOfTables': return '\\listoftables\n\n';

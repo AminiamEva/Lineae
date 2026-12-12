@@ -284,7 +284,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
   let translations = [];
   let sheetCount = 0;
-  let chapterPages = new Set(),blankPages = new Set(),titlePagePages = new Set();
+  let chapterPages = new Set(),blankPages = new Set(),titlePagePages = new Set(),bookPages = new Set();
+  let memoirShowTrims = false;
   let mode = 'pages';
   let continuedTables = true;
   let compactPageSpace = false;
@@ -598,6 +599,32 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     svg.append(lines);
     return svg;
   }
+  // memoir \showtrims: \trimmark draws a cross centred on each trim corner
+  // (memoir.cls:10246-10254). The modelled stock equals the trim, so the
+  // outside arms are clipped and only the 2cm inward arms are visible.
+  // shortcut: stock->trim offsets (\settrimmedsize) are not modelled yet;
+  // upgrade when a fixture separates stock from trimmed size.
+  function trimMarks(geometry){
+    const {paperWidth,paperHeight}=geometry;
+    const arm=2*72.27/2.54*65536;
+    const path=[
+      `M0 0H${arm}M0 0V${arm}`,
+      `M${paperWidth} 0H${paperWidth-arm}M${paperWidth} 0V${arm}`,
+      `M0 ${paperHeight}H${arm}M0 ${paperHeight}V${paperHeight-arm}`,
+      `M${paperWidth} ${paperHeight}H${paperWidth-arm}M${paperWidth} ${paperHeight}V${paperHeight-arm}`,
+    ].join(' ');
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.classList.add('document-trim-marks');
+    svg.setAttribute('aria-hidden','true');
+    svg.setAttribute('viewBox',`0 0 ${paperWidth} ${paperHeight}`);
+    const lines=document.createElementNS(svg.namespaceURI,'path');
+    lines.setAttribute('d',path);
+    lines.setAttribute('fill','none');
+    lines.setAttribute('stroke','currentColor');
+    lines.setAttribute('stroke-width',String(.4*65536));
+    svg.append(lines);
+    return svg;
+  }
   function applySheetBackgrounds(){
     for(let index=0;index<sheets.children.length;index++){
       const sheet=sheets.children[index],overlay=pageContexts[index]?.overlay;
@@ -657,6 +684,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       return {index,display,parity:display.value%2?'odd':'even',
         matter:backStart!==null&&index>=backStart?'back':frontmatter&&(mainStart===null||index<mainStart)?'front':'main',
         plainChapter:chapterPages.has(index),
+        bookPage:bookPages.has(index),
         plainTitlePage:engineProfile.engine==='xelatex'?titlePagePages.has(index):maketitle&&index===0,
         emptyFirst:index===0&&furniture.firstPage==='empty',
         emptyPage:furniture.emptyPage&&blankPages.has(index),
@@ -753,7 +781,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         labelPageGap(button);
         sheet.append(button);
       }
-      const context=pageContexts[index],{display,parity,plainChapter,plainTitlePage,emptyFirst,emptyPage,marks,pageStyle}=context;
+      const context=pageContexts[index],{display,parity,plainChapter,plainTitlePage,emptyFirst,emptyPage,marks,pageStyle,bookPage}=context;
       const signature=furnitureStyle+JSON.stringify(context);
       if(paintedFurniture.get(sheet)===signature)continue;
       paintedFurniture.set(sheet,signature);
@@ -770,10 +798,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         footerEnabled:Object.values(furniture.plainSlots.footer).some(pair=>pair.odd||pair.even)}:
         pageStyle==='plain'?{...furniture,style:'plain',headerEnabled:false,footerEnabled:false,scrMarks:null}:
         pageStyle==='empty'?furniture:furniture.namedStyles?.[pageStyle]??furniture;
-      const suppress=pageStyle==='empty'||emptyPage||((plainTitlePage||plainChapter||emptyFirst||emptyPage)&&styleFurniture===furniture);
-      for(const previous of sheet.querySelectorAll(':scope > :is(.document-page-header,.document-page-footer,.document-page-number,.document-geometry-frame,.document-page-background-material)'))previous.remove();
+      const suppress=pageStyle==='empty'||emptyPage||bookPage||((plainTitlePage||plainChapter||emptyFirst||emptyPage)&&styleFurniture===furniture);
+      for(const previous of sheet.querySelectorAll(':scope > :is(.document-page-header,.document-page-footer,.document-page-number,.document-geometry-frame,.document-trim-marks,.document-page-background-material)'))previous.remove();
       if(context.overlay?.background){const material=backgroundMaterialElement();if(material)nodes.push(material);}
       if(profile.geometry?.showFrame&&!profile.geometry.diagnostics.length)nodes.push(geometryFrame(context,profile.geometry));
+      // memoir certifies its sheet in pageLayout (memoirRegisters merge), not
+      // in profile.geometry; the marks work in sp like the frame viewBox.
+      if(memoirShowTrims&&Number.isFinite(profile.pageLayout?.paperWidth)&&Number.isFinite(profile.pageLayout?.paperHeight))
+        nodes.push(trimMarks({paperWidth:profile.pageLayout.paperWidth*65536,
+          paperHeight:profile.pageLayout.paperHeight*65536}));
       const headerSlots = suppress ? {} : furnitureSlots(styleFurniture, 'header', pageNumber);
       const footerSlots = suppress ? {} : furnitureSlots(styleFurniture, 'footer', pageNumber);
       const header = furnitureElement('header', headerSlots, pageNumber,
@@ -783,7 +816,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       // titlepage/titlingpage execute \thispagestyle{empty}; the class
       // titlepage branch does the same. Keep the sheet truly numberless rather
       // than merely marking it as a plain page.
-      if (!titlePagePages.has(index) && !emptyFirst && !emptyPage && pageStyle!=='empty') {
+      if (!titlePagePages.has(index) && !emptyFirst && !emptyPage && pageStyle!=='empty' && !bookPage) {
         if ((['fancy','titleps','scrheadings'].includes(styleFurniture.style) || styleFurniture.scrMarks) && !suppress) {
           if (header) nodes.push(header);
           if (footer) nodes.push(footer);
@@ -865,6 +898,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         background:{loaded:false,pages:'all',firstpage:false,setup:null},colorContext:null,pageColor:null};
     page.dataset.documentClass = profile.baseClassName;
     page.dataset.rawDocumentClass = profile.rawClassName;
+    const memoirOptions=profile.rawClassName==='memoir'
+      ?String(profile.classOptionsRaw??'').split(',').map(option=>option.trim()):[];
+    if(memoirOptions.includes('article'))page.dataset.memoirArticle='true';
+    else delete page.dataset.memoirArticle;
+    memoirShowTrims=memoirOptions.includes('showtrims');
     page.dataset.indentFirst = String(profile.indentFirst);
     page.dataset.engine = engineProfile.engine;
     const opaquePresentation=engineProfile.engine==='xelatex'?standardOpaquePresentation(preamble,layoutBody):null;
@@ -877,7 +915,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       math.refreshMathOptions?.();
       math.refreshNumbers?.();
     }
-    page.dataset.frontmatter = String(/\\frontmatter/.test(preamble));
+    // A rendered matter marker owns the roman/arabic switch (including
+    // \frontmatter*); the preamble text is only the fallback for a Raw marker.
+    page.dataset.frontmatter = String(!editable.querySelector('[data-matter-start]') &&
+      /\\frontmatter(?!\*)/.test(preamble));
     setSerializationClass(profile.baseClassName);
     setHeadingBase(isChapteredClass(profile.baseClassName) ? 'chapter' : null);
     setNamedFontSizes(namedFontSizes(preamble));
@@ -1983,16 +2024,40 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       // \cleardoublepage. On twoside book layout that is an odd-page break and
       // may insert an empty page; oneside clears to the next page only.
       const chapterBreak=profile.pageLayout.twoside&&chapterProfile.openRight?'odd':true;
+      const memoir=chapterProfile.memoir;
+      // memoir's \cleardoublepage only pads under twoside; \backmatter follows
+      // openright and the article option uses plain \clearpage (memoir.cls:2723-2781).
+      const sideBreak=profile.pageLayout.twoside?'odd':true;
+      const matterBreak=element=>{
+        const kind=element.getAttribute('data-matter-start');
+        if(!memoir)return chapterBreak;
+        if(kind==='back')return memoir.article?true:chapterProfile.openRight?sideBreak:true;
+        return sideBreak;
+      };
       const structuralRaw=node=>{
         if(!node.matches('[data-raw]'))return false;
         let source=node.dataset.rawSource??node.textContent;
         try{source=JSON.parse(source);}catch{}
-        return /^\\(?:pagenumbering|pagestyle|thispagestyle|frontmatter|mainmatter|backmatter|tableofcontents|listoffigures|listoftables)\b/.test(String(source??'').trim());
+        return /^\\(?:pagenumbering|pagestyle|thispagestyle|frontmatter\*?|mainmatter\*?|backmatter|tableofcontents\*?|listoffigures\*?|listoftables\*?)\b/.test(String(source??'').trim());
       };
       const hasPreceding=index=>children.slice(0,index).some(node=>
         !node.matches('[data-matter-start],[data-appendix-start],.page-break,[data-page-break]')&&
         !structuralRaw(node)&&(node.textContent.trim()||node.querySelector('math-field,img,table')));
       children.forEach((element,index)=>{
+        if(element.matches('[data-matter-start]')&&blocks[index+1]&&hasPreceding(index))
+          blocks[index+1].forceBreak=matterBreak(element);
+        // memoir's article option turns \chapter into an inline block and its
+        // \tableofcontents never clears a page (memoir.cls:2989, 7065-7099).
+        if(memoir?.article){
+          // \book keeps its own sheet in every mode; \@setupbook and
+          // \bookpageend pad to a recto only under openright twoside
+          // (memoir.cls:2793-2800, 2864-2877).
+          if(element.dataset.headingCommand==='book'){
+            if(hasPreceding(index))blocks[index].forceBreak=chapterBreak;
+            if(blocks[index+1])blocks[index+1].forceBreak=chapterBreak;
+          }
+          return;
+        }
         if(element.matches('[data-latex-environment="appendices"]')&&blocks[index]&&
             (element.matches('[data-appendix-page-mode="chapter"]')||
               element.querySelector('h1[data-heading-command="chapter"]'))){
@@ -2002,10 +2067,17 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           if(hasPreceding(index))blocks[index].forceBreak=chapterBreak;
           return;
         }
-        if(element.matches('[data-matter-start]')&&blocks[index+1]&&hasPreceding(index))
-          blocks[index+1].forceBreak=chapterBreak;
-        if(element.matches('.toc-block')&&blocks[index]&&hasPreceding(index))
+        // memoir's \tableofcontents prints its chapter-style title inline, so
+        // only stock/ctex/koma TOC atoms clear their first page.
+        if(!memoir&&element.matches('.toc-block')&&blocks[index]&&hasPreceding(index))
           blocks[index].forceBreak=chapterBreak;
+        if(element.dataset.headingCommand==='book'){
+          // \book starts its own sheet and \bookpageend ends it; both pad to
+          // an odd page only under openright twoside (memoir.cls:2793-2877).
+          if(hasPreceding(index))blocks[index].forceBreak=chapterBreak;
+          if(blocks[index+1])blocks[index+1].forceBreak=chapterBreak;
+          return;
+        }
         if(element.dataset.headingCommand!=='chapter')return;
         if(hasPreceding(index))blocks[index].forceBreak=chapterBreak;
       });
@@ -2477,11 +2549,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const matter = element.matches?.('[data-matter-start]') ? element.getAttribute('data-matter-start') : null;
       if (!matter || !blocks[index]) return;
       const pageIndex = Math.min(plan.pageCount - 1, Math.max(0, Math.round((blocks[index].top + (translations[index] || 0) - marginTop) / pitch)));
-      if (matter === 'front') hasFrontmatterMarker = true;
-      if (matter === 'main') mainStartPage = pageIndex;
+      // A starred \frontmatter*/\mainmatter* keeps the running page numbering
+      // (memoir.cls:2723-2764); only the unstarred forms restart it.
+      const starred = element.getAttribute('data-matter-starred') === 'true';
+      if (matter === 'front' && !starred) hasFrontmatterMarker = true;
+      if (matter === 'main' && !starred) mainStartPage = pageIndex;
       if (matter === 'back') backStartPage = pageIndex;
     });
     chapterPages = new Set();
+    bookPages = new Set();
     // Only chaptered classes open chapters; in article an h1 is a section and
     // must keep the document page style.
     const chaptered = isChapteredClass(profile.baseClassName);
@@ -2489,20 +2565,27 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // body margin still belongs to that sheet, including subpixel rounding.
     const chapterPage = element => Math.min(plan.pageCount - 1, Math.max(0,
       Math.floor(unscaledRect(element, pageRect, zoom).top / pitch)));
+    // memoir's article option turns \chapter into an inline block without
+    // \clearforchapter or \thispagestyle{chapter} (memoir.cls:2989-2995).
+    const inlineChapters = Boolean(profile.memoir?.article);
     editable.querySelectorAll('h1').forEach((element) => {
-      if (chaptered) chapterPages.add(chapterPage(element));
+      if (chaptered && !inlineChapters) chapterPages.add(chapterPage(element));
     });
+    // memoir \book prints on its own empty-style page (memoir.cls:2799-2856).
+    editable.querySelectorAll('h1[data-heading-command="book"]').forEach(element =>
+      bookPages.add(chapterPage(element)));
     // \tableofcontents, \listoffigures and \listoftables run through \chapter*
     // in a chaptered class, so their first page uses plain like a chapter head.
     if (chaptered) editable.querySelectorAll('.toc-block').forEach((element) => chapterPages.add(chapterPage(element)));
     // The mainmatter marker often sits on the last front-matter page.  Arabic
     // numbering starts at the first chapter after that marker, not at the
-    // marker's own page.
+    // marker's own page.  A starred marker restarts nothing.
     let currentMatter = null;
     let firstMainChapter = null;
     children.forEach((element) => {
       if (element.matches?.('[data-matter-start]')) {
-        currentMatter = element.getAttribute('data-matter-start');
+        currentMatter = element.getAttribute('data-matter-starred') === 'true'
+          ? null : element.getAttribute('data-matter-start');
         return;
       }
       if (element.tagName !== 'H1' || currentMatter !== 'main' || firstMainChapter !== null) return;
@@ -2512,7 +2595,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // Find the first chapter after the explicit mainmatter marker in DOM
     // order.  This is more reliable than guessing from chapter page sets when
     // a front-matter chapter and the marker share a page boundary.
-    const mainMarker = editable.querySelector('[data-matter-start="main"]');
+    const mainMarker = editable.querySelector('[data-matter-start="main"]:not([data-matter-starred])');
     if (mainMarker) {
       const nextChapter = [...editable.querySelectorAll('h1')].find(element =>
         Boolean(mainMarker.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));

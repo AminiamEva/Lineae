@@ -29,11 +29,15 @@ function skipTrivia(source,index) {
   trivia.lastIndex=index;trivia.exec(source);return trivia.lastIndex;
 }
 
-export function headingAt(source,index=0,base=null) {
+// memoir defines \book on top of \chapter (memoir.cls:2795); no other class in
+// the profile has it, so the caller must name the class.
+export function headingAt(source,index=0,base=null,documentClass=null) {
   const command=/\\([A-Za-z]+)(\*?)/y;
   command.lastIndex=index;
   const match=command.exec(source);
-  if(!match || !['part','chapter','section','subsection','subsubsection',base].includes(match[1]))return null;
+  const names=['part','chapter','section','subsection','subsubsection',base];
+  if(String(documentClass??'').trim().toLowerCase()==='memoir')names.push('book');
+  if(!match || !names.includes(match[1]))return null;
   let cursor=skipTrivia(source,command.lastIndex),short;
   if(source[cursor]==='[') {
     const optional=argument(source,cursor,'[',']');

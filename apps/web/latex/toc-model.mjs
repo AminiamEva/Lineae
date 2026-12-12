@@ -13,7 +13,7 @@ import {
   appendixEnvironmentsInSource, expandDocumentNames, createEndnoteState, scanEndnotes,
 } from './appendix-package.mjs';
 
-const DEPTH = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
+const DEPTH = { book: -2, part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
 // Figure/table list levels follow the standard \l@figure / \l@table dotted
 // depth. Sub-levels are only meaningful when a package (tocloft/subfig) defines
 // them, but keeping the names lets \addcontentsline{lof}{subfigure} be modelled.
@@ -670,7 +670,7 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
   const profile = counterProfile(preamble);
   const chapters = profile.chapters;
   const hierarchy = chapters
-    ? ['part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph']
+    ? [...(profile.memoir ? ['book'] : []), 'part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph']
     : ['part', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'];
   const limits = {
     toc: profile.tocdepth ?? defaultDepth(profile, 'toc'),
@@ -761,16 +761,20 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
       return;
     }
     if (kind === 'toc' && /^memoir$/i.test(String(chinese.rawClassName ?? '')) &&
-        (node.type.name === 'listOfFigures' || node.type.name === 'listOfTables')) {
-      // memoir's unstarred \listof... adds its own title to the main TOC;
-      // \begin{KeepFromToc} suppresses that local side effect only.
+        (node.type.name === 'tableOfContents' || node.type.name === 'listOfFigures' ||
+         node.type.name === 'listOfTables')) {
+      // memoir's unstarred \tableofcontents/\listof... write their own titles
+      // into the main TOC; \begin{KeepFromToc} suppresses that local side
+      // effect only (memoir.cls:7071-7135).
       let suppressed = false;
       for (let ancestor = parent; ancestor; ancestor = ancestor.parent) {
         if (ancestor.attrs?.listTocSuppressor) { suppressed = true; break; }
       }
       if (!suppressed) {
-        const title = node.type.name === 'listOfFigures'
-          ? chinese.names.listfigurename : chinese.names.listtablename;
+        const title = node.type.name === 'tableOfContents'
+          ? chinese.names.contentsname
+          : node.type.name === 'listOfFigures'
+            ? chinese.names.listfigurename : chinese.names.listtablename;
         automatic.push({
           explicit:false, kind:'list', command:primary, depth:DEPTH[primary],
           level:hierarchy.indexOf(primary)+1, number:'', displayLabel:'',

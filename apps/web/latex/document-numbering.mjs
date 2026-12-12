@@ -38,6 +38,20 @@ export function documentNumbers(doc){
  const add=(key,details)=>{if(!key)return;const old=labels.find(item=>item.key===key);if(old){Object.assign(old,{ambiguous:true,number:null,page:null,position:null,anchor:null});return;}labels.push({key,...record(details)});};
  doc.descendants((node,position,parent)=>{
   restoreScopes(parent);
+  if(node.type.name==='matterStart'){
+   // memoir's matter commands counterwithin/counterwithout figure and table;
+   // article option never adds the prefix and back matter zeroes both
+   // (memoir.cls:2729-2742, 2761-2778). Equation keeps its chapter prefix.
+   const kind=node.attrs.matter||'main';
+   if(profile.memoir&&!profile.memoir.article){
+    if(kind==='main'){profile.resets.figure='chapter';profile.resets.table='chapter';}
+    else{
+     profile.resets.figure=null;profile.resets.table=null;
+     if(kind==='back'){counters.figure=0;counters.table=0;}
+    }
+   }
+   return false;
+  }
   if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
   if(node.type.name==='appendixStart'){appendix=true;delete profile.formats[primary];counters[primary]=0;counters.section=0;if(!profile.chapters)counters.subsection=0;return false;}
   if(isAppendixEnvironmentNode(node)){

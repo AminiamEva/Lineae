@@ -12,8 +12,11 @@ import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseDocument} from '../apps/web/latex/document.mjs';
+import {importBlocks} from '../apps/web/latex/blocks.mjs';
+import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {classDeclaration,counterProfile,fragmentClassOptions} from '../apps/web/latex/counter-profile.mjs';
 import {headingOutline} from '../apps/web/latex/heading-numbering.mjs';
+import {documentNumbers} from '../apps/web/latex/document-numbering.mjs';
 import {buildTocModel,tocbasicProfile,resolveListStyle} from '../apps/web/latex/toc-model.mjs';
 import {readGlobalColumns} from '../apps/web/latex/columns.mjs';
 import {readOptionList,packageDeclarations} from '../apps/web/latex/packages.mjs';
@@ -1207,6 +1210,393 @@ test('step 8 title and body edits round-trip in Chinese, English and mixed text'
     }
     writeFileSync(join(directory,'mixed.tex'),
       step8Edit('混排 Mixed Title','中文与 English 混排。\n\nSecond paragraph 第二段。'));
+    const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error','mixed.tex'],
+      {cwd:directory,encoding:'utf8'});
+    assert.equal(result.status,0,result.stdout+result.stderr);
+    assert.doesNotMatch(readFileSync(join(directory,'mixed.log'),'utf8'),/Undefined control sequence/);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+// Step 9 memoir: the class owns \book, the matter commands, the article
+// branch, the appendices environments, the stock/trim distinction and the
+// extended size set. The model table pins the shared profile; the compile
+// tests pin the measured TOC files, sheets and labels.
+const step9Rows=[
+  // file, classOptionsRaw, memoir flag, paper, class size, columns, openRight
+  ['memoir-valid.tex','',false,'letter',10,1,true],
+  ['memoir-9pt.tex','9pt',false,'letter',9,1,true],
+  ['memoir-10pt.tex','10pt',false,'letter',10,1,true],
+  ['memoir-12pt.tex','12pt',false,'letter',12,1,true],
+  ['memoir-twocolumn.tex','twocolumn',false,'letter',10,2,true],
+  ['memoir-matter.tex',null,false,'letter',10,1,true],
+  ['memoir-openany.tex','openany',false,'letter',10,1,false],
+  ['memoir-star.tex',null,false,'letter',10,1,true],
+  ['memoir-book.tex',null,false,'letter',10,1,true],
+  ['memoir-article.tex','article','article','letter',10,1,true],
+  ['memoir-appendix.tex',null,false,'letter',10,1,true],
+  ['memoir-trims.tex','showtrims','showtrims','letter',10,1,true],
+  ['memoir-trims-a6.tex','showtrims,a6paper,9pt,english','showtrims','a6',9,1,true],
+  ['memoir-extra.tex','10pt,letterpaper,extrafontsizes','extrafontsizes','letter',10,1,true],
+  ['memoir-extra-order.tex','letterpaper,10pt,extrafontsizes','extrafontsizes','letter',10,1,true],
+];
+const step9Memoir=flag=>({article:flag==='article',showtrims:flag==='showtrims',
+  extrafontsizes:flag==='extrafontsizes'});
+// The edit tests and the office wrappers build a doc from imported nodes; walk
+// the same parent links the editor schema provides.
+function step9Wrap(node,parent=null){
+  const wrapped={type:{name:node.type},attrs:node.attrs??{},content:[],parent,textContent:''};
+  wrapped.content=(node.content??[]).map(child=>step9Wrap(child,wrapped));
+  wrapped.textContent=node.textContent??node.text??(node.content??[])
+    .map(child=>child.type==='text'?child.text??'':step9WrapText(child)).join('');
+  return wrapped;
+}
+function step9WrapText(node){
+  return (node.content??[]).map(child=>child.type==='text'?child.text??'':step9WrapText(child)).join('');
+}
+function step9Doc(nodes,preamble){
+  const roots=nodes.map(node=>step9Wrap(node));
+  return {attrs:{layoutPreamble:preamble},descendants(visit){
+    let position=0;
+    const walk=(node,parent)=>{const current=++position;visit(node,current,parent);
+      for(const child of node.content??[])walk(child,node);};
+    for(const root of roots)walk(root,undefined);
+  }};
+}
+const step9Import=source=>{
+  const parsed=parseDocument(source);
+  const documentClass=classDeclaration(parsed.start).rawClassName?.toLowerCase()??null;
+  const environmentDefinitions=loadEnvironmentDefinitions(parsed.start);
+  const nodes=parsed.blocks.flatMap(block=>importBlocks(block,{
+    engine:'xelatex',environmentDefinitions,documentClass}));
+  return {parsed,nodes,doc:step9Doc(nodes,parsed.start)};
+};
+const pdfinfo=(()=>{try{
+  const binary=join(execFileSync('kpsewhich',['--var-value','SELFAUTOLOC'],{encoding:'utf8'}).trim(),
+    process.platform==='win32'?'pdfinfo.exe':'pdfinfo');
+  return existsSync(binary)?binary:'pdfinfo';
+}catch{return 'pdfinfo';}})();
+const havePdfinfo=()=>{try{execFileSync(pdfinfo,['-v'],{stdio:'ignore'});return true;}catch(error){return error.code!=='ENOENT'&&error.code!=='EACCES';}};
+
+test('step 9 memoir class options reach the shared profile and the certified sheet',()=>{
+  for(const [file,optionsRaw,flag,paper,size,columns,openRight] of step9Rows){
+    const source=readFileSync(fixture(file),'utf8');
+    const declaration=classDeclaration(source);
+    assert.equal(declaration.classOptionsRaw,optionsRaw,file+' options');
+    // memoir has no language key: english stays a literal global option
+    // (LaTeX reports it unused) while the model language is English by default.
+    assert.deepEqual(declaration.unsupportedClassOptions,
+      file==='memoir-trims-a6.tex'?['english']:[],file+' diagnosed');
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,file+' round-trip');
+    const profile=counterProfile(source,'xelatex');
+    assert.deepEqual(profile.memoir,step9Memoir(flag),file+' memoir flags');
+    assert.equal(profile.formats.book,'\\Roman{book}',file+' book format');
+    // The article option drops the chapter prefix from every float counter.
+    assert.deepEqual(profile.resets,flag==='article'
+      ?{equation:null,figure:null,table:null}
+      :{equation:'chapter',figure:'chapter',table:'chapter'},file+' resets');
+    assert.equal(profile.openRight,openRight,file+' openRight');
+    assert.equal(profile.twoside,true,file+' twoside');
+    assert.equal(profile.secnumdepth,1,file+' secnumdepth');
+    assert.equal(profile.maxsecnumdepth,1,file+' maxsecnumdepth');
+    assert.equal(readGlobalColumns(source,'xelatex'),columns,file+' columns');
+    const typeset=typesetProfile(source);
+    assert.equal(typeset.classSize,size,file+' class size');
+    assert.equal(typeset.classSizeAuthoritative,true,file+' authoritative');
+    assert.equal(typeset.pageLayout.paper,paper,file+' paper');
+    assert.equal(typeset.pageLayout.twocolumn,columns===2,file+' two columns');
+    // memoir certifies its own stock page; the display layout keeps those
+    // registers and no geometry provider appears.
+    const registers=memoirRegisters(source);
+    assert.ok(registers&&!registers.diagnostics.length,file+' registers');
+    assert.ok(Math.abs(registers.paperWidth/65536-typeset.pageLayout.paperWidth)<1e-9,file+' width');
+    assert.ok(Math.abs(registers.paperHeight/65536-typeset.pageLayout.paperHeight)<1e-9,file+' height');
+    assert.equal(typeset.geometry??null,null,file+' no geometry');
+  }
+  // The memman fragments stay diagnosed instead of becoming options.
+  assert.deepEqual(fragmentClassOptions('\\documentclass[twocolumn...]{memoir}'),
+    [{option:'twocolumn...',reason:'Document fragment, not a compilable document.'}]);
+});
+
+test('step 9 memoir matter, \\book, article and appendices match the class numbering model',()=>{
+  const model=file=>step9Import(readFileSync(fixture(file),'utf8'));
+  const matterStarts=nodes=>nodes.filter(node=>node.type==='matterStart')
+    .map(node=>[node.attrs.matter,Boolean(node.attrs.starred)]);
+  const outlineOf=file=>headingOutline(model(file).doc);
+  const tocOf=file=>buildTocModel(model(file).doc).entries;
+
+  // Unstarred matter: chapter numbers leave the front/back matter but the
+  // headings still carry their TOC lines (memoir.cls:2818-2831).
+  const matter=model('memoir-matter.tex');
+  assert.deepEqual(matterStarts(matter.nodes),[['front',false],['main',false],['back',false]]);
+  const matterItems=headingOutline(matter.doc);
+  assert.deepEqual(matterItems.map(item=>[item.command,item.number,item.matter,item.toc]),
+    [['chapter','','front',true],['chapter','1','main',true],
+     ['section','1.1','main',true],['chapter','','back',true]]);
+  assert.deepEqual(matterItems.map(item=>item.chapterLabel),
+    [null,'Chapter 1',null,null]);
+  const matterToc=tocOf('memoir-matter.tex');
+  assert.deepEqual(matterToc.map(entry=>[entry.tocText,entry.number??'']),
+    [['Contents',''],['Preface',''],['First','1'],['One','1.1'],['Notes','']]);
+  const numbers=documentNumbers(matter.doc);
+  assert.deepEqual([...numbers.objects.values()].map(object=>[object.kind,object.number]),
+    [['table','1.1']]);
+  assert.equal(numbers.labels.find(label=>label.key==='tab:a')?.number,'1.1');
+
+  // Starred matter keeps the heading counters at secnumdepth -10 and does not
+  // restart the page numbering; \mainmatter* restores the depths only.
+  const star=model('memoir-star.tex');
+  assert.deepEqual(matterStarts(star.nodes),[['front',true],['main',true],['back',false]]);
+  assert.deepEqual(headingOutline(star.doc).map(item=>[item.number,item.matter]),
+    [['','front'],['1','main'],['1.1','main'],['2','main'],['','back']]);
+
+  // \book stays outside the chapter hierarchy; part/book/chapter keep their
+  // Roman/arabic formats and the TOC entry types.
+  const bookItems=outlineOf('memoir-book.tex');
+  assert.deepEqual(bookItems.map(item=>[item.command,item.number,item.displayLabel]),
+    [['part','I','Part I'],['book','I','Book I'],
+     ['chapter','1','Chapter 1'],['section','1.1','1.1']]);
+  assert.equal(bookItems[1].chapterLabel,'Book I');
+  assert.deepEqual(tocOf('memoir-book.tex').map(entry=>entry.tocText),
+    ['Contents','Part One','Book One','First','One']);
+
+  // The article option inlines the chapter head and drops the float prefix.
+  const articleItems=outlineOf('memoir-article.tex');
+  assert.deepEqual(articleItems.map(item=>[item.number,item.chapterLabel]),
+    [['',null],['1',null],['1.1',null],['2',null]]);
+
+  // \appendix is permanent; appendices resets and restores the chapter
+  // counter; subappendices only relabel the section format.
+  const appendixItems=outlineOf('memoir-appendix.tex');
+  assert.deepEqual(appendixItems.map(item=>item.number),
+    ['A','A.1','B','A','A.1','A.A','A.B','B','C']);
+  assert.deepEqual(appendixItems.map(item=>item.appendixEnvironment),
+    [false,false,false,true,true,true,true,true,false]);
+  assert.ok(appendixItems.every(item=>item.appendix));
+  assert.equal(appendixItems[0].label,'app:alpha');
+  assert.deepEqual(tocOf('memoir-appendix.tex').map(entry=>entry.number??''),
+    ['','A','A.1','B','A','A.1','A.A','A.B','B','C']);
+});
+
+const step9Compile=(directory,name,passes=1)=>{
+  for(let pass=0;pass<passes;pass++){
+    const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error',name+'.tex'],
+      {cwd:directory,encoding:'utf8'});
+    assert.equal(result.status,0,name+'\n'+result.stdout+result.stderr);
+  }
+};
+const step9Pages=(directory,name)=>{
+  const pdf=spawnSync(pdftotext,[name+'.pdf','-'],{cwd:directory,encoding:'utf8',maxBuffer:1<<24});
+  return String(pdf.stdout).split('\f').filter(page=>page.trim())
+    .map(page=>page.replace(/\s+/g,' ').trim());
+};
+const step9Toc=(directory,name)=>readFileSync(join(directory,name+'.toc'),'utf8').replace(/\r/g,'');
+const step9MediaBox=(directory,name)=>{
+  const info=spawnSync(pdfinfo,['-box',name+'.pdf'],{cwd:directory,encoding:'utf8'});
+  const box=/^MediaBox:\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)/m.exec(info.stdout);
+  return box&&box.slice(1).map(Number);
+};
+
+test('step 9 memoir sheets, TOC files and labels reproduce under real XeLaTeX',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const twoPass=['memoir-matter','memoir-openany','memoir-book','memoir-appendix'];
+  const onePass=['memoir-star','memoir-article','memoir-trims','memoir-trims-a6',
+    'memoir-extra','memoir-extra-order','memoir-9pt','memoir-12pt'];
+  try{
+    for(const name of [...twoPass,...onePass])copyFileSync(fixture(name+'.tex'),join(directory,name+'.tex'));
+    for(const name of twoPass)step9Compile(directory,name,2);
+    for(const name of onePass)step9Compile(directory,name);
+
+    // Front/roman and main/arabic numbering with the unnumbered front and back
+    // TOC lines the class writes, and floats prefixed by the chapter.
+    assert.equal(step9Toc(directory,'memoir-matter'),String.raw`\contentsline {chapter}{Contents}{i}{}%
+\contentsline {chapter}{Preface}{iii}{}%
+\contentsline {chapter}{\chapternumberline {1}First}{1}{}%
+\contentsline {section}{\numberline {1.1}One}{1}{}%
+\contentsline {chapter}{Notes}{3}{}%
+`);
+    const matterPages=step9Pages(directory,'memoir-matter');
+    assert.equal(matterPages.length,4);
+    assert.match(matterPages[0],/Preface iii/);
+    assert.match(matterPages[0],/Notes 3/);
+    assert.equal(matterPages[1],'Preface Preface text. iii');
+    assert.match(matterPages[2],/Figure 1\.1: Fig A/);
+    assert.match(matterPages[2],/Table 1\.1: Tab A/);
+    assert.match(matterPages[2],/ 1$/);
+    assert.equal(matterPages[3],'Notes Notes text. 3');
+
+    // openany lets the same chapters fall on the next sheet instead of the
+    // next recto: the front chapter moves from iii to ii and the back matter
+    // from 3 to 2.
+    assert.equal(step9Toc(directory,'memoir-openany'),String.raw`\contentsline {chapter}{Contents}{i}{}%
+\contentsline {chapter}{Preface}{ii}{}%
+\contentsline {chapter}{\chapternumberline {1}First}{1}{}%
+\contentsline {section}{\numberline {1.1}One}{1}{}%
+\contentsline {chapter}{Notes}{2}{}%
+`);
+    const openanyPages=step9Pages(directory,'memoir-openany');
+    assert.equal(openanyPages.length,4);
+    assert.equal(openanyPages[1],'Preface Preface text. ii');
+    assert.equal(openanyPages[3],'Notes Notes text. 2');
+
+    // Starred matter never switches to roman or back to arabic, and the
+    // chapter numbering still starts at 1 after \mainmatter*.
+    const starPages=step9Pages(directory,'memoir-star');
+    assert.deepEqual(starPages.map(page=>page.match(/(\d+)$/)?.[1]),['1','3','5','7']);
+    assert.match(starPages[1],/^Chapter 1 One 1\.1 S Text one\./);
+    assert.match(starPages[3],/^End End text\./);
+
+    // \book owns a numberless sheet; the TOC keeps the \booknumberline entry.
+    assert.equal(step9Toc(directory,'memoir-book'),String.raw`\contentsline {chapter}{Contents}{1}{}%
+\contentsline {part}{\partnumberline {I}Part One}{3}{}%
+\contentsline {book}{\booknumberline {I}Book One}{5}{}%
+\contentsline {chapter}{\chapternumberline {1}First}{7}{}%
+\contentsline {section}{\numberline {1.1}One}{7}{}%
+`);
+    const bookPages=step9Pages(directory,'memoir-book');
+    assert.equal(bookPages[1],'Part I Part One 3');
+    assert.equal(bookPages[2],'Book I Book One');
+    assert.equal(bookPages[3],'Chapter 1 First 1.1 One Text. 7');
+
+    // The article branch inlines the chapter head and numbers floats globally.
+    const articlePages=step9Pages(directory,'memoir-article');
+    assert.equal(articlePages.length,2);
+    assert.equal(articlePages[0],'Intro Intro text. i');
+    assert.match(articlePages[1],/^1 One 1\.1 One-One Text\./);
+    assert.match(articlePages[1],/Figure 1: Fig A/);
+    assert.match(articlePages[1],/ 1$/);
+
+    // Appendix entries in the TOC, the appendices scope reset, the
+    // subappendices labels and the restored counter after the environment.
+    assert.equal(step9Toc(directory,'memoir-appendix'),String.raw`\contentsline {chapter}{Contents}{1}{}%
+\contentsline {appendix}{\chapternumberline {A}Alpha}{3}{}%
+\contentsline {section}{\numberline {A.1}Sec A}{3}{}%
+\contentsline {appendix}{\chapternumberline {B}Beta}{5}{}%
+\contentsline {appendix}{\chapternumberline {A}Gamma}{7}{}%
+\contentsline {section}{\numberline {A.1}Sub G}{7}{}%
+\contentsline {section}{\numberline {A.A}SubA}{7}{}%
+\contentsline {section}{\numberline {A.B}SubB}{7}{}%
+\contentsline {appendix}{\chapternumberline {B}Delta}{9}{}%
+\contentsline {appendix}{\chapternumberline {C}Epsilon}{11}{}%
+`);
+    const appendixPages=step9Pages(directory,'memoir-appendix');
+    assert.deepEqual(appendixPages.slice(1),[
+      'Appendix A Alpha A.1 Sec A 3',
+      'Appendix B Beta 5',
+      'Appendix A Gamma A.1 Sub G A.A SubA A.B SubB 7',
+      'Appendix B Delta 9',
+      'Appendix C Epsilon 11',
+    ]);
+    assert.match(readFileSync(join(directory,'memoir-appendix.aux'),'utf8'),
+      /\\newlabel\{app:alpha\}\{\{A\}\{3\}/);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 9 memoir showtrims keeps the stock MediaBox',
+  {skip:!haveXeLaTeX()||!havePdftotext()||!havePdfinfo()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const without=source=>source
+    .replace('\\documentclass[showtrims]{memoir}','\\documentclass{memoir}')
+    .replace('\\documentclass[showtrims,a6paper,9pt,english]{memoir}',
+      '\\documentclass[a6paper,9pt,english]{memoir}');
+  try{
+    copyFileSync(fixture('memoir-trims.tex'),join(directory,'memoir-trims.tex'));
+    copyFileSync(fixture('memoir-trims-a6.tex'),join(directory,'memoir-trims-a6.tex'));
+    writeFileSync(join(directory,'memoir-trims-off.tex'),
+      without(readFileSync(fixture('memoir-trims.tex'),'utf8')));
+    writeFileSync(join(directory,'memoir-trims-off-a6.tex'),
+      without(readFileSync(fixture('memoir-trims-a6.tex'),'utf8')));
+    for(const name of ['memoir-trims','memoir-trims-a6','memoir-trims-off','memoir-trims-off-a6'])
+      step9Compile(directory,name);
+    // MediaBox stays the stock sheet with and without <-> marks; the marks are
+    // drawing inside the same page, not a changed trimmed text page.
+    assert.deepEqual(step9MediaBox(directory,'memoir-trims'),[0,0,612,792]);
+    assert.deepEqual(step9MediaBox(directory,'memoir-trims-off'),[0,0,612,792]);
+    assert.deepEqual(step9MediaBox(directory,'memoir-trims-a6'),[0,0,297.64,419.53]);
+    assert.deepEqual(step9MediaBox(directory,'memoir-trims-off-a6'),[0,0,297.64,419.53]);
+    // The model sheet follows the stock box in bp, not the trimmed text block.
+    const profile=typesetProfile(readFileSync(fixture('memoir-trims-a6.tex'),'utf8'));
+    const bp=value=>value*72/72.27;
+    assert.ok(Math.abs(bp(profile.pageLayout.paperWidth)-297.64)<.05,'model width');
+    assert.ok(Math.abs(bp(profile.pageLayout.paperHeight)-419.53)<.05,'model height');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 9 memoir extrafontsizes admits the extended sizes without moving the body',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const body='{\\fontsize{30}{36}\\selectfont Big text.}';
+  const source=options=>'\\documentclass['+options+']{memoir}\n\\begin{document}\n'+
+    body+'\n\\end{document}\n';
+  try{
+    // 20pt is outside the default size set; extrafontsizes admits it.
+    writeFileSync(join(directory,'big20.tex'),source('20pt'));
+    writeFileSync(join(directory,'big20extra.tex'),source('20pt,extrafontsizes'));
+    writeFileSync(join(directory,'bigplain.tex'),source('10pt,letterpaper'));
+    copyFileSync(fixture('memoir-extra.tex'),join(directory,'memoir-extra.tex'));
+    copyFileSync(fixture('memoir-extra-order.tex'),join(directory,'memoir-extra-order.tex'));
+    const fails=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error','big20.tex'],
+      {cwd:directory,encoding:'utf8'});
+    assert.notEqual(fails.status,0,'20pt needs the option');
+    assert.match(fails.stdout+fails.stderr,/extrafontsizes' option is required/);
+    for(const name of ['big20extra','bigplain','memoir-extra','memoir-extra-order'])
+      step9Compile(directory,name);
+    // The option changes the available class sizes, not the body size: the
+    // same 30pt line prints in every variant, and the two option orders keep
+    // the same output.
+    const text=name=>step9Pages(directory,name).join(' ');
+    assert.equal(text('bigplain'),text('memoir-extra'));
+    assert.equal(text('memoir-extra'),text('memoir-extra-order'));
+    assert.equal(text('big20extra'),text('bigplain'));
+    for(const name of ['memoir-extra','memoir-extra-order'])
+      assert.equal(counterProfile(readFileSync(fixture(name+'.tex'),'utf8')).memoir.extrafontsizes,true,name);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 9 memoir TOC is stable across recompiles',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    copyFileSync(fixture('memoir-matter.tex'),join(directory,'memoir-matter.tex'));
+    step9Compile(directory,'memoir-matter',2);
+    const toc=step9Toc(directory,'memoir-matter');
+    const pages=step9Pages(directory,'memoir-matter').join('\n');
+    step9Compile(directory,'memoir-matter');
+    assert.equal(step9Toc(directory,'memoir-matter'),toc,'third pass TOC');
+    assert.equal(step9Pages(directory,'memoir-matter').join('\n'),pages,'third pass pages');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+const step9Edit=(title,body)=>String.raw`\documentclass{memoir}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\begin{document}
+\chapter{`+title+String.raw`}
+`+body+String.raw`
+\end{document}
+`;
+
+test('step 9 memoir title and body edits round-trip in Chinese, English and mixed text',
+  {skip:!haveXeLaTeX()},()=>{
+  const variants=[
+    ['中文标题 测试','正文中文，公式 $E=mc^2$。\n\n第二段。'],
+    ['English Title','English body text with $E=mc^2$.\n\nSecond paragraph.'],
+    ['混排 Mixed Title','中文与 English 混排。\n\nSecond paragraph 第二段。'],
+  ];
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    for(const [title,body] of variants){
+      const source=step9Edit(title,body);
+      const parsed=parseDocument(source);
+      assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,title+' round-trip');
+      const edited=step9Edit(title+' E',body+'\n\nEdited line.');
+      const reparsed=parseDocument(edited);
+      assert.equal(reparsed.start+reparsed.blocks.join('')+reparsed.end,edited,title+' edited round-trip');
+      assert.ok(reparsed.blocks.join('').includes(title+' E'),title+' title edit kept');
+      assert.ok(reparsed.blocks.join('').includes('Edited line.'),title+' body edit kept');
+    }
+    writeFileSync(join(directory,'mixed.tex'),
+      step9Edit('混排 Mixed Title','中文与 English 混排，$E=mc^2$。\n\nSecond paragraph 第二段。'));
     const result=spawnSync('xelatex',['-interaction=nonstopmode','-halt-on-error','mixed.tex'],
       {cwd:directory,encoding:'utf8'});
     assert.equal(result.status,0,result.stdout+result.stderr);

@@ -10,9 +10,9 @@ export const AppendixStart=Node.create({
 });
 export const MatterStart=Node.create({
  name:'matterStart',group:'block',atom:true,selectable:true,
- addAttributes:()=>({matter:{default:'main'}}),
- parseHTML:()=>[{tag:'div[data-matter-start]',getAttrs:dom=>({matter:dom.dataset.matterStart||'main'})}],
- renderHTML:({node})=>['div',{'data-matter-start':node.attrs.matter,contenteditable:'false','aria-label':'\\'+node.attrs.matter}],
+ addAttributes:()=>({matter:{default:'main'},starred:{default:false}}),
+ parseHTML:()=>[{tag:'div[data-matter-start]',getAttrs:dom=>({matter:dom.dataset.matterStart||'main',starred:dom.dataset.matterStarred==='true'})}],
+ renderHTML:({node})=>['div',{'data-matter-start':node.attrs.matter,...(node.attrs.starred?{'data-matter-starred':'true'}:{}),contenteditable:'false','aria-label':'\\'+node.attrs.matter+(node.attrs.starred?'*':'')}],
 });
 
 export const LayoutCommand=Node.create({

@@ -287,7 +287,7 @@ export function typeareaRegisters(preamble = '') {
 // landscape and \settrimmedsize{\stockheight}{\stockwidth}{*}.
 const MEMOIR_PAPERS = {
   a3paper: ['297mm', '420mm'], a4paper: ['210mm', '297mm'], a5paper: ['148mm', '210mm'],
-  b5paper: ['176mm', '250mm'], letterpaper: ['8.5in', '11in'],
+  a6paper: ['105mm', '148mm'], b5paper: ['176mm', '250mm'], letterpaper: ['8.5in', '11in'],
   legalpaper: ['8.5in', '14in'], executivepaper: ['7.25in', '10.5in'],
 };
 export function memoirRegisters(preamble = '') {

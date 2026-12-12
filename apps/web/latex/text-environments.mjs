@@ -54,7 +54,11 @@ const TEXT_ENVIRONMENTS=new Map([
   ['adjustwidth*',{arguments:2,provider:'changepage'}],
   // The appendix package's environment is a scope, not a permanent \appendix.
   // Its begin/end bytes stay in environmentSource; only the body is editable.
-  ['appendices',{provider:'appendix',requiresPackage:'appendix'}],
+  // memoir defines the same environment in the class (memoir.cls:4355-4393).
+  ['appendices',{provider:'appendix',requiresPackage:'appendix',classProvider:'memoir'}],
+  // memoir's subappendices only adds a local \thesection spelling; the body is
+  // an ordinary editable text scope (memoir.cls:4357-4385).
+  ['subappendices',{classProvider:'memoir',classes:new Set(['memoir']),classless:false}],
   // textpos absolute/overlay boxes: the width, reference point and module
   // position stay outside the editable body. A package without both
   // absolute and overlay keeps the whole construct Raw (no guessed layout).
@@ -105,6 +109,10 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   const open=new RegExp('^\\\\begin\\{('+names+')\\}').exec(source.slice(start));
   if(!open)return null;
   const config=TEXT_ENVIRONMENTS.get(open[1]);
+  // memoir provides appendices/subappendices from the class file itself; the
+  // package and definition-owner gates must not reject that provider.
+  const classProvided=Boolean(config.classProvider&&
+    String(documentClass??'').toLowerCase()===config.classProvider);
   if(config.providerPackages){
     // Provider-aware: titlingpage is only importable when the preamble loads
     // titling, the class provides it (memoir), or the project defines it.
@@ -113,15 +121,15 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     const providedByClass=Boolean(documentClass&&config.classes?.has(String(documentClass).toLowerCase()));
     const providedByDefinition=Boolean(environmentDefinitions?.definitions?.has(open[1]));
     if(!providedByPackage&&!providedByClass&&!providedByDefinition)return null;
-  }else if(!environmentAllowed(open[1],documentClass))return null;
-  if(config.requiresPackage&&!(environmentDefinitions?.packages??[]).some(pkg=>pkg.name===config.requiresPackage))return null;
+  }else if(!environmentAllowed(open[1],documentClass)&&!classProvided)return null;
+  if(config.requiresPackage&&!classProvided&&!(environmentDefinitions?.packages??[]).some(pkg=>pkg.name===config.requiresPackage))return null;
   if(config.definitionEnvironment&&!environmentDefinitions?.definitions?.has(open[1]))return null;
   if(config.definitionCommand&&!environmentDefinitions?.commands?.has(open[1])){
     const classProvided=config.definitionCommand==='KeepFromToc'&&String(documentClass??'').toLowerCase()==='memoir';
     if(!classProvided)return null;
   }
   const owner=(config.provider||config.definition)&&environmentOwner(open[1],environmentDefinitions);
-  if(config.provider&&environmentDefinitions&&owner.package!==config.provider)return null;
+  if(config.provider&&environmentDefinitions&&!classProvided&&owner.package!==config.provider)return null;
   if(config.definition){
     const definition=owner?.definition;
     if(!definition)return null;

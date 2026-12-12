@@ -175,6 +175,11 @@ const EXPECTED_MIXED = new Set([
   'toc-lof-lot.tex',
   'toc-step9-titletoc.tex',
   'xelatex-2b/comment-artikel3.tex',       // real CTAN document kept byte-identical
+  'xelatex-2b/memoir-appendix.tex',        // appendices/subappendices need the memoir class context
+  'xelatex-2b/memoir-article.tex',         // caption-only figures stay Raw without \includegraphics
+  'xelatex-2b/memoir-book.tex',
+  'xelatex-2b/memoir-matter.tex',
+  'xelatex-2b/memoir-openany.tex',
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics

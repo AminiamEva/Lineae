@@ -59,7 +59,7 @@ const BOOK_OPTIONS=new Set(['openany','openright']);
 const KOMA_CLASSES=new Set(['scrartcl','scrbook','scrreprt','scrlttr2','scrguide']);
 const LANGUAGE_OPTIONS=new Set(['english','ngerman','german','british','american','ukenglish','usenglish']);
 const MEMOIR_LAYOUT_OPTIONS=new Set(['oneside','twoside','onecolumn','twocolumn','openright','openany','openleft','draft','final','leqno','fleqn','ms','showtrims','landscape','portrait','fullptlayout']);
-const MEMOIR_PAPER_OPTIONS=new Set(['a3paper','b5paper','executivepaper']);
+const MEMOIR_PAPER_OPTIONS=new Set(['a3paper','b5paper','a6paper','executivepaper']);
 const CTEX_OPTION_KEYS=new Set(['scheme','zihao','heading','linespread','autoindent','punct','space','fontset','linestretch']);
 const CTEX_CLASSES={ctexart:'article',ctexrep:'report',ctexbook:'book'};
 // The typearea keys the local page model interprets (step 3); every other
@@ -142,7 +142,7 @@ function supportedOption(option,className){
   if(CTEX_CLASSES[className]&&CTEX_OPTION_KEYS.has(option.split('=')[0].trim()))return true;
   if(KOMA_CLASSES.has(base))return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option)||KOMA_TYPEAREA_OPTIONS.test(option)||(base==='scrguide'&&LANGUAGE_OPTIONS.has(option))||
     (KOMA_SECTION_CLASSES.has(base)&&KOMA_TEXT_OPTIONS.test(option))||/^version\s*=\s*(?:last|first|\d+(?:\.\d+)*)$/i.test(option);
-  if(base==='memoir')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||MEMOIR_PAPER_OPTIONS.has(option)||MEMOIR_LAYOUT_OPTIONS.has(option)||option==='article';
+  if(base==='memoir')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||MEMOIR_PAPER_OPTIONS.has(option)||MEMOIR_LAYOUT_OPTIONS.has(option)||option==='article'||option==='extrafontsizes';
   if(base==='tufte-book'||base==='tufte-handout')return LAYOUT_OPTIONS.has(option)||PAPER_OPTIONS.has(option);
   if(base==='mwrep'||base==='artikel3')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option);
   if(!['article','report','book','extarticle','extbook'].includes(base))return false;
@@ -177,16 +177,25 @@ export function counterProfile(preamble='',engine){
   const options=declaration.options;
   const packages=[...source.matchAll(/\\usepackage(?:\[[^\]]*\])?\{([^}]+)\}/g)].flatMap(match=>match[1].split(',').map(name=>name.trim())).filter(Boolean);
   const language=/\b(?:ngerman|germanb?)\b/.test(source)?'german':'english';
-  const formats={part:'\\Roman{part}'},names={chapter:'Chapter',appendix:'Appendix',part:'Part'},resets={equation:chapters?'chapter':null,figure:chapters?'chapter':null,table:chapters?'chapter':null};
+  const formats={part:'\\Roman{part}'},names={book:'Book',chapter:'Chapter',appendix:'Appendix',part:'Part'},resets={equation:chapters?'chapter':null,figure:chapters?'chapter':null,table:chapters?'chapter':null};
   const stockXe=engine==='xelatex'&&/^(?:report|book|extbook)$/.test(className);
   const openRight=stockXe ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
     : options.includes('openright')||((Boolean(classDefaults.openRight)||/book$/.test(className))&&!options.includes('openany'));
   // Standard report/book default to twoside; article stays oneside. The probe
   // shows scrbook, memoir and both tufte classes are twoside by default.
   const twoside=options.includes('twoside')||(!options.includes('oneside')&&(Boolean(classDefaults.twoside)||/^(?:report|book|extbook)$/.test(className)));
-  const profile={className,chapters,openRight,twoside,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:classDefaults.secnumdepth??(chapters?2:3),tocdepth:classDefaults.tocdepth??(chapters?2:3),lofdepth:1,lotdepth:1,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
+  const profile={className,chapters,openRight,twoside,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:classDefaults.secnumdepth??(chapters?2:3),maxsecnumdepth:classDefaults.secnumdepth??(chapters?2:3),tocdepth:classDefaults.tocdepth??(chapters?2:3),lofdepth:1,lotdepth:1,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
   const koma=komaTextProfile(options,className);
   if(koma)profile.koma=koma;
+  // Memoir owns \book, the matter commands, the stock/trim distinction and the
+  // article branch (memoir.cls:2723-2785, 8862-8871, 12305-12312). The article
+  // option drops the chapter prefix from figure/table/equation by class end.
+  if(String(className).trim().toLowerCase()==='memoir'){
+    const memoir={article:options.includes('article'),showtrims:options.includes('showtrims'),extrafontsizes:options.includes('extrafontsizes')};
+    profile.memoir=memoir;
+    profile.formats.book='\\Roman{book}';
+    if(memoir.article)profile.resets.equation=profile.resets.figure=profile.resets.table=null;
+  }
   for(const command of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)){
     const name=command[1]??command[2],value=group(source,command.index+command[0].length)?.value;
     if(value===undefined)continue;
@@ -194,6 +203,7 @@ export function counterProfile(preamble='',engine){
     if(name==='appendixname')names.appendix=value;
     if(name==='chaptername')names.chapter=value;
     if(name==='partname')names.part=value;
+    if(name==='bookname')names.book=value;
   }
   for(const command of source.matchAll(/\\ctexset\s*/g)){
     const body=group(source,command.index+command[0].length);
@@ -210,14 +220,18 @@ export function counterProfile(preamble='',engine){
     const item=counterDeclarationAt(source,match.index);
     if(item)applyCounterDeclaration(profile,profile.initialCounters,item);
   }
-  const depth=[...source.matchAll(/\\setcounter\s*\{secnumdepth\}\s*\{(-?\d+)\}/g)].at(-1);
-  const tocDepth=[...source.matchAll(/\\setcounter\s*\{tocdepth\}\s*\{(-?\d+)\}/g)].at(-1);
-  const lofDepth=[...source.matchAll(/\\setcounter\s*\{lofdepth\}\s*\{(-?\d+)\}/g)].at(-1);
-  const lotDepth=[...source.matchAll(/\\setcounter\s*\{lotdepth\}\s*\{(-?\d+)\}/g)].at(-1);
-  if(depth)profile.secnumdepth=Number(depth[1]);
-  if(tocDepth)profile.tocdepth=Number(tocDepth[1]);
-  if(lofDepth)profile.lofdepth=Number(lofDepth[1]);
-  if(lotDepth)profile.lotdepth=Number(lotDepth[1]);
+  // memoir's division names count from \book=-2 (memoir.cls:7585-7760).
+  // \maxsecnumdepth and a preamble \setsecnumdepth pin maxsecnumdepth, which
+  // \mainmatter restores; \setcounter alone leaves it untouched.
+  const MEMOIR_DEPTH_NAMES={none:-10,book:-2,part:-1,chapter:0,section:1,subsection:2,subsubsection:3,paragraph:4,subparagraph:5,all:50};
+  for(const match of source.matchAll(/\\(?:setcounter\s*\{(secnumdepth|tocdepth|lofdepth|lotdepth)\}\s*\{(-?\d+)\}|(maxsecnumdepth|setsecnumdepth|maxtocdepth|settocdepth)\s*\{([A-Za-z]+)\})/g)){
+    const direct=match[1]!==undefined;
+    const name=direct?match[1]:/^(?:maxtocdepth|settocdepth)$/.test(match[3])?'tocdepth':'secnumdepth';
+    const value=direct?Number(match[2]):MEMOIR_DEPTH_NAMES[match[4].toLowerCase()];
+    if(value===undefined)continue;
+    profile[name]=value;
+    if(!direct&&/^(?:maxsecnumdepth|setsecnumdepth)$/.test(match[3]))profile.maxsecnumdepth=value;
+  }
   return profile;
 }
 function roman(number){
