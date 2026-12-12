@@ -1,0 +1,70 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 日期、参会角色和试点记录均为示例。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{ink}{HTML}{143B46}
+\definecolor{soft}{HTML}{E8F0F2}
+\ctexset{section={format=\large\sffamily\bfseries\color{ink},
+  beforeskip=1.2em,afterskip=0.55em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.32}
+\pagestyle{empty}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{ink} 社区共享工具室\hfill 试点工作组}\par
+{\Huge\bfseries 试点筹备会议纪要}\par
+
+\vspace{5pt}
+{\setlength{\fboxsep}{7pt}%
+\noindent\colorbox{soft}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \begin{tabularx}{\linewidth}{@{}XX@{}}
+      时间\enspace 2026 年 11 月 6 日，14:00–14:40 &
+      地点\enspace 一层活动室 \\
+      主持\enspace 运营负责人 &
+      记录\enspace 试点协调员 \\
+    \end{tabularx}\par
+    \smallskip
+    出席：运营负责人、试点协调员、库管、志愿者代表
+  }}\par}
+
+\section*{议题与讨论}
+
+工作组查看了上周的借还演练记录。模拟借出的 12 件工具中，有 3 件在归还时
+缺少配件核对结果。库管建议在归还单上为配件状态加一栏，志愿者代表提出先
+在一张纸上完成核对和签收，避免值班人员重复填写。
+
+\section*{会议决定}
+
+\begin{enumerate}
+  \setlength{\itemsep}{3pt}
+  \item 11 月 14 日和 21 日开放试点，每次两小时。首轮只开放已经完成配件登记的 12 件工具。
+  \item 试点使用一页式归还单，逐件勾选主体和配件状态。遇到缺件时，由值班人员在当日闭馆前登记。
+  \item 暂缓增加晚间时段。两次试点结束后，根据每小时借用量和志愿者覆盖情况再议。
+\end{enumerate}
+
+\section*{行动项}
+
+\begin{tabularx}{\linewidth}{@{}p{13mm}Xp{25mm}p{23mm}@{}}
+\toprule
+编号 & 任务与完成标准 & 负责人 & 截止日期 \\
+\midrule
+01 & 提交归还单试用稿，包含编号、配件状态和签收栏。 & 库管 & 11 月 9 日 \\
+02 & 发布两次试点排班，每场安排两名值班志愿者。 & 志愿者代表 & 11 月 11 日 \\
+03 & 核对首批 12 件工具与台账，向工作组发送可借清单。 & 试点协调员 & 11 月 13 日 \\
+\bottomrule
+\end{tabularx}
+
+\section*{待定与复盘}
+
+工作组将于 11 月 23 日结合借用量、缺件记录和排班情况，决定是否增加晚间时段。
+协调员在复盘前汇总两场的借还单和缺件登记，并附上尚未结案的记录。
+
+\end{document}

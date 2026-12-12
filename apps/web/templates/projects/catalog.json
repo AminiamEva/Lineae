@@ -7,7 +7,7 @@
         "zh": "中文期刊论文",
         "en": "Chinese Journal Article"
       },
-      "category": "academic",
+      "category": "papers",
       "description": {
         "zh": "含摘要、关键词、定理与证明、矩阵公式、三线表与 BibTeX 参考文献的期刊论文骨架。",
         "en": "Journal article with abstract, keywords, theorem and proof, matrix equations, booktabs table and BibTeX references."
@@ -39,7 +39,27 @@
           "zh": "LuaLaTeX + BibTeX 编译产出已核对。浏览器视图支持标题、摘要、定理、矩阵与表格；参考文献需编译后查看。",
           "en": "Verified with LuaLaTeX + BibTeX. The browser view covers the title, abstract, theorems, matrices and tables; the reference list appears after compilation."
         }
-      }
+      },
+      "tags": [
+        "中文",
+        "期刊",
+        "论文",
+        "投稿",
+        "参考文献",
+        "journal",
+        "article",
+        "BibTeX",
+        "中文期刊",
+        "投稿论文",
+        "journal article"
+      ],
+      "subcategory": "journal-conference-preprints",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
     },
     {
       "id": "cs-lab-report",
@@ -47,7 +67,7 @@
         "zh": "计算机实验报告",
         "en": "Computer Science Lab Report"
       },
-      "category": "report",
+      "category": "reports",
       "description": {
         "zh": "面向算法与系统实验：目标、方法、伪代码、Python 代码清单、三线表结果与参考文献。",
         "en": "Algorithm and systems report with objectives, method, pseudocode, Python listings, booktabs results and references."
@@ -55,7 +75,7 @@
       "language": "en",
       "engine": "lualatex",
       "entry": "main.tex",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "license": "CC0-1.0",
       "dependencies": [
         "geometry",
@@ -63,7 +83,6 @@
         "amssymb",
         "booktabs",
         "listings",
-        "algorithm2e",
         "xcolor",
         "hyperref"
       ],
@@ -76,10 +95,32 @@
         "native": "verified",
         "browser": "partial",
         "note": {
-          "zh": "LuaLaTeX + BibTeX 编译产出已核对。代码清单在浏览器中是可编辑代码块；algorithm2e 算法浮动体显示为源码块，编译后为正式排版。",
-          "en": "Verified with LuaLaTeX + BibTeX. Listings appear as editable code blocks; the algorithm2e float is shown as a source block and typeset after compilation."
+          "zh": "伪代码与 Python 示例使用代码清单。文献引用需运行 BibTeX。",
+          "en": "Pseudocode and Python examples use listings. Run BibTeX to resolve citations."
         }
-      }
+      },
+      "tags": [
+        "计算机",
+        "编程",
+        "算法",
+        "实验",
+        "报告",
+        "computer",
+        "science",
+        "code",
+        "计算机实验",
+        "算法实验报告",
+        "CS lab report",
+        "Python",
+        "英文实验报告"
+      ],
+      "subcategory": "lab-reports",
+      "scenes": [
+        "university",
+        "engineering"
+      ],
+      "paper": "a4",
+      "layout": "single"
     },
     {
       "id": "thesis-multifile",
@@ -87,7 +128,7 @@
         "zh": "多文件学位论文",
         "en": "Multi-file Thesis"
       },
-      "category": "thesis",
+      "category": "papers",
       "description": {
         "zh": "ctexbook 学位论文：封面、目录、三章正文、附录、TikZ 结构图、定理证明与参考文献。",
         "en": "ctexbook thesis with title page, table of contents, three chapters, appendix, TikZ diagram, theorems and references."
@@ -124,7 +165,24 @@
           "zh": "LuaLaTeX + BibTeX 编译产出已核对（8 页，含目录与附录）。各章是独立文件，可分别编辑；目录与交叉引用由编译器生成。",
           "en": "Verified with LuaLaTeX + BibTeX (8 pages including contents and appendix). Chapters are separate editable files; the contents list and cross-references are produced by the compiler."
         }
-      }
+      },
+      "tags": [
+        "毕业论文",
+        "多文件",
+        "章节",
+        "目录",
+        "thesis",
+        "dissertation",
+        "多文件论文",
+        "multi-file dissertation"
+      ],
+      "subcategory": "theses",
+      "scenes": [
+        "university",
+        "research"
+      ],
+      "paper": "a4",
+      "layout": "single"
     },
     {
       "id": "math-homework",
@@ -132,7 +190,7 @@
         "zh": "数学作业与习题解答",
         "en": "Mathematics Problem Set"
       },
-      "category": "homework",
+      "category": "education",
       "description": {
         "zh": "四道线性代数与概率习题，含矩阵、线性方程组、特征值、贝叶斯公式的完整解答。",
         "en": "Four linear algebra and probability problems with full solutions: matrices, linear systems, eigenvalues and Bayes' rule."
@@ -140,7 +198,7 @@
       "language": "zh",
       "engine": "lualatex",
       "entry": "main.tex",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "license": "CC0-1.0",
       "dependencies": [
         "ctex",
@@ -148,7 +206,6 @@
         "amsmath",
         "amssymb",
         "amsthm",
-        "enumitem",
         "hyperref"
       ],
       "files": [
@@ -162,7 +219,3254 @@
           "zh": "LuaLaTeX 编译产出已核对。公式、矩阵、分类讨论与证明环境在浏览器中可直接编辑。",
           "en": "Verified with LuaLaTeX. Equations, matrices, cases and proof environments are all editable in the browser view."
         }
+      },
+      "tags": [
+        "线性代数",
+        "数学",
+        "概率",
+        "作业",
+        "习题",
+        "解答",
+        "mathematics",
+        "problem",
+        "set",
+        "数学作业",
+        "习题解答",
+        "math homework",
+        "problem set"
+      ],
+      "subcategory": "coursework",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "physics-lab-zh",
+      "name": {
+        "zh": "大学物理实验报告",
+        "en": "University Physics Lab Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "用模拟的弹簧拉伸数据示范线性拟合、残差分析和不确定度评定。",
+        "en": "Fit a spring constant to simulated measurements and report residuals and uncertainty."
+      },
+      "tags": [
+        "物理",
+        "力学",
+        "弹簧",
+        "胡克定律",
+        "表格",
+        "拟合",
+        "不确定度",
+        "physics",
+        "laboratory",
+        "measurement",
+        "物理实验",
+        "力学实验",
+        "physics lab report",
+        "linear fit"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/physics-lab-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "公式编号和交叉引用以编译结果为准。",
+          "en": "Compile to update equation numbers and references."
+        }
+      },
+      "subcategory": "lab-reports",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "calculus-notes-zh",
+      "name": {
+        "zh": "高等数学讲义",
+        "en": "Calculus Lecture Notes"
+      },
+      "category": "education",
+      "description": {
+        "zh": "从对数近似出发，串联定理、证明、例题和随堂练习。",
+        "en": "Connect a theorem and its proof with worked examples and exercises on logarithmic approximation."
+      },
+      "tags": [
+        "高数",
+        "微积分",
+        "数学",
+        "讲义",
+        "定理",
+        "证明",
+        "习题",
+        "calculus",
+        "lecture",
+        "notes",
+        "微积分讲义",
+        "lecture notes"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "amsthm",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/calculus-notes-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "例题环境可在源码中修改，编号由编译器生成。",
+          "en": "Edit example environments in the source. Compile to update numbering."
+        }
+      },
+      "subcategory": "lecture-notes",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "research-proposal-zh",
+      "name": {
+        "zh": "科研项目申请书",
+        "en": "Research Project Proposal"
+      },
+      "category": "business",
+      "description": {
+        "zh": "按研究问题、实施方案、进度和预算组织项目申请。",
+        "en": "Plan a study with a research question, work schedule and budget."
+      },
+      "tags": [
+        "科研",
+        "立项",
+        "申请",
+        "项目",
+        "经费",
+        "预算",
+        "研究计划",
+        "proposal",
+        "grant",
+        "科研立项",
+        "项目申报",
+        "grant proposal",
+        "research proposal",
+        "科研资料",
+        "课题申请",
+        "申报书"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "booktabs",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/research-proposal-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "提交前请核对申请单位的格式要求。",
+          "en": "Check the funding body's requirements before submitting."
+        }
+      },
+      "subcategory": "project-plans",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "novel-zh",
+      "name": {
+        "zh": "中文小说",
+        "en": "Chinese Novel"
+      },
+      "category": "books",
+      "description": {
+        "zh": "以原创小说示范章节、对话与连续正文的排版。",
+        "en": "Set chapters, dialogue and running text in an original Chinese story."
+      },
+      "tags": [
+        "中文",
+        "小说",
+        "文学",
+        "章节",
+        "长篇",
+        "创作",
+        "fiction",
+        "novel",
+        "chapters",
+        "文学与个人写作",
+        "小说排版",
+        "长篇小说",
+        "fiction manuscript",
+        "个人写作"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "fancyhdr"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/novel-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "扉页后的正文可能需要等整页排版完成后才刷新。",
+          "en": "Edits after the title page may appear only after the full page refreshes."
+        }
+      },
+      "subcategory": "literary-manuscripts",
+      "scenes": [
+        "publishing",
+        "personal"
+      ],
+      "paper": "a5",
+      "layout": "single"
+    },
+    {
+      "id": "circuit-lab-zh",
+      "name": {
+        "zh": "电路实验报告",
+        "en": "Circuit Lab Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "以 RC 充电实验为例，配有电路图、观测数据与分析。",
+        "en": "Study an RC charging circuit with a schematic, measurements and analysis."
+      },
+      "tags": [
+        "电路",
+        "模电",
+        "电子",
+        "电气",
+        "RC",
+        "充电",
+        "circuit",
+        "electronics",
+        "tikz",
+        "电路实验",
+        "RC响应",
+        "circuit lab",
+        "step response"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "xcolor",
+        "tikz"
+      ],
+      "files": [
+        "main.tex",
+        "figures/circuit.tex",
+        "figures/response.tex"
+      ],
+      "preview": "assets/templates/projects/circuit-lab-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "图形使用 TikZ，修改绘图指令需查看源码。",
+          "en": "Edit TikZ drawing commands in the source."
+        }
+      },
+      "subcategory": "lab-reports",
+      "scenes": [
+        "university",
+        "engineering"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "course-exam-zh",
+      "name": {
+        "zh": "大学课程试卷",
+        "en": "University Course Exam"
+      },
+      "category": "education",
+      "description": {
+        "zh": "按题标明分值，答案独立存放，支持生成考生版和答案版。",
+        "en": "Assign points per question and keep the answer key in a separate file."
+      },
+      "tags": [
+        "课程",
+        "考试",
+        "试题",
+        "试卷",
+        "分值",
+        "答案",
+        "exam",
+        "solutions",
+        "大学试卷",
+        "期末考试",
+        "exam paper",
+        "answer key"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "amssymb",
+        "booktabs"
+      ],
+      "files": [
+        "main.tex",
+        "answers.tex"
+      ],
+      "preview": "assets/templates/projects/course-exam-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "在主文件源码中切换是否显示答案。",
+          "en": "Switch answer visibility in the main source file."
+        }
+      },
+      "subcategory": "exams",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single",
+      "warning": {
+        "zh": "当前示例默认显示答案。发卷前请切换为学生卷，逐页检查导出的 PDF。",
+        "en": "This exam shows answers by default. Switch to the student version and check every page of the exported PDF before distributing it."
       }
+    },
+    {
+      "id": "modeling-paper-zh",
+      "name": {
+        "zh": "数学建模竞赛论文",
+        "en": "Mathematical Modeling Paper"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "从问题假设到求解、检验和附录的通用建模示例。",
+        "en": "A worked modeling report with assumptions, solution, validation and an appendix."
+      },
+      "tags": [
+        "竞赛",
+        "数模",
+        "数学",
+        "建模",
+        "国赛",
+        "优化",
+        "算法",
+        "modeling",
+        "contest",
+        "数学建模竞赛",
+        "modeling paper",
+        "mathematical modelling",
+        "数学建模",
+        "建模竞赛",
+        "modelling"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "listings",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex",
+        "appendix.tex"
+      ],
+      "preview": "assets/templates/projects/modeling-paper-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "通用示例，参赛前需按当届规则调整。",
+          "en": "Check the current contest rules before submitting."
+        }
+      },
+      "subcategory": "competition-papers",
+      "scenes": [
+        "competition",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "formal-letter-en",
+      "name": {
+        "zh": "正式英文信函",
+        "en": "Formal Letter"
+      },
+      "category": "letters",
+      "description": {
+        "zh": "含收发信息、日期、正文、落款的英文商务信函。",
+        "en": "A business letter with addresses, date, body and sign-off."
+      },
+      "tags": [
+        "信函",
+        "书信",
+        "英语",
+        "商务",
+        "申请",
+        "letter",
+        "correspondence",
+        "business",
+        "英文正式信",
+        "请求函",
+        "formal letter",
+        "request letter"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/formal-letter-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "间距与对齐以编译结果为准。",
+          "en": "Compile to check spacing and alignment."
+        }
+      },
+      "subcategory": "formal-letters",
+      "scenes": [
+        "business",
+        "public"
+      ],
+      "paper": "letter",
+      "layout": "single"
+    },
+    {
+      "id": "design-thesis-zh",
+      "name": {
+        "zh": "中文本科毕业设计",
+        "en": "Undergraduate Design Project"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "从设计任务书、中英文摘要到方案论证与成果说明的多文件示例。",
+        "en": "Organize a design brief, bilingual abstracts, design choices and results across files."
+      },
+      "tags": [
+        "毕业",
+        "毕设",
+        "工程",
+        "本科",
+        "任务书",
+        "多文件",
+        "方案",
+        "engineering",
+        "thesis",
+        "capstone",
+        "本科毕设",
+        "毕业设计说明书",
+        "capstone project",
+        "design thesis"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "booktabs",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex",
+        "sections/abstracts.tex",
+        "sections/brief.tex",
+        "sections/deliverables.tex",
+        "sections/proposal.tex"
+      ],
+      "preview": "assets/templates/projects/design-thesis-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "通用格式，目录需多次编译更新。",
+          "en": "This generic layout needs multiple passes to update the contents."
+        }
+      },
+      "subcategory": "theses",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "twocolumn-paper-en",
+      "name": {
+        "zh": "英文双栏学术论文",
+        "en": "Two-Column Research Article"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "英文研究论文，示范双栏正文、公式与浮动表格。",
+        "en": "Set equations and floating tables in a two-column research article."
+      },
+      "tags": [
+        "英文",
+        "学术",
+        "双栏",
+        "论文",
+        "预印本",
+        "会议",
+        "paper",
+        "article",
+        "two-column",
+        "preprint",
+        "双栏论文",
+        "英文论文",
+        "two-column paper",
+        "research article"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "amsmath",
+        "booktabs"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/twocolumn-paper-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "双栏与浮动体位置以编译结果为准。",
+          "en": "Compile to see columns and float placement."
+        }
+      },
+      "subcategory": "journal-conference-preprints",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "double"
+    },
+    {
+      "id": "resume-zh",
+      "name": {
+        "zh": "中文个人简历",
+        "en": "Chinese Résumé"
+      },
+      "category": "applications",
+      "description": {
+        "zh": "在一页内编排教育背景、项目成果与技能。",
+        "en": "Present education, achievements and skills on one page."
+      },
+      "tags": [
+        "中文",
+        "简历",
+        "求职",
+        "实习",
+        "招聘",
+        "resume",
+        "cv",
+        "internship",
+        "中文简历",
+        "实习简历",
+        "个人履历",
+        "CV",
+        "履历",
+        "个人简历",
+        "求职简历"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/resume-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "改写后请编译检查是否超出一页。",
+          "en": "Check the page count after editing."
+        }
+      },
+      "subcategory": "resumes",
+      "scenes": [
+        "career"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "academic-cv-en",
+      "name": {
+        "zh": "英文学术简历",
+        "en": "Academic CV"
+      },
+      "category": "applications",
+      "description": {
+        "zh": "分区列出教育经历、研究项目及学术成果。",
+        "en": "Group education, research projects and academic work by section."
+      },
+      "tags": [
+        "英文",
+        "学术",
+        "简历",
+        "申请",
+        "科研",
+        "履历",
+        "cv",
+        "resume",
+        "curriculum",
+        "vitae",
+        "学术履历",
+        "学术简历",
+        "academic CV",
+        "curriculum vitae",
+        "CV"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "xcolor",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/academic-cv-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "较长的条目需编译检查换行。",
+          "en": "Compile to check line wrapping for longer entries."
+        }
+      },
+      "subcategory": "resumes",
+      "scenes": [
+        "career",
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "narrative-review-zh",
+      "name": {
+        "zh": "中文专题综述",
+        "en": "Chinese Narrative Review"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "以雨水花园为例，比较三份模拟报告的观测时段、指标和结论。",
+        "en": "Compare three simulated rain garden reports using a table of observation windows, measures and findings."
+      },
+      "tags": [
+        "中文综述",
+        "文献综述",
+        "证据表",
+        "水文",
+        "narrative",
+        "review",
+        "synthesis",
+        "专题综述",
+        "narrative review",
+        "literature review"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "booktabs",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/narrative-review-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "替换模拟资料时同步更新筛选条件、表格和文末条目，保留相同的引用键。",
+          "en": "Update the selection criteria, table and bibliography together. Keep the citation keys consistent."
+        }
+      },
+      "subcategory": "research-studies",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "archive-preprint-en",
+      "name": {
+        "zh": "英文单栏预印本",
+        "en": "Single-Column Preprint"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "从录音切片问题推导覆盖概率，附边界算例和修订记录。",
+        "en": "Derive a coverage rule for audio clips in a single-column manuscript with a worked example and revision history."
+      },
+      "tags": [
+        "英文",
+        "预印本",
+        "单栏",
+        "版本记录",
+        "preprint",
+        "working",
+        "paper",
+        "audio",
+        "manuscript",
+        "单栏预印本",
+        "工作论文",
+        "working paper"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "amsmath",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/archive-preprint-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "调整帧数后重算正文概率，发布新版本时同步更新页首日期和修订记录。",
+          "en": "Recompute the probabilities after changing frame counts. Match the header version and date to the revision history."
+        }
+      },
+      "subcategory": "journal-conference-preprints",
+      "scenes": [
+        "research"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "extended-abstract-en",
+      "name": {
+        "zh": "英文会议扩展摘要",
+        "en": "Conference Extended Abstract"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "用三组旋律折线和双栏正文对照检索规则，附命中矩阵与后续实验。",
+        "en": "Present a melody search experiment with a full-width figure, two columns and a match matrix."
+      },
+      "tags": [
+        "会议",
+        "扩展摘要",
+        "双栏",
+        "音乐",
+        "conference",
+        "extended",
+        "abstract",
+        "workshop",
+        "melody",
+        "会议摘要",
+        "extended abstract",
+        "workshop paper"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "xcolor",
+        "booktabs",
+        "multicol"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/extended-abstract-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "音高变化时同步修改图中坐标、音符标签与检索结果。调整正文后可移动分栏点。",
+          "en": "Keep pitch coordinates, labels and matches in sync. Move the column break as the text grows."
+        }
+      },
+      "subcategory": "journal-conference-preprints",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "double"
+    },
+    {
+      "id": "digital-logic-lab-zh",
+      "name": {
+        "zh": "数字电子实验报告",
+        "en": "Digital Logic Lab Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "用状态转移表和逐拍波形验证可重叠的 101 序列检测器。",
+        "en": "Validate an overlapping 101 detector with a state table and a cycle-by-cycle timing diagram."
+      },
+      "tags": [
+        "数字电子",
+        "状态机",
+        "序列检测",
+        "波形",
+        "digital",
+        "logic",
+        "FSM",
+        "timing",
+        "数电实验",
+        "数字逻辑",
+        "digital logic lab"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "array",
+        "xcolor",
+        "tikz"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/digital-logic-lab-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "同步更新状态表、输入输出序列、波形和复位说明。",
+          "en": "Update the state table, bit sequences, timing diagram, and reset behavior together."
+        }
+      },
+      "subcategory": "lab-reports",
+      "scenes": [
+        "university",
+        "engineering"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "engineering-design-report-zh",
+      "name": {
+        "zh": "工程设计报告",
+        "en": "Engineering Design Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "以桌面相机支架为例，串联使用条件、方案图、挠度计算和验收方法。",
+        "en": "Record requirements, a design drawing, a deflection calculation, and acceptance tests for a camera stand."
+      },
+      "tags": [
+        "工程设计",
+        "方案评审",
+        "结构",
+        "挠度",
+        "样机",
+        "验收",
+        "engineering",
+        "design",
+        "deflection",
+        "verification",
+        "设计评审",
+        "engineering design report",
+        "design review"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "array",
+        "tabularx",
+        "xcolor",
+        "tikz"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/engineering-design-report-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "修改载荷和尺寸后重算挠度，并核对示意图和验收阈值。",
+          "en": "Recalculate deflection after changing loads or dimensions and review the drawing and acceptance limits."
+        }
+      },
+      "subcategory": "technical-reports",
+      "scenes": [
+        "engineering",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "research-technical-report-en",
+      "name": {
+        "zh": "英文科研技术报告",
+        "en": "Research Technical Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "用解析算例验证中心差分的收敛率，含验收区间、误差表和双对数图。",
+        "en": "Verify the convergence rate of a centered derivative using an analytic case, an error table, and a log-scale plot."
+      },
+      "tags": [
+        "英文",
+        "科研",
+        "技术报告",
+        "数值验证",
+        "网格收敛",
+        "research",
+        "verification",
+        "convergence",
+        "technical",
+        "report",
+        "科研技术报告",
+        "technical report",
+        "grid convergence"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "xcolor",
+        "tikz"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/research-technical-report-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更换验证算例时同步更新精确解、网格数据、图和判定区间。",
+          "en": "Update the reference solution, grid data, plot, and acceptance interval for a new test case."
+        }
+      },
+      "subcategory": "technical-reports",
+      "scenes": [
+        "research",
+        "engineering"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "physics-homework-zh",
+      "name": {
+        "zh": "大学物理作业",
+        "en": "University Physics Homework"
+      },
+      "category": "education",
+      "description": {
+        "zh": "从速度图像读出小车的转向时刻，推导位移、路程与合力。",
+        "en": "Use a velocity graph to derive displacement, distance and net force for a moving cart."
+      },
+      "tags": [
+        "力学",
+        "作业",
+        "速度图像",
+        "冲量",
+        "mechanics",
+        "kinematics",
+        "impulse",
+        "物理作业",
+        "运动学",
+        "physics homework"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "tikz"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/physics-homework-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "修改运动数据时，同步调整图线、阴影面积和各段计算。",
+          "en": "When changing the motion, update the graph, shaded areas and calculations together."
+        }
+      },
+      "subcategory": "coursework",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "programming-homework-zh",
+      "name": {
+        "zh": "程序设计作业",
+        "en": "Programming Assignment"
+      },
+      "category": "education",
+      "description": {
+        "zh": "用连续打卡问题示范函数约定、代码实现、边界测试和复杂度分析。",
+        "en": "Document a streak counter with a function contract, Python implementation, test cases and complexity analysis."
+      },
+      "tags": [
+        "编程",
+        "算法",
+        "测试用例",
+        "复杂度",
+        "Python",
+        "code",
+        "tests",
+        "编程作业",
+        "程序设计",
+        "programming assignment"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "booktabs",
+        "listings",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/programming-homework-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更换函数时，核对输入约定、示例返回值和边界测试。",
+          "en": "Keep the input rules, sample output and edge cases consistent with the function."
+        }
+      },
+      "subcategory": "coursework",
+      "scenes": [
+        "university",
+        "engineering"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "worked-solutions-zh",
+      "name": {
+        "zh": "答案解析册",
+        "en": "Worked Solutions and Marking Guide"
+      },
+      "category": "education",
+      "description": {
+        "zh": "四道概率题配有答案速查、分步解法、易错点与评分细则。",
+        "en": "Pair four probability problems with a quick answer key, worked steps, common errors and point allocations."
+      },
+      "tags": [
+        "习题",
+        "解析",
+        "评分标准",
+        "概率论",
+        "answer",
+        "key",
+        "rubric",
+        "probability",
+        "解题册",
+        "参考答案",
+        "worked solutions",
+        "answer key"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/worked-solutions-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "调整题目后，同步更新首页答案、每题评分要点和总分。",
+          "en": "Revise the answer key, point allocations and total score when changing the questions."
+        }
+      },
+      "subcategory": "practice-solutions",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "bachelor-thesis-zh",
+      "name": {
+        "zh": "本科毕业论文",
+        "en": "Undergraduate Thesis"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "以自习室座位巡查为例，含封面、双语摘要、目录、统计表、附录和致谢。",
+        "en": "A seat-use study with bilingual abstracts, a contents page, observation tables and an appendix."
+      },
+      "tags": [
+        "本科",
+        "毕业论文",
+        "学士",
+        "双语摘要",
+        "调查",
+        "数据",
+        "undergraduate",
+        "bachelor",
+        "thesis",
+        "本科论文",
+        "bachelor thesis",
+        "undergraduate thesis"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "booktabs",
+        "xcolor",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/bachelor-thesis-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "校名、署名与观察数据均为示例。按院系规定调整格式并补入实际文献。",
+          "en": "Replace the sample institution, names and simulated counts. Add real references and check departmental rules."
+        }
+      },
+      "subcategory": "theses",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "master-thesis-zh",
+      "name": {
+        "zh": "硕士学位论文",
+        "en": "Master’s Thesis"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "比较两种滚动预测规则，包含中英文摘要、分章公式、实验结果和逐日核算附录。",
+        "en": "Compare rolling forecasts with bilingual abstracts, numbered equations, experimental results and a worked appendix."
+      },
+      "tags": [
+        "研究生",
+        "硕士",
+        "学位论文",
+        "时间序列",
+        "公式",
+        "附录",
+        "master",
+        "graduate",
+        "thesis",
+        "硕士论文",
+        "研究生毕业论文",
+        "master's thesis",
+        "dissertation"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "xcolor",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/master-thesis-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "示例使用构造序列。替换实验时同步更新摘要、结果表和附录，按学校规范补入文献。",
+          "en": "Replace the synthetic series throughout the abstracts, results and appendix. Supply references in the required style."
+        }
+      },
+      "subcategory": "theses",
+      "scenes": [
+        "university",
+        "research"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "thesis-proposal-zh",
+      "name": {
+        "zh": "毕业论文开题报告",
+        "en": "Thesis Proposal"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "以步道遮阴调查为例，安排研究问题、布点方法、缺测规则和八周进度。",
+        "en": "Plan a walkway shade survey with research questions, sampling rules, missing data treatment and an eight-week schedule."
+      },
+      "tags": [
+        "开题报告",
+        "毕业论文",
+        "选题",
+        "计划",
+        "进度",
+        "调研",
+        "proposal",
+        "research",
+        "plan",
+        "论文开题",
+        "开题答辩材料",
+        "thesis proposal",
+        "proposal report",
+        "学位论文",
+        "开题",
+        "毕业设计开题"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "booktabs"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/thesis-proposal-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "测点数和比例为方案示例，修改采样设计后需重算点次。",
+          "en": "The survey is a proposed design. Recalculate point counts after changing the sampling plan."
+        }
+      },
+      "subcategory": "research-project-reports",
+      "scenes": [
+        "university",
+        "research"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "job-resume-en",
+      "name": {
+        "zh": "英文求职简历",
+        "en": "English Job Résumé"
+      },
+      "category": "applications",
+      "description": {
+        "zh": "一页英文履历，依次呈现岗位概述、量化经历、项目、教育和技能。",
+        "en": "A one-page job résumé with a profile, quantified experience, a project, education and skills."
+      },
+      "tags": [
+        "简历",
+        "求职",
+        "运营",
+        "分析",
+        "resume",
+        "résumé",
+        "job",
+        "operations",
+        "analyst",
+        "英文简历",
+        "求职简历",
+        "job resume"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/job-resume-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "替换联系方式和经历，保留可核实的数量、计量口径和日期。",
+          "en": "Replace the contact information and experience with verified figures and dates."
+        }
+      },
+      "subcategory": "resumes",
+      "scenes": [
+        "career"
+      ],
+      "paper": "letter",
+      "layout": "single"
+    },
+    {
+      "id": "personal-statement-en",
+      "name": {
+        "zh": "英文个人陈述",
+        "en": "English Personal Statement"
+      },
+      "category": "applications",
+      "description": {
+        "zh": "以社区服务经历开篇，连接学习准备、申请方向和职业目标。",
+        "en": "An admissions essay connecting a community project, academic preparation and career goals."
+      },
+      "tags": [
+        "个人陈述",
+        "申请",
+        "留学",
+        "statement",
+        "application",
+        "admissions",
+        "留学文书",
+        "PS",
+        "personal statement"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/personal-statement-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "核对申请项目名称和字数要求，用自己的经历补充过程和结果。",
+          "en": "Match the programme name and word limit, and describe your own decisions and results."
+        }
+      },
+      "subcategory": "application-materials",
+      "scenes": [
+        "career",
+        "university"
+      ],
+      "paper": "letter",
+      "layout": "single"
+    },
+    {
+      "id": "meeting-minutes-zh",
+      "name": {
+        "zh": "会议纪要",
+        "en": "Meeting Minutes"
+      },
+      "category": "business",
+      "description": {
+        "zh": "记录会议讨论与决定，按负责人和截止日期跟踪任务。",
+        "en": "Record the discussion and decisions, then track tasks by owner and deadline."
+      },
+      "tags": [
+        "会议",
+        "纪要",
+        "决议",
+        "行动项",
+        "meeting",
+        "minutes",
+        "action",
+        "decisions",
+        "会议记录",
+        "会议纪要",
+        "meeting minutes",
+        "action items",
+        "开会",
+        "会议笔记"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "booktabs",
+        "tabularx"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/meeting-minutes-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更新参会和日期，将可执行任务填写到行动项表格。",
+          "en": "Update the attendees and date, and record assigned tasks in the action table."
+        }
+      },
+      "subcategory": "meeting-minutes",
+      "scenes": [
+        "business",
+        "public"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "sediment-closeout-zh",
+      "name": {
+        "zh": "科研项目结题总结",
+        "en": "Research Project Closeout"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "以雨水取样为例，对照验收要求、配对数据、预算与归档材料。",
+        "en": "Close a field project with paired measurements, acceptance criteria, costs and handover records."
+      },
+      "tags": [
+        "项目",
+        "结题",
+        "验收",
+        "交接",
+        "经费",
+        "research",
+        "closeout",
+        "handover",
+        "项目结题",
+        "验收总结",
+        "closeout report",
+        "final project report"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "booktabs",
+        "tabularx",
+        "array"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/sediment-closeout-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更换配对值后同步更新中位数，并核对经费合计与结余。",
+          "en": "Recalculate the paired median and reconcile spending with the stated balance."
+        }
+      },
+      "subcategory": "research-project-reports",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "reading-protocol-zh",
+      "name": {
+        "zh": "研究计划书",
+        "en": "Crossover Study Protocol"
+      },
+      "category": "business",
+      "description": {
+        "zh": "用目录定位试验示范四种顺序、研究结局与缺失处理。",
+        "en": "Plan a counterbalanced reading study with prespecified outcomes and missing-data rules."
+      },
+      "tags": [
+        "计划",
+        "预登记",
+        "研究设计",
+        "交叉试验",
+        "protocol",
+        "crossover",
+        "research",
+        "研究方案",
+        "研究计划书",
+        "research protocol",
+        "study plan",
+        "实验研究方案",
+        "科研资料"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "booktabs",
+        "tabularx",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/reading-protocol-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "调整样本量时同步更新四种顺序的分配与试做安排。",
+          "en": "Keep allocations across the four sequences consistent with the target sample."
+        }
+      },
+      "subcategory": "project-plans",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "graph-coursebook-zh",
+      "name": {
+        "zh": "离散数学课程笔记",
+        "en": "Discrete Mathematics Course Notes"
+      },
+      "category": "education",
+      "description": {
+        "zh": "用两章串联二分图定义、匹配上界、增广路与自测答案。",
+        "en": "Connect bipartite graphs, matching bounds and augmenting paths across two short chapters."
+      },
+      "tags": [
+        "课程",
+        "笔记",
+        "图论",
+        "匹配",
+        "学习",
+        "graph",
+        "theory",
+        "course",
+        "notes",
+        "离散数学",
+        "图论讲义",
+        "课程笔记",
+        "graph theory",
+        "course notes"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "tabularx",
+        "xcolor",
+        "tikz"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/graph-coursebook-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "修改边集时核对图形、自测题与下一章的增广路。",
+          "en": "Update the diagram, exercise and augmenting path together when changing edges."
+        }
+      },
+      "subcategory": "lecture-notes",
+      "scenes": [
+        "university"
+      ],
+      "paper": "custom",
+      "layout": "single"
+    },
+    {
+      "id": "paired-study-zh",
+      "name": {
+        "zh": "中文配对实证研究",
+        "en": "Chinese Paired Study"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "用八组模拟分拣用时演示配对分析，比较操作顺序并检验极端值的影响。",
+        "en": "Use eight simulated sorting trials to compare paired times, task order and sensitivity to an extreme value."
+      },
+      "tags": [
+        "实证研究",
+        "对照试验",
+        "配对分析",
+        "敏感性",
+        "empirical",
+        "paired",
+        "study",
+        "experiment",
+        "配对研究",
+        "实证论文",
+        "paired study",
+        "empirical paper"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "booktabs",
+        "xcolor",
+        "amsmath"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/paired-study-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "核对差值方向和两种操作顺序，改动数据后同步计算均值、中位数及剔除一组后的结果。",
+          "en": "Check subtraction order and task order. Recompute means, the median and the leave-one-out result after edits."
+        }
+      },
+      "subcategory": "research-studies",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "combinatorics-note-en",
+      "name": {
+        "zh": "英文数学短论文",
+        "en": "Mathematics Short Paper"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "用圆桌选座问题展示引理、双重计数证明、推论和概率算例。",
+        "en": "Develop a circular seating count through a lemma, double counting, a corollary and a probability example."
+      },
+      "tags": [
+        "数学论文",
+        "组合数学",
+        "引理",
+        "定理",
+        "证明",
+        "mathematics",
+        "theorem",
+        "proof",
+        "combinatorics",
+        "数学短文",
+        "mathematical note",
+        "short paper"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "amsmath",
+        "amsthm"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/combinatorics-note-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "定理环境共用计数器。保留标签并编译两遍，变更间隔时检查座位总数下界。",
+          "en": "Theorem environments share one counter. Keep cross-references intact and check the minimum seat count after changing the gap."
+        }
+      },
+      "subcategory": "research-studies",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "illuminance-data-en",
+      "name": {
+        "zh": "英文数据论文",
+        "en": "Data Descriptor"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "以模拟桌面照度网格展示记录布局、生成公式、缺失值验证和复用途径。",
+        "en": "Describe a synthetic illuminance grid with a field dictionary, generation rule and held-out cell for validation."
+      },
+      "tags": [
+        "数据论文",
+        "数据字典",
+        "缺失值",
+        "空间网格",
+        "data",
+        "descriptor",
+        "dataset",
+        "validation",
+        "grid",
+        "数据描述",
+        "data paper",
+        "data descriptor"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "xcolor",
+        "booktabs",
+        "amsmath"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/illuminance-data-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "替换网格时同步更新色阶和字段，核对可见值之和，并明确缺失标记。",
+          "en": "Adjust cell shading and fields with the grid. Check the visible sum and document the missing-value marker."
+        }
+      },
+      "subcategory": "research-studies",
+      "scenes": [
+        "research",
+        "engineering"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "method-replication-zh",
+      "name": {
+        "zh": "中文方法复现论文",
+        "en": "Chinese Method Replication"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "从最近邻回归的误差差异出发，逐点检查预测并用伪代码修正并列规则。",
+        "en": "Trace an error discrepancy in nearest-neighbour regression using pointwise predictions and pseudocode for tie handling."
+      },
+      "tags": [
+        "方法复现",
+        "复现实验",
+        "最近邻",
+        "伪代码",
+        "replication",
+        "reproducibility",
+        "regression",
+        "replication study"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/method-replication-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "修改训练点后重算两种顺序下的预测与误差。伪代码放在逐字环境内，保留缩进。",
+          "en": "Recalculate predictions and errors for both orders after changing training points. Preserve indentation in the verbatim block."
+        }
+      },
+      "subcategory": "research-studies",
+      "scenes": [
+        "research",
+        "engineering"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "critical-reading-zh",
+      "name": {
+        "zh": "文献精读笔记",
+        "en": "Critical Reading Note"
+      },
+      "category": "notes",
+      "description": {
+        "zh": "通过一篇模拟展览简报，区分原文摘录、分层数据复算、个人判断和讨论问题。",
+        "en": "Separate quotations, recalculated results, interpretation and discussion prompts in a reading note on a simulated exhibition study."
+      },
+      "tags": [
+        "文献笔记",
+        "文献阅读",
+        "精读",
+        "读书笔记",
+        "摘录",
+        "literature",
+        "critical",
+        "reading",
+        "journal",
+        "club",
+        "精读卡片",
+        "reading notes",
+        "critical reading",
+        "论文笔记"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "booktabs",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/critical-reading-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "换成所读文献后核对引文和页码，保留原始分母，并在四舍五入前计算差值。",
+          "en": "Verify quotes and pages against the source. Retain denominators and calculate differences before rounding."
+        }
+      },
+      "subcategory": "reading-notes",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "analytical-chemistry-data-zh",
+      "name": {
+        "zh": "分析化学模拟数据报告",
+        "en": "Analytical Chemistry Data Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "用模拟响应完成外标回归、残差分析、独立核查与样本浓度回算。",
+        "en": "Analyze simulated responses with a calibration fit, residual plot, independent check, and inverse concentration estimate."
+      },
+      "tags": [
+        "分析化学",
+        "模拟数据",
+        "外标",
+        "回归",
+        "残差",
+        "浓度",
+        "calibration",
+        "analytical",
+        "chemistry",
+        "residuals",
+        "校准曲线",
+        "analytical chemistry",
+        "calibration report"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "xcolor",
+        "tikz"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/analytical-chemistry-data-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "替换校准响应后重新计算回归、残差、核查偏差和样本重复性。",
+          "en": "Recalculate the fit, residuals, check bias, and repeatability after changing the response data."
+        }
+      },
+      "subcategory": "lab-reports",
+      "scenes": [
+        "university",
+        "research"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "software-performance-benchmark-zh",
+      "name": {
+        "zh": "软件性能基准测试报告",
+        "en": "Software Performance Benchmark Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "比较两种读取缓冲配置，含配对耗时、峰值内存、吞吐量和验收口径。",
+        "en": "Compare two read buffer sizes with paired timings, peak memory, throughput, and acceptance criteria."
+      },
+      "tags": [
+        "软件",
+        "性能",
+        "基准测试",
+        "吞吐量",
+        "内存",
+        "JSONL",
+        "benchmark",
+        "throughput",
+        "memory",
+        "性能测试",
+        "performance report"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "booktabs",
+        "tabularx",
+        "array",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/software-performance-benchmark-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "填入实际运行环境和原始记录，重算中位数、吞吐量和资源指标。",
+          "en": "Record the actual environment and raw runs, then update medians, throughput, and resource metrics."
+        }
+      },
+      "subcategory": "technical-reports",
+      "scenes": [
+        "engineering",
+        "research"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "communication-signal-lab-zh",
+      "name": {
+        "zh": "通信信号分析实验报告",
+        "en": "Communication Signal Analysis Lab"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "通过双栏幅度谱和能量核算，比较整频点与半频点偏移下的谱泄漏。",
+        "en": "Compare coherent and half-bin tones using paired spectra and an energy calculation."
+      },
+      "tags": [
+        "通信",
+        "信号",
+        "数字信号处理",
+        "频谱泄漏",
+        "傅里叶",
+        "FFT",
+        "DFT",
+        "spectrum",
+        "leakage",
+        "signal",
+        "信号分析",
+        "signal processing lab"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "xcolor",
+        "tikz"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/communication-signal-lab-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "变更采样率、采样长度或输入频率时同步更新两张幅度谱和能量占比。",
+          "en": "Update both spectra and the energy share when changing the sample rate, record length, or tone frequency."
+        }
+      },
+      "subcategory": "lab-reports",
+      "scenes": [
+        "university",
+        "engineering"
+      ],
+      "paper": "a4",
+      "layout": "landscape"
+    },
+    {
+      "id": "electronic-design-contest-zh",
+      "name": {
+        "zh": "电子设计竞赛报告",
+        "en": "Electronic Design Competition Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "用双探头相对照度计示例组织任务指标、系统流程、校准方法、测试和器材预算。",
+        "en": "Document requirements, signal flow, calibration, tests, and a parts budget for a two-probe light ratio meter."
+      },
+      "tags": [
+        "电子设计",
+        "竞赛",
+        "相对照度",
+        "信号流程",
+        "校准",
+        "验收",
+        "electronics",
+        "design",
+        "contest",
+        "calibration",
+        "电赛",
+        "电子设计竞赛",
+        "electronics contest",
+        "design report"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "tabularx",
+        "xcolor",
+        "tikz"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/electronic-design-contest-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "换用实测时同步更新暗电压、两路增益、测试误差及器材报价。",
+          "en": "When adding measurements, update dark voltages, channel gain, test errors, and parts costs together."
+        }
+      },
+      "subcategory": "competition-reports",
+      "scenes": [
+        "competition",
+        "engineering",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "startup-competition-plan-zh",
+      "name": {
+        "zh": "创新创业竞赛计划",
+        "en": "Startup Competition Plan"
+      },
+      "category": "business",
+      "description": {
+        "zh": "以校园展板共享为例，记录付费假设、容量、单位经济与四周试点计划。",
+        "en": "Plan a campus display-board sharing pilot with pricing assumptions, capacity, unit economics, and four-week milestones."
+      },
+      "tags": [
+        "创新",
+        "创业",
+        "竞赛",
+        "商业计划",
+        "试点",
+        "盈亏平衡",
+        "startup",
+        "venture",
+        "business",
+        "plan",
+        "pilot",
+        "创新创业",
+        "创业计划书",
+        "startup competition",
+        "business pitch"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "array",
+        "tabularx",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/startup-competition-plan-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更换报价与成本后重算盈亏平衡、容量利用率和试点继续条件。",
+          "en": "Recalculate break-even, utilization, and continuation criteria after updating price and costs."
+        }
+      },
+      "subcategory": "project-plans",
+      "scenes": [
+        "competition",
+        "business",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "linear-algebra-exercises-zh",
+      "name": {
+        "zh": "线性代数习题集",
+        "en": "Linear Algebra Exercise Set"
+      },
+      "category": "education",
+      "description": {
+        "zh": "四道递进练习从平面方程推到投影矩阵，附答题空行与独立解答页。",
+        "en": "Work from a plane equation to a projection matrix in four exercises with writing space and a separate key."
+      },
+      "tags": [
+        "线代",
+        "习题",
+        "正交投影",
+        "向量",
+        "projection",
+        "vectors",
+        "worksheet",
+        "线性代数习题",
+        "linear algebra"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "amssymb",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/linear-algebra-exercises-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "发放练习时，可将导言区的 showkeytrue 改为 showkeyfalse 隐藏解答。",
+          "en": "Change showkeytrue to showkeyfalse in the preamble to hide the solutions."
+        }
+      },
+      "subcategory": "practice-solutions",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single",
+      "warning": {
+        "zh": "默认包含答案，发给学生前请关闭答案并检查导出文件。",
+        "en": "Answers are included by default. Hide the answers and check the exported file before sharing it with students."
+      }
+    },
+    {
+      "id": "reading-practice-en",
+      "name": {
+        "zh": "英语阅读练习",
+        "en": "English Reading Practice"
+      },
+      "category": "education",
+      "description": {
+        "zh": "一篇原创短文配有段落标记、事件排序、词义推断和简答题。",
+        "en": "Pair an original story with paragraph markers, sequencing, vocabulary and inference questions."
+      },
+      "tags": [
+        "英语",
+        "阅读理解",
+        "短文",
+        "推断",
+        "reading",
+        "comprehension",
+        "inference",
+        "英语阅读",
+        "reading comprehension",
+        "reading practice"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/reading-practice-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更换文章后同步调整段落编号和参考答案，分发前可移除末页答案区。",
+          "en": "Update paragraph references and answers with the passage. Remove the key before distribution if needed."
+        }
+      },
+      "subcategory": "practice-solutions",
+      "scenes": [
+        "school",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single",
+      "warning": {
+        "zh": "文末有参考答案。发给学生前请移除答案并检查导出文件。",
+        "en": "An answer key appears at the end. Remove it and check the exported file before sharing it with students."
+      }
+    },
+    {
+      "id": "quiz-answer-sheet-zh",
+      "name": {
+        "zh": "随堂测验答题卡",
+        "en": "Class Quiz Answer Sheet"
+      },
+      "category": "education",
+      "description": {
+        "zh": "单页答题卡含填写说明、十四道题的作答区和分项计分栏，适合人工批阅。",
+        "en": "Collect fourteen multiple-choice, fill-in and written responses on one page with instructions and a marking strip."
+      },
+      "tags": [
+        "小测",
+        "答题纸",
+        "单选",
+        "填空",
+        "简答",
+        "quiz",
+        "answer",
+        "sheet",
+        "测验卷",
+        "answer sheet"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amssymb",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/quiz-answer-sheet-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "请配合题纸使用，调整题数后核对题号、各栏分值与总分。",
+          "en": "Use with a separate question sheet. Check numbering, section scores and the total after edits."
+        }
+      },
+      "subcategory": "exams",
+      "scenes": [
+        "school",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "discrete-proofs-zh",
+      "name": {
+        "zh": "离散数学证明作业",
+        "en": "Discrete Mathematics Proofs"
+      },
+      "category": "education",
+      "description": {
+        "zh": "三个图论命题串联双重计数、反证法与带图反例。",
+        "en": "Develop three graph theory arguments using double counting, contradiction and an illustrated counterexample."
+      },
+      "tags": [
+        "图论",
+        "证明",
+        "反例",
+        "双重计数",
+        "离散数学",
+        "graph",
+        "theory",
+        "proofs",
+        "counterexample",
+        "图论证明",
+        "proof assignment",
+        "discrete mathematics"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "amsthm",
+        "tikz"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/discrete-proofs-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更换命题后检查证明中的引用，改图时同步更新顶点标记和度数。",
+          "en": "Check cross-references after editing the claims. Match vertex labels and degrees to the diagram."
+        }
+      },
+      "subcategory": "coursework",
+      "scenes": [
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "modeling-contest-en",
+      "name": {
+        "zh": "英文数学建模竞赛论文",
+        "en": "Mathematical Modeling Contest Paper"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "以庭院雨水箱选型为例，含英文摘要页、逐日水量平衡、情景对比和复算代码。",
+        "en": "Present a rainwater tank sizing study with a summary sheet, daily balance, sensitivity tests and reproducible Python code."
+      },
+      "tags": [
+        "数模",
+        "竞赛",
+        "英文论文",
+        "敏感性分析",
+        "modeling",
+        "contest",
+        "simulation",
+        "英文数模",
+        "建模大赛",
+        "modeling contest",
+        "summary sheet",
+        "数学建模",
+        "建模竞赛",
+        "modelling"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "tikz",
+        "fancyhdr",
+        "listings"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/modeling-contest-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "按参赛要求修改匿名队号与版式，替换模拟数据后同步重算图表。",
+          "en": "Adapt the team code and layout to the contest rules. Recalculate tables and plots after replacing the synthetic data."
+        }
+      },
+      "subcategory": "competition-papers",
+      "scenes": [
+        "competition",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "doctoral-thesis-zh",
+      "name": {
+        "zh": "博士学位论文",
+        "en": "Doctoral Dissertation"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "以离散选址为例，分章展示模型定义、定理证明、交换论证和边界算例。",
+        "en": "A mathematics dissertation with bilingual abstracts, formal definitions, numbered theorems and a worked example."
+      },
+      "tags": [
+        "博士",
+        "研究生",
+        "学位论文",
+        "数学",
+        "定理",
+        "证明",
+        "dissertation",
+        "doctoral",
+        "PhD",
+        "博士论文",
+        "博士学位",
+        "PhD thesis",
+        "doctoral dissertation"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "amssymb",
+        "amsthm",
+        "booktabs",
+        "xcolor",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/doctoral-thesis-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "定理用于排版演示，不代表原创研究成果。正式提交前补齐文献与院校要求的材料。",
+          "en": "The results illustrate mathematical typesetting. Document prior work and supply all institutional front matter."
+        }
+      },
+      "subcategory": "theses",
+      "scenes": [
+        "university",
+        "research"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "senior-thesis-en",
+      "name": {
+        "zh": "英文毕业论文",
+        "en": "Senior Thesis in English"
+      },
+      "category": "papers",
+      "description": {
+        "zh": "围绕两则渡船告示展开英文文本细读，含扉页、脚注、比较表与原文校订附录。",
+        "en": "An English senior thesis with close readings, a comparison table, a footnote and an edited source appendix."
+      },
+      "tags": [
+        "英文",
+        "毕业论文",
+        "英语",
+        "文学",
+        "文本细读",
+        "senior",
+        "thesis",
+        "humanities",
+        "English",
+        "英文毕业论文",
+        "人文学科",
+        "senior thesis",
+        "undergraduate thesis"
+      ],
+      "language": "en",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "geometry",
+        "booktabs",
+        "microtype",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/senior-thesis-en.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "使用美式 Letter 纸，告示及署名均为虚构。提交时核对纸张、行距和引文要求。",
+          "en": "Uses US Letter paper and fictional material. Check margins, spacing and citation requirements before submission."
+        }
+      },
+      "subcategory": "theses",
+      "scenes": [
+        "university"
+      ],
+      "paper": "letter",
+      "layout": "single"
+    },
+    {
+      "id": "technical-manual-zh",
+      "name": {
+        "zh": "技术手册",
+        "en": "Technical Manual"
+      },
+      "category": "technical",
+      "description": {
+        "zh": "以照片批量编目为例，按任务索引组织字段规则、导入步骤、错误码和撤回流程。",
+        "en": "A task-based manual for a fictional photo catalog, with CSV fields, checks, error codes and batch recovery."
+      },
+      "tags": [
+        "技术手册",
+        "操作说明",
+        "文档",
+        "软件",
+        "用户指南",
+        "故障排查",
+        "technical",
+        "manual",
+        "guide",
+        "documentation",
+        "使用说明书",
+        "用户手册",
+        "使用手册",
+        "user guide",
+        "technical manual",
+        "操作指南",
+        "产品说明书",
+        "软件手册"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "booktabs",
+        "xcolor",
+        "fancyhdr",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/technical-manual-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "示例工具及功能均为虚构。替换字段、版本和提示信息后，编译两遍更新页码索引。",
+          "en": "The sample tool is fictional. Replace its fields, version and messages, then compile twice to refresh the page guide."
+        }
+      },
+      "subcategory": "manuals",
+      "scenes": [
+        "engineering",
+        "business"
+      ],
+      "paper": "a5",
+      "layout": "single"
+    },
+    {
+      "id": "course-textbook-zh",
+      "name": {
+        "zh": "课程教材",
+        "en": "Course Textbook"
+      },
+      "category": "books",
+      "description": {
+        "zh": "用数轴图和材料摆放实例引入加权平均，按学习目标、推导、练习和解答组织章节。",
+        "en": "An illustrated unit on weighted means and least squares with chapter goals, worked derivations and exercises with solutions."
+      },
+      "tags": [
+        "课程",
+        "教材",
+        "教科书",
+        "数学",
+        "建模",
+        "加权平均",
+        "例题",
+        "练习",
+        "textbook",
+        "math",
+        "course",
+        "教材编写",
+        "课堂读本",
+        "course book"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "amsmath",
+        "booktabs",
+        "tikz",
+        "hyperref"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/course-textbook-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "数轴图随正文编译。改动件数时请同步调整图、频数表与平方和。",
+          "en": "The diagram compiles with the text. Update the plot, frequency table and squared distances together."
+        }
+      },
+      "subcategory": "textbooks",
+      "scenes": [
+        "university",
+        "publishing"
+      ],
+      "paper": "custom",
+      "layout": "single"
+    },
+    {
+      "id": "essay-collection-zh",
+      "name": {
+        "zh": "中文散文集",
+        "en": "Chinese Essay Collection"
+      },
+      "category": "books",
+      "description": {
+        "zh": "三篇原创随笔，采用 A5 开本、篇目式扉页、独立篇章和篇末落款。",
+        "en": "Three original Chinese essays with a compact A5 title page, a reading list, chapter openings and a closing dateline."
+      },
+      "tags": [
+        "散文集",
+        "随笔",
+        "文集",
+        "书籍",
+        "短篇",
+        "中文文学",
+        "prose",
+        "essays",
+        "anthology",
+        "book",
+        "文学与个人写作",
+        "essay collection",
+        "文学",
+        "个人写作"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/essay-collection-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "署名为虚构笔名。增删篇章时调整扉页篇目和对应标签，编译两遍更新页码。",
+          "en": "Replace the fictional byline and update title-page entries and labels when adding essays. Compile twice for page numbers."
+        }
+      },
+      "subcategory": "literary-manuscripts",
+      "scenes": [
+        "publishing",
+        "personal"
+      ],
+      "paper": "a5",
+      "layout": "single"
+    },
+    {
+      "id": "cover-letter-zh",
+      "name": {
+        "zh": "中文求职信",
+        "en": "Chinese Cover Letter"
+      },
+      "category": "applications",
+      "description": {
+        "zh": "以运营助理为例，用项目事实说明岗位匹配，并交代到岗时间和随信材料。",
+        "en": "A role-specific cover letter with evidence of fit, a start date and enclosures."
+      },
+      "tags": [
+        "求职信",
+        "应聘",
+        "运营",
+        "招聘",
+        "cover",
+        "letter",
+        "job",
+        "application",
+        "自荐信",
+        "cover letter",
+        "job application"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/cover-letter-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更新收信人、岗位、可到岗日期和附件，只使用能够核实的经历与数字。",
+          "en": "Update the recipient, role, availability and enclosures, and use verifiable figures."
+        }
+      },
+      "subcategory": "application-materials",
+      "scenes": [
+        "career"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "research-internship-zh",
+      "name": {
+        "zh": "科研实习申请",
+        "en": "Research Internship Application"
+      },
+      "category": "applications",
+      "description": {
+        "zh": "说明希望参与的问题、相关准备、可投入时间与分周交付。",
+        "en": "An internship application outlining a research question, preparation, availability and weekly deliverables."
+      },
+      "tags": [
+        "科研",
+        "实习",
+        "研究",
+        "申请",
+        "课题",
+        "research",
+        "internship",
+        "application",
+        "科研实习",
+        "进组申请",
+        "research internship",
+        "internship application"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "booktabs",
+        "tabularx"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/research-internship-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "针对研究组调整问题与计划，按实际可用时间写明每周投入。",
+          "en": "Tailor the question and work plan to the group, and give your actual weekly availability."
+        }
+      },
+      "subcategory": "application-materials",
+      "scenes": [
+        "career",
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "business-plan-zh",
+      "name": {
+        "zh": "商业计划书",
+        "en": "Business Plan"
+      },
+      "category": "business",
+      "description": {
+        "zh": "用试营业示例呈现服务定价、产能、收支测算和续办条件。",
+        "en": "A pilot business plan covering pricing, capacity, operating costs and continuation criteria."
+      },
+      "tags": [
+        "商业",
+        "计划",
+        "试营业",
+        "收支",
+        "盈亏平衡",
+        "business",
+        "plan",
+        "forecast",
+        "break",
+        "even",
+        "商业计划",
+        "创业方案",
+        "BP",
+        "business plan"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "booktabs",
+        "tabularx"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/business-plan-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更新定价和单位成本后重算经营结余及盈亏平衡量，并写明测算口径。",
+          "en": "Recalculate the operating result and break-even volume after changing prices or unit costs."
+        }
+      },
+      "subcategory": "project-plans",
+      "scenes": [
+        "business"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "project-proposal-zh",
+      "name": {
+        "zh": "项目提案",
+        "en": "Project Proposal"
+      },
+      "category": "business",
+      "description": {
+        "zh": "把项目的审批事项、范围、里程碑、预算和验收标准汇集在一页。",
+        "en": "A one-page approval proposal with scope, milestones, budget and acceptance criteria."
+      },
+      "tags": [
+        "项目",
+        "提案",
+        "审批",
+        "预算",
+        "验收",
+        "proposal",
+        "project",
+        "milestones",
+        "budget",
+        "立项提案",
+        "项目建议书",
+        "project proposal",
+        "business case"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "booktabs",
+        "tabularx"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/project-proposal-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "替换预算分项和验收阈值，并核对责任人与完成标准。",
+          "en": "Update budget items and acceptance thresholds, and verify owners and deliverables."
+        }
+      },
+      "subcategory": "project-plans",
+      "scenes": [
+        "business",
+        "public"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "research-weekly-zh",
+      "name": {
+        "zh": "科研周报",
+        "en": "Weekly Research Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "汇报本周实验进展、初步数据、待定问题、下周计划和归档材料。",
+        "en": "A research update with progress, preliminary measurements, open issues, next steps and records."
+      },
+      "tags": [
+        "科研",
+        "周报",
+        "预实验",
+        "测量",
+        "研究",
+        "weekly",
+        "research",
+        "report",
+        "experiment",
+        "科研周报",
+        "组会汇报",
+        "weekly report",
+        "research update"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "booktabs",
+        "tabularx"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/research-weekly-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "按同一统计口径更新结果表，保留异常记录并更新下周负责人和日期。",
+          "en": "Use consistent measures, retain flagged records, and update next week's owners and dates."
+        }
+      },
+      "subcategory": "research-project-reports",
+      "scenes": [
+        "research",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
+    },
+    {
+      "id": "demand-challenge-zh",
+      "name": {
+        "zh": "数据分析挑战赛报告",
+        "en": "Data Analysis Challenge Report"
+      },
+      "category": "reports",
+      "description": {
+        "zh": "用四个窗口的留出周销量演示基线比较、误差分解和赛后复盘。",
+        "en": "Score two demand forecasts on a held-out week and explain differences by window."
+      },
+      "tags": [
+        "比赛",
+        "销量",
+        "预测",
+        "回测",
+        "指标",
+        "demand",
+        "forecasting",
+        "challenge",
+        "数据竞赛",
+        "回测报告",
+        "data challenge",
+        "analytics competition"
+      ],
+      "language": "zh",
+      "engine": "lualatex",
+      "entry": "main.tex",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "dependencies": [
+        "ctex",
+        "geometry",
+        "xcolor",
+        "amsmath",
+        "tabularx",
+        "booktabs"
+      ],
+      "files": [
+        "main.tex"
+      ],
+      "preview": "assets/templates/projects/demand-challenge-zh.png",
+      "compatibility": {
+        "native": "verified",
+        "browser": "unverified",
+        "note": {
+          "zh": "更换误差表时重新计算总误差、平均绝对误差和相对降幅。",
+          "en": "Recompute total error, mean absolute error and relative improvement after replacing the scores."
+        }
+      },
+      "subcategory": "competition-reports",
+      "scenes": [
+        "competition",
+        "engineering",
+        "university"
+      ],
+      "paper": "a4",
+      "layout": "single"
     }
   ]
 }

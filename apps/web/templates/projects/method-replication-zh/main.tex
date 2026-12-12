@@ -1,0 +1,70 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 所有输入均为合成数据，基准结果和复现结果可手算。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[hmargin=26mm,vmargin=24mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor}
+\definecolor{rust}{HTML}{943F23}
+\ctexset{section={format=\bfseries\large,number=\arabic{section},name={步骤~,\,},
+beforeskip=13pt,afterskip=5pt}}
+\pagestyle{plain}
+\begin{document}
+\noindent{\small\sffamily 数值方法复现报告 \hfill 实验编号 NN-03 \quad 修订版 2}
+\par\noindent{\color{rust}\rule{\linewidth}{1.5pt}}\par
+\medskip
+\noindent{\LARGE\bfseries 最近邻回归为何随样本顺序改变？}\par
+\smallskip
+\noindent 计算方法研讨组 \quad / \quad 一维回归与并列距离
+
+\bigskip
+\noindent\textbf{\color{rust}复现目标}\quad
+基准说明要求选取距离最小的单个训练点，给出的测试集平均绝对误差为 1。我们将训练记录倒序输入，得到 $4/3$。本文用三条合成测试记录定位差异，并给出与顺序无关的选择规则。
+
+\section{冻结输入与验收标准}
+
+训练集仅含五个坐标对。横坐标表示输入，纵坐标表示响应。基准实现按横坐标从小到大读取，复现时仅反转这五行，测试集的行序保持不变。
+\[
+  (0,1),\quad (2,4),\quad (4,2),\quad (6,8),\quad (8,5).
+\]
+距离为横坐标差的绝对值，不作缩放。要求三个预测值逐项等于基准输出，同时核对平均绝对误差，计算中保留分数。
+
+\section{对照逐点输出}
+
+\begin{table}[ht]
+\centering
+\caption{两种读入顺序下的预测值及修正结果}\label{tab:pred}
+\medskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrcrrr@{}}
+\toprule
+测试输入 & 真值 & 最近点横坐标 & 基准（升序）& 初次复现（降序）& 修正后 \\
+\midrule
+1 & 2 & 0、2 & 1 & 4 & 1 \\
+3 & 3 & 2、4 & 4 & 2 & 4 \\
+5.8 & 7 & 6 & 8 & 8 & 8 \\
+\midrule
+\multicolumn{3}{l}{平均绝对误差} & 1 & $4/3$ & 1 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+表~\ref{tab:pred} 的前两行都有两个并列最近点。初次复现保留先遇到的记录，倒序后两个预测值都变了。第二行的绝对误差仍为 1，单看误差就会漏掉这次变化。第三行只有一个最近点，作为对照。
+
+\section{固定并列时的选择规则}
+
+令查询点为 $q$，对每条记录构造二元组 $(|x-q|,x)$，先比较距离，再比较横坐标，取字典序最小的记录。下面的伪代码只需顺序扫描一次。
+
+\begin{quote}
+\small
+\begin{verbatim}
+best = (+infinity, +infinity)
+for (x, y) in training_rows:
+    if (abs(x - q), x) < best:
+        best = (abs(x - q), x)
+        prediction = y
+\end{verbatim}
+\end{quote}
+
+\noindent\textbf{\color{rust}复现结论}\quad
+修正后，升序与降序均输出 $(1,4,8)$，三项绝对误差均为 1，达到验收标准。本例训练点的横坐标互异。若同一横坐标对应多个响应，还须约定如何合并这些记录。
+\end{document}

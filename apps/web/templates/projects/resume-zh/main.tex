@@ -1,0 +1,67 @@
+% !TEX program = lualatex
+% Lineae 项目模板 · 中文个人简历 · CC0-1.0
+% 人物、单位与经历均为虚构示例。投递前请替换联系方式和作品集链接。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=22mm]{geometry}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{ink}{HTML}{125C61}
+\ctexset{section={format=\large\sffamily\bfseries\color{ink}\raggedright,
+  beforeskip=1.2em,afterskip=0.55em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+
+\begin{document}
+
+{\Huge\bfseries 沈知夏}\hfill{\large\sffamily 用户研究实习生}
+
+\medskip
+杭州\quad 1XX~XXXX~XXXX\quad
+\href{mailto:zhixia@example.org}{zhixia@example.org}\hfill
+\href{https://example.org/zhixia}{作品集\enspace example.org/zhixia}
+
+\smallskip
+{\color{ink}\hrule height 1.2pt}
+
+\section*{教育背景}
+
+\textbf{云浦大学}\quad 工业设计专业，本科\hfill 2023.09 -- 2027.06（预计）
+
+主修人机交互、设计心理学、统计基础与服务设计。研究方向为公共空间中的信息设计。
+
+\section*{实习经历}
+
+\textbf{澄湾出行}\quad 乘客体验组，用户研究实习生\hfill 2026.07 -- 2026.09
+
+\begin{itemize}
+  \item 在 3 个换乘站跟随 12 位乘客走完出站路线，记录停步和回头的位置。发现两处指示牌只写了街道名，乘客难以据此判断公交站在哪一侧。
+  \item 与设计师制作两版出口地图，将 16 位新乘客随机分成两组，每组 8 人。在限时找站任务中，原版组有 4 人选对出口，标出站名的新版组有 7 人选对。
+  \item 整理测试录像的时间索引，把 5 个常见误读点标在地图上，供设计师逐项修改。
+\end{itemize}
+
+\section*{项目经历}
+
+\textbf{自习室预约改版}\quad 校园服务设计课，研究负责人\hfill 2026.03 -- 2026.06
+
+\begin{itemize}
+  \item 访谈 10 位同学，把预约失败的经历按操作步骤归类，发现有人把提交申请当成了预约成功，直到入场才知道还要确认。
+  \item 设计包含候补、确认和超时三种状态的交互原型。邀请 6 人复测，其中 5 人能在无提示的情况下找到确认入口，另 1 人需要提示才能从通知列表进入。
+\end{itemize}
+
+\textbf{晚场观众如何找到座位}\quad 独立调研\hfill 2025.10 -- 2025.12
+
+\begin{itemize}
+  \item 观察 4 场校园演出，绘制从检票口到座位的行走路线。将纸票上的楼层和排号分行排列，制作等比例样票，在剧场入口测试暗光下的辨认效果。
+\end{itemize}
+
+\section*{方法与技能}
+
+\textbf{研究}\quad 能独立编写访谈提纲、主持可用性测试，并对开放式回答进行主题编码。
+
+\textbf{工具}\quad 使用 Figma 制作交互原型，使用 Python 和 Excel 整理问卷与观察记录。
+
+\textbf{语言}\quad 普通话为母语，能用英语阅读研究论文并撰写访谈摘要。
+
+\end{document}

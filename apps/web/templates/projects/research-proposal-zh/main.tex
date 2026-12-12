@@ -1,0 +1,115 @@
+% !TEX program = lualatex
+% Lineae 项目模板 · 科研项目申请书 · CC0-1.0
+% 申请人、预算和试验方案均为示例，验收指标为拟定目标。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+\definecolor{accent}{HTML}{8B3727}
+\ctexset{
+  section/format=\large\bfseries\raggedright\color{accent},
+  section/number=\chinese{section},
+  section/aftername=、
+}
+\renewcommand{\arraystretch}{1.22}
+
+\title{{\large 大学生科研项目申请书}\\[0.5em]\textcolor{accent}{\bfseries 教室温湿度记录器的分批上传节能研究}}
+\author{项目负责人 \quad 陈久安 \qquad 指导教师 \quad 顾宜}
+\date{2027 年 3 月至 8 月 \qquad 申请经费 3\,600 元}
+
+\setlength{\tabcolsep}{12pt}
+\setlength{\belowcaptionskip}{4pt}
+
+\begin{document}
+\pagestyle{plain}
+\maketitle
+
+\begin{abstract}
+教室环境月报需要逐分钟的温湿度记录，但允许数据延迟几分钟抵达。
+本项目拟保持每分钟采样一次，比较逐条上传与每五条合并上传的整机耗电量。
+通过六台样机的交叉试验，确定节约的通信耗电能否抵消缓存和补传的开销，
+并给出适用于教室日常记录的上传策略。
+\end{abstract}
+
+\section{立项依据}
+
+电池供电的记录器每次联网都要唤醒无线模块。若仅在发送时测量电流，
+就会漏掉待机、写入缓存以及连接失败后重试的耗电。即使联网次数减少五分之四，
+也不能据此推断电池能多用多久。本项目以整机连续运行一天所消耗的电荷量为依据，
+同时核查每条记录能否按时送达。
+
+\section{研究方案}
+
+\begin{enumerate}
+  \item \textbf{设置对照。} 六台样机采用相同电源电压、传感器和固件。
+  方案 A 每次采样后立即上传，方案 B 每满五条上传一次。
+  两组均保留未确认的记录，并使用相同的重试规则。
+  \item \textbf{交叉运行。} 在三间教室各放两台样机，随机指定一台先用 A，
+  另一台先用 B。连续运行七天后原地交换策略，再运行七天。
+  每天从首个采样时刻开始计量，切换前核查队列中尚未送达的记录。
+  \item \textbf{配对比较。} 用电流记录仪积分得到每日耗电量，单位为
+  $\mathrm{mA\cdot h}$。对每台样机分别计算两种策略的日均耗电量
+  $Q_A$ 和 $Q_B$，节电率记为 $(Q_A-Q_B)/Q_A$。
+\end{enumerate}
+
+\section{验收指标}
+
+六台样机节电率的中位数应达到 $20\%$。
+方案 B 下，每台样机七天应采集 $10\,080$ 条记录，
+其中至少 $99.5\%$ 须在采样后六分钟内送达。
+按设备编号和采样序号去重，缺失与超时均计入未达标条数。
+
+\newpage
+\section{工作计划与分工}
+
+陈久安调试样机，罗青测量电流并分析数据，唐梨布置现场并管理接收日志。
+指导教师在台架测试结束后复核测量方法和验收条件。
+
+\begin{table}[htbp]
+  \centering
+  \caption{六个月工作安排}
+  \begin{tabular}{lll}
+    \toprule
+    时间 & 主要工作 & 阶段成果 \\
+    \midrule
+    3 月 & 确认场地，确定时间戳格式 & 试验方案与记录表 \\
+    4 月 & 组装样机，实现两种上传策略 & 六台样机与固件源码 \\
+    5 月 & 校验电流读数，测试断网补传 & 校验记录与故障清单 \\
+    6 月 & 完成两轮各七天的现场测试 & 电流曲线与接收日志 \\
+    7 月 & 配对分析，复查异常日期 & 分设备结果与分析脚本 \\
+    8 月 & 整理复现实验所需材料 & 结题报告与部署说明 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{经费预算}
+
+实验室提供电源和主机。租用两台三通道仪器同步记录六台样机的电流。
+
+\begin{table}[htbp]
+  \centering
+  \caption{申请经费明细（人民币元）}
+  \begin{tabular}{lrrr}
+    \toprule
+    用途 & 数量 & 单价 & 金额 \\
+    \midrule
+    无线主控板与温湿度模块 & 6 套 & 180 & 1080 \\
+    外壳、固定支架与线材 & 6 套 & 70 & 420 \\
+    三通道电流记录仪租赁 & 2 台月 & 900 & 1800 \\
+    台架校验用精密电阻 & 1 批 & 300 & 300 \\
+    合计 & & & 3600 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{风险与成果使用}
+
+每天对齐设备与接收主机的时钟，单独标记网络中断时段。
+断网造成的迟到记录仍计入验收统计。若仪器漏记电流，则保留原始日志，
+在同一教室对两种策略各补测一天，并在报告中注明替换原因。
+
+交付材料将列出每台设备的节电率和按时送达比例。若任一指标未达标，
+保留逐条上传作为默认配置。即使两项都达标，也不将分批方案用于实时告警。
+
+\end{document}

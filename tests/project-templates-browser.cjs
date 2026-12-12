@@ -14,6 +14,13 @@ const colors = {
     workspace:'rgb(22, 22, 22)', panel:'rgb(38, 38, 38)', control:'rgb(51, 51, 51)', ink:'rgb(237, 237, 237)' },
 };
 
+async function checkWordmark(start,scheme) {
+  const wordmark=start.locator('.start-brand img:visible');
+  assert.equal(await wordmark.count(),1);
+  assert.equal(await wordmark.getAttribute('src'),'./assets/brand/lineae-new-'+scheme+'.png');
+  await wordmark.evaluate(img=>img.decode());
+}
+
 async function applySystemAppearance(page, scheme) {
   await page.emulateMedia({colorScheme:scheme});
   await page.waitForFunction(scheme=>document.documentElement.dataset.theme===scheme,scheme);
@@ -36,7 +43,7 @@ const server=createServer(async(req,res)=>{
   const path=resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));
   if(!path.startsWith(root+sep))return res.writeHead(403).end();
   try{
-    res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.json':'application/json','.tex':'text/plain','.bib':'text/plain'}[extname(path)]??'application/octet-stream');
+    res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml','.json':'application/json','.tex':'text/plain','.bib':'text/plain'}[extname(path)]??'application/octet-stream');
     res.end(await readFile(path));
   }catch{res.writeHead(404).end();}
 });
@@ -59,43 +66,69 @@ const server=createServer(async(req,res)=>{
     });
 
     const start=page.locator('#start-page');
-    const templates=start.locator('#start-project-templates');
+    const templates=start.locator('[data-kind=project][data-template-id]');
     await openTemplates(page);
     assert.equal(await page.locator(':focus').getAttribute('data-start-action'),'blank');
-    const actionOrder=['blank','new-project','file','project'];
-    assert.deepEqual(await start.locator('.start-actions button').evaluateAll(nodes=>nodes.map(node=>node.dataset.startAction)),actionOrder);
+    const actionOrder=['blank','blank-options','library','file','file-options'];
+    assert.deepEqual(await start.locator('.start-cards button:visible').evaluateAll(nodes=>nodes.map(node=>node.dataset.startAction)),actionOrder);
     for(const action of actionOrder.slice(1)){
       await page.keyboard.press('Tab');
-      assert.equal(await page.locator(':focus').getAttribute('data-start-action'),action);
+      const focused=page.locator(':focus');
+      assert.equal(await focused.getAttribute('data-start-action'),action);
+      assert.equal(await focused.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+      assert.equal(await focused.evaluate(el=>getComputedStyle(el.closest('.start-card')).outlineStyle),'solid');
     }
-    await page.keyboard.press('Tab');
-    assert.equal(await page.locator(':focus').getAttribute('data-template-id'),'report-xetex');
-    assert.equal(await start.locator('#start-library-title').textContent(),'Single-file templates');
+    for(const [toggle,option] of [['blank-options','new-project'],['file-options','project']]){
+      await start.locator('[data-start-action='+toggle+']').focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await page.locator(':focus').getAttribute('data-start-action'),option);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator(':focus').getAttribute('data-start-action'),toggle);
+    }
+    await start.locator(".start-recent").focus();
     await page.mouse.move(0,0);
     for (const scheme of ['dark','light']) {
       await applySystemAppearance(page,scheme);
-      const { workspace, control, ink, selected }=colors[scheme];
-      assert.deepEqual(await readColors(start.locator('[data-start-action=blank]')),[control,ink],scheme+': blank document uses the ordinary control colors');
+      const { workspace, ink, selected }=colors[scheme];
+      for(const current of ['recent','home']){
+        await start.locator('[data-start-action='+current+']').click();
+        const selectedIcon=start.locator('.start-nav [aria-current] svg');
+        assert.equal(await selectedIcon.evaluate(el=>getComputedStyle(el).fill),
+          scheme==='dark'?'rgb(134, 172, 140)':'rgb(62, 96, 68)');
+        const other=current==='recent'?'home':'recent';
+        assert.equal(await start.locator('[data-start-action='+other+'] svg').evaluate(el=>getComputedStyle(el).fill),'none');
+      }
+      await start.locator('.start-recent').focus();
+      await checkWordmark(start,scheme);
+      const actionInk=scheme==='light'?'rgb(35, 43, 39)':ink;
+      const ordinaryFill=scheme==='light'?'rgb(255, 255, 255)':workspace;
+      assert.deepEqual(await readColors(start.locator('.start-card').first()),[ordinaryFill,actionInk]);
       assert.deepEqual(await readColors(page.locator('html')),[workspace,ink],scheme+': workspace and ink are neutral');
-      assert.deepEqual(await readColors(start.locator('[data-start-action=file]')),[control,ink],scheme+': ordinary actions are neutral');
+      assert.deepEqual(await readColors(start.locator('.start-card').last()),[ordinaryFill,actionInk],scheme+': ordinary actions are neutral');
       const home=page.locator('.tools.home-ribbon[data-ribbon-page=home]');
       for(const selector of ['[data-ribbon-group=paragraph] button[aria-pressed=true]','.style-card[aria-pressed=true]']){
         assert.deepEqual(await readColors(home.locator(selector).first()),[selected,ink],scheme+': active Home command uses the theme selection colors');
       }
       assert.deepEqual(await readColors(home.locator('.rb-find')),['rgba(0, 0, 0, 0)',ink]);
     }
-    await templates.locator('[data-template-id]').first().waitFor();
-    const tiles=await start.locator('.start-templates .tex-template').evaluateAll(nodes=>nodes.map(node=>{
+    await start.locator('[data-start-action=library]').click();
+    assert.equal(await start.locator('h1').textContent(),'Template library');
+    await templates.first().waitFor();
+    for(const scheme of ['dark','light']){
+      await applySystemAppearance(page,scheme);
+      await checkWordmark(start,scheme);
+    }
+    const tiles=await start.locator('[data-template-id] .start-cover').evaluateAll(nodes=>nodes.map(node=>{
       const {width,height}=node.getBoundingClientRect();
       return {width,height};
     }));
     assert.equal(tiles.length,catalog.templates.length+2);
-    assert.ok(Math.abs(tiles[0].width/tiles[0].height-210/297)<0.001,'Template cards use A4 proportions');
+    assert.ok(Math.abs(tiles[0].width/tiles[0].height-198/207)<0.001,'Cover panels match the design proportions');
     assert.ok(tiles.every(({width,height})=>width===tiles[0].width&&height===tiles[0].height),'Both template groups use the same card size');
     await page.setViewportSize({width:390,height:620});
     const mobileLayout=await start.evaluate(dialog=>{
-      const body=dialog.querySelector('.start-content');
-      const footer=dialog.querySelector('.start-bottom').getBoundingClientRect();
+      const body=dialog.querySelector('.start-library-panel');
+      const footer=dialog.querySelector('[data-library-back]').getBoundingClientRect();
       return {
         fits:footer.bottom<=innerHeight,
         scrollsVertically:body.scrollHeight>body.clientHeight,
@@ -104,14 +137,21 @@ const server=createServer(async(req,res)=>{
     });
     assert.deepEqual(mobileLayout,{fits:true,scrollsVertically:true,fitsHorizontally:true});
     await page.setViewportSize({width:1440,height:1000});
-    const cards=await templates.locator('[data-template-id]').evaluateAll(async nodes=>{
-      await Promise.all(nodes.map(node=>node.querySelector('img').decode()));
+    const firstRow=['business-plan-zh','formal-letter-en','technical-manual-zh','critical-reading-zh','physics-lab-zh'];
+    const recommended=[...firstRow.map(id=>catalog.templates.find(t=>t.id===id)),...catalog.templates.filter(t=>!firstRow.includes(t.id))];
+    const cards=await templates.evaluateAll(async nodes=>{
+      // Include offscreen covers in this asset check even when the grid defers them.
+      await Promise.all(nodes.map(node=>{
+        const img=node.querySelector('img');
+        img.loading='eager';
+        return img.decode();
+      }));
       return nodes.map(node=>{
       const image=node.querySelector('img');
-      return [node.dataset.templateId,node.querySelector('.tex-template-name').textContent,image.getAttribute('src'),image.naturalWidth];
+      return [node.dataset.templateId,node.querySelector('.start-tile-name').textContent,image.getAttribute('src'),image.naturalWidth];
       });
     });
-    assert.deepEqual(cards.map(([id])=>id),catalog.templates.map(template=>template.id),'Start page lists the project catalog');
+    assert.deepEqual(cards.map(([id])=>id),recommended.map(template=>template.id),'Start page lists the project catalog');
     for(const [id,,src,width] of cards){
       const template=catalog.templates.find(entry=>entry.id===id);
       assert.equal(src,template.preview);
@@ -120,6 +160,8 @@ const server=createServer(async(req,res)=>{
 
     for(const template of catalog.templates){
       await start.locator('[data-template-id="'+template.id+'"]').click();
+      assert.equal(await start.locator('.start-name input').inputValue(),template.entry);
+      await start.locator('[data-create-template]').click();
       await start.waitFor({state:'hidden'});
       await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='main.tex');
       assert.equal(await page.locator('[data-source-mode=body]').getAttribute('aria-pressed'),'true',template.id+': opens in Document mode');
@@ -164,6 +206,7 @@ const server=createServer(async(req,res)=>{
       if(template.id!==catalog.templates.at(-1).id){
         page.once('dialog',dialog=>dialog.accept());
         await openTemplates(page);
+        await start.locator('[data-start-action=library]').click();
         await start.locator('[data-template-id]').first().waitFor();
       }
     }

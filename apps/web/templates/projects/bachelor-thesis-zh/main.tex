@@ -1,0 +1,171 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 本科论文通用排版。校名、署名和观测均为虚构示例。用 LuaLaTeX 编译两遍。
+\documentclass[UTF8,fontset=fandol,12pt,a4paper]{ctexart}
+\usepackage[margin=30mm]{geometry}
+\usepackage{booktabs,xcolor}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+\definecolor{ink}{HTML}{194C46}
+\ctexset{section={format=\Large\bfseries\raggedright\color{ink},
+  number=\chinese{section},aftername=、},
+  subsection={format=\large\bfseries\raggedright,number=\arabic{subsection},aftername=.\quad}}
+\renewcommand{\arraystretch}{1.35}
+\setcounter{tocdepth}{1}
+\begin{document}
+\begin{titlepage}
+\centering
+{\Large 北湾文理学院\par}
+\vspace{7mm}
+{\color{ink}\rule{\linewidth}{1.3pt}\par}
+
+\bigskip
+
+{\large 2026 届本科毕业论文\par}
+\vspace{32mm}
+{\Huge\bfseries\color{ink} 自习室座位的实际利用率\par}
+
+\bigskip
+
+{\Large 基于三轮定时巡查的个案分析\par}
+
+\bigskip
+
+{\large Measuring Seat Use in a Campus Study Room\par}
+\vfill
+\begin{tabular}{@{}l@{\hspace{14mm}}l@{}}
+\toprule
+院系 & 公共管理学院 \\
+专业 & 公共事业管理 \\
+作者 & 宋秋禾 \quad 202204018 \\
+指导教师 & 江亭 \quad 讲师 \\
+\bottomrule
+\end{tabular}
+\vfill
+二〇二六年六月
+\end{titlepage}
+
+\pagenumbering{Roman}
+
+\section*{摘\quad 要}
+
+读者进门找座时，桌面有书的空椅子常被视为已有归属。研究以一间设有四十个座位的自习室为例，比较两种统计口径对空间利用率的影响。三轮模拟巡查共得到一百二十条座位记录，其中八十四条有人就座，十八条仅见物品。若将后者一并算入，利用率便从百分之七十升至百分之八十五。本文建议同时公布就座率与空桌率，并单独记录暂时无人但放有物品的座位。
+
+\noindent\textbf{关键词}\quad 自习室；座位利用率；定时观察
+
+\section*{Abstract}
+
+An empty chair beside an open notebook may look unavailable to a reader. We distinguish seated readers, unattended belongings and clear desks in three simulated counts of a forty-seat study room. Of 120 observations, 84 show a seated reader and 18 show belongings alone. Counting both as use raises the estimate from 70 to 85 percent. Reporting the share of clear desks separately makes the estimate more useful to arriving readers.
+
+\noindent\textbf{Keywords}\quad study room, seat use, observation
+\tableofcontents
+
+\clearpage
+
+\pagenumbering{arabic}
+
+\section{问题的提出}
+
+自习室管理员关心此刻有多少人在读书，刚到门口的同学却想知道哪里可以坐。若一张桌上只放着水杯，这两个问题就会给出不同的答案。一间教室即便还有十把空椅子，也可能只剩下两张空桌。
+
+本文用一组可复算的模拟记录，检验把物品算作使用痕迹会使利用率相差多少。研究范围限定在同一间自习室，不对个人离席的原因作判断。
+
+\section{巡查方法}
+
+\subsection{观察单位}
+
+室内共有五排书桌，每排八席。观察者从靠门一排开始，沿固定方向依次查看各席。每轮每席只记一次，同一席在不同轮次的状态分别计数。三轮观察共形成 $40\times 3=120$ 个座次。
+
+\subsection{分类规则}
+
+以椅子及其正前方桌面为一个单元，依照表~\ref{tab:codes} 逐项判定。若读者坐在椅子上，桌面是否有物品不影响分类。巡查仅记录状态，不拍照，不抄录书名和姓名。
+
+\begin{table}[ht]
+\centering
+\caption{按先后顺序判断座位状态}\label{tab:codes}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+代码 & 名称 & 现场判据 \\
+\midrule
+A & 有人就座 & 椅子上有人 \\
+B & 仅有物品 & 无人就座，桌椅上有私人物品 \\
+C & 空桌空椅 & 无人就座，桌椅上没有私人物品 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{指标计算}
+
+就座率指 A 类占全部座次的比例，留有使用痕迹的比例则将 A、B 两类相加后再除以总数。两者之差正好等于 B 类比例。空桌率由 C 类单独计算，不需要推测物品的主人何时返回。
+
+\clearpage
+
+\section{观察结果}
+
+表~\ref{tab:counts} 列出各轮计数。下午两点的就座人数最多，空桌最少。晚上七点虽然比上午多两人就座，但放有物品的空位也少了两席，因此两个时点的空桌数相同。
+
+\begin{table}[ht]
+\centering
+\caption{同一工作日的模拟巡查记录（单位为座次）}\label{tab:counts}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+开始时间 & A & B & C & 就座率 & 空桌率 \\
+\midrule
+09:00 & 25 & 6 & 9 & 62.5\% & 22.5\% \\
+14:00 & 32 & 8 & 0 & 80.0\% & 0.0\% \\
+19:00 & 27 & 4 & 9 & 67.5\% & 22.5\% \\
+\midrule
+合计 & 84 & 18 & 18 & 70.0\% & 15.0\% \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{两种口径的差距}
+
+三轮合并后，按有人就座计算为 $84/120=70\%$，再计入物品则为 $102/120=85\%$，相差 15 个百分点。差距最大的一轮出现在下午，为 $8/40=20\%$，即 20 个百分点。
+
+\subsection{对信息发布的启示}
+
+若只公布下午的就座率，来访者可能以为仍有八席可用。把同一条消息写成“32 席有人，8 席仅有物品，空桌 0 席”，读者就能据此决定是否前往其他阅览室。
+
+\section{结论与局限}
+
+就座率可以描述空间中人的数量，空桌率更贴近到访者选座时看到的情况。建议按时点并列报告两项指标，同时保留三类原始计数以便核查。
+
+本例只有一天的三个观察时点，同一席可能重复出现，无法由此估计全天使用时长。后续可在不同星期重复巡查，并登记每轮起止时间，检查巡查耗时对结果的影响。
+
+\clearpage
+
+\section*{参考资料}
+
+\addcontentsline{toc}{section}{参考资料}
+% 正式提交时请按院系规范补入真实文献，以下仅展示自编材料的著录方式。
+\begin{enumerate}
+\item 宋秋禾．阅览座位状态编码表．自编观察工具，2026．见表~\ref{tab:codes}。
+\item 宋秋禾．北湾自习室单日巡查汇总．模拟数据，2026．见表~\ref{tab:counts}。
+\end{enumerate}
+
+\section*{附录\quad 巡查记录的复核}
+
+\addcontentsline{toc}{section}{附录\space 巡查记录的复核}
+原始记录每行对应一排，按从左至右的顺序写八个代码。以下为下午两点一轮的记录。复核时先数每排的字符，再按列汇总，以免漏席后仍误把本轮分母写成四十。
+
+\begin{center}
+\begin{tabular}{@{}clrrr@{}}
+\toprule
+排号 & 座位 1 至 8 & A & B & C \\
+\midrule
+1 & \texttt{AABAABAA} & 6 & 2 & 0 \\
+2 & \texttt{AAAAABAA} & 7 & 1 & 0 \\
+3 & \texttt{BAAAAABA} & 6 & 2 & 0 \\
+4 & \texttt{ABAAAAAA} & 7 & 1 & 0 \\
+5 & \texttt{AAABAAAB} & 6 & 2 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{致谢}
+
+\addcontentsline{toc}{section}{致谢}
+感谢试读同学在初稿旁写下“空椅子能坐吗”。这句追问让我重新区分桌面的状态与人的去向，也促使我把三类计数都保留在结果表中。
+\end{document}

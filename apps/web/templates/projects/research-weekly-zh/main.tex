@@ -1,0 +1,70 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 周次、样本和测量指标均为示例。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,top=19mm,bottom=22mm,left=23mm,right=23mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{ink}{HTML}{253551}
+\definecolor{pale}{HTML}{ECF0F7}
+\ctexset{section={format=\large\sffamily\bfseries\color{ink},
+  beforeskip=1.1em,afterskip=0.5em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.26}
+\pagestyle{empty}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{ink} 光照条件与文本识读\hfill 2026 年 11 月 9 日至 13 日}\par
+{\Huge\bfseries 科研周报}\par
+{\small 项目阶段\enspace 预实验\qquad 汇报人\enspace 研究助理}\par
+\vspace{4pt}{\color{ink}\hrule height 0.75pt}
+
+\section*{本周进展}
+
+本周完成了第一轮识读时间预实验。12 位参与者均在两种照度下读完等长文本，
+每人先在哪种照度下阅读由预先排定的顺序决定，两种顺序各安排 6 人。
+计时从文字出现开始，到参与者按下结束键为止。原始记录、文本版本和
+测试顺序已经归档，供下周复核。
+
+\section*{结果与记录}
+
+\begin{tabularx}{\linewidth}{@{}p{22mm}rrX@{}}
+\toprule
+\textbf{照度} & \textbf{完整记录数} & \textbf{用时中位数} & \textbf{备注} \\
+\midrule
+200 勒克斯 & 12 & 47 秒 & 含一条通知打断的记录，已标注。 \\
+500 勒克斯 & 12 & 43 秒 & 无中断记录。 \\
+\bottomrule
+\end{tabularx}
+
+当前中位数用于检查量级和计时流程。正式比较前应以同一个人的两次用时
+计算差值，并按测试顺序查看是否存在练习效应。
+
+\section*{待确认的问题}
+
+200 勒克斯条件下有 1 次测试被设备通知打断。已保留原始计时并注明打断原因。
+需要在预实验复盘时确定是否补做这次测量，并把相同处理规则写入下一版流程。
+
+\section*{下周计划}
+
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+\toprule
+\textbf{日期} & \textbf{工作与交付} & \textbf{负责角色} \\
+\midrule
+11 月 16 日 & 复核 24 条记录并提交逐人差值表。 & 数据整理 \\
+11 月 18 日 & 关闭通知后跑一轮设备自检，更新测试清单。 & 实验执行 \\
+11 月 20 日 & 讨论中断记录处理和第二轮顺序分配。 & 小组负责人 \\
+\bottomrule
+\end{tabularx}
+
+\vspace{7pt}
+\setlength{\fboxsep}{7pt}
+\noindent\colorbox{pale}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \small\textbf{随周报归档}\quad 原始计时表、照度核对表、文本编号与测试顺序表。}}
+
+\end{document}

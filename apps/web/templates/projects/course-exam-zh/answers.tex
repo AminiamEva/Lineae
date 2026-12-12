@@ -1,0 +1,57 @@
+% SPDX-License-Identifier: CC0-1.0
+% Lineae 原创模板 · 线性代数试卷参考答案与评分标准
+\begin{center}
+  {\LARGE\bfseries 参考答案与评分标准}\par
+  \smallskip
+  线性代数期末试卷\qquad 满分 100 分
+\end{center}
+
+\section*{一、单项选择题（24 分）}
+
+\begin{center}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    题号 & 1 & 2 & 3 & 4 \\
+    \midrule
+    答案 & B & C & C & A \\
+    分值 & 6 & 6 & 6 & 6 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\section*{二、解答题（76 分）}
+中间步骤等价时按对应分值评分。
+
+\noindent\textbf{5. 方程组（20 分）}\par
+\begin{itemize}
+  \item 把增广矩阵化为
+    $\left(\begin{array}{ccc|c}1&1&1&2\\0&1&2&1\\0&0&0&0\end{array}\right)$
+    或等价的阶梯形矩阵。（8 分）
+  \item 取 $x_3=t$，得到
+     $(x_1,x_2,x_3)=(1,1,0)+t(1,-2,1)$，$t\in\mathbb R$。（8 分）
+  \item 给出齐次方程组的基础解系 $\{(1,-2,1)^{\mathsf T}\}$
+    或其等价基。（4 分）
+\end{itemize}
+
+\noindent\textbf{6. 最小二乘拟合（26 分）}\par
+\begin{itemize}
+  \item 写出
+    $X=\begin{pmatrix}1&0\\1&1\\1&2\end{pmatrix}$ 和
+    $\mathbf y=\begin{pmatrix}1\\2\\2\end{pmatrix}$（4 分），得到正规方程
+    $\begin{pmatrix}3&3\\3&5\end{pmatrix}
+      \begin{pmatrix}a\\b\end{pmatrix}=\begin{pmatrix}5\\6\end{pmatrix}$（4 分）。
+  \item 求得 $a=7/6,\ b=1/2$。（各 5 分）
+  \item 残差为 $(-1/6,1/3,-1/6)^{\mathsf T}$（5 分），其平方和为 $1/6$（3 分）。
+\end{itemize}
+
+\noindent\textbf{7. 矩阵迭代（30 分）}\par
+\begin{itemize}
+  \item 得到 $\lambda_1=1,\ \lambda_2=1/2$（6 分）。
+    对应的特征向量可取 $v_1=(1,1)^{\mathsf T}$ 和
+    $v_2=(1,-1)^{\mathsf T}$（8 分）。
+  \item 分解 $x_0=50v_1+30v_2$（4 分），得到
+    $x_k=50v_1+30(1/2)^k v_2$（5 分）。
+  \item 分量差的绝对值是 $60(1/2)^k$（3 分）。它随 $k$ 递减，
+    当 $k=3$ 时为 $7.5$，当 $k=4$ 时为 $3.75$，故首次满足条件的整数为
+    $k=4$（4 分）。
+\end{itemize}

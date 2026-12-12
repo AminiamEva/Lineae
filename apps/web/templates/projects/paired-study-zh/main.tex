@@ -1,0 +1,69 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 教学用模拟数据。各队均在两种条件下完成等量任务。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[hmargin=26mm,top=22mm,bottom=25mm]{geometry}
+\usepackage{booktabs,xcolor,amsmath}
+\definecolor{slate}{HTML}{304A66}
+\definecolor{wash}{HTML}{EFF3F8}
+\ctexset{section={format=\bfseries\large\color{slate},beforeskip=13pt,afterskip=5pt}}
+\pagestyle{plain}
+\begin{document}
+
+\begin{center}
+{\sffamily\color{slate}劳动与组织研究 \qquad 实证短文}\par
+\bigskip
+{\LARGE\bfseries 分区色标能否缩短图书分拣时间？}\par
+\medskip
+馆藏流程研究小组
+\end{center}
+
+\noindent\colorbox{wash}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{
+\smallskip\small
+\textbf{目的}\quad 估计在文字标签上增加分区色标后，分拣一车图书能节省多少时间。\par
+\textbf{设计}\quad 八个小组各用两种标签完成一次任务，按组内时间差进行配对分析。\par
+\textbf{发现}\quad 模拟记录中有六组用时缩短，一组持平，一组延长，平均每车节省 15 秒。\par
+\smallskip}}
+\smallskip
+
+\noindent\textbf{关键词}\quad 图书分拣；配对设计；顺序效应
+
+\section{样本与任务}
+
+每组需要把一车书分到四个书箱。两车各装四十册，每个分区各十册，书目不同。第一车都用甲书目，第二车都用乙书目。我们用抽签模拟分配顺序，四组先用纯文字标签，另四组先用带色标的文字标签。每组两次任务间休息十分钟。
+
+计时从拿起第一册开始，到全部书籍进入正确书箱为止。错放后的纠正时间也计入总时长。分析单位为小组，每组权重相同。
+
+\section{配对结果}
+
+\begin{table}[ht]
+\centering
+\caption{八组模拟用时（秒）及组内节省量}\label{tab:paired}
+\medskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrrr@{}}
+\toprule
+顺序 & \multicolumn{4}{c}{先用纯文字} & \multicolumn{4}{c}{先用色标} & 全部 \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+组别 & A & B & C & D & E & F & G & H & 均值 \\
+\midrule
+纯文字 & 180 & 210 & 195 & 205 & 185 & 200 & 225 & 200 & 200 \\
+加色标 & 160 & 180 & 195 & 185 & 195 & 190 & 185 & 190 & 185 \\
+\midrule
+节省量 & 20 & 30 & 0 & 20 & $-10$ & 10 & 40 & 10 & 15 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+对第 $i$ 组，用纯文字用时 $T_i$ 减去加色标用时 $C_i$。表~\ref{tab:paired} 中八个差值的总和为 120 秒，故平均节省量为
+\[
+  \overline{d}=\frac{1}{8}\sum_{i=1}^{8}(T_i-C_i)=15\ \text{秒} .
+\]
+差值排序后，中间两项为 10 和 20 秒，中位数同为 15 秒。与纯文字条件下的平均用时相比，平均节省量占 $15/200=7.5\%$。
+
+\section{敏感性分析与局限}
+
+先用纯文字的四组平均节省 17.5 秒，先用色标的四组平均节省 12.5 秒。若只看前四组，可能把第二次操作的熟练程度也算进色标的效果。去掉节省最多的 G 组后，剩余七组平均仍节省约 11.4 秒。
+
+这组模拟数据只能演示配对比较。书目与轮次固定绑定，无法分开估计书目难度和练习效应。正式试验可独立打乱书目与标签的使用顺序，同时记录错放次数。
+\end{document}

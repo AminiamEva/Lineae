@@ -1,0 +1,194 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 数学类博士论文排版示例。署名与机构均虚构，文中命题供演示证明格式，不主张首创。
+\documentclass[UTF8,fontset=fandol,12pt,a4paper,oneside,openany]{ctexbook}
+\usepackage[margin=30mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,xcolor}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+\newtheorem{theorem}{定理}[chapter]
+\newtheorem{lemma}[theorem]{引理}
+\newtheorem{corollary}[theorem]{推论}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{定义}
+\renewcommand{\proofname}{证明}
+\ctexset{chapter={format=\LARGE\bfseries\raggedright,
+  aftername=\par\medskip,nameformat=\large\mdseries,beforeskip=0pt,afterskip=16pt},
+  section={format=\large\bfseries\raggedright}}
+\definecolor{wine}{HTML}{752C40}
+\renewcommand{\arraystretch}{1.35}
+\setcounter{tocdepth}{1}
+\begin{document}
+\begin{titlepage}
+\noindent{\large 望津大学\quad 数学科学学院}\hfill 运筹学与控制论\par
+
+\bigskip
+
+{\color{wine}\hrule height 2pt}
+\vspace{27mm}
+\noindent{\Large 博士学位论文}\par
+
+\vspace{14mm}
+\noindent{\Huge\bfseries\color{wine} 离散直线上的等半径覆盖}\par
+
+\bigskip
+
+\noindent{\LARGE 最少中心数与受限选址}\par
+
+\bigskip
+
+\noindent{\Large Equal-Radius Covering on a Discrete Line}\par
+
+\smallskip
+
+\noindent{\large Minimum Counts and Restricted Center Locations}\par
+
+\vfill
+\noindent
+\begin{tabular}{@{}ll@{}}
+博士研究生 & 夏景澄 \\
+指导教师 & 林知远 教授 \\
+学位类别 & 理学博士 \\
+提交日期 & 二〇二六年六月 \\
+\end{tabular}\par
+
+\bigskip
+
+{\color{wine}\hrule height 0.7pt}
+\end{titlepage}
+\frontmatter
+
+\chapter{摘要}
+
+一排连续编号的站点需要布设服务中心。每个中心能覆盖左右各若干站，部分站点允许接受服务，却无法安装设备。本文研究两个问题：给定服务半径时最少需要多少个中心，以及给定中心数量时服务半径至少多大。
+
+在所有站点均可选的情形下，本文用单个中心的覆盖上限给出计数下界，再把站点分成连续的组，构造达到下界的布点方案。在部分位置禁设中心时，分组构造可能失效。本文从最左未覆盖站点出发，证明选取能覆盖该点的最右可行中心可保持最优性。一个七站算例说明，即使总容量足够，位置限制仍可能增加中心数。
+
+\noindent\textbf{关键词}\quad 区间覆盖；离散选址；交换论证；最坏距离
+
+\section*{Abstract}
+
+Consider a line of equally spaced stops. A center serves all stops within a common integer radius. Some stops require service but cannot host a center. We seek the minimum number of centers for a fixed radius and the smallest radius for a given budget.
+
+When every location is available, a capacity bound is attained by partitioning the line into consecutive blocks. With restricted locations we instead take the leftmost uncovered stop and place a center as far to its right as coverage permits. An exchange argument proves optimality whenever a feasible solution exists. A seven-stop instance shows how restricting the available locations can raise the minimum count.
+
+\noindent\textbf{Keywords}\quad interval covering, facility location, exchange argument
+\tableofcontents
+\mainmatter
+
+\chapter{模型与问题}
+
+\section{服务距离}
+
+沿直线相邻两站的间距取为一个单位。站点从左到右依次编号，每站都需要服务，站外不设中心。距离从站号之差计算，忽略每站需要处理的业务量。目标是限制最远站点到最近中心的距离。
+
+\begin{definition}[覆盖]
+设 $V=\{1,\ldots,n\}$，其中 $n\ge 1$。允许设置中心的站点构成集合 $A\subseteq V$。对非负整数 $r$，中心 $c\in A$ 的覆盖集合为
+\[
+ B_r(c)=\{i\in V:|i-c|\le r\}.
+\]
+若 $C\subseteq A$ 满足 $\bigcup_{c\in C}B_r(c)=V$，称 $C$ 为一组可行覆盖。
+\end{definition}
+
+\section{记号与目标}
+
+\begin{center}
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}ll@{}}
+\toprule
+符号 & 含义 \\
+\midrule
+$n$ & 需要覆盖的站点数 \\
+$r$ & 服务半径，按相邻站点间距计 \\
+$k$ & 允许设置的中心数上限，取正整数 \\
+$m_A(r)$ & 半径固定时最少中心数，无解时取 $+\infty$ \\
+$\rho_A(k)$ & 使用至多 $k$ 个中心所需的最小半径，无解时取 $+\infty$ \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+半径增大时，原有的可行方案仍然可用，因而 $m_A(r)$ 单调不增。固定半径的问题一旦可解，就能通过比较 $m_A(r)$ 与 $k$ 来判断预算是否足够。下一章先求出 $A=V$ 时的显式表达式。
+
+\chapter{自由选址的精确界}
+
+\section{固定服务半径}
+
+\begin{lemma}\label{lem:bound}
+任何可行覆盖都至少需要 $\lceil n/(2r+1)\rceil$ 个中心。
+\end{lemma}
+\begin{proof}
+每个中心至多覆盖自身和左右各 $r$ 站。将各覆盖集合的大小相加，重复覆盖只会增加计数，所以 $n\le |C|(2r+1)$。对商向上取整即得下界。
+\end{proof}
+\begin{theorem}\label{thm:count}
+若 $A=V$，则 $m_V(r)=\lceil n/(2r+1)\rceil$。
+\end{theorem}
+\begin{proof}
+从左向右每 $2r+1$ 站分成一组，末组允许少于这个数。对任一组，记首末站号为 $a,b$，选取 $\lfloor(a+b)/2\rfloor$ 为中心。它到两端的较大距离为 $\lceil(b-a)/2\rceil\le r$，故能覆盖全组。
+
+所用中心数等于组数，恰好达到引理~\ref{lem:bound} 的下界。
+\end{proof}
+
+\section{反求最小半径}
+
+\begin{corollary}
+当 $k\ge 1$ 时，$\rho_V(k)=\lceil(n-k)/(2k)\rceil$。
+\end{corollary}
+\begin{proof}
+由定理~\ref{thm:count}，中心数不超过 $k$ 当且仅当 $n\le k(2r+1)$。解出最小整数 $r$ 即得结论。若 $k\ge n$，括号内的数大于 $-1$ 且不大于零，向上取整仍为零。
+\end{proof}
+以 $n=17$、$k=3$ 为例，半径至少取 3。划分为第 1 至 7 站、第 8 至 14 站及最后三站，中心分别设在 4、11、16 号站即可。
+
+\chapter{受限选址的交换论证}
+
+\section{最右可行中心}
+
+若某组的中点不可选，直接移到附近另一站可能漏掉组的端点。改从最左侧尚未得到服务的站点 $i$ 出发，考虑候选集合
+\[
+ P_i=A\cap\{i-r,\ldots,i+r\}.
+\]
+若集合为空，直接报告无解。否则选 $c=\max P_i$，删去被覆盖的站点，继续处理剩下的后缀。
+
+\begin{theorem}\label{thm:greedy}
+以上规则在有解时返回最少中心数，并且只在无解时报告失败。
+\end{theorem}
+\begin{proof}
+考虑任一次迭代。尚未完成的任务为覆盖从 $i$ 开始的后缀，先前选中的中心均不能覆盖 $i$。如果 $P_i$ 为空，没有任何允许的位置可以服务该站。
+
+若后缀有最优解，其中必有某个中心 $d$ 覆盖 $i$。按构造 $d\le c$，而 $c-r\le i$。对后缀中原由 $d$ 覆盖的任意站 $j$，有
+\[
+ c-r\le i\le j\le d+r\le c+r .
+\]
+因此可以把 $d$ 换为 $c$，不增加中心数，也不会在后缀内遗漏站点。选定 $c$ 后只需处理从 $c+r+1$ 开始的剩余部分。每次至少删去一站，对剩余长度归纳即得最优性。若最终覆盖完成，所选位置本身就证明了可行性。
+\end{proof}
+
+\section{边界条件}
+
+当 $r=0$ 时，每一站都必须允许设点。若 $A$ 非空，半径 $n-1$ 总能使任意一个允许的中心覆盖全线。由单调性可在整数区间 $[0,n-1]$ 上对半径作二分查找。若 $A$ 为空，则任何有限半径均无解。
+
+\chapter{算例、结论与局限}
+
+\section{容量下界何时失效}
+
+取 $n=7$、$r=1$。自由选址只需三个中心，例如 2、5、7 号站。若只禁止 2 号站，仍可用 1、4、7 号站。若再禁止 4 号站，最右可行规则给出表~\ref{tab:run} 的结果。
+\begin{table}[ht]
+\centering
+\caption{禁设 2、4 号站后的逐步选择}\label{tab:run}
+\begin{tabular*}{.92\linewidth}{@{\extracolsep{\fill}}cccc@{}}
+\toprule
+最左未覆盖站 & 候选位置 & 所选中心 & 本轮新增覆盖 \\
+\midrule
+1 & $\{1\}$ & 1 & 1，2 \\
+3 & $\{3\}$ & 3 & 3，4 \\
+5 & $\{5,6\}$ & 6 & 5，6，7 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+这两处禁设仍未增加最少中心数。若进一步禁止 6 号站，第三轮只能选 5 号站，最后还要选 7 号站。依定理~\ref{thm:greedy}，四个中心已是最少。由此可见，仅从中心总容量无法判断受限问题是否可行。
+
+\section{研究结论}
+
+自由选址时，连续分组直接给出达到计数下界的方案。受限选址时，交换论证依赖所有覆盖区间半径相同，保证替换后的右端点不会左移。若各中心有不同半径，中心位置更靠右也可能覆盖得更近，原有证明不能直接沿用。
+
+\section*{复核办法}
+
+在短序列上枚举全部允许中心的子集，逐个检查覆盖条件，记录满足条件的最小子集大小。最后一个例子仅有四处可选，共需检查 $2^4=16$ 个子集，其中每个奇数站都只能由自身覆盖。
+\end{document}

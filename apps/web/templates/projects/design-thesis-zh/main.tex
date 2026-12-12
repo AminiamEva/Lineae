@@ -1,0 +1,61 @@
+% !TEX program = lualatex
+% Lineae 项目模板 · 中文本科毕业设计 · CC0-1.0
+% 非官方通用示例，学校、人物及项目均为虚构。提交前请核对院系要求。
+% 在本目录用 LuaLaTeX 编译 main.tex 两至三遍，生成目录和交叉引用。
+\documentclass[UTF8,12pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=26mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{navy}{HTML}{234B70}
+\ctexset{section={format=\centering\LARGE\bfseries\color{navy}},
+  subsection={format=\raggedright\large\bfseries}}
+\renewcommand{\arraystretch}{1.35}
+\setcounter{tocdepth}{2}
+
+\pagestyle{plain}
+
+\begin{document}
+
+\begin{titlepage}
+  \noindent{\large 云浦大学\quad 设计学院}\hfill 2026 届
+  \par\medskip
+  {\color{navy}\hrule height 1.2pt}
+  \vspace*{30mm}
+
+  \noindent{\Large\bfseries 本科毕业设计说明书}
+  \par\bigskip
+  \noindent{\Huge\bfseries\color{navy} 社区图书角可换式导视牌设计}
+  \par\medskip
+  \noindent{\large Modular Shelf Guide for a Community Reading Room}
+
+  \vfill
+  \noindent
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    专业方向 & 视觉传达设计 \\
+    学生姓名 & 陈禾 \\
+    学号     & 2022040136 \\
+    指导教师 & 方宁 \\
+    成果形式 & 导视牌版样、分类插卡与维护手册 \\
+    \bottomrule
+  \end{tabular}
+
+  \vfill
+  \noindent 2026 年 6 月\hfill 云浦
+\end{titlepage}
+
+\pagenumbering{Roman}
+\input{sections/brief}
+\clearpage
+\input{sections/abstracts}
+\tableofcontents
+
+\clearpage
+\pagenumbering{arabic}
+\input{sections/proposal}
+\clearpage
+\input{sections/deliverables}
+
+\end{document}

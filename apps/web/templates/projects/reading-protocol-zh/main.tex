@@ -1,0 +1,51 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+\documentclass[UTF8,11pt,fontset=fandol]{ctexart}
+\usepackage[a4paper,margin=24mm]{geometry}
+\usepackage{booktabs,tabularx,xcolor}
+\definecolor{plum}{HTML}{6A344D}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.35}
+\newcommand{\stage}[2]{\par\medskip{\large\bfseries\color{plum}#1\quad #2}\par}
+\begin{document}
+\pagestyle{empty}
+{\small 研究计划书 \hfill 阅读行为实验室 \quad 教学样例}\par
+
+{\color{plum}\rule{\linewidth}{2pt}}\par
+
+{\Huge\bfseries 章节路标与资料定位}\par
+
+{\large 同一读者在两种目录条件下的交叉试验}\par
+
+\bigskip
+
+读者翻找说明书时，标题能提示主题，却未必说明答案在哪一页。本研究准备把页边路标添加到目录中，检验读者能否更快找到指定条目，同时保持首次定位的准确率。
+
+\stage{01}{研究问题与判据}
+
+每人分别使用普通目录和附路标目录。主要结局是从展示问题到首次指出页码的时间，单位为秒。次要结局是首次回答正确的比例。若 90 秒仍未指出页码，记录为 90 秒且记错。
+
+\stage{02}{材料与顺序安排}
+
+两份等长的虚构设备手册各设四道定位题。每人只读每份手册一次，两种目录的正文、页码与题干完全一致。招募 24 名读者，以四人一组，随机分入下表四种顺序。
+
+\begin{tabularx}{\linewidth}{@{}cXXr@{}}
+\toprule 顺序 & 第一期 & 第二期 & 计划人数\\\midrule
+一 & 手册甲／普通 & 手册乙／路标 & 6\\
+二 & 手册乙／路标 & 手册甲／普通 & 6\\
+三 & 手册甲／路标 & 手册乙／普通 & 6\\
+四 & 手册乙／普通 & 手册甲／路标 & 6\\\bottomrule
+\end{tabularx}
+
+\stage{03}{配对分析与缺失处理}
+
+每位读者每种条件各得到四次耗时，先取中位数，再计算普通目录减去路标目录的差。报告有效配对人数、差的中位数与四分位距。单列两种条件的错误与超时数，避免把快速猜测算作改进。
+
+\stage{04}{执行日程与交付}
+
+第 1 周制备手册并用四次试做核对题目页码。第 2 至 3 周完成招募与测量，第 4 周锁定原始数据和分析表。试做记录单独保存。若录时中断则标记缺失，同时报告完整配对分析中排除的人数与原因。
+\vfill
+{\small\color{plum}\rule{\linewidth}{.6pt}\par 版本 1.0 \hfill 预登记材料：题库、顺序表、空白记录表与分析约定}
+\end{document}

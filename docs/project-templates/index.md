@@ -1,0 +1,62 @@
+# 本版本新增的 56 个模板
+
+页序对应 60 份模板合订实样。
+
+| 序号 | 模板 | 工程目录 | 起始页 | 页数 | 纸张宽 × 高 | 缩略图页 |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 01 | 大学物理实验报告 | `physics-lab-zh` | 1 | 2 | 210 × 297 | 1 |
+| 02 | 高等数学讲义 | `calculus-notes-zh` | 3 | 2 | 210 × 297 | 1 |
+| 03 | 科研项目申请书 | `research-proposal-zh` | 5 | 2 | 210 × 297 | 1 |
+| 04 | 中文小说 | `novel-zh` | 7 | 3 | 148 × 210 | 2 |
+| 05 | 电路实验报告 | `circuit-lab-zh` | 10 | 2 | 210 × 297 | 1 |
+| 06 | 大学课程试卷 | `course-exam-zh` | 12 | 3 | 210 × 297 | 1 |
+| 07 | 数学建模竞赛论文 | `modeling-paper-zh` | 15 | 3 | 210 × 297 | 1 |
+| 08 | 正式英文信函 | `formal-letter-en` | 18 | 1 | 216 × 279 | 1 |
+| 09 | 中文本科毕业设计 | `design-thesis-zh` | 19 | 5 | 210 × 297 | 2 |
+| 10 | 英文双栏学术论文 | `twocolumn-paper-en` | 24 | 1 | 210 × 297 | 1 |
+| 11 | 中文个人简历 | `resume-zh` | 25 | 1 | 210 × 297 | 1 |
+| 12 | 英文学术简历 | `academic-cv-en` | 26 | 2 | 210 × 297 | 1 |
+| 13 | 中文专题综述 | `narrative-review-zh` | 28 | 1 | 210 × 297 | 1 |
+| 14 | 英文单栏预印本 | `archive-preprint-en` | 29 | 1 | 210 × 297 | 1 |
+| 15 | 英文会议扩展摘要 | `extended-abstract-en` | 30 | 1 | 210 × 297 | 1 |
+| 16 | 数字电子实验报告 | `digital-logic-lab-zh` | 31 | 1 | 210 × 297 | 1 |
+| 17 | 工程设计报告 | `engineering-design-report-zh` | 32 | 1 | 210 × 297 | 1 |
+| 18 | 英文科研技术报告 | `research-technical-report-en` | 33 | 1 | 210 × 297 | 1 |
+| 19 | 大学物理作业 | `physics-homework-zh` | 34 | 1 | 210 × 297 | 1 |
+| 20 | 程序设计作业 | `programming-homework-zh` | 35 | 1 | 210 × 297 | 1 |
+| 21 | 答案解析册 | `worked-solutions-zh` | 36 | 2 | 210 × 297 | 1 |
+| 22 | 本科毕业论文 | `bachelor-thesis-zh` | 38 | 5 | 210 × 297 | 1 |
+| 23 | 硕士学位论文 | `master-thesis-zh` | 43 | 7 | 210 × 297 | 1 |
+| 24 | 毕业论文开题报告 | `thesis-proposal-zh` | 50 | 2 | 210 × 297 | 1 |
+| 25 | 英文求职简历 | `job-resume-en` | 52 | 1 | 216 × 279 | 1 |
+| 26 | 英文个人陈述 | `personal-statement-en` | 53 | 1 | 216 × 279 | 1 |
+| 27 | 会议纪要 | `meeting-minutes-zh` | 54 | 1 | 210 × 297 | 1 |
+| 28 | 科研项目结题总结 | `sediment-closeout-zh` | 55 | 1 | 210 × 297 | 1 |
+| 29 | 研究计划书 | `reading-protocol-zh` | 56 | 1 | 210 × 297 | 1 |
+| 30 | 离散数学课程笔记 | `graph-coursebook-zh` | 57 | 2 | 160 × 230 | 1 |
+| 31 | 中文配对实证研究 | `paired-study-zh` | 59 | 1 | 210 × 297 | 1 |
+| 32 | 英文数学短论文 | `combinatorics-note-en` | 60 | 1 | 210 × 297 | 1 |
+| 33 | 英文数据论文 | `illuminance-data-en` | 61 | 1 | 210 × 297 | 1 |
+| 34 | 中文方法复现论文 | `method-replication-zh` | 62 | 1 | 210 × 297 | 1 |
+| 35 | 文献精读笔记 | `critical-reading-zh` | 63 | 1 | 210 × 297 | 1 |
+| 36 | 分析化学模拟数据报告 | `analytical-chemistry-data-zh` | 64 | 1 | 210 × 297 | 1 |
+| 37 | 软件性能基准测试报告 | `software-performance-benchmark-zh` | 65 | 1 | 210 × 297 | 1 |
+| 38 | 通信信号分析实验报告 | `communication-signal-lab-zh` | 66 | 1 | 297 × 210 | 1 |
+| 39 | 电子设计竞赛报告 | `electronic-design-contest-zh` | 67 | 2 | 210 × 297 | 1 |
+| 40 | 创新创业竞赛计划 | `startup-competition-plan-zh` | 69 | 2 | 210 × 297 | 1 |
+| 41 | 线性代数习题集 | `linear-algebra-exercises-zh` | 71 | 2 | 210 × 297 | 1 |
+| 42 | 英语阅读练习 | `reading-practice-en` | 73 | 2 | 210 × 297 | 1 |
+| 43 | 随堂测验答题卡 | `quiz-answer-sheet-zh` | 75 | 1 | 210 × 297 | 1 |
+| 44 | 离散数学证明作业 | `discrete-proofs-zh` | 76 | 1 | 210 × 297 | 1 |
+| 45 | 英文数学建模竞赛论文 | `modeling-contest-en` | 77 | 3 | 210 × 297 | 1 |
+| 46 | 博士学位论文 | `doctoral-thesis-zh` | 80 | 7 | 210 × 297 | 1 |
+| 47 | 英文毕业论文 | `senior-thesis-en` | 87 | 5 | 216 × 279 | 1 |
+| 48 | 技术手册 | `technical-manual-zh` | 92 | 5 | 148 × 210 | 1 |
+| 49 | 课程教材 | `course-textbook-zh` | 97 | 4 | 170 × 235 | 1 |
+| 50 | 中文散文集 | `essay-collection-zh` | 101 | 4 | 148 × 210 | 1 |
+| 51 | 中文求职信 | `cover-letter-zh` | 105 | 1 | 210 × 297 | 1 |
+| 52 | 科研实习申请 | `research-internship-zh` | 106 | 1 | 210 × 297 | 1 |
+| 53 | 商业计划书 | `business-plan-zh` | 107 | 2 | 210 × 297 | 1 |
+| 54 | 项目提案 | `project-proposal-zh` | 109 | 1 | 210 × 297 | 1 |
+| 55 | 科研周报 | `research-weekly-zh` | 110 | 1 | 210 × 297 | 1 |
+| 56 | 数据分析挑战赛报告 | `demand-challenge-zh` | 111 | 1 | 210 × 297 | 1 |

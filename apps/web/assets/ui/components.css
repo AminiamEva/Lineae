@@ -143,6 +143,42 @@ button,.open { border-radius:var(--ui-button-radius,9px); }
 :where([data-ui-search=icon]) :is(input[type=search],[data-ui-control=search]) { box-shadow:inset 2px 0 var(--lineae-divider); }
 :where([data-ui-search=icon]) [data-ui-control=search]:has(> button):not(:focus-within) > input { inline-size:0; padding-inline:0; border:0; visibility:hidden; }
 
+:where([data-ui-search=compact]) [data-ui-control=search] {
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  gap:var(--ui-search-gap,7px);
+  min-inline-size:0;
+  padding-inline:9px;
+  font:12px/1.4 system-ui,sans-serif;
+}
+:where([data-ui-search=compact]) [data-ui-control=search]:focus-within {
+  outline:2px solid var(--ui-search-focus,var(--lineae-focus));
+}
+:where([data-ui-search=compact]) [data-ui-control=search] > .ui-icon {
+  --ui-icon-size:15px;
+  --ui-icon-color:var(--ui-search-icon,var(--lineae-muted));
+  flex:none;
+  width:var(--ui-icon-size);
+  height:var(--ui-icon-size);
+  color:var(--ui-icon-color);
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.6;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+:where([data-ui-search=compact]) [data-ui-control=search] > input[type=search] {
+  width:100%;
+  min-width:0;
+  min-block-size:0;
+  padding:0;
+  border:0;
+  outline:0;
+  background:transparent;
+  font:inherit;
+}
+
 select,[data-ui-control=select] {
   border:1px solid var(--ui-select-edge,var(--ui-edge));
   border-radius:var(--ui-select-radius,8px);

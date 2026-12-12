@@ -1,0 +1,77 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 编辑时同步核对状态表、测试序列及波形中的匹配位置。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath,booktabs,array,xcolor,tikz}
+\definecolor{logic}{HTML}{214753}
+\definecolor{signal}{HTML}{B4532C}
+\ctexset{section={format=\large\bfseries\color{logic},beforeskip=12pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.19}
+\pagestyle{empty}
+
+\begin{document}
+\noindent{\color{logic}\small\bfseries 数字电子技术实验 \hfill 记录类型：功能仿真}\par
+\vspace{3mm}
+\noindent{\huge\bfseries 可重叠的 101 序列检测器}\par
+\vspace{3mm}
+\noindent 姓名\,\rule{25mm}{0.4pt}\quad 学号\,\rule{27mm}{0.4pt}\quad 日期\,\rule{30mm}{0.4pt}\par
+\noindent\textcolor{logic}{\rule{\linewidth}{1pt}}
+
+\section{观测目标}
+检测器在每个时钟上升沿采样串行输入 $x$。若截至该拍的最近三位为 101，
+同一上升沿更新后的输出 $y$ 为 1，其余各拍为 0。关键在于保留匹配后的末位，
+使输入 10101 在第 3 和第 5 拍各产生一次脉冲。下文数据由状态规则推演。
+
+\section{状态定义与实现}
+令 $S_0$ 表示当前没有匹配前缀，$S_1$ 表示末尾为 1，$S_{10}$ 表示末尾为 10。
+每一拍用上升沿前的状态和输入同时计算下一状态与输出值，将二者各自写入寄存器。
+在同步复位有效的上升沿，令状态回到 $S_0$，并将输出清零。
+
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+上升沿前的状态 & $x=0$ 时（下一状态，$y$） & $x=1$ 时（下一状态，$y$） \\
+\midrule
+$S_0$    & $(S_0,0)$ & $(S_1,0)$ \\
+$S_1$    & $(S_{10},0)$ & $(S_1,0)$ \\
+$S_{10}$ & $(S_0,0)$ & $(S_1,1)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{逐拍校验}
+复位后输入 10101101。图中 $x$ 行表示该拍的采样值，状态与 $y$ 行均表示该沿更新后的值。
+竖虚线标出发生匹配的两处重叠位置，第 8 拍验证了连续两个 1 之后仍可检测新序列。
+
+\begin{center}
+\begin{tikzpicture}[x=1.49cm,y=0.76cm,line width=.75pt]
+  \foreach \k in {1,...,8} {
+    \node[font=\small] at (\k-.5,2.88) {\k};
+    \draw[logic!17] (\k,0.05) -- (\k,2.68);
+  }
+  \draw[logic!17] (0,0.05) -- (0,2.68);
+  \draw[signal, densely dashed] (2,0.05) -- (2,2.69) (4,0.05) -- (4,2.69);
+  \node[anchor=east] at (-.14,2.88) {拍号};
+  \node[anchor=east] at (-.14,2.18) {$x$};
+  \node[anchor=east] at (-.14,1.27) {$y$};
+  \node[anchor=east,font=\small] at (-.14,.33) {状态};
+  \draw[logic] (0,2.42) -- (1,2.42) -- (1,1.98) -- (2,1.98) -- (2,2.42)
+    -- (3,2.42) -- (3,1.98) -- (4,1.98) -- (4,2.42) -- (6,2.42)
+    -- (6,1.98) -- (7,1.98) -- (7,2.42) -- (8,2.42);
+  \draw[signal,thick] (0,1.05) -- (2,1.05) -- (2,1.49) -- (3,1.49)
+    -- (3,1.05) -- (4,1.05) -- (4,1.49) -- (5,1.49) -- (5,1.05)
+    -- (7,1.05) -- (7,1.49) -- (8,1.49);
+  \foreach \k/\s in {1/1,2/10,3/1,4/10,5/1,6/1,7/10,8/1}
+    \node[font=\small] at (\k-.5,.33) {$S_{\s}$};
+\end{tikzpicture}
+\end{center}
+
+\section{结论与补充测试}
+预期输出为 00101001，三次脉冲均持续一拍。若把命中后的下一状态写成 $S_0$，
+第 5 拍的脉冲将丢失。测试时还应加入全零、全一、以及进入 $S_{10}$ 后立即复位的输入，
+分别核对无匹配事件与复位优先级。实物记录应注明采样窗口、时钟频率和输入同步方式。
+\end{document}

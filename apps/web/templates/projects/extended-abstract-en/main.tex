@@ -1,0 +1,116 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% The session, group and melodies in this example are fictional.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=23mm]{geometry}
+\usepackage{xcolor,booktabs,multicol}
+\definecolor{berry}{HTML}{802A46}
+\setlength{\columnsep}{8mm}
+\setlength{\parindent}{1em}
+\newcommand{\tone}[2]{\put(#1,#2){\circle*{2.2}}}
+\begin{document}
+
+\noindent{\sffamily\bfseries\color{berry} MUSIC RETRIEVAL WORKSHOP}
+\hfill\textsf{Extended abstract \quad / \quad Session B}
+\par\medskip
+\begin{center}
+{\LARGE\sffamily\bfseries Can four notes identify a tune in another key?}\par
+\medskip
+Listening Lab \quad $\cdot$ \quad Music Informatics Group
+\end{center}
+
+\noindent\textbf{Summary.}
+A listener may recall a tune in a different key. We compare exact note
+matching with two relative encodings on a three-item catalogue.
+Keeping only the direction of each step admits a false match.
+Keeping the size as well as the direction retrieves the intended tune alone.
+
+\smallskip
+\noindent\textbf{Keywords}\quad melody search, pitch contours, query by humming
+\begin{figure}[ht]
+\centering
+% The baseline represents pitch 58.
+\setlength{\unitlength}{0.95mm}
+\begin{picture}(156,31)
+\put(0,0){\makebox(48,5){\small\textsf{Query \quad 60 62 65 64}}}
+\put(54,0){\makebox(48,5){\small\textsf{Tune A \quad 63 65 68 67}}}
+\put(108,0){\makebox(48,5){\small\textsf{Tune B \quad 60 61 65 64}}}
+\multiput(3,7)(54,0){3}{\line(1,0){42}}
+\color{berry}
+% Each semitone occupies two picture units.
+\tone{6}{11}\tone{18}{15}\tone{30}{21}\tone{42}{19}
+\put(6,11){\line(3,1){12}}\put(18,15){\line(2,1){12}}\put(30,21){\line(6,-1){12}}
+\tone{60}{17}\tone{72}{21}\tone{84}{27}\tone{96}{25}
+\put(60,17){\line(3,1){12}}\put(72,21){\line(2,1){12}}\put(84,27){\line(6,-1){12}}
+\tone{114}{11}\tone{126}{13}\tone{138}{21}\tone{150}{19}
+\put(114,11){\line(6,1){12}}\put(126,13){\line(3,2){12}}\put(138,21){\line(6,-1){12}}
+\end{picture}
+\caption{The query and two candidates. Height shows pitch in semitones above 58.
+Tune A moves every note up by three. Tune B changes just the second note.}
+\label{fig:tunes}
+\end{figure}
+
+\begin{multicols}{2}
+\raggedcolumns
+\section*{Search task}
+
+The listener supplies four pitches in order.
+We ask which catalogue entry reproduces
+the query after a constant shift. Our toy
+catalogue has two entries with the same contour and a third entry with a different final
+direction. We ignore rhythm and assume
+each pitch is an integer number of semitones.
+
+Figure~\ref{fig:tunes} gives the query and the two
+close candidates. Tune C has pitches
+$60,62,65,66$. Its final step rises by one
+semitone. Only A satisfies the constant
+shift criterion.
+
+\section*{Three encodings}
+
+The first rule compares all four pitches
+directly. The second compares the signs
+of the three successive differences. The last
+rule retains each signed difference,
+\[
+   d_i=p_{i+1}-p_i,\quad i=1,2,3 .
+\]
+We require exact agreement at every
+position in the chosen encoding.
+\columnbreak
+
+\section*{Retrieved entries}
+
+The query has steps $(2,3,-1)$. Tune B
+has steps $(1,4,-1)$, so both tunes
+share the contour up, up, down.
+\begin{center}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Encoding & A & B & C \\
+\midrule
+Pitch & No & No & No \\
+Direction & Yes & Yes & No \\
+Signed step & Yes & No & No \\
+\bottomrule
+\end{tabular*}
+\end{center}
+If the steps agree, the pitch difference
+between the two sequences stays constant
+from note to note. Conversely, a constant
+shift cancels when taking differences.
+This explains why the last rule recovers
+exactly the intended class of tunes.
+
+\section*{Next experiment}
+
+A singer may miss a single note. Moving
+an interior pitch by one semitone changes
+two adjacent steps. We would test such
+errors separately from mistakes on the
+first or last note, which affect only one step.
+\end{multicols}
+\end{document}

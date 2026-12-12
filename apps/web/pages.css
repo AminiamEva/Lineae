@@ -2350,14 +2350,6 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .engine-toggle[data-engine] { color:var(--lineae-on-selected); }
 
 
-.template-picker { width:min(680px,calc(100vw - 24px)); max-height:min(680px,calc(100dvh - 24px)); padding:20px; border:1px solid var(--lineae-border); border-radius:14px; background:var(--lineae-raised); color:inherit; box-shadow:0 10px 40px var(--lineae-shadow-strong); }
-.template-picker::backdrop { background:var(--lineae-scrim); }
-.template-picker h2 { margin:0 0 12px; font-size:18px; }
-.template-picker h3 { margin:16px 0 8px; font-size:14px; }
-.template-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(125px,1fr)); gap:8px; }
-.template-grid .tex-template { min-width:0; }
-.template-picker [data-template-close] { display:block; margin:14px 0 0 auto; }
-.template-picker[aria-busy=true] { cursor:progress; }
 
 /* LuaLaTeX owns the printed ink. Only a missing field paints a prompt. */
 #native-tex-preview .native-title-hit {
@@ -2377,74 +2369,6 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
   font-family:var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC"),serif;
 }
 .native-title-notice { position:fixed; z-index:100; inset:auto 1em 3em auto; padding:.6em; background:var(--lineae-raised); color:var(--lineae-ink); }
-
-/* Start page */
-.start-page {
-  box-sizing:border-box;
-  width:min(900px,calc(100vw - 40px));
-  max-width:none;
-  height:848px;
-  max-height:calc(100dvh - 40px);
-  padding:0;
-  color:inherit;
-  background:var(--lineae-floating);
-  border:1px solid var(--lineae-glass-edge);
-  border-radius:16px;
-  box-shadow:0 22px 80px var(--lineae-shadow-strong);
-  -webkit-backdrop-filter:blur(24px) saturate(145%);
-  backdrop-filter:blur(24px) saturate(145%);
-}
-.start-page[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
-.start-page::backdrop { background:color-mix(in srgb,var(--lineae-workspace) 84%,transparent); -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px); }
-.start-page[data-cold-start]::backdrop { background:var(--lineae-workspace); }
-.start-page .start-identity {
-  position:static;
-  min-height:0;
-  display:flex;
-  align-items:center;
-  gap:14px;
-  padding:23px 30px;
-  border-bottom:1px solid var(--lineae-divider);
-  background:transparent;
-}
-.start-identity img { width:44px; height:44px; border-radius:10px; }
-.start-identity h1 { margin:0; font:600 25px/1.1 system-ui,sans-serif; }
-.start-content { display:grid; grid-template-columns:minmax(200px,1fr) minmax(0,2fr); overflow:auto; scrollbar-gutter:stable; }
-.start-actions,.start-library { min-width:0; padding:25px 26px; }
-.start-actions { display:flex; flex-direction:column; gap:9px; border-inline-end:1px solid var(--lineae-divider); }
-.start-page h2 { margin:0 0 9px; font:600 14px/1.3 system-ui,sans-serif; }
-.start-page #start-project-title { margin-top:18px; }
-.start-page button[data-start-action] { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; min-height:39px; border-radius:6px; text-align:start; }
-.start-actions button { justify-content:flex-start; background:var(--lineae-control); }
-.start-actions button:is(:hover,:focus-visible) { background:var(--lineae-hover); }
-.start-page button:disabled { opacity:.6; }
-.start-templates:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fill,min(100%,122px)); gap:10px; }
-.start-templates .tex-template {
-  display:grid;
-  grid-template-rows:minmax(0,1fr) auto;
-  box-sizing:border-box;
-  min-width:0;
-  aspect-ratio:210/297;
-}
-.start-templates .tex-template-cover { height:100%; min-height:0; }
-.start-templates .tex-template-name { overflow-wrap:anywhere; }
-.start-templates .tex-template:focus-visible { outline:2px solid var(--lineae-focus); outline-offset:2px; }
-.start-library-empty { min-height:210px; display:grid; place-content:center; justify-items:center; gap:10px; margin:0; color:var(--lineae-muted); font-size:13px; }
-.start-library-empty .ui-icon { width:28px; height:28px; opacity:.75; }
-.start-bottom { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 24px; border-top:1px solid var(--lineae-divider); }
-.start-status { margin:0; font-size:12px; overflow-wrap:anywhere; color:var(--lineae-error); }
-.start-bottom button { margin-inline-start:auto; flex:none; min-height:32px; }
-@media (max-width:560px) {
-  .start-page { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); border-radius:17px; }
-  .start-content { grid-template-columns:minmax(0,1fr); }
-  .start-actions { border-inline-end:0; border-bottom:1px solid var(--lineae-divider); }
-  .start-actions,.start-library { padding:16px; }
-  .start-library-empty { min-height:95px; }
-  .start-page .start-identity,.start-bottom { padding:12px 16px; }
-}
-@media (prefers-reduced-transparency:reduce) {
-  .start-page { background:var(--lineae-raised); -webkit-backdrop-filter:none; backdrop-filter:none; }
-}
 
 .lua-atom-edit,.lua-atom-proof { display:none; }
 [data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }
