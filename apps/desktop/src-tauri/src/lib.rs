@@ -330,7 +330,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = window
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(12.0, 9.0));
+        .traffic_light_position(tauri::LogicalPosition::new(16.0, 14.0));
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     let window = window.decorations(false);
     #[cfg(all(debug_assertions, target_os = "windows"))]
@@ -409,6 +409,8 @@ pub fn run() {
             enable_close_confirmation,
             close_main_window,
             quit_app,
+            #[cfg(target_os = "macos")]
+            window_layout::macos_titlebar_height,
             window_layout::window_action,
             pick_save_tex,
             write_tex,

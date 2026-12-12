@@ -1810,21 +1810,40 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 }
 .ribbon-tab-row > button:disabled { opacity:.32; cursor:default; }
 
-/* On desktop the caption and ribbon share the same surface. */
-header[data-desktop-chrome] { inset:0 0 auto; }
+header[data-desktop-chrome] { inset:0 0 auto; background:var(--lineae-workspace); }
 header[data-desktop-chrome] .floating-toolbar {
   width:100%;
   max-width:none;
   transform:none;
-  border-start-start-radius:0;
-  border-start-end-radius:0;
+  box-shadow:none;
 }
 header[data-desktop-chrome] .floating-toolbar>.ribbon[data-ribbon-page] {
+  --desktop-ribbon-inset:12px;
+  position:relative;
+  isolation:isolate;
   width:100%;
-  padding:0 6px 3px;
-  border-top:0;
-  border-start-start-radius:0;
-  border-start-end-radius:0;
+  padding:0 var(--desktop-ribbon-inset);
+  border:0;
+  background:none;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+/* Paint the capsule outside the command panel's enter animation. */
+header[data-desktop-chrome] .floating-toolbar:not(.is-hidden)>.ribbon::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:auto var(--desktop-ribbon-inset) 0;
+  block-size:var(--ribbon-panel-height);
+  border-radius:calc(var(--ribbon-panel-height) / 2);
+  background:var(--lineae-raised);
+  box-shadow:0 4px 14px var(--lineae-shadow-soft);
+  pointer-events:none;
+}
+header[data-desktop-chrome] .ribbon[data-ribbon-page]>.tools {
+  margin-block-start:6px;
+  padding-inline:clamp(12px,2vw,24px);
 }
 .desktop-titlebar {
   --desktop-window-control-width:38px;
@@ -1833,7 +1852,7 @@ header[data-desktop-chrome] .floating-toolbar>.ribbon[data-ribbon-page] {
   grid-template-columns:minmax(var(--desktop-caption-side),1fr) minmax(0,max-content) minmax(var(--desktop-caption-side),1fr);
   align-items:center;
   gap:8px;
-  min-height:36px;
+  min-height:var(--desktop-titlebar-height,36px);
 }
 header[data-desktop-chrome=mac] .desktop-titlebar { --desktop-caption-side:126px; }
 .desktop-titlebar > .ribbon-tab-row {
