@@ -16,7 +16,8 @@ import { kernelFloatParameters, planFloatColumn, planPagination, planTableRows, 
 import { readPageSetup } from '../../latex/geometry.mjs';
 import { setSerializationClass } from './latex-codec.js';
 import { setHeadingBase, setNamedFontSizes } from '../../latex/blocks.mjs';
-import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
+import { readPageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks, explicitMarks, LEFTMARK_FIELD, RIGHTMARK_FIELD } from '../../latex/page-furniture.mjs';
+import { amsFrontmatter, amsPageMarks } from '../../latex/document-metadata.mjs';
 import { displayPageNumber } from '../../latex/document-numbering.mjs';
 import { readOverlayProfile,textblockMetrics,overlayEvent,resolvePageOverlays } from '../../latex/page-overlays.mjs';
 import { changedTextblocks } from './changed-textblocks.mjs';
@@ -261,6 +262,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let furniture = readPageFurniture();
   let overlayProfile = readOverlayProfile('');
   let layoutBody = '';
+  let amsStaticMarks = null;
+  let myHeadMarks = null;
   let pictureUnit = null;
   let maketitle = false;
   let lineBreaks = [];
@@ -569,7 +572,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return furniture.style==='titleps'
       ? {text:element.dataset.shortTitle??element.textContent,command:element.dataset.headingCommand,
         number:element.dataset.sectionNumber,page}
-      : {text:element.textContent,page};
+      : {text:element.textContent,level:element.tagName,number:element.dataset.sectionNumber??'',page};
   }
   function geometryFrame(context,geometry){
     const {paperWidth,paperHeight,textWidth,textHeight,headHeight,headSep,footSkip,top,marginparWidth,marginparSep}=geometry;
@@ -634,10 +637,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const pageRect=page.getBoundingClientRect(),zoom=layoutScale(page);
     const pitch=geometry?geometry.pageHeight+geometry.pageGap:
       sheets.firstElementChild.getBoundingClientRect().height/zoom+(parseFloat(getComputedStyle(page).getPropertyValue('--page-gap'))||0);
+    const ams=/^(?:amsart|amsbook|amsproc)$/.test(profile.baseClassName);
     const usesMarks=furniture.style==='titleps'||furniture.style==='fancy'&&[furniture.header,furniture.footer].some(region=>
       Object.values(region).some(slot=>Object.values(slot).some(value=>
         typeof value==='string'&&(value.includes(LEFTMARK_FIELD)||value.includes(RIGHTMARK_FIELD)))));
-    const headings=plannedHeadings??(usesMarks?[...editable.querySelectorAll(furniture.style==='titleps'?'h1,h2,h3,h4,[data-environment-outline]':'h1,h2,h3,[data-environment-outline]')].map(element=>
+    const headings=plannedHeadings??(usesMarks||ams?[...editable.querySelectorAll(furniture.style==='titleps'?'h1,h2,h3,h4,[data-environment-outline]':'h1,h2,h3,[data-environment-outline]')].map(element=>
       sheetHeading(element,Math.max(0,Math.floor(unscaledRect(element,pageRect,zoom).top/pitch)))):[]);
     const frontmatter=page.dataset.frontmatter==='true';
     const mainStart=page.dataset.mainStart?Number(page.dataset.mainStart):null;
@@ -657,8 +661,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         plainChapter:chapterPages.has(index),
         plainTitlePage:engineProfile.engine==='xelatex'?titlePagePages.has(index):maketitle&&index===0,
         emptyFirst:index===0&&furniture.firstPage==='empty',
-        emptyPage:furniture.emptyPage&&blankPages.has(index),
-        marks:{left:current?.text??'',right:(next??current)?.text??'',titleps:titleMarks?.[index],
+        emptyPage:furniture.emptyPage&&blankPages.has(index),blank:blankPages.has(index),
+        amsTitle:ams&&profile.baseClassName==='amsbook'&&maketitle&&index===0,
+        marks:ams?(myHeadMarks??amsPageMarks(profile.baseClassName,index,headings,amsStaticMarks)??{left:'',right:''}):
+          {left:current?.text??'',right:(next??current)?.text??'',titleps:titleMarks?.[index],
           total:pageNumber(count-1).value},pageStyle:''};
     });
     const pageStyles={},overlayEvents=[];
@@ -689,6 +695,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
   function renderSheetWindow(refresh=false,printAll=false){
     if(!sheetCount||pageContexts.length!==sheetCount||!sheets.getClientRects().length)return;
+    const ams=/^(?:amsart|amsbook|amsproc)$/.test(profile.baseClassName);
     let from=0,to=sheetCount-1,pinFrom=1,pinTo=0;
     if(engineProfile.engine==='xelatex'&&mode==='pages'&&sheetCount>1&&!printAll&&!printMedia.matches&&
         !document.body.classList.contains('native-tex-hybrid')&&!editable.querySelector('[data-project-region]')){
@@ -751,7 +758,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         labelPageGap(button);
         sheet.append(button);
       }
-      const context=pageContexts[index],{display,parity,plainChapter,plainTitlePage,emptyFirst,emptyPage,marks,pageStyle}=context;
+      const context=pageContexts[index],{display,parity,plainChapter,plainTitlePage,emptyFirst,emptyPage,blank,amsTitle,marks,pageStyle}=context;
       const signature=furnitureStyle+JSON.stringify(context);
       if(paintedFurniture.get(sheet)===signature)continue;
       paintedFurniture.set(sheet,signature);
@@ -761,7 +768,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const pageNumber=display.value,nodes=[];
       const styleFurniture=pageStyle==='plain'?{...furniture,style:'plain',headerEnabled:false,footerEnabled:false}:
         pageStyle==='empty'?furniture:furniture.namedStyles?.[pageStyle]??furniture;
-      const suppress=pageStyle==='empty'||emptyPage||((plainTitlePage||plainChapter||emptyFirst||emptyPage)&&styleFurniture===furniture);
+      const suppress=pageStyle==='empty'||emptyPage||blank||amsTitle||((plainTitlePage||plainChapter||emptyFirst||emptyPage)&&styleFurniture===furniture);
+      // amsclass headings keep the plain page number and add the centred mark.
+      const amsHead=ams&&!suppress&&(styleFurniture.style==='headings'||styleFurniture.style==='myheadings');
       for(const previous of sheet.querySelectorAll(':scope > :is(.document-page-header,.document-page-footer,.document-page-number,.document-geometry-frame,.document-page-background-material)'))previous.remove();
       if(context.overlay?.background){const material=backgroundMaterialElement();if(material)nodes.push(material);}
       if(profile.geometry?.showFrame&&!profile.geometry.diagnostics.length)nodes.push(geometryFrame(context,profile.geometry));
@@ -772,13 +781,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const footer = furnitureElement('footer', footerSlots, pageNumber,
         Object.values(footerSlots).some(Boolean) || (styleFurniture.footerEnabled && !suppress && styleFurniture.rules.footWidth !== '0pt'), marks);
       // titlepage/titlingpage execute \thispagestyle{empty}; the class
-      // titlepage branch does the same. Keep the sheet truly numberless rather
-      // than merely marking it as a plain page.
-      if (!titlePagePages.has(index) && !emptyFirst && !emptyPage && pageStyle!=='empty') {
-        if (['fancy','titleps'].includes(styleFurniture.style) && !suppress) {
+      // titlepage branch does the same, and amsbook blank versos stay numberless.
+      if (!titlePagePages.has(index) && !emptyFirst && !emptyPage && !blank && !amsTitle && pageStyle!=='empty') {
+        if (['fancy','titleps'].includes(styleFurniture.style)||amsHead) {
           if (header) nodes.push(header);
           if (footer) nodes.push(footer);
-        } else {
+        }
+        if (!['fancy','titleps'].includes(styleFurniture.style)) {
           const number = document.createElement('span');
           number.className = 'document-page-number';
           number.setAttribute('aria-hidden','true');
@@ -851,6 +860,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     paragraphPreamble=preamble;
     profile = engineProfile.documentStyle(preamble);
     furniture = readPageFurniture(preamble, layoutBody, engineProfile.engine);
+    amsStaticMarks = /^(?:amsart|amsproc)$/.test(profile.baseClassName)
+      ? amsFrontmatter(preamble)?.marks ?? null : null;
+    myHeadMarks = furniture.style === 'myheadings' ? explicitMarks(layoutBody) : null;
     overlayProfile = engineProfile.engine==='xelatex' ? readOverlayProfile(preamble) :
       {textpos:{loaded:false,absolute:false,overlay:false,grid:null,origin:null},
         background:{loaded:false,pages:'all',firstpage:false,setup:null},colorContext:null,pageColor:null};
@@ -2480,6 +2492,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     editable.querySelectorAll('h1').forEach((element) => {
       if (chaptered) chapterPages.add(chapterPage(element));
     });
+    blankPages = new Set();
+    if (profile.baseClassName === 'amsbook' && plan.pageCount > 1) {
+      for (let sheet = 0; sheet < plan.pageCount; sheet++) blankPages.add(sheet);
+      // \cleardoublepage skips a verso sheet with no typeset material at all.
+      children.forEach((element, index) => {
+        if (!blocks[index] || element.matches('.page-break,[data-page-break]')) return;
+        for (const item of blockItems[index]) {
+          const page = Math.floor((virtual[item].top + plan.translations[item] + .01) / pitch);
+          blankPages.delete(Math.min(plan.pageCount - 1, Math.max(0, page)));
+        }
+      });
+    }
     // \tableofcontents, \listoffigures and \listoftables run through \chapter*
     // in a chaptered class, so their first page uses plain like a chapter head.
     if (chaptered) editable.querySelectorAll('.toc-block').forEach((element) => chapterPages.add(chapterPage(element)));

@@ -186,6 +186,7 @@ function referenceEntry(labels,key,editor){
   const pageInfo=item?pageInfoAt(editor,item.position):null;
   const page=pageInfo?.text??(item?.external?item.page??null:null);
   return {key,item,page,pageInfo,type:item?.type??item?.kind??'label',kind:item?.kind,
+    name:item?.name??null,
     number:item?.ambiguous?null:item?.number??null,title:item?.title??'',
     anchor:item?.anchor??'',ambiguous:Boolean(item?.ambiguous),missing:!item};
 }
@@ -193,6 +194,10 @@ const AUTOREF_NAMES={chapter:['章','Chapter'],section:['节','Section'],subsect
   subsubsection:['小节','Subsubsection'],part:['部分','Part'],figure:['图','Figure'],
   table:['表','Table'],equation:['公式','Equation'],page:['页','Page']};
 function fallbackName(kind){return t(...(AUTOREF_NAMES[kind]??['','']));}
+// A declared theorem (or any label) may carry its own name; it wins over the
+// built-in table so shared counters still display Lemma/Satz rather than the
+// counter's creator.
+export function referenceName(item){return item?.name||fallbackName(item?.type??item?.kind);}
 
 export const Ref = Node.create({
   name: 'ref',
@@ -258,7 +263,7 @@ export const Ref = Node.create({
             command==='zvpageref'||command==='Zvpageref'||(command==='zref'&&property==='page');
           const title=['nameref','Nameref','ztitleref'].includes(command)||(command==='zref'&&property==='title');
           const vario=/^(?:vref|Vref|zvref|Zvref)$/.test(command);
-          const name=vario?fallbackName(first?.kind):'';
+          const name=vario?referenceName(first):'';
           const number=first?.number??null;
           const current=vario?pageInfoAt(editor,editor.state.selection.from):null;
           const language=cleverefConfig(editor.state.doc.attrs.layoutPreamble||'').language;
@@ -280,7 +285,7 @@ export const Ref = Node.create({
         const pageText=target?.page??null;
         dom.dataset.referenceAnchor=target?.anchor??'';
         dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?(pageText?'resolved':'page-unavailable'):number?'resolved':'unnumbered';
-        dom.textContent=page?(pageText??'?'):command==='eqref'?`(${number??'?'})`:command==='autoref'?(number?[fallbackName(target?.type??target?.kind),number].filter(Boolean).join(' '):'?'):number??'?';
+        dom.textContent=page?(pageText??'?'):command==='eqref'?`(${number??'?'})`:command==='autoref'?(number?[referenceName(target),number].filter(Boolean).join(' '):'?'):number??'?';
         dom.classList.toggle('missing', Boolean(target?.ambiguous)||!target||(page?!pageText:number==null));
         dom.dataset.tooltip=serializeReference(node.attrs)+(page&&!pageText?' 鈥?'+t('椤电爜闇€鐢?LaTeX 缂栬瘧纭畾','Page number requires LaTeX compilation'):'');
       };
@@ -723,6 +728,19 @@ export function refreshReferences(root, editor, afterEdit=false) {
     for(const [position,item] of numbering.objects){
       const dom=editor.view.nodeDOM(position);
       if(item.kind==='equation'){dom?.refreshNumbers?.();continue;}
+      // Declared head, fonts and QED live on the block; CSS reads them instead
+      // of assuming every theorem counter is `theorem` or every proof ends in □.
+      if(item.kind==='theorem'){
+        if(dom){
+          dom.dataset.theoremHeading=item.heading;
+          dom.dataset.theoremHead=item.head??'';
+          dom.dataset.theoremBody=item.body??'';
+          dom.dataset.theoremQed=item.qed??'';
+          for(const [property,value] of [['--theorem-space-above',item.above],['--theorem-space-below',item.below]])
+            if(value)dom.style.setProperty(property,value);else dom.style.removeProperty(property);
+        }
+        continue;
+      }
       const label=dom?.matches('.document-subfigures')
         ? dom.querySelector('.document-subfigures-caption .document-caption-label')
         : dom?.querySelector('.document-caption-label,.caption-label');

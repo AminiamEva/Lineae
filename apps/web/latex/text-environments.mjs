@@ -20,7 +20,7 @@ import {CUSTOM_LIST_ENVIRONMENTS} from './custom-lists.mjs';
 // an environment add one entry here and their own semantics elsewhere; they
 // must not introduce a second patch format.
 const TEXT_ENVIRONMENTS=new Map([
-  ['abstract',{classes:new Set(['article','report','extarticle','ctexart']),classless:true}],
+  ['abstract',{classes:new Set(['article','report','extarticle','ctexart','amsart','amsbook','amsproc']),classless:true}],
   ['center',{}],
   ['quote',{blocksByDefault:false}],
   ['quotation',{}],

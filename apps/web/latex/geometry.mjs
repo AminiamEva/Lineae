@@ -28,6 +28,13 @@ const NATIVE_MARGINS = Object.freeze({
   a5: Object.freeze({ top: '45.082mm', right: '25.597mm', bottom: '43.313mm', left: '25.400mm' }),
   legal: Object.freeze({ top: '44.379mm', right: '47.456mm', bottom: '42.003mm', left: '47.191mm' }),
 });
+// amsclass \calclayout: 30pc text block centred on the paper, with the 8pt+14pt
+// head space taken out of textheight. Physical values come from the same TeX
+// point dimensions as the gate above.
+const AMS_NATIVE_MARGINS = Object.freeze({
+  letter: Object.freeze({ top: '40.940mm', right: '44.691mm', bottom: '33.208mm', left: '44.691mm' }),
+  a4: Object.freeze({ top: '41.305mm', right: '41.737mm', bottom: '33.573mm', left: '41.737mm' }),
+});
 
 // pdfLaTeX with Computer Modern (T1 encoding) uses the same article.cls layout
 // as XeLaTeX with Latin Modern. The TeX point dimensions are identical; the
@@ -126,14 +133,18 @@ export function readPageSetup(preamble = '', engine) {
   const geometryPresent = xeInputs?Boolean(xeInputs.inputs.length):Boolean(match || command);
   const options = geometryPresent ? geometryOptions : classOptions;
   const layoutOptions = [...classOptions, ...geometryOptions];
-  const standard = engine==='xelatex' && !geometryPresent && /^(?:article|report|book|extarticle|extbook)$/.test(classDeclaration?.[2]);
-  const paperOption = standard ? standardClassPaper(classOptions)
+  const standard = engine==='xelatex' && !geometryPresent && /^(?:article|report|book|extarticle|extbook|amsart|amsbook|amsproc)$/.test(classDeclaration?.[2]);
+  const ams = standard && /^ams(?:art|book|proc)$/.test(classDeclaration?.[2]);
+  const paperOption = ams
+    ? (classOptions.includes('letterpaper') || !classOptions.includes('a4paper') ? 'letterpaper' : 'a4paper')
+    : standard ? standardClassPaper(classOptions)
     : layoutOptions.findLast(option => /^(?:a4|a5|letter|legal)paper$/.test(option)||xeInputs&&option==='a3paper');
   const paper = paperOption?.replace('paper', '') ?? 'letter';
   const orientation = (standard ? classOptions.find(option=>option==='landscape')
     : layoutOptions.findLast(option => /^(?:landscape|portrait)$/.test(option))) ?? 'portrait';
-  if (!geometryPresent && orientation === 'portrait' && NATIVE_MARGINS[paper]) {
-    const margins = { ...NATIVE_MARGINS[paper] };
+  const native = ams ? AMS_NATIVE_MARGINS[paper] : NATIVE_MARGINS[paper];
+  if (!geometryPresent && orientation === 'portrait' && native) {
+    const margins = { ...native };
     return { paper, orientation, margin: 'custom', margins };
   }
   const size={...PAGE_PAPERS[paper]};

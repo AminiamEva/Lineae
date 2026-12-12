@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 
 import {
-  readPageFurniture, writePageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, titlepsPageMarks,
+  readPageFurniture, writePageFurniture, pageFurnitureText, furnitureSlots, furnitureTextKey, explicitMarks, titlepsPageMarks,
+  PAGE_FIELD, LEFTMARK_FIELD, RIGHTMARK_FIELD,
 } from '../apps/web/latex/page-furniture.mjs';
 
 test('titleps uses the selected named style and TeX page marks',()=>{
@@ -120,6 +121,31 @@ test('the last pagestyle wins and thispagestyle comes from the body', () => {
   const first = readPageFurniture('\\pagestyle{headings}', '\\thispagestyle{empty}\n\\section{棣栭〉}');
   assert.equal(first.firstPage, 'empty');
   assert.equal(readPageFurniture('\\pagestyle{headings}').firstPage, '');
+});
+
+test('amsclass running heads centre the mark and keep the page number in the margin', () => {
+  // amsclass executes \ExecuteOptions{...,twoside,...}.
+  const twoside = readPageFurniture('\\documentclass{amsart}\\pagestyle{headings}');
+  assert.equal(twoside.style, 'headings');
+  assert.equal(twoside.headerEnabled, true);
+  assert.equal(twoside.header.center.odd, RIGHTMARK_FIELD);
+  assert.equal(twoside.header.center.even, LEFTMARK_FIELD);
+  // A oneside class uses the odd head on every page.
+  const oneside = readPageFurniture('\\documentclass[oneside]{amsart}\\pagestyle{headings}');
+  assert.equal(oneside.header.center.odd, RIGHTMARK_FIELD);
+  assert.equal(oneside.header.center.even, RIGHTMARK_FIELD);
+  // article keeps the plain page-number header.
+  const article = readPageFurniture('\\documentclass{article}\\pagestyle{headings}');
+  assert.equal(article.header.right.odd, PAGE_FIELD);
+  assert.equal(article.header.center.odd, '');
+});
+
+test('myheadings takes its marks only from explicit commands', () => {
+  assert.deepEqual(explicitMarks('Body\\markboth{Left side}{Right side}more'),
+    {left: 'Left side', right: 'Right side'});
+  assert.deepEqual(explicitMarks('\\markright{Only right}'), {left: '', right: 'Only right'});
+  assert.equal(explicitMarks('no marks'), null);
+  assert.equal(explicitMarks('\\section{Heading}'), null);
 });
 
 test('toggling either region preserves formatting in the other authored fancyhdr region', () => {

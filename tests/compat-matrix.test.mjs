@@ -152,6 +152,12 @@ const EXPECTED_MIXED = new Set([
   'xelatex-references/environments/E074-reference.tex', // custom comment-based environment stays Raw
   'xelatex-references/environments/E324-refcontext.tex', // bibliography scope stays source-backed
   'xelatex-references/environments/E619-references.tex', // custom bibliography stays source-backed
+  // Block 2A fixtures declare theorems in their preamble; this matrix imports
+  // without that index, so their declared environments and replay stay Raw
+  // here while the acceptance test loads the declarations first.
+  'xelatex-2a/amsart-theorems.tex',
+  'xelatex-2a/ctex-theorems.tex',
+  'xelatex-2a/ntheorem-symbol.tex',
   'custom-step14-heading.tex',
   'custom-step14-keepfromtoc.tex',
   'custom-step14-parag.tex',
