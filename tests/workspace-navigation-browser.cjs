@@ -266,7 +266,8 @@ async function templateCards(container){
   assert.equal(await confirmation.count(),1);
   assert.equal(await desktop.evaluate(()=>exitRequests),0);
   await confirmation.locator('[data-save-choice=cancel]').click();
-  await desktopSource.press('End');await desktop.keyboard.insertText(' still editable');
+  assert.equal(await desktopSource.evaluate(el=>el.contains(document.activeElement)),true,'Cancel returns focus to the source editor');
+  await desktop.keyboard.insertText(' still editable');
   assert.match(await desktopSource.textContent(),/Keep this draft still editable/);
   await desktop.evaluate(()=>menuAction('quit'));
   await confirmation.locator('[data-save-choice=discard]').click();
