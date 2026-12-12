@@ -1,0 +1,174 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 这是一篇通用的数学建模论文。所有降雨和需求数据均为合成数据。
+% 设置匿名团队代码，并检查比赛自身的格式规则。
+\documentclass[UTF8,fontset=fandol,11pt,a4paper]{ctexart}
+\usepackage[margin=25mm,headheight=15pt]{geometry}
+\usepackage{amsmath,booktabs,tikz,fancyhdr,listings}
+\definecolor{ocean}{HTML}{104964}
+\definecolor{warm}{HTML}{A1421D}
+\newcommand{\teamcode}{0000}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{ocean} 数学建模 \quad / \quad 问题 A}
+\fancyhead[R]{\small\sffamily 团队 \teamcode}
+\fancyfoot[C]{\small\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\linespread{1.08}
+\lstset{language=Python,basicstyle=\small\ttfamily\linespread{1.02}\selectfont,
+    keywordstyle=\color{ocean},commentstyle=\color{warm},
+    columns=fullflexible,keepspaces=true,showstringspaces=false,breaklines=true}
+\begin{document}
+
+{\color{ocean}\sffamily\bfseries 摘要}\par
+
+\bigskip
+
+{\huge\bfseries 雨水储罐的尺寸确定\\[4pt] 用于庭院花园}\par
+
+\medskip
+
+\textbf{决定。} 花园每晚需要 50 升水。在十二天的试验中，要满足总用水需求的至少 90\%，最小需要多大的水箱？可选容量从 100 升至 250 升，每档相差 25 升。水箱初始为空。
+
+\textbf{方法。} 我们使用合成的降雨记录来模拟早晨的收集和傍晚的取水。我们记录每次漏出的每一升水。为了测试降雨时间的影响，我们重复试验，将一次降雨推迟一天，但总降雨量保持不变。
+
+\section*{花园获得的}
+
+在原始试验中，一个 \textbf{150升储液罐} 共供水 550 升，占总需求 600 升的 91.7\%。第八天浇水之前水箱已空。125 升水箱只能供应 485 升。两种容量的供水差异足以改变选择。
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1.92cm,y=.019cm,font=\small]
+  \foreach \y in {400,450,500,550,600}{
+    \draw[gray!30] (0,\y)--(6.35,\y);
+    \node[left] at (0,\y) {\y};}
+  \foreach \i/\size in {0/100,1/125,2/150,3/175,4/200,5/225,6/250}
+    \node[below] at (\i,380) {\size};
+  \node[above right] at (0,610) {供水量 (升)};
+  \node[below] at (3,354) {储罐容量 (升)};
+  \draw[gray,dashed] (0,540)--(6.3,540);
+  \node[below right,fill=white,inner sep=1pt] at (4.9,536) {目标：540 升};
+  \draw[very thick,ocean] plot[mark=*] coordinates
+    {(0,410)(1,485)(2,550)(3,575)(4,600)(5,600)(6,600)};
+  \draw[very thick,warm,densely dotted] plot coordinates
+    {(0,400)(1,450)(2,500)(3,525)(4,550)(5,575)(6,600)};
+  \foreach \x/\y in {0/400,1/450,2/500,3/525,4/550,5/575,6/600}
+    \node[draw=warm,thick,inner sep=1.8pt] at (\x,\y) {};
+  \draw[ocean,very thick] (2.55,625)--(2.92,625) node[right,black] {原始};
+  \draw[warm,very thick,densely dotted] (4.27,625)--(4.64,625) node[right,black] {延迟的暴风雨};
+\end{tikzpicture}
+\caption{总交付时间为十二天。点和方格标记了可用的尺寸。}
+\label{fig:capacity}
+\end{figure}
+
+\section*{建议}
+
+如果第九天的降雨推迟到第十天，花园仍需达到供水目标，则应选 \textbf{200 升}。 这是第一个通过两项试验的尺寸。 它也覆盖了原始试验中的每个晚上。 如果在任何一项试验中出现不足都不可接受，则最小容量为 250 升。
+
+\medskip
+
+\textbf{关键词}\quad 雨水收集、存储平衡、情景分析
+
+\clearpage
+
+\section{模型和假设}
+
+一个面积为 $A=25\,\mathrm{m}^2$ 的屋顶流入一个储罐。 我们假设降雨的 $\eta=0.8$ 比例到达储罐，并且没有进一步的存储损失。 考虑到一个立方米降雨产生一个升，一个降雨量为 $r_t$ 毫米的早晨会产生 $I_t=\eta A r_t=20r_t$ 升。 所有过剩的水在晚上 $d$ 需求发生之前都流失。 未满足的需求不会延续。
+
+\subsection{每日平衡}
+
+设 $C$ 表示储罐的容量（以升为单位），$S_t$ 表示在第 $t$ 天浇水后的剩余体积，其中 $S_0=0$。 定义早上的存储 $B_t$、溢出 $W_t$ 和晚上的交付 $Y_t$ by
+\begin{align}
+ B_t &= \min\{C,S_{t-1}+I_t\}, & W_t &= S_{t-1}+I_t-B_t,\\
+ Y_t &= \min\{d,B_t\}, & S_t &= B_t-Y_t.
+\end{align}
+我们按升序评估七个尺寸，并选择第一个，使得 $\sum_{t=1}^{12} Y_t \ge 0.9(12d)$。 在固定降雨和需求的情况下，存储量在两者中都是非递减的。 $C$ 和 $S_{t-1}$。 从相同的初始存储开始，一个更大的储罐可以因此在每一天至少提供相同数量。
+
+\section{对所选储罐的检查}
+
+\begin{table}[ht]
+\centering
+\caption{每日记录，容量为 $C=150$ 升和 $d=50$ 升。 所有体积单位为升。}
+\label{tab:ledger}
+\begin{tabular*}{.97\linewidth}{@{\extracolsep{\fill}}rrrrrrr@{}}
+\toprule
+一天 & 降雨量 (毫米) & 流入 & 泄漏 & 上午 & 已送达 & 一天结束\\
+\midrule
+1 & 12 & 240 & 90 & 150 & 50 & 100\\
+2 & 0 & 0 & 0 & 100 & 50 & 50\\
+3 & 0 & 0 & 0 & 50 & 50 & 0\\
+4 & 3 & 60 & 0 & 60 & 50 & 10\\
+5 & 10 & 200 & 60 & 150 & 50 & 100\\
+6 & 0 & 0 & 0 & 100 & 50 & 50\\
+7 & 0 & 0 & 0 & 50 & 50 & 0\\
+8 & 0 & 0 & 0 & 0 & 0 & 0\\
+9 & 9 & 180 & 30 & 150 & 50 & 100\\
+10 & 0 & 0 & 0 & 100 & 50 & 50\\
+11 & 3 & 60 & 0 & 110 & 50 & 60\\
+12 & 0 & 0 & 0 & 60 & 50 & 10\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+第五天降雨导致储水箱满，共注入 60 升。到第七天，储水箱已空。表~\ref{tab:ledger}中的总数符合储水平衡。
+\[
+ \underbrace{740}_{\text{inflow}}=
+ \underbrace{180}_{\text{spill}}+\underbrace{550}_{\text{delivery}}
+ +\underbrace{10}_{\text{最终存储}}\quad\text{litres}.
+\]
+
+\clearpage
+
+\section{对时间安排和需求的敏感性}
+
+将第九天的整场 9 毫米降雨推迟到第十天。另设一组试验，保留原降雨记录，将每日需水量提高 10\%。供水目标按总需求的一定比例计算，因此后一组试验的目标供水量也随之提高。
+
+\begin{table}[ht]
+\centering
+\caption{阈值检查（单位：升）。较小的尺寸比所选的储罐低一级。}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+试验 & 目标 & 建议选择一个较小的尺寸 & 选择的尺寸 & 送达\\
+\midrule
+原始 & 540 & 485 & 150 & 550\\
+后续暴雨 & 540 & 525 & 200 & 550\\
+55升的需求 & 594 & 565 & 175 & 615\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+在延迟的试验中，从第5天到第9天需要250升，并且在第5天早上之后不再补充。一个175升的储罐，仅仅在这一段时间内，就会损失至少75升，超过了60升的限制。这为图中的储罐大小提供了独立的下限。~\ref{fig:capacity}.
+
+\section{决策的范围}
+
+这十二天是人为构造的算例，无法据此估计长期达标的概率。确定永久设施的容量之前，应使用当地多个季节的实测数据重复计算。如果花园一天都不能完全断水，还应记录断供天数，并与总供水量一并考察。
+
+\appendix
+
+\section{可重复的计算}
+
+Python 3代码检查了节约，并打印每种尺寸的一行。三个送达列遵循上述试验顺序。
+\begin{lstlisting}
+rain = [12, 0, 0, 3, 10, 0, 0, 0, 9, 0, 3, 0]
+late = rain.copy()
+late[8], late[9] = late[9], late[8]
+
+def supply(capacity, series, demand=50):
+    stock = spill = total = 0
+    for mm in series:
+        incoming = stock + 20 * mm
+        morning = min(capacity, incoming)
+        spill += incoming - morning
+        used = min(morning, demand)
+        stock = morning - used
+        total += used
+    assert stock + spill + total == 20 * sum(series)
+    return total
+
+for size in range(100, 251, 25):
+    print(size, supply(size, rain), supply(size, late),
+          supply(size, rain, 55))
+\end{lstlisting}
+\end{document}

@@ -1,0 +1,96 @@
+% !TEX program = lualatex
+% Lineae Project Template · Research Project Application Form · CC0-1.0
+% The applicant, budget, and experimental plan are all examples. The acceptance criteria are based on the pre-defined goals.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+\definecolor{accent}{HTML}{8B3727}
+\ctexset{
+  section/format=\large\bfseries\raggedright\color{accent},
+  section/number=\arabic{section},
+  section/aftername=,
+}
+\renewcommand{\arraystretch}{1.22}
+
+\title{{\large Undergraduate Research Project Application}\\[0.5em]\textcolor{accent}{\bfseries Can Batching Uploads Save Energy in Classroom Environmental Loggers?}}
+\author{Project Lead \quad Jiuan Chen \qquad Instructor \quad Yi Gu}
+\date{March to August 2027 \qquad Funding requested: 3\,600 yuan}
+
+\setlength{\tabcolsep}{6pt}
+\setlength{\belowcaptionskip}{4pt}
+
+\begin{document}
+\pagestyle{plain}
+\maketitle
+
+\begin{abstract}
+The monthly report for the classroom environment requires minute-by-minute temperature and humidity readings, but allows for a delay of several minutes in data arrival. This project proposes to sample every minute, comparing the power consumption of uploading individual data points versus aggregating and uploading every five data points. Through cross-testing with six sample units, we aim to determine whether the energy savings from reduced communication can offset the overhead of caching and data recovery, and to provide a recommended upload strategy for daily classroom recording.
+\end{abstract}
+
+\section{Rationale}
+
+A battery-powered logger wakes its radio for every connection. Measuring only transmission current misses standby consumption, buffer writes, and retries after connection failures. Even four-fifths fewer connections need not mean a fivefold increase in battery life. We measure the full device's daily consumption and check whether each record arrives on time.
+
+\section{Research Plan}
+
+\begin{enumerate}
+  \item \textbf{Establish a control group.} Six prototype units were used with the same power voltage, sensors, and firmware.   Scheme A: Upload immediately after each sampling. Scheme B: Upload every five samples.   Both groups retained unconfirmed records and used the same retry rules.
+  \item \textbf{Cross-running} Place two prototype units in each of the three classrooms, randomly assigning one to use Scheme A and the other to use Scheme B. After continuous operation for seven days, swap the strategies in place, and continue for another seven days.   Each day, start measuring from the initial sampling time, and check the queue for unreceived records before switching.
+  \item \textbf{Comparative Analysis} Use a current meter to calculate the daily energy consumption, in units of $\mathrm{mA\cdot h}$. Calculate the daily average energy consumption for each scheme, $Q_A$ and $Q_B$, and record the energy saving rate. $(Q_A-Q_B)/Q_A$.
+\end{enumerate}
+
+\section{Acceptance Criteria}
+
+The median energy saving rate for the six prototype units should reach $20\%$. Under Scheme B, each prototype unit should collect $10\,080$ records over seven days, with at least $99.5\%$ being delivered within six minutes after sampling. Duplicate and timeout records are counted as non-compliant records.
+
+\newpage
+\section{Work Plan and Responsibilities}
+
+Chen Juaan will debug the prototypes, Luo Qing will measure the current and analyze the data, and Tang Li will set up the site and manage the log reception. The supervising teacher will review the measurement methods and acceptance criteria after the bench testing.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Six-Month Work Schedule}
+  \begin{tabular}{@{}lp{.40\linewidth}p{.32\linewidth}@{}}
+    \toprule
+    Time & Main Tasks & Phase Results \\
+    \midrule
+    March & Confirm the site and define the timestamp format & Test plan and record sheet \\
+    April & Assemble prototype and implement two upload strategies & Six prototypes and firmware source code \\
+    May & Verify current readings and test offline recovery & Verify records and fault list \\
+    June & Complete two rounds of on-site testing for seven days each & Current curve and reception log \\
+    July & Pair analysis and re-examine abnormal dates & Device-specific results and analysis script \\
+    August & Organize materials required for the replication experiment & Final Report and Deployment Instructions \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Budget}
+
+The laboratory provides power and a computer. Two three-channel instruments are rented to simultaneously record the current of six samples.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Detailed Application for Funds (Chinese Yuan)}
+  \begin{tabular}{@{}p{.43\linewidth}p{.16\linewidth}rr@{}}
+    \toprule
+    Purpose & Quantity & Unit Price & Amount \\
+    \midrule
+    Wireless Control Board and Temperature/Humidity Module & 6 sets & 180 & 1080 \\
+    Housing, Fixing Stand, and Cables & 6 sets & 70 & 420 \\
+    Rental of Three-Channel Current Recorder & 2 units per month & 900 & 1800 \\
+    Precision Resistor for Bench Calibration & 1 batch & 300 & 300 \\
+    Total & & & 3600 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Risk and Outcome Usage}
+
+Daily synchronization of equipment clocks with the receiving host, with separate logging of network outage periods. Late arrival records caused by network outages are still included in the acceptance statistics. If the instrument fails to record the current, the original log is retained, and both strategies are tested for one day in the same classroom, with the reason for replacement noted in the report.
+
+The delivered materials will list the energy saving rate and on-time delivery rate for each device. If any of the indicators are not met, the default configuration will be retained. Even if both indicators are met, the batching scheme will not be used for real-time alerts.
+
+\end{document}

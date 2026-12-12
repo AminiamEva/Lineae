@@ -1,3 +1,4 @@
+import {templateEdition} from '../ui/template-editions.mjs';
 import {t} from '../ui/i18n.mjs';
 
 /**
@@ -18,6 +19,7 @@ import {t} from '../ui/i18n.mjs';
  * @property {{zh:string,en:string}} description
  * @property {string[]} tags
  * @property {string} language
+ * @property {string[]} translations
  * @property {'lualatex'|'xelatex'} engine
  * @property {string} entry
  * @property {string} version
@@ -131,16 +133,20 @@ export function listProjectTemplates() {
  * Read every file of a template. The returned `files` replace the catalog's
  * path list with `{path, text}` entries ready for the project model.
  * @param {string} id
+ * @param {string} [language]
  */
-export async function loadProjectTemplate(id) {
+export async function loadProjectTemplate(id,language) {
   const template = (await listProjectTemplates()).find(entry => entry.id === id);
   if (!template) throw new Error(t('模板不存在','Unknown template') + ': ' + id);
+  const edition = templateEdition(template,language ?? template.language);
   const files = await Promise.all(template.files.map(async path => ({
     path,
-    text: await readText(`templates/projects/${template.id}/${path}`),
+    text: await readText(`${edition.directory}/${path}`),
   })));
   if (!files.some(file => file.path === template.entry)) {
     throw new Error(t('模板缺少主文档','Template has no entry file') + ': ' + template.entry);
   }
-  return {...template, files};
+  const dependencies = [...template.dependencies];
+  if (edition.language==='zh' && !dependencies.includes('ctex')) dependencies.push('ctex');
+  return {...template, language:edition.language, preview:edition.cover, dependencies, files};
 }

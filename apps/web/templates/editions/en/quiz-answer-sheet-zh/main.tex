@@ -1,0 +1,60 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Worksheet answer sheet · Used in conjunction with the individual answer sheets for manual grading.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amssymb,xcolor}
+\definecolor{ink}{HTML}{243C5D}
+\newcommand{\blocktitle}[2]{\par\bigskip\noindent
+  {\color{ink}\large\bfseries #1}\hfill{\small #2}\par\smallskip}
+\newcommand{\options}[1]{\textbf{#1}\quad
+  $\square$ A\quad $\square$ B\quad $\square$ C\quad $\square$ D}
+\newcommand{\linefield}[1]{\textbf{#1}\quad\rule{58mm}{.45pt}}
+\newcommand{\writing}{\par\vspace{8mm}\noindent
+  {\color{gray!65}\rule{\linewidth}{.4pt}}\par}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+\begin{document}
+{\color{ink}\huge\bfseries Worksheet answer sheet}\hfill
+{\bfseries Week 5 \quad A \quad 20 minutes}
+\par\medskip
+{\color{ink}\hrule height 1.3pt}
+\bigskip
+ Lesson \rule{38mm}{.4pt}\hfill Class \rule{31mm}{.4pt}\hfill Date \rule{30mm}{.4pt}\par
+\bigskip
+ Name \rule{38mm}{.4pt}\hfill Student ID \rule{56mm}{.4pt}\hfill Seat number \rule{14mm}{.4pt}
+\par\bigskip
+
+Please first check the question paper and answer sheet for correct identification. For multiple-choice questions, mark the corresponding box with an "X". Only one answer should be selected per question. If you need to change your answer, please cross out the original box and then select the new answer. For fill-in-the-blank questions, please write down the units if applicable. For short answer questions, please answer according to the question number.
+
+\blocktitle{1. \quad Multiple Choice Questions}{2 points per question \quad Total: 16 points}
+\begin{center}
+\renewcommand{\arraystretch}{1.55}
+\begin{tabular*}{.95\linewidth}{@{\extracolsep{\fill}}ll@{}}
+\options{01} & \options{05} \\
+\options{02} & \options{06} \\
+\options{03} & \options{07} \\
+\options{04} & \options{08} \\
+\end{tabular*}
+\end{center}
+
+\blocktitle{Two \quad Fill-in-the-Blank Questions}{3 points per question \quad Total: 12 points}
+\medskip
+\linefield{09}\hfill\linefield{10}\par
+\bigskip
+\linefield{11}\hfill\linefield{12}\par
+
+\blocktitle{Three \quad Short Answer Questions}{6 points per question \quad Total: 12 points}
+\textbf{13}\quad State the conclusion and the main evidence.
+\writing\writing\writing
+\medskip
+\textbf{14}\quad Provide the reasoning process and explain the conditions under which the conclusion is valid.
+\writing\writing\writing
+
+\vfill
+{\color{ink}\hrule height .85pt}
+\medskip
+\textcolor{ink}{\bfseries Teacher's Grading}\hfill
+ Multiple Choice \rule{11mm}{.4pt} / 16\hfill Fill-in-the-Blank \rule{11mm}{.4pt} / 12\hfill Short Answer \rule{11mm}{.4pt} / 12\hfill Total Score \rule{13mm}{.4pt} / 40
+\end{document}

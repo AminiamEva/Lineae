@@ -1,0 +1,60 @@
+% !TEX program = lualatex
+% Lineae Project Template · Undergraduate Thesis · CC0-1.0
+% This is a non-official, generic example. All schools, individuals, and projects are fictional. Please verify departmental requirements before submitting.
+% Compile the `main.tex` file using LuaLaTeX twice or three times in this directory to generate the table of contents and cross-references.
+\documentclass[scheme=plain,UTF8,12pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=26mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{navy}{HTML}{234B70}
+\ctexset{section={format=\centering\LARGE\bfseries\color{navy}},
+  subsection={format=\raggedright\large\bfseries}}
+\renewcommand{\arraystretch}{1.35}
+\setcounter{tocdepth}{2}
+
+\pagestyle{plain}
+
+\begin{document}
+
+\begin{titlepage}
+  \noindent{\large Yundu University\quad College of Design}\hfill Class of 2026
+  \par\medskip
+  {\color{navy}\hrule height 1.2pt}
+  \vspace*{30mm}
+
+  \noindent{\Large\bfseries Undergraduate Design Project Report}
+  \par\bigskip
+  \noindent{\Huge\bfseries\color{navy} Modular Shelf Signs for a Community Reading Room}
+  \par\medskip
+
+  \vfill
+  \noindent
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Area of specialization & Visual Communication Design \\
+    Student's Name & Chen He \\
+    Student ID     & 2022040136 \\
+    Instructor & Fang Ning \\
+    Outcome format & Directional signage, category inserts, and maintenance manual \\
+    \bottomrule
+  \end{tabular}
+
+  \vfill
+  \noindent June 2026\hfill Yuntu
+\end{titlepage}
+
+\pagenumbering{Roman}
+\input{sections/brief}
+\clearpage
+\input{sections/abstracts}
+\tableofcontents
+
+\clearpage
+\pagenumbering{arabic}
+\input{sections/proposal}
+\clearpage
+\input{sections/deliverables}
+
+\end{document}

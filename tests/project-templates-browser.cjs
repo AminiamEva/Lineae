@@ -93,8 +93,9 @@ const server=createServer(async(req,res)=>{
       for(const current of ['recent','home']){
         await start.locator('[data-start-action='+current+']').click();
         const selectedIcon=start.locator('.start-nav [aria-current] svg');
+        await selectedIcon.evaluate(el=>Promise.allSettled(el.closest('button').getAnimations({subtree:true}).map(animation=>animation.finished)));
         assert.equal(await selectedIcon.evaluate(el=>getComputedStyle(el).fill),
-          scheme==='dark'?'rgb(134, 172, 140)':'rgb(62, 96, 68)');
+          scheme==='dark'?'rgb(213, 218, 200)':'rgb(81, 88, 64)');
         const other=current==='recent'?'home':'recent';
         assert.equal(await start.locator('[data-start-action='+other+'] svg').evaluate(el=>getComputedStyle(el).fill),'none');
       }
@@ -151,12 +152,16 @@ const server=createServer(async(req,res)=>{
     assert.deepEqual(cards.map(([id])=>id),recommended.map(template=>template.id),'Start page lists the project catalog');
     for(const [id,,src,width] of cards){
       const template=catalog.templates.find(entry=>entry.id===id);
-      assert.equal(src,template.preview);
+      assert.equal(src,template.language==='en'?template.preview:'assets/templates/editions/en/'+id+'.png');
       assert.ok(width>0,id+': preview did not load');
     }
 
-    for(const template of catalog.templates){
+    const editions=catalog.templates.flatMap(template=>['en','zh'].map(language=>({template,language})));
+    for(const [index,{template,language}] of editions.entries()){
       await start.locator('[data-template-id="'+template.id+'"]').click();
+      const choice=start.getByRole('combobox',{name:'Document language'});
+      assert.equal(await choice.inputValue(),'en');
+      await choice.selectOption(language);
       assert.equal(await start.locator('.start-name input').inputValue(),template.entry);
       await start.locator('[data-create-template]').click();
       await start.waitFor({state:'hidden'});
@@ -176,7 +181,8 @@ const server=createServer(async(req,res)=>{
         return files;
       });
       const expected={};
-      for(const path of template.files)expected[path]=await readFile(resolve(root,'templates/projects',template.id,path),'utf8');
+      const directory=language===template.language?'templates/projects':'templates/editions/'+language;
+      for(const path of template.files)expected[path]=await readFile(resolve(root,directory,template.id,path),'utf8');
       assert.deepEqual(disk,expected,template.id+': project copy differs from the template source');
 
       const mainText=await page.locator('.ProseMirror').innerText();
@@ -189,14 +195,15 @@ const server=createServer(async(req,res)=>{
       }
       if(template.id==='math-homework'){
         const author=page.locator('#document-meta .doc-author');
-        assert.equal(await author.textContent(),'姓名\u2003学号\u2003班级');
+        const fields=language==='zh'?['姓名','学号','班级']:['Name','Student ID','Class'];
+        assert.equal(await author.textContent(),fields.join('\u2003'));
         await author.focus();
         await author.blur();
         await page.locator('[data-source-mode=source]').click();
-        assert.match((await page.locator('.cm-line').allTextContents()).join('\n'),/\\author\{姓名\\quad 学号\\quad 班级\}/);
+        assert.ok((await page.locator('.cm-line').allTextContents()).includes('\\author{'+fields.join('\\quad ')+'}'));
         await page.locator('[data-source-mode=body]').click();
       }
-      if(template===catalog.templates[0]){
+      if(index===0){
         const currentFile=page.locator('.project-file[data-path="main.tex"][aria-current=true]');
         const source=page.locator('[data-source-mode=source]');
         await source.click();
@@ -215,7 +222,7 @@ const server=createServer(async(req,res)=>{
         }
         await page.locator('[data-source-mode=body]').click();
       }
-      if(template.id!==catalog.templates.at(-1).id){
+      if(index<editions.length-1){
         page.once('dialog',dialog=>dialog.accept());
         await openTemplates(page);
         await start.locator('[data-start-action=library]').click();
@@ -223,7 +230,7 @@ const server=createServer(async(req,res)=>{
       }
     }
     assert.deepEqual(errors,[],'No page errors while creating projects from templates');
-    console.log('project templates: '+catalog.templates.length+' created and verified');
+    console.log('project templates: '+editions.length+' editions created and verified');
   }finally{
     await browser.close();
     server.close();

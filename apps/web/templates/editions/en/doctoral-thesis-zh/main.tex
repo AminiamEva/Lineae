@@ -1,0 +1,184 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Example of formatting for a mathematics PhD dissertation. Author and institution are fictitious; the statements in the text are for demonstration purposes and are not intended to be original.
+\documentclass[scheme=plain,UTF8,fontset=fandol,12pt,a4paper,oneside,openany]{ctexbook}
+\usepackage[margin=30mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,xcolor}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Conclusion}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\renewcommand{\proofname}{Proof}
+\ctexset{chapter={format=\LARGE\bfseries\raggedright,
+  aftername=\par\medskip,nameformat=\large\mdseries,beforeskip=0pt,afterskip=16pt},
+  section={format=\large\bfseries\raggedright}}
+\definecolor{wine}{HTML}{752C40}
+\renewcommand{\arraystretch}{1.35}
+\setcounter{tocdepth}{1}
+\begin{document}
+\begin{titlepage}
+\noindent{\large Wanzhou University\quad College of Mathematics and Sciences}\hfill Operations Research and Control Theory\par
+
+\bigskip
+
+{\color{wine}\hrule height 2pt}
+\vspace{27mm}
+\noindent{\Large PhD Dissertation}\par
+
+\vspace{14mm}
+\noindent{\Huge\bfseries\color{wine} Uniform Radius Covering on a Discrete Line}\par
+
+\bigskip
+
+\noindent{\LARGE Minimum Number of Centers and Constrained Selection}\par
+
+\bigskip
+
+
+\smallskip
+
+
+\vfill
+\noindent
+\begin{tabular}{@{}ll@{}}
+PhD Candidate & Xia Jicheng \\
+Instructor & Professor Lin Zhiyuan \\
+Degree Category & Doctor of Science \\
+Submission Date & June 2026 \\
+\end{tabular}\par
+
+\bigskip
+
+{\color{wine}\hrule height 0.7pt}
+\end{titlepage}
+\frontmatter
+
+\chapter{Abstract}
+
+Consider a line of equally spaced stops. A center serves all stops within a common integer radius. Some stops require service but cannot host a center. We seek the minimum number of centers for a fixed radius and the smallest radius for a given budget.
+
+When every location is available, a capacity bound is attained by partitioning the line into consecutive blocks. With restricted locations we instead take the leftmost uncovered stop and place a center as far to its right as coverage permits. An exchange argument proves optimality whenever a feasible solution exists. A seven-stop instance shows how restricting the available locations can raise the minimum count.
+
+\noindent\textbf{Keywords}\quad interval covering, facility location, exchange argument
+\tableofcontents
+\mainmatter
+
+\chapter{Model and Problem}
+
+\section{Service Distance}
+
+The distance between adjacent stations along a straight line is taken as a unit. Stations are numbered sequentially from left to right, and each station must be served. There is no central facility outside the stations. The distance is calculated based on the difference in station numbers, and the volume of business handled by each station is ignored. The goal is to limit the maximum distance between any station and the nearest center.
+
+\begin{definition}[Coverage]
+Let $V=\{1,\ldots,n\}$, where $n\ge 1$. It is allowed to set a subset of stations as the center, denoted by $A\subseteq V$. For non-negative integers $r$, the coverage set of the center $c\in A$ is
+\[
+ B_r(c)=\{i\in V:|i-c|\le r\}.
+\]
+If $C\subseteq A$ satisfies $\bigcup_{c\in C}B_r(c)=V$, then $C$ is called a set of feasible coverings.
+\end{definition}
+
+\section{Labels and Objectives}
+
+\begin{center}
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}lp{.72\linewidth}@{}}
+\toprule
+ Symbol & Meaning \\
+\midrule
+$n$ & Number of sites to be covered \\
+$r$ & Service radius, in intervals between stations \\
+$k$ & Maximum number of centers allowed (a positive integer) \\
+$m_A(r)$ & Fewest centers for a fixed radius, or, if infeasible, $+\infty$ \\
+$\rho_A(k)$ & Smallest radius using at most $k$ centers, or, if infeasible, $+\infty$ \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+Increasing the radius preserves any existing feasible solution, so $m_A(r)$ is nonincreasing. When the fixed-radius problem is feasible, compare $m_A(r)$ with $k$ to decide whether the budget is sufficient. The next chapter derives a closed form for $A=V$.
+
+\chapter{Precise definition of free site selection.}
+
+\section{Fixed service radius}
+
+\begin{lemma}\label{lem:bound}
+Any feasible coverage requires at least $\lceil n/(2r+1)\rceil$ centers.
+\end{lemma}
+\begin{proof}
+Each center can cover itself and at most $r$ stations to the left and right. Adding the sizes of the covering sets, repeated covering only increases the count, so $n\le |C|(2r+1)$. Taking the ceiling of the result gives the lower bound.
+\end{proof}
+\begin{theorem}\label{thm:count}
+If $A=V$, then $m_V(r)=\lceil n/(2r+1)\rceil$.
+\end{theorem}
+\begin{proof}
+From left to right, the stations are divided into groups of $2r+1$ stations, with the last group allowed to have fewer stations. For any group, let the starting and ending station numbers be $a,b$, and choose $\lfloor(a+b)/2\rfloor$ as the center. The maximum distance from the center to either end is $\lceil(b-a)/2\rceil\le r$, which covers the entire group.
+
+The number of centers used is equal to the number of groups, which exactly achieves the lower bound in Lemma ~\ref{lem:bound}.
+\end{proof}
+
+\section{Find the minimum radius.}
+
+\begin{corollary}
+When $k\ge 1$, $\rho_V(k)=\lceil(n-k)/(2k)\rceil$.
+\end{corollary}
+\begin{proof}
+According to Theorem ~\ref{thm:count}, the number of centers is at most $k$ if and only if $n\le k(2r+1)$. Solving for the minimum integer $r$ gives the conclusion. If $k\ge n$, the number inside the parentheses is greater than $-1$ but not greater than zero, so the ceiling function still results in zero.
+\end{proof}
+Taking $n=17$ and $k=3$ as an example, the radius should be at least 3. The stations can be divided into three groups: stations 1-7, stations 8-14, and the last three stations. The centers of these groups can be located at stations 4, 11, and 16, respectively.
+
+\chapter{A comparative argument for constrained site selection}
+
+\section{Most feasible central position}
+
+If a particular midpoint is unavailable, moving it to a nearby station may result in missing the endpoints of the group. Instead, start from the leftmost station $i$ that has not yet been served, and consider the candidate set.
+\[
+ P_i=A\cap\{i-r,\ldots,i+r\}.
+\]
+If the set is empty, report that there is no solution directly. Otherwise, choose $c=\max P_i$, remove the stations that are covered, and continue processing the remaining suffixes.
+
+\begin{theorem}\label{thm:greedy}
+These rules return the minimum number of centers when a solution exists, and only report failure when no solution exists.
+\end{theorem}
+\begin{proof}
+Consider a single iteration. The unassigned task is to cover the suffix starting from $i$. The previously selected center cannot cover $i$. If $P_i$ is empty, there is no valid location to serve this station.
+
+Suppose the suffix has an optimal solution. It includes a center $d$ that covers $i$. By construction $d\le c$, and $c-r\le i$. For any station $j$ in the suffix originally covered by $d$, we have
+\[
+ c-r\le i\le j\le d+r\le c+r .
+\]
+Therefore, we can replace $d$ with $c$, without increasing the number of centers or omitting any stations in the suffix. Once $c$ is selected, we only need to process the remaining part starting from $c+r+1$. Each time, at least one station is removed, and the resulting length provides the optimality. If the coverage is completed, the selected positions themselves prove the feasibility.
+\end{proof}
+
+\section{Boundary conditions}
+
+When $r=0$, each station must be allowed to set a point. If $A$ is not empty, the radius $n-1$ always ensures that any allowed center covers the entire line. The monotonicity allows for binary search on the radius within the integer interval $[0,n-1]$. If $A$ is empty, then any finite radius has no solution.
+
+\chapter{Example, Conclusion, and Limitations}
+
+\section{When does the lower bound of capacity become invalid?}
+
+Let $n=7$ and $r=1$. With unrestricted sites, three centers suffice, for instance at stations 2, 5 and 7. If only station 2 is forbidden, stations 1, 4 and 7 still work. If station 4 is also forbidden, the rightmost-feasible rule gives the sequence in Table~\ref{tab:run}.
+\begin{table}[ht]
+\centering
+\caption{Choosing centers when stations 2 and 4 are forbidden}\label{tab:run}
+\begin{tabular*}{.92\linewidth}{@{\extracolsep{\fill}}cccc@{}}
+\toprule
+ First uncovered & Candidates & Center & Newly covered \\
+\midrule
+1 & $\{1\}$ & 1 & 1,2 \\
+3 & $\{3\}$ & 3 & 3,4 \\
+5 & $\{5,6\}$ & 6 & 5,6,7 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+These two exclusions leave the minimum number of centers unchanged. If station 6 is also forbidden, the third round must choose station 5, and a final round must choose station 7. By Theorem~\ref{thm:greedy}, four centers are then necessary. Total center capacity alone cannot determine feasibility under site restrictions.
+
+\section{Research Findings}
+
+When choosing freely, the algorithm directly provides a solution that achieves the lower bound on the number of clusters. When choosing with constraints, the argument based on equal radii of all covering intervals ensures that the right endpoint of the replaced interval does not shift to the left. If the centers have different radii, placing the center further to the right may cover more closely, and the original proof cannot be directly applied.
+
+\section*{Review procedure}
+
+For short lines, enumerate all subsets of allowed centers, check coverage for each and record the smallest feasible subset. In the last example only four sites are allowed, giving $2^4=16$ subsets to check. Each odd-numbered station can only be covered by a center at that same station.
+\end{document}

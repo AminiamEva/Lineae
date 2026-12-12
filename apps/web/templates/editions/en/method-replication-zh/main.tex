@@ -1,0 +1,70 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% All input data is synthetic, and benchmark results and reproducibility results can be calculated manually.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[hmargin=26mm,vmargin=24mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor}
+\definecolor{rust}{HTML}{943F23}
+\ctexset{section={format=\bfseries\large,number=\arabic{section},name={Steps~,\,},
+beforeskip=13pt,afterskip=5pt}}
+\pagestyle{plain}
+\begin{document}
+\noindent{\small\sffamily Numerical Method Reproduction Report \hfill Experiment Number NN-03 \quad Version 2}
+\par\noindent{\color{rust}\rule{\linewidth}{1.5pt}}\par
+\medskip
+\noindent{\LARGE\bfseries Why does nearest neighbor regression change with sample order?}\par
+\smallskip
+\noindent Computational Methods Workshop \quad / \quad One-dimensional Regression and Pairwise Distances
+
+\bigskip
+\noindent\textbf{\color{rust}Reproducibility Goal}\quad
+ Benchmark Instructions: Select the single training point with the smallest distance. The average absolute error of the test set is 1. We input the training records in reverse order, resulting in $4/3$. This paper uses three synthetic test records to pinpoint the difference and provides a rule that is independent of the order.
+
+\section{Frozen Input and Acceptance Criteria}
+
+The training set contains only five coordinate pairs. The x-axis represents the input, and the y-axis represents the response. The benchmark implementation reads from smallest to largest along the x-axis. When reproducing, only these five rows are reversed, and the order of the rows in the test set remains unchanged.
+\[
+  (0,1),\quad (2,4),\quad (4,2),\quad (6,8),\quad (8,5).
+\]
+The distance is the absolute value of the difference in the x-axis, without scaling. The requirement is that the three predicted values must be equal to the benchmark output, while also checking the average absolute error and retaining the decimal places during calculation.
+
+\section{Compare point-by-point output}
+
+\begin{table}[ht]
+\centering
+\caption{Predicted values and correction results under two input orders}\label{tab:pred}
+\medskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrcrrr@{}}
+\toprule
+ Input & Actual & Nearest x & Forward order& Reverse order& Corrected \\
+\midrule
+1 & 2 & 0,2 & 1 & 4 & 1 \\
+3 & 3 & 2,4 & 4 & 2 & 4 \\
+5.8 & 7 & 6 & 8 & 8 & 8 \\
+\midrule
+\multicolumn{3}{l}{Mean Absolute Error} & 1 & $4/3$ & 1 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+For each of the first two rows in Table~\ref{tab:pred}, two records tie for nearest neighbor. The first run kept the record encountered first. Reversing the order changed both predictions. The absolute error in the second row was still 1, so checking error alone would miss the change. The third row has a unique nearest neighbor and serves as a control.
+
+\section{Rules for choosing when to use parallel structure}
+
+Let the query point be $q$, and for each record, construct the pair $(|x-q|,x)$. First, compare the distances, and then compare the x-coordinates. Take the record with the lexicographically smallest value. The following pseudocode only requires a single sequential scan.
+
+\begin{quote}
+\small
+\begin{verbatim}
+best = (+infinity, +infinity)
+for (x, y) in training_rows:
+    if (abs(x - q), x) < best:
+        best = (abs(x - q), x)
+        prediction = y
+\end{verbatim}
+\end{quote}
+
+\noindent\textbf{\color{rust}Reproduced results}\quad
+ Corrected, both ascending and descending sorts output $(1,4,8)$, with an absolute error of 1 for all three items, meeting the acceptance criteria. The x-coordinates of the training points are distinct. If multiple responses correspond to the same x-coordinate, a method for merging these records must be agreed upon.
+\end{document}

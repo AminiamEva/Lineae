@@ -1,0 +1,64 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Discrete Mathematics Proof Assignment · Three related theorems are proven using the double counting, proof by contradiction, and counterexample methods.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amsthm,tikz}
+\definecolor{proofink}{HTML}{354181}
+\definecolor{copper}{HTML}{984014}
+\newtheoremstyle{claim}{12pt}{4pt}{\normalfont}{}{\bfseries\color{proofink}}{}{.9em}{}
+\theoremstyle{claim}
+\newtheorem{statement}{Statement}
+\renewcommand{\proofname}{Proof}
+\pagestyle{empty}
+\begin{document}
+\begin{center}
+{\small\color{proofink} Discrete Mathematics \quad / \quad 6th Proof of Work}\par
+\medskip
+{\huge\bfseries Parity of vertices in the figure}\par
+\medskip
+ Name \rule{24mm}{.4pt}\qquad Student ID \rule{30mm}{.4pt}
+\end{center}
+
+Let $G=(V,E)$ be a finite, undirected, simple graph, and let the degree of vertex $v$ be denoted by $d(v)$. Each edge contributes one count to two vertices. This observation can be used to limit the number of vertices with odd degree. We will first prove the general statement, and then discuss the effect of connectivity on the result.
+
+\begin{statement}[Double counting]\label{st:odd}
+In graph $G$, the vertices with an odd degree have an even number.
+\end{statement}
+\begin{proof}
+Count all ordered pairs $(v,e)$ in which vertex $v$ is an endpoint of edge $e$. Counting by vertex gives the degree sum. Counting by edge gives twice the number of edges. Let $O$ be the set of vertices of odd degree. Then
+\[
+  2|E|=\sum_{v\in V}d(v)=
+  \sum_{v\in O}d(v)+\sum_{v\in V\setminus O}d(v)
+  \equiv |O|\pmod 2.
+\]
+the left-hand side is even, so $|O|$ is even. This also holds when there are no vertices with odd degree.
+\end{proof}
+
+\begin{statement}[Proof by contradiction]\label{st:path}
+If a graph $G$ has exactly two vertices of odd degree, $a,b$, there is a path from $a$ to $b$.
+\end{statement}
+\begin{proof}
+Suppose no such path exists. Let $H$ be the connected component containing $a$. Then $b$ does not belong to $H$. Every edge incident to a vertex of $H$ belongs to $H$, so each vertex in the component has the same degree as in the original graph. Thus $H$ has exactly one vertex of odd degree, $a$, contradicting Proposition~\ref{st:odd} applied to $H$.
+\end{proof}
+
+\begin{statement}[Assess and provide evidence.]
+If the graph $G$ has exactly two vertices of odd degree, then $G$ is connected.
+\end{statement}
+
+\noindent\textcolor{copper}{\bfseries Counterexample}\quad
+ Select a three-vertex path and a triangle that separates it. The figure below uses solid circles to mark the vertices of odd degree.
+\begin{center}
+\begin{tikzpicture}[x=1.25cm,y=1cm,point/.style={circle,draw,thick,fill=white,inner sep=2.8pt}]
+  \draw[thick] (0,0)--(3,0) (5,-.55)--(6,.85)--(7,-.55)--cycle;
+  \node[point,fill=copper,label=below:{$a$}] at (0,0) {};
+  \node[point,label=below:{$c$}] at (1.5,0) {};
+  \node[point,fill=copper,label=below:{$b$}] at (3,0) {};
+  \node[point,label=below:{$d$}] at (5,-.55) {};
+  \node[point,label=above:{$e$}] at (6,.85) {};
+  \node[point,label=below:{$f$}] at (7,-.55) {};
+\end{tikzpicture}
+\end{center}
+The vertices $a,b$ each have degree $1$, while the other four vertices each have degree $2$. Although $a,c,b$ form a path, it is not possible to reach $a$ from $d$. Therefore, the statement ~\ref{st:path} only guarantees that two vertices of odd degree are in the same component, and it cannot be used to conclude that the entire graph is connected.
+\end{document}

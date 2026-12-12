@@ -1,0 +1,65 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Update the sampling frequency, sample count, spectrum plot and per-frequency results together.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,landscape,fontset=fandol]{ctexart}
+\usepackage[top=19mm,bottom=19mm,left=23mm,right=23mm]{geometry}
+\usepackage{amsmath,xcolor,tikz}
+\definecolor{spectrum}{HTML}{3C477F}
+\definecolor{offbin}{HTML}{AE552D}
+\ctexset{section={format=\large\bfseries\color{spectrum},beforeskip=9pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+
+\newcommand{\spectrumaxes}{%
+  \draw[->] (-.25,0)--(7.55,0) node[right] {$k$};
+  \draw[->] (-.25,0)--(-.25,1.20) node[above] {$|X[k]|$};
+  \foreach \position/\label in {0/7,1/8,2/9,3/10,4/11,5/12,6/13,7/14}
+    \draw (\position,0)--(\position,-.037) node[below] {\label};
+  \foreach \height/\label in {.5/0.5,1/1.0}{
+    \draw[spectrum!22] (-.25,\height)--(7.22,\height);
+    \draw (-.25,\height)--(-.38,\height) node[left] {\label};
+  }%
+}
+\newcommand{\spectrummark}[3]{%
+  \draw[#1,thick] (#2,0)--(#2,#3);
+  \fill[#1] (#2,#3) circle (2.2pt);%
+}
+
+\begin{document}
+\noindent{\small\bfseries\color{spectrum} Communication Signal Analysis Experiment \hfill Data Type: Discrete Model Simulation}\par
+\vspace{2mm}
+\noindent{\huge\bfseries Spectral Leakage due to Frequency Offset and Rectangular Windowing}\par
+\vspace{2mm}
+\noindent\textcolor{spectrum}{\rule{\linewidth}{0.75pt}}
+
+\section{Experiment Setup}
+Generate a complex single-frequency sequence with $f_s=6400\,\mathrm{Hz}$ and $N=64$ points: $x[n]=\exp(\mathrm{j}2\pi f_0 n/f_s)$, where $n=0,\ldots,N-1$. The resulting sequence is then processed using the Discrete Fourier Transform (DFT), with each coefficient divided by $N$. The spacing between adjacent frequency points is $f_s/N=100\,\mathrm{Hz}$. We set $f_0=1000$ Hz and $1050$ Hz, and observe how the spectral energy is distributed.
+
+\begin{center}
+\begin{minipage}{.47\linewidth}
+  \centering\textbf{Single Frequency Point: $1000$ Hz}\par\vspace{1.5mm}
+  \begin{tikzpicture}[x=.90cm,y=2.35cm,font=\small,>=latex]
+    \spectrumaxes
+    \foreach \point in {0,1,2,4,5,6,7}
+      {\spectrummark{spectrum}{\point}{0}}
+    \spectrummark{spectrum}{3}{1}
+  \end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{.47\linewidth}
+  \centering\textbf{Half-Frequency Offset: $1050$ Hz}\par\vspace{1.5mm}
+  \begin{tikzpicture}[x=.90cm,y=2.35cm,font=\small,>=latex]
+    \spectrumaxes
+    \foreach \point/\amplitude in {0/.091395,1/.127644,2/.212398,3/.636684,4/.636684,5/.212398,6/.127644,7/.091395}
+      {\spectrummark{offbin}{\point}{\amplitude}}
+  \end{tikzpicture}
+\end{minipage}\par\vspace{1mm}
+\small Both figures use the same scale for the y-axis, and only show the local frequency band from $k=7$ to $14$.
+\end{center}
+
+\section{Verification and Discussion}
+Let $d=N f_0/f_s-k$. The sum of the geometric sequence in the transformation can be expressed as $|X[k]|=|\sin(\pi d)/(N\sin(\pi d/N))|$. When the denominator is zero, we take the limit. The first group has a magnitude of 1 at $k=10$, while the other frequency points are 0. The second group has a magnitude of $k=10$ at $11$ and $0.636684$. Based on the normalized energy relationship, $\sum_{k=0}^{N-1}|X[k]|^2=1$, so these two spectral lines together contain approximately $81.07\%$ of the energy.
+
+To verify the effect of the sampling duration, we can maintain the sampling frequency and actually collect 128 points. The new frequency point spacing is 50 Hz, and 1050 Hz falls at $k=21$. If we simply pad the original 64 points with zeros, the spectrum will be denser. However, the original sampling time remains unchanged, and the leakage shape around the spectral peaks still exists.
+\end{document}

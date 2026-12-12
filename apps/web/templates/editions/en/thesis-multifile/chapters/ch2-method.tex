@@ -1,0 +1,50 @@
+\chapter{Methods}
+\label{chap:method}
+
+\section{Problem Definition}
+
+Let $x_{1:T} = (x_1, \dots, x_T)$ be the observed sequence and $w$ the window length. Write window $i$ as $s_i = x_{i:i+w-1} \in \mathbb{R}^{w \times d}$, where $d$ is the number of features per time step. The model $f_{\theta}$ reconstructs the window. Its anomaly score is the reconstruction error
+\begin{equation}
+  e_i = \frac{1}{w d} \left\lVert s_i - f_{\theta}(s_i) \right\rVert_{2}^{2},
+  \label{eq:score}
+\end{equation}
+Window $i$ is classified as anomalous when $e_i$ exceeds the threshold $\tau$.
+
+\section{Network Architecture}
+
+The encoder consists of two grouped convolution stages, each followed by batch normalization and a ReLU activation. The decoder mirrors the encoder and uses nearest-neighbor upsampling. Figure~\ref{fig:structure} shows the architecture.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \node[draw,rounded corners,minimum width=2.4cm,minimum height=0.9cm] (input) at (0,0) {Input window};
+    \node[draw,rounded corners,minimum width=2.4cm,minimum height=0.9cm] (encoder) at (3.4,0) {Encoder};
+    \node[draw,rounded corners,minimum width=2.4cm,minimum height=0.9cm] (decoder) at (6.8,0) {Decoder};
+    \node[draw,rounded corners,minimum width=2.4cm,minimum height=0.9cm] (score) at (10.2,0) {Score};
+    \draw[->] (input) -- (encoder);
+    \draw[->] (encoder) -- (decoder);
+    \draw[->] (decoder) -- (score);
+  \end{tikzpicture}
+  \caption{Lightweight reconstruction model. The encoder output dimension is one quarter of the input dimension.}
+  \label{fig:structure}
+\end{figure}
+
+\section{Computational Complexity}
+
+For window length $w$, feature dimension $d$, kernel size $k$, and channel count $c$, a forward pass through one window takes $O(w d c k^{2})$ operations. The number of parameters is $O(c^{2} k^{2})$, independent of the window length.
+
+\begin{theorem}[Threshold Monotonicity]
+Let $e_i$ be the score in Equation~\eqref{eq:score}. For thresholds $\tau_1 \le \tau_2$, the windows flagged at $\tau_2$ form a subset of those flagged at $\tau_1$.
+\end{theorem}
+
+\begin{proof}
+For any window $i$, if $e_i \ge \tau_2$, then $\tau_1 \le \tau_2$ implies $e_i \ge \tau_1$. Hence the same window is flagged at $\tau_1$. The converse fails for any $e_i \in [\tau_1, \tau_2)$.
+\end{proof}
+
+\begin{lemma}
+For fixed $\theta$, Equation~\eqref{eq:score} is convex in $s_i$.
+\end{lemma}
+
+\section{Training}
+
+We minimize mean reconstruction error using Adam with an initial learning rate of $10^{-3}$ and a batch size of 64. To address imbalance among normal samples, we give high-error samples greater sampling weight.

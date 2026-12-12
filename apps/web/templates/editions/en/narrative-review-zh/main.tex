@@ -1,0 +1,70 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% The three examples are purely fictional. When replacing them with real literature, please update the screening criteria and the data in the table accordingly.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[hmargin=25mm,top=23mm,bottom=24mm]{geometry}
+\usepackage{booktabs,xcolor}
+\definecolor{pine}{HTML}{215C58}
+\ctexset{section={format=\large\bfseries\color{pine},beforeskip=12pt,afterskip=5pt}}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{5pt}
+\pagestyle{plain}
+\begin{document}
+
+\noindent{\color{pine}\sffamily Hydrology and Urban Design \hfill Review of the Topic \quad 01}
+\par\noindent{\color{pine}\rule{\linewidth}{1pt}}
+\begin{center}
+  {\LARGE\bfseries How much rainwater can a rain garden retain?}\par
+  \medskip
+  {\large Runoff reduction under three measurement protocols}\par
+  \medskip
+  City Hydrology Book Club
+\end{center}
+
+\noindent\textbf{Abstract}\quad
+ Two records of the same rainwater garden showed a difference of 10\% in the reduction rate. This analysis weighs three simulated reports based on observation time, denominator, and outlet range. The first two reports, which track outflow after rainfall, explain the differences in the third report, which only measures peak values and cannot be used to determine the retention volume.
+
+\smallskip
+\noindent\textbf{Keywords}\quad Rain garden; runoff volume; observation window; peak flow
+
+\section{Problem and Data Range}
+
+The water temporarily stored in the garden after a rainstorm may also flow out through the drainage pipes. If the rain stop is considered the end point of the recording, this water will be included in the retention volume. When comparing different studies, it is important to first determine when each study stops measuring.
+
+This review uses three records of the same simulated rainfall, with the condition that both inlet and outlet readings are reported. Only the depth of the accumulated water is not included in the comparison. The two volume records use the same flow meter, and both outlets include drainage pipes and overflow outlets, so only two summaries can be calculated from one observation.
+
+\section{Metrics and Evidence Comparison}
+
+For volume records, the reduction rate is recalculated as " (Total inlet - Total outlet) / Total inlet". For peak records, the maximum inlet and outlet flows are taken, and the times when the two reach their peaks can be different.
+
+\begin{table}[ht]
+\centering
+\caption{Three Summarized Perspectives of the Same Rainfall}\label{tab:evidence}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}p{.16\linewidth}p{.23\linewidth}rrrp{.14\linewidth}@{}}
+\toprule
+ Source & End time & Inlet & Outlet & Drop & Measure \\
+\midrule
+ Short-term Record \cite{short} & Rain Cessation & 500 L & 300 L & 40\% & Volume \\
+Delayed Record \cite{long} & Two Hours After Rain Cessation & 500 L & 350 L & 30\% & Volume \\
+Peak Record \cite{peak} & Two Hours After Rain Cessation & 8 L/min & 4 L/min & 50\% & Peak Flow Rate \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{Explanation and Research Gap for Differences}
+
+Table ~\ref{tab:evidence}, after rain cessation, another 50 L flowed out, which accounted for one-tenth of the total inflow. Even if the outlet peak was only half of the inlet, the outlet could still drain at a lower flow rate. Therefore, taking the average of the three percentages would mix two quantities and repeat the calculation of the same rainfall event.
+
+The delayed record still had 150 L of flow direction undetermined. The next round of observations should be extended until the outlet flow rate returns to the level before the rain, and the soil moisture should be measured at the start and end times to further distinguish between temporary storage and deep infiltration.
+
+\begingroup
+\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{0pt}
+\bibitem{short} Observation Group. East Garden Rainfall Process Water Meter (Simulated Data A). Run 04, Table 1.
+\bibitem{long} Observation group. Post-rain drainage repair test (simulated data B). Run 04, Table 2.
+\bibitem{peak} Analysis group. Inflow and outflow flow curves (simulated data C). Run 04, Figure 1.
+\end{thebibliography}
+\endgroup
+\end{document}

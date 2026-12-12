@@ -1,0 +1,94 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Pilot budget with illustrative assumptions. All amounts are in yuan.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,top=20mm,bottom=23mm,left=23mm,right=23mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{night}{HTML}{1C3540}
+\definecolor{teal}{HTML}{25665C}
+\ctexset{section={format=\large\sffamily\bfseries\color{teal},
+  beforeskip=1.3em,afterskip=0.5em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.3}
+\pagestyle{plain}
+
+\newcommand{\measure}[2]{%
+  \begin{minipage}[t]{0.31\linewidth}
+    {\huge\bfseries\color{night}#1}\par\smallskip
+    {\small #2}
+  \end{minipage}}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{teal} Business Plan\hfill Pilot Operations}\par
+{\Huge\bfseries Community Bicycle Service Station}\par
+{\large Routine inspections by appointment}\par
+
+\section*{Customers and Services}
+
+The station serves commuters who need regular bicycle maintenance. A basic inspection covers tire pressure, brakes, wheels, and chain. Each visit takes 35 minutes and costs 90 yuan. If parts need replacing, the mechanic explains the problem and quotes the work before arranging a separate visit with the customer's consent. This plan covers basic inspections only.
+
+For the first four weeks, post opening hours at the community center and bicycle shelters. Record the bicycle type, arrival time, and requested service at booking. The first-month target is 70 completed inspections. After each session, record bookings, arrivals, service times, and supplies used to inform the next schedule and price review.
+
+\section*{Pilot Assumptions}
+
+\noindent
+\measure{90 yuan}{Fee per inspection}\hfill
+\measure{70 visits}{First-month target}\hfill
+\measure{96 slots}{Monthly capacity}\par
+\vspace{6pt}
+
+Three sessions a week with eight slots each provide 96 slots in four weeks. Allow 35 minutes per inspection and five minutes between customers, for a session length of five hours and 20 minutes. A mechanic is paid per work order. A coordinator handles bookings and payments.
+
+\section*{First-Month Budget}
+
+\begin{tabularx}{\linewidth}{@{}lXr@{}}
+\toprule
+\textbf{Item} & \textbf{Basis} & \textbf{Amount (yuan)} \\
+\midrule
+ Revenue & 70 visits at 90 yuan & 6,300 \\
+Variable costs & 70 visits at 32 yuan labor and 8 yuan supplies & 2,800 \\
+Fixed costs & Site 1,500; coordination 600; tools 400 & 2,500 \\
+\midrule
+\textbf{Operating balance} & Revenue less variable and fixed costs & \textbf{1,000} \\
+\bottomrule
+\end{tabularx}
+
+\smallskip
+ Each visit contributes 50 yuan toward fixed costs. The station breaks even at 50 visits. At the same unit costs, 40 visits would produce a loss of 500 yuan and 80 visits a surplus of 1,500 yuan. Taxes and startup funding are accounted for separately.
+
+\clearpage
+
+{\small\sffamily\bfseries\color{teal} Community Bicycle Service Station}\par
+{\LARGE\bfseries Launch and Review}\par
+
+\section*{Four-Week Schedule}
+
+\begin{tabularx}{\linewidth}{@{}p{19mm}X p{38mm}@{}}
+\toprule
+\textbf{Stage} & \textbf{Work} & \textbf{Record} \\
+\midrule
+ Before launch & Confirm the venue and staffing, check tools, and test a work order. & Venue booking, roster, sample order \\
+Week 1 & Offer 24 slots and check bookings for missing details. & Missing details and actual arrivals \\
+Weeks 2--3 & Keep 24 weekly slots and reconcile receipts with work orders. & Supplies and service time per visit \\
+Week 4 & Review cash flow and customer feedback. Set next month's schedule. & Completed visits, balance, feedback \\
+\bottomrule
+\end{tabularx}
+
+\section*{Risks and Responses}
+
+\textbf{Fewer customers than planned.} If fewer than 25 visits are completed in the first two weeks, compare inquiries and bookings by channel and contact customers who missed their appointments. If opening hours are the main issue, replace one weekday session with a weekend session next month and track the result.
+
+\textbf{Service overruns.} If more than a quarter of visits run into turnover time in two consecutive sessions, identify the checks causing delays and flag bicycles that need longer slots at booking.
+
+\textbf{Work beyond a basic inspection.} Record the issue, the owner's decision, and any follow-up. Quote extra parts or labor separately and book the additional work after the inspection.
+
+\section*{Conditions for Continuing}
+
+If the station completes at least 50 visits with no unresolved service-quality issues, keep the schedule for another month. Otherwise the project lead will use actual costs and customer feedback to decide whether to adjust hours, narrow the service, or pause the pilot.
+
+\end{document}

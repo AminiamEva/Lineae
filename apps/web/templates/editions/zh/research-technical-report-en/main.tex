@@ -1,0 +1,73 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 请同步更新验收标准、网格数据与结论。
+\documentclass[UTF8,fontset=fandol,11pt,a4paper]{ctexart}
+\usepackage[top=22mm,bottom=22mm,left=24mm,right=24mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor,tikz}
+\definecolor{reportink}{HTML}{263B54}
+\definecolor{reportwash}{HTML}{EEF2F6}
+\definecolor{reportaccent}{HTML}{A45236}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\pagestyle{empty}
+
+\begin{document}
+{\small\sffamily\bfseries\color{reportink} 数值方法 \hfill 技术报告\par}
+\vspace{3mm}
+{\huge\bfseries\color{reportink} 周期网格上中心差分导数的\par 网格收敛性\par}
+\vspace{2mm}
+{\small 验证记录 \hfill 数据来源：解析测试算例}\par
+\textcolor{reportink}{\rule{\linewidth}{1pt}}
+
+\begingroup
+\setlength{\fboxsep}{9pt}
+\noindent\colorbox{reportwash}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \textbf{主要结果。} 每当网格间距减半，最大导数误差约降至原来的四分之一。三次测得的收敛阶介于 1.9917 和 1.9995 之间，满足规定的验证区间 $[1.95,2.05]$.}}
+\endgroup
+
+\section*{试验设计}
+在具有周期边界的单位区间上，取参考函数 $f(x)=\sin(2\pi x)$。在 $x_j=j/N$（$0\leq j<N$）处采样，步长为 $h=1/N$。采用中心差分 $D_h f_j=(f_{j+1}-f_{j-1})/(2h)$，网格下标对 $N$ 取模。每个节点都有解析导数可供核对，包括使用周期回绕的首末采样节点。
+
+\section*{实验结果}
+中心差分公式给出 $D_h f_j=N\sin(2\pi/N)\cos(2\pi x_j)$。在采样节点 $x_0=0$ 处有 $|\cos(2\pi x_j)|=1$，最大误差为
+\[
+  E_N=2\pi-N\sin(2\pi/N), \qquad p_N=\log_2(E_{N/2}/E_N).
+\]
+
+\noindent\begin{minipage}[c]{.46\linewidth}
+\centering
+\renewcommand{\arraystretch}{1.23}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+网格 $N$ & 最大误差 $E_N$ & 收敛阶 $p_N$ \\
+\midrule
+16 & 0.160250 & --- \\
+32 & 0.040295 & 1.9917 \\
+64 & 0.010088 & 1.9979 \\
+128 & 0.002523 & 1.9995 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{.51\linewidth}
+\centering
+\begin{tikzpicture}[x=1.11cm,y=.72cm,font=\footnotesize,>=latex]
+  \draw[->] (-.08,0)--(3.55,0) node[right] {$\log_2 N$};
+  \draw[->] (0,-.08)--(0,4.1) node[above] {$\log_2 E_N$};
+  \foreach \x/\value in {0/4,1/5,2/6,3/7}
+    \draw (\x,0)--(\x,-.07) node[below] {\value};
+  \foreach \y/\value in {.5/-8,1.5/-6,2.5/-4,3.5/-2}{
+    \draw[reportink!17] (0,\y)--(3.29,\y);
+    \draw (0,\y)--(-.07,\y) node[left] {$\value$};
+  }
+  \draw[reportaccent,thick] (0,3.1792)--(1,2.1834)--(2,1.1844)--(3,.1847);
+  \foreach \x/\y in {0/3.1792,1/2.1834,2/1.1844,3/.1847}
+    \fill[reportaccent] (\x,\y) circle (2.25pt);
+\end{tikzpicture}
+\end{minipage}
+
+\section*{复现方法与适用范围}
+对表中各个 $N$ 计算解析表达式的值，并用未经舍入的误差计算收敛阶。验证程序时，取各节点数值导数与解析导数之差的最大绝对值，按表中保留的位数核对。表中的数值均由解析式算得。这个光滑周期算例检验了中心差分格式和下标回绕。非周期网格的边界差分公式需单独验证。
+
+\end{document}

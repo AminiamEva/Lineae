@@ -1,0 +1,70 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% During editing, verify the status table, test sequence, and matching positions in the waveforms simultaneously.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath,booktabs,array,xcolor,tikz}
+\definecolor{logic}{HTML}{214753}
+\definecolor{signal}{HTML}{B4532C}
+\ctexset{section={format=\large\bfseries\color{logic},beforeskip=12pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.19}
+\pagestyle{empty}
+
+\begin{document}
+\noindent{\color{logic}\small\bfseries Digital Electronics Experiment \hfill Record Type: Functional Simulation}\par
+\vspace{3mm}
+\noindent{\huge\bfseries 101 Sequence Detector (capable of overlapping)}\par
+\vspace{3mm}
+\noindent Name\,\rule{25mm}{0.4pt}\quad Student ID\,\rule{27mm}{0.4pt}\quad Date\,\rule{30mm}{0.4pt}\par
+\noindent\textcolor{logic}{\rule{\linewidth}{1pt}}
+
+\section{Target of Observation}
+The detector samples the serial input $x$ on each rising edge of the clock. If the last three bits at that clock are 101, the updated output $y$ for that rising edge is 1, and all other bits are 0. The key is to preserve the matching last bits, so that the input 10101 produces one pulse each on the 3rd and 5th clock. The following data is derived from the state rules.
+
+\section{State Definition and Implementation}
+Let $S_0$ represent the state where there is no matching prefix, $S_1$ represent the state where the last bit is 1, and $S_{10}$ represent the state where the last two bits are 10. For each clock, the next state and output value are calculated simultaneously based on the state before the rising edge and the input. These two values are then written to registers. On a valid rising edge for synchronization, the state is reset to $S_0$, and the output is cleared.
+
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ State Before Rising Edge & $x=0$ Time (Next State, $y$) & $x=1$ Time (Next State, $y$) \\
+\midrule
+$S_0$    & $(S_0,0)$ & $(S_1,0)$ \\
+$S_1$    & $(S_{10},0)$ & $(S_1,0)$ \\
+$S_{10}$ & $(S_0,0)$ & $(S_1,1)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Per-Clock Verification}
+After reset, the input is 10101101. The $x$ row in the figure represents the sampled value at that clock, and the $y$ row represents the updated value at that rising edge. The vertical dashed lines indicate the two overlapping positions where a match occurs. The 8th clock verifies that a new sequence can still be detected after two consecutive 1s.
+
+\begin{center}
+\begin{tikzpicture}[x=1.49cm,y=0.76cm,line width=.75pt]
+  \foreach \k in {1,...,8} {
+    \node[font=\small] at (\k-.5,2.88) {\k};
+    \draw[logic!17] (\k,0.05) -- (\k,2.68);
+  }
+  \draw[logic!17] (0,0.05) -- (0,2.68);
+  \draw[signal, densely dashed] (2,0.05) -- (2,2.69) (4,0.05) -- (4,2.69);
+  \node[anchor=east] at (-.14,2.88) {Clock Number};
+  \node[anchor=east] at (-.14,2.18) {$x$};
+  \node[anchor=east] at (-.14,1.27) {$y$};
+  \node[anchor=east,font=\small] at (-.14,.33) {State};
+  \draw[logic] (0,2.42) -- (1,2.42) -- (1,1.98) -- (2,1.98) -- (2,2.42)
+    -- (3,2.42) -- (3,1.98) -- (4,1.98) -- (4,2.42) -- (6,2.42)
+    -- (6,1.98) -- (7,1.98) -- (7,2.42) -- (8,2.42);
+  \draw[signal,thick] (0,1.05) -- (2,1.05) -- (2,1.49) -- (3,1.49)
+    -- (3,1.05) -- (4,1.05) -- (4,1.49) -- (5,1.49) -- (5,1.05)
+    -- (7,1.05) -- (7,1.49) -- (8,1.49);
+  \foreach \k/\s in {1/1,2/10,3/1,4/10,5/1,6/1,7/10,8/1}
+    \node[font=\small] at (\k-.5,.33) {$S_{\s}$};
+\end{tikzpicture}
+\end{center}
+
+\section{Conclusion and Supplementary Testing}
+The expected output is 00101001, with all three pulses lasting for one beat. If the next state after a successful hit is written as $S_0$, the pulse in the 5th beat will be lost. During testing, it should also include inputs with all zeros, all ones, and immediate reset after entering $S_{10}$, and verify the absence of matching events and the reset priority. The physical records should specify the sampling window, clock frequency, and input synchronization method.
+\end{document}
