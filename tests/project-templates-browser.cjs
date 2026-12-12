@@ -100,8 +100,8 @@ const server=createServer(async(req,res)=>{
       }
       await start.locator('.start-recent').focus();
       await checkWordmark(start,scheme);
-      const actionInk=scheme==='light'?'rgb(35, 43, 39)':ink;
-      const ordinaryFill=scheme==='light'?'rgb(255, 255, 255)':workspace;
+      const actionInk=ink;
+      const ordinaryFill=scheme==='light'?'rgb(255, 255, 255)':'rgb(44, 44, 44)';
       assert.deepEqual(await readColors(start.locator('.start-card').first()),[ordinaryFill,actionInk]);
       assert.deepEqual(await readColors(page.locator('html')),[workspace,ink],scheme+': workspace and ink are neutral');
       assert.deepEqual(await readColors(start.locator('.start-card').last()),[ordinaryFill,actionInk],scheme+': ordinary actions are neutral');

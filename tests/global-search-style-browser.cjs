@@ -57,7 +57,10 @@ const style=node=>{
     const groupHeader=await page.locator('.project-search-file').first().evaluate(style);
     const hit=await searchHit.evaluate(style);
 
-    assert.equal(panel.padding,'76px 12px 12px','Search rail uses the file-tree padding');
+    assert.equal(panel.padding,await page.locator('#project-explorer').evaluate(el=>getComputedStyle(el).padding),'Search rail uses the file-tree padding');
+    const searchBounds=await page.locator('#project-search').boundingBox();
+    const toolbarBounds=await page.locator('.floating-toolbar').boundingBox();
+    assert.ok(searchBounds.x>0&&searchBounds.y>toolbarBounds.y+toolbarBounds.height,'Search has clearance from the edge and toolbar');
     assert.equal(title.fontSize,'12px','Search title uses the file-tree title size');
     assert.equal(title.lineHeight,'24px','Search title uses the file-tree title line height');
     assert.deepEqual({fontSize:groupHeader.fontSize,fontWeight:groupHeader.fontWeight,padding:groupHeader.padding},

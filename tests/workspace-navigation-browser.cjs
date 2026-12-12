@@ -133,7 +133,8 @@ async function templateCards(container,selector='[data-template-id]'){
   await page.locator('#sidebar-includes>summary').click();await page.locator('#settings-open').click();
   assert.equal(await page.locator('[data-setting="interface.sidebar.includes"]').isChecked(),false,'Section state is stored in YAML');await page.locator('#settings-close').click();
   const ribbonBox=await page.locator('.floating-toolbar').boundingBox(),sidebarBox=await page.locator('#project-explorer').boundingBox();
-  assert.ok(Math.abs(ribbonBox.x+ribbonBox.width/2-(1440+sidebarBox.width)/2)<2,'Toolbar centered over editing surface');
+  assert.ok(ribbonBox.x<16&&Math.abs(1440-ribbonBox.width-2*ribbonBox.x)<2,'Web toolbar spans the viewport symmetrically with the sidebar open');
+  assert.ok(sidebarBox.y>ribbonBox.y+ribbonBox.height,'Sidebar starts below the toolbar');
   const desktop=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
   desktop.on('pageerror',e=>errors.push(e.message));
   await desktop.addInitScript(installMockNativeTex);
@@ -361,6 +362,17 @@ async function templateCards(container,selector='[data-template-id]'){
   await fallback.locator('.ProseMirror').getByText('Browser file selection',{exact:true}).waitFor();
   assert.equal(await fallback.locator('input[type=file]').count(),1,'The editor reuses the local file chooser');
   await fallback.close();
+  const mac=await browser.newPage();
+  await mac.addInitScript(()=>Object.defineProperty(navigator,'platform',{value:'MacIntel'}));
+  await mac.goto(url);
+  await mac.locator('.rb-find').click();
+  assert.ok(await mac.locator('.document-find-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').borderRadius==='50%'),'macOS Find uses a leading circular close control');
+  await mac.locator('.document-find-close').click();
+  await mac.locator('.ribbon-tabs [data-group=insert]').click();
+  await mac.getByRole('button',{name:'TikZ',exact:true}).click();
+  assert.ok(await mac.locator('.tikz-studio-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').backgroundColor==='rgb(255, 96, 88)'),'macOS TikZ uses a leading red close control');
+  await mac.locator('.tikz-studio-close').click();
+  await mac.close();
   await require('./start-page-browser.cjs')(browser,url);
   assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');
  }finally{await browser.close();server.close();}

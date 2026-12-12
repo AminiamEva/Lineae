@@ -822,11 +822,11 @@ html:has(body.native-tex-primary-open) { overflow:hidden; }
 .native-tex-page canvas { display:block; position:relative; }
 @media screen {
   #native-tex-preview[data-page-presentation="pages"][data-compact-page-space] {
-    --native-trim-top:max(0px,calc(var(--visible-page-top,0px) - 8px));
-    --native-trim-bottom:max(0px,calc(var(--visible-page-bottom,0px) - 8px));
+    --native-trim-top:var(--visible-page-top,0px);
+    --native-trim-bottom:var(--visible-page-bottom,0px);
   }
   #native-tex-preview[data-page-presentation="pages"][data-compact-page-space] .native-tex-pages {
-    display:flex; flex-direction:column; gap:10px; padding-block:12px;
+    display:flex; flex-direction:column; gap:0; padding-block:0;
   }
   #native-tex-preview[data-page-presentation="pages"][data-compact-page-space] .native-tex-page {
     margin-block:calc(-1 * var(--native-trim-top)) calc(-1 * var(--native-trim-bottom));
@@ -1604,11 +1604,18 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .hf-rule input[type=color] { width:24px; height:20px; padding:1px; }
 .hf-scope { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--lineae-muted); }
 @media screen {
+  .document-page[data-pagination="pages"][data-compact-page-space] .document-page-gap {
+    height:8px; transform:translateY(-50%);
+    background:linear-gradient(to bottom,transparent calc(50% - .5px),var(--lineae-border) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px));
+  }
+  #native-tex-preview[data-page-presentation=pages][data-compact-page-space] .native-tex-page:not(:last-child)::after {
+    content:""; position:absolute; inset:auto 0 var(--native-trim-bottom); height:1px; background:var(--lineae-border); pointer-events:none;
+  }
   .document-page[data-pagination="pages"][data-compact-page-space]:not([data-pagination-measuring]) {
     --compact-page-space:1;
-    --visible-page-top:min(8px,var(--page-margin-top));
-    --visible-page-bottom:min(8px,var(--page-margin-bottom));
-    --visible-page-gap:min(10px,var(--page-gap));
+    --visible-page-top:min(var(--compact-line-depth,0px),var(--page-margin-top));
+    --visible-page-bottom:min(var(--compact-line-depth,0px),var(--page-margin-bottom));
+    --visible-page-gap:0px;
     padding-block:var(--visible-page-top) var(--visible-page-bottom);
   }
   .document-page[data-pagination="pages"][data-compact-page-space]:not([data-pagination-measuring])
@@ -2180,7 +2187,7 @@ header[data-desktop-chrome] .floating-toolbar:not(.is-hidden)>.ribbon::before {
   z-index:-1;
   inset:auto var(--desktop-ribbon-inset) 0;
   block-size:var(--ribbon-panel-height);
-  border-radius:12px;
+  border-radius:var(--desktop-ribbon-radius,12px);
   background:var(--lineae-raised);
   box-shadow:0 4px 14px var(--lineae-shadow-soft);
   pointer-events:none;
@@ -2196,13 +2203,13 @@ header[data-desktop-chrome] .ribbon[data-ribbon-page]>.tools {
   grid-template-columns:minmax(var(--desktop-caption-side),1fr) minmax(0,max-content) minmax(var(--desktop-caption-side),1fr);
   align-items:center;
   gap:8px;
-  min-height:44px;
+  min-height:calc(36px + var(--desktop-caption-extra,8px));
 }
 header[data-desktop-chrome=mac] .desktop-titlebar {
   --desktop-caption-side:126px;
   grid-template-rows:minmax(0,1fr);
   height:var(--desktop-titlebar-height,36px);
-  margin-block-end:8px;
+  margin-block-end:var(--desktop-caption-extra,8px);
   min-height:0;
 }
 .desktop-titlebar > .ribbon-tab-row {
@@ -2865,3 +2872,9 @@ header[data-desktop-chrome=mac] .desktop-file-title { padding-inline-start:70px;
 .document-page .ProseMirror .math-display[data-lua-display-spacing="both"] {
   margin-block-end:var(--lua-display-below);
 }
+
+/* Home groups fold against their actual panel width. Only an open gallery grows. */
+.home-ribbon[data-ribbon-page=home] { --collapsed-group-width:44px; }
+.home-ribbon[data-ribbon-page=home] .ribbon-group.is-collapsed:not(.is-compact) { width:var(--collapsed-group-width)!important; }
+html[data-full-desktop-ribbon] header[data-desktop-chrome] .home-ribbon[data-ribbon-page=home][data-collapsed-groups="0"] > [data-ribbon-group=styles] { flex-grow:1; }
+html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tools { max-width:1320px; margin-inline:auto; }

@@ -173,6 +173,7 @@ const child = `\\section{Child section}\n\n${paragraphs.slice(0, 900)}\n`;
     await gap.dblclick();
     const compact = await positions();
     assert.equal(compact.sheets.length,2);
+    assert.ok(Math.abs(compact.sheets[1][0]-compact.sheets[0][0]-compact.sheets[0][1])<=1,'Folded sheets share one seam');
     assert.ok(compact.sheets[0][1]<original.sheets[0][1]-100,'Double-click hides the vertical margins');
     assert.ok(compact.paragraphs[1][0]>=compact.sheets[1][0],'Second-page text stays on the second sheet');
     assert.equal(await readSource(),sourceBeforeToggle);

@@ -491,6 +491,7 @@ function browserStorage() {
   try { return window.localStorage; } catch { return null; }
 }
 const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+document.documentElement.toggleAttribute('data-mac-controls',window.lineaeDesktop?.isMac??isMac);
 applyControlVariants(document.documentElement);
 const config = createConfigStore(defaultConfigYaml, {
   storage: browserStorage(),
@@ -6766,6 +6767,23 @@ const formattingMarks = groupButton(formatGroup,'¶',()=>{
   config.updateInterface({formattingMarks:!config.value.interface.formattingMarks});
   updateEditorDisplayPreferences();
 });
+function applyWorkspaceAppearance(){
+  const ui=config.value.interface,root=document.documentElement;
+  root.toggleAttribute('data-full-web-ribbon',ui.webFullWidthToolbar);
+  root.toggleAttribute('data-full-desktop-ribbon',ui.desktopFullWidthToolbar);
+  root.toggleAttribute('data-start-motion',ui.startPageMotion);
+  root.dataset.startLayout=ui.startPageLayout==='auto'?(window.lineaeDesktop?'full':'window'):ui.startPageLayout;
+  root.style.setProperty('--desktop-caption-extra',ui.desktopTitlebarExtraHeight+'px');
+  root.style.setProperty('--desktop-ribbon-radius',ui.desktopToolbarCornerRadius+'px');
+  root.style.setProperty('--document-scrollbar-width',ui.documentScrollbarWidth+'px');
+  typesetPagination?.setCompactPageSpace(ui.hidePageMargins);
+  nativeTexPreview?.setCompactPageSpace?.(ui.hidePageMargins);
+}
+document.addEventListener('lineae-page-space-change',event=>{
+  config.updateInterface({hidePageMargins:event.detail});
+  applyWorkspaceAppearance();
+});
+applyWorkspaceAppearance();
 function updateEditorDisplayPreferences() {
   const { formattingMarks:showMarks, caretMotion }=config.value.interface;
   documentPage.dataset.formattingMarks=String(showMarks);
@@ -7324,6 +7342,7 @@ function updateFileTools() {
   releaseFileNavigation=installRovingFocus(files,{onActivate:control=>control.click()});
 }
 function applyImportedPreferences() {
+  applyWorkspaceAppearance();
   scheduleEngine();
   clearTimeout(zoomSaveTimer);
   language.value=configuredLanguage();

@@ -1,3 +1,4 @@
+import {placeWindowClose} from '../ui/window-controls.mjs';
 import { t } from '../ui/i18n.mjs';
 import { icon } from './icons.js';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
@@ -75,6 +76,7 @@ export function installDocumentFind(editor,{reveal,focusDocument}={}) {
   next.type = 'submit';
   const previous = iconButton('chevronUp');
   const close = iconButton('close');
+  close.classList.add('document-find-close');
   const toggleRow = document.createElement('div');
   toggleRow.className = 'document-find-options';
   const caseButton = document.createElement('button');
@@ -100,6 +102,7 @@ export function installDocumentFind(editor,{reveal,focusDocument}={}) {
   replaceAll.dataset.action = 'replace-all';
   row.append(replacement, replace, replaceAll);
   top.append(input, toggleRow, status, previous, next, close);
+  placeWindowClose(close);
   panel.append(top, row);
   document.body.append(panel);
 

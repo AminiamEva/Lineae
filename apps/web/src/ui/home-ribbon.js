@@ -312,20 +312,14 @@ function installResponsiveGroups(panel,states) {
   let observer = null;
 
   function availableWidth() {
-    const width = window.innerWidth;
-    const sidebar = Number.parseFloat(getComputedStyle(document.body).getPropertyValue('--sidebar-width')) || 0;
-    const max = Math.min(
-      1320,
-      Math.max(300,width - sidebar - 160),
-      width - sidebar - 24,
-    );
-    // Ribbon padding/border and the group panel's own horizontal padding.
-    return Math.max(0,max - 32);
+    const style=getComputedStyle(panel);
+    return panel.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd);
   }
 
   function measure() {
     if (!panel.isConnected || panel.getBoundingClientRect().width < 2) return false;
     closeGroupFlyout();
+    delete panel.dataset.collapsedGroups;
     for (const state of states) state.section.classList.remove('is-collapsed','is-compact');
     fullWidths = new Map(states.map(state => [state.id,state.section.getBoundingClientRect().width]));
     return true;
@@ -333,22 +327,23 @@ function installResponsiveGroups(panel,states) {
 
   function apply() {
     frame = 0;
+    if (panel.hidden) return;
     if (!fullWidths) {
       if (!measure()) { schedule(); return; }
     }
     closeGroupFlyout();
     const available = availableWidth();
+    const foldedWidth=parseFloat(getComputedStyle(panel).getPropertyValue('--collapsed-group-width'));
     const collapsed = new Set();
     let total = [...fullWidths.values()].reduce((sum,value) => sum + value,0);
     for (const id of priority) {
       if (total <= available) break;
-      total -= (fullWidths.get(id) ?? 0) - 84;
+      total -= (fullWidths.get(id) ?? 0) - foldedWidth;
       collapsed.add(id);
     }
     let compact = false;
     if (total > available && collapsed.size === states.length) {
       compact = true;
-      total -= collapsed.size * (84 - 40);
     }
     for (const state of states) {
       const isCollapsed = collapsed.has(state.id);

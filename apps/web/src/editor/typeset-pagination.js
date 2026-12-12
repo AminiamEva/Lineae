@@ -113,7 +113,10 @@ function glyphDepth(element, zoom, engine) {
       return Math.max(0,(lower.getBoundingClientRect().bottom-baseline)/zoom);
     }
   }
-  const style = getComputedStyle(element);
+  return textGlyphDepth(getComputedStyle(element));
+}
+
+function textGlyphDepth(style) {
   const context = document.createElement('canvas').getContext('2d');
   context.font = '1000px ' + style.fontFamily;
   const metrics = context.measureText('gjpqy');
@@ -729,6 +732,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   let mode = 'pages';
   let continuedTables = true;
   let compactPageSpace = false;
+  let compactFont='',lineDepth=0;
   let headerClones = [];
   let pageContexts=[];
   let pageProperties=new Map();
@@ -849,10 +853,20 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     .map(element=>[element.className,element.textContent])]);
 
   function labelPageGap(gap) {
-    const name = compactPageSpace ? t('???????','Show page margins') : t('????????','Hide page margins');
+    const name = compactPageSpace ? t('显示页间空白','Show page margins') : t('隐藏页间空白','Hide page margins');
     gap.setAttribute('aria-label',name);
-    gap.title = compactPageSpace ? t('??????????','Double-click to show page margins') :
-      t('???????????','Double-click to hide page margins');
+    gap.title = compactPageSpace ? t('双击显示页间空白','Double-click to show page margins') :
+      t('双击隐藏页间空白','Double-click to hide page margins');
+  }
+
+  function setCompactPageSpace(value) {
+    if(compactPageSpace===value)return;
+    compactPageSpace=value;
+    page.toggleAttribute('data-compact-page-space',value);
+    incremental=null;
+    dirty=[];
+    for(const button of sheets.querySelectorAll('.document-page-gap'))labelPageGap(button);
+    scheduleSheetWindow();
   }
 
   function togglePageSpace(event) {
@@ -860,13 +874,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if (!gap || mode !== 'pages' || event.type === 'click' && event.detail !== 0) return;
     const viewport = page.closest('.tex-preview,main') ?? document.scrollingElement;
     const top = gap.getBoundingClientRect().top;
-    compactPageSpace = !compactPageSpace;
-    page.toggleAttribute('data-compact-page-space',compactPageSpace);
-    incremental=null;
-    dirty=[];
-    for (const button of sheets.querySelectorAll('.document-page-gap')) labelPageGap(button);
+    setCompactPageSpace(!compactPageSpace);
+    page.dispatchEvent(new CustomEvent('lineae-page-space-change',{bubbles:true,detail:compactPageSpace}));
     viewport.scrollTop += gap.getBoundingClientRect().top - top;
-    scheduleSheetWindow();
   }
 
   sheets.addEventListener('click',togglePageSpace);
@@ -2936,9 +2946,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // The normal ctexart club penalty is finite. An otherwise full page
     // can end with the first line of a long paragraph (headings still keep
     // their following paragraph). Honour an explicit prohibitive penalty.
-    const multicolTrimTop=Math.max(0,marginTop-8),multicolTrimBottom=Math.max(0,marginBottom-8),
-      multicolTrimGap=Math.max(0,pageGap-10),multicolTrimPitch=multicolTrimTop+multicolTrimBottom+multicolTrimGap,
-      multicolPitch=pageHeight+pageGap;
+    // TeX can place the final line's depth outside the text block. Keep
+    // that font extent inside each sheet, with no space between sheets.
+    const textStyle=getComputedStyle(editable);
+    const font=textStyle.fontSize+' '+textStyle.fontFamily;
+    if(compactFont!==font){
+      lineDepth=Math.ceil(textGlyphDepth(textStyle)+lineSkip);
+      page.style.setProperty('--compact-line-depth',lineDepth+'px');
+      compactFont=font;
+    }
+    const trimTop=Math.max(0,marginTop-lineDepth),trimBottom=Math.max(0,marginBottom-lineDepth);
+    const trimPitch=trimTop+trimBottom+pageGap;
+    const multicolPitch=pageHeight+pageGap;
     if(multicolBlocks.size){
       const multicolStates=new Map();
       for(const [element,state] of multicolBlocks){
@@ -3039,7 +3058,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           const y=placement.y-(line.top-block.top);
           const x=placement.x;
           if(Math.abs(x)<.01&&Math.abs(y)<.01)continue;
-          const compact=y-placement.page*multicolTrimPitch;
+          const compact=y-placement.page*trimPitch;
           if(placement.blockLevel){
             baseRules.push(multicolSelector(index)+' > :nth-child('+(placement.childIndex+1)+
               '){position:relative;left:'+x+'px;top:'+y+'px}');
@@ -3496,10 +3515,6 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     }
 
     const pitch = pageHeight + pageGap;
-    const trimTop = Math.max(0,marginTop-8);
-    const trimBottom = Math.max(0,marginBottom-8);
-    const trimGap = Math.max(0,pageGap-10);
-    const trimPitch = trimTop + trimBottom + trimGap;
     const sheetIndex = top => Math.min(plan.pageCount-1,Math.max(0,Math.floor((top+.01)/pitch)));
     const facingShift=profile.pageLayout.twoside
       ? (profile.geometry&&!profile.geometry.diagnostics.length
@@ -4622,6 +4637,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         repaginate();
       }
     },
+    setCompactPageSpace,
     getMode: () => mode,
     getTableContinuation: () => continuedTables,
     setTableContinuation(enabled) {

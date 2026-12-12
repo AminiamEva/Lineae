@@ -493,20 +493,20 @@
   #start-page[data-platform=desktop] .start-card { height: 84px; background-color: var(--start-control); }
   #start-page[data-platform=desktop] .start-card:hover { background-color: var(--start-card); }
 }
-#start-page[data-platform=web] {
+[data-start-layout=window] #start-page {
   margin: auto; width: min(100% - 32px,1040px); height: min(100% - 40px,680px);
   border: 1px solid var(--start-border); border-radius: 14px;
   box-shadow: 0 16px 52px var(--lineae-shadow-soft);
 }
-#start-page[data-platform=web]::backdrop { background: color-mix(in srgb,var(--lineae-workspace) 88%,transparent); }
+[data-start-layout=window] #start-page::backdrop { background: color-mix(in srgb,var(--lineae-workspace) 88%,transparent); }
 @media(max-width:600px) {
-  #start-page[data-platform=web] { width: 100%; height: 100%; border: 0; border-radius: 0; }
+  [data-start-layout=window] #start-page { width: 100%; height: 100%; border: 0; border-radius: 0; }
 }
 @media(prefers-reduced-motion:no-preference) {
-  #start-page[data-platform] .start-surface > :is(.start-home,.start-library-panel,.start-detail) {
+  [data-start-motion] #start-page .start-surface > :is(.start-home,.start-library-panel,.start-detail) {
     animation: start-view-enter 140ms ease-out;
   }
-  #start-page[data-platform] .start-card { transition: background-color 120ms, border-color 120ms; }
+  [data-start-motion] #start-page .start-card { transition: background-color 120ms, border-color 120ms; }
   @keyframes start-view-enter { from { transform: translateY(3px); } to { transform: translateY(0); } }
 }
 
