@@ -172,14 +172,19 @@ fn restore(window: &WebviewWindow, layout: &WindowLayout) -> Result<(), String> 
 #[cfg(target_os = "macos")]
 fn apply(window: &WebviewWindow, _layout: &WindowLayout, action: Action) -> Result<(), String> {
     extern "C" {
-        fn lineae_arrange_window(window: *mut std::ffi::c_void, action: u32);
+        fn lineae_arrange_window(window: *mut std::ffi::c_void, action: u32, animate_for_smoke: bool);
     }
+    // Hosted macOS runners enable Reduce Motion. Exercise motion in the opt-in smoke app.
+    let animate_for_smoke = std::env::args_os().any(|arg| {
+        arg == "--lineae-smoke-test"
+            || (cfg!(debug_assertions) && arg == "--lineae-native-workspace-smoke")
+    });
     let target = window.clone();
     window
         .run_on_main_thread(move || {
             if let Ok(handle) = target.ns_window() {
                 // The live NSWindow and its frame history are owned by AppKit's main thread.
-                unsafe { lineae_arrange_window(handle, action as u32) };
+                unsafe { lineae_arrange_window(handle, action as u32, animate_for_smoke) };
             }
         })
         .map_err(window_error)

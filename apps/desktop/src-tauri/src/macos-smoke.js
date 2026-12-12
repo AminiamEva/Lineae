@@ -15,22 +15,25 @@ async function verifyMacWindowMotion(desktopWindow) {
   }
   async function transition(start,run,onFrame) {
     const frames=[start];
-    await run();
-    const deadline=performance.now()+2500;
-    let lastChange=performance.now();
-    while(performance.now()<deadline){
-      const frame=await snapshot();
-      const previous=frames.at(-1);
-      if(Object.keys(frame).some(key=>frame[key]!==previous[key])){
-        frames.push(frame);
-        lastChange=performance.now();
-        onFrame?.(frame);
-      }else if(frames.length>1&&performance.now()-lastChange>=120){
-        return frames;
+    async function collect() {
+      const deadline=performance.now()+2500;
+      let lastChange=performance.now();
+      while(performance.now()<deadline){
+        const frame=await snapshot();
+        const previous=frames.at(-1);
+        if(Object.keys(frame).some(key=>frame[key]!==previous[key])){
+          frames.push(frame);
+          lastChange=performance.now();
+          onFrame?.(frame);
+        }else if(frames.length>1&&performance.now()-lastChange>=120){
+          return;
+        }
+        await new Promise(resolve=>setTimeout(resolve,12));
       }
-      await new Promise(resolve=>setTimeout(resolve,12));
+      throw new Error('macOS window transition did not settle');
     }
-    throw new Error('macOS window transition did not settle');
+    await Promise.all([collect(),Promise.resolve().then(run)]);
+    return frames;
   }
   function between(value,from,to) {
     return value>Math.min(from,to)+1&&value<Math.max(from,to)-1;
@@ -42,7 +45,8 @@ async function verifyMacWindowMotion(desktopWindow) {
     const [from]=frames,to=frames.at(-1);
     if(!frames.some(frame=>intermediateSize(frame,from,to))||!frames.some(frame=>
       between(frame.viewportWidth,from.viewportWidth,to.viewportWidth)||between(frame.viewportHeight,from.viewportHeight,to.viewportHeight))){
-      throw new Error('macOS '+name+' did not animate the window and WebView together ('+frames.length+' samples)');
+      const sizes=frames.map(frame=>`${frame.width}x${frame.height}/${frame.viewportWidth}x${frame.viewportHeight}`);
+      throw new Error(`macOS ${name} did not animate the window and WebView together (${sizes.join(', ')}, reduced motion: ${matchMedia('(prefers-reduced-motion: reduce)').matches})`);
     }
   }
   const fill=()=>window.lineaeDesktop.windowAction('fill');

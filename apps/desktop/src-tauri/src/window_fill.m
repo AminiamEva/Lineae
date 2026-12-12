@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
+#include <stdbool.h>
 
 // Keep in sync with window_layout.rs. Frames here are AppKit screen points.
 typedef NS_ENUM(uint32_t, LineaeWindowAction) {
@@ -16,11 +17,12 @@ static NSSize allowedSize(NSWindow *window, NSSize size) {
                       MAX(min.height, MIN(size.height, max.height)));
 }
 
-static void animateFrame(NSWindow *window, NSRect frame) {
+static void animateFrame(NSWindow *window, NSRect frame, bool animateForSmoke) {
     NSValue *target = [NSValue valueWithRect:frame];
     objc_setAssociatedObject(window, &pendingFrameKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-        context.duration = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 0 : 0.25;
+        BOOL animate = animateForSmoke || !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+        context.duration = animate ? 0.25 : 0;
         // Let AppKit commit the frame and the layer-backed view updates together.
         [[window animator] setFrame:frame display:NO];
     } completionHandler:^{
@@ -30,7 +32,7 @@ static void animateFrame(NSWindow *window, NSRect frame) {
     }];
 }
 
-void lineae_arrange_window(NSWindow *window, LineaeWindowAction action) {
+void lineae_arrange_window(NSWindow *window, LineaeWindowAction action, bool animateForSmoke) {
     NSScreen *screen = window.screen ?: NSScreen.mainScreen;
     if (!screen || (window.styleMask & NSWindowStyleMaskFullScreen)) return;
 
@@ -74,7 +76,7 @@ void lineae_arrange_window(NSWindow *window, LineaeWindowAction action) {
             objc_setAssociatedObject(window, &untiledFrameKey, [NSValue valueWithRect:current], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
-    if (!NSEqualRects(current, target)) animateFrame(window, target);
+    if (!NSEqualRects(current, target)) animateFrame(window, target, animateForSmoke);
 }
 
 double lineae_macos_titlebar_height(NSWindow *window) {
