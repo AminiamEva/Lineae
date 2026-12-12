@@ -89,8 +89,9 @@ export function createCitationLibrary() {
       return sources.slice();
     },
     get entries() {
+      const duplicates = conflicts();
       return allEntries().filter(entry => {
-        const conflict = conflicts().get(entry.key);
+        const conflict = duplicates.get(entry.key);
         return !conflict || choices.get(entry.key) === `${entry.file}:${entry.sourceIndex}`;
       });
     },
@@ -202,7 +203,7 @@ export function createCitationLibrary() {
           choices: [...choices].filter(([, value]) => selectedPaths.has(value.split(':')[0])),
         };
       },
-      restoreState(state) {
+      restoreState(state, { registerAssets = true } = {}) {
         sources.splice(0, sources.length);
         choices.clear();
         for (const [key, value] of state?.choices ?? []) choices.set(key, value);
@@ -220,7 +221,7 @@ export function createCitationLibrary() {
             editor: createBibEditor(document, { profile: 'biblatex' }),
             validation: validateBib(document, { profile: 'biblatex' }),
           });
-          rememberAsset(item.path, blob);
+          if (registerAssets) rememberAsset(item.path, blob);
         }
         return this.sources;
       },

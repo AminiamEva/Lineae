@@ -35,7 +35,7 @@ function htmlAttrs(dom,fallback) {
 }
 
 export function citationTargets(keys,library) {
-  const entries=new Map((library?.entries??[]).map(entry=>[entry.key,entry]));
+  const entries=library?.entriesByKey??new Map((library?.entries??[]).map(entry=>[entry.key,entry]));
   const conflicts=library?.conflicts;
   return keys.split(',').map(key=>{
     key=key.trim();const entry=entries.get(key)??null;
@@ -442,10 +442,19 @@ export const Cite = Node.create({
       const dom = document.createElement('span');
       dom.className = 'cite-node';
       dom.contentEditable = 'false';
-      const render = () => {
+      const render = (numbers) => {
         dom.dataset.citeView = node.attrs.key;
-        dom.textContent = '[' + node.attrs.key + ']';
-        const targets=citationTargets(node.attrs.key,library),unresolved=targets.filter(target=>target.status!=='resolved');
+        const targets=citationTargets(node.attrs.key,typeof library==='function'?library():library);
+        const unresolved=targets.filter(target=>target.status!=='resolved');
+        const numbered=numbers&&(!node.attrs.command||node.attrs.command==='cite');
+        const labels=numbered?targets.map(({key,status})=>{
+          if(status!=='resolved')return '?';
+          if(!numbers.has(key))numbers.set(key,numbers.size+1);
+          return numbers.get(key);
+        }).join(', '):node.attrs.key;
+        const display='['+labels+']';
+        if(dom.textContent!==display)dom.textContent=display;
+        dom.toggleAttribute('data-numbered-cite',Boolean(numbered));
         dom.dataset.referenceState=unresolved.some(t=>t.status==='ambiguous')?'ambiguous':unresolved.length?'missing':'resolved';
         dom.dataset.missingKeys=JSON.stringify(unresolved.map(t=>t.key));
         dom.classList.toggle('missing',unresolved.length>0);
@@ -820,7 +829,8 @@ export function refreshReferences(root, editor, afterEdit=false) {
     }
   }
   root.querySelectorAll('[data-ref-view]').forEach(element => element.refreshRef?.());
-  root.querySelectorAll('[data-cite-view]').forEach(element => element.refreshCite?.());
+  const citeNumbers=root.hasAttribute('data-unsrt-citations')?new Map():null;
+  root.querySelectorAll('[data-cite-view]').forEach(element => element.refreshCite?.(citeNumbers));
   root.querySelectorAll('[data-toc-view]').forEach(element => element.refreshToc?.(afterEdit));
 }
 

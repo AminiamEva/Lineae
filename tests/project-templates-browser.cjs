@@ -181,6 +181,21 @@ const server=createServer(async(req,res)=>{
 
       const mainText=await page.locator('.ProseMirror').innerText();
       assert.ok(mainText.trim().length>20,template.id+': main document is empty in the editor');
+      if(template.id==='academic-paper-zh'){
+        const cites=page.locator('.ProseMirror .cite-node');
+        assert.deepEqual(await cites.allTextContents(),['[1]','[2]']);
+        assert.deepEqual(await cites.evaluateAll(nodes=>nodes.map(node=>
+          [node.dataset.referenceState,getComputedStyle(node).textIndent])),[['resolved','0px'],['resolved','0px']]);
+      }
+      if(template.id==='math-homework'){
+        const author=page.locator('#document-meta .doc-author');
+        assert.equal(await author.textContent(),'姓名\u2003学号\u2003班级');
+        await author.focus();
+        await author.blur();
+        await page.locator('[data-source-mode=source]').click();
+        assert.match((await page.locator('.cm-line').allTextContents()).join('\n'),/\\author\{姓名\\quad 学号\\quad 班级\}/);
+        await page.locator('[data-source-mode=body]').click();
+      }
       if(template===catalog.templates[0]){
         const currentFile=page.locator('.project-file[data-path="main.tex"][aria-current=true]');
         const source=page.locator('[data-source-mode=source]');

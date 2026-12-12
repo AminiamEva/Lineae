@@ -344,7 +344,7 @@ input[type=checkbox]:not([role=switch]):indeterminate::before { content:""; widt
 :is(input,button)[role=switch] {
   --ui-switch-track:var(--ui-switch-off,var(--lineae-hover));
   --ui-switch-thumb:var(--lineae-field);
-  --ui-switch-shift:0;
+  --ui-switch-shift:0px;
   --ui-switch-track-width:calc(var(--ui-switch-height,23px) * 1.72);
   position:relative;
 }
@@ -367,7 +367,7 @@ input[role=switch] {
 button[role=switch],.ribbon .tools button[role=switch] {
   --ui-switch-track-height:calc(var(--ui-switch-height,23px) - 8px);
   --ui-switch-track-width:calc(var(--ui-switch-track-height) * 1.72);
-  --ui-switch-thumb-offset:2px;
+  --ui-switch-thumb-offset:4px;
   display:inline-flex;
   align-items:center;
   gap:calc(var(--ui-switch-gap,7px) / 2);
@@ -377,6 +377,7 @@ button[role=switch],.ribbon .tools button[role=switch] {
 }
 button[role=switch]::before {
   content:"";
+  box-sizing:border-box;
   inline-size:var(--ui-switch-track-width);
   block-size:var(--ui-switch-track-height);
   border:1px solid var(--ui-edge);

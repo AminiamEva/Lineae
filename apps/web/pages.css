@@ -388,7 +388,8 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror-selectednode { outline:2px solid var(--lineae-focus); border-radius:3px; }
 .ProseMirror .ref-node { display:inline; padding:0; border-radius:0; background:none; color:inherit; cursor:pointer; user-select:none; }
 .ProseMirror .ref-node.missing, .ProseMirror .cite-node.missing { color:var(--lineae-warning); }
-.ProseMirror .cite-node { display:inline-block; padding:0 .3em; border-radius:4px; background:var(--lineae-control); color:var(--lineae-ink); cursor:pointer; user-select:none; }
+.ProseMirror .cite-node { display:inline-block; text-indent:0; padding:0 .3em; border-radius:4px; background:var(--lineae-control); color:var(--lineae-ink); cursor:pointer; user-select:none; }
+.ProseMirror .cite-node[data-numbered-cite]:not(.missing) { background:transparent; padding:0; }
 .ProseMirror .footnote-node { display:inline-block; padding:0 .2em; border-radius:4px; background:var(--lineae-hover); color:var(--lineae-ink); font-size:.72em; vertical-align:super; cursor:pointer; user-select:none; }
 .ProseMirror .marginnote-node { display:inline-block; width:0; height:0; overflow:hidden; vertical-align:baseline; user-select:none; }
 .ProseMirror :is(.cite-node,.footnote-node):hover { background:var(--lineae-selected); }
@@ -541,6 +542,7 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 #document-meta { margin:2em 0 1.5em; display:flex; flex-direction:column; align-items:center; text-align:center; gap:1.5em; }
 #document-meta .doc-title { font-size:1.728em; font-weight:400; line-height:1.2; min-height:1.2em; }
 #document-meta .doc-author { font-size:1.2em; opacity:1; line-height:1.2; min-height:1.2em; }
+#document-meta :is(.doc-title,.doc-author) { white-space:pre-wrap; }
 #document-meta .doc-date {
   position:relative;
   padding:0;
@@ -1456,6 +1458,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
   padding-bottom:var(--tex-table-rule-bottom,0px);
 }
 .document-page .ProseMirror > .tableWrapper { margin-inline:auto; margin-block:0; }
+.document-page .ProseMirror > .tableWrapper > table[data-float-centered]:not([data-table-align]) { margin-inline:auto; }
 /* A bare tabular starts at the paragraph indent. Floats and explicitly aligned tables own their alignment. */
 .document-page .ProseMirror > .tableWrapper:has(> table[data-atomic-tabular]:not([data-table-align],[data-float-environment],[data-longtable])) { margin-inline:var(--tex-paragraph-indent) auto; }
 .native-tex-hybrid .document-page .ProseMirror > .tableWrapper:has(> table[data-border-mode="grid"]:not([data-table-align],[data-float-environment],[data-longtable],[data-float-centered],[data-caption-enabled],[data-placement],[data-tabularx],[data-tblr])) { margin-inline:var(--tex-paragraph-indent) auto; }
@@ -1570,6 +1573,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .ProseMirror .math-display[data-display-skip="short"] { margin:0 0 6.5pt; }
 .document-page .ProseMirror > .math-display:first-child { margin-top:0; }
 .document-page .ProseMirror code,.document-page .ProseMirror pre { font-family:var(--tex-mono-font-family,"Latin Modern Mono"),monospace; }
+.document-page .ProseMirror pre[data-tex-wrap-code] { display:flow-root; }
 /* The editing chip's padding and font line box widen/raise justified lines; XeLaTeX line boxes use only the class metrics. */
 .document-page[data-engine="xelatex"] .ProseMirror code:not(pre code) { padding:0; line-height:0; }
 
@@ -1621,7 +1625,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
     - (var(--page-margin-top,44.027mm) - var(--visible-page-top))
     - (var(--page-margin-bottom,42.070mm) - var(--visible-page-bottom)));
 }
-.document-sheet-placeholder { flex-shrink:0; width:100%; }
+.document-sheet-placeholder { flex-shrink:0; width:100%; background:var(--lineae-document-paper); }
 .document-page-rendering {
   position:absolute; inset:0; z-index:8; display:grid; place-items:center;
   background:var(--lineae-floating); color:var(--lineae-ink);

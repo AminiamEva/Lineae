@@ -176,6 +176,17 @@ Page two.
     await openFurniture();
     assert.equal(await header.getAttribute('aria-checked'),'false');
     assert.equal(await footer.getAttribute('aria-checked'),'true');
+    for (const control of [header,footer]) {
+      const geometry=await control.evaluate(el=>{
+        const button=getComputedStyle(el),track=getComputedStyle(el,'::before'),thumb=getComputedStyle(el,'::after');
+        return {trackStart:parseFloat(button.paddingInlineStart),trackWidth:parseFloat(track.inlineSize),
+          thumbStart:parseFloat(thumb.insetInlineStart),thumbWidth:parseFloat(thumb.blockSize)};
+      });
+      const left=geometry.thumbStart-geometry.trackStart;
+      const right=geometry.trackWidth-left-geometry.thumbWidth;
+      const inset=(await control.getAttribute('aria-checked')==='true')?right:left;
+      assert.ok(Math.abs(inset-3)<.1,JSON.stringify(geometry));
+    }
     await checkSource(source=>assert.equal(source,plain));
     await footer.click();
     await checkSource(source=>{
