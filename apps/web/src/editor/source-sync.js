@@ -823,8 +823,11 @@ function floatCaptionSource(attrs, eol) {
   return null;
 }
 function tableFloatAttrChanges(block,nodes) {
-  const [before]=JSON.parse(block.snapshot),[after]=nodes;
-  if(nodes.length!==1||before?.type!=='table'||after?.type!=='table'||
+  const [before,...previousTail]=JSON.parse(block.snapshot),[after,...nextTail]=nodes;
+  // The editor may attach its empty typing paragraph to the terminal table's
+  // projection. Caption edits own only the float and leave that tail intact.
+  if(!previousTail.every(typingGap)||JSON.stringify(previousTail)!==JSON.stringify(nextTail)||
+    before?.type!=='table'||after?.type!=='table'||
     JSON.stringify(before.content)!==JSON.stringify(after.content))return null;
   const float=parseTableFloat(block.raw);
   if(!float||float.other)return null;

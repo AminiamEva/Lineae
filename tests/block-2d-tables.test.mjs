@@ -28,6 +28,30 @@ const readTable=source=>{
 };
 
 const scrguideClass=process.env.LINEAE_SCRGUIDE_CLASS;
+test('a terminal table caption edit preserves the authored table with an empty typing paragraph',()=>{
+  const source=String.raw`\documentclass{article}
+\begin{document}
+\begin{table}[htbp]
+\centering
+\caption{对照 $R_1$}
+\begin{tabular}{cc}
+电阻 & 电容 \\
+$R_1$ & $C_2$
+\end{tabular}
+\end{table}
+\end{document}`;
+  const [table]=readBlocks(source);
+  const doc={type:'doc',content:[table,{type:'paragraph'}]};
+  const projection=sourceProjection(source,doc);
+  assert.ok(projection);
+  table.attrs.caption+='补充说明。';
+  const changes=richSourceChanges(projection,doc);
+  assert.ok(changes?.length);
+  const edited=changes.toReversed().reduce((text,change)=>
+    text.slice(0,change.from)+change.insert+text.slice(change.to),source);
+  assert.equal(edited,source.replace('对照 $R_1$','对照 $R_1$补充说明。'));
+});
+
 test('tabbing retains the final strut after an explicit row break',()=>{
   const source='\\documentclass{article}\n\\begin{document}\n\\begin{tabbing}\n'+
     'English cell '+String.raw`\\`+'\n\\end{tabbing}\n\\end{document}';
