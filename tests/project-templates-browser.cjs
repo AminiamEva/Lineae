@@ -119,6 +119,9 @@ const server=createServer(async(req,res)=>{
       await applySystemAppearance(page,scheme);
       await checkWordmark(start,scheme);
     }
+    // Measure at rest so the panel's animated translation cannot round each row's bounds differently.
+    await start.locator('.start-library-panel').evaluate(panel=>
+      Promise.all(panel.getAnimations().map(animation=>animation.finished)));
     const tiles=await start.locator('[data-template-id] .start-cover').evaluateAll(nodes=>nodes.map(node=>{
       const {width,height}=node.getBoundingClientRect();
       return {width,height};
