@@ -11,3 +11,4 @@ apps/desktop/src-tauri/src/default-writing-paper.tex text eol=lf
 tests/fixtures/bug-116-original.tex -text
 # Block 2C step 2 compares CRLF definitions and bodies byte for byte.
 tests/fixtures/xelatex-2c/custom-env-crlf.tex -text
+apps/desktop/scripts/rtex-core.patch text eol=lf
