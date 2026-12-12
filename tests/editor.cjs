@@ -1949,6 +1949,20 @@ A & B \\
     });
     const handleGap=handlePlace.fieldLeft-handlePlace.handleRight;
     assert.ok(handleGap>=1&&handleGap<=6,'Inline drag handle sits directly left of the formula: '+JSON.stringify(handlePlace));
+    await page.evaluate(()=>{
+      const paragraph=document.querySelector('.math-drag-handle').closest('p');
+      const sample=()=>{const box=paragraph.getBoundingClientRect();return [box.top,box.height];};
+      const baseline=sample();
+      window.handleHoverGeometry={baseline,maxDelta:0};
+      const observe=()=>{
+        const trace=window.handleHoverGeometry;
+        if(!trace)return;
+        const [top,height]=sample();
+        trace.maxDelta=Math.max(trace.maxDelta,Math.abs(top-baseline[0]),Math.abs(height-baseline[1]));
+        requestAnimationFrame(observe);
+      };
+      observe();
+    });
     await page.locator('.math-drag-handle').hover();
     await page.waitForTimeout(150);
     assert.equal(await page.locator('.lineae-tooltip').isVisible(),false,'Drag handle tooltip waits before appearing');
@@ -1963,6 +1977,13 @@ A & B \\
     assert.ok(handleTooltipPlacement.tip.bottom<=handleTooltipPlacement.handle.top+.5||handleTooltipPlacement.tip.top>=handleTooltipPlacement.handle.bottom-.5,
       'Drag handle tooltip does not cover the handle: '+JSON.stringify(handleTooltipPlacement));
     await page.mouse.move(0,0);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    const hoverDelta=await page.evaluate(()=>{
+      const delta=window.handleHoverGeometry.maxDelta;
+      delete window.handleHoverGeometry;
+      return delta;
+    });
+    assert.ok(hoverDelta<.5,'Hovering the formula handle must keep the paragraph on its baseline: '+hoverDelta);
     await importSource('Tail $x$');
     await page.waitForFunction(()=>document.querySelector('math-field')&&document.querySelector('.space-overlay text'));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

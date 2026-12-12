@@ -6406,6 +6406,7 @@ const formattingMarks = groupButton(formatGroup,'¶',()=>{
 function updateEditorDisplayPreferences() {
   const { formattingMarks:showMarks, caretMotion }=config.value.interface;
   documentPage.dataset.formattingMarks=String(showMarks);
+  document.body.toggleAttribute('data-show-formatting-marks',showMarks);
   documentPage.dataset.caretMotion=String(caretMotion);
   spaceOverlay.setFormattingMarks(showMarks);
   formattingMarks.setAttribute('aria-pressed',String(showMarks));

@@ -711,8 +711,8 @@ html:has(body.native-tex-primary-open) { overflow:hidden; }
   #native-tex-preview.header-footer-mode .native-tex-page canvas { cursor:default; }
 }
 .native-indent-marks { display:none; position:absolute; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; stroke:var(--lineae-paper-guide); fill:none; }
-body.native-tex-hybrid:has(.document-page[data-formatting-marks=true]) .native-indent-marks { display:block; }
-body:has(.document-page[data-formatting-marks=true]) .native-pending-indent {
+body.native-tex-hybrid[data-show-formatting-marks] .native-indent-marks { display:block; }
+body[data-show-formatting-marks] .native-pending-indent {
   position:absolute; transform:translateY(-50%); height:6px; border-right:1px solid var(--lineae-paper-guide);
   background:linear-gradient(var(--lineae-paper-guide),var(--lineae-paper-guide)) left center / 100% 1px no-repeat;
 }
@@ -726,8 +726,7 @@ body.native-tex-rich-edit main.native-ink-confirmed { opacity:0; }
 .native-rich-caret { position:absolute; z-index:2; width:1px; background:var(--lineae-native-ink); pointer-events:none; }
 .native-rich-endmark { position:absolute; z-index:1; width:1px; height:1px; overflow:visible; fill:var(--lineae-paper-guide); font-family:sans-serif; pointer-events:none; }
 :is(.native-blank-marks,.native-paragraph-marks) { position:absolute; z-index:1; pointer-events:none; user-select:none; translate:var(--native-raster-x,0px) var(--native-raster-y,0px); }
-body:not(:has(.document-page[data-formatting-marks=true])) :is(.native-blank-marks,.native-paragraph-marks) { display:none; }
-body:not(:has(.document-page[data-formatting-marks=true])) .native-rich-endmark { display:none; }
+body:not([data-show-formatting-marks]) :is(.native-blank-marks,.native-paragraph-marks,.native-rich-endmark) { display:none; }
 .native-tex-operator-caret::after { content:''; position:absolute; top:.14em; left:3px; width:.68em; height:.68em; border:1px solid var(--lineae-paper-guide); border-radius:3px; background:var(--lineae-paper-mark); }
 .native-tex-selection { position:absolute; background:color-mix(in srgb,var(--lineae-paper-ink) 30%,transparent); pointer-events:none; }
 .native-rich-range { position:absolute; z-index:2; background:var(--lineae-paper-ink); opacity:.32; pointer-events:none; }
@@ -833,7 +832,7 @@ math-field {
 [data-math-view].ProseMirror-selectednode .math-drag-handle { opacity:1; }
 .math-drag-handle:active { cursor:grabbing; }
 .math-display .math-drag-handle { position:absolute; left:0; top:50%; transform:translateY(-50%); }
-.math-inline .math-drag-handle { position:absolute!important; left:-2px!important; right:auto!important; top:0!important; bottom:auto!important; transform:translate(-100%,-100%)!important; z-index:0!important; }
+.math-inline .math-drag-handle { position:absolute!important; left:-2px!important; right:auto!important; top:50%!important; bottom:auto!important; transform:translate(-100%,-50%)!important; z-index:0!important; }
 .editor-context-menu {
   position:fixed; z-index:30; width:max-content; min-width:min(220px,calc(100vw - 16px));
   max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); overflow:auto;
@@ -2461,10 +2460,9 @@ body.format-painter-active .ProseMirror * { cursor:copy; }
 .file-load-progress::after { content:''; display:block; height:2px; margin-top:.45em; background:var(--lineae-accent-ink); transform-origin:center; animation:lineae-file-bar 1.8s ease-in-out infinite alternate; }
 @keyframes lineae-file-bar { from { transform:scaleX(.25) } to { transform:scaleX(1) } }
 @media(prefers-reduced-motion:reduce){.file-load-progress span::before,.file-load-progress::after{animation:none}}
-.ProseMirror[data-lua-document] [data-math-view]:focus-within { outline:1px solid var(--lineae-accent-ink); background-color:var(--lineae-selected); border-radius:3px; }
 
 @media screen {
-  body:has(.document-page[data-formatting-marks=true]) [data-date-mark]::after {
+  body[data-show-formatting-marks] [data-date-mark]::after {
     content:attr(data-date-mark);
     position:absolute;
     inset-inline-start:100%;
