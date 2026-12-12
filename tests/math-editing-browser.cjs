@@ -98,6 +98,28 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     // are installed with the editor, so wait before choosing the first file.
     await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
+      await page.evaluate(()=>{
+        const fixture=document.createElement('div');
+        fixture.id='formula-focus-fixture';
+        fixture.innerHTML='<div><math-field>x</math-field></div><button>Other control</button><math-field>y</math-field>';
+        document.body.append(fixture);
+        const field=fixture.querySelector('math-field');
+        field.focus();
+        field.shadowRoot.querySelector('[part~="keyboard-sink"]').focus();
+        field.parentElement.hidden=true;
+        fixture.querySelector('button').focus();
+      });
+      await page.waitForFunction(()=>!document.querySelector('#formula-focus-fixture math-field')._mathfield.focusBlurInProgress);
+      const nextField=page.locator('#formula-focus-fixture > math-field');
+      await nextField.evaluate(field=>{
+        field.parentElement.firstElementChild.remove();
+        field.focus();
+      });
+      await page.waitForFunction(()=>document.activeElement?.matches('#formula-focus-fixture > math-field'));
+      await page.keyboard.type('z');
+      assert.match(await nextField.evaluate(field=>field.value),/z/,'A removed formula cannot block typing into the next field');
+      await nextField.evaluate(field=>field.parentElement.remove());
+
       const formula='\\frac{x_1}{y^2}';
       const lines=Array.from({length:80},(_,index)=>'Line '+index+' $'+formula+'$.');
       await page.locator('input[type=file]').setInputFiles({name:'many-formulas.tex',mimeType:'text/plain',
