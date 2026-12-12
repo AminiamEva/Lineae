@@ -116,8 +116,9 @@ import {
 } from './editor/project-assets.js';
 import { buildProjectZip, safeProjectPath, projectDependencies } from './editor/project-zip.mjs';
 import {
-  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
+  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, referenceFilePath, resolveGraphicsReference,
 } from './project/reference-paths.mjs';
+import { scanDependencies } from './project/dependencies.mjs';
 import { isTheoremKind, registerTheoremKinds, theoremKindTitle, theoremNames, setTheoremSource, setRestatableSource } from '../latex/theorem.mjs';
 import { MultiSelection } from './editor/multi-selection.js';
 import { installSpaceOverlay } from './editor/space-overlay.js';
@@ -166,6 +167,9 @@ import { openTikzStudio } from './ui/tikz-studio.js';
 
 await loadLegacyMath();
 const citationLibrary = createCitationLibrary();
+const projectCitationLibrary = createCitationLibrary();
+let projectCitationInputs = [];
+let projectCitationLookup = null;
 
 const cssColor = value => {
   const rgb=/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(value??'');
@@ -1141,7 +1145,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
 function installMarginSelection(editor,page,paper) {
@@ -2394,7 +2398,9 @@ async function editMetadata(key,label) {
   }
 }
 function writeMeta(key,value) {
-  const escaped=key==='date'&&value==='\\today'?value:serialize({type:'text',text:value});
+  const escaped=key==='date'&&value==='\\today'?value:
+    value.split(/(\n|\u2003{1,2})/).map(part=>part==='\n'?'\\\\ ':
+      part==='\u2003'?'\\quad ':part==='\u2003\u2003'?'\\qquad ':serialize({type:'text',text:part})).join('');
   const before=sourceView.hidden?source():sourceView.value;
   const edited=writeDocumentMetadata(before,key,escaped);
   if(!edited||edited.draft===before){renderMeta();return;}
@@ -2429,6 +2435,43 @@ function persistCitationState() {
   if (importedSource) importedSource = writeBibliographyMetadata(importedSource, citationLibrary.exportState({ paths }));
   refreshReferences(paper);
 }
+function loadCitationPreview(text, parsed) {
+  const project=projectFileKind==='tex'?projectExplorer?.model:null;
+  const active=project?.file(project.activeFileId), main=project?.file(project.mainFileId);
+  const sources=new Map();
+  let linked=false,hasIncludes=false,hasBiblatexResource=false;
+  for(const owner of new Set([active,main])){
+    if(!owner)continue;
+    for(const {command,path,status} of scanDependencies(owner===active?text:owner.draft).dependencies){
+      if(command==='input'||command==='include')hasIncludes=true;
+      if(command!=='bibliography'&&command!=='addbibresource')continue;
+      linked=true;
+      if(command==='addbibresource')hasBiblatexResource=true;
+      if(status!=='literal')continue;
+      const file=[owner.path,null].map(root=>project.files.get(referenceFilePath(root,path,command)))
+        .find(candidate=>candidate?.kind==='bib'&&!candidate.missing);
+      if(file)sources.set(file.path,{path:file.path,sourceText:file.draft});
+    }
+  }
+  const inputs=[...sources.values()];
+  if(inputs.length!==projectCitationInputs.length||inputs.some(({path,sourceText},index)=>
+    path!==projectCitationInputs[index].path||sourceText!==projectCitationInputs[index].sourceText)){
+    projectCitationLibrary.restoreState({sources:inputs},{registerAssets:false});
+    projectCitationInputs=inputs;
+    projectCitationLookup=inputs.length?{
+      entriesByKey:new Map(projectCitationLibrary.entries.map(entry=>[entry.key,entry])),
+      conflicts:projectCitationLibrary.conflicts,
+    }:null;
+  }
+  // BibTeX's unsrt numbers ordinary citations in encounter order. Leave
+  // styles with other ordering rules and separately compiled inputs to TeX.
+  const body=linked&&!hasIncludes&&!hasBiblatexResource?parsed.blocks.join('\n'):'';
+  const commands=[...sourceStructure(body)];
+  paper.toggleAttribute('data-unsrt-citations',
+    commands.some(token=>token.topLevel&&token.value==='\\bibliographystyle'&&
+      /^\s*\{unsrt\}/.test(body.slice(token.end)))&&
+    !commands.some(token=>token.value==='\\nocite'));
+}
 const metaBar=document.createElement('section');metaBar.id='document-meta';
 const metaTitle=document.createElement('div');metaTitle.className='doc-title';
 const metaAuthor=document.createElement('div');metaAuthor.className='doc-author';
@@ -2445,7 +2488,7 @@ function editMeta(element,key){
   });
   element.addEventListener('blur',()=>{
     const value=element.textContent.trim();
-    if(value!==metaDisplay(readMeta(key)))writeMeta(key,value);
+    if(value!==metaDisplay(readMeta(key)).trim())writeMeta(key,value);
     else renderMeta();
   });
 }
@@ -2455,8 +2498,10 @@ function dateTimeProfile(){return readDateTimeProfile(documentParts.start);}
 function todayText(){return expandDateTimeMacros('\\today',dateTimeProfile(),normalizeClock());}
 function displayDate(raw){return expandDateTimeMacros(raw,dateTimeProfile(),normalizeClock()).trim();}
 function metaDisplay(raw){
-  const nodes=importBlocks(raw);
-  const text=node=>node.type==='text'?node.text:(node.content??[]).map(text).join('');
+  const spaced=raw.replace(/\\\\|\\(qquad|quad)(?![A-Za-z@])(?:\{\}|[ \t\r\n]*)/g,
+    (source,command)=>command==null?source:command==='quad'?'\u2003':'\u2003\u2003');
+  const nodes=importBlocks(spaced);
+  const text=node=>node.type==='text'?node.text:node.type==='hardBreak'?'\n':(node.content??[]).map(text).join('');
   return nodes.some(node=>node.type==='raw')?raw:nodes.map(text).join('');
 }
 function renderMeta() {
@@ -2590,6 +2635,7 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   if (!preserveSourceHistory) standaloneSourceHistory.clear();
   if (markSaved) {clearProjectAssets();sourceModeEntry=undefined;sourceModeCommits=[];sourceModeRedos=[];nativeParagraphTransitions.clear();}
   citationLibrary.restoreState(readBibliographyMetadata(text));
+  loadCitationPreview(text,parsed);
   // The book/report heading mapping must be active before blocks are imported;
   // applyProfile() runs later, during pagination, which is too late for the
   // initial \chapter -> heading conversion.

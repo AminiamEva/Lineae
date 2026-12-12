@@ -765,6 +765,10 @@ export function wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom
   }
   return Math.max(24,available);
 }
+
+// XeTeX's resume_after_display adds three to \prevgraf. wrapfig subtracts
+// that count from its remaining parshape lines, even for a multiline display.
+export const XE_DISPLAY_LINE_SLOTS=3;
 export function installParagraphLayout(editor,profile){
   const fontMetrics=createFontMeasurement(context,globalThis.document?.fonts,globalThis.document);
   const {measure}=fontMetrics;
@@ -1045,6 +1049,20 @@ export function installParagraphLayout(editor,profile){
         }
         return false;
       }
+      if(profile.engine==='xelatex'&&node.type.name==='mathBlock'&&pending.length){
+        flushParagraphs();
+        const display=editor.view.nodeDOM(start);
+        if(!display)return false;
+        for(const wrap of pending){
+          if(!/^wrap(?:figure|table|float)$/.test(wrap.attrs.wrapKind??''))continue;
+          if(wrap.remaining===null)anchorWrap(wrap,parseFloat(getComputedStyle(display).lineHeight)||16,display);
+          if(wrap.remaining>0){
+            wrap.remaining=Math.max(0,wrap.remaining-XE_DISPLAY_LINE_SLOTS);
+            wrap.afterDisplay=true;
+          }
+        }
+        return false;
+      }
       if(!['paragraph','heading'].includes(node.type.name)||!node.content.size)return;
       const element=editor.view.nodeDOM(start);if(!element?.offsetWidth||getComputedStyle(element).visibility==='hidden')return false;
       const style=getComputedStyle(element);
@@ -1095,6 +1113,18 @@ export function installParagraphLayout(editor,profile){
       const classBaseline=topLevel&&node.type.name==='paragraph'&&!localBaseline?cssLengthPx(classFrame.baselineSkip):0;
       const lineHeightLayout=classBaseline||parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2||16;
       const lineHeight=lineHeightLayout*zoom;
+      for(let index=pending.length-1;index>=0;index--){
+        const wrap=pending[index];
+        if(!wrap.afterDisplay)continue;
+        // The display's physical height can be larger or smaller than three
+        // baselines. End the CSS float at the same line as TeX's parshape.
+        const bottom=wrap.dom.getBoundingClientRect().bottom-elementTranslateY(wrap.dom)*zoom;
+        const end=elementTop+Math.max(0,wrap.remaining-.25)*lineHeight;
+        wrap.marginBottom=(end-bottom)/zoom;
+        wrap.dom.style.marginBlockEnd=wrap.marginBottom.toFixed(2)+'px';
+        wrap.afterDisplay=false;
+        if(!wrap.remaining)pending.splice(index,1);
+      }
       const active=pending.filter(wrap=>wrap.remaining===null||wrap.remaining>0);
       const incoming=active.map(wrap=>({...wrap}));
       if(active.length)wrappedParagraphs.add(node);

@@ -9,7 +9,7 @@ import {installMathFieldStyle} from './math-field-style.js';
 import {localEnvironmentRules,fullwidthBoundary,updateSavedBoxes} from './environment-layout.mjs';
 import {sourceStructure,standardOpaquePresentation} from '../../latex/source-structure.mjs';
 import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
-import {inkMetrics,installParagraphLayout} from '../typesetting/paragraph-layout.js';
+import {inkMetrics,installParagraphLayout,XE_DISPLAY_LINE_SLOTS} from '../typesetting/paragraph-layout.js';
 import {texDimension,xeDisplayParameters,xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {displayEnvironment} from '../../latex/math-environments.mjs';
 import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
@@ -604,7 +604,7 @@ function measureMulticolumnContent(editor, element, pageRect, zoom) {
 // wrapfig/floatflt narrow a fixed number of the following text lines. Publish
 // each paragraph line's remaining width so pagination, hit-testing and the
 // inline layout all read the same TeX band instead of guessing from CSS floats.
-function publishWrapLineWidths(children, blockItems, virtual, editable, zoom) {
+function publishWrapLineWidths(children, blockItems, virtual, editable, zoom, engine) {
   const textWidth=editable.getBoundingClientRect().width/zoom;
   for(const line of virtual) if((line.text||line.lineIndex!==undefined)&&line.availableWidth===undefined)line.availableWidth=textWidth;
   for(const [index,element] of children.entries()) {
@@ -626,6 +626,11 @@ function publishWrapLineWidths(children, blockItems, virtual, editable, zoom) {
     const reduction=Math.max(0,width+columnsep-overhang);
     let remaining=lines;
     for(let childIndex=index+1;childIndex<children.length&&remaining>0;childIndex++) {
+      if(engine==='xelatex'&&/^wrap(?:figure|table|float)$/.test(element.dataset.wrapKind??'')&&
+          children[childIndex].matches('.math-display')){
+        remaining-=XE_DISPLAY_LINE_SLOTS;
+        continue;
+      }
       for(const itemIndex of blockItems[childIndex]??[]) {
         if(remaining<=0)break;
         const line=virtual[itemIndex];
@@ -2448,7 +2453,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         const target=fraction?Number(fraction[1])*editable.getBoundingClientRect().width/zoom/100:
           texDimension(standard.boxWidth,parseFloat(getComputedStyle(sourceTable).fontSize));
         const align=sourceTable.dataset.tableAlign;
-        if(!align)baseRules.push(selector+'{margin-inline:'+(standard.noindent?'0':'var(--tex-paragraph-indent)')+' auto}');
+        if(!align&&!sourceTable.hasAttribute('data-float-centered'))
+          baseRules.push(selector+'{margin-inline:'+(standard.noindent?'0':'var(--tex-paragraph-indent)')+' auto}');
         if(target!==null)baseRules.push(selector+'{width:'+target+'px}');
         const texPx=96/72.27;
         const addedHeight=standard.extrarowheight??0;
@@ -3177,7 +3183,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if (children.at(-1)?.matches('.page-break, [data-page-break]')) {
       virtual.push({ top: blocks.at(-1).top, height: 0, forceBreak: true });
     }
-    publishWrapLineWidths(children, blockItems, virtual, editable, zoom);
+    publishWrapLineWidths(children, blockItems, virtual, editable, zoom, engineProfile.engine);
 
     const sizedFrom = extras => {
       let added = 0;
@@ -3271,7 +3277,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     floatPageSet=new Set();floatPageStyles={};
     if(engineProfile.engine==='xelatex'&&profile.classSizeAuthoritative&&
         !maketitle&&children.every(el=>el.parentElement===editable)){
-      const items=[],captions=[];
+      const items=[],captions=[],wrappedFigures=new Map();
       const floatParameters=kernelFloatParameters(paragraphPreamble,profile.classSize);
       const origin=(pageRect.top-sheets.firstElementChild.getBoundingClientRect().top)/zoom;
       const breaks=doubleColumn?[...sourceStructure(layoutBody)].filter(token=>
@@ -3402,6 +3408,17 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             items.push({index:firstIndex,height:0,text:true});
             covered=index+1;continue;
           }
+          if(element.matches('.document-image[data-wrap="true"]')&&children[index+1]?.matches('p')){
+            const anchor=blockItems[index+1][0];
+            const offset=virtual[firstIndex].top-virtual[anchor].top;
+            const bottom=offset+block.height+(parseFloat(getComputedStyle(element).marginBlockEnd)||0);
+            if(bottom<=bodyHeight){
+              // The wrap box shares the first paragraph line's vertical space.
+              // Charging its height again sends the shortened lines below it.
+              wrappedFigures.set(anchor,{index:firstIndex,offset,bottom});
+              covered=index+1;continue;
+            }
+          }
           if(element.matches('.document-image[data-float-environment]:not([data-wrap="true"])')){
             items.push({index:firstIndex,height:block.height,kind:'figure',placement:element.dataset.placement,
               span:/^(?:sideways|SC)?figure\*$/.test(element.dataset.floatEnvironment??''),floatPageStyle:figureStyle(element),
@@ -3426,12 +3443,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
               const entry=virtual[line];
               items.push({index:line,height:entry.height,text:true,startInset:0,
                 keepWithNext:entry.keepWithNext,keepWithPrevious:entry.keepWithPrevious,
-                minimumRemaining:entry.minimumRemaining});
+                minimumRemaining:Math.max(entry.minimumRemaining??0,wrappedFigures.get(line)?.bottom??0)});
             }
           }else{
             items.push({index:firstIndex,height:block.height??virtual[firstIndex]?.height??0,text:true,
               keepWithNext:block.keepWithNext,keepWithPrevious:block.keepWithPrevious,
-              minimumRemaining:block.minimumRemaining});
+              minimumRemaining:Math.max(block.minimumRemaining??0,wrappedFigures.get(firstIndex)?.bottom??0)});
           }
           covered=index+1;
         }
@@ -3447,6 +3464,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           (doubleColumn||items.some(item=>item.kind&&item.placement!=='H'))){
         floats=planFloatColumn(items,{...geometry,columns:doubleColumn?2:1},floatParameters);
         if(floats){
+          for(const [anchor,wrap] of wrappedFigures){
+            floats.positions[wrap.index]=floats.positions[anchor]+wrap.offset;
+            floats.columnAt[wrap.index]=floats.columnAt[anchor];
+          }
           floatPageSet=new Set(floats.floatPages??[]);
           floatPageStyles=floats.pageStyles??{};
           for(const {index,metrics} of captions){

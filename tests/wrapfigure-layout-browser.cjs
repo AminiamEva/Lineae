@@ -202,6 +202,84 @@ async function checkResize(page, figure, side, wrapped=true) {
     await figure.locator('img').waitFor({state:'visible'});
     await page.waitForTimeout(500);
     await checkResize(page,figure,'l',false);
+
+    const mixed=source('r','','').replace('\\end{wrapfigure}','\\caption{Wrapped}\n\\end{wrapfigure}')
+      .replace('\\end{document}',[
+        '\\begin{table}[t]', '\\centering', '\\caption{Centered}', '\\begin{tabular}{cc}',
+        'A & B', '\\end{tabular}', '\\end{table}', '\\end{document}',
+      ].join('\n'));
+    await page.locator('input#file').setInputFiles({name:'mixed-floats.tex',mimeType:'text/plain',buffer:Buffer.from(mixed)});
+    const wrap=page.locator('figure[data-wrap="true"]');
+    const attach=page.waitForEvent('filechooser');
+    await wrap.getByRole('button',{name:/plot\.png/}).evaluate(node=>node.click());
+    await (await attach).setFiles({name:'plot.png',mimeType:'image/png',buffer:png});
+    await wrap.locator('img').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('.document-page[data-float-convergence="stable"]'));
+    const geometry=await wrap.evaluate(el=>{
+      const figure=el.getBoundingClientRect(),paragraph=el.nextElementSibling;
+      const text=document.createRange();
+      text.selectNodeContents(paragraph);
+      const table=el.parentElement.querySelector('table').getBoundingClientRect();
+      const column=paragraph.getBoundingClientRect();
+      return {
+        linesAlongside:[...text.getClientRects()].filter(rect=>rect.width>0&&rect.top>=figure.top&&
+          rect.bottom<=figure.bottom&&rect.right<=figure.left+1).length,
+        firstLine:text.getClientRects()[0].top,figureTop:figure.top,lineHeight:parseFloat(getComputedStyle(paragraph).lineHeight),
+        tableOffset:(table.left+table.right-column.left-column.right)/2,
+      };
+    });
+    assert.ok(geometry.linesAlongside>3,JSON.stringify(geometry));
+    assert.ok(geometry.firstLine<geometry.figureTop+geometry.lineHeight,JSON.stringify(geometry));
+    assert.ok(Math.abs(geometry.tableOffset)<1,JSON.stringify(geometry));
+
+    // XeLaTeX consumes one line before the display and three slots for it,
+    // leaving two short lines even when the alignment is physically taller.
+    const words='AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH IIII JJJJ KKKK LLLL MMMM NNNN OOOO PPPP QQQQ RRRR SSSS TTTT.';
+    for(const [side,display,slots] of [
+      ['r','\\[x=1\\]',6], ['l','\\[x=1\\]',4],
+      ['r','\\begin{align*}x&=1\\\\y&=2\\end{align*}',6],
+      ['l','\\begin{align*}x&=1\\\\y&=2\\end{align*}',6],
+    ]){
+      const tex=['\\documentclass{article}','\\usepackage{amsmath,wrapfig}','\\begin{document}',
+        '\\begin{wrapfigure}['+slots+']{'+side+'}{120pt}','\\rule{120pt}{60pt}','\\end{wrapfigure}',
+        'Before '+display,words+' '+words,'\\end{document}'].join('\n');
+      await page.locator('input#file').setInputFiles({name:'wrap-display.tex',mimeType:'text/plain',buffer:Buffer.from(tex)});
+      const prose=page.locator('.math-display + p[data-tex-paragraph]');
+      await prose.waitFor();
+      const shape=await prose.evaluate(el=>{
+        const figure=el.parentElement.querySelector('figure').getBoundingClientRect();
+        const paragraph=el.getBoundingClientRect();
+        const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+        const range=document.createRange(),lines=new Map();
+        while(walker.nextNode()){
+          const node=walker.currentNode;
+          for(let index=0;index<node.length;index++){
+            const character=node.textContent[index];
+            if(!character.trim())continue;
+            range.setStart(node,index);range.setEnd(node,index+1);
+            const rect=range.getBoundingClientRect(),y=Math.round(rect.top);
+            const line=lines.get(y)??{left:rect.left,right:rect.right,text:''};
+            line.left=Math.min(line.left,rect.left);line.right=Math.max(line.right,rect.right);line.text+=character;
+            lines.set(y,line);
+          }
+        }
+        return {lines:[...lines.values()],left:figure.left,right:figure.right,origin:paragraph.left};
+      });
+      const short=slots-4;
+      assert.equal(shape.lines[short].text.slice(0,4),short?'NNNN':'AAAA',JSON.stringify(shape));
+      assert.ok(Math.abs(shape.lines[short].left-shape.origin)<1,JSON.stringify(shape));
+      for(const line of shape.lines.slice(0,short))
+        assert.ok(side==='l'?line.left>=shape.right:line.right<=shape.left,JSON.stringify(shape));
+      if(side==='r')assert.ok(shape.lines[short].right>shape.left,JSON.stringify(shape));
+    }
+
+    const longDocument='\\documentclass{article}\n\\begin{document}\n'+
+      Array.from({length:10},(_,index)=>'Content on page '+(index+1)).join('\n\\newpage\n')+'\n\\end{document}';
+    await page.locator('input#file').setInputFiles({name:'virtual-sheets.tex',mimeType:'text/plain',buffer:Buffer.from(longDocument)});
+    const placeholder=page.locator('.document-sheet-placeholder').first();
+    await placeholder.waitFor({state:'attached'});
+    assert.equal(await placeholder.evaluate(sheet=>getComputedStyle(sheet).backgroundColor),
+      await page.locator('.document-sheet').first().evaluate(sheet=>getComputedStyle(sheet).backgroundColor));
     assert.deepEqual(errors, []);
     console.log('PASS wrapfigure line count, narrowing and float anchoring');
   } finally {
