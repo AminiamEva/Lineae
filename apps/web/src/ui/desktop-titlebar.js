@@ -5,18 +5,28 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
   header.dataset.desktopChrome=desktop.isMac?'mac':'custom';
   const caption=document.createElement('div');
   caption.className='desktop-titlebar';
+  const file=document.createElement('div');
+  file.className='desktop-file-title';
+  file.setAttribute('data-tauri-drag-region','');
   const title=document.createElement('span');
   title.className='desktop-document-title';
-  title.setAttribute('data-tauri-drag-region','');
+  const dirtyMark=document.createElement('span');
+  dirtyMark.className='desktop-title-dirty';
+  dirtyMark.textContent='*';
+  file.append(title,dirtyMark);
+  const end=document.createElement('div');
+  end.className='desktop-titlebar-end';
   const drag=document.createElement('span');
   drag.className='desktop-titlebar-drag';
   drag.setAttribute('data-tauri-drag-region','');
   drag.setAttribute('aria-hidden','true');
+  end.append(drag);
   tabRow.before(caption);
-  caption.append(tabRow,title,drag);
+  caption.append(file,tabRow,end);
 
   function setTitle(name,dirty) {
-    title.textContent=title.title=(name||'Lineae')+(dirty?'*':'');
+    title.textContent=title.title=name||'Lineae';
+    dirtyMark.hidden=!dirty;
   }
   setTitle('',false);
 
@@ -27,7 +37,7 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
     controls=document.createElement('div');
     controls.className='desktop-window-controls';
     controls.dataset.uiIconButton='toolbar';
-    caption.append(controls);
+    end.append(controls);
     const options={signal};
     function control(action,run) {
       const button=document.createElement('button');
@@ -76,7 +86,7 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
   function mountInStartPage(identity) {
     // A modal start page makes the editor caption inert.
     identity?.setAttribute('data-tauri-drag-region','');
-    if(controls)(identity??caption).append(controls);
+    if(controls)(identity??end).append(controls);
   }
   return {setTitle,relocalize,mountInStartPage};
 }

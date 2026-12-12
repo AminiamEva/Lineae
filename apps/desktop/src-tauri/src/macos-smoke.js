@@ -27,7 +27,7 @@ window.addEventListener('load', async () => {
     }
     back.click();
     const caption=document.querySelector('.desktop-titlebar');
-    const title=caption?.querySelector('.ribbon-tab-row + .desktop-document-title');
+    const title=caption?.querySelector('.desktop-file-title:has(+ .ribbon-tab-row) .desktop-document-title');
     if(!title||!caption.querySelector('.ribbon-tabs')||await desktopWindow.isDecorated()!==isMac){
       throw new Error('the ribbon is not integrated with the desktop title bar');
     }

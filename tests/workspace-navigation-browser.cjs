@@ -130,7 +130,8 @@ async function templateCards(container){
   const desktop=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
   desktop.on('pageerror',e=>errors.push(e.message));
   await desktop.addInitScript(installMockNativeTex);
-  await desktop.addInitScript(()=>{
+  const finderName='An exceptionally long LaTeX document filename with enough words to exceed the available title bar width — 校订与排版示例.tex';
+  await desktop.addInitScript(finderName=>{
    window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
    window.startTitles=[];
    window.minimizeRequests=0;
@@ -152,14 +153,14 @@ async function templateCards(container){
     async takeFinderDocument(){
      if(!new URLSearchParams(location.search).has('finder')||window.finderDelivered)return null;
      window.finderDelivered=true;
-     const name='finder.tex';
+     const name=finderName;
      const text='\\documentclass{article}\n\\begin{document}\nOpened from Finder\n\\end{document}\n';
      return {file:new File([text],name),handle:{name}};
     },
    };
    window.openAttempts=0;
    window.showOpenFilePicker=async()=>{openAttempts++;throw new DOMException('Cancelled','AbortError');};
-  });
+  },finderName);
   const url='http://127.0.0.1:'+server.address().port;
   await desktop.goto(url);
   await desktop.locator('#native-tex-toggle').waitFor({state:'attached'});
@@ -168,6 +169,19 @@ async function templateCards(container){
   assert.equal(await desktop.locator('#native-tex-preview').isVisible(),false);
   const caption=desktop.locator('.desktop-titlebar');
   const documentTitle=caption.locator('.desktop-document-title');
+  const dirtyTitle=caption.locator('.desktop-title-dirty');
+  async function verifyCaptionLayout() {
+    const geometry=await caption.evaluate(row=>{
+     const bounds=selector=>row.querySelector(selector).getBoundingClientRect();
+     const file=bounds('.desktop-file-title');
+     const tabs=bounds('.ribbon-tabs');
+     const close=bounds('[data-window-action=close]');
+     return {filenameBeforeTabs:file.right<=tabs.left,controlsAfterTabs:close.left>=tabs.right&&close.right<=innerWidth,
+      tabCenter:(tabs.left+tabs.right)/2,windowCenter:innerWidth/2};
+    });
+    assert.ok(geometry.filenameBeforeTabs&&geometry.controlsAfterTabs,'Filename and window controls stay on opposite sides of the tabs');
+    assert.ok(Math.abs(geometry.tabCenter-geometry.windowCenter)<=1,'The tabs sit at the center of the window');
+  }
   const startMinimize=desktop.locator('#start-page[open]').getByRole('button',{name:'Minimize',exact:true});
   await startMinimize.click();
   assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
@@ -175,9 +189,10 @@ async function templateCards(container){
   await desktop.locator('#start-page[open]').waitFor({state:'hidden'});
   assert.equal(await desktop.locator('dialog[open]').count(),0,'Dismissing the start page returns to the document');
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));
-  assert.equal(await documentTitle.textContent(),'lineae.tex*');
-  assert.equal(await documentTitle.evaluate(el=>el.previousElementSibling.matches('.ribbon-tab-row')&&
-   el.previousElementSibling.querySelector('.ribbon-tabs[data-pill]')!==null),true,'The animated ribbon tabs precede the document title');
+  assert.equal(await documentTitle.textContent(),'lineae.tex');
+  assert.equal(await dirtyTitle.isVisible(),true);
+  assert.equal(await caption.locator('.desktop-file-title + .ribbon-tab-row .ribbon-tabs[data-pill]').count(),1);
+  await verifyCaptionLayout();
   assert.equal(await caption.locator('.desktop-titlebar-drag[data-tauri-drag-region]').count(),1);
   assert.equal(await caption.locator('button[data-tauri-drag-region]').count(),0);
   await caption.getByRole('button',{name:'Maximize',exact:true}).click();
@@ -223,12 +238,7 @@ async function templateCards(container){
   assert.ok(startBounds&&exportBounds&&startBounds.y+startBounds.height<=exportBounds.y,'Start page and Export PDF use separate rows');
   await desktop.setViewportSize({width:390,height:900});
   await desktop.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const titleBounds=await documentTitle.boundingBox();
-  const [tabsBounds,closeBounds]=await Promise.all([
-   caption.locator('.ribbon-tab-row').boundingBox(),caption.getByRole('button',{name:'Close window'}).boundingBox(),
-  ]);
-  assert.ok(tabsBounds.x+tabsBounds.width<=titleBounds.x&&titleBounds.x+titleBounds.width<closeBounds.x&&
-   closeBounds.x+closeBounds.width<=390,'Narrow title bars keep the filename and window buttons visible');
+  await verifyCaptionLayout();
   await caption.getByRole('button',{name:'Scroll toolbar tabs right'}).click();
   assert.ok(await caption.locator('.ribbon-tabs').evaluate(el=>el.scrollLeft>0));
   await revealRibbonControl(desktop,'file-document',exportPdf);
@@ -264,8 +274,16 @@ async function templateCards(container){
 
   await desktop.goto(url+'/?finder=1&native-workspace=1');
   await desktop.locator('.ProseMirror').getByText('Opened from Finder',{exact:true}).waitFor({state:'attached'});
-  await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='finder.tex'&&!dirty));
-  assert.equal(await documentTitle.textContent(),'finder.tex');
+  await desktop.waitForFunction(finderName=>startTitles.some(({name,dirty})=>name===finderName&&!dirty),finderName);
+  assert.equal(await documentTitle.textContent(),finderName);
+  assert.equal(await documentTitle.getAttribute('title'),finderName);
+  assert.equal(await dirtyTitle.isVisible(),false);
+  assert.equal(await documentTitle.evaluate(el=>el.scrollWidth>el.clientWidth&&getComputedStyle(el).textOverflow==='ellipsis'),true);
+  await verifyCaptionLayout();
+  await desktop.setViewportSize({width:390,height:900});
+  await verifyCaptionLayout();
+  assert.ok(await documentTitle.evaluate(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth));
+  await desktop.setViewportSize({width:1280,height:900});
   const repeated='好了朱墨涵坏坏感觉没有那么'.repeat(40);
   const wrappedSource='\\documentclass[UTF8]{ctexart}\n\\usepackage[margin=22.3mm,paperwidth=12.2cm]{geometry}\n\\begin{document}\n前页\n\\newpage\n\n'+repeated+'\n\\end{document}';
   await desktop.locator('input#file').setInputFiles({name:'wrapped.tex',mimeType:'text/plain',buffer:Buffer.from(wrappedSource)});

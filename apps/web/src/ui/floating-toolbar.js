@@ -46,8 +46,9 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   }
   function updateTabOverflow() {
     // Decide whether arrows are needed using the width available without them.
-    const gap = parseFloat(getComputedStyle(tabRow).columnGap);
-    const available = tabRow.clientWidth - button.offsetWidth - gap;
+    const layout = getComputedStyle(tabRow);
+    const available = tabRow.clientWidth - button.offsetWidth - parseFloat(layout.columnGap)
+      - parseFloat(layout.paddingInlineStart) - parseFloat(layout.paddingInlineEnd);
     const overflow = tabs.scrollWidth > available + 1;
     previous.hidden = next.hidden = !overflow;
     previous.disabled = tabs.scrollLeft <= 1;
