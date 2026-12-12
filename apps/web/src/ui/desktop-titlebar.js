@@ -44,6 +44,7 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
       button.type='button';
       button.dataset.uiControl='icon-button';
       button.dataset.windowAction=action;
+      button.addEventListener('mousedown',event=>event.preventDefault(),options);
       button.addEventListener('click',()=>run().catch(console.error),options);
       controls.append(button);
       return button;
