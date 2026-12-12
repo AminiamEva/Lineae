@@ -75,6 +75,7 @@
 
   window.lineaeDesktop = {
     isMac: typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent),
+    get windowControls() { return window.__TAURI__.window.getCurrentWindow(); },
     setTitle: (filename, dirty) => invoke('set_document_title', { filename, dirty }),
     onMenuAction: callback => window.__TAURI__.event.listen('lineae-menu-action', event => callback(event.payload)),
     async onCloseRequested(callback) {
