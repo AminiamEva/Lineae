@@ -3161,7 +3161,17 @@ async function approveDocumentReplacement(ask=true) {
   }
   const draft=currentDocumentText();
   const generation=documentGeneration;
+  const sourceEditor=sourceView.editorView;
+  const restoreSource=sourceEditor?.hasFocus;
   const choice=ask&&draft!==savedSource?await saveChangesDialog(filename):'discard';
+  if(choice==='cancel'&&restoreSource&&sourceEditor===sourceView.editorView&&generation===documentGeneration){
+    // A modal restores DOM focus before Chromium restores the editable range.
+    sourceEditor.focus();
+    const selection=document.getSelection();
+    const {anchor,head}=sourceEditor.state.selection.main;
+    const start=sourceEditor.domAtPos(anchor),end=sourceEditor.domAtPos(head);
+    selection.setBaseAndExtent(start.node,start.offset,end.node,end.offset);
+  }
   if(choice==='cancel'||!canLeaveDocument()||generation!==documentGeneration||draft!==currentDocumentText())return false;
   if(choice==='save')return await saveDocument(false,{duringReplacement:true})&&currentDocumentText()===savedSource;
   return true;

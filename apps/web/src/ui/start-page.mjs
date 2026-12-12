@@ -14,9 +14,11 @@ const glyphPaths = {
 export function installStartPage({createDocument,openFile,openRecent,openProject,createProject,onClose,onShow}) {
   const dialog=document.createElement('dialog');
   dialog.id='start-page';
+  dialog.dataset.platform=window.lineaeDesktop?'desktop':'web';
   dialog.setAttribute('aria-label','Lineae');
   const caption=document.createElement('div');
   caption.className='start-identity';
+  if(dialog.dataset.platform==='web')caption.innerHTML=startBrand;
   const surface=document.createElement('div');
   surface.className='start-surface';
   const status=document.createElement('p');

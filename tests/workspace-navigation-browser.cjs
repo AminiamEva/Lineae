@@ -211,16 +211,16 @@ async function templateCards(container,selector='[data-template-id]'){
       const shell=getComputedStyle(ribbon,'::before');
       return {
         continuous:getComputedStyle(header).backgroundColor===getComputedStyle(document.documentElement).backgroundColor,
-        detached:commands.top>caption.bottom && commands.left>0 && commands.right<innerWidth,
-        capsule:shell.content!=='none' && parseFloat(shell.borderRadius)>=commands.height/2 && shell.boxShadow!=='none',
+        detached:commands.top-caption.bottom>=10 && commands.left>0 && commands.right<innerWidth,
+        roundedPanel:shell.content!=='none' && parseFloat(shell.borderRadius)>0 && parseFloat(shell.borderRadius)<commands.height/2 && shell.boxShadow!=='none',
       };
     });
-    assert.deepEqual(appearance,{continuous:true,detached:true,capsule:true},colorScheme+' desktop chrome');
+    assert.deepEqual(appearance,{continuous:true,detached:true,roundedPanel:true},colorScheme+' desktop chrome');
   }
   await desktop.emulateMedia({colorScheme:'light'});
   await caption.locator('#toolbar-collapse').click();
   assert.equal(await desktopRibbon.evaluate(ribbon=>getComputedStyle(ribbon,'::before').content),'none',
-    'Collapsing the toolbar removes the command capsule');
+    'Collapsing the toolbar removes the command panel background');
   await revealToolbar(desktop);
   assert.equal(await caption.locator('.desktop-titlebar-drag[data-tauri-drag-region]').count(),1);
   assert.equal(await caption.locator('button[data-tauri-drag-region]').count(),0);
@@ -296,6 +296,7 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.equal(await desktop.evaluate(()=>exitRequests),0);
   await confirmation.locator('[data-save-choice=cancel]').click();
   assert.equal(await desktopSource.evaluate(el=>el.contains(document.activeElement)),true,'Cancel returns focus to the source editor');
+  assert.equal(await desktopSource.evaluate(el=>el.contains(document.getSelection().focusNode)),true,'The native typing range is back inside the source editor');
   await desktop.keyboard.type(' still editable');
   await desktop.waitForFunction(()=>document.querySelector('.cm-content')?.textContent.includes('Keep this draft still editable'));
   await desktop.evaluate(()=>menuAction('quit'));

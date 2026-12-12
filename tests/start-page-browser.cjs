@@ -20,6 +20,7 @@ async function verifyRecentSearch(browser,url) {
   try {
     await page.goto(url);
     await openStart();
+    assert.ok(await start.evaluate(el=>{const box=el.getBoundingClientRect();return box.left>0&&Math.abs(box.left-(innerWidth-box.right))<=1;}),'The web start page is centered within the browser');
     const searchBox=start.locator('[data-ui-search=compact] [data-ui-control=search]');
     await search.focus();
     assert.deepEqual(await searchBox.evaluate(box=>{
