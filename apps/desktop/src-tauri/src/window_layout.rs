@@ -46,6 +46,21 @@ pub async fn macos_titlebar_height(window: WebviewWindow) -> Result<f64, String>
     height.await.map_err(|error| error.to_string())
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn macos_window_motion_pending(window: WebviewWindow) -> Result<bool, String> {
+    extern "C" {
+        fn lineae_window_motion_pending(window: *mut std::ffi::c_void) -> bool;
+    }
+    let (send, pending) = tokio::sync::oneshot::channel();
+    window
+        .with_webview(move |webview| {
+            let _ = send.send(unsafe { lineae_window_motion_pending(webview.ns_window()) });
+        })
+        .map_err(window_error)?;
+    pending.await.map_err(|error| error.to_string())
+}
+
 #[cfg(not(target_os = "macos"))]
 fn frame(window: &WebviewWindow) -> Result<Frame, String> {
     Ok(Frame {

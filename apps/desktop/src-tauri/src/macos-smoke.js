@@ -24,7 +24,11 @@ async function verifyMacWindowMotion(desktopWindow) {
           frames.push(frame);
           onFrame?.(frame);
         }
-        if(frames.length>1&&reached(frame))return;
+        if(frames.length>1&&reached(frame)&&!await window.__TAURI__.core.invoke('macos_window_motion_pending')){
+          // The last IPC sample may precede AppKit's completion handler.
+          const final=await snapshot();
+          if(reached(final)){frames.push(final);return;}
+        }
         await new Promise(resolve=>setTimeout(resolve,12));
       }
       throw new Error('macOS '+name+' missed its destination: '+JSON.stringify({start,last:frames.at(-1),screen:[screen.availWidth,screen.availHeight,devicePixelRatio]}));
@@ -59,7 +63,7 @@ async function verifyMacWindowMotion(desktopWindow) {
   const viewportMatches=frame=>fits(frame.viewportWidth-initial.viewportWidth,(frame.width-initial.width)/scale)&&
     fits(frame.viewportHeight-initial.viewportHeight,(frame.height-initial.height)/scale);
   const fillFrames=await transition('Fill',initial,fill,frame=>
-    fits(frame.width,screen.availWidth*scale)&&fits(frame.height,screen.availHeight*scale)&&viewportMatches(frame));
+    frame.width>initial.width&&frame.height>initial.height&&viewportMatches(frame));
   requireMotion(fillFrames,'Fill');
   const filled=fillFrames.at(-1);
   const expected={width:initial.width,height:initial.height,

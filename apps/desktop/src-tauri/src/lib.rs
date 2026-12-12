@@ -418,6 +418,8 @@ pub fn run() {
             quit_app,
             #[cfg(target_os = "macos")]
             window_layout::macos_titlebar_height,
+            #[cfg(target_os = "macos")]
+            window_layout::macos_window_motion_pending,
             window_layout::window_action,
             pick_save_tex,
             write_tex,

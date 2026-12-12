@@ -80,6 +80,10 @@ void lineae_arrange_window(NSWindow *window, LineaeWindowAction action, bool ani
     if (!NSEqualRects(current, target)) animateFrame(window, target, animateForSmoke);
 }
 
+bool lineae_window_motion_pending(NSWindow *window) {
+    return objc_getAssociatedObject(window, &pendingFrameKey) != nil;
+}
+
 double lineae_macos_titlebar_height(NSView *webview) {
     NSButton *button = [webview.window standardWindowButton:NSWindowCloseButton];
     if (!button) {
