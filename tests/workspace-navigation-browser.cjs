@@ -24,6 +24,7 @@ async function templateCards(container,selector='[data-template-id]'){
   await page.locator('.ProseMirror').waitFor();
   const ribbon=page.locator('header .ribbon');
   await ribbon.waitFor();
+  assert.equal(await ribbon.locator('.desktop-titlebar').count(),0);
   await page.evaluate(()=>document.fonts.ready);
   const shadowClip=await ribbon.evaluate(element=>{
     const bounds=element.getBoundingClientRect();
@@ -136,11 +137,20 @@ async function templateCards(container,selector='[data-template-id]'){
   const desktop=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
   desktop.on('pageerror',e=>errors.push(e.message));
   await desktop.addInitScript(installMockNativeTex);
-  await desktop.addInitScript(()=>{
+  const finderName='An exceptionally long LaTeX document filename with enough words to exceed the available title bar width — 校订与排版示例.tex';
+  await desktop.addInitScript(finderName=>{
    window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
    window.startTitles=[];
+   window.minimizeRequests=0;
+   let maximized=false;
    window.lineaeDesktop={
     isMac:false,
+    windowControls:{
+     minimize:async()=>{window.minimizeRequests++;},
+     isMaximized:async()=>maximized,
+     toggleMaximize:async()=>{maximized=!maximized;},
+     close:async()=>window.closeRequest(),
+    },
     setTitle:async(name,dirty)=>startTitles.push({name,dirty}),
     onMenuAction:async fn=>{window.menuAction=fn;},
     onCloseRequested:async fn=>{window.closeRequest=fn;},
@@ -150,25 +160,73 @@ async function templateCards(container,selector='[data-template-id]'){
     async takeFinderDocument(){
      if(!new URLSearchParams(location.search).has('finder')||window.finderDelivered)return null;
      window.finderDelivered=true;
-     const name='finder.tex';
+     const name=finderName;
      const text='\\documentclass{article}\n\\begin{document}\nOpened from Finder\n\\end{document}\n';
      return {file:new File([text],name),handle:{name}};
     },
    };
    window.openAttempts=0;
    window.showOpenFilePicker=async()=>{openAttempts++;throw new DOMException('Cancelled','AbortError');};
-  });
+  },finderName);
   const url='http://127.0.0.1:'+server.address().port;
   await desktop.goto(url);
   await desktop.locator('#native-tex-toggle').waitFor({state:'attached'});
   assert.equal(await desktop.locator('#native-tex-toggle').getAttribute('data-engine'),'xe','A fresh desktop uses XeLaTeX');
   assert.equal(await desktop.locator('.ProseMirror').getAttribute('data-paragraph-profile'),'xelatex');
   assert.equal(await desktop.locator('#native-tex-preview').isVisible(),false);
-  await desktop.locator('#start-page[open]').waitFor();
+  const caption=desktop.locator('.desktop-titlebar');
+  const documentTitle=caption.locator('.desktop-document-title');
+  const dirtyTitle=caption.locator('.desktop-title-dirty');
+  async function verifyCaptionLayout() {
+    const geometry=await caption.evaluate(row=>{
+     const bounds=selector=>row.querySelector(selector).getBoundingClientRect();
+     const file=bounds('.desktop-file-title');
+     const tabs=bounds('.ribbon-tabs');
+     const close=bounds('[data-window-action=close]');
+     return {filenameBeforeTabs:file.right<=tabs.left,controlsAfterTabs:close.left>=tabs.right&&close.right<=innerWidth,
+      tabCenter:(tabs.left+tabs.right)/2,windowCenter:innerWidth/2};
+    });
+    assert.ok(geometry.filenameBeforeTabs&&geometry.controlsAfterTabs,'Filename and window controls stay on opposite sides of the tabs');
+    assert.ok(Math.abs(geometry.tabCenter-geometry.windowCenter)<=1,'The tabs sit at the center of the window');
+  }
+  const startMinimize=desktop.locator('#start-page[open]').getByRole('button',{name:'Minimize',exact:true});
+  await startMinimize.click();
+  assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
   await desktop.keyboard.press('Escape');
   await desktop.locator('#start-page[open]').waitFor({state:'hidden'});
   assert.equal(await desktop.locator('dialog[open]').count(),0,'Dismissing the start page returns to the document');
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));
+  assert.equal(await documentTitle.textContent(),'lineae.tex');
+  assert.equal(await dirtyTitle.isVisible(),true);
+  assert.equal(await caption.locator('.desktop-file-title + .ribbon-tab-row .ribbon-tabs[data-pill]').count(),1);
+  await verifyCaptionLayout();
+  const desktopRibbon=desktop.locator('header[data-desktop-chrome] .ribbon');
+  for(const colorScheme of ['light','dark']){
+    await desktop.emulateMedia({colorScheme});
+    await desktop.waitForFunction(scheme=>document.documentElement.dataset.theme===scheme,colorScheme);
+    const appearance=await desktopRibbon.evaluate(ribbon=>{
+      const header=ribbon.closest('header');
+      const caption=ribbon.querySelector('.desktop-titlebar').getBoundingClientRect();
+      const commands=ribbon.querySelector(':scope > .tools:not([hidden])').getBoundingClientRect();
+      const shell=getComputedStyle(ribbon,'::before');
+      return {
+        continuous:getComputedStyle(header).backgroundColor===getComputedStyle(document.documentElement).backgroundColor,
+        detached:commands.top>caption.bottom && commands.left>0 && commands.right<innerWidth,
+        capsule:shell.content!=='none' && parseFloat(shell.borderRadius)>=commands.height/2 && shell.boxShadow!=='none',
+      };
+    });
+    assert.deepEqual(appearance,{continuous:true,detached:true,capsule:true},colorScheme+' desktop chrome');
+  }
+  await desktop.emulateMedia({colorScheme:'light'});
+  await caption.locator('#toolbar-collapse').click();
+  assert.equal(await desktopRibbon.evaluate(ribbon=>getComputedStyle(ribbon,'::before').content),'none',
+    'Collapsing the toolbar removes the command capsule');
+  await revealToolbar(desktop);
+  assert.equal(await caption.locator('.desktop-titlebar-drag[data-tauri-drag-region]').count(),1);
+  assert.equal(await caption.locator('button[data-tauri-drag-region]').count(),0);
+  await caption.getByRole('button',{name:'Maximize',exact:true}).click();
+  await caption.getByRole('button',{name:'Restore window',exact:true}).click();
+  await caption.getByRole('button',{name:'Maximize',exact:true}).waitFor();
   await desktop.locator('#settings-open').click();
   assert.equal(await desktop.locator('[data-setting="typesetting.defaultEngine"]').inputValue(),'xelatex');
   await desktop.locator('#settings-close').click();
@@ -209,6 +267,9 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.ok(startBounds&&exportBounds&&startBounds.y+startBounds.height<=exportBounds.y,'Start page and Export PDF use separate rows');
   await desktop.setViewportSize({width:390,height:900});
   await desktop.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await verifyCaptionLayout();
+  await caption.getByRole('button',{name:'Scroll toolbar tabs right'}).click();
+  assert.ok(await caption.locator('.ribbon-tabs').evaluate(el=>el.scrollLeft>0));
   await revealRibbonControl(desktop,'file-document',exportPdf);
   assert.equal(await startControl.isVisible(),true,'Both commands are accessible from the narrow File ribbon');
   await desktop.keyboard.press('Escape');
@@ -224,27 +285,35 @@ async function templateCards(container,selector='[data-template-id]'){
   await desktop.locator('[data-source-mode=source]').click();
   const desktopSource=desktop.locator('.cm-content');
   await desktopSource.click();await desktop.keyboard.press('Control+End');await desktop.keyboard.insertText('% Keep this draft');
-  await desktop.evaluate(()=>{
-    window.exitRequests=0;
-    menuAction('new');
-  });
+  await desktop.evaluate(()=>{window.exitRequests=0;});
+  await caption.getByRole('button',{name:'Close window'}).click();
   const confirmation=desktop.locator('.save-changes-dialog[open]');
   await confirmation.waitFor();
-  await desktop.evaluate(()=>{closeRequest();menuAction('quit');});
+  await desktop.evaluate(()=>{closeRequest();menuAction('new');menuAction('quit');});
   await desktop.waitForTimeout(100);
   assert.match(await desktopSource.textContent(),/Keep this draft/,'Draft must survive while the desktop prompt is pending');
   assert.equal(await confirmation.count(),1);
   assert.equal(await desktop.evaluate(()=>exitRequests),0);
   await confirmation.locator('[data-save-choice=cancel]').click();
-  await desktopSource.press('End');await desktop.keyboard.insertText(' still editable');
-  assert.match(await desktopSource.textContent(),/Keep this draft still editable/);
+  assert.equal(await desktopSource.evaluate(el=>el.contains(document.activeElement)),true,'Cancel returns focus to the source editor');
+  await desktop.keyboard.type(' still editable');
+  await desktop.waitForFunction(()=>document.querySelector('.cm-content')?.textContent.includes('Keep this draft still editable'));
   await desktop.evaluate(()=>menuAction('quit'));
   await confirmation.locator('[data-save-choice=discard]').click();
   await desktop.waitForFunction(()=>exitRequests===1);
 
   await desktop.goto(url+'/?finder=1&native-workspace=1');
   await desktop.locator('.ProseMirror').getByText('Opened from Finder',{exact:true}).waitFor({state:'attached'});
-  await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='finder.tex'&&!dirty));
+  await desktop.waitForFunction(finderName=>startTitles.some(({name,dirty})=>name===finderName&&!dirty),finderName);
+  assert.equal(await documentTitle.textContent(),finderName);
+  assert.equal(await documentTitle.getAttribute('title'),finderName);
+  assert.equal(await dirtyTitle.isVisible(),false);
+  assert.equal(await documentTitle.evaluate(el=>el.scrollWidth>el.clientWidth&&getComputedStyle(el).textOverflow==='ellipsis'),true);
+  await verifyCaptionLayout();
+  await desktop.setViewportSize({width:390,height:900});
+  await verifyCaptionLayout();
+  assert.ok(await documentTitle.evaluate(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth));
+  await desktop.setViewportSize({width:1280,height:900});
   const repeated='好了朱墨涵坏坏感觉没有那么'.repeat(40);
   const wrappedSource='\\documentclass[UTF8]{ctexart}\n\\usepackage[margin=22.3mm,paperwidth=12.2cm]{geometry}\n\\begin{document}\n前页\n\\newpage\n\n'+repeated+'\n\\end{document}';
   await desktop.locator('input#file').setInputFiles({name:'wrapped.tex',mimeType:'text/plain',buffer:Buffer.from(wrappedSource)});

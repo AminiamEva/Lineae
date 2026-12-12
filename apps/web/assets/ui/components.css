@@ -40,7 +40,7 @@ button,.open { border-radius:var(--ui-button-radius,9px); }
   border-radius:var(--ui-button-radius,9px);
 }
 
-:is([data-ui-control=icon-button],.ribbon-tab-row > button,.tex-actions > button,.tex-rich-actions > button,.document-status button:has(> .ui-icon:only-child),.ribbon .rb-small,.text-float-toolbar button,.math-float-toolbar button,.project-search-close,.add-files-close) {
+:is([data-ui-control=icon-button],.ribbon-tab-row > button,.tex-actions > button,.tex-rich-actions > button,.document-status button:has(> .ui-icon:only-child),.ribbon .rb-small,.text-float-toolbar button,.math-float-toolbar button:where(:not(.mft-swatch,.mft-color-custom)),.project-search-close,.add-files-close) {
   border-radius:var(--ui-icon-button-radius,8px);
   background:var(--ui-icon-fill,var(--lineae-control));
   box-shadow:var(--ui-icon-shadow,inset 0 0 0 1px var(--ui-light-edge));
@@ -56,7 +56,10 @@ button,.open { border-radius:var(--ui-button-radius,9px); }
   block-size:var(--ui-icon-button-height,32px);
   padding:0;
 }
-:where([data-ui-icon-button=toolbar]) { --ui-icon-fill:transparent; --ui-icon-shadow:none; }
+:where([data-ui-icon-button=toolbar],.ribbon,.ribbon-flyout,.tex-actions,.tex-rich-actions,.text-float-toolbar,.math-float-toolbar) {
+  --ui-icon-fill:transparent;
+  --ui-icon-shadow:none;
+}
 :where([data-ui-icon-button=round]) { --ui-icon-shadow:0 2px 4px var(--lineae-shadow-soft); }
 :where([data-ui-icon-button=strip]) [data-ui-control=icon-button]:has(+ [data-ui-control=icon-button]) { border-start-end-radius:0; border-end-end-radius:0; }
 :where([data-ui-icon-button=strip]) [data-ui-control=icon-button] + [data-ui-control=icon-button] { border-start-start-radius:0; border-end-start-radius:0; }
@@ -66,7 +69,7 @@ button,.open { border-radius:var(--ui-button-radius,9px); }
 :is([data-ui-control=split-button],.home-ribbon .rb-split) > button {
   border-radius:var(--ui-split-button-radius,9px);
   background:var(--ui-split-fill,var(--lineae-control));
-  box-shadow:inset 0 0 0 1px var(--ui-split-edge,var(--ui-light-edge));
+  box-shadow:var(--ui-split-shadow,inset 0 0 0 1px var(--ui-split-edge,var(--ui-light-edge)));
 }
 [data-ui-control=split-button] > button { min-block-size:var(--ui-split-button-height,34px); }
 :is([data-ui-control=split-button],.home-ribbon .rb-split) > button:first-child { border-start-end-radius:0; border-end-end-radius:0; }
@@ -79,6 +82,12 @@ button,.open { border-radius:var(--ui-button-radius,9px); }
 :where([data-ui-split-button=separate]) :is([data-ui-control=split-button],.home-ribbon .rb-split) > button:first-child { border-radius:var(--ui-split-button-radius); }
 :where([data-ui-split-button=quiet]) { --ui-split-fill:transparent; --ui-split-edge:transparent; }
 :where([data-ui-split-button=quiet]) :is([data-ui-control=split-button],.home-ribbon .rb-split) > button + button { border-inline-start:1px solid var(--lineae-divider); }
+
+:where(.ribbon,.ribbon-flyout) { --ui-split-fill:transparent; --ui-split-shadow:none; }
+:where(.ribbon,.ribbon-flyout,.tex-actions,.tex-rich-actions,.text-float-toolbar,.math-float-toolbar) button:hover:where(:not(:disabled)) {
+  --ui-icon-fill:var(--lineae-hover);
+  --ui-split-fill:var(--lineae-hover);
+}
 
 /* The editor ribbon's layout, shadow wrapper and animations belong to its host. */
 :is(.floating-toolbar,.ribbon) { border-radius:calc(var(--ui-toolbar-radius,6px) + 6px); }
@@ -561,16 +570,16 @@ button[role=switch]::before {
   :where([data-ui-scrollbar=soft]) { --ui-scroll-size:auto; }
 }
 
-:root { --document-status-clearance:calc(var(--ui-statusbar-height,31px) + 4px + var(--document-status-offset)); }
+:root { --document-status-clearance:calc(var(--ui-statusbar-height,26px) + 4px + var(--document-status-offset)); }
 :is([data-ui-control=statusbar],.document-status) {
-  min-block-size:var(--ui-statusbar-height,31px);
-  gap:var(--ui-statusbar-gap,6px);
+  min-block-size:var(--ui-statusbar-height,26px);
+  gap:var(--ui-statusbar-gap,4px);
   border-radius:var(--ui-statusbar-radius,9px);
 }
 [data-ui-control=statusbar] {
   display:flex;
   align-items:center;
-  padding-inline:var(--ui-statusbar-gap,6px);
+  padding-inline:var(--ui-statusbar-gap,4px);
   border:1px solid var(--lineae-divider);
   background:var(--lineae-panel);
 }

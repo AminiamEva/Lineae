@@ -1,0 +1,30 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[paperwidth=280pt,paperheight=200pt,margin=34pt]{geometry}
+\usepackage{array}
+\usepackage{xtab}
+\begin{document}
+\tablefirsthead{First head & 中文表头 \\}
+\tablehead{Repeat head & English cell \\}
+\tablelasthead{Final head & 中文 English $\alpha$ \\}
+\tabletail{Continued & $E=mc^2$ \\}
+\tablelasttail{Finished & End \\}
+\begin{mpxtabular}{p{87pt}p{92pt}}
+One\footnote{First note.} & 中文单元格 \\
+Two & English cell \\
+Three & 中文 English $\alpha$ \\
+Four & $E=mc^2$ \\
+Five & Fifth cell \\
+Six\footnote{Second note.} & Sixth cell \\
+Seven & Seventh cell \\
+Eight & Eighth cell \\
+Nine\footnote{Third note.} & Ninth cell \\
+Ten & Tenth cell \\
+Eleven & Eleventh cell \\
+Twelve & Twelfth cell \\
+Thirteen & Thirteenth cell \\
+Fourteen & Fourteenth cell \\
+Fifteen\footnote{Final note.} & Fifteenth cell \\
+Sixteen & Sixteenth cell \\
+\end{mpxtabular}
+\end{document}

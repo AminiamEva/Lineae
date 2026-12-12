@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+
+# Model-training policy
+User-agent: GPTBot
+User-agent: ClaudeBot
+Allow: /
+
+Sitemap: https://lineae.aminiam.com/sitemap.xml

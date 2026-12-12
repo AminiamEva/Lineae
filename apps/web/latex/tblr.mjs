@@ -1,5 +1,6 @@
 import {sourceStructure} from './source-structure.mjs';
-import {mathSpan} from './math-delimiters.mjs';
+import {inlineMathBody,mathSpan} from './math-delimiters.mjs';
+import {supportedMathBody} from './math-environments.mjs';
 import {parseTableFloat} from './table-floats.mjs';
 
 function group(source,start,open='{',close='}') {
@@ -46,8 +47,8 @@ function delimiters(source,wanted,brackets=false) {
     if(c==='\\') {
       const env=/^\\begin\{([^{}]+)\}/.exec(source.slice(i));
       if(env){const end=environmentEnd(source,i,env[1]);if(!end)return null;i=end.end-1;continue;}
-      if(source[i+1]==='\\'&&wanted.includes('\\\\'))found.push({index:i,end:i+2,value:'\\\\'});
       const command=/^\\(?:[A-Za-z]+|[\s\S])/.exec(source.slice(i));
+      if(command&&wanted.includes(command[0]))found.push({index:i,end:i+command[0].length,value:command[0]});
       i+=(command?.[0].length??1)-1;continue;
     }
     if(wanted.includes(c))found.push({index:i,end:i+1,value:c});
@@ -483,15 +484,15 @@ function cellInline(source,inline,depth=0) {
   const tail=inline(source.slice(cursor));return tail?[...nodes,...tail]:null;
 }
 
-export function importTblr(source,inline) {
-  return importSourceTable(source,inline,parseTblr,'tblr');
+export function importTblr(source,inline,floatTypes=null) {
+  return importSourceTable(source,inline,parseTblr,'tblr','tblr',null,floatTypes);
 }
 
 // Both adapters use the same source projection and existing Table nodes.
-export function importSourceTable(source,inline,parse,name,environment=name) {
+export function importSourceTable(source,inline,parse,name,environment=name,nestedTable,floatTypes=null) {
   let parsed=parse(source),offset=0,float;
   if(!parsed) {
-    float=parseTableFloat(source);if(!float)return null;
+    float=parseTableFloat(source,{types:floatTypes});if(!float)return null;
     const starts=[...sourceStructure(float.body)].filter(t=>t.kind==='begin'&&t.topLevel);
     // Keep nested/multiple floats and unknown containers protected as Raw.
     if(starts.length!==1||starts[0].value!=='\\begin{'+environment+'}')return null;
@@ -499,21 +500,38 @@ export function importSourceTable(source,inline,parse,name,environment=name) {
     parsed=parse(float.body.slice(starts[0].index,end.end));if(!parsed)return null;
     offset=float.open.length+starts[0].index;
   }
+  // The tblr adapter keeps caption metadata on the float, while the longtable
+  // adapter supplies it from its own parser. Never assume the latter shape.
+  const metadata=parsed.metadata??{};
+  const caption=metadata.caption;
   const attrs={columns:parsed.columns,booktabs:parsed.booktabs??false,borderMode:null,borderWidth:null,
-    caption:float?.caption??null,label:float?.label??null,placement:float?.placement??null,centered:float?.centered??false,align:null};
+    caption:float?.caption??caption?.title??null,label:float?.label??caption?.label??null,placement:float?.placement??null,centered:float?.centered??false,
+    align:['longtable','xtabular'].includes(metadata.environment)?({l:'left',r:'right',c:'center'})[metadata.position?.trim()]??null:
+      (metadata.environment==='array'||name==='nicematrix'&&metadata.display)?'center':null,
+    ...(caption&&{captionEnabled:true,captionStarred:caption.starred,shortCaption:caption.short}),
+    ...(float&&float.floatType!=='table'&&{floatType:float.floatType,floatEnvironment:float.environment,
+      counter:float.counter,listExtension:float.listExtension,fixed:float.fixed,deferred:float.deferred})};
   const saved=[],content=[];
-  for(const row of parsed.rows) {
+  for(const [index,row] of parsed.rows.entries()) {
     const cells=[];
     for(const cell of row) {
-      const value=cellInline(cell.text,inline);if(!value)return null;
-      const node={type:'tableCell',attrs:cell.attrs,content:[{type:'paragraph',content:value}]};
+      const parts=cell.parts??[cell];
+      const values=parts.map(part=>cell.dash?[]:cell.nested?nestedTable?.(part.text):
+        cell.math?supportedMathBody(part.text)?[{type:'math',attrs:{latex:part.text,display:false,delimiter:'$'}}]:null:
+        cellInline(part.text,inline));
+      if(values.some(value=>!value))return null;
+      const node={type:'tableCell',attrs:cell.attrs,
+        content:values.map(value=>cell.nested?value:{type:'paragraph',content:value})};
       cells.push(node);
       saved.push({from:offset+cell.from,to:offset+cell.to,content:structuredClone(node.content),shape:cellShape(node),
-        protected:/%|\\(?:hspace|vspace|newpage|clearpage|pagebreak|smallskip|medskip|bigskip)\b/.test(cell.text)});
+        ...(cell.math&&{math:true}),
+        ...(cell.parts&&{parts:parts.map(part=>({from:offset+part.from,to:offset+part.to,protected:part.text.includes('%')}))}),
+        protected:Boolean(cell.dash||cell.protected)||!cell.nested&&/%|\\(?:hspace|vspace|newpage|clearpage|pagebreak|smallskip|medskip|bigskip)\b/.test(cell.text)});
     }
-    content.push({type:'tableRow',content:cells});
+    const rowDirectives=metadata.rowDirectives?.[index];
+    content.push({type:'tableRow',...(rowDirectives&&{attrs:{longtableRow:rowDirectives}}),content:cells});
   }
-  return {type:'table',attrs:{...attrs,[name]:{...parsed.metadata,source,unsupported:parsed.unsupported,cells:saved,rows:content.map(r=>r.content.length),shape:tableShape(attrs)}},content};
+  return {type:'table',attrs:{...attrs,[name]:{...metadata,source,unsupported:parsed.unsupported,cells:saved,rows:content.map(r=>r.content.length),shape:tableShape(attrs)}},content};
 }
 
 // Editing supported cell contents patches original slices. Settings, wrappers,
@@ -524,33 +542,63 @@ export function serializeTblr(node,serialize) {
 
 export function serializeSourceTable(node,serialize,name) {
   const saved=node.attrs?.[name];if(!saved)return null;
-  if(tableShape(node.attrs)!==saved.shape||JSON.stringify(node.content.map(row=>row.content?.length??0))!==JSON.stringify(saved.rows))return null;
+  // threeparttable's caption/label source ranges are patched separately, so the
+  // shape comparison must use the imported values rather than the edited attrs.
+  const shapeAttrs=saved.captionSource?{...node.attrs,caption:saved.captionSource.title,
+    label:saved.labelSource?saved.labelSource.value:node.attrs.label}:node.attrs;
+  if(tableShape(shapeAttrs)!==saved.shape||JSON.stringify(node.content.map(row=>row.content?.length??0))!==JSON.stringify(saved.rows))return null;
   const cells=node.content.flatMap(row=>row.content??[]),edits=[];
   for(let i=0;i<cells.length;i++) {
     const cell=cells[i],original=saved.cells[i];
-    if(!original||cellShape(cell)!==original.shape)return null;
-    const value=cell.content.map(serialize).join('').trim(),before=original.content.map(serialize).join('').trim();
-    if(value===before)continue;
-    if(original.protected || !Number.isInteger(original.from) || !Number.isInteger(original.to) ||
-        original.from<0 || original.to<original.from || original.to>saved.source.length ||
-        (edits.length && original.from<edits.at(-1).to))return null;
-    const raw=saved.source.slice(original.from,original.to);
-    if(raw!==before) {
-      // An exact end-of-text insertion can retain known invisible TeX.
-      // Other non-canonical spellings have no verified mapping.
-      const tail=/^([^\\{}%\r\n]*)\\(?:mbox|hbox|textup|textmd|textnormal)\{([^\\{}%\r\n]+)\}$/.exec(raw);
-      const breakTail=/^([^\\{}%\r\n]*)\\nolinebreak[ \t]*([^\\{}%\r\n]+)$/.exec(raw);
-      const parts=tail??breakTail, append=value.slice(before.length);
-      if(!parts || before!==parts[1]+parts[2] || !value.startsWith(before) ||
-          !append || /[\\{}%&$#_^~\r\n]/.test(append))return null;
-      const at=original.to-(tail?1:0);
-      edits.push({from:at,to:at,value:append});
-      continue;
+    if(!original||cellShape(cell)!==original.shape||original.parts&&original.parts.length!==cell.content.length)return null;
+    const parts=original.parts??[original];
+    for(const [index,part] of parts.entries()){
+      const text=paragraphs=>{
+        if(!original.math)return paragraphs.map(serialize).join('').trim();
+        const content=paragraphs[0]?.content;
+        if(paragraphs.length!==1||content?.length!==1||content[0].type!=='math'||content[0].attrs.display)return null;
+        const value=inlineMathBody(content[0].attrs.latex,'$').trim();
+        return supportedMathBody(value)?value:null;
+      };
+      const value=text(original.parts?[cell.content[index]]:cell.content);
+      const before=text(original.parts?[original.content[index]]:original.content);
+      if(value===null||before===null)return null;
+      if(value===before)continue;
+      if(part.protected || !Number.isInteger(part.from) || !Number.isInteger(part.to) ||
+          part.from<0 || part.to<part.from || part.to>saved.source.length)return null;
+      const raw=saved.source.slice(part.from,part.to);
+      if(raw!==before) {
+        // An exact end-of-text insertion can retain known invisible TeX.
+        // Other non-canonical spellings have no verified mapping.
+        const tail=/^([^\\{}%\r\n]*)\\(?:mbox|hbox|textup|textmd|textnormal)\{([^\\{}%\r\n]+)\}$/.exec(raw);
+        const breakTail=/^([^\\{}%\r\n]*)\\nolinebreak[ \t]*([^\\{}%\r\n]+)$/.exec(raw);
+        const spell=tail??breakTail, append=value.slice(before.length);
+        if(!spell || before!==spell[1]+spell[2] || !value.startsWith(before) ||
+            !append || /[\\{}%&$#_^~\r\n]/.test(append))return null;
+        const at=part.to-(tail?1:0);
+        edits.push({from:at,to:at,value:append});
+        continue;
+      }
+      const tokens=delimiters(value,['&','\\\\']);if(!tokens)return null;
+      edits.push({from:part.from,to:part.to,value:tokens.length?'{'+value+'}':value});
     }
-    const tokens=delimiters(value,['&','\\\\']);if(!tokens)return null;
-    edits.push({from:original.from,to:original.to,value:tokens.length?'{'+value+'}':value});
   }
+  // threeparttable note text is a non-editable decoration; an explicit text
+  // edit still patches only that note's own source range.
+  for(const item of saved.notes?.items??[]) {
+    if(typeof item.text!=='string'||item.text===item.sourceText)continue;
+    if(!Number.isInteger(item.from)||!Number.isInteger(item.to)||item.from<0||
+       item.to<item.from||item.to>saved.source.length||saved.source.slice(item.from,item.to)!==item.sourceText)return null;
+    edits.push({from:item.from,to:item.to,value:item.text});
+  }
+  if(saved.captionSource&&(node.attrs.caption??'')!==saved.captionSource.title)
+    edits.push({from:saved.captionSource.bodyFrom,to:saved.captionSource.bodyTo,
+      value:node.attrs.caption??''});
+  if(saved.labelSource&&(node.attrs.label??'')!==saved.labelSource.value)
+    edits.push({from:saved.labelSource.from,to:saved.labelSource.to,value:node.attrs.label??''});
+  edits.sort((a,b)=>a.from-b.from);
+  if(edits.some((edit,i)=>i>0&&edit.from<edits[i-1].to))return null;
   return edits.reverse().reduce((text,e)=>text.slice(0,e.from)+e.value+text.slice(e.to),saved.source);
 }
 
-export {group,trivia,clean,environmentEnd,delimiters};
+export {group,trivia,clean,environmentEnd,delimiters,tableShape};

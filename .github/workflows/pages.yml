@@ -14,6 +14,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
+    outputs:
+      search_changed: ${{ steps.search.outputs.changed }}
     permissions:
       actions: read
       contents: read
@@ -26,6 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -44,6 +47,21 @@ jobs:
         run: npm run vendor:tikz
       - name: Stage the promotional homepage
         run: bash scripts/ci/stage-homepage.sh apps/web
+      - name: Generate the sitemap and verify public pages
+        id: search
+        run: |
+          python3 -B scripts/ci/pages-search.test.py
+          python3 scripts/ci/pages-search.py build apps/web pages-indexnow.json --published
+          changed=$(jq '.submission.urlList | length > 0' pages-indexnow.json)
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.search.outputs.changed == 'true'
+        with:
+          name: pages-indexnow
+          path: pages-indexnow.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web
@@ -54,9 +72,23 @@ jobs:
     needs:
       - web
     if: ${{ !cancelled() && ((inputs.validated && needs.web.result == 'skipped') || needs.web.result == 'success') }}
+  indexnow:
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.search_changed == 'true' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages-indexnow
+      - name: Submit changed public URLs to IndexNow
+        run: python3 scripts/ci/pages-search.py submit pages-indexnow.json
   web:
     if: ${{ !inputs.validated }}
     uses: ./.github/workflows/web-ci.yml
     with:
       windows: false
       linux: true
+      editor_regressions: false

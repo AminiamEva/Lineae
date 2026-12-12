@@ -1,0 +1,44 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[paperwidth=300pt,paperheight=240pt,margin=34pt]{geometry}
+\usepackage{array}
+\usepackage{xtab}
+\begin{document}
+\tablefirsthead{Initial & 中文单元格 \\}
+\tablehead{Repeat & English cell \\}
+\tablelasthead{Final & 中文 English $\alpha$ \\}
+\tabletail{Continued & $E=mc^2$ \\}
+\tablelasttail{End & 结束 \\}
+\topcaption[Short top]{Top caption}\label{tab:xtab-top}
+\begin{xtabular}{p{87pt}p{92pt}}
+TOne & First cell \\
+TTwo & Second cell \\
+TThree & Third cell \\
+TFour & Fourth cell \\
+TFive & Fifth cell \\
+TSix & Sixth cell \\
+TSeven & Seventh cell \\
+TEight & Eighth cell \\
+TNine & Ninth cell \\
+\end{xtabular}
+
+\clearpage
+
+\tablefirsthead{New & 中文单元格 \\}
+\tablehead{Next & English cell \\}
+\tablelasthead{Last & 中文 English $\alpha$ \\}
+\tabletail{Continue & $E=mc^2$ \\}
+\tablelasttail{Done & 结束 \\}
+\bottomcaption[Short bottom]{Bottom caption}\label{tab:xtab-bottom}
+\begin{xtabular}{p{87pt}p{92pt}}
+BOne & First cell \\
+BTwo & Second cell \\
+BThree & Third cell \\
+BFour & Fourth cell \\
+BFive & Fifth cell \\
+BSix & Sixth cell \\
+BSeven & Seventh cell \\
+BEight & Eighth cell \\
+BNine & Ninth cell \\
+\end{xtabular}
+\end{document}

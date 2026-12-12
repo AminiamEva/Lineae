@@ -118,6 +118,24 @@ async function verifyMotion(page,group,target) {
       return Object.entries(controlDefaults).filter(([name,look])=>document.documentElement.getAttribute('data-ui-'+name)!==look);
     });
     assert.deepEqual(mismatches,[],'The real editor uses the first variant of each control');
+    await page.locator('.ribbon-tabs[data-pill]').waitFor();
+    const toolbar=page.locator('header .ribbon');
+    const edgedButtons=await toolbar.locator('button:visible').evaluateAll(buttons=>buttons.filter(button=>{
+      const style=getComputedStyle(button);
+      return style.boxShadow!=='none' || ['Top','Right','Bottom','Left'].some(side=>
+        parseFloat(style['border'+side+'Width'])>0 && style['border'+side+'Color']!=='rgba(0, 0, 0, 0)');
+    }).map(button=>button.getAttribute('aria-label')??button.textContent.trim()));
+    assert.deepEqual(edgedButtons,[],'The ribbon command buttons have no visible border or inset edge');
+    const bold=toolbar.getByRole('button',{name:'Bold',exact:true});
+    const caret=toolbar.locator('.rb-split > .rb-caret:enabled:visible').first();
+    for (const control of [bold,caret]) {
+      assert.equal(await control.evaluate(button=>getComputedStyle(button).backgroundColor),'rgba(0, 0, 0, 0)');
+      await control.hover();
+      await page.waitForFunction(button=>getComputedStyle(button).backgroundColor!=='rgba(0, 0, 0, 0)',await control.elementHandle());
+    }
+    await page.mouse.move(0,0);
+    const selected=toolbar.locator('.rb-small[aria-pressed=true]').first();
+    assert.notEqual(await selected.evaluate(button=>getComputedStyle(button).backgroundColor),'rgba(0, 0, 0, 0)','Selected commands retain their fill');
     await verifyMotion(page,'.ribbon-tabs','[data-group=layout]');
     await verifyMotion(page,'.ribbon-tabs','[data-group=home]');
     await verifyMotion(page,'.tex-modes','[data-source-mode=split]');

@@ -1,0 +1,56 @@
+\documentclass[11pt]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[shortlabels,inline]{enumitem}
+\usepackage[perpage,symbol*,para,multiple]{footmisc}
+\usepackage[onehalfspacing,nodisplayskipstretch]{setspace}
+\usepackage{multicol}
+\begin{document}
+\section{宏包选项顺序}
+
+中文正文在老宋体下保持行宽，同时验证枚举、脚注、行距和多栏宏包的选项组合。
+这是一段用于分页与断行的中文文字，重复出现以形成多行段落，确保中文字符之间的
+间距、标点禁则和英文词语之间的空白都由 XeLaTeX 正常处理。Alpha beta gamma
+delta epsilon zeta eta theta iota kappa lambda mu。
+
+\begin{enumerate}[label=\textbf{（\chinese*）},start=2]
+	\item 第一个中文列表项，包含行内公式 $a^2+b^2=c^2$。
+	\item 第二个列表项，包含嵌套列表。
+	      \begin{enumerate}[label=\roman*.,ref=\roman*]
+		      \item 嵌套的罗马数字项目。
+		      \item 另一个嵌套项目。
+	      \end{enumerate}
+	\item 第三个列表项结束外层列表。
+\end{enumerate}
+
+\begin{itemize}[label=--]
+	\item 中文项目符号。
+	\item 带脚注的项目符号。\footnote{这是按页重置的符号脚注。}
+\end{itemize}
+
+行内列表保持在同一段落中：\begin{enumerate*}[label=(\arabic*)]\item 甲项，\item 乙项，以及 \item 丙项\end{enumerate*} 不应变成独立列表。
+
+同一页还有第二个脚注。\footnote{与上一脚注合并为段落的另一个脚注。}
+
+\begin{displaymath}
+	\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+\end{displaymath}
+
+\newpage
+\begin{multicols}{2}
+	双栏中的中文正文继续排版，形成真实的栏边界和分页边界。Alpha beta gamma
+	delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma
+	tau upsilon phi chi psi omega。中文与英文混排时，标点、字距和行距必须保持稳定。
+
+	\begin{enumerate}[label=\arabic*.]
+		\item 栏中的多段列表项。
+
+		      续段仍然属于同一个列表项。
+		\item 带展示公式的第二个项目。
+		      \begin{displaymath}
+			      e^{i\pi}+1=0
+		      \end{displaymath}
+	\end{enumerate}
+\end{multicols}
+
+分栏结束后，收尾段落回到整行宽度。
+\end{document}

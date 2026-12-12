@@ -46,7 +46,7 @@ function groupedProse(block,engine){
   const prose=[];
   if(nodes.length===block.count)nodes.forEach((node,index)=>{
     const range=ranges.get(node);
-    if(range)prose.push({index,canonical:serialize(node),...range});
+    if(range && node.type==='paragraph')prose.push({index,canonical:serialize(node),...range});
   });
   proseRangeCache.set(block,{engine,prose});
   return prose;

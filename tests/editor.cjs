@@ -603,6 +603,49 @@ async function verifySelectionGeometry(page, paper, importSource) {
       await page.keyboard.press('ControlOrMeta+e');
       await page.keyboard.press(key);
     };
+    const rawCommand='\\custom{Sample}';
+    await importSource([rawCommand,'Between.',rawCommand].join('\n\n'));
+    const rawBlocks=paper.locator('pre[data-raw]');
+    const secondBlock=rawBlocks.nth(1);
+    await secondBlock.dblclick();
+    const blockInput=secondBlock.locator('.cm-content');
+    await expect(blockInput).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('\\custom{Changed}');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(secondBlock).toHaveAttribute('data-raw-source',JSON.stringify('\\custom{Changed}'));
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(secondBlock).toHaveAttribute('data-raw-source',JSON.stringify(rawCommand));
+    for(const mode of ['source','split']){
+      await secondBlock.click({button:'right'});
+      await page.locator('[data-command=open-block-'+mode+']').click();
+      await expect(page.locator('.tex-code .cm-content')).toBeFocused();
+      const selection=await page.locator('.tex-code .cm-content').evaluate(el=>el.ownerDocument.getSelection().toString());
+      assert.equal(selection,rawCommand);
+      await expect(page.locator('[data-source-mode='+mode+']')).toHaveAttribute('aria-pressed','true');
+      await page.keyboard.insertText('\\custom{Second}');
+      const lines=await page.locator('.tex-code .cm-line').allTextContents();
+      assert.ok(lines.indexOf(rawCommand)<lines.indexOf('Between.')&&lines.indexOf('\\custom{Second}')>lines.indexOf('Between.'));
+      await page.keyboard.press('ControlOrMeta+z');
+      await page.locator('[data-source-mode=body]').click();
+    }
+    await secondBlock.click({button:'right'});
+    await page.locator('[data-command=edit-block-inline]').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('discard');
+    await page.keyboard.press('Escape');
+    await expect(secondBlock).toHaveAttribute('data-raw-source',JSON.stringify(rawCommand));
+    for (const body of [rawCommand+'\\par '+rawCommand,'\\begin{center}\n'+rawCommand+'\n\n'+rawCommand+'\n\\end{center}']) {
+      await importSource(body);
+      await secondBlock.dblclick();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.insertText('\\custom{Second}');
+      await page.keyboard.press('ControlOrMeta+Enter');
+      await page.locator('[data-source-mode=source]').click();
+      const source=await page.locator('.tex-code .cm-line').allTextContents();
+      assert.ok(source.join('\n').includes(body.slice(0,body.lastIndexOf(rawCommand))+'\\custom{Second}'+body.slice(body.lastIndexOf(rawCommand)+rawCommand.length)));
+      await page.locator('[data-source-mode=body]').click();
+    }
     await importSource('Mode before');
     await page.locator('[data-source-mode="source"]').click();
     await page.locator('.tex-code .cm-line').filter({hasText:'Mode before'}).click();
@@ -1853,13 +1896,19 @@ A & B \\
     await imageNode.getByRole('button',{name:/plot\.png/}).click();
     await (await chooser).setFiles({name:'plot.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9kAAAAASUVORK5CYII=','base64')});
     await imageNode.locator('img').waitFor({state:'visible'});
-    assert.equal(await imageNode.locator('.document-image-frame').evaluate(frame=>frame.style.width),'50%');
+    assert.ok(await imageNode.evaluate(figure=>{
+      const editor=figure.closest('.ProseMirror');
+      return Math.abs(figure.querySelector('.document-image-frame').offsetWidth-editor.clientWidth/2)<1;
+    }),'The graphic uses half the TeX text width');
     await imageNode.click();
     await page.locator('.ribbon-tabs [data-group=image]').click();
     await page.locator('.image-tools .image-line select').first().selectOption('cm');
     await page.locator('.image-tools .image-line input').first().fill('6');
     await page.locator('.image-tools .image-line input').first().dispatchEvent('change');
-    assert.equal(await imageNode.locator('.document-image-frame').evaluate(frame=>frame.style.width),'6cm');
+    await page.waitForFunction(()=>{
+      const frame=document.querySelector('figure.document-image .document-image-frame');
+      return frame&&Math.abs(frame.offsetWidth-6*96/2.54)<1;
+    });
     await importSource('');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='');
     await paper.locator('p').click();
@@ -1949,6 +1998,20 @@ A & B \\
     });
     const handleGap=handlePlace.fieldLeft-handlePlace.handleRight;
     assert.ok(handleGap>=1&&handleGap<=6,'Inline drag handle sits directly left of the formula: '+JSON.stringify(handlePlace));
+    await page.evaluate(()=>{
+      const paragraph=document.querySelector('.math-drag-handle').closest('p');
+      const sample=()=>{const box=paragraph.getBoundingClientRect();return [box.top,box.height];};
+      const baseline=sample();
+      window.handleHoverGeometry={baseline,maxDelta:0};
+      const observe=()=>{
+        const trace=window.handleHoverGeometry;
+        if(!trace)return;
+        const [top,height]=sample();
+        trace.maxDelta=Math.max(trace.maxDelta,Math.abs(top-baseline[0]),Math.abs(height-baseline[1]));
+        requestAnimationFrame(observe);
+      };
+      observe();
+    });
     await page.locator('.math-drag-handle').hover();
     await page.waitForTimeout(150);
     assert.equal(await page.locator('.lineae-tooltip').isVisible(),false,'Drag handle tooltip waits before appearing');
@@ -1963,6 +2026,13 @@ A & B \\
     assert.ok(handleTooltipPlacement.tip.bottom<=handleTooltipPlacement.handle.top+.5||handleTooltipPlacement.tip.top>=handleTooltipPlacement.handle.bottom-.5,
       'Drag handle tooltip does not cover the handle: '+JSON.stringify(handleTooltipPlacement));
     await page.mouse.move(0,0);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    const hoverDelta=await page.evaluate(()=>{
+      const delta=window.handleHoverGeometry.maxDelta;
+      delete window.handleHoverGeometry;
+      return delta;
+    });
+    assert.ok(hoverDelta<.5,'Hovering the formula handle must keep the paragraph on its baseline: '+hoverDelta);
     await importSource('Tail $x$');
     await page.waitForFunction(()=>document.querySelector('math-field')&&document.querySelector('.space-overlay text'));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

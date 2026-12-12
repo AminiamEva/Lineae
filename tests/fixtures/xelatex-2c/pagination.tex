@@ -1,0 +1,57 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[shortlabels,inline]{enumitem}
+\usepackage[perpage,symbol*,para,multiple]{footmisc}
+\usepackage[onehalfspacing,nodisplayskipstretch]{setspace}
+\usepackage{parskip}
+\usepackage{multicol}
+\begin{document}
+\section{Pagination and environment boundary}
+
+The first page carries a long list whose items contain several paragraphs so the
+list must break at the permitted item boundary. Alpha beta gamma delta epsilon
+zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi
+chi psi omega. Repeat the sentence to fill the measure.
+
+\begin{enumerate}[label=\arabic*.,start=1]
+	\item First item paragraph.
+
+	      Second paragraph of the first item. Alpha beta gamma delta epsilon zeta eta
+	      theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon.
+
+	      Third paragraph of the first item, still before the next item.
+	\item Second item paragraph.
+	\item Third item paragraph.
+	\item Fourth item paragraph.
+	\item Fifth item paragraph.
+	\item Sixth item paragraph.
+	\item Seventh item paragraph.
+	\item Eighth item paragraph.\footnote{A footnote near the page boundary.}
+\end{enumerate}
+
+\begin{displaymath}
+	\begin{cases}
+		a = b + c, \\
+		d = e - f.
+	\end{cases}
+\end{displaymath}
+
+\newpage
+\begin{multicols}{2}
+	The second page uses two columns. Alpha beta gamma delta epsilon zeta eta theta
+	iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.
+	Repeat this text several times so the columns are forced to balance across the
+	whole page and reach the bottom boundary.
+
+	Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron
+	pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta
+	eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi.
+
+	Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron
+	pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta
+	eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi.
+\end{multicols}
+
+\newpage
+The third page closes the document after the multi-column environment boundary.
+\end{document}

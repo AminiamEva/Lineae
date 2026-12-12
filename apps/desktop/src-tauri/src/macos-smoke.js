@@ -7,6 +7,80 @@ window.addEventListener('error',event=>{
 window.addEventListener('unhandledrejection',event=>{
   smokeErrors.push(String(event.reason?.message??event.reason));
 });
+
+async function verifyMacWindowMotion(desktopWindow) {
+  async function snapshot() {
+    const [{x,y},{width,height}]=await Promise.all([desktopWindow.outerPosition(),desktopWindow.outerSize()]);
+    return {x,y,width,height,viewportWidth:innerWidth,viewportHeight:innerHeight};
+  }
+  async function transition(name,start,run,reached,onFrame) {
+    const frames=[start];
+    async function collect() {
+      const deadline=performance.now()+5000;
+      while(performance.now()<deadline){
+        const frame=await snapshot();
+        const previous=frames.at(-1);
+        if(Object.keys(frame).some(key=>frame[key]!==previous[key])){
+          frames.push(frame);
+          onFrame?.(frame);
+        }
+        if(frames.length>1&&reached(frame)&&!await window.__TAURI__.core.invoke('macos_window_motion_pending')){
+          // The last IPC sample may precede AppKit's completion handler.
+          const final=await snapshot();
+          if(reached(final)){frames.push(final);return;}
+        }
+        await new Promise(resolve=>setTimeout(resolve,12));
+      }
+      throw new Error('macOS '+name+' missed its destination: '+JSON.stringify({start,last:frames.at(-1),screen:[screen.availWidth,screen.availHeight,devicePixelRatio]}));
+    }
+    await Promise.all([collect(),Promise.resolve().then(run)]);
+    return frames;
+  }
+  function between(value,from,to) {
+    return value>Math.min(from,to)+1&&value<Math.max(from,to)-1;
+  }
+  function intermediateSize(frame,from,to) {
+    return between(frame.width,from.width,to.width)||between(frame.height,from.height,to.height);
+  }
+  function requireMotion(frames,name) {
+    const [from]=frames,to=frames.at(-1);
+    if(!frames.some(frame=>intermediateSize(frame,from,to))||!frames.some(frame=>
+      between(frame.viewportWidth,from.viewportWidth,to.viewportWidth)||between(frame.viewportHeight,from.viewportHeight,to.viewportHeight))){
+      const sizes=frames.map(frame=>`${frame.width}x${frame.height}/${frame.viewportWidth}x${frame.viewportHeight}`);
+      throw new Error(`macOS ${name} did not animate the window and WebView together (${sizes.join(', ')}, reduced motion: ${matchMedia('(prefers-reduced-motion: reduce)').matches})`);
+    }
+  }
+  const fill=()=>window.lineaeDesktop.windowAction('fill');
+  const center=()=>{
+    const event=new KeyboardEvent('keydown',{code:'KeyC',ctrlKey:true,bubbles:true,cancelable:true});
+    if(window.dispatchEvent(event))throw new Error('the macOS Center shortcut was not handled');
+  };
+  const initial=await snapshot();
+  // A pause in IPC samples can occur mid-animation. Finish at the requested
+  // geometry, including the WebView, even when the interrupted trip ends at its start.
+  const scale=devicePixelRatio;
+  const fits=(value,target)=>Math.abs(value-target)<=1;
+  const viewportMatches=frame=>fits(frame.viewportWidth-initial.viewportWidth,(frame.width-initial.width)/scale)&&
+    fits(frame.viewportHeight-initial.viewportHeight,(frame.height-initial.height)/scale);
+  const fillFrames=await transition('Fill',initial,fill,frame=>
+    frame.width>initial.width&&frame.height>initial.height&&viewportMatches(frame));
+  requireMotion(fillFrames,'Fill');
+  const filled=fillFrames.at(-1);
+  const expected={width:initial.width,height:initial.height,
+    x:filled.x+(filled.width-initial.width)/2,y:filled.y+(filled.height-initial.height)/2};
+  const isCentered=frame=>Object.keys(expected).every(key=>Math.abs(frame[key]-expected[key])<=3)&&viewportMatches(frame);
+  const centerFrames=await transition('Center',filled,center,isCentered);
+  requireMotion(centerFrames,'Center');
+  const centered=centerFrames.at(-1);
+  let retargeted=false;
+  await transition('interrupted Fill',centered,fill,frame=>retargeted&&isCentered(frame),frame=>{
+    if(!retargeted&&intermediateSize(frame,centered,filled)){
+      retargeted=true;
+      center();
+    }
+  });
+}
+
 window.addEventListener('load', async () => {
   try {
     if(location.protocol!=='tauri:'&&location.hostname!=='tauri.localhost'){
@@ -21,7 +95,29 @@ window.addEventListener('load', async () => {
     }
     const back = document.querySelector('#start-page[open] [data-start-action=back]');
     if (!back) throw new Error('the packaged start page did not open');
+    const {isMac,windowControls:desktopWindow}=window.lineaeDesktop;
+    if(!isMac&&!document.querySelector('#start-page[open] [data-window-action=close]')){
+      throw new Error('the start page has no window controls');
+    }
     back.click();
+    const caption=document.querySelector('.desktop-titlebar');
+    const title=caption?.querySelector('.desktop-file-title:has(+ .ribbon-tab-row) .desktop-document-title');
+    if(!title||!caption.querySelector('.ribbon-tabs')||await desktopWindow.isDecorated()!==isMac){
+      throw new Error('the ribbon is not integrated with the desktop title bar');
+    }
+    // Linux smoke runs under Xvfb without a window manager.
+    if(/^Win/.test(navigator.platform)){
+      const maximize=caption.querySelector('[data-window-action=maximize]');
+      const initial=await desktopWindow.isMaximized();
+      for(const expected of [!initial,initial]){
+        maximize.click();
+        const deadline=performance.now()+3000;
+        while(await desktopWindow.isMaximized()!==expected&&performance.now()<deadline){
+          await new Promise(resolve=>setTimeout(resolve,50));
+        }
+        if(await desktopWindow.isMaximized()!==expected)throw new Error('the title bar could not maximize or restore');
+      }
+    }
     const nativeWorkspace = new URLSearchParams(location.search).has('native-only-acceptance');
     if (nativeWorkspace) {
       if (customElements.get('math-field') || document.querySelector('.document-sheets')) {
@@ -72,11 +168,22 @@ window.addEventListener('load', async () => {
     const words=(await page.getTextContent()).items.map(item=>item.str??'').join(' ');
     if(!words.includes('Offline LuaLaTeX PDF preview'))throw new Error('packaged PDF worker/font preview failed');
     await task.destroy();canvas.remove();
-    const desktopWindow = window.__TAURI__.window.getCurrentWindow();
     await window.lineaeDesktop.setTitle('smoke.tex', true);
     if (await desktopWindow.title() !== 'Lineae - smoke.tex*') throw new Error('dirty window title not applied');
     await window.lineaeDesktop.setTitle('smoke.tex', false);
     if (await desktopWindow.title() !== 'Lineae - smoke.tex') throw new Error('saved window title not applied');
+    if (isMac) {
+      await verifyMacWindowMotion(desktopWindow);
+      const height = await invoke('macos_titlebar_height');
+      const row = caption.getBoundingClientRect();
+      const titleBounds = title.getBoundingClientRect();
+      const buttonCenter = height / 2;
+      const rowCenter = row.top + row.height / 2;
+      const titleCenter = titleBounds.top + titleBounds.height / 2;
+      if (height <= 0 || Math.abs(rowCenter - buttonCenter) > .5 || Math.abs(titleCenter - buttonCenter) > .5) {
+        throw new Error(`macOS title bar centers differ: buttons ${buttonCenter}px, row ${rowCenter}px, title ${titleCenter}px`);
+      }
+    }
     document.title = 'Lineae smoke: ok';
   } catch (error) {
     document.title = 'Lineae smoke: ' + error.message;

@@ -1,0 +1,20 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[document]{ragged2e}
+\begin{document}
+\section{Ragged document default}
+
+English prose keeps TeX's stretchable spaces while the document default is
+RaggedRight. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda
+mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. The same sentence
+is repeated with ordinary words so the paragraph wraps over several lines and
+shows the ragged right edge.
+
+A second paragraph keeps the same default. Representative typography includes
+hyphenation and discretionary breaks, but the document option changes the
+paragraph justification rather than adding a CSS text alignment.
+
+	{\justifying This paragraph restores the kernel justified frame for its own
+		group. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi
+		omicron pi rho sigma tau upsilon phi chi psi omega repeats enough words to wrap.}
+\end{document}

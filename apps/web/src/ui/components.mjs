@@ -18,7 +18,7 @@ const catalogue = {
   sidebar: {row:[6,26,6],rail:[3,24,5],capsule:[11,29,8],guides:[3,24,5]},
   splitter: {grip:[5,9,7],line:[2,6,5],dot:[8,10,8],band:[6,15,8]},
   scrollbar: {overlay:[7,5,6],defined:[3,8,6],soft:[8,12,7],contrast:[3,7,5]},
-  statusbar: {padded:[9,31,6],flat:[3,25,5],zones:[5,28,6],command:[12,32,7]},
+  statusbar: {padded:[9,26,4],flat:[3,25,5],zones:[5,28,6],command:[12,32,7]},
   menu: {soft:[12,28,6],compact:[6,23,4],grouped:[14,28,7],quiet:[9,25,6]},
   dialog: {center:[13,27,8],editor:[6,24,5],sheet:[17,27,7],stacked:[12,24,6]},
   tooltip: {solid:[6,23,6],outline:[8,25,6],arrow:[11,27,7],shortkey:[7,24,7]},

@@ -1,0 +1,53 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[paperwidth=360pt,paperheight=240pt,margin=39pt]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{longtable}
+\usepackage{booktabs}
+\setlength{\LTcapwidth}{180pt}
+\setcounter{LTchunksize}{8}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\begin{document}
+\begin{longtable}[l]{@{}l P{82pt} l@{}}
+\caption[Reference]{中文 Reference $x+y$}\label{tab:reference}\\
+\toprule
+\rowcolor[RGB]{232,245,255}\textbf{First} & 中文表头 & $a+b$ \\
+\midrule
+\endfirsthead
+\caption*{Continued reference}\\
+\toprule
+\rowcolor[RGB]{232,245,255}\textbf{Continue} & 中文续表 & $x+y$ \\
+\midrule
+\endhead
+\midrule
+Foot & Continued & Note \\
+\endfoot
+\bottomrule
+Final & End of table & Done \\
+\endlastfoot
+\hline
+One & 中文单元格 & English cell \\
+Two & 中文 English $\alpha$ & $E=mc^2$ \\
+Three & 这是一段需要断行的中文 English 文本。 & Third \\
+Four & Row text & Fourth \\*
+Five & Row text & Fifth \\
+Six & Row text & Sixth \\
+\hline
+Seven & Row text & Seventh \\
+Eight & Row text & Eighth \\
+Nine & Row text & Ninth \\
+Ten & Row text & Tenth \\
+Measuring sample & & Hidden sample \kill
+Eleven & Row text & Eleventh \\
+Twelve & Row text & Twelfth \\
+Thirteen & Row text & Thirteenth \\
+Fourteen & Row text & Fourteenth \\
+Fifteen & Row text & Fifteenth \\*
+Sixteen & Row text & Sixteenth \\
+Seventeen & Row text & Seventeenth \\
+Eighteen & \multicolumn{2}{l@{}}{Wide combined English entry of the next chunk} \\
+Nineteen & Row text & Nineteenth \\
+Twenty & Row text & Twentieth \\
+Twenty-one & Row text & End \\
+\end{longtable}
+\end{document}

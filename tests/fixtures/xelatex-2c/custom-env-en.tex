@@ -1,0 +1,61 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[inline]{enumitem}
+% Exact definitions from the Block 2C corpus:
+% analysis-i/saetze-schmoeger.sty:44
+\newenvironment{liste}{\begin{enumerate}}{\end{enumerate}}
+% arxiv-2611.24675/source/DualGTSums.tex:51
+\newenvironment{alphenumerate}{\begin{enumerate}[label=\textup{(\alph*)}]}{\end{enumerate}}
+% selinger-linear-algebra/styles/LyryxMathStyle.sty:186-191
+\newenvironment{enumialphparenastyle}{%
+  \begingroup%
+  \def\labelenumi{\textrm{(\alph{enumi})}}%
+}{%
+  \endgroup%
+}
+\begin{document}
+
+\section{Custom environment definitions}
+
+The \texttt{liste} wrapper is exactly the kernel enumerate, so its items remain
+ordinary paragraphs that wrap over the measure. Alpha beta gamma delta epsilon
+zeta eta theta iota kappa lambda mu nu xi omicron pi chi psi omega.
+
+\begin{liste}
+	\item First wrapped item with inline math $a^2+b^2=c^2$.
+	\item Second wrapped item with enough English prose to wrap onto a second line
+	without changing the wrapper definition.
+\end{liste}
+
+The \texttt{alphenumerate} wrapper adds only an enumitem label.
+
+\begin{alphenumerate}
+	\item Alpha-labelled first item.
+	\item Alpha-labelled second item.
+\end{alphenumerate}
+
+The group-only \texttt{enumialphparenastyle} changes the first-level label and
+does not itself create a list.
+
+\begin{enumialphparenastyle}
+	Grouped text before the list. Mixed $x+y$ math stays inline.
+
+	\begin{enumerate}
+		\item Grouped alpha item.
+		\item Grouped beta item.
+	\end{enumerate}
+\end{enumialphparenastyle}
+
+\begin{displaymath}
+	\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+\end{displaymath}
+
+\newpage
+After the page break the same definitions remain usable.
+
+\begin{liste}
+	\item Page two first item.
+	\item Page two second item.
+\end{liste}
+
+\end{document}

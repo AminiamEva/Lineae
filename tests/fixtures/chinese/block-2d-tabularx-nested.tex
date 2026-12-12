@@ -1,0 +1,12 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{tabularx}
+\usepackage{multirow}
+\begin{document}
+\begin{tabularx}{300pt}{@{}X l X@{}}
+{\begin{tabularx}{70pt}{@{}l X@{}}
+短 & Nested \\
+\end{tabularx}} & 中文单元格 & \multirow{2}{*}{English cell} \\
+$E=mc^2$ & 中文 English $\alpha$ & \\
+\end{tabularx}
+\end{document}

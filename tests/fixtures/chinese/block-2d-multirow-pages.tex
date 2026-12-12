@@ -1,0 +1,23 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[paperwidth=340pt,paperheight=230pt,margin=40pt]{geometry}
+\usepackage{longtable}
+\usepackage{multirow}
+\begin{document}
+\begin{longtable}{lp{100pt}}
+One & 中文单元格 \\
+Two & English cell \\
+Three & 中文 English $\alpha$ \\
+Four & $E=mc^2$ \\
+Five & Fifth row \\
+Six & Sixth row \\
+Seven & Seventh row \\
+Eight & Eighth row \\
+Nine & Ninth row \\
+Ten & \\
+Eleven & \\
+Twelve & \\
+Thirteen & \multirow[c]{-4}{*}{Crossing} \\
+Fourteen & Last row \\
+\end{longtable}
+\end{document}

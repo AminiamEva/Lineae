@@ -1,0 +1,14 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{array}
+\usepackage{hhline}
+\begin{document}
+\begin{tabular}{|l|l|p{87pt}|>{\centering\arraybackslash}p{55pt}|}
+\hhline{*{4}{|-}|}
+中文单元格 & English cell & 中文 English $\alpha$ & $E=mc^2$ \\
+\hhline{|-|~|=|=|}
+\multicolumn{2}{|l|}{Mixed 中文} & Last & $x+y$ \\
+\hhline{|=|=|~|-|}
+末行 & End & More & $p+q$ \\
+\end{tabular}
+\end{document}

@@ -6,6 +6,8 @@
 import { headingOutline } from './heading-numbering.mjs';
 import { counterProfile } from './counter-profile.mjs';
 import { documentNumbers } from './document-numbering.mjs';
+import { subfigureConfiguration } from './subfigure-model.mjs';
+import { floatTypeConfiguration } from './table-floats.mjs';
 import { declaredPackages } from './packages.mjs';
 import { resolveChineseProfile } from './chinese-profile.mjs';
 import {
@@ -599,6 +601,35 @@ function captionForNode(node) {
   return { long, short };
 }
 
+function automaticSubfloatEntry(node, object, kind, position, matter, appendix) {
+  const { long, short } = captionForNode(node);
+  const text = stripTex(short ?? long);
+  const subKind = object.kind || (kind === 'table' ? 'subtable' : 'subfigure');
+  const display = object.subLabel ?? object.subDisplay ?? object.subNumber ?? '';
+  return {
+    explicit: false,
+    kind: subKind,
+    command: subKind,
+    depth: 2,
+    level: 2,
+    number: display,
+    displayLabel: display,
+    tocText: text,
+    text,
+    captionText: stripTex(long),
+    position,
+    matter,
+    appendix,
+    numbered: Boolean(object.subNumber),
+    numberParts: {},
+    shortTitle: short,
+    label: node.attrs?.label ?? null,
+    anchor: object.anchor ?? null,
+    parentNumber: object.parentNumber ?? null,
+    source: 'caption',
+  };
+}
+
 function automaticFloatEntry(node, object, kind, position, matter, appendix) {
   const { long, short } = captionForNode(node);
   const text = stripTex(short ?? long);
@@ -632,13 +663,21 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
   const hierarchy = chapters
     ? ['part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph']
     : ['part', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'];
+  const subfigures = subfigureConfiguration(preamble);
   const limits = {
     toc: profile.tocdepth ?? defaultDepth(profile, 'toc'),
-    lof: profile.lofdepth ?? 1,
-    lot: profile.lotdepth ?? 1,
+    lof: profile.lofdepthExplicit ? profile.lofdepth : (subfigures.lofdepth ?? profile.lofdepth ?? 1),
+    lot: profile.lotdepthExplicit ? profile.lotdepth : (subfigures.lotdepth ?? profile.lotdepth ?? 1),
   };
   const numbers = kind === 'toc' ? null : documentNumbers(doc);
   const floatKind = kind === 'lof' ? 'figure' : kind === 'lot' ? 'table' : null;
+  // A declared type owns its counter but may share figure/table's list file;
+  // the list is selected by extension, never by the environment name alone.
+  const floatTypes = kind === 'toc' ? null
+    : floatTypeConfiguration(preamble, {chapters}).types;
+  const inFloatList = object => object.kind === floatKind ||
+    Boolean(floatTypes?.get(object.kind)?.extension === kind &&
+      !floatTypes.get(object.kind)?.opaque);
   const style = resolveListStyle(preamble, kind, { chapters });
   const chinese = resolveChineseProfile({ preamble });
   const ctexClass = /^ctex(?:art|rep|book|beamer)$/i.test(String(chinese.rawClassName || ''));
@@ -744,9 +783,17 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
     }
     if (kind !== 'toc') {
       const object = numbers.objects.get(position);
-      if (object && object.kind === floatKind && parent?.type.name !== 'subfigures') {
-        if (1 <= limits[kind]) automatic.push(automaticFloatEntry(node, object, floatKind, position, matter, appendixState));
+      if (object && parent?.type.name === 'subfigures' &&
+          (object.kind === 'subfigure' || object.kind === 'subtable')) {
+        const subKind = object.kind === 'subtable' ? 'lot' : 'lof';
+        if (subKind === kind && 2 <= limits[kind])
+          automatic.push(automaticSubfloatEntry(node, object, object.kind, position, matter, appendixState));
         return false;
+      }
+      const independentRow = parent?.type.name === 'subfigures' && parent.attrs?.floatRowIndependent;
+      if (object && inFloatList(object) && (parent?.type.name !== 'subfigures' || independentRow)) {
+        if (1 <= limits[kind]) automatic.push(automaticFloatEntry(node, object, object.kind, position, matter, appendixState));
+        if (node.type.name !== 'subfigures' && !independentRow) return false;
       }
     }
     if (node.type.name !== 'raw') return;

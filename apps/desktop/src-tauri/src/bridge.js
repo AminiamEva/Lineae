@@ -73,9 +73,25 @@
     return new File([opened.contents],opened.name,{type:'text/plain'});
   }
 
+  const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent);
+  let measurement = 0;
+  async function syncTitlebarHeight() {
+    const request = ++measurement;
+    const height = await invoke('macos_titlebar_height');
+    if (request === measurement && height > 0) {
+      document.documentElement.style.setProperty('--desktop-titlebar-height', height + 'px');
+    }
+  }
+  if (isMac) {
+    window.addEventListener('resize', () => syncTitlebarHeight().catch(reportError));
+  }
   window.lineaeDesktop = {
-    isMac: typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent),
-    setTitle: (filename, dirty) => invoke('set_document_title', { filename, dirty }),
+    isMac,
+    get windowControls() { return window.__TAURI__.window.getCurrentWindow(); },
+    async setTitle(filename, dirty) {
+      await invoke('set_document_title', { filename, dirty });
+      if (isMac) await syncTitlebarHeight();
+    },
     onMenuAction: callback => window.__TAURI__.event.listen('lineae-menu-action', event => callback(event.payload)),
     async onCloseRequested(callback) {
       const unlisten=await window.__TAURI__.event.listen('lineae-close-requested',()=>callback());

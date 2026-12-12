@@ -1,4 +1,4 @@
-import { theoremNames } from './theorem.mjs';
+import { theoremNames, theoremEnvironments } from './theorem.mjs';
 import { analyzeCtexSource, LUA_CTEX_FONTSET } from './ctex-source.mjs';
 import { sourceStructure, groupEnd } from './source-structure.mjs';
 import { hyperrefDriver } from './reference-commands.mjs';
@@ -13,7 +13,7 @@ const dependencies = [
   { name: 'ragged2e', pattern: /\\justifying\b/ },
   { name: 'booktabs', pattern: /\\(?:toprule|midrule|bottomrule|cmidrule)\b/ },
   { name: 'multirow', pattern: /\\multirow\b/ },
-  { name: 'enumitem', pattern: /\\begin\{(?:itemize|enumerate)\}\[/ },
+  { name: 'enumitem', pattern: /\\begin\{(?:itemize|enumerate)\}\[/, satisfies: ['enumerate'] },
   { name: 'alphalph', pattern: /\\(?:alphalph|AlphAlph)\b/ },
   { name: 'zhnumber', pattern: /\\(?:chinese|zhnum|zhnumber)\b/ },
   { name: 'graphicx', pattern: /\\(?:includegraphics|scalebox|resizebox)\b/ },
@@ -24,7 +24,7 @@ const dependencies = [
   { name: 'adjustbox', pattern: /\\adjustbox\b/ },
   { name: 'caption', pattern: /\\caption\*/ },
   { name: 'wrapfig', pattern: /\\begin\{wrapfigure\}/ },
-  { name: 'float', pattern: /\\begin\{figure\}\[H\]/ },
+  { name: 'float', pattern: /\\begin\{(?:figure|table)\*?\}\[H\]/, satisfies: ['here'] },
   { name: 'amsthm', pattern: /\\begin\{proof\}/ },
   { name: 'listings', pattern: /\\begin\{lstlisting\}/ },
   { name: 'lipsum', pattern: /\\lipsum\b/ },
@@ -270,13 +270,16 @@ function maskedForScan(source) {
 
 // Lexical package declarations for analysis and diagnostics. Records keep the
 // exact option spelling and source range; nothing here is expanded or executed.
+// `scope` separates a document preamble load from the invalid grouped/body or
+// conditional forms, so a local declaration is never merged into the effective
+// document-scoped options.
 export function packageDeclarations(preamble = '') {
   const text = String(preamble || '');
   const masked = maskedForScan(text);
   const records = [];
   let condition = 0, skipOperand = false;
-  const push = (name, optionsRaw, optionsFrom, from, to, opaque, reason) =>
-    records.push({name, optionsRaw, optionsFrom, from, to, opaque, reason});
+  const push = (name, optionsRaw, optionsFrom, from, to, opaque, reason, scope) =>
+    records.push({name, rawName: name, optionsRaw, optionsFrom, from, to, opaque, reason, scope});
   for (const token of sourceStructure(masked)) {
     if (token.kind === 'invalid') break;
     if (token.kind === 'begin' && token.topLevel && token.value === '\\begin{document}') break;
@@ -292,7 +295,8 @@ export function packageDeclarations(preamble = '') {
       continue;
     }
     if (value === '\\fi') { condition = Math.max(0, condition - 1); continue; }
-    if (!packageCommands.has(value) || !token.topLevel) continue;
+    if (!packageCommands.has(value)) continue;
+    const scope = condition ? 'conditional' : token.topLevel ? 'document' : 'group';
     let cursor = skipTrivia(masked, end), optionsRaw = null, optionsFrom = null, optionsOpaque = false;
     if (masked[cursor] === '[') {
       const optionEnd = groupEnd(masked, cursor);
@@ -307,14 +311,14 @@ export function packageDeclarations(preamble = '') {
     if (listEnd < 0) continue;
     const list = withoutComments(text.slice(cursor + 1, listEnd - 1));
     if (/[\\#{}]/.test(list)) {
-      push(list.trim(), optionsRaw, optionsFrom, index, listEnd, true, 'Package list is not literal; not interpreted by the frontend.');
+      push(list.trim(), optionsRaw, optionsFrom, index, listEnd, true, 'Package list is not literal; not interpreted by the frontend.', scope);
       continue;
     }
     const reason = condition ? 'Declared under a conditional; not interpreted by the frontend.'
       : optionsOpaque ? 'Options are not literal; not interpreted by the frontend.' : null;
     for (const part of list.split(',')) {
       const name = part.trim();
-      if (name) push(name, optionsRaw, optionsFrom, index, listEnd, Boolean(reason), reason);
+      if (name) push(name, optionsRaw, optionsFrom, index, listEnd, Boolean(reason), reason, scope);
     }
   }
   return records;
@@ -331,11 +335,461 @@ export function packageDiagnostics(preamble = '') {
   });
 }
 
+// LaTeX loads a package at most once. A later \usepackage with options that
+// are already in force (an identical or reordered list, or a subset) is a
+// harmless repeat. A repeat that asks for a new option is an option clash and
+// the first load's options remain in force, so `effectiveOptions` never takes
+// the clashing list. Only document-scoped declarations are effective; grouped,
+// body or conditional declarations are reported but never merged. Every record
+// keeps its ordered options and exact source range so a patch can target one
+// declaration without rewriting the preamble.
+export function packageConfiguration(preamble = '', { engine = 'xelatex' } = {}) {
+  const loads = [], packages = new Map(), repeatedLoads = [], optionClashes = [],
+    latexOptionClashes = [], ignoredDeclarations = [];
+  const optionKey = options => [...new Set(options.map(option =>
+    option && typeof option === 'object' ? option.semantic : option).filter(Boolean))]
+    .sort().join('\u0000');
+  for (const [index, record] of packageDeclarations(preamble).entries()) {
+    const options = record.optionsRaw === null
+      ? [] : readOptionList(record.optionsRaw, record.optionsFrom);
+    const semanticOptions = options.map(option => option.semantic).filter(Boolean);
+    const load = {...record, index, position: record.from, rawName: record.name,
+      scope: record.scope ?? 'document', options, semanticOptions, optionKeys: semanticOptions};
+    loads.push(load);
+    if (load.scope !== 'document') {
+      ignoredDeclarations.push(load);
+      continue;
+    }
+    const previous = packages.get(record.name);
+    if (!previous) {
+      packages.set(record.name, {name: record.name, rawName: record.name, loads: [load],
+        opaque: record.opaque, options, optionsRaw: record.optionsRaw, from: record.from,
+        to: record.to, order: index, effectiveOptions: options,
+        effectiveOptionKeys: semanticOptions});
+      continue;
+    }
+    const identical = optionKey(previous.effectiveOptionKeys) === optionKey(load.semanticOptions);
+    const effectiveKeys = new Set(previous.effectiveOptionKeys);
+    const addedOptions = load.options.filter(option =>
+      option.semantic && !effectiveKeys.has(option.semantic));
+    const repeat = {name: record.name, position: record.from, digest: record.index,
+      firstPosition: previous.from, identical, clash: !identical,
+      subset: addedOptions.length === 0, latexClash: addedOptions.length > 0,
+      addedOptions, options, firstOptions: previous.loads[0].options,
+      effectiveOptions: previous.effectiveOptions};
+    load.repeated = true;
+    load.identical = identical;
+    load.clash = !identical;
+    load.addedOptions = addedOptions;
+    previous.loads.push(load);
+    repeatedLoads.push(repeat);
+    if (!identical) optionClashes.push(repeat);
+    if (addedOptions.length) latexOptionClashes.push(repeat);
+  }
+  return {engine, loads, packages: [...packages.values()], repeatedLoads, optionClashes,
+    latexOptionClashes, ignoredDeclarations};
+}
+
+const GRAPHICS_PACKAGES = new Set(['graphicx', 'graphics']);
+const GRAPHICS_DRIVERS = new Set(['xetex', 'pdftex', 'dvips', 'dvipdfm', 'dvipdfmx',
+  'luatex', 'vtex', 'textures', 'dvipsone', 'dviwin', 'pctexps', 'pctexwin',
+  'pctex32', 'oztex', 'tcidvi', 'truetex']);
+const ENGINE_DRIVERS = {xelatex: 'xetex', lualatex: 'luatex', pdflatex: 'pdftex'};
+
+function graphicsDriverOption(options) {
+  for (const option of options) {
+    const key = String(option.key ?? '').toLowerCase();
+    const value = option.value === null ? null : String(option.value).trim().toLowerCase();
+    if (key === 'driver' && value) return value;
+    if (option.value === null && GRAPHICS_DRIVERS.has(key)) return key;
+    if (key === '...') return '...';
+  }
+  return null;
+}
+
+function graphicsPackageConfiguration(entry, engine) {
+  const first = entry.loads[0], options = first.options;
+  const fallback = ENGINE_DRIVERS[engine] ?? 'xetex';
+  const explicitDriver = graphicsDriverOption(options);
+  const unknown = explicitDriver === '...';
+  const driver = unknown ? fallback : explicitDriver ?? fallback;
+  const opaque = entry.loads.some(load => load.opaque);
+  let draft = false, demo = false, finalOption = false, modeOption = null;
+  for (const option of options) {
+    const key = String(option.key ?? '').toLowerCase();
+    if (key === 'draft') {draft = true; finalOption = false; modeOption = 'draft';}
+    else if (key === 'final') {draft = false; finalOption = true; modeOption = 'final';}
+    else if (key === 'demo') {demo = option.value === null || option.value === 'true'; modeOption = 'demo';}
+  }
+  const supported = !opaque && !unknown && driver === fallback;
+  return {
+    interface: entry.name, package: entry.name, engine,
+    driver, explicitDriver, fallbackDriver: fallback, supported, unknown,
+    ...(supported ? {} : {unsupportedReason: opaque
+      ? 'Options are not literal; the source is preserved unchanged.'
+      : unknown
+        ? 'Unknown graphics driver option; the source is preserved unchanged.'
+        : 'Explicit '+driver+' driver is not the '+fallback+' driver selected by '+engine+'.'}),
+    draft, final: !draft, finalOption, demo, mode: demo ? 'demo' : draft ? 'draft' : 'final',
+    options, optionsRaw: entry.optionsRaw, from: entry.from, to: entry.to,
+    loads: entry.loads, clash: entry.loads.some(load => load.clash),
+    opaque,
+  };
+}
+
+// graphicx and graphics are distinct interfaces (keyval vs classic), so both
+// declarations are reported in source order. A document that loads both keeps
+// two configurations; no option is rewritten to the engine's default.
+export function graphicsConfigurations(preamble = '', options = {}) {
+  const configuration = packageConfiguration(preamble, options);
+  return configuration.packages
+    .filter(entry => GRAPHICS_PACKAGES.has(entry.name))
+    .map(entry => graphicsPackageConfiguration(entry, configuration.engine));
+}
+
+// The document-scoped graphics configuration is graphicx when present, else
+// the classic graphics interface. Callers that need both use the plural form.
+export function graphicsConfiguration(preamble = '', options = {}) {
+  const configurations = graphicsConfigurations(preamble, options);
+  return configurations.find(config => config.interface === 'graphicx') ?? configurations[0] ?? null;
+}
+
+// Ordered options of every load of one package, preserving empty slots.
+export function packageOptions(preamble, name, options = {}) {
+  const entry = packageConfiguration(preamble, options).packages.find(pkg => pkg.name === name);
+  return entry ? entry.loads.flatMap(load => load.options) : [];
+}
+
+const SETSPACE_SPACING_OPTIONS = ['singlespacing', 'onehalfspacing', 'doublespacing'];
+
+// The four packages that change the paragraph frame (parskip, indentfirst,
+// setspace and leading) keep their real option spellings. parskip's
+// DeclareStringOption keys distinguish "absent" from a bare key: plain
+// `parskip` uses 0pt plus 1fil for \parfillskip, while `parskip[parfill]`
+// uses 30pt plus 1fil, and `indent` with no value keeps the current
+// \parindent. The effective options are the first load's list, as in LaTeX.
+export function paragraphPackageConfiguration(preamble = '') {
+  const configuration = packageConfiguration(preamble, {engine: 'xelatex'});
+  const entry = name => configuration.packages.find(pkg => pkg.name === name) ?? null;
+  const firstOptions = name => entry(name)?.loads[0]?.options ?? [];
+  const optionState = (options, key) => {
+    let found = {present: false, value: null};
+    for (const option of options) {
+      if (String(option.key ?? '').toLowerCase() !== key) continue;
+      found = {present: true, value: option.value === null ? null : option.value};
+    }
+    return found;
+  };
+  const parskipEntry = entry('parskip');
+  const parskipOptions = firstOptions('parskip');
+  const setspaceOptions = firstOptions('setspace')
+    .map(option => option.semantic ?? option.key).filter(Boolean);
+  const setspaceSpacing = setspaceOptions
+    .filter(option => SETSPACE_SPACING_OPTIONS.includes(option)).at(-1) ?? null;
+  return {
+    parskip: {
+      loaded: Boolean(parskipEntry),
+      options: parskipEntry?.loads[0]?.semanticOptions ?? [],
+      indent: optionState(parskipOptions, 'indent'),
+      parfill: optionState(parskipOptions, 'parfill'),
+      skip: optionState(parskipOptions, 'skip'),
+      tocskip: optionState(parskipOptions, 'tocskip'),
+    },
+    setspace: {
+      loaded: Boolean(entry('setspace')),
+      options: entry('setspace')?.loads[0]?.semanticOptions ?? [],
+      spacing: setspaceSpacing,
+      nodisplayskipstretch: setspaceOptions.includes('nodisplayskipstretch'),
+    },
+    indentfirst: Boolean(entry('indentfirst')),
+    leading: Boolean(entry('leading')),
+    inline: inlinePackageConfiguration(preamble, configuration),
+  };
+}
+
+// Inline spacing/decoration packages. Their option spellings change real
+// paragraph behaviour (ragged2e's document default, hyphenat[ none ], ulem's
+// \emph redefinition), so they are resolved separately from the general
+// package loader rather than being collapsed to a name.
+const RAGGED2E_OPTIONS = new Set(['document', 'originalcommands', 'newcommands',
+  'originalparameters', 'newparameters', 'raggedrightboxes', 'footnotes']);
+const HYPHENAT_OPTIONS = new Set(['none', 'htt']);
+const ULEM_OPTIONS = new Set(['normalem', 'ULforem', 'UWforbf', 'normalbf']);
+const LETTRINE_LENGTH_KEYS = new Set(['findent', 'nindent', 'slope', 'novskip']);
+const LETTRINE_FRACTION_KEYS = new Set(['lhang', 'loversize', 'lraise']);
+const LETTRINE_COUNT_KEYS = new Set(['lines', 'depth']);
+
+// Smallest literal evaluation of the lettrine keys: lengths stay as written so
+// the layout can convert them against the local em, while fractions and counts
+// are numeric. Unknown keys are reported, never guessed.
+function lettrineOptionValue(key, value) {
+  const text = String(value ?? '').trim();
+  if (LETTRINE_COUNT_KEYS.has(key)) {
+    return /^[+-]?\d+$/.test(text) ? Number(text) : null;
+  }
+  if (LETTRINE_FRACTION_KEYS.has(key)) {
+    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : null;
+  }
+  if (LETTRINE_LENGTH_KEYS.has(key)) {
+    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*(?:sp|pt|bp|pc|in|cm|mm|em|ex)$/.test(text)
+      ? text : null;
+  }
+  return text || null;
+}
+
+// ragged2e's documented defaults: originalcommands and newparameters. The
+// `document` option installs \RaggedRight at \begin{document}, so it changes
+// the document-wide default justification rather than a per-paragraph
+// text-align. `normalem` is the only ulem option that keeps \emph italic; the
+// bare package (P1061) leaves \ULforem in force.
+export function inlinePackageConfiguration(preamble = '', configuration = null) {
+  const resolved = configuration ?? packageConfiguration(preamble, {engine: 'xelatex'});
+  const entry = name => resolved.packages.find(pkg => pkg.name === name) ?? null;
+  const first = name => entry(name)?.loads[0] ?? null;
+  const options = record => (record?.options ?? []).map(option => option.semantic)
+    .filter(Boolean);
+  const keys = list => list.map(option => String(option).split('=')[0].trim().toLowerCase());
+  const lastKey = (list, names) => {
+    for (let index = list.length - 1; index >= 0; index--) {
+      if (names.includes(keys([list[index]])[0])) return list[index];
+    }
+    return null;
+  };
+
+  const raggedLoad = first('ragged2e');
+  const raggedOptions = options(raggedLoad);
+  const raggedKeys = keys(raggedOptions);
+  const unknownRagged = raggedKeys.filter(key => !RAGGED2E_OPTIONS.has(key));
+  const raggedCommandMode = lastKey(raggedOptions, ['originalcommands', 'newcommands']);
+  const ragged = {
+    loaded: Boolean(raggedLoad), options: raggedOptions,
+    document: raggedKeys.includes('document'),
+    originalcommands: !raggedCommandMode || keys([raggedCommandMode])[0] === 'originalcommands',
+    newparameters: !raggedKeys.includes('originalparameters'),
+    raggedrightboxes: raggedKeys.includes('raggedrightboxes'),
+    footnotes: raggedKeys.includes('footnotes'),
+    defaultAlign: raggedKeys.includes('document') ? 'left' : null,
+    unknownOptions: [...new Set(unknownRagged)],
+  };
+
+  const hyphenatLoad = first('hyphenat');
+  const hyphenatOptions = options(hyphenatLoad);
+  const hyphenatKeys = keys(hyphenatOptions);
+  const hyphenat = {
+    loaded: Boolean(hyphenatLoad), options: hyphenatOptions,
+    none: hyphenatKeys.includes('none'), htt: hyphenatKeys.includes('htt'),
+    unknownOptions: [...new Set(hyphenatKeys.filter(key => !HYPHENAT_OPTIONS.has(key)))],
+  };
+
+  const ulemLoad = first('ulem');
+  const ulemOptions = options(ulemLoad);
+  const ulemKeys = keys(ulemOptions);
+  const normalemOption = lastKey(ulemOptions, ['normalem', 'ulforem']);
+  const normalem = ulemKeys.includes('normalem') &&
+    !(normalemOption && keys([normalemOption])[0] === 'ulforem');
+  const ulem = {
+    loaded: Boolean(ulemLoad), options: ulemOptions,
+    normalem, ulForEm: Boolean(ulemLoad) && !normalem,
+    unknownOptions: [...new Set(ulemKeys.filter(key => !ULEM_OPTIONS.has(key)))],
+  };
+
+  const embracLoad = first('embrac');
+  const embracOptions = options(embracLoad);
+  let biblatex = false;
+  for (const option of embracOptions) {
+    const [key, value] = String(option).split('=').map(part => part.trim());
+    if (key.toLowerCase() !== 'biblatex') continue;
+    biblatex = !/^(?:false|off|none)$/i.test(value ?? '') ;
+  }
+  const embrac = {
+    loaded: Boolean(embracLoad), options: embracOptions, biblatex,
+    // embrac defaults: [ +.04em/-.12em, ( -.04em/) -.15em outer.
+    brackets: {
+      '[': {inner: 0.04, outer: 0},
+      ']': {inner: -0.12, outer: 0},
+      '(': {inner: -0.04, outer: 0},
+      ')': {inner: 0, outer: -0.15},
+    },
+  };
+
+  const lettrineLoad = first('lettrine');
+  const lettrineOptions = options(lettrineLoad);
+  const lettrineDefaults = {
+    lines: 2, depth: 0, lhang: 0, loversize: 0, lraise: 0,
+    findent: '0pt', nindent: '0.5em', slope: '0pt', novskip: '1pt',
+  };
+  const lettrineUnknown = [];
+  for (const option of lettrineOptions) {
+    const equal = String(option).indexOf('=');
+    const key = (equal < 0 ? String(option) : String(option).slice(0, equal)).trim().toLowerCase();
+    if (![...LETTRINE_COUNT_KEYS, ...LETTRINE_FRACTION_KEYS, ...LETTRINE_LENGTH_KEYS].includes(key)) {
+      lettrineUnknown.push(key); continue;
+    }
+    const value = equal < 0 ? '' : String(option).slice(equal + 1);
+    const parsed = lettrineOptionValue(key, value);
+    if (parsed !== null) lettrineDefaults[key] = parsed;
+  }
+  const lettrine = {
+    loaded: Boolean(lettrineLoad), options: lettrineOptions,
+    defaults: lettrineDefaults, unknownOptions: [...new Set(lettrineUnknown)],
+  };
+
+  return {
+    ragged2e: ragged, hyphenat, ulem,
+    soul: {loaded: Boolean(entry('soul'))},
+    embrac, lettrine,
+    defaults: {
+      align: ragged.defaultAlign,
+      hyphenation: hyphenat.none ? 'none' : null,
+    },
+  };
+}
+
+// enumitem's package options. Only these names were declared by the package;
+// any other name (the corpus' `checklist`) is an XeLaTeX error, not a feature.
+const ENUMITEM_PACKAGE_OPTIONS = new Set([
+  'ignoredisplayed', 'includedisplayed', 'loadonly', 'shortlabels', 'inline',
+  'sizes', 'series=override',
+]);
+
+// paralist's package options change list semantics but are not enumitem keys.
+const PARALIST_PACKAGE_OPTIONS = new Set([
+  'newitem', 'olditem', 'newenum', 'oldenum', 'alwaysadjust', 'neveradjust',
+  'neverdecrease', 'increaseonly', 'defblank', 'pointedenum', 'pointlessenum',
+  'cfg', 'nocfg', 'flushright', 'flushleft',
+]);
+
+function lastOption(options, names) {
+  for (let index = options.length - 1; index >= 0; index--) {
+    if (names.includes(options[index])) return options[index];
+  }
+  return null;
+}
+
+function optionStrings(options) {
+  return (options ?? []).flatMap(option => {
+    if (option && typeof option === 'object') {
+      const value = option.effectiveOptionKeys ?? option.semantic ?? option.value ?? option.raw;
+      return Array.isArray(value) ? value : value == null ? [] : [String(value)];
+    }
+    return readOptionList(String(option)).map(entry => entry.semantic).filter(Boolean);
+  }).map(option => option.trim()).filter(Boolean);
+}
+
+// Resolve the two packages that redefine `enumerate`'s optional argument.
+// Accepts either a preamble string, `packageConfiguration()`'s packages, or
+// `loadEnvironmentDefinitions()`'s merged package list (which includes class and
+// style files). LaTeX loads a package once, so the first load owns the options;
+// an environment redefinition takes effect at that first load, so the later of
+// enumitem/enumerate is the grammar actually in force. The inline environments
+// and short-label converter are separate switches: enumitem[inline] defines
+// enumerate*/itemize*/description* even when the enumerate package later
+// reclaims the plain `enumerate` environment.
+export function listPackageConfiguration(input = []) {
+  const records = typeof input === 'string'
+    ? packageConfiguration(input).packages.map(entry => ({
+      name: entry.name, options: entry.effectiveOptionKeys ?? entry.options,
+    }))
+    : Array.isArray(input) ? input
+    : Array.isArray(input?.packages) ? input.packages
+    : Array.isArray(input?.packageConfiguration?.packages) ? input.packageConfiguration.packages
+    : [];
+  const normalized = records.map(record => ({
+    name: String(record?.name ?? ''),
+    options: optionStrings(record?.effectiveOptionKeys ?? record?.options),
+  }));
+  const indexOf = name => normalized.findIndex(record => record.name === name);
+  const first = name => normalized.find(record => record.name === name) ?? null;
+  const enumitemIndex = indexOf('enumitem'), enumerateIndex = indexOf('enumerate');
+  const enumitem = first('enumitem'), enumerate = first('enumerate');
+  const enumitemLoaded = Boolean(enumitem), enumerateLoaded = Boolean(enumerate);
+  const enumitemOptions = enumitem?.options ?? [];
+  const paralistIndex = indexOf('paralist'), mdwlistIndex = indexOf('mdwlist');
+  const paralist = first('paralist'), mdwlist = first('mdwlist');
+  const pifont = first('pifont');
+  const paralistOptions = paralist?.options ?? [];
+  const mdwlistOptions = mdwlist?.options ?? [];
+  const paralistFlush = lastOption(paralistOptions, ['flushleft', 'flushright']);
+  const paralistEnumStyle = lastOption(paralistOptions, ['pointlessenum', 'pointedenum']);
+  const paralistNewEnum = lastOption(paralistOptions, ['newenum', 'oldenum']);
+  const paralistNewItem = lastOption(paralistOptions, ['newitem', 'olditem']);
+  const paralistConfiguration = {
+    loaded: Boolean(paralist), options: paralistOptions, order: paralistIndex,
+    unknownOptions: paralistOptions.filter(option => !PARALIST_PACKAGE_OPTIONS.has(option)),
+    alwaysadjust: paralistOptions.includes('alwaysadjust'),
+    neveradjust: !paralistOptions.includes('alwaysadjust') &&
+      paralistOptions.includes('neveradjust'),
+    neverdecrease: paralistOptions.includes('neverdecrease') ||
+      paralistOptions.includes('increaseonly'),
+    flushleft: paralistFlush === 'flushleft',
+    pointlessenum: paralistEnumStyle === 'pointlessenum',
+    pointedenum: paralistEnumStyle === 'pointedenum',
+    newenum: paralistNewEnum !== 'oldenum',
+    newitem: paralistNewItem !== 'olditem',
+    defblank: paralistOptions.includes('defblank'),
+  };
+  const mdwlistConfiguration = {
+    loaded: Boolean(mdwlist), options: mdwlistOptions, order: mdwlistIndex,
+    unknownOptions: mdwlistOptions,
+  };
+  // pifont supplies dinglist/dingautolist/Pilist/Piautolist. Its mandatory
+  // arguments carry the font family and character code; the package has no
+  // options of its own, so the declaration is only a load marker.
+  const pifontConfiguration = {
+    loaded: Boolean(pifont), options: pifont?.options ?? [], order: indexOf('pifont'),
+  };
+  // loadonly keeps enumitem's declarations but leaves the basic list
+  // environments untouched, so it never reclaims enumerate.
+  const enumitemRedefines = enumitemLoaded && !enumitemOptions.includes('loadonly');
+  const enumitemEffective = enumitemRedefines && (!enumerateLoaded || enumitemIndex > enumerateIndex);
+  const enumerateEffective = enumerateLoaded && (!enumitemRedefines || enumerateIndex > enumitemIndex);
+  const paralistRedefinesEnum = Boolean(paralist) && paralistConfiguration.newenum;
+  const paralistRedefinesItem = Boolean(paralist) && paralistConfiguration.newitem;
+  const itemGrammarOwner = [
+    ...(enumitemRedefines ? [{name: 'enumitem', index: enumitemIndex}] : []),
+    ...(paralistRedefinesItem ? [{name: 'paralist', index: paralistIndex}] : []),
+  ].sort((left, right) => left.index - right.index).at(-1);
+  const enumerateGrammarOwners = [
+    ...(enumerateLoaded ? [{name: 'enumerate', index: enumerateIndex}] : []),
+    ...(enumitemRedefines ? [{name: 'enumitem', index: enumitemIndex}] : []),
+    ...(paralistRedefinesEnum ? [{name: 'paralist', index: paralistIndex}] : []),
+  ].sort((left, right) => left.index - right.index);
+  const grammar = enumerateGrammarOwners.at(-1)?.name ?? 'enumitem';
+  const inline = enumitemLoaded && enumitemOptions.includes('inline');
+  const shortlabels = enumitemLoaded && enumitemEffective && enumitemOptions.includes('shortlabels');
+  const unknownOptions = enumitemOptions.filter(option => !ENUMITEM_PACKAGE_OPTIONS.has(option));
+  const diagnostics = unknownOptions.map(option => ({
+    package: 'enumitem', option, severity: 'error',
+    reason: 'Unknown option `' + option + '` for package `enumitem`.',
+  }));
+  return {
+    enumitem: {loaded: enumitemLoaded, effective: enumitemEffective, options: enumitemOptions,
+      order: enumitemIndex, inline, shortlabels, unknownOptions},
+    enumerate: {loaded: enumerateLoaded, effective: enumerateEffective,
+      options: enumerate?.options ?? [], order: enumerateIndex},
+    paralist: paralistConfiguration,
+    mdwlist: mdwlistConfiguration,
+    pifont: pifontConfiguration,
+    // Package load order decides which definition owns a colliding environment
+    // such as itemize*/enumerate*/description* (enumitem[inline] vs mdwlist).
+    order: normalized.map(record => record.name),
+    // The optional argument of enumerate belongs to the last package that
+    // redefined the environment: enumerate, enumitem, or paralist.
+    grammar,
+    itemGrammar: itemGrammarOwner?.name === 'paralist' ? 'paralist' : 'kernel',
+    inline, shortlabels, diagnostics,
+  };
+}
+// amsart/amsbook/amsproc already contain amsthm; adding it again is redundant.
+const AMS_CLASS=/\\(?:documentclass|LoadClass)\s*(?:\[[^\]]*\])?\s*\{(?:amsart|amsbook|amsproc)\}/;
+
 export function resolvePackages(preamble, body, { chineseTypesetting=false } = {}) {
   const existing = declaredPackages(preamble);
   const source = withoutComments(body);
+  const amsClass=AMS_CLASS.test(withoutComments(preamble));
   const required=dependencies.filter(rule => {
     if (existing.has(rule.name) || !rule.pattern.test(source)) return false;
+    if (rule.name==='amsthm' && amsClass) return false;
     if(rule.name==='xcolor'&&existing.has('color')&&
         !/\\(?:colorlet\b|(?:textcolor|colorbox|fcolorbox)\s*\[HTML\]|definecolor\s*\{[^{}]*\}\s*\{HTML\})/i.test(source))return false;
     const alternative = rule.satisfies?.some(name => existing.has(name));
@@ -348,10 +802,20 @@ export function resolvePackages(preamble, body, { chineseTypesetting=false } = {
   return required;
 }
 
+// A declaration we already emitted sits inside \ifcsname...\fi, so the
+// parser must not double as the containment guard.
+function declaresEnvironment(source,kind){
+  const name=kind.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return new RegExp('\\\\(?:newtheorem|renewtheorem|declaretheorem)\\*?\\s*'+
+    '(?:\\[[^\\]]*\\]\\s*)*\\{'+name+'\\}').test(source);
+}
+
 export function resolveTheoremDeclarations(preamble,body){
   const declarations=[],source=withoutComments(preamble);
+  const declared=theoremEnvironments(source);
   for(const [kind,title] of Object.entries(theoremNames)){
-    if(kind==='proof'||!body.includes('\\begin{'+kind+'}')||new RegExp('\\\\newtheorem\\*?\\s*\\{'+kind+'\\}').test(source))continue;
+    if(kind==='proof'||declared.has(kind)||declaresEnvironment(source,kind)||
+      !body.includes('\\begin{'+kind+'}'))continue;
     declarations.push('\\ifcsname '+kind+'\\endcsname\\else\\newtheorem{'+kind+'}{'+title+'}\\fi');
   }
   return declarations;

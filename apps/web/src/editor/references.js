@@ -15,6 +15,7 @@ import {environmentEnd} from '../../latex/tblr.mjs';
 import {isCjk,isCjkPunctuation,isClosing,isOpening} from '../typesetting/cjk-characters.mjs';
 import {evaluateCjkGlue} from '../typesetting/cjk-glue.mjs';
 import {resolveCjkOptions} from '../typesetting/paragraph-parameters.mjs';
+import {lineLabelTarget} from '../../latex/line-notes.mjs';
 
 function hasNumberedCaption(attrs) {
   if(attrs.caption===null || attrs.caption===undefined)return false;
@@ -149,7 +150,14 @@ export function projectExternalLabels(project,preamble='',ownerPath=null) {
 }
 
 export function collectReferenceLabels(doc,pageAt,external=[]) {
-  const labels=documentNumbers(doc).labels.map(label=>({...label}));
+  const labels=documentNumbers(doc).labels.map(label=>{
+    const copy={...label};
+    if(copy.kind==='line'){
+      const target=lineLabelTarget(copy.key);
+      if(target){copy.number=target.number??null;copy.lineNumber=target.number??null;}
+    }
+    return copy;
+  });
   for(const label of labels)label.page=pageAt?pageAt(label)?.text??null:null;
   if(!external.length)return labels;
   const byKey=new Map(labels.map(label=>[label.key,label]));
@@ -186,13 +194,19 @@ function referenceEntry(labels,key,editor){
   const pageInfo=item?pageInfoAt(editor,item.position):null;
   const page=pageInfo?.text??(item?.external?item.page??null:null);
   return {key,item,page,pageInfo,type:item?.type??item?.kind??'label',kind:item?.kind,
+    name:item?.name??null,
     number:item?.ambiguous?null:item?.number??null,title:item?.title??'',
+    subNumber:item?.subNumber??null,subLabel:item?.subLabel??null,subRef:item?.subRef??null,
     anchor:item?.anchor??'',ambiguous:Boolean(item?.ambiguous),missing:!item};
 }
 const AUTOREF_NAMES={chapter:['章','Chapter'],section:['节','Section'],subsection:['小节','Subsection'],
   subsubsection:['小节','Subsubsection'],part:['部分','Part'],figure:['图','Figure'],
-  table:['表','Table'],equation:['公式','Equation'],page:['页','Page']};
+  table:['表','Table'],equation:['公式','Equation'],page:['页','Page'],line:['行','Line']};
 function fallbackName(kind){return t(...(AUTOREF_NAMES[kind]??['','']));}
+// A declared theorem (or any label) may carry its own name; it wins over the
+// built-in table so shared counters still display Lemma/Satz rather than the
+// counter's creator.
+export function referenceName(item){return item?.name||fallbackName(item?.type??item?.kind);}
 
 export const Ref = Node.create({
   name: 'ref',
@@ -258,7 +272,7 @@ export const Ref = Node.create({
             command==='zvpageref'||command==='Zvpageref'||(command==='zref'&&property==='page');
           const title=['nameref','Nameref','ztitleref'].includes(command)||(command==='zref'&&property==='title');
           const vario=/^(?:vref|Vref|zvref|Zvref)$/.test(command);
-          const name=vario?fallbackName(first?.kind):'';
+          const name=vario?referenceName(first):'';
           const number=first?.number??null;
           const current=vario?pageInfoAt(editor,editor.state.selection.from):null;
           const language=cleverefConfig(editor.state.doc.attrs.layoutPreamble||'').language;
@@ -278,10 +292,13 @@ export const Ref = Node.create({
         const number = target?.number ?? null;
         const page=command==='pageref';
         const pageText=target?.page??null;
+        const subText=target?.subRef??target?.subNumber??null;
         dom.dataset.referenceAnchor=target?.anchor??'';
-        dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?(pageText?'resolved':'page-unavailable'):number?'resolved':'unnumbered';
-        dom.textContent=page?(pageText??'?'):command==='eqref'?`(${number??'?'})`:command==='autoref'?(number?[fallbackName(target?.type??target?.kind),number].filter(Boolean).join(' '):'?'):number??'?';
-        dom.classList.toggle('missing', Boolean(target?.ambiguous)||!target||(page?!pageText:number==null));
+        dom.dataset.referenceState=target?.ambiguous?'ambiguous':!target?'missing':page?(pageText?'resolved':'page-unavailable'):
+          command==='subref'?(subText?'resolved':'unnumbered'):number?'resolved':'unnumbered';
+        dom.textContent=page?(pageText??'?'):command==='subref'?(subText??'?'):
+          command==='eqref'?`(${number??'?'})`:command==='autoref'?(number?[referenceName(target),number].filter(Boolean).join(' '):'?'):number??'?';
+        dom.classList.toggle('missing', Boolean(target?.ambiguous)||!target||(page?!pageText:command==='subref'?!subText:number==null));
         dom.dataset.tooltip=serializeReference(node.attrs)+(page&&!pageText?' 鈥?'+t('椤电爜闇€鐢?LaTeX 缂栬瘧纭畾','Page number requires LaTeX compilation'):'');
       };
       render();
@@ -317,9 +334,19 @@ export const Footnote = Node.create({
   inline: true,
   atom: true,
   selectable: true,
-  addAttributes: () => ({ text: { default: '' } }),
-  parseHTML: () => [{ tag: 'sup[data-footnote]', getAttrs: dom => ({ text: dom.dataset.footnote }) }],
-  renderHTML: ({ node }) => ['sup', { 'data-footnote': node.attrs.text }, ''],
+  addAttributes: () => ({ text: { default: '' }, number: { default: null },
+    command: { default: 'footnote' } }),
+  parseHTML: () => [{ tag: 'sup[data-footnote]', getAttrs: dom => ({
+    text: dom.dataset.footnote,
+    ...(dom.dataset.footnoteNumber ? { number: dom.dataset.footnoteNumber } : {}),
+    ...(dom.dataset.footnoteCommand ? { command: dom.dataset.footnoteCommand } : {}),
+  }) }],
+  renderHTML: ({ node }) => ['sup', {
+    'data-footnote': node.attrs.text,
+    ...(node.attrs.number ? { 'data-footnote-number': node.attrs.number } : {}),
+    ...(node.attrs.command && node.attrs.command !== 'footnote'
+      ? { 'data-footnote-command': node.attrs.command } : {}),
+  }, ''],
   addNodeView() {
     return ({ node, editor, getPos }) => {
       const dom = document.createElement('sup');
@@ -333,7 +360,11 @@ export const Footnote = Node.create({
             if (child.type.name === 'footnote' && childPosition <= position) number++;
           });
         }
-        dom.textContent = String(number || 1);
+        dom.textContent = node.attrs.number || String(number || 1);
+        dom.dataset.footnote=node.attrs.text;
+        if (node.attrs.number) dom.dataset.footnoteNumber = node.attrs.number;
+        if (node.attrs.command && node.attrs.command !== 'footnote')
+          dom.dataset.footnoteCommand = node.attrs.command;
         dom.dataset.tooltipZh = '鑴氭敞: ' + node.attrs.text;
         dom.dataset.tooltipEn = 'Footnote: ' + node.attrs.text;
       };
@@ -351,6 +382,42 @@ export const Footnote = Node.create({
           if (next.type !== node.type) return false;
           node = next;
           render();
+          return true;
+        },
+        ignoreMutation: () => true,
+      };
+    };
+  },
+});
+
+export const MarginNote = Node.create({
+  name: 'marginnote',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({text: {default: ''}, command: {default: 'marginnote'},
+    left: {default: null}, offset: {default: null}, source: {default: null}}),
+  parseHTML: () => [{tag: 'span[data-margin-note]', getAttrs: dom => {
+    try { return JSON.parse(dom.dataset.marginNote); } catch { return false; }
+  }}],
+  renderHTML: ({node}) => ['span', {'data-margin-note': JSON.stringify(node.attrs),
+    'aria-hidden': 'true'}],
+  addNodeView() {
+    return ({node}) => {
+      const dom = document.createElement('span');
+      dom.className = 'marginnote-node';
+      dom.contentEditable = 'false';
+      dom.setAttribute('aria-hidden', 'true');
+      dom.dataset.marginNote = JSON.stringify(node.attrs);
+      dom.dataset.tooltipZh = '边注: ' + node.attrs.text;
+      dom.dataset.tooltipEn = 'Margin note: ' + node.attrs.text;
+      return {
+        dom,
+        update(next) {
+          if (next.type !== node.type) return false;
+          node = next;
+          dom.dataset.marginNote = JSON.stringify(node.attrs);
           return true;
         },
         ignoreMutation: () => true,
@@ -723,10 +790,33 @@ export function refreshReferences(root, editor, afterEdit=false) {
     for(const [position,item] of numbering.objects){
       const dom=editor.view.nodeDOM(position);
       if(item.kind==='equation'){dom?.refreshNumbers?.();continue;}
+      // Declared head, fonts and QED live on the block; CSS reads them instead
+      // of assuming every theorem counter is `theorem` or every proof ends in □.
+      if(item.kind==='theorem'){
+        if(dom){
+          dom.dataset.theoremHeading=item.heading;
+          dom.dataset.theoremHead=item.head??'';
+          dom.dataset.theoremBody=item.body??'';
+          dom.dataset.theoremQed=item.qed??'';
+          for(const [property,value] of [['--theorem-space-above',item.above],['--theorem-space-below',item.below]])
+            if(value)dom.style.setProperty(property,value);else dom.style.removeProperty(property);
+        }
+        continue;
+      }
       const label=dom?.matches('.document-subfigures')
         ? dom.querySelector('.document-subfigures-caption .document-caption-label')
         : dom?.querySelector('.document-caption-label,.caption-label');
       if(label)label.dataset.captionValue=item.number;
+      if(item.kind==='subfigure'||item.kind==='subtable'){
+        if(label)label.textContent=item.subLabel?item.subLabel+' ':'';
+        const holder=dom?.matches?.('.document-image')?dom:dom?.querySelector?.('.document-image');
+        if(holder){
+          if(item.subNumber)holder.dataset.subfigureNumber=item.subNumber;
+          else delete holder.dataset.subfigureNumber;
+          if(item.anchor)holder.dataset.subfigureAnchor=item.anchor;
+          else delete holder.dataset.subfigureAnchor;
+        }
+      }
     }
   }
   root.querySelectorAll('[data-ref-view]').forEach(element => element.refreshRef?.());

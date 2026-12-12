@@ -16,7 +16,8 @@
       "detail.6": "Web",
       "detail.7": "Desktop",
       "detail.8": "Source",
-      "doc.title": "Lineæ — Write LaTeX like an ordinary document",
+      "doc.title": "Lineae · Open-source WYSIWYG LaTeX editor",
+      "doc.description": "Edit academic and technical documents visually with Lineae, an open-source LaTeX editor for web and desktop that opens and saves native .tex files.",
       "nav.philosophy": "Philosophy",
       "nav.features": "Features",
       "nav.previews": "Screenshots",
@@ -29,9 +30,7 @@
       "cta.donate": "Donate",
       "aria.github": "GitHub repository",
       "hero.tagline": "<span class=\"dim\">Write LaTeX</span> like an ordinary document.",
-      "hero.sub1": "Lineae is dedicated to bringing a more convenient editing experience to native .tex files — combining raw LaTeX typesetting with a Word-like editing experience.",
-      "hero.sub2": "You may not appreciate the weight of that statement, so let's put it another way:",
-      "hero.sub3": "We have equivalently re-created a Word for LaTeX.",
+      "hero.sub1": "Lineae is an open-source WYSIWYG LaTeX editor for academic and technical writing. Edit text and equations on the typeset page and save your work as native .tex.",
       "badge.1": "Open source · AGPL-3.0-only",
       "badge.2": "Web + desktop",
       "badge.3": "WYSIWYG",
@@ -39,7 +38,7 @@
       "phil.kicker": "Philosophy",
       "phil.title": "Bringing LaTeX rendering and editing, once separate, <em>into one</em>.",
       "phil.p1": "When writing in .tex, every tweak to an equation, paragraph or figure requires a recompile before you see the result. Lineæ wants to change that: edit the typeset document directly, with the file still saved as native .tex.",
-      "phil.p2": "Lineae's rendering is virtually identical to TeX - fonts, letter spacing, math layout, line breaks and page breaks, figures and tikz... just about any LaTeX feature you need.",
+      "phil.p2": "Lineae uses compiled TeX as the reference for fonts, spacing, mathematical layout and page breaks. Complex packages and custom macros can still require source editing.",
       "feat.title": "Feature index",
       "feat.kicker": "Features / 06",
       "feat.1.name": "Document editing",
@@ -91,6 +90,7 @@
       "start.copy": "Copy",
       "nav.home": "Home",
       "donate.title": "Donate to Lineae!",
+      "donate.description": "Support the development and hosting of the open-source Lineae LaTeX editor. See donation options and benefits.",
       "donate.p1": "Lineae is in its early development. Your donation will be used to support code maintenance. As the project grows, more of the funds will go toward server maintenance.",
       "donate.p2": "Your donation is what we need to keep Lineae thriving!",
       "donate.notice": "Lineae currently accepts donations only through Afdian.",
@@ -179,6 +179,10 @@
     languageOptions.append(button);
   });
   var languageButtons = languagePicker.querySelectorAll("[data-language]");
+  var pageTitle = document.title;
+  var titleKey = document.documentElement.dataset.titleKey || "doc.title";
+  var description = document.querySelector('meta[name="description"]');
+  var pageDescription = description.content;
   var lang = document.documentElement.dataset.initialLanguage;
   if (!Object.hasOwn(I18N, lang)) lang = "en";
 
@@ -186,8 +190,8 @@
     lang = l;
     document.documentElement.lang = l === "zh" ? "zh-CN" : l;
     var dict = I18N[l];
-    var titleKey = document.documentElement.dataset.titleKey || "doc.title";
-    document.title = dict[titleKey] || dict["doc.title"];
+    document.title = l === "zh" ? pageTitle : (dict[titleKey] || pageTitle);
+    description.content = dict[titleKey.replace(/\.title$/, ".description")] || pageDescription;
     Object.entries(localizedAttributes).forEach(function ([attribute, field]) {
       document.querySelectorAll("[" + attribute + "]").forEach(function (element) {
         var text = dict[element.getAttribute(attribute)];

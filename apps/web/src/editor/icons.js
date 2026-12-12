@@ -2,6 +2,10 @@ import { t } from '../ui/i18n.mjs';
 
 // A single stroke-based icon family shared by toolbar and contextual actions.
 const paths = {
+  error:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9 9l6 6m0-6-6 6',
+  warning:'m12 3 10 17H2L12 3ZM12 9v5m0 2v1',
+  info:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6m0-10v1',
+  suggestion:'M9 18h6m-5 3h4M9 15c0-3-3-3-3-7a6 6 0 0 1 12 0c0 4-3 4-3 7Z',
   ban:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM5.6 5.6l12.8 12.8',
   drag:'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',
   chevronUp:'M6 15l6-6 6 6',
@@ -110,6 +114,9 @@ const paths = {
   replace:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3',
   replaceAll:'M4 7h12l-3-3m3 3-3 3M20 17H8l3-3m-3 3 3 3M6 21h12',
   close:'M6 6l12 12M18 6 6 18',
+  windowMinimize:'M5 12h14',
+  windowMaximize:'M5 5h14v14H5Z',
+  windowRestore:'M8 8V4h12v12h-4M4 8h12v12H4Z',
   selectObjects:'M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5zM9 9h6v6H9z',
   stylePane:'M5 4v16M9 7h10M9 12h10M9 17h7',
   superscript:'M3 5h7M6.5 5v9M18 5v5m-3-2.5 3 3 3-3',

@@ -686,7 +686,8 @@ test('keeps declaration records identical across line endings and lexical traps'
   const tuples = text => packageDeclarations(text).map(r => [r.name, r.optionsRaw, r.opaque]);
   const expected = [
     ['inputenc', 'utf8', false], ['fontenc', 'utf8', false], ['fix-cm', null, false],
-    ['after-escaped-percent', null, false], ['draftwatermark', null, true], ['graphicx', null, false],
+    ['after-escaped-percent', null, false], ['hidden-in-group', null, false],
+    ['draftwatermark', null, true], ['graphicx', null, false],
   ];
   assert.deepEqual(tuples(lines.join('\n')), expected);
   assert.deepEqual(tuples(lines.join('\r\n')), expected);

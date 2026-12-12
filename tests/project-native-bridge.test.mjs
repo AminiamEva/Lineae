@@ -72,3 +72,20 @@ test('native file handles read current disk bytes and forward exact write precon
  await writer.write(original);await writer.close();
  assert.equal(calls.at(-1).args.contents,original);
 });
+
+test('macOS resize refreshes the caption and ignores an older AppKit measurement',async()=>{
+  const sizes=[],writes=[],listeners={};
+  const window={__TAURI_INTERNALS__:{invoke(command){
+    if(command==='macos_titlebar_height')return new Promise(resolve=>sizes.push(resolve));
+    return Promise.resolve();
+  }},addEventListener(name,fn){listeners[name]=fn;}};
+  const document={documentElement:{style:{setProperty:(name,value)=>writes.push([name,value])}}};
+  vm.runInNewContext(source,{window,document,navigator:{platform:'MacIntel'},HTMLAnchorElement:class{},console});
+  const titled=window.lineaeDesktop.setTitle('draft.tex',false);
+  await new Promise(setImmediate);
+  const resized=listeners.resize();
+  assert.equal(sizes.length,2);
+  sizes[1](32);await resized;
+  sizes[0](28);await titled;
+  assert.deepEqual(writes,[['--desktop-titlebar-height','32px']]);
+});

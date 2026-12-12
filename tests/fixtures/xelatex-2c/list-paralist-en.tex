@@ -1,0 +1,54 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{paralist}
+\begin{document}
+\section{Paralist compact and paragraph lists}
+Regular paragraph before the compact lists.
+
+\begin{compactitem}
+	\item CompactItemOne carries a long English line so its continuation reaches the right margin and the next item follows without the class item glue.
+	\item CompactItemTwo.
+\end{compactitem}
+
+Between compact lists.
+
+\begin{compactenum}
+	\item CompactEnumOne.
+	\item CompactEnumTwo with a nested compact list:
+	\begin{compactenum}
+		\item NestedCompactAlpha.
+		\item NestedCompactBeta.
+	\end{compactenum}
+\end{compactenum}
+
+\begin{asparaenum}
+	\item AsparaItemOne starts its own paragraph and its continuation line is not indented.
+	\item AsparaItemTwo is the next separate paragraph.
+\end{asparaenum}
+
+In paragraph before inline: \begin{inparaenum}\item InparaOne,\item InparaTwo,\item InparaThree\end{inparaenum} and after inline.
+
+\begin{compactenum}[(a)]
+	\item LabelledCompactOne keeps the optional label template.
+	\item LabelledCompactTwo.
+\end{compactenum}
+
+\begin{compactitem}[$\star$]
+	\item StarCompactItem.
+\end{compactitem}
+
+\newpage
+After a page break the compact list continues.
+\begin{compactenum}
+	\item CompactPageOne.
+	\item CompactPageTwo.
+	\item CompactPageThree.
+	\item CompactPageFour.
+	\item CompactPageFive.
+	\item CompactPageSix.
+	\item CompactPageSeven.
+	\item CompactPageEight.
+	\item CompactPageNine.
+	\item CompactPageTen.
+\end{compactenum}
+\end{document}

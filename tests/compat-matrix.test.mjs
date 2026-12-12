@@ -4,6 +4,8 @@ import {readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/latex/blocks.mjs';
+import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
+import {bodyColorContext,colorContext} from '../apps/web/latex/colors.mjs';
 import {sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
 import {mathDocumentSource,mathEditorSource} from '../apps/web/latex/math-environments.mjs';
 import {xeMathOptions} from '../apps/web/src/typesetting/paragraph-parameters.mjs';
@@ -132,6 +134,9 @@ test('XeLaTeX package parameters consume literal options and preserve unmapped A
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
+  'xelatex-2c/footnote-bottom-en.tex',             // rule-only figure remains Raw
+  'xelatex-2c/inline-alignment-en.tex',           // grouped paragraph alignment remains Raw
+  'xelatex-extabular.tex',                        // unknown environment between ordinary paragraphs
   'appendix-step10-alone.tex',            // appendices scope stays source-backed with Raw example
   'appendix-step10-article.tex',
   'appendix-step10-book.tex',
@@ -152,6 +157,12 @@ const EXPECTED_MIXED = new Set([
   'xelatex-references/environments/E074-reference.tex', // custom comment-based environment stays Raw
   'xelatex-references/environments/E324-refcontext.tex', // bibliography scope stays source-backed
   'xelatex-references/environments/E619-references.tex', // custom bibliography stays source-backed
+  // Block 2A fixtures declare theorems in their preamble; this matrix imports
+  // without that index, so their declared environments and replay stay Raw
+  // here while the acceptance test loads the declarations first.
+  'xelatex-2a/amsart-theorems.tex',
+  'xelatex-2a/ctex-theorems.tex',
+  'xelatex-2a/ntheorem-symbol.tex',
   'custom-step14-heading.tex',
   'custom-step14-keepfromtoc.tex',
   'custom-step14-parag.tex',
@@ -182,7 +193,30 @@ const EXPECTED_RAW = new Set([
   'custom-step14-para.tex',                        // provider unresolved in project chain
   'custom-step14-prepareformargin.tex',            // KOMA local example, Raw
   'titlepage-textpos-step11.tex',                  // titlepage-level textpos sample
+  'chinese/block-2d-collcell-raw.tex',             // unknown collectcell display macro stays Raw
+  'chinese/block-2d-desctabular.tex',              // standalone sample lacks scrguide.cls
+  'chinese/block-2d-tabls-makecell.tex',            // pinned TeX package combination fails
+  'chinese/block-2d-tabu-longtabu-x.tex',          // pinned TeX package combination fails
+  'chinese/block-2d-tabu-negative.tex',            // pinned tabu rejects this negative X coefficient
+  'chinese/block-2d-tabu-rowcolor.tex',            // row paint requires the unsupported package path
+  'chinese/block-2d-tabu-spread-x.tex',            // pinned tabu rejects spread with X
+  'chinese/block-2d-tabu-vertical.tex',            // unsupported X vertical alignment
+  'chinese/block-2d-threeparttable-raw.tex',       // nested unsupported table content
 ]);
+
+// The XeLaTeX corpus uses the same definition-aware path as the editor.
+// The remaining fixtures exercise the engine-neutral fallback.
+function corpusNodes(label, parsed) {
+  if (!label.startsWith('chinese/') && !label.startsWith('xelatex-2c/') && label !== 'xelatex-extabular.tex')
+    return parsed.blocks.flatMap(raw => importBlocks(raw));
+  const environmentDefinitions = loadEnvironmentDefinitions(parsed.start);
+  let colors = colorContext(parsed.start, environmentDefinitions.packages);
+  return parsed.blocks.flatMap(block => {
+    const nodes = importBlocks(block, {engine: 'xelatex', environmentDefinitions, colors});
+    colors = bodyColorContext(block, colors);
+    return nodes;
+  });
+}
 
 const fixtures = resolve('tests/fixtures');
 function walk(dir) {
@@ -198,12 +232,13 @@ function walk(dir) {
 
 test('every corpus fixture keeps its documented handling tier', () => {
   const tiers = {structured: 0, mixed: 0, raw: 0};
+  const mismatches = [];
   for (const file of walk(fixtures)) {
     const label = relative(fixtures, file).replace(/\\/g, '/');
     const source = readFileSync(file, 'utf8');
     const parsed = parseDocument(source) ?? parseDocument(source, {fragment: true});
     assert.ok(parsed, label + ': parses');
-    const nodes = parsed.blocks.flatMap(raw => importBlocks(raw));
+    const nodes = corpusNodes(label, parsed);
     if (label === 'source-fidelity/adjacent-minipage.tex') {
       const box = nodes.find(node => node.attrs?.latexEnvironment === 'minipage');
       assert.equal(box?.attrs.atomicBox, true);
@@ -213,15 +248,10 @@ test('every corpus fixture keeps its documented handling tier', () => {
     const raw = nodes.filter(node => node.type === 'raw').length;
     const tier = raw === 0 ? 'structured' : raw === nodes.length ? 'raw' : 'mixed';
     tiers[tier]++;
-    if (EXPECTED_MIXED.has(label)) {
-      assert.equal(tier, 'mixed', label + ': expected mixed import, got ' + tier);
-    } else if (EXPECTED_RAW.has(label)) {
-      assert.equal(tier, 'raw', label + ': expected fully Raw import, got ' + tier);
-    } else {
-      assert.notEqual(tier, 'raw', label + ': must not degrade to fully Raw');
-      assert.equal(tier, 'structured', label + ': expected fully structured import, got ' + tier);
-    }
+    const expected = EXPECTED_MIXED.has(label) ? 'mixed' : EXPECTED_RAW.has(label) ? 'raw' : 'structured';
+    if (tier !== expected) mismatches.push(label + ': expected ' + expected + ', got ' + tier);
   }
+  assert.deepEqual(mismatches, [], 'corpus fixtures keep their documented handling tier');
   assert.equal(tiers.raw, EXPECTED_RAW.size, 'the fully-Raw set is exactly the documented one');
   assert.equal(tiers.mixed, EXPECTED_MIXED.size, 'the mixed set is exactly the documented one');
   console.log('corpus tiers: ' + JSON.stringify(tiers));

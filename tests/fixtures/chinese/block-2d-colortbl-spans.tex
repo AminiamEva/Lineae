@@ -1,0 +1,19 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[table]{xcolor}
+\usepackage{multirow}
+\usepackage{booktabs}
+\definecolor{LineaeYellow}{rgb}{1,1,0}
+\rowcolors{2}{green}{LineaeYellow}
+\begin{document}
+\begin{tabular}{@{}p{90pt} l p{80pt} p{48pt}@{}}
+\toprule
+\cellcolor{red}\multirow{2}{=}{中文单元格} & English cell & 中文 English $\alpha$ & $E=mc^2$ \\
+ & Another & Mixed & $x+y$ \\
+\hiderowcolors
+短句 & Wrap & Mixed & $a+b$ \\
+\showrowcolors
+混排 & End & English & $p+q$ \\
+\bottomrule
+\end{tabular}
+\end{document}

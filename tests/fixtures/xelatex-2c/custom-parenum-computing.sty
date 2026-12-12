@@ -1,0 +1,8 @@
+% Exact parenum definition from books/gitlab/hefferon-toc/src/computing.cls:105-110.
+\RequirePackage[inline]{enumitem}
+\newenvironment{parenum}{%
+  \begin{enumerate*}[label=(\arabic*),
+                     before=\unskip{\nobreak\ \mbox{}}]%
+}{%
+  \end{enumerate*}
+}

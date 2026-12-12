@@ -1,0 +1,26 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{multirow}
+\begin{document}
+\begin{tabular}{@{}l l p{88pt}@{}}
+\multicolumn{2}{@{}l}{\multirow[c]{2}{*}{中文单元格}} & English cell \\
+ & & 中文 English $\alpha$ \\ % keep covered cells and this comment
+One & Second & \\
+Two & Fourth & \\
+Three & Last & \multirow[c]{-2.5}{=}{Negative} \\
+\end{tabular}
+
+\begin{tabularx}{250pt}{@{}X l@{}}
+\multirow[t]{2}[0]{67pt}[2pt]{Mixed 中文 $E=mc^2$} & English cell \\
+ & 中文单元格 \\
+Another & 中文 English $\alpha$ \\
+\end{tabularx}
+
+\begin{longtable}{lp{88pt}}
+\multirow[b]{2}{*}{Longtable} & English cell \\
+ & 中文单元格 \\
+Mixed & 中文 English $\alpha$ and $E=mc^2$ \\
+\end{longtable}
+\end{document}
