@@ -31,7 +31,8 @@ window.addEventListener('load', async () => {
     if(!title||!caption.querySelector('.ribbon-tabs')||await desktopWindow.isDecorated()!==isMac){
       throw new Error('the ribbon is not integrated with the desktop title bar');
     }
-    if(!isMac){
+    // Linux smoke runs under Xvfb without a window manager.
+    if(/^Win/.test(navigator.platform)){
       const maximize=caption.querySelector('[data-window-action=maximize]');
       const initial=await desktopWindow.isMaximized();
       for(const expected of [!initial,initial]){
