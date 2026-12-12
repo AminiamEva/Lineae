@@ -175,7 +175,7 @@ async function checkPunctuationEndMarks(page) {
 (async()=>{
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({headless:true});
  try{
- const page=await browser.newPage({viewport:{width:1600,height:1100}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+ const page=await browser.newPage({viewport:{width:1600,height:1100},locale:'en-US'}),errors=[];page.on('pageerror',error=>errors.push(error.message));
  await openXeReference(page,'http://127.0.0.1:'+server.address().port);
  const reference=JSON.parse(await readFile('tests/fixtures/paragraph-layout/xelatex-reference.json','utf8'));
  for(const fixture of reference.cases){

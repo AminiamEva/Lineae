@@ -3,7 +3,7 @@ import {environmentEnd} from './tblr.mjs';
 function hasNumberedCaption(attrs) {
   if(attrs.caption===null || attrs.caption===undefined)return false;
   const source=attrs.figureSource??attrs.tblr?.source??attrs.tabularx?.source;
-  const opening=typeof source==='string'?/^\s*\\begin\{((?:figure|table)\*?)\}/.exec(source):null;
+  const opening=typeof source==='string'?/^\s*\\begin\{((?:figure|table|sidewaysfigure|sidewaystable)\*?)\}/.exec(source):null;
   const closing=opening?environmentEnd(source,source.indexOf('\\begin'),opening[1]):null;
   if(closing) {
     const body=source.slice(opening[0].length,closing.start);
@@ -16,8 +16,79 @@ import {counterProfile,formatCounter} from './counter-profile.mjs';
 import {theoremNames,theoremHeading} from './theorem.mjs';
 import {headingOutline} from './heading-numbering.mjs';
 import {resolveChineseProfile} from './chinese-profile.mjs';
+import {pifontLabelCode} from './list-numbering.mjs';
 import {numberedMathRows} from './math-environments.mjs';
 import {isAppendixEnvironmentNode} from './appendix-package.mjs';
+import {subfigureConfiguration,subfigureLabel,subfigureSubref} from './subfigure-model.mjs';
+import {floatTypeConfiguration} from './table-floats.mjs';
+
+function childrenOf(node) {
+  if(typeof node?.forEach==='function') {
+    const children=[];
+    node.forEach((child,offset)=>children.push({node:child,offset}));
+    return children;
+  }
+  if(Array.isArray(node?.content)) return node.content.map((child,offset)=>({node:child,offset}));
+  return [];
+}
+
+function floatKindFor(node) {
+  if(node.type?.name==='table') return node.attrs?.floatType??node.attrs?.floatKind??'table';
+  if(['documentImage','subfigures'].includes(node.type?.name)) return node.attrs?.floatType??node.attrs?.floatKind??'figure';
+  return null;
+}
+
+function continuedFloat(node) {
+  if(node.attrs?.continuedFloat===true) return true;
+  const source=node.attrs?.figureSource??node.attrs?.floatSource?.body??node.attrs?.source??'';
+  return /(^|[^A-Za-z])\\ContinuedFloat(?![A-Za-z])/.test(String(source??''));
+}
+
+const LIST_CONTAINER_TYPES=new Set(['orderedList','bulletList','descriptionList']);
+function itemCounterText(style,value){
+  const number=Math.trunc(Number(value)||0);
+  if(style==='alph'||style==='Alph'){
+    let n=Math.max(1,number),text='';
+    while(n>0){const digit=(n-1)%26;text=String.fromCharCode((style==='Alph'?65:97)+digit)+text;n=Math.floor((n-1)/26);}
+    return text;
+  }
+  if(style==='roman'||style==='Roman'){
+    let n=Math.max(0,number),text='';
+    for(const [amount,symbol] of [[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],
+      [50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']]){
+      while(n>=amount){text+=symbol;n-=amount;}
+    }
+    return style==='Roman'?text.toUpperCase():text;
+  }
+  return String(number);
+}
+
+// An enumitem ref can mix the enclosing counters with the item counter, e.g.
+// shortcuts.sty's ref=\textup{\thedefinition.\alph*}. Resolve only the
+// counters and formatting commands the model already owns; unknown control
+// sequences stay opaque rather than being guessed.
+function listRefText(template,ordinal,counters,profile,appendix){
+  if(template==null)return null;
+  let text=String(template);
+  text=text.replace(/\\the([A-Za-z]+)/g,(_,name)=>formatCounter(name,{...counters},profile,appendix));
+  text=text.replace(/\\(arabic|alph|Alph|roman|Roman)\s*\*/g,
+    (_,style)=>itemCounterText(style,ordinal));
+  text=text.replace(/\\(?:textup|textnormal|textrm|textsf|texttt|textmd|textbf|textit|emph|mathrm|operatorname)\s*\{/g,'{');
+  text=text.replace(/\\(?:,|;|:|!|quad|qquad| )/g,' ');
+  text=text.replace(/~|\$/g,' ');
+  text=text.replace(/[{}]/g,'');
+  text=text.replace(/\\([A-Za-z@]+)\s*/g,(match,name)=>name===' '?' ':'');
+  return text.replace(/\s+/g,' ').trim();
+}
+
+function listStartValue(node){
+  const own=node.attrs?.start;
+  if(Number.isFinite(own))return own;
+  const start=node.attrs?.enumitem?.start;
+  if(start?.kind==='literal')return start.value;
+  return 1;
+}
+
 // \qedhere moves the mark into the last math or list line; the tail symbol
 // must then stay off. It can live in a math block's source or in prose.
 function hasQedhere(node){
@@ -32,12 +103,24 @@ function hasQedhere(node){
 const cache=new WeakMap();
 export function documentNumbers(doc){
  if(cache.has(doc))return cache.get(doc);
- const profile=counterProfile(doc.attrs?.layoutPreamble??''),headings=new Map(headingOutline(doc).map(item=>[item.position,item]));
- // ctex localizes the proof head; keep it in one place with the other names.
- profile.proofName=resolveChineseProfile({preamble:doc.attrs?.layoutPreamble??''}).names.proofname??null;
- const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0},profile.initialCounters??{}),objects=new Map(),labels=[];let appendix=false;
+ const preamble=doc.attrs?.layoutPreamble??'';
+ const profile=counterProfile(preamble),headings=new Map(headingOutline(doc).map(item=>[item.position,item]));
+ profile.proofName=resolveChineseProfile({preamble}).names.proofname??null;
+ const counters=Object.assign({chapter:0,section:0,subsection:0,subsubsection:0,equation:0,figure:0,table:0},profile.initialCounters??{}),objects=new Map(),labels=[],subAssignments=new WeakMap();let appendix=false;
+ const floatTypes=Object.fromEntries(floatTypeConfiguration(preamble,{chapters:profile.chapters}).types);
+ for(const [name,declaration] of Object.entries(floatTypes)){
+  if(declaration.opaque)continue;
+  const counter=declaration.counter??name;
+  counters[name]??=0;
+  counters[counter]??=0;
+  if(declaration.within)profile.resets[counter]=declaration.within;
+ }
+ profile.formats.subfigure??='\\alph{subfigure}';
+ profile.formats.subtable??='\\alph{subtable}';
+ const subConfig=subfigureConfiguration(preamble);
  const primary=profile.chapters?'chapter':'section';
  const scopes=[];
+ const listScopes=[];
  const inside=(parent,target)=>{for(let node=parent;node;node=node.parent)if(node===target)return true;return false;};
  const restoreScopes=parent=>{
   while(scopes.length&&!inside(parent,scopes[scopes.length-1].node)){
@@ -46,6 +129,13 @@ export function documentNumbers(doc){
    if(scope.hadFormat)profile.formats[primary]=scope.savedFormat;
    else delete profile.formats[primary];
    appendix=scope.savedAppendix;
+  }
+ };
+ const restoreListScopes=position=>{
+  while(listScopes.length){
+   const scope=listScopes[listScopes.length-1];
+   if(position>=scope.start&&position<scope.end)break;
+   listScopes.pop();
   }
  };
  const record=details=>({number:null,page:null,title:'',kind:'label',type:'label',anchor:null,position:null,...details});
@@ -64,6 +154,31 @@ export function documentNumbers(doc){
  };
  doc.descendants((node,position,parent)=>{
   restoreScopes(parent);
+  restoreListScopes(position);
+  if(LIST_CONTAINER_TYPES.has(node.type.name)){
+   const variant=node.attrs?.listVariant;
+   const ref=node.attrs?.enumitem?.ref??null;
+   const pifont=variant?.kind==='pifont'?variant:null;
+   const ordered=node.type.name==='orderedList'&&(ref?.template!=null||Boolean(pifont?.auto));
+   listScopes.push({node,ordered,template:ref?.template??null,
+     ordinal:listStartValue(node)-1,pifont,
+     start:position+1,end:position+1+node.content.size});
+  }else if((node.type.name==='listItem'||node.type.name==='descriptionItem')&&parent){
+   const state=listScopes[listScopes.length-1];
+   if(state&&state.node===parent&&state.ordered&&node.attrs?.itemLabel==null){
+    // \item[explicit] prints the given label without stepping the counter.
+    state.ordinal++;
+    if(state.pifont){
+     const code=pifontLabelCode(state.pifont,state.ordinal);
+     current=record({number:null,title:'',kind:'item',type:'item',position,
+       symbol:code==null?null:{font:state.pifont.font,code}});
+    }else if(state.template!=null){
+     const number=listRefText(state.template,state.ordinal,counters,profile,appendix);
+     current=record({number,title:'',kind:'item',type:'item',position,
+       anchor:number?`item.${number}`:null});
+    }
+   }
+  }
   if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
   if(node.type.name==='appendixStart'){appendix=true;delete profile.formats[primary];counters[primary]=0;counters.section=0;if(!profile.chapters)counters.subsection=0;return false;}
   if(isAppendixEnvironmentNode(node)){
@@ -145,14 +260,78 @@ export function documentNumbers(doc){
      current=record({number,title:node.attrs.latex,kind:'equation',type:'equation',anchor:number?`equation.${number}`:null,position});add(row.label??(row.index===(node.attrs.labelRow??0)?node.attrs.label:null),current);return {...row,number};
     });objects.set(position,{kind:'equation',rows});
    }
-   const kind=node.type.name==='table'?'table':['documentImage','subfigures'].includes(node.type.name)?'figure':null;
+   const kind=floatKindFor(node);
    if(kind&&parent?.type.name!=='subfigures'){
     const numbered=hasNumberedCaption(node.attrs)&&node.attrs.captionNumbered!==false&&node.attrs.captionStarred!==true;
-    const number=numbered?formatCounter(kind,{...counters,[kind]:++counters[kind]},profile,appendix):null;
+    const continued=continuedFloat(node);
+    let number=null;
+    const declaration=floatTypes[kind];
+    const counter=declaration?.opaque?kind:declaration?.counter??kind;
+    const longtable=node.attrs?.longtable?.environment==='longtable';
+    if(longtable)counters[counter]=(counters[counter]??0)+1;
+    if(numbered){
+     if(!continued&&!longtable)counters[counter]=(counters[counter]??0)+1;
+     number=formatCounter(counter,{...counters},profile,appendix);
+    }
     current=record({number,title:node.attrs.caption??node.attrs.path??'',kind,type:kind,anchor:number?`${kind}.${number}`:null,position});
     if(numbered)objects.set(position,current);add(node.attrs.label,current);
+    if(node.type.name==='subfigures'){
+     if(node.attrs?.floatRow&&node.attrs?.floatRowIndependent){
+      // floatrow (not subfloatrow) puts independent floats in one row: every
+      // numbered box steps the owner counter, while subfloatrow shares the
+      // subfigure/subtable counters below.
+      let childOffset=1;
+      for(const {node:child} of childrenOf(node)){
+       const childPosition=position+childOffset;
+       const childNumbered=child.attrs?.captionEnabled!==false &&
+         child.attrs?.caption!==null && child.attrs?.caption!==undefined &&
+         child.attrs?.captionNumbered!==false;
+       let childNumber=null;
+       if(childNumbered){
+        if(!continued)counters[kind]=(counters[kind]??0)+1;
+        childNumber=child.attrs?.captionStarred?null:formatCounter(kind,{...counters},profile,appendix);
+       }
+       const childObject=record({number:childNumber,title:child.attrs?.caption??'',kind,type:kind,
+         anchor:childNumber?`${kind}.${childNumber}`:null,position:childPosition});
+       if(childNumbered){
+        objects.set(childPosition,childObject);
+        add(child.attrs?.label,childObject);
+       }
+       childOffset+=child.nodeSize??2;
+      }
+     }else{
+      const subKind=kind==='table'?'subtable':'subfigure';
+      if(!continued)counters[subKind]=0;
+      const parentNumber=number??(counters[kind]>0?formatCounter(kind,{...counters},profile,appendix):null);
+      const everyChildCounts=subConfig.implementation!=='subcaption';
+      for(const {node:child} of childrenOf(node)){
+       const childNumbered=child.attrs?.captionEnabled!==false &&
+         child.attrs?.caption!==null && child.attrs?.caption!==undefined &&
+         child.attrs?.captionNumbered!==false;
+       if(everyChildCounts||childNumbered)counters[subKind]=(counters[subKind]??0)+1;
+       if(!counters[subKind])continue;
+       const subNumber=formatCounter(subKind,{...counters},profile,appendix);
+       const subLabel=subfigureLabel(subConfig,subNumber);
+       const subRef=subfigureSubref(subConfig,subNumber);
+       const childNumber=parentNumber===null?null:parentNumber+(subConfig.implementation==='subfigure'?subLabel:subNumber);
+       subAssignments.set(child,record({number:childNumber,title:child.attrs?.caption??'',kind:subKind,type:subKind,
+         anchor:`${subKind}.${parentNumber??counters[kind]}.${subNumber}`,
+         subNumber,subLabel,subRef,parentNumber,parentKind:kind}));
+      }
+     }
+    }
    }
-   if(node.type.name==='label'&&position>=mutedUntil)add(node.attrs.key,current.kind==='label'?{...current,position}:current);
+   if(parent?.type.name==='subfigures'&&subAssignments.has(node)){
+    const childObject={...subAssignments.get(node),position};
+    objects.set(position,childObject);
+    add(node.attrs?.label,childObject);
+    return false;
+   }
+   if(node.type.name==='label'&&position>=mutedUntil){
+     if(node.attrs?.command==='linelabel')
+       add(node.attrs.key,record({number:null,title:'',kind:'line',type:'line',position}));
+     else add(node.attrs.key,current.kind==='label'?{...current,position}:current);
+   }
  });
  const result={profile,headings,objects,labels};cache.set(doc,result);return result;
 }

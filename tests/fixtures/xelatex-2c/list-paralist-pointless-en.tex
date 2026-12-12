@@ -1,0 +1,27 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[pointlessenum,flushleft]{paralist}
+\begin{document}
+Pointless labels before.
+
+\begin{enumerate}
+	\item PointlessTopOne.
+	\item PointlessTopTwo.
+	      \begin{enumerate}
+		      \item PointlessNestedOne.
+		      \item PointlessNestedTwo.
+	      \end{enumerate}
+\end{enumerate}
+
+\begin{compactenum}
+	\item PointlessCompactOne.
+	\item PointlessCompactTwo.
+\end{compactenum}
+
+\begin{asparaenum}
+	\item PointlessAsparaOne.
+	\item PointlessAsparaTwo.
+\end{asparaenum}
+
+Inline: \begin{inparaenum}\item PointlessInlineOne,\item PointlessInlineTwo\end{inparaenum} done.
+\end{document}

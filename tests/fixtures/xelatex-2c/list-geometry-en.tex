@@ -1,0 +1,35 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumitem}
+\begin{document}
+Body text before the lists. Alpha beta gamma delta epsilon zeta eta theta iota
+kappa lambda mu nu xi omicron pi rho sigma tau upsilon.
+
+\begin{enumerate}[label=\textbf{(\alph*)},leftmargin=*,widest=b]
+	\item AlphaItem first paragraph with enough words to wrap onto a second line so
+	      the continuation returns to the body left edge. Alpha beta gamma delta.
+
+	      ContinuationAlpha paragraph inside the first item. Beta gamma delta epsilon
+	      zeta eta theta iota kappa lambda mu.
+	\item BetaItem second item with a nested list.
+	      \begin{enumerate}[label=\roman*.,leftmargin=*]
+		      \item NestedFirst roman item with mixed Latin words.
+		      \item NestedSecond roman item.
+	      \end{enumerate}
+	\item GammaItem third item text.
+	\item DeltaItem fourth item text.
+\end{enumerate}
+
+\begin{description}
+	\item[VeryLongLabelTextHere] DescriptionAlpha body follows a term that is wider
+	      than the default label box and overflows to the left.
+	\item[AB] DescriptionBeta short body.
+\end{description}
+
+\begin{enumerate}[leftmargin=2em,labelwidth=1em,align=left]
+	\item[(LongLabel)] LeftOverWide body starts after the natural label width.
+	\item[Q] LeftShort body starts close to the declared left margin.
+\end{enumerate}
+
+Closing paragraph after the lists.
+\end{document}

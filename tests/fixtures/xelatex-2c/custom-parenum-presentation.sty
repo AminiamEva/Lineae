@@ -1,0 +1,13 @@
+% Exact parenum definition from
+% books/gitlab/hefferon-toc/src/slides/presentation.sty:105-113. This project
+% loads beamer, so the same name is a manual inline item sequence, not an
+% enumitem enumerate*.
+\newenvironment{parenum}{%
+ \setbeamertemplate{enumerate item}{(\arabic{enumi})}
+ \let\par\relax%
+ \setcounter{enumi}{1}%
+ \def\item{\usebeamertemplate{enumerate  item} \stepcounter{enumi}}%
+ \leavevmode%
+}{%
+ \setcounter{enumi}{0}%
+}

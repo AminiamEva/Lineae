@@ -3,8 +3,12 @@
 tests/fixtures/chinese/** text eol=lf
 # Canonical TOC/LOF/LOT serialization is compared byte for byte.
 tests/fixtures/toc-lof-lot.tex text eol=lf
+# The titlesec browser test compares the CodeMirror text to the fixture bytes.
+tests/fixtures/xe-titlesec-shapes.tex text eol=lf
 # The desktop host compares the built-in writing sheet byte for byte.
 apps/desktop/src-tauri/src/default-writing-paper.tex text eol=lf
 # BUG-116 reproducer is a byte-exact copy of the stage-06 original.
 tests/fixtures/bug-116-original.tex -text
+# Block 2C step 2 compares CRLF definitions and bodies byte for byte.
+tests/fixtures/xelatex-2c/custom-env-crlf.tex -text
 apps/desktop/scripts/rtex-core.patch text eol=lf

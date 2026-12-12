@@ -1,0 +1,19 @@
+\documentclass{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage{pifont}
+\begin{document}
+\section{混排符号列表}
+混排段落 with Latin words before the lists.
+
+\begin{dinglist}{74}
+	\item MixedDingOne 中文混排。
+	\item MixedDingTwo with $x+y$ 与中文。
+\end{dinglist}
+
+\begin{Piautolist}{pzd}{'254}
+	\item MixedAutoOne 中文自动混排。\label{auto:mixed:one}
+	\item MixedAutoTwo with $z=1$。\label{auto:mixed:two}
+\end{Piautolist}
+
+引用：\ref{auto:mixed:one} 和 \ref{auto:mixed:two}。
+\end{document}

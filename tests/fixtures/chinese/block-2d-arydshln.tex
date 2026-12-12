@@ -1,0 +1,23 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{multirow}
+\usepackage{arydshln}
+\arrayrulecolor{red}
+\dashgapcolor{blue}
+\doublerulesepcolor{green}
+\setlength{\dashlinedash}{3pt}
+\setlength{\dashlinegap}{2pt}
+\begin{document}
+\begin{tabular}{:p{78pt};{2pt/3pt}p{72pt}p{60pt}|}
+\hdashline
+中文单元格 & English cell & $E=mc^2$ \\
+\cdashline{2-3}[2pt/1pt]
+中文 English $\alpha$ & B & Second \\
+\hline\hdashline[5pt/2pt]
+\multicolumn{2}{:l:}{Across} & Last \\
+\hdashline
+\end{tabular}
+\end{document}

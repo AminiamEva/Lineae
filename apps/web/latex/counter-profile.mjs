@@ -137,8 +137,8 @@ export function counterProfile(preamble='',engine){
   const lotDepth=[...source.matchAll(/\\setcounter\s*\{lotdepth\}\s*\{(-?\d+)\}/g)].at(-1);
   if(depth)profile.secnumdepth=Number(depth[1]);
   if(tocDepth)profile.tocdepth=Number(tocDepth[1]);
-  if(lofDepth)profile.lofdepth=Number(lofDepth[1]);
-  if(lotDepth)profile.lotdepth=Number(lotDepth[1]);
+  if(lofDepth){profile.lofdepth=Number(lofDepth[1]);profile.lofdepthExplicit=true;}
+  if(lotDepth){profile.lotdepth=Number(lotDepth[1]);profile.lotdepthExplicit=true;}
   return profile;
 }
 function roman(number){

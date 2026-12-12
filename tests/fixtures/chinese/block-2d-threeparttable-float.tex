@@ -1,0 +1,25 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\begin{document}
+\begin{table}
+	\centering
+	\begin{threeparttable}
+		\caption{Floating threeparttable 浮动容器}
+		\begin{tabular}{@{}ll@{}}
+			\toprule
+			中文单元格               & English cell \\
+			\midrule
+			混合 English\tnote{a} & $E=mc^2$     \\
+			\bottomrule
+		\end{tabular}
+		\begin{tablenotes}
+			\item[a] 浮动容器中的注释 a floating note.
+		\end{tablenotes}
+	\end{threeparttable}
+\end{table}
+\end{document}

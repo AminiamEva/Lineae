@@ -1,0 +1,55 @@
+\documentclass{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\newtheorem{definition}{Definition}
+\newlist{todolist}{itemize}{2}
+\setlist[todolist]{label=$\square$}
+\newlist{myenumerate}{enumerate}{4}
+\setlist[myenumerate,1]{label=(\arabic*)}
+\setlist[myenumerate,2]{label=(\Roman*)}
+\setlist[myenumerate,3]{label=(\Alph*)}
+\setlist[myenumerate,4]{label=(\roman*)}
+\newlist{defenum}{enumerate}{1}
+\setlist[defenum]{label=\alph*),ref=\textup{\thedefinition.\alph*}}
+\begin{document}
+\section{混排新列表计数器与引用}
+混排段落 with Latin words before the lists.
+
+\begin{todolist}
+	\item MixedTodoOne 中文待办。
+	\begin{todolist}
+		\item MixedTodoNested 中文嵌套待办。
+	\end{todolist}
+\end{todolist}
+
+\begin{myenumerate}
+	\item MixedLevelOne with $x+y$.
+	\begin{myenumerate}
+		\item MixedLevelTwo 中文层级二。
+		\begin{myenumerate}
+			\item MixedLevelThree with $z=1$.
+			\begin{myenumerate}
+				\item MixedLevelFour 中文层级四。\label{item:mixed:four}
+			\end{myenumerate}
+		\end{myenumerate}
+	\end{myenumerate}
+\end{myenumerate}
+
+\begin{definition}
+	\begin{defenum}
+		\item MixedDefAlpha 定义甲。\label{def:mixed:a}
+		\item MixedDefBeta.
+		\item MixedDefGamma.
+		\item MixedDefDelta.
+		\item MixedDefEpsilon.
+		\item MixedDefZeta.
+		\item MixedDefEta.
+		\item MixedDefTheta.
+		\item MixedDefIota.
+		\item MixedDefTenth 定义癸。\label{def:mixed:j}
+	\end{defenum}
+\end{definition}
+
+引用：\ref{def:mixed:a}、\ref{def:mixed:j} 与 \ref{item:mixed:four}。
+\end{document}

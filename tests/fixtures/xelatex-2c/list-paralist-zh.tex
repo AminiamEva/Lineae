@@ -1,0 +1,33 @@
+\documentclass{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage{paralist}
+\begin{document}
+\section{中文紧凑与段内列表}
+紧凑列表之前的中文段落。
+
+\begin{compactitem}
+	\item 中文紧凑项一，这一项有足够长的混排文字 ABC 用来观察续行与下一项之间的胶。
+	\item 中文紧凑项二。
+\end{compactitem}
+
+\begin{compactenum}
+	\item 中文紧凑枚举一。
+	\item 中文紧凑枚举二。
+	\begin{compactenum}
+		\item 嵌套中文紧凑甲。
+		\item 嵌套中文紧凑乙。
+	\end{compactenum}
+\end{compactenum}
+
+\begin{asparaenum}
+	\item 段式枚举项一开始独立段落，续行不缩进。
+	\item 段式枚举项二是另一段。
+\end{asparaenum}
+
+段内列表：\begin{inparaenum}\item 段内中文一，\item 段内中文二，\item 段内中文三\end{inparaenum} 之后继续。
+
+\begin{compactenum}[(一)]
+	\item 中文标签模板项一。
+	\item 中文标签模板项二。
+\end{compactenum}
+\end{document}

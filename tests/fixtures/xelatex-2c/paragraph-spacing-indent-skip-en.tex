@@ -1,0 +1,13 @@
+\documentclass[11pt]{article}
+\usepackage[indent,skip=3pt plus 1pt minus 1pt]{parskip}
+\begin{document}
+\section{Exact skip and retained indent}
+The first paragraph after the heading keeps the class paragraph indent while the paragraph skip is exactly three points plus one and minus one.
+
+A second paragraph verifies that the indent is not silently rewritten to a larger value.
+
+\begin{itemize}
+	\item A list item shows the package's list glue with the exact paragraph skip.
+	\item Another list item follows.
+\end{itemize}
+\end{document}

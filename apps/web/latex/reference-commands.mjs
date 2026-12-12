@@ -9,10 +9,12 @@ import {group,trivia,clean} from './tblr.mjs';
 //   text  - verbatim balanced content (links, names, files)
 const COMMANDS = {
   label:{kind:'label',args:['key'],star:false},
+  linelabel:{kind:'label',args:['key'],star:false},
   cite:{kind:'cite',args:['keys'],options:2},
   ref:{kind:'ref',args:['key']},
   pageref:{kind:'ref',args:['key']},
   eqref:{kind:'ref',args:['key'],star:false},
+  subref:{kind:'ref',args:['key']},
   autoref:{kind:'ref',args:['key']},
   nameref:{kind:'ref',args:['key']},
   Nameref:{kind:'ref',args:['key']},

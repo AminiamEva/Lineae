@@ -1,0 +1,30 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[shortlabels]{enumitem}
+\usepackage{amsmath}
+\begin{document}
+\section{Short labels}
+
+Short lower alpha:
+\begin{enumerate}[a)]
+	\item Alpha short item.
+	\item Beta short item.\label{item:short}
+\end{enumerate}
+
+Short upper alpha:
+\begin{enumerate}[(A)]
+	\item Upper alpha item.
+\end{enumerate}
+
+Short lower roman:
+\begin{enumerate}[i.]
+	\item Roman short item.
+\end{enumerate}
+
+Short decimal:
+\begin{enumerate}[1)]
+	\item Decimal short item.
+\end{enumerate}
+
+Reference to the short item is~\ref{item:short}.
+\end{document}

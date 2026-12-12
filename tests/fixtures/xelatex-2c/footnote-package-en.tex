@@ -1,0 +1,13 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{footnote}
+\begin{document}
+A minipage saves footnotes and prints them after the box.
+
+\begin{minipage}{0.8\linewidth}
+	Text inside the box\footnote{Footnote collected inside the minipage.} with
+	more words so the minipage is not empty.
+\end{minipage}
+
+Text after the box.
+\end{document}

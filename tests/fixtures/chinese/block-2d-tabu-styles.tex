@@ -1,0 +1,13 @@
+\documentclass{ctexart}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{tabu}
+\extrarowsep=1mm
+\tabulinesep=6pt
+\begin{document}
+\begin{tabu} to 250pt {|[2pt red]X[1,l]|X[1,c]|X[1,r]|}
+	\rowfont[c]\bfseries Header A & Header B     & Header C \\
+	中文                            & English cell & 混合 Mixed \\
+	$E=mc^2$                      & 公式           & 短        \\
+\end{tabu}
+\end{document}

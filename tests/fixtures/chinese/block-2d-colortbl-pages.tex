@@ -1,0 +1,35 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[paperwidth=340pt,paperheight=230pt,margin=40pt]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{longtable}
+\usepackage{booktabs}
+\definecolor{LineaeYellow}{rgb}{1,1,0}
+\definecolor{LineaeCyan}{rgb}{0,1,1}
+\begin{document}
+\begin{longtable}{p{90pt}p{100pt}}
+\toprule
+\rowcolor{red} First & 中文表头 \\
+\midrule
+\endfirsthead
+\toprule
+\rowcolor{LineaeCyan} Continued & 中文续表 \\
+\midrule
+\endhead
+\rowcolor{LineaeYellow} One & 中文单元格 \\
+Two & English cell \\
+Three & 中文 English $\alpha$ \\
+Four & $E=mc^2$ \\
+Five & Fifth row \\
+Six & Sixth row \\
+Seven & Seventh row \\
+Eight & Eighth row \\
+Nine & Ninth row \\
+\rowcolor{green} Ten & Tenth row \\
+Eleven & Eleventh row \\
+Twelve & Twelfth row \\
+Thirteen & Thirteenth row \\
+\rowcolor{LineaeYellow} Fourteen & Last row \\
+\bottomrule
+\end{longtable}
+\end{document}

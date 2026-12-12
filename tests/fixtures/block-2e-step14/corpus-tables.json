@@ -1,0 +1,102 @@
+{
+  "description": "Block 2E step 14 table-float subsets derived from the real corpus. Sources are float environments; the test wraps them with the recorded preamble. Origins cite the corpus file and line that supplied each construct.",
+  "placements": ["p", "t", "H", "b", "htbp", "!htbp", "tbp", "star", "default"],
+  "cases": [
+    {
+      "id": "table-p",
+      "origin": "data/paper/ctan/ctan-amsmath/package/amsmath/amsldoc.tex:518",
+      "preamble": "\\documentclass{article}\n\\usepackage{booktabs}\n",
+      "kind": "table",
+      "placement": "p",
+      "source": "\\begin{table}[p]\n\\caption[Short table]{Comparison 中文 English}\\label{tab:p}\n\\centering\n\\begin{tabular}{ll}\n\\toprule\nA & B \\\\\n\\midrule\n1 & 2 \\\\\n\\bottomrule\n\\end{tabular}\n\\end{table}"
+    },
+    {
+      "id": "table-star-t",
+      "origin": "data/paper/arxiv/arxiv-2611.23934/source/main.tex:85",
+      "preamble": "\\documentclass{article}\n",
+      "kind": "table",
+      "placement": "star",
+      "source": "\\begin{table*}[t]\n\\caption{Wide table 中文 English}\\label{tab:star}\n\\centering\n\\begin{tabular}{lll}\nA & B & C \\\\\n1 & 2 & 3 \\\\\n\\end{tabular}\n\\end{table*}"
+    },
+    {
+      "id": "table-t",
+      "origin": "data/paper/ctan/ctan-aastex/package/aastex/aastex701-sample.tex:288",
+      "preamble": "\\documentclass{article}\n",
+      "kind": "table",
+      "placement": "t",
+      "source": "\\begin{table}[t]\n\\centering\n\\caption{Top table 中文 English}\\label{tab:t}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}"
+    },
+    {
+      "id": "table-H",
+      "origin": "data/books/gitlab/hefferon-toc/src/computing.cls:1064",
+      "preamble": "\\documentclass{article}\n",
+      "kind": "table",
+      "placement": "H",
+      "source": "\\begin{table}[H]\n\\centering\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\caption{Here table}\\label{tab:h}\n\\end{table}"
+    },
+    {
+      "id": "table-b",
+      "origin": "data/paper/ctan/ctan-floatrow/package/floatrow/frsample03.tex:1",
+      "preamble": "\\documentclass{article}\n",
+      "kind": "table",
+      "placement": "b",
+      "source": "\\begin{table}[b]\n\\centering\n\\caption{Bottom table}\\label{tab:b}\n\\renewcommand{\\arraystretch}{1.2}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}"
+    },
+    {
+      "id": "table-htbp",
+      "origin": "data/paper/ctan/ctan-koma-script/package/koma-script/doc/common-footnotes-en.tex:1",
+      "preamble": "\\documentclass{article}\n",
+      "kind": "table",
+      "placement": "!htbp",
+      "source": "\\begin{table}[!htbp]\n\\centering\n\\caption*{Unnumbered table}\\label{tab:u}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}"
+    },
+    {
+      "id": "table-tbp",
+      "origin": "data/paper/ctan/ctan-sidecap/package/sidecap/sc-test3.tex:1",
+      "preamble": "\\documentclass{article}\n",
+      "kind": "table",
+      "placement": "tbp",
+      "source": "\\begin{table}[tbp]\n\\centering\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\caption{Top-bottom-page table 中文}\\label{tab:tbp}\n\\end{table}"
+    },
+    {
+      "id": "table-default",
+      "origin": "data/paper/ctan/ctan-booktabs/package/booktabs/booktabs.dtx:1",
+      "preamble": "\\documentclass{article}\n\\usepackage{booktabs}\n",
+      "kind": "table",
+      "placement": "default",
+      "source": "\\begin{table}\n\\centering\n\\caption{Default table}\\label{tab:default}\n\\begin{tabular}{lcr}\n\\toprule\nleft & center & right \\\\\n\\midrule\n1 & 2 & 3 \\\\\n\\bottomrule\n\\end{tabular}\n\\end{table}"
+    },
+    {
+      "id": "table-sideways",
+      "origin": "data/paper/ctan/ctan-rotating/package/graphics/rotex.tex:294",
+      "preamble": "\\documentclass{article}\n\\usepackage{rotating}\n",
+      "kind": "table",
+      "placement": "tbp",
+      "source": "\\begin{sidewaystable}[tbp]\n\\centering\n\\begin{tabular}{ll}a & b \\\\\n\\end{tabular}\n\\caption{Rotated table 中文}\\label{tab:rot}\n\\end{sidewaystable}"
+    },
+    {
+      "id": "table-sc",
+      "origin": "data/paper/ctan/ctan-sidecap/package/sidecap/sc-test2.tex:1",
+      "preamble": "\\documentclass{article}\n\\usepackage{sidecap}\n",
+      "kind": "table",
+      "placement": "tbp",
+      "source": "\\begin{SCtable}[50][tbp]\n\\centering\n\\begin{tabular}{ll}一&二\\\\三&四\\\\\\end{tabular}\n\\caption{侧标题 Tab caption 中文 mixed.}\\label{tab:sc}\n\\end{SCtable}"
+    },
+    {
+      "id": "table-tblr",
+      "origin": "data/paper/ctan/ctan-tabularray/package/tabularray/tabularray.pdf:1",
+      "preamble": "\\documentclass{article}\n\\usepackage{tabularray}\n",
+      "kind": "table",
+      "placement": "htbp",
+      "source": "\\begin{table}[htbp]\n\\centering\n\\begin{tblr}{X[l]X[c]}\nA & B \\\\\n1 & 2 \\\\\n\\end{tblr}\n\\caption{Tblr float 中文}\\label{tab:tblr}\n\\end{table}"
+    },
+    {
+      "id": "table-raw-resizebox",
+      "origin": "data/paper/ctan/ctan-graphicx/package/graphics/grfguide.tex:1",
+      "preamble": "\\documentclass{article}\n",
+      "kind": "raw",
+      "placement": "h",
+      "source": "\\begin{table}[h]\n\\caption{T}\n\\resizebox{\\linewidth}{!}{\\begin{tabular}{ll}A & B \\\\\\\\ \\end{tabular}}\n\\end{table}"
+    }
+  ]
+}

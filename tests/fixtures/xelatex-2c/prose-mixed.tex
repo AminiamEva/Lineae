@@ -1,0 +1,40 @@
+\documentclass[11pt]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[shortlabels,inline]{enumitem}
+\usepackage[perpage,symbol*,para,multiple]{footmisc}
+\usepackage[onehalfspacing,nodisplayskipstretch]{setspace}
+\usepackage{multicol}
+\begin{document}
+\section{Mixed CJK and Latin prose}
+
+This paragraph mixes Chinese 标点符号 with Latin words and numbers 12345 so the
+CJK--Latin glue and the Latin interword space are both visible. 中文句子继续
+增长，Alpha beta gamma delta epsilon zeta eta theta 穿插出现，最后以中文标点
+结束。重复这段混排文字，以获得足够长的行和真实的换行位置。
+
+\begin{enumerate}[label=\textbf{(\alph*)},start=2]
+	\item 混排列表项 mixed item with $x_1+x_2$ inline math.
+	\item 第二个 mixed item with a nested list.
+	      \begin{enumerate}[label=\roman*.,ref=\roman*]
+		      \item 嵌套 nested 罗马数字。
+	      \end{enumerate}
+\end{enumerate}
+
+Inline 列表：\begin{enumerate*}[label=(\arabic*)]\item 甲 alpha, \item 乙 beta, \item 丙 gamma\end{enumerate*} 保持同一段落。
+
+脚注 mixed footnote.\footnote{混排 symbol 脚注 with Latin words.}
+
+\begin{displaymath}
+	\int_0^1 x^2\,dx = \frac{1}{3}
+\end{displaymath}
+
+\newpage
+\begin{multicols}{2}
+	双栏 mixed prose continues with English words and 中文词语 so that both scripts
+	share the same column measure. Alpha beta gamma delta epsilon zeta eta theta
+	iota kappa lambda mu 混排 during the whole paragraph. 再重复一遍，以确保达到
+	分页和栏边界。
+\end{multicols}
+
+Final paragraph 回到整行宽度。
+\end{document}

@@ -1,0 +1,50 @@
+\documentclass[UTF8]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[inline]{enumitem}
+\newenvironment{liste}{\begin{enumerate}}{\end{enumerate}}
+\newenvironment{alphenumerate}{\begin{enumerate}[label=\textup{(\alph*)}]}{\end{enumerate}}
+\newenvironment{enumialphparenastyle}{%
+  \begingroup%
+  \def\labelenumi{\textrm{(\alph{enumi})}}%
+}{%
+  \endgroup%
+}
+\begin{document}
+
+\section{自定义环境定义}
+
+中文段落用于检查自定义环境容器是否只替换被编辑的范围，并保持环境前后的
+原始字节。甲乙丙丁戊己庚辛壬癸，子丑寅卯辰巳午未申酉戌亥。
+
+\begin{liste}
+	\item 第一项中文内容，含行内公式 $a^2+b^2=c^2$。
+	\item 第二项中文内容，长度足以在版心内换行并保持正常段落断行。
+\end{liste}
+
+\begin{alphenumerate}
+	\item 字母编号第一项。
+	\item 字母编号第二项。
+\end{alphenumerate}
+
+\begin{enumialphparenastyle}
+	分组文字在列表之前，行内公式 $x+y$ 仍可编辑。
+
+	\begin{enumerate}
+		\item 分组内的甲项。
+		\item 分组内的乙项。
+	\end{enumerate}
+\end{enumialphparenastyle}
+
+\begin{displaymath}
+	\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+\end{displaymath}
+
+\newpage
+分页之后，同一组定义仍应正常工作。
+
+\begin{liste}
+	\item 第二页第一项。
+	\item 第二页第二项。
+\end{liste}
+
+\end{document}

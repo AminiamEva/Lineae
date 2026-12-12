@@ -1896,13 +1896,19 @@ A & B \\
     await imageNode.getByRole('button',{name:/plot\.png/}).click();
     await (await chooser).setFiles({name:'plot.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9kAAAAASUVORK5CYII=','base64')});
     await imageNode.locator('img').waitFor({state:'visible'});
-    assert.equal(await imageNode.locator('.document-image-frame').evaluate(frame=>frame.style.width),'50%');
+    assert.ok(await imageNode.evaluate(figure=>{
+      const editor=figure.closest('.ProseMirror');
+      return Math.abs(figure.querySelector('.document-image-frame').offsetWidth-editor.clientWidth/2)<1;
+    }),'The graphic uses half the TeX text width');
     await imageNode.click();
     await page.locator('.ribbon-tabs [data-group=image]').click();
     await page.locator('.image-tools .image-line select').first().selectOption('cm');
     await page.locator('.image-tools .image-line input').first().fill('6');
     await page.locator('.image-tools .image-line input').first().dispatchEvent('change');
-    assert.equal(await imageNode.locator('.document-image-frame').evaluate(frame=>frame.style.width),'6cm');
+    await page.waitForFunction(()=>{
+      const frame=document.querySelector('figure.document-image .document-image-frame');
+      return frame&&Math.abs(frame.offsetWidth-6*96/2.54)<1;
+    });
     await importSource('');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='');
     await paper.locator('p').click();

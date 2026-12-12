@@ -1,4 +1,5 @@
 import {sourceStructure,staticCommands} from '../../latex/source-structure.mjs';
+import {inlinePackageConfiguration,paragraphPackageConfiguration} from '../../latex/packages.mjs';
 import {KAI_MING_PUNCT,LONG_PUNCT,MIDDLE_PUNCT} from './cjk-characters.mjs';
 
 export function usesCtex(preamble, commands = [...sourceStructure(preamble)].filter(t => t.topLevel && t.kind === 'command')) {
@@ -282,13 +283,41 @@ export function paragraphParameters(source,base=null,staticOnly=false){
  const spacing=matches(/\\(nonfrenchspacing|frenchspacing)\b/g).at(-1)?.[1];
  const value=(key,found)=>found!==undefined?found:base?.[key]!==undefined?base[key]:PARAGRAPH_DEFAULTS[key];
  const emergencyGlue=glue('emergencystretch');
- const result={...(base??{})};
+ // parskip rewrites \parfillskip before the first paragraph. A later explicit
+ // \parfillskip assignment wins; otherwise the package leaves 0pt plus 1fil
+ // (no parfill), 30pt plus 1fil (bare parfill) or the given width.
+ const packageSpacing=paragraphPackageConfiguration(text);
+ let parfillskip=glue('parfillskip');
+ if(!parfillskip&&packageSpacing.parskip.loaded){
+  const parfill=packageSpacing.parskip.parfill;
+  parfillskip={width:parfill.present?(parfill.value==null?'30pt':parfill.value):'0pt',
+   stretch:'1fil',shrink:'0pt'};
+ }
+  parfillskip??=base?.parfillskip??{width:'0pt',stretch:'1fil',shrink:'0pt'};
+  // The inline packages change paragraph defaults globally. Reuse the package
+  // scan paragraphPackageConfiguration already performed; a paragraph-level
+  // overlay source has no declarations, so keep the resolved base.
+  const resolvedInline=packageSpacing.inline??inlinePackageConfiguration(text);
+  const inlineLoaded=resolvedInline.ragged2e.loaded||resolvedInline.hyphenat.loaded||
+    resolvedInline.ulem.loaded||resolvedInline.soul.loaded||resolvedInline.embrac.loaded||
+    resolvedInline.lettrine.loaded;
+  const inlinePackages=inlineLoaded||!base?.inlinePackages?resolvedInline:base.inlinePackages;
+  const result={...(base??{})};
  for(const [key,name] of Object.entries({pretolerance:'pretolerance',tolerance:'tolerance',linePenalty:'linepenalty',hyphenPenalty:'hyphenpenalty',adjDemerits:'adjdemerits',doubleHyphenDemerits:'doublehyphendemerits',finalHyphenDemerits:'finalhyphendemerits',leftHyphenMin:'lefthyphenmin',rightHyphenMin:'righthyphenmin'}))result[key]=value(key,read(name));
  result.frenchSpacing=spacing===undefined?value('frenchSpacing',undefined):spacing==='frenchspacing';
  result.spaceSkip=value('spaceSkip',glue('spaceskip'));
  result.emergency=value('emergency',emergencyGlue?.width);
- result.exceptions=exceptions;
- return result;
+  result.parfillskip=parfillskip;
+  result.exceptions=exceptions;
+  result.inlinePackages=inlinePackages;
+  // ragged2e[document] installs \RaggedRight at \begin{document}; paragraphs
+  // without an explicit alignment use that document default. An explicit
+  // paragraph \justifying still wins at the call site.
+  result.defaultAlign=inlinePackages.ragged2e.defaultAlign;
+  // hyphenat[ none ] sets \hyphenpenalty and \exhyphenpenalty to 10000 for the
+  // whole document. Explicit discretionary breaks (\hyp, \-) are unaffected.
+  result.hyphenationDisabled=inlinePackages.hyphenat.none;
+  return result;
 }
 // babel/polyglossia names that select the same pattern set. All English
 // variants map to the one hyphenation dictionary the browser layout has; every

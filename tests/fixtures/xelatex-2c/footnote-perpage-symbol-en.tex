@@ -1,0 +1,16 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[perpage,symbol*,para,multiple]{footmisc}
+\begin{document}
+\section{Per-page symbol footnotes}
+
+English prose with a first note\footnote{First per-page symbol note.} and a
+second note directly after it\footnote{Second per-page symbol note.} followed by
+ordinary words. A later note\footnote{Third per-page symbol note on the same page.}
+closes the paragraph.
+
+The next page repeats the sequence so that the per-page reset is observable.
+\newpage
+New page prose with a fresh note\footnote{Fourth note resets the per-page counter.}
+and another\footnote{Fifth note resets the per-page counter.} before the end.
+\end{document}
