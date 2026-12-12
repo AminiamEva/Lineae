@@ -75,7 +75,7 @@ function canonicalChild(parent,child,index,children) {
   if (child.type === 'paragraph') {
     value = value.replace(/^[ \t]+/, '').replace(/([ \t]+)(\r?\n(?:\r?\n)?)$/, '$2');
   }
-  if(child.attrs?.environmentSource){
+  if(child.attrs?.environmentSource||child.attrs?.multicolumnSource){
     const body=value.trimEnd();
     const eol=/\r\n|\r|\n/.exec(body)?.[0]??'\n';
     return body+eol+eol;

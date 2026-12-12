@@ -134,6 +134,9 @@ test('XeLaTeX package parameters consume literal options and preserve unmapped A
 //   mixed             — some blocks import structurally, others degrade to Raw
 //   raw preserved     — every block degrades to Raw (bytes still preserved)
 const EXPECTED_MIXED = new Set([
+  'xelatex-2c/footnote-bottom-en.tex',             // rule-only figure remains Raw
+  'xelatex-2c/inline-alignment-en.tex',           // grouped paragraph alignment remains Raw
+  'xelatex-extabular.tex',                        // unknown environment between ordinary paragraphs
   'appendix-step10-alone.tex',            // appendices scope stays source-backed with Raw example
   'appendix-step10-article.tex',
   'appendix-step10-book.tex',
@@ -185,13 +188,21 @@ const EXPECTED_RAW = new Set([
   'custom-step14-prepareformargin.tex',            // KOMA local example, Raw
   'titlepage-textpos-step11.tex',                  // titlepage-level textpos sample
   'chinese/block-2d-collcell-raw.tex',             // unknown collectcell display macro stays Raw
+  'chinese/block-2d-desctabular.tex',              // standalone sample lacks scrguide.cls
+  'chinese/block-2d-tabls-makecell.tex',            // pinned TeX package combination fails
+  'chinese/block-2d-tabu-longtabu-x.tex',          // pinned TeX package combination fails
+  'chinese/block-2d-tabu-negative.tex',            // pinned tabu rejects this negative X coefficient
+  'chinese/block-2d-tabu-rowcolor.tex',            // row paint requires the unsupported package path
+  'chinese/block-2d-tabu-spread-x.tex',            // pinned tabu rejects spread with X
+  'chinese/block-2d-tabu-vertical.tex',            // unsupported X vertical alignment
+  'chinese/block-2d-threeparttable-raw.tex',       // nested unsupported table content
 ]);
 
-// The Chinese corpus is compiled by XeLaTeX (see chinese-xelatex.spec.mjs), so
-// its blocks must import through the same definition-aware path the editor
-// uses. The remaining fixtures exercise the engine-neutral fallback.
+// The XeLaTeX corpus uses the same definition-aware path as the editor.
+// The remaining fixtures exercise the engine-neutral fallback.
 function corpusNodes(label, parsed) {
-  if (!label.startsWith('chinese/')) return parsed.blocks.flatMap(raw => importBlocks(raw));
+  if (!label.startsWith('chinese/') && !label.startsWith('xelatex-2c/') && label !== 'xelatex-extabular.tex')
+    return parsed.blocks.flatMap(raw => importBlocks(raw));
   const environmentDefinitions = loadEnvironmentDefinitions(parsed.start);
   let colors = colorContext(parsed.start, environmentDefinitions.packages);
   return parsed.blocks.flatMap(block => {
@@ -215,6 +226,7 @@ function walk(dir) {
 
 test('every corpus fixture keeps its documented handling tier', () => {
   const tiers = {structured: 0, mixed: 0, raw: 0};
+  const mismatches = [];
   for (const file of walk(fixtures)) {
     const label = relative(fixtures, file).replace(/\\/g, '/');
     const source = readFileSync(file, 'utf8');
@@ -230,15 +242,10 @@ test('every corpus fixture keeps its documented handling tier', () => {
     const raw = nodes.filter(node => node.type === 'raw').length;
     const tier = raw === 0 ? 'structured' : raw === nodes.length ? 'raw' : 'mixed';
     tiers[tier]++;
-    if (EXPECTED_MIXED.has(label)) {
-      assert.equal(tier, 'mixed', label + ': expected mixed import, got ' + tier);
-    } else if (EXPECTED_RAW.has(label)) {
-      assert.equal(tier, 'raw', label + ': expected fully Raw import, got ' + tier);
-    } else {
-      assert.notEqual(tier, 'raw', label + ': must not degrade to fully Raw');
-      assert.equal(tier, 'structured', label + ': expected fully structured import, got ' + tier);
-    }
+    const expected = EXPECTED_MIXED.has(label) ? 'mixed' : EXPECTED_RAW.has(label) ? 'raw' : 'structured';
+    if (tier !== expected) mismatches.push(label + ': expected ' + expected + ', got ' + tier);
   }
+  assert.deepEqual(mismatches, [], 'corpus fixtures keep their documented handling tier');
   assert.equal(tiers.raw, EXPECTED_RAW.size, 'the fully-Raw set is exactly the documented one');
   assert.equal(tiers.mixed, EXPECTED_MIXED.size, 'the mixed set is exactly the documented one');
   console.log('corpus tiers: ' + JSON.stringify(tiers));

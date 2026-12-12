@@ -23,7 +23,7 @@ const fixtures = resolve('tests/fixtures');
 // re-derive their inner spelling — the byte fixpoint covers those bytes.
 const SOURCE_CARRIER_ATTRS = ['floatSource', 'tblr', 'tabularx', 'longtable', 'environmentSource',
   'figureSource', 'imageSource', 'graphicsOptions', 'listingSource', 'ruleSource', 'labelSource',
-  'sourceCommand', 'tikzSource'];
+  'sourceCommand', 'tikzSource', 'multicolumnSource'];
 function normalized(nodes) {
   const sortMarks = marks => [...(marks ?? [])].sort((a, b) => String(a.type).localeCompare(String(b.type)));
   const sameMarks = (a, b) => JSON.stringify(sortMarks(a)) === JSON.stringify(sortMarks(b));
@@ -37,7 +37,7 @@ function normalized(nodes) {
     return glyph?.length === 1 && escapeText(glyph) === '\\' + mark.attrs.name + '{}' ? mark : null;
   };
   const foldCommands = marks => (marks ?? []).filter(mark => !glyphCommand(mark));
-  const walk = node => {
+  const walk = (node, styleIds = new Map()) => {
     const clone = JSON.parse(JSON.stringify(node));
     for (const key of SOURCE_CARRIER_ATTRS) delete clone?.attrs?.[key];
     // Raw edge EOL runs belong to separators, not content.
@@ -46,7 +46,18 @@ function normalized(nodes) {
         .replace(/^[ \t]*(?:\r?\n[ \t]*)+/, '')
         .replace(/(?:[ \t]*\r?\n[ \t]*)+$/, '');
     }
-    if (clone?.type === 'text') clone.marks = foldCommands(clone.marks);
+    if (clone?.type === 'text') {
+      clone.marks = foldCommands(clone.marks);
+      // IDs are source offsets. Preserve which runs share a style group
+      // while allowing canonical whitespace to shift its offset.
+      for (const mark of clone.marks) {
+        if (mark.type !== 'latexStyle') continue;
+        for (const entry of mark.attrs.stack) {
+          if (!styleIds.has(entry.id)) styleIds.set(entry.id, styleIds.size);
+          entry.id = styleIds.get(entry.id);
+        }
+      }
+    }
     // Under booktabs the serializer re-derives top/mid/bottom rules from the
     // booktabs flag and row count, so their import position is not content.
     if (clone?.type === 'table' && clone.attrs?.booktabs) {
@@ -58,7 +69,8 @@ function normalized(nodes) {
     }
     if (Array.isArray(clone.content)) {
       const merged = [];
-      for (const child of clone.content.map(walk)) {
+      const childStyleIds = new Map();
+      for (const child of clone.content.map(child => walk(child, childStyleIds))) {
         const last = merged.at(-1);
         if (child?.type === 'text' && last?.type === 'text' && sameMarks(last.marks, child.marks)) {
           last.text += child.text;
@@ -71,7 +83,7 @@ function normalized(nodes) {
     }
     return clone;
   };
-  return nodes.map(walk);
+  return nodes.map(node => walk(node));
 }
 
 function walk(dir) {
