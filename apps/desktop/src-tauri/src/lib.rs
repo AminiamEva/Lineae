@@ -331,7 +331,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = window
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(12.0, 9.0));
+        .traffic_light_position(tauri::LogicalPosition::new(16.0, 14.0));
     #[cfg(target_os = "macos")]
     let window = if native_smoke || legacy_smoke {
         // Start below the available screen size on small CI displays.
@@ -416,6 +416,8 @@ pub fn run() {
             enable_close_confirmation,
             close_main_window,
             quit_app,
+            #[cfg(target_os = "macos")]
+            window_layout::macos_titlebar_height,
             window_layout::window_action,
             pick_save_tex,
             write_tex,

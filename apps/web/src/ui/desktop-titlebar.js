@@ -24,6 +24,12 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
   tabRow.before(caption);
   caption.append(file,tabRow,end);
 
+  if (desktop.isMac) {
+    desktop.macosTitlebarHeight().then(height => {
+      if (height > 0) caption.style.setProperty('--desktop-titlebar-height', `${height}px`);
+    }).catch(console.error);
+  }
+
   function setTitle(name,dirty) {
     title.textContent=title.title=name||'Lineae';
     dirtyMark.hidden=!dirty;

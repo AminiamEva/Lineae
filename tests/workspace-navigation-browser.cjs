@@ -193,6 +193,28 @@ async function templateCards(container){
   assert.equal(await dirtyTitle.isVisible(),true);
   assert.equal(await caption.locator('.desktop-file-title + .ribbon-tab-row .ribbon-tabs[data-pill]').count(),1);
   await verifyCaptionLayout();
+  const desktopRibbon=desktop.locator('header[data-desktop-chrome] .ribbon');
+  for(const colorScheme of ['light','dark']){
+    await desktop.emulateMedia({colorScheme});
+    await desktop.waitForFunction(scheme=>document.documentElement.dataset.theme===scheme,colorScheme);
+    const appearance=await desktopRibbon.evaluate(ribbon=>{
+      const header=ribbon.closest('header');
+      const caption=ribbon.querySelector('.desktop-titlebar').getBoundingClientRect();
+      const commands=ribbon.querySelector(':scope > .tools:not([hidden])').getBoundingClientRect();
+      const shell=getComputedStyle(ribbon,'::before');
+      return {
+        continuous:getComputedStyle(header).backgroundColor===getComputedStyle(document.documentElement).backgroundColor,
+        detached:commands.top>caption.bottom && commands.left>0 && commands.right<innerWidth,
+        capsule:shell.content!=='none' && parseFloat(shell.borderRadius)>=commands.height/2 && shell.boxShadow!=='none',
+      };
+    });
+    assert.deepEqual(appearance,{continuous:true,detached:true,capsule:true},colorScheme+' desktop chrome');
+  }
+  await desktop.emulateMedia({colorScheme:'light'});
+  await caption.locator('#toolbar-collapse').click();
+  assert.equal(await desktopRibbon.evaluate(ribbon=>getComputedStyle(ribbon,'::before').content),'none',
+    'Collapsing the toolbar removes the command capsule');
+  await revealToolbar(desktop);
   assert.equal(await caption.locator('.desktop-titlebar-drag[data-tauri-drag-region]').count(),1);
   assert.equal(await caption.locator('button[data-tauri-drag-region]').count(),0);
   await caption.getByRole('button',{name:'Maximize',exact:true}).click();
