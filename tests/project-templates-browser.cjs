@@ -1,4 +1,4 @@
-const {openFileRibbon}=require('./workspace-ui-helpers.cjs');
+const {openFileRibbon,decodeTemplateCovers}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const {createServer}=require('node:http');
 const {readFile}=require('node:fs/promises');
@@ -124,7 +124,11 @@ const server=createServer(async(req,res)=>{
     }));
     assert.equal(tiles.length,catalog.templates.length+2);
     assert.ok(Math.abs(tiles[0].width/tiles[0].height-198/207)<0.001,'Cover panels match the design proportions');
-    assert.ok(tiles.every(({width,height})=>width===tiles[0].width&&height===tiles[0].height),'Both template groups use the same card size');
+    // Equal fractional grid tracks can differ by one Chromium layout unit.
+    const layoutUnit=1/64;
+    assert.ok(tiles.every(({width,height})=>
+      Math.abs(width-tiles[0].width)<=layoutUnit && Math.abs(height-tiles[0].height)<=layoutUnit
+    ),'Both template groups use the same card size');
     await page.setViewportSize({width:390,height:620});
     const mobileLayout=await start.evaluate(dialog=>{
       const body=dialog.querySelector('.start-library-panel');
@@ -139,18 +143,11 @@ const server=createServer(async(req,res)=>{
     await page.setViewportSize({width:1440,height:1000});
     const firstRow=['business-plan-zh','formal-letter-en','technical-manual-zh','critical-reading-zh','physics-lab-zh'];
     const recommended=[...firstRow.map(id=>catalog.templates.find(t=>t.id===id)),...catalog.templates.filter(t=>!firstRow.includes(t.id))];
-    const cards=await templates.evaluateAll(async nodes=>{
-      // Include offscreen covers in this asset check even when the grid defers them.
-      await Promise.all(nodes.map(node=>{
-        const img=node.querySelector('img');
-        img.loading='eager';
-        return img.decode();
-      }));
-      return nodes.map(node=>{
+    await decodeTemplateCovers(templates);
+    const cards=await templates.evaluateAll(nodes=>nodes.map(node=>{
       const image=node.querySelector('img');
       return [node.dataset.templateId,node.querySelector('.start-tile-name').textContent,image.getAttribute('src'),image.naturalWidth];
-      });
-    });
+    }));
     assert.deepEqual(cards.map(([id])=>id),recommended.map(template=>template.id),'Start page lists the project catalog');
     for(const [id,,src,width] of cards){
       const template=catalog.templates.find(entry=>entry.id===id);

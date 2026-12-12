@@ -48,6 +48,11 @@
 #start-page[open] { display: flex; flex-direction: column; overflow: hidden; }
 #start-page [hidden] { display: none !important; }
 #start-page *, #start-page *::before { box-sizing: border-box; }
+#start-page .start-identity[data-tauri-drag-region] {
+  display: flex;
+  align-items: center;
+  flex: 0 0 var(--desktop-titlebar-height,36px);
+}
 #start-page .start-surface {
   display: grid;
   flex: 1;

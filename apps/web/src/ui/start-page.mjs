@@ -15,12 +15,14 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
   const dialog=document.createElement('dialog');
   dialog.id='start-page';
   dialog.setAttribute('aria-label','Lineae');
+  const caption=document.createElement('div');
+  caption.className='start-identity';
   const surface=document.createElement('div');
   surface.className='start-surface';
   const status=document.createElement('p');
   status.className='start-message';
   status.setAttribute('role','status');
-  dialog.append(surface,status);
+  dialog.append(caption,surface,status);
   document.body.append(dialog);
   let generation=0;
   let busy=false;
@@ -182,7 +184,7 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     dialog.showModal();
     if(library)templates.show();
     else focusAction('blank');
-    onShow?.();
+    onShow?.(caption);
   }
   function finish() {
     if(!dialog.open)return;

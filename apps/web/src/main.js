@@ -7693,8 +7693,8 @@ startPage=installStartPage({
   openFile:requestOpenDocument,
   openProject:()=>projectExplorer.openProject(),
   createProject:(template)=>projectExplorer.openProject('create',template),
-  onShow:()=>{
-    toolbarController.desktop?.mountInStartPage(startPage.dialog.querySelector('.start-identity'));
+  onShow:caption=>{
+    toolbarController.desktop?.mountInStartPage(caption);
     scheduleDesktopTitle();
   },
   onClose:()=>{

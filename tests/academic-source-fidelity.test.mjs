@@ -45,3 +45,13 @@ test('consecutive equation environments do not capture the paragraph between the
   assert.equal(nodes[1].content[0].text.trim(),'Middle prose.');
   assert.equal(nodes[2].attrs.latex.trim(),'c=d');
 });
+
+test('editing prose after a CRLF proof preserves the proof and all line endings', () => {
+  const source = ['\\begin{document}', '\\begin{proof}', 'A premise.', '\\end{proof}',
+    'After $x$ comes prose.', '\\end{document}'].join('\r\n');
+  const doc = {type:'doc', content:parseDocument(source).blocks.flatMap(importBlocks)};
+  const projection = sourceProjection(source, doc);
+  doc.content.at(-1).content.at(-1).text += ' More.';
+  const at = source.indexOf('prose.') + 'prose.'.length;
+  assert.deepEqual(richSourceChanges(projection, doc, {editProse:true}), [{from:at,to:at,insert:' More.'}]);
+});

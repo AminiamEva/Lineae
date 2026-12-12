@@ -1,4 +1,4 @@
-const {revealToolbar,openFileRibbon,revealRibbonControl,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {decodeTemplateCovers,revealToolbar,openFileRibbon,revealRibbonControl,createTreeEntry}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const installMockNativeTex=require('./native-math/mock-bridge.cjs');
 const {createServer}=require('node:http');
@@ -13,7 +13,7 @@ const server=createServer(async(req,res)=>{
 });
 async function templateCards(container,selector='[data-template-id]'){
  const cards=container.locator(selector);
- await cards.locator('img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+ await decodeTemplateCovers(cards);
  return cards.evaluateAll(nodes=>nodes.map(card=>[card.dataset.templateId,card.textContent,card.querySelector('img').getAttribute('src')]));
 }
 (async()=>{
@@ -78,8 +78,8 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.equal(await page.locator('dialog[open]').count(),0,'The File tab stays in the editor');
   await fileRibbon.locator('#open-start-page').click();
   await startPage.locator('[data-start-action=library]').click();
-  assert.deepEqual((await templateCards(startPage,'[data-kind=file]')).map(([id])=>id),['report-xetex','book-xetex'],'Start page keeps the document templates');
   await startPage.locator('[data-kind=project]').first().waitFor();
+  assert.deepEqual((await templateCards(startPage,'[data-kind=file]')).map(([id])=>id),['report-xetex','book-xetex'],'Start page keeps the document templates');
   const catalog=JSON.parse(await readFile(resolve(root,'templates/projects/catalog.json'),'utf8'));
   const firstRow=['business-plan-zh','formal-letter-en','technical-manual-zh','critical-reading-zh','physics-lab-zh'];
   const recommended=[...firstRow.map(id=>catalog.templates.find(t=>t.id===id)),...catalog.templates.filter(t=>!firstRow.includes(t.id))];
