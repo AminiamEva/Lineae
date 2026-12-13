@@ -1,4 +1,4 @@
-const {revealToolbar,openFileRibbon,revealRibbonControl,createTreeEntry}=require('./workspace-ui-helpers.cjs');
+const {decodeTemplateCovers,revealToolbar,openFileRibbon,revealRibbonControl,createTreeEntry}=require('./workspace-ui-helpers.cjs');
 const {chromium}=require('playwright');
 const installMockNativeTex=require('./native-math/mock-bridge.cjs');
 const {createServer}=require('node:http');
@@ -11,9 +11,9 @@ const server=createServer(async(req,res)=>{
  if(!path.startsWith(root+sep))return res.writeHead(403).end();
  try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png'}[extname(path)]??'application/octet-stream');res.end(await readFile(path));}catch{res.writeHead(404).end();}
 });
-async function templateCards(container){
- const cards=container.locator('[data-template-id]');
- await cards.locator('img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+async function templateCards(container,selector='[data-template-id]'){
+ const cards=container.locator(selector);
+ await decodeTemplateCovers(cards);
  return cards.evaluateAll(nodes=>nodes.map(card=>[card.dataset.templateId,card.textContent,card.querySelector('img').getAttribute('src')]));
 }
 (async()=>{
@@ -24,6 +24,7 @@ async function templateCards(container){
   await page.locator('.ProseMirror').waitFor();
   const ribbon=page.locator('header .ribbon');
   await ribbon.waitFor();
+  assert.equal(await ribbon.locator('.desktop-titlebar').count(),0);
   await page.evaluate(()=>document.fonts.ready);
   const shadowClip=await ribbon.evaluate(element=>{
     const bounds=element.getBoundingClientRect();
@@ -76,16 +77,23 @@ async function templateCards(container){
   const fileRibbon=await openFileRibbon(page);
   assert.equal(await page.locator('dialog[open]').count(),0,'The File tab stays in the editor');
   await fileRibbon.locator('#open-start-page').click();
-  assert.deepEqual((await templateCards(startPage.locator('#start-document-templates'))).map(([id])=>id),['report-xetex','book-xetex'],'Start page keeps the document templates');
-  const projectTemplates=startPage.locator('#start-project-templates');
-  await projectTemplates.locator('[data-template-id]').first().waitFor();
-  const catalog=await templateCards(projectTemplates);
-  assert.deepEqual(catalog.map(([id,,cover])=>[id,cover]),[
-    ['academic-paper-zh','assets/templates/projects/academic-paper-zh.png'],
+  await startPage.locator('[data-start-action=library]').click();
+  await startPage.locator('[data-kind=project]').first().waitFor();
+  assert.deepEqual((await templateCards(startPage,'[data-kind=file]')).map(([id])=>id),['report-xetex','book-xetex'],'Start page keeps the document templates');
+  const catalog=JSON.parse(await readFile(resolve(root,'templates/projects/catalog.json'),'utf8'));
+  const firstRow=['business-plan-zh','formal-letter-en','technical-manual-zh','critical-reading-zh','physics-lab-zh'];
+  const recommended=[...firstRow.map(id=>catalog.templates.find(t=>t.id===id)),...catalog.templates.filter(t=>!firstRow.includes(t.id))];
+  const cards=await templateCards(startPage,'[data-kind=project]');
+  assert.deepEqual(cards.map(([id,,cover])=>[id,cover]),recommended.map(template=>[template.id,template.language==='en'?template.preview:'assets/templates/editions/en/'+template.id+'.png']));
+  const covers=new Map(cards.map(([id,,cover])=>[id,cover]));
+  for(const [id,cover] of [
+    ['academic-paper-zh','assets/templates/editions/en/academic-paper-zh.png'],
     ['cs-lab-report','assets/templates/projects/cs-lab-report.png'],
-    ['thesis-multifile','assets/templates/projects/thesis-multifile.png'],
-    ['math-homework','assets/templates/projects/math-homework.png'],
-  ]);
+    ['thesis-multifile','assets/templates/editions/en/thesis-multifile.png'],
+    ['math-homework','assets/templates/editions/en/math-homework.png'],
+  ])assert.equal(covers.get(id),cover);
+  await page.keyboard.press('Escape');
+  assert.ok(await startPage.locator('[data-start-action=back]').isVisible());
   await page.keyboard.press('Escape');
   await startPage.waitFor({state:'hidden'});
   assert.match(await page.locator('.cm-content').textContent(),/Document typing/,'Leaving the start page preserves the source workspace');
@@ -118,22 +126,34 @@ async function templateCards(container){
   assert.deepEqual((await templateCards(addFiles)).map(([id,,cover])=>[id,cover]),[
     ['report-xetex','assets/templates/report-xetex.png'],['book-xetex','assets/templates/book-xetex.png'],
   ],'File templates remain available when adding a file');
+  await addFiles.getByRole('combobox',{name:'Document language'}).selectOption('zh');
+  assert.equal(await addFiles.locator('[data-template-id=report-xetex] img').getAttribute('src'),'assets/templates/editions/zh/report-xetex.png');
   await addFiles.locator('[data-template-id=report-xetex]').click();
   await page.locator('.project-file[data-path="report.tex"]').waitFor();
-  const report=await readFile(resolve(root,'templates/bare-report-xetex.tex'),'utf8');
+  const report=await readFile(resolve(root,'templates/editions/zh/report-xetex/bare-report-xetex.tex'),'utf8');
   assert.equal(await page.evaluate(async()=>(await (await folder.getFileHandle('report.tex')).getFile()).text()),report);
   await page.locator('#sidebar-includes>summary').click();await page.locator('#settings-open').click();
   assert.equal(await page.locator('[data-setting="interface.sidebar.includes"]').isChecked(),false,'Section state is stored in YAML');await page.locator('#settings-close').click();
   const ribbonBox=await page.locator('.floating-toolbar').boundingBox(),sidebarBox=await page.locator('#project-explorer').boundingBox();
-  assert.ok(Math.abs(ribbonBox.x+ribbonBox.width/2-(1440+sidebarBox.width)/2)<2,'Toolbar centered over editing surface');
+  assert.ok(ribbonBox.x<16&&Math.abs(1440-ribbonBox.width-2*ribbonBox.x)<2,'Web toolbar spans the viewport symmetrically with the sidebar open');
+  assert.ok(sidebarBox.y>ribbonBox.y+ribbonBox.height,'Sidebar starts below the toolbar');
   const desktop=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
   desktop.on('pageerror',e=>errors.push(e.message));
   await desktop.addInitScript(installMockNativeTex);
-  await desktop.addInitScript(()=>{
+  const finderName='An exceptionally long LaTeX document filename with enough words to exceed the available title bar width — 校订与排版示例.tex';
+  await desktop.addInitScript(finderName=>{
    window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
    window.startTitles=[];
+   window.minimizeRequests=0;
+   let maximized=false;
    window.lineaeDesktop={
     isMac:false,
+    windowControls:{
+     minimize:async()=>{window.minimizeRequests++;},
+     isMaximized:async()=>maximized,
+     toggleMaximize:async()=>{maximized=!maximized;},
+     close:async()=>window.closeRequest(),
+    },
     setTitle:async(name,dirty)=>startTitles.push({name,dirty}),
     onMenuAction:async fn=>{window.menuAction=fn;},
     onCloseRequested:async fn=>{window.closeRequest=fn;},
@@ -143,25 +163,123 @@ async function templateCards(container){
     async takeFinderDocument(){
      if(!new URLSearchParams(location.search).has('finder')||window.finderDelivered)return null;
      window.finderDelivered=true;
-     const name='finder.tex';
+     const name=finderName;
      const text='\\documentclass{article}\n\\begin{document}\nOpened from Finder\n\\end{document}\n';
      return {file:new File([text],name),handle:{name}};
     },
    };
    window.openAttempts=0;
    window.showOpenFilePicker=async()=>{openAttempts++;throw new DOMException('Cancelled','AbortError');};
-  });
+  },finderName);
   const url='http://127.0.0.1:'+server.address().port;
   await desktop.goto(url);
   await desktop.locator('#native-tex-toggle').waitFor({state:'attached'});
   assert.equal(await desktop.locator('#native-tex-toggle').getAttribute('data-engine'),'xe','A fresh desktop uses XeLaTeX');
   assert.equal(await desktop.locator('.ProseMirror').getAttribute('data-paragraph-profile'),'xelatex');
   assert.equal(await desktop.locator('#native-tex-preview').isVisible(),false);
-  await desktop.locator('#start-page[open]').waitFor();
+  const caption=desktop.locator('.desktop-titlebar');
+  const documentTitle=caption.locator('.desktop-document-title');
+  const dirtyTitle=caption.locator('.desktop-title-dirty');
+  async function verifyCaptionLayout() {
+    const geometry=await caption.evaluate(row=>{
+     const bounds=selector=>row.querySelector(selector).getBoundingClientRect();
+     const file=bounds('.desktop-file-title');
+     const tabs=bounds('.ribbon-tabs');
+     const close=bounds('[data-window-action=close]');
+     return {filenameBeforeTabs:file.right<=tabs.left,controlsAfterTabs:close.left>=tabs.right&&close.right<=innerWidth,
+      tabCenter:(tabs.left+tabs.right)/2,windowCenter:innerWidth/2};
+    });
+    assert.ok(geometry.filenameBeforeTabs&&geometry.controlsAfterTabs,'Filename and window controls stay on opposite sides of the tabs');
+    assert.ok(Math.abs(geometry.tabCenter-geometry.windowCenter)<=1,'The tabs sit at the center of the window');
+  }
+  const startDialog=desktop.locator('#start-page[open]');
+  const startGeometry=await startDialog.evaluate(dialog=>{
+    const caption=dialog.querySelector('.start-identity');
+    const rail=dialog.querySelector('.start-rail');
+    const tile=rail.querySelector('.start-nav button').getBoundingClientRect();
+    return {continuous:getComputedStyle(caption).backgroundColor===getComputedStyle(rail).backgroundColor,
+      square:Math.abs(tile.width-tile.height)<1,height:caption.getBoundingClientRect().height};
+  });
+  assert.ok(startGeometry.continuous&&startGeometry.square,'The Start Page caption flows into the square-button rail');
+  const launchAction=key=>startDialog.locator('[data-start-action="'+key+'"]');
+  const checkActionWidths=async()=>{
+    const [cancel,primary]=await Promise.all([launchAction('cancel').boundingBox(),startDialog.locator('footer button:last-child').boundingBox()]);
+    assert.equal(cancel.width,primary.width);
+  };
+  await checkActionWidths();
+  await launchAction('library-nav').click();
+  const templateSearch=startDialog.locator('.desk-tools input');
+  await launchAction('category-reports').click();
+  await templateSearch.fill('Report');
+  const reportTile=startDialog.locator('[data-template-id="report-xetex"]');
+  await reportTile.click();
+  assert.equal(await reportTile.getAttribute('aria-pressed'),'true');
+  await launchAction('confirm').click();
+  await startDialog.locator('[data-detail-back]').click();
+  assert.equal(await launchAction('category-reports').getAttribute('aria-pressed'),'true');
+  assert.equal(await templateSearch.inputValue(),'Report');
+  assert.equal(await reportTile.getAttribute('aria-pressed'),'true');
+  await launchAction('home').click();
+  assert.ok(await launchAction('blank-tile').isVisible(),'Clearing template search restores the blank document');
+  await desktop.evaluate(()=>localStorage.setItem('lineae:recent-documents:v1',JSON.stringify(
+    ['A','B'].map(id=>({id,name:id+'.tex',path:'/docs/'+id+'/'+id+'.tex',date:Date.now()})))));
+  await launchAction('recent').click();
+  await launchAction('favorite-0').click();
+  await launchAction('favorites').click();
+  assert.deepEqual(await startDialog.locator('.start-recent-name').allTextContents(),['A.tex']);
+  await launchAction('open-nav').click();
+  assert.ok(await startDialog.locator('.desk-browser aside').evaluate(el=>Math.abs(el.getBoundingClientRect().bottom-el.closest('.start-home').querySelector('footer').getBoundingClientRect().top)<1));
+  await launchAction('folder-2').click();
+  assert.deepEqual(await startDialog.locator('.start-recent-name').allTextContents(),['B.tex']);
+  await launchAction('recent-0').click();
+  assert.equal(await launchAction('confirm').innerText(),'Open');
+  await checkActionWidths();
+  await desktop.evaluate(()=>localStorage.removeItem('lineae:recent-documents:v1'));
+  const startMinimize=startDialog.getByRole('button',{name:'Minimize',exact:true});
+  await startMinimize.click();
+  assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
+  const controlBounds=()=>desktop.locator('[data-window-action=close]').boundingBox();
+  const startClose=await controlBounds();
+  assert.equal(startClose.x+startClose.width,1280);
   await desktop.keyboard.press('Escape');
+  assert.deepEqual(await controlBounds(),startClose);
   await desktop.locator('#start-page[open]').waitFor({state:'hidden'});
   assert.equal(await desktop.locator('dialog[open]').count(),0,'Dismissing the start page returns to the document');
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));
+  assert.equal(await documentTitle.textContent(),'lineae.tex');
+  assert.equal(await dirtyTitle.isVisible(),true);
+  assert.equal(await caption.locator('.desktop-file-title + .ribbon-tab-row .ribbon-tabs[data-pill]').count(),1);
+  await verifyCaptionLayout();
+  const desktopRibbon=desktop.locator('header[data-desktop-chrome] .ribbon');
+  for(const colorScheme of ['light','dark']){
+    await desktop.emulateMedia({colorScheme});
+    await desktop.waitForFunction(scheme=>document.documentElement.dataset.theme===scheme,colorScheme);
+    const appearance=await desktopRibbon.evaluate((ribbon,startHeight)=>{
+      const header=ribbon.closest('header');
+      const caption=ribbon.querySelector('.desktop-titlebar').getBoundingClientRect();
+      const commands=ribbon.querySelector(':scope > .tools:not([hidden])').getBoundingClientRect();
+      const shell=getComputedStyle(ribbon,'::before');
+      return {
+        continuous:getComputedStyle(header).backgroundColor===getComputedStyle(document.documentElement).backgroundColor,
+        detached:commands.top-caption.bottom>=0 && commands.top-caption.bottom<=5 && commands.left>0 && commands.right<innerWidth,
+        centered:Math.abs(ribbon.querySelector('.ribbon-tab-row').getBoundingClientRect().y+
+          ribbon.querySelector('.ribbon-tab-row').getBoundingClientRect().height/2-(caption.y+caption.height/2))<1,
+        sharedHeight:Math.abs(caption.height-startHeight)<1,
+        roundedPanel:shell.content!=='none' && parseFloat(shell.borderRadius)>0 && parseFloat(shell.borderRadius)<commands.height/2 && shell.boxShadow!=='none',
+      };
+    },startGeometry.height);
+    assert.deepEqual(appearance,{continuous:true,detached:true,centered:true,sharedHeight:true,roundedPanel:true},colorScheme+' desktop chrome');
+  }
+  await desktop.emulateMedia({colorScheme:'light'});
+  await caption.locator('#toolbar-collapse').click();
+  assert.equal(await desktopRibbon.evaluate(ribbon=>getComputedStyle(ribbon,'::before').content),'none',
+    'Collapsing the toolbar removes the command panel background');
+  await revealToolbar(desktop);
+  assert.equal(await caption.locator('.desktop-titlebar-drag[data-tauri-drag-region]').count(),1);
+  assert.equal(await caption.locator('button[data-tauri-drag-region]').count(),0);
+  await caption.getByRole('button',{name:'Maximize',exact:true}).click();
+  await caption.getByRole('button',{name:'Restore window',exact:true}).click();
+  await caption.getByRole('button',{name:'Maximize',exact:true}).waitFor();
   await desktop.locator('#settings-open').click();
   assert.equal(await desktop.locator('[data-setting="typesetting.defaultEngine"]').inputValue(),'xelatex');
   await desktop.locator('#settings-close').click();
@@ -202,6 +320,9 @@ async function templateCards(container){
   assert.ok(startBounds&&exportBounds&&startBounds.y+startBounds.height<=exportBounds.y,'Start page and Export PDF use separate rows');
   await desktop.setViewportSize({width:390,height:900});
   await desktop.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await verifyCaptionLayout();
+  await caption.getByRole('button',{name:'Scroll toolbar tabs right'}).click();
+  assert.ok(await caption.locator('.ribbon-tabs').evaluate(el=>el.scrollLeft>0));
   await revealRibbonControl(desktop,'file-document',exportPdf);
   assert.equal(await startControl.isVisible(),true,'Both commands are accessible from the narrow File ribbon');
   await desktop.keyboard.press('Escape');
@@ -217,27 +338,36 @@ async function templateCards(container){
   await desktop.locator('[data-source-mode=source]').click();
   const desktopSource=desktop.locator('.cm-content');
   await desktopSource.click();await desktop.keyboard.press('Control+End');await desktop.keyboard.insertText('% Keep this draft');
-  await desktop.evaluate(()=>{
-    window.exitRequests=0;
-    menuAction('new');
-  });
+  await desktop.evaluate(()=>{window.exitRequests=0;});
+  await caption.getByRole('button',{name:'Close window'}).click();
   const confirmation=desktop.locator('.save-changes-dialog[open]');
   await confirmation.waitFor();
-  await desktop.evaluate(()=>{closeRequest();menuAction('quit');});
+  await desktop.evaluate(()=>{closeRequest();menuAction('new');menuAction('quit');});
   await desktop.waitForTimeout(100);
   assert.match(await desktopSource.textContent(),/Keep this draft/,'Draft must survive while the desktop prompt is pending');
   assert.equal(await confirmation.count(),1);
   assert.equal(await desktop.evaluate(()=>exitRequests),0);
   await confirmation.locator('[data-save-choice=cancel]').click();
-  await desktopSource.press('End');await desktop.keyboard.insertText(' still editable');
-  assert.match(await desktopSource.textContent(),/Keep this draft still editable/);
+  assert.equal(await desktopSource.evaluate(el=>el.contains(document.activeElement)),true,'Cancel returns focus to the source editor');
+  assert.equal(await desktopSource.evaluate(el=>el.contains(document.getSelection().focusNode)),true,'The native typing range is back inside the source editor');
+  await desktop.keyboard.type(' still editable');
+  await desktop.waitForFunction(()=>document.querySelector('.cm-content')?.textContent.includes('Keep this draft still editable'));
   await desktop.evaluate(()=>menuAction('quit'));
   await confirmation.locator('[data-save-choice=discard]').click();
   await desktop.waitForFunction(()=>exitRequests===1);
 
   await desktop.goto(url+'/?finder=1&native-workspace=1');
   await desktop.locator('.ProseMirror').getByText('Opened from Finder',{exact:true}).waitFor({state:'attached'});
-  await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='finder.tex'&&!dirty));
+  await desktop.waitForFunction(finderName=>startTitles.some(({name,dirty})=>name===finderName&&!dirty),finderName);
+  assert.equal(await documentTitle.textContent(),finderName);
+  assert.equal(await documentTitle.getAttribute('title'),finderName);
+  assert.equal(await dirtyTitle.isVisible(),false);
+  assert.equal(await documentTitle.evaluate(el=>el.scrollWidth>el.clientWidth&&getComputedStyle(el).textOverflow==='ellipsis'),true);
+  await verifyCaptionLayout();
+  await desktop.setViewportSize({width:390,height:900});
+  await verifyCaptionLayout();
+  assert.ok(await documentTitle.evaluate(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth));
+  await desktop.setViewportSize({width:1280,height:900});
   const repeated='好了朱墨涵坏坏感觉没有那么'.repeat(40);
   const wrappedSource='\\documentclass[UTF8]{ctexart}\n\\usepackage[margin=22.3mm,paperwidth=12.2cm]{geometry}\n\\begin{document}\n前页\n\\newpage\n\n'+repeated+'\n\\end{document}';
   await desktop.locator('input#file').setInputFiles({name:'wrapped.tex',mimeType:'text/plain',buffer:Buffer.from(wrappedSource)});
@@ -284,6 +414,35 @@ async function templateCards(container){
   await fallback.locator('.ProseMirror').getByText('Browser file selection',{exact:true}).waitFor();
   assert.equal(await fallback.locator('input[type=file]').count(),1,'The editor reuses the local file chooser');
   await fallback.close();
+  const mac=await browser.newPage();
+  await mac.addInitScript(()=>Object.defineProperty(navigator,'platform',{value:'MacIntel'}));
+  await mac.goto(url);
+  await mac.locator('.rb-find').click();
+  assert.ok(await mac.locator('.document-find-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').borderRadius==='50%'),'macOS Find uses a leading circular close control');
+  const findPanel=mac.locator('.document-find');
+  assert.equal(await findPanel.evaluate(el=>getComputedStyle(el).animationName),'workspace-panel-enter');
+  assert.equal(await mac.locator('.document-find-close').evaluate(el=>getComputedStyle(el,'::before').boxShadow),'none');
+  for(const field of await findPanel.locator('input').all())assert.ok((await field.boundingBox()).height<=26);
+  await mac.locator('#project-toggle').click();
+  assert.equal(await findPanel.isVisible(),false,'Opening the file tree dismisses document find');
+  await mac.locator('.rb-find').click();
+  assert.equal(await mac.locator('#project-explorer').isVisible(),false,'Opening document find dismisses the file tree');
+  await mac.locator('.document-find-close').click();
+  await mac.locator('[data-source-mode=source]').click();
+  await mac.locator('#project-toggle').click();
+  await mac.locator('.tex-actions').getByRole('button',{name:'Find and replace',exact:true}).click();
+  await mac.locator('.cm-search').waitFor();
+  assert.equal(await mac.locator('#project-explorer').isVisible(),false,'Opening source find dismisses the file tree');
+  await mac.locator('#project-toggle').click();
+  assert.equal(await mac.locator('.cm-search').count(),0,'Opening the file tree dismisses source find');
+  await mac.locator('#project-toggle').click();
+  await mac.locator('[data-source-mode=body]').click();
+  await mac.locator('.ribbon-tabs [data-group=insert]').click();
+  await mac.getByRole('button',{name:'TikZ',exact:true}).click();
+  assert.ok(await mac.locator('.tikz-studio-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').backgroundColor==='rgb(255, 96, 88)'),'macOS TikZ uses a leading red close control');
+  await mac.locator('.tikz-studio-close').click();
+  await mac.close();
+  await require('./start-page-browser.cjs')(browser,url);
   assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;server.close();});

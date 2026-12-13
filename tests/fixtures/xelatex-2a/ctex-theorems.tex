@@ -1,0 +1,21 @@
+\documentclass{ctexart}
+\usepackage{amsthm}
+\newtheorem{theorem}{定理}[section]
+\newtheorem{definition}{定义}[section]
+\renewcommand{\proofname}{证明}
+\begin{document}
+\title{定理与证明 English}
+\author{孙伟祺}
+\maketitle
+\section{混合 Mixed}
+\begin{theorem}[欧几里得 Euclid]\label{thm:cn}
+对任意素数 $p$，存在素数 $q>p$。
+\end{theorem}
+\begin{definition}[CJK--Latin 混排]\label{def:cn}
+A \emph{prime} 是大于 1 的自然数。
+\end{definition}
+\begin{proof}
+由 Euclid 的论证可知，取 $q$ 为 $p!+1$ 的素因子。\qedhere
+\end{proof}
+定理~\ref{thm:cn} 与定义~\ref{def:cn}。
+\end{document}

@@ -1,0 +1,65 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 示例文献、题名与记录均为虚构。整理真实文献时请核对页码及引文。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[hmargin=26mm,top=25mm,bottom=24mm]{geometry}
+\usepackage{booktabs,xcolor}
+\definecolor{iris}{HTML}{594375}
+\ctexset{section={format=\large\bfseries\color{iris},beforeskip=14pt,afterskip=6pt}}
+\pagestyle{plain}
+\begin{document}
+\noindent{\sffamily\color{iris}展览研究 \quad / \quad 文献阅读笔记 \hfill 记录 017}
+\par\bigskip
+\noindent{\LARGE\bfseries 短展签更容易让人记住展品吗？}
+\par\medskip
+\noindent\begin{tabular}{@{}ll@{}}
+\textbf{文献} & 展陈观察组．《展签长度与参观后的即时回忆》．模拟研究简报，第 3 期。\\
+\textbf{定位} & 第 4 页表 2（分厅人数），第 5 页第 1 段（结论）。\\
+\textbf{主题} & 博物馆学习 \quad / \quad 分层比较 \quad / \quad 样本构成 \\
+\end{tabular}
+\par\medskip
+\noindent{\color{iris}\rule{\linewidth}{0.6pt}}
+
+\section*{读前问题}
+
+我想知道，把展签从一百二十字缩到四十字，观众离开展厅时还能否说出展品的用途。简报恰好比较了这两种长度，但两个展厅展出的器物不同，我需要先看分厅人数。
+
+\section*{原文摘录与口径}
+
+\begin{quote}
+\color{iris}
+“合并两厅后，短展签组答对的人数是长展签组的两倍以上。”\hfill （第 5 页）
+\end{quote}
+
+每人只参观一个展厅，离场时回答一道关于展品用途的问题。两厅各有六十名受访者。下表抄录答对人数与作答人数，括号中的百分比由我复算。
+
+\begin{center}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+展厅 & 短展签 & 长展签 & 长减短（百分点）\\
+\midrule
+甲厅 & 40/50（80\%）& 9/10（90\%）& $+10$ \\
+乙厅 & 1/10（10\%）& 10/50（20\%）& $+10$ \\
+\midrule
+合并 & 41/60（68.3\%）& 19/60（31.7\%）& $-36.7$ \\
+\bottomrule
+\end{tabular*}
+
+\smallskip
+{\small 差值按原始分数计算，最后四舍五入至一位小数。}
+\end{center}
+
+\section*{我的判断}
+
+单看合计，四十一人确实超过十九人的两倍。分厅看，长展签组的答对率在两个展厅都高出十个百分点。短展签组有六分之五的人来自答对率较高的甲厅，长展签组只有六分之一来自甲厅，合并后比较方向就反了。
+
+如果让两厅各占一半权重，短展签组的答对率为 $(80\%+10\%)/2=45\%$，长展签组为 $55\%$。这仍然是观察结果。简报没有交代观众如何分组，无法排除既有知识差异。
+
+\section*{下次讨论}
+
+\noindent\textbf{可引用的结论}\quad 在这个样本里，汇总与分厅比较得出的排序相反。写综述时应同时列出分母和展厅构成。
+
+\smallskip
+\noindent\textbf{待核实的问题}\quad 两种展签是否在不同日期展出？如果长展签恰好赶上有讲解的场次，就还需要按讲解安排重新分组。
+\end{document}

@@ -1,0 +1,19 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{array}
+\usepackage{booktabs}
+\begin{document}
+\begin{tabular}{@{}l l p{90pt} >{\centering\arraybackslash}p{55pt}@{}}
+\toprule[.9pt]
+中文单元格 & English cell & 中文 English $\alpha$ & $E=mc^2$ \\
+\cmidrule[.35pt](r{4pt}){1-2}\cmidrule[.35pt](l{3pt}r){3-4}
+\morecmidrules
+\cmidrule(l){2-3}
+汉字 & Another & Mix & $a+b$ \\
+\addlinespace[3pt]
+宽度 & Final & Mixed & $x+y$ \\
+\specialrule{.7pt}{1pt}{3pt}
+末行 & End & English & $p+q$ \\
+\bottomrule
+\end{tabular}
+\end{document}

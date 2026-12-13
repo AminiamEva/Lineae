@@ -1,0 +1,23 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\begin{document}
+\begin{threeparttable}[b]
+	\caption{tabularx body measured to two hundred forty points 中文宽度}
+	\begin{tabularx}{240pt}{@{}l>{\raggedright\arraybackslash}X@{}}
+		\toprule
+		项目    & 说明 English                        \\
+		\midrule
+		中文单元格 & Mixed 中文 English $\beta$\tnote{a} \\
+		公式    & $E=mc^2$\tnote{a}                 \\
+		\bottomrule
+	\end{tabularx}
+	\begin{tablenotes}[flushleft]
+		\item[a] 注释 note shared with the tabularx body width.
+	\end{tablenotes}
+\end{threeparttable}
+\end{document}

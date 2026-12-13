@@ -1,0 +1,13 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm,marginparwidth=3cm,marginparsep=10pt]{geometry}
+\usepackage{marginnote}
+\begin{document}
+One-sided note line.\marginnote[Left ignored]{Right used.} More words follow.
+
+\reversemarginpar
+Reversed one-sided \marginnote{Reversed note.} text.
+\normalmarginpar
+Normal one-sided \marginnote{Normal note.} text.
+
+\marginpar{One-sided float.} Text follows the floating note.
+\end{document}

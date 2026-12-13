@@ -8,6 +8,13 @@ const LABELS = {
   typesetting:['排版','Typesetting'], defaultEngine:['全局默认引擎','Global default engine'],
   interface:['界面','Appearance'], editing:['编辑','Editing'], keybindings:['快捷键','Keyboard shortcuts'],
   language:['语言','Language'], theme:['主题','Theme'], zoom:['页面缩放 (%)','Page zoom (%)'],
+  webFullWidthToolbar:['网页工具栏使用全部可用宽度','Use full web toolbar width'],
+  desktopFullWidthToolbar:['桌面工具栏使用全部可用宽度','Use full desktop toolbar width'],
+  desktopTitlebarExtraHeight:['桌面标题栏额外高度 (px)','Extra desktop title bar height (px)'],
+  desktopToolbarCornerRadius:['桌面工具栏圆角 (px)','Desktop toolbar corner radius (px)'],
+  documentScrollbarWidth:['文档滚动条宽度 (px)','Document scrollbar width (px)'],
+  startPageLayout:['开始页布局','Start page layout'], startPageMotion:['开始页动画','Start page animation'],
+  hidePageMargins:['折叠页间空白','Hide space between pages'],
   sourceFontSize:['源码字号 (px)','Source font size (px)'], toolbarAutoHide:['Document 自动折叠功能区','Auto-hide toolbar in Document'],
   sourceToolbarAutoHide:['代码界面自动折叠功能区','Auto-hide toolbar in Source and Split'],
   zoomOnCtrlWheel:['Ctrl+滚轮缩放','Ctrl+wheel zoom'], continuedTables:['跨页重复表头','Repeat table headers'],
@@ -91,6 +98,7 @@ export function installSettingsPanel({config,ctexControl,shortcutPriority,onAppl
       ['auto',t('跟随系统','System')],['en','English'],['zh-CN','简体中文'],['zh-Hant','繁體中文'],
     ]);
     else if (id === 'typesetting.defaultEngine') control = selectFrom([['lualatex','LuaLaTeX'],['xelatex','XeLaTeX'],['pdflatex','pdfLaTeX']]);
+    else if (id === 'interface.startPageLayout') control = selectFrom([['auto',t('跟随平台','Platform default')],['window',t('居中窗口','Centered window')],['full',t('全窗口','Full window')]]);
     else if (id === 'interface.theme') control = selectFrom([
       ['system',t('跟随系统','System')],['light',t('浅色','Light')],['dark',t('深色','Dark')],
     ]);

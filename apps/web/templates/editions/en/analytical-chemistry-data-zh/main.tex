@@ -1,0 +1,77 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% The example is for data analysis only; recalculate the regression, residuals, and sample results after changing the response values.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[top=25mm,bottom=22mm,left=24mm,right=24mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor,tikz}
+\definecolor{assay}{HTML}{355844}
+\definecolor{assaypale}{HTML}{EBF2EC}
+\ctexset{section={format=\large\bfseries\color{assay},beforeskip=12pt,afterskip=6pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+
+\begin{document}
+\noindent{\color{assay}\small Analytical Chemistry | Data Analysis Assignment \hfill Data source: Simulated data}\par
+\vspace{4mm}
+\noindent{\huge\bfseries External Standard Calibration and Estimation of Sample Concentration}\par
+\vspace{4mm}
+
+\noindent\colorbox{assaypale}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \vspace{1.8mm}\centering\color{assay}
+    \textbf{Sample back-calculation}\quad $2.500\,\mu\mathrm{mol/L}$
+    \hspace{10mm}\textbf{Independent verification deviation}\quad $+0.92\%$
+    \par\vspace{1.8mm}}}
+
+\section{Calibration data}
+Fit all six calibration points with equal weight, using concentration $c$ as the independent variable and dimensionless instrument response $A$ as the dependent variable. Include the zero-concentration point and fit the intercept. Exclude the independent check and the three unknown-sample responses from the regression.
+
+\vspace{1mm}
+\noindent\begin{minipage}[c]{.47\linewidth}
+\centering
+\renewcommand{\arraystretch}{1.17}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+$c$ / $\mu$mol/L & $A$ & Residuals / $10^{-3}$ \\
+\midrule
+0 & 0.019 & $+1$ \\
+1 & 0.140 & $-2$ \\
+2 & 0.267 & $+1$ \\
+3 & 0.391 & $+1$ \\
+4 & 0.512 & $-2$ \\
+5 & 0.639 & $+1$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{.50\linewidth}
+\centering
+\begin{tikzpicture}[x=.83cm,y=.49cm,font=\small,>=latex]
+  \draw[->] (-.35,-2.55)--(-.35,2.4) node[above] {$10^3(A-\hat A)$};
+  \draw[assay!45,dashed] (-.35,0)--(5.15,0);
+  \draw[->] (-.35,-2.55)--(5.53,-2.55) node[right] {$c$};
+  \foreach \y in {-2,0,2}
+    \draw (-.35,\y)--(-.46,\y) node[left] {\y};
+  \foreach \x/\y in {0/1,1/-2,2/1,3/1,4/-2,5/1}{
+    \draw (\x,-2.55)--(\x,-2.66) node[below] {\x};
+    \fill[assay] (\x,\y) circle (2.25pt);
+  }
+\end{tikzpicture}
+\end{minipage}
+
+\section{Fit diagnostics}
+Substituting the value of $c$ with $\mu\mathrm{mol/L}$, the least squares line is $\hat A=0.0180+0.1240c$, $R^2=0.99996$. The figure above checks for deviations within the calibration range by examining the sign of the residuals. The six points do not exhibit a monotonic drift. With the sum of squared residuals $1.2\times10^{-5}$ and four degrees of freedom, the standard deviation of the regression residuals is calculated as $0.00173$ units.
+
+\section{Independent verification and sample results}
+The reference concentration at the verification point is $3.500\,\mu\mathrm{mol/L}$, with a recorded response of 0.456. Back-calculation yields $3.532\,\mu\mathrm{mol/L}$, with a relative deviation of $+0.92\%$, which falls within the preset range of $\pm2.00\%$.
+
+The unknown sample gave responses of 0.325, 0.328 and 0.331. Substitute the mean response $\bar A$ into the following equation to estimate concentration. Convert the sample standard deviation of the replicate responses, $s_A=0.003$, to concentration units.
+\[
+  \hat c=\frac{\bar A-0.0180}{0.1240}
+    =2.500\,\mu\mathrm{mol/L},
+  \qquad s_c=\frac{s_A}{0.1240}
+    =0.024\,\mu\mathrm{mol/L}.
+\]
+The resulting concentration falls within the calibration range. Here, $s_c$ describes the repeatability of the three readings. To report the complete measurement uncertainty, it is also necessary to evaluate the contributions from the calibration parameters and sample pre-treatment.
+\end{document}

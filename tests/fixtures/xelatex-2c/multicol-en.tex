@@ -1,0 +1,69 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{multicol}
+\setlength{\columnseprule}{.4pt}
+\begin{document}
+\section{Before the columns}
+This paragraph establishes the full measure before the multi-column
+environment, so the environment glue can be compared with the preceding line.
+
+\begin{multicols}{3}
+	[\textbf{Preface across the full text measure.} It is typeset before the
+		columns and must not be split into a column.]
+	Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi
+	omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta
+	epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau
+	upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota
+	kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.
+
+	\begin{enumerate}
+		\item First list item in the first column with enough words to wrap once.
+		\item Second list item that names the Greek letters alpha beta gamma delta.
+	\end{enumerate}
+
+	\begin{displaymath}
+		\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+	\end{displaymath}
+
+	\columnbreak
+
+	Forced second column text begins here. Alpha beta gamma delta epsilon zeta eta
+	theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi
+	omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi
+	omicron pi rho sigma tau upsilon phi chi psi omega.
+
+	\columnbreak
+
+	Forced third column text begins here. Alpha beta gamma delta epsilon zeta eta
+	theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi
+	omega.
+\end{multicols}
+
+After the three columns a closing paragraph returns to the full measure.
+
+\newpage
+\begin{multicols}{2}
+	Short balanced content has exactly eight measured lines. Alpha beta gamma delta
+	epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau
+	upsilon phi chi psi omega. The final line of the balanced page must move to the
+	second column so both columns share the same height.
+\end{multicols}
+
+\newpage
+\begin{multicols*}{2}
+	Short unbalanced content has exactly eight measured lines. Alpha beta gamma
+	delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma
+	tau upsilon phi chi psi omega. The final line stays in the first column because
+	the starred environment does not balance the last page.
+\end{multicols*}
+
+\newpage
+\begin{multicols}{4}
+	Four narrow columns carry alpha beta gamma delta epsilon zeta eta theta iota
+	kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.
+	Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi
+	omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta
+	epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau
+	upsilon phi chi psi omega.
+\end{multicols}
+\end{document}

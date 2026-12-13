@@ -1,0 +1,40 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage[textheight=96pt]{geometry}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{arydshln}
+\arrayrulecolor{red}
+\dashgapcolor{blue}
+\begin{document}
+\begin{longtable}[l]{:p{84pt};{2pt/3pt}p{72pt}:}
+\hdashline
+中文单元格 & English cell \\
+\hdashline
+\endfirsthead
+\hdashline
+Repeat & 中文 English $\alpha$\\
+\hdashline
+\endhead
+\hdashline
+Next & Continued\\
+\hdashline
+\endfoot
+\hdashline
+End & Final\\
+\hdashline
+\endlastfoot
+First & $E=mc^2$\\
+Second & B\\
+\hdashline
+Third & C\\
+Fourth & D\\
+Fifth & E\\
+Sixth & F\\
+Seventh & G\\
+Eighth & H\\
+Ninth & I\\
+\end{longtable}
+\end{document}

@@ -70,6 +70,26 @@ test('nested environments fold and mismatches are diagnosed; literal bodies are 
   assert.deepEqual(scanLatex('\\begin{verbatim}\n{ % \\begin{x}\n\\end{verbatim}').errors,[]);
   assert.equal(commentAt('\\% text % comment'),8);
 });
+test('syntax diagnostics point to live tokens and leave literal examples alone',()=>{
+  const text=[
+    '\\begin{document}',
+    '% } $ \\label{x}',
+    '\\verb|\\label{x} { $| \\{ \\$ $a$$b$',
+    '\\href{https://example.org/%20$x}{link}',
+    '\\newcommand{\\openmath}{$} \\newcommand{\\closemath}{$}',
+    '\\begin{verbatim}', '% \\end{verbatim} }', '\\end{verbatim}',
+    '\\label{x} \\label{x} \\] {',
+    '\\end{document} % ignored comment',
+    'unused }',
+  ].join('\n');
+  const entries=scanLatex(text).diagnostics.sort((a,b)=>a.from-b.from);
+  assert.deepEqual(entries.map(e=>[e.severity,text.slice(e.from,e.to)]),[
+    ['warning','\\label{x}'],['error','\\]'],['error','{'],['info','unused'],
+  ]);
+  assert.equal(entries[0].from,text.lastIndexOf('\\label{x}'));
+  assert.deepEqual(scanLatex('\\begin{document} $$a$$ \\(x\\) \\end{document}\n% note\n').diagnostics,[]);
+  assert.deepEqual(scanLatex('$x').errors.map(e=>e.from),[0]);
+});
 function complete(text) {
   const state=EditorState.create({doc:text,extensions:latexAssist()});
   return latexCompletion(new CompletionContext(state,text.length,false));

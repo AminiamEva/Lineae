@@ -28,11 +28,93 @@ const textCommandPattern = /^\\([A-Za-z]+)(?:\{\}|[ \t]+)?/;
 const plainPattern = /^\\(textup|textmd|textnormal|mbox|hbox)\{/;
 const stylePattern = /^\\(textsc|fbox)\{/;
 const scriptPattern = /^\\(textsuperscript|textsubscript)\{/;
+// Read an optional square-bracket argument with balanced braces, e.g. the
+// explicit mark in \footnote[1]{...}; the raw bytes are preserved.
+function footnoteBracket(source, index) {
+  if (source[index] !== '[') return null;
+  let depth = 0;
+  for (let cursor = index + 1; cursor < source.length; cursor++) {
+    const char = source[cursor];
+    if (char === '\\') { cursor++; continue; }
+    if (char === '{') depth++;
+    else if (char === '}') depth = Math.max(0, depth - 1);
+    else if (char === ']' && depth === 0)
+      return {value: source.slice(index + 1, cursor), end: cursor + 1};
+  }
+  return null;
+}
+// \footnote[<mark>]{<text>} and tablefootnote's \tablefootnote form. The
+// optional argument and the command spelling stay in `source` for round trips.
 export const footnoteAt = source => {
-  const head = /^\\footnote\{/.exec(source);
+  const head = /^\\(footnote|tablefootnote)(?![A-Za-z])[ \t]*/.exec(source);
   if (!head) return null;
-  const arg = balancedGroup(source, head[0].length - 1);
-  return arg ? { content: arg.value, end: arg.end, source: source.slice(0, arg.end) } : null;
+  let cursor = head[0].length;
+  let number = null;
+  if (source[cursor] === '[') {
+    const bracket = footnoteBracket(source, cursor);
+    if (!bracket) return null;
+    number = bracket.value;
+    cursor = bracket.end;
+  }
+  const arg = balancedGroup(source, cursor);
+  if (!arg) return null;
+  return {
+    content: arg.value,
+    ...(number !== null && {number}),
+    command: head[1],
+    end: arg.end,
+    source: source.slice(0, arg.end),
+  };
+};
+function bracketGroup(source, index) {
+  if (source[index] !== '[') return null;
+  let cursor = index + 1;
+  let depth = 0;
+  while (cursor < source.length) {
+    const char = source[cursor];
+    if (char === '\\') { cursor += 2; continue; }
+    if (char === '{') depth += 1;
+    else if (char === '}') depth = Math.max(0, depth - 1);
+    else if (char === ']' && depth === 0)
+      return {value: source.slice(index + 1, cursor), end: cursor + 1};
+    cursor += 1;
+  }
+  return null;
+}
+
+export const marginNoteAt = source => {
+  const head = /^\\(marginnote|marginpar)(?![A-Za-z])[ \t]*/.exec(source);
+  if (!head) return null;
+  let cursor = head[0].length;
+  let left = null;
+  if (source[cursor] === '[') {
+    const bracket = bracketGroup(source, cursor);
+    if (!bracket) return null;
+    left = bracket.value;
+    cursor = bracket.end;
+    cursor += /^[ \t]*/.exec(source.slice(cursor))[0].length;
+  }
+  const arg = balancedGroup(source, cursor);
+  if (!arg) return null;
+  cursor = arg.end;
+  let offset = null;
+  const after = /^[ \t]*/.exec(source.slice(cursor))[0];
+  cursor += after.length;
+  if (source[cursor] === '[') {
+    const bracket = bracketGroup(source, cursor);
+    if (bracket) {
+      offset = bracket.value;
+      cursor = bracket.end;
+    }
+  }
+  return {
+    command: head[1],
+    text: arg.value,
+    ...(left != null && {left}),
+    ...(offset != null && {offset}),
+    end: cursor,
+    source: source.slice(0, cursor),
+  };
 };
 const ignoredPattern = /^\\(?:noindent|indent|smallskip|medskip|bigskip|newpage|clearpage|pagebreak|nolinebreak|hspace|vspace)(?![A-Za-z])(?:\{[^{}]*\})?[ \t]*/;
 export const ignoredInlineLayoutAt = source => ignoredPattern.exec(source)?.[0];
@@ -98,6 +180,73 @@ export function applyDeclaration(state, step) {
   if (step.baseline !== undefined) next.baseline = step.baseline;
   else if ('size' in step || step.selectfont) next.baseline = null;
   return next;
+}
+
+// A bracketed optional argument with balanced braces, used by \lettrine.
+function bracketOptions(source, index) {
+  if (source[index] !== '[') return null;
+  let depth = 0;
+  for (let cursor = index + 1; cursor < source.length; cursor++) {
+    const char = source[cursor];
+    if (char === '\\') { cursor++; continue; }
+    if (char === '{') depth++;
+    else if (char === '}') depth = Math.max(0, depth - 1);
+    else if (char === ']' && depth === 0) {
+      return {value: source.slice(index + 1, cursor), end: cursor + 1};
+    }
+  }
+  return null;
+}
+
+// lettrine's local keys are the values that shape the parshape. Lengths stay
+// as written so the layout can resolve them against the paragraph em.
+const LETTRINE_COUNTS = new Set(['lines', 'depth']);
+const LETTRINE_FRACTIONS = new Set(['lhang', 'loversize', 'lraise']);
+const LETTRINE_LENGTHS = new Set(['findent', 'nindent', 'slope', 'novskip']);
+function lettrineOptions(source) {
+  const options = {}, unknown = [];
+  for (const part of String(source ?? '').split(',')) {
+    const text = part.trim();
+    if (!text) continue;
+    const equal = text.indexOf('=');
+    const key = (equal < 0 ? text : text.slice(0, equal)).trim().toLowerCase();
+    const value = equal < 0 ? '' : text.slice(equal + 1).trim();
+    if (LETTRINE_COUNTS.has(key)) {
+      if (/^[+-]?\d+$/.test(value)) options[key] = Number(value); else unknown.push(key);
+    } else if (LETTRINE_FRACTIONS.has(key)) {
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) options[key] = Number(value);
+      else unknown.push(key);
+    } else if (LETTRINE_LENGTHS.has(key)) {
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*(?:sp|pt|bp|pc|in|cm|mm|em|ex)$/.test(value)) options[key] = value;
+      else unknown.push(key);
+    } else unknown.push(key);
+  }
+  return {options, unknown};
+}
+
+// Read \lettrine[opts]{initial}{first-line-rest}. Only the first-line rest is
+// editable text; the initial is rendered from the styled wrapper so the source
+// keeps its exact command spelling.
+function lettrineAt(source) {
+  const head = /^\\lettrine(?![A-Za-z])/.exec(source);
+  if (!head) return null;
+  let cursor = head[0].length;
+  let bracket = null;
+  const options = bracketOptions(source, cursor);
+  if (options) { bracket = options; cursor = options.end; }
+  const initial = balancedGroup(source, cursor);
+  if (!initial) return null;
+  const rest = balancedGroup(source, initial.end);
+  if (!rest) return null;
+  const {options: parsed, unknown} = lettrineOptions(bracket?.value ?? '');
+  return {
+    initial: initial.value,
+    text: rest.value,
+    options: parsed,
+    unknown,
+    before: source.slice(0, rest.end - rest.value.length - 1),
+    end: rest.end,
+  };
 }
 
 function sizeBaseline(size, namedSizes, linespread) {
@@ -271,7 +420,22 @@ export function parseInline(source, depth = 0, options = {}) {
       }
 
       const footnote = footnoteAt(rest);
-      if (footnote) { emit({ footnote: footnote.content }); cursor += footnote.end; continue; }
+      if (footnote) {
+        emit({
+          footnote: footnote.content,
+          ...(footnote.number !== undefined && {footnoteNumber: footnote.number}),
+          ...(footnote.command !== 'footnote' && {footnoteCommand: footnote.command}),
+        });
+        cursor += footnote.end;
+        continue;
+      }
+
+      const marginNote = marginNoteAt(rest);
+      if (marginNote) {
+        emit({marginNote});
+        cursor += marginNote.end;
+        continue;
+      }
 
       const reference=referenceAt(rest);
       if(reference && ['ref','cite','label','link'].includes(reference.kind)) {
@@ -301,21 +465,96 @@ export function parseInline(source, depth = 0, options = {}) {
         continue;
       }
 
+      // ragged2e and the kernel expose alignment as a declaration whose effect
+      // runs to the end of the enclosing group. The wrapper keeps the bytes and
+      // the layout reads the alignment from its mark. The trailing space/newline
+      // belongs to the declaration, not to the type.
+      const alignmentDeclaration = rest.match(
+        /^\\(RaggedRight|Centering|FlushLeft|FlushRight|justifying|raggedright|raggedleft|centering)(?![A-Za-z])[ \t]*(?:\r?\n[ \t]*)?/);
+      if (alignmentDeclaration) {
+        const command = alignmentDeclaration[1];
+        const align = {RaggedRight:'left',FlushLeft:'left',raggedright:'left',
+          Centering:'center',centering:'center',FlushRight:'right',raggedleft:'right',
+          justifying:'justify'}[command];
+        const children = parseInline(source.slice(cursor + alignmentDeclaration[0].length),
+          depth + 1, {...options, state, base});
+        if (!children) return null;
+        if (children.length) {
+          nodes.push({latexStyle:{id:depth+':'+cursor,
+            before:rest.slice(0, alignmentDeclaration[0].length), after:'', command, align}, children});
+        }
+        cursor = source.length;
+        continue;
+      }
+
+      // hyphenat's \hyp typesets a literal hyphen and then allows a break after
+      // it. The visible '-' stays editable; the style mark remembers the source
+      // spelling so the exporter can write \hyp{} again.
+      const hyp = rest.match(/^\\hyp(?![A-Za-z])(?:\{\}|[ \t]+|[ \t]*\r?\n[ \t]*)?/);
+      if (hyp) {
+        nodes.push({latexStyle:{id:depth+':'+cursor,before:'',after:'',command:'hyp'},children:['-']});
+        cursor += hyp[0].length;
+        continue;
+      }
+
+      // lettrine is a paragraph-leading construct: the initial is not part of
+      // the editable text, and the rest of the first line is. Its options are
+      // resolved by the layout into parshape indents.
+      const lettrine = lettrineAt(rest);
+      if (lettrine) {
+        const children = parseInline(lettrine.text, depth + 1, {...options, state, base});
+        if (!children) return null;
+        nodes.push({latexStyle:{id:depth+':'+cursor,before:lettrine.before,after:'}',
+          command:'lettrine',lettrine:{initial:lettrine.initial,options:lettrine.options,
+            unknown:lettrine.unknown}},children});
+        cursor += lettrine.end;
+        continue;
+      }
+
+      // embrac's own commands wrap their argument in upright brackets. The
+      // wrapper keeps the exact spelling; the layout consumes the metadata.
+      const embracGeneric = rest.match(/^\\emb(?![A-Za-z])\s*\{/);
+      if (embracGeneric) {
+        let at = embracGeneric[0].length - 1;
+        const open = balancedGroup(rest, at);
+        const close = open && balancedGroup(rest, open.end);
+        const body = close && balancedGroup(rest, close.end);
+        if (!open || !close || !body) return null;
+        const children = parseInline(body.value, depth + 1, {...options, state, base});
+        if (!children) return null;
+        nodes.push({latexStyle:{id:depth+':'+cursor,before:rest.slice(0,body.end-body.value.length-1),
+          after:'}',command:'emb',embrace:{open:open.value,close:close.value}},children});
+        cursor += body.end;
+        continue;
+      }
+
       const emphasis = rest.match(/^\\(textbf|textit|emph|textsl|sout|underline)\{/);
-      const underline = rest.match(/^\\(uline|uuline|uwave)\{/);
+      const underline = rest.match(/^\\(uline|uuline|uwave|dashuline|dotuline)\{/);
+      const strikethrough = rest.match(/^\\(xout)\{/);
+      const noHyphens = rest.match(/^\\nohyphens\{/);
+      const textnhtt = rest.match(/^\\textnhtt\{/);
+      const soul = rest.match(/^\\(hl|st|ul|so|caps)\{/);
+      const embracPair = rest.match(/^\\(embparen|embbracket)\{/);
       const circled = rest.match(/^\\textcircled\{/);
       const plain = rest.match(plainPattern);
       const style = rest.match(stylePattern);
       const script = rest.match(scriptPattern);
+      // threeparttable's \tnote{a} is an author-paired superscript marker. It is
+      // not automatic numbering, so the tag is displayed exactly as written.
+      const tnote = rest.match(/^\\tnote(?![A-Za-z])\s*\{/);
       const fontCommand = rest.match(/^\\(texttt|textsf|textrm)\{/);
       const color = rest.match(/^\\textcolor\[HTML\]\{([0-9a-f]{6})\}\{/i);
       const background = rest.match(/^\\colorbox\[HTML\]\{([0-9a-f]{6})\}\{/i);
       const points = rest.match(/^\{\\fontsize\{([\d.]+)(?:pt)?\}\{([\d.]+)(?:pt)?\}\\selectfont(?:[ \t]|\r?\n[ \t]*)?/);
       const group = rest.match(/^\{(\\[A-Za-z]+)(?:[ \t]|\r?\n[ \t]*)/);
       const groupStep = group ? declarationStep(rest.slice(1)) : null;
-      if (!emphasis && !underline && !circled && !plain && !style && !script && !fontCommand && !color && !background && !groupStep && !points) return null;
+      if (!emphasis && !underline && !strikethrough && !noHyphens && !textnhtt && !soul &&
+          !embracPair && !circled && !plain && !style && !script && !tnote && !fontCommand &&
+          !color && !background && !groupStep && !points) return null;
       const start = points ? points[0].length : groupStep ? 1 + groupStep.end
-        : (emphasis ?? underline ?? circled ?? plain ?? style ?? script ?? fontCommand ?? color ?? background)[0].length;
+        : (emphasis ?? underline ?? strikethrough ?? noHyphens ?? textnhtt ?? soul ??
+          embracPair ?? circled ?? plain ?? style ?? script ?? tnote ?? fontCommand ??
+          color ?? background)[0].length;
       let balance = 1;
       let end = start;
       for (; end < rest.length && balance; end++) {
@@ -342,8 +581,63 @@ export function parseInline(source, depth = 0, options = {}) {
         cursor += end;
         continue;
       }
+      const styleId = depth + ':' + cursor;
       if (underline) {
-        nodes.push({tag:'u',underlineStyle:{uline:'single',uuline:'double',uwave:'wavy'}[underline[1]],children});
+        const command = underline[1];
+        const underlineStyle = {uline:'single',uuline:'double',uwave:'wavy',
+          dashuline:'dashed',dotuline:'dotted'}[command];
+        nodes.push({latexStyle:{id:styleId,before:'\\'+command+'{',after:'}',
+          command,decoration:'underline'},
+          children:[{tag:'u',underlineStyle,children}]});
+        cursor += end;
+        continue;
+      }
+      if (strikethrough) {
+        const command = strikethrough[1];
+        nodes.push({latexStyle:{id:styleId,before:'\\'+command+'{',after:'}',
+          command,decoration:'strike'},children:[{tag:'strike',children}]});
+        cursor += end;
+        continue;
+      }
+      if (noHyphens) {
+        nodes.push({latexStyle:{id:styleId,before:'\\nohyphens{',after:'}',
+          command:'nohyphens',noHyphenate:true},children});
+        cursor += end;
+        continue;
+      }
+      if (textnhtt) {
+        // Keep the command spelling; the code mark supplies the monospaced
+        // run. The exporter must not write a second \texttt inside it.
+        nodes.push({latexStyle:{id:styleId,before:'\\textnhtt{',after:'}',
+          command:'textnhtt',noHyphenate:true,family:'tt'},
+          children:[{tag:'code',children}]});
+        cursor += end;
+        continue;
+      }
+      if (soul) {
+        const command = soul[1];
+        const meta = {id:styleId,before:'\\'+command+'{',after:'}',command:'soul-'+command,soul:command};
+        let marked = children;
+        if (command === 'st') marked = [{tag:'strike',children}];
+        else if (command === 'ul') marked = [{tag:'u',underlineStyle:'single',children}];
+        else if (command === 'caps') {
+          marked = [{tag:'textsc',children}];
+          Object.assign(meta,{decoration:'smallcaps',
+            letterSpacing:{letter:0.028,inner:0.37,outer:0.37}});
+        } else if (command === 'hl') {
+          Object.assign(meta,{decoration:'highlight',backgroundColor:'#ffff00'});
+        } else if (command === 'so') {
+          Object.assign(meta,{letterSpacing:{letter:0.25,inner:0.65,outer:0.55}});
+        }
+        nodes.push({latexStyle:meta,children:marked});
+        cursor += end;
+        continue;
+      }
+      if (embracPair) {
+        const command = embracPair[1];
+        nodes.push({latexStyle:{id:styleId,before:'\\'+command+'{',after:'}',
+          command,embrace:command==='embparen'?{open:'(',close:')'}:{open:'[',close:']'}},
+          children});
         cursor += end;
         continue;
       }
@@ -357,9 +651,31 @@ export function parseInline(source, depth = 0, options = {}) {
         cursor += end;
         continue;
       }
+      if (tnote) {
+        nodes.push({ tag: 'sup', children });
+        cursor += end;
+        continue;
+      }
+      if (emphasis) {
+        const command = emphasis[1];
+        let node = {tag:{textbf:'strong',textit:'em',emph:'em',textsl:'em',sout:'strike',underline:'u'}[command],children};
+        // ulem's default (no normalem) replaces \emph with an underline and
+        // leaves the surrounding font upright. A caller that knows the package
+        // options asks for that here; the exporter keeps the \emph spelling.
+        const ulForEm = options.ulem === 'ulforem' ||
+          options.ulem && typeof options.ulem === 'object' && options.ulem.ulForEm &&
+          options.ulem.normalem === false;
+        if (command === 'emph' && ulForEm) {
+          node = {latexStyle:{id:styleId,before:'\\emph{',after:'}',command:'emph',ulforem:true},
+            children:[{tag:'u',children:[node]}]};
+        }
+        nodes.push(node);
+        cursor += end;
+        continue;
+      }
       const monospace = fontCommand?.[1] === 'texttt';
       nodes.push({
-        tag: emphasis ? { textbf: 'strong', textit: 'em', emph: 'em', textsl: 'em', sout: 'strike', underline: 'u' }[emphasis[1]] : monospace ? 'code' : undefined,
+        tag: monospace ? 'code' : undefined,
         attribute: fontCommand && !monospace ? 'face' : color ? 'color' : background ? 'background' : null,
         value: fontCommand && !monospace ? { textsf: 'Latin Modern Sans', textrm: 'Latin Modern Roman' }[fontCommand[1]] : color ? '#' + color[1] : background ? '#' + background[1] : null,
         children,

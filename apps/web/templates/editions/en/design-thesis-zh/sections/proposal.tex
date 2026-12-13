@@ -1,0 +1,40 @@
+% Lineae Project Template · Scheme Validation · CC0-1.0
+\section{Scheme Validation}
+
+\subsection{Choosing an Update Method}
+
+Assuming that the third shelf of the second bookcase is changed from "Poetry" to "Essays." Volunteers need to modify one category name while retaining the original shelf level. Table ~\ref{tab:options} lists the three update methods. When comparing, only the entrance signage should be considered, and the shelf level numbers on the shelves remain unchanged.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Maintenance Work When Changing a Category Name}
+  \label{tab:options}
+  \begin{tabular}{@{}p{.22\linewidth}p{.34\linewidth}p{.36\linewidth}@{}}
+    \toprule
+    Plan & Parts to be Replaced & Operational Restrictions \\
+    \midrule
+    Full-Page Printing & One A3 Category Table & Requires Off-Site Printing \\
+    By Shelf & A Column with Four Category Names & Requires Reprinting the Other Three Category Names on the Same Shelf \\
+    By Shelf Level & One Category Card & Initial Production Requires Installing Twelve Card Holders \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The "layer insertion" method allows for single-card updates within the shift room. The downside is that each card holder must be aligned during installation, and there must be enough space for the fingers to extract the cards. The design features an upper-opening, transparent card holder with a semi-circular notch on the front, making it easy to grip the cards.
+
+\subsection{Baseboard dimensions}
+
+The vertical A3 baseboard is 297 mm wide and 420 mm high. 18 mm is left on each side, with a 9 mm column spacing. 24 mm is left on the top and bottom, with a 60 mm title area. 12 mm is left between the title and the first line, and between each line. The card holder width is $w$ mm and the height is $h$ mm.
+\begin{equation}
+  \begin{array}{rl}
+    w &= (297 - 2 \times 18 - 2 \times 9)/3 = 81,\\
+    h &= (420 - 2 \times 24 - 60 - 4 \times 12)/4 = 66.
+  \end{array}
+  \label{eq:card}
+\end{equation}
+
+Each card holder frame is 85 mm wide and 70 mm high, aligned with the center of the card insertion. The horizontal spacing between adjacent frames is 5 mm, and the vertical spacing is 8 mm. When prototyping, it is necessary to check the inner width after trimming to ensure that the cards can be extracted.
+
+\subsection{Printing layout for the shift room}
+
+According to the dimensions of the pattern ~(\ref{eq:card}), two rows of three cards are arranged on a vertical A4 sheet. The row and column spacing are both 6 mm, and the six cards occupy a total area of $168 \times 210$ mm. After centering, 21 mm is left on each side, and 43.5 mm is left on the top and bottom, meeting the margin requirements specified in the task.

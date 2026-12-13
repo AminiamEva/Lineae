@@ -1,9 +1,9 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/assets/brand/lineae-new-dark.png"><img src="apps/web/assets/brand/lineae-new-light.png" alt="Lineæ" width="207" height="96"></picture></p>
 
 <h3 align="center">像写普通文档一样写 LaTeX</h3>
-<p align="center">开源的所见即所得 LaTeX 编辑器</p>
+<p align="center">Lineae 是一款面向学术写作和技术文档的开源所见即所得 LaTeX 编辑器，直接读写原生 .tex 文件。</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/">在线试用</a> · <a href="https://github.com/AminiamEva/Lineae/releases">下载</a> · <a href="https://github.com/AminiamEva/Lineae/issues">反馈问题</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/homepage/">官方网站</a> · <a href="https://lineae.aminiam.com/docs/">使用文档</a> · <a href="https://lineae.aminiam.com/">在线试用</a> · <a href="https://github.com/AminiamEva/Lineae/releases">下载</a> · <a href="https://github.com/AminiamEva/Lineae/issues">反馈问题</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -62,6 +62,8 @@
 支持管理多个源文件及项目资源，并在已支持的 LaTeX 结构中插入图片、标签和交叉引用。此外，仓库还提供独立的 BibTeX/BibLaTeX 文献处理模块。
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="多文件项目" width="100%"></p>
+
+[LaTeX 命令支持清单](docs/supported-commands.md)
 
 ## 开始使用
 

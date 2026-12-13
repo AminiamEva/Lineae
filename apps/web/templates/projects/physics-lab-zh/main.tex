@@ -1,0 +1,125 @@
+% !TEX program = lualatex
+% Lineae 项目模板 · 大学物理实验报告 · CC0-1.0
+% 编译两遍以更新交叉引用。所有读数均为模拟值，换用实测数据时请重新拟合。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+\definecolor{ink}{HTML}{145A65}
+\ctexset{section/format=\large\bfseries\raggedright\color{ink}}
+\renewcommand{\arraystretch}{1.25}
+
+\title{\textcolor{ink}{\large 大学物理实验报告 \quad 力学实验 03}\\[0.4em]
+  \bfseries 用静态拉伸法测量弹簧的劲度系数}
+\author{许宁 \quad 物理学一班 \quad 学号 20260108}
+\date{2026 年 11 月 6 日}
+
+\setlength{\tabcolsep}{16pt}
+\setlength{\belowcaptionskip}{4pt}
+
+\begin{document}
+\pagestyle{plain}
+
+\maketitle
+
+\section{测量原理}
+
+弹簧下端装有托盘和指针。空托盘已使弹簧伸长，指针也未必对准标尺零点。
+若把指针读数直接当成伸长量，算出的劲度系数就会随载荷改变。
+
+取竖直向下为正方向，记新增砝码的质量为 $m$，指针读数为 $x$。
+在弹性限度内，新增重力与弹力增量平衡，故
+\begin{equation}
+  mg=k(x-a),\qquad x=a+bm,\qquad k=\frac{g}{b}.
+  \label{eq:hooke}
+\end{equation}
+截距 $a$ 表示空盘时的平衡位置。用所有数据一起估计 $a$ 和 $b$，
+可避免让空盘读数的偶然偏差影响每一次伸长量计算。
+
+\section{装置与记录}
+
+将弹簧悬挂在支架上，固定竖直标尺，使指针尽量贴近尺面。
+先读空盘位置，再逐次加上一个 $50\,\mathrm{g}$ 砝码。
+每次都等指针静止，平视读数至 $0.1\,\mathrm{mm}$，全程保持标尺不动。
+
+\begin{table}[htbp]
+  \centering
+  \caption{逐级加载记录与拟合残差（模拟数据）}\label{tab:load}
+  \begin{tabular}{crrrr}
+    \toprule
+    序号 & $m$/g & 读数 $x$/mm & 拟合值 $\hat{x}$/mm & 残差 $e$/mm \\
+    \midrule
+    1 &   0 &  15.2 &  15.16 & $+0.04$ \\
+    2 &  50 &  35.0 &  35.15 & $-0.15$ \\
+    3 & 100 &  55.3 &  55.15 & $+0.15$ \\
+    4 & 150 &  75.1 &  75.15 & $-0.05$ \\
+    5 & 200 &  95.2 &  95.15 & $+0.05$ \\
+    6 & 250 & 115.1 & 115.14 & $-0.04$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\newpage
+\section{直线拟合}
+
+以克和毫米分别作为质量和长度的单位。表~\ref{tab:load} 中六组数据的均值为
+$\bar m=125$、$\bar x=65.15$。用最小二乘法求得
+\begin{align*}
+  b &= \frac{\sum_i (m_i-\bar m)(x_i-\bar x)}{\sum_i (m_i-\bar m)^2}
+     =\frac{17497.5}{43750}\approx 0.399943\,\mathrm{mm/g},\\
+  a &= \bar x-b\bar m\approx 15.157\,\mathrm{mm}.
+\end{align*}
+
+\section{不确定度评定}
+
+本例取 $g=9.800\,\mathrm{m/s^2}$，忽略砝码质量和 $g$ 的不确定度。
+因为 $1\,\mathrm{mm/g}=1\,\mathrm{m/kg}$，将斜率代入式~\eqref{eq:hooke}，
+得到 $k\approx24.5035\,\mathrm{N/m}$。
+
+\textbf{读数的随机波动}
+
+假设各次读数的随机误差相互独立且方差相同。令
+$e_i=x_i-(a+bm_i)$，用未舍入的拟合值计算残差。
+六次观测拟合了两个参数，残差自由度为 $6-2=4$，因此
+\begin{align*}
+  s_x &= \sqrt{\frac{\sum_i e_i^2}{6-2}}
+       \approx \sqrt{\frac{0.054857}{4}}\,\mathrm{mm}
+       \approx 0.1171\,\mathrm{mm},\\
+  u_{\mathrm A}(b)&=\frac{s_x}{\sqrt{\sum_i(m_i-\bar m)^2}}
+       \approx 0.000560\,\mathrm{mm/g}.
+\end{align*}
+这里的随机波动已包含估读的影响，不再单独叠加一次估读误差。
+
+\textbf{标尺的比例误差}
+
+假设标尺的相对比例误差在 $[-0.002,0.002]$ 上均匀分布，
+且与随机读数误差独立。该误差会按同一比例改变所有长度差，
+所以斜率的相对标准不确定度分量为 $u_{\mathrm B}(b)/b=0.002/\sqrt{3}$。
+增加读数次数无法消除这一项。
+
+\textbf{合成与报告}
+
+由 $k=g/b$ 作一阶不确定度传播，得
+\[
+  u_c(k)=k\sqrt{\left(\frac{u_{\mathrm A}(b)}{b}\right)^2
+                      +\left(\frac{0.002}{\sqrt{3}}\right)^2}
+         \approx 0.04447\,\mathrm{N/m}.
+\]
+
+\textbf{测量结果}
+$k=(24.504\pm0.044)\,\mathrm{N/m}$，此处给出合成标准不确定度。
+
+\section{讨论与改进}
+
+若误把第六次读数 $115.1\,\mathrm{mm}$ 当成新增载荷造成的伸长量，
+将得到约 $21.3\,\mathrm{N/m}$。仅这一项偏差就远大于上面估计的读数波动，
+说明确定长度的起点比多读一位小数更重要。
+
+表中残差的符号交替变化，单凭一轮加载难以判定其成因。
+下次可按相反顺序逐级卸载，比较相同载荷下两次指针的位置。
+若两组读数始终向同一方向偏离，应先检查托盘擦碰和弹簧滞后，
+再决定能否合并拟合。
+
+\end{document}

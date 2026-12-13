@@ -1,0 +1,26 @@
+\documentclass[11pt,a4paper,twoside]{article}
+\usepackage[margin=2.5cm,marginparwidth=3cm,marginparsep=10pt]{geometry}
+\usepackage{marginnote}
+\usepackage{mparhack}
+\begin{document}
+Odd page first line.\marginnote{Odd note.} The same line carries a second
+note.\marginnote{Overlap.} More words continue the paragraph so the baseline is
+measurable.
+
+Next \marginnote[Left variant]{Right variant}[1.5em] offset note text follows.
+
+\marginpar{First float.} Text for the first marginpar.
+\marginpar{Second float.} More text after the second marginpar.
+
+\reversemarginpar
+Reversed \marginnote{Reversed note.} text on the odd page.
+\normalmarginpar
+Normal \marginnote{Normal note.} text on the odd page.
+
+\newpage
+Even page first line.\marginnote{Even note.} The even page places notes in the
+left margin. Alpha beta gamma delta epsilon zeta eta theta iota kappa.
+
+\marginnote[Even left variant]{Even right variant} Second even note text.
+
+\end{document}

@@ -462,6 +462,14 @@ test('uses side limits for inline operators without changing the source', () => 
     '\\displaystyle{\\lim_{x\\to0}f(x)}');
 });
 
+test('math colors use the MathLive #hex form and store xcolor HTML', () => {
+  const source = '\\textcolor[HTML]{ff8000}{x}+\\textcolor{#00ff00}{y}';
+  const editing = mathEditorSource(source);
+  assert.equal(editing, '\\textcolor{#ff8000}{x}+\\textcolor{#00ff00}{y}');
+  assert.equal(mathDocumentSource(editing, source),
+    '\\textcolor[HTML]{FF8000}{x}+\\textcolor[HTML]{00FF00}{y}');
+});
+
 test('alignment row edits preserve untouched tags, comments and literal row spacing', () => {
   const source='\\begin{alignat}{1}a&=b\\label{first}\\\\*[6pt]\r\n'+
     'c&=d\\notag\\\\\r\ne&=f\\tag*{Last}% \\tag{fake}\r\n\\end{alignat}';
@@ -686,7 +694,8 @@ test('keeps declaration records identical across line endings and lexical traps'
   const tuples = text => packageDeclarations(text).map(r => [r.name, r.optionsRaw, r.opaque]);
   const expected = [
     ['inputenc', 'utf8', false], ['fontenc', 'utf8', false], ['fix-cm', null, false],
-    ['after-escaped-percent', null, false], ['draftwatermark', null, true], ['graphicx', null, false],
+    ['after-escaped-percent', null, false], ['hidden-in-group', null, false],
+    ['draftwatermark', null, true], ['graphicx', null, false],
   ];
   assert.deepEqual(tuples(lines.join('\n')), expected);
   assert.deepEqual(tuples(lines.join('\r\n')), expected);

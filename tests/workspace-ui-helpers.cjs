@@ -50,4 +50,20 @@ async function readEngineSettings(page){
   await page.locator('#settings-close').click();
   return state;
 }
-module.exports={openEngineSettings,chooseEngine,readEngineSettings,revealToolbar,openFileRibbon,revealRibbonControl,setIndentOnSave,createTreeEntry};
+async function decodeTemplateCovers(cards){
+  await cards.locator('img').evaluateAll(async images=>{
+    for(const img of images){
+      // Exercise the same viewport-driven loading path as a user scrolling the grid.
+      img.scrollIntoView({block:'nearest',inline:'nearest'});
+      if(!img.getAttribute('src') || !img.complete){
+        await new Promise((resolve,reject)=>{
+          img.addEventListener('load',resolve,{once:true});
+          img.addEventListener('error',()=>reject(new Error('Failed to load '+img.src)),{once:true});
+        });
+      }
+      const bitmap=await createImageBitmap(img);
+      bitmap.close();
+    }
+  });
+}
+module.exports={decodeTemplateCovers,openEngineSettings,chooseEngine,readEngineSettings,revealToolbar,openFileRibbon,revealRibbonControl,setIndentOnSave,createTreeEntry};

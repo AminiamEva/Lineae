@@ -1,0 +1,63 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% University Physics Assignment: The time scale in the figure is in seconds, and the speed scale is in meters per second.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,tikz}
+\definecolor{sea}{HTML}{075966}
+\definecolor{rust}{HTML}{A34523}
+\ctexset{section/format=\large\bfseries\raggedright\color{sea}}
+\pagestyle{empty}
+\begin{document}
+\noindent{\color{sea}\bfseries University Physics Homework \quad 03 \hfill Mechanics of Point Particles}
+\par\smallskip\hrule
+\bigskip
+\noindent{\huge\bfseries When is the farthest the car gets from the starting point?}\par
+\medskip
+\noindent Name \rule{28mm}{0.4pt}\hfill Student ID \rule{34mm}{0.4pt}\hfill Class \rule{25mm}{0.4pt}\par
+\bigskip
+
+A cart of mass $0.50\,\mathrm{kg}$ starts at the origin on a straight, horizontal track. Take rightward as positive. Each line segment in the graph shows how velocity changes with time. Keep the sign of the velocity in your calculations.
+
+\begin{center}
+\begin{tikzpicture}[x=1.42cm,y=0.85cm,font=\small]
+  \draw[gray!30,step=1] (0,-2) grid (8,2);
+  \fill[sea,opacity=.15] (0,0)--(2,2)--(4,2)--(6,0)--cycle;
+  \fill[rust,opacity=.19] (6,0)--(8,-2)--(8,0)--cycle;
+  \draw[->] (-.3,0)--(9,0) node[right] {$t/\mathrm{s}$};
+  \draw[->] (0,-2.4)--(0,2.9) node[right] {$v/(\mathrm{m}\,\mathrm{s}^{-1})$};
+  \foreach \x in {2,4,6,8} \draw (\x,.08)--(\x,-.08) node[below] {$\x$};
+  \foreach \y in {-2,-1,1,2} \node[left] at (0,\y) {$\y$};
+  \node[below left] at (0,0) {$0$};
+  \draw[sea,very thick] (0,0)--(2,2)--(4,2)--(6,0);
+  \draw[rust,very thick] (6,0)--(8,-2);
+  \foreach \x/\y in {0/0,2/2,4/2,6/0,8/-2} \fill (\x,\y) circle (1.7pt);
+  \node[sea] at (3,1) {Turn right};
+  \node[rust] at (7.15,-1.65) {Turn left};
+\end{tikzpicture}
+\end{center}
+
+\section*{1. \quad Extracting turning times from images}
+At what point did the car change direction? Was the acceleration zero at that moment?
+
+From $4$ to $8$ seconds, the velocity falls uniformly from $2$ to $-2\,\mathrm{m/s}$. The slope of the graph is $( -2-2)/(8-4)=-1\,\mathrm{m/s^2}$. At the end of the $6$th second, the velocity passes through zero and the cart reverses from rightward to leftward motion. Its acceleration still points left.
+
+\section*{Two \quad Distinguishing between displacement and distance}
+Calculate the farthest position, the final position, and the total distance. The area enclosed by the speed profile and the time axis, with positive values on the axis and negative values below.
+\begin{align*}
+  x(6)&=\bigl(\tfrac12\times2\times2+2\times2+\tfrac12\times2\times2\bigr)\,\mathrm m
+        =8\,\mathrm m,\\
+  x(8)&=8\,\mathrm m-2\,\mathrm m=6\,\mathrm m,\qquad
+  s=8\,\mathrm m+2\,\mathrm m=10\,\mathrm m.
+\end{align*}
+The cart does not reach the origin on its return. Its greatest distance from the origin occurs at the end of second $6$ and equals $8\,\mathrm m$.
+
+\section*{Three \quad Calculate the net force using momentum balance.}
+Find the net force acting on the car over the last $4$ seconds. According to the momentum theorem, the net force and the average net force are equal.
+\[
+  I=m\,[v(8)-v(4)]=-2.0\,\mathrm{N\,s},\qquad
+  \bar F=\frac{I}{4\,\mathrm s}=-0.50\,\mathrm N.
+\]
+Since the acceleration is constant over this time, the net force is also constant. Using $F=ma$, we obtain the same result, with the negative sign indicating a force to the left.
+\end{document}

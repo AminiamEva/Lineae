@@ -1,0 +1,34 @@
+\documentclass[11pt]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{multicol}
+\setlength{\columnseprule}{.4pt}
+\begin{document}
+\section{Mixed CJK and Latin}
+This paragraph mixes Chinese 标点符号 with Latin words before the columns.
+
+\begin{multicols}{3}
+	[Mixed preface 混排前言 spans the full measure.]
+
+	Mixed prose 混排正文 keeps English words and 中文词语 in the same column
+	measure. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu
+	nu xi omicron pi rho sigma tau upsilon phi chi psi omega。重复这段混排文字，
+	让三栏都有足够的行。
+
+	\begin{itemize}
+		\item Mixed 列表项 with $x_1+x_2$ inline math.
+		\item 第二个列表项 with Latin words.
+	\end{itemize}
+
+	\begin{displaymath}
+		\int_0^1 x^2\,dx = \frac{1}{3}
+	\end{displaymath}
+
+	\columnbreak
+
+	Mixed second column 第二栏 starts after a forced break. Alpha beta gamma
+	delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma
+	tau upsilon phi chi psi omega。中文词语继续出现，以验证混排规则。
+\end{multicols}
+
+Final paragraph 回到整行宽度 ends the document.
+\end{document}

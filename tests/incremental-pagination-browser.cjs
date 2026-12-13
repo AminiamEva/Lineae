@@ -632,6 +632,7 @@ async function verifySpacing(browser,url){
     await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
     await page.keyboard.insertText('\\vspace{2\\baselineskip}\n');
     const suggestion=page.locator('.tex-problem[data-severity=suggestion]');
+    await page.locator('.document-status-problems').click();
     await suggestion.waitFor();
     await page.locator('#settings-open').evaluate(button=>button.click());
     await page.locator('[data-setting="interface.suggestions"]').uncheck();

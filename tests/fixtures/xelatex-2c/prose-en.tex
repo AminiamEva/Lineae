@@ -1,0 +1,60 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[shortlabels,inline]{enumitem}
+\usepackage[perpage,symbol*,para,multiple]{footmisc}
+\usepackage[onehalfspacing,nodisplayskipstretch]{setspace}
+\usepackage[parfill]{parskip}
+\usepackage{multicol}
+\begin{document}
+\section{Ordered package options}
+
+English prose keeps its line measure while the document scopes several option
+combinations. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda
+mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. The same sentence
+is repeated so that the paragraph wraps over several lines and exercises the
+ordinary paragraph builder.
+
+\begin{enumerate}[label=\textbf{(\alph*)},start=2]
+	\item First enumerated item with English prose and an inline formula $a^2+b^2=c^2$.
+	\item Second item with a nested list.
+	      \begin{enumerate}[label=\roman*.,ref=\roman*]
+		      \item Nested roman item.
+		      \item Another nested roman item.
+	      \end{enumerate}
+	\item Third item closing the outer list.
+\end{enumerate}
+
+\begin{itemize}[label=--]
+	\item A bulleted item.
+	\item A bulleted item with a footnote.\footnote{A per-page symbol footnote.}
+\end{itemize}
+
+Inline lists stay inside one paragraph: \begin{enumerate*}[label=(\arabic*)]\item alpha item, \item beta item, and \item gamma item\end{enumerate*} which must not become a display list.
+
+A second footnote follows the same page.\footnote{Another footnote merged into the paragraph.}
+
+\begin{displaymath}
+	\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+\end{displaymath}
+
+\newpage
+\begin{multicols}{2}
+	English text continues in two balanced columns so that the following page has a
+	real column boundary and a page boundary. Alpha beta gamma delta epsilon zeta
+	eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi
+	psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu
+	xi omicron pi rho sigma tau upsilon phi chi psi omega.
+
+	\begin{enumerate}[label=\arabic*.]
+		\item A multi-paragraph item in a column.
+
+		      Its continuation paragraph stays inside the same item.
+		\item A second item with a display formula.
+		      \begin{displaymath}
+			      e^{i\pi}+1=0
+		      \end{displaymath}
+	\end{enumerate}
+\end{multicols}
+
+After the columns a closing paragraph returns to the full measure.
+\end{document}

@@ -1,0 +1,90 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\newtheorem{definition}{Definition}
+\newtheorem{beispiel}{Beispiel}
+\newtheorem{bemerkung}{Bemerkung}
+\newlist{todolist}{itemize}{2}
+\setlist[todolist]{label=$\square$}
+\newlist{myenumerate}{enumerate}{4}
+\setlist[myenumerate,1]{label=(\arabic*)}
+\setlist[myenumerate,2]{label=(\Roman*)}
+\setlist[myenumerate,3]{label=(\Alph*)}
+\setlist[myenumerate,4]{label=(\roman*)}
+\newlist{defenum}{enumerate}{1}
+\setlist[defenum]{label=\alph*),ref=\textup{\thedefinition.\alph*}}
+\newlist{defenumprops}{enumerate}{1}
+\setlist[defenumprops]{label=(\roman*),ref=\textup{\thedefinition.\roman*}}
+\newlist{bspenum}{enumerate}{1}
+\setlist[bspenum]{label=\arabic*),ref=\textup{\thebeispiel.\arabic*}}
+\newlist{bemenum}{enumerate}{1}
+\setlist[bemenum]{label=\alph*),ref=\textup{\thebemerkung.\alph*}}
+\begin{document}
+\section{Newlist counters and references}
+Before the newlist environments.
+
+\begin{todolist}
+	\item TodoOne.
+	\begin{todolist}
+		\item TodoNestedOne.
+	\end{todolist}
+\end{todolist}
+
+\begin{myenumerate}
+	\item MyLevelOne.
+	\begin{myenumerate}
+		\item MyLevelTwo.
+		\begin{myenumerate}
+			\item MyLevelThree.
+			\begin{myenumerate}
+				\item MyLevelFour.\label{item:four}
+			\end{myenumerate}
+		\end{myenumerate}
+	\end{myenumerate}
+\end{myenumerate}
+
+\begin{definition}
+	\begin{defenum}
+		\item DefAlpha.\label{def:a}
+		\item DefBeta.
+		\item DefGamma.
+		\item DefDelta.
+		\item DefEpsilon.
+		\item DefZeta.
+		\item DefEta.
+		\item DefTheta.
+		\item DefIota.
+		\item DefTenth.\label{def:j}
+	\end{defenum}
+\end{definition}
+
+\begin{definition}
+	\begin{defenumprops}
+		\item PropAlpha.
+		\item PropBeta.
+		\item PropGamma.
+		\item PropDelta.
+		\item PropEpsilon.
+		\item PropZeta.
+		\item PropEta.
+		\item PropTheta.\label{defprop:h}
+	\end{defenumprops}
+\end{definition}
+
+\begin{beispiel}
+	\begin{bspenum}
+		\item BeispielOne.\label{bsp:one}
+		\item BeispielTwo.
+	\end{bspenum}
+\end{beispiel}
+
+\begin{bemerkung}
+	\begin{bemenum}
+		\item BemerkungOne.\label{bem:one}
+		\item BemerkungTwo.
+	\end{bemenum}
+\end{bemerkung}
+
+References: \ref{def:a}, \ref{def:j}, \ref{defprop:h}, \ref{bsp:one}, \ref{bem:one}, \ref{item:four}.
+\end{document}

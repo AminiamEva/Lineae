@@ -1,3 +1,4 @@
+import {placeWindowClose} from './window-controls.mjs';
 import {t} from './i18n.mjs';
 
 function revealBelowToolbar(editor, position) {
@@ -29,6 +30,7 @@ export function createOutlinePanel(editor,{readOutline,navigate}) {
   const list = document.createElement('div');
   list.className = 'document-outline-list';
   header.append(title,close);
+  placeWindowClose(close);
   panel.append(header,list);
   document.body.append(panel);
 

@@ -283,12 +283,14 @@ export function installContextMenu(editor, paper, language, reportError) {
     event.stopPropagation();
   }, true);
   paper.addEventListener('contextmenu', event => {
+    if(event.target.closest?.('.inline-block-source'))return;
+    const blockCommands=event.target.closest?.('[data-raw]')?.sourceBlockCommands?.();
     event.preventDefault();
     event.stopPropagation();
     activeField = event.composedPath().find(element => element?.tagName === 'MATH-FIELD') ?? null;
     let imagePosition = null;
     const multiImages = activeField ? null : selectedImageRange(editor);
-    if (!activeField) {
+    if (!activeField && !blockCommands) {
       const figure = event.target?.closest?.('figure.document-image');
       if (figure) {
         try {
@@ -314,7 +316,7 @@ export function installContextMenu(editor, paper, language, reportError) {
       }
     }
     menu.replaceChildren();
-    const groups = contextCommandGroups({ editor, field: activeField, imagePosition });
+    const groups = blockCommands ? [blockCommands] : contextCommandGroups({ editor, field: activeField, imagePosition });
     for (const commands of groups) {
       const visible = commands.filter(command => command.visible !== false);
       if (!visible.length) continue;

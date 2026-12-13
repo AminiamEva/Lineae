@@ -1,0 +1,57 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+\documentclass[scheme=plain,UTF8,11pt,fontset=fandol]{ctexart}
+\usepackage[a4paper,left=22mm,right=22mm,top=22mm,bottom=20mm]{geometry}
+\usepackage{xcolor,booktabs,tabularx,array}
+\definecolor{ink}{HTML}{23493F}
+\definecolor{mint}{HTML}{DCEDE5}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.4}
+\newcommand{\head}[1]{\par\medskip{\large\bfseries\color{ink}#1}\par}
+\newcommand{\metric}[2]{\begin{minipage}[t]{.30\linewidth}{\LARGE\bfseries\color{ink}#1}\par{\small #2}\end{minipage}}
+\begin{document}
+\pagestyle{empty}
+{\small\color{ink}Research Management Office \hfill Project Completion Report \quad S--04 / Teaching Example}\par
+
+{\color{ink}\rule{\linewidth}{1.3pt}}\par
+
+{\Huge\bfseries Rainwater Sample Sedimentation Verification}\par
+
+{\large Project Completion Summary \quad Field Monitoring Methods Group}\par
+
+\bigskip
+
+After settling, the upper sample from a single bucket of rainwater may miss the faster-sinking particles. The group compared the solid recovery rates of the two sampling procedures using six independently collected rainwater samples, and recorded the mixing time on the handover card.
+
+\head{Acceptance Decision}
+
+\colorbox{mint}{\parbox{\dimexpr\linewidth-2\fboxsep}{\strut All six buckets were completed with paired observations, and the sampling cards and weighing records were delivered as planned. Completion approved.\strut}}\par
+
+\medskip
+
+\metric{6 pairs}{Independent Samples and Paired Records}\hfill
+\metric{9 mg}{Median of Increments After Shaking}\hfill
+\metric{2\,340 yuan}{Actual spending against a budget of 2\,500 yuan}
+
+\head{Comparison of each indicator with the project proposal}
+
+\begin{tabularx}{\linewidth}{@{}p{29mm}Xp{42mm}@{}}
+\toprule
+ Acceptance Project & Agreed scope & Verification results\\\midrule Sample integrity & Take two equal-volume samples from each barrel, and retain the original weight records. & 6 buckets, containing a total of 12 portions, are complete.\\
+Comparison of recovery rates & Record the quality difference for each pair of samples, without discarding negative differences. & The differences are 4, 6, 8, 10, 12, and 14 mg.\\
+Transfer of operations & Leave the sampling task to the new member, Erika, to complete independently. & Completed, with sample taken after shaking and settling.\\
+\bottomrule
+\end{tabularx}
+
+\head{Funding and Transfer}
+
+Filters and supplies cost 980 yuan, equipment use 860 yuan and transport 500 yuan, for a total of 2\,340 yuan and a balance of 160 yuan. Archive the original weighing sheets with the blank-correction records. The duty supervisor keeps the sampling card.
+
+\head{Limits of use}
+
+The six samples of water came from the same rainfall event. The results support taking samples in the same way and location, and suggest that if different-sized containers are used later, the differences caused by settling and shaking should be re-observed.
+\vfill
+{\small\color{ink}\rule{\linewidth}{.4pt}\par Archived documents: Sample card (version 2), 12 weighing records, 1 budget execution form.}
+\end{document}

@@ -1,0 +1,14 @@
+\documentclass[11pt]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[document]{ragged2e}
+\begin{document}
+\section{中文断行与标点}
+
+中文段落保留标点禁则与汉字间距，ragged2e 的 document 选项改变默认两端对齐，
+而不是逐段设置 text-align。中文标点，例如逗号、句号。以及括号（包括圆括号）
+必须继续遵守行首行尾禁则。Alpha 与中文混排时，中英文之间的距离仍由 xeCJK 的
+ecglue 控制，不能因为断行器接管而对齐错误。
+
+第二段继续使用同样长度的中文文字，让断行出现在多行中。自动断词与显式断点
+都不应删除汉字或标点，段落末尾仍然回到左缘。
+\end{document}

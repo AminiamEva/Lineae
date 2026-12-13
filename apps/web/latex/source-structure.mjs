@@ -170,7 +170,19 @@ export function groupEnd(source, index) {
   return -1;
 }
 
-function definitionEnd(source, index) {
+export function literalArgumentEnd(source,index) {
+  let cursor=skipTrivia(source,index);
+  if(source[cursor]!=='{')return -1;
+  let depth=1;
+  for(cursor++;cursor<source.length;cursor++){
+    if(source[cursor]==='\\')cursor++;
+    else if(source[cursor]==='{')depth++;
+    else if(source[cursor]==='}'&&!--depth)return cursor+1;
+  }
+  return -1;
+}
+
+export function definitionEnd(source, index) {
   let cursor = skipTrivia(source, index + (source[index] === '*' ? 1 : 0));
   if (source[cursor] === '{') cursor = groupEnd(source,cursor);
   else {
@@ -212,20 +224,9 @@ export function* sourceStructure(source, {groupMath = true, commentEnvironments}
     // comment and braces inside the URL must not disturb the outer structure.
     if (/^\\(?:url|href)$/.test(value)) {
       const args=value==='\\url'?1:2;
-      let cursor=pattern.lastIndex,ok=true;
-      for(let n=0;n<args;n++) {
-        cursor=skipTrivia(source,cursor);
-        if(source[cursor]!=='{'){ok=false;break;}
-        let depth=1;
-        for(cursor++;cursor<source.length;cursor++) {
-          if(source[cursor]==='\\'){cursor++;continue;}
-          if(source[cursor]==='{')depth++;
-          else if(source[cursor]==='}'&&!--depth)break;
-        }
-        if(depth){ok=false;break;}
-        cursor++;
-      }
-      if(!ok){broken=true;break;}
+      let cursor=pattern.lastIndex;
+      for(let n=0;n<args && cursor>=0;n++)cursor=literalArgumentEnd(source,cursor);
+      if(cursor<0){broken=true;break;}
       pattern.lastIndex=cursor;
       continue;
     }

@@ -1,16 +1,22 @@
-const documentPattern = /^(.*?^\\begin\{document\}[ \t]*(?:\r\n|\r|\n|(?=\S)|$))(.*)(^\\end\{document\}[ \t]*(?:%[^\r\n]*)?(?:\r\n|\r|\n|$).*)$/ms;
+// A comment on the \begin{document} line is part of the opening trivia: TeX
+// ignores it and the newline, so the first body block starts on the next line.
+// Consume it with the opener instead of letting it become leading comment
+// bytes of a body block (which the AST cannot represent).
+const opener = String.raw`\\begin\{document\}[ \t]*(?:\r\n|\r|\n|%[^\r\n]*(?:\r\n|\r|\n|$)|(?=\S)|$)`;
+const documentPattern = new RegExp(String.raw`^(.*?^${opener})(.*)(^\\end\{document\}[ \t]*(?:%[^\r\n]*)?(?:\r\n|\r|\n|$).*)$`,'ms');
 export const plain = /^[^\\{}%$&#_^~\r\n]*$/;
 import {maskOpaqueSource,sourceStructure} from './source-structure.mjs';
 import {eolOf} from './eol.mjs';
+import {xtabDeclaration,xtabSourceAt} from './xtab-source.mjs';
 
 // A document without \end{document} is malformed but must still open; the
 // trailer is empty and the whole remainder is body.
-const openOnlyPattern = /^(.*?^\\begin\{document\}[ \t]*(?:\r\n|\r|\n|(?=\S)|$))([\s\S]*)$/ms;
+const openOnlyPattern = new RegExp(String.raw`^(.*?^${opener})([\s\S]*)$`,'ms');
 
 // Leading spaces are legal TeX. Check the lexical context before accepting
 // an indented example: class manuals contain whole documents inside listings.
 function indentedDocument(source) {
-  const line = /^[ \t]*\\begin\{document\}[ \t]*(?:\r\n|\r|\n|(?=\S)|$)/gm;
+  const line = new RegExp(String.raw`^[ \t]*${opener}`,'gm');
   const first = line.exec(source);
   if (!first) return null;
   const endOfOpen = line.lastIndex;
@@ -61,8 +67,18 @@ export function parseDocument(source, {fragment = false} = {}) {
 
 function sliced(start, body) {
   const blocks = [];
-  let cursor = 0;
+  let cursor = 0,xtabEnd=0;
   for (const token of sourceStructure(body)) {
+    if(xtabEnd>token.index)continue;
+    if(token.topLevel&&xtabDeclaration.test(token.value)){
+      const combined=xtabSourceAt(body,token.index);
+      if(combined){
+        if(cursor<token.index)blocks.push(body.slice(cursor,token.index));
+        blocks.push(body.slice(token.index,combined.end));
+        cursor=xtabEnd=combined.end;
+        continue;
+      }
+    }
     if (token.kind === 'blank' && token.topLevel) {
       blocks.push(body.slice(cursor, token.index), token.value);
       cursor = token.end;

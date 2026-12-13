@@ -7,6 +7,7 @@ import { parseDocument } from '../../latex/document.mjs';
 import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
+import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
 import {headingAt} from '../../latex/headings.mjs';
 import {textCommands} from '../../latex/inline.mjs';
@@ -64,7 +65,7 @@ export function requiresSourceProjection(doc){
   // A keystroke replaces only its ancestors in the immutable ProseMirror
   // tree. Never serialize the entire document just to choose a writeback path.
   return containsSourceReference(doc) || doc.content.content.some(node=>node.type.name==='raw' ||
-    node.attrs.longtable || node.attrs.tblr || node.attrs.tabularx || node.attrs.figureSource);
+    node.attrs.longtable || node.attrs.tblr || node.attrs.tabularx || node.attrs.nicematrix || node.attrs.tabbingSource || node.attrs.figureSource);
 }
 
 export function sourceProjection(text, doc, options) {
@@ -811,18 +812,22 @@ function plainTableChanges(block,nodes) {
 // float table patch only the wrapper command spans. Regenerating the float from
 // the canonical serializer would also reorder wrapper commands and rewrite
 // their spelling; and a float whose wrapper cannot be proven safe is refused.
-const floatAttrKeys = ['caption','shortCaption','captionStarred','label','placement','centered','arrayStretch','fontSize'];
+const floatAttrKeys = ['caption','shortCaption','captionStarred','captionCommand','captionPosition','label','placement','centered','arrayStretch','fontSize'];
 function floatCaptionSource(attrs, eol) {
   if (attrs.captionStarred || attrs.caption != null || attrs.shortCaption != null) {
-    const star = attrs.captionStarred ? '*' : '';
+    const command = attrs.captionCommand === '\\topcaption' ? '\\topcaption' : '\\caption';
+    const star = command === '\\caption' && attrs.captionStarred ? '*' : '';
     const short = attrs.shortCaption != null ? '[' + attrs.shortCaption + ']' : '';
-    return '\\caption' + star + short + '{' + (attrs.caption ?? '') + '}' + eol;
+    return command + star + short + '{' + (attrs.caption ?? '') + '}' + eol;
   }
   return null;
 }
 function tableFloatAttrChanges(block,nodes) {
-  const [before]=JSON.parse(block.snapshot),[after]=nodes;
-  if(nodes.length!==1||before?.type!=='table'||after?.type!=='table'||
+  const [before,...previousTail]=JSON.parse(block.snapshot),[after,...nextTail]=nodes;
+  // The editor may attach its empty typing paragraph to the terminal table's
+  // projection. Caption edits own only the float and leave that tail intact.
+  if(!previousTail.every(typingGap)||JSON.stringify(previousTail)!==JSON.stringify(nextTail)||
+    before?.type!=='table'||after?.type!=='table'||
     JSON.stringify(before.content)!==JSON.stringify(after.content))return null;
   const float=parseTableFloat(block.raw);
   if(!float||float.other)return null;
@@ -851,7 +856,18 @@ function tableFloatAttrChanges(block,nodes) {
     const span=spans.get(command);
     if(span){
       const existing=block.raw.slice(bodyStart+span.from,bodyStart+span.to);
-      if(existing!==(next??''))edits.push({from:bodyStart+span.from,to:bodyStart+span.to,insert:next??''});
+      // Keep the author's trailing EOL spelling. A caption immediately followed
+      // by \label on the same line must not gain a newline just because the
+      // canonical replacement spells its own separator. A removed command also
+      // removes its own line ending.
+      if(next==null){
+        if(existing)edits.push({from:bodyStart+span.from,to:bodyStart+span.to,insert:''});
+      }else{
+        const core=value=>String(value??'').replace(/[ \t]*(?:\r\n|\r|\n)?$/,'');
+        const existingCore=core(existing),tail=existing.slice(existingCore.length);
+        const adjusted=core(next)+tail;
+        if(existing!==adjusted)edits.push({from:bodyStart+span.from,to:bodyStart+span.to,insert:adjusted});
+      }
     }else if(next){
       inserts.set(at,[...(inserts.get(at)??[]),next]);
     }
@@ -1123,11 +1139,13 @@ function patchBlock(block,nodes) {
       ...(node.attrs?.environmentSource?[node.attrs.environmentSource.source]:[]),...environments(node.content??[])]);
     if(JSON.stringify(environments(JSON.parse(block.snapshot)).sort())!==JSON.stringify(environments(nodes).sort()))return null;
     const unsafe=node=>Boolean(node.attrs?.environmentSource&&serializeTextEnvironment(node,serialize)===null)||
+      Boolean(node.attrs?.tabbingSource&&serializeTabbing(node,serialize)===null)||
       Boolean(node.attrs?.customListSource&&serializeCustomList(node,serialize)===null)||
       Boolean(node.type==='documentImage'&&node.attrs?.figureSource&&serializeSourceFigure(node.attrs)===null)||
       Boolean(node.type==='table'&&node.attrs?.tblr&&serializeTblr(node,serialize)===null)||
       Boolean(node.type==='table'&&node.attrs?.longtable&&serializeSourceTable(node,serialize,'longtable')===null)||
       Boolean(node.type==='table'&&node.attrs?.tabularx&&serializeSourceTable(node,serialize,'tabularx')===null)||
+      Boolean(node.type==='table'&&node.attrs?.nicematrix&&serializeSourceTable(node,serialize,'nicematrix')===null)||
       (node.content??[]).some(unsafe);
     if(nodes.some(unsafe))return null;
     if(block.spelling?.unicode){

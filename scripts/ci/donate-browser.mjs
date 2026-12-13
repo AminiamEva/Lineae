@@ -3,7 +3,7 @@ import { runPromoSuite } from './promo-browser.mjs';
 
 async function verifyDonate(page) {
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
-  assert.equal(await page.title(), '向Lineae捐款');
+  assert.equal(await page.title(), '支持 Lineae · 捐献');
   assert.equal(await page.locator('.donate-hero h1').innerText(), '向Lineae捐款');
   assert.equal(await page.locator('.site-nav a.nav-link').count(), 1, 'the donate header links only to the documentation');
   assert.equal(await page.locator('.site-nav a.nav-link').getAttribute('href'), '/docs/');

@@ -1,0 +1,26 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[normalem]{ulem}
+\usepackage{xcolor}
+\usepackage{soul}
+\usepackage[backend=biber]{biblatex}
+\usepackage[biblatex]{embrac}
+\begin{document}
+\section{Decorations across lines}
+
+The underline runs across a line break: \uline{an underlined phrase with enough
+	ordinary words to wrap onto a second line and prove that the decoration is not
+	one paragraph-wide background}. A double underline follows: \uuline{double
+	underlined words that also cross a line boundary}. A wavy underline follows:
+\uwave{wavy underlined words crossing the same measure}. A strike-out follows:
+\sout{deleted words that the line breaker may split across two lines}.
+
+The soul commands stay inline: \hl{highlighted words that cross a line boundary
+	without becoming a paragraph-wide block}, \ul{soul underlined words}, \st{soul
+	struck words}, \so{letter spaced words}, and \caps{small caps words}. Emphasis
+still carries upright brackets: \emph{a phrase [with brackets] and (parentheses)
+	inside it}.
+
+A closing paragraph keeps the page full and gives the decorations a second
+chance to break across lines.
+\end{document}

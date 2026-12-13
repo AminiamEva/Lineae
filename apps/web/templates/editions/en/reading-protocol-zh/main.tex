@@ -1,0 +1,51 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+\documentclass[scheme=plain,UTF8,11pt,fontset=fandol]{ctexart}
+\usepackage[a4paper,margin=24mm]{geometry}
+\usepackage{booktabs,tabularx,xcolor}
+\definecolor{plum}{HTML}{6A344D}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.35}
+\newcommand{\stage}[2]{\par\medskip{\large\bfseries\color{plum}#1\quad #2}\par}
+\begin{document}
+\pagestyle{empty}
+{\small Research proposal \hfill Reading behavior laboratory \quad Teaching example}\par
+
+{\color{plum}\rule{\linewidth}{2pt}}\par
+
+{\Huge\bfseries Chapter navigation and resource location}\par
+
+{\large Cross-trial by the same reader under two directory conditions}\par
+
+\bigskip
+
+When readers search for instructions, the title can indicate the topic, but it may not indicate where the answer is on a specific page. This study will add page markers to the directory to test whether readers can find the specified item more quickly while maintaining the accuracy of the initial location.
+
+\stage{01}{Research questions and criteria}
+
+Each participant uses either a standard directory or a directory with page markers. The primary outcome is the time taken from presenting the question to the first indication of the page number, measured in seconds. The secondary outcome is the proportion of correct answers given initially. If the page number is not indicated within 90 seconds, it is recorded as 90 seconds and incorrect.
+
+\stage{02}{Materials and arrangement}
+
+Two identical, fictional equipment manuals each contain four location questions. Each participant reads only one manual, and the text, page numbers, and questions in both manuals are identical. Recruit 24 participants in four groups, randomly assigned to the following order.
+
+\begin{tabularx}{\linewidth}{@{}cXXr@{}}
+\toprule Order & First phase & Second phase & Target number of participants\\\midrule
+ 1. & Manual A / General & Manual B / Signage & 6\\
+Two & Manual B / Signage & Manual A / General & 6\\
+Three & Manual A / Signage & Manual B / General & 6\\
+4 & Manual B / General & Manual A / Signage & 6\\\bottomrule
+\end{tabularx}
+
+\stage{03}{Pairwise Analysis and Missing Data Handling}
+
+Each reader receives four trials for each condition, taking the median first, then calculating the difference between the general and signage directories. Report the number of valid pairs, the median and interquartile range of the difference. Also, report the number of errors and timeouts for each condition, to avoid misinterpreting quick guesses as improvements.
+
+\stage{04}{Scheduling and Delivery}
+
+Week 1: Prepare the manual and verify page numbers through four trial runs. Weeks 2-3: Complete recruitment and measurement. Week 4: Lock down raw data and analysis tables. Trial records should be saved separately. If a trial is interrupted, mark the missing data and report the number of people excluded from the complete pairwise analysis and the reason.
+\vfill
+{\small\color{plum}\rule{\linewidth}{.6pt}\par Version 1.0 \hfill Pre-registration materials: Question bank, sequence table, blank record sheet, and analysis agreement}
+\end{document}

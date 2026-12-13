@@ -1,3 +1,4 @@
+import {placeWindowClose} from '../../ui/window-controls.mjs';
 // TikZ / CircuiTikZ visual editor — main controller.
 // Architecture adapted from Circuit2TikZ/CircuiTikZ-Designer (GPL-3.0):
 //   controllers (canvas/zoom) + snapDrag (grid & terminal snapping) + components.
@@ -550,6 +551,7 @@ export class TikzEditor {
           </div>
         </div>
       </div>`;
+    placeWindowClose(o.querySelector('.tikz-exit'));
     document.body.append(o);
     this.overlay = o;
     this.svg = o.querySelector('.tikz-canvas');

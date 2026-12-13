@@ -1,0 +1,26 @@
+\documentclass[10pt]{article}
+\usepackage[onehalfspacing]{setspace}
+\usepackage{multicol}
+\begin{document}
+\section{One and a half spacing}
+The body paragraph uses the package's one and a half spacing factor for the selected point size. A footnote marker sits here.\footnote{The footnote text keeps single spacing, as setspace resets \texttt{baselinestretch} inside footnotes. This longer footnote wraps onto a second line so the reset baseline pitch is visible in the compiled PDF.}
+
+\begin{displaymath}
+	x = y + 1
+\end{displaymath}
+
+A paragraph after the display keeps the same spaced baseline grid.
+
+\begin{enumerate}
+	\item A list item inherits the surrounding spacing.
+	\item A second list item.
+\end{enumerate}
+
+\begin{multicols}{2}
+	Left column prose with enough words to wrap across more than one line in the column measure.
+
+	\columnbreak
+
+	Right column prose with enough words to wrap across more than one line in the column measure.
+\end{multicols}
+\end{document}

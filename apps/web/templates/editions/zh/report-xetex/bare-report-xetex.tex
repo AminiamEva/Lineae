@@ -1,0 +1,47 @@
+% !TEX program = xelatex
+% ============================================================
+% 裸 report 模板（中文 / XeLaTeX）
+% 编译：xelatex 两遍
+% ============================================================
+\documentclass[UTF8,fontset=fandol,12pt]{ctexrep}
+
+\usepackage{fontspec}
+% \setmainfont{Latin Modern Roman}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+
+\title{报告标题}
+\author{作者姓名}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+	在这里简述报告的目的、方法和结论。
+\end{abstract}
+
+\tableofcontents
+
+\chapter{引言}
+\section{研究背景}
+正文中可插入行内公式 $e^{i\pi}+1=0$。
+
+\chapter{研究方法}
+\section{实验设置}
+示例见图~\ref{fig:example}。
+
+\begin{figure}[htbp]
+	\centering
+	\fbox{\rule{0pt}{2cm}\rule{4cm}{0pt}}  % 占位框，有图后换 \includegraphics
+	% \includegraphics[width=0.6\textwidth]{example.png}
+	\caption{示例图。}
+	\label{fig:example}
+\end{figure}
+
+\begin{thebibliography}{9}
+	\bibitem{ref1} 作者， \emph{文献题名}, 期刊，年份。
+\end{thebibliography}
+
+\end{document}

@@ -79,10 +79,11 @@ export function texColor(spec,context,model=null){
 
 // Color name definitions from the TeX Live 2025 dvipsnam.def, svgnam.def and x11nam.def files.
 export function colorContext(preamble,packages=[]){
-  const xcolor=packages.some(pkg=>['xcolor','xxcolor','tikz','pgf','tcolorbox'].includes(pkg.name));
+  const xcolor=packages.some(pkg=>['xcolor','xxcolor','tikz','pgf','tcolorbox','nicematrix'].includes(pkg.name));
   const legacy=packages.find(pkg=>pkg.name==='color');
+  const colortbl=packages.some(pkg=>pkg.name==='colortbl');
   const pdfrender=packages.some(pkg=>pkg.name==='pdfrender');
-  if(!xcolor&&!legacy&&!pdfrender)return null;
+  if(!xcolor&&!legacy&&!pdfrender&&!colortbl)return null;
   const options=new Set();
   for(const token of staticCommands(preamble)){
     if(token.value!=='\\PassOptionsToPackage')continue;
@@ -95,7 +96,7 @@ export function colorContext(preamble,packages=[]){
   }
   const legacyOptions=legacy?.options.join(',').split(',').map(value=>value.trim())??[];
   const context={xcolor,names:new Map(Object.entries({...defaults,...xcolor&&extended})),named:new Map(),current:defaults.black,
-    table:options.has('table'),pdfrender,
+    table:options.has('table')||colortbl,pdfrender,
     xxcolor:packages.some(pkg=>pkg.name==='xxcolor')&&packages.some(pkg=>['pgf','tikz','pgfcore'].includes(pkg.name)),
     mixins:['\\colorcurrentmixin'],
     mixinValues:new Map(),alternateExtension:''};
@@ -123,6 +124,18 @@ export function colorContext(preamble,packages=[]){
     }
     const definition=colorDefinitionAt(preamble.slice(token.index),context);
     if(definition)context.names.set(definition.name,definition.color);
+    if(token.value==='\\dashgapcolor'||token.value==='\\nodashgapcolor'){
+      const paint=tableColorAt(preamble,token.index,'dashgapcolor',context);
+      if(paint||token.value==='\\nodashgapcolor')context.dashGapColor=paint?.color;
+    }
+    if(token.value==='\\arrayrulecolor'||token.value==='\\doublerulesepcolor'){
+      const paint=tableColorAt(preamble,token.index,token.value.slice(1),context);
+      if(paint)context[token.value==='\\arrayrulecolor'?'arrayRuleColor':'doubleRuleGapColor']=paint.color;
+    }
+    if(token.value==='\\rowcolors'){
+      const stripes=rowColorsAt(preamble.slice(token.index),context);
+      if(stripes)context.rowColors=stripes;
+    }
   }
   return context;
 }
@@ -181,6 +194,14 @@ export function bodyColorContext(source,colors){
       const color=command&&texColor(command.spec,context,command.model);
       if(color)context={...context,current:color,explicit:true};
     }
+    if(token.value==='\\dashgapcolor'||token.value==='\\nodashgapcolor'){
+      const paint=tableColorAt(source,token.index,'dashgapcolor',context);
+      if(paint||token.value==='\\nodashgapcolor')context={...context,dashGapColor:paint?.color};
+    }
+    if(token.value==='\\arrayrulecolor'||token.value==='\\doublerulesepcolor'){
+      const paint=tableColorAt(source,token.index,token.value.slice(1),context);
+      if(paint)context={...context,[token.value==='\\arrayrulecolor'?'arrayRuleColor':'doubleRuleGapColor']:paint.color};
+    }
     if(context.xxcolor&&token.value==='\\applycolormixins'){
       const name=group(source,trivia(source,token.index+token.value.length))?.value;
       const color=name&&mixedColor(context.names.get(name),context);
@@ -195,7 +216,7 @@ export function bodyColorContext(source,colors){
 
 export function rowColorsAt(source,context){
   if(!context?.table)return null;
-  const command=/^\s*\\rowcolors(?![A-Za-z])/.exec(source);
+  const command=/^\s*\\rowcolors(?![A-Za-z])\*?/.exec(source);
   const first=command&&group(source,trivia(source,command[0].length));
   const odd=first&&group(source,trivia(source,first.end));
   const even=odd&&group(source,trivia(source,odd.end));
@@ -207,6 +228,8 @@ export function rowColorsAt(source,context){
 
 export function standaloneColorDeclaration(source,context){
   if(!context)return false;
-  const declaration=rowColorsAt(source,context)??colorDefinitionAt(source,context);
+  const declaration=rowColorsAt(source,context)??colorDefinitionAt(source,context)??
+    tableColorAt(source,0,'arrayrulecolor',context)??tableColorAt(source,0,'doublerulesepcolor',context)??
+    tableColorAt(source,0,'dashgapcolor',context);
   return Boolean(declaration&&trivia(source,declaration.end)===source.length);
 }

@@ -7,6 +7,92 @@ window.addEventListener('error',event=>{
 window.addEventListener('unhandledrejection',event=>{
   smokeErrors.push(String(event.reason?.message??event.reason));
 });
+
+async function verifyMacWindowMotion(desktopWindow) {
+  async function snapshot() {
+    const [{x,y},{width,height}]=await Promise.all([desktopWindow.outerPosition(),desktopWindow.outerSize()]);
+    return {x,y,width,height,viewportWidth:innerWidth,viewportHeight:innerHeight};
+  }
+  async function transition(name,start,run,reached,onFrame) {
+    const frames=[start];
+    async function collect() {
+      const deadline=performance.now()+5000;
+      while(performance.now()<deadline){
+        const frame=await snapshot();
+        const previous=frames.at(-1);
+        if(Object.keys(frame).some(key=>frame[key]!==previous[key])){
+          frames.push(frame);
+          onFrame?.(frame);
+        }
+        if(frames.length>1&&reached(frame)&&!await window.__TAURI__.core.invoke('macos_window_motion_pending')){
+          // The last IPC sample may precede AppKit's completion handler.
+          const final=await snapshot();
+          if(reached(final)){frames.push(final);return;}
+        }
+        await new Promise(resolve=>setTimeout(resolve,12));
+      }
+      throw new Error('macOS '+name+' missed its destination: '+JSON.stringify({start,last:frames.at(-1),screen:[screen.availWidth,screen.availHeight,devicePixelRatio]}));
+    }
+    await Promise.all([collect(),Promise.resolve().then(run)]);
+    return frames;
+  }
+  function between(value,from,to) {
+    return value>Math.min(from,to)+1&&value<Math.max(from,to)-1;
+  }
+  function intermediateSize(frame,from,to) {
+    return between(frame.width,from.width,to.width)||between(frame.height,from.height,to.height);
+  }
+  function requireMotion(frames,name) {
+    const [from]=frames,to=frames.at(-1);
+    if(!frames.some(frame=>intermediateSize(frame,from,to))||!frames.some(frame=>
+      between(frame.viewportWidth,from.viewportWidth,to.viewportWidth)||between(frame.viewportHeight,from.viewportHeight,to.viewportHeight))){
+      const sizes=frames.map(frame=>`${frame.width}x${frame.height}/${frame.viewportWidth}x${frame.viewportHeight}`);
+      throw new Error(`macOS ${name} did not animate the window and WebView together (${sizes.join(', ')}, reduced motion: ${matchMedia('(prefers-reduced-motion: reduce)').matches})`);
+    }
+  }
+  const fill=()=>window.lineaeDesktop.windowAction('fill');
+  const center=()=>{
+    const event=new KeyboardEvent('keydown',{code:'KeyC',ctrlKey:true,bubbles:true,cancelable:true});
+    if(window.dispatchEvent(event))throw new Error('the macOS Center shortcut was not handled');
+  };
+  const initial=await snapshot();
+  // A pause in IPC samples can occur mid-animation. Finish at the requested
+  // geometry, including the WebView, even when the interrupted trip ends at its start.
+  const scale=devicePixelRatio;
+  const fits=(value,target)=>Math.abs(value-target)<=1;
+  const viewportMatches=frame=>fits(frame.viewportWidth-initial.viewportWidth,(frame.width-initial.width)/scale)&&
+    fits(frame.viewportHeight-initial.viewportHeight,(frame.height-initial.height)/scale);
+  const fillFrames=await transition('Fill',initial,fill,frame=>
+    frame.width>initial.width&&frame.height>initial.height&&viewportMatches(frame));
+  requireMotion(fillFrames,'Fill');
+  const filled=fillFrames.at(-1);
+  const expected={width:initial.width,height:initial.height,
+    x:filled.x+(filled.width-initial.width)/2,y:filled.y+(filled.height-initial.height)/2};
+  const isCentered=frame=>Object.keys(expected).every(key=>Math.abs(frame[key]-expected[key])<=3)&&viewportMatches(frame);
+  const centerFrames=await transition('Center',filled,center,isCentered);
+  requireMotion(centerFrames,'Center');
+  const centered=centerFrames.at(-1);
+  let retargeted=false;
+  await transition('interrupted Fill',centered,fill,frame=>retargeted&&isCentered(frame),frame=>{
+    if(!retargeted&&intermediateSize(frame,centered,filled)){
+      retargeted=true;
+      center();
+    }
+  });
+}
+
+async function verifyMacCaption(invoke, caption, ...controls) {
+  const height = await invoke('macos_titlebar_height');
+  const center = height / 2;
+  const centers = [caption, ...controls].map(element => {
+    const {top, height} = element.getBoundingClientRect();
+    return top + height / 2;
+  });
+  if (height <= 0 || centers.some(value => Math.abs(value - center) > .5)) {
+    throw new Error(`macOS caption centers differ: close button ${center}px, UI ${centers.join(', ')}px`);
+  }
+}
+
 window.addEventListener('load', async () => {
   try {
     if(location.protocol!=='tauri:'&&location.hostname!=='tauri.localhost'){
@@ -21,7 +107,42 @@ window.addEventListener('load', async () => {
     }
     const back = document.querySelector('#start-page[open] [data-start-action=back]');
     if (!back) throw new Error('the packaged start page did not open');
+    const {isMac,windowControls:desktopWindow}=window.lineaeDesktop;
+    if(!isMac&&!document.querySelector('#start-page[open] [data-window-action=close]')){
+      throw new Error('the start page has no window controls');
+    }
+    if (isMac) {
+      await window.lineaeDesktop.setTitle('lineae.tex', false);
+      const start = back.closest('#start-page');
+      const startCaption = start.querySelector('.start-identity');
+      await verifyMacCaption(window.__TAURI__.core.invoke, startCaption, startCaption.querySelector('.start-caption-title'));
+      if (getComputedStyle(startCaption).backgroundColor !== getComputedStyle(start.querySelector('.start-rail')).backgroundColor) {
+        throw new Error('the Start Page caption and sidebar use different backgrounds');
+      }
+    }
+    const catalog = await fetch('templates/projects/catalog.json');
+    if (!catalog.ok || !(await catalog.json()).templates.length) throw new Error('Missing external template catalog');
+    const template = await fetch('templates/bare-report-xetex.tex');
+    if (!template.ok || !(await template.text()).includes('\\documentclass')) throw new Error('Missing external TeX template');
     back.click();
+    const caption=document.querySelector('.desktop-titlebar');
+    const title=caption?.querySelector('.desktop-file-title:has(+ .ribbon-tab-row) .desktop-document-title');
+    if(!title||!caption.querySelector('.ribbon-tabs')||await desktopWindow.isDecorated()!==isMac){
+      throw new Error('the ribbon is not integrated with the desktop title bar');
+    }
+    // Linux smoke runs under Xvfb without a window manager.
+    if(/^Win/.test(navigator.platform)){
+      const maximize=caption.querySelector('[data-window-action=maximize]');
+      const initial=await desktopWindow.isMaximized();
+      for(const expected of [!initial,initial]){
+        maximize.click();
+        const deadline=performance.now()+3000;
+        while(await desktopWindow.isMaximized()!==expected&&performance.now()<deadline){
+          await new Promise(resolve=>setTimeout(resolve,50));
+        }
+        if(await desktopWindow.isMaximized()!==expected)throw new Error('the title bar could not maximize or restore');
+      }
+    }
     const nativeWorkspace = new URLSearchParams(location.search).has('native-only-acceptance');
     if (nativeWorkspace) {
       if (customElements.get('math-field') || document.querySelector('.document-sheets')) {
@@ -72,11 +193,18 @@ window.addEventListener('load', async () => {
     const words=(await page.getTextContent()).items.map(item=>item.str??'').join(' ');
     if(!words.includes('Offline LuaLaTeX PDF preview'))throw new Error('packaged PDF worker/font preview failed');
     await task.destroy();canvas.remove();
-    const desktopWindow = window.__TAURI__.window.getCurrentWindow();
     await window.lineaeDesktop.setTitle('smoke.tex', true);
     if (await desktopWindow.title() !== 'Lineae - smoke.tex*') throw new Error('dirty window title not applied');
     await window.lineaeDesktop.setTitle('smoke.tex', false);
     if (await desktopWindow.title() !== 'Lineae - smoke.tex') throw new Error('saved window title not applied');
+    if (isMac) {
+      await verifyMacWindowMotion(desktopWindow);
+      await verifyMacCaption(invoke, caption, title, caption.querySelector('.ribbon-tab-row'));
+      const ribbon = caption.closest('.ribbon');
+      const panel = ribbon.querySelector(':scope > .tools:not([hidden])');
+      const gap = panel?.getBoundingClientRect().top - caption.getBoundingClientRect().bottom;
+      if (!(gap >= 0 && gap <= 5)) throw new Error(`macOS title bar to command panel gap is ${gap}px`);
+    }
     document.title = 'Lineae smoke: ok';
   } catch (error) {
     document.title = 'Lineae smoke: ' + error.message;

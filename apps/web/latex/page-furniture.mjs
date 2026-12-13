@@ -12,6 +12,7 @@ const START = '% lineae:furniture:start';
 const END = '% lineae:furniture:end';
 const SLOTS = ['left', 'center', 'right'];
 const REGIONS = ['header', 'footer'];
+const AMS_CLASS = /^(?:amsart|amsbook|amsproc)$/;
 const titleMark = /\\(?:(chapter|section|subsection)title|the(chapter|section|subsection))\b/g;
 
 const formattingCommands = /\\(?:slshape|upshape|itshape|scshape|bfseries|mdseries|rmfamily|sffamily|ttfamily|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)\b/g;
@@ -52,6 +53,17 @@ function pageText(value) {
     .replace(/[{}]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// myheadings shows only explicit \markboth/\markright. Pagination has no
+// source-offset-to-page map, so the first pair serves the whole document.
+// shortcut: one mark pair per document, extend when offsets reach pagination.
+export function explicitMarks(body = '') {
+  const text = String(body);
+  const both = /\\markboth\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(text);
+  if (both) return {left: pageText(both[1]), right: pageText(both[2])};
+  const one = /\\markright\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(text);
+  return one ? {left: '', right: pageText(one[1])} : null;
 }
 
 function emptySlots() {
@@ -354,7 +366,8 @@ export function readPageFurniture(preamble = '', body = '', engine) {
     assignSlot(state.footer, 'center', 'both', PAGE_TOKEN);
     state.footerEnabled = true;
   } else if (state.style === 'headings' || state.style === 'myheadings') {
-    if (/^scr(?:artcl|reprt|book|guide)$/i.test(profile.baseClassName)) {
+    const {twoside,baseClassName} = typesetProfile(source);
+    if (/^scr(?:artcl|reprt|book|guide)$/i.test(baseClassName)) {
       // KOMA's native headings put the running mark in the head and the page
       // number in the foot, not the stock page-number-in-head layout.
       layerFurniture(state, profile, true);
@@ -362,9 +375,15 @@ export function readPageFurniture(preamble = '', body = '', engine) {
       // \markboth content, never the automatic chapter/section marks.
       if (state.style === 'myheadings') state.scrMarks.levels = [];
     } else {
-      const {twoside} = typesetProfile(source);
-      assignSlot(state.header, 'right', 'odd', PAGE_TOKEN);
-      assignSlot(state.header, twoside ? 'left' : 'right', 'even', PAGE_TOKEN);
+      if (AMS_CLASS.test(baseClassName)) {
+        // amsclass \ps@headings centres the mark; the page number stays in the
+        // outer margin, where .document-page-number already sits.
+        assignSlot(state.header, 'center', 'odd', RIGHTMARK_TOKEN);
+        assignSlot(state.header, 'center', 'even', twoside ? LEFTMARK_TOKEN : RIGHTMARK_TOKEN);
+      } else {
+        assignSlot(state.header, 'right', 'odd', PAGE_TOKEN);
+        assignSlot(state.header, twoside ? 'left' : 'right', 'even', PAGE_TOKEN);
+      }
       state.headerEnabled = true;
       state.oddEven = twoside;
       state.rules.headWidth = '0pt';

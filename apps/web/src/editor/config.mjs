@@ -44,6 +44,10 @@ function validateConfig(settings) {
   if (settings.version !== 2) throw new Error('Unsupported configuration version');
   if (!['auto', 'en', 'zh-CN', 'zh-Hant'].includes(ui.language)) throw new Error('Invalid interface.language');
   if (!Number.isInteger(ui.sourceFontSize) || ui.sourceFontSize<11 || ui.sourceFontSize>32) throw new Error('Source font must be between 11 and 32 px');
+  if (!['auto','window','full'].includes(ui.startPageLayout)) throw new Error('Invalid interface.startPageLayout');
+  for (const [key,min,max] of [['desktopTitlebarExtraHeight',0,24],['desktopToolbarCornerRadius',0,24],['documentScrollbarWidth',6,24]]) {
+    if (!Number.isInteger(ui[key]) || ui[key]<min || ui[key]>max) throw new Error('Invalid interface.'+key+' ('+min+'–'+max+' px)');
+  }
   if (!themes.includes(ui.theme)) throw new Error('Invalid interface.theme');
   if (!Number.isInteger(ui.zoom) || ui.zoom < 50 || ui.zoom > 300) throw new Error('Zoom must be an integer from 50 to 300');
   if (!Array.isArray(ui.toolbar) || new Set(ui.toolbar).size !== ui.toolbar.length ||
@@ -53,6 +57,10 @@ function validateConfig(settings) {
     'interface.continuedTables': ui.continuedTables,
     'interface.formattingMarks': ui.formattingMarks,
     'interface.suggestions': ui.suggestions,
+    'interface.webFullWidthToolbar':ui.webFullWidthToolbar,
+    'interface.desktopFullWidthToolbar':ui.desktopFullWidthToolbar,
+    'interface.startPageMotion':ui.startPageMotion,
+    'interface.hidePageMargins':ui.hidePageMargins,
     'interface.caretMotion': ui.caretMotion,
     'interface.toolbarAutoHide':ui.toolbarAutoHide,
     'interface.sourceToolbarAutoHide':ui.sourceToolbarAutoHide,

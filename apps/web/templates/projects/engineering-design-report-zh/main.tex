@@ -1,0 +1,75 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 横梁尺寸、计算模型、验收读数与判定限值应随方案一并修改。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[top=19mm,bottom=18mm,left=23mm,right=23mm]{geometry}
+\usepackage{amsmath,booktabs,array,tabularx,xcolor,tikz}
+\definecolor{draft}{HTML}{254561}
+\definecolor{draftpale}{HTML}{EDF2F7}
+\ctexset{section={format=\large\bfseries\color{draft},beforeskip=10pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.28}
+\pagestyle{empty}
+
+\begin{document}
+\noindent{\small\bfseries\color{draft} 工程设计报告 \hfill 方案评审｜详设前}\par
+\vspace{3mm}
+\noindent{\huge\bfseries 桌面相机横梁支架}\par
+\vspace{3mm}
+\noindent{\large 拍摄固定平面样件的桥式支架}\par
+\vspace{3mm}
+\noindent\textcolor{draft}{\rule{\linewidth}{1pt}}
+
+\section{使用条件与设计决定}
+支架架设在宽 200 mm 的样件两侧，相机在中央向下拍摄。横梁跨内净空应达到
+220 mm，集中载荷取 20 N，载荷引起的中央位移须小于等于 0.20 mm。
+梁下净高目标为 160 mm，项目要求拆下横梁后能平放收纳。
+
+备选的单立柱悬臂便于从侧面移动样件，但装上相机后，夹座转角难以从梁挠度中区分。
+本方案选择双侧支撑，在中央保留测量基准。相机座用可拆夹块固定在横梁中央，
+两侧立柱用定位销对齐座孔，再用螺钉连接底板。
+
+\begin{center}
+\begin{tikzpicture}[x=.80cm,y=.53cm,>=latex,font=\small]
+  \fill[draftpale] (0,1) rectangle (1,4.55) (11,1) rectangle (12,4.55);
+  \draw[draft,thick] (0,1)--(0,4.55)--(1,4.55)--(1,1)
+    (11,1)--(11,4.55)--(12,4.55)--(12,1);
+  \draw[draft,thick,fill=draft!22] (-.15,4.55) rectangle (12.15,4.94);
+  \draw[draft,thick,fill=draft!12] (5.5,4.1) rectangle (6.5,4.55);
+  \draw[->,draft,thick] (6,6.15)--(6,5.05);
+  \node[anchor=west] at (6.17,5.64) {中央载荷 20 N};
+  \draw[draft,thick] (-.6,1)--(12.6,1);
+  \draw[draft!55] (.5,.95)--(.5,.15) (11.5,.95)--(11.5,.15);
+  \draw[<->,draft] (.5,.32)--node[fill=white,inner sep=3pt]{支点跨度 240 mm}(11.5,.32);
+  \draw[<->,draft] (9.9,1.02)--node[fill=white,inner sep=2pt]{160 mm}(9.9,4.53);
+  \node[anchor=west] at (1.25,4.09) {铝合金矩形平梁};
+\end{tikzpicture}\par
+\small 正视示意。图中尺寸为设计目标，横梁厚度作夸张显示。
+\end{center}
+
+\section{横梁尺寸校核}
+取铝合金弹性模量 $E=69,000\,\mathrm{N/mm^2}$，截面宽 $b=50$ mm、
+竖向厚 $h=6$ mm。以两个支撑中心为理想简支点，忽略连接变形，
+估算 20 N 中央点载荷产生的增量位移。用卸载状态作为位移零点。
+\[
+  I=\frac{bh^3}{12}=900\,\mathrm{mm^4},
+  \qquad \delta=\frac{PL^3}{48EI}=0.093\,\mathrm{mm}.
+\]
+估算值给连接与底板变形留出约 0.107 mm 余量，验证应采用整机中央位移。
+
+\section{样机验收计划}
+\noindent\begin{tabularx}{\linewidth}{@{}p{27mm}X p{42mm}@{}}
+\toprule
+检查项 & 方法 & 判定条件 \\
+\midrule
+净空 & 用尺量两立柱内侧间距及到底板的梁下高度 & 宽 $\geq220$ mm，\newline 高 $\geq160$ mm \\
+中央位移 & 由空载逐渐加到 20 N，记录百分表读数差 & 读数差 $\leq0.20$ mm \\
+卸载回零 & 每次读数后卸载，完成三次循环 & 漂移均 $\leq0.02$ mm \\
+\bottomrule
+\end{tabularx}
+
+样机测量尚待完成。若横梁两端位移随载荷显著变化，应先记录底板和连接座的位移，
+再据分项读数修订截面或装配方案。
+\end{document}

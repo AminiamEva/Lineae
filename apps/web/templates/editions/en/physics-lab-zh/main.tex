@@ -1,0 +1,107 @@
+% !TEX program = lualatex
+% Lineae project template · University physics laboratory report · CC0-1.0
+% Compile twice to resolve cross-references. The readings are simulated. Repeat the fit when replacing them with measurements.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+\definecolor{ink}{HTML}{145A65}
+\ctexset{section/format=\large\bfseries\raggedright\color{ink}}
+\renewcommand{\arraystretch}{1.25}
+
+\title{\textcolor{ink}{\large University Physics Laboratory Report \quad Mechanics Experiment 03}\\[0.4em]
+  \bfseries Measuring a Spring Constant by Static Extension}
+\author{Ning Xu \quad Physics, Class 1 \quad Student ID 20260108}
+\date{November 6, 2026}
+
+\setlength{\tabcolsep}{16pt}
+\setlength{\belowcaptionskip}{4pt}
+
+\begin{document}
+\pagestyle{plain}
+
+\maketitle
+
+\section{Principle}
+
+A pan and a pointer hang from the spring. The empty pan already stretches it, and the pointer need not align with zero on the scale. Treating the pointer reading as the extension would make the apparent spring constant depend on the load.
+
+Take downward as positive. Let $m$ be the mass added to the pan and $x$ the pointer reading. Within the elastic limit, the additional weight balances the change in spring force, giving
+\begin{equation}
+  mg=k(x-a),\qquad x=a+bm,\qquad k=\frac{g}{b}.
+  \label{eq:hooke}
+\end{equation}
+The intercept $a$ is the equilibrium position with the pan empty. Estimating $a$ and $b$ from all the readings avoids carrying a single error in the empty-pan reading into every calculated extension.
+
+\section{Apparatus and Measurements}
+
+Suspend the spring from a stand and fix a vertical scale close to the pointer. Read its empty-pan position, then add $50\,\mathrm{g}$ masses one at a time. Wait for the pointer to settle, read it at eye level to $0.1\,\mathrm{mm}$, and keep the scale fixed throughout.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Incremental loading measurements and fit residuals (simulated data)}\label{tab:load}
+  \begin{tabular}{crrrr}
+    \toprule
+    Trial & $m$/g & Reading $x$/mm & Fitted value $\hat{x}$/mm & Residual $e$/mm \\
+    \midrule
+    1 &   0 &  15.2 &  15.16 & $+0.04$ \\
+    2 &  50 &  35.0 &  35.15 & $-0.15$ \\
+    3 & 100 &  55.3 &  55.15 & $+0.15$ \\
+    4 & 150 &  75.1 &  75.15 & $-0.05$ \\
+    5 & 200 &  95.2 &  95.15 & $+0.05$ \\
+    6 & 250 & 115.1 & 115.14 & $-0.04$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\newpage
+\section{Linear Fit}
+
+Use grams for mass and millimeters for length. The means of the six observations in Table~\ref{tab:load} are $\bar m=125$ and $\bar x=65.15$. Least squares gives
+\begin{align*}
+  b &= \frac{\sum_i (m_i-\bar m)(x_i-\bar x)}{\sum_i (m_i-\bar m)^2}
+     =\frac{17497.5}{43750}\approx 0.399943\,\mathrm{mm/g},\\
+  a &= \bar x-b\bar m\approx 15.157\,\mathrm{mm}.
+\end{align*}
+
+\section{Uncertainty}
+
+Take $g=9.800\,\mathrm{m/s^2}$ and neglect uncertainty in the masses and in $g$. Since $1\,\mathrm{mm/g}=1\,\mathrm{m/kg}$, substituting the fitted slope into Equation~\eqref{eq:hooke} gives $k\approx24.5035\,\mathrm{N/m}$.
+
+\textbf{Random Variation in the Readings}
+
+Assume independent reading errors with equal variance. Define $e_i=x_i-(a+bm_i)$ and calculate residuals from the unrounded fit. Estimating two parameters from six observations leaves $6-2=4$ residual degrees of freedom, so
+\begin{align*}
+  s_x &= \sqrt{\frac{\sum_i e_i^2}{6-2}}
+       \approx \sqrt{\frac{0.054857}{4}}\,\mathrm{mm}
+       \approx 0.1171\,\mathrm{mm},\\
+  u_{\mathrm A}(b)&=\frac{s_x}{\sqrt{\sum_i(m_i-\bar m)^2}}
+       \approx 0.000560\,\mathrm{mm/g}.
+\end{align*}
+This component already includes variation from reading the scale. We do not add a second reading uncertainty.
+
+\textbf{Scale Calibration}
+
+Assume that the relative scale error is uniform on $[-0.002,0.002]$ and independent of random reading error. It changes all length differences in the same proportion. Its contribution to the relative standard uncertainty in the slope is $u_{\mathrm B}(b)/b=0.002/\sqrt{3}$. Repeating the readings cannot eliminate it.
+
+\textbf{Combined Uncertainty}
+
+First-order uncertainty propagation for $k=g/b$ gives
+\[
+  u_c(k)=k\sqrt{\left(\frac{u_{\mathrm A}(b)}{b}\right)^2
+                      +\left(\frac{0.002}{\sqrt{3}}\right)^2}
+         \approx 0.04447\,\mathrm{N/m}.
+\]
+
+\textbf{Measured spring constant}
+$k=(24.504\pm0.044)\,\mathrm{N/m}$, where the uncertainty is the combined standard uncertainty.
+
+\section{Discussion and Improvements}
+
+Treating the sixth reading, $115.1\,\mathrm{mm}$, as the extension due to the added load would yield about $21.3\,\mathrm{N/m}$. This bias alone greatly exceeds the estimated reading fluctuations. Establishing the correct length origin matters more than reading one extra decimal place.
+
+The residuals alternate in sign. A single loading run cannot establish why. Unload in reverse order on the next run and compare pointer positions at equal loads. If deviations are systematic, check for pan friction and spring hysteresis before combining the runs.
+
+\end{document}

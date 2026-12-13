@@ -1,4 +1,6 @@
-import {sourceStructure, groupEnd} from './source-structure.mjs';
+import {sourceStructure, groupEnd, staticCommands} from './source-structure.mjs';
+import {graphicsConfigurations, packageConfiguration} from './packages.mjs';
+import {parseEnumitemDeclarations} from './list-numbering.mjs';
 
 // Kernel environments are the ones LaTeX2e defines itself. A preamble
 // \newenvironment/\renewenvironment of the same name still owns its meaning;
@@ -34,6 +36,28 @@ const PACKAGE_ENVIRONMENTS = new Map([
   ['textpos', new Set(['textblock','textblock*'])],
   // titling.sty owns titlingpage; memoir reimplements it in the class itself.
   ['titling', new Set(['titlingpage'])],
+  ['rotating', new Set(['sideways','turn','rotate','sidewaysfigure','sidewaystable',
+    'sidewaysfigure*','sidewaystable*'])],
+  ['lscape', new Set(['landscape'])],
+  ['pdflscape', new Set(['landscape'])],
+  ['sidecap', new Set(['SCfigure','SCfigure*','SCtable','SCtable*','wide'])],
+  ['floatrow', new Set(['floatrow','subfloatrow','captionbeside','sidecaption'])],
+  ['threeparttable', new Set(['threeparttable','tablenotes'])],
+  ['tabu', new Set(['tabu','longtabu'])],
+  // 2C list packages. A package that is not loaded grants none of these names.
+  ['mdwlist', new Set(['itemize*','enumerate*','description*'])],
+  ['paralist', new Set(['compactitem','compactenum','asparaenum','inparaenum'])],
+  ['pifont', new Set(['dinglist','dingautolist','Pilist','Piautolist'])],
+  ['probsoln', new Set(['textenum'])],
+]);
+
+// Some package environments only exist when the package was loaded with one of
+// these options (enumitem's inline lists are the clearest case). Option names
+// are compared literally; the declaration's option spelling is never rewritten.
+const OPTION_PACKAGE_ENVIRONMENTS = new Map([
+  ['enumitem', new Map([
+    ['inline', new Set(['enumerate*','itemize*','description*'])],
+  ])],
 ]);
 
 function skipTrivia(source, index) {
@@ -77,6 +101,30 @@ function firstLine(source) {
   return source.split(/[\r\n]/, 1)[0].trim();
 }
 
+// tabu's \tabulinesep and \extrarowsep are assignment macros, not dimensions:
+// \extrarowsep=1mm sets both height and depth, while ^ and _ select one side.
+function readTabuSpacing(source, index) {
+  let cursor = skipTrivia(source, index);
+  if (source[cursor] !== '=') return null;
+  cursor = skipTrivia(source, cursor + 1);
+  const values = {};
+  let marker = null, found = false;
+  for (;;) {
+    if (source[cursor] === '^' || source[cursor] === '_') {
+      marker = source[cursor++];
+      cursor = skipTrivia(source, cursor);
+    }
+    const dimension = /^(?:\d+(?:\.\d+)?|\.\d+)(?:pt|px|cm|mm|in|em|ex)/.exec(source.slice(cursor));
+    if (!dimension) return null;
+    values[marker ?? 'both'] = dimension[0];
+    marker = null;
+    found = true;
+    cursor = skipTrivia(source, cursor + dimension[0].length);
+    if (source[cursor] !== '^' && source[cursor] !== '_') break;
+  }
+  return found ? values : null;
+}
+
 // Parse the preamble only. The caller passes everything before
 // \begin{document}; loaded class/style files are read through `readFile` and
 // recurse so a project definition is attributed to the file that owns it.
@@ -88,7 +136,13 @@ export function parseEnvironmentDefinitions(source, {
   const definitions = new Map();
   const commands = new Map();
   const theorems = new Map();
+  const floats = new Map();
+  const columnTypes = new Map();
+  let tabcolsep,extrarowheight,tabularxColumn,longtableCaptionWidth,tabuSpacing;
+  const tableRegisters={};
+  let cellBoxRedefined=false,gapedCells=false,cellGapes=null;
   const endDefs = new Map();
+  const tcolorboxEnvironments = new Set();
   const documentClasses = [];
   const packages = [];
   const loads = [];
@@ -99,10 +153,13 @@ export function parseEnvironmentDefinitions(source, {
     definitions.set(name, entry);
   };
 
-  let skipUntil = 0;
+  let skipUntil = 0, preambleEnd=source.length;
   for (const token of sourceStructure(source)) {
     if (token.index < skipUntil) continue;
-    if (token.topLevel && token.kind === 'begin' && /^\\begin\{document\}/.test(token.value)) break;
+    if (token.topLevel && token.kind === 'begin' && /^\\begin\{document\}/.test(token.value)){
+      preambleEnd=token.index;
+      break;
+    }
     if (token.kind !== 'command' && token.kind !== 'definition') continue;
     const name = token.value;
     // `definition` tokens already advanced past their replacement text.
@@ -132,10 +189,31 @@ export function parseEnvironmentDefinitions(source, {
       }
       continue;
     }
+    if (name === '\\newlist' || name === '\\renewlist') {
+      // enumitem: \newlist{name}{base}{maxdepth}. The base is another
+      // environment name, so a wrapper such as \newenvironment{items}
+      // around jhitems can be followed to the real list semantics. The
+      // declaration is source kept; no option or label is interpreted here.
+      const env = braced(source, after);
+      const base = env && braced(source, env.end);
+      const depth = base && braced(source, base.end);
+      if (!depth) continue;
+      const envName = env.value.trim();
+      if (!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(envName)) continue;
+      skipUntil = depth.end;
+      record(envName, {
+        name: envName, kind: 'list', origin, declaration: name.slice(1),
+        base: base.value.trim(), depth: depth.value.trim(),
+        source: source.slice(token.index, depth.end),
+      });
+      continue;
+    }
     if (name === '\\newenvironment' || name === '\\renewenvironment' ||
         name === '\\provideenvironment' || name === '\\NewDocumentEnvironment' ||
         name === '\\RenewDocumentEnvironment') {
-      const env = braced(source, after);
+      let envCursor = after;
+      if (source[envCursor] === '*') envCursor = skipTrivia(source, envCursor + 1);
+      const env = braced(source, envCursor);
       if (!env) continue;
       let cursor = env.end, arity = [], begin = null, end = null;
       if (name.endsWith('DocumentEnvironment')) {
@@ -152,8 +230,12 @@ export function parseEnvironmentDefinitions(source, {
       end = braced(source, begin.end);
       if (!end) continue;
       skipUntil = end.end;
-      record(env.value.trim(), {
-        name: env.value.trim(), kind: 'environment', origin,
+      const envName = env.value.trim();
+      // A dynamic environment name cannot be resolved statically; keep the
+      // source so the caller leaves the environment Raw instead of guessing.
+      if (!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(envName)) continue;
+      record(envName, {
+        name: envName, kind: 'environment', origin,
         declaration: name.slice(1), arity, begin: begin.value, end: end.value,
         source: source.slice(token.index, end.end),
       });
@@ -185,6 +267,93 @@ export function parseEnvironmentDefinitions(source, {
         shared, within, title: titleGroup.value,
         source: source.slice(token.index, endAt),
       });
+      continue;
+    }
+    if (name === '\\newboxedtheorem') {
+      // clp1's generator creates a boxed environment and an optional counter
+      // from literal arguments: \newboxedtheorem[opts]{name}{Printed title}{counter}.
+      // Only the literal name is registered; the generated TikZ box remains
+      // unmodelled, so importers keep the whole environment Raw.
+      const options = optionalChain(source, after, 1);
+      const env = braced(source, options.index);
+      if (!env) continue;
+      const title = braced(source, env.end);
+      if (!title) continue;
+      const counter = braced(source, title.end);
+      if (!counter) continue;
+      const envName = env.value.trim();
+      if (!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(envName)) continue;
+      skipUntil = counter.end;
+      record(envName, {
+        name: envName, kind: 'boxedtheorem', origin,
+        options: options.values, title: title.value, shared: counter.value.trim(),
+        source: source.slice(token.index, counter.end),
+      });
+      continue;
+    }
+    if (name === '\\newfloat') {
+      // float.sty: \newfloat{type}{placement}{ext}[within]
+      // memoir:    \newfloat[within]{type}{ext}{caption title}
+      // The leading optional argument distinguishes the two owner files; the
+      // declaration only registers its literal name, never a guessed float.
+      const leading = optionalChain(source, after, 1);
+      const first = braced(source, leading.index);
+      const second = first && braced(source, first.end);
+      const third = second && braced(source, second.end);
+      if (!third) continue;
+      const floatName = first.value.trim();
+      if (!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(floatName)) continue;
+      const signature = leading.values.length ? 'memoir' : 'float';
+      let endAt = third.end, within = leading.values[0]?.trim() ?? null;
+      let placement = null, extension = null, captionTitle = null;
+      if (signature === 'memoir') {
+        extension = second.value.trim();
+        captionTitle = third.value;
+      } else {
+        placement = second.value.trim();
+        extension = third.value.trim();
+        const withinGroup = optionalChain(source, third.end, 1);
+        if (withinGroup.values.length) { within = withinGroup.values[0].trim(); endAt = withinGroup.index; }
+      }
+      skipUntil = endAt;
+      const literal = value => value===null || !/[\\#]/.test(String(value));
+      const entry = {name: floatName, kind: 'float', origin, declaration: 'newfloat',
+        signature, placement, extension, within, captionTitle,
+        ...(![placement,extension,within].every(literal) && {opaque:true}),
+        source: source.slice(token.index, endAt)};
+      floats.set(floatName, entry);
+      record(floatName, entry);
+      continue;
+    }
+    if (name === '\\DeclareFloatingEnvironment') {
+      // newfloat.sty declares the environment and its counter/list in one
+      // command. Options stay source text; only a literal environment name is
+      // registered, so a dynamic declaration remains unresolved.
+      const options = optionalChain(source, after, 1);
+      const env = braced(source, options.index);
+      if (!env) continue;
+      const floatName = env.value.trim();
+      if (!/^[A-Za-z@][A-Za-z0-9@*._-]*$/.test(floatName)) continue;
+      skipUntil = env.end;
+      const entry = {name: floatName, kind: 'float', origin,
+        declaration: 'DeclareFloatingEnvironment',
+        ...(options.values.length && {options: options.values}),
+        ...(options.values.some(value => /[\\#]/.test(value)) && {opaque:true}),
+        source: source.slice(token.index, env.end)};
+      floats.set(floatName, entry);
+      record(floatName, entry);
+      continue;
+    }
+    if (name === '\\tcolorboxenvironment') {
+      // tcolorbox wraps an existing environment in a box; the environment keeps
+      // its own item/list semantics. The tcolorbox renderer is not modelled in
+      // this step, so the target is recorded only to reject the name.
+      const env = braced(source, after);
+      if (!env) continue;
+      const options = braced(source, env.end);
+      if (!options) continue;
+      skipUntil = options.end;
+      tcolorboxEnvironments.add(env.value.trim());
       continue;
     }
     if (name === '\\newtcolorbox' || name === '\\renewtcolorbox') {
@@ -257,7 +426,67 @@ export function parseEnvironmentDefinitions(source, {
     });
   }
 
-  return {definitions, commands, theorems, documentClasses, packages, loads};
+  for(const token of /\\(?:newcolumntype|tabcolsep|extrarowheight|tabularxcolumn|LTcapwidth|bigstrutjot|tablinesep|arraylinesep|extrarulesep|rotheadsize|tabbingsep|descdefaultindent|dashlinedash|dashlinegap|hdashlinewidth|hdashlinegap|doublerulesep|arrayrulewidth|setcellgapes|makegapedcells|nomakegapedcells|makecell|theadfont|theadalign|cellalign|cellset|cellrotangle|ADLdrawingmode|extrarowsep|tabulinesep)\b/.test(source)
+      ?staticCommands(source.slice(0,preambleEnd),{definitions:true}):[]){
+    if(token.value==='\\extrarowsep'||token.value==='\\tabulinesep'){
+      const values=readTabuSpacing(source,token.end);
+      if(values){
+        const next=tabuSpacing??{};
+        if(token.value==='\\extrarowsep'){
+          if(values.both!==undefined){next.extrarowheight=values.both;next.extrarowdepth=values.both;}
+          if(values['^']!==undefined)next.extrarowheight=values['^'];
+          if(values['_']!==undefined)next.extrarowdepth=values['_'];
+        }else{
+          if(values.both!==undefined){next.above=values.both;next.below=values.both;}
+          if(values['^']!==undefined)next.above=values['^'];
+          if(values['_']!==undefined)next.below=values['_'];
+        }
+        tabuSpacing=next;
+      }
+    }
+    if(token.value==='\\setlength'){
+      const target=braced(source,token.end);
+      if(target?.value.trim()==='\\tabcolsep')tabcolsep=braced(source,target.end)?.value.trim()??null;
+      if(target?.value.trim()==='\\extrarowheight')extrarowheight=braced(source,target.end)?.value.trim()??null;
+      if(target?.value.trim()==='\\LTcapwidth')longtableCaptionWidth=braced(source,target.end)?.value.trim()??null;
+      const name=target?.value.trim().slice(1);
+      const register=({hdashlinewidth:'dashlinedash',hdashlinegap:'dashlinegap'})[name]??name;
+      if(['bigstrutjot','tablinesep','arraylinesep','extrarulesep','rotheadsize','tabbingsep','descdefaultindent','dashlinedash','dashlinegap',
+        'doublerulesep','arrayrulewidth'].includes(register))
+        tableRegisters[register]=braced(source,target.end)?.value.trim()??null;
+    }
+    if(token.value==='\\ADLdrawingmode')tableRegisters.ADLdrawingmode=braced(source,token.end)?.value.trim()??null;
+    if(token.value==='\\renewcommand'){
+      const target=braced(source,token.index+token.value.length);
+      if(target?.value.trim()==='\\tabularxcolumn'){
+        const options=optionalChain(source,target.end);
+        tabularxColumn=options.values.length===1&&options.values[0]==='1'?braced(source,options.index)?.value??null:null;
+      }
+      if(/^\\(?:makecell|theadfont|theadalign|cellalign|cellset|cellrotangle)$/.test(target?.value.trim()))cellBoxRedefined=true;
+    }
+    if(token.value==='\\def'){
+      const target=controlSequence(source,skipTrivia(source,token.index+token.value.length));
+      if(target?.value==='\\tabularxcolumn'){
+        const argument=/^\s*#1\s*/.exec(source.slice(target.end));
+        tabularxColumn=argument?braced(source,target.end+argument[0].length)?.value??null:null;
+      }
+    }
+    if(token.value==='\\makegapedcells'||token.value==='\\nomakegapedcells')gapedCells=token.value==='\\makegapedcells';
+    if(token.value==='\\setcellgapes'){
+      const options=optionalChain(source,token.end);
+      const value=braced(source,options.index);
+      cellGapes=value&&{sides:options.values[0]??'tb',size:value.value};
+    }
+    if(token.value!=='\\newcolumntype')continue;
+    const column=braced(source,token.end);
+    if(!column||!/^[A-Za-z]$/.test(column.value)||/[lcrpmbXwW]/.test(column.value))continue;
+    const options=optionalChain(source,column.end,1),arity=options.values[0]??'0';
+    const body=braced(source,options.index);
+    if(body&&/^[0-9]$/.test(arity))columnTypes.set(column.value,{arity:Number(arity),body:body.value});
+  }
+  return {definitions, commands, theorems, floats, columnTypes, tabcolsep, extrarowheight, tabularxColumn, longtableCaptionWidth,
+    tableRegisters,tabuSpacing,cellBoxRedefined,gapedCells,cellGapes,documentClasses,packages,loads,preambleEnd,
+    tcolorboxEnvironments};
 }
 
 function fileCandidates(load) {
@@ -269,17 +498,40 @@ function fileCandidates(load) {
 // Resolve preamble declarations through the project's own file reader. A
 // missing file is not an error: the environment simply stays unresolved and
 // the caller keeps Raw instead of guessing.
-export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 8, origin = 'document'} = {}) {
-  const merged = {definitions: new Map(), commands: new Map(), theorems: new Map(),
-    documentClasses: [], packages: [], files: []};
+export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 8, origin = 'document', engine = 'xelatex'} = {}) {
+  const merged = {preamble: source, definitions: new Map(), commands: new Map(), theorems: new Map(), floats:new Map(),
+    columnTypes:new Map(), tableRegisters:{}, documentClasses: [], packages: [], files: [],
+    tcolorboxEnvironments: new Set(),
+    enumitem: {setlists: [], lists: new Map(), setlistdepth: null},
+    packageConfiguration: packageConfiguration(source, {engine}),
+    graphics: graphicsConfigurations(source, {engine})};
   const visited = new Set();
   const visit = (text, origin, depth) => {
     const parsed = parseEnvironmentDefinitions(text, {origin, readFile, depth});
+    // enumitem declarations may live in the class or a loaded .sty file, not
+    // only in the document preamble. Merge every visited file in load order so
+    // \newlist and per-level \setlist labels reach the list model.
+    const enumitem = parseEnumitemDeclarations(text.slice(0, parsed.preambleEnd));
+    merged.enumitem.setlists.push(...enumitem.setlists);
+    for (const [name, entry] of enumitem.lists) merged.enumitem.lists.set(name, entry);
+    if (enumitem.setlistdepth !== null) merged.enumitem.setlistdepth = enumitem.setlistdepth;
     for (const [name, entry] of parsed.definitions) merged.definitions.set(name, entry);
     for (const [name, entry] of parsed.commands) merged.commands.set(name, entry);
     for (const [name, entry] of parsed.theorems) merged.theorems.set(name, entry);
+    for (const [name, entry] of parsed.floats) merged.floats.set(name, entry);
+    for (const [name, entry] of parsed.columnTypes) merged.columnTypes.set(name,merged.columnTypes.has(name)?null:entry);
+    if(parsed.tabcolsep!==undefined)merged.tabcolsep=merged.tabcolsep===undefined?parsed.tabcolsep:null;
+    if(parsed.extrarowheight!==undefined)merged.extrarowheight=merged.extrarowheight===undefined?parsed.extrarowheight:null;
+    if(parsed.tabularxColumn!==undefined)merged.tabularxColumn=merged.tabularxColumn===undefined?parsed.tabularxColumn:null;
+    if(parsed.longtableCaptionWidth!==undefined)merged.longtableCaptionWidth=merged.longtableCaptionWidth===undefined?parsed.longtableCaptionWidth:null;
+    if(parsed.tabuSpacing!==undefined)merged.tabuSpacing=merged.tabuSpacing===undefined?parsed.tabuSpacing:null;
+    for(const [name,value] of Object.entries(parsed.tableRegisters))
+      merged.tableRegisters[name]=Object.hasOwn(merged.tableRegisters,name)?null:value;
+    if(parsed.cellBoxRedefined)merged.cellBoxRedefined=true;
+    if(parsed.gapedCells){merged.gapedCells=true;merged.cellGapes=parsed.cellGapes;}
     merged.documentClasses.push(...parsed.documentClasses);
     merged.packages.push(...parsed.packages);
+    for (const name of parsed.tcolorboxEnvironments) merged.tcolorboxEnvironments.add(name);
     if (!readFile || depth >= maxDepth) return;
     for (const load of parsed.loads) {
       const key = load.kind + ':' + load.name;
@@ -313,8 +565,373 @@ export function environmentOwner(name, loaded) {
     if (PACKAGE_ENVIRONMENTS.get(pkg.name)?.has(name)) {
       return {name, owner: 'package', package: pkg.name};
     }
+    const optionSets = OPTION_PACKAGE_ENVIRONMENTS.get(pkg.name);
+    if (optionSets) {
+      const options = new Set((pkg.options ?? [])
+        .flatMap(option => String(option).split(','))
+        .map(option => option.trim()));
+      for (const [option, environments] of optionSets) {
+        if (options.has(option) && environments.has(name)) {
+          return {name, owner: 'package', package: pkg.name, option};
+        }
+      }
+    }
   }
   return {name, owner: 'unresolved'};
+}
+
+const canonicalDefinition = code => String(code ?? '').replace(/%[^\r\n]*|\s+/g, '');
+
+function definitionArity(entry) {
+  const first = entry?.arity?.[0];
+  if (first === undefined || first === null) return 0;
+  const value = String(first).trim();
+  return /^\d+$/.test(value) ? Number(value) : Number.NaN;
+}
+
+// A custom environment may be a pure wrapper around another environment:
+//   \newenvironment{x}{\begin{enumerate}}{\end{enumerate}}
+// or around a base declared by enumitem's \newlist. Only a definition whose
+// complete begin is \begin{base} plus literal optional arguments, and whose
+// complete end is \end{base}, qualifies. Conditional or dynamically built
+// definitions return null and stay Raw.
+function wrappedDefinition(definition) {
+  const begin = definition?.begin, end = definition?.end;
+  if (typeof begin !== 'string' || typeof end !== 'string') return null;
+  let cursor = skipTrivia(begin, 0);
+  const open = /^\\begin\{([^{}\r\n]+)\}/.exec(begin.slice(cursor));
+  if (!open) return null;
+  cursor += open[0].length;
+  const options = optionalChain(begin, cursor, 8);
+  if (skipTrivia(begin, options.index) !== begin.length) return null;
+  const endCursor = skipTrivia(end, 0);
+  const closing = `\\end{${open[1]}}`;
+  if (end.slice(endCursor, endCursor + closing.length) !== closing) return null;
+  if (skipTrivia(end, endCursor + closing.length) !== end.length) return null;
+  return {base: open[1], options: options.values};
+}
+
+// Resolve a document/class/style definition to the environment it wraps.
+// `chain` records every custom name followed, so callers can explain why an
+// inline base (enumerate*, for example) is still Raw.
+export function environmentWrapper(name, definitions) {
+  const map = definitions instanceof Map ? definitions : definitions?.definitions;
+  if (!map) return null;
+  const chain = [];
+  const seen = new Set();
+  const options = [];
+  let current = name;
+  for (;;) {
+    if (seen.has(current)) return null;
+    seen.add(current);
+    const entry = map.get(current);
+    if (!entry) {
+      return chain.length ? {base: current, options, chain} : null;
+    }
+    chain.push(current);
+    if (definitionArity(entry) !== 0) return null;
+    if (entry.kind === 'list') {
+      if (!entry.base) return null;
+      current = entry.base;
+      continue;
+    }
+    if (entry.kind !== 'environment') return null;
+    const wrapped = wrappedDefinition(entry);
+    if (!wrapped) return null;
+    options.push(...wrapped.options);
+    current = wrapped.base;
+  }
+}
+
+// A definition that only opens a group and makes local declarations, such as
+// LyryxMathStyle's enumialphparenastyle. It is not a list by itself; the body
+// is still a source-backed text container. Conditions and nested environments
+// are rejected so an unmodelled branch cannot be presented as typeset.
+export function environmentGroupContainer(name, definitions) {
+  const map = definitions instanceof Map ? definitions : definitions?.definitions;
+  const entry = map?.get(name);
+  if (!entry || entry.kind !== 'environment' || definitionArity(entry) !== 0) return null;
+  const begin = canonicalDefinition(entry.begin);
+  const end = canonicalDefinition(entry.end);
+  if (!begin.startsWith('\\begingroup') || end !== '\\endgroup') return null;
+  if (/\\(?:begin|end)\{|\\if[A-Za-z@]*|\\else\b|\\fi\b|\\item\b|\\csname|\\input\b|\\include\b|\\loop\b|\\repeat\b/.test(begin + end)) return null;
+  return {kind: 'group', definition: entry};
+}
+
+const LIST_LENGTH_NAMES = new Set([
+  'labelwidth', 'labelsep', 'leftmargin', 'itemindent', 'rightmargin',
+  'listparindent', 'topsep', 'partopsep', 'itemsep', 'parsep', 'parskip',
+]);
+
+function definitionControlWord(source, index) {
+  const match = /^\\([A-Za-z@]+)/.exec(String(source ?? '').slice(index));
+  return match ? {name: match[1], end: index + match[0].length} : null;
+}
+
+// A definition value is kept as raw source. Evaluation happens in the layout
+// layer, where the em, baselineskip and enclosing list registers are known.
+function definitionValue(source, index) {
+  const start = skipTrivia(source, index);
+  let cursor = start;
+  if (source[cursor] === '{') {
+    const end = groupEnd(source, cursor);
+    if (end < 0) return null;
+    return {raw: source.slice(cursor, end), value: source.slice(cursor + 1, end - 1).trim(), end};
+  }
+  if (source[cursor] === '-' || source[cursor] === '+') cursor++;
+  const command = definitionControlWord(source, cursor);
+  if (command) return {raw: source.slice(start, command.end).trim(), value: source.slice(start, command.end).trim(), end: command.end};
+  const dimension = /^(?:\d+(?:\.\d*)?|\.\d+)\s*(?:pt|bp|mm|cm|in|pc|em|ex|px|sp)?/.exec(source.slice(cursor));
+  if (dimension && dimension[0].trim()) {
+    return {raw: source.slice(start, cursor + dimension[0].length).trim(),
+      value: source.slice(start, cursor + dimension[0].length).trim(), end: cursor + dimension[0].length};
+  }
+  return null;
+}
+
+// Parse the settings argument of a real \list{}{<settings>} definition. Length
+// assignments, \let\makelabel, \usecounter, the label template and an item
+// alias are stored literally. Nothing is applied by name.
+function parseListDefinitionSettings(text) {
+  const source = String(text ?? '');
+  const lengths = {}, additive = {};
+  let useCounter = null, labelDefinition = null, itemSeparator = null, itemAlias = null;
+  let makelabel = null;
+  const apply = (target, body) => {
+    const canonical = canonicalDefinition(body);
+    if (target === 'item') {
+      const at = body.indexOf('\\unskip');
+      if (at >= 0) itemSeparator = body.slice(at + '\\unskip'.length);
+      return;
+    }
+    if (target === 'footnote' && canonical.startsWith('\\item')) itemAlias = '\\footnote';
+    if (target === 'labelenumi' || target === 'labelenumii' || target === 'labelenumiii' ||
+        target === 'labelenumiv') {
+      labelDefinition = body.trim();
+    }
+  };
+  let index = 0;
+  while (index < source.length) {
+    const found = skipTrivia(source, index);
+    if (found >= source.length) break;
+    if (source[found] !== '\\') { index = found + 1; continue; }
+    const command = definitionControlWord(source, found);
+    if (!command) { index = found + 1; continue; }
+    index = command.end;
+    const name = command.name;
+    if (name === 'setlength' || name === 'addtolength') {
+      const target = braced(source, index);
+      const value = target && definitionValue(source, target.end);
+      if (!target || !value) { index = target?.end ?? index; continue; }
+      const key = target.value.trim().replace(/^\\/, '');
+      if (LIST_LENGTH_NAMES.has(key)) {
+        (name === 'addtolength' ? additive : lengths)[key] = value.value ?? value.raw;
+      }
+      index = value.end;
+      continue;
+    }
+    if (name === 'let') {
+      const target = controlSequence(source, skipTrivia(source, index));
+      if (!target) continue;
+      const sourceStart = skipTrivia(source, target.end);
+      const value = source[sourceStart] === '\\'
+        ? controlSequence(source, sourceStart) : definitionValue(source, sourceStart);
+      if (!value) { index = target.end; continue; }
+      if (target.value === '\\makelabel') makelabel = (value.value ?? value.raw ?? '').trim();
+      index = value.end;
+      continue;
+    }
+    if (name === 'usecounter') {
+      const counter = braced(source, index);
+      if (counter) { useCounter = counter.value.trim(); index = counter.end; }
+      continue;
+    }
+    if (name === 'def' || name === 'gdef' || name === 'edef' || name === 'xdef') {
+      const target = controlSequence(source, skipTrivia(source, index));
+      if (!target) continue;
+      let cursor = target.end;
+      while (cursor < source.length && source[cursor] !== '{') cursor++;
+      const body = braced(source, cursor);
+      if (!body) { index = cursor; continue; }
+      apply(target.value.slice(1), body.value);
+      index = body.end;
+      continue;
+    }
+    if (name === 'newcommand' || name === 'renewcommand' || name === 'providecommand' ||
+        name === 'DeclareRobustCommand') {
+      let cursor = skipTrivia(source, index);
+      if (source[cursor] === '*') cursor = skipTrivia(source, cursor + 1);
+      let target = null;
+      if (source[cursor] === '{') {
+        const group = braced(source, cursor);
+        if (group) {
+          target = /^\s*\\([A-Za-z@]+)\s*$/.exec(group.value)?.[1] ?? null;
+          cursor = group.end;
+        }
+      } else {
+        const commandValue = controlSequence(source, cursor);
+        if (commandValue) { target = commandValue.value.slice(1); cursor = commandValue.end; }
+      }
+      if (!target) continue;
+      const options = optionalChain(source, cursor, 1);
+      const body = braced(source, options.index);
+      if (!body) continue;
+      if (target === 'makelabel') makelabel = body.value.trim();
+      else apply(target, body.value);
+      index = body.end;
+      continue;
+    }
+    if (LIST_LENGTH_NAMES.has(name)) {
+      const value = definitionValue(source, index);
+      if (!value) continue;
+      lengths[name] = value.raw;
+      index = value.end;
+      continue;
+    }
+  }
+  return {lengths, additive, useCounter, labelDefinition, itemSeparator, itemAlias, makelabel};
+}
+
+const LABEL_COUNTERS = new Map([
+  ['\\theenumi', '\\arabic*'], ['\\theenumii', '\\alph*'],
+  ['\\theenumiii', '\\roman*'], ['\\theenumiv', '\\Alph*'],
+]);
+
+// A definition-driven list. It recognizes only the concrete TeX shapes read
+// from the corpus: a real \list{}{...}\endlist, memsty's \unskip, itemize, and
+// probsoln's inline textenum. The environment name alone never grants a list.
+export function environmentListDefinition(name, definitions) {
+  const map = definitions instanceof Map ? definitions : definitions?.definitions;
+  const entry = map?.get(name);
+  if (!entry) {
+    if (name === 'textenum' &&
+        (definitions?.packages ?? []).some(pkg => pkg.name === 'probsoln')) {
+      return {kind: 'inline-list', type: 'orderedList', base: 'enumerate',
+        environment: name, origin: 'probsoln', inline: true,
+        variant: {kind: 'textenum', lengths: {
+          leftmargin: '0pt', labelwidth: '0pt', labelsep: '0pt', itemindent: '0pt',
+          itemsep: '0pt', parsep: '0pt', topsep: '0pt', partopsep: '0pt'}}};
+    }
+    return null;
+  }
+  if (entry.kind !== 'environment') return null;
+  if (definitions?.tcolorboxEnvironments?.has(name)) {
+    return {kind: 'raw', reason: 'tcolorboxenvironment is not modelled'};
+  }
+  const begin = String(entry.begin ?? '');
+  const end = String(entry.end ?? '');
+  const canonicalBegin = canonicalDefinition(begin);
+  const canonicalEnd = canonicalDefinition(end);
+
+  if (/^\\pseudofootnotes/.test(canonicalBegin) &&
+      canonicalBegin.includes('\\mancite') &&
+      canonicalEnd === '\\endpseudofootnotes') {
+    const base = environmentListDefinition('pseudofootnotes', definitions);
+    if (base?.kind === 'list' && base.variant?.itemAlias === '\\footnote') {
+      return {...base, environment: name,
+        variant: {...base.variant, star: true, source: entry.source}};
+    }
+    return null;
+  }
+
+  if (/\\@enumdepth/.test(canonicalBegin) && /\\@enumctr/.test(canonicalBegin) &&
+      /\\@textitem/.test(canonicalBegin)) {
+    return {kind: 'inline-list', type: 'orderedList', base: 'enumerate',
+      environment: name, inline: true,
+      variant: {kind: 'textenum', lengths: {
+        leftmargin: '0pt', labelwidth: '0pt', labelsep: '0pt', itemindent: '0pt',
+        itemsep: '0pt', parsep: '0pt', topsep: '0pt', partopsep: '0pt'}}};
+  }
+
+  if (/^(?:\\litemize|\\begin\{itemize\}|\\itemize)/.test(canonicalBegin) &&
+      /(?:\\renewcommand\{\\item\}|\\def\\item)/.test(canonicalBegin)) {
+    const settings = parseListDefinitionSettings(begin);
+    if (!settings.itemSeparator) return null;
+    return {kind: 'list', type: 'bulletList', base: 'itemize', environment: name,
+      inline: true,
+      variant: {kind: 'lineitems', itemSeparator: settings.itemSeparator,
+        suppressMarker: true,
+        lengths: {leftmargin: '0pt', labelwidth: '0pt', labelsep: '0pt',
+          itemindent: '0pt', itemsep: '0pt', parsep: '0pt', topsep: '0pt', partopsep: '0pt'}}};
+  }
+
+  let cursor = skipTrivia(begin, 0), isList = false;
+  if (begin.startsWith('\\begin{list}', cursor)) {
+    cursor += '\\begin{list}'.length;
+    isList = true;
+  } else if (begin.startsWith('\\list', cursor) &&
+      !/[A-Za-z@]/.test(begin[cursor + '\\list'.length] ?? '')) {
+    cursor += '\\list'.length;
+    isList = true;
+  }
+  if (!isList) return null;
+  cursor = skipTrivia(begin, cursor);
+  let labelArg = '';
+  if (begin[cursor] === '{') {
+    const label = braced(begin, cursor);
+    if (!label) return null;
+    labelArg = label.value.trim();
+    cursor = label.end;
+  } else {
+    const label = controlSequence(begin, cursor);
+    if (!label) return null;
+    labelArg = label.value.trim();
+    cursor = label.end;
+  }
+  const settingsStart = skipTrivia(begin, cursor);
+  const settingsGroup = braced(begin, cursor);
+  if (!settingsGroup) return null;
+  cursor = settingsGroup.end;
+  const rest = canonicalDefinition(begin.slice(cursor));
+  const autoItem = /^\\item\s*\[\s*\]/.test(rest);
+  // Trailing code may only be local alias declarations (pseudofootnotes defines
+  // \footcite and \footnote after its \list settings); any environment or
+  // conditional keeps the construct on the Raw path.
+  if (rest && !autoItem && /\\begin\{|\\end\{|\\if[A-Za-z@]*|\\else\b|\\fi\b/.test(rest)) return null;
+  if (canonicalEnd !== '\\end{list}' && canonicalEnd !== '\\endlist') return null;
+
+  const settings = parseListDefinitionSettings(begin.slice(settingsStart));
+  let type, base;
+  if (autoItem) { type = 'bulletList'; base = 'itemize'; }
+  else if (settings.useCounter) { type = 'orderedList'; base = 'enumerate'; }
+  else if (!labelArg && (settings.makelabel || /\\item\s*\[/.test(canonicalBegin))) {
+    type = 'descriptionList'; base = 'description';
+  } else { type = 'bulletList'; base = 'itemize'; }
+
+  const labelCommand = settings.makelabel &&
+    definitions?.commands?.get(String(settings.makelabel).replace(/^\\/, ''));
+  const labelFont = /\\(?:itshape|slshape|bfseries)\b/.test(labelCommand?.body ?? '') ? 'italic' : null;
+  const labelTemplate = settings.labelDefinition
+    ? LABEL_COUNTERS.get(settings.labelDefinition.replace(/\s+/g, '')) ?? settings.labelDefinition
+    : null;
+  const labelwidthFromLeftmargin =
+    /^-?\\labelsep$/.test((settings.additive.labelwidth ?? '').replace(/\s+/g, ''));
+  const variant = {
+    kind: 'definition', base, environment: name,
+    lengths: {...settings.lengths},
+    ...(labelTemplate && {labelTemplate}),
+    ...(labelFont && {labelFont}),
+    ...(settings.makelabel && {makelabel: settings.makelabel}),
+    ...(settings.itemAlias && {itemAlias: settings.itemAlias}),
+    ...(autoItem && {autoItem: true}),
+    ...(labelwidthFromLeftmargin && {labelwidthFromLeftmargin: true}),
+  };
+  return {kind: 'list', type, base, environment: name, variant,
+    ...(autoItem && {autoItem: true})};
+}
+
+// A definition that only adds vertical fill at both ends (memoir's midpage).
+// It is a source-backed container, not a page-footnote or a list.
+export function environmentDefinitionContainer(name, definitions) {
+  const map = definitions instanceof Map ? definitions : definitions?.definitions;
+  const entry = map?.get(name);
+  if (!entry || entry.kind !== 'environment' || definitionArity(entry) !== 0) return null;
+  const begin = canonicalDefinition(entry.begin);
+  const end = canonicalDefinition(entry.end);
+  if (begin === '\\vspace*{\\fill}' && end === '\\vspace*{\\fill}') {
+    return {kind: 'fill', definition: entry};
+  }
+  return null;
 }
 
 // The environments this block must distinguish even when the name suggests a

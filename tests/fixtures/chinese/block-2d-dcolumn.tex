@@ -1,0 +1,15 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{dcolumn}
+\begin{document}
+\begin{tabular}{lD{.}{.}{-1}D{.}{.}{2}D{.}{.}{5.1}}
+	\multicolumn{1}{l}{中文单元格} & \multicolumn{1}{c}{居中表头} & \multicolumn{1}{c}{English cell} & \multicolumn{1}{c}{混合表头} \\
+	中文 English $\alpha$       & 1.2                      & 1.2                              & 1.2                      \\
+	$E=mc^2$                  & 1.23                     & 1.23                             & 12.5                     \\
+	矩阵                        & 1121.2                   & 1121.2                           & 861.20                   \\
+	English                   & 184                      & 184                              & 10                       \\
+	负数                        & -12.3                    & -12.3                            & -12.30                   \\
+	混排                        & .4                       & .4                               &                          \\
+	                          &                          &                                  & .4                       \\
+\end{tabular}
+\end{document}

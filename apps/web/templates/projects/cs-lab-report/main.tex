@@ -6,7 +6,6 @@
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{listings}
-\usepackage[ruled,vlined]{algorithm2e}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 
@@ -35,7 +34,7 @@
 This report implements breadth-first search for unweighted shortest paths, compares an
 adjacency-list representation with an adjacency-matrix representation, and measures the
 effect of graph density on running time. The implementation follows the standard queue-based
-formulation \cite{clrs}; measurements confirm the expected $\Theta(V + E)$ behaviour on sparse
+formulation \cite{clrs}; illustrative timings follow the expected $\Theta(V + E)$ behaviour on sparse
 graphs and expose the quadratic cost of dense adjacency matrices.
 \end{abstract}
 
@@ -48,29 +47,21 @@ change running time as the edge density grows?
 \section{Method}
 
 The algorithm visits each vertex at most once and relaxes every edge at most once
-\cite{clrs}. Algorithm~\ref{alg:bfs} states the procedure; the distance array is initialised to
+\cite{clrs}. Listing~\ref{alg:bfs} gives the procedure. The distance array is initialised to
 infinity, and a vertex is enqueued only when it is first discovered.
 
-\begin{algorithm}[htbp]
-  \caption{Breadth-first shortest paths}
-  \label{alg:bfs}
-  \KwIn{Adjacency list $G = (V, E)$ and source $s \in V$}
-  \KwOut{Hop count $d[v]$ for every $v \in V$}
-  \For{$v \in V$}{$d[v] \gets \infty$\;}
-  $d[s] \gets 0$\;
-  $Q \gets$ empty queue\;
-  enqueue $Q, s$\;
-  \While{$Q$ is not empty}{
-    $u \gets$ dequeue $Q$\;
-    \For{$v \in \operatorname{adj}(u)$}{
-      \If{$d[v] = \infty$}{
-        $d[v] \gets d[u] + 1$\;
-        enqueue $Q, v$\;
-      }
-    }
-  }
-  \Return{$d$}
-\end{algorithm}
+\begin{lstlisting}[caption={Breadth-first shortest paths},label={alg:bfs}]
+Input: adjacency lists adj, source s
+Set all distances to infinity
+Set d[s] to 0 and enqueue s in an empty queue Q
+While Q is not empty:
+    u = dequeue(Q)
+    For each v in adj[u]:
+        If d[v] is infinite:
+            d[v] = d[u] + 1
+            enqueue(Q, v)
+Return d
+\end{lstlisting}
 
 Because every vertex enters the queue once, the loop body over $\operatorname{adj}(u)$ executes
 exactly $|E|$ times in total. The running time is therefore $\Theta(|V| + |E|)$ with an
@@ -120,9 +111,9 @@ def bfs_matrix(matrix, source):
 
 \section{Results}
 
-Graphs were generated with Erd\H{o}s--R\'enyi parameters $p \in \{0.01, 0.05, 0.2\}$ and
-$|V| = 2000$. Each configuration was repeated ten times on the same machine, and the median
-wall-clock time is reported in Table~\ref{tab:runtime}. Correctness was checked against a
+\textit{Illustrative data.} The simulated example uses graphs with Erd\H{o}s--R\'enyi parameters $p \in \{0.01, 0.05, 0.2\}$ and
+$|V| = 2000$. For each configuration, repeat the experiment ten times on one machine. The example median
+wall-clock time is reported in Table~\ref{tab:runtime}. Check correctness against a
 Floyd--Warshall reference on small graphs.
 
 \begin{table}[htbp]

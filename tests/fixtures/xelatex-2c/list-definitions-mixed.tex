@@ -1,0 +1,120 @@
+\documentclass[11pt]{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage{biblatex}
+
+% Block 2C step 8 CJK-Latin mixed fixture. Definitions are the corpus
+% definitions; only the body languages change.
+\let\onelineskip\baselineskip
+
+\makeatletter
+\newenvironment{plainlist}{%
+  \list{}{\labelwidth\z@ \itemindent-\leftmargin
+          \let\makelabel\plainlistlabel}}%
+  {\endlist}
+\makeatother
+\newcommand*{\plainlistlabel}[1]{\hspace\labelsep
+                                \normalfont #1}
+
+\let\litemize\itemize \let\endlitemize\enditemize
+\newenvironment{lineitems}{\litemize\renewcommand{\item}{\unskip, }}%
+                          {\endlitemize\unskip }
+
+\newcommand{\itlabel}[1]{\hspace\labelsep\normalfont\itshape #1}
+\makeatletter
+\newenvironment{itdesc}{%
+  \list{}{%
+    \setlength{\labelsep}{0.5em}
+    \setlength{\itemindent}{0pt}
+    \setlength{\leftmargin}{\parindent}
+    \setlength{\labelwidth}{\leftmargin}
+    \addtolength{\labelwidth}{-\labelsep}
+    \setlength{\listparindent}{\parindent}
+    \setlength{\parsep}{\parskip}
+    \setlength{\itemsep}{0.5\onelineskip}
+    \let\makelabel\itlabel}%
+  }{\endlist}
+\makeatother
+
+\newenvironment{myindentpar}[1]%
+ {\begin{list}{}%
+         {\setlength{\leftmargin}{#1}}%
+         \item[]%
+ }
+ {\end{list}}
+
+\newenvironment*{pseudofootnotes}
+  {\list\labelenumi{%
+     \def\makelabel##1{\hss\llap{##1}}%
+     \def\labelenumi{\theenumi}%
+     \usecounter{enumi}%
+     \setlength{\leftmargin}{0pt}%
+     \setlength{\labelsep}{0.75em}%
+     \setlength{\itemsep}{0pt}%
+     \setlength{\parsep}{0pt}}%
+   \def\footcite##1{\item\Cite{##1}.}%
+   \def\footnote##1{\item##1}}
+  {\endlist}
+\newenvironment*{pseudofootnotes*}
+  {\pseudofootnotes
+   \def\footnote##1{\item##1\mancite}}
+  {\endpseudofootnotes}
+
+\newenvironment{midpage}{\vspace*{\fill}}{\vspace*{\fill}}
+
+\makeatletter
+\newenvironment{textenum}{%
+  \ifnum\@enumdepth>\thr@@
+    \@toodeep
+  \else
+    \advance\@enumdepth by 1\relax
+    \edef\@enumctr{enum\romannumeral\the\@enumdepth}%
+    \let\@item\@textitem
+    \def\@itemlabel{%
+      \refstepcounter{\@enumctr}%
+      \csname label\@enumctr\endcsname
+    }%
+    \setcounter{\@enumctr}{0}%
+  \fi
+  \ignorespaces
+}%
+{%
+}
+\def\@textitem[#1]{#1\space\ignorespaces}
+\makeatother
+
+\begin{document}
+\section{Mixed CJK and Latin definition lists}
+Mix 混排 before the definition-driven environments.
+
+\begin{plainlist}
+	\item[MixedShort] Plainlist mixed body one with $x+y$.
+	\item[一个 mixed 长标签] Plainlist mixed body two.
+\end{plainlist}
+
+\begin{itdesc}
+	\item[Italic mixed 词条] Itdesc mixed body one.
+	\item[第二 term] Itdesc mixed body two.
+\end{itdesc}
+
+\begin{center}\begin{lineitems}Mixed 甲\item 中文乙\item Latin Gamma\end{lineitems}\end{center}
+
+\begin{myindentpar}{3em}
+	Mixed myindentpar body，含 $a-b$。
+\end{myindentpar}
+
+\begin{pseudofootnotes}
+	\footnote{Mixed pseudo note one 一。}
+	\footnote{Mixed pseudo note two 二。}
+\end{pseudofootnotes}
+
+\begin{pseudofootnotes*}
+	\footnote{Mixed star note 星。}
+\end{pseudofootnotes*}
+
+混排之前 \begin{textenum}\item Mixed first 行内项，\item 第二 inline item。\end{textenum} 混排之后。
+
+\clearpage
+\begin{midpage}
+	Mixed 居中的内容。
+\end{midpage}
+\end{document}

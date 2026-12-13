@@ -1,0 +1,23 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\begin{document}
+\begin{threeparttable}[t]
+	\caption{A measured three part table with 中文 and English notes for the shared width contract}
+	\begin{tabular}{@{}lll@{}}
+		\toprule
+		中文单元格                 & English cell      & 中文 English $\alpha$ \\
+		\midrule
+		含公式 $E=mc^2$\tnote{a} & Repeated\tnote{a} & 混排 English\tnote{b} \\
+		\bottomrule
+	\end{tabular}
+	\begin{tablenotes}
+		\item[a] 第一条注释 Chinese note with formula $x^2$ and enough text to wrap across the measured body width.
+		\item[b] Second note English.
+	\end{tablenotes}
+\end{threeparttable}
+\end{document}

@@ -2,6 +2,7 @@ import {sourceOnlyRegions,paintSourceOnly} from '../typesetting/rtex/source-only
 import {compareProseBreaks} from '../typesetting/rtex/compare-prose-breaks.mjs';
 import {paragraphFrame} from '../typesetting/rtex/paragraph-geometry.mjs';
 import {warmRows} from '../typesetting/rtex/warm-rows.mjs';
+import {luaCtexCompiler} from '../typesetting/rtex/lua-ctex-compiler.mjs';
 import {suppliedBibliography} from '../typesetting/rtex/supplied-bibliography.mjs';
 import {nativeEventOrder,nativeLayoutDelivery} from '../typesetting/rtex/frame-stream.mjs';
 import {CSS_PER_SP} from '../typesetting/rtex/page-pixels.mjs';
@@ -12,7 +13,7 @@ import {ctexEditStyle} from '../typesetting/rtex/ctex-edit-style.mjs';
 import {stagedRaster} from '../typesetting/rtex/raster-assets.mjs';
 import {desktopEngineToggle,nativeWorkspaceRequested,selectDesktopEngine} from '../editor/native-surface/acceptance-mode.mjs';
 import {cropsOutputPage,withEmptyWritingPaper} from '../typesetting/rtex/project-snapshot.mjs';
-import {t} from './i18n.mjs';
+import {getLanguage,t} from './i18n.mjs';
 import {installNativePages} from '../typesetting/rtex/pages.mjs';
 import {appendPageRegionGuides} from './page-region-guides.mjs';
 import {installNativePdf} from '../typesetting/rtex/pdf.mjs';
@@ -91,16 +92,22 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(!sheet.querySelector('.page-region-guide'))appendPageRegionGuides(sheet);
     }
   }
+  function setCompactPageSpace(value){
+    if(value===panel.hasAttribute('data-compact-page-space'))return;
+    panel.toggleAttribute('data-compact-page-space',value);
+    redrawPresentation();
+  }
   function nativePageTrim(edge){
-    return panel.hasAttribute('data-compact-page-space')?Math.max(0,paperMargins[edge]-8):0;
+    return panel.hasAttribute('data-compact-page-space')?paperMargins[edge]:0;
   }
   function nativePageGap({clientX,clientY}){
     const trimTop=nativePageTrim('top'),trimBottom=nativePageTrim('bottom');
+    const hitSlop=panel.hasAttribute('data-compact-page-space')?4:0;
     let previous, previousRect;
     for(const sheet of pages.children){
       if(sheet.hidden)continue;
       const rect=sheet.getBoundingClientRect();
-      if(previousRect && clientY>=previousRect.bottom-trimBottom && clientY<=rect.top+trimTop &&
+      if(previousRect && clientY>=previousRect.bottom-trimBottom-hitSlop && clientY<=rect.top+trimTop+hitSlop &&
          clientX>=Math.max(previousRect.left,rect.left) && clientX<=Math.min(previousRect.right,rect.right)){
         return previous;
       }
@@ -115,9 +122,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const gap=nativePageGap(event);
       if(gap){
         const top=gap.getBoundingClientRect().bottom-nativePageTrim('bottom');
-        panel.toggleAttribute('data-compact-page-space');
+        const compact=!panel.hasAttribute('data-compact-page-space');
+        setCompactPageSpace(compact);
+        panel.dispatchEvent(new CustomEvent('lineae-page-space-change',{bubbles:true,detail:compact}));
         panel.scrollTop+=gap.getBoundingClientRect().bottom-nativePageTrim('bottom')-top;
-        redrawPresentation();
         return;
       }
     }
@@ -1278,7 +1286,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       while(active && attempt===generation && wantedSnapshot?.signature!==sentSnapshot?.signature) {
         const snapshot=wantedSnapshot;
         const changedEntry=snapshot.mainFile!==sentSnapshot.mainFile;
-        const files=!changedEntry&&snapshot.dependencySignature===sentSnapshot.dependencySignature?undefined:snapshot.compilerFiles;
+        const files=!changedEntry&&snapshot.compilerKey===sentSnapshot.compilerKey&&snapshot.dependencySignature===sentSnapshot.dependencySignature?undefined:snapshot.compilerFiles;
         const sample=pendingLatency;
         const result=await invoke('native_tex_update',{sessionId:session,source:snapshot.compilerSource,files,
           mainFile:changedEntry?snapshot.mainFile:undefined,spanPaths:spanPaths(snapshot)});
@@ -1313,10 +1321,16 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
   async function readSnapshot() {
     const input=getSnapshot?await getSnapshot():{source:getSource(),mainFile:'main.tex'};
     const snapshot=getSnapshot&&engineToggle?withEmptyWritingPaper(input):input;
-    const bibliography=suppliedBibliography(snapshot);
-    return {...snapshot,authoredSource:input.source,signature:snapshot.signature??snapshot.source,bibliography,
-      compilerSource:bibliography?bibliography.compileText(snapshot.source):snapshot.source,
-      compilerFiles:bibliography?.files??snapshot.files};
+    const lua=luaCtexCompiler(snapshot);
+    const compiled=lua?{...snapshot,source:lua.compileText(snapshot.source),files:lua.files}:snapshot;
+    const bibliography=suppliedBibliography(compiled);
+    const compileText=text=>{
+      const adapted=lua?lua.compileText(text):text;
+      return bibliography?bibliography.compileText(adapted):adapted;
+    };
+    return {...snapshot,authoredSource:input.source,signature:snapshot.signature??snapshot.source,compileText,compilerKey:lua?.key,
+      compilerSource:compileText(snapshot.source),
+      compilerFiles:bibliography?.files??compiled.files};
   }
   function needsHanMetrics(){
     return !singleDom && active && engineToggle && !richComposition?.isConnected && isDocumentMode() &&
@@ -1355,7 +1369,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       const warm=warmProse?.versions.source_revision===sourceRevision ? warmProse : null;
       if(!warm && (layout.versions.source_revision!==sourceRevision || layout.convergence?.state!=='Converged'))return;
       if(publishedProse?.doc===doc && publishedProse.layout===layout && publishedProse.warm===warm)return;
-      let owners=bindRichSpans(snapshot.richBindings,lastSpans),replacement;
+      let owners=bindRichSpans(snapshot.richBindings,lastSpans,{groupProse:!warm}),replacement;
       if(warm){
         const owner=owners.get(warm.par_id);
         if(!owner || owner.listParagraphs || owner.table)return;
@@ -1558,7 +1572,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(attempt!==generation)return;
       wantedSource=initial.source;wantedSnapshot=initial;
       syncSnapshotMetrics(initial,doc);
-      const opened=await invoke('native_tex_open',{windowOwner:window.__LINEAE_TEX_WINDOW__,source:initial.compilerSource,mainFile:initial.mainFile,files:initial.compilerFiles,spanPaths:spanPaths(initial)});
+      const opened=await invoke('native_tex_open',{language:getLanguage(),windowOwner:window.__LINEAE_TEX_WINDOW__,source:initial.compilerSource,mainFile:initial.mainFile,files:initial.compilerFiles,spanPaths:spanPaths(initial)});
       if(attempt!==generation) {
         if(opened)await invoke('native_tex_close',{sessionId:opened.sessionId});
         return;
@@ -1635,10 +1649,10 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
           return;
         }
         try {
-          const bibliography=snapshot.bibliography;
+          const compileText=snapshot.compileText;
           const frames=await invoke('native_tex_observe_formula',{...stamp,
-            projection:bibliography?bibliography.compileText(prepared.projection):prepared.projection,
-            files:bibliography?prepared.files?.map(file=>({...file,source:bibliography.compileText(file.source)})):prepared.files});
+            projection:compileText(prepared.projection),
+            files:prepared.files?.map(file=>({...file,source:compileText(file.source)}))});
           if(!currentStamp())return;
           projection=await positions.read(prepared.key,currentStamp);
           if(!projection||!currentStamp())return;
@@ -2092,6 +2106,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     },
     insertLiteralText:text=>(startingText()||nativeDocument.surface.caret?.kind==='text')&&
       submitInput({insert:text,paste:true,started:performance.now()}),
+    setCompactPageSpace,
     clipboardSelection,
     selectAll(){
       if(richEditing)return false;

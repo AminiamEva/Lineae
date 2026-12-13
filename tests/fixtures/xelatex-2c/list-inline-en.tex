@@ -1,0 +1,31 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[inline]{enumitem}
+\usepackage{amsmath}
+\begin{document}
+\section{Inline lists}
+
+Inline English before \begin{enumerate*}[label=(\alph*),itemjoin={; },itemjoin*={ and }]
+	\item first item with a supercalifragilisticexpialidociouscontinuationword that must wrap inside the paragraph without an item box
+	\item second item with $x+y$ math
+	\item third item
+\end{enumerate*} trailing prose after the list.
+
+Inline itemize \begin{itemize*}[itemjoin={ | }]
+	\item first bullet
+	\item second bullet
+\end{itemize*} stays inline.
+
+Inline description \begin{description*}[itemjoin={ / }]
+	\item[TermOne] first description
+	\item[TermTwo] second description
+\end{description*} stays inline.
+
+\newpage
+
+Second page inline \begin{enumerate*}[label=\roman*.,itemjoin={, }]
+	\item one
+	\item two
+	\item three
+\end{enumerate*} closes the paragraph.
+\end{document}

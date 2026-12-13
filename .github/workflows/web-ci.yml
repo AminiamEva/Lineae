@@ -99,6 +99,8 @@ jobs:
         run: node --test tests/*.test.mjs
       - name: UI tests
         run: node --test tests/ui/*.test.mjs
+      - name: Shared control variants and toolbar motion
+        run: node tests/component-library-browser.cjs
       - name: Bib backend tests
         run: node --test "tests/bib/**/*.test.mjs"
       - name: Project separators and shared paper

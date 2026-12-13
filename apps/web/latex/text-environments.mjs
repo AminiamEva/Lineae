@@ -2,7 +2,7 @@ import {sourceStructure,staticCommands} from './source-structure.mjs';
 import {group,trivia,environmentEnd} from './tblr.mjs';
 import {applyDeclaration,declarationEnvironments,neutralDeclaration} from './inline.mjs';
 import {canonicalLanguage} from '../src/typesetting/paragraph-parameters.mjs';
-import {environmentOwner} from './environment-definitions.mjs';
+import {environmentGroupContainer,environmentOwner,environmentDefinitionContainer} from './environment-definitions.mjs';
 import {fullwidthOptions} from './fullwidth.mjs';
 import {xeLengthSp} from './geometry.mjs';
 import {supportedMathBody} from './math-environments.mjs';
@@ -20,7 +20,7 @@ import {CUSTOM_LIST_ENVIRONMENTS} from './custom-lists.mjs';
 // an environment add one entry here and their own semantics elsewhere; they
 // must not introduce a second patch format.
 const TEXT_ENVIRONMENTS=new Map([
-  ['abstract',{classes:new Set(['article','report','extarticle','ctexart']),classless:true}],
+  ['abstract',{classes:new Set(['article','report','extarticle','ctexart','amsart','amsbook','amsproc']),classless:true}],
   ['center',{}],
   ['quote',{blocksByDefault:false}],
   ['quotation',{}],
@@ -86,6 +86,18 @@ const TEXT_ENVIRONMENTS=new Map([
   // it stays Raw like any unsupported environment.
   ['english',{}],
   ['otherlanguage',{optional:1,arguments:1,language:true}],
+  // rotating.sty's box environments rotate their contents only: no float,
+  // counter or paper change. The angle stays a literal number; anything the
+  // frontend cannot evaluate stays Raw. Landscape is a page-range scope owned
+  // by the actually loaded lscape/pdflscape package.
+  ['sideways',{providerPackages:['rotating'],rotation:{kind:'sideways',angle:90,noSpace:false}}],
+  ['turn',{providerPackages:['rotating'],arguments:1,rotation:{kind:'turn',noSpace:false}}],
+  ['rotate',{providerPackages:['rotating'],arguments:1,rotation:{kind:'rotate',noSpace:true}}],
+  ['landscape',{providerPackages:['lscape','pdflscape'],landscape:true}],
+  // open-logic.sty's maxwidth only adds a centered adjustbox with a maximum
+  // width. The outer scope is verifiable from its definition; its body may be
+  // a TikZ diagram that stays opaque.
+  ['maxwidth',{definition:'maxwidth'}],
 ]);
 // \begin{small}, \begin{em}, ... are groups around the same font declaration
 // the inline parser already understands.
@@ -109,15 +121,22 @@ function declaredArguments(entry) {
 }
 
 function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions,engine) {
-  const names=[...TEXT_ENVIRONMENTS].filter(([,config])=>includeQuote||config.blocksByDefault!==false)
-    .map(([name])=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
-  const open=new RegExp('^\\\\begin\\{('+names+')\\}').exec(source.slice(start));
+  const open=/^\\begin\{([^{}\r\n]+)\}/.exec(source.slice(start));
   if(!open)return null;
-  const config=TEXT_ENVIRONMENTS.get(open[1]);
+  let config=TEXT_ENVIRONMENTS.get(open[1]);
   // memoir provides appendices/subappendices from the class file itself; the
   // package and definition-owner gates must not reject that provider.
-  const classProvided=Boolean(config.classProvider&&
+  const classProvided=Boolean(config?.classProvider&&
     String(documentClass??'').toLowerCase()===config.classProvider);
+  // A document/class/style definition that only opens a local group around its
+  // body (LyryxMathStyle's enumialphparenastyle, for example) uses the same
+  // source-backed container. It is not treated as a list or a package alias.
+  if(!config&&engine==='xelatex'&&environmentGroupContainer(open[1],environmentDefinitions))
+    config={definitionGroup:true};
+  if(!config&&engine==='xelatex'&&environmentDefinitionContainer(open[1],environmentDefinitions))
+    config={definitionFill:true};
+  if(!config)return null;
+  if(!includeQuote&&config.blocksByDefault===false)return null;
   if(config.providerPackages){
     // Provider-aware: titlingpage is only importable when the preamble loads
     // titling, the class provides it (memoir), or the project defines it.
@@ -128,6 +147,9 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     if(!providedByPackage&&!providedByClass&&!providedByDefinition)return null;
   }else if(!environmentAllowed(open[1],documentClass)&&!classProvided)return null;
   if(config.requiresPackage&&!classProvided&&!(environmentDefinitions?.packages??[]).some(pkg=>pkg.name===config.requiresPackage))return null;
+  // A local \newenvironment of the same name owns the meaning; never apply the
+  // package semantics to a document-defined landscape/rotation box.
+  if((config.rotation||config.landscape)&&environmentDefinitions?.definitions?.get(open[1])?.origin==='document')return null;
   if(config.definitionEnvironment&&!environmentDefinitions?.definitions?.has(open[1]))return null;
   if(config.definitionCommand&&!environmentDefinitions?.commands?.has(open[1])){
     const classProvided=config.definitionCommand==='KeepFromToc'&&String(documentClass??'').toLowerCase()==='memoir';
@@ -143,7 +165,9 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
       ? ['\\bgroup\\centering','\\egroup']
       : config.definition==='heading'
         ? ['\\begin{center}','\\end{center}\\medskip']
-        : ['\\topsep=0.25\\onelineskip\\trivlist\\centering\\item\\relax','\\endtrivlist'];
+        : config.definition==='maxwidth'
+          ? ['\\begin{center}\\begin{adjustbox}{maxwidth=\\textwidth}','\\end{adjustbox}\\end{center}']
+          : ['\\topsep=0.25\\onelineskip\\trivlist\\centering\\item\\relax','\\endtrivlist'];
     if(canonical(definition.begin)!==expected[0]||canonical(definition.end)!==expected[1])return null;
   }
   const definition = environmentDefinitions?.definitions?.get(open[1]);
@@ -213,9 +237,24 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   const close=environmentEnd(source,start,open[1]);
   const language=open[1]==='english'?'english':config.language?canonicalLanguage(parameters.at(-1)??''):null;
   if(config.language&&!language)return null;
+  let rotation=null;
+  if(config.rotation){
+    const value=config.rotation.angle!==undefined?config.rotation.angle:parameters.at(-1);
+    if(config.rotation.angle===undefined&&!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(String(value??'').trim()))return null;
+    rotation={kind:config.rotation.kind,angle:Number(value),origin:null,noSpace:Boolean(config.rotation.noSpace)};
+    if(!Number.isFinite(rotation.angle))return null;
+  }
+  let landscape=null;
+  if(config.landscape){
+    const names=(environmentDefinitions?.packages??[]).map(entry=>entry.name);
+    const provider=names.includes('pdflscape')?'pdflscape':names.includes('lscape')?'lscape':null;
+    if(!provider)return null;
+    landscape={provider,angle:90,origin:null,noSpace:false,pageRotate:provider==='pdflscape'?90:null};
+  }
   return close?{name:open[1],language,bodyStart,bodyEnd:close.start,end:close.end,atomic:Boolean(config.atomic),
+    rotation,landscape,fill:Boolean(config.definitionFill),
     outline:config.outline??null,listTocSuppressor:Boolean(config.listTocSuppressor),
-    ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline)&&{parameters})}:null;
+    ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline||config.rotation||config.landscape)&&{parameters})}:null;
 }
 
 export function savedBoxRegisters(preamble){
@@ -365,10 +404,16 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
   const environmentHeading=outline?.title ?? (env.name==='subsec'?env.parameters?.[0]:null);
   return {type:'blockquote',attrs:{latexEnvironment:env.name,
     ...(env.atomic&&{atomicBox:true}),
+    ...(env.rotation&&{boxRotation:true,rotationEnvironment:env.name,
+      rotationAngle:env.rotation.angle,rotationOrigin:env.rotation.origin,
+      rotationNoSpace:env.rotation.noSpace}),
+    ...(env.landscape&&{landscape:true,landscapeProvider:env.landscape.provider,
+      landscapeAngle:env.landscape.angle,landscapePageRotate:env.landscape.pageRotate}),
     ...(env.parameters&&{environmentParameters:env.parameters}),...(ink&&{environmentColor:ink}),
     ...(outline&&{environmentOutline:outline}),
     ...(environmentHeading&&{environmentHeading}),
     ...(env.listTocSuppressor&&{listTocSuppressor:true}),
+    ...(env.fill&&{verticalFill:true,environmentFill:'center'}),
     environmentSource:{source,name:env.name,...(env.language&&{language:env.language}),parts,count:content.length}},content};
 }
 

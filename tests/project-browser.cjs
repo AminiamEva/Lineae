@@ -122,8 +122,9 @@ async function clickOpenProject(page) {
     const documentEditor=page.locator('.document-page .ProseMirror');
     await documentEditor.locator('p').last().click();await page.keyboard.press('End');await page.keyboard.insertText(' Body draft');
     if(!await page.locator('#project-explorer').isVisible())await page.locator('#project-toggle').click();
-    assert.equal(await page.locator('#project-explorer').evaluate(panel=>panel.getBoundingClientRect().top),0,
-      'The file tree spans to the top of the window');
+    const treeTop=await page.locator('#project-explorer').evaluate(panel=>panel.getBoundingClientRect().top);
+    const ribbonBottom=await page.locator('.floating-toolbar').evaluate(toolbar=>toolbar.getBoundingClientRect().bottom);
+    assert.ok(treeTop>ribbonBottom && treeTop-ribbonBottom<=16, 'The file tree sits just below the toolbar');
     const sections=page.locator('#project-explorer summary').filter({hasText:/^sections$/});
     if(!await sections.evaluate(node=>node.parentElement.open))await sections.click();
     await page.locator('[data-path="sections/intro.tex"]').click();

@@ -1,0 +1,14 @@
+\documentclass{article}
+\usepackage[inline]{enumitem}
+% Comments inside a definition still belong to the wrapper bytes.
+\newenvironment{commented}{% keep the opening comment
+  \begin{enumerate}[label={\textup{([\alph*])}}]% nested brackets stay inside the option
+}{% keep the closing comment
+  \end{enumerate}% trailing comment
+}
+\begin{document}
+\begin{commented}
+	\item One item with a nested bracket in the definition.
+	\item Two item.
+\end{commented}
+\end{document}

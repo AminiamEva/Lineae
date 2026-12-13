@@ -1,0 +1,106 @@
+const {chromium}=require('playwright');
+const {createServer}=require('node:http');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const {openFileRibbon}=require('./workspace-ui-helpers.cjs');
+const web=path.resolve('apps/web');
+const server=createServer(async(req,res)=>{
+  const target=path.resolve(web,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html')));
+  if(!target.startsWith(web+path.sep))return res.writeHead(403).end();
+  try{res.setHeader('Content-Type',{'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css'}[path.extname(target)]||'application/octet-stream');res.end(await fs.readFile(target));}
+  catch{res.writeHead(404).end();}
+});
+const files={
+  'main.tex':'\\documentclass{article}\n\\begin{document}\nSearch target line.\n\\end{document}\n',
+  'other.tex':'Other target line.\n',
+  'chapters/one.tex':'Chapter target.\n',
+};
+const style=node=>{
+  const s=getComputedStyle(node),r=node.getBoundingClientRect();
+  return {height:r.height,padding:s.padding,borderRadius:s.borderRadius,fontFamily:s.fontFamily,fontSize:s.fontSize,fontWeight:s.fontWeight,lineHeight:s.lineHeight,backgroundColor:s.backgroundColor,borderTopWidth:s.borderTopWidth,borderBottomWidth:s.borderBottomWidth,outlineStyle:s.outlineStyle,outlineWidth:s.outlineWidth};
+};
+(async()=>{
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.LINEAE_CHROMIUM_EXECUTABLE});
+  const page=await browser.newPage({viewport:{width:1200,height:900},locale:'en-US'});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  try{
+    await page.addInitScript(({files})=>{
+      const bytes=Object.fromEntries(Object.entries(files).map(([name,text])=>[name,Array.from(new TextEncoder().encode(text))]));
+      window.lineaeProject={async open(){return {name:'Global Search Style',root:'global-search-style',
+        list:async()=>[{path:'main.tex',kind:'file'},{path:'other.tex',kind:'file'},{path:'chapters',kind:'directory'},{path:'chapters/one.tex',kind:'file'}],
+        read:async name=>new Uint8Array(bytes[name]),
+        write:async()=>{},create:async()=>{},mkdir:async()=>{},remove:async()=>{},move:async()=>{}};}};
+    },{files});
+    await page.goto('http://127.0.0.1:'+server.address().port);
+    const ribbon=await openFileRibbon(page);
+    await ribbon.locator('#project-open').click();
+    await page.locator('.project-file[data-path="main.tex"]').waitFor();
+    const treeRow=page.locator('.project-file[data-path="other.tex"]');
+    const treeSection=page.locator('#sidebar-files');
+    const tree=await treeRow.evaluate(style);
+    const treeHeader=await treeSection.locator('>summary').evaluate(style);
+    const treeSectionStyle=await treeSection.evaluate(style);
+    const hoverColor=async locator=>{
+      await locator.hover();
+      return locator.evaluate(async node=>{
+        const style=getComputedStyle(node);
+        const background=()=>style.backgroundColor;
+        background();
+        await Promise.all(node.getAnimations().map(animation=>animation.finished));
+        return background();
+      });
+    };
+    const treeHover=await hoverColor(treeRow);
+
+    await page.locator('#project-search-toggle').click();
+    assert.equal(await page.locator('#project-explorer').isVisible(),false);
+    assert.equal(await page.locator('#project-search').evaluate(el=>getComputedStyle(el).animationName),'workspace-panel-enter');
+    await page.locator('.project-search-input').fill('target');
+    await page.locator('.project-search-form').evaluate(form=>form.requestSubmit());
+    const searchHit=page.locator('.project-search-hit').first();
+    await searchHit.waitFor();
+    const panel=await page.locator('#project-search').evaluate(style);
+    const title=await page.locator('.project-search-title').evaluate(style);
+    const group=await page.locator('.project-search-group').first().evaluate(style);
+    const groupHeader=await page.locator('.project-search-file').first().evaluate(style);
+    const hit=await searchHit.evaluate(style);
+
+    assert.equal(panel.padding,await page.locator('#project-explorer').evaluate(el=>getComputedStyle(el).padding),'Search rail uses the file-tree padding');
+    await page.locator('#project-search').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
+    const searchBounds=await page.locator('#project-search').boundingBox();
+    const toolbarBounds=await page.locator('.floating-toolbar').boundingBox();
+    assert.ok(searchBounds.x>0&&searchBounds.y>toolbarBounds.y+toolbarBounds.height,'Search has clearance from the edge and toolbar');
+    assert.equal(title.fontSize,'12px','Search title uses the file-tree title size');
+    assert.equal(title.lineHeight,'24px','Search title uses the file-tree title line height');
+    assert.deepEqual({fontSize:groupHeader.fontSize,fontWeight:groupHeader.fontWeight,padding:groupHeader.padding},
+      {fontSize:treeHeader.fontSize,fontWeight:treeHeader.fontWeight,padding:treeHeader.padding},'Search file headers match sidebar section summaries');
+    assert.equal(group.borderTopWidth,treeSectionStyle.borderTopWidth,'Search groups use the sidebar section top rule');
+    assert.equal(group.borderBottomWidth,'0px','Search groups do not add a bottom rule');
+    assert.equal(groupHeader.borderBottomWidth,'0px','Search file headers do not add a bottom rule');
+    assert.deepEqual({fontFamily:hit.fontFamily,fontSize:hit.fontSize,lineHeight:hit.lineHeight,padding:hit.padding,borderRadius:hit.borderRadius},
+      {fontFamily:tree.fontFamily,fontSize:tree.fontSize,lineHeight:tree.lineHeight,padding:tree.padding,borderRadius:tree.borderRadius},'Search rows reuse the file-tree row typography and spacing');
+    assert.ok(Math.abs(hit.height-tree.height)<0.5,`Search row height ${hit.height} matches file row height ${tree.height}`);
+
+    const rgba=value=>String(value).match(/[\d.]+/g)?.map(Number)??[];
+    const searchHover=await hoverColor(searchHit);
+    const actualHover=rgba(searchHover),expectedHover=rgba(treeHover);
+    assert.ok(actualHover.length>=3&&expectedHover.length>=3&&
+      actualHover.slice(0,3).every((value,index)=>Math.abs(value-expectedHover[index])<1)&&
+      Math.abs((actualHover[3]??1)-(expectedHover[3]??1))<.01,
+      `Search rows use the file-tree hover token (${searchHover} vs ${treeHover})`);
+
+    await page.locator('.project-search-input').focus();
+    for(let index=0;index<8&&!await page.evaluate(()=>document.activeElement?.classList.contains('project-search-hit'));index++)await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement?.classList.contains('project-search-hit')),true,'Tab reaches search rows');
+    const focused=await searchHit.evaluate(style);
+    assert.notEqual(focused.outlineStyle,'none','Search rows keep the keyboard focus outline');
+    assert.equal(focused.outlineWidth,'2px','Search rows use the shared focus outline width');
+    await page.locator('#project-toggle').click();
+    assert.equal(await page.locator('#project-search').isVisible(),false);
+    assert.equal(await page.locator('#project-explorer').isVisible(),true);
+    assert.deepEqual(errors,[],'No page errors');
+    console.log('PASS global search sidebar styles match the file tree');
+  } finally {await browser.close();server.close();}
+})().catch(error=>{console.error(error);server.close();process.exitCode=1;});

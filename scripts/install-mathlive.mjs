@@ -39,6 +39,11 @@ try {
   replaceOnce(menuPaint,menuPaint.replace('if(s)', 'if(s&&!t.host?.hasAttribute("data-lineae-no-math-menu"))'));
   const menuMount='(this.model.atoms.length<=1||this.disabled||this.readOnly&&!this.hasEditableContent||this.userSelect==="none")&&(u.style.display="none")';
   replaceOnce(menuMount,menuMount.replace('(this.model', '(this.host?.hasAttribute("data-lineae-no-math-menu")||this.model'));
+  // A field removed during a focus transition may never finish blurring.
+  // Release its focus ownership before disposing the DOM used by onBlur().
+  const dispose='dispose(){if(!it(this))return;F.unsubscribe(this._l10Subscription)';
+  replaceOnce(dispose,dispose.replace('F.unsubscribe',
+    'if(t._globallyFocusedMathfield===this)t._globallyFocusedMathfield=void 0;F.unsubscribe'));
   writeFileSync(file,source);
   cpSync(runtime,output,{recursive:true});
 } finally {

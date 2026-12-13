@@ -1,3 +1,4 @@
+import {placeWindowClose} from './window-controls.mjs';
 import {tikzRuntime} from '../typesetting/engine-resolution.mjs';
 // General TikZ studio: code left, real TeX/TikZ SVG right.  The renderer is
 // mp-tikz-wasm (LGPL-3.0-or-later), loaded lazily from a local vendor copy.
@@ -302,6 +303,7 @@ export function openTikzStudio({ onInsert, initialLibraries, initialBody } = {})
         </div>
       </div>
     </div>`;
+  placeWindowClose(overlay.querySelector('.tikz-studio-close'));
   document.body.append(overlay);
   const code = overlay.querySelector('.tikz-studio-code');
   const libraries = overlay.querySelector('.tikz-studio-libraries');

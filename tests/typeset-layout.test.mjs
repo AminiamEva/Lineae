@@ -23,8 +23,11 @@ test('one-column floats use the top, bottom and deferred queues without reorderi
   assert.equal(plan.positions[4],95);
   assert.equal(plan.pageCount,2);
   assert.ok(plan.positions[3]>320&&plan.positions[5]>plan.positions[3]);
-  assert.deepEqual(kernelFloatParameters(String.raw`\setcounter{topnumber}{1}\renewcommand{\topfraction}{.6}`),
-    {topnumber:1,topfraction:.6});
+  const declared=kernelFloatParameters(String.raw`\setcounter{topnumber}{1}\renewcommand{\topfraction}{.6}`);
+  assert.equal(declared.topnumber,1);
+  assert.equal(declared.topfraction,.6);
+  assert.equal(declared.stfloats,false);
+  assert.equal(declared.dpfloat,false);
 });
 
 test('two-column output keeps author order and reserves a starred float above both columns on the next sheet',()=>{

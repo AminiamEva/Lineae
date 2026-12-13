@@ -9,6 +9,7 @@ apps/desktop/dist/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/resources/rtex/
+apps/desktop/src-tauri/resources/templates/
 __pycache__/
 *.pyc
 tests/corpus/data/

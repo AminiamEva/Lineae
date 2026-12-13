@@ -1,0 +1,167 @@
+{
+  "description": "Block 2E step 14 figure subsets derived from the real corpus. Each source is an environment fragment; the test wraps it in a document together with the recorded preamble. Origins point at the corpus file and line that supplied the construct.",
+  "keys": ["width", "height", "totalheight", "scale", "keepaspectratio", "angle", "origin", "trim", "clip", "viewport", "bb"],
+  "placements": ["H", "htbp", "!ht", "!t", "t", "b", "p", "star", "default"],
+  "cases": [
+    {
+      "id": "figure-star-trim",
+      "origin": "data/paper/arxiv/arxiv-2611.24456/source/main.tex:880",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "documentImage",
+      "keys": ["trim", "clip", "width"],
+      "placement": "!t",
+      "starred": true,
+      "source": "\\begin{figure*}[!t]\n\\centering\n\\includegraphics[trim=96.7 64.7 71.5 53.0,clip,width=3.434in]{figures/fig}\n\\caption{Trimmed wide figure --- 中文 English mixed over a longer line.}\\label{fig:trim}\n\\end{figure*}"
+    },
+    {
+      "id": "figure-viewport",
+      "origin": "data/paper/ctan/ctan-graphicx/package/graphics/grfguide.tex:719",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "documentImage",
+      "keys": ["viewport", "clip"],
+      "placement": "htbp",
+      "starred": false,
+      "source": "\\begin{figure}[htbp]\n\\centering\n\\includegraphics[viewport=15 10 35 45,clip]{a}\n\\caption[Short viewport]{Viewport caption 中文}\\label{fig:viewport}\n\\end{figure}"
+    },
+    {
+      "id": "figure-angle",
+      "origin": "data/paper/ctan/ctan-powerdot/package/powerdot/doc/powerdotDE.tex:1494",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "documentImage",
+      "keys": ["angle", "width"],
+      "placement": "H",
+      "starred": false,
+      "source": "\\begin{figure}[H]\n\\centering\n\\includegraphics[angle={-90},width=5cm]{figures/styleexample-default.001}\n\\caption{Rotated angle 中文 English}\\label{fig:angle}\n\\end{figure}"
+    },
+    {
+      "id": "figure-geometry",
+      "origin": "data/paper/ctan/ctan-graphicx/package/graphics/grfguide.tex:90",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "documentImage",
+      "keys": ["width", "height", "keepaspectratio", "origin"],
+      "placement": "b",
+      "starred": false,
+      "source": "\\begin{figure}[b]\n\\centering\n\\includegraphics[width=0.5\\textwidth,height=3cm,keepaspectratio,origin=c]{a}\n\\caption{Geometry height keepaspectratio 中文}\\label{fig:geom}\n\\end{figure}"
+    },
+    {
+      "id": "figure-totalheight",
+      "origin": "data/paper/ctan/ctan-media9/package/media9/doc/files/3dsystem.tex:2",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "documentImage",
+      "keys": ["totalheight", "bb"],
+      "placement": "p",
+      "starred": false,
+      "source": "\\begin{figure}[p]\n\\centering\n\\includegraphics[totalheight=4cm,bb=0 0 200 150]{a}\n\\caption{Totalheight bb}\\label{fig:th}\n\\end{figure}"
+    },
+    {
+      "id": "figure-scale",
+      "origin": "data/paper/ctan/ctan-graphicx/package/graphics/grfguide.tex:88",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "documentImage",
+      "keys": ["scale"],
+      "placement": "!ht",
+      "starred": false,
+      "source": "\\begin{figure}[!ht]\n\\centering\n\\includegraphics[scale=0.8]{a}\n\\caption{Scaled caption 中文}\\label{fig:scale}\n\\end{figure}"
+    },
+    {
+      "id": "figure-default",
+      "origin": "data/paper/ctan/ctan-sidecap/package/sidecap/sc-test1.tex:24",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "documentImage",
+      "keys": ["width"],
+      "placement": "default",
+      "starred": false,
+      "source": "\\begin{figure}\n  \\centering\n  \\includegraphics[width=3cm]{figures/unit}\n  \\caption{Default placement 中文 English}\n  \\label{fig:default}\n\\end{figure}"
+    },
+    {
+      "id": "figure-caption-star",
+      "origin": "data/paper/ctan/ctan-unicode-math/package/unicode-math/um-doc-main.tex:222",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "documentImage",
+      "keys": ["width"],
+      "placement": "H",
+      "starred": false,
+      "source": "\\begin{figure}[H]\n\\centering\n\\includegraphics[width=3cm]{a}\n\\caption*{Unnumbered top-level caption 中文 English}\n\\label{fig:starred-caption}\n\\end{figure}"
+    },
+    {
+      "id": "figure-long-multiline",
+      "origin": "data/paper/ctan/ctan-subfig/package/subfig/test1.tex:138",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "documentImage",
+      "keys": ["width"],
+      "placement": "htbp",
+      "starred": false,
+      "source": "\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=0.8\\textwidth]{a}\n\\caption[Long short]{Long caption with {nested braces} and math $a\\times b$\nsecond line with 中文 English mixed text.}\n\\label{fig:long}\n\\end{figure}"
+    },
+    {
+      "id": "figure-subfigure",
+      "origin": "data/paper/ctan/ctan-subfig/package/subfig/test1.tex:165",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n\\usepackage{subfigure}\n",
+      "kind": "subfigures",
+      "keys": ["width", "height"],
+      "placement": "t",
+      "starred": true,
+      "source": "\\begin{figure*}[t]\n\\centering\n\\begin{subfigure}[b]{0.45\\textwidth}\n\\centering\n\\includegraphics[width=\\linewidth]{a}\n\\caption{One subone.}\n\\label{fig:subA}\n\\end{subfigure}\\hfill\n\\begin{subfigure}{0.45\\textwidth}\n\\centering\n\\includegraphics[width=\\linewidth]{b}\n\\caption{One subtwo --- but this one has a very long caption.}\n\\label{fig:subB}\n\\end{subfigure}\n\\caption[First figure short]{First figure --- but this one has a very very long caption that continues over lines.}\n\\label{fig:first}\n\\end{figure*}"
+    },
+    {
+      "id": "figure-topcaption",
+      "origin": "data/paper/ctan/ctan-unicode-math/package/unicode-math/um-doc-main.tex:132",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n\\usepackage{topcapt}\n",
+      "kind": "documentImage",
+      "keys": ["width"],
+      "placement": "H",
+      "starred": false,
+      "source": "\\begin{figure}[H]\n\\topcaption[Top short]{Top caption 中文 English}\\label{fig:top}\n\\centering\n\\includegraphics[width=3cm]{a}\n\\end{figure}"
+    },
+    {
+      "id": "figure-scfigure",
+      "origin": "data/paper/ctan/ctan-sidecap/package/sidecap/sc-test1.tex:47",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n\\usepackage{sidecap}\n",
+      "kind": "documentImage",
+      "keys": ["width"],
+      "placement": "bhp",
+      "starred": false,
+      "source": "\\begin{SCfigure}[1.2][bhp]\n  \\includegraphics[width=3cm]{figures/unit}\n  \\caption[Short side]{Side cap 中文 English}\n  \\label{fig:sc}\n\\end{SCfigure}"
+    },
+    {
+      "id": "figure-wrapfigure",
+      "origin": "data/paper/ctan/ctan-wrapfig/package/wrapfig/wrapfig-doc.tex:50",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n\\usepackage{wrapfig}\n",
+      "kind": "documentImage",
+      "keys": ["width", "height"],
+      "placement": "wrap",
+      "starred": false,
+      "source": "\\begin{wrapfigure}[8]{r}[0pt]{3cm}\n\\centering\n\\includegraphics[width=3cm,height=3cm]{unit}\n\\caption[RIGHTWRAP]{Wrapped 中文 English}\\label{fig:wrap}\n\\end{wrapfigure}"
+    },
+    {
+      "id": "figure-sidewaysfigure",
+      "origin": "data/paper/ctan/ctan-rotating/package/graphics/rotex.tex:370",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n\\usepackage{rotating}\n",
+      "kind": "documentImage",
+      "keys": ["height", "width"],
+      "placement": "default",
+      "starred": false,
+      "source": "\\begin{sidewaysfigure}\n  \\centering\n  \\includegraphics[width=.8\\textheight,height=.4\\textwidth]{cat}\n\\caption{A pathetically squashed rotated 中文 English}\\label{fig:sideways}\n\\end{sidewaysfigure}"
+    },
+    {
+      "id": "figure-floatrow",
+      "origin": "data/paper/ctan/ctan-floatrow/package/floatrow/frsample01.tex:1",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n\\usepackage{floatrow}\n",
+      "kind": "subfigures",
+      "keys": ["width"],
+      "placement": "h",
+      "starred": false,
+      "source": "\\begin{figure}[h]\n\\begin{floatrow}[2]\n\\ffigbox[0.45\\textwidth]{\\caption{Left 中文 English}\\label{fig:left}}{\\includegraphics[width=3cm]{a}}\n\\ffigbox[0.45\\textwidth]{\\caption{Right English}\\label{fig:right}}{\\includegraphics[width=3cm]{b}}\n\\end{floatrow}\n\\end{figure}"
+    },
+    {
+      "id": "figure-raw-nested",
+      "origin": "data/books/github/clp3/latex/textbook/clp_boxes_theorems.sty:198",
+      "preamble": "\\documentclass{article}\n\\usepackage{graphicx}\n",
+      "kind": "raw",
+      "keys": [],
+      "placement": "default",
+      "starred": false,
+      "source": "\\begin{figure}\n\\begin{minipage}{.5\\linewidth}\\includegraphics{a}\\end{minipage}\n\\caption{Nested raw}\n\\end{figure}"
+    }
+  ]
+}

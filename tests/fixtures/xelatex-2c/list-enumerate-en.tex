@@ -1,0 +1,34 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumerate}
+\begin{document}
+\section{Enumerate package templates}
+
+Parenthesized roman:
+\begin{enumerate}[(i)]
+	\item First template item.
+	\item Second template item.\label{item:enum}
+\end{enumerate}
+
+Alpha with dot:
+\begin{enumerate}[a.]
+	\item Alpha template item.
+\end{enumerate}
+
+Upper roman bare:
+\begin{enumerate}[I]
+	\item Upper roman template item.
+\end{enumerate}
+
+Decimal with dot:
+\begin{enumerate}[1.]
+	\item Decimal template item.
+\end{enumerate}
+
+Arbitrary words around the counter:
+\begin{enumerate}[Step 1:]
+	\item Step template item.
+\end{enumerate}
+
+Reference to the second template item is~\ref{item:enum}.
+\end{document}

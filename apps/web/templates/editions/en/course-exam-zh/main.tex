@@ -1,0 +1,102 @@
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Original Lineae template · University course examination
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+
+% For the student edition, set \printanswersfalse. The marking guide is in answers.tex.
+\newif\ifprintanswers
+\printanswerstrue
+
+\begin{document}
+
+\begin{center}
+  {\huge\bfseries Linear Algebra Final Examination}\par
+  \medskip
+  90 minutes\qquad 100 points\qquad Closed book
+\end{center}
+\medskip
+\noindent Name \rule{25mm}{0.4pt}\quad
+ Student ID \rule{28mm}{0.4pt}\quad Class \rule{25mm}{0.4pt}
+\medskip
+
+\begin{center}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Question & 1--4 & 5 & 6 & 7 & Total \\
+    \midrule
+    Maximum & 24 & 20 & 26 & 30 & 100 \\
+    Score & \rule{11mm}{0.4pt} & \rule{11mm}{0.4pt} & \rule{11mm}{0.4pt}
+         & \rule{11mm}{0.4pt} & \rule{11mm}{0.4pt} \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\section*{Part I. Multiple Choice}
+Each question has one correct answer. Write its letter in the parentheses.
+
+\begin{enumerate}
+  \item (\phantom{A}) What is the dimension of the space spanned by $(1,0,1),(0,1,1),(2,1,3)$?\hfill (6 points)
+
+        A.\ $1$\qquad B.\ $2$\qquad C.\ $3$\qquad D.\ $4$
+
+  \item (\phantom{A}) If $A=\begin{pmatrix}2&1\\1&3\end{pmatrix}$, what is $\det(A^{-1})$?\hfill (6 points)
+
+        A.\ $5$\qquad B.\ $-5$\qquad C.\ $\tfrac{1}{5}$\qquad D.\ $0$
+
+  \item (\phantom{A}) A $3\times 4$ matrix has rank $2$. What is the dimension of its null space?\hfill (6 points)
+
+        A.\ $0$\qquad B.\ $1$\qquad C.\ $2$\qquad D.\ $3$
+
+  \item (\phantom{A}) What is the orthogonal projection of $(1,3)$ onto the line $y=x$?\hfill (6 points)
+
+        A.\ $(2,2)$\qquad B.\ $(1,1)$\qquad C.\ $(3,3)$\qquad D.\ $(0,0)$
+\end{enumerate}
+
+\section*{Part II. Written Problems}
+Show the main steps of your solution in the space provided.
+
+\subsection*{5. Linear System (20 points)}
+Solve the system by row reduction. Give a basis for the solution space of the corresponding homogeneous system.
+\begin{equation*}
+  \begin{cases}
+    x_1+x_2+x_3=2,\\
+    2x_1+3x_2+4x_3=5,\\
+    x_1+2x_2+3x_3=3.
+  \end{cases}
+\end{equation*}
+
+\newpage
+\noindent{\large\bfseries Part II. Written Problems (continued)}\par
+
+\subsection*{6. Least-Squares Fit (26 points)}
+Fit the least-squares line $y=a+bx$ to the data $(0,1),(1,2),(2,2)$.
+\begin{enumerate}
+  \item Write the design matrix, observation vector, and normal equations. (8 points)
+  \item Find the fitted coefficients $a,b$. (10 points)
+  \item Find all three residuals (observed minus fitted) and their sum of squares. (8 points)
+\end{enumerate}
+\vspace*{48mm}
+
+\subsection*{7. Matrix Iteration (30 points)}
+The column vector $x_k$ represents the two states of a system and satisfies
+\begin{equation*}
+  x_{k+1}=Ax_k,\qquad
+  A=\begin{pmatrix}3/4&1/4\\1/4&3/4\end{pmatrix},\qquad
+  x_0=\begin{pmatrix}80\\20\end{pmatrix}.
+\end{equation*}
+\begin{enumerate}
+  \item Find the eigenvalues of $A$ and one eigenvector for each. (14 points)
+  \item Give a closed-form expression for $x_k$. (9 points)
+  \item Find the first integer $k\ge 0$ at which the absolute difference between the two components is below $5$. (7 points)
+\end{enumerate}
+
+% The following material appears only in the instructor edition.
+\ifprintanswers
+  \clearpage
+  \input{answers.tex}
+\fi
+
+\end{document}

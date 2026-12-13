@@ -39,9 +39,18 @@ export function serializeCustomList(node, serialize) {
     const original = (part.nodes ?? []).map(serialize).join('').trim();
     if (current === original) continue;
     const before = saved.source.slice(part.from, part.to);
-    const after = itemBody(item, serialize).trim();
+    const prefix = part.prefix ?? '';
+    const suffix = part.suffix ?? '';
+    const after = (prefix + itemBody(item, serialize).trim() + suffix).trim();
     if (before.trim() === after) continue;
     if ((item.content ?? []).some(child => child.type === 'raw')) return null;
+    // Only a non-\item wrapper needs proof that the saved range starts with the
+    // recorded prefix; an ordinary \item list keeps its original splice path.
+    if (prefix || suffix) {
+      const canonical = part.nodes?.[0]
+        ? (prefix + itemBody(part.nodes[0], serialize).trim() + suffix).trim() : null;
+      if (canonical === null || before.trim() !== canonical) return null;
+    }
     const leading = before.match(/^\s*/)[0];
     const trailing = before.slice(leading.length).match(/\s*$/)[0];
     edits.push({from: part.from, to: part.to, value: leading + after + trailing});

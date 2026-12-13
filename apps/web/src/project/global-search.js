@@ -1,3 +1,4 @@
+import {placeWindowClose} from '../ui/window-controls.mjs';
 import { t } from '../ui/i18n.mjs';
 
 const MAX_RESULTS = 500;
@@ -48,6 +49,7 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
   closeButton.className = 'project-search-close';
   closeButton.textContent = '×';
   head.append(title, closeButton);
+  placeWindowClose(closeButton);
 
   const form = document.createElement('form');
   form.className = 'project-search-form';

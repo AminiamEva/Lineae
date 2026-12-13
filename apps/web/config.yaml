@@ -3,6 +3,14 @@ typesetting:
   defaultEngine: lualatex
 interface:
   sourceFontSize: 16
+  webFullWidthToolbar: true
+  desktopFullWidthToolbar: true
+  desktopTitlebarExtraHeight: 8
+  desktopToolbarCornerRadius: 12
+  startPageLayout: auto
+  startPageMotion: true
+  hidePageMargins: false
+  documentScrollbarWidth: 10
   toolbarAutoHide: false
   sourceToolbarAutoHide: true
   sidebar:

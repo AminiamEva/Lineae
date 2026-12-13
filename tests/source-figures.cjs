@@ -27,7 +27,8 @@ module.exports=async function(context,url){
     const missing=page.locator('.document-image[data-resource-state=missing]');
     assert.equal(await missing.count(),11);
     assert.equal(await missing.locator('img[src]').count(),0);
-    for(const entry of entries)assert.ok((await missing.locator('[role=status]').allTextContents()).some(text=>text.includes(entry.path)));
+    assert.equal(await missing.locator('[role=status]:visible').count(),0);
+    for(const entry of entries)assert.ok((await missing.locator('button.document-image-locate').allTextContents()).some(text=>text.includes(entry.path)));
     console.log('figure browser: PASS all 11 synthetic figures, missing states and exact source');
     const roundtrip=await page.locator('.ProseMirror').evaluate(el=>{
       const editor=el.editor,div=document.createElement('div');div.innerHTML=editor.getHTML();
@@ -72,7 +73,11 @@ module.exports=async function(context,url){
     await open(sample);await attach();
     await page.locator('.document-image[data-resource-state=ready]').waitFor();
     assert.equal(await page.locator('.document-image img').evaluate(el=>el.naturalWidth),1);
-    assert.equal(await page.locator('.document-image img').evaluate(el=>el.style.width),'100%');
+    // Step 3 maps the authored width onto an explicit TeX box; the image now
+    // fills that measured frame instead of an inline percentage.
+    const frameWidth=await page.locator('.document-image-frame').evaluate(el=>el.getBoundingClientRect().width);
+    const imageWidth=await page.locator('.document-image img').evaluate(el=>el.getBoundingClientRect().width);
+    assert.ok(Math.abs(imageWidth-frameWidth)<1,'the image fills its geometry frame');
     await page.locator('[data-source-mode=source]').click();assert.equal(await read(),sample);
     console.log('figure browser: PASS attached project asset, extensionless path and textwidth');
     writeFileSync(synthetic,'intentionally invalid PNG for error handling');await attach();

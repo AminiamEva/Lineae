@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseTableFloat} from '../apps/web/latex/table-floats.mjs';
 import {parseDocument} from '../apps/web/latex/document.mjs';
-import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
+import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 import {sourceProjection, richSourceChanges} from '../apps/web/src/editor/source-sync.js';
 
 // Source order deliberately anti-canonical (label before caption, placement
@@ -207,4 +207,52 @@ test('cell edits preserve @-specs, padding and rules byte-for-byte', () => {
   const cell = ctx.text.indexOf('Alpha');
   assert.deepEqual(edits, [{from: cell, to: cell + 5, insert: 'Ω'}]);
   assert.equal(apply(ctx.text, edits), ctx.text.replace('Alpha', 'Ω'));
+});
+
+// Step 14: a caption and label sharing one authored line must keep that line
+// when an unrelated wrapper attribute changes. The canonical serializer would
+// otherwise insert a newline between them.
+const INLINE = '\\begin{table}[h]\n\\centering\n\\caption{Inline caption}\\label{tab:inline}\n\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n\\end{table}\n';
+test('inline caption and label keep their authored line on placement edits', () => {
+  const ctx = setup(INLINE);
+  const moved = edit(ctx, a => { a.placement = 'H'; });
+  assert.equal(apply(ctx.text, moved),
+    '\\begin{document}\n' + INLINE.replace('[h]', '[H]') + '\\end{document}\n');
+  const relabeled = edit(ctx, a => { a.caption = 'Changed caption'; });
+  assert.equal(apply(ctx.text, relabeled),
+    '\\begin{document}\n' + INLINE.replace('Inline caption', 'Changed caption') + '\\end{document}\n');
+});
+
+test('attribute edits remain a fixed point on the reimported float', () => {
+  const ctx = setup(FLOAT);
+  const first = edit(ctx, a => { a.caption = 'Cycle one'; a.placement = 'H'; });
+  const firstText = apply(ctx.text, first);
+  const reimported = {content: parseDocument(firstText).blocks.flatMap(importBlocks)};
+  assert.equal(reimported.content[0].attrs.caption, 'Cycle one');
+  assert.equal(reimported.content[0].attrs.placement, 'H');
+  const firstExport = serialize(reimported.content[0]);
+  const projection = sourceProjection(firstText, reimported);
+  const second = richSourceChanges(projection, {
+    ...reimported,
+    content: reimported.content.map(node => node.type === 'table'
+      ? { ...node, attrs: { ...node.attrs, caption: 'Cycle two', placement: 't' } } : node),
+  });
+  assert.ok(second && second.length >= 1);
+  const secondText = apply(firstText, second);
+  const again = {content: parseDocument(secondText).blocks.flatMap(importBlocks)};
+  assert.equal(again.content[0].attrs.caption, 'Cycle two');
+  assert.equal(again.content[0].attrs.placement, 't');
+  const secondExport = serialize(again.content[0]);
+  assert.notEqual(secondExport, firstExport);
+  const third = {content: parseDocument(secondText).blocks.flatMap(importBlocks)};
+  assert.equal(serialize(third.content[0]), secondExport, 'second cycle export is stable');
+});
+
+test('an unprovable table wrapper stays Raw and is never rewritten', () => {
+  const source = '\\begin{table}[h]\n\\caption{T}\n\\resizebox{\\linewidth}{!}{\\begin{tabular}{ll}A & B \\\\\\\\ \\end{tabular}}\n\\end{table}\n';
+  const nodes = importBlocks(source);
+  assert.equal(nodes.length, 1);
+  assert.equal(nodes[0].type, 'raw');
+  assert.equal(serialize(nodes[0]), source);
+  assert.equal(serialize(JSON.parse(JSON.stringify(nodes[0]))), source);
 });

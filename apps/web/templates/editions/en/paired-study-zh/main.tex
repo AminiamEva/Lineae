@@ -1,0 +1,69 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Simulated data for teaching purposes. Each team completes an equal amount of tasks under two conditions.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[hmargin=26mm,top=22mm,bottom=25mm]{geometry}
+\usepackage{booktabs,xcolor,amsmath}
+\definecolor{slate}{HTML}{304A66}
+\definecolor{wash}{HTML}{EFF3F8}
+\ctexset{section={format=\bfseries\large\color{slate},beforeskip=13pt,afterskip=5pt}}
+\pagestyle{plain}
+\begin{document}
+
+\begin{center}
+{\sffamily\color{slate}Research on labor and organization \qquad Empirical short article}\par
+\bigskip
+{\LARGE\bfseries Can color-coded labels shorten book sorting time?}\par
+\medskip
+ Library Collection Process Research Group
+\end{center}
+
+\noindent\colorbox{wash}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{
+\smallskip\small
+\textbf{Purpose}\quad To estimate how much time can be saved by adding color-coded labels to the text tags, when sorting one cart of books.\par
+\textbf{Design}\quad Eight groups each use two labels to complete one task, and the results are analyzed by comparing the time difference within each group.\par
+\textbf{Findings}\quad Six groups in the simulation recorded a reduction in time, one group remained the same, and one group experienced an increase, with an average saving of 15 seconds per cart.\par
+\smallskip}}
+\smallskip
+
+\noindent\textbf{Keywords}\quad Book sorting; matching design; order effect
+
+\section{Participants and tasks}
+
+Each group needs to sort one cart of books into four book boxes. Two carts contain 40 books each, with 10 books in each section, and the books are different. The first cart uses books from category A, and the second cart uses books from category B. We used a drawing method to simulate the allocation order, with four groups initially using plain text labels, and the other four groups initially using text labels with colored markers. There was a 10-minute break between each of the two tasks.
+
+Timing starts from picking up the first book and ends when all the books are correctly placed in the appropriate boxes. The time taken to correct misplacements is also included in the total time. The analysis unit is the group, and each group has the same weight.
+
+\section{Matching results}
+
+\begin{table}[ht]
+\centering
+\caption{Time taken (seconds) and internal savings for each group}\label{tab:paired}
+\medskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrrr@{}}
+\toprule
+ Order & \multicolumn{4}{c}{Initially with plain text} & \multicolumn{4}{c}{Initially with colored markers} & All \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Group & A & B & C & D & E & F & G & H & Mean \\
+\midrule
+ Plain text & 180 & 210 & 195 & 205 & 185 & 200 & 225 & 200 & 200 \\
+With colored markers & 160 & 180 & 195 & 185 & 195 & 190 & 185 & 190 & 185 \\
+\midrule
+ Savings & 20 & 30 & 0 & 20 & $-10$ & 10 & 40 & 10 & 15 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+For group $i$, the savings is $T_i$ (time taken with plain text) minus $C_i$ (time taken with colored markers). The sum of the eight differences in Table ~\ref{tab:paired} is 120 seconds, so the average savings is
+\[
+  \overline{d}=\frac{1}{8}\sum_{i=1}^{8}(T_i-C_i)=15\ \text{seconds} .
+\]
+After sorting the differences, the two middle values are 10 and 20 seconds, and the median is 15 seconds. The average savings, compared to the average time taken under the plain text condition, is $15/200=7.5\%$.
+
+\section{Sensitivity analysis and limitations}
+
+Initially, using only text resulted in an average saving of 17.5 seconds, while using color markers resulted in an average saving of 12.5 seconds. If only the first four groups are considered, the second operation's proficiency may also be factored into the color marker effect. After removing the group with the greatest saving (Group G), the remaining seven groups still showed an average saving of approximately 11.4 seconds.
+
+This simulated data can only demonstrate paired comparison. The references and trials are fixed together, making it impossible to independently estimate the difficulty of the references or the effect of the practice. A formal experiment can independently randomize the order of use for both references and labels, while also recording the number of incorrect placements.
+\end{document}

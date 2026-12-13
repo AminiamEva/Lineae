@@ -1,3 +1,5 @@
+import {graphicsAssetFormat, graphicsReferenceConfiguration, resolveGraphicsReference} from '../project/reference-paths.mjs';
+
 const files = new Map();
 const listeners = new Set();
 const BIB_METADATA_PREFIX = '% lineae-bib-state:';
@@ -11,10 +13,30 @@ export function rememberAsset(path,file) {
 export function projectAssets() { return [...files.entries()]; }
 export function clearProjectAssets() { files.clear();for(const listener of listeners)listener(); }
 export function onAssetsChanged(listener) { listeners.add(listener);return ()=>listeners.delete(listener); }
-export function resolveImageAsset(path) {
-  if(files.has(path))return files.get(path);
-  const matches=[...files].filter(([key])=>key.replace(/\.[^./]+$/,'')===path);
-  return matches.length===1?matches[0][1]:null;
+// Resolve a literal graphics reference against the remembered project assets.
+// Without options this keeps the historic exact/extensionless behaviour used by
+// pickers. Pass a preamble (or a prepared graphics configuration) to apply the
+// document's \graphicspath, extension order and driver rules.
+export function resolveGraphicsAsset(reference, options = {}) {
+  const ownerPath = options.ownerPath ?? null;
+  const config = options.config !== undefined ? options.config
+    : options.preamble !== undefined
+      ? graphicsReferenceConfiguration(options.preamble, {engine: options.engine, ownerPath})
+      : null;
+  const resolution = resolveGraphicsReference(reference, {ownerPath, config, assets: files});
+  const file = resolution.path ? files.get(resolution.path) ?? null : null;
+  const format = resolution.path ? graphicsAssetFormat(resolution.path, {mime: file?.type ?? null, config}) : null;
+  let status = resolution.status;
+  if (config && format) {
+    if (status === 'resolved' && !format.xetexLoadable) status = 'unsupported';
+    else if (status === 'unsupported' && resolution.reason === 'xetex-format' && format.xetexLoadable) status = 'resolved';
+  }
+  return {...resolution, status, file, format};
+}
+
+export function resolveImageAsset(path, options) {
+  const result = resolveGraphicsAsset(path, options);
+  return result.status === 'resolved' || result.status === 'unsupported' ? result.file : null;
 }
 
 function encode(value) {

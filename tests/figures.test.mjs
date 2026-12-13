@@ -5,6 +5,7 @@ import {importBlocks,serialize} from '../apps/web/src/editor/latex-codec.js';
 import {imageWidthPattern} from '../apps/web/latex/images.mjs';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {sourceProjection,richSourceChanges} from '../apps/web/src/editor/source-sync.js';
+import {parseEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import * as assets from '../apps/web/src/editor/project-assets.js';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/academic-figures.json',import.meta.url),'utf8'));
 const parse=source=>{const nodes=importBlocks(source);assert.equal(nodes.length,1);assert.equal(nodes[0].type,'documentImage');return nodes[0];};
@@ -36,7 +37,6 @@ test('unsupported and malformed figures stay Raw without interpreting nested ima
   for(const source of [
     String.raw`\begin{figure}\begin{minipage}{.5\linewidth}\includegraphics{a.png}\end{minipage}\end{figure}`,
     String.raw`\begin{figure}\includegraphics{a.png}\includegraphics{b.png}\end{figure}`,
-    String.raw`\begin{figure}\includegraphics[angle=90]{a.png}\end{figure}`,
     String.raw`\begin{figure}\mystyle{\caption{fake}}\includegraphics{a.png}\end{figure}`,
     String.raw`\begin{figure}\includegraphics{a.png}\caption{unclosed\end{figure}`,
     String.raw`\begin{figure}\includegraphics{a.png}\end{table}`,
@@ -193,15 +193,18 @@ test('multiline wrapfigure captions round-trip',()=>{
   assert.equal(again.attrs.caption,nodes[0].attrs.caption);
   assert.equal(again.attrs.label,'fig:w');
 });
-test('short titles the schema cannot store stay Raw instead of dropping bytes',()=>{
+test('optional caption short titles are stored and patched locally',()=>{
   for(const source of [
     '\\begin{figure}[H]\n\\centering\n\\begin{tikzpicture}\n\\draw (0,0) -- (1,1);\n\\end{tikzpicture}\n\\caption[Short]{Long}\n\\end{figure}',
     '\\begin{wrapfigure}{r}{0.4\\textwidth}\n\\includegraphics[width=3cm]{a.png}\n\\caption[Short]{Long}\n\\end{wrapfigure}',
     '\\begin{figure}[H]\n\\centering\n\\begin{subfigure}{0.4\\textwidth}\n\\includegraphics[width=3cm]{a.png}\n\\caption[Short]{Child}\n\\end{subfigure}\n\\caption{Group}\n\\end{figure}',
   ]) {
     const nodes=importBlocks(source);
-    assert.equal(nodes[0].type,'raw');
-    assert.equal(serialize(nodes[0]),source);
+    assert.equal(nodes[0].type==='documentImage'||nodes[0].type==='subfigures',true);
+    const title=nodes[0].type==='subfigures'?nodes[0].content[0]:nodes[0];
+    assert.equal(title.attrs.captionShort,'Short');
+    title.attrs.captionShort='Edited';
+    assert.ok(serialize(nodes[0]).includes('\\caption[Edited]{'));
   }
 });
 test('unclosed tikz caption arguments stay Raw',()=>{
@@ -209,4 +212,81 @@ test('unclosed tikz caption arguments stay Raw',()=>{
   const nodes=importBlocks(source);
   assert.equal(nodes[0].type,'raw');
   assert.equal(serialize(nodes[0]),source);
+});
+
+// Step 14: real corpus subsets must reach an import/export/reimport fixed
+// point, and Raw figures must export byte-identically twice.
+const corpus=JSON.parse(readFileSync(new URL('./fixtures/block-2e-step14/corpus-figures.json',import.meta.url),'utf8'));
+const corpusImport=entry=>importBlocks(entry.source,{engine:'xelatex',
+  environmentDefinitions:parseEnvironmentDefinitions(entry.preamble)})[0];
+const editableKeys=['caption','captionEnabled','captionNumbered','captionShort','captionCommand','captionPosition',
+  'label','placement','path','width','height','totalheight','scale','keepAspect','keepaspectratio','angle','origin',
+  'trim','viewport','bb','clip','align','centered','figure','sideways','sidecap','sidecapEnvironment','sidecapRelWidth',
+  'sidecapVpos','floatEnvironment','floatStarred','wrap','wrapKind','wrapSide','wrapPosition','wrapLogicalSide',
+  'wrapMovable','wrapWidth','wrapOverhang','wrapLines'];
+for(const entry of corpus.cases)test('corpus figure fixed point: '+entry.id,()=>{
+  const node=corpusImport(entry);assert.equal(node.type,entry.kind);
+  if(entry.kind==='raw'){
+    assert.equal(serialize(node),entry.source);
+    assert.equal(serialize(JSON.parse(JSON.stringify(node))),entry.source,'Raw exports are byte-identical twice');
+    return;
+  }
+  const exported=serialize(node);
+  if(entry.starred)assert.match(exported,/\\begin\{(?:figure|table)\*\}/,entry.id+' keeps the starred float');
+  const again=importBlocks(exported,{engine:'xelatex',
+    environmentDefinitions:parseEnvironmentDefinitions(entry.preamble)})[0];
+  assert.equal(again.type,node.type);
+  for(const key of editableKeys)assert.deepEqual(again.attrs[key]??null,node.attrs[key]??null,entry.id+': '+key);
+  assert.equal(serialize(again),exported,entry.id+' second export is a fixed point');
+});
+
+test('corpus figure attribute edits patch one span through source-sync',()=>{
+  const entry=corpus.cases.find(candidate=>candidate.id==='figure-geometry');
+  const definitions=parseEnvironmentDefinitions(entry.preamble);
+  const text='\\begin{document}\n'+entry.source+'\n\\end{document}\n';
+  const doc={type:'doc',content:parseDocument(text).blocks.flatMap(block=>
+    importBlocks(block,{engine:'xelatex',environmentDefinitions:definitions}))};
+  const projection=sourceProjection(text,doc);
+  assert.ok(projection);
+  for(const [key,value] of [['caption','Edited 中文 caption'],['captionShort','Short 2'],
+    ['label','fig:local'],['placement','htbp'],['path','figures/local.png'],['width','0.75\\textwidth']]){
+    const next=structuredClone(doc);next.content[0].attrs[key]=value;
+    const edits=richSourceChanges(projection,next);
+    assert.ok(edits&&edits.length===1,entry.id+' '+key+' is a single source span');
+    const applied=edits.toReversed().reduce((text,edit)=>
+      text.slice(0,edit.from)+edit.insert+text.slice(edit.to),
+      '\\begin{document}\n'+entry.source+'\n\\end{document}\n');
+    assert.ok(applied.includes(value),entry.id+' '+key+' inserts its value');
+    assert.ok(applied.includes('\\includegraphics'));
+    assert.ok(applied.includes('\\end{figure}'));
+    if(key!=='label')assert.ok(applied.includes('\\label{fig:geom}'),entry.id+' keeps the label');
+    if(key!=='caption')assert.ok(applied.includes('Geometry height keepaspectratio 中文'),entry.id+' keeps the caption');
+    if(key!=='path')assert.ok(applied.includes('{a}'),entry.id+' keeps the path');
+  }
+});
+
+test('corpus subfigure content edit changes only the selected child caption',()=>{
+  const entry=corpus.cases.find(candidate=>candidate.id==='figure-subfigure');
+  const definitions=parseEnvironmentDefinitions(entry.preamble);
+  const text='\\begin{document}\n'+entry.source+'\n\\end{document}\n';
+  const doc={type:'doc',content:parseDocument(text).blocks.flatMap(block=>
+    importBlocks(block,{engine:'xelatex',environmentDefinitions:definitions}))};
+  const next=structuredClone(doc);next.content[0].content[0].attrs.caption='Local child 中文';
+  const edits=richSourceChanges(sourceProjection(text,doc),next);
+  assert.ok(edits&&edits.length===1);
+  const applied=edits.toReversed().reduce((value,edit)=>
+    value.slice(0,edit.from)+edit.insert+value.slice(edit.to),text)
+    .replace('\\begin{document}\n','').replace('\n\\end{document}\n','');
+  assert.equal(applied,entry.source.replace('One subone.','Local child 中文'));
+});
+
+test('unsafe corpus figure edits do not canonicalize the source',()=>{
+  const entry=corpus.cases.find(candidate=>candidate.id==='figure-long-multiline');
+  const definitions=parseEnvironmentDefinitions(entry.preamble);
+  const text='\\begin{document}\n'+entry.source+'\n\\end{document}\n';
+  const doc={type:'doc',content:parseDocument(text).blocks.flatMap(block=>
+    importBlocks(block,{engine:'xelatex',environmentDefinitions:definitions}))};
+  const next=structuredClone(doc);next.content[0].attrs.caption='broken {';
+  assert.equal(richSourceChanges(sourceProjection(text,doc),next),null);
+  assert.equal(serialize(corpusImport(entry)),entry.source);
 });

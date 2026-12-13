@@ -49,16 +49,6 @@ export function installTooltips(root, {
   tip.id = id;
   tip.setAttribute('role', 'tooltip');
   tip.hidden = true;
-  tip.style.position = 'fixed';
-  tip.style.pointerEvents = 'none';
-  tip.style.maxWidth = 'min(320px, 60vw)';
-  tip.style.background = 'var(--lineae-raised)';
-  tip.style.color = 'var(--lineae-ink)';
-  tip.style.border = '1px solid var(--lineae-border)';
-  tip.style.borderRadius = '6px';
-  tip.style.padding = '4px 8px';
-  tip.style.font = '12px/1.4 system-ui, sans-serif';
-  tip.style.boxShadow = '0 2px 10px var(--lineae-shadow-soft)';
   (doc.body ?? root).append(tip);
   let lang = normalizeLanguage(language);
   let active = null;
@@ -83,7 +73,12 @@ export function installTooltips(root, {
     active = control;
     tip.style.zIndex = control.closest('.text-float-toolbar') ? '1301' : '80';
     control.setAttribute?.('aria-describedby', id);
-    tip.textContent = text;
+    const shortcut = control.dataset.tooltipShortcut;
+    if (shortcut && text.endsWith(' · '+shortcut)) {
+      const key = doc.createElement('kbd');
+      key.textContent = shortcut;
+      tip.replaceChildren(text.slice(0,-shortcut.length),key);
+    } else tip.textContent = text;
     tip.hidden = false;
     const rect = control.getBoundingClientRect();
     const tipRect = tip.getBoundingClientRect?.() ?? { width: 0, height: 0 };

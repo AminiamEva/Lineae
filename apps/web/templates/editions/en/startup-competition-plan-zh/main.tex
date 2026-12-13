@@ -1,0 +1,79 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% The quotation, order, budget, and pilot indicators are all based on the plan's assumptions. Recalculate the profit and loss and capacity after replacement.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[top=23mm,bottom=22mm,left=25mm,right=25mm]{geometry}
+\usepackage{amsmath,booktabs,array,tabularx,xcolor}
+\definecolor{venture}{HTML}{603546}
+\definecolor{paperrose}{HTML}{F6EDF0}
+\definecolor{rulepink}{HTML}{D9BFC9}
+\ctexset{section={format=\large\bfseries\color{venture},beforeskip=14pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.28}
+\pagestyle{plain}
+
+\begin{document}
+\noindent{\small\bfseries\color{venture} Innovation and Entrepreneurship Competition Plan \hfill Four-week pilot scheme}\par
+\vspace{4mm}
+\noindent{\Huge\bfseries Campus exhibition board sharing service}\par
+\vspace{3mm}
+\noindent{\large For club recruitment, small exhibitions, and course reports}\par
+\noindent\textcolor{rulepink}{\rule{\linewidth}{1pt}}
+
+\section{Service objects and payment assumptions}
+Small events often only use exhibition boards for one or two days. After the event, the boards still need to be stored. The pilot is aimed at clubs and course groups with temporary display needs, providing exhibition boards with replaceable panels. The booking unit is one board per week, and the fee is calculated per board. Both borrowing and returning are handled at the same location, and the board surface and component status are recorded during handover.
+
+The team assumes that the borrower is willing to pay 18 yuan per board for centralized pick-up and fixing. Within four weeks, at least 15 application groups with clear dates and quantities are quoted, and the acceptance and reasons for the quotes are recorded. The actual payment board units are used to verify the demand. All quantities and prices are based on the replaceable plan's assumptions.
+
+\section{Turnaround arrangement}
+Total inventory: 18 boards, used consecutively over four weeks, with a theoretical capacity of 72 board-hours. A fixed window for both distribution and collection is established each week, with damage recorded and maintenance time allocated after collection. The pilot program only accepts orders that can be returned within the same week. Damaged and out-of-service boards are deducted from the available board-hours for the next booking period.
+
+\section{Operational Calculation}
+\noindent\colorbox{paperrose}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+   \vspace{2mm}\centering\textbf{Marginal contribution per board-hour}\quad $18-9=9$ Yuan
+   \hspace{10mm}\textbf{Monthly Profit and Loss Balance}\quad $450/9=50$ Board-hours
+   \par\vspace{2mm}}}
+
+Variable expenses of 9 Yuan per board-hour include 4 Yuan for maintenance materials, 3 Yuan for handover labor, and 2 Yuan for minor repairs. Fixed monthly expenses are estimated at 450 Yuan, with 375 Yuan allocated for venue and scheduling, and 75 Yuan allocated for the purchase of display boards over 12 months. Deposits are recorded separately as funds awaiting return.
+
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ Scenario & Paid rentals & Revenue (CNY) & Variable cost (CNY) & Balance (CNY) \\
+\midrule
+ Low demand & 40 & 720 & 360 & $-90$ \\
+Target & 60 & 1\,080 & 540 & 90 \\
+Full capacity & 72 & 1\,296 & 648 & 198 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The baseline scenario requires a utilization rate of approximately $83.3\%$ of the available capacity. If the available inventory decreases over two consecutive weeks, prioritize repairing damaged display boards and recalculate the monthly balance using the remaining capacity.
+
+\newpage
+\noindent{\large\bfseries\color{venture} Four-week trial and review}\par
+\noindent\textcolor{rulepink}{\rule{\linewidth}{1pt}}
+
+\section{Task assignment}
+\noindent\begin{tabularx}{\linewidth}{@{}p{22mm}p{31mm}X@{}}
+\toprule
+ Time & Roles and responsibilities & Delivery and record-keeping \\
+\midrule
+ Week 1 & Inventory and handover & Record number entry, testing appointment times, and record the initial usage and return of the first batch \\
+Week 2 & Appointments and customer service & Provide quotes to specific groups with clear needs, and record the reasons for acceptance and rejection \\
+Week 3 & Inventory and handover & Organize and record the time spent on repairing, overdue returns, and order conflicts \\
+Week 4 & Finance and review & Reconcile by board number, calculate the number of boards paid for, the on-time return rate, and actual expenses \\
+\bottomrule
+\end{tabularx}
+
+\section{Initial funding}
+The pilot has a startup budget of 1\,200 yuan. Eighteen display boards are expected to cost 900 yuan, with 120 yuan for labels and storage dividers and 180 yuan held in reserve. The monthly operating estimate spreads the board purchase cost over time. Enter the full purchase in the cash ledger in the month of payment and reconcile the deposit balance separately.
+
+\section{Conditions for continued operation}
+Check three indicators at the end of four weeks. To assess willingness to pay, record at least 15 specific requests and nine accepted quotes. Check whether the pilot breaks even after at least 50 paid board rentals. To assess turnover, verify that at least $90\%$ of boards due for return during the pilot were handed back within the agreed time slot. Track boards not yet due separately from overdue boards.
+
+If the number of paid board instances is insufficient, first differentiate the pricing, timing, and pick-up/drop-off location issues based on the reason for rejecting the quote. If delays in handover are the majority, adjust the pick-up/drop-off window and conduct a small-scale test. The conclusions of the pilot are filled in based on the payment records, verified expenses, and actual turnover data.
+\end{document}

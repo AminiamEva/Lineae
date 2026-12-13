@@ -1,0 +1,133 @@
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Lineae Original Template · Mathematical Modeling Competition Paper
+% Use self-defined titles and simulated data. Modify the format and team information according to the requirements of the organizer when participating.
+% Compile twice to update cross-references. The accompanying script can be run with Python 3.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=23mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\definecolor{paperblue}{HTML}{24415E}
+\pagestyle{plain}
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize\linespread{1}\selectfont,
+  keywordstyle=\color{paperblue},
+  numbers=left,
+  numberstyle=\scriptsize,
+  numbersep=7pt,
+  xleftmargin=14pt,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  breaklines=true
+}
+
+\title{\bfseries Zoning of bicycle parking racks on campus}
+\author{Mathematical Modeling Competition Paper\quad Team Number 0000}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The different parking needs of the four parking areas at three representative time periods. There are currently eight sets of movable parking racks, each providing four parking spaces. This paper uses dynamic programming to allocate parking racks, minimizing the total demand for exceeding capacity in each area, and verifies the results through independent enumeration. On the example data, the north gate, teaching building, library, and dormitory are each equipped with $3,1,3,1$ sets, with the overflow reduced from an average allocation of $27$ vehicles to $14$ vehicles, reducing by approximately $48.1\%$. When increasing to nine sets, the minimum overflow is $8$ vehicles.
+\end{abstract}
+
+\noindent\textbf{Keywords}\quad Integer resource allocation, dynamic programming, bicycle parking
+
+\section{Problem Restatement}
+The school needs to arrange movable parking racks in four parking areas. Each set of parking racks is installed as a whole, and fixed within one day after installation. Given the installation upper limit and inventory quantity constraints in each area, find the allocation scheme with the minimum total overflow, and analyze the changes when there are fewer or more sets of parking racks.
+
+Table ~\ref{tab:input} uses self-defined data. $b_i$ is the number of available parking spaces in area $i$ at the beginning of observation, $d_{it}$ is the new parking demand in time period $t$, and $m_i$ is the upper limit of the number of sets that can be installed. The three observation periods are calculated independently for the target.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Available parking spaces, time-based demand, and installation limits for each parking area}
+  \label{tab:input}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Parking Area & Spaces $b_i$ & Morning & Noon & Evening & Limit $m_i$ \\
+    \midrule
+    North Gate   & 12 & 23 & 28 & 26 & 4 \\
+    Teaching Building &  9 & 12 & 14 & 15 & 3 \\
+    Library & 10 & 21 & 19 & 24 & 4 \\
+    Dormitory   &  8 &  9 & 13 & 14 & 2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Model Assumptions}
+\begin{enumerate}
+  \item The three time periods are independent scenarios, each starting from the available number of parking spaces in the table.         The overflow is summed for each scenario, in terms of the number of vehicles, without tracking the vehicles' occupancy across time periods.
+  \item The three time periods have equal weights, with each parking bay providing four available parking spaces.
+  \item Parking demand is assigned to the corresponding parking area. Vehicles that overflow do not move to other areas.
+\end{enumerate}
+
+\clearpage
+
+\section{Model Formulation and Solution}
+\subsection{Objective Function}
+Let $x_i$ represent the number of installation groups in parking area $i$. The additional capacity is $4x_i$, and the overflow in time period $t$ is $\max\{0,d_{it}-b_i-4x_i\}$. Let the area cost be $g_i(u)=\sum_{t=1}^{3}\max\{0,d_{it}-b_i-4u\}$, with a total inventory $M=8$ as a constraint.
+\begin{equation}
+  \min_x\ \sum_{i=1}^{n}g_i(x_i),\qquad
+  \sum_{i=1}^{n}x_i\le M,\qquad
+  x_i\in\{0,\dots,m_i\},\quad n=4 .
+  \label{eq:objective}
+\end{equation}
+
+\subsection{Dynamic Programming}
+Let $F_i(s)$ represent the minimum overflow when the first $i$ areas use at most $s$ groups, with an initial value of $F_0(s)=0$. If area $i$ has $u$ groups, then the first $i-1$ areas can use at most $s-u$ groups, and their overflows can be added together. Therefore
+\begin{equation}
+  F_i(s)=
+  \min_{0\le u\le\min(m_i,s)}
+    \bigl\{F_{i-1}(s-u)+g_i(u)\bigr\},
+  \qquad s=0,\dots,M .
+  \label{eq:dp}
+\end{equation}
+The integer $u$ iterates through all feasible group combinations for the given area, and each subproblem also adheres to the remaining budget. Therefore, equation \eqref{eq:dp} covers all feasible allocations for equation \eqref{eq:objective}.
+
+\begin{enumerate}
+  \item Pre-calculate $g_i(u)$ for each region and group, and then fill in the values. $F_0(s)=0$.
+  \item Fill in the table from smallest to largest, using the values in $i$. Record the minimum value for each state. $u$.
+  \item Backtrack from $F_n(M)$. Set $x_i=u$ to the recorded choice, update $s\gets s-u$, and return to the preceding row.
+\end{enumerate}
+
+After pre-computation, the filling time is $O\bigl(n(M+1)(\min\{M,\max_i m_i\}+1)\bigr)$, and the space required for backtracking is $O(n(M+1))$.
+
+\subsection{Allocation results}
+Install $3,1,3,1$ units at the north gate, teaching building, library, and dormitory, respectively. Table~\ref{tab:results} gives total overflow in each zone under the three plans. The optimum reduces overflow by $13$ bicycle trips compared with equal allocation, a reduction of $13/27\approx48.1\%$.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Overflow under three plans (bicycle trips)}
+  \label{tab:results}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Plan & North Gate & Teaching Building & Library & Dormitory & Total \\
+    \midrule
+    No new racks $(0,0,0,0)$ & 41 & 14 & 34 & 12 & 101 \\
+    Equal allocation $(2,2,2,2)$   & 17 & 0  & 10 & 0  & 27 \\
+    Optimal allocation $(3,1,3,1)$   & 6  & 3  & 2  & 3  & 14 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\clearpage
+
+\section{Validation and Sensitivity Analysis}
+Enumerating the four upper bounds in Table~\ref{tab:input} gives $236$ feasible allocations with eight units available. Minimum overflow is $14$ bicycle trips, matching the dynamic program. With seven units the optimum is $(3,1,2,1)$, with $22$ trips. With nine units it is $(4,1,3,1)$, with $8$ trips. The eighth unit therefore saves $8$ trips and the ninth saves another $6$.
+
+\section{Conclusion}
+Across the three independent periods, the eight rack units do the most good when the north gate and the library receive priority. Before installation, collect fresh counts of available spaces and new arrivals for each period. If bicycles stay parked across periods, extend the model to track occupied spaces in each zone over time.
+
+\appendix
+\section{Re-calculation script}
+This script encodes Table~\ref{tab:input}, computes the allocation by dynamic programming, and independently checks the minimum and the number of feasible plans by enumeration.
+\input{appendix.tex}
+
+\end{document}

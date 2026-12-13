@@ -1,0 +1,42 @@
+% SPDX-License-Identifier: CC0-1.0
+% Lineae 原创复算脚本 · 将代码块复制到 Python 3 源文件中运行。
+
+\begin{lstlisting}[language=Python]
+from itertools import product
+
+zones = [(12, (23, 28, 26), 4), (9, (12, 14, 15), 3),
+         (10, (21, 19, 24), 4), (8, (9, 13, 14), 2)]
+limits = [limit for _, _, limit in zones]
+costs = [
+    [sum(max(0, d - base - 4*u) for d in demand)
+     for u in range(limit + 1)]
+    for base, demand, limit in zones
+]
+
+def allocate(budget):
+    values = [0] * (budget + 1)
+    choices = []
+    for cost in costs:
+        row = [min((values[s-u] + cost[u], u)
+                   for u in range(min(len(cost)-1, s) + 1))
+               for s in range(budget + 1)]
+        values = [value for value, _ in row]
+        choices.append([u for _, u in row])
+    remaining = budget
+    plan = []
+    for choice in reversed(choices):
+        u = choice[remaining]
+        plan.append(u)
+        remaining -= u
+    return values[budget], tuple(reversed(plan))
+
+for budget in (7, 8, 9):
+    overflow, plan = allocate(budget)
+    feasible = [
+        sum(cost[u] for cost, u in zip(costs, allocation))
+        for allocation in product(*(range(m+1) for m in limits))
+        if sum(allocation) <= budget
+    ]
+    assert overflow == min(feasible)
+    print(budget, plan, overflow, len(feasible))
+\end{lstlisting}

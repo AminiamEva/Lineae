@@ -98,6 +98,28 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     // are installed with the editor, so wait before choosing the first file.
     await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
+      await page.evaluate(()=>{
+        const fixture=document.createElement('div');
+        fixture.id='formula-focus-fixture';
+        fixture.innerHTML='<div><math-field>x</math-field></div><button>Other control</button><math-field>y</math-field>';
+        document.body.append(fixture);
+        const field=fixture.querySelector('math-field');
+        field.focus();
+        field.shadowRoot.querySelector('[part~="keyboard-sink"]').focus();
+        field.parentElement.hidden=true;
+        fixture.querySelector('button').focus();
+      });
+      await page.waitForFunction(()=>!document.querySelector('#formula-focus-fixture math-field')._mathfield.focusBlurInProgress);
+      const nextField=page.locator('#formula-focus-fixture > math-field');
+      await nextField.evaluate(field=>{
+        field.parentElement.firstElementChild.remove();
+        field.focus();
+      });
+      await page.waitForFunction(()=>document.activeElement?.matches('#formula-focus-fixture > math-field'));
+      await page.keyboard.type('z');
+      assert.match(await nextField.evaluate(field=>field.value),/z/,'A removed formula cannot block typing into the next field');
+      await nextField.evaluate(field=>field.parentElement.remove());
+
       const formula='\\frac{x_1}{y^2}';
       const lines=Array.from({length:80},(_,index)=>'Line '+index+' $'+formula+'$.');
       await page.locator('input[type=file]').setInputFiles({name:'many-formulas.tex',mimeType:'text/plain',
@@ -121,6 +143,13 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
         assert.ok(Math.abs(value-bounds[2][index])<0.1,'Imported formula and newly typed formula have the same metrics '+JSON.stringify(bounds));
       const last=fields.nth(79);
       await last.click();
+      const handleOffset=await last.evaluate(field=>{
+        const wrapper=field.closest('.math-inline'),box=wrapper.getBoundingClientRect();
+        const handle=wrapper.querySelector('.math-drag-handle').getBoundingClientRect();
+        return {left:handle.right<=box.left,dy:(handle.top+handle.bottom-box.top-box.bottom)/2};
+      });
+      assert.ok(handleOffset.left && Math.abs(handleOffset.dy)<1,
+        'Inline formula handle is centered to the left: '+JSON.stringify(handleOffset));
       await last.press('b');
       assert.match(await last.evaluate(field=>field.value),/b/);
       assert.equal(await fields.nth(78).evaluate(field=>field.value),await fields.first().evaluate(field=>field.value));

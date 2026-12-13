@@ -1,0 +1,32 @@
+\documentclass[11pt,a4paper]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[pagewise]{lineno}
+\usepackage{multicol}
+\begin{document}
+\linenumbers
+Mixed prose 混排正文 keeps English words and 中文词语 in the same measure. Alpha
+beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi
+rho sigma tau upsilon phi chi psi omega。重复这段混排文字，让页面产生足够的行，
+同时验证行号与中英文基线一致。中文与 Latin 混排时自动间距不应影响行号。
+
+\begin{enumerate}
+	\item Mixed 列表项 with $x_1+x_2$ inline math and enough words to wrap once.
+	\item 第二个列表项 with Latin words and 中文标点。
+\end{enumerate}
+
+\begin{displaymath}
+	\int_0^1 x^2\,dx = \frac{1}{3}
+\end{displaymath}
+
+\begin{multicols}{2}
+	Column one 第一栏 mixed text 混排文字 alpha beta gamma delta epsilon zeta eta
+	theta iota kappa lambda mu nu xi omicron pi rho sigma tau。
+
+	Column two 第二栏 mixed text 混排文字 alpha beta gamma delta epsilon zeta eta
+	theta iota kappa lambda mu nu xi omicron pi rho sigma tau。
+\end{multicols}
+
+Final paragraph 回到整行宽度 with line numbers after the columns. Alpha beta
+gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho
+sigma tau upsilon phi chi psi omega。
+\end{document}

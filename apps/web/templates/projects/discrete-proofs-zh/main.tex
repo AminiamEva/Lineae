@@ -1,0 +1,70 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 离散数学证明作业 · 三个关联命题分别使用双重计数、反证和反例。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amsthm,tikz}
+\definecolor{proofink}{HTML}{354181}
+\definecolor{copper}{HTML}{984014}
+\newtheoremstyle{claim}{12pt}{4pt}{\normalfont}{}{\bfseries\color{proofink}}{}{.9em}{}
+\theoremstyle{claim}
+\newtheorem{statement}{命题}
+\renewcommand{\proofname}{证明}
+\pagestyle{empty}
+\begin{document}
+\begin{center}
+{\small\color{proofink} 离散数学 \quad / \quad 第 6 次证明作业}\par
+\medskip
+{\huge\bfseries 图中顶点的奇偶性}\par
+\medskip
+姓名 \rule{24mm}{.4pt}\qquad 学号 \rule{30mm}{.4pt}
+\end{center}
+
+设 $G=(V,E)$ 是有限无向简单图，顶点 $v$ 的度数记为 $d(v)$。
+一条边的两个端点各贡献一次计数，这个观察可以限制奇度顶点的个数。
+下面先证明一般结论，再讨论连通性对结论的影响。
+
+\begin{statement}[双重计数]\label{st:odd}
+图 $G$ 中度数为奇数的顶点有偶数个。
+\end{statement}
+\begin{proof}
+数一数所有满足“顶点 $v$ 是边 $e$ 的一个端点”的有序对 $(v,e)$。
+逐个顶点计数得到度数之和，逐条边计数得到边数的两倍。令 $O$ 为奇度顶点的集合，则
+\[
+  2|E|=\sum_{v\in V}d(v)=
+  \sum_{v\in O}d(v)+\sum_{v\in V\setminus O}d(v)
+  \equiv |O|\pmod 2.
+\]
+左边是偶数，故 $|O|$ 为偶数。没有奇度顶点时也满足结论。
+\end{proof}
+
+\begin{statement}[反证法]\label{st:path}
+若图 $G$ 恰有两个奇度顶点 $a,b$，则存在从 $a$ 到 $b$ 的路径。
+\end{statement}
+\begin{proof}
+假设两点间没有路径。取包含 $a$ 的连通分量 $H$，则 $b$ 不在 $H$ 中。
+由于任一与 $H$ 中顶点相接的边都属于 $H$，该分量内各点的度数与它们在原图中的度数相同。
+于是 $H$ 恰有一个奇度顶点 $a$，与命题~\ref{st:odd} 在 $H$ 上的结论矛盾。
+\end{proof}
+
+\begin{statement}[判断并举证]
+若图 $G$ 恰有两个奇度顶点，则 $G$ 连通。
+\end{statement}
+
+\noindent\textcolor{copper}{\bfseries 反例}\quad
+取一条三顶点路径和一个与之分离的三角形。下图用实心圆标出奇度顶点。
+\begin{center}
+\begin{tikzpicture}[x=1.25cm,y=1cm,point/.style={circle,draw,thick,fill=white,inner sep=2.8pt}]
+  \draw[thick] (0,0)--(3,0) (5,-.55)--(6,.85)--(7,-.55)--cycle;
+  \node[point,fill=copper,label=below:{$a$}] at (0,0) {};
+  \node[point,label=below:{$c$}] at (1.5,0) {};
+  \node[point,fill=copper,label=below:{$b$}] at (3,0) {};
+  \node[point,label=below:{$d$}] at (5,-.55) {};
+  \node[point,label=above:{$e$}] at (6,.85) {};
+  \node[point,label=below:{$f$}] at (7,-.55) {};
+\end{tikzpicture}
+\end{center}
+顶点 $a,b$ 的度数都是 $1$，其余四个顶点的度数都是 $2$。
+虽然 $a,c,b$ 构成一条路径，但从 $a$ 无法走到 $d$。因此命题~\ref{st:path} 只保证两个奇度顶点在同一分量中，不能推出整个图连通。
+\end{document}

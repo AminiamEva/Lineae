@@ -1,0 +1,48 @@
+\documentclass{amsart}
+\usepackage{amsthm}
+\usepackage{thm-restate}
+\numberwithin{equation}{section}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem*{remark*}{Remark}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\begin{document}
+\title{Theorem Evidence}
+\author{A. Author}
+\begin{abstract}
+English abstract with a shared counter.
+\end{abstract}
+\maketitle
+\section{Main}\label{sec:main}
+\begin{theorem}[Euclid]\label{thm:euclid}
+For every prime $p$ there is a prime $q>p$.
+\begin{equation}\label{eq:prime}
+2,3,5,7,\dots
+\end{equation}
+\end{theorem}
+\begin{lemma}\label{lem:shared}
+Every integer greater than one has a prime divisor.
+\end{lemma}
+\begin{remark*}
+The remark is unnumbered.
+\end{remark*}
+\begin{proof}
+The proof ends in the displayed line.
+\begin{equation*}
+x^2\ge 0. \qedhere
+\end{equation*}
+\end{proof}
+\begin{restatable}[Replay]{theorem}{mainresult}
+The replayed statement keeps its number.
+\end{restatable}
+\section{Second}
+\mainresult*
+See Theorem~\ref{thm:euclid}, Lemma~\ref{lem:shared}, and \eqref{eq:prime}.
+\appendix
+\section{Appendix}
+\begin{equation}\label{eq:appendix}
+a+b=b+a
+\end{equation}
+See \eqref{eq:appendix}.
+\end{document}

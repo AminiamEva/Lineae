@@ -1,0 +1,32 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{delarray}
+\begin{document}
+\noindent Top:
+\begin{tabular}[t]({cc})
+	中文单元格 & English cell \\
+	混排    & $E=mc^2$     \\
+\end{tabular}
+
+\noindent Center:
+\begin{tabular}[c][{cc}]
+	中文单元格 & English cell \\
+	混合    & $a+b$        \\
+\end{tabular}
+
+\noindent Bottom:
+\begin{tabular}[b]\{{cc}\}
+	中文单元格 & English cell \\
+	混排    & $p+q$        \\
+\end{tabular}
+
+\noindent Empty left:
+\begin{tabular}[t].{cc})
+	中文单元格 & English cell \\
+\end{tabular}
+
+\noindent Empty right:
+\begin{tabular}[t]({cc}.)
+	中文单元格 & English cell \\
+\end{tabular}
+\end{document}

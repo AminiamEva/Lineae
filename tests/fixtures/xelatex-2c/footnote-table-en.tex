@@ -1,0 +1,17 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{tablefootnote}
+\begin{document}
+A tabular carries its own notes in a table.
+
+\begin{table}[htbp]
+	\centering
+	\begin{tabular}{ll}
+		First cell\tablefootnote{First table footnote.}  & Second cell \\
+		Third cell\tablefootnote{Second table footnote.} & Fourth cell \\
+	\end{tabular}
+	\caption{A table with notes.}
+\end{table}
+
+The notes are printed at the bottom of the page that carries the table.
+\end{document}

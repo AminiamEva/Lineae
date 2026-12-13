@@ -1,184 +1,168 @@
+import {desktopStart} from './start-desktop.mjs';
+import {startBrand} from './start-brand.mjs';
 import {icon} from '../editor/icons.js';
 import {getLanguage,t} from './i18n.mjs';
-import {listTexTemplates,texTemplateCard} from './tex-templates.mjs';
-import {listProjectTemplates,loadProjectTemplate} from '../project/project-templates.mjs';
+import {installStartTemplateLibrary} from './start-template-library.mjs';
 
-export function installStartPage({createDocument,openFile,importFile,openProject,createProject,onClose,onShow}) {
-  const dialog = document.createElement('dialog');
-  dialog.id = 'start-page';
-  dialog.className = 'start-page';
-  dialog.setAttribute('aria-labelledby','start-page-title');
+const glyphPaths = {
+  home: 'm3 10 9-7 9 7v11h-6v-7H9v7H3z',
+  blank: 'M5 2h9l5 5v15H5z M14 2v6h5 M8.5 14h7m-3.5-3.5v7',
+  library: 'M6 3h14a1 1 0 0 1 1 1v14 M3 7h13v14H3z M6 11h7m-7 3h5m-5 3h4',
+  recent: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0z',
+};
 
-  const identity = document.createElement('div');
-  identity.className = 'start-identity';
-  const logo = document.createElement('img');
-  logo.src = './assets/brand/lineae-logo.png';
-  logo.alt = '';
-  const title = document.createElement('h1');
-  title.id = 'start-page-title';
-  title.textContent = 'Lineae';
-  identity.append(logo,title);
-
-  const actions = document.createElement('div');
-  actions.className = 'start-actions';
-  const actionsTitle = document.createElement('h2');
-  actions.append(actionsTitle);
-  const controls = [];
-  function button(parent, key, glyph, zh, en, action) {
-    const node = document.createElement('button');
-    node.type = 'button';
-    node.dataset.startAction = key;
-    const label = document.createElement('span');
-    if(glyph)node.append(icon(glyph));
-    node.append(label);
-    node.addEventListener('click',action);
-    parent.append(node);
-    controls.push({node,label,zh,en});
-    return node;
+export function installStartPage({createDocument,openFile,openRecent,openProject,createProject,onClose,onShow}) {
+  const dialog=document.createElement('dialog');
+  dialog.id='start-page';
+  dialog.dataset.platform=window.lineaeDesktop?'desktop':'web';
+  dialog.setAttribute('aria-label','Lineae');
+  const caption=document.createElement('div');
+  caption.className='start-identity';
+  if(dialog.dataset.platform==='web')caption.hidden=true;
+  else {
+    const title=document.createElement('span');
+    title.className='start-caption-title';
+    title.textContent='Lineae';
+    caption.append(title);
   }
-  button(actions,'blank','sourceFile','新建空白文档','Blank document',()=>run(createDocument));
-  button(actions,'new-project','folderPlus','新建工程','New project',()=>run(()=>createProject()));
-  let filePicker;
-  function pickFile() {
-    filePicker?.remove();
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.tex';
-    input.hidden = true;
-    const clear = ()=>{input.remove();if(filePicker===input)filePicker=undefined;};
-    input.addEventListener('cancel',clear,{once:true});
-    input.addEventListener('change',()=>{
-      const file=input.files[0];
-      clear();
-      if(file&&dialog.open)void run(()=>importFile(file));
-    },{once:true});
-    dialog.append(input);
-    filePicker=input;
-    input.click();
-  }
-  button(actions,'file','folderOpen','打开文件','Open file',()=>run(()=>openFile(pickFile)));
-  button(actions,'project','folder','打开工程','Open project',()=>run(openProject));
-
-  const library = document.createElement('section');
-  library.className = 'start-library';
-  library.setAttribute('aria-labelledby','start-library-title');
-  const libraryTitle = document.createElement('h2');
-  libraryTitle.id = 'start-library-title';
-  const templates = document.createElement('div');
-  templates.className = 'start-templates';
-  templates.id = 'start-document-templates';
-  const projectTitle = document.createElement('h2');
-  projectTitle.id = 'start-project-title';
-  const projects = document.createElement('div');
-  projects.className = 'start-templates';
-  projects.id = 'start-project-templates';
-  projectTitle.hidden = projects.hidden = true;
-  const empty = document.createElement('p');
-  empty.className = 'start-library-empty';
-  empty.append(icon('layout'),document.createElement('span'));
-  library.append(libraryTitle,templates,projectTitle,projects,empty);
-
-  const main = document.createElement('div');
-  main.className = 'start-content';
-  main.append(actions,library);
-  const bottom = document.createElement('footer');
-  bottom.className = 'start-bottom';
-  const status = document.createElement('p');
-  status.className = 'start-status';
+  const surface=document.createElement('div');
+  surface.className='start-surface';
+  const status=document.createElement('p');
+  status.className='start-message';
   status.setAttribute('role','status');
-  bottom.append(status);
-  button(bottom,'back','chevronRight','返回编辑器','Back to editor',()=>close());
-  dialog.append(identity,main,bottom);
+  dialog.append(caption,surface,status);
   document.body.append(dialog);
+  let generation=0;
+  let busy=false;
+  let languagePending=false;
+  let libraryOrigin=null;
 
-  let busy = false;
-  let projectEntries;
-  function templateTile(card) {
-    card.disabled = busy;
-    return card;
-  }
-  function renderTemplates() {
-    const catalog = listTexTemplates();
-    templates.replaceChildren(...catalog.map(template=>templateTile(
-      texTemplateCard(template,()=>run(async()=>createDocument(await template.loadSource()))))));
-    empty.hidden = catalog.length>0;
-    void renderProjectTemplates();
-  }
-  async function renderProjectTemplates() {
-    if(!projectEntries) {
-      try {projectEntries = await listProjectTemplates();}
-      catch(error) {
-        if(dialog.open)report(String(error?.message??error));
-        return;
-      }
-    }
-    if(!dialog.open)return;
-    projects.replaceChildren(...projectEntries.map(template=>templateTile(
-      texTemplateCard({id:template.id,name:template.name,cover:template.preview},
-        ()=>run(()=>createProject(()=>loadProjectTemplate(template.id)))))));
-    projectTitle.hidden = projects.hidden = projectEntries.length===0;
-  }
-  function relocalize() {
-    dialog.lang=getLanguage();
-    actionsTitle.textContent = t('开始','Start');
-    libraryTitle.textContent = t('单文件模板','Single-file templates');
-    projectTitle.textContent = t('工程模板','Project templates');
-    empty.lastElementChild.textContent = t('暂无模板','No templates yet');
-    for(const {label,zh,en} of controls)label.textContent=t(zh,en);
-    if(dialog.open)renderTemplates();
-  }
-  function report(message) {
-    status.textContent = message || '';
+  function report(message='') {
+    status.textContent=message;
+    status.hidden=!message;
   }
   function setBusy(value) {
-    busy = value;
-    dialog.setAttribute('aria-busy',String(busy));
-    for(const {node} of controls)node.disabled=busy;
-    for(const tile of dialog.querySelectorAll('.start-templates .tex-template'))tile.disabled=busy;
+    busy=value;
+    dialog.setAttribute('aria-busy',String(value));
+    surface.inert=value;
   }
   async function run(action) {
-    if(busy)return;
-    report('');
-    const focused = document.activeElement;
+    if(busy||!dialog.open)return;
+    const version=generation,focused=document.activeElement;
+    const current=()=>dialog.open&&generation===version;
+    report();
     setBusy(true);
-    try {await action();}
-    catch(error){if(error?.name!=='AbortError')report(String(error?.message??error));}
+    try {return await action(current);}
+    catch(error){if(current()&&error?.name!=='AbortError')report(String(error?.message??error));}
     finally {
-      setBusy(false);
-      if(dialog.open&&focused instanceof HTMLElement)focused.focus();
+      if(current()){
+        setBusy(false);
+        if(languagePending){languagePending=false;relocalize();}
+        if(focused?.isConnected&&!focused.closest('[hidden]'))focused.focus();
+      }
     }
   }
-  function show({initial=false}={}) {
-    if(dialog.open)return;
-    dialog.toggleAttribute('data-cold-start',initial);
-    report('');
-    renderTemplates();
-    dialog.showModal();
-    onShow?.();
+  function mount(view) {
+    report();
+    generation++;
+    dialog.dataset.view=view;
+    surface.replaceChildren();
+    return generation;
   }
-  function close() {
-    if(!busy)finish();
+  function action(key,label,callback) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.dataset.startAction=key;
+    button.textContent=label;
+    button.onclick=callback;
+    return button;
+  }
+  function withIcon(button,glyph) {
+    const path=glyphPaths[glyph];
+    if(path){
+      button.insertAdjacentHTML('afterbegin','<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');
+      if(glyph==='recent'){
+        button.firstElementChild.insertAdjacentHTML('beforeend','<path class="start-clock-hands" d="M12 6v6l5 3" fill="none"/>');
+      }
+    }else button.prepend(icon(glyph));
+    return button;
+  }
+  function home(section='home',resume) {
+    templates.invalidate();
+    mount('home');
+    surface.innerHTML=`<div class="start-rail">${startBrand}<nav class="start-nav"></nav><div class="start-rail-bottom"></div></div><section class="start-home"></section>`;
+    const find=selector=>surface.querySelector(selector);
+    const nav=find('.start-nav');
+    find('.start-rail-bottom').append(withIcon(action('settings',t('设置','Settings'),()=>{
+      document.dispatchEvent(new CustomEvent('lineae-open-settings'));
+    }),'settings'),withIcon(action('back',t('返回','Back'),finish),'chevronRight'));
+    desktopStart({surface,nav,section,resume,restore:home,action,withIcon,run,templates,openLibrary,report,finish,
+        createDocument,createProject,openFile,openProject,openRecent});
+  }
+  function focusAction(key) {
+    surface.querySelector('[data-start-action="'+key+'"]')?.focus();
+  }
+  const templates=installStartTemplateLibrary({
+    surface,mount,run,createDocument,createProject,
+    home:leaveLibrary,backToEditor:()=>libraryOrigin===null,
+  });
+  function openLibrary(event) {
+    libraryOrigin=event.currentTarget.dataset.startAction;
+    templates.show();
+  }
+  function leaveLibrary() {
+    if(libraryOrigin===null)return finish();
+    home(libraryOrigin==='library-new'?'new':'home');
+    focusAction(libraryOrigin);
+  }
+  function show({initial=false,library=false}={}) {
+    if(dialog.open)return;
+    dialog.lang=getLanguage();
+    dialog.toggleAttribute('data-cold-start',initial);
+    languagePending=false;
+    setBusy(false);
+    libraryOrigin=null;
+    if(library)surface.replaceChildren();
+    else home();
+    dialog.showModal();
+    if(library)templates.show();
+    else focusAction('blank');
+    onShow?.(caption);
   }
   function finish() {
     if(!dialog.open)return;
-    filePicker?.remove();
-    filePicker=undefined;
+    generation++;
+    templates.invalidate();
     dialog.close();
+    setBusy(false);
     onClose?.();
   }
-  dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
-  dialog.addEventListener('keydown',event=>{
-    if(event.key==='Escape'){
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      return;
+  function back() {
+    if(busy||templates.stepBack())return;
+    if(dialog.dataset.view==='home'&&surface.querySelector('[data-section=new].start-home')){
+      home();focusAction('library-nav');return;
     }
-    if(!event.altKey&&!event.shiftKey&&(event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='n'){
-      event.preventDefault();
-      void run(createDocument);
+    if(dialog.dataset.view==='library')leaveLibrary();
+    else finish();
+  }
+  dialog.addEventListener('cancel',e=>{e.preventDefault();back();});
+  dialog.addEventListener('keydown',e=>{
+    if(e.isComposing||e.defaultPrevented)return;
+    if(e.key==='Escape'){
+      e.preventDefault();e.stopPropagation();back();
+    }else if(!e.altKey&&!e.shiftKey&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='n'){
+      e.preventDefault();e.stopPropagation();void run(()=>createDocument());
     }
   });
-  relocalize();
-  return {dialog,get open(){return dialog.open;},show,finish,report,relocalize};
+  function relocalize() {
+    dialog.lang=getLanguage();
+    if(!dialog.open)return;
+    if(busy){languagePending=true;return;}
+    if(dialog.dataset.view==='home'){
+      const action=document.activeElement?.dataset.startAction;
+      home(surface.querySelector('.start-home')?.dataset.section);if(action)focusAction(action);
+    }
+    else templates.relocalize();
+  }
+  return {dialog,get open(){return dialog.open;},get busy(){return busy;},show,finish,report,relocalize};
 }

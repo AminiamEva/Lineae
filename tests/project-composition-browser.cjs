@@ -22,6 +22,7 @@ const server=createServer(async(req,res)=>{
    const put=async(name,text)=>{const h=await folder.getFileHandle(name,{create:true}),w=await h.createWritable();await w.write(text);await w.close();};
    await put('main.tex','\\documentclass{article}\n\\begin{document}\nRoot.\n\n\\input{a}\n\n\\include{b}\n\n\\input{c}\n\\end{document}\n');
    for(const name of ['a','b','c','d'])await put(name+'.tex',name.toUpperCase()+' child.\n');
+   await put('b.tex','B child.\n\n\\custom{Original}\n');
    window.showDirectoryPicker=async()=>folder;
   });
   await revealToolbar(page); await page.locator('[data-group=files]').click();await page.locator('#project-open').click();
@@ -47,6 +48,19 @@ const server=createServer(async(req,res)=>{
    return {main:await get('main.tex'),b:await get('b.tex'),a:await get('a.tex')};
   });
   assert.match(disk.b,/B child\. EDIT/);assert.equal(disk.a,'A child.\n');assert.match(disk.main,/\\include\{b\}/);assert.ok(!disk.main.includes('EDIT'));
+  const raw=page.locator('[data-file-path="b.tex"] pre[data-raw]');
+  await raw.dblclick();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText('\\custom{Edited}');
+  await page.keyboard.press('ControlOrMeta+s');
+  await raw.locator('.inline-block-source').waitFor({state:'detached'});
+  await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]')?.textContent.includes('Saved'));
+  assert.equal(await page.evaluate(async()=>(await (await folder.getFileHandle('b.tex')).getFile()).text()),disk.b.replace('Original','Edited'));
+  await raw.click({button:'right'});
+  await page.locator('[data-command=open-block-split]').click();
+  await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='b.tex');
+  assert.equal(await page.evaluate(()=>getSelection().toString()),'\\custom{Edited}');
+  assert.equal(await page.evaluate(async()=>(await (await folder.getFileHandle('main.tex')).getFile()).text()),disk.main);
   assert.deepEqual(errors,[]);
   console.log('PASS: three includes, continuous editing, file ownership, undo/redo, save all');
  }finally{await browser.close();server.close();}

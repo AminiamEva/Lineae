@@ -8,10 +8,18 @@ const web = join(desktop, '..', 'web');
 const dist = join(desktop, 'dist');
 execFileSync(process.execPath,[join(desktop,'scripts','stage-rtex.mjs')],{stdio:'inherit'});
 execFileSync(process.execPath,[join(desktop,'..','..','scripts','install-pdfjs.mjs')],{stdio:'inherit'});
-const entries = ['index.html', 'pages.css', 'source-workspace.css', 'project.css', 'editor.mjs', 'native-tex-projection.mjs', 'assets', 'templates', 'vendor'];
+const entries = ['index.html', 'pages.css', 'source-workspace.css', 'project.css', 'editor.mjs', 'native-tex-projection.mjs', 'assets', 'vendor'];
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 for (const entry of entries) {
-  cpSync(join(web, entry), join(dist, entry), { recursive: true });
+  cpSync(join(web, entry), join(dist, entry), {
+    recursive: true,
+    filter: path => path !== join(web, 'assets', 'templates'),
+  });
 }
+
+const templates = join(desktop, 'src-tauri', 'resources', 'templates');
+rmSync(templates, {recursive: true, force: true});
+cpSync(join(web, 'templates'), templates, {recursive: true});
+cpSync(join(web, 'assets', 'templates'), join(templates, 'covers'), {recursive: true});

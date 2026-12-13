@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Lineae</title>
+<link rel="stylesheet" href="../brand/theme.css">
+<style>
+  body {
+    margin: 0;
+    background: var(--lineae-raised);
+    color: var(--lineae-ink);
+    font: 14px/1.5 system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  main { padding: 22px 24px; flex: 1; }
+  h1 { display: flex; align-items: center; gap: 12px; font-size: 17px; margin: 0 0 12px; }
+  p { margin: 0; color: var(--lineae-muted); }
+  footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 24px;
+    border-top: 1px solid var(--lineae-divider);
+    background: var(--lineae-panel);
+  }
+  button { border: 0; border-radius: 7px; min-width: 84px; padding: 7px 14px; font: inherit;
+    color: inherit; background: var(--lineae-control); }
+  button:focus-visible { outline: 2px solid var(--lineae-focus); outline-offset: 2px; }
+  button:hover { background: var(--lineae-divider); }
+  #approve { background: var(--lineae-brand); color: var(--lineae-on-brand); font-weight: 600; }
+  #approve:hover { background: var(--lineae-brand-hover); }
+</style>
+<main>
+  <h1><img src="../brand/lineae-logo.png" width="36" height="36" alt=""><span></span></h1>
+  <p></p>
+</main>
+<footer>
+  <button id="cancel" autofocus></button>
+  <button id="approve"></button>
+</footer>
+<script src="trust.js"></script>
+</html>

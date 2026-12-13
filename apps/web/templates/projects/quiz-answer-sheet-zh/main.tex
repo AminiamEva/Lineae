@@ -1,0 +1,65 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 随堂测验答题卡 · 与单独发放的题纸配套，供人工批阅。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amssymb,xcolor}
+\definecolor{ink}{HTML}{243C5D}
+\newcommand{\blocktitle}[2]{\par\bigskip\noindent
+  {\color{ink}\large\bfseries #1}\hfill{\small #2}\par\smallskip}
+\newcommand{\options}[1]{\textbf{#1}\quad
+  $\square$ A\quad $\square$ B\quad $\square$ C\quad $\square$ D}
+\newcommand{\linefield}[1]{\textbf{#1}\quad\rule{58mm}{.45pt}}
+\newcommand{\writing}{\par\vspace{8mm}\noindent
+  {\color{gray!65}\rule{\linewidth}{.4pt}}\par}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+\begin{document}
+{\color{ink}\huge\bfseries 随堂测验答题卡}\hfill
+{\bfseries 第 05 周 \quad A 卷 \quad 20 分钟}
+\par\medskip
+{\color{ink}\hrule height 1.3pt}
+\bigskip
+课程 \rule{38mm}{.4pt}\hfill 班级 \rule{31mm}{.4pt}\hfill 日期 \rule{30mm}{.4pt}\par
+\bigskip
+姓名 \rule{38mm}{.4pt}\hfill 学号 \rule{56mm}{.4pt}\hfill 座号 \rule{14mm}{.4pt}
+\par\bigskip
+
+请先核对题纸与答题卡上的卷别。单选题在对应方框内打勾，每题只选一项。
+如需改选，请将原方框涂黑，再勾选新的答案。填空题如有单位，请一并写出。
+简答题请按题号分区作答。
+
+\blocktitle{一 \quad 单项选择题}{每题 2 分 \quad 共 16 分}
+\begin{center}
+\renewcommand{\arraystretch}{1.55}
+\begin{tabular*}{.95\linewidth}{@{\extracolsep{\fill}}ll@{}}
+\options{01} & \options{05} \\
+\options{02} & \options{06} \\
+\options{03} & \options{07} \\
+\options{04} & \options{08} \\
+\end{tabular*}
+\end{center}
+
+\blocktitle{二 \quad 填空题}{每题 3 分 \quad 共 12 分}
+\medskip
+\linefield{09}\hfill\linefield{10}\par
+\bigskip
+\linefield{11}\hfill\linefield{12}\par
+
+\blocktitle{三 \quad 简答题}{每题 6 分 \quad 共 12 分}
+\textbf{13}\quad 写出结论和主要依据。
+\writing\writing\writing
+\medskip
+\textbf{14}\quad 写出推理过程，并说明结论成立的条件。
+\writing\writing\writing
+
+\vfill
+{\color{ink}\hrule height .85pt}
+\medskip
+\textcolor{ink}{\bfseries 教师评分}\hfill
+单选 \rule{11mm}{.4pt} / 16\hfill
+填空 \rule{11mm}{.4pt} / 12\hfill
+简答 \rule{11mm}{.4pt} / 12\hfill
+总分 \rule{13mm}{.4pt} / 40
+\end{document}

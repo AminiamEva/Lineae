@@ -1,0 +1,1246 @@
+{
+  "date": "2026-12-12",
+  "baseline": "382f1c4fbd5e392dbc1d53abd67416a58b36e020",
+  "scope": "Original project sources and compiled previews only. External candidates and legacy single-file templates excluded. Page sizes rounded to the nearest millimetre.",
+  "records": [
+    {
+      "id": "academic-paper-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "existing",
+      "sources": {
+        "main.tex": "200d812dfa0f519cd3cb5ec55f9cf6837331a6d9802a21b406412f3084f5befa",
+        "refs.bib": "e5d01a0572155e4fc673d73755f1f752a347781f1223e13f2ec81a5a4f020ea5"
+      },
+      "previewPage": 1,
+      "previewSHA256": "97abe9e38e9388a99bb07cf2c8d44f03e74c72b429b39716a6f024de1865c1ac"
+    },
+    {
+      "id": "cs-lab-report",
+      "version": "1.0.1",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "existing",
+      "sources": {
+        "main.tex": "772b05293c625573f49b33a21674d9b4733bfe5df0b882cf72b74b537358f9a4",
+        "refs.bib": "36a20f26ab84cc3068c769649683e0038beb74976bf768a54ee4a832d4f8b037"
+      },
+      "previewPage": 1,
+      "previewSHA256": "96c4316715bfba615fb3603185a2aed1540dbfce6b656001fc1a27d553a92b20"
+    },
+    {
+      "id": "thesis-multifile",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "existing",
+      "sources": {
+        "main.tex": "05411515ec1dd5ec0fb116cca2d436d1cb92f1202ca30652794a82c273e0963e",
+        "chapters/ch1-introduction.tex": "8287e34b6a258447fef8d5c528745f3c4f8309b407c3ffec1111e7c13f216d1d",
+        "chapters/ch2-method.tex": "e2f65be1ee118835b5de2c600593cf4f2208a39e15cc8a3736561807a86e57e2",
+        "chapters/ch3-experiment.tex": "ffe6461377ac08a6b234bee8eddf39b5ce2a393f1fc54402e94d8e31e852f0b9",
+        "chapters/appendix-a.tex": "7eebaa9e19d38c9fafe61ab24b0e49eac7fca57532371643317239e68d7bde74",
+        "refs.bib": "03597f8f522eb34a2208dcc84496d9201141e0764186363b13f144f33055c091"
+      },
+      "previewPage": 3,
+      "previewSHA256": "f2c27f1b163ce7601ea131a4b0018ce7c965bbf0862e89c6678878e683c937a0"
+    },
+    {
+      "id": "math-homework",
+      "version": "1.0.1",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "existing",
+      "sources": {
+        "main.tex": "5c0b6ecd5075404c271dd9ecccdcc43847b12aa30098c496a64ff6cb4376b8c2"
+      },
+      "previewPage": 1,
+      "previewSHA256": "1bfdb1e3ebf768894629fb32b8f3d5f0f45237f3a10caae72bc08481c3c26fe9"
+    },
+    {
+      "id": "physics-lab-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "e8aefd439e6448c089aab34342efa2693a9e778c9c146cbe4247ab0d98edbe7a"
+      },
+      "previewPage": 1,
+      "previewSHA256": "b7bf95144e1ebe8a57b331da86071fdaef53451607a778b50cf162be93628996",
+      "batch": 1,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "弹簧下端",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "calculus-notes-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "4a3da9cb05e701ebb428e108e6b18743624dd32c827f981678204b7090b46561"
+      },
+      "previewPage": 1,
+      "previewSHA256": "7850e54b2e2fb01598b1fd6e5614eef0bc4e81389e3fb034924cadb83865c577",
+      "batch": 1,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "固定一个正整数",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "research-proposal-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "d4f82cf9ea6f8e0936f5e17b5df6fd80499101f7d25c05d8a1aacb960d8ee56e"
+      },
+      "previewPage": 1,
+      "previewSHA256": "e254ca2e0fe2248a92ed377ed692c532a01785461b16489606614758cb28cd73",
+      "batch": 1,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "电池供电的记录器",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "novel-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "48c6b10098a79e599e1e202f2f77a40fb18266e338c1d300e63c1fe378648448"
+      },
+      "previewPage": 2,
+      "previewSHA256": "9a8674b1d1852fdb506d89beb37442f80aae0ce1f2b2287e50e19d9f7f89b651",
+      "batch": 1,
+      "pages": 3,
+      "paperMMRounded": [
+        148,
+        210
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "四条船",
+      "paragraphUpdateObserved": false
+    },
+    {
+      "id": "circuit-lab-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "4831f3031513e89d1af100e6fa2ad76fb90e372b3628b281ef7a69a28632e6e2",
+        "figures/circuit.tex": "6e580d79384335e05466515e7e37f109e4d35afc7c12fdc9fbc17aeb755c6565",
+        "figures/response.tex": "42930e4e1428e45b09a8b2bfc8c2afca0d98a85b380108e0b2dc484b456053ad"
+      },
+      "previewPage": 1,
+      "previewSHA256": "f6e76c626682c16f4fb861c8795718676d135560480e0468bccef2c2f29333a1",
+      "batch": 1,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "观察串联",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "course-exam-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "53ad83ba6742010b8188d3dabeb8305277d6fe3bc2ac1e883b700a59bff5e781",
+        "answers.tex": "1b9b052beb690298c19b0f67e2466ed39ba9066be571dbfbf8adfe11baffdf99"
+      },
+      "previewPage": 1,
+      "previewSHA256": "f8b57a30e25be770714753cc600e881503412b0cb2837aed3590f3c28c5006ac",
+      "batch": 1,
+      "pages": 3,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "每题只有一个",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "modeling-paper-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "c35605b395fe004dd4741fc6c8596d74d691e3309c1ed0b380a6b781bff20263",
+        "appendix.tex": "9f8b5efc395b2d5164dba2c7265a17d3094bd8b0da2efca5eba0606b1775c7d0"
+      },
+      "previewPage": 1,
+      "previewSHA256": "923e77734ef38f575312af3c7b066a1723ccb336b0530207cd64d09093980dbf",
+      "batch": 1,
+      "pages": 3,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "校园四个停车区",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "formal-letter-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "6b8a6c3668da54ecaa153de291899b3e8ad3706f3a5a22f2dd512bababcddfbf"
+      },
+      "previewPage": 1,
+      "previewSHA256": "1eeb9fd57c816c7a273e25d901449cf3e24354cf1385b494de149365a7db21a8",
+      "batch": 1,
+      "pages": 1,
+      "paperMMRounded": [
+        216,
+        279
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "We would need",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "design-thesis-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "855a157f753f4ed0f29029f38ef04d33519833368e044bf5d0ea46dff8302c2b",
+        "sections/abstracts.tex": "49c40593b946073ef2d073144547e941ff7f4a094a15e5e5ed25ebd0d5412fde",
+        "sections/brief.tex": "9222539f994624f583231f4957cc2e493e96b06ae3aa5ded3195b740e9d1447f",
+        "sections/deliverables.tex": "9c8fb95743f2344872fd17fb3cf64355542e86621e739d11e51ecc4eab5f7841",
+        "sections/proposal.tex": "27b6e61d52a5cdb055e05a4897632cb66813243be3064978ef35f08a90b57943"
+      },
+      "previewPage": 2,
+      "previewSHA256": "aa010a7446773b6d5f340b5c788b353427151e627b1b89b0ad3ff116da37a35a",
+      "batch": 1,
+      "pages": 5,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "sections/brief.tex",
+      "editAfter": "社区图书角有三座",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "twocolumn-paper-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "b0862bdb660be8ebf07324dfac3b8e335ebe49b8130bff1c1d740401bf6c4d6a"
+      },
+      "previewPage": 1,
+      "previewSHA256": "10438efa87949591d87ae9c9e7b03cf4753570fd25347c5ad5603bb5bd19ef36",
+      "batch": 1,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "Two campus routes",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "resume-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "bac55cd76a045721be79caeaed972505a8b7e05dc0eb3abd662ff26e549d5c95"
+      },
+      "previewPage": 1,
+      "previewSHA256": "ac468dc738a209785cc4ca3263b09b0c8a1c5657cb1364f0438443124512e373",
+      "batch": 1,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "主修人机交互",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "academic-cv-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "c662d9630d7b6d157a4772254bd1a8e3d0b938cf224aa28439127cb116d5294b"
+      },
+      "previewPage": 1,
+      "previewSHA256": "a69e39ca2dfc9d345bf772f4a108487e27e62c4c6ef434c8d61fdc82dff8bb69",
+      "batch": 1,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "I study how readers",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "narrative-review-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "31218604489e12fac4aaa565d8d69ad2c2cbafc1b7f16a8a47ee46b3f9d6fa86"
+      },
+      "previewPage": 1,
+      "previewSHA256": "63c61e253544b5a613902e14e361f1fa54e5cc20ae4194fcbcfe6cb2f57c5dbf",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "首先要查清各自",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "archive-preprint-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "4ae2604d782cc245cb354ab38dceecd9ec2b217f54c38999defbf055fc35d6bc"
+      },
+      "previewPage": 1,
+      "previewSHA256": "3d001c4040d55a8e87332cc121862cc152a6c65e52a557a92ef7709f62c5f618",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "final frame",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "extended-abstract-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "c2cb7215d875d2796e6eb336289334486a2cdcbc4ce48b975a8a039a420ddab9"
+      },
+      "previewPage": 1,
+      "previewSHA256": "e71077c2bbe28ec919cd909205e073a978b4df2e75bbdbe4bea613270cf7b468",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "recall a",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "digital-logic-lab-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "a60ef9e17b50a412b4ae52060fa0c492fcd52d318c8a4bcdd44fa6db8ae224f8"
+      },
+      "previewPage": 1,
+      "previewSHA256": "8638dc0adaa2421184c9d3a77f663991b9331c5b46ca736850d00ee43a7a2586",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "保留匹配后的末位",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "engineering-design-report-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "0b19a49c78e634be054e00db8a2bd0adef7a993fbefa8ef5178746d9d5133c98"
+      },
+      "previewPage": 1,
+      "previewSHA256": "835254120c00279bba6cb4778da2fe29803f449af3c5c6fc7b0ed4d70a6a66cf",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "在中央保留测量基准",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "research-technical-report-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "ddcd7e56c024bbbfb2767b13ecd53522a9bc423d0445e6c5189f51cb6bea2bca"
+      },
+      "previewPage": 1,
+      "previewSHA256": "173d5478eee732688b8d8dd272376325221ac1dbbffcf735fbbc2a291c9eb155",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "available",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "physics-homework-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "f1ce05d010ccf9e172d3528ac3ff1f98e8c3989dc0c5501086b6c2ad2ee94ebd"
+      },
+      "previewPage": 1,
+      "previewSHA256": "d690b6f6d53704b69ad735a0414bf058ec967ea9448acca93f3552acceac67b2",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "沿水平直轨运动",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "programming-homework-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "366e635fb48e444cdeccf1c6d0858fa01ac0c3518066d9cb17bb2fb6166a076d"
+      },
+      "previewPage": 1,
+      "previewSHA256": "7bd2d96d6382454733c1a4ae540dbb7f47aae4f8d99c21a70fbd120ec8584b40",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "记录并列最长",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "worked-solutions-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "aab600feace8c2e8332cb4615f6f568fee5c86c6064be70de876471173b4b3d0"
+      },
+      "previewPage": 1,
+      "previewSHA256": "46d9c0defb0a312b1131e6ddacdaaf211616085762f51ed66c8e68df8ab4573a",
+      "batch": 2,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "大小和手感相同",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "bachelor-thesis-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "7c19171f536aa82c7a2f0439bd3e111b1e674bc635df6b627db02fb18c2a3082"
+      },
+      "previewPage": 1,
+      "previewSHA256": "1601a4db6516657a4a4cc060e3687eef395ea4ae87558eb4ebb38faceb16c746",
+      "batch": 2,
+      "pages": 5,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "桌面有书的空椅子",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "master-thesis-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "44d4acdcaad429a7ce2621df0d5c8e51cf1024a93c81dc7e907bd20fd6f85bd9"
+      },
+      "previewPage": 1,
+      "previewSHA256": "331f6949c0d1ac59b12dce4d268dc833e826220b3eb0ec5ece2835f41df5dc86",
+      "batch": 2,
+      "pages": 7,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "第一笔大单出现时",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "thesis-proposal-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "b33926efaffa154b8c10779bf18133d599a7bffe8d1629c951aada40267d3d71"
+      },
+      "previewPage": 1,
+      "previewSHA256": "8e8958a6731584eb4a1e974bd9c85ad634b3c1f37846bcaffd8eba45eaed384c",
+      "batch": 2,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "整片落在花坛里",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "job-resume-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "76df6257e8b0fefd06c6ff8394b619be7012dbd5c75a962d51e71c44bc33fc2f"
+      },
+      "previewPage": 1,
+      "previewSHA256": "3593a4b09c69aff224cd19fe93b08e6cfe785f9950869f61a71a3a8ff3b42d47",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        216,
+        279
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "request logs",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "personal-statement-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "db163eb1a828eaeefdf43a3cded6ea4c30f5724e6767641c9c4550d2ec567be8"
+      },
+      "previewPage": 1,
+      "previewSHA256": "1719de16de64164ff77311e76d1091b392d82de16fa8e7295b9b45f151728b13",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        216,
+        279
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "walked in",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "meeting-minutes-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "7c4d728f97e3fd6e591c3b703a28bb169e9a9a25038c8672eb503949b95aa311"
+      },
+      "previewPage": 1,
+      "previewSHA256": "42447a2de05080aac4d1dfcf6291e9fe341a8c9bbcdaeca51a62a4de71b5a937",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "配件核对结果",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "sediment-closeout-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "18de1d0520a1a66c11817f6dc889cee741ec0d8298a2071171c651ee2a37ae6f"
+      },
+      "previewPage": 1,
+      "previewSHA256": "e63e4e19f08e0113f093f7a8d00c687433970dc618baf3788adada0350a0dde9",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "较快沉降的颗粒",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "reading-protocol-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "ae37cfeba1182ed3322eddfabfca8762461772f24d173a44459b498f87e4f81d"
+      },
+      "previewPage": 1,
+      "previewSHA256": "8468853ecbbb467ef824a7b50efc91668e19ac4083a6650978d5100dea7c9c6f",
+      "batch": 2,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "把页边路标添加到目录中",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "graph-coursebook-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "99a4820fa0886635d3980618c78131f4ddcfd1a2ede094b0b9f889b78d147519"
+      },
+      "previewPage": 1,
+      "previewSHA256": "694140514c06c882915122baa1ccb15513f8881dc722e674b6cd561b5dabf282",
+      "batch": 2,
+      "pages": 2,
+      "paperMMRounded": [
+        160,
+        230
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "保留全部可行关系",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "paired-study-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "45f4e35a5753ef90c18a436adb1604b10e9aca7e3c91ff362956d8563e0cf5fa"
+      },
+      "previewPage": 1,
+      "previewSHA256": "599ce0567629043708ef3cfa55375aedd7f0294b9a995aa5574b54e622f8ce66",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "错放后的纠正时间",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "combinatorics-note-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "2d640586d71100398409e8dcf9d02987f60f9ad103dfda3a3e8e28cd155045cb"
+      },
+      "previewPage": 1,
+      "previewSHA256": "c1f41010cde571d218ef0b0fad3dc54c4b0f7d4ae6c5cc6d780ec433bbe7b504",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "round table",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "illuminance-data-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "3f2ebe9992f5011bcc25f83170242f134f3344dabe019692771c76ecc0200bc4"
+      },
+      "previewPage": 1,
+      "previewSHA256": "0a9e440259555e7b84b3c3d9924a6521b692f9386da61bd078b9033966768018",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "north wall",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "method-replication-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "94e24a67bacb0a1181439bd48fee240e69372a509845cf512db1a30e9f88f77c"
+      },
+      "previewPage": 1,
+      "previewSHA256": "25d9c3a6d11bbd970a667b975ee58dff688d2c4851bb6b63e56f21b42b1a0d92",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "测试集的行序",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "critical-reading-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "34413e78de93dd2e9c95a0cc73a94fc11d8317220b15cfaf531ed0cd7e643944"
+      },
+      "previewPage": 1,
+      "previewSHA256": "6564b56b7547c965bda819439ee46f11e0cb84e19a8b0109c6f403239b1c419b",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "离场时回答一道",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "analytical-chemistry-data-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "4f016c7dec9d9bc34286680c4273a20b9b9d1965e65c072f921087fdfcf7ab74"
+      },
+      "previewPage": 1,
+      "previewSHA256": "a3e6c0b4d1bb6505cf9144fe74ddf1197c1f9b5ee234e1282e337d981ab23df2",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "用平均响应",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "software-performance-benchmark-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "ba3a22e4414e4257c782d5c36fcfec8ff56f8fdf5982305ca9f022c59e087df4"
+      },
+      "previewPage": 1,
+      "previewSHA256": "771aa3cc7d66f5c636b880ca70388f416da2436351c434d7cc5280467f513575",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "最后一条记录校验结束",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "communication-signal-lab-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "19134d4f76653c5bae4594d0142c83f11b691fb54d3eba5a04100a570214bda4"
+      },
+      "previewPage": 1,
+      "previewSHA256": "84c5cad6b17beeaa8456699dafcaf41085e37691df0e1d7f2df8c19663622eb1",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        297,
+        210
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "谱峰周围的泄漏形状",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "electronic-design-contest-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "a4b2e733f79f1b4c56b909b9ea00a41a3ce6493093641d61e958d0163cfd6874"
+      },
+      "previewPage": 1,
+      "previewSHA256": "dcb0a2b861d115906ca884619954b84681ba25988d54bdf430febdf983b4ac54",
+      "batch": 3,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "接近零时放大噪声",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "startup-competition-plan-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "739045e5a727cec4900f32b19b8978b7a59da1b2704f356aa5704da4b136ae53"
+      },
+      "previewPage": 1,
+      "previewSHA256": "40881190e3fa50de052538b3e7da497951b7454e436ac5d357831369ac8a3232",
+      "batch": 3,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "固定时段支付",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "linear-algebra-exercises-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "30d84633b3b47e8a0a62a0121d581ec958292da479b9ef28ba9e74100644f4a9"
+      },
+      "previewPage": 1,
+      "previewSHA256": "2262ac68c5efc4b128ba4809ab38d45519f1e79f6ac3ea9bae1ddcabdc1a6121",
+      "batch": 3,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "内积取通常的点积",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "reading-practice-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "ef00985ace6cb54d3a60f58440d42d35b4ca48d3f84e1f6961f5e1023956755a"
+      },
+      "previewPage": 1,
+      "previewSHA256": "f09f4ca189a005f6dcf03d11dcbff0eec3bb732f56348ec9f92b1c2bc6c3af4b",
+      "batch": 3,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "Wednesday",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "quiz-answer-sheet-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "2096777af4e4f5c770918ae2dc4374bc58ddf3d0f564840571659496da3294e4"
+      },
+      "previewPage": 1,
+      "previewSHA256": "9068e30ad048884302fccd1fe39980dfd76afb1e4f53bab93b0cdf5798a6559e",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "对应方框内打勾",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "discrete-proofs-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "3f5457c2810008b1423cec2ae65c4225495a5438cd9b458f8315ea6bd2a02281"
+      },
+      "previewPage": 1,
+      "previewSHA256": "60994a41b66745533c2150411ad5999545543326e5e5f12778660ef61487f165",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "两个端点各贡献",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "modeling-contest-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "49bf392bfc49167960f66a4609632a25d60a8d443927ce81b912c5feb0a64031"
+      },
+      "previewPage": 1,
+      "previewSHA256": "70f00b52a64129def33c5bbf56a35dacdf01c30ec9edaeccd059ce724505d3ce",
+      "batch": 3,
+      "pages": 3,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "shifted",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "doctoral-thesis-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "56590e00545fbfe0a4ef55507446601e26bc6fb765e91fdce71ea8d65abc472f"
+      },
+      "previewPage": 1,
+      "previewSHA256": "a2702521b32cba4173db00db7a853be7c00c570f0f5c0d679d651abb6e98553e",
+      "batch": 3,
+      "pages": 7,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "每站都需要服务",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "senior-thesis-en",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "aa8e4771cd2091ee4cbce9cf92e09342767f43b4c88c763124a10f2caf82f9d1"
+      },
+      "previewPage": 1,
+      "previewSHA256": "9c4f773360b8e318efaa9dda8b8f5a1d0a162e0f96a739a6a22220e4e91f86f6",
+      "batch": 3,
+      "pages": 5,
+      "paperMMRounded": [
+        216,
+        279
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "silver bell",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "technical-manual-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "20de93e7d294001bac571e93c929d964d815381d3c391a3687414c3e82c080b4"
+      },
+      "previewPage": 1,
+      "previewSHA256": "0b8c6512b4f516a1890be1340a2833ab2974761ccc2964b8e03425d31066b6a2",
+      "batch": 3,
+      "pages": 5,
+      "paperMMRounded": [
+        148,
+        210
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "每张照片在相册里",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "course-textbook-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "b2b794d14e2de79d5b1ffd3bd688d69a17a7f2f229c5f11589c49f6ab835c32e"
+      },
+      "previewPage": 1,
+      "previewSHA256": "ff54bf808b4068338d5d69f1d12cf43e91873b97a29aec615a5a3b6536c47e3b",
+      "batch": 3,
+      "pages": 4,
+      "paperMMRounded": [
+        170,
+        235
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "材料沿走廊摆放",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "essay-collection-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "b7ae4df1ab2bbd9cf9dc8f16dad7d1dc9ef50c982a224f187758595b46462b24"
+      },
+      "previewPage": 1,
+      "previewSHA256": "f9f04ce2d294a628c86a313037bca5ea8a071887a4aa584c5960849a01480742",
+      "batch": 3,
+      "pages": 4,
+      "paperMMRounded": [
+        148,
+        210
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "玻璃轻轻地响",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "cover-letter-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "bba21a40b4613d17234703334cfe6f06b963beb41a9dbe6565027123a76fe688"
+      },
+      "previewPage": 1,
+      "previewSHA256": "13ce672090afa65f8037b12d096a8903c0dd43c28a86992abd5b0e532f019849",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "从头翻聊天记录",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "research-internship-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "325c1e918bdce4ef1ab0ef9260e4a7b63748559573c118424eefd48be8d97a4b"
+      },
+      "previewPage": 1,
+      "previewSHA256": "2a1a7e2f2ef6ac759efa1e7bad08ef33b337f67066e3dbdf38360fd46cc039a6",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "可通行时段",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "business-plan-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "b21fa98663746f78ccf5a3c64fc2f8154b8a2216c7c2650348f05aa7a8221023"
+      },
+      "previewPage": 1,
+      "previewSHA256": "f95035ae8e25d812f7bf83449229d3a9ed824f81e73145d0e4e51245b2f2b7ca",
+      "batch": 3,
+      "pages": 2,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "每单用量和",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "project-proposal-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "1c7661cf996fa2d19ed9bec99d7965ae9e65a0043be0c8d2ccbe758bc54c8e4d"
+      },
+      "previewPage": 1,
+      "previewSHA256": "7d280535eabfa4c4ed0c71bffb49fc118a6ab5fd80ce1197a7f6534c68b89775",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "走廊转弯处",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "research-weekly-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "ddbb820adb2ab9c7b58ba45993f1e0ee6ade36e3eb383b21bfe16e36b799e018"
+      },
+      "previewPage": 1,
+      "previewSHA256": "95af5ccdb030f3d425888892fc7c91bf0d79149fb5ac9fa8fb669b390ca0ce25",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "预先排定的顺序",
+      "paragraphUpdateObserved": true
+    },
+    {
+      "id": "demand-challenge-zh",
+      "version": "1.0.0",
+      "license": "CC0-1.0",
+      "origin": "Lineae",
+      "change": "new",
+      "sources": {
+        "main.tex": "2f521373f538db6a7bcc1a4327285cd6913ebfedf6eacf732eac96a0efb57393"
+      },
+      "previewPage": 1,
+      "previewSHA256": "66ce87cb1ad2314b5bc3b8abcccc8149f3e164ce407f399e5b8f3ba860f3c599",
+      "batch": 3,
+      "pages": 1,
+      "paperMMRounded": [
+        210,
+        297
+      ],
+      "editedFile": "main.tex",
+      "editAfter": "五个工作日的销量",
+      "paragraphUpdateObserved": true
+    }
+  ]
+}

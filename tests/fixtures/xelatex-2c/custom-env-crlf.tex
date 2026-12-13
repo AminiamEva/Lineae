@@ -1,0 +1,21 @@
+% CRLF fixture: definitions and body keep Windows line endings verbatim.
+\documentclass{article}
+\newenvironment{liste}{\begin{enumerate}}{\end{enumerate}}
+\newenvironment{enumialphparenastyle}{%
+  \begingroup%
+  \def\labelenumi{\textrm{(\alph{enumi})}}%
+}{%
+  \endgroup%
+}
+\begin{document}
+\begin{liste}
+\item Alpha item with $x+y$.
+\item Beta item.
+\end{liste}
+\begin{enumialphparenastyle}
+Grouped text.
+\begin{enumerate}
+\item Grouped item.
+\end{enumerate}
+\end{enumialphparenastyle}
+\end{document}

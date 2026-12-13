@@ -1,0 +1,105 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Answer Key · Two questions per page. After modifying the scores, please update the quick reference table and scoring criteria.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor}
+\definecolor{plum}{HTML}{732C55}
+\definecolor{shade}{HTML}{F7F0F4}
+\newcommand{\rubric}[1]{\par\medskip\noindent
+  \colorbox{shade}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+  \small\strut\textcolor{plum}{\bfseries Scoring Criteria}\quad #1\strut}}\par}
+\ctexset{section/format=\Large\bfseries\raggedright\color{plum}}
+\renewcommand{\arraystretch}{1.15}
+\begin{document}
+\noindent{\huge\bfseries Probability Theory\quad Answer Key}\hfill Unit 2 \quad Total: 40 points
+\par\medskip
+\noindent\textcolor{plum}{\rule{\linewidth}{1.1pt}}\par
+
+\smallskip
+
+The bag contains three blue and two white chess pieces, all of which are the same size and feel. Each time, a piece is drawn randomly from the bag. Except for question 4, the drawn pieces are not replaced.
+
+\begin{center}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}c p{.54\linewidth} p{.15\linewidth}r@{}}
+\toprule
+ Question & Quantity sought & Answer & Points \\
+\midrule
+01 & Probability of drawing two pieces of the same color & $2/5$ & 10 \\
+02 & Probability of drawing two blue pieces, given that two pieces of the same color have been drawn & $3/4$ & 10 \\
+03 & Expected number of draws required to draw a white piece for the first time & $2$ Draws & 10 \\
+04 & The increase in the probability of drawing two pieces of the same color after allowing replacement & $3/25$ & 10 \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\section*{01 \quad Probability of drawing two pieces of the same color}
+
+Let the event of drawing two blue pieces be denoted by $B$, and the event of drawing two white pieces be denoted by $W$. These two events are mutually exclusive, and the event of drawing two pieces of the same color is $S=B\cup W$. There are $\binom52=10$ equally likely combinations of chess pieces when not considering the order.
+\[
+ P(S)=\frac{\binom32+\binom22}{\binom52}
+     =\frac{3+1}{10}=\frac25.
+\]
+\textbf{Another algorithm}\quad Calculating based on the order of drawing, we get $\frac35\cdot\frac24+\frac25\cdot\frac14=\frac25$. The denominator changes from 5 to 4 because there are only four pieces left in the bag.
+
+\rubric{List two mutually exclusive cases, 3 points for correct identification, 5 points for correct counting or writing the product, 2 points for simplification.}
+
+\section*{02 \quad Given that the two balls are of the same color, find the probability that both are blue.}
+
+The condition "same color" eliminates all combinations of one blue and one white. Of the remaining four combinations, three consist of two blue balls. From $B\subseteq S$, we get
+\[
+ P(B\mid S)=\frac{P(B\cap S)}{P(S)}
+           =\frac{3/10}{4/10}=\frac34.
+\]
+\textbf{Common mistakes}\quad $3/5$ is the prior probability that the first ball is blue. After receiving the information that the balls are of the same color, the sample space has changed.
+
+\rubric{Explain the sample space 4 points, find the proportion of blue combinations 4 points, result 2 points.}
+
+\newpage
+
+\noindent{\Large\bfseries Probability Theory\quad Answer Key}\hfill Unit 2 \quad Continue
+\par\medskip
+\noindent\textcolor{plum}{\rule{\linewidth}{1.1pt}}
+
+\section*{03 \quad How many times was the first white ball drawn?}
+
+Let $T$ represent the total number of draws made until the first white ball is drawn, including the last draw. There are only three blue balls in the bag, so after drawing three blue balls in a row, the fourth draw must be a white ball.
+
+\begin{center}
+\begin{tabular*}{.91\linewidth}{@{\extracolsep{\fill}}cllc@{}}
+\toprule
+$t$ & Draw order & Calculation process & $P(T=t)$ \\
+\midrule
+1 & White & $2/5$ & $4/10$ \\
+2 & Blue and white & $(3/5)(2/4)$ & $3/10$ \\
+3 & Blue and blue and white & $(3/5)(2/4)(2/3)$ & $2/10$ \\
+4 & Blue and blue and blue and white & $(3/5)(2/4)(1/3)(2/2)$ & $1/10$ \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+The sum of the probabilities is $1$. Weighted by the number of times each outcome occurs, we get
+\[
+ E[T]=1\cdot\frac4{10}+2\cdot\frac3{10}
+      +3\cdot\frac2{10}+4\cdot\frac1{10}=2.
+\]
+\textbf{Verification}\quad It is also possible to accumulate the tail probability. The $k$th draw still requires a draw, meaning that the first $k-1$ draws were all blue. Therefore $E[T]=1+3/5+3/10+1/10=2$.
+
+\rubric{Values range from 2 points for the range, 5 points for the distribution, and 3 points for the expected value and result.}
+
+\section*{04 \quad What changes would returning the pieces bring?}
+
+Each draw is followed by returning and mixing. The probability of drawing a blue piece on the second draw is always $3/5$, regardless of the result of the first draw. The probability of drawing two pieces of the same color becomes
+\[
+ P_{\mathrm{new}}(S)=\left(\frac35\right)^2+
+               \left(\frac25\right)^2=\frac{13}{25}.
+\]
+Compared to question 1, the probability of drawing two pieces of the same color increases by $13/25-2/5=3/25$, which is 12 percentage points. If the question requires a relative increase, it needs to be divided by the original probability to get $(3/25)/(2/5)=30\%$.
+
+\rubric{Award 2 points for explaining independence, 5 for the same-color probability with replacement, and 3 for the difference.}
+
+\bigskip
+
+\noindent\textbf{Grading instructions}\quad Award points according to the corresponding steps. If question 4 uses the incorrect value from question 1, the difference step can still be awarded if the comparison method is correct.
+\end{document}

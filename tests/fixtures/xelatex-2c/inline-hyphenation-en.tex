@@ -1,0 +1,24 @@
+\documentclass[11pt]{article}
+\usepackage[margin=3cm]{geometry}
+\usepackage{hyphenat}
+\begin{document}
+\section{Hyphenation controls}
+
+Automatic hyphenation must still choose optional breaks inside representative
+English words such as characteristically, internationalization, and
+electroencephalographically. Alpha beta gamma delta epsilon zeta eta theta
+iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon.
+
+\begin{minipage}[t]{2.2cm}
+	Internationalization characteristically.
+\end{minipage}
+
+The explicit \hyp{} command keeps its literal hyphen and permits a break after
+it without deleting a character from the source. \nohyphens{Internationalization
+	and electroencephalographically remain unbroken in this group}. The typewriter
+form \textnhtt{internationalization-long-identifier} also disables automatic
+hyphenation inside its group while keeping the command spelling.
+
+A final paragraph gives the breaker enough ordinary words to place these
+controls on different lines and across the page boundary.
+\end{document}

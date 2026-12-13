@@ -1,0 +1,72 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+\documentclass[scheme=plain,UTF8,11pt,fontset=fandol,oneside,openany]{ctexbook}
+\usepackage[paperwidth=160mm,paperheight=230mm,inner=18mm,outer=17mm,top=19mm,bottom=19mm]{geometry}
+\usepackage{amsmath,booktabs,tabularx,xcolor,tikz}
+\definecolor{indigo}{HTML}{344B84}
+\ctexset{chapter={format=\raggedright\LARGE\bfseries\color{indigo},beforeskip=8pt,afterskip=12pt},section={format=\large\bfseries\raggedright}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\newcommand{\topic}[1]{\par\medskip{\large\bfseries\color{indigo}#1}\par}
+\begin{document}
+\pagestyle{plain}
+
+\chapter{From Physical Objects to Bipartite Graphs}
+
+{\small\color{indigo}Discrete Mathematics Course Notes \hfill Graph Theory Unit}\par
+
+Four students take turns using three rooms. If you only need to know who can use which room, draw the students and rooms in two columns to preserve all possible relationships. Below, A, B, C, and D will be used to represent the three rooms, and X, Y, and Z will represent the three rooms.
+
+\begin{center}
+\begin{tikzpicture}[x=13mm,y=6.8mm]
+\foreach \a/\b in {0/0,0/1,1/1,2/1,2/2,3/2}
+  \draw[indigo!70,line width=.8pt] (0,-\a)--(4,-\b-.5);
+\foreach \i/\s in {0/A,1/B,2/C,3/D}
+  {\fill[indigo] (0,-\i) circle(2.5pt);\node[left] at (0,-\i) {\s};}
+\foreach \i/\s in {0/X,1/Y,2/Z}
+  {\fill[indigo] (4,-\i-.5) circle(2.5pt);\node[right] at (4,-\i-.5) {\s};}
+\end{tikzpicture}\par
+
+{\small Figure 1 \quad This indicates that a resource is eligible, but not necessarily assigned.}
+\end{center}
+
+\topic{Define in your own words}
+
+In a bipartite graph, the vertices can be divided into two disjoint sets, and the endpoints of each edge belong to different sets. A matching is said to exist if the endpoints of any edge have no common endpoints. Each student can only be assigned to one workshop at a time.
+
+\topic{Classroom exercise}
+
+Initially, assign A to X, B to Y, and C to Z, resulting in three non-overlapping edges. D remains unassigned, and there are only three vertices on the right side, so any matching can have at most three edges. The upper bound in this example is the same as the size of the constructed matching.
+
+\topic{Post-class self-assessment}
+
+If we remove the edge between C and Z, can we still assign three workshops? Draw the selected edges and explain why there is no larger solution.
+
+\chapter{Adjusting the assignment along a path}
+
+Sometimes, a seemingly full arrangement can still be improved. Start with A assigned to Y, C assigned to Z, and B and D unassigned, with X still available. By following the path B to Y, Y to A, and A to X, we can transfer the available position to B.
+
+\topic{A path, two states}
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule Edges on the path & B--Y & A--Y & A--X\\\midrule
+ Before adjustment & Empty & Occupied & Empty\\
+After adjustment & Occupied & Empty & Occupied\\\bottomrule
+\end{tabular}
+\end{center}
+Initially, both ends of the path were unmatched, with one matching edge for each intermediate vertex. By swapping all the occupied and empty positions on the path, each intermediate vertex is used once, while the two ends each get a partner.
+
+\topic{Why the number of matches increases by one}
+
+If the augmented path contains $k$ original matching edges, it still has $k+1$ original unused edges. After flipping, the size of the matching changes from $m$ to
+\[
+m-k+(k+1)=m+1.
+\]
+In this example, the number of matches increases from two to three, while the pairing between C and Z remains unchanged.
+
+\topic{Answers to self-test in the previous chapter}
+
+Yes. Let A use X, B use Y, and D use Z, with three users in each room. The upper limit remains three vertices on the right side, so this matching achieves the maximum value.
+\end{document}

@@ -1,5 +1,7 @@
 import {projectPath} from '../../project/paths.mjs';
-import {attachedPackagePaths} from '../../project/reference-paths.mjs';
+import {
+  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
+} from '../../project/reference-paths.mjs';
 import {projectDependencies} from '../../editor/project-zip.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
 import {groupEnd,sourceStructure} from '../../../latex/source-structure.mjs';
@@ -79,7 +81,16 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
   // internally, even when the file the user opened has a different name.
   const bibliographyPath=filename.split(/[\\/]/).pop().replace(/\.tex$/i,'.bbl');
   if(/\.bbl$/i.test(bibliographyPath)&&known.has(bibliographyPath))pending.push(bibliographyPath);
-  if(engine==='xelatex'&&known.size)pending.push(...attachedPackagePaths(source,mainFile,known));
+  if(engine==='xelatex'&&known.size){
+    pending.push(...attachedPackagePaths(source,mainFile,known));
+    // \includegraphics{plot} may name no extension and live under a
+    // \graphicspath directory. Stage the file TeX will actually select.
+    const graphics=graphicsReferenceConfiguration(source,{engine,ownerPath:mainFile});
+    for(const reference of literalGraphicsReferences(source)){
+      const resolution=resolveGraphicsReference(reference.path,{ownerPath:mainFile,config:graphics,assets:known});
+      if(resolution.status==='resolved')pending.push(resolution.path);
+    }
+  }
   let total=encoder.encode(source).byteLength;
   if(total>limits.maxSourceBytes)throw new RangeError('Document source exceeds snapshot limit');
   for(let index=0;index<pending.length;index++){

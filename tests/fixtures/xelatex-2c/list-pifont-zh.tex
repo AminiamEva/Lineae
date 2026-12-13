@@ -1,0 +1,23 @@
+\documentclass{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage{pifont}
+\begin{document}
+\section{中文符号列表}
+符号列表之前的中文段落。
+
+\begin{dinglist}{74}
+	\item 中文钉子项一。
+	\item 中文钉子项二。
+\end{dinglist}
+
+\begin{Piautolist}{pzd}{'254}
+	\item 中文自动项一。\label{auto:zh:one}
+	\item 中文自动项二。\label{auto:zh:two}
+\end{Piautolist}
+
+引用：\ref{auto:zh:one} 与 \ref{auto:zh:two}。
+
+\begin{Pilist}{psy}{0}
+	\item 中文缺字符项。
+\end{Pilist}
+\end{document}

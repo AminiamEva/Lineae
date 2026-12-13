@@ -1,0 +1,56 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 一个自包含的计数论证。为了交叉引用，需要编译两次。
+\documentclass[UTF8,fontset=fandol,11pt,a4paper]{ctexart}
+\usepackage[hmargin=32mm,vmargin=27mm]{geometry}
+\usepackage{amsmath,amsthm}
+\newtheorem{theorem}{定理}
+\newtheorem{lemma}[theorem]{定义}
+\newtheorem{corollary}[theorem]{推论}
+\theoremstyle{remark}
+\newtheorem*{example}{示例}
+\title{圆桌上有间距约束的选座问题}
+\author{离散数学研讨会}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+圆桌的座位都有编号，相邻两个已选座位之间至少要留出指定数量的空座。满足条件的选法有多少种？给一个已选座位作上标记，就能把圆周拆成一列间隔。所得计数还可用来求出均匀随机选座时满足条件的概率。
+\end{abstract}
+
+\section{用间隔表示选座方案}
+
+一个圆桌有 $n$ 个座位，按照顺时针方向编号。选择 $k$ 个座位，并且在连续选择之间至少留出 $b$ 个空座位，包括跨越编号起始点的空隙。我们选择 $k,b\geq 1$ 和 $n\geq (b+1)k$旋转选定的区域可以改变其标签。
+
+\begin{lemma}\label{lem:gaps}
+对于一个固定的起始座位，可能的选择与由$k$个非负整数组成的有序列表一一对应，这些整数之和为
+$R=n-(b+1)k$.
+\end{lemma}
+
+\begin{proof}
+从起始座位顺时针行走。对每个有人坐的座位，记下其后连续空座数减 $b$ 的结果。全部 $n-k$ 个空座恰好各经过一次。反过来，给定 $x_1,\ldots,x_k$，在第 $i$ 步前进 $1+b+x_i$ 个座位。这些步长均为正数，总和为 $n$，因此首次回到起始座位是在第 $k$.
+\end{proof}
+
+\section{统计已标记的选择}
+
+\begin{theorem}\label{thm:count}
+有效选择的数量是
+\begin{equation}
+ N(n,k,b)=\frac{n}{k}\binom{n-bk-1}{k-1}.
+ \label{eq:total}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+共有 $n$ 种标记座位的方式。根据引理 \ref{lem:gaps}，我们将 $R$ 个相同标记分发到 $k$ 个空隙中。在由 $R+k-1$ 个标记和空隙组成的行中，选择 $k-1$ 个分隔位置，可以得到 $\binom{R+k-1}{k-1}$ 种列表。即使空隙重复，每个未标记的选择都有正好 $k$ 种标记方式。除以 $k$.
+\end{proof}
+
+\begin{corollary}
+对于均匀抽样的 $k$-子集，有效间距的概率为 $N(n,k,b)/\binom nk$。当达到容量时，$n=(b+1)k$，恰好有 $b+1$ 种有效选择。
+\end{corollary}
+
+\begin{example}
+对于 $n=10$, $k=3$ 和 $b=2$，在预留六个所需空隙后，还剩一个空隙。它可以进入三个空隙中的任何一个。方程~\eqref{eq:total} gives $10$ 从 $\binom{10}{3}=120$ 中选择，因此概率为 $1/12$。一个选择是 $\{1,4,7\}$，具有长度为的空隙： $2,2,3$.
+\end{example}
+\end{document}

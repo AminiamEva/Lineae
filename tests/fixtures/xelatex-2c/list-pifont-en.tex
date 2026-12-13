@@ -1,0 +1,32 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{pifont}
+\begin{document}
+\section{Pifont symbol lists}
+Text before the symbol lists.
+
+\begin{dinglist}{74}
+	\item DingItemOne.
+	\item DingItemTwo.
+\end{dinglist}
+
+\begin{Pilist}{psy}{74}
+	\item PiItemOne.
+\end{Pilist}
+
+\begin{Piautolist}{pzd}{'254}
+	\item AutoItemOne.\label{auto:one}
+	\item AutoItemTwo.\label{auto:two}
+\end{Piautolist}
+
+References: \ref{auto:one} and \ref{auto:two}.
+
+\begin{Pilist}{psy}{0}
+	\item MissingGlyphBody.
+\end{Pilist}
+
+\begin{dingautolist}{'56}
+	\item DingAutoOne.
+	\item DingAutoTwo.
+\end{dingautolist}
+\end{document}

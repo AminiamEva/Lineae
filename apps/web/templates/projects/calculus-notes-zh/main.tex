@@ -1,0 +1,122 @@
+% !TEX program = lualatex
+% Lineae 项目模板 · 高等数学讲义 · CC0-1.0
+% 编译两遍以更新公式编号。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=2.8cm]{geometry}
+\usepackage{amsmath,amsthm}
+\usepackage{xcolor}
+
+\definecolor{blue}{HTML}{2E4885}
+\ctexset{section/format=\large\bfseries\raggedright\color{blue}}
+\theoremstyle{definition}
+\newtheorem{theorem}{定理}
+\newtheorem{example}{例}
+\renewcommand{\proofname}{证明}
+
+\title{对数的多项式近似与误差估计}
+\author{高等数学 \quad 第八讲}
+\date{定积分的应用}
+
+\begin{document}
+\pagestyle{plain}
+
+\maketitle
+
+\textbf{引例}
+小周用 $1-\frac12+\frac13-\frac14+\cdots$ 计算 $\ln 2$。
+他想让误差小于 $10^{-4}$，同桌说要预备一万项。
+能否只算三项就达到同样的精度？
+
+\section{把误差留在积分号里}
+
+固定一个正整数 $n$。将有限等比数列求和公式的公比取为 $-t$，
+移项后得到一个对所有 $t\ne-1$ 成立的恒等式：
+\begin{equation}
+  \frac{1}{1+t}=\sum_{j=0}^{n-1}(-t)^j+\frac{(-t)^n}{1+t}.
+  \label{eq:finite}
+\end{equation}
+前面是容易积分的多项式，最后一项告诉我们用多项式替代原函数会差多少。
+
+\begin{theorem}[对数近似的余项]
+对 $x\ge 0$，记 $P_n(x)=\sum_{j=1}^{n}(-1)^{j-1}x^j/j$。则
+\begin{equation}
+  0\le (-1)^n\bigl[\ln(1+x)-P_n(x)\bigr]
+  \le\frac{x^{n+1}}{n+1}.
+  \label{eq:error}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+将式~\eqref{eq:finite} 从 $0$ 到 $x$ 积分。逐项积分有限和，得到
+\[
+  \ln(1+x)=P_n(x)+(-1)^n\int_0^x\frac{t^n}{1+t}\,\mathrm{d}t.
+\]
+在积分区间内有 $0\le t^n/(1+t)\le t^n$，因此
+\[
+  0\le\int_0^x\frac{t^n}{1+t}\,\mathrm{d}t
+    \le\int_0^x t^n\,\mathrm{d}t=\frac{x^{n+1}}{n+1}.\qedhere
+\]
+\end{proof}
+
+\begin{example}[直接代入]
+取 $x=1$。由式~\eqref{eq:error}，偶数项和偏小，奇数项和偏大。
+取 $n=10000$ 时，绝对误差至多为 $1/10001<10^{-4}$。
+这说明一万项已经足够，实际达到精度所需的项数还可能更少。
+\end{example}
+
+\textbf{适用范围}
+若 $x=2$，不等式依然成立，右端却随 $n$ 增大而趋于无穷。
+此时 $|P_{n+1}(2)-P_n(2)|$ 等于 $2^{n+1}/(n+1)$，
+连趋于零都做不到，因而这列近似值不收敛。
+
+\newpage
+\section{换一个积分区间}
+
+估计式中最值得注意的是 $x^{n+1}$。如果能把积分上限从 $1$ 换成
+一个较小的数，即使 $n$ 很小，这个因子也可以很小。
+观察到 $2=(1+1/3)/(1-1/3)$，于是考虑
+\begin{align*}
+  \ln\frac{1+z}{1-z}
+    &=\int_0^z\left(\frac{1}{1+t}+\frac{1}{1-t}\right)\,\mathrm{d}t\\
+    &=2\int_0^z\frac{1}{1-t^2}\,\mathrm{d}t,\qquad 0\le z<1.
+\end{align*}
+这次用 $t^2$ 作公比，把前三项单独写出：
+\[
+  \frac{1}{1-t^2}=1+t^2+t^4+\frac{t^6}{1-t^2}.
+\]
+
+\begin{example}[三项求和]
+令 $z=1/3$，计算多项式部分的积分：
+\[
+  S=2\left(\frac13+\frac{1}{3\cdot3^3}+\frac{1}{5\cdot3^5}\right)
+   =\frac{842}{1215}\approx 0.693004.
+\]
+由于 $0\le t\le 1/3$，有 $1/(1-t^2)\le9/8$，从而
+\[
+  0<\ln 2-S\le 2\cdot\frac98\int_0^{1/3}t^6\,\mathrm{d}t
+      =\frac{1}{6804}.
+\]
+\end{example}
+
+\textbf{再想一步}
+这个上界仍大于 $10^{-4}$。不过，我们已经知道 $S$ 偏小，
+并且真值落在长度为 $1/6804$ 的区间内。取区间中点
+\[
+  \boxed{\displaystyle L=S+\frac{1}{13608}},\qquad
+  |\ln 2-L|\le\frac{1}{13608}<10^{-4}.
+\]
+只需对三项和做一次修正，就能给出所需的精度保证。
+
+\section{随堂练习}
+
+\begin{enumerate}
+  \item 取 $x=1/2$，用式~\eqref{eq:error} 求出使误差上界小于 $10^{-3}$
+        的最小正整数 $n$，并判断 $P_n(1/2)$ 偏大还是偏小。
+  \item 将例 2 的积分上限换成 $1/5$。此时计算的是哪个数的对数？
+        不作中点修正，三项和的误差能否小于 $10^{-5}$？
+\end{enumerate}
+
+\textbf{核对}
+第一题取 $n=7$，偏大。第二题为 $\ln(3/2)$，误差至多为 $1/262500$。
+
+\end{document}

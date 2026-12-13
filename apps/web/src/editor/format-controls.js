@@ -83,7 +83,7 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
   const onFocus = () => requestAnimationFrame(refreshDisabled);
   document.addEventListener('focusin',onFocus,true);
   document.addEventListener('focusout',onFocus,true);
-  editor.on('transaction',() => { synchronize(); schedule(); });
+  editor.on('transaction',schedule);
   const observer = new MutationObserver(schedule);
   const page = editor.view.dom.closest('.document-page');
   if (page) observer.observe(page,{attributes:true,attributeFilter:['style']});

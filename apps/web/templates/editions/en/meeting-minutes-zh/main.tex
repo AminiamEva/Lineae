@@ -1,0 +1,67 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% The date, attendees, and trial records are examples only.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{ink}{HTML}{143B46}
+\definecolor{soft}{HTML}{E8F0F2}
+\ctexset{section={format=\large\sffamily\bfseries\color{ink},
+  beforeskip=1.2em,afterskip=0.55em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.32}
+\pagestyle{empty}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{ink} Community Shared Tool Room\hfill Trial Working Group}\par
+{\Huge\bfseries Trial Preparation Meeting Minutes}\par
+
+\vspace{5pt}
+{\setlength{\fboxsep}{7pt}%
+\noindent\colorbox{soft}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \begin{tabularx}{\linewidth}{@{}XX@{}}
+      Time\enspace November 6, 2026, 2:00–2:40 PM &
+      Location\enspace Ground Floor Activity Room \\
+      Moderator\enspace Operations Manager &
+      Record\enspace Trial Coordinator \\
+    \end{tabularx}\par
+    \smallskip
+    Attendees: Operations Manager, Trial Coordinator, Librarian, Volunteer Representative
+  }}\par}
+
+\section*{Agenda and Discussion}
+
+The working group reviewed the borrowing and returning practice records from the previous week. Of the 12 tools that were simulated as borrowed, 3 were missing parts when checked upon return. The librarian suggested adding a column to the return form to indicate the status of the parts, and the volunteer representative suggested completing the verification and signing on a separate sheet to avoid repeated entries by the on-duty staff.
+
+\section*{Meeting Decisions}
+
+\begin{enumerate}
+  \setlength{\itemsep}{3pt}
+  \item The trial will be open on November 14th and 21st, for two hours each time. The first round will only be open for the 12 tools that have already completed the parts registration.
+  \item The trial will use a one-page return form, with checkboxes for the main item and the status of the parts. When parts are missing, the on-duty staff will record them before the closing of the library that day.
+  \item Defer the increase in evening hours. After the two pilot programs, the decision will be made based on the hourly borrowing rates and the number of volunteers involved.
+\end{enumerate}
+
+\section*{Action Items}
+
+\begin{tabularx}{\linewidth}{@{}p{13mm}Xp{25mm}p{23mm}@{}}
+\toprule
+ Number & Task and Completion Criteria & Responsible Person & Deadline \\
+\midrule
+01 & Submit a draft of the borrowing return form, including the number, condition of the equipment, and a signature line. & Librarian & November 9 \\
+02 & Publish the schedules for the two pilot programs, with two volunteers assigned to each shift. & Volunteer Representative & November 11 \\
+03 & Verify the first 12 pieces of equipment and the inventory, and send a list of available items to the working group. & Trial Coordinator & November 13 \\
+\bottomrule
+\end{tabularx}
+
+\section*{To be determined and reviewed}
+
+The working group will, on November 23, combine the borrowing rates, inventory records, and shift schedules to decide whether to increase the evening hours. The coordinator will compile the borrowing and return records and inventory records for both shifts before the review, and include any outstanding records.
+
+\end{document}

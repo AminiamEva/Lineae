@@ -1,0 +1,85 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 示例仅做数据分析；更换响应值后重算回归、残差和样本结果。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[top=25mm,bottom=22mm,left=24mm,right=24mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor,tikz}
+\definecolor{assay}{HTML}{355844}
+\definecolor{assaypale}{HTML}{EBF2EC}
+\ctexset{section={format=\large\bfseries\color{assay},beforeskip=12pt,afterskip=6pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+
+\begin{document}
+\noindent{\color{assay}\small 分析化学｜数据分析作业 \hfill 数据来源：模拟记录}\par
+\vspace{4mm}
+\noindent{\huge\bfseries 外标曲线与样本浓度回算}\par
+\vspace{4mm}
+
+\noindent\colorbox{assaypale}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \vspace{1.8mm}\centering\color{assay}
+    \textbf{样本回算}\quad $2.500\,\mu\mathrm{mol/L}$
+    \hspace{10mm}\textbf{独立核查偏差}\quad $+0.92\%$
+    \par\vspace{1.8mm}}}
+
+\section{校准数据}
+以浓度 $c$ 为自变量、无量纲仪器响应 $A$ 为因变量，对六个校准点等权拟合。
+模型保留截距，零浓度点也参与拟合。独立核查值和未知样本的三次响应留在回归之外。
+
+\vspace{1mm}
+\noindent\begin{minipage}[c]{.47\linewidth}
+\centering
+\renewcommand{\arraystretch}{1.17}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+$c$ / $\mu$mol/L & $A$ & 残差 / $10^{-3}$ \\
+\midrule
+0 & 0.019 & $+1$ \\
+1 & 0.140 & $-2$ \\
+2 & 0.267 & $+1$ \\
+3 & 0.391 & $+1$ \\
+4 & 0.512 & $-2$ \\
+5 & 0.639 & $+1$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{.50\linewidth}
+\centering
+\begin{tikzpicture}[x=.83cm,y=.49cm,font=\small,>=latex]
+  \draw[->] (-.35,-2.55)--(-.35,2.4) node[above] {$10^3(A-\hat A)$};
+  \draw[assay!45,dashed] (-.35,0)--(5.15,0);
+  \draw[->] (-.35,-2.55)--(5.53,-2.55) node[right] {$c$};
+  \foreach \y in {-2,0,2}
+    \draw (-.35,\y)--(-.46,\y) node[left] {\y};
+  \foreach \x/\y in {0/1,1/-2,2/1,3/1,4/-2,5/1}{
+    \draw (\x,-2.55)--(\x,-2.66) node[below] {\x};
+    \fill[assay] (\x,\y) circle (2.25pt);
+  }
+\end{tikzpicture}
+\end{minipage}
+
+\section{拟合诊断}
+将 $c$ 的数值以 $\mu\mathrm{mol/L}$ 代入，最小二乘直线为
+$\hat A=0.0180+0.1240c$，$R^2=0.99996$。上图以残差的正负号检查校准区间内的偏离，
+六个点未呈单调漂移。用残差平方和 $1.2\times10^{-5}$ 和四个自由度，
+算得回归残差标准差为 $0.00173$ 响应单位。
+
+\section{独立核查与样本结果}
+核查点的参考浓度为 $3.500\,\mu\mathrm{mol/L}$，记录响应为 0.456。
+回算得到 $3.532\,\mu\mathrm{mol/L}$，相对偏差为 $+0.92\%$，落在本例预设的
+$\pm2.00\%$ 范围内。
+
+未知样本的三次响应为 0.325、0.328 和 0.331。按下式用平均响应 $\bar A$ 回算浓度，
+再将重复响应的样本标准差 $s_A=0.003$ 换算到浓度单位。
+\[
+  \hat c=\frac{\bar A-0.0180}{0.1240}
+    =2.500\,\mu\mathrm{mol/L},
+  \qquad s_c=\frac{s_A}{0.1240}
+    =0.024\,\mu\mathrm{mol/L}.
+\]
+所得浓度位于校准范围内。这里的 $s_c$ 描述三次读数的重复性。
+若需要报告完整测量不确定度，还应评估校准参数和样本前处理带来的分量。
+\end{document}

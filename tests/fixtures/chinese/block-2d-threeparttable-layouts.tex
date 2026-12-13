@@ -1,0 +1,60 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\begin{document}
+\begin{threeparttable}
+	\caption{Normal layout 普通布局}
+	\begin{tabular}{@{}ll@{}}
+		\toprule
+		中文 & English \\
+		\bottomrule
+	\end{tabular}
+	\begin{tablenotes}
+		\item[a] First normal note 注释.
+		\item[b] Second normal note.
+	\end{tablenotes}
+\end{threeparttable}
+
+\begin{threeparttable}
+	\caption{Para layout 段落布局}
+	\begin{tabular}{@{}ll@{}}
+		\toprule
+		中文 & English \\
+		\bottomrule
+	\end{tabular}
+	\begin{tablenotes}[para]
+		\item[a] First para note 注释.
+		\item[b] Second para note.
+	\end{tablenotes}
+\end{threeparttable}
+
+\begin{threeparttable}
+	\caption{Flushleft layout 左对齐布局}
+	\begin{tabular}{@{}ll@{}}
+		\toprule
+		中文 & English \\
+		\bottomrule
+	\end{tabular}
+	\begin{tablenotes}[flushleft]
+		\item[a] First flushleft note 注释.
+		\item[b] Second flushleft note.
+	\end{tablenotes}
+\end{threeparttable}
+
+\begin{threeparttable}
+	\caption{Online layout 行内布局}
+	\begin{tabular}{@{}ll@{}}
+		\toprule
+		中文 & English \\
+		\bottomrule
+	\end{tabular}
+	\begin{tablenotes}[online]
+		\item[a] First online note 注释.
+		\item[b] Second online note.
+	\end{tablenotes}
+\end{threeparttable}
+\end{document}

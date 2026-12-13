@@ -471,3 +471,30 @@ test('source-only proof keeps all owned fragments or leaves the source visible',
   assert.equal(regions([{...exact,approximate:true}]).size,0);
   assert.equal(regions([{...exact,xs:[4000]}]).size,0);
 });
+
+test('a composite source block maps repeated prose on either side of an explicit paragraph break',()=>{
+  const raw='重复\\par\r\n重复',source='\\begin{document}\r\n'+raw+'\r\n\\end{document}';
+  const doc=schema.nodes.doc.create(null,[p('重复'),p('重复')]);
+  const elements=[{nodeType:1},{nodeType:1}];
+  const view={state:{doc},nodeDOM:pos=>elements[pos===0?0:1]};
+  const from=source.indexOf(raw);
+  const block={from,to:from+raw.length,index:0,count:2,raw,snapshot:JSON.stringify(doc.toJSON().content)};
+  const projection={text:source,blocks:[block]};
+  const entries=richSourceMap(view,{path:file,source,projection}).get(file);
+  assert.deepEqual(entries.map(e=>e.element),elements);
+  assert.deepEqual(entries.map(e=>e.start),[Buffer.byteLength(source.slice(0,from)),
+    Buffer.byteLength(source.slice(0,source.lastIndexOf('重复')))]);
+  const shared={[file]:[{id:5,kind:'Paragraph',range:{start:entries[0].start,end:entries[1].end}}]};
+  const grouped=bindRichSpans(new Map([[file,entries]]),shared,{groupProse:true});
+  assert.equal(bindRichSpans(new Map([[file,entries]]),shared).get(5),null);
+  const lines=[300,500].map(y=>({x:100,y,h:80,d:10,
+    items:Array.from('重复',(ch,i)=>['g',1,ch.codePointAt(0),0,100+i*80,y,80])}));
+  const pages=new Map([[1,{page:1,exact:true,dl:{page_width:1000,page_height:1000,lines}}]]);
+  const layout={placements:[{par_id:5,fragments:[{page:1,first_line:1,last_line:2,xs:[100,100],baselines:[300,500]}]}]};
+  const frame=paragraphFrame(layout,pages,grouped);
+  assert.deepEqual(elements.map(el=>frame.byElement.get(el).rows[0].baseline),[0.3,0.5]);
+  pages.set(1,{...pages.get(1),dl:{...pages.get(1).dl,lines:[lines[0],{...lines[1],items:lines[1].items.slice(0,1)}]}});
+  assert.equal(paragraphFrame(layout,pages,grouped).byElement.size,0);
+  const changed=schema.nodes.doc.create(null,[p('改'),p('重复')]);
+  assert.equal(richSourceMap({...view,state:{doc:changed}},{path:file,source,projection}).size,0);
+});

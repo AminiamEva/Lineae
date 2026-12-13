@@ -1,0 +1,55 @@
+\documentclass{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\newtheorem{definition}{定义}
+\newlist{todolist}{itemize}{2}
+\setlist[todolist]{label=$\square$}
+\newlist{myenumerate}{enumerate}{4}
+\setlist[myenumerate,1]{label=(\arabic*)}
+\setlist[myenumerate,2]{label=(\Roman*)}
+\setlist[myenumerate,3]{label=(\Alph*)}
+\setlist[myenumerate,4]{label=(\roman*)}
+\newlist{defenum}{enumerate}{1}
+\setlist[defenum]{label=\alph*),ref=\textup{\thedefinition.\alph*}}
+\begin{document}
+\section{中文新列表计数器与引用}
+新列表环境之前的中文段落。
+
+\begin{todolist}
+	\item 中文待办一。
+	\begin{todolist}
+		\item 中文待办嵌套一。
+	\end{todolist}
+\end{todolist}
+
+\begin{myenumerate}
+	\item 中文层级一。
+	\begin{myenumerate}
+		\item 中文层级二。
+		\begin{myenumerate}
+			\item 中文层级三。
+			\begin{myenumerate}
+				\item 中文层级四。\label{item:zh:four}
+			\end{myenumerate}
+		\end{myenumerate}
+	\end{myenumerate}
+\end{myenumerate}
+
+\begin{definition}
+	\begin{defenum}
+		\item 定义甲。\label{def:zh:a}
+		\item 定义乙。
+		\item 定义丙。
+		\item 定义丁。
+		\item 定义戊。
+		\item 定义己。
+		\item 定义庚。
+		\item 定义辛。
+		\item 定义壬。
+		\item 定义癸。\label{def:zh:j}
+	\end{defenum}
+\end{definition}
+
+引用：\ref{def:zh:a}、\ref{def:zh:j} 与 \ref{item:zh:four}。
+\end{document}

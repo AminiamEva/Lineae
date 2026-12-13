@@ -1,0 +1,13 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{xcolor}
+\usepackage{diagbox}
+\begin{document}
+\begin{tabular}{@{}lc@{}}
+\diagbox[trim=l,linecolor=red,linewidth=.7pt]{中文单元格}{English cell} & $E=mc^2$ \\
+\diagbox[dir=NE,width=150pt,height=3\line]{North\\中文}{East $\alpha$} & 中文 English $\alpha$ \\
+\diagbox[dir=SW]{South}{中间}{West} & Third \\
+\multicolumn{2}{@{}l@{}}{\diagbox[dir=SE,leftsep=0pt,rightsep=0pt,innerwidth=150pt,height=46pt]{Below}{Right}{Above}} \\
+\diagbox[dir=NW]{Bottom}{Left}{Top} & Fifth \\
+\end{tabular}
+\end{document}

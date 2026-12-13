@@ -4,10 +4,15 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {loadVerifiedMainCandidates,verifiedMainBase} from './verified-main.mjs';
 
+const pagesSearch=path=>path.startsWith('app/search/')||[
+  '.github/workflows/pages.yml','scripts/ci/pages-search.py','scripts/ci/pages-search.test.py',
+].includes(path);
+
 export function classify(paths,{full=false,main=false}={}){
   const result={web:false,homepage:false,donate:false,windows:false,native:false,desktop:false,pages:false,preview:false,full:false,categories:[],reason:''};
   const all=(reason,{promo=true}={})=>Object.assign(result,{web:true,homepage:result.homepage||promo,donate:result.donate||promo,windows:true,native:true,desktop:true,pages:true,full:true,reason});
   const categories=new Set();
+  const hasPagesSearchChanges=paths?.some(pagesSearch);
   if(full||!paths?.length)all(full?'explicit complete validation':'empty or ambiguous diff');
   for(const path of paths??[]){
     if(path.startsWith('app/docs/')){
@@ -21,6 +26,10 @@ export function classify(paths,{full=false,main=false}={}){
     }
     if(path==='app/index.html'||path==='scripts/ci/homepage-browser.mjs'){
       categories.add('homepage');result.homepage=true;result.pages||=path.startsWith('app/');continue;
+    }
+    // Validate this Pages-specific routing change with Pages. Standalone edits to the classifier stay conservative.
+    if(pagesSearch(path)||(path==='scripts/ci/changes.mjs'&&hasPagesSearchChanges)){
+      categories.add('pages-search');result.pages=true;continue;
     }
     if(path.startsWith('app/')||path==='scripts/ci/stage-homepage.sh'){
       categories.add('shared-promo');result.homepage=true;result.donate=true;result.pages=true;continue;

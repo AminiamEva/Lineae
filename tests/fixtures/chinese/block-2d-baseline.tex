@@ -1,0 +1,15 @@
+\documentclass{article}
+\usepackage[UTF8,fontset=fandol,scheme=plain]{ctex}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\begin{document}
+\begin{tabularx}{300pt}{@{}l>{\raggedright\arraybackslash}Xlc@{}}
+\toprule
+中文单元格 & English cell & 中文 English $\alpha$ & $E=mc^2$ \\ % trailing & \\ are comments
+\midrule
+\textbf{A \& B} & Nested & Mixed & \(\begin{aligned}a&=b\\ c&=d\end{aligned}\) \\
+\bottomrule
+\end{tabularx}
+\end{document}

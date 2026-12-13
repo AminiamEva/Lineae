@@ -40,7 +40,7 @@ TEXMFHOME $texdir/texmf-home
 EOF
   if $windows; then
     curl -fsSL --retry 3 "$repo/install-tl.zip" -o "$root/installer/install.zip"
-    unzip -q "$root/installer/install.zip" -d "$root/installer"
+    python -m zipfile -e "$root/installer/install.zip" "$root/installer"
     installers=("$root"/installer/install-tl-*/install-tl-windows.bat)
     test "${#installers[@]}" = 1
     cmd //c "$(cygpath -w "${installers[0]}")" -no-gui -repository "$repo" \

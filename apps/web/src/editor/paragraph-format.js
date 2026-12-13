@@ -1,3 +1,6 @@
+import {resolveChineseProfile} from '../../latex/chinese-profile.mjs';
+import {typesetProfile} from '../../latex/typeset-layout.mjs';
+
 export function indentationAttributes(previous, enabled) {
   return {...previous,indent:enabled,explicitIndent:enabled,indentLevel:enabled ? previous.indentLevel ?? 0 : 0};
 }
@@ -27,5 +30,17 @@ export function paragraphHasIndent(editor) {
   if (paragraph.attrs.explicitIndent) return true;
   const parent = $from.node($from.depth - 1);
   const index = $from.index($from.depth - 1);
-  return index === 0 || parent.child(index - 1).type.name !== 'heading';
+  const previous = index > 0 ? parent.child(index - 1) : null;
+  if (previous?.type.name !== 'heading') return true;
+  // Only the first paragraph after a heading is affected: indentfirst flips
+  // the sectioning switch, while ctex and titlesec can set afterindent for a
+  // particular level. Lists, quotes and later paragraphs keep their indent.
+  const preamble = editor.state.doc?.attrs?.layoutPreamble ?? '';
+  const command = previous.attrs?.command ?? 'section';
+  const chineseStyle = resolveChineseProfile({preamble}).headingStyles?.[command];
+  if (typeof chineseStyle?.afterIndent === 'boolean') return chineseStyle.afterIndent;
+  const profile = typesetProfile(preamble);
+  const titleStyle = profile.headingParameters?.[command];
+  if (typeof titleStyle?.afterIndent === 'boolean') return titleStyle.afterIndent;
+  return Boolean(profile.indentFirst);
 }

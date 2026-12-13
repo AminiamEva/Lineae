@@ -1,6 +1,8 @@
+import {placeWindowClose} from '../ui/window-controls.mjs';
 import { t } from '../ui/i18n.mjs';
 import { popIn } from '../ui/motion.mjs';
 import { icon } from '../editor/icons.js';
+import {documentLanguageSelect,templateEdition,templateLanguages} from '../ui/template-editions.mjs';
 import { texTemplateCard } from '../ui/tex-templates.mjs';
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -31,6 +33,7 @@ export function openAddFilesDialog({
     closeButton.textContent = '×';
     closeButton.dataset.addFilesClose = '';
     head.append(title, closeButton);
+    placeWindowClose(closeButton);
 
     const body = document.createElement('div');
     body.className = 'add-files-body';
@@ -150,14 +153,23 @@ export function openAddFilesDialog({
     const templatePanel = makePanel('template');
     const templateGrid = document.createElement('div');
     templateGrid.className = 'add-files-templates';
+    let templateLanguage;
     if (!templates.length) {
       const empty = document.createElement('p');
       empty.className = 'add-files-empty';
       empty.textContent = t('暂无可用模板。', 'No templates are available.');
       templatePanel.append(empty);
     } else {
-      for (const template of templates) templateGrid.append(texTemplateCard(template, submitTemplate));
-      templatePanel.append(templateGrid);
+      const codes=[...new Set(templates.flatMap(templateLanguages))];
+      templateLanguage=documentLanguageSelect(codes,templateEdition(templates[0]).language);
+      const label=document.createElement('label');
+      label.className='add-files-label';
+      label.append(t('文档语言','Document language'),templateLanguage);
+      const render=()=>templateGrid.replaceChildren(...templates.filter(template=>templateLanguages(template).includes(templateLanguage.value))
+        .map(template=>texTemplateCard(template,submitTemplate,templateLanguage.value)));
+      templateLanguage.onchange=render;
+      render();
+      templatePanel.append(label,templateGrid);
     }
 
     const error = document.createElement('p');
@@ -201,6 +213,7 @@ export function openAddFilesDialog({
       create.disabled = value;
       cancel.disabled = value;
       for (const tab of Object.values(tabs)) tab.disabled = value;
+      if (templateLanguage) templateLanguage.disabled = value;
       for (const card of templateGrid.children) card.disabled = value;
     }
 
@@ -294,12 +307,12 @@ export function openAddFilesDialog({
       }
     }
 
-    async function submitTemplate(template) {
+    async function submitTemplate(template,language) {
       if (busy) return;
       setBusy(true);
       clearError();
       try {
-        await createFromTemplate(base, template);
+        await createFromTemplate(base, template,language);
         finish(true);
       } catch (failure) {
         setBusy(false);

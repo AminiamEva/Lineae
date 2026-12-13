@@ -1,13 +1,26 @@
 // Read only declarative counter formats. Unknown macros stay outside this model.
 import { chineseNumber } from './chinese-numbering.mjs';
 import { counterDeclarationAt, applyCounterDeclaration } from './counter-declarations.mjs';
+import { theoremEnvironments, theoremStyles, proofSymbol } from './theorem.mjs';
 // The one chapter capability for import, serialization, style cards, heading
 // base and local layout. ctex classes map to their base class before use.
 // memoir keeps \chapter with its article option (memoir.cls:2989), scrguide
 // inherits scrbook (scrguide.cls:154 \LoadClassWithOptions{scrbook}), mwrep is
 // the mwcls report variant; tufte-handout is article-like and the thesis class
 // is unidentified, so both stay chapterless instead of guessing book/report.
-const CHAPTERED_CLASSES = /^(?:book|report|ctexbook|ctexrep|extbook|scrbook|scrreprt|scrguide|memoir|tufte-book|mwrep)$/;
+const CHAPTERED_CLASSES = /^(?:book|report|ctexbook|ctexrep|extbook|scrbook|scrreprt|scrguide|memoir|tufte-book|mwrep|amsbook)$/;
+// amsclass.dtx ships amsart/amsbook/amsproc from one source: amsbook is the
+// only chaptered class, and all three number sections and equations flat.
+const AMS_CLASSES = new Set(['amsart', 'amsbook', 'amsproc']);
+// Options declared by the three classes (amsbook adds openright/openany).
+// intlimits/nointlimits are amsmath options: the class passes its option list
+// down, amsmath's unstarred \ProcessOptions picks them up.
+// Unknown options are reported, never rewritten: XeLaTeX only warns about them.
+const AMS_OPTIONS = new Set(['8pt', '9pt', '10pt', '11pt', '12pt', 'a4paper',
+  'letterpaper', 'landscape', 'portrait', 'oneside', 'twoside', 'draft', 'final',
+  'e-only', 'titlepage', 'notitlepage', 'onecolumn', 'twocolumn', 'nomath',
+  'noamsfonts', 'psamsfonts', 'leqno', 'reqno', 'centertags', 'tbtags', 'fleqn',
+  'intlimits', 'nointlimits', 'makeidx']);
 export function isChapteredClass(className) {
   return CHAPTERED_CLASSES.test(String(className ?? '').trim().toLowerCase());
 }
@@ -156,6 +169,7 @@ export function komaTextProfile(options=[],className=''){
 function supportedOption(option,className){
   const base=CTEX_CLASSES[className]??className;
   if(base==='minimal')return false;
+  if(AMS_CLASSES.has(base))return AMS_OPTIONS.has(option)||(base==='amsbook'&&(option==='openright'||option==='openany'));
   if(CTEX_CLASSES[className]&&CTEX_OPTION_KEYS.has(option.split('=')[0].trim()))return true;
   // The letter class ignores the sectioned KOMA text keys and the book
   // openany/openright pair; a bare token it does not know is an LCO test in
@@ -195,19 +209,37 @@ export function fragmentClassOptions(preamble=''){
 export function counterProfile(preamble='',engine){
   const source=texDeclarations(preamble);
   const declaration=classDeclaration(preamble);
-  const className=declaration.rawClassName??'article',chapters=isChapteredClass(className);
+  const className=declaration.rawClassName??'article',chapters=isChapteredClass(className),ams=AMS_CLASSES.has(String(className).toLowerCase());
   const classDefaults=CLASS_DEFAULTS[String(className).trim().toLowerCase()]??{};
   const options=declaration.options;
   const packages=[...source.matchAll(/\\usepackage(?:\[[^\]]*\])?\{([^}]+)\}/g)].flatMap(match=>match[1].split(',').map(name=>name.trim())).filter(Boolean);
   const language=/\b(?:ngerman|germanb?)\b/.test(source)?'german':'english';
   const formats={part:'\\Roman{part}'},names={book:'Book',chapter:'Chapter',appendix:'Appendix',part:'Part'},resets={equation:chapters?'chapter':null,figure:chapters?'chapter':null,table:chapters?'chapter':null};
+  // amsclass numbers sections and equations flat, even in chaptered amsbook.
+  if(ams){
+    formats.section='\\arabic{section}';
+    formats.subsection='\\thesection.\\arabic{subsection}';
+    formats.subsubsection='\\thesubsection.\\arabic{subsubsection}';
+    if(chapters)formats.chapter='\\arabic{chapter}';
+    resets.equation=resets.figure=resets.table=null;
+  }
   const stockXe=engine==='xelatex'&&/^(?:report|book|extbook)$/.test(className);
-  const openRight=stockXe ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
+  const openRight=ams ? chapters&&!options.includes('openany')
+    : stockXe ? !options.includes('openany')&&(options.includes('openright')||/book$/.test(className))
     : options.includes('openright')||((Boolean(classDefaults.openRight)||/book$/.test(className))&&!options.includes('openany'));
   // Standard report/book default to twoside; article stays oneside. The probe
   // shows scrbook, memoir and both tufte classes are twoside by default.
   const twoside=options.includes('twoside')||(!options.includes('oneside')&&(Boolean(classDefaults.twoside)||/^(?:report|book|extbook)$/.test(className)));
-  const profile={className,chapters,openRight,twoside,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:classDefaults.secnumdepth??(chapters?2:3),maxsecnumdepth:classDefaults.secnumdepth??(chapters?2:3),tocdepth:classDefaults.tocdepth??(chapters?2:3),lofdepth:1,lotdepth:1,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
+  const profile={className,chapters,openRight,twoside,formats,names,resets,aliases:{},packages,language,initialCounters:{},secnumdepth:classDefaults.secnumdepth??(ams?3:chapters?2:3),maxsecnumdepth:classDefaults.secnumdepth??(chapters?2:3),tocdepth:classDefaults.tocdepth??(ams?2:chapters?2:3),lofdepth:1,lotdepth:1,classPresent:declaration.present,classOptionsRaw:declaration.classOptionsRaw,unsupportedClassOptions:declaration.unsupportedClassOptions};
+  // Theorem declarations own their counters: a private counter follows its
+  // parent, a shared one inherits the declaration that created the counter.
+  profile.theorems=theoremEnvironments(source);
+  for(const record of profile.theorems.values())
+    if(!record.counter&&record.parent)profile.resets[record.env]=record.parent;
+  const styleMap=theoremStyles(source);
+  profile.theoremFamily=styleMap.family;
+  profile.theoremStyles=styleMap.styles;
+  profile.proofQed=proofSymbol(source,styleMap.family);
   const koma=komaTextProfile(options,className);
   if(koma)profile.koma=koma;
   // Memoir owns \book, the matter commands, the stock/trim distinction and the
@@ -269,6 +301,7 @@ export function counterProfile(preamble='',engine){
     const value=direct?Number(match[2]):MEMOIR_DEPTH_NAMES[match[4].toLowerCase()];
     if(value===undefined)continue;
     profile[name]=value;
+    if(direct&&/^(?:lofdepth|lotdepth)$/.test(name))profile[name+'Explicit']=true;
     if(!direct&&/^(?:maxsecnumdepth|setsecnumdepth)$/.test(match[3]))profile.maxsecnumdepth=value;
   }
   return profile;

@@ -407,3 +407,10 @@ test('step 12 URL commands keep percent, underscore and hash literal in prose',(
   assert.equal(block.content[1].attrs.key,'https://e.test/a%20b_c#f');
   assert.equal(block.content[1].attrs.display,'Name');
 });
+test('declared theorem names win over the counter creator in autoref',()=>{
+  assert.equal(refs.referenceName({type:'section',name:'§'}),'§');
+  assert.equal(refs.referenceName({type:'claim',name:'Satz'}),'Satz');
+  assert.equal(refs.referenceName({type:'lemma',name:'Lemma'}),'Lemma');
+  assert.equal(cleverefText('cref',[{type:'lemma',number:'1.2'},{type:'proposition',number:'1.3'}],
+    cleverefConfig('')),'lemma 1.2 and proposition 1.3');
+});

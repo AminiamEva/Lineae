@@ -1,0 +1,9 @@
+# Lineae (Lineæ)
+
+> Open-source WYSIWYG LaTeX editor for academic and technical writing. Lineae opens and saves native .tex files and offers document, source and split views.
+
+- [Product overview](https://lineae.aminiam.com/homepage/) — Features, examples and downloads.
+- [User guide](https://lineae.aminiam.com/docs/) — Getting started, supported workflows and common questions.
+- [Supported LaTeX commands](https://github.com/AminiamEva/Lineae/blob/main/docs/supported-commands.md) — Syntax coverage and limitations.
+- [Source code](https://github.com/AminiamEva/Lineae) — AGPL-3.0-only repository.
+- [Release notes and downloads](https://github.com/AminiamEva/Lineae/releases) — Features and requirements by release.

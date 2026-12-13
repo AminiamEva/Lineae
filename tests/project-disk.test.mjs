@@ -100,3 +100,45 @@ test('recovery offers a skipped draft again only when its contents change', asyn
   assert.equal((await recoveryOffers(changed,storage,'project')).versions.length,1);
   assert.equal(choices.size,0,'obsolete skips are pruned');
 });
+
+test('catalog projects survive creation, source edits, save and reopen on disk', async t => {
+  const {listProjectTemplates, loadProjectTemplate} = await import('../apps/web/src/project/project-templates.mjs');
+  const {seedNewProject} = await import('../apps/web/src/project/opening.js');
+  const {tmpdir} = await import('node:os');
+  const web = new URL('../apps/web/', import.meta.url);
+  t.mock.method(globalThis, 'fetch', async path => new Response(await readFile(new URL(path, web))));
+  for (const {id} of await listProjectTemplates()) {
+    await t.test(id, async () => {
+      const template = await loadProjectTemplate(id);
+      const root = await mkdtemp(join(tmpdir(), 'lineae-template-disk-'));
+      try {
+        const adapter = new DirectoryHandleAdapter(directoryHandle(root));
+        const project = await new Project(adapter).open();
+        await seedNewProject(project, true, template);
+        assert.equal(project.file(project.mainFileId).path, template.entry);
+        assert.equal(project.activeFileId, project.mainFileId);
+        assert.equal(project.engineChoice, template.engine);
+        for (const {path, text} of template.files) {
+          const file = project.files.get(path);
+          assert.equal(await readFile(join(root, path), 'utf8'), text);
+          if (path.endsWith('.tex')) {
+            project.activate(file.id);
+            project.edit(file.id, text + '\n% 编辑回读 · ' + path + '\n');
+            await project.save(file.id);
+          }
+        }
+        const reopened = await new Project(adapter).open();
+        assert.equal(reopened.file(reopened.mainFileId).path, template.entry);
+        assert.equal(reopened.files.size, template.files.length);
+        for (const {path, text} of template.files) {
+          const expected = path.endsWith('.tex') ? text + '\n% 编辑回读 · ' + path + '\n' : text;
+          assert.equal(await readFile(join(root, path), 'utf8'), expected);
+          assert.equal(reopened.files.get(path).draft, expected);
+        }
+        assert.deepEqual((await loadProjectTemplate(id)).files, template.files);
+      } finally {
+        await rm(root, {recursive:true, force:true});
+      }
+    });
+  }
+});

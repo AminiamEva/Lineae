@@ -98,6 +98,7 @@
    - **窄修改范围**：新增 `apps/web/latex/tabu.mjs` 作为 `parseColumnTable()` 的薄环境适配层，保留 `to/spread`、X 选项和 long 标志；在 `tabularx-extension.js` 的测量函数中增加 tabu 策略分支，分页复用 longtable 的行计划但不复用其区段语法；`blocks.mjs`/`latex-codec.js` 各加具名分支。
    - **顺序**：先自然宽 tabu，再 to/spread 和正/负系数 X，再 p/m/b、对齐、行字体/间距/颜色，最后 longtabu 跨页；TeX 实际编译失败的版本组合记录为环境限制并保留 Raw，不伪造预览。
    - **验证**：PDF 比较自然/to/spread 总宽、各 X 系数和负系数收缩、行距/颜色及 longtabu 分页；三种文本、混排断行和公式均覆盖，局部编辑后重算宽度但保留原 X 选项、注释和行尾。
+   - **复验**。TeX Live 2025 的 tabu v2.9 会忽略无 X 列时的 `spread` 增量。`block-2d-tabu-spread.tex` 的两张表分别写 `spread 0pt` 和 `spread 20pt`，两张 PDF 表的宽度一致，Lineae 按自然宽显示并原样保存声明。使用 `node --test tests/block-2d-step14-pdf.test.mjs` 与 `node tests/block-2d-visual-table.browser.cjs` 验证宽度、样式、跨页和源码回退。带 X 列的编译限制见第 19 步。
 
 15. **xtab 的环境外区段声明必须进入同一源码投影：P610 xtab（无选项）与 E446 xtabular。**
    - **标准行为**：官方 [xtab 手册](https://mirrors.ctan.org/macros/latex/contrib/xtab/xtab.pdf) 的 xtabular 自动跨页，前置 `\tablefirsthead`、`\tablehead`、`\tablelasthead`、`\tabletail`、`\tablelasttail` 控制不同页面；`\topcaption/\bottomcaption/\tablecaption` 不能换写为内部 `\caption`。它通过逐行估测剩余空间拆分内部 tabular，可能需手调和多轮编译，mpxtabular 还按页放 minipage 以支持脚注。
@@ -105,6 +106,7 @@
    - **窄修改范围**：在 `apps/web/latex/document.mjs` 的块边界解析中为紧邻 xtabular 的有效声明建立组合块范围，在 `apps/web/latex/tabularx.mjs` 增加 xtab 适配元数据，在 `typeset-layout.mjs`/`typeset-pagination.js` 复用 section copies 但区分 first/continuation/last head 与 tail；源码 patch 必须覆盖组合块而非只改环境。
    - **顺序**：先无 caption 的 xtabular 与五区段，再 last page 特殊头和尾，再前置 caption/label 与作用域，最后 mpxtabular 每页脚注；声明缺失、作用域歧义或置于 table float 内时保留 Raw。
    - **验证**：至少三页且首/续/末区段不同，PDF 比较每页区段、caption 页位置、正文行页号及脚注归属；只改正文中文/英文/混排单元格时前置声明和其他块字节不变，导出再导入不重复区段。
+   - **复验与作用域复现**。用 `block-2d-xtabular.tex`、`block-2d-xtabular-caption.tex`、`block-2d-mpxtabular.tex` 生成真实 PDF 后，运行 `node tests/block-2d-pagination.browser.cjs` 核对跨页区段、标题与脚注。删去标题用例中第二张表的 `\tablelasthead{Last …}` 后连续编译三轮，第 4 页会沿用第一张表的 `Final` 表头。TeX Live 2025 的 `xtab.sty` 会全局保存续头、末头、续尾和末尾。Lineae 需要这四项在相邻声明中可确认，缺失时整段保留源码。首头在环境结束时清空，可以省略。显式空首头表示首段无表头。
 
 16. **tabbing 是实现“制表位行”，不是伪装成 tabular：E174 tabbing。**
    - **标准行为**：CTAN [LaTeX 环境参考](https://mirrors.ctan.org/info/latex2e-help-texinfo/latex2e.pdf) 规定 `\=` 设置制表位、`\>` 前进，`\kill` 隐藏定义行，并有 `\+`/`\-`、`\pushtabs/\poptabs` 等制表位栈及行命令；tabular 自动求列宽，而 tabbing 由作者设定制表位，始于无缩进新段落、宽至 `\linewidth`，可跨页。
@@ -112,6 +114,7 @@
    - **窄修改范围**：新增 `apps/web/latex/tabbing.mjs` 解析制表位/行/栈及源范围，映射为现有块级容器内的可编辑行段而非 Table；在 `apps/web/src/editor/tabbing-extension.js` 用绝对制表位测量呈现，在 `typeset-layout.mjs` 只添加普通行断点；`latex-codec.js` 增加对应源码投影分支。
    - **顺序**：先 `\=`/`\>`/`\\`/`\kill`，再缩进和栈命令，再其它重音/特殊行命令，最后跨页；未知命令整个环境 Raw，不把制表位当列宽永久保存。
    - **验证**：PDF 比较制表位 x 坐标、隐藏行不存在、无首段缩进、行页号和跨页后制表位；三种语言及公式位于不同 tab 段，局部编辑一段不改变 `\kill` 行、制表位声明和其它段源码。
+   - **复验**。用 `node tests/chinese-xelatex.spec.mjs --fixture block-2d-tabbing` 生成参考 PDF，再运行 `node tests/block-2d-pagination.browser.cjs`。测试覆盖隐藏定义行、制表位栈恢复、禁止断开的行以及跨页坐标。`Prefix\hspace{6pt}Label\'Body` 与右侧 `Right\hspace{4pt}Edge` 验证左标签和右对齐会移动整个字段，保留字段内部的间距。
 
 17. **desctabular 只按已找到的 scrguide.cls 定义适配：E176 desctabular。**
    - **真实定义**：CTAN [KOMA-Script 的 scrguide.cls](https://mirrors.ctan.org/macros/latex/contrib/koma-script/doc/scrguide.cls) 中，`\newenvironment{desctabular}[1][c]` 调用 `\start@desctab{\descdefaultindent}` 后进入 `\tabular[#1]{lp{\descwidth}}`，自动加 `\toprule/\bottomrule`；`\descdefaultindent` 默认 2em，`\descwidth=\linewidth-4\tabcolsep-\descdefaultindent`，`\labelwidth=\linewidth-2\tabcolsep`。`\nentry` 先产生跨两列的 p 盒标题和 `\\*`，再产生缩进说明行；`\entry` 增加 `.5\baselineskip`，`\pentry/\pventry/\mentry/\ventry/\feentry/\oentry` 还展开索引、引用和文档专用格式。外部语料实际定义位于 `D:\jeffg\下载\lineae-corpus-535-20261119\data\paper\ctan\ctan-koma-script\package\koma-script\doc\scrguide.cls`，代表调用在同目录 `common-footnotes-de.tex`。
@@ -121,12 +124,32 @@
    - **验证**：使用语料同一 scrguide.cls 真实 XeLaTeX 编译，PDF 比较标题跨列宽、说明缩进、顶底规则、条目间距和禁止断点；中文/英文/混排分别进入标题与说明。局部编辑说明只 patch `\entry` 第二参数，导出再导入不改变定义、索引宏和其它条目。
 
 18. **extabular 没有已证实定义时维持 Raw，并保留未来定义驱动入口：E712 extabular。**
-   - **核查结论**：仓库与外部语料 `D:\jeffg\下载\lineae-corpus-535-20261119\data` 均未找到该环境的定义或调用；[CTAN 检索](https://ctan.org/search?phrase=extabular) 不能提供一个可据以实现的标准环境手册。因此这里没有可合法假定的列数、宽度、跨页或表头语义，本块无额外选项。
+   - **核查结论**：E712 来自 tcolorbox 文档 `tcolorbox.doc.external.tex` 的演示。该文件用 `\newtcbexternalizeenvironment{extabular}{tabular}` 定义本地名称。TeX Live 2025 的 `tcbexternal.code.tex` 证实这个包装器接收外部任务名，按任务名写入源码并使用外部编译结果。缺少这份本地定义时，名称本身没有规定任何表格语义。外部化执行超出本步骤，实际演示及未知定义均保持 Raw。
    - **当前差异/处理**：`apps/web/latex/blocks.mjs` 的 `rawNode()` 与 `apps/web/src/editor/latex-codec.js` 的 `raw` 分支已满足原文保真，本项不新增解析器、不修改 CSS、不映射到 tabular；若后续输入文档给出 `\newenvironment{extabular}`，只能按那份真实定义另建窄适配器，未知定义继续 Raw。
    - **验证**：加入含 `\begin{extabular}`、中文、英文、CJK–Latin 混排、数学、`&`、`\\`、注释和 CRLF 的保真用例，断言导入节点为 Raw、源码逐字节固定、导出再导入仍为一个 Raw；不得出现普通表格 DOM 或声称 PDF 几何已对齐。
 
 19. **最后做跨组合与完整回归，不用单包通过代替整体验收。**
    - **组合 fixture**：同一 XeLaTeX 文档覆盖 array 声明+colortbl+booktabs、tabularx+multirow+multicolumn、longtable+arydshln+hhline、threeparttable+tabularx、makecell+bigstrut+tabls、diagbox/slashbox、dcolumn+delarray+collcell、nicematrix 覆盖层、tabu/longtabu、xtab、tabbing、已定义 desctabular 与未知 extabular Raw。每项都包含中文、英文、CJK–Latin 混排；表格公式继续使用现有 MathLive 单元格编辑，不把公式文本化。
+   - **实现限制与复现**（下列文件默认在 [`tests/fixtures/chinese`](../../tests/fixtures/chinese) 下。编译采用 TeX Live 2025，在仓库根目录运行 `node tests/chinese-xelatex.spec.mjs --fixture <文件名去掉 .tex>`。）
+     - **宏包组合在 XeLaTeX 中报错**。编译 [`block-2d-tabls-makecell.tex`](../../tests/fixtures/chinese/block-2d-tabls-makecell.tex)，`tabls` 后加载时 `\makecell` 在 `\@seesize` 处失败。Lineae 保留整个表格源码。在 [`block-2d-combinations.tex`](../../tests/fixtures/chinese/block-2d-combinations.tex) 的正文末尾插入下面的表格可复现 `\tabuendlongtrial` 报 `Incompatible list can't be unboxed`。互换 `tabu` 和 `arydshln` 的加载顺序仍失败。[独立 `longtabu` 用例](../../tests/fixtures/chinese/block-2d-tabu-longtabu.tex) 可编译，且实测这里两种加载顺序均可编译。
+
+       ```latex
+       \begin{longtabu} to 230pt {l c r}
+       中文长表 & English longtable & Mixed 中文 $p+q$ \\
+       Mixed 中文 & English body & 中文 \\
+       \end{longtabu}
+       ```
+
+     - **`tabu` 的 X 列**。分别打开 [`block-2d-tabu-negative.tex`](../../tests/fixtures/chinese/block-2d-tabu-negative.tex)、[`block-2d-tabu-spread-x.tex`](../../tests/fixtures/chinese/block-2d-tabu-spread-x.tex) 和 [`block-2d-tabu-longtabu-x.tex`](../../tests/fixtures/chinese/block-2d-tabu-longtabu-x.tex)，可复现负系数、`spread` 加 X 列及 `longtabu` 加 X 列的源码回退。对应编译失败日志保存在 `expected-errors/`。X 列的 `m/b` 垂直对齐也按源码回退，可打开 [`block-2d-tabu-vertical.tex`](../../tests/fixtures/chinese/block-2d-tabu-vertical.tex) 验证。
+     - **`xtab` 作用域和列宽**。打开 [`block-2d-xtabular.tex`](../../tests/fixtures/chinese/block-2d-xtabular.tex)，分别把列声明 `p{87pt}p{92pt}` 改成 `ll`、移除续页头尾声明，或将声明和环境放入 `table` 浮动体内。当前可视导入只覆盖能确认相邻声明归属及固定列宽的情况。TeX 会按每段表格重新求自然列宽，普通跨页表复用的全表列宽无法代替它。
+     - **`desctabular` 的外部定义和引用**。单独打开 [`block-2d-desctabular.tex`](../../tests/fixtures/chinese/block-2d-desctabular.tex) 时，缺少实际 `scrguide.cls`，应看到保真的源码块。把样本与语料的原版 `scrguide.cls` 一起作为项目打开可验证正例。在同一项目把 `\pventry` 换为依赖标签的 `\pentry`、`\ventry` 或 `\feentry`，可复现引用无法静态求出时的回退。
+     - **`nicematrix` 中的任意 TikZ 路径**。打开 [`block-2d-nicematrix-blocks.tex`](../../tests/fixtures/chinese/block-2d-nicematrix-blocks.tex)，把 `\CodeAfter` 中的 `--` 换成 `to[bend left]`。现有适配支持声明式矩形和直线，遇到曲线或未知绘图命令会保留整个环境的源码。
+     - **`extabular` 外部编译**。打开 [`xelatex-extabular.tex`](../../tests/fixtures/xelatex-extabular.tex)，保留源码，无普通表格。语料中的真实生成命令见第 18 步。可用 `node --test --test-name-pattern=extabular tests/block-2d-tables.test.mjs` 检查原样往返。
+   - **组合坐标复验**。在仓库根目录运行 `node tests/chinese-xelatex.spec.mjs --fixture block-2d-combinations`，再运行 `node tests/block-2d-pagination.browser.cjs`。使用同一份 [`block-2d-combinations.tex`](../../tests/fixtures/chinese/block-2d-combinations.tex)，分别走 TeX Live 2025 和 Lineae 的 XeLaTeX 分页路径。PDF 坐标保存在 [`expected/block-2d-combinations.json`](../../tests/fixtures/chinese/expected/block-2d-combinations.json)。两边均为三页。测试同时核对原有页号、独立公式数组的位置、可编辑单元格及撤销。
+     - **第 2 页 `arydshln`**。在 `\begin{document}` 前加 `\tracingoutput=1\showboxbreadth=50\showboxdepth=9`，查看第二次出页的盒。`arydshln.sty` 的 `\adl@LTdraw` 对只有续头和末尾的页执行 `\vsplit`，分走两个区段。`\adl@@vl` 随后在末尾下方产生左右两行竖线绘制盒，每行深 24.4 TeX pt，合计 48.8 pt。把长表列格式改为 `p{76pt}p{90pt}`，可复现无竖线时额外深度为零。组合断言校验每段虚线的横坐标和两端纵坐标，也校验后一张 `threeparttable` 的首个单元格。
+     - **第 3 页 `NiceTabular`**。在组合文档的宏包加载顺序下，`nicematrix.sty` 的单行跨列块用 PGF 的 `short` 节点定位。此例的右侧锚点随下一单元格的文本右沿变化。将块后面的 `English cell` 缩成 `I`，重新编译三轮即可观察块的水平位移。测试校验块内首字和第二行 `Center`。
+     - **第 3 页 `tabbing`**。LaTeX 的 `\tabbing` 通过 `\trivlist` 在 `xtabular` 之后使用 `\topsep+\partopsep`，此例为 10 TeX pt。测试校验首行两列和次行首列的文字坐标。
+     - **容差与范围**。上述文本坐标容差为横向 0.5 CSS px、纵向 1 CSS px，末页虚线端点纵向为 0.3 CSS px。覆盖的是该组合中已知有差异的坐标。任意 PGF 锚点、绘图命令和本地宏展开仍受上面的实现限制。
    - **源码回归**：扩展现有 `tests/tabularx.test.mjs`、`tests/dual-engine/longtable-sections.test.mjs`，并由 `tests/block-2d-tables.test.mjs` 遍历所有新 fixture；分别验证未编辑字节固定、单元格内单字符编辑、合并/拆分/增删行列的精确 patch、危险编辑拒绝、撤销后范围仍正确，以及导入→导出→再导入无 AST/源码漂移。旧 article 普通 tabular、表格内公式、注释和混合 EOL 测试不得删除或放宽。
    - **视觉/分页回归**：新增 `tests/block-2d-visual-table.browser.cjs` 和 `tests/block-2d-pagination.browser.cjs`，读取 XeLaTeX 生成的独立 PDF 坐标，逐项断言字形/文本、基线、表格与单元格 bbox、列宽、跨行跨列占用、规则/斜线/虚线/颜色、表头表尾、断点与页数；普通表保持原子盒，可跨页环境只在合法边界分页。Raw 用例只验收保真，不用普通表格截图补齐“通过”。
    - **完成顺序**：先扫描和源码固定点，再列宽/跨槽，再规则/颜色，再分页/区段，再独立覆盖层和自定义环境；每一步修复其调用方与测试后再组合，最终重跑现有表格、article 文字/公式和全部新 XeLaTeX PDF 回归。

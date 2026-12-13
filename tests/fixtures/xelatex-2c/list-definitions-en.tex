@@ -1,0 +1,125 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{biblatex}
+
+% Block 2C step 8. Every definition below is copied from the corpus source
+% named on the comment line; the fixture is not a name-based shortcut.
+% memoir provides \onelineskip; article needs the same register alias.
+\let\onelineskip\baselineskip
+% E385/E523/E726: paper/ctan/ctan-memoir/package/memoir/doc-src/memsty.sty
+\makeatletter
+\newenvironment{plainlist}{%
+  \list{}{\labelwidth\z@ \itemindent-\leftmargin
+          \let\makelabel\plainlistlabel}}%
+  {\endlist}
+\makeatother
+\newcommand*{\plainlistlabel}[1]{\hspace\labelsep
+                                \normalfont #1}
+
+\let\litemize\itemize \let\endlitemize\enditemize
+\newenvironment{lineitems}{\litemize\renewcommand{\item}{\unskip, }}%
+                          {\endlitemize\unskip }
+
+\newcommand{\itlabel}[1]{\hspace\labelsep\normalfont\itshape #1}
+\makeatletter
+\newenvironment{itdesc}{%
+  \list{}{%
+    \setlength{\labelsep}{0.5em}
+    \setlength{\itemindent}{0pt}
+    \setlength{\leftmargin}{\parindent}
+    \setlength{\labelwidth}{\leftmargin}
+    \addtolength{\labelwidth}{-\labelsep}
+    \setlength{\listparindent}{\parindent}
+    \setlength{\parsep}{\parskip}
+    \setlength{\itemsep}{0.5\onelineskip}
+    \let\makelabel\itlabel}%
+  }{\endlist}
+\makeatother
+
+% E474: paper/latex-examples/latex-examples-documents--proof-of-correctness-pogo/proof-of-correctness-pogo.tex
+\newenvironment{myindentpar}[1]%
+ {\begin{list}{}%
+         {\setlength{\leftmargin}{#1}}%
+         \item[]%
+ }
+ {\end{list}}
+
+% E532/E533: paper/ctan/ctan-biblatex/package/biblatex/doc/examples/74-style-verbose-trad1.tex
+\newenvironment*{pseudofootnotes}
+  {\list\labelenumi{%
+     \def\makelabel##1{\hss\llap{##1}}%
+     \def\labelenumi{\theenumi}%
+     \usecounter{enumi}%
+     \setlength{\leftmargin}{0pt}%
+     \setlength{\labelsep}{0.75em}%
+     \setlength{\itemsep}{0pt}%
+     \setlength{\parsep}{0pt}}%
+   \def\footcite##1{\item\Cite{##1}.}%
+   \def\footnote##1{\item##1}}
+  {\endlist}
+\newenvironment*{pseudofootnotes*}
+  {\pseudofootnotes
+   \def\footnote##1{\item##1\mancite}}
+  {\endpseudofootnotes}
+
+% E740: paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex
+\newenvironment{midpage}{\vspace*{\fill}}{\vspace*{\fill}}
+
+% E363: paper/ctan/ctan-probsoln/package/probsoln/probsoln.dtx
+\makeatletter
+\newenvironment{textenum}{%
+  \ifnum\@enumdepth>\thr@@
+    \@toodeep
+  \else
+    \advance\@enumdepth by 1\relax
+    \edef\@enumctr{enum\romannumeral\the\@enumdepth}%
+    \let\@item\@textitem
+    \def\@itemlabel{%
+      \refstepcounter{\@enumctr}%
+      \csname label\@enumctr\endcsname
+    }%
+    \setcounter{\@enumctr}{0}%
+  \fi
+  \ignorespaces
+}%
+{%
+}
+\def\@textitem[#1]{#1\space\ignorespaces}
+\makeatother
+
+\begin{document}
+\section{Definition-driven lists}
+Before the definition-driven environments.
+
+\begin{plainlist}
+	\item[Short] Plainlist body one with $x+y$.
+	\item[A considerably longer term] Plainlist body two.
+\end{plainlist}
+
+\begin{itdesc}
+	\item[Italic term] Itdesc first body.
+	\item[Second term] Itdesc second body.
+\end{itdesc}
+
+\begin{center}\begin{lineitems}Alpha\item Beta\item Gamma\end{lineitems}\end{center}
+
+\begin{myindentpar}{3em}
+	Myindentpar body with $a-b$.
+\end{myindentpar}
+
+\begin{pseudofootnotes}
+	\footnote{Pseudo note one.}
+	\footnote{Pseudo note two.}
+\end{pseudofootnotes}
+
+\begin{pseudofootnotes*}
+	\footnote{Star note one.}
+\end{pseudofootnotes*}
+
+Text before \begin{textenum}\item First inline item, \item second inline item.\end{textenum} text after.
+
+\clearpage
+\begin{midpage}
+	Midpage centered content.
+\end{midpage}
+\end{document}

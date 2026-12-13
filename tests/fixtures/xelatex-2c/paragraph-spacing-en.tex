@@ -1,0 +1,21 @@
+\documentclass[10pt]{article}
+\usepackage{parskip}
+\begin{document}
+\section{Paragraph spacing frame}
+The first sentence after the heading shows the paragraph frame used by the document. The second sentence is long enough to wrap onto a second line inside the same text block.
+
+The next paragraph carries enough English words to wrap over several lines. It is followed by a list whose glue must come from the package, not from the class defaults.
+
+\begin{enumerate}
+	\item First list item with a longer sentence so that the item text wraps onto a continuation line inside the same list item.
+	\item Second list item closes the list.
+\end{enumerate}
+
+After the list the final paragraph closes the page with ordinary prose and one more line.
+
+\begin{displaymath}
+	a = b + c
+\end{displaymath}
+
+A closing paragraph follows the display.
+\end{document}
