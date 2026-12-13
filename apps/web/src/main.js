@@ -1725,16 +1725,19 @@ function standaloneParagraphEdit(tr) {
   if (start===null) return -1;
   const end=before.content.findDiffEnd(doc.content);
   const a=before.resolve(start), b=doc.resolve(start);
-  if (a.depth!==1 || b.depth!==1 || !['paragraph','heading'].includes(a.parent.type.name) || !a.parent.sameMarkup(b.parent) ||
-      a.parent.textContent===b.parent.textContent) return -1;
+  if (a.depth!==1 || b.depth!==1 || !['paragraph','heading'].includes(a.parent.type.name) || !a.parent.sameMarkup(b.parent)) return -1;
   // Identical runs can make the diff endpoints overlap on insertion/deletion.
   const oldEnd=Math.max(start,end.a), newEnd=Math.max(start,end.b);
   // Introducing a new formatting mark is an authoring command (for example,
   // creating a new box), with its own package-generation behavior.
+  if(!a.sameParent(before.resolve(oldEnd))||!b.sameParent(doc.resolve(newEnd)))return -1;
+  const removed=a.parent.content.cut(a.parentOffset,oldEnd-a.start()).content;
+  const inserted=b.parent.content.cut(b.parentOffset,newEnd-b.start()).content;
+  if(a.parent.textContent===b.parent.textContent &&
+     ![...removed,...inserted].some(node=>node.type.name==='hardBreak'))return -1;
   const priorRuns=a.parent.content.content;
-  const inline = a.sameParent(before.resolve(oldEnd)) && b.sameParent(doc.resolve(newEnd)) &&
-    a.parent.content.cut(a.parentOffset,oldEnd-a.start()).content.every(node=>node.isText||node.type.name==='math') &&
-    b.parent.content.cut(b.parentOffset,newEnd-b.start()).content.every(node=>node.type.name==='math'||(node.isText &&
+  const inline = removed.every(node=>node.isText||['math','hardBreak'].includes(node.type.name)) &&
+    inserted.every(node=>['math','hardBreak'].includes(node.type.name)||(node.isText &&
       (!node.marks.length || priorRuns.some(run=>run.sameMarkup(node)) ||
         node.marks.every(mark=>['breakableWord','typedSpace'].includes(mark.type.name)))));
   return inline ? a.index(0) : -1;
