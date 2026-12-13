@@ -40,6 +40,29 @@ class PagesSearchTest(unittest.TestCase):
             editor = search.Page(editor_html)
             self.assertEqual(editor.meta("robots"), "noindex, follow")
 
+            for name, sample in (("homepage", "Write LaTeX"), ("docs", "Quick start")):
+                english = site / "en" / name / "index.html"
+                raw = english.read_text()
+                self.assertIn(sample, raw)
+                self.assertIn("Linux x86_64", raw)
+                self.assertIn("AppImage", raw)
+                self.assertIn(".deb", raw)
+                self.assertIn(search.ORIGIN + f"/en/{name}/", first)
+                page = search.Page(raw)
+                self.assertEqual(page.lang, "en")
+                self.assertIn("/en/docs/" if name == "homepage" else "/en/homepage/", page.links)
+                with self.assertRaisesRegex(ValueError, "hreflang"):
+                    search.check_page(search.Page(raw.replace('hreflang="zh-CN"', 'hreflang="fr"')),
+                                      search.ORIGIN + f"/en/{name}/")
+
+            guide = site / "en/docs/index.html"
+            original = guide.read_text()
+            guide.write_text(original.replace("Quick start", "First steps"))
+            search.build(site, payload, sitemap)
+            self.assertEqual(json.loads(payload.read_text())["submission"]["urlList"],
+                             [search.ORIGIN + "/en/docs/"])
+            guide.write_text(original)
+
             homepage = site / "homepage/index.html"
             initial_html = homepage.read_text()
             icon_link = '<link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">'

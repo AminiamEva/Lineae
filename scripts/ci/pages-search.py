@@ -24,6 +24,8 @@ PAGES = {
     "/homepage/": "app/index.html",
     "/docs/": "app/docs/index.html",
     "/donate/": "app/donate/index.html",
+    "/en/homepage/": "app/index.html",
+    "/en/docs/": "app/docs/index.html",
 }
 SETTINGS = Path("app/search")
 NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -38,6 +40,7 @@ class Page(HTMLParser):
         self.title = []
         self.metadata = defaultdict(list)
         self.canonical = []
+        self.alternates = []
         self.ld = []
         self.ids = set()
         self.links = []
@@ -67,6 +70,8 @@ class Page(HTMLParser):
             self.metadata[name.lower()].append(attrs.get("content", ""))
         if tag == "link" and "canonical" in attrs.get("rel", "").lower().split():
             self.canonical.append(attrs.get("href", ""))
+        if tag == "link" and attrs.get("rel") == "alternate" and "hreflang" in attrs:
+            self.alternates.append((attrs["hreflang"], attrs.get("href")))
         if tag == "a" and "href" in attrs:
             self.links.append(attrs["href"])
         if tag in {"img", "video", "source"}:
@@ -109,6 +114,11 @@ def check_page(page, url):
         raise ValueError("expected an HTML language, title, main section and one h1")
     if page.canonical != [url] or page.meta("og:url") != url:
         raise ValueError(f"canonical and og:url must be {url}")
+    route = urlsplit(url).path.removeprefix("/en")
+    if route in ("/homepage/", "/docs/"):
+        expected = {"zh-CN": ORIGIN + route, "en": ORIGIN + "/en" + route}
+        if expected.get(page.lang) != url or sorted(page.alternates) != sorted(expected.items()):
+            raise ValueError(f"wrong language or hreflang links for {url}")
     for name in ("description", "og:type", "og:site_name", "og:image", "og:image:alt",
                  "twitter:card", "twitter:image", "twitter:image:alt"):
         page.meta(name)
@@ -180,7 +190,7 @@ def content_state(site, route, source):
         if asset:
             assets.add(asset.relative_to(site))
     translations = [Path("app/src/main.js"), Path("app/src/locales.js")]
-    if route == "/docs/":
+    if route.removeprefix("/en") == "/docs/":
         translations.append(Path("app/docs/locales.js"))
     localized = {
         str(path): [(key, value) for key, value in COPY.findall(path.read_text(encoding="utf-8"))
@@ -193,6 +203,8 @@ def content_state(site, route, source):
     hashes = {str(path): digest_file(site / path) for path in sorted(assets)}
     fingerprint = sha256(json.dumps([normalized, localized, hashes], sort_keys=True).encode()).hexdigest()
     sources = [source, "app/registration/footer.html", *map(media_source, sorted(assets))]
+    if route.startswith("/en/"):
+        sources.append("app/search/render-english.py")
     git_date = ["git", "log", "-1", "--format=%cs"]
     static_date = subprocess.check_output([*git_date, "--", *sources], text=True).strip()
     # A change to shared translations should only date the pages that use the changed strings.

@@ -22,3 +22,4 @@ for page in homepage donate docs; do
   sed -i '/<!-- Site registration -->/r app/registration/footer.html' "$html"
   sed -i "/<\/head>/i\\  <link rel=\"stylesheet\" href=\"/site-registration.css?v=${GITHUB_SHA}\">" "$html"
 done
+python3 app/search/render-english.py "$site_root"

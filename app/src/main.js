@@ -2,8 +2,6 @@
 (function () {
   "use strict";
 
-  var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
   /* ================= i18n ================= */
 
   var I18N = {
@@ -28,6 +26,10 @@
       "cta.try": "Try online ↗",
       "cta.try2": "Try online",
       "cta.donate": "Donate",
+      "aria.primaryNav": "Main navigation",
+      "aria.footerNav": "Footer navigation",
+      "aria.typeset": "From source to typeset output",
+      "aria.highlights": "Project highlights",
       "aria.github": "GitHub repository",
       "hero.tagline": "<span class=\"dim\">Write LaTeX</span> like an ordinary document.",
       "hero.sub1": "Lineae is an open-source WYSIWYG LaTeX editor for academic and technical writing. Edit text and equations on the typeset page and save your work as native .tex.",
@@ -83,7 +85,7 @@
       "start.web.h": "Write in your browser",
       "start.web.p": "No installation, no account — open the page and write.",
       "start.desk.h": "Desktop builds",
-      "start.desk.p": "Windows x64 and macOS (Apple silicon) builds are available; early packages may be unsigned. See the release notes for details.",
+      "start.desk.p": "Builds are available for Windows x64, macOS (Apple silicon) and Linux x86_64 (.deb and AppImage); early packages may be unsigned. See the release notes for details.",
       "start.desk.guide": "macOS install guide",
       "start.src.h": "Build from source",
       "start.src.p": "Requires Node.js and npm:",
@@ -116,7 +118,6 @@
 
   if (typeof promoLocales !== "undefined") Object.assign(I18N, promoLocales);
   I18N.zh = {
-    "doc.title": document.title,
     "ui.language": "显示语言",
     "ui.appearance": "外观",
     "ui.system": "跟随系统",
@@ -142,6 +143,12 @@
     "ui.prev": "Previous screenshot",
     "ui.next": "Next screenshot"
   });
+  // Pages uses the same English copy as the browser, without a DOM or network.
+  if (typeof module !== "undefined") {
+    module.exports = I18N.en;
+    return;
+  }
+  var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (typeof documentationLocales !== "undefined") {
     Object.keys(documentationLocales).forEach(function (locale) {
       Object.assign(I18N[locale], documentationLocales[locale]);
@@ -179,6 +186,7 @@
     languageOptions.append(button);
   });
   var languageButtons = languagePicker.querySelectorAll("[data-language]");
+  var englishPage = document.documentElement.lang === "en";
   var pageTitle = document.title;
   var titleKey = document.documentElement.dataset.titleKey || "doc.title";
   var description = document.querySelector('meta[name="description"]');
@@ -227,6 +235,11 @@
       try {
         localStorage.setItem(preferenceKey, selection);
       } catch (e) {}
+      // The Chinese dictionary is read from the original markup on the unprefixed page.
+      if (englishPage && selection !== "en") {
+        location.assign(location.pathname.slice(3) + location.search + location.hash);
+        return;
+      }
       applyLang(selection);
       languagePicker.open = false;
       langToggle.focus();
@@ -290,7 +303,7 @@
   });
   enablePickerDismissal(appearancePicker, themeToggle);
   window.addEventListener("storage", function (event) {
-    if (event.key === preferenceKey && Object.hasOwn(I18N, event.newValue)) applyLang(event.newValue);
+    if (!englishPage && event.key === preferenceKey && Object.hasOwn(I18N, event.newValue)) applyLang(event.newValue);
     if (event.key === preferences.appearanceKey && ["system", "light", "dark"].includes(event.newValue)) {
       appearance = event.newValue;
       applyAppearance();

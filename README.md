@@ -3,7 +3,7 @@
 <h3 align="center">Write naturally. Typeset beautifully.</h3>
 <p align="center">Lineae is an open-source WYSIWYG LaTeX editor for academic and technical writing with native .tex files.</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/homepage/">Website</a> · <a href="https://lineae.aminiam.com/docs/">User guide</a> · <a href="https://lineae.aminiam.com/">Try online</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Download</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Report an issue</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/en/homepage/">Website</a> · <a href="https://lineae.aminiam.com/en/docs/">User guide</a> · <a href="https://lineae.aminiam.com/">Try online</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Download</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Report an issue</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -93,7 +93,7 @@ Start documents from a built-in template library with local thumbnail previews a
 
 **Web.** Try Lineae at [lineae.aminiam.com](https://lineae.aminiam.com/).
 
-**Desktop.** Download Lineae for Windows x64 or macOS Apple Silicon from [GitHub Releases](https://github.com/AminiamEva/Lineae/releases). See the [macOS installation guide](docs/macos-distribution.md#install-and-verify-on-a-mac).
+**Desktop.** Download Lineae for Windows x64, macOS Apple Silicon, or Linux x86_64 (.deb and AppImage) from [GitHub Releases](https://github.com/AminiamEva/Lineae/releases). See the [macOS installation guide](docs/macos-distribution.md#install-and-verify-on-a-mac).
 
 ## Architecture
 

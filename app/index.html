@@ -14,6 +14,8 @@
 <meta name="description" content="Lineae 是面向学术写作和技术文档的开源 WYSIWYG LaTeX 编辑器。直接在排版视图中编辑正文和公式，在网页和桌面端读写原生 .tex。">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://lineae.aminiam.com/homepage/">
+<link rel="alternate" hreflang="zh-CN" href="https://lineae.aminiam.com/homepage/">
+<link rel="alternate" hreflang="en" href="https://lineae.aminiam.com/en/homepage/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lineæ">
 <meta property="og:title" content="Lineae（Lineæ）· 开源所见即所得 LaTeX 编辑器">
@@ -60,7 +62,7 @@
       "url": "https://lineae.aminiam.com/",
       "description": "Lineae 是面向学术写作和技术文档的开源 WYSIWYG LaTeX 编辑器。直接在排版视图中编辑正文和公式，在网页和桌面端读写原生 .tex。",
       "applicationCategory": "ProductivityApplication",
-      "operatingSystem": "Web browsers, macOS, Windows",
+      "operatingSystem": "Web browsers, macOS (Apple silicon), Windows x64, Linux x86_64",
       "isAccessibleForFree": true,
       "license": "https://spdx.org/licenses/AGPL-3.0-only.html",
       "softwareHelp": {
@@ -95,7 +97,7 @@
   <a class="brand" href="#top" aria-label="Lineæ home">
     <img src="../assets/brand/lineae-logo.png" alt="Lineæ" width="256" height="256">
   </a>
-  <nav class="site-nav" id="siteNav" aria-label="主导航">
+  <nav class="site-nav" id="siteNav" aria-label="主导航" data-i18n-aria="aria.primaryNav">
     <a class="nav-link" href="#philosophy" data-i18n="nav.philosophy">理念</a>
     <a class="nav-link" href="#features" data-i18n="nav.features">功能</a>
     <a class="nav-link" href="#previews" data-i18n="nav.previews">界面</a>
@@ -196,7 +198,7 @@
       <a class="btn" href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub ↗</a>
       <a class="btn" href="/donate/" data-i18n="cta.donate">捐献</a>
     </div>
-    <div class="hero-badges" aria-label="项目要点">
+    <div class="hero-badges" aria-label="项目要点" data-i18n-aria="aria.highlights">
       <span data-i18n="badge.1">开源 · AGPL-3.0-only</span>
       <span data-i18n="badge.2">Web + 桌面端</span>
       <span data-i18n="badge.3">所见即所得</span>
@@ -204,7 +206,7 @@
     </div>
   </div>
 
-  <div class="typeset-strip" aria-label="从源码到排版">
+  <div class="typeset-strip" aria-label="从源码到排版" data-i18n-aria="aria.typeset">
     <div class="src"><span class="mono" id="heroSrc"></span><span class="caret" aria-hidden="true"></span></div>
     <div class="arrow" aria-hidden="true">→</div>
     <div class="out">
@@ -390,7 +392,7 @@
       <div class="get-cell">
         <p class="kicker" data-i18n="detail.7">桌面端</p>
         <h3 data-i18n="start.desk.h">桌面版构建</h3>
-        <p data-i18n="start.desk.p">提供 Windows x64 与 macOS（Apple 芯片）构建；早期安装包可能未经正式签名，具体以发布说明为准。</p>
+        <p data-i18n="start.desk.p">提供 Windows x64、macOS（Apple 芯片）和 Linux x86_64（.deb、AppImage）构建；早期安装包可能未经正式签名，具体以发布说明为准。</p>
         <div class="platforms">
           <a class="btn" href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">GitHub Releases ↗</a>
           <a class="btn" href="https://github.com/AminiamEva/Lineae/blob/main/docs/macos-distribution.md#install-and-verify-on-a-mac" target="_blank" rel="noopener"><span data-i18n="start.desk.guide">macOS 安装指南</span> ↗</a>
@@ -423,7 +425,7 @@ npm start<button class="copy-btn" id="copyBtn" type="button" data-i18n="start.co
       </a>
       <p class="foot-tag" data-i18n="foot.tag">Write naturally. Typeset beautifully.</p>
     </div>
-    <nav class="foot-links" aria-label="页脚导航">
+    <nav class="foot-links" aria-label="页脚导航" data-i18n-aria="aria.footerNav">
       <a href="https://github.com/AminiamEva/Lineae" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">Releases</a>
       <a href="https://github.com/AminiamEva/Lineae/issues" target="_blank" rel="noopener">Issues</a>
