@@ -149,6 +149,8 @@ function restoreTrailingAnnotation(value, previous) {
 
 export function mathEditorSource(latex, { inline = false } = {}) {
   latex = latex.replace(/\\textasciicircum(?:\{\})?(?![a-zA-Z])/g, '\\text{ˆ}');
+  // MathLive renders \textcolor{#rrggbb} but ignores xcolor's [HTML] model.
+  latex = latex.replace(/\\textcolor\s*\[HTML\]\s*\{([0-9a-f]{6})\}/gi, '\\textcolor{#$1}');
   if (inline && !/\\(?:displaystyle|textstyle)\b/.test(latex)) {
     // MathLive always stacks limits under these operators. TeX uses side
     // limits in inline math, so force that layout for the editing view.
@@ -198,6 +200,9 @@ export function alignmentEditorValue(value, previous) {
 
 export function mathDocumentSource(value, previous, { inline = false } = {}) {
   value = value.replace(/\\text\{ˆ\}/g, '\\textasciicircum{}');
+  // Store xcolor's explicit HTML model; MathLive's CSS form cannot be typeset.
+  value = value.replace(/\\textcolor\s*\{#([0-9a-f]{6})\}/gi,
+    (_, hex) => `\\textcolor[HTML]{${hex.toUpperCase()}}`);
   if (inline && !/\\nolimits(?![A-Za-z])/.test(previous)) value = value.replace(/\\nolimits(?![A-Za-z])/g, '');
   if (!inline) value = alignmentEditorValue(value, previous);
   const body = /^\\begin\{aligned\}([\s\S]*)\\end\{aligned\}$/.exec(value)?.[1];

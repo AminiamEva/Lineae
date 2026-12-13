@@ -1318,7 +1318,8 @@ syncTableAttributes();
 installTableHoverAddRow(editor, paper);
 installImageDrop(editor,paper);
 const documentFind = installDocumentFind(editor,{reveal:revealNativeSearchResult,
-  focusDocument:()=>nativeTexPreview?.focusInput?.()});
+  scroll:scrollDocumentMatch,focusDocument:()=>nativeTexPreview?.focusInput?.(),
+  onShow:()=>{sourceView.hideFind();projectExplorer?.hidePanels();}});
 const documentOutline = installDocumentOutline(editor);
 const tools=document.querySelector('#insert');
 tools.replaceChildren();
@@ -1537,6 +1538,7 @@ function missingLyryxStyle() {
 }
 const sourceView = createSourceWorkspace({
   configurableKeys: true,
+  onFind:()=>{documentFind.hide();projectExplorer?.hidePanels();},
   page: documentPage,
   previewRange(offset, text) {
     const blocks = splitBlocks(text);
@@ -3795,7 +3797,7 @@ const [bodyButton,sourceButton,splitButton] = ['body','source','split'].map(mode
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.sourceMode = mode;
-  button.onclick = () => { if (projectFileKind === 'bib' && mode !== 'source') return; setSourceMode(mode !== 'body'); if (mode !== 'body') sourceView.setSplit(mode === 'split'); if(projectExplorer?.active)projectWorkspace.select(mode,projectFileKind); };
+  button.onclick = () => { if (projectFileKind === 'bib' && mode !== 'source') return; const fromDocument = sourceView.hidden; setSourceMode(mode !== 'body'); if (mode !== 'body') sourceView.setSplit(mode === 'split', { preserveDocumentScroll: fromDocument && mode === 'split' }); if(projectExplorer?.active)projectWorkspace.select(mode,projectFileKind); };
   modes.append(button);
   return button;
 });
@@ -6321,11 +6323,24 @@ function revealNativeSearchResult({from,to}){
       paragraph.from16<address.from||paragraph.from16>=address.to||!paragraph.runs.length)continue;
     const first=paragraph.runs[0].from16;
     const target=nativeProsePosition(paragraph,first,first)?.range.match;
-    if(!target||target.offset!==start.before())continue;
+    // Nested list/table prose has a deeper editor position than the top-level
+    // block address; match by containment instead of an exact offset.
+    if(!target||from<target.offset||from>target.offset+target.node.nodeSize)continue;
     const begin=sourceOffsetAtEditorPosition(paragraph,target,from),finish=sourceOffsetAtEditorPosition(paragraph,target,to);
     if(begin!==null&&finish!==null)return nativeTexPreview.navigate({...address,range:true,from:begin,to:finish});
   }
   return false;
+}
+function scrollDocumentMatch({from}){
+  if(!sourceView.hidden)return false;
+  const viewport=paperScrollPane,style=getComputedStyle(viewport);
+  if(style.overflowY==='clip'||style.overflowY==='hidden'||style.visibility==='hidden')return false;
+  const coords=editor.view.coordsAtPos(from);
+  if(!coords)return false;
+  const box=viewport.getBoundingClientRect(),top=box.top+paperScrollTop(),bottom=box.bottom-8;
+  if(coords.top<top)viewport.scrollTop+=coords.top-top;
+  else if(coords.bottom>bottom)viewport.scrollTop+=coords.bottom-bottom;
+  return true;
 }
 function navigateNativeReference(reference){
   const project=projectExplorer?.model,file=project?.files.get(reference.filePath);
@@ -6360,6 +6375,7 @@ let standaloneSession;
 projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.problemsDock, filePanel:document.querySelector('header .tools'), sessions:{
   engineChanged:()=>{scheduleEngine();scheduleDesktopTitle();},
   prepareSave:prepareExplicitSave,
+  hideFind:()=>{documentFind.hide();sourceView.hideFind();},
   outline:documentOutline,preferences:()=>config.value,
   sidebarChanged:(key,open)=>config.updateInterface({sidebar:{[key]:open}}),
   editIncludes:editIncludeSource,citations:()=>manageCitations(),

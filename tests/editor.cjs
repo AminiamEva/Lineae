@@ -2195,6 +2195,23 @@ A & B \\
     await findPanel.locator('[data-action="replace-all"]').click();
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='gamma beta gamma');
     await page.keyboard.press('Escape');
+    // The find input keeps focus, so ProseMirror's own scrollIntoView is a
+    // no-op. Jumping to a match must still bring the visible page to it.
+    await importSource(Array.from({length:90},(_,i)=>'Paragraph '+(i+1)+'.').join('\n\n')+'\n\nNEEDLE at the end.');
+    await page.waitForFunction(()=>document.querySelectorAll('.ProseMirror p').length>=90);
+    await page.evaluate(()=>{document.querySelector('.ProseMirror').editor.commands.setTextSelection(1);document.querySelector('main').scrollTop=0;});
+    await paper.locator('p').first().click();
+    await editorChord('f');
+    await findPanel.locator('input').first().fill('NEEDLE');
+    await findPanel.locator('input').first().press('Enter');
+    await page.waitForFunction(()=>Boolean(document.querySelector('.find-current')));
+    const findScroll=await page.evaluate(()=>{
+      const viewport=document.querySelector('main'),match=document.querySelector('.find-current');
+      const box=viewport.getBoundingClientRect(),rect=match.getBoundingClientRect();
+      return {scrollTop:viewport.scrollTop,visible:rect.top>=box.top&&rect.bottom<=box.bottom};
+    });
+    assert.ok(findScroll.scrollTop>0&&findScroll.visible,'Find scrolls the document to the match: '+JSON.stringify(findScroll));
+    await page.keyboard.press('Escape');
     await importSource('See \\eqref{eq:y} and \\ref{eq:y}.\n\n\\begin{equation}x\\end{equation}\n\n\\begin{equation*}z\\end{equation*}\n\n\\begin{equation}y\\label{eq:y}\\end{equation}');
     await page.waitForFunction(()=>document.querySelectorAll('.math-display[data-numbered="true"]').length===2);
     const equationNumbers=await page.locator('.math-equation-number').evaluateAll(nodes=>nodes.map(node=>({value:node.dataset.equationValue,content:getComputedStyle(node,'::after').content.replace(/["\s]/g,'')})));

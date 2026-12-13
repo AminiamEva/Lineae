@@ -42,11 +42,21 @@ const style=node=>{
     const tree=await treeRow.evaluate(style);
     const treeHeader=await treeSection.locator('>summary').evaluate(style);
     const treeSectionStyle=await treeSection.evaluate(style);
-    await treeRow.hover();
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    const treeHover=await treeRow.evaluate(node=>getComputedStyle(node).backgroundColor);
+    const hoverColor=async locator=>{
+      await locator.hover();
+      return locator.evaluate(async node=>{
+        const style=getComputedStyle(node);
+        const background=()=>style.backgroundColor;
+        background();
+        await Promise.all(node.getAnimations().map(animation=>animation.finished));
+        return background();
+      });
+    };
+    const treeHover=await hoverColor(treeRow);
 
     await page.locator('#project-search-toggle').click();
+    assert.equal(await page.locator('#project-explorer').isVisible(),false);
+    assert.equal(await page.locator('#project-search').evaluate(el=>getComputedStyle(el).animationName),'workspace-panel-enter');
     await page.locator('.project-search-input').fill('target');
     await page.locator('.project-search-form').evaluate(form=>form.requestSubmit());
     const searchHit=page.locator('.project-search-hit').first();
@@ -58,6 +68,7 @@ const style=node=>{
     const hit=await searchHit.evaluate(style);
 
     assert.equal(panel.padding,await page.locator('#project-explorer').evaluate(el=>getComputedStyle(el).padding),'Search rail uses the file-tree padding');
+    await page.locator('#project-search').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
     const searchBounds=await page.locator('#project-search').boundingBox();
     const toolbarBounds=await page.locator('.floating-toolbar').boundingBox();
     assert.ok(searchBounds.x>0&&searchBounds.y>toolbarBounds.y+toolbarBounds.height,'Search has clearance from the edge and toolbar');
@@ -72,10 +83,8 @@ const style=node=>{
       {fontFamily:tree.fontFamily,fontSize:tree.fontSize,lineHeight:tree.lineHeight,padding:tree.padding,borderRadius:tree.borderRadius},'Search rows reuse the file-tree row typography and spacing');
     assert.ok(Math.abs(hit.height-tree.height)<0.5,`Search row height ${hit.height} matches file row height ${tree.height}`);
 
-    await searchHit.hover();
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const rgba=value=>String(value).match(/[\d.]+/g)?.map(Number)??[];
-    const searchHover=await searchHit.evaluate(node=>getComputedStyle(node).backgroundColor);
+    const searchHover=await hoverColor(searchHit);
     const actualHover=rgba(searchHover),expectedHover=rgba(treeHover);
     assert.ok(actualHover.length>=3&&expectedHover.length>=3&&
       actualHover.slice(0,3).every((value,index)=>Math.abs(value-expectedHover[index])<1)&&
@@ -88,6 +97,9 @@ const style=node=>{
     const focused=await searchHit.evaluate(style);
     assert.notEqual(focused.outlineStyle,'none','Search rows keep the keyboard focus outline');
     assert.equal(focused.outlineWidth,'2px','Search rows use the shared focus outline width');
+    await page.locator('#project-toggle').click();
+    assert.equal(await page.locator('#project-search').isVisible(),false);
+    assert.equal(await page.locator('#project-explorer').isVisible(),true);
     assert.deepEqual(errors,[],'No page errors');
     console.log('PASS global search sidebar styles match the file tree');
   } finally {await browser.close();server.close();}

@@ -292,6 +292,22 @@ export function xeMathWidth12(source,em,math=null) {
   return xeMathLayout12(source,em,math)?.width??null;
 }
 
+// Stock 12pt article's \small uses cmmi10/cmr10 at 10.95pt and cmr8 at
+// 8pt for subscripts. Only accept letters with no italic correction here.
+const smallMathLetters={A:.750002,G:.786249,L:.680557,Q:.790555,a:.52859,b:.429167,
+  c:.432756,d:.520488,e:.465627,h:.5761595,i:.344513,m:.878014,n:.600235,
+  o:.484723,p:.503126,s:.46875,t:.361113,u:.572458,x:.571528};
+export function xeSmallMathUnitWidth(source,em,measureRoman) {
+  if(Math.abs(em-10.95*96/72.27)>.05)return null;
+  const match=/^\s*([A-Za-z])(?:_(?:[0-9]|\{[0-9]\}))?\s*\/\s*\\mathrm\{([A-Za-z]+)\}\s*$/.exec(source);
+  if(!match||!Object.hasOwn(smallMathLetters,match[1]))return null;
+  // One cmr8 digit and the default 0.5pt \scriptspace.
+  const script=source.includes('_')?(.531258*8+.5)*96/72.27:0;
+  // \mathrm uses separate math atoms, with no text-mode pair kerning.
+  const unit=[...match[2]].reduce((width,letter)=>width+measureRoman(letter),0);
+  return (smallMathLetters[match[1]]+.500002)*em+script+unit;
+}
+
 // Resolve the declared font contract against the faces the browser actually
 // registered. A platform font with the same name is not the declared font:
 // only FontFaceSet entries count. A missing shape may use its explicitly

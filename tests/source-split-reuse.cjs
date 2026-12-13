@@ -48,6 +48,18 @@ module.exports = async function checkSplitReuse(context, url) {
     await preview.waitFor();
     await page.locator('.cm-editor').evaluate(element=>element.querySelector('.cm-scroller').scrollTop=1500);
     await page.waitForFunction(()=>document.querySelector('.tex-preview').scrollTop>100);
+    // A pending source-to-preview alignment can overwrite a programmatic
+    // preview scroll and swallow its event. Let the preview settle first.
+    await page.waitForFunction(()=>{
+      const element=document.querySelector('.tex-preview'),now=performance.now();
+      if(window.__previewStable!==element.scrollTop){window.__previewStable=element.scrollTop;window.__previewStableAt=now;return false;}
+      return now-window.__previewStableAt>150;
+    });
+    // The source scroll above can clamp the preview at its maximum. Assigning
+    // scrollHeight again would then be a no-op and fire no scroll event, so
+    // reset the preview and wait for the source to follow before the final jump.
+    await preview.evaluate(element=>element.scrollTop=0);
+    await page.waitForFunction(()=>document.querySelector('.cm-editor .cm-scroller').scrollTop<100);
     await preview.evaluate(element=>element.scrollTop=element.scrollHeight);
     await page.waitForFunction(()=>document.querySelector('.cm-editor').textContent.includes('Scroll paragraph 99.'));
     await page.locator('[data-source-mode=body]').click();

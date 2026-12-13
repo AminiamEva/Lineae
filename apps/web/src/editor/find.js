@@ -31,7 +31,7 @@ function collectMatches(doc, query, options = {}) {
   return matches;
 }
 
-export function installDocumentFind(editor,{reveal,focusDocument}={}) {
+export function installDocumentFind(editor,{reveal,focusDocument,scroll,onShow}={}) {
   let query = '';
   let activeFrom = -1;
   let resultStatus = '';
@@ -143,7 +143,9 @@ export function installDocumentFind(editor,{reveal,focusDocument}={}) {
     activeFrom = matches[current].from;
     resultStatus = '';
     editor.chain().setTextSelection(matches[current]).scrollIntoView().run();
-    reveal?.(matches[current]);
+    // ProseMirror skips scrollIntoView while the find input owns the selection,
+    // so the visible surface scrolls to the match explicitly.
+    if (!reveal?.(matches[current])) scroll?.(matches[current]);
     refresh();
     status.textContent = `${current + 1} / ${matches.length}`;
   }
@@ -193,12 +195,13 @@ export function installDocumentFind(editor,{reveal,focusDocument}={}) {
     refresh();
   }
 
-  function dismiss() {
+  function dismiss(restoreFocus = true) {
+    if (panel.hidden) return;
     panel.hidden = true;
     query = '';
     activeFrom = -1;
     refresh();
-    if(!focusDocument?.())editor.view.focus();
+    if (restoreFocus && !focusDocument?.()) editor.view.focus();
   }
   panel.addEventListener('submit', event => {
     event.preventDefault();
@@ -259,10 +262,11 @@ export function installDocumentFind(editor,{reveal,focusDocument}={}) {
     else if (resultStatus === 'invalid') status.textContent = t('正则表达式无效','Invalid regular expression');
   }
   function show() {
+    onShow?.();
     relocalize();
     panel.hidden = false;
     input.focus();
     input.select();
   }
-  return { panel, show, relocalize };
+  return { panel, show, hide:()=>dismiss(false), relocalize };
 }

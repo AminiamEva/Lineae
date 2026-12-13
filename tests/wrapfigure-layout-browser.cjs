@@ -226,17 +226,37 @@ async function checkResize(page, figure, side, wrapped=true) {
     await page.waitForTimeout(500);
     await checkResize(page,figure,'l',false);
 
-    const mixed=source('r','','').replace('\\end{wrapfigure}','\\caption{Wrapped}\n\\end{wrapfigure}')
+    const imagePath='995A616CA236CBEF82F2A487BD6670CA.png';
+    const mixed=source('r','','').replace('plot.png',imagePath).replace('\\end{wrapfigure}','\\caption{Wrapped}\n\\end{wrapfigure}')
       .replace('\\end{document}',[
         '\\begin{table}[t]', '\\centering', '\\caption{Centered}', '\\begin{tabular}{cc}',
         'A & B', '\\end{tabular}', '\\end{table}', '\\end{document}',
       ].join('\n'));
     await page.locator('input#file').setInputFiles({name:'mixed-floats.tex',mimeType:'text/plain',buffer:Buffer.from(mixed)});
     const wrap=page.locator('figure[data-wrap="true"]');
-    const attach=page.waitForEvent('filechooser');
-    await wrap.getByRole('button',{name:/plot\.png/}).evaluate(node=>node.click());
-    await (await attach).setFiles({name:'plot.png',mimeType:'image/png',buffer:png});
+    const locate=wrap.getByRole('button',{name:new RegExp(imagePath,'i')});
+    await page.waitForFunction(()=>document.querySelector('.document-page[data-float-convergence="stable"]'));
+    assert.equal(await wrap.locator('[role=status]:visible').count(),0);
+    const openPicker=async()=>{
+      const [picker]=await Promise.all([
+        page.waitForEvent('filechooser',{timeout:5000}),locate.click({timeout:5000}),
+      ]);
+      return picker;
+    };
+    const cancelled=await openPicker();
+    await cancelled.element().dispatchEvent('cancel');
+    assert.equal(await locate.isVisible(),true);
+    await (await openPicker()).setFiles({name:'picked.png',mimeType:'image/png',buffer:png});
     await wrap.locator('img').waitFor({state:'visible'});
+    assert.equal(await locate.isVisible(),false);
+    assert.equal(await wrap.evaluate(el=>{
+      const editor=el.closest('.ProseMirror').editor;
+      return editor.getJSON().content.find(node=>node.type==='documentImage').attrs.path;
+    }),imagePath);
+    const caption=wrap.locator('.document-caption-text');
+    await caption.click();
+    assert.ok(await caption.evaluate(el=>document.activeElement===el));
+    await caption.blur();
     await page.waitForFunction(()=>document.querySelector('.document-page[data-float-convergence="stable"]'));
     const geometry=await wrap.evaluate(el=>{
       const figure=el.getBoundingClientRect(),paragraph=el.nextElementSibling;

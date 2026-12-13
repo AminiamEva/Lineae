@@ -81,6 +81,18 @@ async function verifyMacWindowMotion(desktopWindow) {
   });
 }
 
+async function verifyMacCaption(invoke, caption, ...controls) {
+  const height = await invoke('macos_titlebar_height');
+  const center = height / 2;
+  const centers = [caption, ...controls].map(element => {
+    const {top, height} = element.getBoundingClientRect();
+    return top + height / 2;
+  });
+  if (height <= 0 || centers.some(value => Math.abs(value - center) > .5)) {
+    throw new Error(`macOS caption centers differ: close button ${center}px, UI ${centers.join(', ')}px`);
+  }
+}
+
 window.addEventListener('load', async () => {
   try {
     if(location.protocol!=='tauri:'&&location.hostname!=='tauri.localhost'){
@@ -98,6 +110,15 @@ window.addEventListener('load', async () => {
     const {isMac,windowControls:desktopWindow}=window.lineaeDesktop;
     if(!isMac&&!document.querySelector('#start-page[open] [data-window-action=close]')){
       throw new Error('the start page has no window controls');
+    }
+    if (isMac) {
+      await window.lineaeDesktop.setTitle('lineae.tex', false);
+      const start = back.closest('#start-page');
+      const startCaption = start.querySelector('.start-identity');
+      await verifyMacCaption(window.__TAURI__.core.invoke, startCaption, startCaption.querySelector('.start-caption-title'));
+      if (getComputedStyle(startCaption).backgroundColor !== getComputedStyle(start.querySelector('.start-rail')).backgroundColor) {
+        throw new Error('the Start Page caption and sidebar use different backgrounds');
+      }
     }
     back.click();
     const caption=document.querySelector('.desktop-titlebar');
@@ -174,15 +195,11 @@ window.addEventListener('load', async () => {
     if (await desktopWindow.title() !== 'Lineae - smoke.tex') throw new Error('saved window title not applied');
     if (isMac) {
       await verifyMacWindowMotion(desktopWindow);
-      const height = await invoke('macos_titlebar_height');
-      const row = caption.getBoundingClientRect();
-      const titleBounds = title.getBoundingClientRect();
-      const buttonCenter = height / 2;
-      const rowCenter = row.top + row.height / 2;
-      const titleCenter = titleBounds.top + titleBounds.height / 2;
-      if (height <= 0 || Math.abs(rowCenter - buttonCenter) > .5 || Math.abs(titleCenter - buttonCenter) > .5) {
-        throw new Error(`macOS title bar centers differ: buttons ${buttonCenter}px, row ${rowCenter}px, title ${titleCenter}px`);
-      }
+      await verifyMacCaption(invoke, caption, title, caption.querySelector('.ribbon-tab-row'));
+      const ribbon = caption.closest('.ribbon');
+      const panel = ribbon.querySelector(':scope > .tools:not([hidden])');
+      const gap = panel?.getBoundingClientRect().top - caption.getBoundingClientRect().bottom;
+      if (!(gap >= 0 && gap <= 5)) throw new Error(`macOS title bar to command panel gap is ${gap}px`);
     }
     document.title = 'Lineae smoke: ok';
   } catch (error) {

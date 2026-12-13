@@ -2065,6 +2065,13 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         'px;max-width:none;margin-inline-end:0}');
     });
     const wraps=children.filter(element=>element.matches('.document-image[data-wrap="true"]'));
+    const fixedTableCaption=element=>element?.matches('.table-caption-widget[data-placement="H"]') &&
+      element.nextElementSibling?.matches('.tableWrapper:has(> table[data-booktabs][data-table-font-size]:not([data-table-font-size=""]))');
+    const singleFixedTableCaption=element=>fixedTableCaption(element)&&element.dataset.captionStyle==='single';
+    const elasticTables=engineProfile.engine==='xelatex'&&profile.rawClassName==='article'&&
+      profile.classSizeAuthoritative&&!profile.setspace?.loaded&&!doubleColumn&&
+      !wraps.length&&children.some(fixedTableCaption)&&
+      !/(?:\\intextsep\b|\\(?:above|below)display(?:short)?skip\b)/.test(paragraphPreamble+'\n'+layoutBody);
     // shortcut: reuse only the simple one-column flow, extend when other blocks expose their geometry dependencies.
     const cacheable=engineProfile.engine==='xelatex'&&!doubleColumn&&!compactPageSpace&&
       (page.dataset.globalColumns??'1')==='1'&&
@@ -2325,19 +2332,17 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             '{margin-block-start:'+before+'px;margin-block-end:'+after+'px}');
         });
       }
-      const fixedTableCaption=element=>element?.matches('.table-caption-widget[data-placement="H"][data-caption-style="single"]') &&
-        element.nextElementSibling?.matches('.tableWrapper:has(> table[data-booktabs][data-table-font-size]:not([data-table-font-size=""]))');
       const sep='var(--table-caption-intextsep)';
       const selector=index=>'.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[index]+':is(.table-caption-widget[data-placement="H"],.tableWrapper:has(>table[data-booktabs]))';
       children.forEach((caption,index)=>{
-        if(!fixedTableCaption(caption))return;
+        if(!singleFixedTableCaption(caption))return;
         const previous=children[index-1], following=children[index+2];
         const lineHeight=parseFloat(getComputedStyle(caption).lineHeight);
         const ascent=lineBoxAscent(caption);
         // LaTeX captions put a 70/30 strut around the baseline. [H] inserts
         // intextsep on both sides, including between consecutive float boxes.
         let before=sep;
-        if(fixedTableCaption(children[index-2])){
+        if(singleFixedTableCaption(children[index-2])){
           before='2 * '+sep+' + '+(lineSkip+.7*lineHeight-ascent)+'px';
         }else if(previous?.matches('p') && !previous.querySelector('img,math-field,sup,sub')){
           const range=document.createRange();
@@ -2354,7 +2359,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         baseRules.push(selector(index)+'{margin-block-start:calc('+before+');margin-block-end:calc(var(--caption-above-skip) + '+(ascent-.7*lineHeight)+'px)}');
         const after=following?.matches('p')
           ? 'calc('+sep+' + '+(parseFloat(getComputedStyle(following).lineHeight)-lineBoxAscent(following))+'px)'
-          : fixedTableCaption(following)?'0px':sep;
+          : singleFixedTableCaption(following)?'0px':sep;
         baseRules.push(selector(index+1)+'{margin-block-end:'+after+'}');
       });
     }
@@ -2809,6 +2814,11 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             angle:Number(element.dataset.landscapeAngle)||90}
           : null,
       };
+      if(elasticTables&&element.matches('p')){
+        const ascent=lineBoxAscent(element);
+        block.pageStartAdjustment=topSkip-ascent;
+        block.hang=Math.max(0,(parseFloat(getComputedStyle(element).lineHeight)||0)-ascent-3);
+      }
       if(engineProfile.engine==='xelatex'&&sourceTable?.hasAttribute('data-delarray-display')&&
          /^(?:article|book|report)$/.test(profile.rawClassName)&&
          (!element.previousElementSibling||element.previousElementSibling.matches('.tableWrapper')))
@@ -2867,6 +2877,21 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       }
       return block;
     });
+    if(elasticTables){
+      // float.sty emits separate intextsep glues on both sides of an [H]
+      // box. Re-read display skips because a nearby edit can change them.
+      const hShrink=(classSize===12?4:2)*lineSkip;
+      const displayShrink=(classSize-5)*lineSkip;
+      for(const [index,element] of children.entries()){
+        const prior=children[index-1];
+        const beforeTable=fixedTableCaption(element)?hShrink:0;
+        const afterTable=fixedTableCaption(children[index-2])?hShrink:0;
+        const beforeDisplay=element.dataset.displaySkip==='long'?displayShrink:0;
+        const afterDisplay=prior?.dataset.displaySkip==='long'?displayShrink:
+          prior?.dataset.displaySkip==='short'?3*lineSkip:0;
+        blocks[index].shrinkBefore=beforeTable+afterTable+beforeDisplay+afterDisplay;
+      }
+    }
     if(profile.className==='ctexart')blocks.forEach((block,index)=>{
       if(!block.lines||block.tabbing)return;
       const element=children[index];
@@ -3167,6 +3192,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             lineIndex,
             position: line.position,
             pageStartAdjustment:block.fullwidth&&lineIndex>0?block.fullwidth.splitTop:block.pageStartAdjustment,
+            ...(elasticTables&&{shrinkBefore:lineIndex===0?block.shrinkBefore:0,hang:block.hang}),
             minimumRemaining:lineIndex===0?block.fullwidth?.minimum:0,
             reserveBottom:block.fullwidth&&lineIndex>0&&lineIndex<block.lines.length-1?block.fullwidth.splitBottom:0,
             forceBreak: lineIndex === 0 && block.forceBreak,
@@ -3612,7 +3638,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       let previousPage = sheetIndex(virtual[items[0]].top + tableExtra + previous);
       const firstPage=previousPage;
       const distance = previous - naturalGap;
-      const fullDistance = floats?distance:Math.max(0,distance);
+      const fullDistance = floats||elasticTables?distance:Math.max(0,distance);
       const compactDistance = fullDistance + compactReduction - previousPage*trimPitch;
       const fullwidth=children[blockIndex].dataset.latexEnvironment==='fullwidth';
       if(engineProfile.engine==='xelatex'&&children[blockIndex].dataset.latexEnvironment==='adjustwidth*'){

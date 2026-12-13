@@ -3,7 +3,7 @@ import {planPagination} from '../../latex/typeset-layout.mjs';
 export function paginationSegments(blocks){
   const starts=[0];
   for(const [index,block] of blocks.entries()){
-    if(block.table||block.toc||block.minimumRemaining||block.reserveBottom||block.crossesBoundary)return null;
+    if(block.table||block.toc||block.minimumRemaining||block.reserveBottom||block.crossesBoundary||block.shrinkBefore)return null;
     if(!index||!block.forceBreak)continue;
     const previous=blocks[index-1];
     if(block.keepWithPrevious||previous.keepWithNext||previous.atomicTable)return null;
