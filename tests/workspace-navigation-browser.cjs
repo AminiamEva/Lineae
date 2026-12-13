@@ -16,6 +16,35 @@ async function templateCards(container,selector='[data-template-id]'){
  await decodeTemplateCovers(cards);
  return cards.evaluateAll(nodes=>nodes.map(card=>[card.dataset.templateId,card.textContent,card.querySelector('img').getAttribute('src')]));
 }
+async function verifyMacStartupCaption(browser,url){
+ const page=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});
+ try{
+  const mock=()=>{
+   Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+   window.__TAURI__={core:{invoke:async command=>{
+    if(command==='macos_titlebar_height')return new Promise(resolve=>{window.finishCaptionMeasurement=()=>resolve(46);});
+    return null;
+   }},event:{listen:async()=>()=>{}}};
+  };
+  const bridge=await readFile(resolve('apps/desktop/src-tauri/src/bridge.js'),'utf8');
+  await page.addInitScript({content:'('+mock.toString()+')();\n'+bridge});
+  await page.goto(url);
+  await page.waitForFunction(()=>window.finishCaptionMeasurement);
+  await page.evaluate(async()=>{
+   await customElements.whenDefined('math-field');
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  assert.equal(await page.locator('.desktop-titlebar, #start-page[open]').count(),0,
+   'The editor and Start page wait for the first native caption measurement');
+  await page.evaluate(()=>window.finishCaptionMeasurement());
+  const start=page.locator('#start-page[open]');
+  await start.waitFor();
+  assert.equal((await start.locator('.start-identity').boundingBox()).height,46);
+  await start.locator('[data-start-action=blank-tile]').dblclick();
+  await start.waitFor({state:'hidden'});
+  assert.equal((await page.locator('.desktop-titlebar').boundingBox()).height,46);
+ }finally{await page.close();}
+}
 (async()=>{
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({headless:true,executablePath:process.env.LINEAE_CHROMIUM_EXECUTABLE});
  try{
@@ -460,6 +489,7 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.ok(await mac.locator('.tikz-studio-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').backgroundColor==='rgb(255, 96, 88)'),'macOS TikZ uses a leading red close control');
   await mac.locator('.tikz-studio-close').click();
   await mac.close();
+  await verifyMacStartupCaption(browser,url);
   await require('./start-page-browser.cjs')(browser,url);
   assert.deepEqual(errors,[]);console.log('PASS: file ribbon, template picker, project navigation, native startup and browser file chooser');
  }finally{await browser.close();server.close();}

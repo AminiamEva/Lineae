@@ -166,7 +166,7 @@ import { getLanguage, localize, normalizeLanguage, setLanguage, t } from './ui/i
 import { TikzEditor } from './tikz/controllers/tikzEditor.js';
 import { openTikzStudio } from './ui/tikz-studio.js';
 
-await loadLegacyMath();
+await Promise.all([loadLegacyMath(), window.lineaeDesktop?.prepareTitlebar?.()]);
 const citationLibrary = createCitationLibrary();
 const projectCitationLibrary = createCitationLibrary();
 let projectCitationInputs = [];

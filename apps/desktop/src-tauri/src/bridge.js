@@ -78,26 +78,20 @@
   async function syncTitlebarHeight() {
     const request = ++measurement;
     const height = await invoke('macos_titlebar_height');
-    if (request === measurement && height > 0) {
+    if (request === measurement && Number.isFinite(height) && height > 0) {
       document.documentElement.style.setProperty('--desktop-titlebar-height', height + 'px');
     }
-  }
-  if (isMac) {
-    const measureCaption = () => syncTitlebarHeight().catch(reportError);
-    window.addEventListener('DOMContentLoaded', measureCaption, {once:true});
-    window.addEventListener('resize', measureCaption);
   }
   window.lineaeDesktop = {
     isMac,
     get windowControls() { return window.__TAURI__.window.getCurrentWindow(); },
-    async setTitle(filename, dirty) {
-      await invoke('set_document_title', { filename, dirty });
-      if (isMac) {
-        // The title change can precede AppKit's layout of the traffic lights.
-        await new Promise(resolve => window.requestAnimationFrame(resolve));
-        await syncTitlebarHeight();
-      }
+    async prepareTitlebar() {
+      if (!isMac) return;
+      const measureCaption = () => syncTitlebarHeight().catch(reportError);
+      await measureCaption();
+      window.addEventListener('resize', measureCaption);
     },
+    setTitle: (filename, dirty) => invoke('set_document_title', { filename, dirty }),
     onMenuAction: callback => window.__TAURI__.event.listen('lineae-menu-action', event => callback(event.payload)),
     async onCloseRequested(callback) {
       const unlisten=await window.__TAURI__.event.listen('lineae-close-requested',()=>callback());

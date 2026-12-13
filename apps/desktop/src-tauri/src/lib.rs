@@ -349,10 +349,26 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     } else {
         "index.html"
     };
+    #[cfg(target_os = "macos")]
+    let window = {
+        use tauri::utils::config::{LogicalPosition, WindowConfig};
+        // The window and WebView must share the inset. Tao restores it when
+        // changing the native title, and Wry applies it while drawing.
+        WebviewWindowBuilder::from_config(app, &WindowConfig {
+            label: "main".into(),
+            url: WebviewUrl::App(entry.into()),
+            title_bar_style: tauri::TitleBarStyle::Overlay,
+            hidden_title: true,
+            traffic_light_position: Some(LogicalPosition { x: 16.0, y: 19.0 }),
+            ..Default::default()
+        })?
+    };
+    #[cfg(not(target_os = "macos"))]
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()));
     let sessions = app.state::<tex_session::NativeTexSessions>();
     let owner = sessions.attach_window()?;
     let templates = desktop_resources(app).ok().map(|dir| dir.join("templates"));
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()))
+    let window = window
         .on_web_resource_request(move |request, response| {
             let uri = request.uri().path();
             if !uri.starts_with("/templates/") && !uri.starts_with("/assets/templates/") {
@@ -387,11 +403,6 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 include_str!("bridge.js")
             )
         });
-    #[cfg(target_os = "macos")]
-    let window = window
-        .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(16.0, 19.0));
     #[cfg(target_os = "macos")]
     let window = if native_smoke || legacy_smoke {
         // Start below the available screen size on small CI displays.

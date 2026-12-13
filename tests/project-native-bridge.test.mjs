@@ -73,21 +73,25 @@ test('native file handles read current disk bytes and forward exact write precon
  assert.equal(calls.at(-1).args.contents,original);
 });
 
-test('macOS resize refreshes the caption and ignores an older AppKit measurement',async()=>{
-  const sizes=[],writes=[],listeners={},frames=[];
-  const window={requestAnimationFrame:fn=>frames.push(fn),__TAURI_INTERNALS__:{invoke(command){
+test('macOS measures the initial caption before editing and ignores older resize measurements',async()=>{
+  const sizes=[],writes=[],listeners={};
+  const window={__TAURI_INTERNALS__:{invoke(command){
     if(command==='macos_titlebar_height')return new Promise(resolve=>sizes.push(resolve));
     return Promise.resolve();
   }},addEventListener(name,fn){listeners[name]=fn;}};
   const document={documentElement:{style:{setProperty:(name,value)=>writes.push([name,value])}}};
   vm.runInNewContext(source,{window,document,navigator:{platform:'MacIntel'},HTMLAnchorElement:class{},console});
-  const titled=window.lineaeDesktop.setTitle('draft.tex',false);
-  await new Promise(setImmediate);
-  assert.equal(sizes.length,0);
-  frames.shift()();await new Promise(setImmediate);
+  const ready=window.lineaeDesktop.prepareTitlebar();
+  assert.deepEqual(writes,[]);
+  sizes.shift()(48);
+  await ready;
+  assert.deepEqual(writes,[['--desktop-titlebar-height','48px']]);
+  await window.lineaeDesktop.setTitle('draft.tex',false);
+  assert.equal(sizes.length,0,'Renaming leaves the initial caption in place');
+  const earlier=listeners.resize();
   const resized=listeners.resize();
   assert.equal(sizes.length,2);
   sizes[1](32);await resized;
-  sizes[0](28);await titled;
-  assert.deepEqual(writes,[['--desktop-titlebar-height','32px']]);
+  sizes[0](28);await earlier;
+  assert.deepEqual(writes,[['--desktop-titlebar-height','48px'],['--desktop-titlebar-height','32px']]);
 });
