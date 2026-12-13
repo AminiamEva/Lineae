@@ -447,6 +447,9 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             handle.state::<tex_session::NativeTexSessions>().retire_window(owner);
+            if let Some(dialog) = handle.get_webview_window("tex-trust") {
+                let _ = dialog.close();
+            }
         }
     });
     Ok(window)
@@ -521,6 +524,7 @@ pub fn run() {
     ]);
     let app = builder
         .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     #[cfg(desktop)]

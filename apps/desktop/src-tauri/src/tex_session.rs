@@ -18,7 +18,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{ipc::Response, AppHandle, Emitter, State};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_dialog::DialogExt;
 mod layout_packets;
 use layout_packets::{LayoutPackets, MAX_LAYOUT};
 
@@ -1571,10 +1571,65 @@ fn update_snapshot(
     result.map_err(|problem| lock(&replacement.messages).diagnostic(problem))
 }
 
+// Only the dedicated local window can answer. Never accept approval from the editor.
+async fn confirm_compilation(app: &AppHandle, language: Option<&str>) -> tauri::Result<bool> {
+    use tauri::{Manager as _, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+    let Some(main) = app.get_webview_window("main") else { return Ok(false) };
+    let locale = match language {
+        Some("zh-CN") => "zh-CN",
+        Some("zh-Hant") => "zh-Hant",
+        _ => "en",
+    };
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let approved = Arc::new(AtomicBool::new(false));
+    let answer = approved.clone();
+    let dialog = WebviewWindowBuilder::new(app, "tex-trust", WebviewUrl::App("assets/trust/index.html".into()))
+        .parent(&main)?
+        .title("Lineae")
+        .inner_size(460.0, 264.0)
+        .center()
+        .visible(false)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .initialization_script(format!("window.trustLocale = '{locale}';"))
+        .on_navigation(|url| {
+            matches!((url.scheme(), url.host_str()),
+                ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost")))
+                && url.port().is_none()
+                && url.path() == "/assets/trust/index.html"
+        })
+        .on_document_title_changed(move |window, title| {
+            match title.as_str() {
+                "Lineae:approve" => answer.store(true, Ordering::Release),
+                "Lineae:cancel" => (),
+                _ => return,
+            }
+            let _ = window.close();
+        })
+        .build()?;
+    let sender = Mutex::new(Some(sender));
+    dialog.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            if let Some(sender) = lock(&sender).take() {
+                let _ = sender.send(approved.load(Ordering::Acquire));
+            }
+        }
+    });
+    if let Err(problem) = dialog.show() {
+        let _ = dialog.destroy();
+        return Err(problem);
+    }
+    let _ = dialog.set_focus();
+    Ok(receiver.await.unwrap_or(false))
+}
+
 #[tauri::command]
 pub async fn native_tex_open(
     app: AppHandle,
     window_owner: String,
+    language: Option<String>,
     state: State<'_, NativeTexSessions>,
     source: String,
     main_file: Option<String>,
@@ -1593,17 +1648,9 @@ pub async fn native_tex_open(
     if let Some(old) = old {
         blocking(move || { let _worker = worker; old.terminate(); Ok(()) }).await?;
     } else { drop(worker); }
-    if !snapshot.is_lineae_blank_page() {
-        let (sender, receiver) = tokio::sync::oneshot::channel();
-        let dialog_app = app.clone();
-        app.run_on_main_thread(move || dialog_app.dialog().message("Compile this project with native LuaLaTeX?\n\nOnly continue if you trust its source and included project assets. LuaLaTeX can execute Lua and access or change files with your account's permissions, even without shell escape. The temporary snapshot is not a security sandbox.")
-            .title("Trust native TeX source")
-            .buttons(MessageDialogButtons::OkCancelCustom("Trust and compile".into(), "Cancel".into()))
-            .show(move |approved| { let _ = sender.send(approved); }))
-            .map_err(|e| error("trust_dialog", format!("Cannot show native TeX trust dialog: {e}")))?;
-        if !receiver.await.map_err(|_| error("trust_canceled", "Native TeX trust dialog was closed."))? {
-            return Ok(None);
-        }
+    if !snapshot.is_lineae_blank_page() && !confirm_compilation(&app, language.as_deref()).await
+        .map_err(|e| error("trust_dialog", format!("Cannot show native TeX trust dialog: {e}")))? {
+        return Ok(None);
     }
     let manager = state.0.clone();
     let worker = {
