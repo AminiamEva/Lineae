@@ -78,9 +78,10 @@ test('UI constants complete', () => {
   assert.equal(MATH_SIZES.length, 4);
 });
 
-test('math colors use xcolor HTML values and strip the optional model', () => {
-  assert.equal(setMathColor('a', '#00ff00'), '\\textcolor[HTML]{00FF00}{a}');
+test('math colors use the MathLive #hex form and strip the optional model', () => {
+  assert.equal(setMathColor('a', '#00FF00'), '\\textcolor{#00ff00}{a}');
   assert.equal(setMathColor('\\textcolor[HTML]{00FF00}{a}', 'red'), '\\textcolor{red}{a}');
+  assert.equal(setMathColor('\\textcolor{#00ff00}{a}', 'red'), '\\textcolor{red}{a}');
   assert.equal(setMathColor('\\textcolor{red}{a}', null), 'a');
   assert.ok(!LATEX_COLORS.includes('lightblue'), 'undefined xcolor names are not offered');
 });

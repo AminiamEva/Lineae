@@ -180,6 +180,9 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-image .document-caption-text:empty::before { content:attr(data-placeholder); opacity:.35; }
 .document-image .document-caption-text:focus { background:var(--lineae-hover); }
 .document-image { position:relative; }
+/* Paginated paragraphs can be translated over the float's invisible line boxes. */
+.document-image[data-wrap="true"] { z-index:1; }
+.document-image-locate { max-inline-size:100%; overflow-wrap:anywhere; }
 .document-image.ProseMirror-selectednode { outline:2px solid var(--lineae-focus); outline-offset:2px; }
 .document-image.is-cropping .image-resize-handle { display:none; }
 .image-crop-layer { position:absolute; inset:0; z-index:9; pointer-events:none; }

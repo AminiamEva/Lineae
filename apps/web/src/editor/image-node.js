@@ -435,6 +435,7 @@ export const DocumentImage = Node.create({
       });
       const button=document.createElement('button');
       button.type='button';
+      button.className='document-image-locate';
       const caption=document.createElement('figcaption');
       const captionLabel=document.createElement('span');
       captionLabel.className='document-caption-label';
@@ -662,8 +663,8 @@ export const DocumentImage = Node.create({
         dom.dataset.resourceState=resourceState;
         image.hidden=resourceState!=='ready';
         button.hidden=resourceState==='ready';
-        resourceStatus.hidden=resourceState==='ready';
-        const labels={missing:['资源缺失：','Missing image resource: '],loading:['正在加载图片：','Loading image: '],
+        resourceStatus.hidden=resourceState==='ready'||resourceState==='missing';
+        const labels={loading:['正在加载图片：','Loading image: '],
           error:['无法读取图片：','Cannot decode image: '],unsupported:['资源已保留，无法预览：','Resource retained; preview unavailable: ']};
         const label=labels[resourceState];
         if(label)localizedLabel(resourceStatus,label[0]+node.attrs.path,label[1]+node.attrs.path);

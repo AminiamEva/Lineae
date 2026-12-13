@@ -1,4 +1,4 @@
-import {createFontMeasurement,fontMeasurementStyle,mathFontContract,xeMathLayout12,xeMathWidth12} from './font-measurement.mjs';
+import {createFontMeasurement,fontMeasurementStyle,mathFontContract,xeMathLayout12,xeMathWidth12,xeSmallMathUnitWidth} from './font-measurement.mjs';
 import {layoutScale,lineBoxAscent} from './layout-geometry.js';
 import {fandolPairs} from './fandol-pairs.mjs';
 import {fandolPunctuation} from './fandol-punctuation.mjs';
@@ -164,6 +164,7 @@ function naturalLineAscent(element,probe){
 function prepareTokens(editor,node,start,element,options,profile,metric,lineWidth,computed=getComputedStyle(element),zoom=layoutScale(element.closest('.document-page'))){
   const runs=[],atoms=new Map();let text='';
   const style=fontMeasurementStyle(computed);
+  const smallTable=profile.engine==='xelatex'&&!options.mathFont&&element.closest('table[data-table-font-size="small"]');
   const styles=new Map([[element,style]]);
   node.forEach((child,offset)=>{
     const from=start+1+offset;
@@ -193,6 +194,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       const mathLayout=profile.engine==='xelatex'&&math&&!(options.cjkMath&&containsCjk(child.attrs.latex))
         ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize),options.mathFont):null;
       atoms.set(text.length,{from,kind:child.type.name,simpleMath:math&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,
+        smallMath:smallTable&&math?child.attrs.latex:null,
         width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});
       text+='\ufffc'.repeat(child.nodeSize);
     }
@@ -261,7 +263,13 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         }
       }
       if(value==='\ufffc'){
-        const atom=atoms.get(at);if(atom)emit({type:'box',width:atom.mathWidth??atom.width/zoom,stretch:atom.mathStretch,shrink:atom.mathShrink,from,to:from+atom.size,simpleMath:metric&&atom.simpleMath,mathWidth:atom.mathWidth});
+        const atom=atoms.get(at);
+        if(atom){
+          const smallWidth=atom.smallMath?xeSmallMathUnitWidth(atom.smallMath,em,unit=>measure(unit,local)):null;
+          const mathWidth=smallWidth??atom.mathWidth;
+          emit({type:'box',width:mathWidth??atom.width/zoom,stretch:atom.mathStretch,shrink:atom.mathShrink,
+            from,to:from+atom.size,simpleMath:metric&&atom.simpleMath,mathWidth,smallWidth});
+        }
         if(profile.engine==='xelatex'&&atom?.kind==='math')spaceFactor=1000;
         if(!metric&&atom?.kind==='math'&&cjkChar(pieces[n+1]?.[0]??'')){
           const localEm=parseFloat(local.fontSize)||em;
@@ -1258,7 +1266,7 @@ export function installParagraphLayout(editor,profile){
           sameWrap=previousWrap?.geometry===geometry&&previousWrap.outgoing===outgoing;
           wrapContexts.set(node,{incoming,geometry,outgoing});
         }
-        if(!paragraph && plan.lines.length===1&&!containsCjk(node.textContent)){
+        if(!paragraph && plan.lines.length===1&&!containsCjk(node.textContent)&&!items.some(item=>item.smallWidth!=null)){
           if(active.length)consume(1);
           return;
         }

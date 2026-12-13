@@ -2573,6 +2573,9 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
   let translation = 0;
   let pageIndex = 0;
   let fragmentStart = 0;
+  const elastic=blocks.some(block=>block.shrinkBefore>0);
+  const allocation=elastic?[]:null;
+  let pageStartIndex=0,shrink=0;
   // Footnote insertions consume page height at the bottom of the page where
   // their reference line lands. A note taller than one page carries the
   // remaining height to following pages through footnoteSplit.
@@ -2626,6 +2629,8 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
       bottom += space;
       groupBottom += space;
       breaks.push({ index, space, page: pageIndex + 1 });
+      pageStartIndex=index;
+      shrink=0;
     }
 
     // After an oversized block, resume at the next body rather than placing
@@ -2641,8 +2646,10 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
     // A display's trailing depth hangs into the margin (TeX breaks at
     // \postdisplaypenalty, before \belowdisplayskip), so admit `hang` more
     // than an ordinary line.
-    if ((canMove || block.atomicTable) && top > bodyTop + tolerance &&
-        groupBottom + pageFootnote + ownFootnote > bodyBottom + tolerance + (block.hang ?? 0)) {
+    const overflow=groupBottom+pageFootnote+ownFootnote-bodyBottom-tolerance-(block.hang??0);
+    const available=shrink+(index>pageStartIndex?(block.shrinkBefore??0):0);
+    const reduction=elastic&&overflow>0&&overflow<=available?overflow:0;
+    if ((canMove || block.atomicTable) && top > bodyTop + tolerance && overflow>0&&!reduction) {
       // Move a keep-with-previous chain as a unit when it fits on the next
       // page. This covers display formulas and the first two lines of a
       // paragraph without changing the editable document.
@@ -2667,10 +2674,20 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
       top += space;
       bottom += space;
       breaks.push({ index: breakIndex, space, page: pageIndex + 1 });
+      pageStartIndex=breakIndex;
+      shrink=0;
+      if(elastic)for(let moved=breakIndex;moved<index;moved++){
+        if(moved>breakIndex)shrink+=blocks[moved].shrinkBefore??0;
+        allocation[moved]={page:pageIndex,shrink,reduction:0};
+      }
     }
 
     if(block.minimumRemaining)fragmentStart=pageIndex;
     translations[index] = translation;
+    if(elastic){
+      if(index>pageStartIndex)shrink+=block.shrinkBefore??0;
+      allocation[index]={page:pageIndex,shrink,reduction};
+    }
     addFootnotes(block, pageIndex);
 
     // A single table, image, or paragraph can be taller than the body. Do not
@@ -2679,11 +2696,34 @@ export function planPagination(blocks, { pageHeight, pageGap, marginTop, marginB
       // An overfull tabular occupies one sheet. Its overflow stays editable in
       // the table viewport; the following block starts on the following sheet.
       pageIndex++;
+      pageStartIndex=index+1;
+      shrink=0;
       translation=pageIndex*pitch+marginTop-next.top;
       continue;
     }
     if (block.atomicTable) continue;
-    while (bottom > pageIndex * pitch + pageHeight - marginBottom + tolerance) pageIndex++;
+    while (bottom-reduction > pageIndex * pitch + pageHeight - marginBottom + tolerance +
+        (elastic?(block.hang??0):0)){
+      pageIndex++;
+      pageStartIndex=index+1;
+      shrink=0;
+    }
+  }
+
+  // Share the required shrink across the glues that remain on each page.
+  // A keep chain moved to the following page uses that page's own budget.
+  if(elastic){
+    for(let start=0;start<allocation.length;){
+      let end=start+1,reduction=allocation[start].reduction;
+      while(end<allocation.length&&allocation[end].page===allocation[start].page){
+        reduction=Math.max(reduction,allocation[end].reduction);
+        end++;
+      }
+      const available=allocation[end-1].shrink;
+      if(available&&reduction)for(let index=start;index<end;index++)
+        translations[index]-=Math.min(1,reduction/available)*allocation[index].shrink;
+      start=end;
+    }
   }
 
   let lastFootnotePage = pageIndex;
