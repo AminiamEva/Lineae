@@ -21,7 +21,9 @@
 
 ## 為什麼要做 Lineae？
 
-用 LaTeX 寫論文時，常常要等到編譯完才知道公式、段落或圖片排得好不好。Lineae 希望讓使用者直接在排版後的文件上修改內容，同時保留原生的 `.tex` 檔案。我們正在開發的重點，是讓編輯畫面儘可能接近 TeX 的實際輸出。
+Lineae 是面向學術寫作與技術文件的視覺化 LaTeX 編輯器，將文書處理軟體的操作方式帶入數學文件，直接讀寫原生 `.tex` 檔案。
+
+Lineae 將 TeX 排版融入編輯畫面，結合頁面內直接編輯、原生 LaTeX 原始碼與即時排版。
 
 ## 主要功能
 
@@ -67,17 +69,31 @@
 
 內建多語言範本與本機縮圖。桌面啟動畫面提供新建文件、最近文件及既有專案。
 
+[支援的 LaTeX 指令（英文）](docs/supported-commands.md)
+
 ## 相關編輯器比較
 
-[完整功能比較表（英文）](README.md#comparison-with-related-editors)
+| 功能 | Lineæ | Overleaf | TeXmacs | LyX | Texpile |
+| --- | --- | --- | --- | --- | --- |
+| 原生 `.tex` 支援 | ✅ | ✅ | ❌ 僅匯入與匯出 | ❌ 僅匯入與匯出 | ✅ |
+| 即時排版回饋 | ✅ | 🟡 自動重新編譯，非逐次輸入排版 | ✅ 原生即時排版，非 LaTeX 輸出 | 🟡 WYSIWYM，部分元素即時預覽 | ✅ |
+| 直接在排版頁面編輯 | ✅ | ❌ | ✅ | ❌ | ❌ |
+| 視覺化內容編輯 | ✅ | 🟡 獨立視覺化編輯區 | ✅ | ✅ | 🟡 流式內文編輯；數學式等結構使用專用編輯器 |
+| 非 LaTeX 使用者的易用性 | ✅ | 🟡 基本編輯容易上手，進階功能需要 LaTeX 知識 | ✅ | 🟡 需熟悉操作介面 | ✅ |
+| 多 TeX 引擎支援 | 🟡 XeLaTeX 與 LuaLaTeX 大致完善；pdfLaTeX 開發中 | ✅ | ❌ 獨立排版引擎 | ✅ | ✅ 即時預覽僅支援 LuaLaTeX |
+| LaTeX 巨集套件支援 | 🟡 支援巨集套件編譯，視覺化編輯範圍有限 | ✅ | ❌ 獨立文件模型與排版引擎 | 🟡 支援巨集套件，原生視覺化編輯範圍有限 | 🟡 支援巨集套件編譯，視覺化編輯範圍有限 |
+| 專案成熟度 | 🟡 新興專案，持續開發中 | ✅ 成熟的主流線上 LaTeX 編輯器 | ✅ | ✅ | 🟡 |
+| 網頁版 | ✅ | ✅ | ❌ | ❌ | 🟡 協作工作階段支援瀏覽器編輯 |
+| 多人即時協作 | ▶️ 規劃中 | ✅ | 🟡 實驗性支援 | ❌ | ✅ |
+| 本機離線使用 | ✅ | 🟡 需自行架設 | ✅ | ✅ | ✅ |
+
+✅ 支援／成熟 · 🟡 部分支援、有限支援或開發中 · ❌ 不支援 · ▶️ 規劃中
 
 ## 開始使用
 
 **網頁版：** 直接前往 [lineae.aminiam.com](https://lineae.aminiam.com/) 即可使用。
 
-**桌面版：** 可在 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下載 Windows x64 與 macOS（Apple 晶片）版本。功能與安裝需求請參閱各版本的發行說明。早期安裝套件可能未經正式簽署，網頁版與桌面版支援的算圖及編譯功能也可能不同。
-
-[macOS 安裝指南](docs/macos-distribution.md#install-and-verify-on-a-mac)
+**桌面版：** 從 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下載 Windows x64 或 macOS Apple 晶片版本。參見 [macOS 安裝指南](docs/macos-distribution.md#install-and-verify-on-a-mac)。
 
 ## 架構
 
