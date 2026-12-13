@@ -201,6 +201,9 @@ function fixture(){
 }
 test('canonical source byte ranges preserve equal text, blanks, CRLF and non-BMP characters',()=>{
   const {view,elements,source}=fixture();
+  const terminated=source.replace(/([^\n])\n\n(?=[^\\])/g,'$1\\par\n\n');
+  const explicit=richSourceMap(view,{path:file,source:terminated}).get(file);
+  assert.deepEqual(explicit.map(e=>Buffer.from(terminated).subarray(e.start,e.end).toString()),['rj','rj','中文𝔸','22']);
   const map=richSourceMap(view,{path:file,source});
   const entries=map.get(file),bytes=Buffer.from(source);
   assert.deepEqual(entries.map(e=>e.element),[0,3,4,5].map(i=>elements[i]));

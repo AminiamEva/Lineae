@@ -505,7 +505,7 @@ async function testDesktopDocument(browser, origin, initial) {
     const blankOwners=published.spans.filter(span=>{
       const body=Buffer.from(liveSource).subarray(span.range.start,span.range.end).toString().trim();
       return span.range.end>firstBlankByte && span.range.start<Buffer.byteLength(liveSource.slice(0,match.indices.groups.edited[0])) &&
-        body==='\\strut{}';
+        body==='\\strut{}\\par';
     });
     assert.equal(blankOwners.length,2);
     const blankRows=blankOwners.map(span=>published.placements.find(p=>p.par_id===span.id)?.fragments[0]);
@@ -576,7 +576,7 @@ async function testDesktopDocument(browser, origin, initial) {
     },beforeReload,{timeout:60000});
     assert.equal(seen.at(-1).command,'native_tex_open','Opening a file creates an isolated host session');
     assert.equal(liveSource,saved,'Reopened source matches the saved bytes');
-    const restored=await paperPoint('rj!');
+    const restored=await paperPoint('rj!\\par');
     await page.mouse.click(restored.x,restored.y);
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj!',null,{timeout:15000});

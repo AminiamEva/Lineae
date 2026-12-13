@@ -1,5 +1,5 @@
 import {parseDocument} from '../../../latex/document.mjs';
-import {importBlocks,serialize} from '../../editor/latex-codec.js';
+import {importBlocks,serialize,paragraphTerminator} from '../../editor/latex-codec.js';
 
 // All offsets originate in the source being sent to rtex. DOM and ProseMirror
 // positions belong to this snapshot only. Empty editing paragraphs have no ink.
@@ -14,14 +14,17 @@ function serializedBlock(node) {
 function generatedBlocks(source, doc) {
   const parsed = parseDocument(source);
   if (!parsed) return [];
+  const explicit=source.includes('\\par\n\n');
   const blocks = [];
   let body = '';
   doc.forEach((node, _, index) => {
-    const raw = serializedBlock(node);
+    const value=serializedBlock(node);
+    const raw = value.trimEnd();
     blocks.push({from:body.length, to:body.length + raw.length, raw, index, count:1});
-    body += raw;
-    if (node.type.name === 'raw' && index + 1 < doc.childCount && !/(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(raw)) {
-      const ending=raw.match(/\r?\n[ \t]*$/)?.[0];
+    body += explicit && node.type.name==='paragraph' && doc.maybeChild(index+1)?.type.name==='paragraph'
+      ? paragraphTerminator(value) : value;
+    if (node.type.name === 'raw' && index + 1 < doc.childCount && !/(?:\r?\n)[ \t]*(?:\r?\n)[ \t]*$/.test(value)) {
+      const ending=value.match(/\r?\n[ \t]*$/)?.[0];
       body+=ending?(ending.startsWith('\r\n')?'\r\n':'\n'):'\n\n';
     }
   });

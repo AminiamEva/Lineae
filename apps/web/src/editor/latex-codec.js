@@ -182,13 +182,17 @@ function listOptionText(node, kind) {
   return (node.attrs?.extraOptions ?? []).join(',');
 }
 
+export function paragraphTerminator(value) {
+  return value.trim() ? value.replace(/\n\n$/, '\\par\n\n') : value;
+}
+
 export function serialize(node, options) {
   const content = (node.content??[]).some(child=>child.marks?.some(mark=>mark.type==='latexStyle'))
     ? styledInline(node.content)
     : (node.content ?? []).map((child,index,children) => {
     const value=canonicalChild(node,child,index,children);
     if(options?.explicitParagraphs && node.type==='doc' && child.type==='paragraph' &&
-        children[index+1]?.type==='paragraph' && value.trim())return value.replace(/\n\n$/, '\\par\n\n');
+        children[index+1]?.type==='paragraph')return paragraphTerminator(value);
     return value;
   }).join('');
   if (node.type === 'text') {
