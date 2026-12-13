@@ -1,7 +1,7 @@
 {
   "name": "@lineae/desktop",
   "private": true,
-  "version": "0.2.9-c.1",
+  "version": "0.2.9-d",
   "description": "Lineae desktop shell (Tauri 2)",
   "scripts": {
     "stage": "node scripts/stage.mjs",
