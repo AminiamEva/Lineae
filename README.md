@@ -71,6 +71,26 @@ Organise documents and their resources, work with multiple source files, and ins
 
 [Supported LaTeX commands (中文)](docs/supported-commands.md)
 
+## Comparison with related editors
+
+| Feature | Lineæ | Overleaf | TeXmacs | LyX | Texpile |
+| --- | --- | --- | --- | --- | --- |
+| Native `.tex` support | ✅ | ✅ | ❌ Import/export only | ❌ Import/export only | ✅ |
+| Real-time typesetting feedback | ✅ | 🟡 Automatic recompilation rather than per-keystroke typesetting | ✅ Native real-time typesetting, not LaTeX output | 🟡 WYSIWYM with instant previews of selected elements | ✅ |
+| Direct editing on the typeset page | ✅ | ❌ | ✅ | ❌ | ❌ |
+| Direct visual content editing | ✅ | 🟡 Separate visual editor | ✅ | ✅ | 🟡 Flowing body text; dedicated editors for equations and other structures |
+| Ease of use for non-LaTeX users | ✅ | 🟡 Accessible basic editing; advanced features require LaTeX knowledge | ✅ | 🟡 Some familiarity with the interface required | ✅ |
+| Multiple TeX engines | 🟡 XeLaTeX and LuaLaTeX largely supported; pdfLaTeX in development | ✅ | ❌ Independent typesetting engine | ✅ | ✅ Live preview limited to LuaLaTeX |
+| LaTeX package support | 🟡 Packages can be compiled; limited visual editing coverage | ✅ | ❌ Independent document model and typesetting engine | 🟡 Packages supported; limited native visual editing coverage | 🟡 Packages can be compiled; limited visual editing coverage |
+| Project maturity | 🟡 Early-stage project in active development | ✅ Established mainstream online LaTeX editor | ✅ | ✅ | 🟡 |
+| Web edition | ✅ | ✅ | ❌ | ❌ | 🟡 Browser editing in collaborative sessions |
+| Real-time collaboration | ▶️ Planned | ✅ | 🟡 Experimental | ❌ | ✅ |
+| Local offline use | ✅ | 🟡 Requires self-hosting | ✅ | ✅ | ✅ |
+
+✅ Supported / established · 🟡 Partial, limited or developing · ❌ Not supported · ▶️ Planned
+
+The comparison describes editing capabilities rather than guaranteeing exact agreement with compiled output. Lineae is in active development; available features may differ between builds and editions.
+
 ## Getting started
 
 **Web.** Try Lineae at [lineae.aminiam.com](https://lineae.aminiam.com/).
