@@ -56,10 +56,10 @@
    "koma": null,
    "className": "artikel3",
    "classSize": 10,
-   "paragraphIndent": "14.9440pt",
-   "paragraphSpacing": null,
+   "paragraphIndent": "0.0000pt",
+   "paragraphSpacing": "5.9776pt",
    "titlepageEnabled": false,
-   "headings": null,
+   "headings": {"part":14.4,"section":12,"subsection":10},
    "chapter": null
   },
   "D256": {

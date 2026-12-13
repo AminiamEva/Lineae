@@ -59,6 +59,8 @@ export function headingOutline(doc) {
     }
     if (command === 'book') return (profile.names.book || 'Book') + ' ' + number;
     if (command === 'chapter') {
+      // tufte-latex labels heads and TOC entries with the bare \thechapter.
+      if (profile.chapterLabelNumber) return number;
       // ctex appendices environments print the chapter through
       // \CTEXthechapter (第一章) even though sections number A.1; the
       // permanent \appendix command still prints 「附录 A」.
@@ -132,10 +134,11 @@ export function headingOutline(doc) {
     const headingLabel = displayLabel(command, number);
     const insideAppendixEnvironment = extra.appendixEnvironment ?? appendixEnvironment;
     // KOMA's headings key selects the optional argument per channel; its
-    // numbers key appends \autodot to every level but part.
+    // numbers key appends \autodot to every level but part. mwrep formats
+    // every \the... with a trailing period (mwrep.cls).
     const komaHeadings = profile.koma?.headings;
     const short = shortTitle ?? null;
-    const komaNumber = profile.koma?.numbers?.endPeriod && command !== 'part' ? '.' : '';
+    const komaNumber = (profile.koma?.numbers?.endPeriod || profile.numberEndPeriod) && command !== 'part' ? '.' : '';
     items.push({
       level: index + 1,
       depth,
@@ -164,8 +167,10 @@ export function headingOutline(doc) {
         ? (chinese.ctexset[command + '/aftername'] ?? '\\quad') : null,
       // KOMA without chapterprefix prints the chapter number inline with the
       // title; standard classes and chapterprefix=true keep the block label.
-      // memoir's article option inlines the chapter head too (memoir.cls:3044).
+      // memoir's article option inlines the chapter head too (memoir.cls:3044),
+      // and mwrep never prints a label word at all.
       chapterLabel: ['chapter', 'book'].includes(command) && headingLabel &&
+        profile.chapterHeadLabel !== false &&
         (!komaHeadings || komaHeadings.chapterPrefix) &&
         !(command === 'chapter' && profile.memoir?.article)
         ? (ctexClass && appendixEnvironment ? appendix.appendixname + ' ' + headingLabel : headingLabel) + komaNumber : null,

@@ -963,7 +963,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // no interline glue before the label line, so the head rises by that grid.
     // The label line is one 0.69444em ascender ("Chapter 1" in LM bold).
     const chapterFloat=xelatexHeadings?.chapter&&profile.pageLayout?.twocolumn
-      ?chapterTopSkip+Number(xelatexHeadings.chapter.labelBaseline)-.69444*Number(xelatexHeadings.chapter.labelSize)
+      ?chapterTopSkip+Number(xelatexHeadings.chapter.labelBaseline??xelatexHeadings.chapter.baseline)-.69444*Number(xelatexHeadings.chapter.labelSize??xelatexHeadings.chapter.size)
       :0;
     page.style.setProperty('--tex-chapter-top-padding',(55+chapterTopSkip-chapterFloat)*texPx+'px');
     page.style.setProperty('--tex-chapter-label-size',(chapterSize===12?24.88:20.74)*texPx+'px');
@@ -995,12 +995,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
           page.style.setProperty('--tex-chapter-label-size',cssPt(values.labelSize));
           page.style.setProperty('--tex-chapter-label-line-height',cssPt(values.labelBaseline));
         }
-        if(values.labelGap)page.style.setProperty('--tex-chapter-label-gap',cssPt(values.labelGap));
+        if(values.labelGap!=null)page.style.setProperty('--tex-chapter-label-gap',cssPt(values.labelGap));
         else page.style.removeProperty('--tex-chapter-label-gap');
-        if(profile.titleStyles){
+        {
           const selector=`.document-page[data-engine="xelatex"] .ProseMirror :is(h1,h2,h3,h4)[data-heading-command="${command}"]:not([data-heading-style="true"])`;
           const styles=[];
-          const title=profile.titleStyles.styles[command];
+          const title=profile.titleStyles?.styles[command];
           const titleSize=title?.size??values.size,titleBaseline=title?.baseline??values.baseline;
           if(title&&(title.size!==values.size||title.baseline!==values.baseline))
             styles.push('font-size:'+cssPt(titleSize),'line-height:'+cssPt(titleBaseline));

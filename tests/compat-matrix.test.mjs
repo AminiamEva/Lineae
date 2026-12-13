@@ -180,6 +180,9 @@ const EXPECTED_MIXED = new Set([
   'xelatex-2b/memoir-book.tex',
   'xelatex-2b/memoir-matter.tex',
   'xelatex-2b/memoir-openany.tex',
+  'xelatex-2b/step11-tufte-book.tex',      // \sidenote bodies stay Raw without a margin-note editor
+  'xelatex-2b/step11-tufte-handout.tex',   // same Raw sidenote boundary
+  'xelatex-2b/step11-tufte-sidenote.tex',  // bbox fixture: the sidenote line itself is Raw
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics

@@ -16,7 +16,8 @@ export function isChapteredClass(className) {
 // the standard chaptered 2 / article 3 depths; depths here override that.
 const CLASS_DEFAULTS = {
   scrbook: {openRight: true, twoside: true},
-  scrguide: {openRight: true, twoside: true},
+  // scrguide.cls selects oneside/openany for the free version.
+  scrguide: {openRight: false, twoside: false},
   memoir: {openRight: true, twoside: true, secnumdepth: 1, tocdepth: 1},
   'tufte-book': {openRight: true, twoside: true, secnumdepth: -1, tocdepth: 0},
   'tufte-handout': {openRight: true, twoside: true, secnumdepth: -1},
@@ -68,6 +69,15 @@ const MEMOIR_LAYOUT_OPTIONS=new Set(['oneside','twoside','onecolumn','twocolumn'
 const MEMOIR_PAPER_OPTIONS=new Set(['a3paper','b5paper','a6paper','executivepaper']);
 const CTEX_OPTION_KEYS=new Set(['scheme','zihao','heading','linespread','autoindent','punct','space','fontset','linestretch']);
 const CTEX_CLASSES={ctexart:'article',ctexrep:'report',ctexbook:'book'};
+// artikel3.cls declares these options itself; `uctitle` is advertised in its
+// ExecuteOptions but never declared, and openbib stays Source.
+const ARTIKEL3_OPTIONS=new Set(['10pt','11pt','12pt','a4paper','a5paper','b5paper','letterpaper','legalpaper','executivepaper','landscape','oneside','twoside','draft','final','titlepage','notitlepage','voorwerk','geenvoorwerk','oldtoc','titlecentered','onecolumn','twocolumn','leqno','fleqn']);
+// mwrep.cls implements only 10/11/12pt (10dd is not a size it accepts); its
+// paper, column, title and heading options are all declared.
+const MWREP_OPTIONS=new Set(['10pt','11pt','12pt','a4paper','a5paper','a6paper','b4paper','b5paper','b6paper','letterpaper','legalpaper','executivepaper','landscape','wide','withmarginpar','withoutmarginpar','oneside','twoside','draft','final','titlepage','notitlepage','openright','openany','onecolumn','twocolumn','leqno','fleqn','rmheadings','sfheadings','floatssmall','floatsnormalsize','authortitle','titleauthor','indentfirst','noindentfirst']);
+// tufte-latex declares exactly these; a size or other paper token is a warned
+// no-op in tufte-common.def, so it stays diagnosed instead of consumed.
+const TUFTE_OPTIONS=new Set(['letterpaper','a4paper','b5paper','symmetric','twoside','titlepage','notitlepage']);
 // The typearea keys the local page model interprets (step 3); every other
 // KOMA key (parskip=, headings=, titlepage, ...) stays diagnosed until its step.
 const KOMA_TYPEAREA_OPTIONS=new RegExp('^(?:'+
@@ -102,7 +112,8 @@ export function komaTextProfile(options=[],className=''){
   if(!KOMA_SECTION_CLASSES.has(base))return null;
   const chaptered=/^(?:scrbook|scrreprt|scrguide)$/.test(base);
   const koma={
-    headings:{size:'big',chapterPrefix:false,optionToToc:true,optionToHead:true},
+    // scrguide.cls passes headings=small,optiontoheadandtoc,captions=tableabove.
+    headings:{size:base==='scrguide'?'small':'big',chapterPrefix:false,optionToToc:true,optionToHead:true},
     parskip:'off',
     titlepage:chaptered,
     numbers:{endPeriod:false},
@@ -154,8 +165,9 @@ function supportedOption(option,className){
   if(KOMA_CLASSES.has(base))return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option)||KOMA_TYPEAREA_OPTIONS.test(option)||(base==='scrguide'&&LANGUAGE_OPTIONS.has(option))||
     (KOMA_SECTION_CLASSES.has(base)&&KOMA_TEXT_OPTIONS.test(option))||/^version\s*=\s*(?:last|first|\d+(?:\.\d+)*)$/i.test(option);
   if(base==='memoir')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||MEMOIR_PAPER_OPTIONS.has(option)||MEMOIR_LAYOUT_OPTIONS.has(option)||option==='article'||option==='extrafontsizes';
-  if(base==='tufte-book'||base==='tufte-handout')return LAYOUT_OPTIONS.has(option)||PAPER_OPTIONS.has(option);
-  if(base==='mwrep'||base==='artikel3')return EXTENDED_SIZES.has(option)||PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option)||BOOK_OPTIONS.has(option);
+  if(base==='tufte-book'||base==='tufte-handout')return TUFTE_OPTIONS.has(option);
+  if(base==='artikel3')return ARTIKEL3_OPTIONS.has(option);
+  if(base==='mwrep')return MWREP_OPTIONS.has(option);
   if(!['article','report','book','extarticle','extbook'].includes(base))return false;
   if((base.startsWith('ext')?EXTENDED_SIZES:STANDARD_SIZES).has(option))return true;
   if(PAPER_OPTIONS.has(option)||LAYOUT_OPTIONS.has(option))return true;
@@ -214,6 +226,15 @@ export function counterProfile(preamble='',engine){
     const version=options.map(option=>/^version\s*=\s*(.+)$/i.exec(option)).find(Boolean)?.[1]?.trim()??null;
     profile.letter={lco:options.filter(option=>LETTER_LCO_OPTIONS.has(option)),visualize:options.includes('visualize'),version};
   }
+  // mwrep formats \thechapter. etc. and its \@makechapterhead prints the
+  // number inline with no "Chapter" word (mwrep.cls section formatting).
+  if(String(className).trim().toLowerCase()==='mwrep'){
+    profile.numberEndPeriod=true;
+    profile.chapterHeadLabel=false;
+  }
+  // tufte-latex heads and TOC entries print the bare number; the titlesec
+  // label is \itshape\huge\thechapter (tufte-common.def:1613-1619, 1682-1688).
+  if(String(className).trim().toLowerCase().startsWith('tufte-'))profile.chapterLabelNumber=true;
   for(const command of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)){
     const name=command[1]??command[2],value=group(source,command.index+command[0].length)?.value;
     if(value===undefined)continue;

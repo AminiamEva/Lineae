@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {copyFileSync,existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
@@ -21,7 +22,7 @@ import {buildTocModel,tocbasicProfile,resolveListStyle} from '../apps/web/latex/
 import {readGlobalColumns} from '../apps/web/latex/columns.mjs';
 import {readOptionList,packageDeclarations} from '../apps/web/latex/packages.mjs';
 import {parseEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
-import {typeareaRegisters,memoirRegisters} from '../apps/web/latex/typearea.mjs';
+import {typeareaRegisters,memoirRegisters,scrguideRegisters,classPageRegisters} from '../apps/web/latex/typearea.mjs';
 import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
 import {readPageFurniture,pageFurnitureText,scrHeadingMarks} from '../apps/web/latex/page-furniture.mjs';
 import {readPageSetup,writePageSetup,PAGE_PAPERS} from '../apps/web/latex/geometry.mjs';
@@ -157,7 +158,7 @@ const step2=[
   ['D046','scrreprt',null,{chapters:true,openRight:false,twoside:false,secnumdepth:2,tocdepth:2}],
   ['D226','memoir','article',{chapters:true,secnumdepth:1}],
   ['D236','mwrep',null,{chapters:true,secnumdepth:2,tocdepth:2}],
-  ['D271','scrguide','english',{chapters:true,openRight:true,twoside:true}],
+  ['D271','scrguide','english',{chapters:true,openRight:false,twoside:false}],
   ['D272','scrguide','ngerman',{chapters:true,language:'german'}],
   ['D288','thesis','12pt,a4paper',{chapters:false}],
   ['D289','tufte-book',null,{chapters:true,secnumdepth:-1,tocdepth:0}],
@@ -221,7 +222,8 @@ test('step 2 classes compile part/chapter/section samples',{skip:!haveXeLaTeX()}
 // \f@size (pt). The fixture stores the exact sources and register values.
 const layoutFixture=JSON.parse(readFileSync(fixture('step3-layout.json'),'utf8'));
 const komaFixture=JSON.parse(readFileSync(fixture('step5-koma.json'),'utf8'));
-const registersFor=source=>(/\\documentclass(?:\[[^\]]*\])?\{memoir\}/.test(source)?memoirRegisters:typeareaRegisters)(source);
+const step11Fixture=JSON.parse(readFileSync(fixture('step11-classes.json'),'utf8'));
+const registersFor=source=>classPageRegisters(source);
 
 test('step 3 KOMA/memoir page registers match the measured XeLaTeX layout',()=>{
   const {rows,oracle}=layoutFixture;
@@ -1795,3 +1797,290 @@ print(json.dumps(out))
       assert.ok(hasRect('letter-visualize',rect),'visualize frame '+rect);
   }finally{rmSync(directory,{recursive:true,force:true});}
 });
+
+// Step 11 book/article variants: artikel3 (ntgclass), mwrep (mwcls), the
+// doc-only scrguide manual class, tufte-book/tufte-handout, and the corpus
+// `thesis` class that has no available definition. The oracle rows were
+// probed on XeLaTeX 2026; provenance hashes pin the class files.
+const step11Css=sp=>`${(sp/65536*72/72.27).toFixed(4)}pt`;
+
+test('step 11 class registers reproduce the measured XeLaTeX rows',()=>{
+  const IN=4736286;
+  for(const [id,source] of Object.entries(step11Fixture.rows)){
+    const row=step11Fixture.oracle[id],registers=registersFor(source);
+    assert.ok(registers&&!registers.diagnostics.length,id+' registers');
+    const [paperWidth,paperHeight]=row.paper.split('/').map(Number);
+    assert.equal(registers.paper,row.paperName,id+' paper');
+    assert.equal(registers.paperWidth,paperWidth,id+' paper width');
+    assert.equal(registers.paperHeight,paperHeight,id+' paper height');
+    assert.equal(registers.twoside,!!row.twoside,id+' twoside');
+    assert.equal(registers.twocolumn,!!row.twocol,id+' twocolumn');
+    for(const [key,value] of Object.entries({textWidth:row.tw,textHeight:row.th,
+      oddsidemargin:row.odem,evensidemargin:row.edem,topmargin:row.tm,headHeight:row.hh,
+      headSep:row.hs,footSkip:row.fs,marginparwidth:row.mpw,marginparsep:row.mps,columnSep:row.cs}))
+      assert.equal(registers[key],value,id+' '+key);
+    const left=IN+row.odem,top=IN+row.tm+row.hh+row.hs;
+    assert.deepEqual([registers.left,registers.top,registers.right,registers.bottom],
+      [left,top,paperWidth-left-row.tw,paperHeight-top-row.th],id+' frame');
+  }
+  // The corpus KOMA keys on artikel3 are not scrartcl keys: they stay
+  // literal, diagnosed, and leave the NTG sheet exactly as the plain class.
+  assert.deepEqual(classDeclaration(step11Fixture.rows.D182).unsupportedClassOptions,
+    ['parskip=false','DIV=8','headings=normal','pagesize=auto'],'D182 KOMA keys literal');
+  assert.deepEqual(registersFor(step11Fixture.rows.D182),registersFor('\\documentclass{artikel3}'),
+    'D182 plain NTG sheet');
+  // tufte's wide margin is the class's own geometry, never typearea BCOR.
+  assert.deepEqual(registersFor(step11Fixture.rows['D289-b5paper']).customSize,
+    {width:'176mm',height:'250mm'},'tufte b5 stock');
+  assert.deepEqual(registersFor(step11Fixture.rows.D271).customSize,
+    {width:'180mm',height:'210mm'},'scrguide manual stock');
+});
+
+test('step 11 class profiles follow the measured sizes, indents and headings',()=>{
+  for(const [id,source] of Object.entries(step11Fixture.rows)){
+    const row=step11Fixture.oracle[id];
+    const counters=counterProfile(source),typeset=typesetProfile(source);
+    const [secnumdepth,tocdepth]=row.depth.split('/').map(Number);
+    assert.equal(counters.secnumdepth,secnumdepth,id+' secnumdepth');
+    assert.equal(counters.tocdepth,tocdepth,id+' tocdepth');
+    assert.equal(counters.chapters,!id.startsWith('D182')&&!id.startsWith('D290'),id+' chapters');
+    assert.equal(typeset.classSizeAuthoritative,true,id+' authoritative');
+    assert.equal(typeset.classSize,id.startsWith('D271')||id.startsWith('D272')?11:row.fsize,
+      id+' class size');
+    assert.equal(typeset.fontSize,`${(row.fsize*72/72.27).toFixed(4)}pt`,id+' font size');
+    assert.equal(typeset.lineHeight,step11Css(row.bs),id+' baseline');
+    assert.equal(typeset.paragraphIndent,step11Css(row.pi),id+' indent');
+    assert.equal(typeset.paragraphContext.frame,'class',id+' frame');
+    assert.equal(typeset.pageLayout.paper,row.paperName,id+' page layout paper');
+    assert.equal(readGlobalColumns(source,'xelatex'),row.twocol?2:1,id+' columns');
+    const column=row.twocol?(row.tw-row.cs)/2:row.tw;
+    assert.equal(typeset.paragraphContext.lineWidth,step11Css(column),id+' line width');
+  }
+  for(const [id,titlepage] of Object.entries(
+    {D182:false,D236:true,D271:true,D272:true,D289:true,D290:false}))
+    assert.equal(typesetProfile(step11Fixture.rows[id]).titlepageEnabled,titlepage,id+' titlepage');
+  const headingOf=(id,command)=>typesetProfile(step11Fixture.rows[id]).headingParameters?.[command];
+  // NTG artikel3: \Large part, \large bold section, roman subsubsection.
+  assert.deepEqual(headingOf('D182','part'),{size:14.4,baseline:18,series:'bold',before:'4ex',after:'3ex'});
+  assert.deepEqual(headingOf('D182','section'),{size:12,baseline:14,series:'bold',before:'24pt',after:'0.12pt'});
+  assert.equal(headingOf('D182','subsubsection').family,'rmfamily');
+  assert.equal(headingOf('D182','chapter'),undefined);
+  // mwrep: LARGE bold chapter 56pt/24pt, centered parts, '.5em' label gaps.
+  assert.deepEqual(headingOf('D236','chapter'),{size:17.28,baseline:22,series:'bold',before:'56pt',after:'24pt'});
+  assert.equal(headingOf('D236','part').align,'center');
+  assert.equal(headingOf('D236','section').labelSep,'.5em');
+  // tufte heads are \huge\itshape display blocks; book parts use \Huge.
+  const bookChapter=headingOf('D289','chapter');
+  for(const [key,value] of Object.entries({size:20.74,baseline:30,series:'normal',before:'50pt',
+    after:'40pt',shapeFont:'italic',family:'rmfamily',shape:'display',labelSize:20.74,
+    labelBaseline:30,labelGap:0}))
+    assert.equal(bookChapter[key],value,'tufte-book chapter '+key);
+  assert.equal(headingOf('D289','part').size,24);
+  assert.equal(headingOf('D290','part').size,20.74);
+  assert.equal(headingOf('D290','chapter'),undefined);
+  assert.equal(headingOf('D290','section').shapeFont,'italic');
+  // scrguide manual chapter: Large bold with its recorded 6.8pt label gap.
+  assert.deepEqual(headingOf('D271','chapter'),{size:14.4,baseline:18,series:'bold',
+    before:'38.08pt',after:'18.36pt',labelSize:14.4,labelBaseline:18,labelGap:6.8});
+  // Display math keeps each class's own \leftmargini.
+  const math=id=>typesetProfile(step11Fixture.rows[id]).displayMath;
+  assert.deepEqual(math('D182'),{numberSide:'right',align:'center',indent:25.56});
+  assert.equal(math('D182-12pt').indent,30.168);
+  assert.equal(math('D236').indent,15);
+  assert.equal(math('D236-twocolumn').indent,10);
+  assert.equal(math('D289').indent,25);
+  assert.equal(math('D271').indent,27.375);
+  // artikel3 adds half a baseline between paragraphs; mwrep keeps \parskip 0.
+  assert.equal(typesetProfile(step11Fixture.rows.D182).paragraphSpacing,step11Css(393216));
+  assert.equal(typesetProfile(step11Fixture.rows.D236).paragraphSpacing,undefined);
+});
+
+test('step 11 heading labels keep each class spelling',()=>{
+  const outlineOf=(preamble,commands)=>headingOutline({
+    attrs:{layoutPreamble:preamble},
+    descendants(callback){commands.forEach((command,index)=>callback(
+      {type:{name:'heading'},attrs:{command},textContent:'Head '+index,nodeSize:1},index+1));},
+  });
+  // tufte prints the bare number (tufte-common.def:1613-1619), no label word.
+  const numbered=step11Fixture.rows.D289+'\n\\setcounter{secnumdepth}{2}';
+  assert.deepEqual(outlineOf(numbered,['chapter','section']).map(item=>
+    [item.command,item.displayNumber,item.displayLabel,item.chapterLabel]),
+    [['chapter','1','1','1'],['section','1.1','1.1',null]]);
+  // mwrep ends every \the... with a period and never prints a chapter word.
+  assert.deepEqual(outlineOf(step11Fixture.rows.D236,['chapter','section']).map(item=>
+    [item.command,item.displayNumber,item.displayLabel,item.chapterLabel]),
+    [['chapter','1.','Chapter 1',null],['section','1.1.','1.1',null]]);
+  // Both article-level variants drop \chapter entirely.
+  for(const id of ['D182','D290'])
+    assert.deepEqual(outlineOf(step11Fixture.rows[id],['chapter','section']).map(item=>item.command),
+      ['section'],id+' no chapter');
+});
+
+test('step 11 unresolved and doc-only classes keep the source and diagnose',()=>{
+  const thesisSource=readFileSync(fixture('step11-thesis.tex'),'utf8');
+  // The corpus `thesis` class is the question author's private class (D288):
+  // no definition ships with the corpus and no CTAN package is assumed.
+  assert.equal(step11Fixture.unresolved.D288.source,
+    'https://tex.stackexchange.com/questions/10706/pdftex-error-font-expansion-auto-expansion-is-only-possible-with-scalable');
+  assert.deepEqual(classDeclaration(thesisSource).unsupportedClassOptions,['12pt','a4paper']);
+  assert.equal(registersFor(thesisSource),null,'thesis no registers');
+  const thesis=typesetProfile(thesisSource);
+  assert.equal(thesis.classSizeAuthoritative,false,'thesis not authoritative');
+  assert.equal(thesis.paragraphContext.frame,'display','thesis display frame');
+  assert.equal(counterProfile(thesisSource).chapters,false,'thesis no chapters');
+  const imported=step9Import(thesisSource),parsed=imported.parsed;
+  assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,thesisSource,'thesis round-trip');
+  assert.equal(writePageSetup(thesisSource,readPageSetup(thesisSource,'xelatex'),'xelatex'),
+    thesisSource,'thesis page setup no-op');
+  // Editing body text re-exports under the untouched class line.
+  const paragraph=imported.nodes.find(node=>node.type==='paragraph');
+  paragraph.content[0].text+=' Edited.';
+  const rebuilt=parsed.start+imported.nodes.map(serialize).join('')+parsed.end;
+  assert.ok(rebuilt.startsWith(String.raw`\documentclass[12pt,a4paper]{thesis}`),'thesis class line');
+  assert.ok(rebuilt.includes('Thesis body 正文. Edited.'),'thesis edit');
+  // scrguide is the doc-only KOMA manual class: only the measured 11pt free
+  // layout is certified; other sizes demote with a full-size diagnostic.
+  const demoted='\\documentclass[12pt]{scrguide}';
+  assert.deepEqual(scrguideRegisters(demoted).diagnostics,['Unverified scrguide font size 12pt']);
+  assert.equal(typesetProfile(demoted).classSizeAuthoritative,false,'scrguide 12pt demoted');
+  assert.equal(typesetProfile(demoted).paragraphContext.frame,'display','scrguide display frame');
+  // Manual-only macros stay Raw with their exact bytes.
+  const manual=step9Import('\\documentclass[english]{scrguide}\n\\begin{document}\n\\linclude{one}\n\\end{document}\n');
+  const raw=manual.nodes.find(node=>node.type==='raw');
+  assert.ok(raw&&serialize(raw)===String.raw`\linclude{one}`+'\n','scrguide manual macro raw');
+});
+
+test('step 11 fixtures import and export without rewriting class-owned bytes',()=>{
+  for(const [file,classLine] of [
+    ['step11-artikel3.tex',String.raw`\documentclass[parskip=false, DIV=8, headings=normal, pagesize=auto]{artikel3}`],
+    ['step11-mwrep.tex',String.raw`\documentclass[12pt,a5paper]{mwrep}`],
+    ['step11-tufte-book.tex',String.raw`\documentclass[b5paper]{tufte-book}`],
+    ['step11-tufte-handout.tex',String.raw`\documentclass[a4paper]{tufte-handout}`],
+    ['step11-tufte-sidenote.tex',String.raw`\documentclass{tufte-book}`],
+    ['step11-thesis.tex',String.raw`\documentclass[12pt,a4paper]{thesis}`],
+  ]){
+    const source=readFileSync(fixture(file),'utf8');
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,file+' round-trip');
+    assert.ok(parsed.start.includes(classLine),file+' class line');
+    assert.equal(writePageSetup(source,readPageSetup(source,'xelatex'),'xelatex'),source,
+      file+' page setup no-op');
+    for(const node of step9Import(source).nodes)
+      if(node.type==='raw')assert.equal(serialize(node),node.attrs.source,file+' raw bytes');
+  }
+  // tufte sidenotes are class-owned macros: the whole paragraph stays Raw,
+  // never a quote, list or inline mark.
+  const tufte=step9Import(readFileSync(fixture('step11-tufte-book.tex'),'utf8'));
+  const note=tufte.nodes.find(node=>node.type==='raw');
+  assert.ok(note&&note.attrs.source.includes(String.raw`\sidenote{Margin 边注}`),'tufte sidenote raw');
+  // A body edit keeps the class line and every other block's bytes.
+  const mwrep=step9Import(readFileSync(fixture('step11-mwrep.tex'),'utf8'));
+  const body=mwrep.nodes.find(node=>node.type==='paragraph');
+  body.content[0].text+=' Edited.';
+  const rebuilt=mwrep.parsed.start+mwrep.nodes.map(serialize).join('')+mwrep.parsed.end;
+  assert.ok(rebuilt.startsWith(String.raw`\documentclass[12pt,a5paper]{mwrep}`),'mwrep class line');
+  for(const kept of [String.raw`\chapter{First Chapter 第一章}`,
+    String.raw`\chapter{Second Chapter 第二章}`,String.raw`\caption{Tabelle 表}`])
+    assert.ok(rebuilt.includes(kept),'mwrep keeps '+kept);
+});
+
+test('step 11 five class fixtures compile to the measured sheets',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const rows=[
+    ['step11-artikel3',['Artikel Drei','Contents','Introduction','Mixed','bold','Details','Second','(1)']],
+    ['step11-mwrep',['Contents','1. First Chapter','1.1. Section','Table 1.1. Tabelle',
+      '2. Second Chapter','More']],
+    ['step11-tufte-book',['Chapter','Body','Section','More','Margin']],
+    ['step11-tufte-handout',['Handout','Contents','First','Sub','Margin']],
+    ['step11-tufte-sidenote',['Marker chapter','BODYWORD','SNMARK margin note text.']],
+  ];
+  // mwrep's a5paper sets only \paperwidth/\paperheight, so its shipped page
+  // stays A4 while the register test pins the a5 text block.
+  const boxes={'step11-artikel3':[0,0,595.28,841.89],'step11-mwrep':[0,0,595.28,841.89],
+    'step11-tufte-book':[0,0,498.9,708.66],'step11-tufte-handout':[0,0,595.28,841.89],
+    'step11-tufte-sidenote':[0,0,612,792]};
+  try{
+    for(const [name] of rows)copyFileSync(fixture(name+'.tex'),join(directory,name+'.tex'));
+    for(const [name] of rows)step9Compile(directory,name,2);
+    for(const [name,markers] of rows){
+      const page=step9Pages(directory,name).join(' ');
+      for(const marker of markers)assert.ok(page.includes(marker),name+' shows '+marker);
+      assert.deepEqual(step9MediaBox(directory,name),boxes[name],name+' MediaBox');
+      // Xpdf pdftotext writes Latin-1: the CJK text is checked on the
+      // PyMuPDF side and through the TOC files below.
+      assert.doesNotMatch(readFileSync(join(directory,name+'.log'),'utf8'),
+        /LaTeX Error|Undefined control sequence/,name);
+    }
+    assert.equal(step9Toc(directory,'step11-artikel3'),String.raw`\contentsline {section}{\numberline {1}Introduction 引言}{1}{}%
+\contentsline {subsection}{\numberline {1.1}Details 细节}{1}{}%
+`);
+    // mwrep's own TOC line format: \the...\relax .\enspace.
+    assert.equal(step9Toc(directory,'step11-mwrep'),String.raw`\contentsline {chapter}{\numberline {1\relax .\enspace }First Chapter 第一章}{2}{}%
+\contentsline {section}{\numberline {1.1\relax .\enspace }Section 节}{2}{}%
+\contentsline {chapter}{\numberline {2\relax .\enspace }Second Chapter 第二章}{3}{}%
+`);
+    // tufte-handout numbers nothing by default (secnumdepth=-1).
+    const handout=step9Toc(directory,'step11-tufte-handout');
+    assert.ok(handout.includes(String.raw`\contentsline {section}{First 第一节}{1}{section*.1}`),
+      'handout toc section');
+    assert.ok(handout.includes(String.raw`\contentsline {subsection}{Sub 小节}{1}{subsection*.2}`),
+      'handout toc subsection');
+    assert.match(readFileSync(join(directory,'step11-artikel3.log'),'utf8'),
+      /Unused global option\(s\):[\s\S]{0,80}\[parskip,DIV,headings,pagesize\]/,'D182 keys unused');
+    for(const name of ['step11-mwrep','step11-tufte-book','step11-tufte-handout','step11-tufte-sidenote'])
+      assert.doesNotMatch(readFileSync(join(directory,name+'.log'),'utf8'),
+        /Unused global option\(s\)/,name+' options used');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 11 tufte sidenotes sit in the margin, outside the body block',
+  {skip:!haveXeLaTeX()||!havePyMuPDF()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    copyFileSync(fixture('step11-tufte-sidenote.tex'),join(directory,'step11-tufte-sidenote.tex'));
+    step9Compile(directory,'step11-tufte-sidenote');
+    const probe=join(directory,'probe.py');
+    writeFileSync(probe,String.raw`import sys, json
+import fitz
+sys.stdout.reconfigure(encoding='utf-8')
+page = fitz.open(sys.argv[1]).load_page(0)
+lines = []
+for block in page.get_text('dict')['blocks']:
+    for line in block.get('lines', []):
+        for span in line['spans']:
+            if span['text'].strip():
+                lines.append([span['text'], *[round(v, 2) for v in span['bbox']]])
+print(json.dumps({'width': round(page.rect.width, 1), 'height': round(page.rect.height, 1), 'lines': lines}))
+`);
+    const data=JSON.parse(execFileSync('python',
+      [probe,join(directory,'step11-tufte-sidenote.pdf')],{encoding:'utf8',maxBuffer:1<<24}));
+    assert.equal(data.width,612,'letter width');
+    assert.equal(data.height,792,'letter height');
+    const body=data.lines.find(([text])=>text.startsWith('BODYWORD'));
+    const note=data.lines.find(([text])=>text.includes('SNMARK'));
+    assert.ok(body&&note,'body and margin spans');
+    // tufte's asymmetric layout: 1in left body edge, 26pc text block, then
+    // the 2pc margin separator before the margin-note column.
+    assert.ok(Math.abs(body[1]-72)<=.5,'body left edge '+body[1]);
+    assert.ok(note[1]>=409&&note[1]<=412,'margin note starts in the margin '+note[1]);
+    assert.ok(note[1]-body[3]>100,'note outside the body text');
+    assert.ok(note[3]<540,'note inside the paper '+note[3]);
+    assert.ok(Math.abs((note[2]+note[4])/2-(body[2]+body[4])/2)<=2,'note on the body line');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 11 class sources keep the recorded hashes',{skip:!haveXeLaTeX()},()=>{
+  const sha=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
+  for(const [file,record] of Object.entries(step11Fixture.provenance)){
+    // The recorded install path pins the measured 2026 distribution; another
+    // checkout resolves through kpsewhich and is only required to exist
+    // (the doc-only scrguide class may be absent there).
+    let path=existsSync(record.path)?record.path:null;
+    if(!path)try{path=execFileSync('kpsewhich',[file],{encoding:'utf8'}).trim()||null;}catch{path=null;}
+    if(!path&&record.note)continue;
+    assert.ok(path,file+' located');
+    if(path===record.path)assert.equal(sha(path),record.sha256,file+' hash');
+  }
+});
+

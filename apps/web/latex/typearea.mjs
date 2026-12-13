@@ -348,3 +348,222 @@ export function memoirRegisters(preamble = '') {
     diagnostics: [],
   };
 }
+
+// ntgclass artikel3.cls: \ProcessOptions is unstarred, so the six paper keys,
+// landscape and the size/side/column toggles apply in declaration order and
+// the last declared present wins (twoside beats oneside, twocolumn beats
+// onecolumn). ntg1x.clo derives the block: textwidth min(\paperwidth-2in,
+// 361/376/412pt), textheight floor((\paperheight-3.5in)/\baselineskip)*
+// \baselineskip+\topskip, and \@settopoint truncates every computed margin.
+// headheight/headsep/footskip stay 12/25/30pt at all sizes.
+const NTG_PAPERS = [
+  ['a4paper', '210mm', '297mm'], ['a5paper', '148mm', '210mm'], ['b5paper', '176mm', '250mm'],
+  ['letterpaper', '8.5in', '11in'], ['legalpaper', '8.5in', '14in'], ['executivepaper', '7.25in', '10.5in'],
+];
+// cap is the onecolumn \textwidth cap of ntg1x.clo; mps is \marginparsep
+// (11pt onecolumn, 10pt twocolumn).
+const NTG_FONTS = {
+  10: { bs: 786432, ts: 655360, cap: 361, mps: 720896 },
+  11: { bs: 891290, ts: 720896, cap: 376, mps: 655360 },
+  12: { bs: 950272, ts: 786432, cap: 412, mps: 655360 },
+};
+const NTG_HH = 786432, NTG_HS = 1638400, NTG_FS = 1966080;
+
+export function ntgRegisters(preamble = '') {
+  const declaration = classDeclaration(preamble);
+  if (!declaration.present || declaration.rawClassName.toLowerCase() !== 'artikel3') return null;
+  const has = token => declaration.options.some(option => option.toLowerCase() === token);
+  const paper = NTG_PAPERS.filter(([key]) => has(key)).at(-1) ?? NTG_PAPERS[0];
+  const landscape = has('landscape');
+  const fontSize = [10, 11, 12].filter(value => has(value + 'pt')).at(-1) ?? 10;
+  const twoside = has('twoside');
+  const twocolumn = has('twocolumn');
+  const font = NTG_FONTS[fontSize];
+  const [, widthText, heightText] = paper;
+  let paperWidth = spScan(widthText), paperHeight = spScan(heightText);
+  if (landscape) [paperWidth, paperHeight] = [paperHeight, paperWidth];
+  const textWidth = settopoint(Math.min(paperWidth - spScan('2in'), font.cap * SP * (twocolumn ? 2 : 1)));
+  const textHeight = Math.trunc((paperHeight - spScan('2in') - spScan('1.5in')) / font.bs) * font.bs + font.ts;
+  // \marginparsep is 11pt only at 10pt onecolumn; twocolumn and the larger
+  // sizes use 10pt (ntg10.clo:126-130, ntg11.clo/ntg12.clo).
+  const marginparsep = twocolumn ? 655360 : font.mps;
+  const temp = paperWidth - textWidth;
+  const oddsidemargin = settopoint(decMul(temp, twoside ? .4 : .5) - IN);
+  const marginparwidth = settopoint(Math.min(spScan('2in'),
+    decMul(temp, twoside ? .6 : .5) - marginparsep - spScan('0.4in')));
+  const evensidemargin = settopoint(paperWidth - spScan('2in') - textWidth - oddsidemargin);
+  const upper = paperHeight - spScan('2in') - NTG_HH - NTG_HS - textHeight - NTG_FS;
+  const topmargin = settopoint(upper - Math.trunc(upper / 2));
+  const left = IN + oddsidemargin;
+  const top = IN + topmargin + NTG_HH + NTG_HS;
+  const name = paper[0].slice(0, -5);
+  const standard = ['a4', 'a5', 'letter', 'legal'].includes(name);
+  return {
+    paper: standard ? name : 'custom',
+    ...(standard ? {} : { customSize: { width: widthText, height: heightText } }),
+    orientation: landscape ? 'landscape' : 'portrait',
+    twoside, twocolumn,
+    paperWidth, paperHeight, textWidth, textHeight,
+    left, right: paperWidth - left - textWidth, top, bottom: paperHeight - top - textHeight,
+    oddsidemargin, evensidemargin, topmargin,
+    headHeight: NTG_HH, headSep: NTG_HS, footSkip: NTG_FS,
+    marginparwidth, marginparsep, columnSep: COLUMNSEP,
+    diagnostics: [],
+  };
+}
+
+// mwcls mwrep.cls: the papers, landscape, wide/withmarginpar/size/side/
+// column options are declared in that order and \ProcessOptions is unstarred,
+// so a later declaration wins a conflict: twoside beats oneside and
+// withoutmarginpar always beats withmarginpar. mw1x.clo builds the block from
+// textwidth min(\paperwidth-4cm-\marginpar... , 345/360/390pt [+own second
+// column]), \wide taking the residual; textheight floor((\paperheight-4cm-
+// \headheight-\headsep-.5\baselineskip)/\baselineskip)*\baselineskip+
+// \topskip; headheight=\baselineskip, headsep=\baselineskip+2pt,
+// footskip=2\baselineskip, \columnsep=2cc; \topmargin has no settopoint.
+const MW_PAPERS = [
+  ['a4paper', '210mm', '297mm'], ['a5paper', '148mm', '210mm'], ['a6paper', '105mm', '148mm'],
+  ['b4paper', '250mm', '353mm'], ['b5paper', '176mm', '250mm'], ['b6paper', '125mm', '176mm'],
+  ['letterpaper', '8.5in', '11in'], ['legalpaper', '8.5in', '14in'], ['executivepaper', '7.25in', '10.5in'],
+];
+const MW_FONTS = {
+  10: { bs: 786432, ts: 655360, cap: 345 },
+  11: { bs: 891290, ts: 720896, cap: 360 },
+  12: { bs: 950272, ts: 786432, cap: 390 },
+};
+const MW_LEFT = 7458719;    // 4cm
+const MW_MPS = 841489;      // 1cc
+const MW_MPW = 3365956;     // 4cc
+const MW_CS = 1682978;      // 2cc
+
+export function mwRegisters(preamble = '') {
+  const declaration = classDeclaration(preamble);
+  if (!declaration.present || declaration.rawClassName.toLowerCase() !== 'mwrep') return null;
+  const has = token => declaration.options.some(option => option.toLowerCase() === token);
+  const paper = MW_PAPERS.filter(([key]) => has(key)).at(-1) ?? MW_PAPERS[0];
+  const landscape = has('landscape');
+  const fontSize = [10, 11, 12].filter(value => has(value + 'pt')).at(-1) ?? 10;
+  const wide = has('wide');
+  const marginpars = has('withmarginpar') && !has('withoutmarginpar');
+  const twoside = has('twoside');
+  const twocolumn = has('twocolumn');
+  const font = MW_FONTS[fontSize];
+  const [, widthText, heightText] = paper;
+  let paperWidth = spScan(widthText), paperHeight = spScan(heightText);
+  if (landscape) [paperWidth, paperHeight] = [paperHeight, paperWidth];
+  const marginparsep = marginpars ? MW_MPS : 0;
+  const marginparwidth = marginpars ? MW_MPW : 0;
+  const temp = paperWidth - MW_LEFT - marginparsep - marginparwidth;
+  // twocolumn doubles the cap before adding \columnsep (mw10.clo:86-95).
+  const textWidth = settopoint(wide ? temp
+    : Math.min(temp, twocolumn ? 2 * font.cap * SP + MW_CS : font.cap * SP));
+  const headHeight = font.bs, headSep = font.bs + 2 * SP, footSkip = 2 * font.bs;
+  const textHeight = Math.trunc((paperHeight - MW_LEFT - headHeight - headSep - decMul(font.bs, .5))
+    / font.bs) * font.bs + font.ts;
+  const half = Math.trunc((paperWidth - textWidth - marginparwidth - marginparsep) / 2);
+  const oddsidemargin = (twoside ? half - decMul(half, .1) : half) - IN;
+  const evensidemargin = (twoside ? half + decMul(half, .1) : half) - IN;
+  const topmargin = Math.trunc((paperHeight - headHeight - headSep - textHeight - footSkip) / 2) - IN;
+  const left = IN + oddsidemargin;
+  const top = IN + topmargin + headHeight + headSep;
+  const name = paper[0].slice(0, -5);
+  const standard = ['a4', 'a5', 'letter', 'legal'].includes(name);
+  return {
+    paper: standard ? name : 'custom',
+    ...(standard ? {} : { customSize: { width: widthText, height: heightText } }),
+    orientation: landscape ? 'landscape' : 'portrait',
+    twoside, twocolumn,
+    paperWidth, paperHeight, textWidth, textHeight,
+    left, right: paperWidth - left - textWidth, top, bottom: paperHeight - top - textHeight,
+    oddsidemargin, evensidemargin, topmargin,
+    headHeight, headSep, footSkip,
+    marginparwidth, marginparsep, columnSep: MW_CS,
+    diagnostics: [],
+  };
+}
+
+// tufte-latex tufte-common.def: geometry starts on the letter layout and the
+// a4paper/b5paper calls override every key, so the paper priority is
+// b5 > a4 > letter; the b5 call sets includehead, which moves \topmargin up by
+// headheight+headsep. Without 'symmetric' the '\geometry{asymmetric}' call
+// forces \@twosidetrue and equal margins; with 'symmetric' the twoside
+// option is passed to the base class and geometry keeps mirrored margins.
+// Both classes share the metrics; only \footskip differs (book 25.3pt,
+// handout 30pt). The wide margin area is not typearea's BCOR.
+const TUFTE_PAPERS = {
+  letter: { width: '8.5in', height: '11in', left: '1in', top: '1in', textwidth: '26pc',
+    lines: 44, mps: '2pc', mpw: '12pc', includeHead: false },
+  a4: { width: '210mm', height: '297mm', left: '24.8mm', top: '27.4mm', textwidth: '107mm',
+    lines: 49, mps: '8.2mm', mpw: '49.4mm', includeHead: false },
+  b5: { width: '176mm', height: '250mm', left: '14.66mm', top: '13.88mm', textwidth: '102.66mm',
+    lines: 38, mps: '7.33mm', mpw: '36.66mm', includeHead: true },
+};
+const TUFTE_BASELINE = 917504;   // tufte's fixed 14pt \baselineskip
+const TUFTE_HH = 917504;
+const TUFTE_HS = 1835008;        // \headsep=2\baselineskip
+
+export function tufteRegisters(preamble = '') {
+  const declaration = classDeclaration(preamble);
+  if (!declaration.present) return null;
+  const raw = declaration.rawClassName.toLowerCase();
+  if (raw !== 'tufte-book' && raw !== 'tufte-handout') return null;
+  const has = token => declaration.options.some(option => option.toLowerCase() === token);
+  const symmetric = has('symmetric');
+  const name = has('b5paper') ? 'b5' : has('a4paper') ? 'a4' : 'letter';
+  const paper = TUFTE_PAPERS[name];
+  const paperWidth = spScan(paper.width), paperHeight = spScan(paper.height);
+  const textWidth = spScan(paper.textwidth);
+  const oddsidemargin = spScan(paper.left) - IN;
+  const evensidemargin = symmetric ? paperWidth - 2 * IN - textWidth - oddsidemargin : oddsidemargin;
+  const headHeight = TUFTE_HH, headSep = TUFTE_HS;
+  const footSkip = raw === 'tufte-book' ? 1657729 : 1966080;
+  const textHeight = paper.lines * TUFTE_BASELINE;
+  const topmargin = spScan(paper.top) - IN - (paper.includeHead ? 0 : headHeight + headSep);
+  const left = IN + oddsidemargin;
+  const top = IN + topmargin + headHeight + headSep;
+  return {
+    paper: name === 'b5' ? 'custom' : name,
+    ...(name === 'b5' ? { customSize: { width: paper.width, height: paper.height } } : {}),
+    orientation: 'portrait',
+    twoside: true, twocolumn: false,
+    paperWidth, paperHeight, textWidth, textHeight,
+    left, right: paperWidth - left - textWidth, top, bottom: paperHeight - top - textHeight,
+    oddsidemargin, evensidemargin, topmargin,
+    headHeight, headSep, footSkip,
+    marginparwidth: spScan(paper.mpw), marginparsep: spScan(paper.mps),
+    columnSep: COLUMNSEP,
+    diagnostics: [],
+  };
+}
+
+// scrguide.cls is KOMA-Script's manual class, not a general one: the free
+// version sets 180x210mm stock, 11pt and oneside/openany with its own page
+// furniture. Only the measured default is certified; any other font size
+// demotes to the display frame. shortcut: the non-free scrnonfree layout is
+// not modeled.
+export function scrguideRegisters(preamble = '') {
+  const declaration = classDeclaration(preamble);
+  if (!declaration.present || declaration.rawClassName.toLowerCase() !== 'scrguide') return null;
+  const sizes = declaration.options
+    .map(option => /^(?:fontsize\s*=\s*)?(\d+(?:\.\d+)?)\s*pt$/i.exec(option)).filter(Boolean);
+  if (sizes.some(match => Number(match[1]) !== 11)) {
+    return { diagnostics: [`Unverified scrguide font size ${sizes.map(match => match[1]).join(',')}pt`] };
+  }
+  // Registers measured on the installed 2026 free scrguide with a XeLaTeX
+  // probe (\paperwidth through \columnsep).
+  return {
+    paper: 'custom', customSize: { width: '180mm', height: '210mm' }, orientation: 'portrait',
+    twoside: false, twocolumn: false,
+    paperWidth: 33564236, paperHeight: 39158276, textWidth: 29199635, textHeight: 35868125,
+    left: 4038283, right: 326318, top: 2730748, bottom: 559403,
+    oddsidemargin: -698003, evensidemargin: -698003, topmargin: -4456585,
+    headHeight: 1114112, headSep: 1336935, footSkip: 3119514,
+    marginparwidth: 2870476, marginparsep: 841489, columnSep: COLUMNSEP,
+    diagnostics: [],
+  };
+}
+
+export function classPageRegisters(preamble = '') {
+  return ntgRegisters(preamble) ?? mwRegisters(preamble) ?? tufteRegisters(preamble) ??
+    scrguideRegisters(preamble) ?? memoirRegisters(preamble) ?? typeareaRegisters(preamble);
+}
