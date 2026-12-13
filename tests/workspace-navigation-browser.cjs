@@ -202,6 +202,11 @@ async function templateCards(container,selector='[data-template-id]'){
   });
   assert.ok(startGeometry.continuous&&startGeometry.square,'The Start Page caption flows into the square-button rail');
   const launchAction=key=>startDialog.locator('[data-start-action="'+key+'"]');
+  const checkActionWidths=async()=>{
+    const [cancel,primary]=await Promise.all([launchAction('cancel').boundingBox(),startDialog.locator('footer button:last-child').boundingBox()]);
+    assert.equal(cancel.width,primary.width);
+  };
+  await checkActionWidths();
   await launchAction('library-nav').click();
   const templateSearch=startDialog.locator('.desk-tools input');
   await launchAction('category-reports').click();
@@ -228,6 +233,7 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.deepEqual(await startDialog.locator('.start-recent-name').allTextContents(),['B.tex']);
   await launchAction('recent-0').click();
   assert.equal(await launchAction('confirm').innerText(),'Open');
+  await checkActionWidths();
   await desktop.evaluate(()=>localStorage.removeItem('lineae:recent-documents:v1'));
   const startMinimize=startDialog.getByRole('button',{name:'Minimize',exact:true});
   await startMinimize.click();

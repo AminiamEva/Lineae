@@ -312,6 +312,21 @@ fn template_resource(root: &Path, uri: &str) -> Option<(&'static str, Vec<u8>)> 
     Some((mime, std::fs::read(path).ok()?))
 }
 
+fn desktop_resources(app: &AppHandle) -> tauri::Result<PathBuf> {
+    // A directly launched .app can lack a resolved bundle path under sandbox-exec.
+    let executable = std::env::current_exe()?;
+    if let Some(dir) = executable.parent() {
+        #[cfg(target_os = "macos")]
+        if dir.ends_with("Contents/MacOS") {
+            return Ok(dir.parent().unwrap().join("Resources"));
+        }
+        if cfg!(any(debug_assertions, target_os = "windows")) && dir.join("templates").is_dir() {
+            return Ok(dir.to_path_buf());
+        }
+    }
+    app.path().resource_dir()
+}
+
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     app.state::<WindowLifecycle>().close_confirmation_ready.store(false, Ordering::SeqCst);
     let legacy_smoke = std::env::args_os().any(|arg| arg == "--lineae-smoke-test");
@@ -336,7 +351,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     };
     let sessions = app.state::<tex_session::NativeTexSessions>();
     let owner = sessions.attach_window()?;
-    let templates = app.path().resource_dir()?.join("templates");
+    let templates = desktop_resources(app).ok().map(|dir| dir.join("templates"));
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()))
         .on_web_resource_request(move |request, response| {
             let uri = request.uri().path();
@@ -344,7 +359,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 return;
             }
             use tauri::http::{header, HeaderValue, StatusCode};
-            let (mime, bytes) = match template_resource(&templates, uri) {
+            let (mime, bytes) = match templates.as_ref().and_then(|root| template_resource(root, uri)) {
                 Some(asset) => asset,
                 None => {
                     *response.status_mut() = StatusCode::NOT_FOUND;
@@ -525,7 +540,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            if let Ok(resources) = app.path().resource_dir() {
+            if let Ok(resources) = desktop_resources(app.handle()) {
                 tex_session::set_bundled_rtex(resources.join("rtex"));
             }
             create_main_window(app.handle())?;

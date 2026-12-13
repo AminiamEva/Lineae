@@ -475,7 +475,7 @@
 #start-page .start-home footer { padding: 9px 16px; flex-wrap: wrap; border-top: 1px solid var(--start-border); }
 #start-page .start-home footer button { justify-content: center; font-size: 13px; }
 #start-page .start-home footer [data-start-action=cancel] { margin-left: auto; background: var(--start-card); }
-#start-page .start-home footer button:last-child { min-width: 84px; }
+#start-page .start-home footer :is([data-start-action=cancel],button:last-child) { width:84px; white-space:nowrap; }
 #start-page .start-home footer button:disabled { background: var(--start-card); color: var(--start-muted); }
 #start-page :is(.desk-tabs [aria-pressed=true],.desk-gallery [aria-pressed=true] .start-tile-name,.desk-row:has(.start-recent-row[aria-pressed=true]),.start-home footer button:last-child:enabled) {
   background: var(--lineae-accent-ink); color: var(--start-bg);
