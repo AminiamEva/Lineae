@@ -24,6 +24,14 @@ async function templateCards(container,selector='[data-template-id]'){
   await page.locator('.ProseMirror').waitFor();
   const ribbon=page.locator('header .ribbon');
   await ribbon.waitFor();
+  const scrollTrackTop=()=>page.locator('main').evaluate(main=>main.getBoundingClientRect().top);
+  const trackBelowToolbar=()=>page.waitForFunction(()=>{
+    const toolbar=document.querySelector('.floating-toolbar').getBoundingClientRect();
+    const track=document.querySelector('main').getBoundingClientRect();
+    return track.top===Math.ceil(toolbar.bottom)+6;
+  });
+  await trackBelowToolbar();
+  const expandedTrackTop=await scrollTrackTop();
   assert.equal(await ribbon.locator('.desktop-titlebar').count(),0);
   await page.evaluate(()=>document.fonts.ready);
   const shadowClip=await ribbon.evaluate(element=>{
@@ -41,7 +49,11 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.notEqual(await page.locator('.floating-toolbar').evaluate(element=>getComputedStyle(element).boxShadow),'none');
   await page.locator('.ProseMirror').click();await page.keyboard.insertText('Document typing');await page.waitForTimeout(1100);
   assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),true,'Document toolbar stays open while typing');
-  await page.locator('#toolbar-collapse').click();assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),false,'Document allows manual folding');await revealToolbar(page);
+  await page.locator('#toolbar-collapse').click();assert.equal(await page.locator('#toolbar-collapse').evaluate(node=>node.getAttribute('aria-expanded')==='true'),false,'Document allows manual folding');
+  await trackBelowToolbar();
+  assert.ok(await scrollTrackTop()<expandedTrackTop,'The scrollbar follows the folded toolbar');
+  await revealToolbar(page);
+  await trackBelowToolbar();
   await page.locator('#settings-open').click();
   assert.equal(await page.locator('[data-setting="editing.indentOnSave"]').isChecked(),false);
   assert.equal(await page.locator('[data-setting="interface.toolbarAutoHide"]').isChecked(),false);
@@ -235,6 +247,7 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.equal(await launchAction('confirm').innerText(),'Open');
   await checkActionWidths();
   await desktop.evaluate(()=>localStorage.removeItem('lineae:recent-documents:v1'));
+  assert.equal(startGeometry.height,46,'Desktop Start Page gives the caption controls more vertical room');
   const startMinimize=startDialog.getByRole('button',{name:'Minimize',exact:true});
   await startMinimize.click();
   assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');

@@ -179,9 +179,8 @@ body:is(.source-workspace-visible,.native-tex-primary-open) header {z-index:13;}
 @media screen {
   body:not(.source-workspace-visible) > main {
     position:fixed;
-    inset:0 0 var(--document-status-clearance);
-    padding-top:calc(var(--document-toolbar-clearance) + 10px);
-    scroll-padding-top:var(--document-toolbar-clearance);
+    inset:var(--document-toolbar-clearance) 0 var(--document-status-clearance);
+    padding-top:10px;
     overscroll-behavior:contain;
   }
 }

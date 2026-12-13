@@ -168,6 +168,11 @@ const server=createServer(async(req,res)=>{
         await desktopPage.waitForFunction(()=>document.querySelector('.document-page')?.dataset.engine==='lualatex');
         assert.equal(await desktopPage.locator('html').evaluate(el=>getComputedStyle(el).overflow),'hidden');
         assert.equal(await desktopPage.locator('body').evaluate(body=>body.classList.contains('native-tex-primary-open')),true);
+        await desktopPage.waitForFunction(()=>{
+            const toolbar=document.querySelector('.floating-toolbar').getBoundingClientRect();
+            const preview=document.querySelector('#native-tex-preview').getBoundingClientRect();
+            return preview.top===Math.ceil(toolbar.bottom)+6;
+        });
         const source=await desktopPage.evaluate(()=>nativeProbe.source);
         assert.ok(source.includes('\\thispagestyle{empty}\\null'));
         assert.equal(await preview.locator('h2').isVisible(),false);

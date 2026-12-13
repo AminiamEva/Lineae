@@ -806,9 +806,8 @@ html:has(body.native-tex-primary-open) { overflow:hidden; }
 #native-tex-toggle[data-engine=xe] { background:var(--lineae-control); color:var(--lineae-on-selected); }
 #native-tex-preview[data-primary=true] { left:var(--sidebar-width,0px); width:auto; border-left:0; }
 #native-tex-preview[data-primary=true]:not([data-split]) {
-  top:0;
-  padding-top:calc(var(--document-toolbar-clearance) + 12px);
-  scroll-padding-top:var(--document-toolbar-clearance);
+  top:var(--document-toolbar-clearance);
+  padding-top:12px;
 }
 #native-tex-preview[data-primary=true] .native-tex-controls { justify-content:center; }
 .tex-preview[data-native=true] > .document-page { display:none; }
@@ -2208,13 +2207,13 @@ header[data-desktop-chrome] .ribbon[data-ribbon-page]>.tools {
   grid-template-columns:minmax(var(--desktop-caption-side),1fr) minmax(0,max-content) minmax(var(--desktop-caption-side),1fr);
   align-items:center;
   gap:8px;
-  block-size:var(--desktop-titlebar-height,38px);
+  block-size:var(--desktop-titlebar-height,46px);
   grid-template-rows:minmax(0,1fr);
   background:var(--lineae-workspace);
 }
 header[data-desktop-chrome=mac] .desktop-titlebar { --desktop-caption-side:126px; }
 .desktop-titlebar .ribbon-tabs {
-  --ui-tabs-height:min(28px,calc(var(--desktop-titlebar-height,38px) - 6px));
+  --ui-tabs-height:min(28px,calc(var(--desktop-titlebar-height,46px) - 6px));
   margin-block:3px;
 }
 .desktop-titlebar > .ribbon-tab-row {
