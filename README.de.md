@@ -3,7 +3,7 @@
 <h3 align="center">LaTeX-Dokumente direkt bearbeiten</h3>
 <p align="center">Ein freier WYSIWYG-Editor für LaTeX</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/">Online ausprobieren</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Herunterladen</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Problem melden</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/homepage/">Website</a> · <a href="https://lineae.aminiam.com/docs/">Dokumentation</a> · <a href="https://lineae.aminiam.com/">Online ausprobieren</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Herunterladen</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Problem melden</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -37,15 +37,15 @@ Sowohl Formeln im Fließtext als auch abgesetzte Formeln lassen sich direkt bear
 
 <p align="center"><img src="docs/media/math-editing.webp" alt="Formeleditor" width="100%"></p>
 
-### Dokument und Quelltext
+### Natives LaTeX und Quelltexterhaltung
 
-Es gibt drei Ansichten: Dokument, Quelltext und beide nebeneinander. Vorhandene `.tex`-Dateien können geöffnet und unterstützte Inhalte visuell bearbeitet werden. Noch nicht unterstützte LaTeX-Konstrukte bleiben möglichst im Quelltext erhalten und können von Hand bearbeitet werden.
+Native `.tex`-Dateien lassen sich in der Dokument-, Quelltext- und geteilten Ansicht bearbeiten. Bei unterstützten visuellen Änderungen erhalten lokale Quelltextkorrekturen unveränderten Text, Kommentare, Leerraum und die ursprüngliche Befehlsschreibweise.
 
 <p align="center"><img src="docs/media/source-switching.webp" alt="Dokument und Quelltext" width="100%"></p>
 
-### Übereinstimmung mit dem TeX-Satz
+### Direkte Bearbeitung und TeX-Satz
 
-Maßgeblich für Schriften, Abstände, Formeln sowie Zeilen- und Seitenumbrüche ist das tatsächliche TeX-Satzergebnis. An der Darstellung arbeiten wir weiter, damit das Dokument diesem Ergebnis möglichst nahekommt und sich trotzdem flüssig bearbeiten lässt.
+Der Satz reagiert unmittelbar auf die Bearbeitung und verwendet die TeX-Ausgabe als Referenz. Die hybride Rendering-Architektur bezieht Layoutinformationen asynchron.
 
 <p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="Übereinstimmung mit dem TeX-Satz" width="100%"></p>
 
@@ -63,6 +63,14 @@ Der Editor verwaltet mehrere Quelldateien und zugehörige Ressourcen. Abbildunge
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="Projekte mit mehreren Dateien" width="100%"></p>
 
+### Vorlagen und Arbeitsbereich
+
+Die integrierte Bibliothek bietet mehrsprachige Vorlagen und lokale Vorschaubilder. Über die Startseite der Desktop-App lassen sich neue Dokumente erstellen sowie zuletzt verwendete Dokumente und bestehende Projekte öffnen.
+
+## Vergleich mit anderen Editoren
+
+[Funktionsvergleich (Englisch)](README.md#comparison-with-related-editors)
+
 ## Erste Schritte
 
 **Webversion:** [lineae.aminiam.com](https://lineae.aminiam.com/)
@@ -73,15 +81,15 @@ Der Editor verwaltet mehrere Quelldateien und zugehörige Ressourcen. Abbildunge
 
 ## Architektur
 
-Für den Dokumenteditor verwenden wir ProseMirror, für die Formeleingabe MathLive. Der LaTeX-Parser und die Serialisierung vermitteln zwischen dem internen Dokumentmodell und den .tex-Dateien. Die Darstellung soll die Satzinformationen der TeX-Engine nutzen, ohne die Bearbeitung auszubremsen.
+Lineae trennt vier Ebenen: strukturierte Bearbeitung, Quelltextsynchronisierung, Satz und Anwendung. Transaktionen sind von LaTeX-Analyse, lokalen Quelltextänderungen und asynchronem Satz getrennt. Web- und Desktop-Version nutzen denselben Editor.
 
-[Editorarchitektur](docs/EDITOR_ARCHITECTURE.md) · [Engine-Auswahl](docs/dual-engine/ENGINE_RESOLUTION.md) · [Genauigkeit und Grenzen](docs/dual-engine/ACCURACY_MATRIX.md) · [Literatur-API](docs/bib-engine/API.md)
+[Engine-Auswahl](docs/dual-engine/ENGINE_RESOLUTION.md) · [Genauigkeit und Grenzen](docs/dual-engine/ACCURACY_MATRIX.md) · [Literatur-API](docs/bib-engine/API.md)
 
 ## Stand der Entwicklung
 
-Lineae steht noch am Anfang. Bei komplexen Paketen oder eigenen Makros kann es nötig sein, den Quelltext direkt zu bearbeiten. Auch kann der nach einer visuellen Änderung erzeugte Quelltext anders aussehen als zuvor. Im Vordergrund stehen derzeit die Genauigkeit des Satzes, die Stabilität beim Bearbeiten und der Erhalt des Quelltexts. Beliebige Dokumente verlustfrei zu öffnen, zu bearbeiten und zu speichern, ist noch nicht möglich.
+Aktuelle Entwicklungsschwerpunkte: verlustfreies Round-Tripping, asynchroner Layoutabgleich, TeX-Engine- und Paketkompatibilität, Stabilität der Desktop-Version und Echtzeit-Zusammenarbeit.
 
-[Implementierungsfahrplan](docs/IMPLEMENTATION_ROADMAP.md) · [Versionen](https://github.com/AminiamEva/Lineae/releases)
+[Versionen](https://github.com/AminiamEva/Lineae/releases)
 
 ## Lokal bauen
 
@@ -91,25 +99,9 @@ Node.js und npm installieren und folgende Befehle ausführen:
 git clone https://github.com/AminiamEva/Lineae.git
 cd Lineae
 npm ci
-npm run build
-```
-
-Anschließend die MathLive-Dateien bereitstellen:
-
-```sh
-archive="$(npm pack mathlive@0.108.0 --silent)"
-mkdir -p apps/web/vendor/mathlive
-tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
-rm "$archive"
-```
-
-Die TikZ-Abhängigkeiten installieren:
-
-```sh
+npm run vendor:mathlive
 npm run vendor:tikz
-```
-
-```sh
+npm run build
 npm start
 ```
 
@@ -125,10 +117,9 @@ Fehlermeldungen, minimale LaTeX-Beispiele zur Reproduktion von Fehlern sowie Ver
 
 ## Lizenz
 
-Sofern nicht anders angegeben, steht Lineae unter [AGPL-3.0-only](LICENSE). Drittkomponenten behalten ihre Lizenzen. Der CircuiTikZ-Editor basiert auf [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer); die TikZ-Vorschau im Browser verwendet [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm).
+Sofern nicht anders angegeben, steht Lineae unter [AGPL-3.0-only](LICENSE). Drittkomponenten behalten ihre Lizenzen; siehe [Hinweise zu Drittkomponenten](THIRD_PARTY_NOTICES.md).
 
 ## Mitwirkende
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="Mitwirkende"></a>
 
-Liste erstellt mit [contrib.rocks](https://contrib.rocks).
