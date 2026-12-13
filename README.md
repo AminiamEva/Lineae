@@ -69,7 +69,7 @@ Organise documents and their resources, work with multiple source files, and ins
 
 Start documents from a built-in template library with local thumbnail previews and multilingual editions. Access recent documents, existing projects and new documents from the desktop Start page.
 
-[Supported LaTeX commands (中文)](docs/supported-commands.md)
+[Supported LaTeX commands](docs/supported-commands.md)
 
 ## Comparison with related editors
 
