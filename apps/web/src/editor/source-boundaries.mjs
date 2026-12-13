@@ -24,6 +24,12 @@ export function includeEmptyParagraphs(blocks,index,parsed,text,doc) {
     return doc.content.length;
   }
   const owner = blocks.findLast(block => block.count > 0);
+  if(owner && /\\par\s*$/.test(text.slice(owner.to,text.length-parsed.end.length)) && tail.length===1){
+    const at=text.length-parsed.end.length;
+    blocks.push({from:at,to:at,index,count:1,raw:'',editable:true,typingGap:true,
+      emptyPrefix:'',emptySuffix:'',snapshot:JSON.stringify(tail)});
+    return doc.content.length;
+  }
   if (!owner?.editable&&!owner?.tableCells&&!owner?.tikz) {
     // The editor adds a typing paragraph after a terminal display or table.
     // It owns no source bytes and must not make the preceding block editable.

@@ -2575,8 +2575,8 @@ function metaDisplay(raw){
 }
 function renderMeta() {
   const title=readMeta('title');
-  metaTitle.textContent=metaDisplay(title);
-  metaAuthor.textContent=metaDisplay(readMeta('author'));
+  if(syncApplying||document.activeElement!==metaTitle)metaTitle.textContent=metaDisplay(title);
+  if(syncApplying||document.activeElement!==metaAuthor)metaAuthor.textContent=metaDisplay(readMeta('author'));
   const rawDate=documentMetadata(documentParts.start,'date')?.value??(title?'\\today':'');
   const expandedDate=expandDateTimeMacros(rawDate,dateTimeProfile(),normalizeClock());
   const dynamic=expandedDate!==rawDate;
@@ -2676,7 +2676,7 @@ function source() {
     const local=standaloneInlineInsertionSource(projection,JSON.parse(importedSnapshot),document);
     if(local!==null)return local;
   }
-  return exportDocument(documentParts,serialize(document),{chineseTypesetting:true});
+  return exportDocument(documentParts,serialize(document,{explicitParagraphs:true}),{chineseTypesetting:true});
 }
 savedSource=source();
 function identifyImportedBoxes(node) {

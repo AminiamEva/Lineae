@@ -74,8 +74,8 @@ test('native file handles read current disk bytes and forward exact write precon
 });
 
 test('macOS resize refreshes the caption and ignores an older AppKit measurement',async()=>{
-  const sizes=[],writes=[],listeners={};
-  const window={__TAURI_INTERNALS__:{invoke(command){
+  const sizes=[],writes=[],listeners={},frames=[];
+  const window={requestAnimationFrame:fn=>frames.push(fn),__TAURI_INTERNALS__:{invoke(command){
     if(command==='macos_titlebar_height')return new Promise(resolve=>sizes.push(resolve));
     return Promise.resolve();
   }},addEventListener(name,fn){listeners[name]=fn;}};
@@ -83,6 +83,8 @@ test('macOS resize refreshes the caption and ignores an older AppKit measurement
   vm.runInNewContext(source,{window,document,navigator:{platform:'MacIntel'},HTMLAnchorElement:class{},console});
   const titled=window.lineaeDesktop.setTitle('draft.tex',false);
   await new Promise(setImmediate);
+  assert.equal(sizes.length,0);
+  frames.shift()();await new Promise(setImmediate);
   const resized=listeners.resize();
   assert.equal(sizes.length,2);
   sizes[1](32);await resized;

@@ -92,7 +92,11 @@
     get windowControls() { return window.__TAURI__.window.getCurrentWindow(); },
     async setTitle(filename, dirty) {
       await invoke('set_document_title', { filename, dirty });
-      if (isMac) await syncTitlebarHeight();
+      if (isMac) {
+        // The title change can precede AppKit's layout of the traffic lights.
+        await new Promise(resolve => window.requestAnimationFrame(resolve));
+        await syncTitlebarHeight();
+      }
     },
     onMenuAction: callback => window.__TAURI__.event.listen('lineae-menu-action', event => callback(event.payload)),
     async onCloseRequested(callback) {

@@ -147,7 +147,16 @@ function projectBlocks(text, doc, options) {
     colors=bodyColorContext(raw,colors);
     return block;
   });
-  const editableBlocks=splitEditableBoundaries(blocks,doc);
+  // A final top-level \par terminates the preceding paragraph. Keep it
+  // outside the editable body, including when the next line is still empty.
+  const editableBlocks=splitEditableBoundaries(blocks.flatMap(block=>{
+    if(block.count!==1 || !/\\par\s*$/.test(block.raw) || doc.content[block.index]?.type!=='paragraph')return [block];
+    const at=block.raw.lastIndexOf('\\par');
+    if(![...sourceStructure(block.raw)].some(t=>t.topLevel&&t.index===at&&t.value==='\\par'))return [block];
+    const raw=block.raw.slice(0,at),to=block.from+at;
+    return [{...block,raw,to,editable:raw.trim()===serialize(doc.content[block.index]).trim()},
+      {raw:block.raw.slice(at),from:to,to:block.to,index:block.index+1,count:0,editable:false,snapshot:'[]'}];
+  }),doc);
   index = includeEmptyParagraphs(editableBlocks,index,parsed,text,doc);
   if(options?.emptyPrefix!==undefined&&!text.trim()&&editableBlocks.length===1){editableBlocks[0].emptyPrefix=options.emptyPrefix;editableBlocks[0].emptySuffix=options.emptySuffix;}
   return index === doc.content.length ? { text, blocks:editableBlocks, count: index } : null;
@@ -518,6 +527,26 @@ export function structuralProseDraft(text,before,after,options,base) {
   if(first===left&&first===right)return null;
   const projection=base??sourceProjection(text,before,options);
   if(!projection)return null;
+  // Enter at the end has no right-hand text yet. Anchor it to the
+  // actual split, even when adjacent paragraphs are identical.
+  const step=options?.transaction?.steps[0];
+  if(step?.structure && step.from===step.to && next.length===old.length+1){
+    const pos=options.transaction.before.resolve(step.from),i=pos.index(0);
+    if(pos.depth===1 && old[i]?.type==='paragraph' && next[i]?.type==='paragraph' &&
+       typingGap(next[i+1]) && pos.parentOffset===pos.parent.content.size &&
+       same(old.slice(0,i),next.slice(0,i)) && same(old.slice(i+1),next.slice(i+2)) &&
+       (same(old[i],next[i]) || (typingGap(old[i]) && next[i].attrs?.blankLine===true && !next[i].content?.length))){
+      const owner=projection.blocks.find(b=>b.index===i&&b.count===1);
+      if(owner && (owner.editable||owner.typingGap) && !owner.raw.includes('%')){
+        const at=owner.from+owner.raw.trimEnd().length;
+        const eol=eolAt(text,at);
+        const insert=(typingGap(old[i])?'\\strut{}':'')+'\\par'+eol+eol;
+        const draft=text.slice(0,at)+insert+text.slice(at);
+        const projected=sourceProjection(draft,after,options);
+        if(projected)return {draft,changes:[{from:at,to:at,insert}],projection:projected};
+      }
+    }
+  }
   // A split and an unrelated edit can share a transaction. Use unique,
   // ordered unchanged blocks as anchors so even an opaque intervening owner
   // never has to participate in the edit. All offsets refer to this source.
@@ -621,6 +650,8 @@ function proseRangeChanges(projection,old,first,left,added,options,same){
       const remainder=local.reduceRight((s,t)=>s.slice(0,t.index)+s.slice(t.end),block.raw);
       if(remainder.replace(/%[^\r\n]*/g,'').trim())return null;
       changes.push(...local.map(t=>({from:block.from+t.index,to:block.from+t.end,insert:''})));
+      const terminator=projection.blocks.find(b=>!b.count && b.from===block.to && /^\\par\s*$/.test(b.raw));
+      if(marker && terminator)changes.push({from:terminator.from,to:terminator.to,insert:''});
     }
     return changes;
   }
@@ -639,7 +670,7 @@ function proseRangeChanges(projection,old,first,left,added,options,same){
   }
   if(left===first+1){
     const owner=projection.blocks.find(b=>b.index===first&&b.count===1);
-    const split=owner&&paragraphSplitChange(projection,owner,old[first],added);
+    const split=owner&&paragraphSplitChange(projection,owner,old[first],added,options?.transaction?.steps[0]?.structure);
     if(split)return split;
   }
   let canonical='',map=[],protectedRanges=[],comments=[];
@@ -965,7 +996,7 @@ function typedProseChange(block,before,after) {
 // Enter is an authored separator. A TeX import discards horizontal space at
 // paragraph edges, so re-importing the joined result cannot prove this edit.
 // Verify the original bytes and both inline halves before inserting the break.
-function paragraphSplitChange(projection,block,original,parts) {
+function paragraphSplitChange(projection,block,original,parts,explicit=false) {
   if(block.count!==1 || parts.length<2 || original?.type!=='paragraph' ||
       block.snapshot!==JSON.stringify([original]))return null;
   const splitByDisplay=parts.length===3 && parts[0].type==='paragraph' &&
@@ -982,7 +1013,7 @@ function paragraphSplitChange(projection,block,original,parts) {
   let previous=serialize(original).slice(0,-2);
   if(!previous.trim())return null;
   const eol=eolAt(projection.text,block.from);
-  let replacement=parts.map(node=>serialize(node).slice(0,-2)).join(eol+eol);
+  let replacement=parts.map(node=>serialize(node).slice(0,-2)).join((!explicit||splitByDisplay?'':'\\par')+eol+eol);
   const spelling=block.spelling;
   if(spelling?.unicode && spelling.canonicalBody===previous)return patchSpelling(block,replacement,spelling);
   if(spelling?.canonical && previous.startsWith(spelling.canonical) && replacement.startsWith(spelling.canonical)){

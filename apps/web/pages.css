@@ -2207,13 +2207,13 @@ header[data-desktop-chrome] .ribbon[data-ribbon-page]>.tools {
   grid-template-columns:minmax(var(--desktop-caption-side),1fr) minmax(0,max-content) minmax(var(--desktop-caption-side),1fr);
   align-items:center;
   gap:8px;
-  block-size:var(--desktop-titlebar-height,52px);
+  block-size:var(--desktop-titlebar-height,48px);
   grid-template-rows:minmax(0,1fr);
   background:var(--lineae-workspace);
 }
 header[data-desktop-chrome=mac] .desktop-titlebar { --desktop-caption-side:126px; }
 .desktop-titlebar .ribbon-tabs {
-  --ui-tabs-height:min(28px,calc(var(--desktop-titlebar-height,52px) - 6px));
+  --ui-tabs-height:min(28px,calc(var(--desktop-titlebar-height,48px) - 6px));
   margin-block:3px;
 }
 .desktop-titlebar > .ribbon-tab-row {

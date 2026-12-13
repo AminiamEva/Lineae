@@ -78,7 +78,7 @@ async function checkOrdinarySpaces(page) {
  await page.locator('[data-source-mode=source]').click();
  const draft=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n').trimEnd();
  const explicit='\\space{}';
- const expected=source.replace('发\n\n  \n\nAB',explicit+'发'+explicit.repeat(3)+'\n\n  \n\n'+explicit.repeat(2)+'D\n\nA B').trimEnd();
+ const expected=source.replace('发\n\n  \n\nAB',explicit+'发'+explicit.repeat(3)+'\\par\n\n  \n\n'+explicit.repeat(2)+'D\n\nA B').trimEnd();
  assert.equal(draft.replace(/\n{2,} {2}\n{2,}/,'\n\n  \n\n'),expected);
  await page.locator('[data-source-mode=body]').click();
 }
@@ -196,6 +196,23 @@ async function checkPunctuationEndMarks(page) {
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
  await checkOrdinarySpaces(page);
+ const entered='\\documentclass{ctexart}\n\\begin{document}\n\\section{测试}\n\nABC\n\\end{document}\n';
+ await page.locator('#file').setInputFiles({name:'enter.tex',mimeType:'text/plain',buffer:Buffer.from(entered)});
+ await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent==='测试ABC');
+ const rootEditor=page.locator('.ProseMirror');
+ await rootEditor.evaluate(el=>{el.editor.commands.setTextSelection(3);el.editor.view.focus();});
+ const inputSession=await page.context().newCDPSession(page);
+ await inputSession.send('Input.imeSetComposition',{text:'jia',selectionStart:3,selectionEnd:3});
+ await inputSession.send('Input.insertText',{text:'甲'});
+ await page.keyboard.insertText('乙');
+ assert.equal(await rootEditor.evaluate(el=>el.editor.state.doc.firstChild.textContent),'测试甲乙');
+ await rootEditor.evaluate(el=>el.editor.commands.setTextSelection(el.editor.state.doc.content.size-1));
+ for(const key of ['Enter','Enter','Enter','b','Space','Space','c'])await page.keyboard.press(key);
+ assert.deepEqual(await rootEditor.evaluate(el=>el.editor.state.doc.content.content.map(n=>n.textContent)),['测试甲乙','ABC','','','b  c']);
+ await page.locator('[data-source-mode=source]').click();
+ const enteredSource=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n');
+ assert.match(enteredSource,/ABC\\par\s+\\strut\{\}\\par\s+\\strut\{\}\\par\s+b\\space\{\}\\space\{\}c/);
+ await page.locator('[data-source-mode=body]').click();
  await checkWrappedSourceTyping(page);
  await checkPunctuationEndMarks(page);
  await chooseEngine(page,'lualatex');

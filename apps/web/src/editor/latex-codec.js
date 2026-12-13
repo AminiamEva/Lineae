@@ -182,11 +182,14 @@ function listOptionText(node, kind) {
   return (node.attrs?.extraOptions ?? []).join(',');
 }
 
-export function serialize(node) {
+export function serialize(node, options) {
   const content = (node.content??[]).some(child=>child.marks?.some(mark=>mark.type==='latexStyle'))
     ? styledInline(node.content)
     : (node.content ?? []).map((child,index,children) => {
-    return canonicalChild(node,child,index,children);
+    const value=canonicalChild(node,child,index,children);
+    if(options?.explicitParagraphs && node.type==='doc' && child.type==='paragraph' &&
+        children[index+1]?.type==='paragraph' && value.trim())return value.replace(/\n\n$/, '\\par\n\n');
+    return value;
   }).join('');
   if (node.type === 'text') {
     const dateCommand = node.marks?.find(mark => mark.type === 'dateCommand')?.attrs?.source;

@@ -498,7 +498,7 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.type('rj');
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj',null,{timeout:60000});
-    const match=/rj!\s+\\strut\{\}\s+\\strut\{\}\s+(?<edited>rj)(?=\s+2)/d.exec(liveSource);
+    const match=/rj!\\par\s+\\strut\{\}\\par\s+\\strut\{\}\\par\s+(?<edited>rj)(?=\s+2)/d.exec(liveSource);
     assert.ok(match,'The new rj and the following paragraph both survive source writeback');
     const blankAt=match.index+match[0].indexOf('\\strut{}');
     const firstBlankByte=Buffer.byteLength(liveSource.slice(0,blankAt));
@@ -1011,7 +1011,7 @@ async function testDesktopDocument(browser, origin, initial) {
     assert.deepEqual(await doc.evaluate(el=>el.editor.state.doc.content.content.map(p=>
       [p.textContent,p.attrs.blankLine])),[['',true],['',true],['',true],['suffix',false]]);
     await expect.poll(()=>paintedSourceAfter(beforeLeadingLines),{timeout:60000}).toMatch(
-      /(?:\\strut\{\}\s+){3}suffix/);
+      /(?:\\strut\{\}\\par\s+){3}suffix/);
     const marksToggle=page.locator('.rb-marks');
     const ends=sheet.locator('.native-blank-marks .native-rich-endmark:visible');
     if(await marksToggle.getAttribute('aria-pressed')!=='true')await marksToggle.click();

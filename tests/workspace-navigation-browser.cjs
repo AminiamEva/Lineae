@@ -247,7 +247,7 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.equal(await launchAction('confirm').innerText(),'Open');
   await checkActionWidths();
   await desktop.evaluate(()=>localStorage.removeItem('lineae:recent-documents:v1'));
-  assert.equal(startGeometry.height,52,'Desktop Start Page gives the caption controls more vertical room');
+  assert.equal(startGeometry.height,48,'Desktop Start Page gives the caption controls more vertical room');
   const startMinimize=startDialog.getByRole('button',{name:'Minimize',exact:true});
   await startMinimize.click();
   assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');

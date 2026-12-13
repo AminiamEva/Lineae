@@ -528,6 +528,7 @@ function paperFormatting(editor = null) {
   let session = null;
   let composing = false;
   let preeditDOM = null;
+  let headingInput = null;
   function compositionAnchor(view) {
     const { selection } = view.state;
     if (!(selection instanceof TextSelection) || !selection.empty) return null;
@@ -585,12 +586,26 @@ function paperFormatting(editor = null) {
       view.dispatch(tr.setSelection(TextSelection.create(tr.doc,from+committed.length)));
     });
   }
-  function finishComposition(view) {
+  function finishComposition(view, committed) {
+    const heading=headingInput;
+    headingInput=null;
     composing = false;
     queueMicrotask(() => {
       if (composing || view.isDestroyed) return;
       releasePreeditDOM(view);
-      view.dispatch(view.state.tr.setMeta(plugin, true));
+      const tr=view.state.tr.setMeta(plugin, true);
+      // A WebView can collapse the selection to the start when replacing
+      // the heading preedit. Only repair a proven insertion in the same title.
+      if(heading && committed && view.hasFocus() && tr.selection.empty && tr.selection.head===heading.start){
+        const {node,offset,start}=heading,current=tr.selection.$head.parent;
+        const end=offset+committed.length;
+        if(current.sameMarkup(node) && current.content.size===node.content.size+committed.length &&
+           current.content.cut(0,offset).eq(node.content.cut(0,offset)) &&
+           current.content.cut(end).eq(node.content.cut(offset)) && current.textBetween(offset,end)===committed){
+          tr.setSelection(TextSelection.create(tr.doc,start+end));
+        }
+      }
+      view.dispatch(tr);
     });
   }
   const plugin = new Plugin({
@@ -612,6 +627,9 @@ function paperFormatting(editor = null) {
         compositionstart(view, event) {
           if (event.target !== view.dom) return false;
           composing = true;
+          const {empty,$from}=view.state.selection;
+          headingInput=empty && $from.parent.type.name==='heading'
+            ? {start:$from.start(),offset:$from.parentOffset,node:$from.parent} : null;
           const from = compositionAnchor(view);
           if (from !== null && !preeditDOM) {
             session = {from, preedit:''};
@@ -677,11 +695,11 @@ function paperFormatting(editor = null) {
         },
         compositionend(view,event) {
           if (event.target !== view.dom) return false;
-          finishComposition(view);
+          finishComposition(view,event.data);
           recoverCommit(view,event.data);
           return false;
         },
-        pointerdown() {session=null;return false;},
+        pointerdown() {headingInput=null;session=null;return false;},
         blur(view) {
           session=null;
           if (composing) finishComposition(view);
