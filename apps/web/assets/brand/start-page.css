@@ -271,7 +271,7 @@
   padding: 12px 10px;
 }
 #start-page .start-brand { margin: 5px 0 20px; }
-#start-page .start-brand img { display: block; width: 100%; height: auto; }
+#start-page .start-brand img { display: block; width: 100%; height: auto; padding: 12.5%; }
 #start-page .start-brand { width: min(64px,100%); align-self:center; }
 #start-page[data-view=home] :is(.start-nav,.start-rail-bottom) {
   display: grid;
