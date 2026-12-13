@@ -743,19 +743,20 @@ async function testDesktopDocument(browser, origin, initial) {
     }
     console.log('Heading and CJK paragraphs: draft to real glyph origin at 144%',JSON.stringify(displacement));
     assert.ok(displacement.every(v=>v.x<=2 && v.y<=2 && v.indent<=2),JSON.stringify(displacement));
-    const paperBehindToolbar=await page.evaluate(()=>{
+    const scrollStartsBelowToolbar=await page.evaluate(()=>{
       const panel=document.querySelector('#native-tex-preview');
       const ribbon=document.querySelector('header .ribbon');
       const bar=ribbon.getBoundingClientRect(),sheet=panel.querySelector('[data-native-page]');
-      const top=panel.scrollTop;
+      const top=panel.scrollTop, initialTop=sheet.getBoundingClientRect().top;
       panel.scrollTop+=sheet.getBoundingClientRect().top-bar.bottom+32;
       const box=sheet.getBoundingClientRect();
       const layers=document.elementsFromPoint((box.left+box.right)/2,bar.bottom-4);
       const ribbonIndex=layers.indexOf(ribbon),paperIndex=layers.findIndex(el=>sheet.contains(el));
       panel.scrollTop=top;
-      return ribbonIndex>=0 && paperIndex>ribbonIndex;
+      return ribbonIndex>=0 && paperIndex<0 && box.top<initialTop &&
+        panel.getBoundingClientRect().top>=bar.bottom-1;
     });
-    assert.ok(paperBehindToolbar,'The scrolling Lua sheet passes behind the floating ribbon');
+    assert.ok(scrollStartsBelowToolbar,'The native scroll viewport starts below the toolbar and clips the scrolling sheet');
     await doc.press('ControlOrMeta+a');
     await expect.poll(()=>doc.evaluate(el=>el.editor.state.selection.$from.index(0)!==el.editor.state.selection.$to.index(0))).toBe(true);
     await expect.poll(()=>page.locator('[data-native-page="1"] .native-rich-range').count()).toBeGreaterThan(0);

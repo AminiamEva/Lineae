@@ -16,6 +16,7 @@ module.exports = async function checkSourceReconciliation(context,url) {
       view.dispatch({changes:{from:index,to:index+old.length,insert:newText}});
     },[from,to]);
     await paper.getByText('Repeated text.',{exact:true}).last().waitFor();
+    await mode('split');
     await paper.evaluate(el=>{
       navigator.clipboard.writeText=async value=>{window.texForTest=value;};
       const editor=el.editor,{state}=editor;
@@ -30,7 +31,6 @@ module.exports = async function checkSourceReconciliation(context,url) {
         }
       });
     });
-    await mode('split');
     await codeReplace('First','Much longer first');
     await paper.getByText('Much longer first  paragraph.',{exact:true}).waitFor();
     await paper.evaluate(el=>{

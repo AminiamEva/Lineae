@@ -100,23 +100,18 @@ async function checkWrappedSourceTyping(page) {
  assert.equal(await value(),edited);
  assert.equal(await status.isVisible(),false);
 
- const reject=async()=>{
-  await select(edited.indexOf('rst'),edited.indexOf('next')+1);
-  await page.keyboard.press('Backspace');
-  await status.waitFor();
-  assert.match(await status.textContent(),/cannot round-trip safely/);
- };
- await reject();
- assert.equal(await value(),edited);
- await select(edited.length);
+ // A verified edit may cross a comment while keeping its source bytes.
+ await select(edited.indexOf('rst'),edited.indexOf('next')+1);
+ await page.keyboard.press('Backspace');
+ assert.equal(await value(),'fi ab cdext');
+ assert.equal(await status.isVisible(),false);
+ await select('fi ab cdext'.length);
  await page.keyboard.type('xy');
- assert.equal(await value(),edited+'xy');
- assert.equal(await status.isVisible(),false,'the first successful edit clears the warning');
- await reject();
- await status.waitFor({state:'hidden',timeout:5000});
+ assert.equal(await value(),'fi ab cdextxy');
+ assert.equal(await status.isVisible(),false);
  await page.locator('[data-source-mode=source]').click();
  assert.equal((await page.locator('.cm-content .cm-line').allTextContents()).join('\n'),
-  source.replace('first','fi ab cdrst').replace('\nnext\n','\nnextxy\n'));
+  source.replace('first ','fi ab cd').replace('\nnext\n','\nextxy\n'));
  await page.locator('[data-source-mode=body]').click();
 }
 

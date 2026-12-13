@@ -4785,10 +4785,11 @@ function runNativeTextStructure(command,...args){
     const owner=projection?.blocks.find(block=>block.from<=paragraph.from16&&
       block.to>=paragraph.from16+paragraph.text.length);
     const changes=richSourceChanges(projection,tr.doc.toJSON());
-    if(!owner||changes?.length!==1)return false;
-    let [change]=changes;
-    if(change.from<owner.from||change.to>owner.to)return false;
-    draft=source.slice(0,change.from)+change.insert+source.slice(change.to);
+    if(!owner||!changes?.length||changes.some(change=>change.from<owner.from||change.to>owner.to))return false;
+    // A heading wrapper edits both boundaries while preserving the original title.
+    draft=changes.reduceRight((value,change)=>value.slice(0,change.from)+change.insert+value.slice(change.to),source);
+    let [change]=textPatch(source,draft);
+    if(!change)return false;
     ({from,to}=change);
     if(dependency){
       shift=dependency.delta;

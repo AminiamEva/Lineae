@@ -715,10 +715,11 @@ async function verifySelectionGeometry(page, paper, importSource) {
       const sample=document.createElement('canvas').getContext('2d');
       sample.fillStyle=style.backgroundColor;
       sample.fillRect(0,0,1,1);
-      return {scrolled:pane.scrollTop,behindRibbon:ribbonIndex>=0 && paperIndex>ribbonIndex,
+      return {scrolled:pane.scrollTop,clippedBelowRibbon:ribbonIndex>=0 && paperIndex<0 &&
+        pane.getBoundingClientRect().top>=bar.bottom-1,
         alpha:sample.getImageData(0,0,1,1).data[3],blur:style.backdropFilter};
     });
-    assert.ok(viewport.scrolled>0 && viewport.behindRibbon && viewport.alpha>0 && viewport.alpha<255 &&
+    assert.ok(viewport.scrolled>0 && viewport.clippedBelowRibbon && viewport.alpha>0 && viewport.alpha<255 &&
       viewport.blur.includes('blur('),JSON.stringify(viewport));
     assert.equal(await secondHeading.evaluate(node=>node.getBoundingClientRect().top <
       document.querySelector('header .floating-toolbar').getBoundingClientRect().bottom),true);

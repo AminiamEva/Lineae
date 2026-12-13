@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
-const {revealToolbar, revealRibbonControl} = require('./workspace-ui-helpers.cjs');
+const {revealToolbar, revealRibbonControl, setIndentOnSave} = require('./workspace-ui-helpers.cjs');
 
 module.exports = async function checkContinuity(context, url) {
   const page = await context.newPage();
   try {
     await page.goto(url);
+    await setIndentOnSave(page, false);
     const lineEnd = process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End';
     const lineStart = process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home';
     const original = '\ufeff\\documentclass{article}\r\n\\begin{document}\nFirst  text. % untouched\r\n\r\nSecond \\emph{phrase}.\n\nThird.\r\n\\end{document}% tail';
