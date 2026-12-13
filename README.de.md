@@ -21,7 +21,9 @@
 
 ## Was ist Lineae?
 
-Wer mit LaTeX wissenschaftliche Texte schreibt, wechselt häufig zwischen Quelltext und PDF, um den Satz zu überprüfen. Mit Lineae sollen sich Dokumente so direkt wie in einer Textverarbeitung bearbeiten lassen. Das Dateiformat bleibt dabei ganz normales `.tex`. Unser Ziel ist es, bereits während des Schreibens möglichst genau das spätere TeX-Satzergebnis zu zeigen.
+Lineae ist ein visueller LaTeX-Editor für wissenschaftliche und technische Texte. Mathematische Dokumente lassen sich wie in einer Textverarbeitung bearbeiten; gewöhnliche `.tex`-Dateien bleiben das zentrale Dateiformat.
+
+Lineae integriert den TeX-Satz direkt in die Bearbeitungsansicht und verbindet die Bearbeitung auf der Seite mit nativem LaTeX-Quelltext und unmittelbarer Layout-Rückmeldung.
 
 ## Funktionen
 
@@ -67,17 +69,31 @@ Der Editor verwaltet mehrere Quelldateien und zugehörige Ressourcen. Abbildunge
 
 Die integrierte Bibliothek bietet mehrsprachige Vorlagen und lokale Vorschaubilder. Über die Startseite der Desktop-App lassen sich neue Dokumente erstellen sowie zuletzt verwendete Dokumente und bestehende Projekte öffnen.
 
+[Unterstützte LaTeX-Befehle (Englisch)](docs/supported-commands.md)
+
 ## Vergleich mit anderen Editoren
 
-[Funktionsvergleich (Englisch)](README.md#comparison-with-related-editors)
+| Funktion | Lineæ | Overleaf | TeXmacs | LyX | Texpile |
+| --- | --- | --- | --- | --- | --- |
+| Native `.tex`-Unterstützung | ✅ | ✅ | ❌ Nur Import und Export | ❌ Nur Import und Export | ✅ |
+| Satz in Echtzeit | ✅ | 🟡 Automatische Neukompilierung statt Satz bei jedem Tastendruck | ✅ Nativer Echtzeitsatz, keine LaTeX-Ausgabe | 🟡 WYSIWYM mit sofortiger Vorschau ausgewählter Elemente | ✅ |
+| Direkte Bearbeitung auf der gesetzten Seite | ✅ | ❌ | ✅ | ❌ | ❌ |
+| Visuelle Bearbeitung | ✅ | 🟡 Separater visueller Editor | ✅ | ✅ | 🟡 Fließtextbearbeitung; eigene Editoren für Formeln und andere Strukturen |
+| Bedienbarkeit ohne LaTeX-Kenntnisse | ✅ | 🟡 Einfacher Einstieg; fortgeschrittene Funktionen erfordern LaTeX-Kenntnisse | ✅ | 🟡 Einarbeitung in die Oberfläche erforderlich | ✅ |
+| Mehrere TeX-Engines | 🟡 XeLaTeX und LuaLaTeX weitgehend unterstützt; pdfLaTeX in Entwicklung | ✅ | ❌ Eigenständige Satz-Engine | ✅ | ✅ Live-Vorschau nur mit LuaLaTeX |
+| LaTeX-Paketunterstützung | 🟡 Paketkompilierung möglich; visuelle Bearbeitung eingeschränkt | ✅ | ❌ Eigenes Dokumentmodell und eigene Satz-Engine | 🟡 Pakete unterstützt; native visuelle Bearbeitung eingeschränkt | 🟡 Paketkompilierung möglich; visuelle Bearbeitung eingeschränkt |
+| Reifegrad des Projekts | 🟡 Junges Projekt in aktiver Entwicklung | ✅ Etablierter, weit verbreiteter Online-LaTeX-Editor | ✅ | ✅ | 🟡 |
+| Web-Version | ✅ | ✅ | ❌ | ❌ | 🟡 Browserbearbeitung in gemeinsamen Sitzungen |
+| Echtzeit-Zusammenarbeit | ▶️ Geplant | ✅ | 🟡 Experimentell | ❌ | ✅ |
+| Lokale Offline-Nutzung | ✅ | 🟡 Selbsthosting erforderlich | ✅ | ✅ | ✅ |
+
+✅ Unterstützt bzw. etabliert · 🟡 Teilweise, eingeschränkt oder in Entwicklung · ❌ Nicht unterstützt · ▶️ Geplant
 
 ## Erste Schritte
 
 **Webversion:** [lineae.aminiam.com](https://lineae.aminiam.com/)
 
-**Desktopversion:** Builds für Windows x64 und macOS Apple Silicon stehen unter [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) zum Download bereit. Funktionen und Installationsanforderungen sind den Versionshinweisen zu entnehmen. Frühe Pakete können unsigniert oder ad hoc signiert sein. Rendering- und Kompilierungsfunktionen können sich zwischen Web- und Desktopversion unterscheiden.
-
-[macOS-Installationsanleitung](docs/macos-distribution.md#install-and-verify-on-a-mac)
+**Desktop.** Laden Sie Lineae für Windows x64 oder macOS mit Apple Silicon von [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) herunter. Beachten Sie die [Installationsanleitung für macOS](docs/macos-distribution.md#install-and-verify-on-a-mac).
 
 ## Architektur
 
