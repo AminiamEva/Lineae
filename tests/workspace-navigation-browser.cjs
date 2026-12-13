@@ -190,7 +190,16 @@ async function templateCards(container,selector='[data-template-id]'){
     assert.ok(geometry.filenameBeforeTabs&&geometry.controlsAfterTabs,'Filename and window controls stay on opposite sides of the tabs');
     assert.ok(Math.abs(geometry.tabCenter-geometry.windowCenter)<=1,'The tabs sit at the center of the window');
   }
-  const startMinimize=desktop.locator('#start-page[open]').getByRole('button',{name:'Minimize',exact:true});
+  const startDialog=desktop.locator('#start-page[open]');
+  const startGeometry=await startDialog.evaluate(dialog=>{
+    const caption=dialog.querySelector('.start-identity');
+    const rail=dialog.querySelector('.start-rail');
+    const tile=rail.querySelector('.start-nav button').getBoundingClientRect();
+    return {continuous:getComputedStyle(caption).backgroundColor===getComputedStyle(rail).backgroundColor,
+      square:Math.abs(tile.width-tile.height)<1,height:caption.getBoundingClientRect().height};
+  });
+  assert.ok(startGeometry.continuous&&startGeometry.square,'The Start Page caption flows into the square-button rail');
+  const startMinimize=startDialog.getByRole('button',{name:'Minimize',exact:true});
   await startMinimize.click();
   assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
   await desktop.keyboard.press('Escape');
@@ -205,18 +214,21 @@ async function templateCards(container,selector='[data-template-id]'){
   for(const colorScheme of ['light','dark']){
     await desktop.emulateMedia({colorScheme});
     await desktop.waitForFunction(scheme=>document.documentElement.dataset.theme===scheme,colorScheme);
-    const appearance=await desktopRibbon.evaluate(ribbon=>{
+    const appearance=await desktopRibbon.evaluate((ribbon,startHeight)=>{
       const header=ribbon.closest('header');
       const caption=ribbon.querySelector('.desktop-titlebar').getBoundingClientRect();
       const commands=ribbon.querySelector(':scope > .tools:not([hidden])').getBoundingClientRect();
       const shell=getComputedStyle(ribbon,'::before');
       return {
         continuous:getComputedStyle(header).backgroundColor===getComputedStyle(document.documentElement).backgroundColor,
-        detached:commands.top-caption.bottom>=10 && commands.left>0 && commands.right<innerWidth,
+        detached:commands.top-caption.bottom>=0 && commands.top-caption.bottom<=5 && commands.left>0 && commands.right<innerWidth,
+        centered:Math.abs(ribbon.querySelector('.ribbon-tab-row').getBoundingClientRect().y+
+          ribbon.querySelector('.ribbon-tab-row').getBoundingClientRect().height/2-(caption.y+caption.height/2))<1,
+        sharedHeight:Math.abs(caption.height-startHeight)<1,
         roundedPanel:shell.content!=='none' && parseFloat(shell.borderRadius)>0 && parseFloat(shell.borderRadius)<commands.height/2 && shell.boxShadow!=='none',
       };
-    });
-    assert.deepEqual(appearance,{continuous:true,detached:true,roundedPanel:true},colorScheme+' desktop chrome');
+    },startGeometry.height);
+    assert.deepEqual(appearance,{continuous:true,detached:true,centered:true,sharedHeight:true,roundedPanel:true},colorScheme+' desktop chrome');
   }
   await desktop.emulateMedia({colorScheme:'light'});
   await caption.locator('#toolbar-collapse').click();
@@ -367,7 +379,24 @@ async function templateCards(container,selector='[data-template-id]'){
   await mac.goto(url);
   await mac.locator('.rb-find').click();
   assert.ok(await mac.locator('.document-find-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').borderRadius==='50%'),'macOS Find uses a leading circular close control');
+  const findPanel=mac.locator('.document-find');
+  assert.equal(await findPanel.evaluate(el=>getComputedStyle(el).animationName),'workspace-panel-enter');
+  assert.equal(await mac.locator('.document-find-close').evaluate(el=>getComputedStyle(el,'::before').boxShadow),'none');
+  for(const field of await findPanel.locator('input').all())assert.ok((await field.boundingBox()).height<=26);
+  await mac.locator('#project-toggle').click();
+  assert.equal(await findPanel.isVisible(),false,'Opening the file tree dismisses document find');
+  await mac.locator('.rb-find').click();
+  assert.equal(await mac.locator('#project-explorer').isVisible(),false,'Opening document find dismisses the file tree');
   await mac.locator('.document-find-close').click();
+  await mac.locator('[data-source-mode=source]').click();
+  await mac.locator('#project-toggle').click();
+  await mac.locator('.tex-actions').getByRole('button',{name:'Find and replace',exact:true}).click();
+  await mac.locator('.cm-search').waitFor();
+  assert.equal(await mac.locator('#project-explorer').isVisible(),false,'Opening source find dismisses the file tree');
+  await mac.locator('#project-toggle').click();
+  assert.equal(await mac.locator('.cm-search').count(),0,'Opening the file tree dismisses source find');
+  await mac.locator('#project-toggle').click();
+  await mac.locator('[data-source-mode=body]').click();
   await mac.locator('.ribbon-tabs [data-group=insert]').click();
   await mac.getByRole('button',{name:'TikZ',exact:true}).click();
   assert.ok(await mac.locator('.tikz-studio-close').evaluate(close=>close===close.parentElement.firstElementChild&&getComputedStyle(close,'::before').backgroundColor==='rgb(255, 96, 88)'),'macOS TikZ uses a leading red close control');

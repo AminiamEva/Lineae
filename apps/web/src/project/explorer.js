@@ -43,7 +43,10 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-controls', panel.id);
   let search, searchWasProjectVisible = false;
   function visible(value) {
-    if (value && search?.isOpen()) search.hide(false);
+    if (value) {
+      if (search?.isOpen()) search.hide(false);
+      sessions.hideFind?.();
+    }
     panel.hidden = !value; toggle.setAttribute('aria-expanded', String(value));
     document.body.classList.toggle('project-visible', value);
     if (project) project.treeVisible = value;
@@ -57,6 +60,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   search = installGlobalSearch({
     toggle: searchToggle, sessions, getProject: () => project, openFile: id => run(() => activate(id)),
     onShow() {
+      sessions.hideFind?.();
       searchWasProjectVisible = !panel.hidden;
       if (!panel.hidden) visible(false);
     },
@@ -436,6 +440,10 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
       return run(()=>close(beforeCommit));
     },
     changed() { if (project && !switching) { try { capture(); render(); } catch(error) {message.textContent=t('草稿检查点失败','Draft checkpoint failed')+': '+error.message;sessions.error(message.textContent);} } },
+    hidePanels(){
+      if (search.isOpen()) search.hide(false);
+      if (!panel.hidden) visible(false);
+    },
     showIncludes(){visible(true);sections.includes.section.open=true;includes.show();},
     showOutline(){visible(true);sections.outline.section.open=true;sessions.outline.show();},
     relocalize() {

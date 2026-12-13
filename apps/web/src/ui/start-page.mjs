@@ -19,6 +19,12 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
   const caption=document.createElement('div');
   caption.className='start-identity';
   if(dialog.dataset.platform==='web')caption.innerHTML=startBrand;
+  else {
+    const title=document.createElement('span');
+    title.className='start-caption-title';
+    title.textContent='Lineae';
+    caption.append(title);
+  }
   const surface=document.createElement('div');
   surface.className='start-surface';
   const status=document.createElement('p');

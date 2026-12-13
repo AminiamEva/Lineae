@@ -118,7 +118,7 @@ function element(tag, className) {
   return node;
 }
 
-export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, missingLyryxStyle = () => false, configurableKeys = false }) {
+export function createSourceWorkspace({ page, render, metadata, previewRange, sourceRange, onChange = () => {}, onLayout = () => {}, onPreviewZoom = () => {}, getPreferences = () => null, onSourceFontChange = () => {}, onStatusChange = () => {}, onFind, missingLyryxStyle = () => false, configurableKeys = false }) {
   const lifecycle = new AbortController();
   const panel = element('section', 'tex-workspace');
   panel.hidden = true;
@@ -347,6 +347,10 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     buttons.push([button, label]);
     return button;
   }
+  function showFind(editorView) {
+    onFind?.();
+    return openSearchPanel(editorView);
+  }
   const previewButton = action('documentPreview', () => previewOnly ? t('返回源码','Show source') : t('文档预览','Document preview'), () => {
     previewOnly = !previewOnly;
     layout();
@@ -356,7 +360,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
   action('sourceFind', () => t('查找与替换','Find and replace'), () => {
     previewOnly = false;
     layout();
-    openSearchPanel(view);
+    showFind(view);
   });
   action('copy', () => t('复制源码','Copy source'), async () => {
     try {
@@ -511,10 +515,11 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
         ...(!configurableKeys?[keymap.of([
           {key:'Mod-=',run:()=>zoom(fontSize+1)},{key:'Mod-+',run:()=>zoom(fontSize+1)},
           {key:'Mod--',run:()=>zoom(fontSize-1)},{key:'Mod-0',run:()=>zoom(FONT_DEFAULT)},
-          {key:'Mod-h',run:openSearchPanel},
+          {key:'Mod-h',run:showFind},
         ])]:[]),
         EditorView.lineWrapping, keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]
-          .filter(binding=>!configurableKeys||![openSearchPanel,undo,redo,selectAll].includes(binding.run))),
+          .filter(binding=>!configurableKeys||![openSearchPanel,undo,redo,selectAll].includes(binding.run))
+          .map(binding=>binding.run===openSearchPanel?{...binding,run:showFind}:binding)),
         EditorView.contentAttributes.of({'aria-label':'LaTeX', spellcheck:'false'}),
         EditorView.updateListener.of(update => {
           if (update.docChanged) {
@@ -599,11 +604,12 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
         refreshProblems();
       }
     },
-    find() { if(view) openSearchPanel(view); },
+    find() { if(view) showFind(view); },
+    hideFind() { if(view) closeSearchPanel(view); },
     runShortcut(command) {
       if(!view)return false;
       switch(command) {
-        case 'find': case 'replace': return openSearchPanel(view);
+        case 'find': case 'replace': return showFind(view);
         case 'undo': return undo(view);
         case 'redo': return redo(view);
         case 'zoomIn': return zoom(fontSize+1);

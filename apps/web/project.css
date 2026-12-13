@@ -14,10 +14,20 @@
 body.project-visible main {margin-left:230px}
 body.project-visible .tex-workspace,body.project-visible .tex-workspace.is-expanded {left:230px;width:auto}
 .document-status {z-index:12}
-body.project-visible main,.tex-workspace {transition:margin-left .15s ease,left .15s ease}
+@media(prefers-reduced-motion:no-preference) {
+  body > main,.tex-workspace {transition:margin-left .15s ease,left .15s ease}
+  :is(#project-explorer,#project-search,.document-find):not([hidden]) {
+    animation:workspace-panel-enter .15s ease-out;
+    --panel-enter-offset:-12px;
+  }
+  .document-find:not([hidden]) { --panel-enter-offset:12px; }
+}
+@keyframes workspace-panel-enter {
+  from {opacity:0;transform:translateX(var(--panel-enter-offset));}
+  to {opacity:1;transform:translateX(0);}
+}
 #project-open {white-space:nowrap;flex-shrink:0}
 @media(max-width:600px) {.document-status{gap:3px}.document-status button{white-space:nowrap;flex-shrink:0}.document-status span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
-@media(prefers-reduced-motion:reduce){body.project-visible main,.tex-workspace{transition:none}}
 @media(max-width:600px) {#project-explorer{width:150px;padding:6px}body.project-visible main{margin-left:150px}body.project-visible .tex-workspace,body.project-visible .tex-workspace.is-expanded{left:150px}}
 @media print {#project-explorer{display:none!important}body.project-visible main{margin-left:0}}
 

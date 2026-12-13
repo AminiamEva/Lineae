@@ -31,7 +31,7 @@ function collectMatches(doc, query, options = {}) {
   return matches;
 }
 
-export function installDocumentFind(editor,{reveal,focusDocument,scroll}={}) {
+export function installDocumentFind(editor,{reveal,focusDocument,scroll,onShow}={}) {
   let query = '';
   let activeFrom = -1;
   let resultStatus = '';
@@ -195,12 +195,13 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll}={}) {
     refresh();
   }
 
-  function dismiss() {
+  function dismiss(restoreFocus = true) {
+    if (panel.hidden) return;
     panel.hidden = true;
     query = '';
     activeFrom = -1;
     refresh();
-    if(!focusDocument?.())editor.view.focus();
+    if (restoreFocus && !focusDocument?.()) editor.view.focus();
   }
   panel.addEventListener('submit', event => {
     event.preventDefault();
@@ -261,10 +262,11 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll}={}) {
     else if (resultStatus === 'invalid') status.textContent = t('正则表达式无效','Invalid regular expression');
   }
   function show() {
+    onShow?.();
     relocalize();
     panel.hidden = false;
     input.focus();
     input.select();
   }
-  return { panel, show, relocalize };
+  return { panel, show, hide:()=>dismiss(false), relocalize };
 }

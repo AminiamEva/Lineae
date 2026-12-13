@@ -4,7 +4,7 @@ import {t} from './i18n.mjs';
 export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
   header.dataset.desktopChrome=desktop.isMac?'mac':'custom';
   const caption=document.createElement('div');
-  caption.className='desktop-titlebar';
+  caption.className='desktop-caption desktop-titlebar';
   const file=document.createElement('div');
   file.className='desktop-file-title';
   file.setAttribute('data-tauri-drag-region','');
@@ -86,7 +86,10 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
 
   function mountInStartPage(identity) {
     // A modal start page makes the editor caption inert.
-    identity?.setAttribute('data-tauri-drag-region','');
+    if(identity) {
+      identity.classList.add('desktop-caption');
+      identity.setAttribute('data-tauri-drag-region','');
+    }
     if(controls)(identity??end).append(controls);
   }
   return {setTitle,relocalize,mountInStartPage};

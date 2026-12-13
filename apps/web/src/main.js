@@ -1318,7 +1318,8 @@ syncTableAttributes();
 installTableHoverAddRow(editor, paper);
 installImageDrop(editor,paper);
 const documentFind = installDocumentFind(editor,{reveal:revealNativeSearchResult,
-  scroll:scrollDocumentMatch,focusDocument:()=>nativeTexPreview?.focusInput?.()});
+  scroll:scrollDocumentMatch,focusDocument:()=>nativeTexPreview?.focusInput?.(),
+  onShow:()=>{sourceView.hideFind();projectExplorer?.hidePanels();}});
 const documentOutline = installDocumentOutline(editor);
 const tools=document.querySelector('#insert');
 tools.replaceChildren();
@@ -1537,6 +1538,7 @@ function missingLyryxStyle() {
 }
 const sourceView = createSourceWorkspace({
   configurableKeys: true,
+  onFind:()=>{documentFind.hide();projectExplorer?.hidePanels();},
   page: documentPage,
   previewRange(offset, text) {
     const blocks = splitBlocks(text);
@@ -6373,6 +6375,7 @@ let standaloneSession;
 projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.problemsDock, filePanel:document.querySelector('header .tools'), sessions:{
   engineChanged:()=>{scheduleEngine();scheduleDesktopTitle();},
   prepareSave:prepareExplicitSave,
+  hideFind:()=>{documentFind.hide();sourceView.hideFind();},
   outline:documentOutline,preferences:()=>config.value,
   sidebarChanged:(key,open)=>config.updateInterface({sidebar:{[key]:open}}),
   editIncludes:editIncludeSource,citations:()=>manageCitations(),
