@@ -20,10 +20,21 @@ export function rememberDocument(name,handle,key,previousId){
   const path=handle?.nativePath;
   const browserId=key?.startsWith(handlePrefix)?key.slice(handlePrefix.length):undefined;
   const id=path?'path:'+path:browserId??key??'name:'+name;
-  const row={id,name,date:Date.now(),path,browserId};
-  sessionEntries=[row,...recentDocuments().filter(entry=>entry.id!==id&&entry.id!==previousId)].slice(0,12);
+  const history=recentDocuments();
+  const favorite=history.find(entry=>entry.id===id||entry.id===previousId)?.favorite;
+  const row={id,name,date:Date.now(),path,browserId,favorite};
+  sessionEntries=[row,...history.filter(entry=>entry.id!==id&&entry.id!==previousId)].slice(0,12);
   if(handle)sessionHandles.set(id,handle);
   for(const old of sessionHandles.keys())if(!sessionEntries.some(entry=>entry.id===old))sessionHandles.delete(old);
+  saveHistory(sessionEntries);
+}
+
+export function toggleFavorite(id){
+  saveHistory(recentDocuments().map(row=>row.id===id?{...row,favorite:!row.favorite}:row));
+}
+
+function saveHistory(entries){
+  sessionEntries=entries;
   try {localStorage.setItem(storageKey,JSON.stringify(sessionEntries));sessionOnly=false;} catch {sessionOnly=true;}
 }
 

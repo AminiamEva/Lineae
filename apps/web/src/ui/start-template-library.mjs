@@ -234,12 +234,27 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
       grid.append(empty);
     }
   }
+  async function loadProjects(version) {
+    const data=await listProjectTemplates();
+    if(version!==serial)return;
+    projects=data.map(item=>({...item,kind:'project',cover:item.preview}));
+    loaded=true;
+  }
+  function gallery(root,render,onError) {
+    const version=++serial;
+    criteria={};selected=null;
+    visibleCovers?.disconnect();
+    visibleCovers=new IntersectionObserver(loadVisibleCovers,{root,rootMargin:'160px'});
+    render(entries(),tile);
+    if(!loaded)loadProjects(version).then(()=>{
+      if(version===serial)render(entries(),tile);
+    },error=>{if(version===serial)onError(error.message);});
+  }
   async function readProjects(version) {
     try{
-      const data=await listProjectTemplates();
+      await loadProjects(version);
       if(version!==serial)return;
-      projects=data.map(item=>({...item,kind:'project',cover:item.preview}));
-      loaded=true;feedback.hidden=true;
+      feedback.hidden=true;
       const active=document.activeElement;
       updateNavigation();updateGrid();
       if(active?.dataset.templateId)focusTile(active.dataset.templateId,false);
@@ -335,8 +350,10 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     advancedOpen=filters.querySelector('details').open;
   }
   let detailItem=null,edition,draftName='';
-  function choose(item,pick) {
-    savePosition();
+  let returnToGallery=null;
+  function choose(item,pick,restore=null) {
+    returnToGallery=restore;
+    if(!restore)savePosition();
     selected=item.id;fromFeature=pick;
     remember(histories.viewed,item.id);
     detailItem=item;
@@ -359,7 +376,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     mount('detail');
     surface.innerHTML='<section class="start-detail"><div class="start-detail-nav"></div><div class="start-detail-body"><div class="start-preview"></div><form class="start-info"><h1></h1><p class="start-description" hidden></p><dl></dl><p class="start-template-warning" hidden></p><p class="start-template-note" hidden></p><label class="start-name"><span></span><input type="text" autocomplete="off" spellcheck="false"></label><p class="start-name-error" role="status" hidden></p></form></div></section>';
     const find=s=>surface.querySelector(s);
-    const back=button(t('模板库','Templates'),()=>show({restore:true}));
+    const back=button(t('模板库','Templates'),()=>stepBack());
     back.dataset.detailBack='';back.prepend(icon('chevronLeft'));find('.start-detail-nav').append(back);
     const frame=find('.start-preview');
     const img=preview(edition);
@@ -440,7 +457,11 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
   function stepBack() {
     if(closeFilter(true))return true;
     if(surface.parentElement.dataset.view==='preview'){detail({focus:'zoom'});return true;}
-    if(surface.parentElement.dataset.view==='detail'){show({restore:true});return true;}
+    if(surface.parentElement.dataset.view==='detail'){
+      if(returnToGallery)returnToGallery();
+      else show({restore:true});
+      return true;
+    }
     return false;
   }
   function relocalize() {
@@ -456,5 +477,5 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     }
     if(isText&&selection[0]!==null)document.activeElement.setSelectionRange(...selection);
   }
-  return {show,stepBack,relocalize,invalidate:()=>{serial++;visibleCovers?.disconnect();}};
+  return {show,gallery,choose,stepBack,relocalize,invalidate:()=>{serial++;returnToGallery=null;visibleCovers?.disconnect();}};
 }

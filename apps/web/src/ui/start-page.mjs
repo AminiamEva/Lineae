@@ -1,3 +1,4 @@
+import {desktopStart} from './start-desktop.mjs';
 import {startBrand} from './start-brand.mjs';
 import {icon} from '../editor/icons.js';
 import {getLanguage,t} from './i18n.mjs';
@@ -99,7 +100,7 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     }else button.prepend(icon(glyph));
     return button;
   }
-  function home() {
+  function home(section='home',resume) {
     templates.invalidate();
     mount('home');
     surface.innerHTML=`<div class="start-rail">${startBrand}<nav class="start-nav"></nav><div class="start-rail-bottom"></div></div><section class="start-home"><h1></h1><div class="start-cards"></div><section class="start-recent" tabindex="-1"><div class="start-recent-tools"><h2></h2></div></section></section>`;
@@ -107,6 +108,14 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     find('.start-home > h1').textContent=t('新建','New');
     find('.start-recent h2').textContent=t('最近文档','Recent documents');
     const nav=find('.start-nav');
+    find('.start-rail-bottom').append(withIcon(action('settings',t('设置','Settings'),()=>{
+      document.dispatchEvent(new CustomEvent('lineae-open-settings'));
+    }),'settings'),withIcon(action('back',t('返回编辑器','Back to editor'),finish),'chevronRight'));
+    if(dialog.dataset.platform==='desktop'){
+      desktopStart({surface,nav,section,resume,restore:home,action,withIcon,run,templates,openLibrary,report,finish,
+        createDocument,createProject,openFile,openProject,openRecent});
+      return;
+    }
     const homeNav=withIcon(action('home',t('开始','Start'),()=>focusAction('blank')),'home');
     const recentNav=withIcon(action('recent',t('最近','Recent'),()=>{
       find('.start-recent').focus();
@@ -120,9 +129,6 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     };
     homeNav.setAttribute('aria-current','page');
     nav.append(homeNav,withIcon(action('library-nav',t('新建','New'),openLibrary),'blank'),recentNav,withIcon(action('open-nav',t('打开','Open'),()=>run(openFile)),'folderOpen'));
-    find('.start-rail-bottom').append(withIcon(action('settings',t('设置','Settings'),()=>{
-      document.dispatchEvent(new CustomEvent('lineae-open-settings'));
-    }),'settings'),withIcon(action('back',t('返回编辑器','Back to editor'),finish),'chevronRight'));
     function card(key,label,callback,extra) {
       const container=document.createElement('div');
       container.className='start-card';
@@ -177,7 +183,7 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
   }
   function leaveLibrary() {
     if(libraryOrigin===null)return finish();
-    home();
+    home(libraryOrigin==='library-new'?'new':'home');
     focusAction(libraryOrigin);
   }
   function show({initial=false,library=false}={}) {
@@ -229,7 +235,7 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     if(busy){languagePending=true;return;}
     if(dialog.dataset.view==='home'){
       const action=document.activeElement?.dataset.startAction;
-      home();if(action)focusAction(action);
+      home(surface.querySelector('.start-home')?.dataset.section);if(action)focusAction(action);
     }
     else templates.relocalize();
   }

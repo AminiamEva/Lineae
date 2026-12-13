@@ -500,3 +500,83 @@
 #start-page[data-platform=web] .start-identity { padding: 12px 22px; border-bottom: 1px solid var(--start-border); }
 #start-page[data-platform=web] .start-identity .start-brand { width: 76px; margin: 0; }
 #start-page[data-platform=web] .start-rail .start-brand { display: none; }
+
+/* Desktop document chooser. Keep the caption and action bar outside the scrolling content. */
+#start-page .start-home[data-section] {
+  display: grid; grid-template-rows: minmax(0,1fr) auto; padding: 0;
+  background: var(--start-bg); overflow: hidden;
+}
+#start-page .desk-scroll { min-width: 0; overflow: auto; padding: 12px 18px; }
+#start-page :is(.desk-tools,.desk-tools > div,.desk-tabs,.desk-row,.desk-tools label,.start-home footer,.start-home footer button,.desk-tools button,.desk-browser aside button,.desk-locations button) {
+  display: flex; align-items: center; gap: 8px;
+}
+#start-page .desk-tools { justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+#start-page .desk-tools > div { flex: 1; }
+#start-page .desk-tools label { max-width: 100%; padding: 5px 10px; border-radius: 7px; color: var(--start-muted); background: var(--start-side); }
+#start-page .desk-tools label:focus-within { outline: 2px solid var(--start-ring); }
+#start-page .desk-tools input { width: min(170px,40vw); border: none; outline: none; background: transparent; font-size: 13px; color: var(--start-ink); }
+#start-page .desk-tools [data-start-action=templates] { font-weight: 600; font-size: 16px; }
+#start-page .desk-tools [aria-expanded=false] svg { transform: rotate(-90deg); }
+#start-page .desk-tools [data-start-action^=library] { margin-inline-start: auto; color: var(--lineae-accent-ink); font-size: 13px; }
+#start-page .desk-gallery {
+  display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% + 14px) / var(--columns,8) - 14px);
+  align-items: start; overflow-x: auto; gap: 14px; padding: 8px 6px 16px;
+  border-bottom: 1px solid var(--start-border); scrollbar-width: thin; scroll-snap-type: x proximity;
+}
+#start-page .desk-scroll { container-type: inline-size; }
+@container (max-width: 1040px) { .desk-gallery { --columns: 6; } }
+@container (max-width: 780px) { .desk-gallery { --columns: 4; } }
+@container (max-width: 520px) { .desk-gallery { --columns: 2; } }
+#start-page [data-section=new] .desk-gallery {
+  grid-auto-flow: row; grid-template-columns: repeat(auto-fill,minmax(min(155px,100%),1fr));
+  gap: 26px 16px; border: none; overflow: visible;
+}
+#start-page .desk-gallery .start-tile { justify-items: center; text-align: center; font-weight: 400; scroll-snap-align: start; }
+#start-page .desk-gallery .start-cover {
+  width: 76%; max-width: 156px; aspect-ratio: 1 / 1.414; border-radius: 6px; padding: 0;
+  background: white; border: 1px solid rgb(0 0 0 / .10); box-shadow: 0 1px 5px var(--lineae-shadow-soft);
+}
+#start-page .desk-gallery .start-cover img { width: 100%; height: 100%; box-shadow: none; }
+#start-page .desk-gallery .start-tile:hover .start-cover { border-color: var(--lineae-accent-ink); }
+#start-page .desk-gallery [aria-pressed=true] .start-cover { outline: 3px solid var(--lineae-accent-ink); }
+#start-page .desk-gallery .start-caption { display: block; }
+#start-page .desk-gallery .start-caption small { display: none; }
+#start-page .desk-gallery .start-tile-name { display: block; padding: 2px 5px; border-radius: 4px; }
+#start-page .desk-locations { flex: none; border-right: 1px solid var(--start-border); padding: 10px 12px 0 0; }
+#start-page .desk-locations button { width: 100%; padding: 12px; }
+#start-page .desk-browser { display: flex; align-items: stretch; gap: 16px; }
+#start-page .desk-browser section { flex: 1; min-width: 0; }
+#start-page .desk-browser aside { width: min(28%,260px); border-right: 1px solid var(--start-border); padding: 10px 10px 0 0; }
+#start-page .desk-browser aside button { width: 100%; padding: 12px 8px; overflow-wrap: anywhere; font-size: 13px; }
+#start-page .desk-browser aside svg { flex: none; }
+#start-page .desk-browser aside [aria-pressed=true] { background: var(--start-selected); }
+#start-page .desk-tabs { margin-top: 12px; }
+#start-page .desk-tabs button { padding: 4px 12px; font-weight: 500; }
+#start-page .desk-files p { padding: 20px; text-align: center; color: var(--start-muted); }
+#start-page .desk-row { gap: 0; border-radius: 6px; margin-block: 2px; }
+#start-page .desk-row:nth-child(odd) { background: var(--start-side); }
+#start-page .desk-row:hover { background: var(--start-selected); }
+#start-page .desk-row .start-recent-row { background: transparent; min-width: 0; padding-block: 8px; }
+#start-page .desk-row .start-recent-row::after { content: none; }
+#start-page .desk-row .start-recent-row > span { overflow: hidden; }
+#start-page .desk-row :is(.start-recent-name,.start-recent-path) { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#start-page .desk-row > button:last-child { display: grid; padding: 10px; }
+#start-page .desk-row [aria-pressed=true] svg:not(.ui-icon) { fill: currentColor; }
+#start-page .desk-files .start-recent-header { padding-right: 52px; }
+#start-page .desk-row:has(.start-recent-row[aria-pressed=true]) :is(time,.start-recent-path,.ui-icon) { color: inherit; }
+#start-page .start-home footer { padding: 9px 16px; flex-wrap: wrap; border-top: 1px solid var(--start-border); }
+#start-page .start-home footer button { justify-content: center; font-size: 13px; }
+#start-page .start-home footer [data-start-action=cancel] { margin-left: auto; background: var(--start-card); }
+#start-page .start-home footer button:last-child { min-width: 84px; }
+#start-page .start-home footer button:disabled { background: var(--start-card); color: var(--start-muted); }
+#start-page :is(.desk-tabs [aria-pressed=true],.desk-gallery [aria-pressed=true] .start-tile-name,.desk-row:has(.start-recent-row[aria-pressed=true]),.start-home footer button:last-child:enabled) {
+  background: var(--lineae-accent-ink); color: var(--start-bg);
+}
+@media(max-width:660px) {
+  #start-page .desk-browser { flex-direction: column; }
+  #start-page .desk-locations { display: flex; border: 0; padding: 0; }
+  #start-page .desk-browser aside { width: 100%; border: 0; max-height: 140px; overflow-y: auto; }
+  #start-page .desk-row time, #start-page .desk-files .start-recent-header { display: none; }
+  #start-page .desk-scroll { padding: 8px; }
+  #start-page .start-home footer { padding: 6px; gap: 4px; }
+}
