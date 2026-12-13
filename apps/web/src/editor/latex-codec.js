@@ -277,7 +277,8 @@ export function serialize(node) {
     case 'documentImage': return serializeImage(node.attrs);
     case 'subfigures': return serializeSubfigures(node.attrs, Array.isArray(node.content) ? node.content : node.content.toJSON());
     case 'paragraph': {
-      let body=(node.attrs?.indent === false ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
+      const inheritedEmptyIndent=!content&&node.attrs?.indentLevel>0&&!node.attrs.blankLine;
+      let body=(node.attrs?.indent === false && !inheritedEmptyIndent ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
         (content || (node.attrs?.blankLine === true ? '\\strut{}' :
           node.attrs?.blankLine ? '\\vspace{'+node.attrs.blankLine+'\\baselineskip}' : ''));
       const command={left:'raggedright',right:'raggedleft',center:'centering',justify:'justifying'}[node.attrs?.align];

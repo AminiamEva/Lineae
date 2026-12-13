@@ -137,8 +137,12 @@ function projectBlocks(text, doc, options) {
     const canonical = nodes.map(serialize).join('').trim();
     const spelling=mathSpelling(raw,nodes)??paragraphSpelling(raw,canonical,nodes)??
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
+    // Typing an empty list item emits a bare \item, while the serializer
+    // inserts one space before the line ending.
+    const bareItems=nodes.length===1&&['orderedList','bulletList'].includes(nodes[0].type)&&
+      raw.trim()===canonical.replace(/^(\\item) (?=\r?$)/gm,'$1');
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
-      editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || !!spelling),
+      editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || bareItems || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
       snapshot: JSON.stringify(nodes) };
@@ -1523,7 +1527,8 @@ function patchBlock(block,nodes) {
     const body = nodes.map(serialize).join('').trim();
     // Prove the new block also round-trips through the existing importer.
     const parsed = parseDocument('\\begin{document}\n' + body + '\n\\end{document}\n');
-    if (!parsed || parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors})).map(serialize).join('').trim() !== body) return null;
+    const expected=nodes.filter(node=>!typingGap(node)).map(serialize).join('').trim();
+    if (!parsed || parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors})).map(serialize).join('').trim() !== expected) return null;
     const originalBody=block.spelling&&body.startsWith(block.spelling.canonical)
       ? block.spelling.original+body.slice(block.spelling.canonical.length) : body;
     // Keep authored edge spaces separate from the surrounding source trivia.
