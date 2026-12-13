@@ -1010,12 +1010,11 @@ export function installParagraphLayout(editor,profile){
       wrap.dom.style.minHeight='';
       wrap.dom.style.marginBlockStart=marginTop.toFixed(2)+'px';
       wrap.dom.style.marginBlockEnd=marginBottom.toFixed(2)+'px';
-      const raw=(intextsep+lineHeight*.5+wrap.dom.offsetHeight+marginBottom)/lineHeight;
-      // wrapfig.sty computes a guess from box depth, intextsep and the
-      // baseline grid; its counter includes the line after the wrapped band.
+      // wrapfig.sty shortens floor((box depth + 2\intextsep)/\baselineskip)
+      // lines. Its box includes the caption and has no extra baseline terms.
       const guess=wrap.attrs.rule
         ? Math.floor((ruleDepth+(topRule?1:2)*intextsep)/lineHeight+2.6)-1
-        : Math.ceil(raw-1e-6);
+        : Math.max(1,Math.floor((wrap.dom.offsetHeight+2*intextsep)/lineHeight+1e-6));
       // An explicit optional line count is authoritative in wrapfig, even when
       // the figure itself is shorter or taller than the guessed band.
       const explicit=Number(wrap.attrs.wrapLines);

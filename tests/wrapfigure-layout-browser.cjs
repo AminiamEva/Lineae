@@ -17,7 +17,7 @@ const server = createServer(async (request, response) => {
 });
 const sentence = 'The quick brown fox jumps over the lazy dog while the typesetter balances lines around the floating figure. ';
 const paragraph = sentence.repeat(26);
-const source = (side, lines, overhang) => `\\documentclass{article}\\usepackage{wrapfig}\\usepackage{graphicx}\n\\begin{document}\n\\begin{wrapfigure}${lines}{${side}}${overhang}{0.2\\linewidth}\n\\includegraphics[width=\\linewidth]{plot.png}\n\\end{wrapfigure}\n${paragraph}\n\\end{document}\n`;
+const source = (side, lines, overhang, caption = false) => `\\documentclass{article}\\usepackage{wrapfig}\\usepackage{graphicx}\n\\begin{document}\n\\begin{wrapfigure}${lines}{${side}}${overhang}{0.2\\linewidth}\n\\includegraphics[width=\\linewidth]{plot.png}\n${caption ? '\\caption{Wrapped figure}\n' : ''}\\end{wrapfigure}\n${paragraph}\n\\end{document}\n`;
 
 function measureWrapText(el){
   const figure=el.parentElement.querySelector('figure').getBoundingClientRect();
@@ -104,14 +104,15 @@ async function checkResize(page, figure, side, wrapped=true) {
       canvas.width = canvas.height = 64;
       return canvas.toDataURL().split(',')[1];
     }), 'base64');
-    for (const { side, lines, overhang } of [
+    for (const { side, lines, overhang, caption } of [
       { side: 'r', lines: '[12]', overhang: '' },
       { side: 'l', lines: '[12]', overhang: '' },
       { side: 'r', lines: '', overhang: '' },
+      { side: 'r', lines: '', overhang: '', caption: true },
       { side: 'r', lines: '[12]', overhang: '[10pt]' },
     ]) {
-      const label = `${side}-${lines ? 'explicit' : 'computed'}-${overhang ? 'overhang' : 'plain'}`;
-      await page.locator('input[type=file]').setInputFiles({ name: `wrap-${label}.tex`, mimeType: 'text/plain', buffer: Buffer.from(source(side, lines, overhang)) });
+      const label = `${side}-${lines ? 'explicit' : 'computed'}-${caption ? 'caption' : overhang ? 'overhang' : 'plain'}`;
+      await page.locator('input[type=file]').setInputFiles({ name: `wrap-${label}.tex`, mimeType: 'text/plain', buffer: Buffer.from(source(side, lines, overhang, caption)) });
       const figure = page.locator('figure.document-image[data-wrap="true"]');
       await figure.waitFor();
       const chooser = page.waitForEvent('filechooser');
@@ -206,12 +207,13 @@ async function checkResize(page, figure, side, wrapped=true) {
       if (side === 'r') assert.ok(after.right > data.figure.left, 'The first line after the wrap uses the full width');
       else assert.ok(after.x < data.figure.right, 'The first line after the wrap uses the full width');
       assert.ok(Math.abs(data.figure.marginTop - (data.intextsep + data.lineHeight / 2)) < .6, `Float keeps its top gap: ${data.figure.marginTop} vs ${data.intextsep + data.lineHeight / 2}`);
-      const raw = (data.figure.marginTop + data.figure.height + data.figure.marginBottom) / data.lineHeight;
       if (lines) {
         assert.equal(data.n, Number(lines.slice(1, -1)), 'An explicit optional line count is authoritative');
       } else {
-        assert.equal(data.n, Math.max(1, Math.ceil(raw - 1e-6)), `Wrap count includes a partially overlapped line: ${raw}`);
-        assert.ok(raw > data.n - 1, 'The float reaches into the last narrowed line');
+        // wrapfig shortens floor((box depth + 2\intextsep)/\baselineskip)
+        // lines; the box includes a caption and has no extra baselines.
+        const expected = Math.max(1, Math.floor((data.figure.height + 2 * data.intextsep) / data.lineHeight + 1e-6));
+        assert.equal(data.n, expected, `Wrap count follows wrapfig's box height: ${data.figure.height}px`);
       }
       if (lines && !overhang) await checkResize(page, figure, side);
     }
