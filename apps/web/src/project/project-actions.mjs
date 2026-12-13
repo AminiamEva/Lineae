@@ -1,6 +1,7 @@
 import {projectPath} from './paths.mjs';
 import {scanDependencies} from './dependencies.mjs';
-import {dependencyMatchesPath,dependencySpelling} from './reference-paths.mjs';
+import {referenceTarget} from './include-operations.mjs';
+import {dependencyMatchesPath,dependencySpelling,referenceFilePath} from './reference-paths.mjs';
 
 const contained = (path,directory) => path === directory || path.startsWith(directory + '/');
 const sameBytes = (left,right) => left.length === right.length && left.every((value,index) => value === right[index]);
@@ -41,14 +42,48 @@ export async function removeProjectDirectory(project,value) {
   return {retained,removed};
 }
 
+// Resolve each literal in the tree in which it was written. Comparing names
+// alone can redirect a nested input to a different file with the same basename.
+function movedInput(project,previous,owner,oldOwner,reference) {
+  const before=referenceTarget(previous,reference,oldOwner);
+  const target=before&&previous.current.get(before.id);
+  if(!target||target.missing||referenceTarget(project,reference,owner)?.id===target.id)return;
+  const directory=owner.split('/').slice(0,-1),parts=target.path.split('/');
+  let common=0;
+  while(common<directory.length&&directory[common]===parts[common])common++;
+  const relative='../'.repeat(directory.length-common)+parts.slice(common).join('/');
+  const local=referenceFilePath(oldOwner,reference.path,reference.command)===before.path;
+  const candidates=local?[relative,target.path]:[target.path,relative];
+  for(const candidate of candidates){
+    const spelling=dependencySpelling(reference.command,reference.path,candidate);
+    // A renamed basename may itself have a dot and now need an explicit .tex.
+    for(const path of [spelling,candidate]){
+      if(!referenceFilePath(owner,path,reference.command))continue;
+      if(referenceTarget(project,{...reference,path},owner)?.id===target.id)return path;
+    }
+  }
+}
+
 export function rewriteProjectReferences(project, change = project.pathChanges.at(-1)) {
   if (!change?.changes?.length) return {status:'unchanged',count:0,files:[]};
-  const affected = [];
+  const paths=new Map(change.changes.map(item=>[item.fileId,item.from]));
+  const previous={current:new Map(),files:new Map()};
+  for(const file of project.files.values()){
+    if(!paths.has(file.id))paths.set(file.id,file.path);
+    const path=paths.get(file.id);
+    previous.files.set(path,path===file.path?file:{...file,path});
+    previous.current.set(file.id,file);
+  }
+  const affected = [],drafts=new Map();
   let count = 0;
   for (const file of project.files.values()) {
-    if (typeof file.draft !== 'string') continue;
+    if (file.kind!=='tex'||typeof file.draft !== 'string') continue;
     const changes = scanDependencies(file.draft).dependencies.flatMap(reference => {
       if (reference.status !== 'literal') return [];
+      if(reference.command==='input'||reference.command==='include'){
+        const insert=movedInput(project,previous,file.path,paths.get(file.id),reference);
+        return insert?[{from:reference.from,to:reference.to,insert}]:[];
+      }
       const moved = change.changes.find(item => dependencyMatchesPath(reference.command,reference.path,item.from));
       if (!moved) return [];
       const insert = dependencySpelling(reference.command,reference.path,moved.to);
@@ -57,15 +92,12 @@ export function rewriteProjectReferences(project, change = project.pathChanges.a
     if (!changes.length) continue;
     const updated = changes.sort((a,b) => b.from - a.from).reduce((source,patch) => source.slice(0,patch.from) + patch.insert + source.slice(patch.to),file.draft);
     if (updated === file.draft) continue;
-    file.draft = updated;
-    file.revision = (file.revision ?? 0) + 1;
-    file.dirty = updated !== file.saved;
+    drafts.set(file.id,updated);
     if (file.id !== project.activeFileId) file.session = null;
-    project.scan(file);
     count += changes.length;
     affected.push({fileId:file.id,path:file.path,count:changes.length,changes:changes.sort((a,b) => a.from - b.from)});
   }
-  if (count) { project.resolveDependencies(); project.checkpoint(); }
+  if (count) project.editDrafts(drafts);
   change.references = {status:count ? 'rewritten' : 'unchanged',count,files:affected};
   return change.references;
 }

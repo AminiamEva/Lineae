@@ -2,7 +2,7 @@ import {removeProjectDirectory,rewriteProjectReferences} from './project-actions
 import {projectPath, fileKind, directoryTree} from './paths.mjs';
 import {scanDependencies, resolveMetadata} from './dependencies.mjs';
 import {resolveEngine} from '../typesetting/engine-resolution.mjs';
-import {RecoveryStore} from './recovery.mjs';
+import {RecoveryStore,recoveryDrafts} from './recovery.mjs';
 import {handleStorageId} from './handle-storage.mjs';
 import {writeBrowserFile} from '../editor/file-write.mjs';
 
@@ -83,14 +83,34 @@ export class Project {
     if (!file) throw new Error('Unknown project file');
     return file;
   }
-  edit(id, source) {
-    const file = this.file(id);
-    if (file.draft === null || typeof source !== 'string') throw new TypeError('Not a text file');
-    if(file.draft===source)return;
-    file.draft = source;
-    file.revision = (file.revision ?? 0) + 1;
-    file.dirty = source !== file.saved;
-    this.scan(file); this.resolveDependencies();
+  edit(id, source) { this.editDrafts(new Map([[id,source]])); }
+  editDrafts(drafts) {
+    // A visual transaction can touch more than one physical file. Validate
+    // all owners before publishing any revision or recovery checkpoint.
+    const edits=[];
+    for(const [id,source] of drafts){
+      const file=this.file(id);
+      if(file.draft===null||typeof source!=='string')throw new TypeError('Not a text file');
+      if(file.draft!==source)edits.push({file,source});
+    }
+    if(!edits.length)return;
+    const linked=new Set();
+    for(const {file,source} of edits){
+      file.draft=source;
+      file.revision=(file.revision??0)+1;
+      file.dirty=source!==file.saved;
+      this.scan(file);
+      if(!file.dirty)delete file.writeGroup;
+      else if(file.writeGroup)linked.add(file.writeGroup);
+    }
+    if(edits.length>1){
+      // Keep this link through later typing, overlapping transactions and
+      // recovery. A group never changes the identity or path of an owner.
+      const group=linked.values().next().value??crypto.randomUUID();
+      if(linked.size>1)for(const file of this.files.values())if(linked.has(file.writeGroup))file.writeGroup=group;
+      for(const {file} of edits)if(file.dirty)file.writeGroup=group;
+    }
+    this.resolveDependencies();
     this.checkpoint();
   }
   checkpoint() {
@@ -138,7 +158,7 @@ export class Project {
     try {this.storage?.setItem(this.metadataKey,JSON.stringify(metadata));this.persistenceError=this.diskRecoveryError || this.preferenceError || this.adapter.preferenceError || '';}
     catch(error){this.persistenceError='Project settings could not be persisted: '+error.message;}
     if(this.adapter.checkpoint && !this.diskRecoveryError){
-      const state={...metadata,drafts:[...this.files.values()].filter(file=>file.dirty).map(({path,saved,draft,hadBom})=>({path,saved,draft,hadBom}))};
+      const state={...metadata,drafts:recoveryDrafts(this.files.values())};
       // Preserve recovered versions until the user has chosen whether to restore.
       if(this.diskRecovery.length)state.drafts=this.diskRecovery;
       this.pendingCheckpoint=this.pendingCheckpoint.then(()=>this.adapter.checkpoint(state)).catch(error=>{this.persistenceError='Disk checkpoint failed: '+error.message;});
@@ -156,7 +176,10 @@ export class Project {
         file={id,path,kind:fileKind(path),missing:true};this.files.set(path,file);
       }
       if(!file || !editable(file.kind))continue;
-      Object.assign(file,{saved:draft.saved,draft:draft.draft,bytes:encode(draft.saved,!!draft.hadBom),hadBom:!!draft.hadBom,dirty:draft.draft!==draft.saved});this.scan(file);restored++;
+      Object.assign(file,{saved:draft.saved,draft:draft.draft,bytes:encode(draft.saved,!!draft.hadBom),hadBom:!!draft.hadBom,dirty:draft.draft!==draft.saved});
+      if(file.dirty&&typeof draft.writeGroup==='string')file.writeGroup=draft.writeGroup;
+      else delete file.writeGroup;
+      this.scan(file);restored++;
     }
     if(!this.mainFileId)this.mainFileId=[...this.files.values()].find(file=>file.kind==='tex')?.id ?? null;
     if(!this.activeFileId)this.activeFileId=this.mainFileId;
@@ -231,38 +254,71 @@ export class Project {
     this.persistMetadata();
   }
   save(id, snapshot) { return this.operation(()=>this.saveNow(id,snapshot)); }
-  async saveNow(id,snapshot) {
-    const file = this.file(id);
+  saveDrafts(snapshots) {
+    // Freeze both source versions and their transaction membership before
+    // awaiting I/O. Later typing remains a separate unsaved revision.
+    const groups=new Map();
+    for(const [id,text] of snapshots){
+      const file=this.file(id),key=file.writeGroup??file;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push({file,text});
+    }
+    return this.operation(async()=>{
+      const saved=new Set(),failures=[];
+      for(const group of groups.values()){
+        let target;
+        try{
+          // Detect existing conflicts before writing either half of a
+          // cross-file edit. Each adapter still guards the individual write.
+          if(group.length>1)for(const {file} of group){
+            target=file;
+            await this.checkSave(file);
+          }
+          for(const {file,text} of group){
+            target=file;
+            await this.saveNow(file.id,text);
+            saved.add(file.id);
+          }
+        }catch(error){failures.push({file:target,error});}
+      }
+      return {saved,failures};
+    });
+  }
+  async checkSave(file) {
     if(file.missing)throw new Error('File missing on disk; refresh the project before saving: '+file.path);
     if(file.externalChanged)throw new Error('File changed on disk; reload before saving: '+file.path);
-    if (!file.dirty && (snapshot===undefined || snapshot===file.saved)) return;
-    const disk = await this.adapter.read(file.path);
-    if (disk.length !== file.bytes.length || disk.some((value, index) => value !== file.bytes[index])) {
-      throw new Error(`File changed on disk: ${file.path}`);
-    }
+    if(!sameBytes(await this.adapter.read(file.path),file.bytes))throw new Error('File changed on disk: '+file.path);
+  }
+  async saveNow(id,snapshot) {
+    const file = this.file(id);
+    if(!file.missing&&!file.externalChanged&&!file.dirty&&(snapshot===undefined||snapshot===file.saved))return;
+    await this.checkSave(file);
     const draft = snapshot ?? file.draft, bytes = encode(draft, !!file.hadBom);
     await this.adapter.write(file.path, bytes, file.bytes);
     file.bytes = bytes;
     file.saved = draft;
     file.dirty = file.draft !== draft;
+    if(!file.dirty)delete file.writeGroup;
     this.checkpoint();
   }
   get tree() { return directoryTree(this.files.values(), this.directories); }
   create(value, text) { return this.operation(()=>this.createNow(value,text)); }
   async createNow(value, text) {
-    return this.createFile(value,new TextEncoder().encode(text),text);
+    return this.createFile(value,new TextEncoder().encode(text));
   }
   importAsset(value,bytes){
     return this.operation(()=>{
       if(fileKind(value)!=='image'||!(bytes instanceof Uint8Array))throw new TypeError('Invalid project image');
-      return this.createFile(value,bytes,null);
+      return this.createFile(value,bytes);
     });
   }
-  async createFile(value,bytes,text){
+  async createFile(value,bytes){
     const path = projectPath(value);
     if (this.files.has(path) || this.directories.includes(path)) throw new Error('Path already exists');
+    const kind=fileKind(path);
+    const text=editable(kind)?decode(bytes):null;
     await this.adapter.create(path, bytes);
-    const file = {id:crypto.randomUUID(), path, kind:fileKind(path), bytes, saved:text, draft:text, dirty:false, hadBom:false};
+    const file = {id:crypto.randomUUID(), path, kind, bytes, saved:text, draft:text, dirty:false, hadBom:editable(kind)&&hasBom(bytes)};
     this.files.set(path, file); this.scan(file); this.resolveDependencies();this.persistMetadata(); return file;
   }
   reload(id) { return this.operation(()=>this.reloadNow(id)); }
@@ -271,6 +327,7 @@ export class Project {
     const bytes = await this.adapter.read(file.path);
     const text = decode(bytes);
     if((file.revision ?? 0)!==revision)throw new Error('Draft changed while reloading; kept your edits');
+    delete file.writeGroup;
     Object.assign(file,{bytes, saved:text, draft:text, dirty:false, session:null, missing:false, externalChanged:false, hadBom:hasBom(bytes)});
     this.scan(file); this.resolveDependencies();
     this.checkpoint();

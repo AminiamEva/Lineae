@@ -165,7 +165,7 @@ function inlineContent(text, groups=false, options={}) {
       if (part.ref !== undefined) return [{ type: 'ref', attrs: { key: part.ref, ...part.referenceAttrs, ...(part.equation && {equation:true}) } }];
       if (part.cite !== undefined) return [{ type: 'cite', attrs: { key: part.cite, ...part.referenceAttrs } }];
       if (part.footnote !== undefined) return [{ type: 'footnote', attrs: {
-        text: part.footnote,
+        text: part.footnote, sourceCommand:part.footnoteSource,
         ...(part.footnoteNumber !== undefined && {number: part.footnoteNumber}),
         ...(part.footnoteCommand && part.footnoteCommand !== 'footnote' &&
           {command: part.footnoteCommand}),
@@ -491,7 +491,9 @@ function itemParts(content,location,customLists,definitions,depth=1) {
       // An unknown environment inside a list item stays one opaque child; the
       // list itself can still be edited around it.
       if (!append(cursor, token.index)) return null;
-      parts.push(rawNode(content.slice(token.index, close.end)));
+      const raw=rawNode(content.slice(token.index,close.end));
+      location?.recordRaw?.(raw,[...location.path,parts.length],location.offset+token.index,location.offset+close.end);
+      parts.push(raw);
       cursor = close.end;
       continue;
     }
@@ -1103,6 +1105,16 @@ function importInlineListParagraph(block, options, config) {
     content};
 }
 
+export function listRawRange(source,path,definitions) {
+  let range=null;
+  const location={offset:source.length-source.trimStart().length,path:[],record:()=>{},
+    recordRaw(node,indices,from,to){
+      if(indices.length===path.length&&indices.every((value,i)=>value===path[i]))range={from,to};
+    }};
+  const list=parseAnyListBlock(source.trim(),location,definitions?CUSTOM_LIST_ENVIRONMENTS:null,definitions);
+  return list&&range;
+}
+
 export function listParagraphRanges(source) {
   const ranges=[];
   const list=parseListBlock(source.trim(),{offset:source.length-source.trimStart().length,path:[],
@@ -1267,24 +1279,46 @@ function importMulticolumn(source,options){
       prefaceCount:prefaceNodes.length,parts,nodeCount:content.length}},content};
 }
 
+// A theorem body can contain an opaque environment between editable blocks.
+// Record fragment boundaries, not a search for each child's spelling: two
+// identical Raw children must still select different source ranges.
+function importTheorem(block,options) {
+  const known=options.engine==='xelatex'&&options.environmentDefinitions?.theorems?.size
+    ? new Set([...Object.keys(theoremNames),...options.environmentDefinitions.theorems.keys()])
+    : null;
+  const theorem=theoremParts(block,known?{kinds:known}:undefined);
+  if(!theorem)return null;
+  const {kind,title,begin,end,body,bodyFrom}=theorem;
+  const content=[],parts=[];
+  let from=bodyFrom;
+  for(const raw of parseDocument(body,{fragment:true}).blocks){
+    const nodes=importBlocks(raw,{...options,groups:true,environmentDepth:(options.environmentDepth??0)+1});
+    if(nodes.length)parts.push({from,to:from+raw.length,index:content.length,count:nodes.length});
+    content.push(...nodes);
+    from+=raw.length;
+  }
+  const attrs={kind,title,begin,end,
+    ...(theorem.restatable&&{restatable:theorem.restatable,restatableStar:theorem.restatableStar})};
+  if(content.some(n=>n.type==='raw')){
+    if(content.every(n=>n.type==='raw'))return rawNode(block);
+    for(const part of parts){
+      const nodes=content.slice(part.index,part.index+part.count);
+      part.nodes=nodes.map(compactSnapshot);
+      part.protected=nodes.some(n=>n.type==='raw');
+    }
+    attrs.environmentSource={source:block,name:kind,begin,parts,count:content.length};
+  }
+  return {type:'theoremBlock',attrs,content:content.length?content:[{type:'paragraph'}]};
+}
+
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
     ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions})});
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return textEnvironment;
-  const knownTheorems=options.engine==='xelatex'&&options.environmentDefinitions?.theorems?.size
-    ? new Set([...Object.keys(theoremNames),...options.environmentDefinitions.theorems.keys()])
-    : null;
-  const theorem=theoremParts(block,knownTheorems?{kinds:knownTheorems}:undefined);
-  if(theorem) {
-    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(part=>
-      importBlocks(part,{...options,groups:true,environmentDepth:(options.environmentDepth??0)+1}));
-    if (!content.some(node => node.type === 'raw'))
-      return {type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title,begin:theorem.begin,end:theorem.end,
-        ...(theorem.restatable&&{restatable:theorem.restatable,restatableStar:theorem.restatableStar})},
-        content:content.length?content:[{type:'paragraph'}]};
-  }
+  const theorem=importTheorem(block,options);
+  if(theorem)return theorem;
   if(options.engine==='xelatex'&&locallyDefinedEnvironment(block,options.environmentDefinitions))return rawNode(block);
   if(options.engine==='xelatex'&&/^\s*\\begin\{tabbing\}/.test(block))
     return options.environmentDefinitions?.definitions?.has('tabbing')?rawNode(block):
@@ -1344,10 +1378,10 @@ export function importBlock(block, options={}) {
   if (math) {
     const delimiter = text.startsWith('$$') ? '$$' : wrappedMath?.[1] ?? '\\[';
     if (!supportedMathBody(math[1])) return rawNode(block);
-    const candidate = delimiter === 'equation' ? /(?<!\\)\\label\{([^{}\s]+)\}(\s*)$/.exec(math[1]) : null;
+    const candidate = delimiter === 'equation' ? /(?<!\\)\\label[ \t]*\{([^{}\s]+)\}(\s*)$/.exec(math[1]) : null;
     const sameLine = candidate ? math[1].slice(math[1].lastIndexOf('\n',candidate.index-1)+1,candidate.index) : '';
     const trailing = /(^|[^\\])(?:\\\\)*%/.test(sameLine) ? null : candidate;
-    const leading = delimiter === 'equation' && !trailing ? /^(\s*)\\label\{([^{}\s]+)\}[ \t]*(?:\r?\n)?/.exec(math[1]) : null;
+    const leading = delimiter === 'equation' && !trailing ? /^(\s*)\\label[ \t]*\{([^{}\s]+)\}[ \t]*(?:\r?\n)?/.exec(math[1]) : null;
     // The label run (separator whitespace included) is kept verbatim so an
     // unedited equation serializes byte-identically.
     const latex = trailing ? math[1].slice(0,trailing.index).trimEnd()
@@ -1373,7 +1407,11 @@ export function importBlock(block, options={}) {
       if(backed)return backed;
     }
     const content = paragraphs(quote[1]);
-    if (!content) return rawNode(block);
+    if (!content) {
+      const backed=importTextEnvironment(block,importChildren,{...options,includeQuote:true});
+      return backed?.content.some(child=>child.type==='raw')&&backed.content.some(child=>child.type!=='raw')
+        ?backed:rawNode(block);
+    }
     return { type: 'blockquote', content: content.length ? content : [{ type: 'paragraph' }] };
   }
   const inlineParagraph = options.engine === 'xelatex'
@@ -1665,6 +1703,7 @@ function importSegment(block,options,recordRange) {
       const end=closing.end+(block.slice(closing.end).match(/^\s*/)?.[0].length??0);
       const imported=importBlock(block.slice(start,end),options);
       append(imported,imported?.type==='mathBlock'?closing.end:null,start);
+      if(imported&&!imported.attrs?.environmentSource&&imported.type!=='raw')recordRange?.(imported,start,end);
       cursor=trivia(block,end);
       if(cursor>end)append(rawNode(block.slice(end,cursor)),displayEnd,end);
       continue;
@@ -1744,18 +1783,8 @@ export function importBlocks(block, options={}, recordRange) {
   }
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return [textEnvironment];
-  const knownTheorems=options.engine==='xelatex'&&options.environmentDefinitions?.theorems?.size
-    ? new Set([...Object.keys(theoremNames),...options.environmentDefinitions.theorems.keys()])
-    : null;
-  const theorem=theoremParts(block,knownTheorems?{kinds:knownTheorems}:undefined);
-  if(theorem) {
-    const content=parseDocument(theorem.body,{fragment:true}).blocks.flatMap(part=>
-      importBlocks(part,{...options,groups:true,environmentDepth:(options.environmentDepth??0)+1}));
-    if (content.some(node => node.type === 'raw')) return [rawNode(block)];
-    return [{type:'theoremBlock',attrs:{kind:theorem.kind,title:theorem.title,begin:theorem.begin,end:theorem.end,
-      ...(theorem.restatable&&{restatable:theorem.restatable,restatableStar:theorem.restatableStar})},
-      content:content.length?content:[{type:'paragraph'}]}];
-  }
+  const theorem=importTheorem(block,options);
+  if(theorem)return [theorem];
   const styled=tableStyleParts(block);
   if(styled&&Object.keys(styled.attrs).length){
     const node=importBlock(styled.body);

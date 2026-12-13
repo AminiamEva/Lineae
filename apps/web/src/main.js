@@ -36,11 +36,12 @@ import {applicationCommandActions} from './editor/application-commands.js';
 import {captureRichSession,restoreRichSession,copyModeHistory,readModeHistory} from './project/rich-session.js';
 import {applyCaptionConfiguration, renderCaptionPreview, setDocumentCaptionConfiguration} from './editor/caption-preview.js';
 import {mountDocumentFormulas} from './editor/math-field-style.js';
+import {reconcileSourceDocument} from './editor/source-reconcile.mjs';
 import {changePageLayout,mergePageLayout,PageLayoutHistory,textPatch} from './editor/page-layout-history.js';
 import {indentationAttributes,setParagraphIndent,paragraphHasIndent} from './editor/paragraph-format.js';
 import {installProjectNavigation} from './project/navigation.js';
 import {ProjectWorkspaceState} from './project/workspace-state.mjs';
-import {exitProjectHeading} from './project/editing.js';
+import {exitProjectHeading,replaceProjectSelection} from './project/editing.js';
 import {ProjectDocumentSession} from './project/document-session.mjs';
 import {splicePreamble} from './project/include-document.mjs';
 import {installFloatingToolbar} from './ui/floating-toolbar.js';
@@ -132,7 +133,7 @@ import {TblrSource} from './editor/tblr-extension.js';
 import {TabularxSource,syncTabularxWidths} from './editor/tabularx-extension.js';
 import {NiceMatrixSource} from './editor/nicematrix-extension.js';
 import {TabbingSource} from './editor/tabbing-extension.js';
-import { setHeadingBase, setNamedFontSizes } from '../latex/blocks.mjs';
+import { setHeadingBase, setNamedFontSizes, listRawRange } from '../latex/blocks.mjs';
 import { namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -146,7 +147,7 @@ import {canSplit} from '@tiptap/pm/transform';
 import { DOMParser as ProseMirrorParser, DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {changeTableColumns} from './editor/table-columns.mjs';
-import {preserveReleasedCellSelection} from './editor/table-selection.mjs';
+import {preserveReleasedCellSelection,prepareTabularSpan} from './editor/table-selection.mjs';
 import {columnSpecs} from '../latex/table-spans.mjs';
 import {parseColumnLayout} from '../latex/tables.mjs';
 import { parseDocument, replacePlainDocumentText } from '../latex/document.mjs';
@@ -338,7 +339,7 @@ function insertTextCommand(name) {
 const TheoremBlock = Node.create({
   name:'theoremBlock',group:'block',content:'block+',defining:true,
   addAttributes:()=>({kind:{default:'theorem'},title:{default:null},begin:{default:null},end:{default:null},
-    restatable:{default:null},restatableStar:{default:false}}),
+    restatable:{default:null},restatableStar:{default:false},environmentSource:{default:null}}),
   parseHTML:()=>[{tag:'section[data-theorem]',getAttrs:element=>{
     const kind=element.dataset.theorem;
     return kind&&isTheoremKind(kind)?{kind,title:element.dataset.theoremTitle||null}:false;
@@ -670,9 +671,13 @@ const HistoryTable = Table.extend({
             if(columns===null)return false;
           }
         }
+        const span=['mergeCells','splitCell'].includes(name);
+        const finish=span&&props.dispatch&&isInTable(props.state)&&prepareTabularSpan(props.state,name);
         const changed=command(...args)(props);
-        if(changed && props.dispatch && ['mergeCells','splitCell'].includes(name))
+        if(changed && props.dispatch && span){
+          if(finish)finish(props.tr);
           props.tr.setMeta('lineae-table-structure',true);
+        }
         if(changed && props.dispatch && columns) {
           const pos=props.tr.mapping.map(rect.tableStart-1,-1);
           if(props.tr.doc.nodeAt(pos)?.type.name==='table') {
@@ -1143,6 +1148,21 @@ const paperScrollTop=()=>parseFloat(getComputedStyle(paperScrollPane).scrollPadd
 editor=new Editor({
   element:paper,
   editorProps:{
+    handleKeyDown(view,event){
+      return Boolean(projectDocument.composition&&!event.isComposing&&['Backspace','Delete'].includes(event.key)&&
+        replaceProjectSelection(view,''));
+    },
+    handleDOMEvents:{beforeinput(view,event){
+      if(event.target!==view.dom||!projectDocument.composition||event.isComposing||!event.cancelable||
+        event.inputType!=='insertText'||!event.data||!replaceProjectSelection(view,event.data))return false;
+      event.preventDefault();
+      return true;
+    }},
+    handlePaste(view,_event,slice){
+      const node=slice.content.firstChild;
+      return Boolean(projectDocument.composition&&slice.content.childCount===1&&node.type.name==='paragraph'&&
+        node.childCount===1&&node.firstChild.isText&&!node.firstChild.marks.length&&replaceProjectSelection(view,node.textContent));
+    },
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
@@ -1339,8 +1359,11 @@ const underlineButton=button('U',withNativeTextCommand('toggleUnderline',()=>edi
 function syncUndoButtons(){
   try{
     const source=!sourceView.hidden;
-    const canUndo=source?sourceModeCommits.length||sourceView.canUndo?.():editor.can().undo();
-    const canRedo=source?sourceModeRedos.length||sourceView.canRedo?.():editor.can().redo();
+    const undo=sourceModeCommits.at(-1),redo=sourceModeRedos.at(-1);
+    const canUndo=source ? undo||sourceView.canUndo?.() : editor.can().undo() ||
+      undo&&matchesCheckpointDocument(undo,undo.afterDoc,undo.afterPreamble,undo.after);
+    const canRedo=source ? redo||sourceView.canRedo?.() : editor.can().redo() ||
+      redo&&matchesCheckpointDocument(redo,redo.beforeDoc,redo.beforePreamble,redo.before);
     undoButton.disabled=!canUndo;
     redoButton.disabled=!canRedo;
     if(homeRibbon?.refs){
@@ -1562,16 +1585,8 @@ const sourceView = createSourceWorkspace({
     // Opening Split can request the preview that load() has just mounted.
     if (!projectExplorer?.active && !syncPending && text === importedSource &&
         projection?.text === text && importedSnapshot === JSON.stringify(editor.getJSON())) return;
-    const selection = editor.state.selection;
-    syncApplying = true;
-    try {
-      load(text, false, !projectExplorer?.active && sourceModeEntry!==undefined);
-      const max = editor.state.doc.content.size;
-      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(
-        editor.state.doc.resolve(Math.min(selection.anchor,max)), editor.state.doc.resolve(Math.min(selection.head,max)))));
-      projection = sourceProjection(text,editor.getJSON(), {fragment:projectFileKind === 'tex'});
-      syncPending = false;
-    } finally { syncApplying = false; }
+    load(text, false, !projectExplorer?.active && sourceModeEntry!==undefined,
+      {requireDocumentEnd:true,reconcile:true});
   },
   onPreviewZoom: value => setZoom(value),
   onChange: () => { syncPending = true; scheduleEngine(); projectExplorer?.changed(); nativeTexPreview?.refresh(); ctexControl?.refresh(); scheduleDesktopTitle(); },
@@ -1585,6 +1600,11 @@ function checkpointLayoutMatches(checkpoint,expected){
   const current=projectExplorer.model.file(checkpoint.owner).draft;
   return JSON.stringify(readPageSetup(parseDocument(current,{fragment:true})?.start??''))===JSON.stringify(readPageSetup(parseDocument(expected,{fragment:true})?.start??''));
 }
+function restoreRichSourceState(state,text) {
+  mountDocumentFormulas(editor,()=>editor.view.updateState(state));
+  importedSource=text;
+  importedSnapshot=JSON.stringify(editor.getJSON());
+}
 function restoreSourceCheckpoint(text,owner,expected,richState) {
   if(owner&&projectExplorer?.active&&owner!==projectExplorer.model.activeFileId){
     const current=projectExplorer.model.file(owner).draft;
@@ -1593,25 +1613,27 @@ function restoreSourceCheckpoint(text,owner,expected,richState) {
   }
   const selection=editor.state.selection;
   if(projectExplorer?.active)projectExplorer.model.edit(projectExplorer.model.activeFileId,text);
-  load(text,false,true);
+  load(text,false,true,{reconcile:true,richState});
   if(richState){
-    // A full source import cannot map the earlier visual undo steps. Restore
-    // their original state rather than relying on positions in the new tree.
-    mountDocumentFormulas(editor,()=>editor.view.updateState(richState));
-    const document=editor.getJSON();
-    importedSnapshot=JSON.stringify(document);
-    projection=sourceProjection(text,document);
+    // Recover the exact history plugin state for this source revision.
+    restoreRichSourceState(richState,text);
+    projection=sourceProjection(text,editor.getJSON());
   }
   sourceView.reset(text);
-  const max=editor.state.doc.content.size;
-  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(
-    editor.state.doc.resolve(Math.min(selection.anchor,max)),editor.state.doc.resolve(Math.min(selection.head,max)))));
+  // A saved EditorState already contains the selection for those exact
+  // bytes. Offsets from the other side of the checkpoint may point at an
+  // entirely different paragraph after a source insertion or deletion.
+  if(!richState){
+    const max=editor.state.doc.content.size;
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(
+      editor.state.doc.resolve(Math.min(selection.anchor,max)),editor.state.doc.resolve(Math.min(selection.head,max)))));
+  }
   showProjectComposition();
   editor.commands.focus();
 }
 function matchesCheckpointDocument(checkpoint, doc, preamble, expected) {
   if(!doc || documentParts.start!==preamble || !checkpointLayoutMatches(checkpoint,expected))return false;
-  if(editor.state.doc===doc)return true;
+  if(editor.state.doc===doc)return Boolean(checkpoint.owner||projectExplorer?.active)||source()===expected;
   // ProseMirror recreates an equivalent document when a rich edit is
   // redone. Require exact source before replaying a standalone checkpoint.
   return !checkpoint.owner && !projectExplorer?.active && editor.state.doc.eq(doc) && source()===expected;
@@ -1624,8 +1646,8 @@ function undoDocument() {
     if(checkpoint.afterState)checkpoint.afterState=editor.state;
     sourceModeCommits.pop();sourceModeRedos.push(checkpoint);
     restoreSourceCheckpoint(checkpoint.before,checkpoint.owner,checkpoint.after,checkpoint.beforeState);
-  syncUndoButtons();
-    checkpoint.beforeDoc=editor.state.doc;checkpoint.beforePreamble=documentParts.start;return true;
+    checkpoint.beforeDoc=editor.state.doc;checkpoint.beforePreamble=documentParts.start;
+    syncUndoButtons();return true;
   }
   if(!sourceView.hidden){sourceView.undo();sourceView.flush();syncUndoButtons();return true;}
   const done=applyEditorHistory('undo',activeMath());syncUndoButtons();return done;
@@ -1637,8 +1659,8 @@ function redoDocument() {
     if(checkpoint.beforeState)checkpoint.beforeState=editor.state;
     sourceModeRedos.pop();sourceModeCommits.push(checkpoint);
     restoreSourceCheckpoint(checkpoint.after,checkpoint.owner,checkpoint.before,checkpoint.afterState);
-  syncUndoButtons();
-    checkpoint.afterDoc=editor.state.doc;checkpoint.afterPreamble=documentParts.start;return true;
+    checkpoint.afterDoc=editor.state.doc;checkpoint.afterPreamble=documentParts.start;
+    syncUndoButtons();return true;
   }
   if(!sourceView.hidden){sourceView.redo();sourceView.flush();syncUndoButtons();return true;}
   const done=applyEditorHistory('redo',activeMath());syncUndoButtons();return done;
@@ -1766,7 +1788,7 @@ function prepareNativeParagraphHistory(transaction) {
 editor.registerPlugin(new Plugin({
   state: {
     init:()=>false,
-    apply:tr=>['standaloneParagraph','nativeProjectDraft'].some(key=>
+    apply:tr=>['standaloneParagraph','nativeProjectDraft','projectRevision'].some(key=>
       tr.getMeta(key)||tr.getMeta('appendedTransaction')?.getMeta(key)),
   },
   props: {handleKeyDown(view,event) {
@@ -1778,6 +1800,16 @@ editor.registerPlugin(new Plugin({
     }
     return false;
   }},
+  // Appended steps participate in the same undo event without moving the
+  // typing group's adjacency from the edited occurrence to its mirror.
+  appendTransaction(transactions,_before,state) {
+    const revision=transactions[0].getMeta('projectRevision');
+    if(!revision?.mirror||state.doc!==revision.mirror.before)return null;
+    const tr=state.tr;
+    for(const step of revision.mirror.steps)tr.step(step);
+    if(state.storedMarks)tr.setStoredMarks(state.storedMarks);
+    return tr;
+  },
   filterTransaction(transaction,state) {
     if (!transaction.docChanged || syncApplying) return true;
     // A plugin may append transactions before Tiptap emits the original update.
@@ -1803,7 +1835,10 @@ editor.registerPlugin(new Plugin({
           return true;
         }
       }
-      const valid=projectDocument.changes(transaction.doc.toJSON());
+      const valid=projectDocument.prepare(project,transaction);
+      if(valid && transaction.before.attrs.layoutPreamble===transaction.doc.attrs.layoutPreamble){
+        transaction.setMeta('projectRevision',{...valid,depth:undoDepth(state)});
+      }
       if(!valid)sourceView.error(t('请在对应文件的源码中修改此结构','Edit this structure in its source file'));
       return !!valid;
     }
@@ -1826,7 +1861,7 @@ editor.registerPlugin(new Plugin({
         !syncPending && transaction.before===state.doc && standaloneParagraphEdit(transaction)<0 &&
         importedSnapshot===JSON.stringify(transaction.before.toJSON())) {
       if([...sourceStructure(importedSource)].some(token=>token.kind==='invalid'))return refuseStandaloneWriteback();
-      const structural=structuralProseDraft(importedSource,transaction.before.toJSON(),transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
+      const structural=structuralProseDraft(importedSource,transaction.before.toJSON(),transaction.doc.toJSON(),{fragment:projectFileKind==='tex',transaction});
       if(structural){transaction.setMeta('standaloneParagraph',structural);return true;}
     }
     const insertedMath=transaction.getMeta('lineae-insert-math');
@@ -1839,6 +1874,8 @@ editor.registerPlugin(new Plugin({
           state.selection.$from.parent.type.name==='paragraph' &&
           transaction.doc.childCount===state.doc.childCount+2)return refuseStandaloneWriteback();
     }
+    if(transaction.getMeta('lineae-math-label')&&sourceView.hidden&&!projectExplorer?.active&&importedSource!==null)
+      return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
     if(!usesSourceProjection()) {
       if((transaction.getMeta('lineae-table-columns') || transaction.getMeta('lineae-table-structure') || transaction.getMeta('lineae-math-delete')) && importedSource!==null)
         return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
@@ -1849,9 +1886,18 @@ editor.registerPlugin(new Plugin({
       const diff=transaction.before.content.findDiffStart(transaction.doc.content);
       if(importedSource!==null && diff!==null){
         const from=transaction.before.resolve(diff),to=transaction.doc.resolve(diff);
+        // A note or column attribute can change exactly at a top-level
+        // boundary; structural edits inside the same owner have depth > 0.
+        const owner=from.depth?from.node(1):from.nodeAfter;
+        const updated=to.depth?to.node(1):to.nodeAfter;
+        if(owner&&updated&&owner.type!==updated.type&&owner.content.size&&owner.content.eq(updated.content)&&
+          [owner,updated].every(node=>['paragraph','heading'].includes(node.type.name)))
+          return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
+        if(owner&&['orderedList','bulletList','descriptionList','theoremBlock','table'].includes(owner.type.name)&&
+           owner.type===updated?.type&&(!from.depth||owner.type.name!=='table')&&applyStandaloneSourcePatch(transaction))return true;
         const table = from.depth && from.node(1);
         const nextTable = to.depth && to.node(1);
-        if (table?.attrs?.atomicTabular && nextTable && table.sameMarkup(nextTable)) {
+        if ((table?.attrs?.atomicTabular || table?.attrs?.floatSource?.tabularLength) && nextTable && table.sameMarkup(nextTable)) {
           const cellEdit = from.depth >= 4 && to.depth === from.depth &&
             from.parent.type.name === 'paragraph' && from.parent.sameMarkup(to.parent) &&
             // Formula atoms can change without changing paragraph textContent.
@@ -1874,9 +1920,15 @@ editor.registerPlugin(new Plugin({
         const changedProse=[...oldProse.slice(firstChanged,oldEnd),...newProse.slice(firstChanged,newEnd)];
         // Source-backed prose needs a verified patch. A preceding authoring
         // command (e.g. a new code block) still owns its existing reconciliation.
-        if(importedSource!==null && !syncPending && importedSnapshot===JSON.stringify(transaction.before.toJSON()) &&
-          changedProse.length && changedProse.every(n=>n.type.name==='paragraph') &&
-          (oldEnd-firstChanged!==newEnd-firstChanged || changedProse.some(n=>n.content.content.some(c=>c.type.name==='hardBreak'))))return refuseStandaloneWriteback();
+        if(importedSource!==null && !syncPending && importedSnapshot===JSON.stringify(transaction.before.toJSON())){
+          const batch=oldEnd===newEnd && oldEnd-firstChanged>1 &&
+            oldProse.slice(firstChanged,oldEnd).every((node,i)=>{
+              const next=newProse[firstChanged+i];
+              return node.eq(next)||(node.type.name==='paragraph'&&node.sameMarkup(next)&&node.textContent!==next.textContent);
+            });
+          if(batch || (changedProse.length && changedProse.every(n=>n.type.name==='paragraph') &&
+            (oldEnd!==newEnd || changedProse.some(n=>n.content.content.some(c=>c.type.name==='hardBreak')))))return refuseStandaloneWriteback();
+        }
         // Attribute-only edits (image/table panels, heading labels) must still
         // patch the imported source. Accept only when the patch system proves
         // the writeback; otherwise refuse instead of drifting into a full
@@ -1900,14 +1952,14 @@ editor.registerPlugin(new Plugin({
       }
       const current=transaction.before.toJSON();
       const prepared=!syncPending && transaction.before===editor.state.doc &&
-        standaloneParagraphDraft(importedSource,projection,importedSnapshot,current,transaction.doc.toJSON(),index);
+        standaloneParagraphDraft(importedSource,projection,importedSnapshot,current,transaction.doc.toJSON(),index,transaction);
       if (prepared) {
         transaction.setMeta('standaloneParagraph',prepared);
         return true;
       }
       return refuseStandaloneWriteback();
     }
-    const changes = !syncPending && richSourceChanges(projection,transaction.doc.toJSON(),{editProse:true});
+    const changes = !syncPending && richSourceChanges(projection,transaction.doc.toJSON(),{editProse:true,transaction});
     return changes ? true : refuseStandaloneWriteback();
   },
 }));
@@ -1915,11 +1967,17 @@ editor.on('update', ({transaction}) => {
   // A filtered transaction can still emit an update without changing the document.
   if (syncApplying || editor.state.doc===transaction.before) return;
   clearWritebackNotice();
-  const nativeProject=transaction.getMeta('nativeProjectDraft');
-  if(nativeProject&&editor.state.doc.eq(transaction.doc)){
-    const {project,composition,drafts}=nativeProject;
-    for(const [id,draft] of drafts)project.edit(id,draft);
-    projectDocument.hydrate(composition,editor.getJSON());
+  const revision=transaction.getMeta('projectRevision');
+  const approved=revision??transaction.getMeta('nativeProjectDraft');
+  if(approved&&editor.state.doc.eq(revision?.doc??transaction.doc)){
+    const {project,composition,drafts}=approved;
+    if(revision&&!isHistoryTransaction(transaction)&&transaction.getMeta('addToHistory')!==false){
+      const before={doc:transaction.before,drafts:new Map([...drafts.keys()].map(id=>[id,project.file(id).draft]))};
+      projectDocument.record(project,{before,after:{doc:editor.state.doc,drafts},grouped:revision.depth===undoDepth(editor.state)});
+    }
+    project.editDrafts(drafts);
+    if(revision)projectDocument.composition=composition;
+    else projectDocument.hydrate(composition,editor.getJSON());
     const root=composition.sources.get(composition.rootId);
     if(transaction.doc.attrs.layoutPreamble!==transaction.before.attrs.layoutPreamble){
       documentParts=parseDocument(root,{fragment:true});
@@ -1987,7 +2045,8 @@ editor.on('update', ({transaction}) => {
       if(typeof preamble==='string' && preamble!==documentParts.start){
         documentParts.start=preamble;pageSetup=readPageSetup(preamble);applyPageSetup();
       }
-      for(const [id,text] of updates)projectExplorer.model.edit(id,text);
+      projectExplorer.model.editDrafts(updates);
+      projectDocument.rebase(currentNativeProjectComposition(),editor.getJSON());
       const text=updates.get(projectDocument.composition.rootId);
       if(text!==undefined)sourceView.reset(text);
       projectExplorer.changed();
@@ -2008,7 +2067,7 @@ editor.on('update', ({transaction}) => {
   }
   const mathChanges=standaloneMathChanges(projection,editor.getJSON());
   if(!mathChanges?.length&&!usesSourceProjection())return;
-  const changes = mathChanges?.length?mathChanges:richSourceChanges(projection,editor.getJSON(),{editProse:true});
+  const changes = mathChanges?.length?mathChanges:richSourceChanges(projection,editor.getJSON(),{editProse:true,transaction});
   if (!changes?.length) return;
   const editIndex=standaloneParagraphEdit(transaction);
   const editOrigin=projection?.editOrigin?.index===editIndex?projection.editOrigin:
@@ -2625,14 +2684,18 @@ function identifyImportedBoxes(node) {
     identifyImportedBoxes(child);
   }
 }
-function load(text, markSaved = true, preserveSourceHistory = false, {requireDocumentEnd=false} = {}) {
+function load(text, markSaved = true, preserveSourceHistory = false,
+  {requireDocumentEnd=false,reconcile=false,richState=null} = {}) {
+  const fragment=projectFileKind==='tex';
+  // A child file can be a valid unwrapped fragment. A file already loaded
+  // as a complete document cannot lose its delimiters during preview edits.
+  const fullDocument=requireDocumentEnd&&(!fragment||Boolean(documentParts.end));
+  const parsed=parseDocument(text,{fragment:fragment&&!fullDocument});
+  if(!parsed||(fullDocument&&!parsed.end))throw new Error(t('无法识别文档','Invalid document'));
   if(markSaved){clearFileConflict();nativeTexPreview?.documentChanged();}
   projectDocument.composition=null;
   const wasApplying = syncApplying; syncApplying = true;
   try {
-  const parsed=parseDocument(text, {fragment:projectFileKind === 'tex'});
-  if(!parsed || (requireDocumentEnd && projectFileKind!=='tex' && !parsed.end))
-    throw new Error(t('无法识别文档','Invalid document'));
   clearWritebackNotice();
   // A checkpoint restore reloads the exact pre-session text, and a source
   // session re-import reloads text the undo lineage still describes, so the
@@ -2670,24 +2733,31 @@ function load(text, markSaved = true, preserveSourceHistory = false, {requireDoc
   currentEnvironmentDefinitions=environmentDefinitions;
   registerTheoremKinds(environmentDefinitions.theorems);
   let colors=activeEngine==='xelatex'?colorContext(context,environmentDefinitions.packages):null;
-  const content=parsed.blocks.flatMap(block=>{
-    const nodes=importBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
-    colors=bodyColorContext(block,colors);
-    return nodes;
-  });
-  // A leading break has no text position of its own. Keep an editable line
-  // on the first sheet without adding anything to the imported source.
-  if(content[0]?.type==='pageBreak')content.unshift({type:'paragraph'});
-  if(content.at(-1)?.type==='pageBreak')content.push({type:'paragraph'});
-  for (const block of content) identifyImportedBoxes(block);
   const attrs={layoutPreamble:parsed.start,pageFurniture:readPageFurniture(parsed.start)};
-  mountDocumentFormulas(editor,()=>editor.chain().setMeta('addToHistory',false)
-    .setContent({type:'doc',attrs,content:content.length?content:[{type:'paragraph'}]})
-    .command(({tr})=>{
-      tr.setDocAttribute('layoutPreamble',attrs.layoutPreamble);
-      tr.setDocAttribute('pageFurniture',attrs.pageFurniture);
-      return true;
-    }).run());
+  let target=richState?.doc;
+  if(!target){
+    const content=parsed.blocks.flatMap(block=>{
+      const nodes=importBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
+      colors=bodyColorContext(block,colors);
+      return nodes;
+    });
+    // A leading or trailing break needs an adjacent editable line.
+    if(content[0]?.type==='pageBreak')content.unshift({type:'paragraph'});
+    if(content.at(-1)?.type==='pageBreak')content.push({type:'paragraph'});
+    for(const block of content)identifyImportedBoxes(block);
+    target=editor.schema.nodeFromJSON({type:'doc',attrs,content:content.length?content:[{type:'paragraph'}]});
+  }
+  const local=reconcile ? reconcileSourceDocument(editor.state,target) : null;
+  mountDocumentFormulas(editor,()=>{
+    if(local){
+      if(local.docChanged)editor.view.dispatch(local);
+    }else editor.chain().setMeta('addToHistory',false).setContent(target)
+      .command(({tr})=>{
+        tr.setDocAttribute('layoutPreamble',attrs.layoutPreamble);
+        tr.setDocAttribute('pageFurniture',attrs.pageFurniture);
+        return true;
+      }).run();
+  });
   if(markSaved){
     // Mapping old history through a non-history import leaves undo steps that
     // can insert content from the previous file into the newly opened one.
@@ -2716,13 +2786,13 @@ function setSourceMode(active,{focus=true}={}) {
   if (editor.view.composing || sourceView.composing) { sourceView.error(t("请先完成当前输入。","Finish the current composition before switching modes.")); return; }
   if (active === !sourceView.hidden) return;
   if(active && headerFooterMode)closeHeaderFooter({focus:false});
-  if(projectExplorer?.active)projectWorkspace.select(active?'source':'body',projectFileKind);
   if (active) {
+    if(projectExplorer?.active)projectWorkspace.select('source',projectFileKind);
     sourceModeComposition=null;
     if(projectDocument.composition){
       const text=source(), project=projectExplorer.model;
       sourceModeComposition={project,fileId:project.activeFileId,
-        session:captureRichSession(editor,projectDocument.composition,project,text)};
+        session:captureRichSession(editor,projectDocument.composition,text)};
       projectDocument.composition=null;load(text,false);
     }
     const unchanged = returnedDraft?.doc === editor.state.doc && returnedDraft?.imported === importedSource && returnedDraft?.preamble === documentParts.start;
@@ -2739,13 +2809,19 @@ function setSourceMode(active,{focus=true}={}) {
       // The depth-keyed source entries describe the pre-session undo lineage
       // and stay valid across the re-import: they gate on doc equality and
       // their sources become current again when undo pops the checkpoint.
-      if (!untouched && (text !== importedSource || importedSnapshot !== JSON.stringify(editor.getJSON()))) load(text, false, true, {requireDocumentEnd:true});
+      if (!untouched && (text !== importedSource || importedSnapshot !== JSON.stringify(editor.getJSON())))
+        load(text, false, true, {requireDocumentEnd:true,reconcile:true});
+      // A temporary preview may have mapped an earlier undo step through
+      // a deletion. If all source bytes came back, restore the original
+      // ProseMirror history and selection instead of committing that mapping.
+      if(sourceModeState&&text===sourceModeEntry&&editor.state!==sourceModeState)
+        restoreRichSourceState(sourceModeState,text);
+      if(projectExplorer?.active)projectWorkspace.select('body',projectFileKind);
       projection=sourceProjection(text,editor.getJSON(),{fragment:projectFileKind==='tex'});syncPending=false;
       if(sourceModeEntry!==undefined && sourceModeEntry!==text){
         sourceModeCommits.push({before:sourceModeEntry,after:text,afterDoc:editor.state.doc,afterPreamble:documentParts.start,
           beforeState:sourceModeState,afterState:sourceModeState?editor.state:null});
         sourceModeRedos=[];
-syncUndoButtons();
       }
       sourceModeEntry=undefined;
       sourceModeDoc=undefined;
@@ -2760,6 +2836,7 @@ syncUndoButtons();
         refreshReferences(paper);syncTableAttributes();documentOutline.relocalize();syncUndoButtons();
       }
       showProjectComposition();
+      syncUndoButtons();
       if(focus)editor.view.focus();
     } catch (error) {
       sourceView.error(error.message);
@@ -5271,7 +5348,7 @@ function rawSourceBlockAt(position) {
   let offset=base, raw=block.raw, group=block;
   for(let level=depth;level<=at.depth;level++){
     const child=at.node(level).child(at.index(level));
-    const owned=child.attrs.source??child.attrs.environmentSource?.source;
+    const owned=child.attrs.source;
     if(group.count>1 || (owned && raw.trim()!==owned.trim())){
       // One TeX block may produce several editor nodes, including identical commands.
       const ranges=new Map();
@@ -5282,7 +5359,19 @@ function rawSourceBlockAt(position) {
       raw=raw.slice(range.from,range.to);
     }
     if(level===at.depth)break;
-    const owner=child.attrs.environmentSource;
+    if(['bulletList','orderedList','descriptionList'].includes(child.type.name)){
+      const path=Array.from({length:at.depth-level},(_,i)=>at.index(level+1+i));
+      const range=listRawRange(raw,path,options.environmentDefinitions);
+      if(!range)return;
+      offset+=range.from;
+      raw=raw.slice(range.from,range.to);
+      break;
+    }
+    // A prior rich edit can have changed the offsets in a snapshot. Resolve
+    // against the current file, and require the same owner and child count.
+    const [current,...rest]=importBlocks(raw,options);
+    if(rest.length||current?.type!==child.type.name||current.content?.length!==child.childCount)return;
+    const owner=current.attrs?.environmentSource;
     if(!owner || raw.trim()!==owner.source.trim())return;
     offset+=(raw.length-raw.trimStart().length)-(owner.source.length-owner.source.trimStart().length);
     raw=owner.source;
@@ -5310,6 +5399,24 @@ function replaceRawBlock(block,insert) {
   const blockSource=block.text.slice(block.blockFrom,block.from)+insert+block.text.slice(block.to,block.blockTo);
   const nodes=importBlocks(blockSource,block.options).map(value=>editor.schema.nodeFromJSON(value));
   const tr=state.tr.replaceWith(block.docFrom,block.docTo,nodes);
+  // Replacing an enclosing container maps its entire interior to the end.
+  // Keep a cursor in the edited child, or in an untouched sibling at the
+  // same relative position on its own side of the replacement.
+  const {selection}=state;
+  if(selection.from>=block.docFrom&&selection.to<=block.docTo){
+    const delta=tr.doc.content.size-state.doc.content.size;
+    const anchor=block.position,end=anchor+node.nodeSize;
+    if(selection instanceof TextSelection&&(selection.to<=anchor||selection.from>=end)){
+      const shift=selection.from>=end?delta:0;
+      if(selection.from+shift>=block.docFrom&&selection.to+shift<=block.docTo+delta){
+        const a=tr.doc.resolve(selection.anchor+shift),b=tr.doc.resolve(selection.head+shift);
+        if(a.parent.inlineContent&&b.parent.inlineContent)tr.setSelection(TextSelection.create(tr.doc,a.pos,b.pos));
+      }
+    }else{
+      const pos=Math.min(anchor,tr.doc.content.size);
+      tr.setSelection(tr.doc.nodeAt(pos)?.type.name==='raw'?NodeSelection.create(tr.doc,pos):Selection.near(tr.doc.resolve(pos)));
+    }
+  }
   const composition=projectDocument.composition;
   if (composition) {
     if (!file) return false;
@@ -6384,6 +6491,26 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
   sidebarChanged:(key,open)=>config.updateInterface({sidebar:{[key]:open}}),
   editIncludes:editIncludeSource,citations:()=>manageCitations(),
   saveFileIds:()=>{const project=projectExplorer.model;const ids=new Set(projectDocument.composition?projectDocument.composition.regions.map(region=>region.id):[project.activeFileId]);for(const file of project.files.values())if(file.dirty)ids.add(file.id);return [...ids];},
+  refreshComposition(){
+    if(!sourceView.hidden||projectFileKind!=='tex')return;
+    const project=projectExplorer.model;
+    if(!projectDocument.composition)return showProjectComposition();
+    if(projectDocument.current(project))return;
+    const {transaction,composition,issues}=projectDocument.refresh(project,editor.state);
+    if(issues){
+      // Never leave a removed child on screen as though it were editable.
+      const root=project.file(project.activeFileId).draft;
+      projectDocument.clear();load(root,false);sourceView.reset(root);
+      sourceView.error(issues.join('; '));return;
+    }
+    syncApplying=true;
+    try{
+      if(transaction.docChanged)mountDocumentFormulas(editor,()=>editor.view.dispatch(transaction));
+      projectDocument.hydrate(composition,editor.getJSON());
+      refreshReferences(paper,editor);documentOutline.relocalize();
+    }finally{syncApplying=false;}
+    requestAnimationFrame(()=>typesetPagination?.refresh());
+  },
   includeFile:appendInclude,
   ensureIdle() {
     if (editor.view.composing || sourceView.composing || (inlineBlockEditor && !inlineBlockEditor.apply()))
@@ -6394,7 +6521,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
     if(sourceView.hidden && sourceView.value!==text)sourceView.reset(text);
     return {...sourceView.captureSession(),split:sourceView.split,sourceVisible:!sourceView.hidden,
       richSelection:{anchor:editor.state.selection.anchor,head:editor.state.selection.head},
-      ...captureRichSession(editor,projectDocument.composition,projectExplorer.model,text),
+      ...captureRichSession(editor,projectDocument.composition,text),
       modeHistory:copyModeHistory(sourceModeEntry,sourceModeCommits,sourceModeRedos)};
   },
   focusNewFile(file){
@@ -6920,6 +7047,33 @@ groupButton(mathGroup,'$',()=>insertMath());
 groupButton(mathGroup,'$$',()=>insertMath(true)).dataset.shortcut='editor.insertDisplayMath';
 groupButton(mathGroup,'equation',()=>insertEquation());
 const equationLabelKey=/^[\p{L}\p{N}:_.-]*$/u;
+function formulaRowLabels(body) {
+  return [...sourceStructure(body)].flatMap(token=>{
+    if(!token.topLevel||token.kind!=='command'||token.value!=='\\label')return [];
+    const reference=referenceAt(body,token.index);
+    return reference?[{...reference,from:token.index}]:[];
+  });
+}
+function formulaLabelPatch(body,existing,label,eol) {
+  if(existing&&label)return {from:existing.keyFrom,to:existing.keyTo,insert:label};
+  if(existing){
+    const from=body.lastIndexOf('\n',existing.from-1)+1;
+    const ending=/^[ \t]*(?:\r\n?|\n)/.exec(body.slice(existing.end));
+    // Removing a label on its own line must not leave a paragraph break in
+    // display math. Never consume a neighboring comment or a row separator.
+    return ending&&!body.slice(from,existing.from).trim()
+      ? {from,to:existing.end+ending[0].length,insert:''}
+      : {from:existing.from,to:existing.end,insert:''};
+  }
+  const at=body.trimEnd().length;
+  const lastLine=body.slice(body.lastIndexOf('\n',at-1)+1,at);
+  const comment=/(^|[^\\])(?:\\\\)*%/.test(lastLine);
+  return {from:at,to:at,insert:(comment?eol:'')+'\\label{'+label+'}'};
+}
+function formulaLabelAttrs(node,updated) {
+  return {...node.attrs,latex:updated.attrs.latex,label:updated.attrs.label??null,labelRow:null,
+    labelSource:updated.attrs.labelSource??null,labelBefore:Boolean(updated.attrs.labelBefore)};
+}
 async function editNativeEquationLabel(caret) {
   const {formula,atom,slot}=caret;
   const target=nativeFormulaPosition(formula);
@@ -6932,40 +7086,20 @@ async function editNativeEquationLabel(caret) {
     alignmentLabelRange(math.source,Number(cell[1]));
   if(!range)return false;
   const body=math.source.slice(range.from,range.to);
-  const tokens=[...sourceStructure(body)];
-  const labels=tokens.flatMap(token=>{
-    if(!token.topLevel||token.kind!=='command'||token.value!=='\\label')return [];
-    const reference=referenceAt(body,token.index);
-    return reference?[{...reference,from:token.index}]:[];
-  });
+  const labels=formulaRowLabels(body);
   if(labels.length>1)return false;
   const [existing]=labels,field=document.activeElement;
   const label=await askText(t('公式标签','Equation label'),existing?.key??'');
-  if(field?.isConnected&&sourceView.hidden)field.focus({preventScroll:true});
   if(label===null||label===(existing?.key??'')||!equationLabelKey.test(label)||
      editor.state.doc!==state.doc||!nativeFormulaPosition(formula))return false;
-  let from,to,insert;
-  if(existing&&label){
-    from=existing.keyFrom;to=existing.keyTo;insert=label;
-  }else if(existing){
-    from=existing.from;to=existing.end;insert='';
-    const lineStart=body.lastIndexOf('\n',from-1)+1;
-    const ending=/^[ \t]*\r?\n/.exec(body.slice(to));
-    if(ending&&!body.slice(lineStart,from).trim()){from=lineStart;to+=ending[0].length;}
-  }else{
-    from=to=body.trimEnd().length;
-    const eol=source.includes('\r\n')?'\r\n':'\n';
-    const lastLine=body.slice(body.lastIndexOf('\n',from-1)+1,from);
-    const comment=/(^|[^\\])(?:\\\\)*%/.test(lastLine);
-    insert=(comment?eol:'')+'\\label{'+label+'}';
-  }
+  if(field?.isConnected&&sourceView.hidden)field.focus({preventScroll:true});
+  let {from,to,insert}=formulaLabelPatch(body,existing,label,eolAt(source,formula.from16+range.from));
   from+=formula.from16+range.from;to+=formula.from16+range.from;
   const draft=source.slice(0,from)+insert+source.slice(to);
   const [updated]=importBlocks(draft.slice(outerFrom16,outerTo16+insert.length-(to-from)));
   if(updated?.type!=='mathBlock'||(equation?updated.attrs.delimiter!=='equation':
     displayEnvironment(updated.attrs.latex)!==displayEnvironment(math.source)))return false;
-  const tr=editor.state.tr.setNodeMarkup(position,undefined,{...node.attrs,
-    latex:updated.attrs.latex,label:updated.attrs.label??null,labelRow:null});
+  const tr=editor.state.tr.setNodeMarkup(position,undefined,formulaLabelAttrs(node,updated));
   if(composition){
     const updates=projectDocument.changes(tr.doc.toJSON());
     if(updates?.get(file.id)!==draft)return false;
@@ -6988,16 +7122,26 @@ async function editFormulaLabel() {
   if(node.attrs.delimiter!=='equation' && !alignment)return;
   const model=field?._mathfield?.model;
   const cursorRow=model && mathPositionPath(model,field.position).find(([branch])=>Array.isArray(branch))?.[0][0];
-  const numbered=numberedMathRows(node.attrs).filter(row=>!row.unnumbered && !row.label);
+  const numbered=numberedMathRows(node.attrs).filter(row=>!row.unnumbered);
   const row=numbered.find(item=>item.index===cursorRow) ?? numbered.find(item=>item.index===node.attrs.labelRow) ?? numbered[0];
-  if(!row)return;
-  const label=await askText(t('公式标签','Equation label'),node.attrs.label??'');
+  if(!row||node.attrs.latex.includes('\\placeholder{'))return;
+  const text=serialize(node.toJSON()).trim();
+  const range=alignment ? alignmentLabelRange(text,row.index) :
+    {from:'\\begin{equation}'.length,to:text.length-'\\end{equation}'.length};
+  if(!range)return;
+  const body=text.slice(range.from,range.to),labels=formulaRowLabels(body);
+  if(labels.length>1)return;
+  const [existing]=labels;
+  const label=await askText(t('公式标签','Equation label'),existing?.key??'');
   const currentPosition=field?.closest('[data-math-view]')?.getMathPosition?.() ?? position;
   const current=editor.state.doc.nodeAt(currentPosition);
-  if(label===null || !equationLabelKey.test(label) ||
-      current?.type!==node.type || current.attrs.delimiter!==node.attrs.delimiter ||
-      (current!==node && (!field?.isConnected || current.attrs.id!==node.attrs.id)))return;
-  editor.view.dispatch(editor.state.tr.setNodeMarkup(currentPosition,undefined,{...current.attrs,label:label||null,labelRow:label?row.index:null}));
+  if(label===null || label===(existing?.key??'') || !equationLabelKey.test(label) || current!==node)return;
+  const {from,to,insert}=formulaLabelPatch(body,existing,label,eolAt(text,range.from));
+  const [updated,...rest]=importBlocks(text.slice(0,range.from+from)+insert+text.slice(range.from+to));
+  if(rest.length||updated?.type!=='mathBlock'||(updated.attrs.delimiter??null)!==node.attrs.delimiter)return;
+  const tr=editor.state.tr.setNodeMarkup(currentPosition,undefined,formulaLabelAttrs(current,updated));
+  tr.setMeta('lineae-math-label',true);
+  editor.view.dispatch(closeHistory(tr));
   field?.focus();
 }
 groupButton(mathGroup,'equation label',editFormulaLabel);

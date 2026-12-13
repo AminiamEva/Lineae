@@ -335,14 +335,16 @@ export const Footnote = Node.create({
   atom: true,
   selectable: true,
   addAttributes: () => ({ text: { default: '' }, number: { default: null },
-    command: { default: 'footnote' } }),
+    command: { default: 'footnote' }, sourceCommand: { default:null } }),
   parseHTML: () => [{ tag: 'sup[data-footnote]', getAttrs: dom => ({
     text: dom.dataset.footnote,
+    sourceCommand:dom.dataset.footnoteSource??null,
     ...(dom.dataset.footnoteNumber ? { number: dom.dataset.footnoteNumber } : {}),
     ...(dom.dataset.footnoteCommand ? { command: dom.dataset.footnoteCommand } : {}),
   }) }],
   renderHTML: ({ node }) => ['sup', {
     'data-footnote': node.attrs.text,
+    ...(node.attrs.sourceCommand && {'data-footnote-source':node.attrs.sourceCommand}),
     ...(node.attrs.number ? { 'data-footnote-number': node.attrs.number } : {}),
     ...(node.attrs.command && node.attrs.command !== 'footnote'
       ? { 'data-footnote-command': node.attrs.command } : {}),

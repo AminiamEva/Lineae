@@ -247,3 +247,38 @@ test('project undo and redo distinguish commands with the same rich document',()
   session.hydrate(undo.composition,doc.toJSON());
   assert.deepEqual(session.restore(project,{before:doc,doc}).drafts,after);
 });
+
+test('project revisions recheck nested include ownership and reject obsolete drafts',()=>{
+  const project=fixture([['main.tex','\\input{part/a}'],['part/a.tex','\\input{b}'],
+    ['b.tex','Root.\n'],['part/b.tex','Nested.\r\n']]);
+  const session=new ProjectDocumentSession();
+  const schema=new Schema({nodes:{
+    doc:{content:'projectRegion+'},
+    projectRegion:{content:'block+',attrs:{regionKey:{default:''},path:{default:''},trail:{default:[]}}},
+    paragraph:{group:'block',content:'text*'},text:{},
+  }});
+  function edit(){
+    const composition=session.compose(project,'0');
+    const before=schema.nodeFromJSON({type:'doc',content:composition.content});
+    session.hydrate(composition,before.toJSON());
+    const after=before.toJSON();
+    after.content[2].content[0].content[0].text='Changed.';
+    return {before,doc:schema.nodeFromJSON(after)};
+  }
+  const change=edit(),drafts=new Map([['3','Changed.\r\n']]);
+  assert.ok(session.verify(project,change.doc,drafts));
+  assert.deepEqual(session.prepare(project,change).drafts,drafts);
+  project.file('3').draft+='External.';
+  assert.equal(session.prepare(project,change),null);
+  assert.equal(session.verify(project,change.doc,drafts),null);
+  const nested=project.file('3');
+  project.files.delete(nested.path);
+  const fallback=edit(),cached=session.composition;
+  project.files.set('notes.tex',{id:'4',path:'notes.tex',kind:'tex',draft:'Unrelated.'});
+  assert.ok(session.current(project,cached));
+  assert.deepEqual(session.prepare(project,fallback).drafts,new Map([['2','Changed.\n']]));
+  project.files.set(nested.path,nested);
+  assert.equal(session.prepare(project,fallback),null);
+  session.clear();
+  assert.equal(session.current(project,cached),false);
+});

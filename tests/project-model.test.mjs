@@ -63,3 +63,32 @@ test('project writes a prepared snapshot even for a clean file and preserves con
   assert.equal(file.draft, original + 'later');
   assert.equal(file.dirty, true);
 });
+
+test('recovered linked drafts preflight together, and late typing cannot enter a pending save',async()=>{
+  const {adapter,disk}=fixture(),encoder=new TextEncoder();
+  adapter.root='snapshot';
+  let state;adapter.checkpoint=async snapshot=>{state=snapshot;};
+  const first=await new Project(adapter).open();
+  const main=first.file(first.mainFileId),child=first.files.get('part.tex');
+  first.editDrafts(new Map([[main.id,'One'],[child.id,'Two']]));
+  await first.pendingCheckpoint;
+  const drafts=state.drafts;
+  disk.set(child.path,encoder.encode('external'));
+  const project=await new Project(adapter).open();
+  project.restoreDrafts(drafts);
+  const save=()=>project.saveDrafts(new Map([...project.files.values()].map(file=>[file.id,file.draft])));
+  const conflict=await save();
+  assert.equal(conflict.failures[0].file.path,child.path);
+  assert.equal(conflict.saved.size,0);
+  assert.deepEqual(disk.get(main.path),main.bytes);
+  disk.set(child.path,child.bytes);
+  const part=project.files.get(child.path);
+  adapter.write=async(path,bytes)=>{
+    if(path===main.path)project.edit(part.id,'Three');
+    disk.set(path,bytes);
+  };
+  assert.equal((await save()).saved.size,2);
+  assert.deepEqual(disk.get(child.path),encoder.encode('Two'));
+  assert.equal(part.draft,'Three');
+  assert.equal(part.dirty,true);
+});

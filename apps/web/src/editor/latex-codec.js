@@ -1,7 +1,7 @@
 import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
 import { importBlock, importBlocks } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel, bulletMarker } from '../../latex/list-numbering.mjs';
-import { escapeText, textCommands } from '../../latex/inline.mjs';
+import { escapeText, textCommands, serializeFootnote } from '../../latex/inline.mjs';
 import {breakableWordSource} from '../../latex/breakable-word.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
@@ -16,6 +16,7 @@ import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,serializeCustomList} from '../../latex/custom-lists.mjs';
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
+import {theoremOpening} from '../../latex/theorem.mjs';
 import {serializeMulticolumn} from '../../latex/multicols.mjs';
 
 // MathLive placeholders are editing aids with no LaTeX meaning.
@@ -169,14 +170,14 @@ function listOptionText(node, kind) {
     return node.attrs.listOptionsSource;
   }
   if (kind === 'bullet') {
-    const marker = bulletLabel(node.attrs.marker);
-    return [marker && 'label=' + marker, ...(node.attrs.extraOptions ?? [])].filter(Boolean).join(',');
+    const marker = bulletLabel(node.attrs?.marker);
+    return [marker && 'label=' + marker, ...(node.attrs?.extraOptions ?? [])].filter(Boolean).join(',');
   }
   if (kind === 'ordered') {
-    const label = listLabel(node.attrs.labelStyle);
+    const label = listLabel(node.attrs?.labelStyle);
     return [label && 'label=' + label,
-      node.attrs.start != null && node.attrs.start !== 1 && 'start=' + node.attrs.start,
-      ...(node.attrs.extraOptions ?? [])].filter(Boolean).join(',');
+      node.attrs?.start != null && node.attrs.start !== 1 && 'start=' + node.attrs.start,
+      ...(node.attrs?.extraOptions ?? [])].filter(Boolean).join(',');
   }
   return (node.attrs?.extraOptions ?? []).join(',');
 }
@@ -245,7 +246,12 @@ export function serialize(node) {
       // The begin tag carries the note and any wrapper arguments; reuse its
       // exact bytes so an unedited block round-trips.
       const kind=node.attrs.kind;
-      const begin=node.attrs.begin??('\\begin{'+kind+'}'+(node.attrs.title?'['+node.attrs.title+']':''));
+      const begin=theoremOpening(node.attrs)??node.attrs.begin??('\\begin{'+kind+'}'+(node.attrs.title?'['+node.attrs.title+']':''));
+      if(node.attrs.environmentSource){
+        const saved=serializeTextEnvironment(node,serialize)??node.attrs.environmentSource.source;
+        const from=saved.length-saved.trimStart().length;
+        return saved.slice(0,from)+begin+saved.slice(from+node.attrs.begin.length);
+      }
       const end=node.attrs.end??('\\end{'+kind+'}');
       return begin+'\n'+content.trimEnd()+'\n'+end+'\n\n';
     }
@@ -388,12 +394,7 @@ export function serialize(node) {
     }
     case 'ref': return serializeReference(node.attrs,'ref');
     case 'cite': return serializeReference(node.attrs,'cite');
-    case 'footnote': {
-      const command = node.attrs.command === 'tablefootnote' ? 'tablefootnote' : 'footnote';
-      const number = node.attrs.number == null || node.attrs.number === ''
-        ? '' : '[' + node.attrs.number + ']';
-      return '\\' + command + number + '{' + node.attrs.text + '}';
-    }
+    case 'footnote': return serializeFootnote(node.attrs);
     case 'marginnote': {
       if (node.attrs.source) return node.attrs.source;
       const command = node.attrs.command === 'marginpar' ? 'marginpar' : 'marginnote';

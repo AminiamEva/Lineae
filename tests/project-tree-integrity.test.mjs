@@ -265,3 +265,29 @@ test('directory post-move deletion retains the dirty active session at its commi
   assert.equal(project.pathChanges.at(-1).reconciliationRequired,true);await assert.rejects(project.save(file.id),/missing on disk/);
   await assert.rejects(stat(join(root,file.path)),{code:'ENOENT'});
 });
+
+test('renaming a shadowed input preserves the owner, spelling, CRLF and surrounding comments',async()=>{
+  const {project,root}=await fixture();
+  const source='  \\input { ./leaf } % local\r\n\\include{../leaf.tex}\r\n';
+  const chapter=await project.create('第一章/intro.tex',source);
+  const local=await project.create('第一章/leaf.tex','Local');
+  const shared=await project.create('leaf.tex','Shared');
+  await project.move(shared.path,'shared.tex');
+  project.rewriteMovedReferences();
+  assert.equal(chapter.draft,source.replace('../leaf.tex','../shared.tex'));
+  await project.move(local.path,'第一章/new.tex');
+  project.rewriteMovedReferences();
+  assert.equal(chapter.draft,source.replace('../leaf.tex','../shared.tex').replace('./leaf','./new'));
+  await project.save(chapter.id);
+  assert.equal(await readFile(join(root,chapter.path),'utf8'),chapter.draft);
+});
+
+test('a newly imported UTF-8 file retains its BOM; invalid bytes never become replacement characters',async()=>{
+  const {project,root}=await fixture();
+  const file=await project.createFile('upload.tex',encode('\uFEFFOne.\r\n'));
+  assert.equal(file.draft,'One.\r\n');
+  project.edit(file.id,'Two.\r\n');await project.save(file.id);
+  assert.deepEqual(new Uint8Array(await readFile(join(root,file.path))),encode('\uFEFFTwo.\r\n'));
+  await assert.rejects(project.createFile('broken.tex',new Uint8Array([0xff])),TypeError);
+  assert.equal(project.files.has('broken.tex'),false);
+});

@@ -419,7 +419,10 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
 
 export function serializeTextEnvironment(node,serialize) {
   const saved=node.attrs?.environmentSource;
-  if(!saved || node.type!=='blockquote' || node.attrs.latexEnvironment!==saved.name || node.content?.length!==saved.count)return null;
+  if(!saved || node.content?.length!==saved.count)return null;
+  if(node.type==='theoremBlock'){
+    if(saved.name!==node.attrs.kind || saved.begin!==node.attrs.begin)return null;
+  }else if(node.type!=='blockquote'||node.attrs.latexEnvironment!==saved.name)return null;
   if(!saved.parts.length)return node.content.every(n=>n.type==='paragraph'&&!n.content?.length)?saved.source:null;
   const edits=[];
   for(const part of saved.parts) {

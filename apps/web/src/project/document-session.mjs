@@ -1,3 +1,6 @@
+import {referenceTarget} from './include-operations.mjs';
+import {TextSelection} from '@tiptap/pm/state';
+import {Transform} from '@tiptap/pm/transform';
 import {composeProject,projectDocumentEdits,regionProjection} from './include-document.mjs';
 
 export class ProjectDocumentSession {
@@ -29,19 +32,130 @@ export class ProjectDocumentSession {
     this.hydrate(composition,document);
     return true;
   }
+  // Refresh external child revisions in place. Region keys are presentation
+  // indices: a newly inserted nested include shifts every following key.
+  refresh(project,state) {
+    const current=this.#composition;
+    const next=composeProject(project,current.rootId,{repeated:current.repeated,engine:current.engine});
+    if(next.issues.length)return {issues:next.issues};
+    const {doc,tr,selection}=state;
+    const positions=[];
+    doc.forEach((_,pos)=>positions.push(pos));
+    positions.push(doc.content.size);
+    const identities=composition=>{
+      const counts=new Map();
+      return composition.regions.map(({id,occurrence},i)=>{
+        const key=JSON.stringify([id,occurrence,composition.content[i].attrs.trail]);
+        const ordinal=counts.get(key)??0;
+        counts.set(key,ordinal+1);
+        return key+':'+ordinal;
+      });
+    };
+    const previous=new Map(identities(current).map((key,i)=>[key,i]));
+    const anchors=[],nodes=[],offsets=[];
+    let last=-1,offset=0;
+    for(const [i,key] of identities(next).entries()){
+      const old=previous.get(key),region=next.regions[i];
+      let node=state.schema.nodeFromJSON(next.content[i]);
+      if(old>last){
+        const before=current.regions[old];
+        if(current.sources.get(before.id).slice(before.from,before.to)===next.sources.get(region.id).slice(region.from,region.to))
+          node=node.copy(doc.child(old).content);
+        anchors.push([old,i]);last=old;
+      }
+      offsets.push(offset);offset+=node.nodeSize;nodes.push(node);
+    }
+    // Unaffected owners keep both their PM content and their undo mapping.
+    let end=doc.childCount,limit=nodes.length;
+    for(const [old,i] of [[-1,-1],...anchors].reverse()){
+      if(old+1<end||i+1<limit)tr.replaceWith(positions[old+1],positions[end],nodes.slice(i+1,limit));
+      if(old<0)break;
+      const node=nodes[i],before=doc.child(old);
+      if(!node.content.eq(before.content))tr.replaceWith(positions[old],positions[old+1],node);
+      else if(!before.sameMarkup(node))tr.setNodeMarkup(positions[old],null,node.attrs);
+      end=old;limit=i;
+    }
+    if(selection instanceof TextSelection){
+      const follow=point=>{
+        const old=point.index(0),match=anchors.find(([index])=>index===old);
+        if(!point.depth||!match)return tr.doc.resolve(tr.mapping.map(point.pos));
+        const i=match[1];
+        const relative=Math.min(point.pos-positions[old],nodes[i].nodeSize-1);
+        const position=tr.doc.resolve(offsets[i]+relative);
+        if(position.parent.inlineContent)return position;
+        const near=TextSelection.findFrom(position,relative===1?1:-1,true);
+        return near?.$head.index(0)===i?near.$head:position;
+      };
+      tr.setSelection(TextSelection.between(follow(selection.$anchor),follow(selection.$head)));
+    }
+    return {composition:next,transaction:tr.setMeta('addToHistory',false)};
+  }
   changes(document) {
     return this.#composition ? projectDocumentEdits(this.#composition,document) : null;
   }
+  // Mirror repeated includes before ProseMirror validates and records the
+  // transaction. A matching key or path alone does not prove ownership.
+  mirror(tr) {
+    const current=this.#composition;
+    if(!current?.aliases.size || tr.doc.childCount!==current.regions.length ||
+       tr.before.childCount!==tr.doc.childCount)return;
+    const peers=new Map(), edits=new Map(), positions=[];
+    tr.doc.forEach((node,position,index)=>{
+      positions.push(position);
+      if(!current.repeatedFiles.has(current.regions[index].id))return;
+      const owner=current.aliases.get(index)??index;
+      if(!peers.has(owner))peers.set(owner,[]);
+      peers.get(owner).push(index);
+      if(!node.content.eq(tr.before.child(index).content))edits.set(owner,node);
+    });
+    const patches=[];
+    for(const [owner,edited] of edits){
+      const base=tr.before.child(owner);
+      for(const index of peers.get(owner)){
+        const old=tr.before.child(index),node=tr.doc.child(index);
+        if(!old.sameMarkup(node)||!old.content.eq(base.content))return;
+        if(node.content.eq(edited.content))continue;
+        if(!node.content.eq(old.content))return; // conflicting intentions
+        const from=positions[index]+1;
+        patches.push({from,to:from+node.content.size,content:edited.content});
+      }
+    }
+    if(!patches.length)return;
+    const mirror=new Transform(tr.doc);
+    for(const {from,to,content} of patches.sort((a,b)=>b.from-a.from))mirror.replaceWith(from,to,content);
+    return mirror;
+  }
+  current(project,composition=this.#composition) {
+    return composition && composition.bindings.every(({reference,owner,id})=>
+      referenceTarget(project,reference,owner)?.id===id) && composition.regions.every(({id,path})=>{
+      const file=project.files.get(path);
+      return file?.id===id&&!file.missing&&file.draft===composition.sources.get(id);
+    });
+  }
+  prepare(project,transaction) {
+    const current=this.#composition,regions=[];
+    if(!this.current(project))return null;
+    const mirror=this.mirror(transaction);
+    const doc=mirror?.doc??transaction.doc;
+    const document=doc.toJSON();
+    const sources=projectDocumentEdits(current,document,regions);
+    if(!sources)return null;
+    const drafts=new Map([...sources].filter(([id,text])=>current.sources.get(id)!==text));
+    return {composition:{...current,regions,sources,content:document.content},drafts,project,doc,mirror};
+  }
   verify(project, document, drafts) {
     const current=this.#composition;
-    if(!current||!drafts.size)return null;
+    if(!drafts.size||!this.current(project))return null;
     const files=new Map([...project.files.values()].map(file=>[file.id,file]));
     for(const [id,draft] of drafts){
       const file=files.get(id);
       if(!file||!current.sources.has(id))return null;
       files.set(id,{...file,draft});
     }
-    const next=composeProject({files,file:id=>files.get(id)},current.rootId,{repeated:current.repeated,engine:current.engine});
+    // Lookup by file identity for edits; resolve include edges by path, exactly
+    // as in the live project (a sibling may shadow a root-level basename).
+    const paths=new Map([...files.values()].map(file=>[file.path,file]));
+    const next=composeProject({files:paths,file:id=>files.get(id)},current.rootId,{repeated:current.repeated,engine:current.engine});
     if(next.regions.length!==current.regions.length||next.regions.length!==document.childCount||
       JSON.stringify(next.issues)!==JSON.stringify(current.issues))return null;
     for(const [index,region] of next.regions.entries()){
@@ -53,8 +167,15 @@ export class ProjectDocumentSession {
   }
   record(project, transition) {
     const history=this.#history.get(project)??[];
-    history.push(transition);
-    if(history.length>100)history.shift();
+    const previous=history.at(-1);
+    // Keep byte snapshots at the same event boundaries as ProseMirror.
+    // A paragraph split and several keystrokes can be undone in one step.
+    if(transition.grouped && previous?.after.doc===transition.before.doc){
+      for(const [id,draft] of transition.before.drafts)
+        if(!previous.before.drafts.has(id))previous.before.drafts.set(id,draft);
+      previous.after={doc:transition.after.doc,drafts:new Map([...previous.after.drafts,...transition.after.drafts])};
+    }else history.push(transition);
+    if(history.length>120)history.shift();
     this.#history.set(project,history);
   }
   restore(project, transaction) {

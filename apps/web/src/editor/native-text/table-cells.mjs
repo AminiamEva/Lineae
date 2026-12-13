@@ -1,7 +1,7 @@
 import {parseTable,splitCells} from '../../../latex/tables.mjs';
 import {placeRow,readGroup} from '../../../latex/table-spans.mjs';
 import {parseTblr,environmentEnd} from '../../../latex/tblr.mjs';
-import {parseTabularx} from '../../../latex/tabularx.mjs';
+import {parseTabularx,parseColumnTable} from '../../../latex/tabularx.mjs';
 import {parseTableFloat} from '../../../latex/table-floats.mjs';
 import {sourceStructure} from '../../../latex/source-structure.mjs';
 import {tableStyleParts} from '../../../latex/table-styles.mjs';
@@ -11,26 +11,12 @@ export function verticalTableSelection(source){
     source.includes('\\begin{tblr}')&&!/\\SetCell(?![a-zA-Z])/.test(source);
 }
 
-function contentRange(part,offset) {
-  let text=part.trim();
-  offset+=part.length-part.trimStart().length;
-  for(let command; (command=/^\\(?:multicolumn|multirow)(?=\{)/.exec(text));){
-    const count=readGroup(text,command[0].length);
-    const format=count&&readGroup(text,count.end);
-    const body=format&&readGroup(text,format.end);
-    if(!body||body.end!==text.length)return null;
-    offset+=format.end+1+body.value.length-body.value.trimStart().length;
-    text=body.value.trim();
-  }
-  return {text,offset};
-}
-
 // Reuse the importer's span placement so skipped multirow placeholders do
 // not shift ProseMirror cell indexes. Only edit text inside known wrappers.
-export function tableCellRanges(block) {
+export function tableCellRanges(block,{compact=false}={}) {
   const styled=tableStyleParts(block);
   if(styled&&Object.keys(styled.attrs).length){
-    const cells=tableCellRanges(styled.body);
+    const cells=tableCellRanges(styled.body,{compact});
     return cells?.map(cell=>({...cell,offset:cell.offset+styled.from}))??null;
   }
   const structured=parseTblr(block)??parseTabularx(block);
@@ -47,7 +33,7 @@ export function tableCellRanges(block) {
     const name=starts.length===1&&/^\\begin\{(tabular|tabularx|tblr)\}$/.exec(start.value)?.[1];
     const end=name&&environmentEnd(floating.body,start.index,name);
     if(!end)return null;
-    const cells=tableCellRanges(floating.body.slice(start.index,end.end));
+    const cells=tableCellRanges(floating.body.slice(start.index,end.end),{compact});
     return cells?.map(cell=>({...cell,offset:cell.offset+floating.open.length+start.index}))??null;
   }
   const leading=block.length-block.trimStart().length;
@@ -56,7 +42,16 @@ export function tableCellRanges(block) {
   const spec=readGroup(raw,begin.length);
   const newline=spec&&/^[ \t]*\r?\n/.exec(raw.slice(spec.end));
   const closing=/\r?\n[ \t]*\\end\{tabular\}$/.exec(raw);
-  if(!newline||!closing)return null;
+  if(!newline||!closing||/\\\\[^\r\n]*&/.test(raw)||(compact&&raw.includes('%'))){
+    if(!compact)return null;
+    // Physical lines need not be rows. Use the table parser's delimiter
+    // ranges for compact tables, preserving nested groups and escaped &.
+    const table=parseColumnTable(block,'tabular',{allowMultirow:true,trackRowSpans:true});
+    if(!table)return null;
+    const cells=table.rows.flatMap((row,index)=>row.map((cell,column)=>
+      ({row:index,column,text:cell.text,offset:cell.from})));
+    return cells.every(cell=>block.slice(cell.offset,cell.offset+cell.text.length)===cell.text)?cells:null;
+  }
   const table=parseTable(raw);
   if(!table)return null;
   const start=spec.end+newline[0].length;
@@ -71,10 +66,9 @@ export function tableCellRanges(block) {
     let offset=leading+start+line.index;
     const offsets=parts.map(part=>{const result=offset;offset+=part.length+1;return result;});
     for(const [column,cell] of placed.entries()){
-      const range=contentRange(parts[cell.sourceIndex],offsets[cell.sourceIndex]);
-      if(!range)return null;
-      if(range.text!==cell.text||range.text!==table.rows[row].cells[column])return null;
-      cells.push({row,column,...range});
+      const offset=offsets[cell.sourceIndex]+cell.offset;
+      if(cell.text!==table.rows[row].cells[column]||block.slice(offset,offset+cell.text.length)!==cell.text)return null;
+      cells.push({row,column,offset,text:cell.text});
     }
     row++;
   }

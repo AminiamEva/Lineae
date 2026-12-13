@@ -103,7 +103,7 @@ function groupAt(source,index) {
   return group(source,index);
 }
 
-export function referenceAt(source,index=0) {
+export function referenceAt(source,index=0,ranges=null) {
   const match=/^\\([A-Za-z]+)(?![A-Za-z])/.exec(source.slice(index));
   if(!match) return null;
   const command=match[1],spec=COMMANDS[command];
@@ -121,6 +121,7 @@ export function referenceAt(source,index=0) {
     if(source[cursor]!=='[') break;
     const option=group(source,cursor,'[',']');
     if(!option) return null;
+    ranges?.options?.push({from:cursor+1,to:option.end-1});
     options.push(option.value);
     cursor=trivia(source,option.end);
   }
@@ -128,6 +129,7 @@ export function referenceAt(source,index=0) {
   for(const type of spec.args) {
     const arg=readArg(source,cursor,type);
     if(!arg) return null;
+    ranges?.args?.push({from:arg.from,to:arg.to});
     args.push(arg);
     cursor=trivia(source,arg.end);
   }
@@ -154,24 +156,60 @@ function commandSource(command,starred,options,args) {
   return out;
 }
 
+// Retain all separators, including comments between options and arguments.
+// The same key can occur several times, so edit by argument index, not search.
+function keySpelling(raw,value) {
+  // Mask comment contents (including commas) without changing offsets.
+  const masked=raw.replace(/%[^\r\n]*/g,c=>' '.repeat(c.length));
+  const parts=masked.split(','),keys=value.split(',');
+  let at=0;
+  return parts.map((part,index)=>{
+    const source=raw.slice(at,at+part.length);
+    at+=part.length+1;
+    const left=part.length-part.trimStart().length,right=part.trimEnd().length;
+    const key=index===parts.length-1?keys.slice(index).join(',').trim():keys[index]?.trim()??'';
+    const separator=index&&index<keys.length?',':'';
+    if(part.trim()===key)return separator+source;
+    // Shrinking a list removes separators and key text only. Even a comment
+    // in the middle of a replaced key still owns its original line ending.
+    const comments=source.slice(left,right).match(/%[^\r\n]*(?:\r\n|\r|\n|$)/g)??[];
+    return separator+source.slice(0,left)+key+comments.join('')+source.slice(right);
+  }).join('');
+}
+
 export function serializeReference(attrs,kind='ref') {
   const command=referenceCommand(attrs,kind),saved=attrs.sourceCommand;
-  const parsed=typeof saved==='string'?referenceAt(saved):null;
+  const ranges={args:[],options:[]};
+  const parsed=typeof saved==='string'?referenceAt(saved,0,ranges):null;
   if(parsed && parsed.end===saved.length && (parsed.kind===kind||(parsed.kind==='link'&&kind==='ref')) &&
       parsed.command===command && parsed.starred===Boolean(attrs.starred)) {
-    if(attrs.args && JSON.stringify(attrs.args)!==JSON.stringify(parsed.args))
-      return commandSource(command,parsed.starred,parsed.options,attrs.args);
-    if(attrs.keys!=null && attrs.keys!==parsed.key) {
-      const args=parsed.args.slice();
-      args[0]=attrs.keys;
-      return commandSource(command,parsed.starred,parsed.options,args);
+    const args=parsed.args.slice(),options=[...(attrs.options??parsed.options)];
+    if(attrs.args&&JSON.stringify(attrs.args)!==JSON.stringify(parsed.args))args.splice(0,args.length,...attrs.args);
+    else if(attrs.keys!=null && attrs.keys!==parsed.key)args[0]=attrs.keys;
+    else if(attrs.key!=null)args[0]=attrs.key;
+    if(parsed.kind==='link'){
+      if(attrs.display!=null&&attrs.display!==parsed.args.at(-1))args[args.length-1]=attrs.display;
+      if(command==='hyperref'&&attrs.target!=null&&attrs.target!==(parsed.options[0]??''))options[0]=attrs.target;
+      if(command!=='hyperref'&&attrs.target!=null&&attrs.target!==parsed.key)args[0]=attrs.target;
     }
-    if(parsed.key===attrs.key) return saved;
-    return saved.slice(0,parsed.keyFrom)+attrs.key+saved.slice(parsed.keyTo);
+    if(args.length!==parsed.args.length)return commandSource(command,parsed.starred,options,args);
+    const edits=[];
+    args.forEach((value,index)=>{
+      if(value===parsed.args[index])return;
+      const {from,to}=ranges.args[index];
+      edits.push({from,to,value:parsed.kind==='link'?value:keySpelling(saved.slice(from,to),value)});
+    });
+    ranges.options.forEach(({from,to},index)=>{
+      if(index>=options.length)edits.push({from:from-1,to:to+1,value:''});
+      else if(options[index]!==parsed.options[index])edits.push({from,to,value:options[index]});
+    });
+    if(options.length>parsed.options.length){
+      const at=parsed.keyFrom-1;
+      edits.push({from:at,to:at,value:options.slice(parsed.options.length).map(value=>'['+value+']').join('')});
+    }
+    return edits.sort((a,b)=>b.from-a.from).reduce((s,e)=>s.slice(0,e.from)+e.value+s.slice(e.to),saved);
   }
-  if(attrs.args!=null || attrs.keys!=null)
-    return commandSource(command,attrs.starred,attrs.options,attrs.args??[attrs.keys]);
-  return '\\'+command+(attrs.starred?'*':'')+'{'+attrs.key+'}';
+  return commandSource(command,attrs.starred,attrs.options,attrs.args??[attrs.keys??attrs.key]);
 }
 
 export function serializeHeadingLabel(attrs) {

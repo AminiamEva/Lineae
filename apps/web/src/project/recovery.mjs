@@ -1,4 +1,8 @@
 // Local recovery is a best-effort crash checkpoint, never an automatic disk save.
+export function recoveryDrafts(files){
+  return [...files].filter(file=>file.dirty).map(({path,saved,draft,hadBom,writeGroup})=>
+    ({path,saved,draft,hadBom:hadBom??false,...(writeGroup?{writeGroup}:{})}));
+}
 export class RecoveryStore {
   constructor(storage, root) { this.storage=storage; this.key='lineae:project-recovery:v1:'+root; }
   read() {
@@ -8,7 +12,7 @@ export class RecoveryStore {
     return data;
   }
   checkpoint(files) {
-    const drafts=[...files].filter(file=>file.dirty).map(({path,saved,draft,hadBom})=>({path,saved,draft,hadBom:hadBom??false}));
+    const drafts=recoveryDrafts(files);
     if(drafts.length)this.storage.setItem(this.key,JSON.stringify(drafts));else this.storage.removeItem(this.key);
   }
 }
