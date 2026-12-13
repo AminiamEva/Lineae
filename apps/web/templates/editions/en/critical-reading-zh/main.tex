@@ -1,0 +1,65 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Example references and titles are fictitious. When working with real literature, please verify page numbers and citations.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[hmargin=26mm,top=25mm,bottom=24mm]{geometry}
+\usepackage{booktabs,xcolor}
+\definecolor{iris}{HTML}{594375}
+\ctexset{section={format=\large\bfseries\color{iris},beforeskip=14pt,afterskip=6pt}}
+\pagestyle{plain}
+\begin{document}
+\noindent{\sffamily\color{iris}Exhibition Research \quad / \quad Literature Reading Notes \hfill Record 017}
+\par\bigskip
+\noindent{\LARGE\bfseries Do shorter labels help museum visitors remember an exhibit?}
+\par\medskip
+\noindent\begin{tabular}{@{}lp{.77\linewidth}@{}}
+\textbf{Source} & Exhibition Observation Group. “Exhibit Label Length and Immediate Recall After a Visit.” Simulated Research Brief, no. 3.\\
+\textbf{Location} & Page 4, Table 2 (visitors by gallery), and page 5, paragraph 1 (conclusion).\\
+\textbf{Topic} & Museum learning \quad / \quad Stratified comparison \quad / \quad Sample composition \\
+\end{tabular}
+\par\medskip
+\noindent{\color{iris}\rule{\linewidth}{0.6pt}}
+
+\section*{Question before reading}
+
+If we cut a label from 120 Chinese characters to 40, can visitors still explain the object's purpose when they leave the gallery? The brief compares these two lengths, but the galleries show different objects. I first need to check how many visitors were in each gallery.
+
+\section*{Original Quote and Context}
+
+\begin{quote}
+\color{iris}
+"After merging the two halls, the group with the shorter exhibition sign answered correctly twice as many times as the group with the longer exhibition sign."\hfill (Page 5)
+\end{quote}
+
+Each visitor visited only one hall and answered a question about the purpose of the exhibited item upon leaving. There were 60 respondents in each hall. The following table records the number of correct and incorrect answers, and the percentages in parentheses are calculated by me.
+
+\begin{center}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+ Exhibition Hall & Short Exhibition Sign & Long Exhibition & Long Reduction (percentage)\\
+\midrule
+ Room A & 40/50(80\%)& 9/10(90\%)& $+10$ \\
+Room B & 1/10(10\%)& 10/50(20\%)& $+10$ \\
+\midrule
+ Merge & 41/60(68.3\%)& 19/60(31.7\%)& $-36.7$ \\
+\bottomrule
+\end{tabular*}
+
+\smallskip
+{\small The difference is calculated based on the original score, and the final result is rounded to one decimal place.}
+\end{center}
+
+\section*{My assessment}
+
+Looking at the total, forty-one people indeed exceed twice the number of nineteen. When comparing the two exhibition rooms, the long exhibition group's accuracy rate is ten percentage points higher in both rooms. The short exhibition group has six out of five people coming from Room A, which has a high accuracy rate, while the long exhibition group has only one out of six people from Room A. The comparison changes after merging.
+
+If both rooms are given equal weight, the accuracy rate of the short exhibition group would be $(80\%+10\%)/2=45\%$, and the long exhibition group would be $55\%$. This is still the observation. The report does not specify how the audience was grouped, which makes it impossible to rule out pre-existing knowledge differences.
+
+\section*{Next discussion}
+
+\noindent\textbf{Conclusions that can be cited}\quad In this sample, the ranking obtained from aggregating and comparing the two rooms is reversed. When writing a summary, both the denominator and the composition of the exhibition rooms should be listed.
+
+\smallskip
+\noindent\textbf{Issues to verify}\quad Are the two exhibition groups displayed on different dates? If the long exhibition group happens to coincide with a lecture, the grouping should be re-done according to the lecture schedule.
+\end{document}

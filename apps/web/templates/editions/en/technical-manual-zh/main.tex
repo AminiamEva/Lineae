@@ -1,0 +1,133 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% The following is a fictional photo cataloging tool, with sample data provided. Compile twice to generate page references.
+\documentclass[scheme=plain,UTF8,fontset=fandol,11pt,a5paper,oneside,openany]{ctexbook}
+\usepackage[margin=17mm,headheight=17pt,headsep=5mm,footskip=10mm]{geometry}
+\usepackage{booktabs,xcolor,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\definecolor{sea}{HTML}{005969}
+\definecolor{mist}{HTML}{E5F2F2}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily Photo Album Toolbox\quad / \quad Batch Cataloging}
+\fancyhead[R]{\small\sffamily 1.2}
+\fancyfoot[R]{\small\thepage}
+\ctexset{chapter={format=\LARGE\sffamily\bfseries\color{sea}\raggedright,
+ beforeskip=0pt,afterskip=12pt,pagestyle=fancy},
+ section={format=\large\sffamily\bfseries\raggedright,beforeskip=10pt,afterskip=5pt}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.3}
+\raggedbottom
+\begin{document}
+\thispagestyle{empty}
+{\sffamily\color{sea} Photo Album Toolbox\hfill User Manual\quad 1.2\par}
+\smallskip {\color{sea}\hrule height 3pt}
+\vspace{12mm}
+{\Huge\bfseries\sffamily Batch Photo Cataloging\par}
+{\large Import from list and verify\par}
+\vspace{8mm}
+
+This manual is for the use of personnel who are scanning negatives. Each photo in the album already has a number; the clerk can add the location and description to the same list, and then write it into the album after verification.
+
+\bigskip
+{\large\bfseries Search by task}\par
+\smallskip
+\noindent Prepare a list that can be imported \dotfill\ Page \pageref{sec:file}\par
+\noindent Preview changes and verify the written results \dotfill\ Page \pageref{sec:review}\par
+\noindent Locate incorrect records based on prompts \dotfill\ Page \pageref{sec:error}\par
+\noindent Restore the instructions from before the last import \dotfill\ Page \pageref{sec:undo}\par
+\vfill
+\colorbox{mist}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\small
+\textbf{Scope of Application}\quad This example only updates the location and description within the photo album, without modifying the photo files or creating new entries.}}
+\par
+\smallskip
+{\small Prepared by the Data Organization Team\hfill Revised April 2026}
+
+\chapter{Preparation Checklist}\label{sec:file}
+Open the target photo album and select "Export List" from the "Catalog" menu. The first line of the exported file will be the field names, with each photo occupying a single line. First, save a copy of the original list, and then make all subsequent edits on the copy.
+
+\section*{Field Rules}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lp{.25\linewidth}p{.44\linewidth}@{}}
+\toprule
+ Field & Meaning & Filling Rules \\
+\midrule
+\texttt{id} & Photo Number & Maintain the original value, with one value per line \\
+\texttt{place} & Shooting Location & Maximum 30 characters \\
+\texttt{note} & Photo Description & Maximum 120 characters \\
+\bottomrule
+\end{tabular*}
+
+\section*{Example of two records}
+Save the following three lines as a UTF-8 encoded CSV file. Use a comma as a delimiter between fields, and enclose any fields containing a comma (in the location or description) in double quotes.
+
+\begingroup
+\small
+\begin{verbatim}
+id,place,note
+P001,East Jetty,Stone steps exposed at low tide
+P002,South Street,"Between numbers 12, 14"
+\end{verbatim}
+\endgroup
+
+\textbf{Meaning of Empty Fields}\quad When a location or description field is left blank, the original value from the photo album is retained. To clear a field, please perform the operation on the details page of a single photo. Fields do not accept line breaks.
+
+\chapter{Preview and Write}\label{sec:review}
+This example assumes that there are two photos, P001 and P002, already in the photo album, with both the location and description fields empty.
+
+\section*{Order of Operations}
+\begin{enumerate}
+\item Open "Catalog," select "Import List," and choose the copy.
+\item Select "Preview Only" and check if the description for P002 is complete.
+\item If the preview fails, first correct the error and then preview as described in page \pageref{sec:error}.
+\item Press the table to verify the quantity, select "Write" and note the batch number.
+\end{enumerate}
+
+\section*{Verify Table}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}p{.28\linewidth}rp{.38\linewidth}@{}}
+\toprule
+ Item & Expected & Calculation Method \\
+\midrule
+ Data Rows & 2 & Exclude the first row's field names \\
+Photos to be Updated & 2 & Count by unique ID \\
+Change Fields & 4 & Two items per row \\
+Invalid Row & 0 & All Pass Check \\
+\bottomrule
+\end{tabular*}
+
+When previewing the original copy again, if no changes have been made to the album during this process, the number of new photos should be zero. At this point, you can close the window directly.
+
+\chapter{Handle Errors}\label{sec:error}
+The entire batch will be paused once an error is detected during preview. The row numbers start counting from the first row containing the field name, so the first photo is usually on row 2.
+
+\section*{E01\quad Incorrect Number of Fields}
+First, check if the row has exactly three fields. If the description in P002 does not have double quotes, the comma in the middle will split the description into two lines. Refer to page \pageref{sec:file} to restore the quotes and preview again.
+
+\section*{E02\quad Photo Not Found}
+Verify the album name and then search for the complete number in the album. Do not abbreviate P001 as P1. If the file comes from another album, re-export it from the target album, verify the number, and then add the description.
+
+\section*{E03\quad Duplicate Number}
+Check the two row numbers in the prompt and compare them item by item. Merge the confirmed text into one row and save the new copy. If you cannot determine which one is correct, temporarily remove these two rows from this batch.
+
+\section*{E04\quad Too Long Field}
+The prompt will list the field name, actual length, and maximum length. Save the content exceeding the length in a separate note, extract the searchable location or a short description, and then run the preview. The tool will not automatically truncate the text.
+
+\chapter{Undo Batch}\label{sec:undo}
+When multiple locations are found to be incorrectly recorded, pause subsequent cataloging. Before reverting, export the current list, preserving the state after the errors, to facilitate verification of which items were manually modified.
+
+\section*{Check the scope of impact}
+In the "Catalog Record" section, find the most recent write for each batch, and verify the album name, write time, and number of photos. Select "Preview Revert" and follow the prompts to handle the following situations.
+
+\begin{description}
+\item[Can be recovered] This field retains the value from the batch write. After reverting, the system will restore it to its state before the batch began.
+\item[Conflict exists] Someone edited this field after the batch was completed. The system will skip it and retain the subsequent edit. Note the corresponding number on the verification list.
+\end{description}
+
+\section*{Verify recovery results}
+If only the description in field P002 on page \pageref{sec:review} has been modified, the preview should show three items that can be recovered and one conflict item. After confirming, check if the two fields in P001 and the location in P002 have been re-emptied, and then confirm the description in P002 separately.
+
+\medskip
+\colorbox{mist}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\small
+\textbf{Version limitations}\quad Version 1.2 only supports reverting the most recent write. Earlier records can be manually verified one by one using the exported original list.}}
+\end{document}

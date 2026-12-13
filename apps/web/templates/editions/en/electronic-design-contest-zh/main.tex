@@ -1,0 +1,96 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% After changing the competition task, we need to synchronize and verify the functional indicators, calibration data, test results, and equipment budget.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[top=23mm,bottom=21mm,left=24mm,right=24mm]{geometry}
+\usepackage{amsmath,booktabs,tabularx,xcolor,tikz}
+\definecolor{device}{HTML}{233947}
+\definecolor{deviceaccent}{HTML}{B0572B}
+\definecolor{devicewash}{HTML}{EEF2F3}
+\ctexset{section={format=\large\bfseries\color{device},beforeskip=13pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.28}
+\pagestyle{plain}
+
+\begin{document}
+\noindent\colorbox{device}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+  \vspace{2mm}\small\bfseries\color{white}
+  Electronics Design Competition Report\hfill Dual Channel Measurement\par\vspace{2mm}}}\par
+\vspace{5mm}
+\noindent{\huge\bfseries Dual Probe Relative Brightness Meter}\par
+\vspace{3mm}
+\noindent Team\,\rule{32mm}{0.4pt}\quad Version\,\rule{20mm}{0.4pt}\quad
+ Date\,\rule{28mm}{0.4pt}\par
+
+\section{Task and Acceptance Criteria}
+The instrument measures the illuminance of two points illuminated by the same light source, and displays the ratio of illuminance at point B to that at point A on the screen. The target is an absolute error of no more than 0.03 at reference values of 0.50, 0.75, and 1.00. After a stable illuminance step, the readings should be updated within 300 ms. When performing tests on both sides simultaneously, ensure that the incident direction is consistent to avoid cosine response differences interfering with the probe gain calibration.
+
+\section{Signal Flow}
+Each photodetector outputs a current related to the incident light intensity, which is then converted to voltage by a common front-end. Both sides are sampled at 20 Hz, and the median of the five nearest samples is taken for each side, followed by subtracting the dark voltage. The display end determines whether the input is valid based on a threshold, to prevent amplification of noise when the signal from side A approaches zero.
+
+\begin{center}
+\begin{tikzpicture}[>=latex,font=\small,
+  stage/.style={draw=device,fill=devicewash,text width=2.48cm,
+    minimum height=9.5mm,align=center,inner sep=1.5pt}]
+  \node[stage] (as) at (0,1.05) {Probe A $\to$ Conversion};
+  \node[stage] (bs) at (0,-1.05) {Probe B $\to$ Conversion};
+  \node[stage] (ad) at (3.6,0) {Pairwise Sampling\\Five-point Median};
+  \node[stage] (ratio) at (7.2,0) {Subtracting Dark Voltage\\Gain Calibration and Determination};
+  \node[stage] (display) at (10.8,0) {Ratio\\Status Indication};
+  \draw[->,thick,deviceaccent] (as.east)-|(ad.north);
+  \draw[->,thick,deviceaccent] (bs.east)-|(ad.south);
+  \draw[->,thick,deviceaccent] (ad)--(ratio);
+  \draw[->,thick,deviceaccent] (ratio)--(display);
+\end{tikzpicture}
+\end{center}
+
+\section{Example Calibration and Protection Threshold}
+An example of dark voltage is $A_0=4$ mV,$B_0=5$ mV. Under the same illuminance, the readings on both sides are 120 mV and 117 mV, respectively. The gain ratio is then corrected for side B after subtracting the dark voltage. If the two medians are $A$ and $B$, then the calculation is
+\[
+ K=\frac{120-4}{117-5}=\frac{29}{28},
+ \qquad R=K\frac{B-B_0}{A-A_0}.
+\]
+The signal is considered insufficient when $A-A_0<20$ mV or $B-B_0<0$ mV. The overrange condition is indicated when any of the raw values exceeds 240 mV. After a stable step, it takes at most 250 ms to acquire five new samples, so the additional time required for scheduling is limited to 50 ms.
+
+\newpage
+\noindent{\large\bfseries\color{device} Comparison of records and equipment budget}\par
+\noindent\textcolor{device}{\rule{\linewidth}{0.75pt}}
+
+\section{Ratio verification}
+The table below is an example calculation, using the dark voltage and gain coefficient from the first page. The reference ratio is considered known, and should be provided by an independent reference instrument during formal acceptance. First, check if both readings are valid, then report the error; Retaining the original median value facilitates recalculation.
+
+\begin{center}
+\begin{tabular}{@{}rrrrrl@{}}
+\toprule
+ Reference ratio & $A$/mV & $B$/mV & Displayed ratio & Absolute error & Result \\
+\midrule
+0.50 & 140 &  67 & 0.472 & 0.028 & Pass \\
+0.75 & 147 & 110 & 0.760 & 0.010 & Pass \\
+1.00 & 126 & 120 & 0.976 & 0.024 & Pass \\
+\multicolumn{1}{@{}l}{Low light} & 14 & 11 & --- & --- & Insufficient signal \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The response time should be confirmed by recording the synchronization between the light source switching signal and the screen status. Each test point covers multiple switches, and the longest time from the step to the reading entering the target error range is reported. Also, each test should be performed once for A, once for B, and once for both A and B in the dark.
+
+\section{Estimated equipment cost}
+\noindent\begin{tabularx}{\linewidth}{@{}X r r@{}}
+\toprule
+ Item & Quantity & Subtotal / Yuan \\
+\midrule
+ Photodetector & 2 & 8 \\
+Front-end and passive components & 2 sets & 14 \\
+Sampling control module & 1 & 8 \\
+Display module & 1 & 6 \\
+Connecting and fixing materials & 1 set & 4 \\
+\midrule
+ Total & & 40 \\
+\bottomrule
+\end{tabularx}
+
+\section{Verification before submission}
+Before submitting, rotate the probe according to the same reference ratio and measure again to check the impact of mechanical fixing on the reading. If the difference between the two comparisons is significant, fix the probe direction and repeat the calibration. The three points in the example calculation meet the error target. The actual ratio error, step response time, and equipment payment amount should be filled in after the physical assembly.
+\end{document}

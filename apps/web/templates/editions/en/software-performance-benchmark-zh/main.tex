@@ -1,0 +1,61 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% The example duration and memory are simulated values; update the median, throughput, and decision after replacement.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[top=21mm,bottom=21mm,left=23mm,right=23mm]{geometry}
+\usepackage{booktabs,tabularx,array,xcolor}
+\definecolor{bench}{HTML}{242932}
+\definecolor{benchpale}{HTML}{F2F1EC}
+\definecolor{benchaccent}{HTML}{704D23}
+\ctexset{section={format=\large\bfseries\color{bench},beforeskip=12pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.20}
+\pagestyle{empty}
+
+\begin{document}
+\noindent{\small\bfseries\color{benchaccent} Performance benchmark records \hfill Data is simulated sample}\par
+\vspace{3mm}
+\noindent{\huge\bfseries JSONL Read Buffer Comparison}\par
+\vspace{4mm}
+\noindent\colorbox{benchpale}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+  \vspace{2mm}
+  \begin{tabularx}{\linewidth}{@{}*{3}{>{\centering\arraybackslash}X}@{}}
+    \small Change in the median throughput & \small Median time taken for the entire batch & \small Change in the median value of peak memory \\
+    {\Large\bfseries\textcolor{benchaccent}{+20.4\%}}
+      & {\Large\bfseries 1.30 $\to$ 1.08 s}
+      & {\Large\bfseries +0.3 MiB}
+  \end{tabularx}\par
+  \vspace{2mm}}}
+
+\section{Load and Timing Scope}
+Compare the 4 KiB buffer (A) and the 64 KiB buffer (B). Both configurations used the same parser running in a single thread to process the same 256 MiB file, which contained 1,048,576 records of equal length. Each configuration first performed a warm-up, followed by five paired tests on the same file that had been cached. The timing started from the first read to the final record validation, including reading, line splitting, parsing, and field validation. Each round used a separate process, and the peak resident memory usage of the process was recorded.
+
+\section{Paired records}
+\begin{center}
+\begin{tabular}{@{}c c rr rr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Total time taken / s} & \multicolumn{2}{c}{Peak memory / MiB} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Round & Execution order & A & B & A & B \\
+\midrule
+1 & A,B & 1.28 & 1.06 & 31.1 & 31.4 \\
+2 & B,A & 1.31 & 1.10 & 31.3 & 31.5 \\
+3 & A,B & 1.29 & 1.08 & 31.2 & 31.6 \\
+4 & B,A & 1.33 & 1.09 & 31.2 & 31.5 \\
+5 & A,B & 1.30 & 1.07 & 31.4 & 31.7 \\
+\midrule
+\multicolumn{2}{@{}l}{Median} & 1.30 & 1.08 & 31.2 & 31.5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+When the input size is fixed, the median throughput is calculated by dividing $256$ by the median of the respective processing times: A is $196.9\,\mathrm{MiB/s}$, and B is $237.0\,\mathrm{MiB/s}$. The relative improvement is calculated as the ratio $1.30/1.08-1$. In the five test runs, the total processing time for B was consistently shorter than that for A.
+
+\section{Validation and Re-testing}
+Example threshold: Throughput must increase by at least $10\%$, and the peak memory median must increase to a maximum of 1 MiB. Both of these criteria are met in this simulation. The total number of records and the checksum for each configuration should also match in a pairwise manner; Before changing the default values, a long record spanning the buffer boundary must be used to verify the concatenation of fragments.
+
+In practice, it is important to save the input summary, parser version, system, and processor configuration, as well as the raw data for each round. The fixed hot cache can reduce disk fluctuations, so the results only indicate the changes under the given cache conditions. Cold cache and short inputs should be measured separately.
+\end{document}

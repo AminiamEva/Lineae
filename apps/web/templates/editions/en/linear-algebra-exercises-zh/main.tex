@@ -1,0 +1,85 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Linear Algebra Exercises · Please see the following \showkeytrue Changed to \showkeyfalse Individual worksheets can be distributed separately.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb,xcolor}
+\definecolor{navy}{HTML}{1E4860}
+\definecolor{ochre}{HTML}{964705}
+\newif\ifshowkey
+\showkeytrue
+\newcommand{\task}[2]{\par\bigskip\noindent
+  {\large\color{navy}\bfseries #1}\hfill{\color{ochre}\small #2}\par\smallskip}
+\newcommand{\workline}{\par\vspace{7mm}\noindent\textcolor{gray!55}{\rule{\linewidth}{.4pt}}\par}
+\newcommand{\trans}{^{\mathsf T}}
+\pagestyle{plain}
+\begin{document}
+\noindent{\color{navy}\bfseries Linear Algebra Exercises}\hfill Name \rule{24mm}{.4pt}\quad Date \rule{23mm}{.4pt}
+\par\bigskip
+\noindent{\huge\bfseries Orthogonal projection on a plane}\par
+\smallskip
+\noindent\textcolor{navy}{\rule{\linewidth}{1.1pt}}
+
+The following four problems are performed in a 3D real vector space, with the inner product being the usual dot product. Let $U$ be the plane spanned by two vectors, and $b$ be the vector to be projected. Please retain fractional form, and finally verify the result using the inner product.
+\[
+ u=\begin{pmatrix}1\\1\\0\end{pmatrix},\qquad
+ v=\begin{pmatrix}1\\0\\1\end{pmatrix},\qquad
+ b=\begin{pmatrix}3\\2\\4\end{pmatrix},\qquad
+ U=\operatorname{span}\{u,v\}.
+\]
+
+\task{01 \quad Write the plane equation.}{Fundamentals \quad / \quad 5 minutes}
+First, write down the three components of $\alpha u+\beta v$. Then, eliminate $\alpha,\beta$ to obtain the equation for $U$ and a non-zero normal vector. $n$.
+\workline\workline
+
+\task{02 \quad Construct a standard orthonormal basis}{Calculation \quad / \quad 8 minutes}
+Take $q_1=u/\|u\|$. Subtract the component along $v$ from $q_1$, and then normalize the remaining vector to obtain $q_2$. Verify $q_1\trans q_2=0$.
+\workline\workline
+
+\task{03 \quad Find the point closest to $b$}{Application \quad / \quad 7 minutes}
+Find the orthogonal projection $p$ of $b$ onto $U$, and the distance $\|b-p\|$. Explain why other points on the plane are further away.
+\workline\workline
+
+\task{04 \quad Project onto an arbitrary vector}{Extension \quad / \quad 10 minutes}
+Construct a matrix $P$ that projects onto $U$ using $n$, and verify that $P^2=P$. Then find the real number that makes $P(3,2,t)\trans=(3,2,t)\trans$ $t$.
+\workline\workline
+
+\ifshowkey
+\clearpage
+\noindent{\color{navy}\bfseries Linear Algebra Exercises}\hfill Orthogonal projection on a plane \quad / \quad Solution
+\par\smallskip
+\noindent\textcolor{navy}{\rule{\linewidth}{1.1pt}}
+
+\task{01 \quad Eliminate two coefficients}{Check the dimension}
+Since $\alpha u+\beta v=(\alpha+\beta,\alpha,\beta)\trans$, every vector satisfies $x-y-z=0$. Conversely, for points that satisfy the equation, let $\alpha=y,\ \beta=z$, which gives the original vector. Therefore, the equation gives $U$, which can be used to find the normal vector $n=(1,-1,-1)\trans$.
+
+\task{02 \quad Subtract existing directions successively}{Check the inner product}
+Let $w$ represent the component of $v$ after removing the direction of $u$. We have
+\[
+ q_1=\frac1{\sqrt2}\begin{pmatrix}1\\1\\0\end{pmatrix},\qquad
+ w=v-(q_1\trans v)q_1=\frac12\begin{pmatrix}1\\-1\\2\end{pmatrix},
+ \qquad q_2=\frac1{\sqrt6}\begin{pmatrix}1\\-1\\2\end{pmatrix}.
+\]
+Both vectors have length $1$, and $q_1\trans q_2=(1-1+0)/\sqrt{12}=0$. Since they are both in $U$ and linearly independent, they form a standard orthonormal basis for $U$
+
+\task{03 \quad Separate inner and outer components}{Check the residual}
+The component along the normal vector is $r=n(n\trans b)/(n\trans n)=-n$. Therefore
+\[
+ p=b-r=(4,1,3)\trans,\qquad \|b-p\|=\sqrt3.
+\]
+For any $a\in U$, we have $p-a\in U$, which implies $r\trans(p-a)=0$. By the Pythagorean theorem,
+\[
+ \|b-a\|^2=\|r\|^2+\|p-a\|^2\geq 3.
+\]
+The equality holds only when $a=p$. Using the orthonormal basis calculated in the second question, $(q_1\trans b)q_1+(q_2\trans b)q_2$ also yields the same $p$.
+
+\task{04 \quad Express as a linear transformation}{Check for fixed points}
+Let $N=nn\trans/(n\trans n)$. Since $N^2=n(n\trans n)n\trans/(n\trans n)^2=N$, therefore
+\[
+ P=I-N=\frac13\begin{pmatrix}2&1&1\\1&2&-1\\1&-1&2\end{pmatrix},
+ \qquad P^2=I-2N+N^2=I-N=P.
+\]
+The projection remains unchanged, which is equivalent to the normal component being zero. Substituting the plane equation $3-2-t=0$ gives $t=1$.
+\fi
+\end{document}

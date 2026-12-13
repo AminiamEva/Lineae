@@ -1,0 +1,46 @@
+% SPDX-License-Identifier: CC0-1.0
+% Original Lineae template · Linear algebra examination answer key and marking guide
+\begin{center}
+  {\LARGE\bfseries Answer Key and Marking Guide}\par
+  \smallskip
+  Linear Algebra Final Examination\qquad 100 points
+\end{center}
+
+\section*{Part I. Multiple Choice (24 points)}
+
+\begin{center}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Question & 1 & 2 & 3 & 4 \\
+    \midrule
+    Answer & B & C & C & A \\
+    Points & 6 & 6 & 6 & 6 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\section*{Part II. Written Problems (76 points)}
+Award the indicated points for equivalent intermediate steps.
+
+\noindent\textbf{5. Linear System (20 points)}\par
+\begin{itemize}
+  \item Reduce the augmented matrix to $\left(\begin{array}{ccc|c}1&1&1&2\\0&1&2&1\\0&0&0&0\end{array}\right)$ or an equivalent echelon form. (8 points)
+  \item Let $x_3=t$. Obtain $(x_1,x_2,x_3)=(1,1,0)+t(1,-2,1)$ with $t\in\mathbb R$. (8 points)
+  \item Give $\{(1,-2,1)^{\mathsf T}\}$ or an equivalent basis for the homogeneous solution space. (4 points)
+\end{itemize}
+
+\noindent\textbf{6. Least-Squares Fit (26 points)}\par
+\begin{itemize}
+  \item Write $X=\begin{pmatrix}1&0\\1&1\\1&2\end{pmatrix}$ and $\mathbf y=\begin{pmatrix}1\\2\\2\end{pmatrix}$ (4 points) and obtain the normal equations
+    $\begin{pmatrix}3&3\\3&5\end{pmatrix}
+      \begin{pmatrix}a\\b\end{pmatrix}=\begin{pmatrix}5\\6\end{pmatrix}$ (4 points).
+  \item Obtain $a=7/6,\ b=1/2$. (5 points each)
+  \item The residuals are $(-1/6,1/3,-1/6)^{\mathsf T}$ (5 points); their sum of squares is $1/6$ (3 points).
+\end{itemize}
+
+\noindent\textbf{7. Matrix Iteration (30 points)}\par
+\begin{itemize}
+  \item Find $\lambda_1=1,\ \lambda_2=1/2$ (6 points). Corresponding eigenvectors are $v_1=(1,1)^{\mathsf T}$ and $v_2=(1,-1)^{\mathsf T}$ (8 points).
+  \item Decompose $x_0=50v_1+30v_2$ (4 points) and obtain $x_k=50v_1+30(1/2)^k v_2$ (5 points).
+  \item The absolute difference is $60(1/2)^k$ (3 points). It decreases with $k$. At $k=3$ it equals $7.5$, and at $k=4$ it equals $3.75$. The first integer satisfying the condition is $k=4$ (4 points).
+\end{itemize}

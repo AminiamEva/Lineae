@@ -53,14 +53,14 @@ async function readEngineSettings(page){
 async function decodeTemplateCovers(cards){
   await cards.locator('img').evaluateAll(async images=>{
     for(const img of images){
-      if(!img.complete){
+      // Exercise the same viewport-driven loading path as a user scrolling the grid.
+      img.scrollIntoView({block:'nearest',inline:'nearest'});
+      if(!img.getAttribute('src') || !img.complete){
         await new Promise((resolve,reject)=>{
           img.addEventListener('load',resolve,{once:true});
           img.addEventListener('error',()=>reject(new Error('Failed to load '+img.src)),{once:true});
-          img.loading='eager';
         });
       }
-      // Release each decoded cover before checking the next full-size preview.
       const bitmap=await createImageBitmap(img);
       bitmap.close();
     }

@@ -1,3 +1,4 @@
+import thumbnails from '../../assets/templates/thumbnails/index.json' with {type:'json'};
 import {startBrand} from './start-brand.mjs';
 import {t} from './i18n.mjs';
 import {listTexTemplates} from './tex-templates.mjs';
@@ -5,7 +6,8 @@ import {
   TEMPLATE_CATEGORIES,TEMPLATE_SUBCATEGORIES,TEMPLATE_SCENES,TEMPLATE_PAPERS,TEMPLATE_LAYOUTS,
   listProjectTemplates,loadProjectTemplate,
 } from '../project/project-templates.mjs';
-import {browseTemplates,featuredIds,languages} from './template-browse.mjs';
+import {browseTemplates,featuredIds} from './template-browse.mjs';
+import {documentLanguageSelect,languages,templateEdition,templateLanguages} from './template-editions.mjs';
 import {projectPath} from '../project/paths.mjs';
 import {icon} from '../editor/icons.js';
 
@@ -159,9 +161,24 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
       filters.querySelector('select').focus();
     };
   }
-  function preview(item,loading='eager') {
+  let visibleCovers;
+  function loadVisibleCovers(entries,observer){
+    for(const {target,isIntersecting} of entries){
+      if(!isIntersecting)continue;
+      observer.unobserve(target);
+      const img=target.querySelector('img');
+      if(!img || !target.isConnected)continue;
+      const cover=img.dataset.cover;
+      const asset=thumbnails[cover];
+      if(asset)img.srcset='assets/templates/thumbnails/'+asset.thumbnail+'.webp';
+      img.src=cover;
+    }
+  }
+  function preview(edition,loading='eager') {
     const img=document.createElement('img');
-    img.loading=loading;img.src=item.cover;img.alt='';
+    img.loading=loading;img.decoding='async';img.alt='';
+    if(loading==='lazy')img.dataset.cover=edition.cover;
+    else img.src=edition.cover;
     img.addEventListener('error',()=>{
       const fallback=document.createElement('span');fallback.className='start-no-image';
       fallback.textContent=t('预览不可用','Preview unavailable');
@@ -176,16 +193,19 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     else {card.dataset.templateId=item.id;card.dataset.kind=item.kind;}
     if(item.id===selected&&pick===fromFeature)card.dataset.selected='';
     const frame=document.createElement('span');
-    frame.className='start-cover';frame.append(preview(item,'lazy'));
+    const edition=templateEdition(item,criteria.language || undefined);
+    frame.className='start-cover';frame.append(preview(edition,'lazy'));
+    visibleCovers.observe(frame);
     const caption=document.createElement('span'),name=document.createElement('span'),lang=document.createElement('small');
     caption.className='start-caption';
     name.className='start-tile-name';name.textContent=label(item);
-    lang.textContent=t(...languages[item.language]);
+    lang.textContent=criteria.language||!item.translations?.length?t(...languages[edition.language]):t('中 / 英','ZH / EN');
     card.title=name.textContent;caption.append(name,lang);
     card.append(frame,caption);
     return card;
   }
   function updateGrid() {
+    visibleCovers?.disconnect();
     const list=entries();
     const items=browseTemplates(list,{category,query,filters:criteria,sort,recent:histories[history]});
     const count=Object.values(criteria).filter(Boolean).length;
@@ -270,6 +290,8 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
       </section>`;
     const find=s=>surface.querySelector(s);
     navigation=find('nav');panel=find('.start-library-panel');grid=find('.start-results + .start-grid');
+    visibleCovers?.disconnect();
+    visibleCovers=new IntersectionObserver(loadVisibleCovers,{root:panel,rootMargin:'160px'});
     title=find('h1');feedback=find('.start-load');results=find('.start-results');
     facets=find('.start-facets');featured=find('.start-featured');
     featured.querySelector('h2').textContent=t('精选模板','Featured templates');
@@ -312,12 +334,13 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     filtersOpen=!filters.hidden;
     advancedOpen=filters.querySelector('details').open;
   }
-  let detailItem=null,draftName='';
+  let detailItem=null,edition,draftName='';
   function choose(item,pick) {
     savePosition();
     selected=item.id;fromFeature=pick;
     remember(histories.viewed,item.id);
     detailItem=item;
+    edition=templateEdition(item,criteria.language || undefined);
     draftName='lineae.tex';
     detail();
   }
@@ -331,6 +354,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
   }
   function detail({focus='back'}={}) {
     ++serial;
+    visibleCovers?.disconnect();
     const item=detailItem;
     mount('detail');
     surface.innerHTML='<section class="start-detail"><div class="start-detail-nav"></div><div class="start-detail-body"><div class="start-preview"></div><form class="start-info"><h1></h1><p class="start-description" hidden></p><dl></dl><p class="start-template-warning" hidden></p><p class="start-template-note" hidden></p><label class="start-name"><span></span><input type="text" autocomplete="off" spellcheck="false"></label><p class="start-name-error" role="status" hidden></p></form></div></section>';
@@ -338,7 +362,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     const back=button(t('模板库','Templates'),()=>show({restore:true}));
     back.dataset.detailBack='';back.prepend(icon('chevronLeft'));find('.start-detail-nav').append(back);
     const frame=find('.start-preview');
-    const img=preview(item);
+    const img=preview(edition);
     const zoom=button(t('放大预览','Enlarge preview'),()=>enlarge(item));
     zoom.dataset.enlarge='';
     img.addEventListener('error',()=>{zoom.hidden=true;},{once:true});
@@ -354,13 +378,18 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     const metadata=find('dl');
     function row(term,value) {
       const dt=document.createElement('dt'),dd=document.createElement('dd');
-      dt.textContent=term;dd.textContent=value;metadata.append(dt,dd);
+      dt.textContent=term;dd.append(value);metadata.append(dt,dd);
     }
     const project=item.kind==='project';
     showText('.start-template-warning',item.warning);
     row(t('类型','Type'),project?t('工程模板','Project template'):t('单文件模板','Single-file template'));
     row(t('引擎','Engine'),engines[item.engine]??item.engine);
-    row(t('主要语言','Primary language'),t(...languages[item.language]));
+    const language=documentLanguageSelect(templateLanguages(item),edition.language);
+    language.onchange=()=>{
+      edition=templateEdition(item,language.value);
+      detail({focus:'language'});
+    };
+    row(t('文档语言','Document language'),language);
     row(t('页面','Page'),t(...TEMPLATE_PAPERS[item.paper])+' · '+t(...TEMPLATE_LAYOUTS[item.layout]));
     row(t('使用场景','Uses'),item.scenes.map(id=>t(...TEMPLATE_SCENES[id])).join(t('、',', ')));
     row(t('文件数','Files'),project?item.files.length:1);
@@ -385,16 +414,17 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
       void run(async current=>{
         let success;
         if(project){
-          success=await createProject(()=>loadProjectTemplate(item.id));
+          success=await createProject(()=>loadProjectTemplate(item.id,edition.language));
         }else{
-          const source=await item.loadSource();
+          const source=await item.loadSource(edition.language);
           if(!current())return;
           success=await createDocument(source,suggested);
         }
         if(success===true)remember(histories.used,item.id);
       });
     };
-    if(focus==='name')name.focus();
+    if(focus==='language')language.focus();
+    else if(focus==='name')name.focus();
     else if(focus==='zoom')zoom.focus();
     else back.focus();
   }
@@ -404,7 +434,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     viewer.className='start-large-preview';
     const close=button(t('关闭放大预览','Close enlarged preview'),()=>detail({focus:'zoom'}));
     close.prepend(icon('chevronLeft'));
-    const image=preview(item);image.alt=label(item);
+    const image=preview(edition);image.alt=label(item);
     viewer.append(close,image);surface.append(viewer);close.focus();
   }
   function stepBack() {
@@ -426,5 +456,5 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     }
     if(isText&&selection[0]!==null)document.activeElement.setSelectionRange(...selection);
   }
-  return {show,stepBack,relocalize,invalidate:()=>{serial++;}};
+  return {show,stepBack,relocalize,invalidate:()=>{serial++;visibleCovers?.disconnect();}};
 }

@@ -1,0 +1,88 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 本示例中的会话、组和旋律均为虚构。
+\documentclass[UTF8,fontset=fandol,11pt,a4paper]{ctexart}
+\usepackage[margin=23mm]{geometry}
+\usepackage{xcolor,booktabs,multicol}
+\definecolor{berry}{HTML}{802A46}
+\setlength{\columnsep}{8mm}
+\setlength{\parindent}{1em}
+\newcommand{\tone}[2]{\put(#1,#2){\circle*{2.2}}}
+\begin{document}
+
+\noindent{\sffamily\bfseries\color{berry} 音乐检索研讨会}
+\hfill\textsf{扩展摘要 \quad / \quad 会话 B}
+\par\medskip
+\begin{center}
+{\LARGE\sffamily\bfseries 四个音符是否可以识别另一个调的旋律？}\par
+\medskip
+听觉实验室 \quad $\cdot$ \quad 音乐信息学小组
+\end{center}
+
+\noindent\textbf{摘要。}
+听者可能会记住一首旋律，但旋律的音高不同。 我们在三项目录中，将精确的音符匹配与两个相对编码进行比较。 仅保留每个步骤的方向会导致错误的匹配。 同时保留大小和方向，可以仅检索目标旋律。
+
+\smallskip
+\noindent\textbf{关键词}\quad 旋律搜索、音高轮廓、哼唱查询
+\begin{figure}[ht]
+\centering
+% 基准代表音高 58。
+\setlength{\unitlength}{0.95mm}
+\begin{picture}(156,31)
+\put(0,0){\makebox(48,5){\small\textsf{查询 \quad 60 62 65 64}}}
+\put(54,0){\makebox(48,5){\small\textsf{旋律 A \quad 63 65 68 67}}}
+\put(108,0){\makebox(48,5){\small\textsf{旋律 B \quad 60 61 65 64}}}
+\multiput(3,7)(54,0){3}{\line(1,0){42}}
+\color{berry}
+% 每个半音占用两个图像单位。
+\tone{6}{11}\tone{18}{15}\tone{30}{21}\tone{42}{19}
+\put(6,11){\line(3,1){12}}\put(18,15){\line(2,1){12}}\put(30,21){\line(6,-1){12}}
+\tone{60}{17}\tone{72}{21}\tone{84}{27}\tone{96}{25}
+\put(60,17){\line(3,1){12}}\put(72,21){\line(2,1){12}}\put(84,27){\line(6,-1){12}}
+\tone{114}{11}\tone{126}{13}\tone{138}{21}\tone{150}{19}
+\put(114,11){\line(6,1){12}}\put(126,13){\line(3,2){12}}\put(138,21){\line(6,-1){12}}
+\end{picture}
+\caption{查询和两个候选。 高度表示音高高于 58 的半音数。 旋律 A 将每个音符向上移动 3 个。 旋律 B 仅改变第二个音符。}
+\label{fig:tunes}
+\end{figure}
+
+\begin{multicols}{2}
+\raggedcolumns
+\section*{搜索任务}
+
+听者提供四个音高，按顺序。 我们询问哪个目录条目在恒定偏移后能够重现查询。 我们的玩具目录有两个具有相同轮廓的条目，以及一个具有不同最终方向的第三个条目。 我们忽略节奏，并假设每个音高都是半音数的整数。
+
+图~\ref{fig:tunes} 显示了查询和两个最接近的候选。 旋律 C 的音高为 $60,62,65,66$。 它的最后一个步骤上升一个半音。 仅 A 满足恒定偏移的条件。
+
+\section*{三种编码}
+
+第一条规则直接比较所有四个音高。 第二条规则比较三个连续差值的符号。 最后的规则保留每个符号。
+\[
+   d_i=p_{i+1}-p_i,\quad i=1,2,3 .
+\]
+我们需要在所选的编码中，每个位置都达到完全一致。
+\columnbreak
+
+\section*{检索到的数据}
+
+查询步骤包括 $(2,3,-1)$。 Tune B 的步骤包括 $(1,4,-1)$，因此两个调子都共享“上、上、下”的轮廓。
+\begin{center}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+编码 & A & B & C \\
+\midrule
+音高 & 否 & 否 & 否 \\
+方向 & 是 & 是 & 否 \\
+确定步骤 & 是 & 否 & 否 \\
+\bottomrule
+\end{tabular*}
+\end{center}
+如果步骤一致，则两个序列之间的音高差异保持不变。相反，一个恒定的偏移会导致差异消失。这解释了为什么最后一条规则能够精确地恢复预期的调子。
+
+\section*{下一个实验}
+
+一位演唱者可能会错过一个音符。将内部音高移动一个半音，会影响两个相邻的步骤。我们将分别测试这种错误，以及在第一个或最后一个音符上的错误，这些错误只会影响一个步骤。
+\end{multicols}
+\end{document}

@@ -291,8 +291,8 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     const text=/\.(?:tex|bib)$/i.test(targetName)?new TextDecoder('utf-8',{fatal:false}).decode(bytes):null;
     return importBytes(base,targetName,bytes,text);
   }
-  async function createTemplateFile(base,template){
-    const source=await template.loadSource();
+  async function createTemplateFile(base,template,language){
+    const source=await template.loadSource(language);
     const exists=name=>{const target=projectPath(name,base);return project.files.has(target)||project.directories.includes(target);};
     let name=template.filename;
     if(exists(name)){

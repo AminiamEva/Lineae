@@ -2,7 +2,7 @@ import {getLanguage,t} from './i18n.mjs';
 import {toTraditional} from './traditional.mjs';
 import {TEMPLATE_CATEGORIES,TEMPLATE_SUBCATEGORIES,TEMPLATE_SCENES,TEMPLATE_PAPERS,TEMPLATE_LAYOUTS} from '../project/project-templates.mjs';
 
-export const languages={zh:['中文','Chinese'],en:['英文','English']};
+import {languages,templateLanguages} from './template-editions.mjs';
 export const featuredIds=['meeting-minutes-zh','resume-zh','course-exam-zh','essay-collection-zh','twocolumn-paper-en'];
 const front=['business-plan-zh','formal-letter-en','technical-manual-zh','critical-reading-zh','physics-lab-zh'];
 const categoryIds=Object.keys(TEMPLATE_CATEGORIES);
@@ -13,14 +13,15 @@ export function templateFilter(query,kind='all',options={}) {
   return item=>{
     if(kind&&kind!=='all'&&item.kind!==kind)return false;
     if(options.scene&&!item.scenes?.includes(options.scene))return false;
-    for(const field of ['language','layout','paper','engine','subcategory']){
+    if(options.language&&!templateLanguages(item).includes(options.language))return false;
+    for(const field of ['layout','paper','engine','subcategory']){
       if(options[field]&&options[field]!==item[field])return false;
     }
     if(options.license&&options.license!==(item.license??'unverified'))return false;
     if(!terms.length)return true;
     const haystack=normalize([item.name.zh,item.name.en,item.category,item.engine,
       TEMPLATE_CATEGORIES[item.category],TEMPLATE_SUBCATEGORIES[item.subcategory],
-      TEMPLATE_LAYOUTS[item.layout],TEMPLATE_PAPERS[item.paper],languages[item.language],
+      TEMPLATE_LAYOUTS[item.layout],TEMPLATE_PAPERS[item.paper],...templateLanguages(item).map(code=>languages[code]),
       ...(item.scenes??[]).map(id=>TEMPLATE_SCENES[id]),...(item.tags??[]),
     ].flat().join(' '));
     return terms.every(term=>haystack.includes(term));

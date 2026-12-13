@@ -1,0 +1,38 @@
+\chapter{Experiments}
+\label{chap:experiment}
+
+\section{Datasets and Metrics}
+
+We evaluate on three public datasets and split each chronologically into training and test sets to prevent leakage. We report precision, recall, and F1, using thresholds selected on the validation set.
+
+\section{Baseline Comparisons}
+
+Table~\ref{tab:main} compares our method with two baselines. Each value is the mean of five independent runs.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Detection performance on three datasets}
+  \label{tab:main}
+  \begin{tabular}{llccc}
+    \toprule
+    Dataset & Methods & Precision & Recall & F1 score \\
+    \midrule
+    \multirow{3}{*}{Dataset A}
+      & Statistical baseline & 0.71 & 0.68 & 0.69 \\
+      & Autoencoder & 0.83 & 0.79 & 0.81 \\
+      & Proposed method & 0.86 & 0.82 & 0.84 \\
+    \midrule
+    \multirow{2}{*}{Dataset B}
+      & Autoencoder & 0.78 & 0.74 & 0.76 \\
+      & Proposed method & 0.81 & 0.77 & 0.79 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Ablation Study}
+
+Removing grouped convolutions increases the parameter count by a factor of about 2.4 but improves F1 on dataset A by only 0.004. The grouped design substantially reduces model size with little loss of accuracy.
+
+\section{Chapter Summary}
+
+The experiments demonstrate the method on three datasets. Threshold selection still requires manual intervention. Future work will examine automatic thresholds based on extreme value theory.

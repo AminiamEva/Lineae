@@ -30,7 +30,7 @@ test('uses span types, language and layout restrict results, and text search kee
     assert.ok(matches.length>0);
     assert.deepEqual(ids({filters:{scene}}),matches);
   }
-  assert.deepEqual(ids({filters:{scene:'competition',language:'en'},query:'數模'}),['modeling-contest-en']);
+  assert.deepEqual(ids({filters:{scene:'competition',language:'en'},query:'數模'}),['modeling-paper-zh','modeling-contest-en']);
   assert.deepEqual(ids({filters:{layout:'landscape',paper:'a4'}}),['communication-signal-lab-zh']);
   assert.deepEqual(ids({filters:{kind:'file',license:'unverified',engine:'xelatex'}}),['report-xetex','book-xetex']);
   assert.deepEqual(ids({category:'education',filters:{scene:'competition',language:'en',engine:'xelatex'}}),[]);

@@ -1,0 +1,87 @@
+% !TEX program = lualatex
+% “Lineae”项目模板 · 双栏纸张 · CC0-1.0
+% 作者和所属机构均为虚构。结果基于以下合成时间表。
+% 运行两次 LuaLaTeX 以解决引用。
+\documentclass[UTF8,fontset=fandol,10pt,a4paper,twocolumn]{ctexart}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+
+\setlength{\tabcolsep}{4pt}
+\setlength{\belowcaptionskip}{5pt}
+\setlength{\columnsep}{7mm}
+\raggedbottom
+\title{班车发车间隔不均会多等多久？}
+\author{艾达·罗温\\[2pt]\small 柳岸学院交通研究室}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+两辆班车共用一个站点，每十二分钟为一个周期，各发车一次。如果乘客都在整分钟到站，两班车的发车间隔会怎样影响等待时间？本文枚举十二个到站时刻，推导平均等待时间的精确表达式。若将其中一次发车调离周期中点两分钟，平均等待时间会增加二十秒，最长等待时间会增加两分钟。
+\end{abstract}
+
+\section{设置}
+
+两个校园路线共享一个站点和目的地。乘客可以选择任何一条路线。操作员可以在每个周期内移动第二个出发时间，但必须保持第一个出发时间在整点。
+
+我们使用一个合成时间表，其中一个乘客从 0 到 11 的每个整数分钟到达。乘客可以乘坐在到达时出发的班车。所有乘客都乘坐可用的班车，并且每个班车都有足够的空间。
+
+\section{计算等待时间}
+
+设 $d$ 表示第二个出发时间的分钟，其中 $1\le d\le 11$。这两个间隔的长度为 $d$ 和 $12-d$。在 $g$ 分钟的间隔中，我们从一个出发时间的下一分钟开始，到下一个出发时间的时刻为止，计算到达时间。他们的总等待时间（以乘客分钟为单位）为
+\begin{equation}
+  S(g)=\sum_{j=1}^{g}(g-j)=\frac{g(g-1)}{2}.
+  \label{eq:gap}
+\end{equation}
+时刻表循环重复，因此第二段间隔中的最后一次到站相当于第零分钟到站。十二位乘客各计入一次。
+
+将两个间隔的总长度除以乘客数量，得到平均等待时间（以分钟为单位），
+\begin{equation}
+  \begin{aligned}
+    W(d)&=\frac{S(d)+S(12-d)}{12}\\
+        &=\frac{5}{2}+\frac{(d-6)^2}{12}.
+  \end{aligned}
+  \label{eq:mean}
+\end{equation}
+
+\begin{table}[t]
+  \centering
+  \caption{四种时间表的等待时间（以分钟为单位）。   第一个班车总是从整点出发。}
+  \label{tab:waits}
+  \begin{tabular}{rrrr}
+    \toprule
+    $d$ & 间隔 & 平均 & 最大 \\
+    \midrule
+    2 & 2, 10 & 3.83 & 9 \\
+    4 & 4, 8  & 2.83 & 7 \\
+    5 & 5, 7  & 2.58 & 6 \\
+    6 & 6, 6  & 2.50 & 5 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{实验结果}
+
+在方程~\eqref{eq:mean}的最后一项只在 $d=6$ 时消失。 无论向哪个方向移动一分钟，平均等待时间都会增加五秒。 移动两分钟则需要花费四倍的时间。 表~\ref{tab:waits}报告了最长等待时间的相应变化， $\max(d,12-d)-1$.
+
+\subsection{直接检查}
+
+假设第二个班车在第四分钟离开。 对于按时间顺序到达的乘客，等待时间如下：
+\[
+  0,\ 3,\ 2,\ 1,\ 0,\ 7,\ 6,\ 5,\ 4,\ 3,\ 2,\ 1.
+\]
+它们的总和是 34 分钟。 方程~\eqref{eq:gap}给出相同的总和，$S(4)+S(8)=6+28$。 第五分钟到达的乘客需要等待七分钟才能开始下一轮。
+
+\subsection{转移约束}
+
+如果第二个班车必须在第八分钟等待， $d=8$ 是最优的。 与 $d=4$ 相比，间隔方向相反。 两个指标保持不变，但现在第一分钟到达的乘客需要等待最长时间。
+
+\section{范围和结论}
+
+等距的间隔可以最小化这两个指标，对于这十二次到达。 最长等待时间会随着每个分钟的移动而变化，即使平均值几乎没有变化。
+
+对于课后高峰期，操作员应该根据每个分钟的到达人数来权衡每个等待时间。 不均匀的需求可能会导致不同的时间表。
+
+\end{document}

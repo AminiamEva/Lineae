@@ -84,13 +84,13 @@ async function templateCards(container,selector='[data-template-id]'){
   const firstRow=['business-plan-zh','formal-letter-en','technical-manual-zh','critical-reading-zh','physics-lab-zh'];
   const recommended=[...firstRow.map(id=>catalog.templates.find(t=>t.id===id)),...catalog.templates.filter(t=>!firstRow.includes(t.id))];
   const cards=await templateCards(startPage,'[data-kind=project]');
-  assert.deepEqual(cards.map(([id,,cover])=>[id,cover]),recommended.map(template=>[template.id,template.preview]));
+  assert.deepEqual(cards.map(([id,,cover])=>[id,cover]),recommended.map(template=>[template.id,template.language==='en'?template.preview:'assets/templates/editions/en/'+template.id+'.png']));
   const covers=new Map(cards.map(([id,,cover])=>[id,cover]));
   for(const [id,cover] of [
-    ['academic-paper-zh','assets/templates/projects/academic-paper-zh.png'],
+    ['academic-paper-zh','assets/templates/editions/en/academic-paper-zh.png'],
     ['cs-lab-report','assets/templates/projects/cs-lab-report.png'],
-    ['thesis-multifile','assets/templates/projects/thesis-multifile.png'],
-    ['math-homework','assets/templates/projects/math-homework.png'],
+    ['thesis-multifile','assets/templates/editions/en/thesis-multifile.png'],
+    ['math-homework','assets/templates/editions/en/math-homework.png'],
   ])assert.equal(covers.get(id),cover);
   await page.keyboard.press('Escape');
   assert.ok(await startPage.locator('[data-start-action=back]').isVisible());
@@ -126,9 +126,11 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.deepEqual((await templateCards(addFiles)).map(([id,,cover])=>[id,cover]),[
     ['report-xetex','assets/templates/report-xetex.png'],['book-xetex','assets/templates/book-xetex.png'],
   ],'File templates remain available when adding a file');
+  await addFiles.getByRole('combobox',{name:'Document language'}).selectOption('zh');
+  assert.equal(await addFiles.locator('[data-template-id=report-xetex] img').getAttribute('src'),'assets/templates/editions/zh/report-xetex.png');
   await addFiles.locator('[data-template-id=report-xetex]').click();
   await page.locator('.project-file[data-path="report.tex"]').waitFor();
-  const report=await readFile(resolve(root,'templates/bare-report-xetex.tex'),'utf8');
+  const report=await readFile(resolve(root,'templates/editions/zh/report-xetex/bare-report-xetex.tex'),'utf8');
   assert.equal(await page.evaluate(async()=>(await (await folder.getFileHandle('report.tex')).getFile()).text()),report);
   await page.locator('#sidebar-includes>summary').click();await page.locator('#settings-open').click();
   assert.equal(await page.locator('[data-setting="interface.sidebar.includes"]').isChecked(),false,'Section state is stored in YAML');await page.locator('#settings-close').click();

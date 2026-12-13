@@ -1,0 +1,69 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% When revising the design, update the beam dimensions, model, acceptance measurements and limits together.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[top=19mm,bottom=18mm,left=23mm,right=23mm]{geometry}
+\usepackage{amsmath,booktabs,array,tabularx,xcolor,tikz}
+\definecolor{draft}{HTML}{254561}
+\definecolor{draftpale}{HTML}{EDF2F7}
+\ctexset{section={format=\large\bfseries\color{draft},beforeskip=10pt,afterskip=5pt}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.28}
+\pagestyle{empty}
+
+\begin{document}
+\noindent{\small\bfseries\color{draft} Engineering Design Report \hfill Scheme Review | Pre-Design}\par
+\vspace{3mm}
+\noindent{\huge\bfseries Desktop Camera Beam Support}\par
+\vspace{3mm}
+\noindent{\large Bridge-Type Support for Capturing Fixed Plane Samples}\par
+\vspace{3mm}
+\noindent\textcolor{draft}{\rule{\linewidth}{1pt}}
+
+\section{Usage Conditions and Design Decisions}
+The support is mounted on both sides of the 200 mm samples, with the camera positioned centrally to capture downward. The internal clear space of the beam should be 220 mm, with a concentrated load of 20 N, and the central displacement caused by the load must be less than or equal to 0.20 mm. The target net height under the beam is 160 mm, and the project requires that the beam can be laid flat after removal.
+
+An alternative single-column cantilever allows for lateral movement of the samples, but it is difficult to distinguish the beam deflection from the joint angle after installing the camera. This scheme chooses dual-side support, retaining a measurement baseline in the center. The camera seat is fixed to the center of the beam using detachable clamps, and the two side columns are aligned with the seat holes using locating pins, and then connected to the base plate with screws.
+
+\begin{center}
+\begin{tikzpicture}[x=.80cm,y=.53cm,>=latex,font=\small]
+  \fill[draftpale] (0,1) rectangle (1,4.55) (11,1) rectangle (12,4.55);
+  \draw[draft,thick] (0,1)--(0,4.55)--(1,4.55)--(1,1)
+    (11,1)--(11,4.55)--(12,4.55)--(12,1);
+  \draw[draft,thick,fill=draft!22] (-.15,4.55) rectangle (12.15,4.94);
+  \draw[draft,thick,fill=draft!12] (5.5,4.1) rectangle (6.5,4.55);
+  \draw[->,draft,thick] (6,6.15)--(6,5.05);
+  \node[anchor=west] at (6.17,5.64) {Central load of 20 N};
+  \draw[draft,thick] (-.6,1)--(12.6,1);
+  \draw[draft!55] (.5,.95)--(.5,.15) (11.5,.95)--(11.5,.15);
+  \draw[<->,draft] (.5,.32)--node[fill=white,inner sep=3pt]{Span of the support 240 mm}(11.5,.32);
+  \draw[<->,draft] (9.9,1.02)--node[fill=white,inner sep=2pt]{160 mm}(9.9,4.53);
+  \node[anchor=west] at (1.25,4.09) {Aluminum alloy rectangular beam};
+\end{tikzpicture}\par
+\small Front view. The dimensions in the figure are the design target, and the beam thickness is exaggerated for display.
+\end{center}
+
+\section{Beam dimension verification}
+Assuming the elastic modulus of the aluminum alloy is $E=69,000\,\mathrm{N/mm^2}$, and the width of the cross-section is $b=50$ mm,
+The vertical thickness $h=6$ mm. Assuming the two support centers are ideal simply supported points, and ignoring the deformation of the connection, estimate the incremental displacement caused by the 20 N central point load. Use the unloaded state as the displacement zero point.
+\[
+  I=\frac{bh^3}{12}=900\,\mathrm{mm^4},
+  \qquad \delta=\frac{PL^3}{48EI}=0.093\,\mathrm{mm}.
+\]
+The estimated allowance of 0.107 mm is left for connection and bottom plate deformation. Verification should be performed using the overall center displacement.
+
+\section{Prototype Acceptance Plan}
+\noindent\begin{tabularx}{\linewidth}{@{}p{27mm}X p{42mm}@{}}
+\toprule
+ Inspection Items & Methods & Acceptance Criteria \\
+\midrule
+ Clearance & Measure the distance between the inner sides of the two upright columns and the height of the beam under the bottom plate. & Width $\geq220$ mm,\newline Height $\geq160$ mm \\
+Center Displacement & Gradually increase the load from zero to 20 N, and record the difference in the percentage reading. & Reading Difference $\leq0.20$ mm \\
+Return to zero load & After each reading, return to zero load, and perform three cycles. & Average Drift $\leq0.02$ mm \\
+\bottomrule
+\end{tabularx}
+
+Prototype measurements are pending completion. If the displacement of the beam ends changes significantly with the load, first record the displacement of the bottom plate and the connection seat, and then revise the cross-section or assembly scheme based on the individual readings.
+\end{document}

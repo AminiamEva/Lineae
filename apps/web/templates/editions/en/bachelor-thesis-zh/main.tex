@@ -1,0 +1,164 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% General formatting for undergraduate papers. The name, author, and observation are all fictitious examples. Compile twice using LuaLaTeX.
+\documentclass[scheme=plain,UTF8,fontset=fandol,12pt,a4paper]{ctexart}
+\usepackage[margin=30mm]{geometry}
+\usepackage{booktabs,xcolor}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+\definecolor{ink}{HTML}{194C46}
+\ctexset{section={format=\Large\bfseries\raggedright\color{ink},
+  number=\arabic{section},aftername=,},
+  subsection={format=\large\bfseries\raggedright,number=\arabic{subsection},aftername=.\quad}}
+\renewcommand{\arraystretch}{1.35}
+\setcounter{tocdepth}{1}
+\begin{document}
+\begin{titlepage}
+\centering
+{\Large North Bay College of Liberal Arts\par}
+\vspace{7mm}
+{\color{ink}\rule{\linewidth}{1.3pt}\par}
+
+\bigskip
+
+{\large Undergraduate thesis, 2026\par}
+\vspace{32mm}
+{\Huge\bfseries\color{ink} Actual utilization rate of study room seats\par}
+
+\bigskip
+
+{\Large Case analysis based on three rounds of scheduled inspections\par}
+
+\bigskip
+
+\vfill
+\begin{tabular}{@{}l@{\hspace{14mm}}l@{}}
+\toprule
+ Department & College of Public Administration \\
+Professional & Public Sector Management \\
+Author & Song Qiuhe \quad 202204018 \\
+Instructor & Jiang Ting \quad Lecturer \\
+\bottomrule
+\end{tabular}
+\vfill
+ June 2026
+\end{titlepage}
+
+\pagenumbering{Roman}
+
+\section*{Abstract}
+
+An empty chair beside an open notebook may look unavailable to a reader. We distinguish seated readers, unattended belongings and clear desks in three simulated counts of a forty-seat study room. Of 120 observations, 84 show a seated reader and 18 show belongings alone. Counting both as use raises the estimate from 70 to 85 percent. Reporting the share of clear desks separately makes the estimate more useful to arriving readers.
+
+\noindent\textbf{Keywords}\quad study room, seat use, observation
+\tableofcontents
+
+\clearpage
+
+\pagenumbering{arabic}
+
+\section{Problem Statement}
+
+The library administrator is concerned with knowing how many people are currently studying, while a new student arriving at the entrance is wondering where they can sit. If a table only has a water glass on it, these two questions will yield different answers. Even if a classroom has ten empty chairs, it might only have two empty tables.
+
+This paper uses a set of simulated records that can be rerun to investigate the extent to which treating items as having been used affects utilization rates. The study is limited to a single study room and does not attempt to determine the reasons for individual absences.
+
+\section{Inspection methods}
+
+\subsection{Observing unit}
+
+There are five rows of desks inside, with eight seats in each row. The observer starts from the row closest to the door and examines each seat in a fixed direction. Each round, each seat is only counted once. The three rounds of observation result in a total of $40\times 3=120$ seat-hours.
+
+\subsection{Classification Rules}
+
+Treat a chair and the desk surface directly in front of it as one unit. Apply the rules in Table~\ref{tab:codes} in order. If someone is seated, objects on the desk do not affect the classification. Record only the seat state. Do not take photographs or record book titles or people's names.
+
+\begin{table}[ht]
+\centering
+\caption{Seat classification rules, in order of precedence}\label{tab:codes}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lp{.24\linewidth}p{.56\linewidth}@{}}
+\toprule
+ Code & State & Condition \\
+\midrule
+A & Occupied & A person is seated. \\
+B & Belongings only & The seat is empty, but personal items are present. \\
+C & Clear & The seat is empty and no personal items are present. \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Index calculation}
+
+The occupancy rate refers to the proportion of A-class seats, and the proportion of seats with visible use is calculated by adding A and B classes together and then dividing by the total number. The difference between the two is equal to the proportion of B class. The empty table rate is calculated separately for C class, without needing to infer when the owner of the objects will return.
+
+\clearpage
+
+\section{Observation results}
+
+Table ~\ref{tab:counts} lists the counts for each round. The number of people seated at 2:00 PM was the highest, and the number of empty tables was the lowest. Although there were two more people seated at 7:00 PM, the number of empty tables with objects also decreased by two, so the number of empty tables was the same at both times.
+
+\begin{table}[ht]
+\centering
+\caption{Simulated inspection record for the same working day (in terms of seats)}\label{tab:counts}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+ Start time & A & B & C & Occupancy rate & Occupancy Rate \\
+\midrule
+09:00 & 25 & 6 & 9 & 62.5\% & 22.5\% \\
+14:00 & 32 & 8 & 0 & 80.0\% & 0.0\% \\
+19:00 & 27 & 4 & 9 & 67.5\% & 22.5\% \\
+\midrule
+ Total & 84 & 18 & 18 & 70.0\% & 15.0\% \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{The Difference in Two Metrics}
+
+After the three rounds of merging, calculating based on occupied seats results in a rate of $84/120=70\%$, while including items results in a rate of $102/120=85\%$, a difference of 15 percentage points. The largest difference occurred in the afternoon, at $8/40=20\%$, or 20 percentage points.
+
+\subsection{Implications for Information Dissemination}
+
+If only the afternoon occupancy rate is published, visitors may assume that there are still eight seats available. By stating the message as "32 seats occupied, 8 seats only have items, 0 seats empty," readers can then decide whether to visit other reading rooms.
+
+\section{Conclusion and Limitations}
+
+Occupancy rate can describe the number of people in a space, while occupancy rate is more closely related to the situation that visitors see when choosing a seat. It is recommended to report both indicators concurrently, while retaining the original counts for verification.
+
+This example only includes three observation times for one day. The same seat may be repeated, which cannot be used to estimate the total usage time. Subsequent checks can be conducted on different days and times, and the start and end times of each round can be recorded to check the impact of the time spent on the inspection on the results.
+
+\clearpage
+
+\section*{References}
+
+\addcontentsline{toc}{section}{References}
+% When submitting formally, please add the actual references according to the departmental standards. The following is only an example of how to cite self-made materials.
+\begin{enumerate}
+\item Song Qiuhe. Occupancy Seat Status Coding Table. Self-made observation tool, 2026. See Table~\ref{tab:codes}.
+\item Song Qiuhe. Daily inspection summary of North Bay Self-Study Room. Simulated data, 2026. See Table~\ref{tab:counts}.
+\end{enumerate}
+
+\section*{Appendix\quad Verification of Inspection Records}
+
+\addcontentsline{toc}{section}{Appendix\space Verification of Inspection Records}
+Each row in the original record corresponds to a row, and eight codes are written in order from left to right. The following is the record for the second round in the afternoon. When verifying, first count the number of characters in each row, and then summarize by column to avoid miscounting the number of seats and incorrectly writing the denominator as forty.
+
+\begin{center}
+\begin{tabular}{@{}clrrr@{}}
+\toprule
+ Row Number & Seats 1 to 8 & A & B & C \\
+\midrule
+1 & \texttt{AABAABAA} & 6 & 2 & 0 \\
+2 & \texttt{AAAAABAA} & 7 & 1 & 0 \\
+3 & \texttt{BAAAAABA} & 6 & 2 & 0 \\
+4 & \texttt{ABAAAAAA} & 7 & 1 & 0 \\
+5 & \texttt{AAABAAAB} & 6 & 2 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Acknowledgements}
+
+\addcontentsline{toc}{section}{Acknowledgements}
+I would like to thank the students who provided feedback on the initial draft, specifically noting "Can an empty chair be occupied?". This question prompted me to further distinguish between the state of the table and the whereabouts of the person, and also led me to retain all three types of counts in the results table.
+\end{document}

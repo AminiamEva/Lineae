@@ -1,0 +1,106 @@
+% !TEX program = lualatex
+% Lineae project template · Mathematics problem set with worked solutions · CC0-1.0
+% Run LuaLaTeX twice. No bibliography is required.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[hidelinks]{hyperref}
+
+\renewcommand{\proofname}{Solution}
+
+\title{Linear Algebra and Probability: Problem Set 1}
+\author{Name\quad Student ID\quad Class}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\noindent
+ This set contains four problems on matrix operations, linear systems, eigenvalues, and total probability. Show your reasoning. Answers without supporting work receive no credit.
+
+\section*{Problem 1. Matrix Rank}
+
+Let
+\begin{equation}
+  A = \begin{pmatrix}
+    1 & 2 & 3 \\
+    2 & 4 & 7 \\
+    3 & 6 & 10
+  \end{pmatrix},
+\end{equation}
+Find the rank of $A$ and determine whether $A$ is invertible.
+
+\begin{proof}
+Apply elementary row operations to $A$:
+\begin{align}
+  \begin{pmatrix} 1 & 2 & 3 \\ 2 & 4 & 7 \\ 3 & 6 & 10 \end{pmatrix}
+  &\xrightarrow{r_2 - 2r_1,\; r_3 - 3r_1}
+  \begin{pmatrix} 1 & 2 & 3 \\ 0 & 0 & 1 \\ 0 & 0 & 1 \end{pmatrix}
+  \xrightarrow{r_3 - r_2}
+  \begin{pmatrix} 1 & 2 & 3 \\ 0 & 0 & 1 \\ 0 & 0 & 0 \end{pmatrix}.
+\end{align}
+There are two nonzero rows, so $\operatorname{rank}(A) = 2 < 3$ and the matrix is singular.
+\end{proof}
+
+\section*{Problem 2. Linear Systems}
+
+For which values of $a$ does the system
+\begin{equation}
+  \begin{cases}
+    x_1 + x_2 + x_3 = 1, \\
+    x_1 + a x_2 + x_3 = 2, \\
+    x_1 + x_2 + a x_3 = 3
+  \end{cases}
+\end{equation}
+have a unique solution, no solution, or infinitely many solutions?
+
+\begin{proof}
+The coefficient determinant is
+\begin{equation}
+  \det A = \begin{vmatrix} 1 & 1 & 1 \\ 1 & a & 1 \\ 1 & 1 & a \end{vmatrix}
+  = (a-1)^{2}.
+\end{equation}
+If $a \neq 1$, then $\det A \neq 0$ and the solution is unique. When $a = 1$, the equations require $x_1 + x_2 + x_3 = 1$, $= 2$, and $= 3$ simultaneously. They are inconsistent, so no solution exists. No parameter value yields infinitely many solutions.
+\end{proof}
+
+\section*{Problem 3. Eigenvalues and Eigenvectors}
+
+For the matrix
+\begin{equation}
+  B = \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}
+\end{equation}
+find all eigenvalues and a unit eigenvector for each.
+
+\begin{proof}
+The characteristic polynomial is
+\begin{equation}
+  \det(B - \lambda I)
+  = (2-\lambda)^{2} - 1
+  = (\lambda - 1)(\lambda - 3),
+\end{equation}
+so the eigenvalues are $\lambda_1 = 1$,$\lambda_2 = 3$.
+
+For $\lambda_1 = 1$, solving $(B - I)v = 0$ gives $v_1 = t(1, -1)^{\mathsf{T}}$. A unit eigenvector is $\frac{1}{\sqrt{2}}(1, -1)^{\mathsf{T}}$. Similarly, for $\lambda_2 = 3$ a unit eigenvector is $\frac{1}{\sqrt{2}}(1, 1)^{\mathsf{T}}$.
+\end{proof}
+
+\section*{Problem 4. Total Probability}
+
+Factories A and B supply 60\% and 40\% of a component, respectively. Their defect rates are 2\% and 5\%. Find the probability that a randomly selected component is defective. Given that a component is defective, find the probability that it came from factory A.
+
+\begin{proof}
+Let $A$ denote a defective component and let $F_1$ and $F_2$ denote production at factories A and B. By the law of total probability,
+\begin{equation}
+  P(A) = P(F_1)P(A \mid F_1) + P(F_2)P(A \mid F_2)
+       = 0.6 \times 0.02 + 0.4 \times 0.05
+       = 0.032.
+\end{equation}
+By Bayes' theorem,
+\begin{equation}
+  P(F_1 \mid A) = \frac{P(F_1)P(A \mid F_1)}{P(A)}
+  = \frac{0.6 \times 0.02}{0.032}
+  = 0.375.
+\end{equation}
+\end{proof}
+
+\end{document}
