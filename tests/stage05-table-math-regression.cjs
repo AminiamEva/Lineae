@@ -227,7 +227,7 @@ const focused = [
   {name:'table-child-ampersands',source:body(rowsForCross(terms[11],'y')),steps:[exp([],body(rowsForCross(terms[11],'y')))]},
   {name:'table-row-add',source:body(float),steps:[exp([{op:'cellClick',index:3},{op:'toolbar',name:'＋ Row'}],null),exp([key('ControlOrMeta+z')],body(float)),exp([key('ControlOrMeta+y')],null),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
   {name:'table-col-add',source:body(tabularx),steps:[exp([{op:'cellClick',index:0},{op:'toolbar',name:'＋ Column'}],null),exp([key('ControlOrMeta+z')],body(tabularx))]},
-  {name:'table-col-delete',source:body(float.replace('{ll}','{lr}')),steps:[exp([{op:'cellClick',index:0},{op:'toolbar',name:'－ Column'}],body(float.replace('{ll}','{r}').replace('alpha & ','').replace('gamma & ',''))),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
+  {name:'table-col-delete',source:body(float.replace('{ll}','{lr}')),steps:[exp([{op:'cellClick',index:0},{op:'toolbar',name:'－ Column'}],body(float.replace('{ll}','{r}').replace('alpha &','').replace('gamma &',''))),exp([{op:'save'}],null),exp([{op:'reopen'}],null)]},
   {name:'table-row-delete',source:body(spanned),steps:[exp([{op:'cellClick',index:0},{op:'toolbar',name:'－ Row'}],null),exp([key('ControlOrMeta+z')],body(spanned))]},
   {name:'table-empty-edit',source:body(table(['alpha & beta'+rowTerm,'gamma & '+rowTerm])),steps:[exp([cell(3,'Z')],null)]},
   {name:'table-word-doubleclick',source:body(plain),steps:[exp([{op:'replaceCellWord',index:1,value:'NEW'}],body(plain).replace('beta','NEW')),exp([{op:'blankCell',index:3}],null)]},

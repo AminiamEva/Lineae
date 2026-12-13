@@ -3043,6 +3043,7 @@ A & B \\
     await importSource('\\[x\\]');
     const directOperand=paper.locator('math-field').first();
     await directOperand.evaluate(field=>{field.focus();field.position=field.lastOffset;});
+    await page.waitForFunction(()=>document.activeElement?.matches('math-field[data-lineae-editing]'));
     await page.keyboard.press('Control+Shift+s');
     assert.equal(await directOperand.evaluate(field=>field._mathfield.model.at(field.position)?.command),'\\sum');
     await page.keyboard.type('k');

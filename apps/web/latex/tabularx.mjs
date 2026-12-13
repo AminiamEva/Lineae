@@ -1428,7 +1428,13 @@ export function removeTableSourceColumn(source,row,column){
       const from=logical?cell.sourceStart-1:cell.sourceStart;
       const to=logical?cell.sourceEnd:cell.sourceDelimiter+1;
       if(table.source[logical?from:to-1]!=='&'||!attrs&&table.source.slice(from,to).includes('%'))return null;
-      edits.push({from,to,insert:''});
+      const before=slots[logical-1]?.sourceEnd;
+      // An empty middle cell inserted by the editor adds exactly " & ".
+      // Removing it leaves the original spacing around the next delimiter.
+      if(attrs&&logical>0&&logical<slots.length-1&&to===cell.sourceStart&&before===from-1&&
+        table.source.slice(before,to+1)===' & '){
+        edits.push({from:before,to:to+1,insert:''});
+      }else edits.push({from,to,insert:''});
     }
   }
   return changeTableSourceColumns(location,edits,-1);

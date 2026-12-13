@@ -137,12 +137,8 @@ function projectBlocks(text, doc, options) {
     const canonical = nodes.map(serialize).join('').trim();
     const spelling=mathSpelling(raw,nodes)??paragraphSpelling(raw,canonical,nodes)??
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
-    // Typing an empty list item emits a bare \item, while the serializer
-    // inserts one space before the line ending.
-    const bareItems=nodes.length===1&&['orderedList','bulletList'].includes(nodes[0].type)&&
-      raw.trim()===canonical.replace(/^(\\item) (?=\r?$)/gm,'$1');
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
-      editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || bareItems || !!spelling),
+      editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
       snapshot: JSON.stringify(nodes) };
@@ -190,7 +186,18 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index,trans
         if(!old || !current || projection.text.slice(old.start.length)!==text.slice(current.start.length))return null;
         projection=sourceProjection(text,saved);
       }
-      const prior=richSourceChanges(projection,before);
+      // Exiting a nested list can leave a visual typing gap while the source
+      // still contains the empty list marker created by Enter.
+      const priorProjection=empty(previous)&&previous.attrs?.indentLevel>0 ? {
+        ...projection,blocks:projection.blocks.map(block=>{
+          if(block.editable||block.count!==1)return block;
+          const [node]=JSON.parse(block.snapshot);
+          const bareItems=['orderedList','bulletList'].includes(node.type)&&
+            block.raw.trim()===serialize(node).trim().replace(/^(\\item) (?=\r?$)/gm,'$1');
+          return bareItems?{...block,editable:true}:block;
+        })
+      } : projection;
+      const prior=richSourceChanges(priorProjection,before);
       if(!prior?.length)return null;
       const apply=(draft,changes)=>changes.reduceRight((value,{from,to,insert})=>
         value.slice(0,from)+insert+value.slice(to),draft);
@@ -1527,7 +1534,7 @@ function patchBlock(block,nodes) {
     const body = nodes.map(serialize).join('').trim();
     // Prove the new block also round-trips through the existing importer.
     const parsed = parseDocument('\\begin{document}\n' + body + '\n\\end{document}\n');
-    const expected=nodes.filter(node=>!typingGap(node)).map(serialize).join('').trim();
+    const expected=nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node)).map(serialize).join('').trim();
     if (!parsed || parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors})).map(serialize).join('').trim() !== expected) return null;
     const originalBody=block.spelling&&body.startsWith(block.spelling.canonical)
       ? block.spelling.original+body.slice(block.spelling.canonical.length) : body;
