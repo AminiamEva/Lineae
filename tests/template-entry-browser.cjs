@@ -20,7 +20,7 @@ module.exports=async function verifyTemplateEntry(browser,url) {
     assert.equal(await direct.getAttribute('aria-controls'),'start-page');
     await direct.press('Enter');
     assert.equal(await focused(start.locator('.start-search input')),true);
-    assert.equal(await back.innerText(),'Back to editor');
+    assert.equal(await back.innerText(),'Back');
     await start.locator('[data-kind=project][data-template-id]').first().waitFor();
     await escape();
     assert.equal(await start.isVisible(),false);

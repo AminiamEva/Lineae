@@ -8,6 +8,12 @@ const {decodeTemplateCovers}=require('./workspace-ui-helpers.cjs');
 
 // Serve only packaged bytes through a local protocol stand-in with network access disabled.
 const root=resolve(process.argv[2]??'apps/desktop/dist');
+const templates=resolve(root,'../src-tauri/resources/templates');
+function asset(path){
+  if(path.startsWith('/assets/templates/'))return resolve(templates,'covers',path.slice('/assets/templates/'.length));
+  if(path.startsWith('/templates/'))return resolve(templates,path.slice('/templates/'.length));
+  return resolve(root,'.'+path);
+}
 const origin='https://lineae.test';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.LINEAE_CHROMIUM_EXECUTABLE});
@@ -15,14 +21,14 @@ const origin='https://lineae.test';
     const context=await browser.newContext({offline:true,locale:'en-US',viewport:{width:1280,height:800}});
     const page=await context.newPage();
     const requests=[],failures=[];
-    const index=JSON.parse(await readFile(resolve(root,'assets/templates/thumbnails/index.json')));
-    const catalog=JSON.parse(await readFile(resolve(root,'templates/projects/catalog.json')));
+    const index=JSON.parse(await readFile(asset('/assets/templates/thumbnails/index.json')));
+    const catalog=JSON.parse(await readFile(asset('/templates/projects/catalog.json')));
     page.on('pageerror',error=>failures.push(error.message));
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if(url.origin!==origin){failures.push(url.href);await route.abort();return;}
       requests.push(url.pathname);
-      try{await route.fulfill({path:resolve(root,'.'+url.pathname)});}
+      try{await route.fulfill({path:asset(url.pathname)});}
       catch(error){failures.push(url.pathname);await route.fulfill({status:404,body:''});}
     });
     await page.addInitScript(mockNative);

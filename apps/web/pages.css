@@ -2239,14 +2239,15 @@ header[data-desktop-chrome=mac] .desktop-file-title { padding-inline-start:70px;
   app-region:no-drag;
 }
 .desktop-title-dirty { flex:none; app-region:no-drag; }
-.desktop-titlebar-end { display:flex; align-items:center; align-self:stretch; }
+.desktop-titlebar-end { margin-inline-end:calc(-1 * var(--desktop-ribbon-inset)); display:flex; align-items:center; align-self:stretch; }
 .desktop-titlebar-drag { flex:1 0 16px; align-self:stretch; app-region:drag; user-select:none; }
 .start-identity[data-tauri-drag-region] { app-region:drag; user-select:none; }
 .desktop-window-controls { display:flex; flex:none; app-region:no-drag; }
 .start-identity > .desktop-window-controls { grid-column:3; justify-self:end; }
 .desktop-window-controls > button { inline-size:var(--desktop-window-control-width,38px); }
 .desktop-window-controls > button:hover { --ui-icon-fill:var(--lineae-hover); }
-.desktop-window-controls .ui-icon { inline-size:14px; block-size:14px; }
+:is(#start-page,header) .desktop-window-controls button { display:grid; place-items:center; padding:0; border-radius:0; block-size:var(--desktop-titlebar-height,38px); color:var(--lineae-ink); }
+:is(#start-page,header) .desktop-window-controls .ui-icon { color:inherit; inline-size:14px; block-size:14px; }
 @media (max-width:460px) {
   .desktop-caption { --desktop-window-control-width:28px; }
   header[data-desktop-chrome=mac] .desktop-titlebar { --desktop-caption-side:80px; }

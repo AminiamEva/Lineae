@@ -17,7 +17,7 @@ const colors = {
 async function checkWordmark(start,scheme) {
   const wordmark=start.locator('.start-brand img:visible');
   assert.equal(await wordmark.count(),1);
-  assert.equal(await wordmark.getAttribute('src'),'./assets/brand/lineae-new-'+scheme+'.png');
+  assert.equal(await wordmark.getAttribute('src'),'./assets/brand/lineae-logo.png');
   await wordmark.evaluate(img=>img.decode());
 }
 
@@ -69,23 +69,15 @@ const server=createServer(async(req,res)=>{
     const templates=start.locator('[data-kind=project][data-template-id]');
     await openTemplates(page);
     assert.equal(await page.locator(':focus').getAttribute('data-start-action'),'blank');
-    const actionOrder=['blank','blank-options','library','file','file-options'];
-    assert.deepEqual(await start.locator('.start-cards button:visible').evaluateAll(nodes=>nodes.map(node=>node.dataset.startAction)),actionOrder);
-    for(const action of actionOrder.slice(1)){
+    const footer=start.locator('footer button:visible');
+    assert.deepEqual(await footer.evaluateAll(nodes=>nodes.map(node=>node.dataset.startAction)),
+      ['new-project','file','project','cancel','blank']);
+    await footer.first().focus();
+    for(const key of ['file','project','cancel','blank']){
       await page.keyboard.press('Tab');
-      const focused=page.locator(':focus');
-      assert.equal(await focused.getAttribute('data-start-action'),action);
-      assert.equal(await focused.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
-      assert.equal(await focused.evaluate(el=>getComputedStyle(el.closest('.start-card')).outlineStyle),'solid');
+      assert.equal(await page.locator(':focus').getAttribute('data-start-action'),key);
+      assert.equal(await page.locator(':focus').evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
     }
-    for(const [toggle,option] of [['blank-options','new-project'],['file-options','project']]){
-      await start.locator('[data-start-action='+toggle+']').focus();
-      await page.keyboard.press('Enter');
-      assert.equal(await page.locator(':focus').getAttribute('data-start-action'),option);
-      await page.keyboard.press('Escape');
-      assert.equal(await page.locator(':focus').getAttribute('data-start-action'),toggle);
-    }
-    await start.locator(".start-recent").focus();
     await page.mouse.move(0,0);
     for (const scheme of ['dark','light']) {
       await applySystemAppearance(page,scheme);
@@ -99,13 +91,13 @@ const server=createServer(async(req,res)=>{
         const other=current==='recent'?'home':'recent';
         assert.equal(await start.locator('[data-start-action='+other+'] svg').evaluate(el=>getComputedStyle(el).fill),'none');
       }
-      await start.locator('.start-recent').focus();
+      await start.locator('.desk-tabs button').first().focus();
       await checkWordmark(start,scheme);
       const actionInk=ink;
       const ordinaryFill=scheme==='light'?'rgb(255, 255, 255)':'rgb(44, 44, 44)';
-      assert.deepEqual(await readColors(start.locator('.start-card').first()),[ordinaryFill,actionInk]);
+      assert.deepEqual(await readColors(start.locator('.start-home').first()),[ordinaryFill,actionInk]);
       assert.deepEqual(await readColors(page.locator('html')),[workspace,ink],scheme+': workspace and ink are neutral');
-      assert.deepEqual(await readColors(start.locator('.start-card').last()),[ordinaryFill,actionInk],scheme+': ordinary actions are neutral');
+      assert.deepEqual(await readColors(start.locator('.start-home footer button').first()),['rgba(0, 0, 0, 0)',actionInk],scheme+': ordinary actions are neutral');
       const home=page.locator('.tools.home-ribbon[data-ribbon-page=home]');
       for(const selector of ['[data-ribbon-group=paragraph] button[aria-pressed=true]','.style-card[aria-pressed=true]']){
         assert.deepEqual(await readColors(home.locator(selector).first()),[selected,ink],scheme+': active Home command uses the theme selection colors');

@@ -1,3 +1,4 @@
+import {TEMPLATE_CATEGORIES} from '../project/project-templates.mjs';
 import {t} from './i18n.mjs';
 import {recentDocuments,toggleFavorite} from './recent-documents.mjs';
 import {recentButton} from './start-recent-panel.mjs';
@@ -8,7 +9,7 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
   createDocument,createProject,openFile,openProject,openRecent,resume,restore}) {
   const main=surface.querySelector('.start-home');
   main.innerHTML=`<div class="desk-scroll">
-    <div class="desk-tools"><div></div><label><input type="search"></label></div>
+    <div class="desk-tools" data-ui-search="compact"><div></div><label class="start-search-box" data-ui-control="search"><input type="search"></label></div>
     <div class="desk-gallery"></div>
     <div class="desk-browser"><div class="desk-locations"></div><aside></aside><section><div class="desk-tabs"></div><div class="desk-files"></div></section></div>
   </div><footer></footer>`;
@@ -110,7 +111,7 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
       else link.removeAttribute('aria-current');
     }
     const home=next==='home',isNew=next==='new';
-    search.value='';scroll.scrollTop=0;folder='';favorites=false;
+    search.value='';search.oninput=renderFiles;scroll.scrollTop=0;folder='';favorites=false;
     search.placeholder=isNew?t('搜索模板','Search templates'):t('搜索文档','Search documents');
     search.setAttribute('aria-label',search.placeholder);
     tools.replaceChildren();gallery.replaceChildren();gallery.hidden=!home&&!isNew;
@@ -123,7 +124,7 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
     if(home||isNew){
       if(home){tools.append(collapse);collapse.setAttribute('aria-expanded','true');}
       more.dataset.startAction=isNew?'library-new':'library';
-      more.onclick=isNew?openLibrary:()=>{show('new');search.focus();};
+      more.onclick=openLibrary;
       more.textContent=isNew?t('模板库','Template library'):t('更多模板','More templates');
       tools.append(more);
       blank.hidden=false;
@@ -133,6 +134,10 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
       empty.hidden=true;
       gallery.append(empty);
       const cache=new Map();
+      let category=resume?.category||'all';
+      const categories=document.createElement('div');
+      categories.className='desk-categories';
+      if(isNew)tools.prepend(categories);
       templates.gallery(scroll,(items,tile)=>{
         const ordered=home?items.slice(0,7):items;
         const cards=ordered.map(item=>{
@@ -140,14 +145,45 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
           const card=tile(item);cache.set(item.id,card);
           bind(card,create,()=>{
             const offset=scroll.scrollTop,left=gallery.scrollLeft,query=search.value;
-            templates.choose(item,false,()=>restore(next,{id:item.id,offset,left,query}));
+            templates.choose(item,false,()=>restore(next,{id:item.id,offset,left,query,category}));
           });
           return card;
         });
         for(const card of cards)if(!card.parentNode)gallery.append(card);
+        if(isNew){
+          const menu=document.createElement('select');
+          menu.setAttribute('aria-label',t('模板分类','Template category'));
+          const prompt=new Option(t('更多','More'),'');
+          prompt.disabled=true;
+          menu.add(prompt);
+          function syncMenu(){
+            const active=categories.querySelector('[aria-pressed=true]');
+            menu.value=active?.getClientRects().length?'':category;
+          }
+          function filter(id){
+            category=id;
+            for(const tab of categories.querySelectorAll('button')){
+              tab.setAttribute('aria-pressed',String(tab.dataset.startAction==='category-'+id));
+            }
+            syncMenu();
+            search.oninput();
+          }
+          menu.onchange=()=>filter(menu.value);
+          categories.replaceChildren();
+          for(const [id,names] of Object.entries({all:['全部','All'],...TEMPLATE_CATEGORIES})){
+            if(id!=='all'&&!items.some(item=>item.category===id))continue;
+            menu.add(new Option(t(...names),id));
+            if(categories.childElementCount>=4)continue;
+            const tab=action('category-'+id,t(...names),()=>filter(id));
+            tab.setAttribute('aria-pressed',String(category===id));
+            categories.append(tab);
+          }
+          categories.append(menu);
+          syncMenu();
+        }
         if(isNew)search.oninput=()=>{
-          const matches=new Set(browseTemplates(items,{query:search.value}).map(item=>item.id));
-          blank.hidden=!!search.value.trim();
+          const matches=new Set(browseTemplates(items,{category,query:search.value}).map(item=>item.id));
+          blank.hidden=category!=='all'||!!search.value.trim();
           for(const card of cards)card.hidden=!matches.has(card.dataset.templateId);
           empty.hidden=!blank.hidden||matches.size>0;
           if(selected?.hidden)select(null,create,null);

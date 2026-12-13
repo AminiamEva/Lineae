@@ -2340,22 +2340,26 @@ function scheduleDesktopTitle(){
   const desktop=window.lineaeDesktop;
   if(!desktop)return;
   clearTimeout(desktopTitleTimer);
-  desktopTitleTimer=setTimeout(()=>{
-    const project=projectExplorer?.model;
-    const atStart=startPage?.open;
-    const name=atStart?'':(project?.file(project.activeFileId)?.path??filename).split(/[\\\\/]/).at(-1);
-    const dirty=!atStart&&(project
-      ? [...project.files.values()].some(file=>file.dirty)
-      : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource);
-    if(sentDesktopTitle?.name===name&&sentDesktopTitle.dirty===dirty)return;
-    const requested={name,dirty};
-    sentDesktopTitle=requested;
-    toolbarController.desktop?.setTitle(name,dirty);
-    desktop.setTitle(name,dirty).catch(error=>{
-      if(sentDesktopTitle===requested)sentDesktopTitle=null;
-      console.error(error);
-    });
-  },120);
+  desktopTitleTimer=setTimeout(updateDesktopTitle,120);
+}
+function updateDesktopTitle(){
+  const desktop=window.lineaeDesktop;
+  if(!desktop)return;
+  clearTimeout(desktopTitleTimer);
+  const project=projectExplorer?.model;
+  const atStart=startPage?.open;
+  const name=atStart?'':(project?.file(project.activeFileId)?.path??filename).split(/[\\\\/]/).at(-1);
+  const dirty=!atStart&&(project
+    ? [...project.files.values()].some(file=>file.dirty)
+    : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource);
+  if(sentDesktopTitle?.name===name&&sentDesktopTitle.dirty===dirty)return;
+  const requested={name,dirty};
+  sentDesktopTitle=requested;
+  toolbarController.desktop?.setTitle(name,dirty);
+  desktop.setTitle(name,dirty).catch(error=>{
+    if(sentDesktopTitle===requested)sentDesktopTitle=null;
+    console.error(error);
+  });
 }
 let documentGeneration=0;
 let importedSource=null;
@@ -7786,12 +7790,12 @@ startPage=installStartPage({
   createProject:(template)=>projectExplorer.openProject('create',template),
   onShow:caption=>{
     toolbarController.desktop?.mountInStartPage(caption);
-    scheduleDesktopTitle();
+    updateDesktopTitle();
   },
   onClose:()=>{
     toolbarController.desktop?.mountInStartPage();
     nativeTexPreview.documentModeChanged?.();
-    scheduleDesktopTitle();
+    updateDesktopTitle();
   },
 });
 

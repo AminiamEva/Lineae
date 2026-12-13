@@ -83,7 +83,9 @@
     }
   }
   if (isMac) {
-    window.addEventListener('resize', () => syncTitlebarHeight().catch(reportError));
+    const measureCaption = () => syncTitlebarHeight().catch(reportError);
+    window.addEventListener('DOMContentLoaded', measureCaption, {once:true});
+    window.addEventListener('resize', measureCaption);
   }
   window.lineaeDesktop = {
     isMac,

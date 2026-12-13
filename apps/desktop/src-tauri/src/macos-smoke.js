@@ -120,6 +120,10 @@ window.addEventListener('load', async () => {
         throw new Error('the Start Page caption and sidebar use different backgrounds');
       }
     }
+    const catalog = await fetch('templates/projects/catalog.json');
+    if (!catalog.ok || !(await catalog.json()).templates.length) throw new Error('Missing external template catalog');
+    const template = await fetch('templates/bare-report-xetex.tex');
+    if (!template.ok || !(await template.text()).includes('\\documentclass')) throw new Error('Missing external TeX template');
     back.click();
     const caption=document.querySelector('.desktop-titlebar');
     const title=caption?.querySelector('.desktop-file-title:has(+ .ribbon-tab-row) .desktop-document-title');

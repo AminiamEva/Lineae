@@ -310,7 +310,7 @@ export function installStartTemplateLibrary({surface,mount,home,backToEditor=()=
     title=find('h1');feedback=find('.start-load');results=find('.start-results');
     facets=find('.start-facets');featured=find('.start-featured');
     featured.querySelector('h2').textContent=t('精选模板','Featured templates');
-    const back=button(backToEditor()?t('返回编辑器','Back to editor'):t('返回开始','Back to start'),home);
+    const back=button(backToEditor()?t('返回','Back'):t('返回开始','Back to start'),home);
     back.prepend(icon('chevronLeft'));back.dataset.libraryBack='';find('.start-library-back').append(back);
     search=find('input');
     search.placeholder=t('搜索模板、用途或关键词','Search templates, uses or keywords');

@@ -202,14 +202,16 @@ async function templateCards(container,selector='[data-template-id]'){
   });
   assert.ok(startGeometry.continuous&&startGeometry.square,'The Start Page caption flows into the square-button rail');
   const launchAction=key=>startDialog.locator('[data-start-action="'+key+'"]');
-  await launchAction('library').click();
+  await launchAction('library-nav').click();
   const templateSearch=startDialog.locator('.desk-tools input');
+  await launchAction('category-reports').click();
   await templateSearch.fill('Report');
   const reportTile=startDialog.locator('[data-template-id="report-xetex"]');
   await reportTile.click();
   assert.equal(await reportTile.getAttribute('aria-pressed'),'true');
   await launchAction('confirm').click();
   await startDialog.locator('[data-detail-back]').click();
+  assert.equal(await launchAction('category-reports').getAttribute('aria-pressed'),'true');
   assert.equal(await templateSearch.inputValue(),'Report');
   assert.equal(await reportTile.getAttribute('aria-pressed'),'true');
   await launchAction('home').click();
@@ -221,6 +223,7 @@ async function templateCards(container,selector='[data-template-id]'){
   await launchAction('favorites').click();
   assert.deepEqual(await startDialog.locator('.start-recent-name').allTextContents(),['A.tex']);
   await launchAction('open-nav').click();
+  assert.ok(await startDialog.locator('.desk-browser aside').evaluate(el=>Math.abs(el.getBoundingClientRect().bottom-el.closest('.start-home').querySelector('footer').getBoundingClientRect().top)<1));
   await launchAction('folder-2').click();
   assert.deepEqual(await startDialog.locator('.start-recent-name').allTextContents(),['B.tex']);
   await launchAction('recent-0').click();
@@ -229,7 +232,11 @@ async function templateCards(container,selector='[data-template-id]'){
   const startMinimize=startDialog.getByRole('button',{name:'Minimize',exact:true});
   await startMinimize.click();
   assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
+  const controlBounds=()=>desktop.locator('[data-window-action=close]').boundingBox();
+  const startClose=await controlBounds();
+  assert.equal(startClose.x+startClose.width,1280);
   await desktop.keyboard.press('Escape');
+  assert.deepEqual(await controlBounds(),startClose);
   await desktop.locator('#start-page[open]').waitFor({state:'hidden'});
   assert.equal(await desktop.locator('dialog[open]').count(),0,'Dismissing the start page returns to the document');
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));

@@ -1,1 +1,1 @@
-export const startBrand=`<div class="start-brand"><img src="./assets/brand/lineae-new-light.png" alt="Lineæ"><img class="start-brand-dark" src="./assets/brand/lineae-new-dark.png" alt="Lineæ"></div>`;
+export const startBrand='<div class="start-brand"><img src="./assets/brand/lineae-logo.png" alt="Lineae"></div>';

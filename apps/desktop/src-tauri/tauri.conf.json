@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Lineae",
-  "version": "0.2.9-b",
+  "version": "0.2.9-c",
   "identifier": "app.lineae.desktop",
   "build": {
     "beforeBuildCommand": "npm run stage",
@@ -19,7 +19,8 @@
     "targets": ["nsis"],
     "category": "Productivity",
     "resources": {
-      "resources/rtex/": "rtex/"
+      "resources/rtex/": "rtex/",
+      "resources/templates/": "templates/"
     },
     "shortDescription": "Offline LaTeX editor",
     "longDescription": "Lineae is an offline LaTeX editor with a visual formula and document editor.",

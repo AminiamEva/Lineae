@@ -7,7 +7,7 @@ async function verifyRecentSearch(browser,url) {
   const page=await browser.newPage({locale:'en-US',viewport:{width:1120,height:750}});
   const start=page.locator('#start-page');
   const search=start.locator('.start-search-box input');
-  const rows=start.locator('.start-recent-list > button.start-recent-row');
+  const rows=start.locator('.desk-row > button.start-recent-row');
   const names=()=>rows.locator('.start-recent-name').allTextContents();
   const reports=[
     {name:'Research Notes.tex',directory:'/tmp/Lineae/Private Notes'},
@@ -83,7 +83,6 @@ module.exports=async function verifyStartPage(browser,url) {
   page.on('pageerror',e=>errors.push(e.message));
   try {
     await page.goto(url);
-    await openStart();
     const catalogUrl='**/templates/projects/catalog.json';
     let releaseCatalog,started;
     const pending=new Promise(resolve=>{started=resolve;});
@@ -91,7 +90,7 @@ module.exports=async function verifyStartPage(browser,url) {
     await page.route(catalogUrl,async route=>{
       started();await delay;await route.fulfill({status:503,body:'Unavailable'});
     });
-    await action('library').click();await pending;
+    await openStart();await pending;await action('library').click();
     await returnHome();releaseCatalog();
     await page.unrouteAll({behavior:'wait'});
     assert.equal(await start.locator('.start-load').count(),0);

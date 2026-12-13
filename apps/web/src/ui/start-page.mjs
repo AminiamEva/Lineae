@@ -2,7 +2,6 @@ import {desktopStart} from './start-desktop.mjs';
 import {startBrand} from './start-brand.mjs';
 import {icon} from '../editor/icons.js';
 import {getLanguage,t} from './i18n.mjs';
-import {renderRecentPanel} from './start-recent-panel.mjs';
 import {installStartTemplateLibrary} from './start-template-library.mjs';
 
 const glyphPaths = {
@@ -19,7 +18,7 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
   dialog.setAttribute('aria-label','Lineae');
   const caption=document.createElement('div');
   caption.className='start-identity';
-  if(dialog.dataset.platform==='web')caption.innerHTML=startBrand;
+  if(dialog.dataset.platform==='web')caption.hidden=true;
   else {
     const title=document.createElement('span');
     title.className='start-caption-title';
@@ -36,7 +35,6 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
   let generation=0;
   let busy=false;
   let languagePending=false;
-  let disclosure=null;
   let libraryOrigin=null;
 
   function report(message='') {
@@ -52,7 +50,6 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
     if(busy||!dialog.open)return;
     const version=generation,focused=document.activeElement;
     const current=()=>dialog.open&&generation===version;
-    closeMenu();
     report();
     setBusy(true);
     try {return await action(current);}
@@ -65,17 +62,7 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
       }
     }
   }
-  function closeMenu(restore=false) {
-    if(!disclosure)return false;
-    const {toggle,panel}=disclosure;
-    disclosure=null;
-    panel.hidden=true;
-    toggle.setAttribute('aria-expanded','false');
-    if(restore)toggle.focus();
-    return true;
-  }
   function mount(view) {
-    closeMenu();
     report();
     generation++;
     dialog.dataset.view=view;
@@ -103,72 +90,14 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
   function home(section='home',resume) {
     templates.invalidate();
     mount('home');
-    surface.innerHTML=`<div class="start-rail">${startBrand}<nav class="start-nav"></nav><div class="start-rail-bottom"></div></div><section class="start-home"><h1></h1><div class="start-cards"></div><section class="start-recent" tabindex="-1"><div class="start-recent-tools"><h2></h2></div></section></section>`;
+    surface.innerHTML=`<div class="start-rail">${startBrand}<nav class="start-nav"></nav><div class="start-rail-bottom"></div></div><section class="start-home"></section>`;
     const find=selector=>surface.querySelector(selector);
-    find('.start-home > h1').textContent=t('新建','New');
-    find('.start-recent h2').textContent=t('最近文档','Recent documents');
     const nav=find('.start-nav');
     find('.start-rail-bottom').append(withIcon(action('settings',t('设置','Settings'),()=>{
       document.dispatchEvent(new CustomEvent('lineae-open-settings'));
-    }),'settings'),withIcon(action('back',t('返回编辑器','Back to editor'),finish),'chevronRight'));
-    if(dialog.dataset.platform==='desktop'){
-      desktopStart({surface,nav,section,resume,restore:home,action,withIcon,run,templates,openLibrary,report,finish,
+    }),'settings'),withIcon(action('back',t('返回','Back'),finish),'chevronRight'));
+    desktopStart({surface,nav,section,resume,restore:home,action,withIcon,run,templates,openLibrary,report,finish,
         createDocument,createProject,openFile,openProject,openRecent});
-      return;
-    }
-    const homeNav=withIcon(action('home',t('开始','Start'),()=>focusAction('blank')),'home');
-    const recentNav=withIcon(action('recent',t('最近','Recent'),()=>{
-      find('.start-recent').focus();
-      recentNav.setAttribute('aria-current','location');
-      homeNav.removeAttribute('aria-current');
-    }),'recent');
-    homeNav.onclick=()=>{
-      recentNav.removeAttribute('aria-current');
-      homeNav.setAttribute('aria-current','page');
-      focusAction('blank');
-    };
-    homeNav.setAttribute('aria-current','page');
-    nav.append(homeNav,withIcon(action('library-nav',t('新建','New'),openLibrary),'blank'),recentNav,withIcon(action('open-nav',t('打开','Open'),()=>run(openFile)),'folderOpen'));
-    function card(key,label,callback,extra) {
-      const container=document.createElement('div');
-      container.className='start-card';
-      const primary=action(key,label,callback);
-      primary.className='start-primary';
-      withIcon(primary,key==='file'?'folderOpen':key);
-      primary.firstElementChild.classList.add('start-art');
-      container.append(primary);
-      if(extra){
-        const [id,name,invoke]=extra;
-        const toggle=action(key+'-options','',()=>{
-          const opened=disclosure?.toggle===toggle;
-          closeMenu();
-          if(opened)return;
-          disclosure={toggle,panel};
-          toggle.setAttribute('aria-expanded','true');
-          panel.hidden=false;
-          option.focus();
-        });
-        toggle.className='start-card-toggle';
-        const optionsLabel=key==='blank'?t('新建选项','New options'):t('打开选项','Open options');
-        toggle.setAttribute('aria-label',optionsLabel);
-        toggle.title=optionsLabel;
-        toggle.setAttribute('aria-expanded','false');
-        toggle.append(icon('chevronDown'));
-        const panel=document.createElement('div');
-        panel.className='start-options';
-        panel.id='start-options-'+key;
-        panel.hidden=true;
-        toggle.setAttribute('aria-controls',panel.id);
-        const option=action(id,name,()=>{closeMenu(true);void run(invoke);});
-        panel.append(option);
-        container.append(toggle,panel);
-      }
-      find('.start-cards').append(container);
-    }
-    card('blank',t('空白文档','Blank document'),()=>run(()=>createDocument()),['new-project',t('新建工程','New project'),()=>createProject()]);
-    card('library',t('从模板新建','New from template'),openLibrary);
-    card('file',t('打开','Open'),()=>run(openFile),['project',t('打开工程','Open project'),openProject]);
-    renderRecentPanel(find('.start-recent'),{run,openRecent,openFile});
   }
   function focusAction(key) {
     surface.querySelector('[data-start-action="'+key+'"]')?.focus();
@@ -203,24 +132,20 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
   function finish() {
     if(!dialog.open)return;
     generation++;
-    closeMenu();
     templates.invalidate();
     dialog.close();
     setBusy(false);
     onClose?.();
   }
   function back() {
-    if(busy||closeMenu(true)||templates.stepBack())return;
+    if(busy||templates.stepBack())return;
+    if(dialog.dataset.view==='home'&&surface.querySelector('[data-section=new].start-home')){
+      home();focusAction('library-nav');return;
+    }
     if(dialog.dataset.view==='library')leaveLibrary();
     else finish();
   }
   dialog.addEventListener('cancel',e=>{e.preventDefault();back();});
-  dialog.addEventListener('click',e=>{
-    if(disclosure&&!disclosure.toggle.contains(e.target)&&!disclosure.panel.contains(e.target))closeMenu();
-  });
-  dialog.addEventListener('focusin',e=>{
-    if(disclosure&&!disclosure.panel.contains(e.target)&&e.target!==disclosure.toggle)closeMenu();
-  });
   dialog.addEventListener('keydown',e=>{
     if(e.isComposing||e.defaultPrevented)return;
     if(e.key==='Escape'){

@@ -285,6 +285,33 @@ async fn save_bytes(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+// Keep template assets on the application origin without embedding them in the binary.
+fn template_resource(root: &Path, uri: &str) -> Option<(&'static str, Vec<u8>)> {
+    let (folder, relative) = if let Some(path) = uri.strip_prefix("/assets/templates/") {
+        ("covers", path)
+    } else {
+        ("", uri.strip_prefix("/templates/")?)
+    };
+    if !relative.split('/').all(|part| {
+        !part.is_empty() && !part.starts_with('.') &&
+            part.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    }) {
+        return None;
+    }
+    let mime = match relative.rsplit_once('.')?.1 {
+        "json" => "application/json",
+        "tex" | "bib" => "text/plain; charset=utf-8",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        _ => return None,
+    };
+    let path = root.join(folder).join(relative).canonicalize().ok()?;
+    if !path.starts_with(root.canonicalize().ok()?) {
+        return None;
+    }
+    Some((mime, std::fs::read(path).ok()?))
+}
+
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     app.state::<WindowLifecycle>().close_confirmation_ready.store(false, Ordering::SeqCst);
     let legacy_smoke = std::env::args_os().any(|arg| arg == "--lineae-smoke-test");
@@ -309,7 +336,25 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     };
     let sessions = app.state::<tex_session::NativeTexSessions>();
     let owner = sessions.attach_window()?;
+    let templates = app.path().resource_dir()?.join("templates");
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()))
+        .on_web_resource_request(move |request, response| {
+            let uri = request.uri().path();
+            if !uri.starts_with("/templates/") && !uri.starts_with("/assets/templates/") {
+                return;
+            }
+            use tauri::http::{header, HeaderValue, StatusCode};
+            let (mime, bytes) = match template_resource(&templates, uri) {
+                Some(asset) => asset,
+                None => {
+                    *response.status_mut() = StatusCode::NOT_FOUND;
+                    ("text/plain", Vec::new())
+                }
+            };
+            response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+            response.headers_mut().remove(header::CONTENT_LENGTH);
+            *response.body_mut() = bytes.into();
+        })
         .initialization_script(format!("window.__LINEAE_TEX_WINDOW__ = '{owner}';"))
         .title("Lineae")
         .inner_size(1280.0, 900.0)
