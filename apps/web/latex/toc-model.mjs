@@ -4,18 +4,18 @@
 // explicit \addcontentsline entries stay explicit source records. Rendering and
 // CSS are intentionally untouched.
 import { headingOutline } from './heading-numbering.mjs';
-import { counterProfile } from './counter-profile.mjs';
+import { counterProfile, classDeclaration } from './counter-profile.mjs';
 import { documentNumbers } from './document-numbering.mjs';
 import { subfigureConfiguration } from './subfigure-model.mjs';
 import { floatTypeConfiguration } from './table-floats.mjs';
-import { declaredPackages } from './packages.mjs';
+import { declaredPackages, packageDeclarations, readOptionList } from './packages.mjs';
 import { resolveChineseProfile } from './chinese-profile.mjs';
 import {
   appendixConfiguration, endnotesConfiguration, isAppendixEnvironmentNode,
   appendixEnvironmentsInSource, expandDocumentNames, createEndnoteState, scanEndnotes,
 } from './appendix-package.mjs';
 
-const DEPTH = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
+const DEPTH = { book: -2, part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
 // Figure/table list levels follow the standard \l@figure / \l@table dotted
 // depth. Sub-levels are only meaningful when a package (tocloft/subfig) defines
 // them, but keeping the names lets \addcontentsline{lof}{subfigure} be modelled.
@@ -123,8 +123,10 @@ function automaticHeadingEntries(outline, tocDepth, { ctexClass = false } = {}) 
     kind: 'heading',
     // The TOC writes \numberline, not the body label ("Chapter 1"). ctex puts
     // its own chapter string (\CTEXthechapter, e.g. 第一章) into that slot.
-    displayLabel: item.command === 'chapter' && !ctexClass ? item.number : item.displayLabel,
-    tocText: item.shortTitle ?? item.text,
+    // Sections follow the same slot, so numbers=endperiod's dot reaches them.
+    displayLabel: item.command === 'part' || (item.command === 'chapter' && ctexClass)
+      ? item.displayLabel : (item.displayNumber ?? item.number),
+    tocText: item.tocText ?? item.shortTitle ?? item.text,
     anchor: item.number ? `${item.appendix && item.command === 'chapter' ? 'appendix' : item.command}.${item.number}` : null,
   }));
 }
@@ -530,11 +532,49 @@ function applyTocloftDefaults(style, chapters) {
     set('subtable', '3.8em', '2.5em', dots);
   }
 }
+// tocbasic keys: every patch name the package knows (other spellings are
+// ignored with a warning, e.g. the manual's singular listofigure), the
+// accumulated enablepatch flags, and the caption keys added in 3.46. A bare
+// tablecaptionabove means true. The chapter patch is only installed outside
+// KOMA classes; current tocbasic aborts on it inside them instead of warning.
+const TOCBASIC_PATCHES = ['all', 'starttoc', 'chapter', 'chapter*', 'listoffigures', 'listoftables', 'caption'];
+const KOMA_CLASSES = /^scr(?:artcl|book|reprt|guide|lttr2)$/i;
+export function tocbasicProfile(preamble = '') {
+  const records = packageDeclarations(preamble).filter(record => record.name === 'tocbasic');
+  const profile = {
+    present: records.length > 0,
+    patches: Object.fromEntries(TOCBASIC_PATCHES.map(name => [name, false])),
+    unknown: [],
+    tableCaptionAbove: null,
+    komaClass: KOMA_CLASSES.test(classDeclaration(preamble).rawClassName),
+    diagnostics: [],
+  };
+  for (const record of records) {
+    if (record.opaque || !record.optionsRaw) continue;
+    for (const option of readOptionList(record.optionsRaw)) {
+      if (option.key === 'enablepatch' || option.key === 'disablepatch') {
+        const enable = option.key === 'enablepatch';
+        for (const name of String(option.value ?? '').replace(/[{}]/g, '').split(',')) {
+          const patch = name.trim();
+          if (!patch) continue;
+          if (Object.hasOwn(profile.patches, patch)) profile.patches[patch] = enable;
+          else profile.unknown.push({ name: patch, enable });
+        }
+      } else if (option.key === 'tablecaptionabove') {
+        profile.tableCaptionAbove = option.value !== 'false';
+      }
+    }
+  }
+  if (profile.patches.chapter && profile.komaClass)
+    profile.diagnostics.push({ reason: 'KOMA classes do not take the chapter patch; tocbasic aborts on it' });
+  return profile;
+}
 export function resolveListStyle(preamble, kind = 'toc', { chapters = false } = {}) {
   const packages = declaredPackages(preamble);
   const style = {
     kind,
     packages: { titletoc: packages.has('titletoc'), tocloft: packages.has('tocloft'), tocdata: packages.has('tocdata') },
+    tocbasic: tocbasicProfile(preamble),
     dot: '.',
     dotsep: 4.5,
     pageWidth: null,
@@ -661,7 +701,7 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
   const profile = counterProfile(preamble);
   const chapters = profile.chapters;
   const hierarchy = chapters
-    ? ['part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph']
+    ? [...(profile.memoir ? ['book'] : []), 'part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph']
     : ['part', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'];
   const subfigures = subfigureConfiguration(preamble);
   const limits = {
@@ -760,16 +800,20 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
       return;
     }
     if (kind === 'toc' && /^memoir$/i.test(String(chinese.rawClassName ?? '')) &&
-        (node.type.name === 'listOfFigures' || node.type.name === 'listOfTables')) {
-      // memoir's unstarred \listof... adds its own title to the main TOC;
-      // \begin{KeepFromToc} suppresses that local side effect only.
+        (node.type.name === 'tableOfContents' || node.type.name === 'listOfFigures' ||
+         node.type.name === 'listOfTables')) {
+      // memoir's unstarred \tableofcontents/\listof... write their own titles
+      // into the main TOC; \begin{KeepFromToc} suppresses that local side
+      // effect only (memoir.cls:7071-7135).
       let suppressed = false;
       for (let ancestor = parent; ancestor; ancestor = ancestor.parent) {
         if (ancestor.attrs?.listTocSuppressor) { suppressed = true; break; }
       }
       if (!suppressed) {
-        const title = node.type.name === 'listOfFigures'
-          ? chinese.names.listfigurename : chinese.names.listtablename;
+        const title = node.type.name === 'tableOfContents'
+          ? chinese.names.contentsname
+          : node.type.name === 'listOfFigures'
+            ? chinese.names.listfigurename : chinese.names.listtablename;
         automatic.push({
           explicit:false, kind:'list', command:primary, depth:DEPTH[primary],
           level:hierarchy.indexOf(primary)+1, number:'', displayLabel:'',

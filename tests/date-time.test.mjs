@@ -81,6 +81,24 @@ test('time package now uses the compile clock',()=>{
   assert.equal(expand(String.raw`\now`,String.raw`\usepackage{time}`),'9:05am');
 });
 
+test('scrtime prints the compile clock and keeps the 12h rules',()=>{
+  const afternoon = normalizeClock({year:2024,month:2,day:29,minutes:845});
+  const at = (source, preamble, clockOverride = afternoon) =>
+    expandDateTimeMacros(source, readDateTimeProfile(preamble), clockOverride);
+  const base = String.raw`\usepackage{scrtime}`;
+  assert.equal(at(String.raw`\thistime`,base),'14:05');
+  assert.equal(at(String.raw`\thistime*`,base),'14:5');
+  assert.equal(at(String.raw`\thistime`,String.raw`\usepackage[12h]{scrtime}`),'2:05');
+  assert.equal(at(String.raw`\thistime`,String.raw`\usepackage[12h=false]{scrtime}`),'14:05');
+  // scrtime keeps hour 12 as 12 and subtracts only above it.
+  const noon = normalizeClock({year:2024,month:2,day:29,minutes:725});
+  assert.equal(at(String.raw`\thistime`,String.raw`\usepackage[12h]{scrtime}`,noon),'12:05');
+  // Without the package the macro is not guessed.
+  assert.equal(at(String.raw`\thistime`,String.raw`\documentclass{article}`),String.raw`\thistime`);
+  assert.equal(tokenizeDateTimeMacros(String.raw`T \thistime*`),
+    'T '+encodeDateTimeToken(String.raw`\thistime*`));
+});
+
 test('ctex keeps its Chinese default today',()=>{
   const preamble = String.raw`\documentclass[UTF8]{ctexart}`;
   assert.equal(expand(String.raw`\today`,preamble),'2024 年 2 月 29 日');

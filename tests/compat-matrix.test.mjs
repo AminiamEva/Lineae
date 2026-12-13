@@ -172,6 +172,8 @@ const EXPECTED_MIXED = new Set([
   'date-step12-datetime2-engb.tex',
   'date-step12-eukdate.tex',
   'date-step12-isodate.tex',
+  'date-step12-scrtime-12h.tex',           // \thistime stays Raw without the ambient date profile
+  'date-step12-scrtime.tex',
   'date-step12-time.tex',
   'endnotes-step10.tex',
   'textpos-step11.tex',
@@ -183,6 +185,15 @@ const EXPECTED_MIXED = new Set([
   'title-step13-titling-zh.tex',
   'toc-lof-lot.tex',
   'toc-step9-titletoc.tex',
+  'xelatex-2b/comment-artikel3.tex',       // real CTAN document kept byte-identical
+  'xelatex-2b/memoir-appendix.tex',        // appendices/subappendices need the memoir class context
+  'xelatex-2b/memoir-article.tex',         // caption-only figures stay Raw without \includegraphics
+  'xelatex-2b/memoir-book.tex',
+  'xelatex-2b/memoir-matter.tex',
+  'xelatex-2b/memoir-openany.tex',
+  'xelatex-2b/step11-tufte-book.tex',      // \sidenote bodies stay Raw without a margin-note editor
+  'xelatex-2b/step11-tufte-handout.tex',   // same Raw sidenote boundary
+  'xelatex-2b/step11-tufte-sidenote.tex',  // bbox fixture: the sidenote line itself is Raw
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics
@@ -193,6 +204,11 @@ const EXPECTED_RAW = new Set([
   'custom-step14-para.tex',                        // provider unresolved in project chain
   'custom-step14-prepareformargin.tex',            // KOMA local example, Raw
   'titlepage-textpos-step11.tex',                  // titlepage-level textpos sample
+  'xelatex-2b/letter-valid.tex',                   // \letter env needs the scrlttr2 class to leave Raw
+  'xelatex-2b/letter-version.tex',
+  'xelatex-2b/letter-visualize.tex',
+  'xelatex-2b/letter-komaold.tex',
+  'xelatex-2b/letter-komaold-sections.tex',
   'chinese/block-2d-collcell-raw.tex',             // unknown collectcell display macro stays Raw
   'chinese/block-2d-desctabular.tex',              // standalone sample lacks scrguide.cls
   'chinese/block-2d-tabls-makecell.tex',            // pinned TeX package combination fails

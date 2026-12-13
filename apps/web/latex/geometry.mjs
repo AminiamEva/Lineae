@@ -1,6 +1,7 @@
 import {eolAt} from './eol.mjs';
 import {packageDeclarations,readOptionList} from './packages.mjs';
 import {groupEnd,staticCommands} from './source-structure.mjs';
+import {classPageRegisters} from './typearea.mjs';
 
 export const PAGE_PAPERS = Object.freeze({
   a3: { width: '297mm', height: '420mm' },
@@ -142,6 +143,22 @@ export function readPageSetup(preamble = '', engine) {
   const paper = paperOption?.replace('paper', '') ?? 'letter';
   const orientation = (standard ? classOptions.find(option=>option==='landscape')
     : layoutOptions.findLast(option => /^(?:landscape|portrait)$/.test(option))) ?? 'portrait';
+  // KOMA-Script typearea, memoir, artikel3, mwrep and tufte-latex own the page
+  // when no geometry package is loaded; the derived registers are the class
+  // layout, so report them as the authored page setup instead of the native
+  // article defaults. A class paper outside PAGE_PAPERS (tufte b5) carries its
+  // own custom size.
+  if (engine === 'xelatex' && !geometryPresent) {
+    const registers = classPageRegisters(preamble);
+    const custom = registers?.paper === 'custom' ? registers.customSize : null;
+    if (registers && !registers.diagnostics.length && (PAGE_PAPERS[registers.paper] || custom)) {
+      const mm = sp => (sp / 65536 * 25.4 / 72.27).toFixed(3) + 'mm';
+      return { paper: registers.paper, orientation: registers.orientation, margin: 'custom',
+        margins: { top: mm(registers.top), right: mm(registers.right),
+          bottom: mm(registers.bottom), left: mm(registers.left) },
+        ...(custom && { customSize: custom }) };
+    }
+  }
   const native = ams ? AMS_NATIVE_MARGINS[paper] : NATIVE_MARGINS[paper];
   if (!geometryPresent && orientation === 'portrait' && native) {
     const margins = { ...native };

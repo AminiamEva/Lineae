@@ -235,7 +235,7 @@ function heading(name, star, short, title, label, labelSource) {
   return {
     type: 'heading',
     attrs: {
-      level: name === 'part' || name === 'chapter' ? 1 : headingLevels().indexOf(name) + 1,
+      level: name === 'part' || name === 'chapter' || name === 'book' ? 1 : headingLevels().indexOf(name) + 1,
       // Keep the source command for heading numbering.  In book/report,
       // \section has level 2 but must still be treated as a section, not a
       // subsection, when the outline builds 1.1 / A.1 numbers.
@@ -1317,13 +1317,15 @@ export function importBlock(block, options={}) {
   if(/^\s*\\begin\{SCfigure\*?\}/.test(block)&&!sidecap.loaded)return rawNode(block);
   const image = parseImageBlock(block,true,{types:floatTypes,rotating,floatrow});
   if (image) return image;
-  const title = headingAt(text,0,headingBase);
+  const title = headingAt(text,0,headingBase,options.documentClass);
   if (title && title.end===text.length) return heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block);
   const declaration=counterDeclarationAt(text,0);
   if(declaration?.to===text.length)return {type:'counterDirective',attrs:{latex:declaration.latex}};
   if (text === '\\appendix') return {type:'appendixStart'};
-  const matter = /^\\(frontmatter|mainmatter|backmatter)$/.exec(text);
-  if (matter) return {type:'matterStart',attrs:{matter:matter[1].replace('matter','')||'main'}};
+  // \backmatter takes no star (memoir.cls:2761); only front/main matter do.
+  const matter = /^\\(frontmatter|mainmatter|backmatter)(\*?)$/.exec(text);
+  if (matter && !(matter[2] && matter[1] === 'backmatter'))
+    return {type:'matterStart',attrs:{matter:matter[1].replace('matter','')||'main', ...(matter[2] && {starred:true})}};
   if (text === '\\tableofcontents') return { type: 'tableOfContents' };
   if (text === '\\listoffigures') return { type: 'listOfFigures' };
   if (text === '\\listoftables') return { type: 'listOfTables' };
@@ -1578,12 +1580,14 @@ function splitParagraphs(block) {
   return parts;
 }
 
-export function structuralCommandAt(source,token,engine){
+export function structuralCommandAt(source,token,engine,documentClass){
   if(token.kind!=='command')return null;
+  // The tokenizer stops at the command name; front-/mainmatter take a star.
+  const star=source[token.end]==='*'?'*':'';
   const list=/^\\(tableofcontents|listoffigures|listoftables)$/.exec(token.value);
   const toc=Boolean(list);
-  const title=toc?null:headingAt(source,token.index,headingBase);
-  const structural=/^\\(?:appendix|frontmatter|mainmatter|backmatter|newpage|clearpage|cleardoublepage|pagebreak|hrule)$/.test(token.value);
+  const title=toc?null:headingAt(source,token.index,headingBase,documentClass);
+  const structural=/^\\(?:appendix|frontmatter\*?|mainmatter\*?|backmatter|newpage|clearpage|cleardoublepage|pagebreak|hrule)$/.test(token.value+star);
   const layout=/^\\(?:pagestyle|thispagestyle)\{[^{}]*\}|^\\(?:maketitle\b|mbox\{\})/.exec(source.slice(token.index));
   // Page-object state changes (pagecolor and background.sty's this-page
   // markers) are block-level like \thispagestyle, not ordinary text.
@@ -1597,8 +1601,8 @@ export function structuralCommandAt(source,token,engine){
         end:token.index+lineControl[0].length};
   }
   if(!toc&&!title&&!structural&&!layout&&!overlay)return null;
-  return {toc,list:list?.[1]??null,title,structural,layout:layout??overlay,
-    end:title?.end??(layout?token.index+layout[0].length:overlay?token.index+overlay[0].length:token.end)};
+  return {toc,list:list?.[1]??null,title,structural,layout:layout??overlay,value:token.value+star,
+    end:title?.end??(layout?token.index+layout[0].length:overlay?token.index+overlay[0].length:token.end+star.length)};
 }
 
 function importSegment(block,options,recordRange) {
@@ -1688,12 +1692,12 @@ function importSegment(block,options,recordRange) {
     }
     const declaration=counterDeclarationAt(block,token.index);
     if(declaration){appendText(cursor,token.index);append({type:'counterDirective',attrs:{latex:declaration.latex}});cursor=declaration.to;continue;}
-    const command=structuralCommandAt(block,token,options.engine);
+    const command=structuralCommandAt(block,token,options.engine,options.documentClass);
     if(!command)continue;
-    const {toc,title,structural,layout,end}=command;
+    const {toc,title,structural,layout,value,end}=command;
     appendText(cursor,token.index);
     if (toc) append(importBlock(token.value,options));
-    else if(structural)append(importBlock(token.value,options));
+    else if(structural)append(importBlock(value,options));
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
     else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource) ?? rawNode(block.slice(token.index,title.end)),null,token.index);
     cursor = end;
