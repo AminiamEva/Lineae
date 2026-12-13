@@ -5,7 +5,7 @@ import {nativeEditMetrics,textBoundary} from './native-edit-metrics.mjs';
 import {snapshotDraft} from './native-draft-ink.mjs';
 import {cellPoint,editingBlock,tableAnchor,tableFor} from './native-table-edit.mjs';
 import {changedTextblocks} from '../editor/changed-textblocks.mjs';
-import {markCenter,paragraphEndMarker} from '../editor/paragraph-marks.mjs';
+import {emptyParagraphMarkX,markCenter,paragraphEndMarker,paragraphMarkAlignment} from '../editor/paragraph-marks.mjs';
 
 // The document model and the IME always own the same mounted editable node.
 // The paper owns confirmed pixels. A dirty paragraph temporarily owns its ink
@@ -35,7 +35,9 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       if(!sheet || sheet.dataset.paintRevision!==String(revision) || !matches(owner,element))continue;
       kept.add(element);
       const style=getComputedStyle(element),size=parseFloat(style.fontSize)*scale;
-      const indent=(parseFloat(style.textIndent)||0)*scale;
+      const align=paragraphMarkAlignment(element,style);
+      const aligned=align==='center'||align==='right';
+      const indent=aligned?0:(parseFloat(style.textIndent)||0)*scale;
       let group=paragraphMarks.get(element);
       if(!group){
         group=document.createElement('div');
@@ -46,7 +48,10 @@ export function nativeParagraphOverlay(editor, panel, pages, framePending, selec
       }
       if(group.parentElement!==sheet)sheet.append(group);
       group.className=blank?'native-blank-marks':'native-paragraph-marks';
-      group.style.left=(blank?row.origin:row.right)*100+'%';
+      if(blank&&aligned){
+        const bounds=element.getBoundingClientRect(),canvas=sheet.getBoundingClientRect();
+        group.style.left=(emptyParagraphMarkX(bounds.left,bounds.right,align,bounds.left)-canvas.left)+'px';
+      }else group.style.left=(blank?row.origin:row.right)*100+'%';
       group.style.top='calc('+row.baseline*100+'% + '+markCenter(0,size)+'px)';
       const stroke=group.firstChild,end=group.lastChild;
       stroke.hidden=!blank || indent<=6*scale;

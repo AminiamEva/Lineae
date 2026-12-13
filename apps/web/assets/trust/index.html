@@ -4,6 +4,8 @@
 <title>Lineae</title>
 <link rel="stylesheet" href="../brand/theme.css">
 <style>
+  html { scrollbar-width: none; }
+  html::-webkit-scrollbar { display: none; }
   body {
     margin: 0;
     background: var(--lineae-raised);
@@ -13,18 +15,18 @@
     flex-direction: column;
     min-height: 100vh;
   }
-  main { padding: 22px 24px; flex: 1; }
+  main { padding: 16px 20px; flex: 1; }
   h1 { display: flex; align-items: center; gap: 12px; font-size: 17px; margin: 0 0 12px; }
   p { margin: 0; color: var(--lineae-muted); }
   footer {
     display: flex;
     justify-content: flex-end;
-    gap: 10px;
-    padding: 14px 24px;
+    gap: 8px;
+    padding: 8px 20px;
     border-top: 1px solid var(--lineae-divider);
     background: var(--lineae-panel);
   }
-  button { border: 0; border-radius: 7px; min-width: 84px; padding: 7px 14px; font: inherit;
+  button { border: 0; border-radius: 7px; min-width: 64px; padding: 4px 10px; font: 13px/1.4 system-ui, sans-serif;
     color: inherit; background: var(--lineae-control); }
   button:focus-visible { outline: 2px solid var(--lineae-focus); outline-offset: 2px; }
   button:hover { background: var(--lineae-divider); }

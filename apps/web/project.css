@@ -1,4 +1,4 @@
-#project-explorer {position:fixed;left:0;top:var(--tex-toolbar-bottom,125px);bottom:var(--document-status-clearance);width:230px;padding:12px;box-sizing:border-box;overflow:auto;z-index:11;background:var(--lineae-panel);border-right:1px solid var(--lineae-divider);font-size:12px}
+#project-explorer {position:fixed;left:0;top:var(--tex-toolbar-bottom,125px);bottom:var(--document-status-clearance);padding:12px;box-sizing:border-box;overflow:auto;z-index:11;background:var(--lineae-panel);border-right:1px solid var(--lineae-divider);font-size:12px}
 #project-explorer[hidden] {display:none}
 #project-explorer strong {display:block;overflow-wrap:anywhere;margin-bottom:12px}
 .project-actions {display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px}
@@ -11,8 +11,9 @@
 .project-file-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #project-explorer details {padding-left:10px}
 #project-explorer summary {cursor:pointer;padding:5px 0}
-body.project-visible main {margin-left:230px}
-body.project-visible .tex-workspace,body.project-visible .tex-workspace.is-expanded {left:230px;width:auto}
+body:is(.project-visible,.project-search-visible) {--sidebar-width:var(--project-rail-width);}
+body:is(.project-visible,.project-search-visible) main {margin-left:var(--sidebar-width)}
+body:is(.project-visible,.project-search-visible) .tex-workspace {left:var(--sidebar-width);width:auto}
 .document-status {z-index:12}
 @media(prefers-reduced-motion:no-preference) {
   body > main,.tex-workspace {transition:margin-left .15s ease,left .15s ease}
@@ -28,8 +29,7 @@ body.project-visible .tex-workspace,body.project-visible .tex-workspace.is-expan
 }
 #project-open {white-space:nowrap;flex-shrink:0}
 @media(max-width:600px) {.document-status{gap:3px}.document-status button{white-space:nowrap;flex-shrink:0}.document-status span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
-@media(max-width:600px) {#project-explorer{width:150px;padding:6px}body.project-visible main{margin-left:150px}body.project-visible .tex-workspace,body.project-visible .tex-workspace.is-expanded{left:150px}}
-@media print {#project-explorer{display:none!important}body.project-visible main{margin-left:0}}
+@media print {#project-explorer,#project-search{display:none!important}body:is(.project-visible,.project-search-visible) main{margin-left:0}}
 
 /* AminiamEva project shell and independent navigation sections. */
 .project-tree {min-width:0;}
@@ -81,7 +81,7 @@ body.project-visible header {z-index:13;}
 .document-page .ProseMirror>[data-project-region]>h1+h2,.document-page .ProseMirror>[data-project-region]>h2+h3 {margin-top:0;}
 .document-page .ProseMirror>[data-project-region]>.math-display:first-child {margin-top:0;}
 @media(max-width:600px) {
-  #project-explorer {width:150px;padding:66px 6px 6px;}
+  #project-explorer {padding:66px 6px 6px;}
   #project-explorer>.project-actions {top:66px;}
   #project-explorer>strong {padding-right:0;}
   .project-actions button {max-width:56px;overflow:hidden;}
@@ -135,17 +135,14 @@ body.project-visible header {z-index:13;}
 .project-file-separator {position:absolute;height:0;border-top:1px solid var(--lineae-divider);opacity:.7;pointer-events:none;}
 
 /* Global / project search sidebar. */
-:root {--project-search-width:300px;}
-#project-search {position:fixed;left:0;top:0;bottom:var(--document-status-clearance);width:var(--project-search-width);display:flex;flex-direction:column;gap:8px;padding:76px 12px 12px;box-sizing:border-box;overflow:hidden;z-index:11;background:var(--lineae-panel);border-right:1px solid var(--lineae-divider);font-size:12px;}
+:root {--project-rail-width:230px;}
+@media(max-width:600px) {:root{--project-rail-width:min(220px,55vw);}}
+#project-search {position:fixed;left:0;top:0;bottom:var(--document-status-clearance);display:flex;flex-direction:column;gap:8px;padding:76px 12px 12px;box-sizing:border-box;overflow:hidden;z-index:11;background:var(--lineae-panel);border-right:1px solid var(--lineae-divider);font-size:12px;}
 #project-search[hidden] {display:none;}
-body.project-search-visible main {margin-left:var(--project-search-width);}
-body.project-search-visible .tex-workspace,body.project-search-visible .tex-workspace.is-expanded {left:var(--project-search-width);width:auto;}
 body.project-search-visible header {z-index:13;}
-.project-search-head {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;}
-.project-search-title {font-size:12px;line-height:24px;}
 .project-search-close {display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent;color:inherit;font-size:20px;line-height:1;}
 .project-search-close:hover {background:var(--lineae-hover);}
-.project-search-form {display:flex;align-items:stretch;gap:6px;}
+.project-search-form {display:flex;align-items:center;gap:6px;}
 .project-search-input {flex:1;min-width:0;padding:6px 8px;border:1px solid var(--lineae-border);border-radius:6px;background:var(--lineae-field);color:inherit;font:inherit;}
 .project-search-input:focus {outline:2px solid var(--lineae-focus);outline-offset:1px;}
 .project-search-submit {flex:none;padding:6px 13px;border:1px solid var(--lineae-border);border-radius:6px;background:var(--lineae-brand);color:var(--lineae-on-brand);font:600 12px/1 system-ui;cursor:pointer;}
@@ -168,7 +165,7 @@ body.project-search-visible header {z-index:13;}
 .project-search-text mark {background:var(--lineae-selected);color:inherit;border-radius:2px;}
 #project-search-toggle {display:grid;place-items:center;padding:2px;background:transparent;box-shadow:none;}
 #project-search-toggle svg {width:15px;height:15px;}
-@media(max-width:600px) {:root{--project-search-width:220px;}#project-search{padding:66px 6px 6px;}#project-search .project-search-hit{grid-template-columns:26px minmax(0,1fr);}}
+@media(max-width:600px) {#project-search{padding:66px 6px 6px;}#project-search .project-search-hit{grid-template-columns:26px minmax(0,1fr);}}
 
 /* Add files dialog. */
 .add-files-overlay {position:fixed;inset:0;z-index:1700;display:flex;align-items:center;justify-content:center;background:var(--lineae-scrim);}
@@ -224,9 +221,7 @@ body.project-search-visible header {z-index:13;}
 }
 
 /* Keep the navigation panel below the measured toolbar on either platform. */
-#project-search,#project-explorer { top:calc(var(--tex-toolbar-bottom,100px) + 3px); bottom:calc(var(--document-status-clearance) + 4px); left:5px; padding:9px; border:1px solid var(--lineae-divider); border-radius:10px; }
-#project-search { width:calc(var(--project-search-width) - 10px); }
-#project-explorer { width:calc(var(--sidebar-width,230px) - 10px); }
+#project-search,#project-explorer { top:calc(var(--tex-toolbar-bottom,106px) - 4px); bottom:calc(var(--document-status-clearance) - 2px); left:5px; width:calc(var(--project-rail-width) - 10px); padding:9px; border:1px solid var(--lineae-divider); border-radius:10px; }
 #project-explorer>.project-actions { top:9px; }
 html[data-full-web-ribbon] header:not([data-desktop-chrome]) { inset-inline:10px; }
 html[data-full-web-ribbon] header:not([data-desktop-chrome]) .floating-toolbar { width:100%; max-width:none; transform:none; }

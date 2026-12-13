@@ -281,7 +281,11 @@ export function serialize(node) {
         (content || (node.attrs?.blankLine === true ? '\\strut{}' :
           node.attrs?.blankLine ? '\\vspace{'+node.attrs.blankLine+'\\baselineskip}' : ''));
       const command={left:'raggedright',right:'raggedleft',center:'centering',justify:'justifying'}[node.attrs?.align];
-      if (command) body='{\\'+command+' '+body+'\\par}';
+      if (command) {
+        // An aligned empty paragraph still needs a typeset line for LuaLaTeX's page.
+        if (!content && !node.attrs?.blankLine) body+='\\strut{}';
+        body='{\\'+command+' '+body+'\\par}';
+      }
       const lineSpacing=Number(node.attrs?.lineSpacing);
       if (lineSpacing && lineSpacing!==1) body='{\\linespread{'+lineSpacing+'}\\selectfont '+body+'\\par}';
       const spaceBefore=node.attrs?.spaceBefore, spaceAfter=node.attrs?.spaceAfter;

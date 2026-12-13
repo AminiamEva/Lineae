@@ -27,6 +27,7 @@ const style=node=>{
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   try{
     await page.addInitScript(({files})=>{
+      Object.defineProperty(navigator,'platform',{value:'MacIntel'});
       const bytes=Object.fromEntries(Object.entries(files).map(([name,text])=>[name,Array.from(new TextEncoder().encode(text))]));
       window.lineaeProject={async open(){return {name:'Global Search Style',root:'global-search-style',
         list:async()=>[{path:'main.tex',kind:'file'},{path:'other.tex',kind:'file'},{path:'chapters',kind:'directory'},{path:'chapters/one.tex',kind:'file'}],
@@ -62,18 +63,32 @@ const style=node=>{
     const searchHit=page.locator('.project-search-hit').first();
     await searchHit.waitFor();
     const panel=await page.locator('#project-search').evaluate(style);
-    const title=await page.locator('.project-search-title').evaluate(style);
     const group=await page.locator('.project-search-group').first().evaluate(style);
     const groupHeader=await page.locator('.project-search-file').first().evaluate(style);
     const hit=await searchHit.evaluate(style);
 
     assert.equal(panel.padding,await page.locator('#project-explorer').evaluate(el=>getComputedStyle(el).padding),'Search rail uses the file-tree padding');
     await page.locator('#project-search').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
-    const searchBounds=await page.locator('#project-search').boundingBox();
-    const toolbarBounds=await page.locator('.floating-toolbar').boundingBox();
-    assert.ok(searchBounds.x>0&&searchBounds.y>toolbarBounds.y+toolbarBounds.height,'Search has clearance from the edge and toolbar');
-    assert.equal(title.fontSize,'12px','Search title uses the file-tree title size');
-    assert.equal(title.lineHeight,'24px','Search title uses the file-tree title line height');
+    async function verifyRailBounds(selector) {
+      const rail=await page.locator(selector).boundingBox();
+      const toolbar=await page.locator('.floating-toolbar').boundingBox();
+      const status=await page.locator('.document-status').boundingBox();
+      const top=rail.y-toolbar.y-toolbar.height;
+      const bottom=status.y-rail.y-rail.height;
+      assert.ok(top>=2&&top<3,`Rail starts just below the toolbar (${top}px)`);
+      assert.ok(bottom>=0&&bottom<=3,`Rail ends just above the status bar (${bottom}px)`);
+    }
+    await verifyRailBounds('#project-search');
+    assert.equal(await page.locator('#project-search strong').count(),0,'Search omits the redundant heading');
+    const close=page.locator('.project-search-form > .mac-window-close');
+    assert.deepEqual(await close.evaluate(el=>[el,getComputedStyle(el,'::before')].map(item=>{
+      const style=item===el?getComputedStyle(el):item;
+      return [style.boxShadow,style.borderTopWidth];
+    })),[['none','0px'],['none','0px']]);
+    const closeBounds=await close.boundingBox();
+    const inputBounds=await page.locator('.project-search-input').boundingBox();
+    assert.ok(closeBounds.x<inputBounds.x&&Math.abs(closeBounds.y+closeBounds.height/2-inputBounds.y-inputBounds.height/2)<1,
+      'The red close button and search field share one row');
     assert.deepEqual({fontSize:groupHeader.fontSize,fontWeight:groupHeader.fontWeight,padding:groupHeader.padding},
       {fontSize:treeHeader.fontSize,fontWeight:treeHeader.fontWeight,padding:treeHeader.padding},'Search file headers match sidebar section summaries');
     assert.equal(group.borderTopWidth,treeSectionStyle.borderTopWidth,'Search groups use the sidebar section top rule');
@@ -100,6 +115,19 @@ const style=node=>{
     await page.locator('#project-toggle').click();
     assert.equal(await page.locator('#project-search').isVisible(),false);
     assert.equal(await page.locator('#project-explorer').isVisible(),true);
+    await verifyRailBounds('#project-explorer');
+    for (const width of [1200, 480]) {
+      await page.setViewportSize({width,height:900});
+      const railGeometry=(selector)=>page.locator(selector).evaluate(async panel=>{
+        const editor=document.querySelector('main');
+        await Promise.allSettled([...panel.getAnimations(),...editor.getAnimations()].map(animation=>animation.finished));
+        return [panel.getBoundingClientRect().width,getComputedStyle(editor).marginLeft];
+      });
+      const treeGeometry=await railGeometry('#project-explorer');
+      await page.locator('#project-search-toggle').click();
+      assert.deepEqual(await railGeometry('#project-search'),treeGeometry,'Both rails reserve the same space');
+      await page.locator('#project-toggle').click();
+    }
     assert.deepEqual(errors,[],'No page errors');
     console.log('PASS global search sidebar styles match the file tree');
   } finally {await browser.close();server.close();}

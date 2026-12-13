@@ -1,5 +1,5 @@
 import { createCaretMotion, measurePage } from './caret-motion.js';
-import {markCenter} from './paragraph-marks.mjs';
+import {emptyParagraphMarkX,markCenter,paragraphMarkAlignment} from './paragraph-marks.mjs';
 import {nativeEditMetrics,textBoundary} from '../ui/native-edit-metrics.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -402,7 +402,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       if(bounds.bottom<visibleTop || bounds.top>visibleBottom || bounds.right<0 || bounds.left>width)continue;
       const previous=blockMarks.get(block);
       const geometry=[zoom,width,bounds.left,bounds.top,bounds.right,bounds.bottom,
-        Math.max(bounds.top,visibleTop),Math.min(bounds.bottom,visibleBottom)].join('|');
+        Math.max(bounds.top,visibleTop),Math.min(bounds.bottom,visibleBottom),block.getAttribute('data-align'),block.getAttribute('data-tex-align')].join('|');
       if(previous && measured.get(block)===geometry){
         nextBlocks.set(block,previous);
         continue;
@@ -411,7 +411,9 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       if (block.tagName==='P') {
         const style=getComputedStyle(block);
         const lineHeight=Number.parseFloat(style.lineHeight)||20;
-        const indent=Number.parseFloat(style.textIndent)||0;
+        const align=paragraphMarkAlignment(block,style);
+        const aligned=align==='center'||align==='right';
+        const indent=aligned?0:Number.parseFloat(style.textIndent)||0;
         const tail=paragraphTail(block,range);
         const rect=tail && local(tail.rect);
         let y=bounds.top+lineHeight/2, endY=rect?(rect.top+rect.bottom)/2:y;
@@ -431,12 +433,13 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
             bounds.top+(parseFloat(style.paddingTop)||0)+fontMetrics(block).aboveLine,size);
           const first=textBoundary(block,0);
           y=center(first);
-          if(first && !hybrid)indentEnd=(first.x-pageRect.left)/zoom;
+          if(first && !hybrid && !aligned)indentEnd=(first.x-pageRect.left)/zoom;
           const length=editor.state.doc.resolve(editor.view.posAtDOM(block,0)).parent.content.size;
           const endPoint=textBoundary(block,length);
           endY=center(endPoint);
           if(endPoint && !trailingMargin)endX=(endPoint.x-pageRect.left)/zoom;
         }
+        if(!rect)endX=emptyParagraphMarkX(bounds.left,bounds.right,align,endX);
         const mark=shape('text',{
           // The caret keeps its screen width when the paper is zoomed out.
           x:endX+Math.max(3,5/zoom),
@@ -449,7 +452,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
         });
         mark.textContent='¶';
         marks.append(mark);
-        if((indent>0 || marginIndent>0) && indentEnd>indentStart+6) {
+        if(!aligned && (indent>0 || marginIndent>0) && indentEnd>indentStart+6) {
           const end=indentEnd-4;
           marks.append(shape('line',{x1:indentStart+2,y1:y,x2:end,y2:y,stroke:color,'stroke-width':1}));
           marks.append(shape('line',{x1:end,y1:y-3,x2:end,y2:y+3,stroke:color,'stroke-width':1}));
@@ -689,7 +692,7 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
     }
     scheduleLayout();
   });
-  contentObserver.observe(paper,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','data-indent-level']});
+  contentObserver.observe(paper,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','data-indent-level','data-align','data-tex-align']});
   contentObserver.observe(page,{attributes:true,attributeFilter:['style','hidden','data-caret-motion'],childList:true});
   editor.on('destroy',()=>{
     listeners.abort();

@@ -40,7 +40,7 @@ button,.open { border-radius:var(--ui-button-radius,9px); }
   border-radius:var(--ui-button-radius,9px);
 }
 
-:is([data-ui-control=icon-button],.ribbon-tab-row > button,.tex-actions > button,.tex-rich-actions > button,.document-status button:has(> .ui-icon:only-child),.ribbon .rb-small,.text-float-toolbar button,.math-float-toolbar button:where(:not(.mft-swatch,.mft-color-custom)),.project-search-close,.add-files-close) {
+:is([data-ui-control=icon-button],.ribbon-tab-row > button,.tex-actions > button,.tex-rich-actions > button,.document-status button:has(> .ui-icon:only-child),.ribbon .rb-small,.text-float-toolbar button,.math-float-toolbar button:where(:not(.mft-swatch,.mft-color-custom)),.project-search-close,.add-files-close):where(:not(.mac-window-close)) {
   border-radius:var(--ui-icon-button-radius,8px);
   background:var(--ui-icon-fill,var(--lineae-control));
   box-shadow:var(--ui-icon-shadow,inset 0 0 0 1px var(--ui-light-edge));

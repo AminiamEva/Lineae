@@ -247,7 +247,7 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.equal(await launchAction('confirm').innerText(),'Open');
   await checkActionWidths();
   await desktop.evaluate(()=>localStorage.removeItem('lineae:recent-documents:v1'));
-  assert.equal(startGeometry.height,46,'Desktop Start Page gives the caption controls more vertical room');
+  assert.equal(startGeometry.height,52,'Desktop Start Page gives the caption controls more vertical room');
   const startMinimize=startDialog.getByRole('button',{name:'Minimize',exact:true});
   await startMinimize.click();
   assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
@@ -264,6 +264,11 @@ async function templateCards(container,selector='[data-template-id]'){
   assert.equal(await caption.locator('.desktop-file-title + .ribbon-tab-row .ribbon-tabs[data-pill]').count(),1);
   await verifyCaptionLayout();
   const desktopRibbon=desktop.locator('header[data-desktop-chrome] .ribbon');
+  await desktop.setViewportSize({width:1720,height:900});
+  const openGallery=desktopRibbon.locator('.home-ribbon[data-collapsed-groups="0"] [data-ribbon-group=styles]');
+  await openGallery.waitFor();
+  assert.equal((await openGallery.boundingBox()).width,230,'Styles keep their default width on a wide desktop toolbar');
+  await desktop.setViewportSize({width:1280,height:900});
   for(const colorScheme of ['light','dark']){
     await desktop.emulateMedia({colorScheme});
     await desktop.waitForFunction(scheme=>document.documentElement.dataset.theme===scheme,colorScheme);
@@ -274,7 +279,7 @@ async function templateCards(container,selector='[data-template-id]'){
       const shell=getComputedStyle(ribbon,'::before');
       return {
         continuous:getComputedStyle(header).backgroundColor===getComputedStyle(document.documentElement).backgroundColor,
-        detached:commands.top-caption.bottom>=0 && commands.top-caption.bottom<=5 && commands.left>0 && commands.right<innerWidth,
+        detached:Math.abs(commands.top-caption.bottom)<1 && commands.left>0 && commands.right<innerWidth,
         centered:Math.abs(ribbon.querySelector('.ribbon-tab-row').getBoundingClientRect().y+
           ribbon.querySelector('.ribbon-tab-row').getBoundingClientRect().height/2-(caption.y+caption.height/2))<1,
         sharedHeight:Math.abs(caption.height-startHeight)<1,
