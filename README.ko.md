@@ -3,7 +3,7 @@
 <h3 align="center">LaTeX 문서를 화면에서 바로 편집하세요</h3>
 <p align="center">오픈소스 WYSIWYG LaTeX 편집기</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/">온라인 체험</a> · <a href="https://github.com/AminiamEva/Lineae/releases">다운로드</a> · <a href="https://github.com/AminiamEva/Lineae/issues">문제 신고</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/homepage/">공식 웹사이트</a> · <a href="https://lineae.aminiam.com/docs/">사용 설명서</a> · <a href="https://lineae.aminiam.com/">온라인 체험</a> · <a href="https://github.com/AminiamEva/Lineae/releases">다운로드</a> · <a href="https://github.com/AminiamEva/Lineae/issues">문제 신고</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -37,15 +37,15 @@ LaTeX로 논문을 쓰다 보면 수식이나 그림의 배치를 확인하기 �
 
 <p align="center"><img src="docs/media/math-editing.webp" alt="수식 편집" width="100%"></p>
 
-### 문서와 소스 코드
+### 네이티브 LaTeX와 소스 보존
 
-문서 보기, 소스 보기, 분할 보기를 제공합니다. 기존 `.tex` 파일을 열어 지원되는 부분을 화면에서 편집할 수 있습니다. 아직 지원하지 않는 구문은 가능한 한 원본 코드로 남겨 직접 수정할 수 있도록 합니다.
+네이티브 `.tex` 파일을 문서, 소스 및 분할 보기에서 편집합니다. 지원되는 시각적 편집은 국소적인 소스 패치로 변경하지 않은 텍스트, 주석, 공백 및 명령 표기를 보존합니다.
 
 <p align="center"><img src="docs/media/source-switching.webp" alt="문서와 소스 코드" width="100%"></p>
 
-### 조판 정확도
+### 실시간 편집과 TeX 조판
 
-글꼴, 간격, 수식 배치, 줄바꿈, 페이지 나눔은 실제 TeX 컴파일 결과를 기준으로 합니다. 편집 속도를 유지하면서 결과물에 가까운 화면을 표시할 수 있도록 렌더링 구조를 개선하고 있습니다.
+편집 내용을 즉시 조판에 반영하며 TeX 출력을 기준으로 사용합니다. 하이브리드 렌더링 구조는 조판 정보를 비동기적으로 가져옵니다.
 
 <p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="조판 정확도" width="100%"></p>
 
@@ -63,6 +63,14 @@ TikZ 코드를 작성하며 그림을 미리 볼 수 있고, CircuiTikZ의 그�
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="프로젝트 관리" width="100%"></p>
 
+### 템플릿과 작업 공간
+
+내장 라이브러리는 로컬 썸네일과 다국어 템플릿을 제공합니다. 데스크톱 시작 화면에서 새 문서, 최근 문서 및 기존 프로젝트를 열 수 있습니다.
+
+## 관련 편집기 비교
+
+[기능 비교표(영어)](README.md#comparison-with-related-editors)
+
 ## 시작하기
 
 **웹 버전：** [lineae.aminiam.com](https://lineae.aminiam.com/)
@@ -73,15 +81,15 @@ TikZ 코드를 작성하며 그림을 미리 볼 수 있고, CircuiTikZ의 그�
 
 ## 아키텍처
 
-문서 편집에는 ProseMirror, 수식 입력에는 MathLive를 사용합니다. LaTeX 파싱 및 직렬화 모듈은 편집기의 문서 모델과 .tex 파일을 연결합니다. 렌더링은 TeX 엔진의 조판 정보를 활용하면서 편집 중 응답 속도를 유지할 수 있도록 설계하고 있습니다.
+편집, 소스 동기화, 조판, 애플리케이션의 네 계층으로 구성됩니다. 구조화된 편집, LaTeX 파싱과 국소 패치, 비동기 조판을 분리하며 웹과 데스크톱에서 편집기를 공유합니다.
 
-[편집기 아키텍처](docs/EDITOR_ARCHITECTURE.md) · [엔진 선택](docs/dual-engine/ENGINE_RESOLUTION.md) · [정확도와 한계](docs/dual-engine/ACCURACY_MATRIX.md) · [문헌 API](docs/bib-engine/API.md)
+[엔진 선택](docs/dual-engine/ENGINE_RESOLUTION.md) · [정확도와 한계](docs/dual-engine/ACCURACY_MATRIX.md) · [문헌 API](docs/bib-engine/API.md)
 
 ## 개발 현황
 
-아직 초기 개발 단계입니다. 복잡한 패키지나 사용자 정의 매크로는 소스 코드를 직접 수정해야 할 수 있으며, 화면에서 편집한 내용이 기존 코드와 다른 형태로 저장될 수도 있습니다. 현재는 조판 정확도, 편집 안정성, 원본 코드 보존을 중점적으로 개선하고 있습니다. 모든 문서를 손실 없이 불러오고 편집하고 저장할 수 있는 단계는 아닙니다.
+현재 개발 과제는 무손실 왕복 편집, 비동기 조판 보정, TeX 엔진 및 패키지 호환성, 데스크톱 안정화, 실시간 공동 편집입니다.
 
-[구현 로드맵](docs/IMPLEMENTATION_ROADMAP.md) · [릴리스](https://github.com/AminiamEva/Lineae/releases)
+[릴리스](https://github.com/AminiamEva/Lineae/releases)
 
 ## 로컬 빌드
 
@@ -91,25 +99,9 @@ Node.js, npm을 설치한 뒤 다음 명령을 실행하세요.
 git clone https://github.com/AminiamEva/Lineae.git
 cd Lineae
 npm ci
-npm run build
-```
-
-MathLive 리소스를 설치합니다.
-
-```sh
-archive="$(npm pack mathlive@0.108.0 --silent)"
-mkdir -p apps/web/vendor/mathlive
-tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
-rm "$archive"
-```
-
-TikZ 실행에 필요한 파일을 설치합니다.
-
-```sh
+npm run vendor:mathlive
 npm run vendor:tikz
-```
-
-```sh
+npm run build
 npm start
 ```
 
@@ -125,10 +117,9 @@ npm start
 
 ## 라이선스
 
-별도 명시가 없는 한 [AGPL-3.0-only](LICENSE)로 배포됩니다. 타사 구성 요소에는 각자의 라이선스가 적용됩니다. CircuiTikZ 편집기는 [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer)를 기반으로 하며 브라우저의 TikZ 미리보기에는 [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm)을 사용합니다.
+별도 명시가 없는 한 [AGPL-3.0-only](LICENSE)로 배포됩니다. 타사 구성 요소는 각자의 라이선스를 따릅니다. [타사 고지](THIRD_PARTY_NOTICES.md)를 참조하세요.
 
 ## 기여자
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="기여자"></a>
 
-기여자 목록은 [contrib.rocks](https://contrib.rocks)에서 생성했습니다.
