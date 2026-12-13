@@ -3,7 +3,7 @@
 <h3 align="center">LaTeX без постоянного переключения на PDF</h3>
 <p align="center">Визуальный редактор LaTeX с открытым исходным кодом</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/">Попробовать онлайн</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Скачать</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Сообщить о проблеме</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/homepage/">Официальный сайт</a> · <a href="https://lineae.aminiam.com/docs/">Документация</a> · <a href="https://lineae.aminiam.com/">Попробовать онлайн</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Скачать</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Сообщить о проблеме</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -37,15 +37,15 @@
 
 <p align="center"><img src="docs/media/math-editing.webp" alt="Редактор формул" width="100%"></p>
 
-### Документ и исходный код
+### Нативный LaTeX и сохранение исходного кода
 
-Есть три режима: визуальный редактор, исходный код и обе панели рядом. Можно открывать существующие файлы `.tex` и редактировать поддерживаемые конструкции в визуальном режиме. Код, который редактор пока не понимает, по возможности сохраняется для ручного редактирования.
+Редактируйте нативные файлы `.tex` в режимах документа, исходного кода и разделённого экрана. Поддерживаемые визуальные правки вносят локальные изменения, сохраняя неизменённый текст, комментарии, пробелы и исходную запись команд.
 
 <p align="center"><img src="docs/media/source-switching.webp" alt="Документ и исходный код" width="100%"></p>
 
-### Точность вёрстки
+### Интерактивное редактирование и вёрстка TeX
 
-Шрифты, интервалы, расположение формул, разбиение на строки и страницы должны соответствовать результату компиляции TeX. Мы дорабатываем систему отображения, чтобы приблизиться к этому результату без ущерба для скорости редактирования.
+Вёрстка сразу реагирует на редактирование и использует результат TeX как эталон. Гибридная архитектура асинхронно получает данные вёрстки.
 
 <p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="Точность вёрстки" width="100%"></p>
 
@@ -63,6 +63,14 @@
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="Проекты из нескольких файлов" width="100%"></p>
 
+### Шаблоны и рабочая область
+
+Встроенная библиотека содержит многоязычные шаблоны и локальные миниатюры. Начальный экран настольной версии позволяет создавать документы и открывать недавние документы и существующие проекты.
+
+## Сравнение с другими редакторами
+
+[Таблица сравнения функций (на английском)](README.md#comparison-with-related-editors)
+
 ## Начало работы
 
 **Веб-версия:** [lineae.aminiam.com](https://lineae.aminiam.com/)
@@ -73,15 +81,15 @@
 
 ## Архитектура
 
-Для редактирования документа используется ProseMirror, для ввода формул — MathLive. Парсер и сериализатор LaTeX отвечают за преобразование между внутренней моделью документа и файлами .tex. Система отображения разрабатывается с расчётом на использование данных вёрстки от TeX без замедления редактора.
+Lineae разделяет четыре уровня: структурированное редактирование, синхронизацию исходного кода, вёрстку и приложение. Транзакции отделены от разбора LaTeX, локальных изменений и асинхронной вёрстки. Веб-версия и настольная версия используют общий редактор.
 
-[Архитектура редактора](docs/EDITOR_ARCHITECTURE.md) · [Выбор движка](docs/dual-engine/ENGINE_RESOLUTION.md) · [Точность и ограничения](docs/dual-engine/ACCURACY_MATRIX.md) · [API библиографии](docs/bib-engine/API.md)
+[Выбор движка](docs/dual-engine/ENGINE_RESOLUTION.md) · [Точность и ограничения](docs/dual-engine/ACCURACY_MATRIX.md) · [API библиографии](docs/bib-engine/API.md)
 
 ## Состояние проекта
 
-Проект находится на ранней стадии разработки. Для сложных пакетов и собственных макросов может потребоваться ручная правка исходного кода. После редактирования в визуальном режиме код может быть записан иначе, чем прежде. Сейчас мы уделяем основное внимание точности вёрстки, стабильности редактора и сохранению исходного кода. Открытие, редактирование и сохранение произвольного документа без потерь пока не гарантируется.
+Текущие приоритеты: обратимое редактирование без потерь, асинхронное согласование вёрстки, совместимость с движками и пакетами TeX, стабильность настольной версии и совместная работа в реальном времени.
 
-[План разработки](docs/IMPLEMENTATION_ROADMAP.md) · [Выпуски](https://github.com/AminiamEva/Lineae/releases)
+[Выпуски](https://github.com/AminiamEva/Lineae/releases)
 
 ## Локальная сборка
 
@@ -91,25 +99,9 @@
 git clone https://github.com/AminiamEva/Lineae.git
 cd Lineae
 npm ci
-npm run build
-```
-
-Установите файлы MathLive:
-
-```sh
-archive="$(npm pack mathlive@0.108.0 --silent)"
-mkdir -p apps/web/vendor/mathlive
-tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
-rm "$archive"
-```
-
-Установите зависимости TikZ:
-
-```sh
+npm run vendor:mathlive
 npm run vendor:tikz
-```
-
-```sh
+npm run build
 npm start
 ```
 
@@ -125,10 +117,9 @@ npm start
 
 ## Лицензия
 
-Если не указано иное, Lineae распространяется по [AGPL-3.0-only](LICENSE). Сторонние компоненты сохраняют собственные лицензии. Редактор CircuiTikZ адаптирован из [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer); предварительный просмотр TikZ в браузере использует [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm).
+Если не указано иное, Lineae распространяется по [AGPL-3.0-only](LICENSE). Сторонние компоненты сохраняют собственные лицензии; см. [уведомления о сторонних компонентах](THIRD_PARTY_NOTICES.md).
 
 ## Участники
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="Участники"></a>
 
-Список создан с помощью [contrib.rocks](https://contrib.rocks).
