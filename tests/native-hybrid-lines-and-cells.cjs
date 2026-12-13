@@ -76,7 +76,7 @@ module.exports=async function({page,doc,sheet,paperPoint,paintedSourceAfter,fram
       assert.equal(await doc.evaluate(el=>el.editor.state.selection.$head.parent.textContent),'');
       assert.equal(await countInk(clip),0,'A confirmed, subsequently deleted Q must not flash through the previous row');
     }finally{release();}
-    await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toMatch(/After\s+\\begin\{tabular\}/);
+    await expect.poll(()=>paintedSourceAfter(stamp),{timeout:90000}).toMatch(/After\\par\s+\\begin\{tabular\}/);
   }
   async function countInk(clip){
     const png=await page.screenshot({clip,scale:'css',caret:'hide'});
