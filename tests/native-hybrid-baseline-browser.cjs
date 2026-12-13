@@ -562,7 +562,7 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj',null,{timeout:60000});
     assert.equal(await doc.evaluate(el=>[...el.querySelectorAll('p')].filter(p=>p.textContent==='rj').length),initialCount+1);
-    assert.match(liveSource,/\\section\{\}\s+rj\s+2/);
+    assert.match(liveSource,/\\section\{\}\\par\s+rj\s+2/);
     assert.equal(await page.locator('.native-rich-caret').count(),1);
     assert.equal(await page.locator('.native-pending-prose,.native-draft-mask').count(),0);
     const saved=liveSource;
@@ -587,7 +587,7 @@ async function testDesktopDocument(browser, origin, initial) {
     await expect.poll(()=>page.locator('#native-tex-preview').getAttribute('data-split')).toBeNull();
     // Returning from Split can move the canvas and reset the scroll position.
     // Use a canvas-relative click so Playwright waits for a stable target.
-    const again=paperGlyph('rj!');
+    const again=paperGlyph('rj!\\par');
     await again.canvas.scrollIntoViewIfNeeded();
     const canvasBox=await again.canvas.boundingBox();
     assert.ok(canvasBox,'The target native canvas must be visible');
@@ -626,7 +626,7 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       !document.querySelector('.native-pending-prose') &&
       document.querySelector('.ProseMirror').editor.state.selection.$head.parent.textContent==='X中Y beta',null,{timeout:60000});
-    assert.match(liveSource,/rj! alpha\s+X中Y beta/);
+    assert.match(liveSource,/rj! alpha\\par\s+X中Y beta/);
     const beforeUndo=liveSource;
     const typedRevision=revision;
     let undos=0;
@@ -664,13 +664,13 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.press('Enter');
     await expect.poll(()=>paintedSourceAfter(beforeWrappedBreak),{timeout:60000,
       message:'Enter alone preserves the original physical lines and inserts a paragraph separator'}).toBe(
-        file.replace('alpha beta','alpha\r\n\r\n beta'));
+        file.replace('alpha beta','alpha\\par\r\n\r\n beta'));
     await page.keyboard.type('X');
     await cdp.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
     await cdp.send('Input.insertText',{text:'中'});await page.keyboard.type('Y');
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$head.parent.textContent==='X中Y beta gamma two words end',null,{timeout:60000});
-    assert.equal(liveSource,file.replace('alpha beta','alpha\r\n\r\nX中Y beta'),'Physical source lines and original emphasis survive a typed split');
+    assert.equal(liveSource,file.replace('alpha beta','alpha\\par\r\n\r\nX中Y beta'),'Physical source lines and original emphasis survive a typed split');
     await page.keyboard.press('End');
     await page.keyboard.press('Shift+Home');
     assert.deepEqual(await doc.evaluate(el=>{
