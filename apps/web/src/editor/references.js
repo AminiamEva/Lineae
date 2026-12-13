@@ -571,11 +571,16 @@ function createList(kind) {
           tocMeasureContext.font = style.font || [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
           const dot = leader.dataset.tocDot || '.';
           const dotWidth = tocMeasureContext.measureText(dot).width || fontSize;
+          // An unset separator means the class default (\@dotsep 4.5mu = .5em),
+          // not zero: \dotfill and the stock leaders keep that gap.
+          const sepEm = leader.dataset.tocSepEm != null ? Number(leader.dataset.tocSepEm) : .5;
           const advance = leader.dataset.tocAdvanceEm != null
             ? Number(leader.dataset.tocAdvanceEm) * fontSize
-            : dotWidth + (leader.dataset.tocSepEm != null ? Number(leader.dataset.tocSepEm) * fontSize : 0);
+            : dotWidth + sepEm * fontSize;
           if (!(advance > 0)) continue;
-          const count = Math.max(1, Math.floor((width + 0.5) / advance));
+          // Fill past the right edge and clip there, like TeX \leaders. A full
+          // floor leaves a row-dependent remainder and a ragged right edge.
+          const count = Math.max(2, Math.ceil(width / advance) + 1);
           const signature = `${count}|${advance.toFixed(3)}|${dot}`;
           if (leader.dataset.tocLeaderSignature === signature) continue;
           leader.dataset.tocLeaderSignature = signature;

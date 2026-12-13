@@ -74,8 +74,18 @@ async function readToc(page) {
         numwidth: row.style.getPropertyValue('--toc-numwidth'),
         paddingRight: Number.parseFloat(style.paddingRight),
         leaderDisplay: leaderStyle?.display ?? 'none',
+        leaderType: leader?.dataset.tocLeader ?? null,
         leaderWidth: leader ? leader.getBoundingClientRect().width : 0,
-        dotStep: Number.parseFloat(leaderStyle?.backgroundSize),
+        leaderRight: leader ? leader.getBoundingClientRect().right : 0,
+        leaderClipped: leader ? leader.scrollWidth > leader.clientWidth : false,
+        dotStep: (() => {
+          const dot = leader?.firstChild;
+          if (!dot || dot.nodeType !== Node.TEXT_NODE || dot.data.length < 2) return NaN;
+          const first = document.createRange(), second = document.createRange();
+          first.setStart(dot, 0); first.setEnd(dot, 1);
+          second.setStart(dot, 1); second.setEnd(dot, 2);
+          return second.getBoundingClientRect().left - first.getBoundingClientRect().left;
+        })(),
         fontSize: Number.parseFloat(style.fontSize),
         font: leaderStyle?.font,
         fontFamily: leaderStyle?.fontFamily,
@@ -147,6 +157,11 @@ async function run(browser, source, name) {
     assert.deepEqual([subsection.indent, subsection.numwidth, subsection.special], ['1.5em', '2.3em', false], 'article subsection params');
     assert.ok(subsection.leaderDisplay !== 'none' && subsection.leaderWidth > 0, 'article subsection has dotted leader');
     assertDotStep(subsection, 7.77988, '10pt article subsection');
+    const dotted = article.rows.filter(row => row.leaderType === 'dots' && row.leaderWidth > 0);
+    const leaderRights = dotted.map(row => row.leaderRight);
+    assert.ok(dotted.length >= 2 && Math.max(...leaderRights) - Math.min(...leaderRights) < 1,
+      'TOC leaders share the right edge: ' + JSON.stringify(leaderRights));
+    assert.ok(dotted.every(row => row.leaderClipped), 'TOC dot glyphs fill to and clip at the right edge');
     assert.ok(!subsection.bold, 'article subsection is not bold');
     assert.deepEqual([subsubsection.indent, subsubsection.numwidth], ['3.8em', '3.2em'], 'article subsubsection params');
     assert.ok(wrapped.lines > 1, 'long subsection title wraps');
