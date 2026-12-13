@@ -268,8 +268,19 @@ def build(site, payload, previous_sitemap):
 
     editor = site / "index.html"
     html = editor.read_text(encoding="utf-8")
+    root_metadata = []
     if not Page(html).metadata["robots"]:
-        html = html.replace("</head>", '  <meta name="robots" content="noindex, follow">\n</head>', 1)
+        root_metadata.append('<meta name="robots" content="noindex, follow">')
+    favicon = '<link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">'
+    if favicon not in html:
+        root_metadata.append(favicon)
+    if 'id="site-name-data"' not in html:
+        product = json.loads("".join(Page((site / "homepage/index.html").read_text(encoding="utf-8")).ld))
+        website = next(node for node in product["@graph"] if node["@type"] == "WebSite")
+        site_name = json.dumps({"@context": product["@context"], **website}, ensure_ascii=False)
+        root_metadata.append(f'<script type="application/ld+json" id="site-name-data">{site_name}</script>')
+    if root_metadata:
+        html = html.replace("</head>", "  " + "\n  ".join(root_metadata) + "\n</head>", 1)
         editor.write_text(html, encoding="utf-8")
     if Page(html).meta("robots") != "noindex, follow":
         raise ValueError("the editor route must remain crawlable with noindex")
