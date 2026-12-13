@@ -1807,7 +1807,7 @@ dependencies = [
 
 [[package]]
 name = "lineae"
-version = "0.2.9-d"
+version = "0.3.0"
 dependencies = [
  "cap-std",
  "cc",

@@ -1,6 +1,6 @@
 [package]
 name = "lineae"
-version = "0.2.9-d"
+version = "0.3.0"
 description = "Lineae offline LaTeX editor"
 authors = ["Lineae"]
 edition = "2021"
