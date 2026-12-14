@@ -1830,15 +1830,22 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
 
   let deferredLayout = false;
   let composingText = false;
+  let compositionRevision;
   let idleLayout=null;
-  let typingPosition=null,typingTimer;
+  let typingPosition=null,typingTimer,spacingFrame=0;
   function finishTyping(){
     if(typingPosition===null)return;
     clearTimeout(typingTimer);
+    cancelAnimationFrame(spacingFrame);
+    spacingFrame=0;
     typingPosition=null;
     schedule(true);
   }
   function deferTypingLayout(){
+    if(!composingText&&!spacingFrame)spacingFrame=requestAnimationFrame(()=>{
+      spacingFrame=0;
+      if(!composingText&&typingPosition!==null)paragraphLayout.refreshTypingSpacing(typingPosition);
+    });
     clearTimeout(typingTimer);
     typingTimer=setTimeout(finishTyping,1000);
   }
@@ -1850,11 +1857,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     typingPosition=$from.before();
     deferTypingLayout();
   },true);
-  editor.on('destroy',()=>clearTimeout(typingTimer));
-  editable.addEventListener('compositionstart', () => { composingText = true; }, true);
+  editor.on('destroy',()=>{clearTimeout(typingTimer);cancelAnimationFrame(spacingFrame);});
+  editable.addEventListener('compositionstart', () => {
+    compositionRevision=docRevision;
+    composingText=true;
+  }, true);
   function finishComposition(){
+    if(!composingText)return;
     composingText = false;
     if(typingPosition!==null){deferTypingLayout();return;}
+    // Switching input sources can end an empty composition. The current
+    // page plan is still valid unless a layout was blocked during preedit.
+    if(compositionRevision===docRevision&&!deferredLayout)return;
     if(longReport()&&editedPage!==null)schedule(true);
     else repaginate();
   }

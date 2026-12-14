@@ -33,6 +33,19 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
   const nativeWindow=desktop.isMac?null:desktop.windowControls;
   let controls;
   let relocalize;
+  let autosave;
+  if(desktop.isMac){
+    const label=document.createElement('label');
+    label.className='desktop-autosave';
+    autosave=document.createElement('input');
+    autosave.type='checkbox';
+    autosave.setAttribute('role','switch');
+    const text=document.createElement('span');
+    relocalize=()=>{text.textContent=label.title=t('自动保存','AutoSave');};
+    relocalize();
+    label.append(text,autosave);
+    file.prepend(label);
+  }
   if(nativeWindow) {
     controls=document.createElement('div');
     controls.className='desktop-window-controls';
@@ -92,5 +105,5 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
     }
     if(controls)(identity??end).append(controls);
   }
-  return {setTitle,relocalize,mountInStartPage};
+  return {setTitle,relocalize,mountInStartPage,autosave};
 }

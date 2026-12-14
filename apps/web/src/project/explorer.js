@@ -181,8 +181,8 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     sessions.opened?.(adapter);
     return seeded;
   }
-  async function save() {
-    const snapshot=await sessions.prepareSave();
+  async function save({automatic=false}={}) {
+    const snapshot=await sessions.prepareSave({automatic});
     if(!snapshot)return;
     sessions.clearFileConflict();
     const file = project.file(project.activeFileId);
@@ -428,7 +428,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if (dirty()) { event.preventDefault(); event.returnValue = ''; }
   });
   render();
-  return {get model(){return project;},get busy(){return busy;},get active() { return !!project; }, save:() => run(save),openFile:id=>run(()=>activate(id)),
+  return {get model(){return project;},get busy(){return busy;},get active() { return !!project; }, save:options => run(()=>save(options)),openFile:id=>run(()=>activate(id)),
     openProject:(intent=false,template=null)=>run(()=>open(intent,template),()=>false),
     close(beforeCommit) {
       if (busy) { sessions.error(t('请等待当前文件操作完成','Wait for the current file operation'));return false; }

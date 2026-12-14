@@ -603,8 +603,17 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
       editor.view.dispatch(state.tr.setStoredMarks(edge.end===origin.right?edge.insideMarks:edge.outsideMarks));
     });
   });
-  paper.addEventListener('focusin',()=>{scheduleCaret(null,true);scheduleMarks();},{signal});
+  paper.addEventListener('focusin',event=>{
+    if(event.target.matches('.math-inline math-field'))observer.observe(event.target);
+    scheduleCaret(null,true);
+    scheduleMarks();
+  },{signal});
   paper.addEventListener('focusout',event=>{
+    if(event.target.matches('.math-inline math-field')){
+      observer.unobserve(event.target);
+      measured.delete(event.target.closest('p'));
+      scheduleMarks();
+    }
     if (event.target===editor.view.dom) {
       composing=false;
       compositionOrigin=null;
@@ -678,7 +687,13 @@ export function installSpaceOverlay(editor, paper, { selectionFocus = null } = {
   paper.addEventListener('load',invalidateLayout,{capture:true,signal});
   document.fonts?.addEventListener('loadingdone',invalidateLayout,{signal});
   textCaret.watchPreferences(()=>scheduleCaret(),signal);
-  const observer=new ResizeObserver(scheduleLayout);
+  // MathLive changes its shadow content without resizing the paragraph box.
+  const observer=new ResizeObserver(entries=>{
+    for(const {target} of entries){
+      if(target.matches('math-field'))measured.delete(target.closest('p'));
+    }
+    scheduleLayout();
+  });
   observer.observe(page);
   observer.observe(editor.view.dom);
   // The browser can change the editable DOM during composition before a

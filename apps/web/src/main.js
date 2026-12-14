@@ -2398,6 +2398,26 @@ let hasSavedFile=false;
 let standaloneHadBom=false;
 let desktopTitleTimer;
 let sentDesktopTitle;
+let autosaveTarget,autosaveTimer;
+function scheduleAutosave(target,dirty){
+  const toggle=toolbarController.desktop?.autosave;
+  if(!toggle || toggle.disabled)return;
+  clearTimeout(autosaveTimer);
+  if(target!==autosaveTarget){
+    autosaveTarget=null;
+    toggle.checked=false;
+  }
+  if(!target || !toggle.checked || !dirty)return;
+  autosaveTimer=setTimeout(async()=>{
+    if(!toggle.checked || target!==(projectExplorer?.model??fileHandle) || replacingDocument ||
+        savingFile || projectExplorer?.busy || compositionActive || editor.view.composing ||
+        sourceView.composing || inlineBlockEditor || startPage?.open)return;
+    try{
+      const saved=await saveDocument(false,{automatic:true});
+      if(saved===false && target===autosaveTarget && document.querySelector('.file-conflict-actions'))toggle.checked=false;
+    }catch(error){toggle.checked=false;reportFileError(String(error.message??error));}
+  },1200);
+}
 function scheduleDesktopTitle(){
   const desktop=window.lineaeDesktop;
   if(!desktop)return;
@@ -2414,6 +2434,7 @@ function updateDesktopTitle(){
   const dirty=!atStart&&(project
     ? [...project.files.values()].some(file=>file.dirty)
     : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource);
+  scheduleAutosave(project??fileHandle,dirty);
   if(sentDesktopTitle?.name===name&&sentDesktopTitle.dirty===dirty)return;
   const requested={name,dirty};
   sentDesktopTitle=requested;
@@ -2648,7 +2669,11 @@ function changeEngine(choice) {
   scheduleEngine();
 }
 document.addEventListener('compositionstart',()=>{compositionActive=true;},true);
-document.addEventListener('compositionend',()=>{compositionActive=false;scheduleEngine();},true);
+document.addEventListener('compositionend',()=>{
+  compositionActive=false;
+  scheduleEngine();
+  if(autosaveTarget)scheduleDesktopTitle();
+},true);
 editor.on('update',scheduleEngine);
 const precisionStatus = document.createElement('span');
 precisionStatus.id = 'typesetting-precision';
@@ -2856,12 +2881,13 @@ function locateMissingCitation(missing) {
   sourceView.select(missing.start, missing.start + missing.key.length);
 }
 document.querySelector('#download').disabled=false;
-function confirmMathPlaceholders() {
+function confirmMathPlaceholders(automatic=false) {
   const text=sourceView.hidden?null:sourceView.value;
   let count=text?(text.match(/\\placeholder\{/g)?.length??0):0;
   if(text===null)editor.state.doc.descendants(node=>{
     if(['math','mathBlock'].includes(node.type.name))count+=(node.attrs.latex?.match(/\\placeholder\{/g)?.length??0);
   });
+  if(count&&automatic)return false;
   return !count || confirm(t(`仍有 ${count} 个公式占位符未填写；保存后这些位置将留空。是否继续？`,
     `${count} formula placeholders are unfinished and will be empty after saving. Continue?`));
 }
@@ -2965,14 +2991,14 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
   }
 }
 async function prepareExplicitSave(options={}) {
-  if (sourceView.composing || editor.view.composing || !confirmMathPlaceholders()) return null;
+  if (sourceView.composing || editor.view.composing || !confirmMathPlaceholders(options.automatic)) return null;
   if(sourceView.hidden)for(const field of editor.view.dom.querySelectorAll('math-field'))
     field.dispatchEvent(new Event('lineae-flush-math-input'));
   const readDraft=()=>sourceView.hidden ? source() : sourceView.value;
   const original=readDraft();
   const project=projectExplorer?.model;
   const input=project && projectFileKind==='tex' ? projectInputSource(project,project.activeFileId,original,activeEngine) : original;
-  const formatted=sourceView.indentOnSave && projectFileKind!=='bib' ? indentLatex(input) : null;
+  const formatted=!options.automatic && sourceView.indentOnSave && projectFileKind!=='bib' ? indentLatex(input) : null;
   const generation=documentGeneration;
   const isCurrentDocument=()=>generation===documentGeneration;
   const snapshot={
@@ -3035,7 +3061,7 @@ function reportSaveConflict(error,name,{copy,reload,retry}){
   }
   status.append(actions);
 }
-async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false}={}) {
+async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false,automatic=false}={}) {
   if(replacingDocument&&!duringReplacement)return false;
   if(inlineBlockEditor && !inlineBlockEditor.apply())return false;
   if(projectExplorer?.busy)return false;
@@ -3047,13 +3073,13 @@ async function saveDocument(saveAs=false,{duringReplacement=false,copyOnly=false
   savingFile=true;
   const progress=t('正在保存…','Saving…');
   saveProgress.textContent=progress;
-  saveProgress.hidden=false;
+  saveProgress.hidden=automatic;
   try {
     const projectSave=projectExplorer?.active&&!saveAs;
-    const snapshot=projectSave?null:await prepareExplicitSave();
+    const snapshot=projectSave?null:await prepareExplicitSave({automatic});
     if(!projectSave&&!snapshot)return false;
-    if(projectSave)return await projectExplorer.save();
-    return await writeDocument(snapshot,saveAs,!duringReplacement,copyOnly);
+    if(projectSave)return await projectExplorer.save({automatic});
+    return await writeDocument(snapshot,saveAs,!duringReplacement&&!automatic,copyOnly,automatic);
   }finally{
     savingFile=false;
     saveProgress.hidden=true;
@@ -3088,7 +3114,7 @@ async function isProjectFile(handle,project,path){
   catch(error){if(error?.name==='NotFoundError')return false;throw error;}
 }
 const chooseAnotherLocation=()=>t('副本需要不同的文件名或位置。','Choose a different name or location for the copy.');
-async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
+async function writeDocument(snapshot,saveAs,allowDownload,copyOnly,automatic=false) {
   const project=projectExplorer?.model;
   const name=filename.split('/').at(-1);
   const status=document.querySelector('#status');
@@ -3143,6 +3169,7 @@ async function writeDocument(snapshot,saveAs,allowDownload,copyOnly) {
     savedSource=snapshot.text;hasSavedFile=true;
     snapshot.commit();
     scheduleDesktopTitle();
+    if(automatic)return true;
     sourceView.refresh();
     const draft=sourceView.hidden?source():sourceView.value;
     showStatusNotice(status,draft===savedSource ? t('已保存','Saved') :
@@ -7850,6 +7877,22 @@ ribbon.append(tabs,files,home,insert,layoutGroup,tableGroup,formatGroup,referenc
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide:()=>sourceView.hidden?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
+const autosave=toolbarController.desktop?.autosave;
+autosave?.addEventListener('change',async()=>{
+  clearTimeout(autosaveTimer);
+  autosaveTarget=null;
+  if(!autosave.checked)return;
+  autosave.disabled=true;
+  try{
+    if(!projectExplorer?.model&&!fileHandle && !await saveDocument())return;
+    autosaveTarget=projectExplorer?.model??fileHandle;
+  }catch(error){reportFileError(String(error.message??error));}
+  finally{
+    autosave.checked=Boolean(autosaveTarget);
+    autosave.disabled=false;
+    scheduleDesktopTitle();
+  }
+});
 installMathFloatToolbar({ editor });
 installTextFloatToolbar({editor,actions:homeActions,applyStyle:applyTextStyle,
   isUnavailable:()=>Boolean(activeMath())||Boolean(nativeTexPreview.hasNativeTextFocus?.())});

@@ -507,6 +507,5 @@
 
 #start-page .desk-categories { container-type:inline-size; }
 #start-page .desk-categories select { min-width:0; max-width:180px; background:var(--start-card); border:0; border-radius:6px; padding:5px; font-size:13px; }
-#start-page .desk-categories:has([aria-pressed=true]) select { width:76px; }
-@container (max-width:520px) { #start-page .desk-categories button:nth-child(n+4) { display:none; } }
-@container (max-width:335px) { #start-page .desk-categories button { display:none; } #start-page .desk-categories select { flex:1; } }
+#start-page .desk-categories button { flex:none; }
+#start-page .desk-categories select { flex:none; width:min(110px,100%); }

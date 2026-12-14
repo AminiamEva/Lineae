@@ -12,7 +12,12 @@ await page.locator('input[type=file]').setInputFiles({name:'mathbb.tex',mimeType
 await page.waitForFunction(()=>document.querySelector('math-field')?.value.includes('mathbb'));
 const field2=page.locator('math-field');
 await field2.click();await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
+await page.evaluate(()=>document.dispatchEvent(new PointerEvent('pointerdown',{pointerId:41,button:0})));
 await field2.evaluate(el=>el.executeCommand('selectAll'));
+await page.waitForTimeout(380);
+assert.equal(await bar.isVisible(),false,'Selection toolbar must stay hidden while the pointer is held');
+await page.evaluate(()=>document.dispatchEvent(new PointerEvent('pointerup',{pointerId:41})));
+assert.equal(await bar.isVisible(),false);
 await page.waitForTimeout(400);
 await bar.locator('.mft-swatch[data-color=lime]').click();
 await page.waitForFunction(()=>document.querySelector('math-field')?.value.includes('textcolor'));

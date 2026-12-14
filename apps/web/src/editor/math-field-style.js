@@ -51,10 +51,12 @@ const commonFieldStyle = `
   .ML__content { overflow: visible !important; scrollbar-width: none; }
   .ML__content::-webkit-scrollbar { display: none; }
   :host([data-lineae-editing]) [data-lineae-integrand] { background:var(--lineae-hover); border-radius:.15em; }
-  :host([data-empty-matrix-cell]) .ML__caret { position:relative; }
-  :host([data-empty-matrix-cell]) .ML__caret::after {
-    content:""; position:absolute; left:50%; top:-.8em; width:.66em; height:1em;
-    box-sizing:border-box; transform:translateX(-50%);
+  /* MathLive can emit the empty cell's first atom and caret twice. */
+  :host([data-empty-matrix-cell]) .ML__mtable .ML__caret ~ .ML__caret { display:none; }
+  :host([data-empty-matrix-cell]) .ML__mtable .ML__caret { position:relative; width:.8em; }
+  :host([data-empty-matrix-cell]) .ML__mtable .ML__caret::after {
+    content:""; position:absolute; inset:-.7em auto auto 0; width:.8em; height:.8em;
+    box-sizing:border-box; margin:0; animation:none;
     border:1px solid currentColor; border-radius:.16em;
     opacity:.45; pointer-events:none;
   }

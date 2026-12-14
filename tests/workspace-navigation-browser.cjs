@@ -21,7 +21,10 @@ async function verifyMacStartupCaption(browser,url){
  try{
   const mock=()=>{
    Object.defineProperty(navigator,'platform',{value:'MacIntel'});
-   window.__TAURI__={core:{invoke:async command=>{
+   window.writes=[];
+   window.__TAURI__={core:{invoke:async (command,args)=>{
+    if(command==='pick_save_tex')return '/test.tex';
+    if(command==='write_tex')window.writes.push(args);
     if(command==='macos_titlebar_height')return new Promise(resolve=>{window.finishCaptionMeasurement=()=>resolve(46);});
     return null;
    }},event:{listen:async()=>()=>{}}};
@@ -39,10 +42,36 @@ async function verifyMacStartupCaption(browser,url){
   await page.evaluate(()=>window.finishCaptionMeasurement());
   const start=page.locator('#start-page[open]');
   await start.waitFor();
+  assert.equal(await start.locator('.start-caption-title').textContent(),'Lineæ');
   assert.equal((await start.locator('.start-identity').boundingBox()).height,46);
   await start.locator('[data-start-action=blank-tile]').dblclick();
   await start.waitFor({state:'hidden'});
   assert.equal((await page.locator('.desktop-titlebar').boundingBox()).height,46);
+  const autosave=page.locator('.desktop-autosave input');
+  assert.equal(await autosave.isChecked(),false);
+  await autosave.check();
+  await page.waitForFunction(()=>window.writes.length===1 && !document.querySelector('.desktop-autosave input').disabled);
+  await page.locator('.ProseMirror').first().evaluate(el=>el.editor.commands.insertContent('Autosaved'));
+  await page.waitForFunction(()=>window.writes.length===2,null,{timeout:5000});
+  const writes=await page.evaluate(()=>window.writes);
+  assert.match(writes[1].contents,/Autosaved/);
+  assert.equal(writes[1].expected,writes[0].contents);
+  await autosave.uncheck();
+  const punctuation=await page.locator('.ProseMirror').first().evaluate(root=>{
+    const editor=root.editor;
+    editor.commands.setTextSelection(editor.state.doc.content.size-1);
+    editor.view.focus();
+    const key={code:'Backslash',key:'、',bubbles:true,cancelable:true};
+    for(let i=0;i<2;i++){
+      root.dispatchEvent(new KeyboardEvent('keydown',key));
+      for(let j=0;j<2;j++)root.dispatchEvent(new InputEvent('beforeinput',{
+        inputType:'insertText',data:'、',bubbles:true,cancelable:true,
+      }));
+      root.dispatchEvent(new KeyboardEvent('keyup',key));
+    }
+    return editor.state.doc.textContent;
+  });
+  assert.equal(punctuation,'Autosaved、、');
  }finally{await page.close();}
 }
 (async()=>{
@@ -250,6 +279,15 @@ async function verifyMacStartupCaption(browser,url){
   await checkActionWidths();
   await launchAction('library-nav').click();
   const templateSearch=startDialog.locator('.desk-tools input');
+  await launchAction('category-reports').waitFor();
+  const overflow=startDialog.locator('.desk-categories select');
+  await desktop.setViewportSize({width:2400,height:900});
+  await overflow.waitFor({state:'hidden'});
+  assert.equal(await startDialog.locator('.desk-categories button:visible').count(),await overflow.locator('option').count()-1);
+  await desktop.setViewportSize({width:860,height:900});
+  await overflow.waitFor({state:'visible'});
+  assert.ok(await startDialog.locator('.desk-categories button[hidden]').count()>0);
+  await desktop.setViewportSize({width:1280,height:900});
   await launchAction('category-reports').click();
   await templateSearch.fill('Report');
   const reportTile=startDialog.locator('[data-template-id="report-xetex"]');
@@ -282,9 +320,16 @@ async function verifyMacStartupCaption(browser,url){
   assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
   const controlBounds=()=>desktop.locator('[data-window-action=close]').boundingBox();
   const startClose=await controlBounds();
+  assert.equal(startClose.height,startGeometry.height,'Window controls must fill the Start Page caption');
+  assert.equal(startClose.y,0);
+  const startBottom=(await startDialog.locator('.start-surface').boundingBox()).y;
+  assert.equal(startBottom,startGeometry.height);
   assert.equal(startClose.x+startClose.width,1280);
   await desktop.keyboard.press('Escape');
   assert.deepEqual(await controlBounds(),startClose);
+  assert.equal((await caption.boundingBox()).y,0);
+  assert.equal((await desktop.locator('.ribbon > .tools:visible').first().boundingBox()).y,startBottom,
+   'The editor commands and Start Page content must begin at the same height');
   await desktop.locator('#start-page[open]').waitFor({state:'hidden'});
   assert.equal(await desktop.locator('dialog[open]').count(),0,'Dismissing the start page returns to the document');
   await desktop.waitForFunction(()=>startTitles.some(({name,dirty})=>name==='lineae.tex'&&dirty));

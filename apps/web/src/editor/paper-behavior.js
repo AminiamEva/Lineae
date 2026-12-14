@@ -529,6 +529,7 @@ function paperFormatting(editor = null) {
   let composing = false;
   let preeditDOM = null;
   let headingInput = null;
+  let macBackslash=null;
   function compositionAnchor(view) {
     const { selection } = view.state;
     if (!(selection instanceof TextSelection) || !selection.empty) return null;
@@ -646,6 +647,11 @@ function paperFormatting(editor = null) {
         beforeinput(view,event) {
           if(event.target!==view.dom)return false;
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
+          // A single Mac punctuation stroke may deliver both a composition
+          // commit and a plain insertion. Never coalesce distinct keystrokes,
+          // pasted text, or an IME's live candidate range.
+          const comma=macBackslash && event.inputType==='insertText' && !event.isComposing && /^、+$/.test(event.data);
+          if(comma && macBackslash.committed && event.cancelable){event.preventDefault();return true;}
           if(!view.editable || composing || view.composing || event.isComposing || !event.cancelable)return false;
           const deleting=event.inputType==='deleteContentBackward' || event.inputType==='deleteContentForward';
           const typing=event.inputType==='insertText' && event.data && !/[\r\n]/.test(event.data);
@@ -667,10 +673,12 @@ function paperFormatting(editor = null) {
           const nativeGap=empty && $from.depth && $from.parent.type.name==='paragraph' && !$from.parent.content.size &&
             document.body.classList.contains('native-tex-rich-edit') &&
             ($from.parent.attrs.blankLine || $from.node(-1).maybeChild($from.index(-1)-1)?.attrs.blankLine);
-          if(!touchesSpace && !nativeGap)return false;
+          if(!touchesSpace && !nativeGap && !comma)return false;
+          if(comma)macBackslash.committed=true;
+          const text=comma?'、':event.data;
           event.preventDefault();
-          const insert=()=>view.state.tr.insertText(event.data,from,to).scrollIntoView();
-          if(!view.someProp('handleTextInput',handler=>handler(view,from,to,event.data,insert))){
+          const insert=()=>view.state.tr.insertText(text,from,to).scrollIntoView();
+          if(!view.someProp('handleTextInput',handler=>handler(view,from,to,text,insert))){
             let tr;
             if(event.data===' ' && $from.sameParent($to) &&
                ['paragraph','heading'].includes($from.parent.type.name) &&
@@ -695,17 +703,25 @@ function paperFormatting(editor = null) {
         },
         compositionend(view,event) {
           if (event.target !== view.dom) return false;
+          if(macBackslash && event.data==='、')macBackslash.committed=true;
           finishComposition(view,event.data);
           recoverCommit(view,event.data);
           return false;
         },
-        pointerdown() {headingInput=null;session=null;return false;},
+        pointerdown() {macBackslash=null;headingInput=null;session=null;return false;},
         blur(view) {
+          macBackslash=null;
           session=null;
           if (composing) finishComposition(view);
           return false;
         },
+        keyup(_view,event) {
+          if(event.code==='Backslash')macBackslash=null;
+          return false;
+        },
         keydown(_view,event) {
+          macBackslash=event.code==='Backslash' && !event.metaKey && !event.ctrlKey && !event.altKey &&
+            document.documentElement.hasAttribute('data-mac-controls') ? {committed:false} : null;
           if (!event.isComposing && event.keyCode!==229 &&
               /^(?:Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown|Tab|Escape)$/.test(event.key)) session=null;
           return false;

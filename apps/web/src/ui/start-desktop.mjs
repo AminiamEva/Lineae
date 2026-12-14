@@ -173,13 +173,29 @@ export function desktopStart({surface,nav,section,action,withIcon,run,templates,
           for(const [id,names] of Object.entries({all:['全部','All'],...TEMPLATE_CATEGORIES})){
             if(id!=='all'&&!items.some(item=>item.category===id))continue;
             menu.add(new Option(t(...names),id));
-            if(categories.childElementCount>=4)continue;
             const tab=action('category-'+id,t(...names),()=>filter(id));
             tab.setAttribute('aria-pressed',String(category===id));
             categories.append(tab);
           }
           categories.append(menu);
-          syncMenu();
+          const tabs=Array.from(categories.querySelectorAll('button'));
+          function fitCategories(){
+            for(const tab of tabs)tab.hidden=false;
+            menu.hidden=false;
+            const gap=parseFloat(getComputedStyle(categories).columnGap);
+            const available=categories.getBoundingClientRect().width;
+            const widths=tabs.map(tab=>tab.getBoundingClientRect().width+gap);
+            menu.hidden=widths.reduce((total,width)=>total+width,-gap)<=available;
+            let remaining=available-menu.getBoundingClientRect().width;
+            tabs.forEach((tab,index)=>{
+              remaining-=widths[index];
+              tab.hidden=!menu.hidden && remaining<0;
+              menu.options[index+1].hidden=!tab.hidden;
+            });
+            syncMenu();
+          }
+          fitCategories();
+          new ResizeObserver(fitCategories).observe(categories);
         }
         if(isNew)search.oninput=()=>{
           const matches=new Set(browseTemplates(items,{category,query:search.value}).map(item=>item.id));

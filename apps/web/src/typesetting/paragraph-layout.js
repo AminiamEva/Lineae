@@ -805,11 +805,17 @@ export function installParagraphLayout(editor,profile){
     const selector='#editor .ProseMirror'+path.join('');
     compositionStyle.textContent=
       selector+'{white-space:pre-wrap;overflow-wrap:anywhere;text-align:start}'+
-      selector+' :is(.tex-paragraph-break,.tex-discretionary-hyphen,.tex-interchar-glue,.tex-line-strut){display:none}'+
+      selector+' :is(.tex-paragraph-break,.tex-discretionary-hyphen,.tex-line-strut){display:none}'+
       selector+' .tex-word-glue{white-space:inherit!important;word-spacing:normal!important;font-size:inherit!important;line-height:inherit!important}';
-    document.head.append(compositionStyle);
   },true);
-  editable.addEventListener('compositionend',()=>{composingText=false;},true);
+  function showPreedit(){
+    if(composingText&&!compositionStyle.isConnected)document.head.append(compositionStyle);
+  }
+  editable.addEventListener('input',event=>{if(event.data)showPreedit();},true);
+  editable.addEventListener('compositionend',()=>{
+    composingText=false;
+    if(!compositionStyle.isConnected)composingParagraph=null;
+  },true);
   editable.addEventListener('focusout',event=>{if(!editable.contains(event.relatedTarget))composingText=false;});
   editor.on('destroy',()=>{
     compositionStyle.remove();
@@ -834,7 +840,9 @@ export function installParagraphLayout(editor,profile){
     return proof.visible;
   }
   editor.view.dom.addEventListener('pointerdown',()=>{preferredX=null;});
-  editor.on('transaction',({transaction})=>{if(transaction.docChanged)preferredX=null;});
+  editor.on('transaction',({transaction})=>{
+    if(transaction.docChanged){preferredX=null;showPreedit();}
+  });
   editor.registerPlugin(new Plugin({key,state:{init:()=>DecorationSet.empty,apply(tr,previous){
     if(tr.docChanged && proof){
       // Keep the mounted composition range until the browser commits it.
@@ -922,7 +930,7 @@ export function installParagraphLayout(editor,profile){
     if(target!==undefined)view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,event.shiftKey?selection.anchor:target,target)).scrollIntoView());
     return true;
   }}}));
-  function layout(preamble=current,paragraphPosition=null,work=null,previousNode=null,native=null){
+  function layout(preamble=current,paragraphPosition=null,work=null,previousNode=null,{native=null,spacingOnly=false}={}){
     current=preamble;if(!profile||running||editor.view.composing)return;
     if(composingParagraph&&!composingText&&(paragraphPosition===null||
         editor.view.nodeDOM(paragraphPosition)===composingParagraph||!composingParagraph.isConnected)){
@@ -1229,6 +1237,16 @@ export function installParagraphLayout(editor,profile){
       return false;
 
       function decorate({items,trailingSpaces,style:paragraphFont,letterSpacingRuns,italicRuns,lettrine:lettrineMeta,declaredAlign}){
+        // Keep natural inter-script advances while the browser owns wrapping.
+        // Never carry a computed line break across an edit.
+        if(spacingOnly){
+          entries.push(Decoration.node(start,start+node.nodeSize,{style:'text-autospace:no-autospace'}));
+          for(const item of items){
+            if(item.type==='glue'&&item.cjk&&item.from===item.to&&item.width)
+              entries.push(widget(item.from,'tex-interchar-glue',item.width));
+          }
+          return;
+        }
         const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
         const wrapOptions=wraps.length?{...scoped,tolerance:9999}:scoped;
         // An in-paragraph \RaggedRight/\Centering declaration is part of the
@@ -1471,7 +1489,7 @@ export function installParagraphLayout(editor,profile){
           paragraphs.set(position,paragraph);
       }
       const candidate={doc,paragraphs,pages,ranges:[]};
-      const entries=paragraphs.size ? layout(current,null,null,null,candidate) : [];
+      const entries=paragraphs.size ? layout(current,null,null,null,{native:candidate}) : [];
       // Use the neighbour's verified baseline to place a standalone display.
       // MathLive keeps its own DOM, focus, selection and intrinsic height.
       for(const {entry,rows} of frame.byPosition.values()){
@@ -1505,7 +1523,13 @@ export function installParagraphLayout(editor,profile){
     editor.view.updateState(editor.state);
     return true;
   }
-  return {layout,reconcileProse, isWrapped:node=>wrappedParagraphs.has(node), hasOverlappingWraps:()=>overlappingWraps, invalidate, setProfile(next) {
+  function refreshTypingSpacing(position){
+    const node=editor.state.doc.nodeAt(position);
+    if(!node || !containsCjk(node.textContent) ||
+        !(node.childCount>1 || /[a-z0-9]/i.test(node.textContent)))return;
+    layout(current,position,null,null,{spacingOnly:true});
+  }
+  return {layout,refreshTypingSpacing,reconcileProse, isWrapped:node=>wrappedParagraphs.has(node), hasOverlappingWraps:()=>overlappingWraps, invalidate, setProfile(next) {
     if (profile === next) return;
     proof=null;
     if(profile?.engine==='xelatex'&&next?.engine!=='xelatex')for(const caption of editor.view.dom.querySelectorAll('.document-image:not([data-subfigure="true"]) > figcaption,.table-caption-widget')){

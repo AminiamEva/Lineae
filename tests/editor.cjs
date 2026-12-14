@@ -2050,6 +2050,15 @@ A & B \\
       return { markX:Number(mark?.getAttribute('x')), fieldRight:(field.right-pageRect.left)/zoom };
     });
     assert.ok(parAfterMath.markX>=parAfterMath.fieldRight+1,'Paragraph mark follows the formula: '+JSON.stringify(parAfterMath));
+    await paper.locator('.math-inline math-field').first().click();
+    await page.keyboard.type('abc');
+    await page.waitForFunction(initial=>{
+      const field=document.querySelector('.math-inline math-field').getBoundingClientRect();
+      const page=document.querySelector('.document-page'),rect=page.getBoundingClientRect();
+      const mark=[...document.querySelectorAll('.space-overlay text')].find(node=>node.textContent==='¶');
+      return (field.right-rect.left)*page.offsetWidth/rect.width>initial+5 &&
+        mark?.getBoundingClientRect().left>field.right;
+    },parAfterMath.fieldRight,{timeout:3000});
     await importSource('前 后');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='前 后');
     await paper.locator('p').scrollIntoViewIfNeeded();

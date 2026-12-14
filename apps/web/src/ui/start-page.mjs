@@ -22,7 +22,7 @@ export function installStartPage({createDocument,openFile,openRecent,openProject
   else {
     const title=document.createElement('span');
     title.className='start-caption-title';
-    title.textContent='Lineae';
+    title.textContent='Lineæ';
     caption.append(title);
   }
   const surface=document.createElement('div');
