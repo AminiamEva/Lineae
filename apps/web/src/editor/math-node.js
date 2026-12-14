@@ -157,7 +157,7 @@ function navigateEmptyMathSlot(field, backward) {
   if (next) field.selection = { ranges: [next], direction: 'forward' };
 }
 
-function enterEmptyOperatorBody(field) {
+export function enterEmptyOperatorBody(field) {
   if (!caretCollapsed(field)) return;
   const model = field._mathfield?.model;
   const caret = model?.at(field.position);
@@ -451,7 +451,7 @@ function editedFieldValue(field, previous) {
     // After an edit MathLive reserializes a style as a braced group. Preserve
     // the author's original whole-field declaration. The root's source cache
     // is invalidated by the next model change, including inserting a sibling.
-    if (previous.startsWith('\\displaystyle ') && value.startsWith('{\\displaystyle ') &&
+    if ((defaultStyle==='applied'||previous.startsWith('\\displaystyle ')) && value.startsWith('{\\displaystyle') &&
         oldModel.root.body.length === 2 && oldModel.root.body[1].command === '\\displaystyle') {
       const source = unwrapBraces(value);
       oldModel.root.verbatimLatex = source;
@@ -459,7 +459,7 @@ function editedFieldValue(field, previous) {
     }
     return value;
   }
-  if (!value.trim() || value.includes('\\')) return value;
+  if (!value.trim() || /^\s*\{?\s*\\(?:display|text|script|scriptscript)style\b/.test(value)) return value;
   const selection = field.selection;
   const paths = selection.ranges.map(range => range.map(offset => mathPositionPath(oldModel, offset)));
   field.setAttribute('data-lineae-default-displaystyle','applied');
@@ -935,6 +935,9 @@ export const MathNode = Node.create({
       }
       field.addEventListener('lineae-close-math-command', finishBlur);
       field.addEventListener('compositionstart', () => enterEmptyOperatorBody(field), true);
+      field.addEventListener('paste', event => {
+        if (!event.defaultPrevented && event.clipboardData?.types.length) enterEmptyOperatorBody(field);
+      }, true);
       field.addEventListener('blur', event => {
         if (event.relatedTarget || leftDuringFocus) {
           pointerFocus++;

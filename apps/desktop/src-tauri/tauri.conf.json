@@ -15,6 +15,9 @@
     }
   },
   "bundle": {
+    "fileAssociations": [
+      { "ext": ["tex"], "name": "LaTeX Document", "role": "Editor" }
+    ],
     "active": true,
     "targets": ["nsis"],
     "category": "Productivity",

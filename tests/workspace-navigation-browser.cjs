@@ -22,7 +22,8 @@ async function verifyMacStartupCaption(browser,url){
   const mock=()=>{
    Object.defineProperty(navigator,'platform',{value:'MacIntel'});
    window.writes=[];
-   window.__TAURI__={core:{invoke:async (command,args)=>{
+   window.themes=[];
+   window.__TAURI__={window:{getCurrentWindow:()=>({setTheme:async value=>window.themes.push(value)})},core:{invoke:async (command,args)=>{
     if(command==='pick_save_tex')return '/test.tex';
     if(command==='write_tex')window.writes.push(args);
     if(command==='macos_titlebar_height')return new Promise(resolve=>{window.finishCaptionMeasurement=()=>resolve(46);});
@@ -42,6 +43,7 @@ async function verifyMacStartupCaption(browser,url){
   await page.evaluate(()=>window.finishCaptionMeasurement());
   const start=page.locator('#start-page[open]');
   await start.waitFor();
+  assert.equal(await page.evaluate(()=>window.themes.at(-1)),null);
   assert.equal(await start.locator('.start-caption-title').textContent(),'Lineæ');
   assert.equal((await start.locator('.start-identity').boundingBox()).height,46);
   await start.locator('[data-start-action=blank-tile]').dblclick();

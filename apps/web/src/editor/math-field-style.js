@@ -41,6 +41,7 @@ const xeFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
 `;
 const commonFieldStyle = `
+  .ML__focused .ML__focusedPromptBox { outline:1px solid currentColor; }
   .ML__text { font-family: inherit; }
   [data-lineae-script-gap] { margin-right:0 !important; }
   [data-lineae-script-sup] { margin-left:var(--lineae-script-gap) !important; }

@@ -67,11 +67,11 @@ function caretStyle({ x, y, height }) {
   return { transform: `translate(${x}px, ${y}px)`, height: `${height}px` };
 }
 
-function limitEditTravel(from, to, composition) {
+function limitEditTravel(from, to, composition, rapidLimit) {
   const dx = from.x - to.x;
   const dy = from.y - to.y;
-  const xLimit = composition ? to.height * 1.1 : Math.min(14, to.height * .85);
-  const yLimit = to.height * .65;
+  const xLimit = rapidLimit ?? (composition ? to.height * 1.1 : Math.min(14, to.height * .85));
+  const yLimit = rapidLimit ?? to.height * .65;
   return {
     x: to.x + (Math.abs(dy) > yLimit && Math.abs(dx) > to.height * 2 ? 0 : Math.max(-xLimit, Math.min(xLimit, dx))),
     y: to.y + Math.max(-yLimit, Math.min(yLimit, dy)),
@@ -184,7 +184,9 @@ export function createCaretMotion(view, page) {
       }
       if (!from && origin?.zoom === zoom) from = origin.rect;
     }
-    if (from && next && editing) from = limitEditTravel(from, next, composition);
+    // Rapid input can retarget a glide before its first paint. Keep the
+    // starting point within two screen pixels of the actual insertion point.
+    if (from && next && editing) from = limitEditTravel(from, next, composition, rapidEdit ? 2 / zoom : null);
     // A click on a boxed mark must distinguish the two sides of its border
     // immediately. Changes in its text can still move the caret with the edit.
     if (!editing && (boxEdge || target?.edge)) from = null;

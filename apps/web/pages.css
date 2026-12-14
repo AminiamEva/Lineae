@@ -896,7 +896,8 @@ math-field {
   --selection-background-color:var(--lineae-selection);
   --highlight-text:var(--lineae-hover);
   --text-highlight-background-color:var(--lineae-hover);
-  --contains-highlight-background-color:var(--lineae-hover);
+  --contains-highlight-background-color:transparent;
+  --contains-highlight-color:currentColor;
   --latex-color:var(--lineae-syntax-command);
   --primary:var(--lineae-syntax-command);
   --correct-color:var(--lineae-suggestion);
@@ -956,7 +957,7 @@ math-field {
 .ProseMirror [data-section-number]::before { content:attr(data-section-number) "\00a0\00a0"; font-variant-numeric:tabular-nums; }
 .ProseMirror math-field::part(virtual-keyboard-toggle),
 .ProseMirror math-field::part(menu-toggle) { display:none; }
-.ProseMirror math-field:focus-within { outline:none; box-shadow:none; }
+.ProseMirror [data-math-view].ProseMirror-selectednode, .ProseMirror math-field:focus-within { outline:none; box-shadow:none; }
 .ProseMirror [data-math-view] { position:relative; }
 .math-drag-handle { display:inline-block; width:16px; font:16px/1 sans-serif; opacity:0; color:var(--lineae-muted); cursor:grab; user-select:none; vertical-align:middle; }
 [data-math-view]:hover .math-drag-handle,

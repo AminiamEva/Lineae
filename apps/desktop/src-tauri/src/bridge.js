@@ -84,6 +84,7 @@
   }
   window.lineaeDesktop = {
     isMac,
+    setTheme: preference => window.__TAURI__.window.getCurrentWindow().setTheme(preference === 'system' ? null : preference),
     get windowControls() { return window.__TAURI__.window.getCurrentWindow(); },
     async prepareTitlebar() {
       if (!isMac) return;

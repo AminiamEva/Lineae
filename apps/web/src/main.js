@@ -508,6 +508,11 @@ function configuredLanguage() {
   return normalizeLanguage(tag);
 }
 setLanguage(configuredLanguage());
+if(window.lineaeDesktop?.isMac && window.lineaeDesktop.setTheme){
+  document.documentElement.addEventListener('lineae-theme-change',({detail})=>{
+    window.lineaeDesktop.setTheme(detail.preference).catch(console.error);
+  });
+}
 const theme=createThemeController({root:document.documentElement,storage:null,preference:config.value.interface.theme});
 configureMathFences(config.value.editing.smartFences);
 let editor;
@@ -516,6 +521,7 @@ let editor;
 function insertLiveMath(field, latex, notify = true) {
   if (!field.isConnected) return;
   focusMathKeyboard(field);
+  if(!/^\\(?:display|text|script|scriptscript)style\b/.test(latex))prepareInlineStyle(field);
   const name = /^\\([a-z]+)(?=$|\\mathord\{)/.exec(latex)?.[1];
   const operator = isMathOperatorWithBody(name);
   const start = field.selection.ranges[0]?.[0] ?? field.position;
@@ -527,6 +533,14 @@ function insertLiveMath(field, latex, notify = true) {
     if (end > 0) field.selection = {ranges:[[end-1,end]],direction:'none'};
   }
   if (notify) field.dispatchEvent(new Event('input', {bubbles:true}));
+}
+// Create the style group before MathLive enters a text/command slot.
+// Re-parsing it afterwards would interpret the entire formula in that slot's mode.
+function prepareInlineStyle(field){
+  if(field.value || field.getAttribute('data-lineae-default-displaystyle')!=='')return;
+  field.setAttribute('data-lineae-default-displaystyle','applied');
+  field.setValue('\\displaystyle ',{silenceNotifications:true});
+  field.position=1;
 }
 function insertMath(display = false, latex = '') {
   if(nativeTexPreview?.hasNativeTextFocus?.()){
@@ -540,13 +554,10 @@ function insertMath(display = false, latex = '') {
     }
     return insertFormula(editor, true, '', undefined, field => insertLiveMath(field, latex));
   }
-  if (!latex) {
-    return insertFormula(editor, false, '', undefined, field => {
-      field.toggleAttribute('data-lineae-default-displaystyle', true);
-      field.focus();
-    });
-  }
-  insertFormula(editor, false, '', undefined, field => insertLiveMath(field, latex));
+  return insertFormula(editor, false, '', undefined, field => {
+    field.toggleAttribute('data-lineae-default-displaystyle', true);
+    if (latex) insertLiveMath(field, latex);
+  });
 }
 class PaperTableView extends Table.options.View {
   constructor(node,minWidth){super(node,minWidth);this.syncEnvironment(node);}
@@ -3795,7 +3806,11 @@ function completionActions(completionField,completionNative) {
   for(const name of Object.keys(mathFontStyles)) actions[name]=()=>{
     editor.view.dispatch(closeHistory(editor.state.tr));
     if(completionField?.isConnected) applyMathFont(completionField,name);
-    else insertFormula(editor,false,'',undefined,field=>applyMathFont(field,name));
+    else insertFormula(editor,false,'',undefined,field=>{
+      field.toggleAttribute('data-lineae-default-displaystyle',true);
+      prepareInlineStyle(field);
+      applyMathFont(field,name);
+    });
   };
   actions.displaystyle=()=>{
     editor.view.dispatch(closeHistory(editor.state.tr));

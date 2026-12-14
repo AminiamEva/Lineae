@@ -32,6 +32,10 @@ struct AllowedFiles(Mutex<HashSet<PathBuf>>);
 #[derive(Default)]
 struct FinderFiles(Mutex<VecDeque<PathBuf>>);
 
+fn is_tex_document(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("tex"))
+}
+
 #[derive(Default)]
 struct WindowLifecycle {
     close_confirmation_ready: AtomicBool,
@@ -467,10 +471,20 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 }
 
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    let documents = FinderFiles::default();
+    #[cfg(not(target_os = "macos"))]
+    let documents = FinderFiles(Mutex::new(
+        std::env::args_os()
+            .skip(1)
+            .map(PathBuf::from)
+            .filter(|path| is_tex_document(path))
+            .collect(),
+    ));
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AllowedFiles::default())
-        .manage(FinderFiles::default())
+        .manage(documents)
         .manage(WindowLifecycle::default())
         .manage(tex_session::NativeTexSessions::default());
     #[cfg(desktop)]
@@ -594,11 +608,20 @@ pub fn run() {
             }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => {
-                let files = urls.into_iter().filter_map(|url| url.to_file_path().ok()).filter(|path| {
-                    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("tex"))
-                });
+                let files = urls.into_iter().filter_map(|url| url.to_file_path().ok())
+                    .filter(|path| is_tex_document(path));
                 if let Ok(mut pending) = handle.state::<FinderFiles>().0.lock() {
                     pending.extend(files);
+                    if pending.is_empty() {
+                        return;
+                    }
+                }
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                } else if let Err(error) = create_main_window(handle) {
+                    eprintln!("failed to open Lineae: {error}");
+                    return;
                 }
                 let _ = handle.emit_to("main", "lineae-finder-open", ());
             }
@@ -611,6 +634,14 @@ pub fn run() {
 mod standalone_save_tests {
     use super::project;
     use std::fs;
+
+    #[test]
+    fn open_with_recognizes_tex_paths_only() {
+        use std::path::Path;
+        assert!(super::is_tex_document(Path::new("论文 文件/main.TeX")));
+        assert!(!super::is_tex_document(Path::new("main.tex.bak")));
+        assert!(!super::is_tex_document(Path::new("--lineae-smoke-test")));
+    }
 
     #[test]
     fn protects_existing_bytes_and_atomically_creates_a_new_file() {

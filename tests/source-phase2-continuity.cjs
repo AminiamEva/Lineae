@@ -39,6 +39,12 @@ module.exports = async function checkContinuity(context, url) {
     await page.keyboard.insertText('X');
     await paragraph('Third.X').waitFor();
     await page.keyboard.press('Shift+ArrowLeft');
+    // Chromium may deliver selectionchange after the keyup. Check both
+    // owners before capturing the selection for the source-mode round trip.
+    await page.waitForFunction(() => {
+      const {doc,selection:{from,to}}=document.querySelector('main .ProseMirror').editor.state;
+      return document.getSelection().toString()==='X' && doc.textBetween(from,to)==='X';
+    });
     const beforeSession = await selection();
     assert.notEqual(beforeSession[0], beforeSession[1]);
     await mode('split');

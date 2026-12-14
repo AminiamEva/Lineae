@@ -38,6 +38,9 @@ export function includeEmptyParagraphs(blocks,index,parsed,text,doc) {
     blocks.push({from:at,to:at,index,count:tail.length,raw:'',editable:false,snapshot:JSON.stringify(tail)});
     return doc.content.length;
   }
+  // A heading never owns the following typing line. Let sourceProjection
+  // assign each such line its own insertion point between separators.
+  if(doc.content[index-1]?.type==='heading')return index;
   owner.count += tail.length;
   owner.snapshot = JSON.stringify(doc.content.slice(owner.index,owner.index + owner.count));
   return doc.content.length;
