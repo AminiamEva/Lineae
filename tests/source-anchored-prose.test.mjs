@@ -17,6 +17,20 @@ const read=text=>{
   return doc.copy(Fragment.fromArray(doc.content.content.map(p=>p.copy(Fragment.fromArray(p.content.content)))));
 };
 const wrap=body=>'\\begin{document}\r\n'+body+'\r\n\r\nTail.\n\\end{document}% original';
+test('typing after Enter keeps an existing explicit paragraph break after the new text',()=>{
+  for(const suffix of ['\r\n\r\nEnd','\r\nEnd','']){
+    const source='\\begin{document}\r\nabc\\par'+suffix+'\r\n\\end{document}';
+    const state=EditorState.create({doc:read(source)}),split=state.tr.split(4);
+    const before=split.doc.toJSON();
+    const patch=structuralProseDraft(source,state.doc.toJSON(),before,{transaction:split});
+    assert.equal(patch.draft,source.replace('abc','abc\\par\r\n\r\n\\strut{}'));
+    assert.equal(read(patch.draft).childCount,split.doc.childCount);
+    const input=state.apply(split).tr.insertText('中',6);
+    const typed=standaloneParagraphDraft(patch.draft,patch.projection,JSON.stringify(before),before,input.doc.toJSON(),1,input);
+    assert.equal(typed?.draft,source.replace('abc','abc\\par\r\n\r\n中'));
+    assert.ok(read(typed.draft).eq(input.doc));
+  }
+});
 function write(source,edit,expected){
   const state=EditorState.create({doc:read(source)}),tr=edit(state.tr);
   const before=state.doc.toJSON(),after=tr.doc.toJSON();

@@ -154,7 +154,8 @@ function projectBlocks(text, doc, options) {
     const at=block.raw.lastIndexOf('\\par');
     if(![...sourceStructure(block.raw)].some(t=>t.topLevel&&t.index===at&&t.value==='\\par'))return [block];
     const raw=block.raw.slice(0,at),to=block.from+at;
-    return [{...block,raw,to,editable:raw.trim()===serialize(doc.content[block.index]).trim()},
+    const placeholder=raw==='\\strut{}' && typingGap(doc.content[block.index]);
+    return [{...block,raw,to,editable:placeholder || raw.trim()===serialize(doc.content[block.index]).trim()},
       {raw:block.raw.slice(at),from:to,to:block.to,index:block.index+1,count:0,editable:false,snapshot:'[]'}];
   }),doc);
   index = includeEmptyParagraphs(editableBlocks,index,parsed,text,doc);
@@ -168,6 +169,10 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index,trans
   const previous=before.content[index], next=after.content[index];
   const empty=typingGap;
   if(!snapshot||!['paragraph','heading'].includes(previous?.type)||next?.type!==previous.type)return null;
+  if(empty(previous) && snapshot===JSON.stringify(before) && projection?.text===text){
+    const placeholder=projection.blocks.find(b=>b.index===index && b.count===1 && b.editable && b.raw==='\\strut{}');
+    if(placeholder)return [{from:placeholder.from,to:placeholder.to,insert:serialize(next).slice(0,-2)}];
+  }
   // Enter can change only the number of visual paragraphs. Their source
   // ownership is an insertion point, never the following paragraph's bytes.
   if(empty(previous) && index<before.content.length-1){
@@ -540,7 +545,11 @@ export function structuralProseDraft(text,before,after,options,base) {
       if(owner && (owner.editable||owner.typingGap) && !owner.raw.includes('%')){
         const at=owner.from+owner.raw.trimEnd().length;
         const eol=eolAt(text,at);
-        const insert=(typingGap(old[i])?'\\strut{}':'')+'\\par'+eol+eol;
+        // TeX collapses consecutive \par commands. Give the new line its
+        // own strut until the first character replaces it.
+        const leftBlank=typingGap(old[i]) && !owner.raw.trim();
+        const rightBlank=/^\\par(?=\s|$)/.test(text.slice(at));
+        const insert=(leftBlank?'\\strut{}':'')+'\\par'+eol+eol+(rightBlank?'\\strut{}':'');
         const draft=text.slice(0,at)+insert+text.slice(at);
         const projected=sourceProjection(draft,after,options);
         if(projected)return {draft,changes:[{from:at,to:at,insert}],projection:projected};

@@ -66,9 +66,10 @@ function explicitParagraphs(block,nodes){
   for(const [i,node] of nodes.entries()){
     const index=block.index+i,stop=breaks[i]?.index??block.raw.length;
     const raw=block.raw.slice(start,stop),body=serialize(node).slice(0,-2);
-    if(!proseSpelling(raw,body,node.content))return null;
+    const placeholder=raw==='\\strut{}' && empty(node);
+    if(!placeholder && !proseSpelling(raw,body,node.content))return null;
     owners.push({...block,from:block.from+start,to:block.from+stop,index,count:1,
-      raw,editable:raw.trim()===body,snapshot:JSON.stringify([node])});
+      raw,editable:placeholder || raw.trim()===body,snapshot:JSON.stringify([node])});
     if(!breaks[i])break;
     const delimiter=/^[ \t\r\n]+/.exec(block.raw.slice(breaks[i].end));
     if(!delimiter)return null;
