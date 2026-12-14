@@ -207,6 +207,7 @@ async function verifyMacStartupCaption(browser,url){
   await page.locator('#sidebar-includes>summary').click();await page.locator('#settings-open').click();
   assert.equal(await page.locator('[data-setting="interface.sidebar.includes"]').isChecked(),false,'Section state is stored in YAML');await page.locator('#settings-close').click();
   const ribbonBox=await page.locator('.floating-toolbar').boundingBox(),sidebarBox=await page.locator('#project-explorer').boundingBox();
+  assert.deepEqual([ribbonBox.x,ribbonBox.y],[5,6],'Web toolbar keeps compact side and top margins');
   assert.ok(ribbonBox.x<16&&Math.abs(1440-ribbonBox.width-2*ribbonBox.x)<2,'Web toolbar spans the viewport symmetrically with the sidebar open');
   assert.ok(sidebarBox.y>ribbonBox.y+ribbonBox.height,'Sidebar starts below the toolbar');
   const desktop=await browser.newPage({viewport:{width:1280,height:900},locale:'en-US'});

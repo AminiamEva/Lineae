@@ -223,6 +223,6 @@ body.project-search-visible header {z-index:13;}
 /* Keep the navigation panel below the measured toolbar on either platform. */
 #project-search,#project-explorer { top:calc(var(--tex-toolbar-bottom,106px) - 4px); bottom:calc(var(--document-status-clearance) - 2px); left:5px; width:calc(var(--project-rail-width) - 10px); padding:9px; border:1px solid var(--lineae-divider); border-radius:10px; }
 #project-explorer>.project-actions { top:9px; }
-html[data-full-web-ribbon] header:not([data-desktop-chrome]) { inset-inline:10px; }
+html[data-full-web-ribbon] header:not([data-desktop-chrome]) { inset-inline:5px; }
 html[data-full-web-ribbon] header:not([data-desktop-chrome]) .floating-toolbar { width:100%; max-width:none; transform:none; }
 html[data-full-web-ribbon] header:not([data-desktop-chrome]) .floating-toolbar>.ribbon[data-ribbon-page] { width:100%; max-width:none; }

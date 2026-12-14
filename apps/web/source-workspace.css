@@ -185,8 +185,8 @@ body:is(.source-workspace-visible,.native-tex-primary-open) header {z-index:13;}
   }
 }
 :root {--sidebar-width:0px;}
-header .floating-toolbar {position:relative;display:flex;justify-content:center;pointer-events:auto;max-width:calc(100vw - var(--sidebar-width) - 24px);transform:translateX(calc(var(--sidebar-width)/2));}
-header .floating-toolbar>.ribbon {padding-right:8px;max-width:min(960px,calc(100vw - var(--sidebar-width) - 24px));}
+header .floating-toolbar {position:relative;display:flex;justify-content:center;pointer-events:auto;max-width:calc(100vw - var(--sidebar-width) - 12px);transform:translateX(calc(var(--sidebar-width)/2));}
+header .floating-toolbar>.ribbon {padding-right:8px;max-width:min(960px,calc(100vw - var(--sidebar-width) - 12px));}
 header .floating-toolbar.is-hidden>.ribbon {display:block;}
 header .floating-toolbar.is-hidden .ribbon>.tools {display:none!important;}
 header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;flex:0 1 64px;max-width:64px;height:24px;padding:2px 4px;font:11px system-ui;}

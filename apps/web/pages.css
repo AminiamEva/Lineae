@@ -10,9 +10,12 @@
 body { margin:0; }
 [hidden] { display:none!important; }
 ::selection { background:var(--lineae-selection); }
-header { position:fixed; inset:12px 12px auto; display:flex; justify-content:center; z-index:5; pointer-events:none; }
-/* The fixed wrapper paints the outer shadow independently of the glass filter. */
-header .floating-toolbar { box-shadow:0 7px 24px var(--lineae-shadow-soft); }
+header {
+  position:fixed; inset:6px 6px auto; display:flex; justify-content:center; z-index:5; pointer-events:none;
+  /* Fit the shadow in the 2px above the side panels without clipping menus. */
+  --ribbon-shadow:0 1px 2px -1px var(--lineae-shadow-soft);
+}
+header .floating-toolbar { box-shadow:var(--ribbon-shadow); }
 .ribbon {
   pointer-events:auto;
   max-width:min(960px,calc(100vw - 24px));
@@ -1770,7 +1773,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 
 /* Editor ribbon --------------------------------------------------------- */
 header .floating-toolbar>.ribbon[data-ribbon-page] {
-  width:min(1320px,max(300px,calc(100vw - var(--sidebar-width,0px) - 160px)),calc(100vw - var(--sidebar-width,0px) - 24px));
+  width:min(1320px,max(300px,calc(100vw - var(--sidebar-width,0px) - 160px)),calc(100vw - var(--sidebar-width,0px) - 12px));
   max-width:none;
   padding:3px 6px;
 }
@@ -2194,7 +2197,7 @@ header[data-desktop-chrome] .floating-toolbar:not(.is-hidden)>.ribbon::before {
   block-size:var(--ribbon-panel-height);
   border-radius:var(--desktop-ribbon-radius,12px);
   background:var(--lineae-raised);
-  box-shadow:0 6px 12px -4px var(--lineae-shadow-soft);
+  box-shadow:var(--ribbon-shadow);
   pointer-events:none;
 }
 header[data-desktop-chrome] .ribbon[data-ribbon-page]>.tools {

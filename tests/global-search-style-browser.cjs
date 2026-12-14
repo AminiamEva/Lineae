@@ -68,8 +68,8 @@ const style=node=>{
     const hit=await searchHit.evaluate(style);
 
     assert.equal(panel.padding,await page.locator('#project-explorer').evaluate(el=>getComputedStyle(el).padding),'Search rail uses the file-tree padding');
-    await page.locator('#project-search').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
     async function verifyRailBounds(selector) {
+      await page.locator(selector).evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
       const rail=await page.locator(selector).boundingBox();
       const toolbar=await page.locator('.floating-toolbar').boundingBox();
       const status=await page.locator('.document-status').boundingBox();
@@ -77,6 +77,12 @@ const style=node=>{
       const bottom=status.y-rail.y-rail.height;
       assert.ok(top>=2&&top<3,`Rail starts just below the toolbar (${top}px)`);
       assert.ok(bottom>=0&&bottom<=3,`Rail ends just above the status bar (${bottom}px)`);
+      const clip={x:rail.x+20,y:Math.ceil(rail.y),width:64,height:5};
+      const edge=await page.screenshot({clip});
+      const override=await page.addStyleTag({content:'header .floating-toolbar { box-shadow:none!important }'});
+      try{
+        assert.ok(edge.equals(await page.screenshot({clip})),`Toolbar shadow stays off ${selector}`);
+      }finally{await override.evaluate(style=>style.remove());}
     }
     await verifyRailBounds('#project-search');
     assert.equal(await page.locator('#project-search strong').count(),0,'Search omits the redundant heading');
