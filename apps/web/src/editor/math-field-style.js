@@ -80,6 +80,18 @@ const commonFieldStyle = `
   }
 `;
 export const mathFieldStyle = xeFieldStyle + commonFieldStyle;
+// MathLive switches from a 5/6 em radical to a full em at size 1.
+// Lua's first display radical keeps the smaller advance. Preserve the
+// taller sign and join its right edge to the fraction-width rule.
+const luaFieldStyle = commonFieldStyle + `
+  .ML__sqrt-sign:has(> .ML__delim-size1) {
+    display:inline-block;
+    transform-origin:left center;
+    transform:scaleX(calc(5 / 6));
+    margin-right:calc(-1em / 6);
+  }
+`;
+const fieldRules=engine=>engine==='xelatex'?mathFieldStyle:engine==='lualatex'?luaFieldStyle:commonFieldStyle;
 
 // TeX appends the italic correction to an ordinary atom before a superscript
 // only; a subscript starts at the atom's advance width (TeXbook Rule 18).
@@ -181,7 +193,7 @@ const installedStyle = new WeakMap();
 export function setFormulaProfile(owner,engine) {
   if(owner.dataset.paragraphProfile===engine)return;
   owner.dataset.paragraphProfile=engine;
-  const style=engine==='xelatex'?mathFieldStyle:commonFieldStyle;
+  const style=fieldRules(engine);
   const sheet=editorStyles.get(owner);
   if(sheet)sheet.replaceSync(style);
   else for(const field of owner.querySelectorAll('math-field')){
@@ -194,7 +206,7 @@ export function installMathFieldStyle(field, {matchLineHeight = false, profileOw
   if (!root) return;
   const doc = field.ownerDocument, Sheet = doc.defaultView?.CSSStyleSheet;
   const owner=profileOwner??field.closest('[data-paragraph-profile],.ProseMirror')??doc;
-  const rules=owner.dataset?.paragraphProfile==='xelatex'?mathFieldStyle:commonFieldStyle;
+  const rules=fieldRules(owner.dataset?.paragraphProfile);
   if ('adoptedStyleSheets' in root && Sheet?.prototype.replaceSync) {
     let sharedStyle = editorStyles.get(owner);
     if (!sharedStyle) {
