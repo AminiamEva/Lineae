@@ -344,6 +344,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         && std::env::args_os().any(|arg| arg == "--lineae-hybrid-typing-check");
     let entry = if native_smoke {
         "index.html?native-only-acceptance=1"
+    } else if legacy_smoke {
+        "index.html?native-workspace=0"
     } else if native_input_review || typing_check {
         "index.html?native-workspace=1"
     } else if hybrid_typing {
@@ -470,6 +472,30 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     Ok(window)
 }
 
+#[cfg(target_os = "macos")]
+#[derive(Serialize)]
+struct ClipboardContent {
+    text: String,
+    html: String,
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn read_clipboard(window: WebviewWindow) -> Result<ClipboardContent, String> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeString};
+
+    if window.label() != "main" {
+        return Err("Paste is only available in the editor".into());
+    }
+    let board = NSPasteboard::generalPasteboard();
+    let read = |kind| board.stringForType(kind).map(|value| value.to_string()).unwrap_or_default();
+    // AppKit exports these immutable pasteboard type identifiers as extern statics.
+    Ok(ClipboardContent {
+        text: read(unsafe { NSPasteboardTypeString }),
+        html: read(unsafe { NSPasteboardTypeHTML }),
+    })
+}
+
 pub fn run() {
     #[cfg(target_os = "macos")]
     let documents = FinderFiles::default();
@@ -504,6 +530,8 @@ pub fn run() {
             enable_close_confirmation,
             close_main_window,
             quit_app,
+            #[cfg(target_os = "macos")]
+            read_clipboard,
             #[cfg(target_os = "macos")]
             window_layout::macos_titlebar_height,
             #[cfg(target_os = "macos")]

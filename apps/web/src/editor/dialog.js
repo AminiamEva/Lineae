@@ -1,7 +1,9 @@
+import {highlightCodeInput} from './code-highlight.js';
+import {installCodeBraceInput} from './code-braces.js';
 import { popIn } from '../ui/motion.mjs';
 import { t } from '../ui/i18n.mjs';
 
-export function promptDialog({ title, value = '', confirm, cancel, multiline = false }) {
+export function promptDialog({ title, value = '', confirm, cancel, multiline = false, codeBraces = false, codeLanguage = null, codeIndentWidth = 4 }) {
   return new Promise(resolve => {
     const backdrop = document.createElement('div');
     backdrop.className = 'editor-dialog-backdrop';
@@ -16,6 +18,7 @@ export function promptDialog({ title, value = '', confirm, cancel, multiline = f
       input.setAttribute('aria-label', title);
     } else input.type = 'text';
     input.value = value;
+    if(codeBraces)installCodeBraceInput(input,codeIndentWidth);
     const actions = document.createElement('div');
     actions.className = 'editor-dialog-actions';
     const cancelButton = document.createElement('button');
@@ -26,10 +29,12 @@ export function promptDialog({ title, value = '', confirm, cancel, multiline = f
     confirmButton.textContent = confirm ?? t('确定','OK');
     actions.append(cancelButton, confirmButton);
     form.append(label, input, actions);
+    const disposeHighlight=multiline?highlightCodeInput(input,codeLanguage):()=>{};
     backdrop.append(form);
 
     const close = result => {
       document.removeEventListener('keydown', onKey, true);
+      disposeHighlight();
       backdrop.remove();
       resolve(result);
     };

@@ -187,6 +187,8 @@ main { padding:125px 24px 60px; overflow:auto; }
 .document-image[data-wrap="true"] { z-index:1; }
 .document-image-locate { max-inline-size:100%; overflow-wrap:anywhere; }
 .document-image.ProseMirror-selectednode { outline:2px solid var(--lineae-focus); outline-offset:2px; }
+.document-image.ProseMirror-selectednode[data-resource-state="ready"] { outline:none; }
+.document-image.ProseMirror-selectednode[data-resource-state="ready"] > .document-image-frame { outline:2px solid var(--lineae-focus); outline-offset:2px; }
 .document-image.is-cropping .image-resize-handle { display:none; }
 .image-crop-layer { position:absolute; inset:0; z-index:9; pointer-events:none; }
 .image-crop-mask { position:absolute; background:var(--lineae-scrim); pointer-events:none; }
@@ -2919,3 +2921,16 @@ header[data-desktop-chrome=mac] .desktop-file-title { padding-inline-start:70px;
 .home-ribbon[data-ribbon-page=home] { --collapsed-group-width:44px; }
 .home-ribbon[data-ribbon-page=home] .ribbon-group.is-collapsed:not(.is-compact) { width:var(--collapsed-group-width)!important; }
 html:not([data-full-desktop-ribbon]) header[data-desktop-chrome] .ribbon > .tools { max-width:1320px; margin-inline:auto; }
+
+/* VS Code token colors follow the local surface's color scheme. */
+.code-input { position:relative; min-width:0; }
+.editor-dialog:has(.code-input) { width:min(720px,90vw); }
+.editor-dialog .code-input :is(pre,textarea) { box-sizing:border-box; margin:0; padding:8px; border:1px solid transparent; border-radius:7px; font:13px/1.5 monospace; letter-spacing:normal; tab-size:4; white-space:pre; overflow-wrap:normal; word-break:normal; overflow:auto; width:100%; }
+.code-input.highlighted { --ui-field-fill:transparent; }
+.code-input pre { position:absolute; inset:0; height:100%; pointer-events:none; background:light-dark(#fff,#1e1e1e); color:light-dark(#000,#d4d4d4); }
+.editor-dialog .code-input textarea { position:relative; display:block; border-color:var(--lineae-border); resize:vertical; }
+.editor-dialog .code-input.highlighted textarea { color:transparent; -webkit-text-fill-color:transparent; caret-color:var(--lineae-ink); background:transparent; }
+@media (forced-colors:active) {
+  .code-input pre { visibility:hidden; }
+  .editor-dialog .code-input.highlighted textarea { color:CanvasText; -webkit-text-fill-color:CanvasText; }
+}

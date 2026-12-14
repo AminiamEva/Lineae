@@ -1,3 +1,4 @@
+import {codeListing,serializeListing} from '../../latex/code-listing.mjs';
 import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
 import { importBlock, importBlocks } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel, bulletMarker } from '../../latex/list-numbering.mjs';
@@ -265,18 +266,9 @@ export function serialize(node, options) {
     case 'theoremReplay': return '\\'+node.attrs.macro+(node.attrs.star?'*':'')+'\n\n';
     case 'codeBlock': {
       const language=node.attrs?.language;
-      // A real lstlisting import owns its wrapper bytes: unchanged content
-      // returns the saved source verbatim (CRLF, option spelling included);
-      // edited content splices into the same wrapper.
       const saved=node.attrs?.listingSource;
-      const listed=typeof saved==='string'
-        ? /^\\begin\{lstlisting\}(?:\[([^\]]*)\])?(\r?\n)([\s\S]*?)\r?\n\\end\{lstlisting\}$/.exec(saved) : null;
-      if(listed) {
-        const body=(node.content??[]).map(child=>child.text??'').join('');
-        const blank=listed[2]==='\r\n'?'\r\n\r\n':'\n\n';
-        if(listed[3]===body)return saved+blank;
-        return '\\begin{lstlisting}'+(listed[1]!==undefined?'['+listed[1]+']':'')+listed[2]+body+listed[2]+'\\end{lstlisting}'+blank;
-      }
+      const listing=saved && codeListing(saved);
+      if(listing) return serializeListing(saved,listing,language??null,(node.content??[]).map(child=>child.text??'').join(''));
       if(language==='tikz') return (node.content??[]).map(child=>child.text??'').join('')+'\n\n';
       const option=/^[A-Za-z0-9+_-]+$/.test(language??'') ? '[language='+language+']' : '';
       return '\\begin{lstlisting}'+option+'\n'+(node.content??[]).map(child=>child.text??'').join('')+'\n\\end{lstlisting}\n\n';

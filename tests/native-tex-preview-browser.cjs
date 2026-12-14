@@ -462,6 +462,8 @@ const server=createServer(async(req,res)=>{
     }
 
     if(process.env.LINEAE_NATIVE_ONLY==='1'){
+      await require('./code-highlighting-browser.cjs').native(browser,address);
+      await require('./code-listing-browser.cjs').native(browser,address);
       await page.goto('http://127.0.0.1:'+server.address().port+'/?native-only-acceptance=1',{waitUntil:'networkidle'});
       const mixedSource='\\documentclass{article}\n\\begin{document}\nAlpha beta.\n\n\\[\n\\frac{a}{b}\n\\]\n\nOmega.\n\\end{document}\n';
       await page.locator('input#file').setInputFiles({name:'mixed.tex',mimeType:'text/plain',

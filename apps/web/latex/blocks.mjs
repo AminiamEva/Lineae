@@ -1,3 +1,4 @@
+import {codeListing} from './code-listing.mjs';
 import {counterDeclarationAt} from './counter-declarations.mjs';
 import {importedCellAttributes} from './table-spans.mjs';
 import { parseInline, textCommands } from './inline.mjs';
@@ -1791,8 +1792,11 @@ export function importBlocks(block, options={}, recordRange) {
     if(node?.type==='table')return [{...node,attrs:{...node.attrs,...styled.attrs}}];
   }
   const listingSource=block.trim();
-  const listing = /^\\begin\{lstlisting\}(?:\[language=([A-Za-z0-9+_-]+)\])?\r?\n([\s\S]*?)\r?\n\\end\{lstlisting\}$/.exec(listingSource);
-  if (listing) return [{type:'codeBlock',attrs:{language:listing[1]??null,listingSource},content:listing[2]?[{type:'text',text:listing[2]}]:[]}];
+  const listing=codeListing(listingSource);
+  if (listing) {
+    const body=listingSource.slice(listing.from,listing.to);
+    return [{type:'codeBlock',attrs:{language:listing.language,listingSource},content:body?[{type:'text',text:body}]:[]}];
+  }
   let offset=0;
   return splitParagraphs(block).flatMap(part=>{
     const start=offset;

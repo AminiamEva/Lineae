@@ -426,6 +426,8 @@ async function verifySelectionGeometry(page, paper, importSource) {
   const browser=await chromium.launch({headless:true,...(executablePath&&{executablePath})});
   try{
     const browserContext=await browser.newContext({locale:'en-US',viewport:{width:1280,height:1400},permissions:['clipboard-read','clipboard-write']});
+    await require('./code-highlighting-browser.cjs').rich(browserContext, 'http://127.0.0.1:'+server.address().port);
+    await require('./code-listing-browser.cjs').rich(browserContext, 'http://127.0.0.1:'+server.address().port);
     await require('./source-workspace.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-diagnostics.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-split-reuse.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');

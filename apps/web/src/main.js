@@ -100,7 +100,7 @@ import { compileKeybindings, installKeybindings } from './editor/keybindings.mjs
 import defaultConfigYaml from '../config.yaml';
 import { askText, confirmDialog, noticeDialog, promptDialog, saveChangesDialog } from './editor/dialog.js';
 import { installDocumentFind } from './editor/find.js';
-import { DocumentImage, Subfigures, chooseImageFile, availableImagePath, insertLocalImage, insertSubfigures, insertSubfigureImage, replaceLocalImage, startImageCrop, installImageDrop, editTikzVisual } from './editor/image-node.js';
+import { DocumentImage, Subfigures, chooseImageFile, availableImagePath, fittedImageAttributes, insertLocalImage, insertSubfigures, insertSubfigureImage, replaceLocalImage, startImageCrop, installImageDrop, editTikzVisual } from './editor/image-node.js';
 import { installImagePanel } from './ui/image-panel.js';
 import { installSubfigurePanel } from './ui/subfigure-panel.js';
 import { MultiColumn } from './editor/multi-column.js';
@@ -133,11 +133,14 @@ import {TblrSource} from './editor/tblr-extension.js';
 import {TabularxSource,syncTabularxWidths} from './editor/tabularx-extension.js';
 import {NiceMatrixSource} from './editor/nicematrix-extension.js';
 import {TabbingSource} from './editor/tabbing-extension.js';
+import {codeListing} from '../latex/code-listing.mjs';
+import {codeBraceEdit} from './editor/code-braces.js';
 import { setHeadingBase, setNamedFontSizes, listRawRange } from '../latex/blocks.mjs';
 import { namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import CodeBlock from '@tiptap/extension-code-block';
+import {codeHighlightPlugin,codeFenceLanguages} from './editor/code-highlight.js';
 import Table, {createTable} from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
@@ -298,6 +301,18 @@ const ConfigurableStarterKit = StarterKit.extend({
   },
 });
 const LanguageCodeBlock = withoutModShortcuts(CodeBlock).extend({
+  addAttributes() {
+    return {...this.parent(),listingSource:{default:null,rendered:false,parseHTML:()=>null}};
+  },
+  addProseMirrorPlugins() {
+    return [...this.parent(), codeHighlightPlugin(), new Plugin({
+      props: {
+        attributes: state => state.selection.$from.parent.type === this.type
+          ? { autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false' }
+          : {},
+      },
+    })];
+  },
   renderHTML({ node, HTMLAttributes }) {
     const language = node.attrs.language;
     const attributes = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes);
@@ -865,14 +880,11 @@ function exitEmptyListItem(editor) {
   while (editor.commands.liftEmptyBlock()) lifted=true;
   return lifted;
 }
-const codeFenceLanguages = new Set(('bash c cpp csharp css dart dockerfile elixir erlang go haskell html ini '+
-  'java javascript js json jsonc kotlin latex less lua makefile markdown md perl php plaintext py python r ruby '+
-  'rust sass scala scss shell sql swift tex toml typescript ts vue xml yaml yml zig').split(' '));
 function applyCodeFenceLanguage(editor) {
   const { selection }=editor.state;
   if (!selection.empty) return false;
   const $from=selection.$from;
-  if ($from.parent.type.name!=='codeBlock') return false;
+  if ($from.parent.type.name!=='codeBlock' || $from.parent.attrs.listingSource?.startsWith('\\begin{verbatim}')) return false;
   const text=$from.parent.textContent;
   const language=text.trim().toLowerCase();
   if ($from.parentOffset!==text.length || !codeFenceLanguages.has(language)) return false;
@@ -903,13 +915,26 @@ function typeHybridHeading(view,from,to,text){
   hashHeading={doc:view.state.doc,pos:from};
   return true;
 }
+function applyCodeBraces(view,from,to,key) {
+  const start=view.state.doc.resolve(from),end=view.state.doc.resolve(to);
+  if(start.parent.type.name!=='codeBlock'||!start.sameParent(end))return false;
+  const edit=codeBraceEdit(start.parent.textContent,start.parentOffset,end.parentOffset,key,indentWidthAt(start));
+  if(!edit)return false;
+  const base=start.start(),tr=view.state.tr;
+  if(edit.insert!==undefined)tr.insertText(edit.insert,base+edit.from,base+edit.to);
+  tr.setSelection(TextSelection.create(tr.doc,base+edit.anchor,base+edit.head));
+  view.dispatch(tr);
+  return true;
+}
 const Shortcuts = Extension.create({
   name:'documentShortcuts',
   addProseMirrorPlugins:()=>[new Plugin({props:{
     handleKeyDown(view,event){
-      if(event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey||
-        !['#',' '].includes(event.key))return false;
+      if(event.isComposing||view.composing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey)return false;
       const {from,to}=view.state.selection;
+      if(event.key==='Enter'&&applyCodeFenceLanguage(editor))return true;
+      if(['Backspace','Enter'].includes(event.key)&&applyCodeBraces(view,from,to,event.key))return true;
+      if(!['#',' '].includes(event.key))return false;
       return typeHybridHeading(view,from,to,event.key);
     },
     handleTextInput(view,from,to,text,defaultTransaction) {
@@ -941,7 +966,8 @@ const Shortcuts = Extension.create({
         return true;
       }
       backticks=null;
-      if (parent.type.name === 'codeBlock') return false;
+      if (parent.type.name === 'codeBlock') return !defaultTransaction().getMeta('composition') &&
+        applyCodeBraces(view,from,to,text);
       if (replaceTypedLigatures(view,from,to,text,defaultTransaction)) return true;
       if(text==='\\') {showCommands();return true;}
       const mathInput=config.bindings.scopes.get('editor').some(binding=>binding.command==='dollar' &&
@@ -1904,6 +1930,9 @@ editor.registerPlugin(new Plugin({
         // boundary; structural edits inside the same owner have depth > 0.
         const owner=from.depth?from.node(1):from.nodeAfter;
         const updated=to.depth?to.node(1):to.nodeAfter;
+        if(owner?.type.name==='codeBlock' && owner.attrs.listingSource && updated?.type===owner.type &&
+          importedSnapshot===JSON.stringify(transaction.before.toJSON()))
+          return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
         if(owner&&updated&&owner.type!==updated.type&&owner.content.size&&owner.content.eq(updated.content)&&
           [owner,updated].every(node=>['paragraph','heading'].includes(node.type.name)))
           return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
@@ -5250,7 +5279,9 @@ function insertNativeImages(grouped,replacement){
         return {file,path};
       });
       const {documentImage,subfigures}=editor.schema.nodes;
-      const nodes=images.map(({path})=>documentImage.create({path}));
+      const sizes=await Promise.all(images.map(({file})=>fittedImageAttributes(editor,file,{columns:grouped?images.length:1})));
+      if(!current())return;
+      const nodes=images.map(({path},index)=>documentImage.create({path,...sizes[index]}));
       const latex=serialize((grouped?subfigures.create(null,nodes):nodes[0]).toJSON()).trimEnd();
       const [node,...rest]=importBlocks(latex);
       if(node?.type!==(grouped?'subfigures':'documentImage')||rest.length)return;
@@ -5329,12 +5360,11 @@ function nativeSourceBlocks(){
     if(block?.count!==1||typeof text!=='string'||text.slice(base+block.from,base+block.to)!==block.raw)return;
     const type=node.type.name,raw=block.raw.trim();
     if(type==='codeBlock'){
-      const start=/^\s*(\\begin\{lstlisting\}(?:\[language=[A-Za-z0-9+_-]+\])?)\r?\n/.exec(block.raw);
-      const end=/\r?\n\\end\{lstlisting\}\s*$/.exec(block.raw);
-      if(!start||!end||end.index<start[0].length)return;
-      const from=base+block.from+start[0].length,to=base+block.from+end.index;
-      if(text.slice(from,to)===node.textContent)results.push({path,fileId,text,from,to,label:start[1],
-        edit:{position,from:base+block.from,to:base+block.to,kind:'code',eol:start[0].endsWith('\r\n')?'\r\n':'\n'}});
+      const listing=codeListing(block.raw);
+      if(!listing)return;
+      const from=base+block.from+listing.from,to=base+block.from+listing.to;
+      if(text.slice(from,to)===node.textContent)results.push({path,fileId,text,from,to,label:block.raw.slice(0,listing.from).trim(),
+        edit:{position,from:base+block.from,to:base+block.to,kind:'code',eol:listing.eol,environment:listing.environment,compact:listing.compact}});
       return;
     }
     if(!raw||type==='raw'&&raw!==node.attrs.source?.trim())return;
@@ -5350,15 +5380,16 @@ async function editNativeSourceContent(block,project,file){
   const node=state.doc.nodeAt(edit.position),original=text.slice(from,to);
   const code=edit.kind==='code';
   if(!node||code&&node.textContent!==original)return;
-  const value=await promptDialog({title:code?t('代码块','Code block'):t('LaTeX 命令','LaTeX command'),value:original,multiline:code});
+  const value=await promptDialog({title:code?t('代码块','Code block'):t('LaTeX 命令','LaTeX command'),value:original,multiline:code,codeBraces:code,codeLanguage:code?node.attrs.language:null,codeIndentWidth:indentWidthAt(state.doc.resolve(edit.position+1))});
   if(editor.state.doc!==state.doc||!sourceView.hidden||projectExplorer?.model!==project||
     (file?.draft??source())!==text)return;
   nativeTexPreview.refocusTextInput();
   if(value===null)return;
   const insert=code?value.replace(/\r\n|\r|\n/g,edit.eol):value.trim();
   if(insert===original)return;
-  if(code&&/\\end\{lstlisting\}/.test(insert))return refuseStandaloneWriteback();
-  const draft=text.slice(0,from)+insert+text.slice(to);
+  if(code&&insert.includes('\\end{'+edit.environment+'}'))return refuseStandaloneWriteback();
+  const replacement=edit.compact && insert ? insert+edit.eol : insert;
+  const draft=text.slice(0,from)+replacement+text.slice(to);
   const [parsed,...rest]=importBlocks(draft.slice(edit.from,edit.to+draft.length-text.length));
   if(rest.length||parsed?.type!==node.type.name)return refuseStandaloneWriteback();
   const revised=editor.schema.nodeFromJSON(parsed);
@@ -5370,7 +5401,7 @@ async function editNativeSourceContent(block,project,file){
       !dispatchNativeProjectChange(editor.state,tr,project,new Map([[file.id,draft]])))return refuseStandaloneWriteback();
   }else{
     const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
-    if(!projected||!dispatchNativeParagraphChange(editor.state,tr,text,draft,{from,to,insert},projected))return refuseStandaloneWriteback();
+    if(!projected||!dispatchNativeParagraphChange(editor.state,tr,text,draft,{from,to,insert:replacement},projected))return refuseStandaloneWriteback();
   }
   nativeTexPreview.refocusTextInput();
 }
@@ -7236,6 +7267,7 @@ groupButton(insert,['子图','Subfigure'],()=>nativeParagraphFormattingActive()?
 const codeLanguageButton=groupButton(insert,['代码块','Code block'],editCodeBlockLanguage);
 async function editCodeBlockLanguage(){
   const native=nativeParagraphFormattingActive();
+  if(!native && editor.getAttributes('codeBlock').listingSource?.startsWith('\\begin{verbatim}'))return editor.commands.focus();
   const language=await askText(t('代码语言，例如 Python、Java 或 C++','Code language, e.g. Python, Java or C++'),editor.getAttributes('codeBlock').language??'');
   if(language===null || (language && !/^[A-Za-z0-9+_-]+$/.test(language))) return;
   if(native){

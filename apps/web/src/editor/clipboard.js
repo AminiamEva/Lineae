@@ -87,6 +87,7 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
   }
 
   async function read() {
+    if (window.lineaeDesktop?.readClipboard) return window.lineaeDesktop.readClipboard();
     let html = '', text = '';
     if (navigator.clipboard?.read && window.ClipboardItem) {
       try {

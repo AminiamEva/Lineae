@@ -20,6 +20,17 @@ function appendRects(rects, bounds, pageRect, zoom, object) {
   }
 }
 
+function objectRects(node) {
+  if(node.matches('.document-image[data-resource-state="ready"]')){
+    const frame=node.querySelector('.document-image-frame');
+    if(frame){
+      const caption=node.querySelector('figcaption:not([hidden])');
+      return [...frame.getClientRects(),...(caption?.getClientRects()??[])];
+    }
+  }
+  return node.getClientRects();
+}
+
 // Range.getClientRects() includes block element boxes. Measure text runs and
 // selected atomic nodes separately so neither page margins nor paragraph marks
 // become part of a text highlight.
@@ -61,7 +72,7 @@ function measureRange(range, pageRect, zoom, rects) {
         if(box.height)rects.push({...projectRect(box,pageRect,zoom),width:5});
       } else if (isObject(node)) {
         // A formula or image participates as one object in a document range.
-        appendRects(rects, node.getClientRects(), pageRect, zoom, node);
+        appendRects(rects, objectRects(node), pageRect, zoom, node);
       } else {
         for (let child = node.lastChild; child; child = child.previousSibling) pending.push(child);
       }
@@ -72,7 +83,7 @@ function measureRange(range, pageRect, zoom, rects) {
 export function measureSelection(view, native, pageRect, zoom, selectedNode = null) {
   const rects = [];
   if (selectedNode) {
-    if (!isDecoration(selectedNode)) appendRects(rects, selectedNode.getClientRects(), pageRect, zoom, selectedNode);
+    if (!isDecoration(selectedNode)) appendRects(rects, objectRects(selectedNode), pageRect, zoom, selectedNode);
     return { rects, active: true, backward: false };
   }
   const range = native.getRangeAt(0);
