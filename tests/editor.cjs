@@ -2812,7 +2812,7 @@ A & B \\
     await page.waitForFunction(()=>Boolean(
       document.querySelector('.ProseMirror pre .code-token-property')
       && document.querySelector('.ProseMirror pre .code-token-comment')));
-    const yamlTokens=await paper.locator('pre span[class^="code-token-"]').evaluateAll(nodes=>[...new Set(nodes.map(node=>node.className))]);
+    const yamlTokens=await paper.locator('pre span[class^="code-token-"]').evaluateAll(nodes=>[...new Set(nodes.flatMap(node=>[...node.classList]))]);
     assert.ok(yamlTokens.includes('code-token-property')&&yamlTokens.includes('code-token-comment'),
       'YAML keys and comments are highlighted: '+JSON.stringify(yamlTokens)+' '+await paper.locator('pre code').textContent());
     assert.equal(await paper.locator('pre[data-language="yaml"]').evaluate(element=>getComputedStyle(element,'::before').content),'"yaml"',

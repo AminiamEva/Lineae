@@ -7272,7 +7272,13 @@ async function editCodeBlockLanguage(){
   if(language===null || (language && !/^[A-Za-z0-9+_-]+$/.test(language))) return;
   if(native){
     const block=editor.schema.nodes.codeBlock.create({language:language||null});
-    const result=insertNativeDocumentBlock(block,serialize(block.toJSON()).trimEnd());
+    const latex=serialize(block.toJSON()).trimEnd();
+    const text=nativeTexPreview.verifiedTextRange()?.[0]?.paragraph.source??source();
+    const eol=parseDocument(text,{fragment:projectFileKind==='tex'})?.eol??'\n';
+    // Native insertion verifies the parsed node against its authored source.
+    // Include the listing wrapper and its line endings in that node's metadata.
+    const [parsed]=importBlocks(latex.replaceAll('\n',eol));
+    const result=insertNativeDocumentBlock(editor.schema.nodeFromJSON(parsed),latex);
     if(result)nativeTexPreview.refocusTextInput();
     return result;
   }

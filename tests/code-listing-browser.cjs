@@ -49,6 +49,27 @@ exports.native = async function native(browser, url) {
   try {
     await page.addInitScript(require('./native-math/mock-bridge.cjs'));
     await editNativeListings(page,url);
+    for(const eol of ['\n','\r\n']) {
+      const blank=['\\documentclass{article}','\\begin{document}','','\\end{document}',''].join(eol);
+      await page.locator('input#file').setInputFiles({name:'empty-listing.tex',mimeType:'text/plain',buffer:Buffer.from(blank)});
+      await page.getByRole('button',{name:'Start typing',exact:true}).click();
+      await revealToolbar(page);
+      await page.locator('[data-group=insert]').click();
+      await page.getByRole('button',{name:/^(代码块|Code block)$/}).click();
+      await page.locator('.editor-dialog input').fill('Python');
+      await page.locator('.editor-dialog button[type=submit]').click();
+      const expected=['\\documentclass{article}','\\usepackage{listings}','\\begin{document}',
+        '\\begin{lstlisting}[language=Python]','','\\end{lstlisting}','','\\end{document}',''].join(eol);
+      await page.waitForFunction(value=>nativeProbe.source===value,expected);
+      await page.keyboard.press('ControlOrMeta+z');
+      await page.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.listingSource=text;};});
+      await page.locator('[data-source-mode=source]').click();
+      await page.locator('.tex-actions button').nth(2).click();
+      assert.equal(await page.evaluate(()=>window.listingSource),blank);
+      await page.locator('[data-source-mode=body]').click();
+      await page.keyboard.press('ControlOrMeta+Shift+z');
+      await page.waitForFunction(value=>nativeProbe.source===value,expected);
+    }
   } finally { await page.close(); }
 };
 

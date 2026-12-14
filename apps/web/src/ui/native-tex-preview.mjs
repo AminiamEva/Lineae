@@ -1342,6 +1342,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(!singleDom && (!isDocumentMode() || doc===richEditor?.editor?.state.doc))syncEditMetrics(snapshot.source);
   }
   function refresh(transaction) {
+    // A toolbar insertion can commit the empty document without typing.
+    if(transaction?.docChanged&&startingText()&&!canStartText?.())cancelDraftInput();
     if(transaction?.docChanged)titleBlock?.invalidate();
     if(transaction?.docChanged && getSource && needsHanMetrics() && transaction.steps.some(step=>{
       const fragment=step.slice?.content;
