@@ -1813,6 +1813,7 @@ dependencies = [
  "cc",
  "command-group",
  "dunce",
+ "objc2-app-kit",
  "rustix",
  "serde",
  "serde_json",

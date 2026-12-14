@@ -426,6 +426,8 @@ async function verifySelectionGeometry(page, paper, importSource) {
   const browser=await chromium.launch({headless:true,...(executablePath&&{executablePath})});
   try{
     const browserContext=await browser.newContext({locale:'en-US',viewport:{width:1280,height:1400},permissions:['clipboard-read','clipboard-write']});
+    await require('./code-highlighting-browser.cjs').rich(browserContext, 'http://127.0.0.1:'+server.address().port);
+    await require('./code-listing-browser.cjs').rich(browserContext, 'http://127.0.0.1:'+server.address().port);
     await require('./source-workspace.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-diagnostics.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-split-reuse.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
@@ -2810,17 +2812,18 @@ A & B \\
     await page.waitForFunction(()=>Boolean(
       document.querySelector('.ProseMirror pre .code-token-property')
       && document.querySelector('.ProseMirror pre .code-token-comment')));
-    const yamlTokens=await paper.locator('pre span[class^="code-token-"]').evaluateAll(nodes=>[...new Set(nodes.map(node=>node.className))]);
+    const yamlTokens=await paper.locator('pre span[class^="code-token-"]').evaluateAll(nodes=>[...new Set(nodes.flatMap(node=>[...node.classList]))]);
     assert.ok(yamlTokens.includes('code-token-property')&&yamlTokens.includes('code-token-comment'),
       'YAML keys and comments are highlighted: '+JSON.stringify(yamlTokens)+' '+await paper.locator('pre code').textContent());
     assert.equal(await paper.locator('pre[data-language="yaml"]').evaluate(element=>getComputedStyle(element,'::before').content),'"yaml"',
       'The code block shows its language');
     await page.keyboard.press('Enter');
+    assert.match(await paper.locator('pre code').textContent(),/\n {2}$/,'Enter preserves YAML indentation');
     await page.keyboard.press('Tab');
     await page.keyboard.type('tail');
-    assert.match(await paper.locator('pre code').textContent(),/\n {2}tail$/,'YAML tabs are two spaces');
+    assert.match(await paper.locator('pre code').textContent(),/\n {4}tail$/,'Tab adds two spaces to the retained YAML indentation');
     await page.keyboard.press('Shift+Tab');
-    assert.match(await paper.locator('pre code').textContent(),/\ntail$/,'Shift+Tab removes one YAML indent');
+    assert.match(await paper.locator('pre code').textContent(),/\n {2}tail$/,'Shift+Tab removes one YAML indent');
     assert.ok(await page.evaluate(()=>document.activeElement?.classList.contains('ProseMirror')),'Shift+Tab keeps editor focus');
     await importSource('Python code');
     await paper.locator('p').last().click();

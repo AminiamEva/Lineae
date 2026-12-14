@@ -51,6 +51,11 @@ const commonFieldStyle = `
      turns into a visible native scrollbar under an inline formula. */
   .ML__content { overflow: visible !important; scrollbar-width: none; }
   .ML__content::-webkit-scrollbar { display: none; }
+  /* Matrix fractions use text/script style. A 1px paint floor exceeds the
+     rule thickness used by their layout and consumes the numerator/radical gap. */
+  .ML__mtable .ML__frac-line { min-height:0; }
+  .ML__mtable .ML__frac-line:after { min-height:.04em; margin-top:-.04em; }
+  .ML__mtable .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
   :host([data-lineae-editing]) [data-lineae-integrand] { background:var(--lineae-hover); border-radius:.15em; }
   /* MathLive can emit the empty cell's first atom and caret twice. */
   :host([data-empty-matrix-cell]) .ML__mtable .ML__caret ~ .ML__caret { display:none; }

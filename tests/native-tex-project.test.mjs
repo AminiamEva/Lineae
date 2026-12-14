@@ -430,3 +430,17 @@ test('CTeX Lua compiler preserves source addresses across package compatibility 
   assert.equal(luaCtexCompiler({...snapshot,source:source.replace('ctexart','article')}),null);
   assert.equal(snapshot.files.length,0);
 });
+
+test('empty code listings receive renderer-only writing paper',()=>{
+  for(const environment of ['lstlisting','verbatim']){
+    const source='\\documentclass{article}\n\\usepackage{listings}\n\\begin{document}\n'+
+      '\\begin{'+environment+'}\n  \n\\end{'+environment+'}\n\\end{document}\n';
+    const snapshot={source,signature:source,mainFile:'main.tex',files:[]};
+    const paper=withEmptyWritingPaper(snapshot);
+    assert.match(paper.source,/\\thispagestyle\{empty\}\\null/);
+    assert.equal(paper.signature,source);
+    assert.equal(snapshot.source,source);
+    const literal={...snapshot,source:source.replace('\n  \n','\n% literal\n')};
+    assert.equal(withEmptyWritingPaper(literal),literal);
+  }
+});

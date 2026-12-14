@@ -169,6 +169,34 @@ window.addEventListener('load', async () => {
     } else if (!customElements.get('math-field')) {
       throw new Error('MathLive did not load');
     }
+    if (isMac && !nativeWorkspace) {
+      const editor = document.querySelector('.ProseMirror').editor;
+      const paste = document.querySelector('.rb-large[data-en-title="Paste"]');
+      const read = window.lineaeDesktop.readClipboard;
+      let reads = 0;
+      // Exercise the native IPC without inserting the user's clipboard into the test document.
+      window.lineaeDesktop.readClipboard = async () => {
+        const data = await read();
+        if (typeof data.text !== 'string' || typeof data.html !== 'string') throw new Error('Invalid clipboard response');
+        reads++;
+        return {text:'Lineae paste check', html:'<strong>Lineae paste check</strong>'};
+      };
+      try {
+        editor.commands.focus('end');
+        const previous = editor.getText();
+        paste.click();
+        const deadline = performance.now() + 3000;
+        while (!editor.getText().endsWith('Lineae paste check') && performance.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        if (reads !== 1 || !editor.getHTML().includes('<strong>Lineae paste check</strong>')) {
+          throw new Error('One ribbon click did not paste formatted content through the Mac clipboard');
+        }
+        if (!editor.commands.undo() || editor.getText() !== previous) throw new Error('Cannot undo ribbon paste');
+      } finally {
+        window.lineaeDesktop.readClipboard = read;
+      }
+    }
     const fonts = await document.fonts.load('10pt "Latin Modern Roman"', 'Lineae');
     if (!fonts.length) throw new Error('the packaged Latin Modern font did not load');
     const symbols = await fetch('assets/tikz-symbols.svg');

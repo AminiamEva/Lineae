@@ -335,7 +335,7 @@ test('macro optional defaults and display delimiters are opaque definition text'
 test('indented literal closing delimiter restores subsequent editable paragraphs', () => {
   const source=wrap('\\begin{verbatim}\n\\section{literal}\n  \\end{verbatim}\n\nAfter.\n');
   const doc=document(source);
-  assert.deepEqual(doc.content.map(node=>node.type),['raw','paragraph']);
+  assert.deepEqual(doc.content.map(node=>node.type),['codeBlock','paragraph']);
 });
 
 const basicTable = ['\\begin{tabular}{l}', 'X ' + String.raw`\\`, '\\end{tabular}'].join('\n');

@@ -147,7 +147,6 @@ const EXPECTED_MIXED = new Set([
   'chinese/math-mixed.tex',                // literal skip assignments remain Source text
   'project-acceptance/main.tex',          // \input/\bibliography machine directives stay Raw
   'tex-compat/macros/macros-renewcommand.tex',     // \renewcommand at body level
-  'robustness/verbatim-block.tex',        // literal environments stay Raw between structured prose
   'chinese/caption-abstract-proof.tex',   // \rule figures and one-line \hline tabulars stay Raw
   'chinese/toc-default-article.tex',      // \typeout machine directives stay Raw
   'chinese/toc-default-book.tex',         // \typeout machine directives stay Raw

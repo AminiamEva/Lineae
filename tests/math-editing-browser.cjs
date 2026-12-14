@@ -97,6 +97,7 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     // MathLive initialization can outlive network idle; file import listeners
     // are installed with the editor, so wait before choosing the first file.
     await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
+    await require('./matrix-fraction-clearance.cjs').testMatrixFractionClearance(page);
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
       await page.evaluate(()=>{
         const fixture=document.createElement('div');
