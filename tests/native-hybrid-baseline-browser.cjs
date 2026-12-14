@@ -994,8 +994,8 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.type('\\sqrt');
     await page.keyboard.press('Enter');
     await page.keyboard.type('z');
-    assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\sqrt{z}');
-    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain(inlinePrefix+'$\\sqrt{z}$');
+    assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\displaystyle\\sqrt{z}');
+    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain(inlinePrefix+'$\\displaystyle\\sqrt{z}$');
     await freshPage();
     await page.keyboard.type('rj');
     await page.keyboard.press('Enter');
