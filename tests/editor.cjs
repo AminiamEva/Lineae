@@ -2818,11 +2818,12 @@ A & B \\
     assert.equal(await paper.locator('pre[data-language="yaml"]').evaluate(element=>getComputedStyle(element,'::before').content),'"yaml"',
       'The code block shows its language');
     await page.keyboard.press('Enter');
+    assert.match(await paper.locator('pre code').textContent(),/\n {2}$/,'Enter preserves YAML indentation');
     await page.keyboard.press('Tab');
     await page.keyboard.type('tail');
-    assert.match(await paper.locator('pre code').textContent(),/\n {2}tail$/,'YAML tabs are two spaces');
+    assert.match(await paper.locator('pre code').textContent(),/\n {4}tail$/,'Tab adds two spaces to the retained YAML indentation');
     await page.keyboard.press('Shift+Tab');
-    assert.match(await paper.locator('pre code').textContent(),/\ntail$/,'Shift+Tab removes one YAML indent');
+    assert.match(await paper.locator('pre code').textContent(),/\n {2}tail$/,'Shift+Tab removes one YAML indent');
     assert.ok(await page.evaluate(()=>document.activeElement?.classList.contains('ProseMirror')),'Shift+Tab keeps editor focus');
     await importSource('Python code');
     await paper.locator('p').last().click();

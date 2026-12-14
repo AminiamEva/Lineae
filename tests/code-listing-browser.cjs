@@ -62,13 +62,10 @@ exports.native = async function native(browser, url) {
         '\\begin{lstlisting}[language=Python]','','\\end{lstlisting}','','\\end{document}',''].join(eol);
       await page.waitForFunction(value=>nativeProbe.source===value,expected);
       await page.keyboard.press('ControlOrMeta+z');
-      await page.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.listingSource=text;};});
-      await page.locator('[data-source-mode=source]').click();
-      await page.locator('.tex-actions button').nth(2).click();
-      assert.equal(await page.evaluate(()=>window.listingSource),blank);
-      await page.locator('[data-source-mode=body]').click();
+      await page.waitForFunction(()=>!document.querySelector('.ProseMirror pre'));
+      await page.getByRole('button',{name:'Start typing',exact:true}).waitFor();
       await page.keyboard.press('ControlOrMeta+Shift+z');
-      await page.waitForFunction(value=>nativeProbe.source===value,expected);
+      await page.waitForFunction(value=>nativeProbe.source===value&&Boolean(document.querySelector('.ProseMirror pre')),expected);
     }
   } finally { await page.close(); }
 };
