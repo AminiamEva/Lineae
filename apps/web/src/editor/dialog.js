@@ -1,9 +1,10 @@
 import {highlightCodeInput} from './code-highlight.js';
-import {installCodeBraceInput} from './code-braces.js';
+import {installCodeAssist,inputCaretRect} from './code-assist.js';
+import {installCodeInput,applyInputEdit} from './code-editing.js';
 import { popIn } from '../ui/motion.mjs';
 import { t } from '../ui/i18n.mjs';
 
-export function promptDialog({ title, value = '', confirm, cancel, multiline = false, codeBraces = false, codeLanguage = null, codeIndentWidth = 4 }) {
+export function promptDialog({ title, value = '', confirm, cancel, multiline = false, codeLanguage, codeBlockAssistance = true, suggestions = true }) {
   return new Promise(resolve => {
     const backdrop = document.createElement('div');
     backdrop.className = 'editor-dialog-backdrop';
@@ -18,7 +19,6 @@ export function promptDialog({ title, value = '', confirm, cancel, multiline = f
       input.setAttribute('aria-label', title);
     } else input.type = 'text';
     input.value = value;
-    if(codeBraces)installCodeBraceInput(input,codeIndentWidth);
     const actions = document.createElement('div');
     actions.className = 'editor-dialog-actions';
     const cancelButton = document.createElement('button');
@@ -29,16 +29,38 @@ export function promptDialog({ title, value = '', confirm, cancel, multiline = f
     confirmButton.textContent = confirm ?? t('确定','OK');
     actions.append(cancelButton, confirmButton);
     form.append(label, input, actions);
+    const code=multiline&&codeLanguage!==undefined;
+    if(code)installCodeInput(input,codeLanguage,cancelButton,codeBlockAssistance);
     const disposeHighlight=multiline?highlightCodeInput(input,codeLanguage):()=>{};
+    const assist=code&&codeBlockAssistance&&codeLanguage?installCodeAssist(input,{
+      read:()=>({text:input.value,from:input.selectionStart,to:input.selectionEnd,language:codeLanguage}),
+      write:edit=>applyInputEdit(input,edit),
+      anchor:state=>inputCaretRect(input,state.from),
+      codeNode:()=>input.closest('.code-input')?.querySelector('pre'),
+      enabled:()=>suggestions,
+    }):null;
     backdrop.append(form);
 
     const close = result => {
       document.removeEventListener('keydown', onKey, true);
+      assist?.destroy();
       disposeHighlight();
       backdrop.remove();
       resolve(result);
     };
     const onKey = event => {
+      if(code&&event.target===input){
+        if(event.isComposing||event.keyCode===229)return;
+        if(event.key==='Escape'&&assist?.escape()){
+          event.preventDefault();event.stopPropagation();return;
+        }
+        if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey){
+          event.preventDefault();
+          event.stopPropagation();
+          form.requestSubmit();
+          return;
+        }
+      }
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(null); }
     };
     form.addEventListener('submit', event => { event.preventDefault(); close(input.value); });

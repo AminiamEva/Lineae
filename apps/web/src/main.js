@@ -134,7 +134,9 @@ import {TabularxSource,syncTabularxWidths} from './editor/tabularx-extension.js'
 import {NiceMatrixSource} from './editor/nicematrix-extension.js';
 import {TabbingSource} from './editor/tabbing-extension.js';
 import {codeListing} from '../latex/code-listing.mjs';
-import {codeBraceEdit} from './editor/code-braces.js';
+import {installCodeAssist} from './editor/code-assist.js';
+import {isPairKey} from './editor/code-braces.js';
+import {codeEdit,codeKey} from './editor/code-editing.js';
 import { setHeadingBase, setNamedFontSizes, listRawRange } from '../latex/blocks.mjs';
 import { namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
@@ -779,32 +781,11 @@ function matrixSource(name, content = '\\placeholder{}') {
   const environment = matrixEnvironments.has(name) ? name : 'matrix';
   return `\\begin{${environment}}${content}\\end{${environment}}`;
 }
-function codeBlockAt($from) {
-  for (let depth = $from.depth; depth >= 0; depth--) {
-    const node = $from.node(depth);
-    if (node.type.name === 'codeBlock') return node;
-  }
-  return null;
-}
-function looksLikeYaml(text) {
-  const lines = text.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
-  if (lines.length < 2) return false;
-  const mappings = lines.filter(line => /^[\w."'/-]+\s*:(\s|$)/.test(line) || /^-\s+\S/.test(line));
-  return mappings.length >= Math.ceil(lines.length * 0.6);
-}
-function indentWidthAt($from) {
-  const block = codeBlockAt($from);
-  if (!block) return 4;
-  const language = (block.attrs.language ?? '').toLowerCase();
-  if (language === 'yaml' || language === 'yml') return 2;
-  if (!language && looksLikeYaml(block.textContent)) return 2;
-  return 4;
-}
 function outdentCurrentLine(editor) {
   const { selection } = editor.state;
   const { $from } = selection;
   if (!$from.parent.isTextblock) return false;
-  const width = indentWidthAt($from);
+  const width = 4;
   const text = $from.parent.textContent.slice(0, $from.parentOffset);
   const lineStart = text.lastIndexOf('\n') + 1;
   const line = text.slice(lineStart);
@@ -881,6 +862,7 @@ function exitEmptyListItem(editor) {
   return lifted;
 }
 function applyCodeFenceLanguage(editor) {
+  if(!config.value.editing.codeBlockAssistance)return false;
   const { selection }=editor.state;
   if (!selection.empty) return false;
   const $from=selection.$from;
@@ -915,25 +897,56 @@ function typeHybridHeading(view,from,to,text){
   hashHeading={doc:view.state.doc,pos:from};
   return true;
 }
-function applyCodeBraces(view,from,to,key) {
+// A mixed selection must never reach the prose Tab shortcuts that replace text.
+function selectionTouchesCode({doc,selection}) {
+  const {from,to,$from,$to}=selection;
+  if($from.sameParent($to)&&selection instanceof TextSelection)return $from.parent.type.name==='codeBlock';
+  let found=false;
+  doc.nodesBetween(from,to,node=>{
+    if(node.type.name==='codeBlock')found=true;
+    return !found;
+  });
+  return found;
+}
+function applyCodeEdit(view,from,to,key) {
   const start=view.state.doc.resolve(from),end=view.state.doc.resolve(to);
-  if(start.parent.type.name!=='codeBlock'||!start.sameParent(end))return false;
-  const edit=codeBraceEdit(start.parent.textContent,start.parentOffset,end.parentOffset,key,indentWidthAt(start));
+  if(!view.editable||start.parent.type.name!=='codeBlock'||!start.sameParent(end))return false;
+  const edit=codeEdit(start.parent.textContent,start.parentOffset,end.parentOffset,key,start.parent.attrs.language,config.value.editing.codeBlockAssistance);
   if(!edit)return false;
-  const base=start.start(),tr=view.state.tr;
-  if(edit.insert!==undefined)tr.insertText(edit.insert,base+edit.from,base+edit.to);
-  tr.setSelection(TextSelection.create(tr.doc,base+edit.anchor,base+edit.head));
-  view.dispatch(tr);
+  dispatchCodeEdit(view,start.start(),edit,['Tab','Shift-Tab','Comment'].includes(key));
   return true;
+}
+function dispatchCodeEdit(view,base,edit,separate){
+  const tr=view.state.tr;
+  if(edit.insert!==undefined)tr.insertText(edit.insert,base+edit.from,base+edit.to);
+  if(separate)closeHistory(tr);
+  const backwards=view.state.selection.anchor>view.state.selection.head;
+  const anchor=base+edit.anchor,head=base+edit.head;
+  tr.setSelection(TextSelection.create(tr.doc,backwards?head:anchor,backwards?anchor:head));
+  view.dispatch(tr.scrollIntoView());
+  // Keep the next typed argument or snippet field separate from acceptance.
+  if(separate&&tr.docChanged)view.dispatch(closeHistory(view.state.tr));
 }
 const Shortcuts = Extension.create({
   name:'documentShortcuts',
   addProseMirrorPlugins:()=>[new Plugin({props:{
     handleKeyDown(view,event){
-      if(event.isComposing||view.composing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey)return false;
-      const {from,to}=view.state.selection;
-      if(event.key==='Enter'&&applyCodeFenceLanguage(editor))return true;
-      if(['Backspace','Enter'].includes(event.key)&&applyCodeBraces(view,from,to,event.key))return true;
+      if(event.isComposing||view.composing||event.keyCode===229||event.defaultPrevented)return false;
+      const key=codeKey(event);
+      const {from,to,$from,$to}=view.state.selection;
+      // ProseMirror's joinBackward can turn a listing into prose or discard it
+      // when its first line is blank. Empty blocks keep their normal exit keys.
+      if(from===to&&$from.parent.type.name==='codeBlock'&&$from.parent.content.size&&
+          !event.ctrlKey&&!event.metaKey&&!event.altKey&&
+          ((event.key==='Backspace'&&$from.parentOffset===0)||
+           (event.key==='Delete'&&$from.parentOffset===$from.parent.content.size)))return true;
+      if(key==='Enter'&&applyCodeFenceLanguage(editor))return true;
+      // Braces arrive through handleTextInput, after the IME and keyboard layout.
+      if(key&&!isPairKey(key)&&$from.parent.type.name==='codeBlock'&&$from.sameParent($to)){
+        if((key==='Tab'||key==='Shift-Tab')&&editor.isActive('table'))return false;
+        if(applyCodeEdit(view,from,to,key)||key==='Tab'||key==='Shift-Tab')return true;
+      }
+      if(event.ctrlKey||event.metaKey||event.altKey)return false;
       if(!['#',' '].includes(event.key))return false;
       return typeHybridHeading(view,from,to,event.key);
     },
@@ -967,7 +980,7 @@ const Shortcuts = Extension.create({
       }
       backticks=null;
       if (parent.type.name === 'codeBlock') return !defaultTransaction().getMeta('composition') &&
-        applyCodeBraces(view,from,to,text);
+        isPairKey(text)&&applyCodeEdit(view,from,to,text);
       if (replaceTypedLigatures(view,from,to,text,defaultTransaction)) return true;
       if(text==='\\') {showCommands();return true;}
       const mathInput=config.bindings.scopes.get('editor').some(binding=>binding.command==='dollar' &&
@@ -1121,9 +1134,7 @@ const Shortcuts = Extension.create({
         splitSpacedParagraph(this.editor)||applyCodeFenceLanguage(this.editor)||exitEmptyListItem(this.editor),
       Tab:()=>{
         if(this.editor.isActive('table'))return false;
-        if (this.editor.isActive('codeBlock')) {
-          return this.editor.commands.insertContent(' '.repeat(indentWidthAt(this.editor.state.selection.$from)));
-        }
+        if (selectionTouchesCode(this.editor.state)) return false;
         const { selection }=this.editor.state;
         if (!selection.empty && !wholeBlockSelection(selection)) {
           this.editor.view.dispatch(this.editor.state.tr.insertText('    '));
@@ -1149,13 +1160,7 @@ const Shortcuts = Extension.create({
         if(this.editor.isActive('table'))return false;
         const { selection }=this.editor.state;
         const { $from, empty }=selection;
-        if (this.editor.isActive('codeBlock')) {
-          if (empty && !$from.parent.type.spec.code) {
-            const spaces=/ {1,4}$/.exec($from.parent.textBetween(0,$from.parentOffset,'\0','\0'));
-            if (spaces) this.editor.view.dispatch(this.editor.state.tr.delete($from.pos-spaces[0].length,$from.pos));
-          } else outdentCurrentLine(this.editor);
-          return true;
-        }
+        if (selectionTouchesCode(this.editor.state)) return false;
         if (!selection.empty && !wholeBlockSelection(selection)) {
           this.editor.view.dispatch(this.editor.state.tr.deleteSelection());
           return true;
@@ -1206,6 +1211,31 @@ editor=new Editor({
   extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
+const codeAssistOptions={
+  read(){
+    const {view}=editor;
+    const {$from,$to}=view.state.selection;
+    if(!view.editable||view.composing||$from.parent.type.name!=='codeBlock'||!$from.sameParent($to)||
+       !$from.parent.attrs.language)return null;
+    return {id:$from.start(),text:$from.parent.textContent,language:$from.parent.attrs.language,
+      from:$from.parentOffset,to:$to.parentOffset};
+  },
+  anchor:state=>editor.view.coordsAtPos(state.id+state.from),
+  codeNode:state=>editor.view.nodeDOM(state.id-1)?.querySelector('code'),
+  write:edit=>dispatchCodeEdit(editor.view,editor.state.selection.$from.start(),edit,true),
+  enabled:()=>config.value.interface.suggestions,
+};
+let codeAssist;
+function configureCodeAssist(){
+  if(config.value.editing.codeBlockAssistance){
+    codeAssist??=installCodeAssist(editor.view.dom,codeAssistOptions);
+  }else{
+    codeAssist?.destroy();
+    codeAssist=null;
+  }
+}
+configureCodeAssist();
+editor.on('destroy',()=>codeAssist?.destroy());
 function installMarginSelection(editor,page,paper) {
   let drag=null;
   const listRowAt=y=>document.elementsFromPoint(paper.getBoundingClientRect().right-2,y).find(el=>el.matches('li p') && paper.contains(el));
@@ -5380,7 +5410,11 @@ async function editNativeSourceContent(block,project,file){
   const node=state.doc.nodeAt(edit.position),original=text.slice(from,to);
   const code=edit.kind==='code';
   if(!node||code&&node.textContent!==original)return;
-  const value=await promptDialog({title:code?t('代码块','Code block'):t('LaTeX 命令','LaTeX command'),value:original,multiline:code,codeBraces:code,codeLanguage:code?node.attrs.language:null,codeIndentWidth:indentWidthAt(state.doc.resolve(edit.position+1))});
+  const value=await promptDialog({
+    title:code?t('代码块','Code block'):t('LaTeX 命令','LaTeX command'),value:original,
+    multiline:code,codeLanguage:code?(node.attrs.language??null):undefined,
+    codeBlockAssistance:config.value.editing.codeBlockAssistance,suggestions:config.value.interface.suggestions,
+  });
   if(editor.state.doc!==state.doc||!sourceView.hidden||projectExplorer?.model!==project||
     (file?.draft??source())!==text)return;
   nativeTexPreview.refocusTextInput();
@@ -7597,6 +7631,7 @@ function applyImportedPreferences() {
   theme.set(config.value.interface.theme);
   documentZoom=config.value.interface.zoom;syncViewZoom();
   updateEditorDisplayPreferences();
+  configureCodeAssist();
   const { smartFences }=config.value.editing;
   configureMathFences(smartFences);
   for (const field of paper.querySelectorAll('math-field')) field.smartFence=smartFences;

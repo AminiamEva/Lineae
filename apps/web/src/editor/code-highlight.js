@@ -96,3 +96,18 @@ export function highlightCodeInput(input, language) {
   loadHighlighter().then(render).catch(error=>console.error('Code highlighting unavailable',error));
   return ()=>{disposed=true;input.removeEventListener('input',render);input.removeEventListener('scroll',syncScroll);};
 }
+
+export function inCodeLiteral(text,offset,language) {
+  if(!language)return false;
+  if(engine?.inLiteral)return engine.inLiteral(text,offset,language);
+  // The first keystrokes can precede the offline grammar bundle.
+  const line=text.slice(offset===0?0:text.lastIndexOf('\n',offset-1)+1,offset);
+  const unquoted=line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,'');
+  return /["']/.test(unquoted)||(['python','yaml','shellscript','ruby'].includes(language)
+    ? unquoted.includes('#'):unquoted.includes('//'));
+}
+
+export function codeBracketMatch(text,position,label) {
+  const language=codeLanguage(label);
+  return language&&engine?.bracketMatch?.(text,position,language);
+}

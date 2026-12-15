@@ -104,3 +104,18 @@ test('mode-specific toolbar defaults and YAML source preferences', () => {
  assert.equal(store.value.editing.indentOnSave,false);
  assert.throws(()=>store.importYaml('interface:\n  sourceToolbarAutoHide: wrong\n'));
 });
+
+test('code block assistance defaults on, persists independently and rejects invalid imports',()=>{
+  const values=new Map([['lineae.config','version: 2\nediting:\n  smartFences: false\n']]);
+  const storage={getItem:key=>values.get(key),setItem:(k,v)=>values.set(k,v),removeItem:key=>values.delete(key)};
+  const store=createConfigStore(defaults,{storage});
+  assert.equal(store.value.editing.codeBlockAssistance,true);
+  store.importYaml('editing:\n  codeBlockAssistance: false\n');
+  const restored=createConfigStore(defaults,{storage});
+  assert.equal(restored.value.editing.codeBlockAssistance,false);
+  assert.equal(restored.value.editing.smartFences,true);
+  assert.equal(restored.value.interface.suggestions,true);
+  assert.equal(parseYaml(restored.exportYaml()).editing.codeBlockAssistance,false);
+  assert.throws(()=>restored.importYaml('editing:\n  codeBlockAssistance: "false"'),/editing.codeBlockAssistance/);
+  assert.equal(restored.value.editing.codeBlockAssistance,false);
+});
