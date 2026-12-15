@@ -20,7 +20,7 @@ import {headingOutline} from '../apps/web/latex/heading-numbering.mjs';
 import {documentNumbers} from '../apps/web/latex/document-numbering.mjs';
 import {buildTocModel,tocbasicProfile,resolveListStyle} from '../apps/web/latex/toc-model.mjs';
 import {readGlobalColumns} from '../apps/web/latex/columns.mjs';
-import {readOptionList,packageDeclarations} from '../apps/web/latex/packages.mjs';
+import {readOptionList,packageDeclarations,listPenConfiguration,documentPackageOwnership,multivolConfiguration} from '../apps/web/latex/packages.mjs';
 import {parseEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {typeareaRegisters,memoirRegisters,scrguideRegisters,classPageRegisters} from '../apps/web/latex/typearea.mjs';
 import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
@@ -223,6 +223,9 @@ test('step 2 classes compile part/chapter/section samples',{skip:!haveXeLaTeX()}
 const layoutFixture=JSON.parse(readFileSync(fixture('step3-layout.json'),'utf8'));
 const komaFixture=JSON.parse(readFileSync(fixture('step5-koma.json'),'utf8'));
 const step11Fixture=JSON.parse(readFileSync(fixture('step11-classes.json'),'utf8'));
+// Step 12 packages: listpen's \ifcase level table and the compile sheets of
+// multivol, bringhurst, memlays and memsty were probed on XeLaTeX 2026.
+const step12Fixture=JSON.parse(readFileSync(fixture('step12-packages.json'),'utf8'));
 const registersFor=source=>classPageRegisters(source);
 
 test('step 3 KOMA/memoir page registers match the measured XeLaTeX layout',()=>{
@@ -2081,6 +2084,238 @@ test('step 11 class sources keep the recorded hashes',{skip:!haveXeLaTeX()},()=>
     if(!path&&record.note)continue;
     assert.ok(path,file+' located');
     if(path===record.path)assert.equal(sha(path),record.sha256,file+' hash');
+  }
+});
+
+// Step 12 document-only packages. listpen's level table was measured with a
+// \typeout probe on the shipped listpen.sty; the other rows are compile sheets.
+test('step 12 listpen levels follow the measured \\ifcase table',()=>{
+  for(const [level,expected] of step12Fixture.listpen.levels){
+    const configuration=listPenConfiguration('\\usepackage{listpen}\n\\allowprelistbreaks'+level);
+    assert.equal(configuration.penalties.prelist,expected,'level '+(level||'(none)'));
+    assert.equal(configuration.diagnostics.length,expected===null&&level?1:0,
+      'diagnostic '+(level||'(none)'));
+    assert.equal(configuration.commands.length,1,'command '+(level||'(none)'));
+  }
+  assert.equal(listPenConfiguration('\\documentclass{article}').loaded,false,'not loaded');
+  // The commands in front of a list run at document level: both regions set
+  // the same registers. The two separator macros stay unsupported.
+  const configuration=listPenConfiguration(readFileSync(fixture('step12-listpen.tex'),'utf8'));
+  assert.equal(configuration.loaded,true);
+  assert.deepEqual(configuration.penalties,{prelist:-151,postlist:301,itembreak:0},'penalties');
+  assert.equal(configuration.spaces,'restore','spaces');
+  assert.deepEqual(configuration.unsupportedCommands.map(entry=>entry.command),
+    ['\\newseparatedlabel','\\newseparatedref'],'separator macros');
+  assert.equal(configuration.commands.length,3,'level commands');
+  // A definition body runs only when it is used, so it never changes state.
+  const defined=listPenConfiguration('\\usepackage{listpen}\n\\def\\noop{\\allowprelistbreaks[4]}\n\\allowprelistbreaks[0]');
+  assert.equal(defined.penalties.prelist,0,'definition body ignored');
+});
+
+test('step 12 document packages resolve only from their own definition file',()=>{
+  const bringhurst='\\documentclass{memoir}\n\\usepackage{bringhurst}';
+  const missing=documentPackageOwnership(bringhurst);
+  assert.equal(missing.packages.bringhurst.declared,true);
+  assert.equal(missing.packages.bringhurst.resolved,false);
+  assert.equal(missing.diagnostics.length,1);
+  assert.equal(missing.diagnostics[0].package,'bringhurst');
+  assert.equal(missing.diagnostics[0].severity,'warning');
+  assert.match(missing.diagnostics[0].detail,/class feature/);
+  const local=documentPackageOwnership(bringhurst,{files:['bringhurst.sty']});
+  assert.equal(local.packages.bringhurst.localDefinition,'bringhurst.sty');
+  assert.equal(local.packages.bringhurst.resolved,true);
+  assert.deepEqual(local.diagnostics,[]);
+  // memoir's own bringhurst chapter style is not this package.
+  const style=documentPackageOwnership('\\documentclass{memoir}\n\\chapterstyle{bringhurst}');
+  assert.equal(style.packages.bringhurst.declared,false);
+  assert.deepEqual(style.diagnostics,[]);
+  const volume=documentPackageOwnership('\\documentclass{book}\n\\usepackage{multivol}',
+    {files:['multivol.sty']});
+  assert.equal(volume.packages.multivol.resolved,true);
+  assert.match(volume.packages.multivol.detail,/local volume package/);
+  const manual=documentPackageOwnership('\\documentclass{memoir}\n\\usepackage{memlays,memsty}',
+    {files:['memlays.sty','memsty.sty']});
+  assert.equal(manual.packages.memlays.resolved,true);
+  assert.equal(manual.packages.memsty.resolved,true);
+  assert.deepEqual(manual.diagnostics,[]);
+});
+
+test('step 12 multivol model matches the corpus definition only',()=>{
+  const declaration='\\documentclass{book}\n\\usepackage{multivol}';
+  assert.equal(multivolConfiguration('\\documentclass{book}'),null,'not declared');
+  const model=multivolConfiguration(declaration,
+    {definition:readFileSync(fixture('step12-multivol.sty'),'utf8')});
+  assert.equal(model.resolved,true);
+  assert.equal(model.sourceAvailable,true);
+  assert.equal(model.volumeCounter,'roman-upper');
+  assert.deepEqual(model.makevolume,
+    {frontmatter:true,refstepcounter:true,tocEntry:true,maketitle:true});
+  assert.equal(model.savedPage,true);
+  assert.equal(model.tocEntry,true);
+  assert.deepEqual(model.titlepage,{volumeLine:true});
+  assert.deepEqual(model.diagnostics,[]);
+  const absent=multivolConfiguration(declaration);
+  assert.equal(absent.resolved,false);
+  assert.equal(absent.sourceAvailable,false);
+  assert.match(absent.diagnostics[0],/No local multivol definition/);
+  const foreign=multivolConfiguration(declaration,
+    {definition:'\\ProvidesPackage{multivol}[2024/01/01 Other]'});
+  assert.equal(foreign.resolved,false);
+  assert.match(foreign.diagnostics[0],/does not match the corpus package/);
+});
+
+test('step 12 fixtures import and export without rewriting package-owned bytes',()=>{
+  for(const file of ['step12-listpen.tex','step12-multivol.tex','step12-memlays.tex','step12-memsty.tex']){
+    const source=readFileSync(fixture(file),'utf8');
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,file+' round-trip');
+    assert.equal(writePageSetup(source,readPageSetup(source,'xelatex'),'xelatex'),source,
+      file+' page setup no-op');
+    for(const node of step9Import(source).nodes)
+      if(node.type==='raw')assert.equal(serialize(node),node.attrs.source,file+' raw bytes');
+  }
+  // listpen: the three levels and two space switches stay one Raw paragraph;
+  // the list itself stays editable.
+  const listpen=step9Import(readFileSync(fixture('step12-listpen.tex'),'utf8'));
+  const listpenRaw=listpen.nodes.find(node=>node.type==='raw');
+  assert.ok(listpenRaw,'listpen raw');
+  for(const command of ['\\allowprelistbreaks[2]','\\allowpostlistbreaks[-3]',
+    '\\allowitembreaks[0]','\\RemoveSpaces','\\RestoreSpaces'])
+    assert.ok(listpenRaw.attrs.source.includes(command),'listpen raw '+command);
+  assert.ok(listpen.nodes.some(node=>node.type==='bulletList'),'listpen list editable');
+  // multivol: \makevolume stays Raw, \mainmatter is a matter block, and an
+  // edited paragraph keeps every volume command around it.
+  const multivol=step9Import(readFileSync(fixture('step12-multivol.tex'),'utf8'));
+  assert.ok(multivol.nodes.some(node=>node.type==='raw'&&node.attrs.source.includes('\\makevolume')),
+    'makevolume raw');
+  assert.equal(multivol.nodes.filter(node=>node.type==='matterStart').length,2,'mainmatter blocks');
+  const volumeParagraph=multivol.nodes.find(node=>node.type==='paragraph'&&
+    serialize(node).includes('Volume one text.'));
+  volumeParagraph.content[0].text+=' 中文混排。';
+  const rebuilt=multivol.parsed.start+multivol.nodes.map(serialize).join('')+multivol.parsed.end;
+  assert.ok(rebuilt.startsWith('\\documentclass{book}\n\\usepackage{multivol}'),'multivol preamble');
+  assert.equal(rebuilt.split('\\makevolume').length-1,2,'both volumes kept');
+  assert.equal(rebuilt.split('\\mainmatter').length-1,2,'both mainmatter kept');
+  assert.ok(rebuilt.includes('Volume one text. 中文混排。'),'mixed edit kept');
+  assert.ok(rebuilt.includes('\\tableofcontents'),'toc kept');
+  // memlays: the diagram macros stay one Raw paragraph.
+  const memlays=step9Import(readFileSync(fixture('step12-memlays.tex'),'utf8'));
+  const memlaysRaw=memlays.nodes.find(node=>node.type==='raw');
+  assert.ok(memlaysRaw.attrs.source.includes('\\drawchapter'),'drawchapter raw');
+  assert.ok(memlaysRaw.attrs.source.includes('\\chapterdiagram'),'chapterdiagram raw');
+  // memsty: showtitle keeps its exact environment bytes while the body
+  // paragraph stays editable.
+  const memsty=step9Import(readFileSync(fixture('step12-memsty.tex'),'utf8'));
+  const title=memsty.nodes.find(node=>node.type==='blockquote');
+  assert.ok(title&&serialize(title).startsWith('\\begin{showtitle}'),'showtitle bytes');
+  const body=memsty.nodes.find(node=>node.type==='paragraph');
+  body.content[0].text='Body text. 中英混排。';
+  const memstyRebuilt=memsty.parsed.start+memsty.nodes.map(serialize).join('')+memsty.parsed.end;
+  assert.ok(memstyRebuilt.includes('\\begin{showtitle}'),'showtitle kept');
+  assert.ok(memstyRebuilt.includes('Body text. 中英混排。'),'memsty mixed edit');
+});
+
+test('step 12 listpen levels move the list across the page break',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  const filler=Array.from({length:step12Fixture.listpen.fillerLines},(_,i)=>
+    String.raw`\noindent Filler line ${String(i+1).padStart(2,'0')} of the introductory text.\par`).join('\n');
+  const document=penalty=>['\\documentclass{article}','\\usepackage{listpen}',
+    '\\begin{document}',filler,penalty,'\\begin{itemize}','\\item ITEMONE first item.',
+    '\\item ITEMTWO second item.','\\end{itemize}','After text.','\\end{document}',''].join('\n');
+  try{
+    writeFileSync(join(directory,'force.tex'),document('\\allowprelistbreaks[4]'));
+    writeFileSync(join(directory,'forbid.tex'),document('\\allowprelistbreaks[-4]'));
+    step9Compile(directory,'force');
+    step9Compile(directory,'forbid');
+    const pageOf=(pages,marker)=>pages.findIndex(page=>page.includes(marker))+1;
+    assert.equal(pageOf(step9Pages(directory,'force'),'ITEMONE'),
+      step12Fixture.listpen.forceBreakPage,'[4] encourages the break');
+    assert.equal(pageOf(step9Pages(directory,'forbid'),'ITEMONE'),
+      step12Fixture.listpen.forbidBreakPage,'[-4] forbids the break');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 12 listpen separated label and ref resolve after two passes',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    copyFileSync(fixture('step12-listpen.tex'),join(directory,'step12-listpen.tex'));
+    step9Compile(directory,'step12-listpen',2);
+    const page=step9Pages(directory,'step12-listpen').join(' ');
+    for(const part of step12Fixture.listpen.reference)assert.ok(page.includes(part),'ref '+part);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 12 multivol volumes continue the printed page across volumes',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    copyFileSync(fixture('step12-multivol.tex'),join(directory,'step12-multivol.tex'));
+    copyFileSync(fixture('step12-multivol.sty'),join(directory,'multivol.sty'));
+    step9Compile(directory,'step12-multivol',2);
+    const oracle=step12Fixture.multivol;
+    const pages=step9Pages(directory,'step12-multivol');
+    assert.equal(pages.length,oracle.pages,'page count');
+    for(const [index,marker] of oracle.titlePages)
+      assert.ok(pages[index-1].includes(marker),'title page '+index+' '+marker);
+    assert.ok(pages[oracle.firstChapterPage-1].includes('First'),'first chapter page');
+    assert.ok(pages[oracle.firstChapterPage-1].endsWith(' '+oracle.printedFirst),'first printed page');
+    assert.ok(pages[oracle.secondChapterPage-1].includes('Second'),'second chapter page');
+    assert.ok(pages[oracle.secondChapterPage-1].endsWith(' '+oracle.printedSecond),'second printed page');
+    const toc=step9Toc(directory,'step12-multivol');
+    for(const line of oracle.toc)assert.ok(toc.includes(line),'toc '+line);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 12 missing bringhurst is diagnosed while the memoir chapter style works',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    copyFileSync(fixture('step12-bringhurst.tex'),join(directory,'step12-bringhurst.tex'));
+    const missing=spawnSync('xelatex',
+      ['-interaction=nonstopmode','-halt-on-error','step12-bringhurst.tex'],
+      {cwd:directory,encoding:'utf8'});
+    assert.notEqual(missing.status,0,'missing package fails');
+    assert.ok((missing.stdout+missing.stderr).includes(step12Fixture.bringhurst.error),
+      'missing file error');
+    copyFileSync(fixture('step12-memoir-chapterstyle.tex'),
+      join(directory,'step12-memoir-chapterstyle.tex'));
+    step9Compile(directory,'step12-memoir-chapterstyle');
+    assert.ok(step9Pages(directory,'step12-memoir-chapterstyle').join(' ')
+      .includes('bringhurst chapter'),'memoir chapter style');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 12 memlays and memsty compile with their corpus definitions',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    for(const [from,to] of [['step12-memlays.tex','step12-memlays.tex'],
+      ['step12-memlays.sty','memlays.sty'],['step12-memsty.tex','step12-memsty.tex'],
+      ['step12-memsty.sty','memsty.sty'],['step12-memfonts.sty','memfonts.sty']])
+      copyFileSync(fixture(from),join(directory,to));
+    step9Compile(directory,'step12-memlays');
+    step9Compile(directory,'step12-memsty');
+    for(const [name,oracle] of [['step12-memlays',step12Fixture.memlays],
+      ['step12-memsty',step12Fixture.memsty]]){
+      const pages=step9Pages(directory,name);
+      assert.equal(pages.length,oracle.pages,name+' page count');
+      for(const marker of oracle.markers)assert.ok(pages.join(' ').includes(marker),name+' '+marker);
+    }
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 12 package sources keep the recorded hashes',{skip:!haveXeLaTeX()},()=>{
+  const sha=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
+  for(const [file,expected] of Object.entries(step12Fixture.fixtureSha256))
+    assert.equal(sha(fixture(file)),expected,file+' fixture hash');
+  for(const [file,record] of Object.entries(step12Fixture.provenance)){
+    let path=existsSync(record.path)?record.path:null;
+    if(!path)try{path=execFileSync('kpsewhich',[file],{encoding:'utf8'}).trim()||null;}catch{path=null;}
+    if(!path&&record.note)continue;
+    assert.ok(path,file+' located');
+    assert.equal(sha(path),record.sha256,file+' hash');
   }
 });
 

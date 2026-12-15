@@ -193,6 +193,9 @@ const EXPECTED_MIXED = new Set([
   'xelatex-2b/step11-tufte-book.tex',      // \sidenote bodies stay Raw without a margin-note editor
   'xelatex-2b/step11-tufte-handout.tex',   // same Raw sidenote boundary
   'xelatex-2b/step11-tufte-sidenote.tex',  // bbox fixture: the sidenote line itself is Raw
+  'xelatex-2b/step12-listpen.tex',         // listpen commands stay Raw; the list itself is editable
+  'xelatex-2b/step12-multivol.tex',        // \makevolume stays Raw around editable chapters
+  'xelatex-2b/step12-memsty.tex',          // showtitle needs the memsty provider, Raw here
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics
@@ -208,6 +211,7 @@ const EXPECTED_RAW = new Set([
   'xelatex-2b/letter-visualize.tex',
   'xelatex-2b/letter-komaold.tex',
   'xelatex-2b/letter-komaold-sections.tex',
+  'xelatex-2b/step12-memlays.tex',                 // layout diagram macros stay Raw
   'chinese/block-2d-collcell-raw.tex',             // unknown collectcell display macro stays Raw
   'chinese/block-2d-desctabular.tex',              // standalone sample lacks scrguide.cls
   'chinese/block-2d-tabls-makecell.tex',            // pinned TeX package combination fails

@@ -1,0 +1,37 @@
+{
+  "listpen": {
+    "levels": [["", null], ["[0]", 0], ["[1]", -51], ["[2]", -151], ["[3]", -301], ["[4]", -10000],
+      ["[-0]", 0], ["[-1]", 51], ["[-2]", 151], ["[-3]", 301], ["[-4]", 10000],
+      ["[9]", null], ["[-9]", null], ["[12]", -51], ["[-12]", null]],
+    "fillerLines": 42,
+    "forceBreakPage": 2,
+    "forbidBreakPage": 1,
+    "reference": ["RefA=[1", "1.1]"]
+  },
+  "multivol": {
+    "pages": 13,
+    "titlePages": [[1, "Volume I"], [9, "Volume II"]],
+    "firstChapterPage": 5,
+    "secondChapterPage": 11,
+    "printedFirst": "1",
+    "printedSecond": "5",
+    "toc": ["\\l@volume {I}", "\\contentsline {chapter}{\\numberline {1}First}{1}{}%",
+      "\\l@volume {II}", "\\contentsline {chapter}{\\numberline {2}Second}{5}{}%"]
+  },
+  "bringhurst": {"error": "File `bringhurst.sty' not found"},
+  "memlays": {"pages": 1, "markers": ["The title", "\\beforechapskip", "\\topskip"]},
+  "memsty": {"pages": 1, "markers": ["Body text."]},
+  "fixtureSha256": {
+    "step12-multivol.sty": "b4bfe3f4e2b1da8d86cf78aa38b0195987a21b21de948783d0580532b6c10bd1",
+    "step12-memlays.sty": "81fef1b1dcc5ca6b2a560d6b3a24924d67e0069385e80a2ca17853a4aabe9ebc",
+    "step12-memsty.sty": "9bc47ce4d7fcc419d45b82a5c9c6f67e26c06c48dda0661426237e7932d0b613",
+    "step12-memfonts.sty": "bde3cf235c6d97578f2dda9fc56c98bff6a2c5e3c26f8b1e53560588ba5d4f51"
+  },
+  "provenance": {
+    "multivol.sty": {"path": "D:/Weiqi Sun's folder/harmony/lineae-corpus-535-20261119/data/books/github/open-source-property/cduan/multivol.sty", "sha256": "b4bfe3f4e2b1da8d86cf78aa38b0195987a21b21de948783d0580532b6c10bd1"},
+    "memlays.sty": {"path": "D:/Weiqi Sun's folder/harmony/lineae-corpus-535-20261119/data/paper/ctan/ctan-memoir/package/memoir/doc-src/memlays.sty", "sha256": "81fef1b1dcc5ca6b2a560d6b3a24924d67e0069385e80a2ca17853a4aabe9ebc"},
+    "memsty.sty": {"path": "D:/Weiqi Sun's folder/harmony/lineae-corpus-535-20261119/data/paper/ctan/ctan-memoir/package/memoir/doc-src/memsty.sty", "sha256": "9bc47ce4d7fcc419d45b82a5c9c6f67e26c06c48dda0661426237e7932d0b613"},
+    "memfonts.sty": {"path": "D:/Weiqi Sun's folder/harmony/lineae-corpus-535-20261119/data/paper/ctan/ctan-memoir/package/memoir/doc-src/memfonts.sty", "sha256": "bde3cf235c6d97578f2dda9fc56c98bff6a2c5e3c26f8b1e53560588ba5d4f51", "note": "memfonts.sty ships beside the memoir docs and is not on the kpsewhich path"},
+    "listpen.sty": {"path": "C:/texlive/2026/texmf-dist/tex/latex/floatrow/listpen.sty", "sha256": "654142c9f20d8d73dcbf2954b7e310117141eac8f4757207a7a9a472d8a07cd6"}
+  }
+}

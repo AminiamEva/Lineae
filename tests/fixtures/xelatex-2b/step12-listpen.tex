@@ -1,0 +1,18 @@
+\documentclass{article}
+\usepackage{listpen}
+\newseparatedlabel{\seclabel}{section}{subsection}
+\newseparatedref{\secref}{--}
+\begin{document}
+\allowprelistbreaks[2]
+\allowpostlistbreaks[-3]
+\allowitembreaks[0]
+\RemoveSpaces
+\RestoreSpaces
+\section{Alpha}
+\subsection{Beta}\seclabel{sec:a}
+RefA=[\secref{sec:a}]
+\begin{itemize}
+\item Item one.
+\item Item two.
+\end{itemize}
+\end{document}
