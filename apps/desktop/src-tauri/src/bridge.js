@@ -78,20 +78,22 @@
   async function syncTitlebarHeight() {
     const request = ++measurement;
     const height = await invoke('macos_titlebar_height');
-    if (request === measurement && height > 0) {
+    if (request === measurement && Number.isFinite(height) && height > 0) {
       document.documentElement.style.setProperty('--desktop-titlebar-height', height + 'px');
     }
   }
-  if (isMac) {
-    window.addEventListener('resize', () => syncTitlebarHeight().catch(reportError));
-  }
   window.lineaeDesktop = {
     isMac,
+    readClipboard: isMac ? () => invoke('read_clipboard') : undefined,
+    setTheme: preference => window.__TAURI__.window.getCurrentWindow().setTheme(preference === 'system' ? null : preference),
     get windowControls() { return window.__TAURI__.window.getCurrentWindow(); },
-    async setTitle(filename, dirty) {
-      await invoke('set_document_title', { filename, dirty });
-      if (isMac) await syncTitlebarHeight();
+    async prepareTitlebar() {
+      if (!isMac) return;
+      const measureCaption = () => syncTitlebarHeight().catch(reportError);
+      await measureCaption();
+      window.addEventListener('resize', measureCaption);
     },
+    setTitle: (filename, dirty) => invoke('set_document_title', { filename, dirty }),
     onMenuAction: callback => window.__TAURI__.event.listen('lineae-menu-action', event => callback(event.payload)),
     async onCloseRequested(callback) {
       const unlisten=await window.__TAURI__.event.listen('lineae-close-requested',()=>callback());

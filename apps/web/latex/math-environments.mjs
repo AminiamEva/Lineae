@@ -96,6 +96,44 @@ function stripRowAnnotations(latex, { labels = true } = {}) {
     text.slice(0, at) + text.slice(at + annotation.length), latex);
 }
 
+// A field may return a row with comments omitted as well as the row
+// metadata. Resolve a contiguous visible edit inside a single physical run,
+// leaving hidden commands (which need not be at the row end) where authored.
+function localRowEdit(source, text) {
+  const comments = /\\[\s\S]|%[^\r\n]*(?:\r\n|\r|\n|$)/g;
+  const hidden = annotations(source);
+  if (![...text.matchAll(comments)].some(m => m[0][0] === '%')) {
+    for (const m of source.matchAll(comments)) {
+      if (m[0][0] === '%') hidden.push({at:m.index, text:m[0]});
+    }
+  }
+  if (!hidden.length) return null;
+  hidden.sort((a,b) => a.at-b.at);
+  let start = 0, visible = '';
+  for (const item of hidden) {
+    if (item.at < start) return null;
+    visible += source.slice(start, item.at);
+    start = item.at + item.text.length;
+  }
+  visible += source.slice(start);
+  const old = visible.trim(), next = text.trim();
+  if (old === next) return source;
+  let left = 0, right = old.length, end = next.length;
+  while (left < right && left < end && old[left] === next[left]) left++;
+  while (right > left && end > left && old[right-1] === next[end-1]) {right--;end--;}
+  let from = visible.length - visible.trimStart().length + left;
+  const length = right-left;
+  for (const {at,text} of hidden) {
+    if (at < from || (length && at === from)) from += text.length;
+    else if (at < from + length) return null;
+    else break;
+  }
+  const result = source.slice(0,from) + next.slice(left,end) + source.slice(from+length);
+  // A new letter after an unbraced control word may extend the command.
+  const metadata = row => annotations(row).map(item => item.text).join('\n');
+  return metadata(result) === metadata(source) ? result : null;
+}
+
 // MathLive does not implement equation metadata such as \tag, \notag, and
 // \label. The editing source omits those commands and the document source
 // restores their exact spelling from the previous LaTeX value.
@@ -126,9 +164,13 @@ function applyRowAnnotations(body, previous) {
       return;
     }
     const content = text.replace(/\s+$/, '');
-    const suffix = before && index < original.length - tail
-      ? annotations(previous.slice(before.start, before.end)).map(item => item.text).join('') : '';
-    output += separator + content + suffix + text.slice(content.length);
+    const prior = before && index < original.length - tail ? previous.slice(before.start, before.end) : '';
+    const local = prior ? localRowEdit(prior, text) : null;
+    if (local !== null) output += separator + local;
+    else {
+      const suffix = annotations(prior).map(item => item.text).join('');
+      output += separator + content + suffix + text.slice(content.length);
+    }
     cursor = end;
   });
   return output + body.slice(cursor);

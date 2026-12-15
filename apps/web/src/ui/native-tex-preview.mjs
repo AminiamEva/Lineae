@@ -13,7 +13,7 @@ import {ctexEditStyle} from '../typesetting/rtex/ctex-edit-style.mjs';
 import {stagedRaster} from '../typesetting/rtex/raster-assets.mjs';
 import {desktopEngineToggle,nativeWorkspaceRequested,selectDesktopEngine} from '../editor/native-surface/acceptance-mode.mjs';
 import {cropsOutputPage,withEmptyWritingPaper} from '../typesetting/rtex/project-snapshot.mjs';
-import {t} from './i18n.mjs';
+import {getLanguage,t} from './i18n.mjs';
 import {installNativePages} from '../typesetting/rtex/pages.mjs';
 import {appendPageRegionGuides} from './page-region-guides.mjs';
 import {installNativePdf} from '../typesetting/rtex/pdf.mjs';
@@ -1342,6 +1342,8 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
     if(!singleDom && (!isDocumentMode() || doc===richEditor?.editor?.state.doc))syncEditMetrics(snapshot.source);
   }
   function refresh(transaction) {
+    // A toolbar insertion can commit the empty document without typing.
+    if(transaction?.docChanged&&startingText()&&!canStartText?.())cancelDraftInput();
     if(transaction?.docChanged)titleBlock?.invalidate();
     if(transaction?.docChanged && getSource && needsHanMetrics() && transaction.steps.some(step=>{
       const fragment=step.slice?.content;
@@ -1572,7 +1574,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       if(attempt!==generation)return;
       wantedSource=initial.source;wantedSnapshot=initial;
       syncSnapshotMetrics(initial,doc);
-      const opened=await invoke('native_tex_open',{windowOwner:window.__LINEAE_TEX_WINDOW__,source:initial.compilerSource,mainFile:initial.mainFile,files:initial.compilerFiles,spanPaths:spanPaths(initial)});
+      const opened=await invoke('native_tex_open',{language:getLanguage(),windowOwner:window.__LINEAE_TEX_WINDOW__,source:initial.compilerSource,mainFile:initial.mainFile,files:initial.compilerFiles,spanPaths:spanPaths(initial)});
       if(attempt!==generation) {
         if(opened)await invoke('native_tex_close',{sessionId:opened.sessionId});
         return;

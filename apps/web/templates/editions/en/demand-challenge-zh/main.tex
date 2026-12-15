@@ -1,0 +1,42 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+\documentclass[scheme=plain,UTF8,11pt,fontset=fandol]{ctexart}
+\usepackage[a4paper,margin=24mm]{geometry}
+\usepackage{xcolor,amsmath,tabularx,booktabs}
+\definecolor{navy}{HTML}{25395C}
+\definecolor{orange}{HTML}{BD6434}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.32}
+\newcommand{\heading}[1]{\par\bigskip{\large\bfseries\color{navy}#1}\par}
+\begin{document}
+\pagestyle{empty}
+{\small Data analysis challenge \hfill Campus operations track / example answer sheet}\par
+{\color{orange}\rule{.19\linewidth}{3pt}}\par
+{\Huge\bfseries How many meals should be prepared for each window?}\par
+{\large\color{navy}Weekly sales forecast for four windows}\par
+\bigskip
+
+Window preparation must be completed before the opening of the window. We forecast sales for the next five working days based on the window, and then compare the forecast with the actual number of sales on that particular day. This example uses teaching data, with each of the four windows having five test days, for a total of twenty entries.
+
+\heading{Training, Freezing, and Backtesting}
+The first six weeks were used for feature construction and parameter selection. The final week was dedicated solely to testing, with sales data from that week used for evaluation. The baseline was directly copied from the previous week's sales data for the same window and day. The candidate scheme's median was calculated from the three sales figures for the same day and week in the previous week. Both schemes made a five-day prediction before the start of the testing week.
+\heading{Scoring based on a common denominator}
+The cumulative absolute error over five days is denoted as $E=\sum_t |\hat y_t-y_t|$, where the units are "units". The primary metric is the average absolute error of all twenty predictions, calculated by first summing the errors and then dividing by 20.
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}Xrrrr@{}}
+\toprule Test window & Number of records & Baseline $E$ & Candidates $E$ & Number of copies to be made\\\midrule
+ Main staple food on the east side & 5 & 35 & 25 & 10\\
+West-facing pastries & 5 & 30 & 20 & 10\\
+North Side Cafeteria & 5 & 25 & 20 & 5\\
+Southerly-facing soup & 5 & 10 & 15 & $-5$\\\midrule Total & 20 & 100 & 80 & 20\\\bottomrule
+\end{tabularx}
+\end{center}
+\heading{Conclusion and Review of Missed Opportunities}
+Mean absolute error fell from five portions per order to four, a reduction of 20\%. Three counters improved, but the error at the south soup counter increased by five portions. Absolute error alone cannot distinguish surplus from shortage. In the next round, report signed errors and stockouts as well.
+\heading{Delivery and Reconciliation}
+The forecast table uses the combined key of window number and service date. Each key has only one forecast. Submit the deadline for training, the forecast table, and the error table per item, and check whether the actual sales are affected by being sold out. If sold out, the actual sales can only be used as the lower bound of the actual demand.
+\vfill
+{\small\color{navy}\rule{\linewidth}{.5pt}\par Submitted items: Retrospective forecast, indicator draft, and review record \hfill Challenge D--02}
+\end{document}

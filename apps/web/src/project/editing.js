@@ -13,3 +13,31 @@ export function exitProjectHeading(editor) {
   editor.view.focus();
   return true;
 }
+
+// ProseMirror's default cross-block replacement joins the endpoints and
+// removes the intervening wrappers. An include is not a paragraph break:
+// keep each region and delete only the selected text in its own document.
+export function replaceProjectSelection(view,text) {
+  const {state}=view,{$from,$to,from,to}=state.selection;
+  if(view.composing||!(state.selection instanceof TextSelection)||$from.depth!==2||$to.depth!==2||
+     $from.index(0)===$to.index(0)||/[\r\n]/.test(text))return false;
+  const edits=[];
+  state.doc.forEach((region,position,index)=>{
+    if(index<$from.index(0)||index>$to.index(0))return;
+    if(region.type.name!=='projectRegion'||!region.childCount)return;
+    const start=Math.max(from,position+2),end=Math.min(to,position+region.nodeSize-2);
+    if(start>end)return;
+    let prose=true;
+    region.nodesBetween(start-position-1,end-position-1,node=>{
+      if(!node.isText&&node.type.name!=='paragraph')prose=false;
+    });
+    if(prose)edits.push({start,end});
+  });
+  if(edits.length!==$to.index(0)-$from.index(0)+1)return false;
+  const tr=state.tr;
+  for(const {start,end} of edits.reverse())if(start!==end)tr.delete(start,end);
+  if(text)tr.insertText(text,from);
+  tr.setSelection(TextSelection.create(tr.doc,from+text.length));
+  view.dispatch(tr.scrollIntoView());
+  return true;
+}

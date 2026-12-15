@@ -165,6 +165,7 @@ jobs:
         with:
           name: native-hybrid-browser-${{ github.sha }}
           path: |
+            apps/web/code-highlighter.mjs
             apps/web/editor.mjs
             apps/web/native-tex-projection.mjs
             apps/web/vendor/mathlive/mathlive.min.js

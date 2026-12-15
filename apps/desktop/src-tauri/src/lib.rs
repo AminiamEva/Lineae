@@ -32,6 +32,10 @@ struct AllowedFiles(Mutex<HashSet<PathBuf>>);
 #[derive(Default)]
 struct FinderFiles(Mutex<VecDeque<PathBuf>>);
 
+fn is_tex_document(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("tex"))
+}
+
 #[derive(Default)]
 struct WindowLifecycle {
     close_confirmation_ready: AtomicBool,
@@ -285,6 +289,48 @@ async fn save_bytes(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+// Keep template assets on the application origin without embedding them in the binary.
+fn template_resource(root: &Path, uri: &str) -> Option<(&'static str, Vec<u8>)> {
+    let (folder, relative) = if let Some(path) = uri.strip_prefix("/assets/templates/") {
+        ("covers", path)
+    } else {
+        ("", uri.strip_prefix("/templates/")?)
+    };
+    if !relative.split('/').all(|part| {
+        !part.is_empty() && !part.starts_with('.') &&
+            part.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    }) {
+        return None;
+    }
+    let mime = match relative.rsplit_once('.')?.1 {
+        "json" => "application/json",
+        "tex" | "bib" => "text/plain; charset=utf-8",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        _ => return None,
+    };
+    let path = root.join(folder).join(relative).canonicalize().ok()?;
+    if !path.starts_with(root.canonicalize().ok()?) {
+        return None;
+    }
+    Some((mime, std::fs::read(path).ok()?))
+}
+
+fn desktop_resources(app: &AppHandle) -> tauri::Result<PathBuf> {
+    // A directly launched .app can lack a resolved bundle path under sandbox-exec.
+    let executable = std::env::current_exe()?;
+    if let Some(dir) = executable.parent() {
+        #[cfg(target_os = "macos")]
+        if dir.ends_with("Contents/MacOS") {
+            return Ok(dir.parent().unwrap().join("Resources"));
+        }
+        if cfg!(any(debug_assertions, target_os = "windows")) && dir.join("templates").is_dir() {
+            return Ok(dir.to_path_buf());
+        }
+    }
+    app.path().resource_dir()
+}
+
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     app.state::<WindowLifecycle>().close_confirmation_ready.store(false, Ordering::SeqCst);
     let legacy_smoke = std::env::args_os().any(|arg| arg == "--lineae-smoke-test");
@@ -298,6 +344,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         && std::env::args_os().any(|arg| arg == "--lineae-hybrid-typing-check");
     let entry = if native_smoke {
         "index.html?native-only-acceptance=1"
+    } else if legacy_smoke {
+        "index.html?native-workspace=0"
     } else if native_input_review || typing_check {
         "index.html?native-workspace=1"
     } else if hybrid_typing {
@@ -307,9 +355,43 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     } else {
         "index.html"
     };
+    #[cfg(target_os = "macos")]
+    let window = {
+        use tauri::utils::config::{LogicalPosition, WindowConfig};
+        // The window and WebView must share the inset. Tao restores it when
+        // changing the native title, and Wry applies it while drawing.
+        WebviewWindowBuilder::from_config(app, &WindowConfig {
+            label: "main".into(),
+            url: WebviewUrl::App(entry.into()),
+            title_bar_style: tauri::TitleBarStyle::Overlay,
+            hidden_title: true,
+            traffic_light_position: Some(LogicalPosition { x: 16.0, y: 19.0 }),
+            ..Default::default()
+        })?
+    };
+    #[cfg(not(target_os = "macos"))]
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()));
     let sessions = app.state::<tex_session::NativeTexSessions>();
     let owner = sessions.attach_window()?;
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()))
+    let templates = desktop_resources(app).ok().map(|dir| dir.join("templates"));
+    let window = window
+        .on_web_resource_request(move |request, response| {
+            let uri = request.uri().path();
+            if !uri.starts_with("/templates/") && !uri.starts_with("/assets/templates/") {
+                return;
+            }
+            use tauri::http::{header, HeaderValue, StatusCode};
+            let (mime, bytes) = match templates.as_ref().and_then(|root| template_resource(root, uri)) {
+                Some(asset) => asset,
+                None => {
+                    *response.status_mut() = StatusCode::NOT_FOUND;
+                    ("text/plain", Vec::new())
+                }
+            };
+            response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+            response.headers_mut().remove(header::CONTENT_LENGTH);
+            *response.body_mut() = bytes.into();
+        })
         .initialization_script(format!("window.__LINEAE_TEX_WINDOW__ = '{owner}';"))
         .title("Lineae")
         .inner_size(1280.0, 900.0)
@@ -327,11 +409,6 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 include_str!("bridge.js")
             )
         });
-    #[cfg(target_os = "macos")]
-    let window = window
-        .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(16.0, 14.0));
     #[cfg(target_os = "macos")]
     let window = if native_smoke || legacy_smoke {
         // Start below the available screen size on small CI displays.
@@ -387,16 +464,53 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             handle.state::<tex_session::NativeTexSessions>().retire_window(owner);
+            if let Some(dialog) = handle.get_webview_window("tex-trust") {
+                let _ = dialog.close();
+            }
         }
     });
     Ok(window)
 }
 
+#[cfg(target_os = "macos")]
+#[derive(Serialize)]
+struct ClipboardContent {
+    text: String,
+    html: String,
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn read_clipboard(window: WebviewWindow) -> Result<ClipboardContent, String> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeString};
+
+    if window.label() != "main" {
+        return Err("Paste is only available in the editor".into());
+    }
+    let board = NSPasteboard::generalPasteboard();
+    let read = |kind| board.stringForType(kind).map(|value| value.to_string()).unwrap_or_default();
+    // AppKit exports these immutable pasteboard type identifiers as extern statics.
+    Ok(ClipboardContent {
+        text: read(unsafe { NSPasteboardTypeString }),
+        html: read(unsafe { NSPasteboardTypeHTML }),
+    })
+}
+
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    let documents = FinderFiles::default();
+    #[cfg(not(target_os = "macos"))]
+    let documents = FinderFiles(Mutex::new(
+        std::env::args_os()
+            .skip(1)
+            .map(PathBuf::from)
+            .filter(|path| is_tex_document(path))
+            .collect(),
+    ));
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AllowedFiles::default())
-        .manage(FinderFiles::default())
+        .manage(documents)
         .manage(WindowLifecycle::default())
         .manage(tex_session::NativeTexSessions::default());
     #[cfg(desktop)]
@@ -416,6 +530,8 @@ pub fn run() {
             enable_close_confirmation,
             close_main_window,
             quit_app,
+            #[cfg(target_os = "macos")]
+            read_clipboard,
             #[cfg(target_os = "macos")]
             window_layout::macos_titlebar_height,
             #[cfg(target_os = "macos")]
@@ -461,6 +577,7 @@ pub fn run() {
     ]);
     let app = builder
         .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     #[cfg(desktop)]
@@ -480,7 +597,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            if let Ok(resources) = app.path().resource_dir() {
+            if let Ok(resources) = desktop_resources(app.handle()) {
                 tex_session::set_bundled_rtex(resources.join("rtex"));
             }
             create_main_window(app.handle())?;
@@ -519,11 +636,20 @@ pub fn run() {
             }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => {
-                let files = urls.into_iter().filter_map(|url| url.to_file_path().ok()).filter(|path| {
-                    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("tex"))
-                });
+                let files = urls.into_iter().filter_map(|url| url.to_file_path().ok())
+                    .filter(|path| is_tex_document(path));
                 if let Ok(mut pending) = handle.state::<FinderFiles>().0.lock() {
                     pending.extend(files);
+                    if pending.is_empty() {
+                        return;
+                    }
+                }
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                } else if let Err(error) = create_main_window(handle) {
+                    eprintln!("failed to open Lineae: {error}");
+                    return;
                 }
                 let _ = handle.emit_to("main", "lineae-finder-open", ());
             }
@@ -536,6 +662,14 @@ pub fn run() {
 mod standalone_save_tests {
     use super::project;
     use std::fs;
+
+    #[test]
+    fn open_with_recognizes_tex_paths_only() {
+        use std::path::Path;
+        assert!(super::is_tex_document(Path::new("论文 文件/main.TeX")));
+        assert!(!super::is_tex_document(Path::new("main.tex.bak")));
+        assert!(!super::is_tex_document(Path::new("--lineae-smoke-test")));
+    }
 
     #[test]
     fn protects_existing_bytes_and_atomically_creates_a_new_file() {

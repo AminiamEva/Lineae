@@ -55,6 +55,7 @@ export const footnoteAt = source => {
     if (!bracket) return null;
     number = bracket.value;
     cursor = bracket.end;
+    cursor += /^[ \t]*/.exec(source.slice(cursor))[0].length;
   }
   const arg = balancedGroup(source, cursor);
   if (!arg) return null;
@@ -66,6 +67,19 @@ export const footnoteAt = source => {
     source: source.slice(0, arg.end),
   };
 };
+export function serializeFootnote(attrs) {
+  const command=attrs.command==='tablefootnote'?'tablefootnote':'footnote';
+  const saved=typeof attrs.sourceCommand==='string'?footnoteAt(attrs.sourceCommand):null;
+  const number=attrs.number==null?'':'['+attrs.number+']';
+  if(!saved||saved.command!==command||saved.end!==attrs.sourceCommand.length)
+    return '\\'+command+number+'{'+attrs.text+'}';
+  // The balanced body is last; preserve the original gap on each side of [n].
+  const prefix=saved.source.slice(0,saved.end-saved.content.length-2);
+  const at=prefix.indexOf('[');
+  const head=at<0?prefix+number:prefix.slice(0,at)+number+prefix.slice(at+saved.number.length+2);
+  return head+'{'+attrs.text+'}';
+}
+
 function bracketGroup(source, index) {
   if (source[index] !== '[') return null;
   let cursor = index + 1;
@@ -423,6 +437,7 @@ export function parseInline(source, depth = 0, options = {}) {
       if (footnote) {
         emit({
           footnote: footnote.content,
+          footnoteSource: footnote.source,
           ...(footnote.number !== undefined && {footnoteNumber: footnote.number}),
           ...(footnote.command !== 'footnote' && {footnoteCommand: footnote.command}),
         });
@@ -528,7 +543,9 @@ export function parseInline(source, depth = 0, options = {}) {
         continue;
       }
 
-      const emphasis = rest.match(/^\\(textbf|textit|emph|textsl|sout|underline)\{/);
+      // TeX consumes horizontal blanks after these control words before the
+      // argument. The source projection keeps that spelling for local edits.
+      const emphasis = rest.match(/^\\(textbf|textit|emph|textsl|sout|underline)[ \t]*\{/);
       const underline = rest.match(/^\\(uline|uuline|uwave|dashuline|dotuline)\{/);
       const strikethrough = rest.match(/^\\(xout)\{/);
       const noHyphens = rest.match(/^\\nohyphens\{/);
@@ -666,7 +683,7 @@ export function parseInline(source, depth = 0, options = {}) {
           options.ulem && typeof options.ulem === 'object' && options.ulem.ulForEm &&
           options.ulem.normalem === false;
         if (command === 'emph' && ulForEm) {
-          node = {latexStyle:{id:styleId,before:'\\emph{',after:'}',command:'emph',ulforem:true},
+          node = {latexStyle:{id:styleId,before:emphasis[0],after:'}',command:'emph',ulforem:true},
             children:[{tag:'u',children:[node]}]};
         }
         nodes.push(node);

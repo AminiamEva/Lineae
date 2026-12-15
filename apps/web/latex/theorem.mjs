@@ -438,3 +438,17 @@ export function theoremParts(source,declared=currentEnvironments) {
   return {kind,title,body,bodyFrom:start+from,begin:trimmed.slice(0,from),end:closing,
     ...(wrapper&&{restatable:wrapper.macro,restatableStar:wrapper.star})};
 }
+
+// Only plain titles are exposed by theoremParts. Never replace an opaque
+// optional note (e.g. a citation) or the arguments of a restatable wrapper.
+export function theoremOpening({begin,title}) {
+  if(!begin)return null;
+  const open=/^\\begin\{[^{}\r\n]+\}/.exec(begin);
+  if(!open)return null;
+  const at=trivia(begin,open[0].length),note=optionalArgument(begin,open[0].length);
+  if(note&&/[\\$[\]{}]/.test(note.value))return title==null?begin:null;
+  if(title!=null&&/[\\$[\]{}%\r\n]/.test(title))return null;
+  if((note?.value??null)===(title??null))return begin;
+  const value=title==null?'':'['+title+']';
+  return begin.slice(0,at)+value+begin.slice(note?.end??at);
+}

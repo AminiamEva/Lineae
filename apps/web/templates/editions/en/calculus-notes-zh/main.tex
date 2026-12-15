@@ -1,0 +1,110 @@
+% !TEX program = lualatex
+% Lineae Project Template · Advanced Mathematics Lecture Notes · CC0-1.0
+% Recompile twice to update formula numbers.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=2.8cm]{geometry}
+\usepackage{amsmath,amsthm}
+\usepackage{xcolor}
+
+\definecolor{blue}{HTML}{2E4885}
+\ctexset{section/format=\large\bfseries\raggedright\color{blue}}
+\theoremstyle{definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{example}{Example}
+\renewcommand{\proofname}{Proof}
+
+\title{Logarithmic Polynomial Approximation and Error Estimation}
+\author{Advanced Mathematics \quad Lecture 8}
+\date{Applications of definite integrals}
+
+\begin{document}
+\pagestyle{plain}
+
+\maketitle
+
+\textbf{Example}
+Xiao Zhou is using the series $1-\frac12+\frac13-\frac14+\cdots$ to calculate $\ln 2$. He wants the error to be less than $10^{-4}$. His classmate suggests using one thousand terms. Is it possible to achieve the same accuracy with only three terms?
+
+\section{Leave the error term within the integral.}
+
+Let $n$ be a fixed positive integer. Let the common ratio of the finite geometric series be $-t$. Rearranging the terms, we obtain an identity that holds for all $t\ne-1$:
+\begin{equation}
+  \frac{1}{1+t}=\sum_{j=0}^{n-1}(-t)^j+\frac{(-t)^n}{1+t}.
+  \label{eq:finite}
+\end{equation}
+The first part consists of polynomials that are easy to integrate, and the last term tells us how much the approximation using the polynomial differs from the original function.
+
+\begin{theorem}[Logarithmic Remainder]
+For $x\ge 0$, let $P_n(x)=\sum_{j=1}^{n}(-1)^{j-1}x^j/j$. Then
+\begin{equation}
+  0\le (-1)^n\bigl[\ln(1+x)-P_n(x)\bigr]
+  \le\frac{x^{n+1}}{n+1}.
+  \label{eq:error}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Integrate the expression ~\eqref{eq:finite} from $0$ to $x$. Evaluate the resulting finite sum term by term.
+\[
+  \ln(1+x)=P_n(x)+(-1)^n\int_0^x\frac{t^n}{1+t}\,\mathrm{d}t.
+\]
+On the interval of integration we have $0\le t^n/(1+t)\le t^n$, so
+\[
+  0\le\int_0^x\frac{t^n}{1+t}\,\mathrm{d}t
+    \le\int_0^x t^n\,\mathrm{d}t=\frac{x^{n+1}}{n+1}.\qedhere
+\]
+\end{proof}
+
+\begin{example}[Direct Substitution]
+Let $x=1$. From the equation ~\eqref{eq:error}, the even terms are smaller and the odd terms are larger. When $n=10000$, the absolute error is at most $1/10001<10^{-4}$. This shows that 10000 terms are sufficient, and the actual number of terms required to achieve the desired accuracy may be even smaller.
+\end{example}
+
+\textbf{Scope of Application}
+If $x=2$, the inequality still holds, but the right-hand side tends to infinity as $n$ increases. At this time, $|P_{n+1}(2)-P_n(2)|$ is equal to $2^{n+1}/(n+1)$, which does not even approach zero, so these approximations do not converge.
+
+\newpage
+\section{Changing the Integration Interval}
+
+The most noteworthy part of the expression is $x^{n+1}$. If the upper limit of the integral can be changed from $1$ to a smaller number, even if $n$ is small, this factor can also be small. Observing that $2=(1+1/3)/(1-1/3)$, we consider
+\begin{align*}
+  \ln\frac{1+z}{1-z}
+    &=\int_0^z\left(\frac{1}{1+t}+\frac{1}{1-t}\right)\,\mathrm{d}t\\
+    &=2\int_0^z\frac{1}{1-t^2}\,\mathrm{d}t,\qquad 0\le z<1.
+\end{align*}
+This time, we use $t^2$ as the common ratio, and write out the first three terms separately:
+\[
+  \frac{1}{1-t^2}=1+t^2+t^4+\frac{t^6}{1-t^2}.
+\]
+
+\begin{example}[Sum of Three Terms]
+Let $z=1/3$, calculate the integral of the polynomial part:
+\[
+  S=2\left(\frac13+\frac{1}{3\cdot3^3}+\frac{1}{5\cdot3^5}\right)
+   =\frac{842}{1215}\approx 0.693004.
+\]
+Since $0\le t\le 1/3$, we have $1/(1-t^2)\le9/8$, so
+\[
+  0<\ln 2-S\le 2\cdot\frac98\int_0^{1/3}t^6\,\mathrm{d}t
+      =\frac{1}{6804}.
+\]
+\end{example}
+
+\textbf{One more step}
+This upper bound is still greater than $10^{-4}$. However, we know that $S$ is biased, and the true value falls within an interval of length $1/6804$. Taking the midpoint of the interval
+\[
+  \boxed{\displaystyle L=S+\frac{1}{13608}},\qquad
+  |\ln 2-L|\le\frac{1}{13608}<10^{-4}.
+\]
+By making a single correction to the sum of the three terms, we can guarantee the required accuracy.
+
+\section{Practice Problems}
+
+\begin{enumerate}
+  \item Let $x=1/2$, use the equation ~\eqref{eq:error} to find the smallest positive integer $n$ such that the upper bound of the error is less than $10^{-3}$, and determine whether $P_n(1/2)$ is biased or not.
+  \item Change the upper limit of the integral in Example 2 to $1/5$. What logarithm is being calculated at this time? Without midpoint correction, can the error in the sum of three terms be less than $10^{-5}$?
+\end{enumerate}
+
+\textbf{Verification}
+For the first problem, take $n=7$; the approximation is an overestimate. For the second problem the value is $\ln(3/2)$, and the error is at most $1/262500$.
+
+\end{document}

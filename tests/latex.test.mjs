@@ -960,3 +960,14 @@ test('list labels share one ordinal across live, selected and pending presentati
   list.type.name='bulletList';list.attrs.marker='◦';
   assert.equal(listPresentation(list,1)[0]['data-list-bullet'],'◦');
 });
+
+test('empty aligned paragraphs produce a real line and restore their alignment',()=>{
+  for(const [align,command] of [['center','centering'],['right','raggedleft']]){
+    const source=serialize({type:'paragraph',attrs:{align}});
+    assert.equal(source,'{\\'+command+' \\strut{}\\par}\n\n');
+    const [paragraph]=importBlocks(source);
+    assert.equal(paragraph.type,'paragraph');
+    assert.equal(paragraph.attrs.align,align);
+    assert.equal(serialize(paragraph),source);
+  }
+});

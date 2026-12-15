@@ -16,6 +16,15 @@ export function applyMathFont(field, command) {
     field.focus();
     const before=field.value;
     const selection=structuredClone(field.selection);
+    // Whole-field formatting belongs inside the style declaration. Styling
+    // the wrapper itself makes MathLive emit \bm around the whole formula.
+    const model=field._mathfield?.model;
+    const wrapper=model?.root.body[1];
+    const [from,to]=selection.ranges[0];
+    if(from===0 && to===field.lastOffset && wrapper?.command==='\\displaystyle' &&
+        model.root.body.length===2 && wrapper.body.length>1){
+      field.selection={ranges:[[model.offsetOf(wrapper.body[0]),model.offsetOf(wrapper.body.at(-1))]],direction:selection.direction};
+    }
     field.applyStyle(mathFontStyles[command]);
     const after=field.value;
     if(after!==before) {

@@ -1,0 +1,52 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% The intended field, time, and project experience are all examples.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{pine}{HTML}{225447}
+\ctexset{section={format=\large\bfseries\sffamily\color{pine},
+  beforeskip=1.2em,afterskip=0.45em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.25}
+\pagestyle{empty}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{pine} Intended field\quad Walkability of cities}\par
+{\Huge\bfseries Application for research internship}\par
+{\large Applicant Name}\quad Third year of undergraduate studies, Geography Information Science\hfill
+{\small name@example.org}\par
+\vspace{4pt}{\color{pine}\hrule height 0.7pt}
+\smallskip
+\textbf{Available time} \quad From January 11, 2027 to February 19, 2027, 16 hours per week
+
+\section*{Desired involvement}
+
+I would like to participate in the research on the walkability of public service points, especially to understand the difference between the paths on the map and the actual walkable routes. For example, the fences and opening times near the school can change the available entrances, and when estimating the distance from the center point of the building, these detours are often overlooked. I would like to start with a few points, and compile the entrance locations, available time periods, and verification evidence into a single record.
+
+\section*{Related Preparations}
+
+In a spatial data course, I verified the publicly available addresses for 20 community service points, annotating coordinates at both the entrance and building levels. I also independently reviewed the coordinates for 6 of the points with a classmate. We found discrepancies of over 15 meters in 2 locations. We reviewed the map and field records to determine the cause, and clarified in the task instructions when multiple entrances should be annotated. I can use Python to clean the table, use GIS tools to check the route topology, and maintain records of the data processing process.
+
+\section*{Six-Week Work Schedule}
+
+\begin{tabularx}{\linewidth}{@{}p{22mm}XX@{}}
+\toprule
+\textbf{Time} & \textbf{Work} & \textbf{Deliverables} \\
+\midrule
+ Weeks 1-2 & Familiarize with point definitions, and annotate 10 entrances. & Annotate the table, field descriptions, and pending rules. \\
+Weeks 3-4 & Annotate the remaining points according to the confirmed rules, and cross-check. & Annotate table, sampling verification records, and pending verification list. \\
+Weeks 5-6 & Compare the walking distances for the two entrance settings. & Repeatable script, discrepancy table, and one-page summary. \\
+\bottomrule
+\end{tabularx}
+
+\section*{Materials Available}
+
+Please include a resume and excerpts from the course project with the application. The excerpts include field descriptions, anonymized point examples, and a runnable distance comparison script. If given the opportunity for an interview, I am willing to demonstrate how to obtain a discrepancy table from the original records, and discuss which steps require review by the research group.
+
+\end{document}

@@ -3,7 +3,7 @@ var documentationLocales = (function () {
     'docs.guide.1': 'Documentation',
     'docs.guide.2': 'Quick start',
     'docs.guide.3': 'Open Lineae',
-    'docs.guide.4': 'Open <a class="link" href="https://lineae.aminiam.com/" target="_blank" rel="noopener">lineae.aminiam.com</a> to use the browser version. Desktop builds for Windows x64 and Apple silicon Macs are on <a class="link" href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">GitHub Releases</a>.',
+    'docs.guide.4': 'Open <a class="link" href="https://lineae.aminiam.com/" target="_blank" rel="noopener">lineae.aminiam.com</a> to use the browser version. Desktop builds for Windows x64, Apple silicon Macs and Linux x86_64 (.deb and AppImage) are on <a class="link" href="https://github.com/AminiamEva/Lineae/releases" target="_blank" rel="noopener">GitHub Releases</a>.',
     'docs.guide.5': 'Create a document',
     'docs.guide.6': 'Choose File → Start Page → New Blank Document to start with an A4 page. Use Open .tex for an existing <code>.tex</code> file, or New Project or Open Project for a multi-file document.',
     'docs.guide.7': 'Start page with actions for creating a blank document, opening a .tex file, opening a project and creating a project',
@@ -175,3 +175,5 @@ var documentationLocales = (function () {
     }),
   };
 })();
+
+if (typeof module !== "undefined") module.exports = documentationLocales;

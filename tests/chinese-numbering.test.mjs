@@ -96,7 +96,9 @@ test('appendix, starred headings, matter and short titles', () => {
   ]);
   const items = headingOutline(doc);
   assert.equal(items[0].number, '', 'front matter chapter is unnumbered');
-  assert.equal(items[0].toc, false);
+  // An unstarred front matter chapter still writes a TOC line without a
+  // number (book.cls \@chapter; ctexbook .toc: {前言}{iii}).
+  assert.equal(items[0].toc, true);
   assert.equal(items[1].number, '1');
   assert.equal(items[2].number, '', 'starred heading does not number');
   assert.equal(items[2].toc, false);

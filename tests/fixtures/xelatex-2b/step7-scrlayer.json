@@ -1,0 +1,1842 @@
+{
+  "_comment": "Step 7 scrlayer rows measured with XeLaTeX 2026 + KOMA-Script scrlayer-scrpage 3.49.2 on A4 (pdftotext -bbox). pages[i].h/.f are the header/footer text segments with the side they occupy; plain lists the paired-plain layer cells chapter openings select; headings carry the 0-based page of each chapter/section from the .aux. {{filler}} is expanded to the filler text.",
+  "oracle": {
+    "version": "3.49.2",
+    "paper": {
+      "width": 595.28,
+      "height": 841.89
+    }
+  },
+  "filler": "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. \n\n",
+  "rows": {
+    "S1": {
+      "class": "scrbook",
+      "options": "twoside",
+      "preamble": "\\usepackage{fontspec}\n\\setmainfont{FandolSong-Regular.otf}\n",
+      "body": "\\begin{document}\n\\chapter{第一章 中文 Chapter One}\n\\section{混排 Mixed Section}\n{{filler}}\\section{Second 第二节}\n{{filler}}\\chapter{Short Chapter}\n{{filler}}\\end{document}\n",
+      "optionsRaw": null,
+      "scrlayer": false,
+      "style": "headings",
+      "twoside": true,
+      "scrMarks": {
+        "autooneside": true,
+        "levels": [
+          "chapter",
+          "section"
+        ],
+        "upper": false
+      },
+      "count": 6,
+      "plainPages": [
+        0,
+        4
+      ],
+      "headBand": 78,
+      "footBand": 130,
+      "headings": [
+        {
+          "command": "chapter",
+          "number": "1",
+          "text": "第一章 中文 Chapter One",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.1",
+          "text": "混排 Mixed Section",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.2",
+          "text": "Second 第二节",
+          "page": 1
+        },
+        {
+          "command": "chapter",
+          "number": "2",
+          "text": "Short Chapter",
+          "page": 4
+        }
+      ],
+      "marks": [
+        "",
+        "1 第一章 中文 Chapter One",
+        "1.2 Second 第二节",
+        "1 第一章 中文 Chapter One",
+        "",
+        "2 Short Chapter"
+      ],
+      "slots": [
+        [
+          "header",
+          "right",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "left",
+          "even",
+          "headmark"
+        ],
+        [
+          "footer",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "left",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [
+        [
+          "footer",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "left",
+          "even",
+          "page"
+        ]
+      ],
+      "pages": [
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "1",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "2",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1.2 Second 第二节",
+              "side": "right"
+            }
+          ],
+          "f": [
+            {
+              "text": "3",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "4",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "5",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "2 Short Chapter",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "6",
+              "side": "left"
+            }
+          ]
+        }
+      ]
+    },
+    "S2": {
+      "class": "scrbook",
+      "options": "twoside",
+      "preamble": "\\usepackage{fontspec}\n\\setmainfont{FandolSong-Regular.otf}\n\\usepackage[automark]{scrlayer-scrpage}\n",
+      "body": "\\begin{document}\n\\chapter{第一章 中文 Chapter One}\n\\section{混排 Mixed Section}\n{{filler}}\\section{Second 第二节}\n{{filler}}\\chapter{Short Chapter}\n{{filler}}\\end{document}\n",
+      "optionsRaw": "automark",
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": true,
+      "scrMarks": {
+        "autooneside": true,
+        "levels": [
+          "chapter",
+          "section"
+        ],
+        "upper": false
+      },
+      "count": 6,
+      "plainPages": [
+        0,
+        4
+      ],
+      "headBand": 78,
+      "footBand": 130,
+      "headings": [
+        {
+          "command": "chapter",
+          "number": "1",
+          "text": "第一章 中文 Chapter One",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.1",
+          "text": "混排 Mixed Section",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.2",
+          "text": "Second 第二节",
+          "page": 1
+        },
+        {
+          "command": "chapter",
+          "number": "2",
+          "text": "Short Chapter",
+          "page": 4
+        }
+      ],
+      "marks": [
+        "",
+        "1 第一章 中文 Chapter One",
+        "1.2 Second 第二节",
+        "1 第一章 中文 Chapter One",
+        "",
+        "2 Short Chapter"
+      ],
+      "slots": [
+        [
+          "header",
+          "right",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "left",
+          "even",
+          "headmark"
+        ],
+        [
+          "footer",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "left",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [
+        [
+          "footer",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "left",
+          "even",
+          "page"
+        ]
+      ],
+      "pages": [
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "1",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "2",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1.2 Second 第二节",
+              "side": "right"
+            }
+          ],
+          "f": [
+            {
+              "text": "3",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "4",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "5",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "2 Short Chapter",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "6",
+              "side": "left"
+            }
+          ]
+        }
+      ]
+    },
+    "S3": {
+      "class": "scrartcl",
+      "options": "oneside",
+      "preamble": "\\usepackage{fontspec}\n\\setmainfont{FandolSong-Regular.otf}\n\\usepackage[automark]{scrlayer-scrpage}\n",
+      "body": "\\begin{document}\n\\section{混排 Mixed Section}\n\\subsection{Sub One}\n{{filler}}\\subsection{Sub Two}\n{{filler}}\\end{document}\n",
+      "optionsRaw": "automark",
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": false,
+      "scrMarks": {
+        "autooneside": true,
+        "levels": [
+          "section",
+          "subsection"
+        ],
+        "upper": false
+      },
+      "count": 4,
+      "plainPages": [],
+      "headBand": 78,
+      "footBand": 130,
+      "headings": [
+        {
+          "command": "section",
+          "number": "1",
+          "text": "混排 Mixed Section",
+          "page": 0
+        },
+        {
+          "command": "subsection",
+          "number": "1.1",
+          "text": "Sub One",
+          "page": 0
+        },
+        {
+          "command": "subsection",
+          "number": "1.2",
+          "text": "Sub Two",
+          "page": 1
+        }
+      ],
+      "marks": [
+        "1 混排 Mixed Section",
+        "1 混排 Mixed Section",
+        "1 混排 Mixed Section",
+        "1 混排 Mixed Section"
+      ],
+      "slots": [
+        [
+          "header",
+          "center",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "center",
+          "even",
+          "headmark"
+        ],
+        [
+          "footer",
+          "center",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "center",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [
+        [
+          "footer",
+          "center",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "center",
+          "even",
+          "page"
+        ]
+      ],
+      "pages": [
+        {
+          "h": [
+            {
+              "text": "1 混排 Mixed Section",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "1",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 混排 Mixed Section",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "2",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 混排 Mixed Section",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "3",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 混排 Mixed Section",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "4",
+              "side": "center"
+            }
+          ]
+        }
+      ]
+    },
+    "S4": {
+      "class": "scrartcl",
+      "options": "oneside",
+      "preamble": "\\usepackage{fontspec}\n\\setmainfont{FandolSong-Regular.otf}\n\\usepackage[automark,autooneside=false]{scrlayer-scrpage}\n",
+      "body": "\\begin{document}\n\\section{混排 Mixed Section}\n\\subsection{Sub One}\n{{filler}}\\subsection{Sub Two}\n{{filler}}\\end{document}\n",
+      "optionsRaw": "automark,autooneside=false",
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": false,
+      "scrMarks": {
+        "autooneside": false,
+        "levels": [
+          "section",
+          "subsection"
+        ],
+        "upper": false
+      },
+      "count": 4,
+      "plainPages": [],
+      "headBand": 78,
+      "footBand": 130,
+      "headings": [
+        {
+          "command": "section",
+          "number": "1",
+          "text": "混排 Mixed Section",
+          "page": 0
+        },
+        {
+          "command": "subsection",
+          "number": "1.1",
+          "text": "Sub One",
+          "page": 0
+        },
+        {
+          "command": "subsection",
+          "number": "1.2",
+          "text": "Sub Two",
+          "page": 1
+        }
+      ],
+      "marks": [
+        "1 混排 Mixed Section",
+        "1.2 Sub Two",
+        "1.2 Sub Two",
+        "1.2 Sub Two"
+      ],
+      "slots": [
+        [
+          "header",
+          "center",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "center",
+          "even",
+          "headmark"
+        ],
+        [
+          "footer",
+          "center",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "center",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [
+        [
+          "footer",
+          "center",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "center",
+          "even",
+          "page"
+        ]
+      ],
+      "pages": [
+        {
+          "h": [
+            {
+              "text": "1 混排 Mixed Section",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "1",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1.2 Sub Two",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "2",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1.2 Sub Two",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "3",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1.2 Sub Two",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "4",
+              "side": "center"
+            }
+          ]
+        }
+      ]
+    },
+    "S5": {
+      "class": "scrbook",
+      "options": "oneside",
+      "preamble": "\\usepackage{fontspec}\n\\setmainfont{FandolSong-Regular.otf}\n\\usepackage[automark]{scrlayer-scrpage}\n",
+      "body": "\\begin{document}\n\\chapter{第一章 中文 Chapter One}\n\\section{混排 Mixed Section}\n{{filler}}\\section{Second 第二节}\n{{filler}}\\chapter{Short Chapter}\n{{filler}}\\end{document}\n",
+      "optionsRaw": "automark",
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": false,
+      "scrMarks": {
+        "autooneside": true,
+        "levels": [
+          "chapter",
+          "section"
+        ],
+        "upper": false
+      },
+      "count": 6,
+      "plainPages": [
+        0,
+        4
+      ],
+      "headBand": 78,
+      "footBand": 130,
+      "headings": [
+        {
+          "command": "chapter",
+          "number": "1",
+          "text": "第一章 中文 Chapter One",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.1",
+          "text": "混排 Mixed Section",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.2",
+          "text": "Second 第二节",
+          "page": 1
+        },
+        {
+          "command": "chapter",
+          "number": "2",
+          "text": "Short Chapter",
+          "page": 4
+        }
+      ],
+      "marks": [
+        "1 第一章 中文 Chapter One",
+        "1 第一章 中文 Chapter One",
+        "1 第一章 中文 Chapter One",
+        "1 第一章 中文 Chapter One",
+        "2 Short Chapter",
+        "2 Short Chapter"
+      ],
+      "slots": [
+        [
+          "header",
+          "center",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "center",
+          "even",
+          "headmark"
+        ],
+        [
+          "footer",
+          "center",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "center",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [
+        [
+          "footer",
+          "center",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "center",
+          "even",
+          "page"
+        ]
+      ],
+      "pages": [
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "1",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "2",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "3",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "4",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "5",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "2 Short Chapter",
+              "side": "center"
+            }
+          ],
+          "f": [
+            {
+              "text": "6",
+              "side": "center"
+            }
+          ]
+        }
+      ]
+    },
+    "S6": {
+      "class": "article",
+      "options": null,
+      "preamble": "\\usepackage[automark]{scrlayer-scrpage}\n",
+      "body": "\\begin{document}\n\\section{First Section}\n{{filler}}\\section{Second Section}\n{{filler}}\\end{document}\n",
+      "optionsRaw": "automark",
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": false,
+      "scrMarks": {
+        "autooneside": true,
+        "levels": [
+          "section",
+          "subsection"
+        ],
+        "upper": true
+      },
+      "count": 4,
+      "plainPages": [],
+      "headBand": 110,
+      "footBand": 165,
+      "headings": [
+        {
+          "command": "section",
+          "number": "1",
+          "text": "First Section",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "2",
+          "text": "Second Section",
+          "page": 1
+        }
+      ],
+      "marks": [
+        "1 FIRST SECTION",
+        "2 SECOND SECTION",
+        "2 SECOND SECTION",
+        "2 SECOND SECTION"
+      ],
+      "slots": [
+        [
+          "header",
+          "left",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "left",
+          "even",
+          "headmark"
+        ],
+        [
+          "header",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "header",
+          "right",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [],
+      "pages": [
+        {
+          "h": [
+            {
+              "text": "1 FIRST SECTION",
+              "side": "left"
+            },
+            {
+              "text": "1",
+              "side": "right"
+            }
+          ],
+          "f": []
+        },
+        {
+          "h": [
+            {
+              "text": "2 SECOND SECTION",
+              "side": "left"
+            },
+            {
+              "text": "2",
+              "side": "right"
+            }
+          ],
+          "f": []
+        },
+        {
+          "h": [
+            {
+              "text": "2 SECOND SECTION",
+              "side": "left"
+            },
+            {
+              "text": "3",
+              "side": "right"
+            }
+          ],
+          "f": []
+        },
+        {
+          "h": [
+            {
+              "text": "2 SECOND SECTION",
+              "side": "left"
+            },
+            {
+              "text": "4",
+              "side": "right"
+            }
+          ],
+          "f": []
+        }
+      ]
+    },
+    "S7": {
+      "class": "article",
+      "options": null,
+      "preamble": "\\usepackage[automark]{scrlayer-scrpage}\n\\ohead{Right Head}\n\\ihead*{Both Inner}\n\\cfoot{Foot Center}\n",
+      "body": "\\begin{document}\n\\section{First Section}\n{{filler}}\\section{Second Section}\n{{filler}}\\end{document}\n",
+      "optionsRaw": "automark",
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": false,
+      "scrMarks": {
+        "autooneside": true,
+        "levels": [
+          "section",
+          "subsection"
+        ],
+        "upper": true
+      },
+      "count": 4,
+      "plainPages": [],
+      "headBand": 110,
+      "footBand": 165,
+      "headings": [
+        {
+          "command": "section",
+          "number": "1",
+          "text": "First Section",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "2",
+          "text": "Second Section",
+          "page": 1
+        }
+      ],
+      "marks": [
+        "1 FIRST SECTION",
+        "2 SECOND SECTION",
+        "2 SECOND SECTION",
+        "2 SECOND SECTION"
+      ],
+      "slots": [
+        [
+          "header",
+          "left",
+          "odd",
+          "Both Inner"
+        ],
+        [
+          "header",
+          "left",
+          "even",
+          "Right Head"
+        ],
+        [
+          "header",
+          "right",
+          "odd",
+          "Right Head"
+        ],
+        [
+          "header",
+          "right",
+          "even",
+          "Both Inner"
+        ],
+        [
+          "footer",
+          "center",
+          "odd",
+          "Foot Center"
+        ],
+        [
+          "footer",
+          "center",
+          "even",
+          "Foot Center"
+        ]
+      ],
+      "plain": [
+        [
+          "header",
+          "left",
+          "odd",
+          "Both Inner"
+        ],
+        [
+          "header",
+          "right",
+          "even",
+          "Both Inner"
+        ]
+      ],
+      "pages": [
+        {
+          "h": [
+            {
+              "text": "Both Inner",
+              "side": "left"
+            },
+            {
+              "text": "Right Head",
+              "side": "right"
+            }
+          ],
+          "f": [
+            {
+              "text": "Foot Center",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "Both Inner",
+              "side": "left"
+            },
+            {
+              "text": "Right Head",
+              "side": "right"
+            }
+          ],
+          "f": [
+            {
+              "text": "Foot Center",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "Both Inner",
+              "side": "left"
+            },
+            {
+              "text": "Right Head",
+              "side": "right"
+            }
+          ],
+          "f": [
+            {
+              "text": "Foot Center",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "Both Inner",
+              "side": "left"
+            },
+            {
+              "text": "Right Head",
+              "side": "right"
+            }
+          ],
+          "f": [
+            {
+              "text": "Foot Center",
+              "side": "center"
+            }
+          ]
+        }
+      ]
+    },
+    "S8": {
+      "class": "scrbook",
+      "options": "twoside",
+      "preamble": "\\usepackage{fontspec}\n\\setmainfont{FandolSong-Regular.otf}\n\\usepackage[automark]{scrlayer-scrpage}\n\\clearpairofpagestyles\n\\ohead{\\headmark}\n\\ofoot{\\pagemark}\n",
+      "body": "\\begin{document}\n\\chapter{第一章 中文 Chapter One}\n\\section{混排 Mixed Section}\n{{filler}}\\section{Second 第二节}\n{{filler}}\\chapter{Short Chapter}\n{{filler}}\\end{document}\n",
+      "optionsRaw": "automark",
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": true,
+      "scrMarks": {
+        "autooneside": true,
+        "levels": [
+          "chapter",
+          "section"
+        ],
+        "upper": false
+      },
+      "count": 6,
+      "plainPages": [
+        0,
+        4
+      ],
+      "headBand": 78,
+      "footBand": 130,
+      "headings": [
+        {
+          "command": "chapter",
+          "number": "1",
+          "text": "第一章 中文 Chapter One",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.1",
+          "text": "混排 Mixed Section",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.2",
+          "text": "Second 第二节",
+          "page": 1
+        },
+        {
+          "command": "chapter",
+          "number": "2",
+          "text": "Short Chapter",
+          "page": 4
+        }
+      ],
+      "marks": [
+        "",
+        "1 第一章 中文 Chapter One",
+        "1.2 Second 第二节",
+        "1 第一章 中文 Chapter One",
+        "",
+        "2 Short Chapter"
+      ],
+      "slots": [
+        [
+          "header",
+          "right",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "left",
+          "even",
+          "headmark"
+        ],
+        [
+          "footer",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "left",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [],
+      "pages": [
+        {
+          "h": [],
+          "f": []
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "2",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1.2 Second 第二节",
+              "side": "right"
+            }
+          ],
+          "f": [
+            {
+              "text": "3",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "4",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [],
+          "f": []
+        },
+        {
+          "h": [
+            {
+              "text": "2 Short Chapter",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "6",
+              "side": "left"
+            }
+          ]
+        }
+      ]
+    },
+    "S9": {
+      "class": "scrbook",
+      "options": "twoside",
+      "preamble": "\\usepackage{fontspec}\n\\setmainfont{FandolSong-Regular.otf}\n\\usepackage{scrlayer-scrpage}\n",
+      "body": "\\begin{document}\n\\chapter{第一章 中文 Chapter One}\n\\section{混排 Mixed Section}\n{{filler}}\\section{Second 第二节}\n{{filler}}\\chapter{Short Chapter}\n{{filler}}\\end{document}\n",
+      "optionsRaw": null,
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": true,
+      "scrMarks": {
+        "autooneside": true,
+        "levels": [
+          "chapter",
+          "section"
+        ],
+        "upper": false
+      },
+      "count": 6,
+      "plainPages": [
+        0,
+        4
+      ],
+      "headBand": 78,
+      "footBand": 130,
+      "headings": [
+        {
+          "command": "chapter",
+          "number": "1",
+          "text": "第一章 中文 Chapter One",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.1",
+          "text": "混排 Mixed Section",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.2",
+          "text": "Second 第二节",
+          "page": 1
+        },
+        {
+          "command": "chapter",
+          "number": "2",
+          "text": "Short Chapter",
+          "page": 4
+        }
+      ],
+      "marks": [
+        "",
+        "1 第一章 中文 Chapter One",
+        "1.2 Second 第二节",
+        "1 第一章 中文 Chapter One",
+        "",
+        "2 Short Chapter"
+      ],
+      "slots": [
+        [
+          "header",
+          "right",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "left",
+          "even",
+          "headmark"
+        ],
+        [
+          "footer",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "left",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [
+        [
+          "footer",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "left",
+          "even",
+          "page"
+        ]
+      ],
+      "pages": [
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "1",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "2",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1.2 Second 第二节",
+              "side": "right"
+            }
+          ],
+          "f": [
+            {
+              "text": "3",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "4",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "5",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "2 Short Chapter",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "6",
+              "side": "left"
+            }
+          ]
+        }
+      ]
+    },
+    "S10": {
+      "class": "article",
+      "options": null,
+      "preamble": "\\usepackage{scrlayer-scrpage}\n",
+      "body": "\\begin{document}\n\\section{First Section}\n{{filler}}\\section{Second Section}\n{{filler}}\\end{document}\n",
+      "optionsRaw": null,
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": false,
+      "scrMarks": null,
+      "count": 4,
+      "plainPages": [],
+      "headBand": 110,
+      "footBand": 165,
+      "headings": [
+        {
+          "command": "section",
+          "number": "1",
+          "text": "First Section",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "2",
+          "text": "Second Section",
+          "page": 1
+        }
+      ],
+      "marks": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "slots": [
+        [
+          "header",
+          "left",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "left",
+          "even",
+          "headmark"
+        ],
+        [
+          "header",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "header",
+          "right",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [],
+      "pages": [
+        {
+          "h": [
+            {
+              "text": "1",
+              "side": "right"
+            }
+          ],
+          "f": []
+        },
+        {
+          "h": [
+            {
+              "text": "2",
+              "side": "right"
+            }
+          ],
+          "f": []
+        },
+        {
+          "h": [
+            {
+              "text": "3",
+              "side": "right"
+            }
+          ],
+          "f": []
+        },
+        {
+          "h": [
+            {
+              "text": "4",
+              "side": "right"
+            }
+          ],
+          "f": []
+        }
+      ]
+    },
+    "S11": {
+      "class": "scrartcl",
+      "options": null,
+      "preamble": "\\usepackage{fontspec}\n\\setmainfont{FandolSong-Regular.otf}\n\\usepackage{scrlayer-scrpage}\n",
+      "body": "\\begin{document}\n\\section{混排 Mixed Section}\n\\subsection{Sub One}\n{{filler}}\\subsection{Sub Two}\n{{filler}}\\end{document}\n",
+      "optionsRaw": null,
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": false,
+      "scrMarks": null,
+      "count": 4,
+      "plainPages": [],
+      "headBand": 78,
+      "footBand": 130,
+      "headings": [
+        {
+          "command": "section",
+          "number": "1",
+          "text": "混排 Mixed Section",
+          "page": 0
+        },
+        {
+          "command": "subsection",
+          "number": "1.1",
+          "text": "Sub One",
+          "page": 0
+        },
+        {
+          "command": "subsection",
+          "number": "1.2",
+          "text": "Sub Two",
+          "page": 1
+        }
+      ],
+      "marks": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "slots": [
+        [
+          "header",
+          "center",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "center",
+          "even",
+          "headmark"
+        ],
+        [
+          "footer",
+          "center",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "center",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [
+        [
+          "footer",
+          "center",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "center",
+          "even",
+          "page"
+        ]
+      ],
+      "pages": [
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "1",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "2",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "3",
+              "side": "center"
+            }
+          ]
+        },
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "4",
+              "side": "center"
+            }
+          ]
+        }
+      ]
+    },
+    "S12": {
+      "class": "scrbook",
+      "options": "twoside",
+      "preamble": "\\usepackage{fontspec}\n\\setmainfont{FandolSong-Regular.otf}\n\\usepackage[automark,autooneside=false]{scrlayer-scrpage}\n",
+      "body": "\\begin{document}\n\\chapter{第一章 中文 Chapter One}\n\\section{混排 Mixed Section}\n{{filler}}\\section{Second 第二节}\n{{filler}}\\chapter{Short Chapter}\n{{filler}}\\end{document}\n",
+      "optionsRaw": "automark,autooneside=false",
+      "scrlayer": true,
+      "style": "scrheadings",
+      "twoside": true,
+      "scrMarks": {
+        "autooneside": false,
+        "levels": [
+          "chapter",
+          "section"
+        ],
+        "upper": false
+      },
+      "count": 6,
+      "plainPages": [
+        0,
+        4
+      ],
+      "headBand": 78,
+      "footBand": 130,
+      "headings": [
+        {
+          "command": "chapter",
+          "number": "1",
+          "text": "第一章 中文 Chapter One",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.1",
+          "text": "混排 Mixed Section",
+          "page": 0
+        },
+        {
+          "command": "section",
+          "number": "1.2",
+          "text": "Second 第二节",
+          "page": 1
+        },
+        {
+          "command": "chapter",
+          "number": "2",
+          "text": "Short Chapter",
+          "page": 4
+        }
+      ],
+      "marks": [
+        "",
+        "1 第一章 中文 Chapter One",
+        "1.2 Second 第二节",
+        "1 第一章 中文 Chapter One",
+        "",
+        "2 Short Chapter"
+      ],
+      "slots": [
+        [
+          "header",
+          "right",
+          "odd",
+          "headmark"
+        ],
+        [
+          "header",
+          "left",
+          "even",
+          "headmark"
+        ],
+        [
+          "footer",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "left",
+          "even",
+          "page"
+        ]
+      ],
+      "plain": [
+        [
+          "footer",
+          "right",
+          "odd",
+          "page"
+        ],
+        [
+          "footer",
+          "left",
+          "even",
+          "page"
+        ]
+      ],
+      "pages": [
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "1",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "2",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1.2 Second 第二节",
+              "side": "right"
+            }
+          ],
+          "f": [
+            {
+              "text": "3",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "1 第一章 中文 Chapter One",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "4",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "h": [],
+          "f": [
+            {
+              "text": "5",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "h": [
+            {
+              "text": "2 Short Chapter",
+              "side": "left"
+            }
+          ],
+          "f": [
+            {
+              "text": "6",
+              "side": "left"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

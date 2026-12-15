@@ -426,12 +426,18 @@ async function verifySelectionGeometry(page, paper, importSource) {
   const browser=await chromium.launch({headless:true,...(executablePath&&{executablePath})});
   try{
     const browserContext=await browser.newContext({locale:'en-US',viewport:{width:1280,height:1400},permissions:['clipboard-read','clipboard-write']});
+    await require('./code-highlighting-browser.cjs').rich(browserContext, 'http://127.0.0.1:'+server.address().port);
+    await require('./code-listing-browser.cjs').rich(browserContext, 'http://127.0.0.1:'+server.address().port);
     await require('./source-workspace.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-diagnostics.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-split-reuse.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./source-lts-reconciliation.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./source-lts-heading.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-standalone-paragraph.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-marker-batching.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-mode-undo-browser.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./source-phase2-continuity.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
+    await require('./source-phase2-formula-label.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./standalone-bom-browser.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./source-standalone-save.cjs')(browserContext, 'http://127.0.0.1:'+server.address().port+'/');
     await require('./incremental-pagination-browser.cjs').verifyPagination('http://127.0.0.1:'+server.address().port+'/');
@@ -603,6 +609,21 @@ async function verifySelectionGeometry(page, paper, importSource) {
       await page.keyboard.press('ControlOrMeta+e');
       await page.keyboard.press(key);
     };
+    await importSource('\\section{Last}');
+    await paper.locator('h1').click();
+    await page.keyboard.press(richLineEnd);
+    for(let i=0;i<4;i++)await page.keyboard.press('Enter');
+    await expect(paper.locator(':scope > p')).toHaveCount(4);
+    await paper.locator(':scope > p').nth(1).click();
+    await page.keyboard.insertText('中');
+    await page.locator('[data-source-mode="source"]').click();
+    const blankDraft=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+    assert.match(blankDraft,/\\section\{Last\}\s*\\strut\{\}\\par\s*中\\par\s*\\strut\{\}\\par/);
+    await page.locator('[data-source-mode="body"]').click();
+    await page.locator('#file').setInputFiles({name:'blank.tex',mimeType:'text/plain',buffer:Buffer.from(blankDraft)});
+    await paper.locator(':scope > p').first().click();
+    await page.keyboard.type('A');
+    await expect(paper.locator(':scope > p').first()).toHaveText('A');
     const rawCommand='\\custom{Sample}';
     await importSource([rawCommand,'Between.',rawCommand].join('\n\n'));
     const rawBlocks=paper.locator('pre[data-raw]');
@@ -711,10 +732,11 @@ async function verifySelectionGeometry(page, paper, importSource) {
       const sample=document.createElement('canvas').getContext('2d');
       sample.fillStyle=style.backgroundColor;
       sample.fillRect(0,0,1,1);
-      return {scrolled:pane.scrollTop,behindRibbon:ribbonIndex>=0 && paperIndex>ribbonIndex,
+      return {scrolled:pane.scrollTop,clippedBelowRibbon:ribbonIndex>=0 && paperIndex<0 &&
+        pane.getBoundingClientRect().top>=bar.bottom-1,
         alpha:sample.getImageData(0,0,1,1).data[3],blur:style.backdropFilter};
     });
-    assert.ok(viewport.scrolled>0 && viewport.behindRibbon && viewport.alpha>0 && viewport.alpha<255 &&
+    assert.ok(viewport.scrolled>0 && viewport.clippedBelowRibbon && viewport.alpha>0 && viewport.alpha<255 &&
       viewport.blur.includes('blur('),JSON.stringify(viewport));
     assert.equal(await secondHeading.evaluate(node=>node.getBoundingClientRect().top <
       document.querySelector('header .floating-toolbar').getBoundingClientRect().bottom),true);
@@ -1472,29 +1494,44 @@ async function verifySelectionGeometry(page, paper, importSource) {
       return page.locator('math-field').last();
     };
     const fractionField=await bodyCommand('frac');
+    assert.equal(await fractionField.evaluate(field=>getComputedStyle(field).outlineStyle),'none');
+    assert.equal(await fractionField.evaluate(field=>getComputedStyle(field).getPropertyValue('--contains-highlight-background-color').trim()),'transparent');
     await page.keyboard.type('1');
-    assert.match(await fractionField.evaluate(field=>field.value),/^\\frac\{1\}\{\\placeholder\{\}\}$/,'Command insertion puts the caret inside the first placeholder');
+    assert.match(await fractionField.evaluate(field=>field.value),/^\\displaystyle\s*\\frac\{1\}\{\\placeholder\{\}\}$/,'Command insertion puts the caret inside the first placeholder');
     const accentField=await bodyCommand('hat');
     await page.keyboard.type('R');
-    assert.equal(await accentField.evaluate(field=>field.value),'\\hat{R}','Accent command takes the next typed character');
+    assert.equal(await accentField.evaluate(field=>field.value),'\\displaystyle\\hat{R}','Accent command takes the next typed character');
     const textField=await bodyCommand('text');
     await page.keyboard.type('R');
-    assert.equal(await textField.evaluate(field=>field.value),'\\text{R}','Text command keeps its command and replaces the sentinel');
+    assert.equal(await textField.evaluate(field=>field.value),'\\displaystyle\\text{R}','Text command keeps its command and replaces the sentinel');
     await page.keyboard.press('Control+j');
     assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'MATH-FIELD');
     await page.keyboard.type('+2');
     assert.match(await textField.evaluate(field=>field.value),/\\text\{R\}\s*\+2/,'Math input resumes after leaving text');
     const operatorField=await bodyCommand('operatorname');
     await page.keyboard.type('R');
-    assert.equal(await operatorField.evaluate(field=>field.value),'\\operatorname{R}','Operator name takes the next typed character');
+    assert.equal(await operatorField.evaluate(field=>field.value),'\\displaystyle\\operatorname{R}','Operator name takes the next typed character');
     const scriptField=await bodyCommand('mathscr');
     await page.keyboard.type('x');
-    assert.equal(await scriptField.evaluate(field=>field.value),'\\mathscr{x}','Script style applies to the next typed character');
+    assert.equal(await scriptField.evaluate(field=>field.value),'\\displaystyle \\mathscr{x}','Script style applies to the next typed character');
     const spaceField=await bodyCommand('mathbb');
     await page.keyboard.press('Space');
-    assert.equal(await spaceField.evaluate(field=>field.value),'\\space','Space inserts a math space');
+    assert.equal(await spaceField.evaluate(field=>field.value),'\\displaystyle \\space','Space inserts a math space');
     assert.ok(await spaceField.evaluate(field=>[...field.shadowRoot.querySelectorAll('.ML__mediumspace')].every(element=>getComputedStyle(element).backgroundColor!=='rgba(0, 0, 0, 0)')),'Space gets a visible marker');
+    for(const name of ['int','sum']){
+      const operand=await bodyCommand(name);
+      await operand.evaluate(field=>{
+        const clipboardData=new DataTransfer();
+        clipboardData.setData('text/plain','ab');
+        field.shadowRoot.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true,composed:true}));
+      });
+      await expect(operand).toHaveJSProperty('value','\\displaystyle\\'+name+'\\mathord{ab}');
+    }
     const displayField=await bodyCommand('sum');
+    assert.equal(await displayField.evaluate(field=>field.value),'\\displaystyle\\sum\\mathord{\\placeholder{}}');
+    await displayField.click({button:'right'});
+    await context.locator('[data-command="display-style"]').click();
+    assert.equal(await displayField.evaluate(field=>field.value),'\\sum\\mathord{\\placeholder{}}');
     await displayField.click({button:'right'});
     await page.waitForFunction(()=>!document.querySelector('.editor-context-menu').hidden);
     await context.locator('[data-command="display-style"]').click();
@@ -2045,6 +2082,15 @@ A & B \\
       return { markX:Number(mark?.getAttribute('x')), fieldRight:(field.right-pageRect.left)/zoom };
     });
     assert.ok(parAfterMath.markX>=parAfterMath.fieldRight+1,'Paragraph mark follows the formula: '+JSON.stringify(parAfterMath));
+    await paper.locator('.math-inline math-field').first().click();
+    await page.keyboard.type('abc');
+    await page.waitForFunction(initial=>{
+      const field=document.querySelector('.math-inline math-field').getBoundingClientRect();
+      const page=document.querySelector('.document-page'),rect=page.getBoundingClientRect();
+      const mark=[...document.querySelectorAll('.space-overlay text')].find(node=>node.textContent==='¶');
+      return (field.right-rect.left)*page.offsetWidth/rect.width>initial+5 &&
+        mark?.getBoundingClientRect().left>field.right;
+    },parAfterMath.fieldRight,{timeout:3000});
     await importSource('前 后');
     await page.waitForFunction(()=>document.querySelector('.ProseMirror p')?.textContent==='前 后');
     await paper.locator('p').scrollIntoViewIfNeeded();
@@ -2750,7 +2796,7 @@ A & B \\
     await page.waitForFunction(()=>document.querySelector('math-field')?.value.includes('\\left('));
     assert.match(await page.locator('math-field').evaluate(field=>field.value),/\\right\)$/);
     assert.equal(await page.locator('.delimiter-ghost').count(),0,'The highlights disappear after both delimiters are typed');
-    await importSource('Code blocks');
+    await importSource('');
     await paper.locator('p').last().click();
     await revealToolbar(page); await page.locator('[data-group=insert]').click();
     await page.getByRole('button',{name:/^(代码块|Code block)$/}).click();
@@ -2758,37 +2804,40 @@ A & B \\
     await languageDialog.fill('yaml');
     await languageDialog.press('Enter');
     await page.waitForFunction(()=>document.activeElement?.matches('.ProseMirror') && document.activeElement.querySelector('pre[data-language="yaml"]'));
-    for (const [index,line] of ['name: demo','items:','  - one','count: 42','# note'].entries()) {
+    for (const [index,line] of ['name: demo','items:','- one','count: 42','# note'].entries()) {
       if (index) await page.keyboard.press('Enter');
       await page.keyboard.type(line);
     }
+    assert.match(await paper.locator('pre code').textContent(),/items:\n  - one\n/,'YAML keys automatically indent their values');
     assert.equal(await paper.locator('pre[data-language="yaml"]').count(),1,'Code block keeps its language');
     await page.waitForFunction(()=>Boolean(
       document.querySelector('.ProseMirror pre .code-token-property')
       && document.querySelector('.ProseMirror pre .code-token-comment')));
-    const yamlTokens=await paper.locator('pre span[class^="code-token-"]').evaluateAll(nodes=>[...new Set(nodes.map(node=>node.className))]);
+    const yamlTokens=await paper.locator('pre span[class^="code-token-"]').evaluateAll(nodes=>[...new Set(nodes.flatMap(node=>[...node.classList]))]);
     assert.ok(yamlTokens.includes('code-token-property')&&yamlTokens.includes('code-token-comment'),
       'YAML keys and comments are highlighted: '+JSON.stringify(yamlTokens)+' '+await paper.locator('pre code').textContent());
     assert.equal(await paper.locator('pre[data-language="yaml"]').evaluate(element=>getComputedStyle(element,'::before').content),'"yaml"',
       'The code block shows its language');
     await page.keyboard.press('Enter');
+    assert.match(await paper.locator('pre code').textContent(),/\n {2}$/,'Enter preserves YAML indentation');
     await page.keyboard.press('Tab');
     await page.keyboard.type('tail');
-    assert.match(await paper.locator('pre code').textContent(),/\n {2}tail$/,'YAML tabs are two spaces');
+    assert.match(await paper.locator('pre code').textContent(),/\n {4}tail$/,'Tab adds two spaces to the retained YAML indentation');
     await page.keyboard.press('Shift+Tab');
-    assert.match(await paper.locator('pre code').textContent(),/\ntail$/,'Shift+Tab removes one YAML indent');
+    assert.match(await paper.locator('pre code').textContent(),/\n {2}tail$/,'Shift+Tab removes one YAML indent');
     assert.ok(await page.evaluate(()=>document.activeElement?.classList.contains('ProseMirror')),'Shift+Tab keeps editor focus');
-    await importSource('Python code');
+    await importSource('');
     await paper.locator('p').last().click();
     await revealToolbar(page); await page.locator('[data-group=insert]').click();
     await page.getByRole('button',{name:/^(代码块|Code block)$/}).click();
     await languageDialog.fill('python');
     await languageDialog.press('Enter');
     await page.waitForFunction(()=>document.activeElement?.matches('.ProseMirror') && document.activeElement.querySelector('pre[data-language="python"]'));
-    for (const [index,line] of ['def greet(name):','    # note','    return "hi"'].entries()) {
+    for (const [index,line] of ['def greet(name):','# note','return "hi"'].entries()) {
       if (index) await page.keyboard.press('Enter');
       await page.keyboard.type(line);
     }
+    assert.equal(await paper.locator('pre code').textContent(),'def greet(name):\n    # note\n    return "hi"','Python block indentation continues');
     assert.ok(await paper.locator('pre .code-token-keyword').count(),'Python keywords are highlighted');
     assert.ok(await paper.locator('pre .code-token-string').count(),'Python strings are highlighted');
 
@@ -3038,6 +3087,7 @@ A & B \\
     await importSource('\\[x\\]');
     const directOperand=paper.locator('math-field').first();
     await directOperand.evaluate(field=>{field.focus();field.position=field.lastOffset;});
+    await page.waitForFunction(()=>document.activeElement?.matches('math-field[data-lineae-editing]'));
     await page.keyboard.press('Control+Shift+s');
     assert.equal(await directOperand.evaluate(field=>field._mathfield.model.at(field.position)?.command),'\\sum');
     await page.keyboard.type('k');

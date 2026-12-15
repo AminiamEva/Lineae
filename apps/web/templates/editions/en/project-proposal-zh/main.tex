@@ -1,0 +1,56 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% The project, roles, and budget are examples only.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,top=19mm,bottom=22mm,left=22mm,right=22mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{clay}{HTML}{713D2C}
+\definecolor{stone}{HTML}{F5EBE4}
+\ctexset{section={format=\large\sffamily\bfseries\color{clay},
+  beforeskip=1.05em,afterskip=0.45em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.24}
+\pagestyle{empty}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{clay} Improvement of library services\hfill Submit for review by the operations group}\par
+{\Huge\bfseries Clearer Signs for Self-Service Book Returns}\par
+\smallskip
+\setlength{\fboxsep}{8pt}
+\noindent\colorbox{stone}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \textbf{Apply for approval}\quad Use 1,200 yuan to complete a pilot project within four weeks, guiding users from the entrance to the self-return machine.}}\par
+
+\section*{Problems and objectives}
+
+The service desk recorded 32 previous self-return users over 4 working days, with 11 of them approaching the desk to inquire about the location of the machine. The self-return machine is accessible from the entrance, but there is a lack of directional signage at the hallway turn. This project will modify the guidance from the entrance to the device and test whether users can reach the device without verbal prompts.
+
+\section*{Scope of work}
+
+Replace three temporary signage at the entrance, hallway corner, and device location. The library will continue to use existing equipment and borrowing procedures, with staff responsible for checking the signage daily before opening.
+
+\section*{Milestones and responsibilities}
+
+\begin{tabularx}{\linewidth}{@{}p{17mm}p{27mm}X@{}}
+\toprule
+\textbf{Time} & \textbf{Responsible Person} & \textbf{Completion of standards} \\
+\midrule
+ Week 1 & Service desk team & Confirm the three locations, existing pathways, and record forms. \\
+Week 2 & Design collaboration team & Produce three scaled prototypes and complete on-site inspection. \\
+Week 3 & Facilities Management Team & Complete installation and take three photographs for record-keeping. \\
+Week 4 & Service desk team & Organize a trial run, submitting the counting results and recommendations for retention. \\
+\bottomrule
+\end{tabularx}
+
+\section*{Resources and Acceptance}
+
+The budget is allocated for 180 yuan for sample printing, 720 yuan for three temporary signs, 180 yuan for installation materials, and a reserve of 120 yuan. After approval, the Facilities Management Team confirms the posting locations, materials, and removal methods, and then begins production.
+
+During acceptance, recruit 20 first-time users of the return machine, starting from the same entrance. At least 16 people should be able to independently reach the return machine within two minutes, and the three guides should be clearly visible and stable, in order to qualify for the trial. If the target is not met, record the incorrect placement, first modify the corresponding guide, and then test again using the same dimensions.
+
+\end{document}

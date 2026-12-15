@@ -1,0 +1,64 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% 所有记录都是合成的，并在下面的网格中重复显示。
+\documentclass[UTF8,fontset=fandol,11pt,a4paper]{ctexart}
+\usepackage[hmargin=25mm,vmargin=23mm]{geometry}
+\usepackage{xcolor,booktabs,amsmath}
+\definecolor{night}{HTML}{193949}
+\definecolor{sun}{HTML}{EFA72A}
+\newcommand{\reading}[2]{\colorbox{sun!#1}{\makebox[18mm]{\strut #2}}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\begin{document}
+{\sffamily\bfseries\color{night} 数据描述 \hfill 版本 1.0 \quad / \quad 网格 04}\par
+{\color{night}\hrule height 1.4pt}
+\bigskip
+{\huge\bfseries 模拟工作间的自然采光照度网格\par}
+{\large 建筑环境数据组}
+
+\textbf{摘要。} 我们给出一组模拟的桌面照度数据，涵盖二十个网格点。其中特意留出一个内点的数值，供读者检验插值方法。下文列出其余点的全部观测值，以及生成数据的规则。
+
+\section*{空间采样}
+
+该窗户跨越北墙。每一行代表与该墙平行的桌子排。A 排位于窗户的半米处，随后的每一排向南移动一米。列从西向东，间隔为一米。第一列位于西墙的半米处。
+
+\begin{figure}[ht]
+\centering
+\setlength{\tabcolsep}{1.5pt}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{rccccc}
+\multicolumn{1}{c}{} & \multicolumn{5}{c}{\sffamily 北窗} \\
+\cmidrule{2-6}
+ & 1 & 2 & 3 & 4 & 5 \\
+A\quad & \reading{75}{740} & \reading{80}{760} & \reading{85}{780} & \reading{80}{760} & \reading{75}{740}\\
+B\quad & \reading{55}{620} & \reading{60}{640} & \reading{65}{660} & \reading{60}{640} & \reading{55}{620}\\
+C\quad & \reading{35}{500} & \reading{40}{520} & \reading{45}{540} & \colorbox{night!12}{\makebox[18mm]{\strut NA}} & \reading{35}{500}\\
+D\quad & \reading{15}{380} & \reading{20}{400} & \reading{25}{420} & \reading{20}{400} & \reading{15}{380}\\
+\end{tabular}
+\caption{照度（单位：勒克斯）。更深的琥珀色表示较高的值。灰色表示保留。}
+\label{fig:grid}
+\end{figure}
+
+\section*{记录布局和生成}
+
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+领域 & 类型 & 解读 \\
+\midrule
+\texttt{row} & 信 & A、B、C、D，按索引排列 $r=0,1,2,3$ \\
+\texttt{column} & 整数 & 工作位置 $c=1,\ldots,5$ \\
+\texttt{lux} & 可为空的整数 & 照度，单位为勒克斯，仅在C4处缺失 \\
+\bottomrule
+\end{tabular*}
+
+每一行和每一列的组合，在图~\ref{fig:grid}中标识了一个唯一的记录。在遮盖 C4 之前，我们为每个位置分配了以下值。
+\[
+   E(r,c)=720-120r+20\bigl(3-|c-3|\bigr).
+\]
+该规则定义了一个与距离相关的固定衰减，以及一个小的中心峰值。它描述了一个测试模式，并不能对实际的日照水平做出任何声明。
+
+\section*{验证和重用}
+
+十九个可见数值之和为 11,000，范围为 380 至 780 勒克斯。做盲测时，只将网格作为输入。取 C4 左右两格的均值，得到 $(540+500)/2=520$ 勒克斯。在 $(2,4)$ 处代入生成规则，得到相同数值。如果把缺测格记作零，整张网格的均值就会偏低 $520/20=26$ 勒克斯。
+\end{document}

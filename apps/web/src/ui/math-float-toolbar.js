@@ -326,6 +326,7 @@ export function installMathFloatToolbar({ editor }) {
 
   let current = null; // {pos, node}
   let holdToolbarUntil = 0;
+  let selectionPointer=null, revealTimer=null;
 
   const isMathSel = sel => Boolean(sel.node) && (sel.node.type.name === 'math' || sel.node.type.name === 'mathBlock');
   const selState = () => {
@@ -493,6 +494,8 @@ export function installMathFloatToolbar({ editor }) {
       }, delay);
       return;
     }
+    clearTimeout(revealTimer);
+    revealTimer=null;
     bar.hidden = true;
     menu.hidden = true;
     current = null;
@@ -507,8 +510,18 @@ export function installMathFloatToolbar({ editor }) {
     () => selectedDom()?.matches(':hover'),
     () => position(bar, selectedDom().getBoundingClientRect()));
   function syncVisibility() {
+    if(selectionPointer!==null || revealTimer!==null)return;
     if (selectedDom()?.isConnected) syncHover();
     else bar.hidden = true;
+  }
+  function waitForSelection(){
+    clearTimeout(revealTimer);
+    revealTimer=null;
+    if(selectionPointer!==null || !bar.hidden)return;
+    revealTimer=setTimeout(()=>{
+      revealTimer=null;
+      syncVisibility();
+    },300);
   }
 
   function showPartial(detail) {
@@ -527,7 +540,7 @@ export function installMathFloatToolbar({ editor }) {
     buildBarOnce();
     fillFonts(selected);
     bar.querySelector('.mft-accents').hidden = true;
-    syncVisibility();
+    waitForSelection();
   }
 
   function update() {
@@ -546,7 +559,7 @@ export function installMathFloatToolbar({ editor }) {
     buildBarOnce();
     fillFonts(sel.node.attrs.latex ?? '');
     bar.querySelector('.mft-accents').hidden = true;
-    syncVisibility();
+    waitForSelection();
   }
   let built = false;
   function buildBarOnce() { if (!built) { buildBar(); built = true; } }
@@ -596,7 +609,23 @@ export function installMathFloatToolbar({ editor }) {
     });
   }
   document.addEventListener('pointerdown', e => {
-    if (!bar.contains(e.target) && !menu.contains(e.target)) hide(true);
+    if (bar.contains(e.target) || menu.contains(e.target))return;
+    if(e.button===0)selectionPointer=e.pointerId;
+    hide(true);
+  },true);
+  document.addEventListener('pointerup',e=>{
+    if(e.pointerId!==selectionPointer)return;
+    selectionPointer=null;
+    if(current)waitForSelection();
+  },true);
+  document.addEventListener('pointercancel',e=>{
+    if(e.pointerId!==selectionPointer)return;
+    selectionPointer=null;
+    hide(true);
+  },true);
+  if(typeof window!=='undefined')window.addEventListener('blur',()=>{
+    selectionPointer=null;
+    hide(true);
   });
   const onPointerMove = () => { if (current) syncVisibility(); };
   document.addEventListener('pointerover', onPointerMove, true);

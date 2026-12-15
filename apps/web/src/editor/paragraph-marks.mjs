@@ -4,6 +4,16 @@ export function markCenter(baseline,fontSize) {
   return baseline-.32*fontSize;
 }
 
+export function paragraphMarkAlignment(block,style) {
+  return block.getAttribute('data-align') ?? block.getAttribute('data-tex-align') ?? style.textAlign;
+}
+
+export function emptyParagraphMarkX(left,right,align,fallback) {
+  if(align==='center')return (left+right)/2;
+  if(align==='right')return right;
+  return fallback;
+}
+
 export function indentStroke(column,first,center,unit=1) {
   const left=column+2*unit,right=first-4*unit,tick=3*unit;
   if(right<=left)return '';

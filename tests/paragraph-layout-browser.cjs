@@ -12,6 +12,74 @@ const server=createServer(async(req,res)=>{
  try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.otf':'font/otf'}[extname(path)]??'application/octet-stream');res.end(await readFile(path));}catch{res.writeHead(404).end();}
 });
 
+async function checkMixedTyping(page,engine) {
+ assert.equal(await page.locator('.ProseMirror').first().getAttribute('data-paragraph-profile'),engine);
+ const source=String.raw`\documentclass{ctexart}
+\begin{document}
+中文ABC公式$x$结果
+\end{document}`;
+ await page.locator('#file').setInputFiles({name:'mixed.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ const paragraph=page.locator('.ProseMirror p').filter({hasText:'中文ABC'});
+ await paragraph.locator('.tex-interchar-glue').first().waitFor({state:'attached',timeout:4000});
+ await page.evaluate(()=>document.fonts.ready);
+ await paragraph.evaluate(p=>{
+  const editor=p.closest('.ProseMirror').editor;
+  editor.commands.setTextSelection(editor.state.doc.content.size-1);
+  editor.view.focus();
+ });
+ const positions=()=>paragraph.evaluate(p=>new Promise(resolve=>requestAnimationFrame(()=>{
+  const range=document.createRange(),walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+   const text=walker.currentNode,index=text.data.indexOf('结');
+   if(index<0)continue;
+   range.setStart(text,index);range.setEnd(text,index+1);
+   const field=p.querySelector('math-field').getBoundingClientRect(),glyph=range.getBoundingClientRect();
+   resolve([field.left,field.top,glyph.left,glyph.top]);
+   return;
+  }
+  resolve([]);
+ })));
+ const before=await positions();
+ assert.equal(before.length,4);
+ await page.keyboard.type('A');
+ const live=await positions();
+ await page.waitForFunction(()=>document.querySelector('.ProseMirror p[data-tex-paragraph]'));
+ const settled=await positions();
+ assert.deepEqual(live,before);
+ assert.deepEqual(settled,before);
+ const ime=await page.context().newCDPSession(page);
+ await ime.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
+ assert.deepEqual(await positions(),before);
+ await ime.send('Input.insertText',{text:'中'});
+ await ime.detach();
+ assert.deepEqual(await positions(),before);
+ await page.waitForFunction(()=>document.querySelector('.ProseMirror p').textContent.endsWith('A中'));
+ const tail=()=>paragraph.evaluate(p=>{
+  const range=document.createRange(),text=p.lastChild;
+  range.setStart(text,text.length-1);range.setEnd(text,text.length);
+  return range.getBoundingClientRect().left;
+ });
+ const committed=await tail();
+ await page.waitForFunction(()=>document.querySelector('.ProseMirror p[data-tex-paragraph]'));
+ assert.equal(await tail(),committed);
+ const switched=await paragraph.evaluate(async p=>{
+  const root=p.closest('.ProseMirror');
+  const frames=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+  await frames();
+  let layouts=0;
+  const count=()=>layouts++;
+  window.addEventListener('lineae-before-layout',count);
+  const prior=getComputedStyle(p).whiteSpace;
+  root.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+  const during=getComputedStyle(p).whiteSpace;
+  root.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
+  await frames();
+  window.removeEventListener('lineae-before-layout',count);
+  return {same:prior===during,layouts};
+ });
+ assert.deepEqual(switched,{same:true,layouts:0});
+}
+
 async function checkOrdinarySpaces(page) {
  const source='\\documentclass{ctexart}\n\\begin{document}\n发\n\n发\n\n  \n\nAB 左~右\n\\end{document}\n';
  await page.locator('#file').setInputFiles({name:'ordinary-spaces.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
@@ -78,7 +146,7 @@ async function checkOrdinarySpaces(page) {
  await page.locator('[data-source-mode=source]').click();
  const draft=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n').trimEnd();
  const explicit='\\space{}';
- const expected=source.replace('发\n\n  \n\nAB',explicit+'发'+explicit.repeat(3)+'\n\n  \n\n'+explicit.repeat(2)+'D\n\nA B').trimEnd();
+ const expected=source.replace('发\n\n  \n\nAB',explicit+'发'+explicit.repeat(3)+'\\par\n\n  \n\n'+explicit.repeat(2)+'D\n\nA B').trimEnd();
  assert.equal(draft.replace(/\n{2,} {2}\n{2,}/,'\n\n  \n\n'),expected);
  await page.locator('[data-source-mode=body]').click();
 }
@@ -100,23 +168,18 @@ async function checkWrappedSourceTyping(page) {
  assert.equal(await value(),edited);
  assert.equal(await status.isVisible(),false);
 
- const reject=async()=>{
-  await select(edited.indexOf('rst'),edited.indexOf('next')+1);
-  await page.keyboard.press('Backspace');
-  await status.waitFor();
-  assert.match(await status.textContent(),/cannot round-trip safely/);
- };
- await reject();
- assert.equal(await value(),edited);
- await select(edited.length);
+ // A verified edit may cross a comment while keeping its source bytes.
+ await select(edited.indexOf('rst'),edited.indexOf('next')+1);
+ await page.keyboard.press('Backspace');
+ assert.equal(await value(),'fi ab cdext');
+ assert.equal(await status.isVisible(),false);
+ await select('fi ab cdext'.length);
  await page.keyboard.type('xy');
- assert.equal(await value(),edited+'xy');
- assert.equal(await status.isVisible(),false,'the first successful edit clears the warning');
- await reject();
- await status.waitFor({state:'hidden',timeout:5000});
+ assert.equal(await value(),'fi ab cdextxy');
+ assert.equal(await status.isVisible(),false);
  await page.locator('[data-source-mode=source]').click();
  assert.equal((await page.locator('.cm-content .cm-line').allTextContents()).join('\n'),
-  source.replace('first','fi ab cdrst').replace('\nnext\n','\nnextxy\n'));
+  source.replace('first ','fi ab cd').replace('\nnext\n','\nextxy\n'));
  await page.locator('[data-source-mode=body]').click();
 }
 
@@ -200,10 +263,37 @@ async function checkPunctuationEndMarks(page) {
  const sourceText=fixture.source;await page.evaluate(()=>{const editor=document.querySelector('.ProseMirror').editor;editor.view.focus();editor.commands.setTextSelection(editor.state.doc.content.size-1);});await page.keyboard.insertText(' sample');await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.endsWith(' sample'),null,{timeout:4000});await page.keyboard.press('ControlOrMeta+z');
  await page.locator('[data-source-mode=source]').click();assert.equal((await code.innerText()).trimEnd(),sourceText.trimEnd(),'View layout and undo preserve source text');await page.locator('[data-source-mode=body]').click();
  }
+ await checkMixedTyping(page,'xelatex');
  await checkOrdinarySpaces(page);
+ const entered='\\documentclass{ctexart}\n\\begin{document}\n\\section{测试}\n\nABC\n\\end{document}\n';
+ await page.locator('#file').setInputFiles({name:'enter.tex',mimeType:'text/plain',buffer:Buffer.from(entered)});
+ await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent==='测试ABC');
+ const rootEditor=page.locator('.ProseMirror');
+ await rootEditor.evaluate(el=>{el.editor.commands.setTextSelection(3);el.editor.view.focus();});
+ const inputSession=await page.context().newCDPSession(page);
+ await inputSession.send('Input.imeSetComposition',{text:'jia',selectionStart:3,selectionEnd:3});
+ await inputSession.send('Input.insertText',{text:'甲'});
+ await page.keyboard.insertText('乙');
+ assert.equal(await rootEditor.evaluate(el=>el.editor.state.doc.firstChild.textContent),'测试甲乙');
+ await rootEditor.evaluate(el=>el.editor.commands.setTextSelection(el.editor.state.doc.content.size-1));
+ for(const key of ['Enter','Enter','Enter','b','Space','Space','c'])await page.keyboard.press(key);
+ assert.deepEqual(await rootEditor.evaluate(el=>el.editor.state.doc.content.content.map(n=>n.textContent)),['测试甲乙','ABC','','','b  c']);
+ await page.locator('[data-source-mode=source]').click();
+ const enteredSource=(await page.locator('.cm-content .cm-line').allTextContents()).join('\n');
+ assert.match(enteredSource,/ABC\\par\s+\\strut\{\}\\par\s+\\strut\{\}\\par\s+b\\space\{\}\\space\{\}c/);
+ await page.locator('[data-source-mode=body]').click();
  await checkWrappedSourceTyping(page);
  await checkPunctuationEndMarks(page);
  await chooseEngine(page,'lualatex');
+ const lua=await browser.newPage();
+ await lua.addInitScript(()=>{
+  const pin=()=>{document.documentElement.dataset.typesettingEngine='lualatex';};
+  if(document.documentElement)pin();
+  else document.addEventListener('readystatechange',pin,{once:true});
+ });
+ await lua.goto(page.url());
+ await checkMixedTyping(lua,'lualatex');
+ await lua.close();
  const paragraph='A source-preserving abstract with enough words to wrap on the page. '.repeat(4)+'The last word. ';
  const source=['\\documentclass{article}','\\begin{document}','\\begin{abstract}',paragraph,'% keep this note',
   '\\end{abstract}','\\end{document}',''].join('\n');

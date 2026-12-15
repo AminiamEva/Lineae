@@ -20,7 +20,7 @@ module.exports=async function verifyTemplateEntry(browser,url) {
     assert.equal(await direct.getAttribute('aria-controls'),'start-page');
     await direct.press('Enter');
     assert.equal(await focused(start.locator('.start-search input')),true);
-    assert.equal(await back.innerText(),'Back to editor');
+    assert.equal(await back.innerText(),'Back');
     await start.locator('[data-kind=project][data-template-id]').first().waitFor();
     await escape();
     assert.equal(await start.isVisible(),false);
@@ -28,10 +28,12 @@ module.exports=async function verifyTemplateEntry(browser,url) {
 
     await direct.click();
     await tile('report-xetex').click();
+    await start.getByRole('combobox',{name:'Document language'}).selectOption('zh');
     await create.click();
     await start.waitFor({state:'hidden'});
     await page.locator('[data-source-mode=source]').click();
     const editor=page.locator('.cm-content');
+    assert.match(await editor.textContent(),/报告标题/);
     await editor.click();
     await page.keyboard.insertText('% keep this draft');
     await openFileRibbon(page);

@@ -1,7 +1,8 @@
+import {codeListing,serializeListing} from '../../latex/code-listing.mjs';
 import {richTableRow,wrapCell} from '../../latex/table-spans.mjs';
 import { importBlock, importBlocks } from '../../latex/blocks.mjs';
 import { listLabel, bulletLabel, bulletMarker } from '../../latex/list-numbering.mjs';
-import { escapeText, textCommands } from '../../latex/inline.mjs';
+import { escapeText, textCommands, serializeFootnote } from '../../latex/inline.mjs';
 import {breakableWordSource} from '../../latex/breakable-word.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
@@ -16,6 +17,7 @@ import {serializeTextEnvironment} from '../../latex/text-environments.mjs';
 import {serializeTabbing} from '../../latex/tabbing.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,serializeCustomList} from '../../latex/custom-lists.mjs';
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
+import {theoremOpening} from '../../latex/theorem.mjs';
 import {serializeMulticolumn} from '../../latex/multicols.mjs';
 
 // MathLive placeholders are editing aids with no LaTeX meaning.
@@ -169,23 +171,30 @@ function listOptionText(node, kind) {
     return node.attrs.listOptionsSource;
   }
   if (kind === 'bullet') {
-    const marker = bulletLabel(node.attrs.marker);
-    return [marker && 'label=' + marker, ...(node.attrs.extraOptions ?? [])].filter(Boolean).join(',');
+    const marker = bulletLabel(node.attrs?.marker);
+    return [marker && 'label=' + marker, ...(node.attrs?.extraOptions ?? [])].filter(Boolean).join(',');
   }
   if (kind === 'ordered') {
-    const label = listLabel(node.attrs.labelStyle);
+    const label = listLabel(node.attrs?.labelStyle);
     return [label && 'label=' + label,
-      node.attrs.start != null && node.attrs.start !== 1 && 'start=' + node.attrs.start,
-      ...(node.attrs.extraOptions ?? [])].filter(Boolean).join(',');
+      node.attrs?.start != null && node.attrs.start !== 1 && 'start=' + node.attrs.start,
+      ...(node.attrs?.extraOptions ?? [])].filter(Boolean).join(',');
   }
   return (node.attrs?.extraOptions ?? []).join(',');
 }
 
-export function serialize(node) {
+export function paragraphTerminator(value) {
+  return value.trim() ? value.replace(/\n\n$/, '\\par\n\n') : value;
+}
+
+export function serialize(node, options) {
   const content = (node.content??[]).some(child=>child.marks?.some(mark=>mark.type==='latexStyle'))
     ? styledInline(node.content)
     : (node.content ?? []).map((child,index,children) => {
-    return canonicalChild(node,child,index,children);
+    const value=canonicalChild(node,child,index,children);
+    if(options?.explicitParagraphs && node.type==='doc' && child.type==='paragraph' &&
+        children[index+1]?.type==='paragraph')return paragraphTerminator(value);
+    return value;
   }).join('');
   if (node.type === 'text') {
     const dateCommand = node.marks?.find(mark => mark.type === 'dateCommand')?.attrs?.source;
@@ -245,25 +254,21 @@ export function serialize(node) {
       // The begin tag carries the note and any wrapper arguments; reuse its
       // exact bytes so an unedited block round-trips.
       const kind=node.attrs.kind;
-      const begin=node.attrs.begin??('\\begin{'+kind+'}'+(node.attrs.title?'['+node.attrs.title+']':''));
+      const begin=theoremOpening(node.attrs)??node.attrs.begin??('\\begin{'+kind+'}'+(node.attrs.title?'['+node.attrs.title+']':''));
+      if(node.attrs.environmentSource){
+        const saved=serializeTextEnvironment(node,serialize)??node.attrs.environmentSource.source;
+        const from=saved.length-saved.trimStart().length;
+        return saved.slice(0,from)+begin+saved.slice(from+node.attrs.begin.length);
+      }
       const end=node.attrs.end??('\\end{'+kind+'}');
       return begin+'\n'+content.trimEnd()+'\n'+end+'\n\n';
     }
     case 'theoremReplay': return '\\'+node.attrs.macro+(node.attrs.star?'*':'')+'\n\n';
     case 'codeBlock': {
       const language=node.attrs?.language;
-      // A real lstlisting import owns its wrapper bytes: unchanged content
-      // returns the saved source verbatim (CRLF, option spelling included);
-      // edited content splices into the same wrapper.
       const saved=node.attrs?.listingSource;
-      const listed=typeof saved==='string'
-        ? /^\\begin\{lstlisting\}(?:\[([^\]]*)\])?(\r?\n)([\s\S]*?)\r?\n\\end\{lstlisting\}$/.exec(saved) : null;
-      if(listed) {
-        const body=(node.content??[]).map(child=>child.text??'').join('');
-        const blank=listed[2]==='\r\n'?'\r\n\r\n':'\n\n';
-        if(listed[3]===body)return saved+blank;
-        return '\\begin{lstlisting}'+(listed[1]!==undefined?'['+listed[1]+']':'')+listed[2]+body+listed[2]+'\\end{lstlisting}'+blank;
-      }
+      const listing=saved && codeListing(saved);
+      if(listing) return serializeListing(saved,listing,language??null,(node.content??[]).map(child=>child.text??'').join(''));
       if(language==='tikz') return (node.content??[]).map(child=>child.text??'').join('')+'\n\n';
       const option=/^[A-Za-z0-9+_-]+$/.test(language??'') ? '[language='+language+']' : '';
       return '\\begin{lstlisting}'+option+'\n'+(node.content??[]).map(child=>child.text??'').join('')+'\n\\end{lstlisting}\n\n';
@@ -271,11 +276,16 @@ export function serialize(node) {
     case 'documentImage': return serializeImage(node.attrs);
     case 'subfigures': return serializeSubfigures(node.attrs, Array.isArray(node.content) ? node.content : node.content.toJSON());
     case 'paragraph': {
-      let body=(node.attrs?.indent === false ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
+      const inheritedEmptyIndent=!content&&node.attrs?.indentLevel>0&&!node.attrs.blankLine;
+      let body=(node.attrs?.indent === false && !inheritedEmptyIndent ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
         (content || (node.attrs?.blankLine === true ? '\\strut{}' :
           node.attrs?.blankLine ? '\\vspace{'+node.attrs.blankLine+'\\baselineskip}' : ''));
       const command={left:'raggedright',right:'raggedleft',center:'centering',justify:'justifying'}[node.attrs?.align];
-      if (command) body='{\\'+command+' '+body+'\\par}';
+      if (command) {
+        // An aligned empty paragraph still needs a typeset line for LuaLaTeX's page.
+        if (!content && !node.attrs?.blankLine) body+='\\strut{}';
+        body='{\\'+command+' '+body+'\\par}';
+      }
       const lineSpacing=Number(node.attrs?.lineSpacing);
       if (lineSpacing && lineSpacing!==1) body='{\\linespread{'+lineSpacing+'}\\selectfont '+body+'\\par}';
       const spaceBefore=node.attrs?.spaceBefore, spaceAfter=node.attrs?.spaceAfter;
@@ -290,7 +300,7 @@ export function serialize(node) {
       const command = node.attrs.command;
       // Keep the imported command: level alone clamps a book/report
       // subsubsection (level 4) onto \subsection.
-      const name = command === 'part' || command === 'chapter' ? command
+      const name = command === 'part' || command === 'chapter' || command === 'book' ? command
         : ['section','subsection','subsubsection'].includes(command) ? command
         : names[Math.min(Math.max(node.attrs.level,1),3)-1];
       const short = node.attrs.shortTitle ? '[' + node.attrs.shortTitle + ']' : '';
@@ -301,7 +311,7 @@ export function serialize(node) {
     case 'appendixStart': return '\\appendix\n\n';
     case 'layoutCommand': return node.attrs.command + '\n\n';
     case 'lipsum': return '\\lipsum[' + (node.attrs.range || '1-7') + ']';
-    case 'matterStart': return '\\' + (node.attrs.matter || 'main') + 'matter\n\n';
+    case 'matterStart': return '\\' + (node.attrs.matter || 'main') + 'matter' + (node.attrs.starred ? '*' : '') + '\n\n';
     case 'tableOfContents': return '\\tableofcontents\n\n';
     case 'listOfFigures': return '\\listoffigures\n\n';
     case 'listOfTables': return '\\listoftables\n\n';
@@ -388,12 +398,7 @@ export function serialize(node) {
     }
     case 'ref': return serializeReference(node.attrs,'ref');
     case 'cite': return serializeReference(node.attrs,'cite');
-    case 'footnote': {
-      const command = node.attrs.command === 'tablefootnote' ? 'tablefootnote' : 'footnote';
-      const number = node.attrs.number == null || node.attrs.number === ''
-        ? '' : '[' + node.attrs.number + ']';
-      return '\\' + command + number + '{' + node.attrs.text + '}';
-    }
+    case 'footnote': return serializeFootnote(node.attrs);
     case 'marginnote': {
       if (node.attrs.source) return node.attrs.source;
       const command = node.attrs.command === 'marginpar' ? 'marginpar' : 'marginnote';

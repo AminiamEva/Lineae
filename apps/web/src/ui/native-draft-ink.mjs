@@ -1,4 +1,4 @@
-import {markCenter,paragraphEndMarker} from '../editor/paragraph-marks.mjs';
+import {emptyParagraphMarkX,markCenter,paragraphEndMarker,paragraphMarkAlignment} from '../editor/paragraph-marks.mjs';
 import {editingCluster} from './native-edit-metrics.mjs';
 
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
@@ -232,10 +232,12 @@ export function snapshotDraft(block,sheets,measure,baselineShift=0,targets,inclu
   if(label && getComputedStyle(block,'::before').content.startsWith('"'+label+'"')){
     paintText(label,{left:x,top:firstBaseline-fontBox.aboveRange*scale,width:1,height:1},block);
   }
-  const indent=(parseFloat(style.textIndent)||0)*scale;
+  const align=paragraphMarkAlignment(block,style);
+  const aligned=align==='center'||align==='right';
+  const indent=aligned?0:(parseFloat(style.textIndent)||0)*scale;
   const showMarks=block.matches('p') && block.closest('.document-page')?.dataset.formattingMarks==='true';
-  if(showMarks && !lastEnd && block.dataset.blankLine==='true' && !block.textContent)
-    lastEnd={x:x+indent,y:firstBaseline};
+  if(showMarks && !lastEnd && (block.dataset.blankLine==='true'||aligned) && !block.textContent)
+    lastEnd={x:emptyParagraphMarkX(x,bounds.right,align,x+indent),y:firstBaseline};
   if(showMarks && lastEnd){
     const place=point(lastEnd.x+3*scale,markCenter(lastEnd.y,parseFloat(style.fontSize)*scale));
     const end=paragraphEndMarker(doc);

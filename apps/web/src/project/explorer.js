@@ -43,7 +43,10 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   toggle.setAttribute('aria-label', toggle.title); toggle.setAttribute('aria-controls', panel.id);
   let search, searchWasProjectVisible = false;
   function visible(value) {
-    if (value && search?.isOpen()) search.hide(false);
+    if (value) {
+      if (search?.isOpen()) search.hide(false);
+      sessions.hideFind?.();
+    }
     panel.hidden = !value; toggle.setAttribute('aria-expanded', String(value));
     document.body.classList.toggle('project-visible', value);
     if (project) project.treeVisible = value;
@@ -57,6 +60,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   search = installGlobalSearch({
     toggle: searchToggle, sessions, getProject: () => project, openFile: id => run(() => activate(id)),
     onShow() {
+      sessions.hideFind?.();
       searchWasProjectVisible = !panel.hidden;
       if (!panel.hidden) visible(false);
     },
@@ -177,38 +181,34 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     sessions.opened?.(adapter);
     return seeded;
   }
-  async function save() {
-    const snapshot=await sessions.prepareSave();
+  async function save({automatic=false}={}) {
+    const snapshot=await sessions.prepareSave({automatic});
     if(!snapshot)return;
     sessions.clearFileConflict();
     const file = project.file(project.activeFileId);
     project.edit(file.id,snapshot.original);
     const saveIds=sessions.saveFileIds?.()??[file.id];
-    const failures=[];
-    let savedCount=0;
-    async function saveFile(target,text){
-      try{await project.save(target.id,text);savedCount++;return true;}
-      catch(error){failures.push({file:target,error});return false;}
+    const snapshots=new Map();
+    if(file.dirty||file.missing||file.externalChanged||snapshot.text!==file.saved)snapshots.set(file.id,snapshot.text);
+    for(const id of saveIds){
+      const target=project.file(id);
+      if(id!==file.id&&target.dirty)snapshots.set(id,target.draft);
     }
-    if((!file.dirty&&snapshot.text===file.saved)||await saveFile(file,snapshot.text)){
+    for(const extra of snapshot.extraFiles??[]){
+      const target=project.file(extra.id);
+      if(!snapshots.has(extra.id)&&(target.dirty||target.saved!==extra.text))snapshots.set(extra.id,extra.text);
+    }
+    const {saved,failures}=await project.saveDrafts(snapshots);
+    if(!snapshots.has(file.id)||saved.has(file.id)){
       sessions.saved(file.saved);
       snapshot.commit();
     }
     capture();
-    for(const id of saveIds){
-      const target=project.file(id);
-      if(id!==file.id&&target.dirty)await saveFile(target);
-    }
-    const saveIdSet=new Set(saveIds);
-    for(const extra of snapshot.extraFiles??[]){
-      if(saveIdSet.has(extra.id))continue;
-      const target=project.file(extra.id);
-      if(target && (target.dirty || target.saved!==extra.text))await saveFile(target,extra.text);
-    }
+    const pending=[...project.files.values()].some(target=>target.dirty);
     message.textContent=failures.length
-      ? (savedCount?t('已保存；部分草稿仍未写入','Saved; some drafts were retained'):t('有草稿仍未写入','Some drafts were retained'))+
+      ? (saved.size?t('已保存；部分草稿仍未写入','Saved; some drafts were retained'):t('有草稿仍未写入','Some drafts were retained'))+
         ' · '+failures.map(({file,error})=>`${file.path} · ${error.message}`).join(' · ')
-      : t('已保存','Saved');
+      : pending?t('已保存快照；仍有新修改未写入','Saved snapshot; newer edits remain unsaved'):t('已保存','Saved');
     const conflict=failures.find(item=>fileConflictKind(item.error));
     if(conflict){
       const current=project;
@@ -258,10 +258,10 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     capture();project.activate(file.id);expanded.add(parentPath(file.path));show(file);sessions.focusNewFile?.(file);
     return file;
   }
-  async function importBytes(base,name,bytes,text){
+  async function importBytes(base,name,bytes){
     sessions.ensureIdle();capture();sections.files.section.open=true;visible(true);
     const target=projectPath(name,base);
-    const file=await project.operation(()=>project.createFile(target,new Uint8Array(bytes),text));
+    const file=await project.operation(()=>project.createFile(target,new Uint8Array(bytes)));
     capture();expanded.add(parentPath(file.path));render();
     if(typeof file.draft==='string'){
       project.activate(file.id);show(file);sessions.focusNewFile?.(file);
@@ -271,8 +271,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   async function uploadProjectFile(base,file){
     const bytes=await file.arrayBuffer();
     const name=String(file.name||'').split(/[\\/]/).pop()||'upload.bin';
-    const text=/\.(?:tex|bib)$/i.test(name)?new TextDecoder('utf-8',{fatal:false}).decode(bytes):null;
-    return importBytes(base,name,bytes,text);
+    return importBytes(base,name,bytes);
   }
   async function importProjectUrl(base,value,name){
     let url;
@@ -284,11 +283,10 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     let fallback='';
     try{fallback=decodeURIComponent(url.pathname.split('/').pop()||'');}catch{}
     const targetName=String(name||fallback||'download.tex').split(/[\\/]/).pop();
-    const text=/\.(?:tex|bib)$/i.test(targetName)?new TextDecoder('utf-8',{fatal:false}).decode(bytes):null;
-    return importBytes(base,targetName,bytes,text);
+    return importBytes(base,targetName,bytes);
   }
-  async function createTemplateFile(base,template){
-    const source=await template.loadSource();
+  async function createTemplateFile(base,template,language){
+    const source=await template.loadSource(language);
     const exists=name=>{const target=projectPath(name,base);return project.files.has(target)||project.directories.includes(target);};
     let name=template.filename;
     if(exists(name)){
@@ -329,14 +327,14 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     sessions.ensureIdle(); capture();
     const file = project.file(id), active=id===project.activeFileId;
     if (file.dirty && !confirm(t('放弃当前文件草稿并重新读取磁盘？','Discard this draft and reload from disk?'))) return;
-    await project.reload(file.id); if(active)show(file);
+    await project.reload(file.id); if(active)show(file);else sessions.refreshComposition?.();
     sessions.clearFileConflict();
   }
   async function refreshTree() {
     sessions.ensureIdle(); capture();
     const active = project.file(project.activeFileId);
     const result = await project.refresh();
-    if (result.changed.includes(active.id)) show(active);
+    if (result.changed.includes(active.id)) show(active);else sessions.refreshComposition?.();
     message.textContent = result.errors.length ? result.errors.map(item=>`${item.path}: ${item.message}`).join('\n')
       : (result.missing.length || [...project.files.values()].some(file=>file.missing)) ? t('磁盘中有文件缺失；已保留编辑内容','Missing files; editor content retained')
       : (result.conflicts.length || [...project.files.values()].some(file=>file.externalChanged)) ? t('磁盘文件已改变；已保留草稿，请核对后重新加载','Files changed on disk; drafts retained, review before reloading')
@@ -353,11 +351,12 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
       message.textContent=t('文件已删除；删除期间的新输入已保留为缺失文件草稿','File deleted; new edits retained as a missing-file draft');
       return;
     }
-    if(active)show(project.file(project.activeFileId));
+    if(active)show(project.file(project.activeFileId));else sessions.refreshComposition?.();
   }
   async function deleteDirectory(path) {
     sessions.ensureIdle();capture();
     message.textContent=await removeDirectoryWithNotice({project,path,sessions,expanded,show,confirm});
+    sessions.refreshComposition?.();
   }
   function setMainFile(id) {
     project.setMain(id);message.textContent=t('已设置主文档','Main document updated');render();
@@ -429,13 +428,17 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if (dirty()) { event.preventDefault(); event.returnValue = ''; }
   });
   render();
-  return {get model(){return project;},get busy(){return busy;},get active() { return !!project; }, save:() => run(save),openFile:id=>run(()=>activate(id)),
+  return {get model(){return project;},get busy(){return busy;},get active() { return !!project; }, save:options => run(()=>save(options)),openFile:id=>run(()=>activate(id)),
     openProject:(intent=false,template=null)=>run(()=>open(intent,template),()=>false),
     close(beforeCommit) {
       if (busy) { sessions.error(t('请等待当前文件操作完成','Wait for the current file operation'));return false; }
       return run(()=>close(beforeCommit));
     },
     changed() { if (project && !switching) { try { capture(); render(); } catch(error) {message.textContent=t('草稿检查点失败','Draft checkpoint failed')+': '+error.message;sessions.error(message.textContent);} } },
+    hidePanels(){
+      if (search.isOpen()) search.hide(false);
+      if (!panel.hidden) visible(false);
+    },
     showIncludes(){visible(true);sections.includes.section.open=true;includes.show();},
     showOutline(){visible(true);sections.outline.section.open=true;sessions.outline.show();},
     relocalize() {

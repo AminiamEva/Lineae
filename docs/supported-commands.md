@@ -1,26 +1,26 @@
-# Lineae 支持的 LaTeX 命令
+# LaTeX commands supported by Lineae
 
-在 Document 正文输入反斜杠可查找编辑操作。在公式中输入反斜杠可查找数学模板。在 Source 中，补全会写入可继续填写的 LaTeX 源码。同一拼写在不同位置可以执行不同操作。
+Type a backslash in Document view to find editing commands, or inside an equation to find mathematical templates. In Source view, completion inserts LaTeX code ready to fill in. The same command name may perform different actions depending on where it is entered.
 
-## 正文编辑
+## Document editing
 
-| 要做的事 | 命令示例 | 效果 |
+| Task | Example commands | Result |
 |---|---|---|
-| 划分章节 | `\section`、`\subsection`、`\appendix` | 设置当前标题层级或插入附录起点 |
-| 控制段落 | `\par`、`\indent`、`\noindent`、`\newpage` | 拆分段落、设置首行缩进或插入分页 |
-| 插入列表或公式 | `\enumerate`、`\itemize`、`\equation` | 创建相应环境，继续在其中输入内容 |
-| 标注与引用 | `\label`、`\ref`、`\eqref` | 输入标签键，或指定要引用的标签 |
-| 引入子文件 | `\input`、`\include` | 在工程中选择要引用的 TeX 文件 |
+| Organise sections | `\section`, `\subsection`, `\appendix` | Set the current heading level or mark the start of the appendices |
+| Paragraph layout | `\par`, `\indent`, `\noindent`, `\newpage` | Split paragraphs, set first-line indentation or insert a page break |
+| Insert lists or equations | `\enumerate`, `\itemize`, `\equation` | Create the corresponding environment and continue editing inside it |
+| Labels and references | `\label`, `\ref`, `\eqref` | Enter a label key or select a label to reference |
+| Include source files | `\input`, `\include` | Select a TeX file from the project |
 
-正文命令菜单登记的名称如下，包含环境快捷入口。保存时，例如 `\itemize` 对应 `\begin{itemize} … \end{itemize}`。
+The document command menu contains the following names, including environment shortcuts. On saving, for example, `\itemize` becomes `\begin{itemize} … \end{itemize}`.
 
 `\Bmatrix` `\Vmatrix` `\align` `\align*` `\alignat` `\alignat*` `\appendix` `\author` `\bmatrix` `\cases` `\chapter` `\corollary` `\date` `\definition` `\description` `\emph` `\enumerate` `\eqnarray` `\eqnarray*` `\eqref` `\equation` `\equation*` `\fbox` `\flalign` `\flalign*` `\footnote` `\gather` `\gather*` `\hrule` `\include` `\includegraphics` `\indent` `\inline` `\input` `\itemize` `\label` `\lemma` `\matrix` `\multline` `\multline*` `\newpage` `\noindent` `\par` `\pmatrix` `\proof` `\proposition` `\quote` `\ref` `\remark` `\section` `\smallmatrix` `\sout` `\subsection` `\subsubsection` `\table` `\tableofcontents` `\textbf` `\textit` `\textsc` `\textsl` `\textsubscript` `\textsuperscript` `\texttt` `\theorem` `\title` `\underline` `\vmatrix`
 
-界面操作入口 `\settings` `\outline` `\projectincludes` `\find` `\importconfig` `\exportconfig` `\toc`。这些名称用来打开面板、查找或管理配置。
+Application commands: `\settings` `\outline` `\projectincludes` `\find` `\importconfig` `\exportconfig` `\toc`. These open panels, search the document or manage preferences.
 
-## 公式输入
+## Mathematical input
 
-以下 491 个名称来自公式插入菜单。例：`\frac` 提供分子和分母，`\sqrt` 提供根式，`\pmatrix` 插入带圆括号的矩阵环境。`\intbody`、`\leftparen`、`\op` 等是模板简称。具体输出还取决于已加载的宏包和字体；此表记录可插入的名称，逐项编译和交互覆盖见[命令核对记录](tasks/command-support-audit.md)。
+The following 491 names are available in the mathematics insertion menu. For example, `\frac` inserts numerator and denominator fields, `\sqrt` inserts a radical, and `\pmatrix` inserts a parenthesised matrix. `\intbody`, `\leftparen` and `\op` are template shortcuts. The resulting output also depends on the loaded packages and fonts. This list records insertion names; see the [command support audit](tasks/command-support-audit.md) for individual compilation and interaction coverage.
 
 - **A** `\Alpha` `\acute` `\aleph` `\alpha` `\amalg` `\angle` `\approx` `\approxeq` `\arccos` `\arcsin` `\arctan` `\arg` `\ast` `\asymp`
 
@@ -72,9 +72,9 @@
 
 - **W** `\wedge` `\widehat` `\widetilde` `\wp` `\wr`
 
-## 源码补全
+## Source completion
 
-| 命令 | 插入用途 |
+| Command | Purpose |
 |---|---|
 | `\section` | Section heading |
 | `\subsection` | Subsection heading |
@@ -98,17 +98,17 @@
 | `\usepackage` | Load a package |
 | `\newcommand` | Define a macro |
 
-工程文件补全另有 `\input` `\include`。输入 `\begin{` 后可补全的环境为 `document`、`itemize`、`enumerate`、`figure`、`table`、`equation`、`align`、`cases`、`matrix`、`center`、`abstract`、`theorem`、`proof`。
+Project file completion also includes `\input` `\include`. After typing `\begin{`, the following environments can be completed: `document`, `itemize`, `enumerate`, `figure`, `table`, `equation`, `align`, `cases`, `matrix`, `center`, `abstract`, `theorem`, `proof`.
 
-## 导入已有文稿
+## Importing existing documents
 
-以下标签、引用和链接命令具有专门的参数解析。包提供的命令仍需在文稿中加载相应宏包。
+The following label, reference and link commands have dedicated argument parsing. Package-specific commands still require their corresponding packages to be loaded in the document.
 
-- **标签** `\label` `\zlabel`
-- **文献引用** `\cite`
-- **交叉引用** `\ref` `\pageref` `\eqref` `\autoref` `\nameref` `\Nameref` `\vref` `\Vref` `\vpageref` `\Vpageref` `\fref` `\Fref` `\upref` `\figref` `\tabref` `\secref` `\chapref` `\partref` `\thmref` `\lemref` `\defref` `\corref` `\propref` `\appref` `\zref` `\ztitleref` `\zcheck` `\zvref` `\Zvref` `\zvpageref` `\Zvpageref` `\zvrefrange` `\zvpagerefrange` `\namecref` `\labelcref` `\labelcpageref` `\cref` `\Cref` `\cpageref` `\Cpageref` `\zcref` `\zcpageref` `\crefrange` `\Crefrange`
-- **定义** `\crefname` `\Crefname` `\newref`
-- **外部文档** `\externaldocument` `\zexternaldocument`
-- **链接** `\href` `\url` `\hyperref` `\hyperlink` `\hypertarget`
+- **Labels** `\label` `\zlabel`
+- **Citations** `\cite`
+- **Cross-references** `\ref` `\pageref` `\eqref` `\autoref` `\nameref` `\Nameref` `\vref` `\Vref` `\vpageref` `\Vpageref` `\fref` `\Fref` `\upref` `\figref` `\tabref` `\secref` `\chapref` `\partref` `\thmref` `\lemref` `\defref` `\corref` `\propref` `\appref` `\zref` `\ztitleref` `\zcheck` `\zvref` `\Zvref` `\zvpageref` `\Zvpageref` `\zvrefrange` `\zvpagerefrange` `\namecref` `\labelcref` `\labelcpageref` `\cref` `\Cref` `\cpageref` `\Cpageref` `\zcref` `\zcpageref` `\crefrange` `\Crefrange`
+- **Definitions** `\crefname` `\Crefname` `\newref`
+- **External documents** `\externaldocument` `\zexternaldocument`
+- **Links** `\href` `\url` `\hyperref` `\hyperlink` `\hypertarget`
 
-缺少图形编辑交互的自定义命令或环境可在 Source 中编辑。LuaLaTeX 校样和 PDF 导出使用工程中的宏包、字体和外部文件。浏览器编辑区的显示效果与编译结果需分别核对。
+Custom commands and environments without visual editing controls can be edited in Source view. LuaLaTeX proofing and PDF export use the project's packages, fonts and external files. Check the browser editing view and compiled output separately.

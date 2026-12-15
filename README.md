@@ -3,7 +3,7 @@
 <h3 align="center">Write naturally. Typeset beautifully.</h3>
 <p align="center">Lineae is an open-source WYSIWYG LaTeX editor for academic and technical writing with native .tex files.</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/homepage/">Website</a> · <a href="https://lineae.aminiam.com/docs/">User guide</a> · <a href="https://lineae.aminiam.com/">Try online</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Download</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Report an issue</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/en/homepage/">Website</a> · <a href="https://lineae.aminiam.com/en/docs/">User guide</a> · <a href="https://lineae.aminiam.com/">Try online</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Download</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Report an issue</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -23,9 +23,7 @@
 
 Lineae is a visual LaTeX editor for academic and technical writing. It brings the familiar editing experience of a word processor to mathematical documents while keeping ordinary `.tex` files at the centre of the workflow.
 
-If you are looking for an Overleaf or LyX alternative for working with local `.tex` files, see the [workflow comparison](https://lineae.aminiam.com/docs/#faq).
-
-The aim is to make the document you edit look like the document you compile. Rather than treating typesetting as a separate preview, Lineae seeks to bring TeX's typography into the editing surface itself. The project is in active development; exact agreement with compiled output is not yet guaranteed.
+Lineae brings TeX typography into the editing surface itself, combining direct visual editing with native LaTeX source and responsive typesetting.
 
 ## Features
 
@@ -41,15 +39,15 @@ Edit inline and displayed equations without leaving the document. Enter LaTeX co
 
 <p align="center"><img src="docs/media/math-editing.webp" alt="Editing mathematical expressions directly in Lineae" width="100%"></p>
 
-### Visual editing, native LaTeX
+### Native LaTeX and source preservation
 
-Switch between Document, Source and Split views. Open ordinary `.tex` files, edit supported structures visually, and return to the underlying LaTeX whenever you need to. Unsupported constructs are preserved as source where possible.
+Open and edit native `.tex` files in Document, Source and Split views. Source-aware local patches preserve unchanged text, comments, whitespace and original command spellings across supported visual edits. Source-backed blocks retain LaTeX constructs for direct source editing.
 
 <p align="center"><img src="docs/media/source-switching.webp" alt="Switching between the document and its LaTeX source" width="100%"></p>
 
-### Towards faithful typesetting
+### Responsive editing and TeX layout
 
-Lineae treats the compiled TeX document as the reference for visual fidelity. Fonts, spacing, mathematical layout, line breaks and page geometry are part of that goal. The rendering architecture is evolving to combine responsive editing with TeX-derived layout information.
+Edit with immediate typesetting feedback. Lineae uses compiled TeX as the reference for fonts, spacing, mathematical layout, line breaks and pagination. Its hybrid rendering architecture combines interactive layout with asynchronously obtained TeX layout information.
 
 <p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="Comparing Lineae’s editing view with the compiled PDF" width="100%"></p>
 
@@ -67,33 +65,58 @@ Organise documents and their resources, work with multiple source files, and ins
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="Navigating and editing a multi-file LaTeX project" width="100%"></p>
 
-<!-- Optional D08: docs/media/dark-mode.png, under Write directly on the page. -->
+### Templates and workspace
 
-[Supported LaTeX commands (中文)](docs/supported-commands.md)
+Start documents from a built-in template library with local thumbnail previews and multilingual editions. Access recent documents, existing projects and new documents from the desktop Start page.
+
+[Supported LaTeX commands](docs/supported-commands.md)
+
+## Comparison with related editors
+
+| Feature | Lineæ | Overleaf | TeXmacs | LyX | Texpile |
+| --- | --- | --- | --- | --- | --- |
+| Native `.tex` support | ✅ | ✅ | ❌ Import/export only | ❌ Import/export only | ✅ |
+| Real-time typesetting feedback | ✅ | 🟡 Automatic recompilation rather than per-keystroke typesetting | ✅ Native real-time typesetting, not LaTeX output | 🟡 WYSIWYM with instant previews of selected elements | ✅ |
+| Direct editing on the typeset page | ✅ | ❌ | ✅ | ❌ | ❌ |
+| Direct visual content editing | ✅ | 🟡 Separate visual editor | ✅ | ✅ | 🟡 Flowing body text; dedicated editors for equations and other structures |
+| Ease of use for non-LaTeX users | ✅ | 🟡 Accessible basic editing; advanced features require LaTeX knowledge | ✅ | 🟡 Some familiarity with the interface required | ✅ |
+| Multiple TeX engines | 🟡 XeLaTeX and LuaLaTeX largely supported; pdfLaTeX in development | ✅ | ❌ Independent typesetting engine | ✅ | ✅ Live preview limited to LuaLaTeX |
+| LaTeX package support | 🟡 Packages can be compiled; limited visual editing coverage | ✅ | ❌ Independent document model and typesetting engine | 🟡 Packages supported; limited native visual editing coverage | 🟡 Packages can be compiled; limited visual editing coverage |
+| Project maturity | 🟡 Early-stage project in active development | ✅ Established mainstream online LaTeX editor | ✅ | ✅ | 🟡 |
+| Web edition | ✅ | ✅ | ❌ | ❌ | 🟡 Browser editing in collaborative sessions |
+| Real-time collaboration | ▶️ Planned | ✅ | 🟡 Experimental | ❌ | ✅ |
+| Local offline use | ✅ | 🟡 Requires self-hosting | ✅ | ✅ | ✅ |
+
+✅ Supported / established · 🟡 Partial, limited or developing · ❌ Not supported · ▶️ Planned
 
 ## Getting started
 
 **Web.** Try Lineae at [lineae.aminiam.com](https://lineae.aminiam.com/).
 
-**Desktop.** Download the available Windows x64 and macOS Apple Silicon builds from [GitHub Releases](https://github.com/AminiamEva/Lineae/releases). See the release notes for supported features and installation requirements. Early desktop packages may be unsigned or ad-hoc signed; see the [macOS installation guide](docs/macos-distribution.md#install-and-verify-on-a-mac).
-
-The web and desktop editions may differ in their available rendering and compilation features.
+**Desktop.** Download Lineae for Windows x64, macOS Apple Silicon, or Linux x86_64 (.deb and AppImage) from [GitHub Releases](https://github.com/AminiamEva/Lineae/releases). See the [macOS installation guide](docs/macos-distribution.md#install-and-verify-on-a-mac).
 
 ## Architecture
 
-The editor uses ProseMirror for structured editing and MathLive for mathematical input. A source-aware LaTeX layer connects the editing model with native `.tex` files. The rendering architecture is designed to combine a responsive interactive surface with layout information derived from a TeX engine, keeping TeX as the authority for final typesetting.
+Lineae separates four layers:
 
-<!-- TODO VERIFY: before publishing, reconcile this paragraph and linked architecture documents with the merged hybrid-rendering implementation. Do not claim rtex/LuaLaTeX integration, XeLaTeX parity or PDF export is available in a release until confirmed. -->
+- **Editing:** Structured document editing, transactions, mathematical input, selections and undo/redo.
+- **Source synchronisation:** LaTeX parsing, source mapping, local patches and source preservation.
+- **Typesetting:** Interactive layout and asynchronous TeX-derived layout reconciliation.
+- **Application:** A shared web editor and a native desktop shell with local file and project access.
 
-See the [editor architecture](docs/EDITOR_ARCHITECTURE.md), [engine selection](docs/dual-engine/ENGINE_RESOLUTION.md), [accuracy and limitations](docs/dual-engine/ACCURACY_MATRIX.md) and [bibliography API](docs/bib-engine/API.md) for technical details.
+See [engine selection](docs/dual-engine/ENGINE_RESOLUTION.md), [layout accuracy](docs/dual-engine/ACCURACY_MATRIX.md) and the [bibliography API](docs/bib-engine/API.md).
 
 ## Development status
 
-Lineae is an early-stage project. Import and visual editing cover a growing subset of LaTeX; complex packages and custom macros may require source editing. Edited structures may be serialised differently from the original source. Exact layout parity and general lossless round-tripping remain development goals.
+Current development priorities:
 
-Current priorities are improving rendering fidelity, editing reliability, and source preservation. See the [implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) and [releases](https://github.com/AminiamEva/Lineae/releases) for the status of individual features.
+- Extend the lossless round-trip core.
+- Improve asynchronous layout reconciliation.
+- Expand LaTeX engine and package compatibility.
+- Stabilise desktop releases and editing behaviour.
+- Introduce real-time collaboration.
 
-<!-- TODO VERIFY: validate all feature claims against the public web build or selected desktop release. Label demos recorded from unreleased development builds explicitly. -->
+See [releases](https://github.com/AminiamEva/Lineae/releases) for updates.
 
 ## Build from source
 
@@ -103,27 +126,13 @@ For the browser application, install Node.js and npm, then run:
 git clone https://github.com/AminiamEva/Lineae.git
 cd Lineae
 npm ci
+npm run vendor:mathlive
+npm run vendor:tikz
 npm run build
-```
-
-Prepare the MathLive assets:
-
-```sh
-archive="$(npm pack mathlive@0.108.0 --silent)"
-mkdir -p apps/web/vendor/mathlive
-tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
-rm "$archive"
-```
-
-For the TikZ runtime, run `npm run vendor:tikz`.
-
-```sh
 npm start
 ```
 
 Open [localhost:8000](http://localhost:8000). For desktop builds and packaging, see the [desktop build guide](docs/desktop-preview.md). Contributions should follow the repository's existing test and CI workflow.
-
-<!-- TODO VERIFY: recheck these commands on the target main commit before publication. -->
 
 ## Contributing
 
@@ -131,10 +140,8 @@ Bug reports, small reproducible LaTeX examples, documentation improvements and c
 
 ## Licence
 
-Lineae is licensed under the [GNU Affero General Public License v3.0 only](LICENSE), unless otherwise indicated. Third-party components retain their respective licences. The CircuiTikZ editor is adapted from [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer); the browser TikZ preview uses [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm).
+Lineae is licensed under the [GNU Affero General Public License v3.0 only](LICENSE), unless otherwise indicated. Third-party components retain their respective licences. See [Third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Contributors
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="Contributors"></a>
-
-Made with [contrib.rocks](https://contrib.rocks).

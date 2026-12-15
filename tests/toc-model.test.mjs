@@ -163,10 +163,14 @@ test('appendix and matter are tracked for automatic and explicit entries', () =>
     raw('\\addcontentsline{toc}{section}{附录显式}'),
   ]);
   const { entries } = buildTocModel(doc);
-  assert.deepEqual(entries.map(entry => entry.tocText), ['正文', '附录', '附录显式']);
-  assert.equal(entries[0].matter, 'main');
-  assert.equal(entries[1].appendix, true);
+  // Unstarred front-matter chapters still write a TOC line without a number
+  // (book.cls \@chapter, memoir.cls:3033-3037).
+  assert.deepEqual(entries.map(entry => entry.tocText), ['前言', '正文', '附录', '附录显式']);
+  assert.equal(entries[0].matter, 'front');
+  assert.equal(entries[0].number, '');
+  assert.equal(entries[1].matter, 'main');
   assert.equal(entries[2].appendix, true);
+  assert.equal(entries[3].appendix, true);
 });
 
 test('a tocdepth directive inside the body filters later automatic entries', () => {

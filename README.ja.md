@@ -3,7 +3,7 @@
 <h3 align="center">LaTeX を、もっと気軽に。</h3>
 <p align="center">オープンソースの WYSIWYG LaTeX エディタ</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/">オンラインで試す</a> · <a href="https://github.com/AminiamEva/Lineae/releases">ダウンロード</a> · <a href="https://github.com/AminiamEva/Lineae/issues">問題を報告</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/homepage/">公式サイト</a> · <a href="https://lineae.aminiam.com/docs/">ドキュメント</a> · <a href="https://lineae.aminiam.com/">オンラインで試す</a> · <a href="https://github.com/AminiamEva/Lineae/releases">ダウンロード</a> · <a href="https://github.com/AminiamEva/Lineae/issues">問題を報告</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -21,7 +21,9 @@
 
 ## Lineae とは
 
-LaTeX で論文を書いていると、数式や図の位置を確認するたびにコンパイルが必要になります。Lineae は、組版後の見た目を確認しながら、ワープロ感覚で原稿を編集するためのエディタです。ファイル形式は通常の `.tex` のまま。TeX が実際に生成する紙面を編集画面でどこまで再現できるか、という点を重視して開発しています。
+Lineae は、学術論文や技術文書のためのビジュアル LaTeX エディタです。ワープロに近い操作で数式を含む文書を編集でき、通常の `.tex` ファイルをそのまま読み書きできます。
+
+TeX の組版を編集画面に取り込み、紙面上での直接編集と LaTeX ソースの操作、応答性の高い組版を一つの環境で実現します。
 
 ## 主な機能
 
@@ -37,15 +39,15 @@ LaTeX で論文を書いていると、数式や図の位置を確認するた�
 
 <p align="center"><img src="docs/media/math-editing.webp" alt="数式入力" width="100%"></p>
 
-### ソースコードとの切り替え
+### ネイティブ LaTeX とソースの保持
 
-文書表示、ソース表示、分割表示の三つのモードを用意しています。既存の `.tex` ファイルも開けます。未対応の記述はできる限りソースコードのまま残すため、必要に応じて手書きで修正できます。
+ネイティブ `.tex` ファイルを文書・ソース・分割ビューで編集します。対応する編集では局所的なソース更新により、変更していないテキスト、コメント、空白、コマンド表記を保持します。
 
 <p align="center"><img src="docs/media/source-switching.webp" alt="ソースコードとの切り替え" width="100%"></p>
 
-### 組版の再現性
+### リアルタイム編集と TeX 組版
 
-フォント、字間、数式の配置、改行、改ページなどは TeX のコンパイル結果を基準としています。編集中の操作性を損なわずに、実際の紙面に近づけるための描画処理を開発しています。
+編集内容を即座に組版に反映します。TeX の出力を基準とし、ハイブリッドレンダリングで組版情報を非同期に取得します。
 
 <p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="組版の再現性" width="100%"></p>
 
@@ -63,25 +65,47 @@ TikZ のコードを書きながらプレビューを確認できます。Circui
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="複数ファイルの管理" width="100%"></p>
 
+### テンプレートとワークスペース
+
+多言語テンプレートとローカルのサムネイルを備えたライブラリを利用できます。デスクトップ版の開始画面から新規文書、最近の文書、既存プロジェクトにアクセスできます。
+
+[対応 LaTeX コマンド（英語）](docs/supported-commands.md)
+
+## 関連エディタとの比較
+
+| 機能 | Lineæ | Overleaf | TeXmacs | LyX | Texpile |
+| --- | --- | --- | --- | --- | --- |
+| `.tex` ファイルの直接編集 | ✅ | ✅ | ❌ インポート・エクスポートのみ | ❌ インポート・エクスポートのみ | ✅ |
+| リアルタイム組版 | ✅ | 🟡 自動再コンパイル（入力ごとの組版ではない） | ✅ 独自エンジンによるリアルタイム組版（LaTeX 出力ではない） | 🟡 WYSIWYM、一部要素の即時プレビュー | ✅ |
+| 組版済みのページを直接編集 | ✅ | ❌ | ✅ | ❌ | ❌ |
+| ビジュアル編集 | ✅ | 🟡 独立したビジュアルエディタ | ✅ | ✅ | 🟡 本文の直接編集、数式などは専用エディタ |
+| LaTeX 未経験者の使いやすさ | ✅ | 🟡 基本操作は容易、高度な機能には LaTeX の知識が必要 | ✅ | 🟡 操作画面に慣れる必要あり | ✅ |
+| 複数の TeX エンジン | 🟡 XeLaTeX・LuaLaTeX は概ね対応、pdfLaTeX は開発中 | ✅ | ❌ 独自の組版エンジン | ✅ | ✅ ライブプレビューは LuaLaTeX のみ |
+| LaTeX パッケージ対応 | 🟡 パッケージのコンパイルに対応、ビジュアル編集は限定的 | ✅ | ❌ 独自の文書モデルと組版エンジン | 🟡 パッケージに対応、ビジュアル編集は限定的 | 🟡 パッケージのコンパイルに対応、ビジュアル編集は限定的 |
+| プロジェクトの成熟度 | 🟡 開発初期、活発に開発中 | ✅ 広く使われている成熟したオンライン LaTeX エディタ | ✅ | ✅ | 🟡 |
+| Web 版 | ✅ | ✅ | ❌ | ❌ | 🟡 共同編集セッションではブラウザから編集可能 |
+| リアルタイム共同編集 | ▶️ 計画中 | ✅ | 🟡 実験的対応 | ❌ | ✅ |
+| ローカル・オフライン利用 | ✅ | 🟡 セルフホスティングが必要 | ✅ | ✅ | ✅ |
+
+✅ 対応・成熟 · 🟡 一部対応・制限あり・開発中 · ❌ 非対応 · ▶️ 計画中
+
 ## はじめに
 
 **Web 版：** [lineae.aminiam.com](https://lineae.aminiam.com/)
 
-**デスクトップ版：** [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) から Windows x64 および macOS Apple Silicon 向けのビルドを入手できます。機能とインストール要件はリリースノートを参照してください。初期の配布物は未署名またはアドホック署名の場合があります。Web 版とデスクトップ版の描画・コンパイル機能は異なることがあります。
-
-[macOS インストールガイド](docs/macos-distribution.md#install-and-verify-on-a-mac)
+**デスクトップ版：** [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) から Windows x64 または macOS（Apple シリコン）版をダウンロードできます。[macOS インストールガイド](docs/macos-distribution.md#install-and-verify-on-a-mac)も参照してください。
 
 ## アーキテクチャ
 
-文書編集には ProseMirror、数式入力には MathLive を採用しています。LaTeX の解析・書き出し処理がエディタ内部の文書モデルと .tex ファイルをつなぎます。描画部分は TeX エンジンの組版情報を利用しながら、編集時の応答性を確保できるよう設計しています。
+編集、ソース同期、組版、アプリケーションの四層で構成されます。構造化編集、LaTeX の解析と局所更新、非同期 TeX 組版を分離し、Web とデスクトップで同じエディタを使用します。
 
-[エディタの設計](docs/EDITOR_ARCHITECTURE.md) · [エンジンの選択](docs/dual-engine/ENGINE_RESOLUTION.md) · [精度と制限](docs/dual-engine/ACCURACY_MATRIX.md) · [文献 API](docs/bib-engine/API.md)
+[エンジンの選択](docs/dual-engine/ENGINE_RESOLUTION.md) · [精度と制限](docs/dual-engine/ACCURACY_MATRIX.md) · [文献 API](docs/bib-engine/API.md)
 
 ## 開発状況
 
-まだ開発初期のため、複雑なパッケージや自作マクロはソースを直接編集する必要がある場合があります。GUI で編集すると元のコードの書き方が変わることもあります。当面は組版精度と編集の安定性、ソースの保持を改善していきます。あらゆる文書を無損失で読み込み・編集・保存できる段階には至っていません。
+現在の開発項目は、無損失編集、非同期組版の調整、TeX エンジンとパッケージの互換性、デスクトップ版の安定化、リアルタイム共同編集です。
 
-[実装ロードマップ](docs/IMPLEMENTATION_ROADMAP.md) · [リリース](https://github.com/AminiamEva/Lineae/releases)
+[リリース](https://github.com/AminiamEva/Lineae/releases)
 
 ## Web 版をビルドする
 
@@ -91,25 +115,9 @@ Node.js、npm をインストールしてから、以下を実行します。
 git clone https://github.com/AminiamEva/Lineae.git
 cd Lineae
 npm ci
-npm run build
-```
-
-続いて MathLive のアセットを配置します。
-
-```sh
-archive="$(npm pack mathlive@0.108.0 --silent)"
-mkdir -p apps/web/vendor/mathlive
-tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
-rm "$archive"
-```
-
-TikZ の実行に必要なファイルを取得します。
-
-```sh
+npm run vendor:mathlive
 npm run vendor:tikz
-```
-
-```sh
+npm run build
 npm start
 ```
 
@@ -125,10 +133,9 @@ npm start
 
 ## ライセンス
 
-特記のない限り [AGPL-3.0-only](LICENSE) で公開されます。第三者のコンポーネントにはそれぞれのライセンスが適用されます。CircuiTikZ エディタは [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer) をベースとし、ブラウザの TikZ プレビューには [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm) を使用しています。
+特記のない限り [AGPL-3.0-only](LICENSE) で公開されます。第三者コンポーネントについては[第三者に関する通知](THIRD_PARTY_NOTICES.md)を参照してください。
 
 ## 貢献者
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="貢献者"></a>
 
-[contrib.rocks](https://contrib.rocks) で作成。

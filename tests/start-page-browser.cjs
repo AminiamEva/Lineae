@@ -7,7 +7,7 @@ async function verifyRecentSearch(browser,url) {
   const page=await browser.newPage({locale:'en-US',viewport:{width:1120,height:750}});
   const start=page.locator('#start-page');
   const search=start.locator('.start-search-box input');
-  const rows=start.locator('.start-recent-list > button.start-recent-row');
+  const rows=start.locator('.desk-row > button.start-recent-row');
   const names=()=>rows.locator('.start-recent-name').allTextContents();
   const reports=[
     {name:'Research Notes.tex',directory:'/tmp/Lineae/Private Notes'},
@@ -83,7 +83,6 @@ module.exports=async function verifyStartPage(browser,url) {
   page.on('pageerror',e=>errors.push(e.message));
   try {
     await page.goto(url);
-    await openStart();
     const catalogUrl='**/templates/projects/catalog.json';
     let releaseCatalog,started;
     const pending=new Promise(resolve=>{started=resolve;});
@@ -91,7 +90,7 @@ module.exports=async function verifyStartPage(browser,url) {
     await page.route(catalogUrl,async route=>{
       started();await delay;await route.fulfill({status:503,body:'Unavailable'});
     });
-    await action('library').click();await pending;
+    await openStart();await pending;await action('library').click();
     await returnHome();releaseCatalog();
     await page.unrouteAll({behavior:'wait'});
     assert.equal(await start.locator('.start-load').count(),0);
@@ -150,7 +149,7 @@ module.exports=async function verifyStartPage(browser,url) {
     await start.locator('select[data-field=scene]').selectOption('competition');
     await start.locator('select[data-field=language]').selectOption('en');
     await search.fill('数模');
-    assert.deepEqual(await tileIds(),['modeling-contest-en']);
+    assert.deepEqual(await tileIds(),['modeling-paper-zh','modeling-contest-en']);
     await start.locator('.start-filters button').click();
     await start.locator('.start-filters summary').click();
     for(const [kind,expected] of [['file',fileTemplates.map(t=>t.id)],['project',catalog.templates.map(t=>t.id)],['',recommended]]){
@@ -171,8 +170,8 @@ module.exports=async function verifyStartPage(browser,url) {
     await search.fill(' abstract  占位圖 ');
     assert.ok(await tile('report-xetex').isVisible(),'Single-file templates are searchable by English and Chinese tags');
     await tile('report-xetex').click();
-    assert.deepEqual(await start.locator('.start-info dt').allTextContents(),['Type','Engine','Primary language','Page','Uses','Files','License']);
-    assert.deepEqual(await start.locator('.start-info dd').allTextContents(),['Single-file template','XeLaTeX','English','Default paper size · Single column','Higher education, Business and office, Engineering','1','Unverified']);
+    assert.deepEqual(await start.locator('.start-info dt').allTextContents(),['Type','Engine','Document language','Page','Uses','Files','License']);
+    assert.deepEqual(await start.locator('.start-info dd').allTextContents(),['Single-file template','XeLaTeX','ChineseEnglish','Default paper size · Single column','Higher education, Business and office, Engineering','1','Unverified']);
     assert.match(await start.locator('.start-description').innerText(),/figure placeholder/);
     assert.match(await start.locator('.start-template-note').innerText(),/table of contents and cross-references/);
     const name=start.locator('.start-name input');
@@ -181,8 +180,12 @@ module.exports=async function verifyStartPage(browser,url) {
       assert.equal(await name.getAttribute('aria-invalid'),'true');
     }
     await name.fill('中文 report');
+    const edition=start.getByRole('combobox',{name:'Document language'});
+    assert.equal(await edition.inputValue(),'en');
+    await edition.selectOption('zh');
+    assert.equal(await name.inputValue(),'中文 report');
     await start.locator('[data-enlarge]').click();
-    assert.match(await start.locator('.start-large-preview img').getAttribute('src'),/report-xetex\.png$/);
+    assert.match(await start.locator('.start-large-preview img').getAttribute('src'),/editions\/zh\/report-xetex\.png$/);
     await page.keyboard.press('Escape');
     assert.equal(await name.inputValue(),'中文 report');
     await page.keyboard.press('Escape');
@@ -236,13 +239,15 @@ module.exports=async function verifyStartPage(browser,url) {
     });
     await tile('academic-paper-zh').click();
     const paper=catalog.templates.find(template=>template.id==='academic-paper-zh');
-    assert.deepEqual(await start.locator('.start-info dd').allTextContents(),['Project template','LuaLaTeX','Chinese','A4 · Single column','Academic research, Higher education',String(paper.files.length),paper.license,'Lineae original']);
+    assert.equal(await edition.inputValue(),'en');
+    assert.deepEqual(await start.locator('.start-info dd').allTextContents(),['Project template','LuaLaTeX','ChineseEnglish','A4 · Single column','Academic research, Higher education',String(paper.files.length),paper.license,'Lineae original']);
     assert.equal(await start.locator('.start-description').innerText(),paper.description.en);
     assert.equal(await start.locator('.start-template-note').innerText(),paper.compatibility.note.en);
     page.once('dialog',d=>d.accept());await create.click();
     await start.locator('.start-message').filter({hasText:'Fixture write denied'}).waitFor();
     assert.match(await page.locator('.cm-content').textContent(),/preserve current draft/);
-    assert.equal(await page.evaluate(async()=>(await(await target.getFileHandle('main.tex')).getFile()).size>0),true);
+    assert.equal(await page.evaluate(async()=>(await(await target.getFileHandle('main.tex')).getFile()).text()),
+      await readFile(resolve('apps/web/templates/editions/en/academic-paper-zh/main.tex'),'utf8'));
     page.once('dialog',d=>d.accept());await create.click();
     await start.locator('.start-message').filter({hasText:'empty folder'}).waitFor();
     await page.keyboard.press('Escape');await category('recent').click();await start.locator('[data-facet=used]').click();assert.equal(await tiles.count(),1);

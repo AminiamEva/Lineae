@@ -179,21 +179,18 @@ body:is(.source-workspace-visible,.native-tex-primary-open) header {z-index:13;}
 @media screen {
   body:not(.source-workspace-visible) > main {
     position:fixed;
-    inset:0 0 var(--document-status-clearance);
-    padding-top:calc(var(--document-toolbar-clearance) + 10px);
-    scroll-padding-top:var(--document-toolbar-clearance);
+    inset:var(--document-toolbar-clearance) 0 var(--document-status-clearance);
+    padding-top:10px;
     overscroll-behavior:contain;
   }
 }
 :root {--sidebar-width:0px;}
-body.project-visible {--sidebar-width:230px;}
-header .floating-toolbar {position:relative;display:flex;justify-content:center;pointer-events:auto;max-width:calc(100vw - var(--sidebar-width) - 24px);transform:translateX(calc(var(--sidebar-width)/2));}
-header .floating-toolbar>.ribbon {padding-right:8px;max-width:min(960px,calc(100vw - var(--sidebar-width) - 24px));}
+header .floating-toolbar {position:relative;display:flex;justify-content:center;pointer-events:auto;max-width:calc(100vw - var(--sidebar-width) - 12px);transform:translateX(calc(var(--sidebar-width)/2));}
+header .floating-toolbar>.ribbon {padding-right:8px;max-width:min(960px,calc(100vw - var(--sidebar-width) - 12px));}
 header .floating-toolbar.is-hidden>.ribbon {display:block;}
 header .floating-toolbar.is-hidden .ribbon>.tools {display:none!important;}
 header .floating-toolbar #layout-panel input {box-sizing:border-box;min-width:0;flex:0 1 64px;max-width:64px;height:24px;padding:2px 4px;font:11px system-ui;}
 @media(max-width:700px) {.tex-head{gap:3px;padding-inline:6px;}.tex-head>.tex-filename{max-width:100px;}.tex-rich-title{display:none;}}
-@media(max-width:600px) {body.project-visible{--sidebar-width:150px;}}
 /* Fonts are inherited from the document, including its explicit CJK family. */
 .document-page .ProseMirror h1 {font-family:var(--tex-heading-font-family,"Latin Modern Roman 12","Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif;}
 /* Outline is also usable outside a project as a floating navigation panel. */

@@ -1,7 +1,7 @@
 import {sourceStructure} from './source-structure.mjs';
 import {group,trivia,clean,environmentEnd,delimiters,importSourceTable,tableShape} from './tblr.mjs';
 import {parseTableFloat,parseThreeparttable} from './table-floats.mjs';
-import {parseTable} from './tables.mjs';
+import {parseTable,parseColumnLayout} from './tables.mjs';
 import {environmentOwner} from './environment-definitions.mjs';
 import {wrapCell,readGroup} from './table-spans.mjs';
 import {tableColorAt,colorHex,texColor} from './colors.mjs';
@@ -1353,9 +1353,15 @@ export function insertTableSourceRow(source,index,offset) {
   const location=columnTableSource(source,{allowMultirow:true,trackRowSpans:true});
   if(!location)return null;
   const {table}=location,edge=table.rowEnds[index],columns=table.metadata.specs.length;
-  if(!edge)return null;
+  if(!edge&&index!==-1)return null;
   const eol=table.source.includes('\r\n')?'\r\n':'\n';
   const row=' & '.repeat(columns-1)+'\\\\';
+  if(index===-1){
+    const from=table.rowEnds[0]?.start;
+    if(from===undefined)return null;
+    const pad=/[ \t]*$/.exec(table.source.slice(0,from))[0];
+    return changeTableSourceRows(location,index,false,{from,to:from,insert:row+eol+pad},offset);
+  }
   const {from}=edge,insert=(edge.terminated?'':' \\\\')+eol+row;
   return changeTableSourceRows(location,index,false,{from,to:from,insert},offset);
 }
@@ -1364,7 +1370,19 @@ export function insertTableSourceColumn(source,row,column,offset){
   const location=columnTableSource(source,{allowMultirow:true,trackRowSpans:true});
   if(!location)return null;
   const {table}=location,target=table.rows[row]?.[column];
-  if(!target||table.metadata.specs.some(spec=>spec.repeated))return null;
+  if(table.metadata.specs.some(spec=>spec.repeated))return null;
+  if(column===-1){
+    const from=table.columnStarts[0];
+    if(!Number.isInteger(from)||table.metadata.specs[0]?.prefix)return null;
+    const edits=[{from,to:from,insert:'l'}];
+    for(const slots of table.sourceRows){
+      const at=slots[0]?.sourceStart;
+      if(!Number.isInteger(at))return null;
+      edits.push({from:at,to:at,insert:' & '});
+    }
+    return changeTableSourceColumns(location,edits,1,offset);
+  }
+  if(!target)return null;
   const boundary=target.column+target.attrs.colspan;
   const from=table.columnEnds[boundary-1],edits=[{from,to:from,insert:'l'}];
   for(const slots of table.sourceRows){
@@ -1410,7 +1428,13 @@ export function removeTableSourceColumn(source,row,column){
       const from=logical?cell.sourceStart-1:cell.sourceStart;
       const to=logical?cell.sourceEnd:cell.sourceDelimiter+1;
       if(table.source[logical?from:to-1]!=='&'||!attrs&&table.source.slice(from,to).includes('%'))return null;
-      edits.push({from,to,insert:''});
+      const before=slots[logical-1]?.sourceEnd;
+      // An empty middle cell inserted by the editor adds exactly " & ".
+      // Removing it leaves the original spacing around the next delimiter.
+      if(attrs&&logical>0&&logical<slots.length-1&&to===cell.sourceStart&&before===from-1&&
+        table.source.slice(before,to+1)===' & '){
+        edits.push({from:before,to:to+1,insert:''});
+      }else edits.push({from,to,insert:''});
     }
   }
   return changeTableSourceColumns(location,edits,-1);
@@ -1456,17 +1480,55 @@ export function mergeTableSourceCells(source,row,first,last){
   if(!location||first>=last)return null;
   const {table,start,parse}=location;
   const selected=table.rows[row]?.slice(first,last+1);
-  if(!selected||selected.length!==last-first+1||selected.some(cell=>cell.attrs.colspan!==1||cell.attrs.rowspan!==1||cell.spanRange))return null;
-  const from=selected[0].sourceStart,to=selected.at(-1).sourceEnd;
-  if(table.source.slice(from,to).includes('%'))return null;
-  const format={left:'l',center:'c',right:'r'}[selected[0].attrs.align]??'l';
-  const body=selected.map(cell=>cell.text).filter(Boolean).join(' ');
-  const insert='\\multicolumn{'+selected.length+'}{'+format+'}{'+body+'}';
+  // Splitting deliberately leaves a one-column wrapper with its original
+  // format. Extend that first wrapper on a subsequent merge, never discard
+  // a different cell's authored alignment, rules or options.
+  if(!selected||selected.length!==last-first+1||
+     selected.some((cell,i)=>cell.attrs.rowspan!==1||i&&cell.spanRange))return null;
+  const head=selected[0],tail=selected.at(-1);
+  const count=head.attrs.colspan+selected.length-1;
+  const plain=table.source.trimStart().startsWith('\\begin{tabular}');
+  const from=head.spanRange?.from??head.from;
+  if(!head.spanRange&&trivia(table.source,head.sourceStart)!==from)return null;
+  // A split adds ' & ' for each empty slot. Consume the final slot's
+  // padding as well when merging it back; otherwise every cycle adds a space.
+  const padding=head.spanRange&&!tail.text&&table.source[tail.sourceStart]===' '?1:0;
+  const to=tail.sourceEnd+padding;
+  if(!plain&&table.source.slice(from,to).includes('%'))return null;
+  // sourceStart includes padding after '&'. Drop only delimiter padding,
+  // not an intervening comment, its EOL or the indentation on the next line.
+  const values=selected.map((cell,i)=>{
+    const prefix=i?table.source.slice(cell.sourceStart,cell.from).trimStart():'';
+    if(prefix&&!prefix.startsWith('%'))return null;
+    let value=prefix+cell.text;
+    // The column parser trims trailing space, but a comment's closing
+    // newline belongs to that comment. Never let it swallow the next cell.
+    if(i<selected.length-1&&/(?:^|[^\\])(?:\\\\)*%[^\r\n]*$/.test(value)){
+      const newline=/^[ \t]*(?:\r\n|\n|\r)/.exec(table.source.slice(cell.to,cell.sourceDelimiter));
+      if(!newline)return null;
+      value+=newline[0];
+    }
+    return value;
+  });
+  if(values.includes(null))return null;
+  const body=values.filter(Boolean).join(' ');
+  let insert;
+  if(head.spanRange){
+    const width=table.source.slice(from,head.spanRange.to).replace(/\d+/,String(count));
+    insert=width+table.source.slice(head.spanRange.to,head.from)+body+table.source.slice(head.to,head.sourceEnd);
+  }else{
+    const align={left:'l',center:'c',right:'r'}[head.attrs.align]??'l';
+    const edges=plain?parseColumnLayout(table.metadata.preamble,table.metadata.specs)?.boundaries:null;
+    // In tabular the previous cell already supplies an interior left rule.
+    const rules=i=>'|'.repeat(edges?.[i]?.rules??0);
+    const format=(head.column===0?rules(0):'')+align+rules(head.column+count);
+    insert='\\multicolumn{'+count+'}{'+format+'}{'+body+'}';
+  }
   const draft=table.source.slice(0,from)+insert+table.source.slice(to);
   const next=parse(draft);
   const merged=next?.rows[row]?.[first];
-  if(next?.rows.length!==table.rows.length||merged?.attrs.colspan!==selected.length||merged.text!==body)return null;
-  return {from:start+from,to:start+to,insert,offset:start+from+insert.length-1};
+  if(next?.rows.length!==table.rows.length||merged?.attrs.colspan!==count||merged.text!==body)return null;
+  return {from:start+from,to:start+to,insert,offset:start+merged.to};
 }
 
 export function mergeTableSourceRows(source,first,last,column){

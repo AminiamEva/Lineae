@@ -130,7 +130,7 @@ Source/Split、项目 tex，以及有特定源码属性或 Raw 的文档沿用�
 
 每行链接给出实现位置与已运行的测试证据。负向/保真测试证明拒绝或保留边界；不代表对所有未支持语法做过穷举测试。
 
-真实语料分级（`tests/compat-matrix.test.mjs` 固化断言）：仓库内 118 个 `.tex` 样例中 108 个完整结构化导入，8 个混合（`project-acceptance/main.tex` 的 `\input/\bibliography` 机器指令、body 级 `\renewcommand`、`chinese/` 下 `\typeout` 机器指令与 `\rule` 图/单行 `\hline` 表格、`robustness/verbatim-block.tex` 的字面环境），2 个整块 Raw 保留（宏作用域语义样例，字节完整）。任一分类回退都会使该测试失败，矩阵更新须显式进行。整语料字节往返与 canonical 字节不动点由 `tests/corpus-roundtrip.test.mjs` 验证，随机文档属性测试见 `tests/roundtrip-fuzz.test.mjs`，性能记录见 `tests/perf-smoke.test.mjs`。
+真实语料分级（`tests/compat-matrix.test.mjs` 固化断言）：本次矩阵覆盖 351 个 `.tex` 样例，其中 273 个完整结构化导入，56 个混合导入，22 个整块 Raw 保留。`robustness/verbatim-block.tex` 已完整结构化导入。任一分类回退都会使该测试失败，矩阵更新须显式进行。整语料字节往返与 canonical 字节不动点由 `tests/corpus-roundtrip.test.mjs` 验证，随机文档属性测试见 `tests/roundtrip-fuzz.test.mjs`，性能记录见 `tests/perf-smoke.test.mjs`。
 
 <!-- support-matrix:start -->
 | 语法 / 范围 | 状态 | 边界与回退 | 源码 | 测试证据 |
@@ -161,7 +161,7 @@ Source/Split、项目 tex，以及有特定源码属性或 Raw 的文档沿用�
 | `ref / eqref / autoref / pageref / cite / label` | 部分支持 | 静态 key；部分星号、cite 至多两可选参数；命令源码保留；动态 key/未知命令 Raw | [引用](../apps/web/latex/reference-commands.mjs) | [引用](../tests/references.test.mjs) |
 | 引用最终页码、自定义计数器、文献最终排版 | 暂不支持 | pageref 保留目标但不提供编译页码；cite 使用 key 与文献库提示；测试验证预览和保留边界 | [引用视图](../apps/web/src/editor/references.js) | [引用边界](../tests/references.test.mjs) |
 | `footnote` | 部分支持 | 简单无嵌套花括号的单行文本参数；不是任意脚注内容的结构化编辑 | [Inline](../apps/web/latex/inline.mjs) | [脚注](../tests/latex.test.mjs) |
-| `lstlisting` 的无选项或单个 language 选项 | 部分支持 | codeBlock；要求特定环境换行形式，不代表全部 listings 配置 | [Block](../apps/web/latex/blocks.mjs) | [代码块](../tests/latex.test.mjs)、[字面边界](../tests/raw-source.test.mjs) |
+| `lstlisting`、`verbatim` | 部分支持 | 正文可编辑；保留标题、标签、行号等选项和原环境。简单 language 可增删改；复杂或重复 language 回退 Raw | [Block](../apps/web/latex/blocks.mjs) | [代码块](../tests/latex.test.mjs)、[字面边界](../tests/raw-source.test.mjs) |
 | 未适配字面环境及 `\verb` 内容 | Raw 保留 | 扫描时保护内容；没有相应可视节点时保留整个片段 | [扫描器](../apps/web/latex/source-structure.mjs)、[Block](../apps/web/latex/blocks.mjs) | [字面环境](../tests/raw-source.test.mjs) |
 | 未知命令、未知环境、宏定义、minipage、dirtree | Raw 保留 | 不展开、纠错或把反斜线当普通文本转义；相关源块精确保留 | [Block](../apps/web/latex/blocks.mjs) | [Raw](../tests/raw-source.test.mjs) |
 | 未闭合或错配环境、异常数学定界符 | Raw 保留 | 不猜测结束位置、不补标签；保护受影响源块 | [扫描器](../apps/web/latex/source-structure.mjs) | [异常环境](../tests/raw-source.test.mjs)、[异常数学](../tests/display-math-blocks.test.mjs) |

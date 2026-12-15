@@ -3,6 +3,7 @@ import {
   attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
 } from '../../project/reference-paths.mjs';
 import {projectDependencies} from '../../editor/project-zip.mjs';
+import {codeListing} from '../../../latex/code-listing.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
 import {groupEnd,sourceStructure} from '../../../latex/source-structure.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../../editor/default-document.mjs';
@@ -50,12 +51,14 @@ const defaultWritingPaper=DEFAULT_DOCUMENT_SOURCE.replace(endDocument,'\\thispag
 // to the authored document, including when a project stages its main file.
 export function withEmptyWritingPaper(snapshot) {
   const {source}=snapshot;
-  const empty=/^\\begin\{document\}(?:\s|%[^\r\n]*)*(?=^\\end\{document\})/m.exec(source);
-  if(!empty)return snapshot;
   const document=parseDocument(source);
-  const end=empty.index+empty[0].length;
-  if(!document?.end || source.length-document.end.length!==end ||
-      !document.blocks.every(block=>block.replace(/%[^\r\n]*/g,'').trim()===''))return snapshot;
+  if(!document?.end)return snapshot;
+  const end=source.length-document.end.length;
+  if(!document.blocks.every(block=>{
+    const listing=codeListing(block.trim());
+    return listing ? block.trim().slice(listing.from,listing.to).trim()==='' :
+      block.replace(/%[^\r\n]*/g,'').trim()==='';
+  }))return snapshot;
   // The native host recognises its built-in writing sheet byte for byte.
   // Custom preambles can ship pages themselves and need the guarded form.
   const isDefault=source.slice(0,end).trimEnd()===defaultEmptyBody&&source.slice(end).trimEnd()===endDocument;

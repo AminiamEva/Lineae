@@ -30,6 +30,7 @@ interface:
 editing:
   indentOnSave: false
   smartFences: true
+  codeBlockAssistance: true
   autoReplaceLigatures: false
   ligatures:
     ff: ﬀ

@@ -93,7 +93,7 @@ function scanFloatCommands(source) {
       if(label)return null;
       const parsed=labelCommandAt(text,token.index);
       if(!parsed)return null;
-      label={value:parsed.value};
+      label={value:parsed.value,argRange:parsed.argRange};
       labelRange={from:token.index,to:parsed.to};
     } else if(['\\centering','\\raggedleft','\\raggedright'].includes(token.value)) {
       alignmentRanges.push({from:token.index,to:token.end});
@@ -372,7 +372,7 @@ function figurePartsFlexible(source,types=null,{sideways=false}={}) {
   if(scan.captionRange)commands.caption={from:innerFrom+scan.captionRange.from,to:innerFrom+scan.captionRange.to};
   if(scan.caption?.shortRange)spans.captionShort={from:innerFrom+scan.caption.shortRange.from,to:innerFrom+scan.caption.shortRange.to};
   if(scan.captionRange)spans.captionInsert={from:innerFrom+scan.caption.argStart,to:innerFrom+scan.caption.argStart};
-  if(scan.labelRange)spans.label={from:innerFrom+scan.labelRange.from,to:innerFrom+scan.labelRange.to};
+  if(scan.label)spans.label={from:innerFrom+scan.label.argRange.from,to:innerFrom+scan.label.argRange.to};
   if(scan.labelRange)commands.label={from:innerFrom+scan.labelRange.from,to:innerFrom+scan.labelRange.to};
   const alignRange=scan.alignmentRanges[0];
   if(alignRange){spans.align={from:innerFrom+alignRange.from,to:innerFrom+alignRange.to};

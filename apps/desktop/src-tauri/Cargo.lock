@@ -1807,12 +1807,13 @@ dependencies = [
 
 [[package]]
 name = "lineae"
-version = "0.2.9"
+version = "0.3.2"
 dependencies = [
  "cap-std",
  "cc",
  "command-group",
  "dunce",
+ "objc2-app-kit",
  "rustix",
  "serde",
  "serde_json",

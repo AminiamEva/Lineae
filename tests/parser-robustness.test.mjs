@@ -113,7 +113,6 @@ test('L20: a listing keeps its wrapper bytes through re-serialization',()=>{
   assert.equal(serialize(node).trim(),crlf,'CRLF and option spelling survive untouched');
   const edited={...node,content:[{type:'text',text:'code changed'}]};
   assert.equal(serialize(edited).trim(),'\\begin{lstlisting}[language=Python]\r\ncode changed\r\n\\end{lstlisting}');
-  assert.equal(blocks('\\begin{lstlisting}[numbers=left]\ncode\n\\end{lstlisting}')[0].type,'raw','foreign options still degrade safely');
   const source='\\begin{document}\r\n\\begin{lstlisting}[language=Python]\r\ncode\r\n\\end{lstlisting}\r\n\\end{document}\r\n';
   const projection=sourceProjection(source,{type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)});
   assert.equal(projection.blocks[0].editable,true,'a CRLF listing is editable without normalizing');
@@ -146,4 +145,41 @@ test('L26: unknown environments survive a canonical re-import cycle as Raw bytes
   const twice=blocks(canonical);
   assert.deepEqual(twice.map(node=>node.type),['raw','paragraph'],'the canonical form re-imports to the same tier');
   assert.equal(serialize({type:'doc',content:twice}),canonical,'the cycle is a byte fixpoint');
+});
+
+test('editing listing language preserves independent options, literal content and line endings',()=>{
+  const header=String.raw`\begin{lstlisting}[caption={a, language=X [b]}, language = Python ,label={alg:bfs},numbers=left]`;
+  const source=[header,'print("50%")',String.raw`\end{lstlisting}`].join('\r\n');
+  const [node]=blocks(source);
+  assert.equal(node.type,'codeBlock');
+  assert.equal(node.attrs.language,'Python');
+  const write=language=>serialize({...node,attrs:{...node.attrs,language}}).trimEnd();
+  assert.equal(write('Python'),source);
+  assert.equal(write('C++'),source.replace(' = Python ',' = C++ '));
+  assert.equal(write(null),source.replace(' language = Python ,',''));
+  const [withoutLanguage]=blocks(write(null));
+  assert.equal(serialize({...withoutLanguage,attrs:{...withoutLanguage.attrs,language:'Java'}}).trimEnd(),
+    write(null).replace('numbers=left]','numbers=left,language=Java]'));
+  assert.equal(serialize({...node,content:[{type:'text',text:'  $x$'}]}).trimEnd(),source.replace('print("50%")','  $x$'));
+  const [onlyLanguage]=blocks(source.replace(header,'\\begin{lstlisting}[language=Python]'));
+  assert.equal(serialize({...onlyLanguage,attrs:{...onlyLanguage.attrs,language:null}}).trimEnd(),
+    source.replace(header,'\\begin{lstlisting}'));
+});
+
+test('verbatim keeps its original environment, literal body and compact empty form',()=>{
+  for(const source of ['\\begin{verbatim}\r\n  $x$ % literal\r\n  \\end{verbatim}',
+    '\\begin{verbatim}\n\\end{verbatim}']){
+    const [node]=blocks(source);
+    assert.equal(node.type,'codeBlock');
+    assert.equal(serialize(node).trimEnd(),source);
+    const revised=serialize({...node,content:[{type:'text',text:'python'}]}).trimEnd();
+    assert.equal(revised,source.includes('\r')?source.replace('  $x$ % literal','python'):
+      '\\begin{verbatim}\npython\n\\end{verbatim}');
+  }
+  for(const source of ['\\begin{minted}{python}\nx\n\\end{minted}','\\begin{verbatim*}\nx\n\\end{verbatim*}',
+    '\\begin{lstlisting}[language=A,language=B]\nx\n\\end{lstlisting}']){
+    const [node]=blocks(source);
+    assert.equal(node.type,'raw');
+    assert.equal(node.attrs.source,source);
+  }
 });

@@ -528,6 +528,8 @@ function paperFormatting(editor = null) {
   let session = null;
   let composing = false;
   let preeditDOM = null;
+  let headingInput = null;
+  let macBackslash=null;
   function compositionAnchor(view) {
     const { selection } = view.state;
     if (!(selection instanceof TextSelection) || !selection.empty) return null;
@@ -585,12 +587,26 @@ function paperFormatting(editor = null) {
       view.dispatch(tr.setSelection(TextSelection.create(tr.doc,from+committed.length)));
     });
   }
-  function finishComposition(view) {
+  function finishComposition(view, committed) {
+    const heading=headingInput;
+    headingInput=null;
     composing = false;
     queueMicrotask(() => {
       if (composing || view.isDestroyed) return;
       releasePreeditDOM(view);
-      view.dispatch(view.state.tr.setMeta(plugin, true));
+      const tr=view.state.tr.setMeta(plugin, true);
+      // A WebView can collapse the selection to the start when replacing
+      // the heading preedit. Only repair a proven insertion in the same title.
+      if(heading && committed && view.hasFocus() && tr.selection.empty && tr.selection.head===heading.start){
+        const {node,offset,start}=heading,current=tr.selection.$head.parent;
+        const end=offset+committed.length;
+        if(current.sameMarkup(node) && current.content.size===node.content.size+committed.length &&
+           current.content.cut(0,offset).eq(node.content.cut(0,offset)) &&
+           current.content.cut(end).eq(node.content.cut(offset)) && current.textBetween(offset,end)===committed){
+          tr.setSelection(TextSelection.create(tr.doc,start+end));
+        }
+      }
+      view.dispatch(tr);
     });
   }
   const plugin = new Plugin({
@@ -612,6 +628,9 @@ function paperFormatting(editor = null) {
         compositionstart(view, event) {
           if (event.target !== view.dom) return false;
           composing = true;
+          const {empty,$from}=view.state.selection;
+          headingInput=empty && $from.parent.type.name==='heading'
+            ? {start:$from.start(),offset:$from.parentOffset,node:$from.parent} : null;
           const from = compositionAnchor(view);
           if (from !== null && !preeditDOM) {
             session = {from, preedit:''};
@@ -628,6 +647,11 @@ function paperFormatting(editor = null) {
         beforeinput(view,event) {
           if(event.target!==view.dom)return false;
           if (composing && session && !preeditDOM && event.inputType==='insertCompositionText') holdPreeditDOM(view);
+          // A single Mac punctuation stroke may deliver both a composition
+          // commit and a plain insertion. Never coalesce distinct keystrokes,
+          // pasted text, or an IME's live candidate range.
+          const comma=macBackslash && event.inputType==='insertText' && !event.isComposing && /^、+$/.test(event.data);
+          if(comma && macBackslash.committed && event.cancelable){event.preventDefault();return true;}
           if(!view.editable || composing || view.composing || event.isComposing || !event.cancelable)return false;
           const deleting=event.inputType==='deleteContentBackward' || event.inputType==='deleteContentForward';
           const typing=event.inputType==='insertText' && event.data && !/[\r\n]/.test(event.data);
@@ -649,10 +673,12 @@ function paperFormatting(editor = null) {
           const nativeGap=empty && $from.depth && $from.parent.type.name==='paragraph' && !$from.parent.content.size &&
             document.body.classList.contains('native-tex-rich-edit') &&
             ($from.parent.attrs.blankLine || $from.node(-1).maybeChild($from.index(-1)-1)?.attrs.blankLine);
-          if(!touchesSpace && !nativeGap)return false;
+          if(!touchesSpace && !nativeGap && !comma)return false;
+          if(comma)macBackslash.committed=true;
+          const text=comma?'、':event.data;
           event.preventDefault();
-          const insert=()=>view.state.tr.insertText(event.data,from,to).scrollIntoView();
-          if(!view.someProp('handleTextInput',handler=>handler(view,from,to,event.data,insert))){
+          const insert=()=>view.state.tr.insertText(text,from,to).scrollIntoView();
+          if(!view.someProp('handleTextInput',handler=>handler(view,from,to,text,insert))){
             let tr;
             if(event.data===' ' && $from.sameParent($to) &&
                ['paragraph','heading'].includes($from.parent.type.name) &&
@@ -677,17 +703,25 @@ function paperFormatting(editor = null) {
         },
         compositionend(view,event) {
           if (event.target !== view.dom) return false;
-          finishComposition(view);
+          if(macBackslash && event.data==='、')macBackslash.committed=true;
+          finishComposition(view,event.data);
           recoverCommit(view,event.data);
           return false;
         },
-        pointerdown() {session=null;return false;},
+        pointerdown() {macBackslash=null;headingInput=null;session=null;return false;},
         blur(view) {
+          macBackslash=null;
           session=null;
           if (composing) finishComposition(view);
           return false;
         },
+        keyup(_view,event) {
+          if(event.code==='Backslash')macBackslash=null;
+          return false;
+        },
         keydown(_view,event) {
+          macBackslash=event.code==='Backslash' && !event.metaKey && !event.ctrlKey && !event.altKey &&
+            document.documentElement.hasAttribute('data-mac-controls') ? {committed:false} : null;
           if (!event.isComposing && event.keyCode!==229 &&
               /^(?:Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown|Tab|Escape)$/.test(event.key)) session=null;
           return false;
@@ -778,8 +812,10 @@ function numberedHeadings(doc){
     'data-heading-position':String(item.position),
     'data-heading-numbered':String(item.numbered),
   };
-  if(item.number||item.displayLabel)attrs['data-section-number']=item.command==='part'?item.displayLabel:item.number;
+  if(item.number||item.displayLabel)attrs['data-section-number']=item.command==='part'?item.displayLabel:(item.displayNumber??item.number);
   if(item.chapterLabel)attrs['data-chapter-label']=item.chapterLabel;
+  if(item.command==='chapter'&&item.number&&!item.chapterLabel)attrs['data-chapter-inline']='true';
+  if(item.markText!=null&&item.markText!==item.text)attrs['data-mark-text']=item.markText;
   if(item.appendix)attrs['data-appendix-heading']='true';
   if(item.bodyPrefix)attrs['data-appendix-section-prefix']=item.bodyPrefix;
   if(item.matter)attrs['data-matter']=item.matter;

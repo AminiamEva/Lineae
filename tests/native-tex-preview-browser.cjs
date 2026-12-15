@@ -92,6 +92,18 @@ const server=createServer(async(req,res)=>{
   try {
     page=await browser.newPage({locale:'en-US',viewport:{width:1600,height:1100}});
     const address='http://127.0.0.1:'+server.address().port;
+    const trust=await browser.newPage({viewport:{width:460,height:264}});
+    await trust.goto(address+'/assets/trust/index.html');
+    assert.equal(await trust.evaluate(()=>document.activeElement.id),'cancel');
+    assert.equal(await trust.evaluate(()=>document.documentElement.scrollHeight),264);
+    await trust.evaluate(()=>document.querySelector('#approve').click());
+    assert.equal(await trust.title(),'Lineae');
+    await trust.keyboard.press('Escape');
+    assert.equal(await trust.title(),'Lineae:cancel');
+    await trust.reload();
+    await trust.getByRole('button',{name:'Trust and compile'}).click();
+    assert.equal(await trust.title(),'Lineae:approve');
+    await trust.close();
     await page.route('**/position-worker-fixture',route=>route.fulfill({contentType:'text/html',body:'<textarea autofocus></textarea>'}));
     await page.goto(address+'/position-worker-fixture');
     const responsive=await page.evaluate(async()=>{
@@ -156,6 +168,11 @@ const server=createServer(async(req,res)=>{
         await desktopPage.waitForFunction(()=>document.querySelector('.document-page')?.dataset.engine==='lualatex');
         assert.equal(await desktopPage.locator('html').evaluate(el=>getComputedStyle(el).overflow),'hidden');
         assert.equal(await desktopPage.locator('body').evaluate(body=>body.classList.contains('native-tex-primary-open')),true);
+        await desktopPage.waitForFunction(()=>{
+            const toolbar=document.querySelector('.floating-toolbar').getBoundingClientRect();
+            const preview=document.querySelector('#native-tex-preview').getBoundingClientRect();
+            return preview.top===Math.ceil(toolbar.bottom)+6;
+        });
         const source=await desktopPage.evaluate(()=>nativeProbe.source);
         assert.ok(source.includes('\\thispagestyle{empty}\\null'));
         assert.equal(await preview.locator('h2').isVisible(),false);
@@ -445,6 +462,8 @@ const server=createServer(async(req,res)=>{
     }
 
     if(process.env.LINEAE_NATIVE_ONLY==='1'){
+      await require('./code-highlighting-browser.cjs').native(browser,address);
+      await require('./code-listing-browser.cjs').native(browser,address);
       await page.goto('http://127.0.0.1:'+server.address().port+'/?native-only-acceptance=1',{waitUntil:'networkidle'});
       const mixedSource='\\documentclass{article}\n\\begin{document}\nAlpha beta.\n\n\\[\n\\frac{a}{b}\n\\]\n\nOmega.\n\\end{document}\n';
       await page.locator('input#file').setInputFiles({name:'mixed.tex',mimeType:'text/plain',

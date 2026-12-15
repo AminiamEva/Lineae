@@ -9,8 +9,8 @@ module.exports=async(ctx,url)=>{
  await page.locator('.ProseMirror p').click();await page.keyboard.press('End');await page.keyboard.type('\\');
  await page.locator('.command-menu input').fill('frac');await page.keyboard.press('Enter');
  await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');await page.keyboard.type('1');
- assert.match(await page.locator('math-field').evaluate(f=>f.value),/^\\frac\{1\}\{\\placeholder\{\}\}$/);
+ assert.match(await page.locator('math-field').evaluate(f=>f.value),/^\\displaystyle\\frac\{1\}\{\\placeholder\{\}\}$/);
  await page.locator('[data-source-mode=source]').click();const source=await page.locator('.tex-code .cm-content').innerText();
- assert.match(source,/\\frac\{1\}\{\}/);assert.ok(!source.includes('\\placeholder{}'));console.log('PASS formula command uses existing placeholder-free source export');
+ assert.match(source,/\\displaystyle\\frac\{1\}\{\}/);assert.ok(!source.includes('\\placeholder{}'));console.log('PASS formula command uses existing placeholder-free source export');
  }finally{await page.close();}
 };

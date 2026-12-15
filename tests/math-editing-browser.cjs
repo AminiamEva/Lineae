@@ -97,6 +97,7 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     // MathLive initialization can outlive network idle; file import listeners
     // are installed with the editor, so wait before choosing the first file.
     await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
+    await require('./matrix-fraction-clearance.cjs').testMatrixFractionClearance(page);
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
       await page.evaluate(()=>{
         const fixture=document.createElement('div');
@@ -182,6 +183,22 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
       value: field.value, position: field.position, ranges: field.selection.ranges,
     }));
     const normalized = value => value.replace(/\s|\\nolimits/g, '');
+    await reset('');
+    await field.evaluate(f=>f.executeCommand(['insert','\\operatorname{}']));
+    await page.keyboard.type('rank');
+    await page.waitForFunction(()=>[...document.querySelector('math-field').shadowRoot.querySelectorAll('.ML__cmr')]
+      .map(el=>el.textContent).join('')==='rank',null,{timeout:3000});
+    assert.equal((await state()).value,'\\operatorname{rank}');
+    await reset('\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}');
+    await field.evaluate(f=>{f.position=f.lastOffset-1;});
+    await page.keyboard.press('Backspace');
+    await page.waitForFunction(()=>document.querySelector('math-field').hasAttribute('data-empty-matrix-cell'));
+    const hints=await field.evaluate(f=>[...f.shadowRoot.querySelectorAll('.ML__caret')]
+      .filter(c=>c.getClientRects().length).map(c=>{
+        const s=getComputedStyle(c,'::after');
+        return [s.width===s.height,parseFloat(s.width)>0,s.animationName];
+      }));
+    assert.deepEqual(hints,[[true,true,'none']]);
     // Removing the middle row must not promote a cell boundary to the array.
     for (const backward of [false, true]) {
       await reset('\\begin{gathered}abc\\\\def\\\\ghi\\end{gathered}');

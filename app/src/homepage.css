@@ -240,8 +240,10 @@ html[data-theme="dark"] .hero-wordmark .logo-dark{display:block}
 
 
 /* ---------- reveal ---------- */
+@media (scripting: enabled){
 .reveal{opacity:0;transform:translateY(10px);transition:opacity .6s var(--ease),transform .6s var(--ease)}
 .reveal.in{opacity:1;transform:none}
+}
 
 /* grid items must be allowed to shrink below their content width */
 .tech-grid>*,.get-grid>*,.typeset-strip>*{min-width:0}

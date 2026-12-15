@@ -28,7 +28,7 @@ var lineaeSitePreferences = (function () {
     ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
     : appearance;
   document.querySelector('meta[name="color-scheme"]').content = root.dataset.theme;
-  root.dataset.initialLanguage = language;
-  if (language !== "zh") root.setAttribute("data-localizing", "");
+  root.dataset.initialLanguage = root.lang === "en" ? "en" : language;
+  if (root.dataset.initialLanguage !== root.lang.split("-")[0]) root.setAttribute("data-localizing", "");
   return { languages: languages, languageKey: languageKey, appearanceKey: appearanceKey };
 })();

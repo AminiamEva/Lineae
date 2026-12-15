@@ -163,6 +163,11 @@ function checkSources(entry, engine, sources) {
   return packages;
 }
 
+test('all original templates have current bundled thumbnails', () => {
+  const generator=fileURLToPath(new URL('../scripts/template-thumbnails.mjs',import.meta.url));
+  execFileSync(process.execPath,[generator,'--originals','--check'],{stdio:'pipe'});
+});
+
 test('catalog lists every project directory once and template IDs are unique', () => {
   assert.equal(catalog.schemaVersion, 1);
   assert.ok(Array.isArray(catalog.templates) && catalog.templates.length > 0);
@@ -266,6 +271,35 @@ for (const template of singleFiles) {
     await testNative(t, template.engine, template.filename, sources);
   });
 }
+
+test('both editions load their own preview and self-contained sources', async t => {
+  const {loadProjectTemplate} = await import('../apps/web/src/project/project-templates.mjs');
+  const {templateEdition,templateLanguages} = await import('../apps/web/src/ui/template-editions.mjs');
+  t.mock.method(globalThis, 'fetch', async path => new Response(readAsset(path)));
+  for (const template of [...catalog.templates,...singleFiles]) {
+    assert.deepEqual(templateLanguages(template).sort(), ['en','zh'], template.id);
+    const [language] = template.translations;
+    const edition = templateEdition(template,language);
+    checkPreview(edition.cover, 'assets/templates/editions/');
+    let sources;
+    if (template.entry) {
+      const project = await loadProjectTemplate(template.id,language);
+      assert.equal(project.language,language);
+      assert.equal(project.preview,edition.cover);
+      assert.deepEqual(project.files.map(file=>file.path),template.files);
+      sources = new Map(project.files.map(file=>[file.path,file.text]));
+      assert.deepEqual(filesUnder(join(web,edition.directory)).sort(),[...template.files].sort());
+    } else {
+      sources = new Map([[template.filename,await template.loadSource(language)]]);
+    }
+    const entry = template.entry ?? template.filename;
+    const text = sources.get(entry);
+    assert.notEqual(text, template.entry ? projectSources(template).get(entry) : await template.loadSource());
+    checkSources(entry,template.engine,sources);
+    checkProseEdits(sources,template.id+'/'+language);
+    if (compile) await t.test(template.id+'/'+language, async subtest => testNative(subtest,template.engine,entry,sources));
+  }
+});
 
 async function testNative(t, engine, entry, sources) {
   await t.test(`compile with ${engine}`, {skip: !compile && 'set LINEAE_TEMPLATE_COMPILE=1 for reviewed sources'}, () => {

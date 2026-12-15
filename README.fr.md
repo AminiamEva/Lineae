@@ -3,7 +3,7 @@
 <h3 align="center">Écrire en LaTeX directement dans la page</h3>
 <p align="center">Éditeur LaTeX WYSIWYG libre</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/">Essayer en ligne</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Télécharger</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Signaler un problème</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/homepage/">Site officiel</a> · <a href="https://lineae.aminiam.com/docs/">Documentation</a> · <a href="https://lineae.aminiam.com/">Essayer en ligne</a> · <a href="https://github.com/AminiamEva/Lineae/releases">Télécharger</a> · <a href="https://github.com/AminiamEva/Lineae/issues">Signaler un problème</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -21,7 +21,9 @@
 
 ## Qu’est-ce que Lineae ?
 
-Lorsqu’on rédige un article en LaTeX, on passe souvent du code au PDF pour vérifier la mise en page. Avec Lineae, on peut travailler directement sur le document, comme dans un traitement de texte, tout en conservant le format `.tex`. L’objectif du projet est de retrouver à l’écran, pendant la rédaction, une mise en page aussi proche que possible de celle produite par TeX.
+Lineae est un éditeur visuel LaTeX destiné à la rédaction scientifique et technique. Il offre le confort d’un traitement de texte pour les documents mathématiques, tout en travaillant directement avec des fichiers `.tex` ordinaires.
+
+Lineae intègre la composition de TeX à la surface d’édition elle-même : édition directe sur la page, code source LaTeX natif et composition réactive.
 
 ## Fonctionnalités
 
@@ -37,15 +39,15 @@ Les formules, qu’elles figurent dans le texte ou sur une ligne à part, se mod
 
 <p align="center"><img src="docs/media/math-editing.webp" alt="Édition des formules" width="100%"></p>
 
-### Document et code source
+### LaTeX natif et préservation du code source
 
-Trois modes permettent d’afficher le document, le code source ou les deux côte à côte. On peut ouvrir un fichier `.tex` existant et modifier visuellement les structures prises en charge. Les commandes non reconnues sont, dans la mesure du possible, conservées telles quelles pour permettre une modification manuelle.
+Modifiez les fichiers `.tex` natifs en mode document, source ou écran partagé. Les modifications visuelles prises en charge appliquent des corrections locales, préservant le texte, les commentaires, les espaces et la graphie des commandes non modifiés.
 
 <p align="center"><img src="docs/media/source-switching.webp" alt="Document et code source" width="100%"></p>
 
-### Fidélité de la mise en page
+### Édition réactive et composition TeX
 
-Les polices, les espacements, le placement des formules et les sauts de ligne ou de page doivent se rapprocher du résultat de la compilation TeX. Nous travaillons sur le rendu pour y parvenir sans ralentir la saisie.
+La composition réagit immédiatement à la saisie et prend le résultat de TeX comme référence. Le rendu hybride récupère les informations de composition de manière asynchrone.
 
 <p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="Fidélité de la mise en page" width="100%"></p>
 
@@ -63,25 +65,47 @@ On peut gérer plusieurs fichiers source et les ressources qui leur sont associ�
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="Gestion des projets LaTeX" width="100%"></p>
 
+### Modèles et espace de travail
+
+La bibliothèque intégrée propose des modèles multilingues et des miniatures locales. L’écran d’accueil de la version de bureau permet de créer des documents et d’ouvrir les documents récents et les projets existants.
+
+[Commandes LaTeX prises en charge (en anglais)](docs/supported-commands.md)
+
+## Comparaison avec les autres éditeurs
+
+| Fonctionnalité | Lineæ | Overleaf | TeXmacs | LyX | Texpile |
+| --- | --- | --- | --- | --- | --- |
+| Prise en charge native de `.tex` | ✅ | ✅ | ❌ Importation et exportation uniquement | ❌ Importation et exportation uniquement | ✅ |
+| Composition en temps réel | ✅ | 🟡 Recompilation automatique, pas de composition à chaque frappe | ✅ Composition native en temps réel, distincte du résultat LaTeX | 🟡 WYSIWYM avec aperçu instantané de certains éléments | ✅ |
+| Édition directe sur la page composée | ✅ | ❌ | ✅ | ❌ | ❌ |
+| Édition visuelle du contenu | ✅ | 🟡 Éditeur visuel distinct | ✅ | ✅ | 🟡 Édition du texte courant ; éditeurs dédiés aux équations et autres structures |
+| Facilité d’utilisation sans connaissance de LaTeX | ✅ | 🟡 Édition de base accessible ; fonctions avancées nécessitant LaTeX | ✅ | 🟡 Prise en main de l’interface nécessaire | ✅ |
+| Plusieurs moteurs TeX | 🟡 XeLaTeX et LuaLaTeX largement pris en charge ; pdfLaTeX en développement | ✅ | ❌ Moteur de composition indépendant | ✅ | ✅ Aperçu en direct limité à LuaLaTeX |
+| Extensions LaTeX | 🟡 Compilation des extensions ; édition visuelle limitée | ✅ | ❌ Modèle de document et moteur de composition propres | 🟡 Extensions prises en charge ; édition visuelle native limitée | 🟡 Compilation des extensions ; édition visuelle limitée |
+| Maturité du projet | 🟡 Projet récent en développement actif | ✅ Éditeur LaTeX en ligne mature et largement utilisé | ✅ | ✅ | 🟡 |
+| Version web | ✅ | ✅ | ❌ | ❌ | 🟡 Édition dans le navigateur lors des sessions collaboratives |
+| Collaboration en temps réel | ▶️ Prévu | ✅ | 🟡 Expérimental | ❌ | ✅ |
+| Utilisation locale hors ligne | ✅ | 🟡 Auto-hébergement nécessaire | ✅ | ✅ | ✅ |
+
+✅ Pris en charge ou mature · 🟡 Partiel, limité ou en développement · ❌ Non pris en charge · ▶️ Prévu
+
 ## Premiers pas
 
 **Version web:** [lineae.aminiam.com](https://lineae.aminiam.com/)
 
-**Application de bureau:** Téléchargez les versions Windows x64 et macOS Apple Silicon depuis [GitHub Releases](https://github.com/AminiamEva/Lineae/releases). Consultez les notes de version pour les fonctionnalités et prérequis. Les premiers paquets peuvent être non signés ou signés de manière ad hoc. Le rendu et la compilation peuvent différer entre les versions web et de bureau.
-
-[Guide d’installation macOS](docs/macos-distribution.md#install-and-verify-on-a-mac)
+**Application de bureau.** Téléchargez Lineae pour Windows x64 ou macOS sur Apple Silicon depuis [GitHub Releases](https://github.com/AminiamEva/Lineae/releases). Consultez le [guide d’installation sur macOS](docs/macos-distribution.md#install-and-verify-on-a-mac).
 
 ## Architecture
 
-L’éditeur de documents repose sur ProseMirror et la saisie des formules sur MathLive. Le parseur et le sérialiseur LaTeX assurent la conversion entre le modèle interne et les fichiers .tex. Le système de rendu est conçu pour exploiter les informations de composition fournies par TeX tout en gardant une saisie fluide.
+Lineae sépare quatre couches : édition structurée, synchronisation du code source, composition et application. Les transactions sont distinctes de l’analyse LaTeX, des modifications locales et de la composition asynchrone. Le même éditeur est utilisé sur le Web et sur ordinateur.
 
-[Architecture de l’éditeur](docs/EDITOR_ARCHITECTURE.md) · [Choix du moteur](docs/dual-engine/ENGINE_RESOLUTION.md) · [Précision et limites](docs/dual-engine/ACCURACY_MATRIX.md) · [API bibliographique](docs/bib-engine/API.md)
+[Choix du moteur](docs/dual-engine/ENGINE_RESOLUTION.md) · [Précision et limites](docs/dual-engine/ACCURACY_MATRIX.md) · [API bibliographique](docs/bib-engine/API.md)
 
 ## État du projet
 
-Le projet en est encore à ses débuts. Certains packages et macros personnalisées nécessitent une intervention dans le code source. Après une modification dans l’éditeur visuel, le code généré peut différer du code initial. Nos priorités sont la fidélité au rendu de TeX, la stabilité de l’éditeur et la conservation du source. L’ouverture, la modification et l’enregistrement sans perte de n’importe quel document ne sont pas encore garantis.
+Priorités actuelles : édition réversible sans perte, ajustement asynchrone de la composition, compatibilité avec les moteurs et extensions TeX, stabilité de la version de bureau et collaboration en temps réel.
 
-[Feuille de route](docs/IMPLEMENTATION_ROADMAP.md) · [Versions](https://github.com/AminiamEva/Lineae/releases)
+[Versions](https://github.com/AminiamEva/Lineae/releases)
 
 ## Compilation en local
 
@@ -91,25 +115,9 @@ Après avoir installé Node.js et npm, lancez les commandes suivantes :
 git clone https://github.com/AminiamEva/Lineae.git
 cd Lineae
 npm ci
-npm run build
-```
-
-Installez ensuite les fichiers de MathLive :
-
-```sh
-archive="$(npm pack mathlive@0.108.0 --silent)"
-mkdir -p apps/web/vendor/mathlive
-tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
-rm "$archive"
-```
-
-Installez les dépendances de TikZ :
-
-```sh
+npm run vendor:mathlive
 npm run vendor:tikz
-```
-
-```sh
+npm run build
 npm start
 ```
 
@@ -125,10 +133,9 @@ Les signalements de bugs, les exemples minimaux permettant de les reproduire et 
 
 ## Licence
 
-Sauf indication contraire, Lineae est distribué sous [AGPL-3.0-only](LICENSE). Les composants tiers conservent leurs licences. L’éditeur CircuiTikZ est adapté de [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer) ; l’aperçu TikZ dans le navigateur utilise [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm).
+Sauf indication contraire, Lineae est distribué sous [AGPL-3.0-only](LICENSE). Les composants tiers conservent leurs licences ; voir les [mentions relatives aux composants tiers](THIRD_PARTY_NOTICES.md).
 
 ## Contributeurs
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="Contributeurs"></a>
 
-Liste générée avec [contrib.rocks](https://contrib.rocks).

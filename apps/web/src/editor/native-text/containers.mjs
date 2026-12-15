@@ -37,7 +37,6 @@ export function containerParagraphRanges(source,depth=0) {
     const paragraphs=[];
     for(const raw of doc.blocks){
       const nodes=importBlocks(raw);
-      if(nodes.some(node=>node.type==='raw'))return [];
       if(nodes.length===1)paragraphs.push(...descendants(offset,offset+raw.length,type,index,nodes[0]));
       offset+=raw.length;
       index+=nodes.length;

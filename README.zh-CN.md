@@ -21,7 +21,9 @@
 
 ## 为什么做 Lineae
 
-使用TeX写论文时，每次调整公式、段落或图片，都要重新编译才能看到最终效果。我们想通过 Lineae 改变这种写作方式：直接在排好版的文档上编辑，文件仍然以原生 `.tex` 格式保存。我们希望编辑界面尽可能接近 TeX 实际编译出的文档。这也是目前最主要的开发方向。
+Lineae 是一款面向学术写作和技术文档的可视化 LaTeX 编辑器。它将熟悉的文字处理操作引入数学文档，直接读写原生 `.tex` 文件。
+
+Lineae 将 TeX 排版融入编辑界面，结合页面内直接编辑、原生 LaTeX 源码和即时排版。
 
 ## 主要功能
 
@@ -37,15 +39,15 @@
 
 <p align="center"><img src="docs/media/math-editing.webp" alt="公式编辑" width="100%"></p>
 
-### 文档与源码
+### 原生 LaTeX 与源码保真
 
-提供文档、源码和分屏三种模式。可以直接打开已有的 `.tex` 文件，在可视化界面修改已支持的内容，遇到暂不支持的命令时则尽量保留源码，方便继续手动编辑。
+直接打开和编辑原生 `.tex` 文件，在文档、源码和分屏模式之间切换。局部源码补丁保留未修改的正文、注释、空白及命令写法；源码块支持直接编辑。
 
 <p align="center"><img src="docs/media/source-switching.webp" alt="文档与源码" width="100%"></p>
 
-### 所见即所得
+### 实时编辑与 TeX 排版
 
-我们以 TeX 的实际编译结果为排版依据，包括字体、字间距、公式、换行和分页。目前正在完善渲染引擎，希望在不牺牲编辑流畅度的前提下，尽可能还原编译后的效果。
+编辑时即时呈现排版结果，以 TeX 编译结果为字体、间距、公式、换行及分页的依据，通过混合渲染架构异步获取精确排版信息。
 
 <p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="所见即所得" width="100%"></p>
 
@@ -63,27 +65,47 @@
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="多文件项目" width="100%"></p>
 
-[LaTeX 命令支持清单](docs/supported-commands.md)
+### 模板与工作区
+
+内置模板库提供本地缩略图和多语言模板。桌面启动页支持新建文档、访问最近文档和打开已有项目。
+
+[支持的 LaTeX 命令（英文）](docs/supported-commands.md)
+
+## 相关编辑器对比
+
+| 特性 | Lineæ | Overleaf | TeXmacs | LyX | Texpile |
+| --- | --- | --- | --- | --- | --- |
+| 原生 `.tex` 支持 | ✅ | ✅ | ❌ 仅导入导出 | ❌ 仅导入导出 | ✅ |
+| 实时排版反馈 | ✅ | 🟡 自动重新编译，非逐次输入排版 | ✅ 原生实时排版，非 LaTeX 输出 | 🟡 WYSIWYM，部分元素即时预览 | ✅ |
+| 排版页面内直接编辑 | ✅ | ❌ | ✅ | ❌ | ❌ |
+| 可视化内容编辑 | ✅ | 🟡 独立可视化编辑区 | ✅ | ✅ | 🟡 流式正文编辑；公式等结构使用专用编辑器 |
+| 非 LaTeX 用户易用性 | ✅ | 🟡 基础编辑易上手，进阶功能需要 LaTeX 知识 | ✅ | 🟡 需要熟悉界面 | ✅ |
+| 多 TeX 引擎支持 | 🟡 XeLaTeX 和 LuaLaTeX 基本完善；pdfLaTeX 开发中 | ✅ | ❌ 独立排版引擎 | ✅ | ✅ 实时预览仅支持 LuaLaTeX |
+| LaTeX 宏包支持 | 🟡 支持宏包编译，可视化编辑覆盖有限 | ✅ | ❌ 独立文档模型与排版引擎 | 🟡 支持宏包，原生可视化编辑覆盖有限 | 🟡 支持宏包编译，可视化编辑覆盖有限 |
+| 项目成熟度 | 🟡 新兴项目，正在积极开发 | ✅ 成熟的主流在线 LaTeX 编辑器 | ✅ | ✅ | 🟡 |
+| 网页版 | ✅ | ✅ | ❌ | ❌ | 🟡 协作会话支持浏览器编辑 |
+| 多人实时协作 | ▶️ 计划开发 | ✅ | 🟡 实验性支持 | ❌ | ✅ |
+| 本地离线使用 | ✅ | 🟡 需要自行部署 | ✅ | ✅ | ✅ |
+
+✅ 支持／成熟 · 🟡 部分支持、有限支持或开发中 · ❌ 不支持 · ▶️ 计划开发
 
 ## 开始使用
 
 **网页版：** 访问 [lineae.aminiam.com](https://lineae.aminiam.com/) 即可使用。
 
-**桌面版：** 可在 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下载 Windows x64 和 macOS（Apple 芯片）版本。具体功能和安装要求以各版本的发布说明为准。早期安装包可能没有正式签名；网页和桌面版支持的渲染、编译功能也可能有所区别。
-
-[macOS 安装指南](docs/macos-distribution.md#install-and-verify-on-a-mac)
+**桌面版：** 在 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下载 Windows x64 或 macOS Apple 芯片版本。参见 [macOS 安装指南](docs/macos-distribution.md#install-and-verify-on-a-mac)。
 
 ## 技术架构
 
-编辑区基于 ProseMirror，公式输入使用 MathLive。LaTeX 解析与序列化模块负责在编辑器的文档模型和 .tex 源文件之间转换。渲染部分则以 TeX 引擎输出的排版信息为依据，兼顾编辑时的响应速度。
+技术架构由四层组成：结构化编辑、源码同步、排版及应用层。编辑层负责文档事务、公式、选区和撤销重做；源码层负责解析、映射及局部补丁；排版层协调即时布局与异步 TeX 排版；应用层共享网页编辑器与原生桌面外壳。
 
-[编辑器架构](docs/EDITOR_ARCHITECTURE.md) · [引擎选择](docs/dual-engine/ENGINE_RESOLUTION.md) · [精度与限制](docs/dual-engine/ACCURACY_MATRIX.md) · [文献 API](docs/bib-engine/API.md)
+[引擎选择](docs/dual-engine/ENGINE_RESOLUTION.md) · [精度与限制](docs/dual-engine/ACCURACY_MATRIX.md) · [文献 API](docs/bib-engine/API.md)
 
 ## 开发进度
 
-目前仍是早期开发版本，复杂宏包和自定义命令可能需要在源码模式下编辑。经过可视化编辑的代码也不一定保持原来的写法。我们现阶段主要解决排版与编译结果不一致、编辑稳定性以及 LaTeX 源码的保留问题，尚不能保证任意文档都能无损导入、编辑和导出。
+当前开发重点：扩展无损往返内核，完善异步排版矫正，扩大 TeX 引擎及宏包兼容范围，稳定桌面发行版与编辑交互，并引入实时协作。
 
-[实现路线图](docs/IMPLEMENTATION_ROADMAP.md) · [发行版本](https://github.com/AminiamEva/Lineae/releases)
+[发行版本](https://github.com/AminiamEva/Lineae/releases)
 
 ## 本地构建
 
@@ -93,25 +115,9 @@
 git clone https://github.com/AminiamEva/Lineae.git
 cd Lineae
 npm ci
-npm run build
-```
-
-安装 MathLive 前端资源：
-
-```sh
-archive="$(npm pack mathlive@0.108.0 --silent)"
-mkdir -p apps/web/vendor/mathlive
-tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
-rm "$archive"
-```
-
-准备 TikZ 依赖：
-
-```sh
+npm run vendor:mathlive
 npm run vendor:tikz
-```
-
-```sh
+npm run build
 npm start
 ```
 
@@ -127,10 +133,9 @@ npm start
 
 ## 许可证
 
-除另有说明外，本项目采用 [AGPL-3.0-only](LICENSE) 许可证，第三方组件仍适用其原有许可证。电路图编辑器基于 [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer) 改造，浏览器中的 TikZ 预览使用 [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm)。
+除另有说明外，本项目采用 [AGPL-3.0-only](LICENSE) 许可证。第三方组件适用各自许可证，见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 ## 贡献者
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="贡献者"></a>
 
-贡献者名单由 [contrib.rocks](https://contrib.rocks) 生成。

@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseDocument} from '../apps/web/latex/document.mjs';
+import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
+import {sourceProjection,richSourceChanges,structuralProseDraft,standaloneParagraphDraft} from '../apps/web/src/editor/source-sync.js';
+
+const wrap=body=>'\uFEFF% preamble\r\n\\begin{document}\r\n'+body+'\r\n\\end{document}\r\n';
+const doc=source=>({type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)});
+const apply=(source,changes)=>changes?.reduceRight((s,c)=>s.slice(0,c.from)+c.insert+s.slice(c.to),source);
+function edit(source,expected) {
+  const before=doc(source),after=doc(expected);
+  const patch=structuralProseDraft(source,before,after);
+  assert.equal(patch?.draft,expected);
+  const changes=richSourceChanges(sourceProjection(source,before),after,{editProse:true});
+  assert.equal(apply(source,changes),expected);
+  assert.deepEqual(doc(patch.draft),after);
+  return patch;
+}
+
+test('one transaction edits either side of formulas and aliased marks, then continues at rebased offsets',()=>{
+  const source=wrap('Start \\emph{one} % anchor\r\n$x$ with \\textsl{two}.\n\nEnd \\ldots and \\TeX.');
+  const changed=source.replace('Start','开始').replace('one','longer').replace('two','二').replace('End','Final');
+  const patch=edit(source,changed);
+  assert.equal(patch.changes.length,4);
+  const next=changed.replace('and','next to');
+  assert.equal(standaloneParagraphDraft(changed,patch.projection,JSON.stringify(doc(changed)),doc(changed),doc(next),1)?.draft,next);
+});
+test('delete a formatted paragraph without dropping neighboring blank lines or its comment',()=>{
+  const body='First\r\n\t\n\\emph{remove} % keep\r\nthis\n\nLast.';
+  edit(wrap(body),wrap(body.replace('\\emph{remove} ','').replace('this\n\n','')));
+});
+test('cross-paragraph replacement retains inline and gap comments and escaped percent',()=>{
+  const source=wrap('A \\emph{left} gone% keep\r\n\r\n% right\nOld \\% tail\n\nOutside.');
+  edit(source,source.replace('gone% keep\r\n\r\n% right\nOld ','NEW% keep\r\n% right\n'));
+});
+test('one visual edit across formatting boundaries leaves protected spellings alone',()=>{
+  const source=wrap('Intro \\textsl{keep} left \\emph{middle} right \\footnote [2]{unchanged}\\newline tail');
+  const after=source.replace('left \\emph{middle} right','X');
+  const before=doc(source),projection=sourceProjection(source,before);
+  assert.equal(standaloneParagraphDraft(source,projection,JSON.stringify(before),before,doc(after),0)?.draft,after);
+});
+test('a selection spanning two mark interiors preserves the spelling of both wrappers',()=>{
+  const original=wrap('Lead \\textbf{bold} \\emph{italic} tail. % keep');
+  edit(original,original.replace('bold} \\emph{italic','bo}\\emph{alic'));
+});
+test('typing into an Enter-created gap reuses the actual source separator',()=>{
+  const input='Child.\r\n\r\nNext.\r\n';
+  const model={type:'doc',content:parseDocument(input,{fragment:true}).blocks.flatMap(importBlocks)};
+  const split=structuredClone(model);
+  split.content.splice(1,0,{type:'paragraph'});
+  const typed=structuredClone(split);
+  typed.content[1]={type:'paragraph',content:[{type:'text',text:'New'}]};
+  const write=(source,old,next)=>apply(source,richSourceChanges(sourceProjection(source,old,{fragment:true}),next,{editProse:true}));
+  const intermediate=write(input,model,split);
+  assert.equal(write(intermediate,split,typed),input.replace('Next.', 'New\r\n\r\nNext.'));
+});
+
+test('a split and a separate edit leave intervening comments and markup byte-identical',()=>{
+  const source=wrap('One\r\n\r\nTwo \\emph{mark}. % preserve\r\n\nThree\n\nLast');
+  const next=source.replace('One','OneX').replace('Three','Th\n\nree');
+  edit(source,next);
+});
+test('explicit paragraph commands own their delimiters across edits and joins',()=>{
+  const source=wrap('A\\par\r\n  B \\TeX\\par\tC');
+  const updated=source.replace('B ', 'Edited ');
+  edit(source,updated);
+  const inserted=updated.replace('Edited','New\\par\r\n  Edited');
+  edit(updated,inserted);
+  edit(inserted,updated);
+  edit(updated,updated.replace('\\TeX\\par\tC','\\TeX{}C'));
+});
+test('a nested mark split reopens the original commands; a cross-run deletion balances them',()=>{
+  const source=wrap('Alpha \\emph{two \\textbf{bold} words} tail');
+  edit(source,source.replace('bold','bo}}\r\n\r\n\\emph{\\textbf{ld'));
+  edit(source,source.replace('\\textbf{bold} wo',''));
+});

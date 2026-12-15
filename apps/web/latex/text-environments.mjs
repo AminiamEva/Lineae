@@ -32,6 +32,11 @@ const TEXT_ENVIRONMENTS=new Map([
   // the class. It is a distinct environment from titlepage: the provider must
   // be known and the imported node keeps its own name.
   ['titlingpage',{providerPackages:['titling'],classes:new Set(['memoir']),classless:false}],
+  // scrlttr2's letter env: \begin{letter}[options]{recipient}. The recipient
+  // and letter keys stay in environmentSource; \opening/\closing/\setkomavar
+  // paragraphs stay Raw (protected) and only blank-line-separated prose parts
+  // become editable. No letter state machine is rebuilt here.
+  ['letter',{classes:new Set(['scrlttr2']),classless:false,optional:1,arguments:1}],
   // \list has two mandatory arguments; trivlist has none. Both keep their
   // source and only the body becomes editable, never a guessed <ul>.
   ['list',{arguments:2}],
@@ -54,7 +59,11 @@ const TEXT_ENVIRONMENTS=new Map([
   ['adjustwidth*',{arguments:2,provider:'changepage'}],
   // The appendix package's environment is a scope, not a permanent \appendix.
   // Its begin/end bytes stay in environmentSource; only the body is editable.
-  ['appendices',{provider:'appendix',requiresPackage:'appendix'}],
+  // memoir defines the same environment in the class (memoir.cls:4355-4393).
+  ['appendices',{provider:'appendix',requiresPackage:'appendix',classProvider:'memoir'}],
+  // memoir's subappendices only adds a local \thesection spelling; the body is
+  // an ordinary editable text scope (memoir.cls:4357-4385).
+  ['subappendices',{classProvider:'memoir',classes:new Set(['memoir']),classless:false}],
   // textpos absolute/overlay boxes: the width, reference point and module
   // position stay outside the editable body. A package without both
   // absolute and overlay keeps the whole construct Raw (no guessed layout).
@@ -115,6 +124,10 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   const open=/^\\begin\{([^{}\r\n]+)\}/.exec(source.slice(start));
   if(!open)return null;
   let config=TEXT_ENVIRONMENTS.get(open[1]);
+  // memoir provides appendices/subappendices from the class file itself; the
+  // package and definition-owner gates must not reject that provider.
+  const classProvided=Boolean(config?.classProvider&&
+    String(documentClass??'').toLowerCase()===config.classProvider);
   // A document/class/style definition that only opens a local group around its
   // body (LyryxMathStyle's enumialphparenastyle, for example) uses the same
   // source-backed container. It is not treated as a list or a package alias.
@@ -132,8 +145,8 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     const providedByClass=Boolean(documentClass&&config.classes?.has(String(documentClass).toLowerCase()));
     const providedByDefinition=Boolean(environmentDefinitions?.definitions?.has(open[1]));
     if(!providedByPackage&&!providedByClass&&!providedByDefinition)return null;
-  }else if(!environmentAllowed(open[1],documentClass))return null;
-  if(config.requiresPackage&&!(environmentDefinitions?.packages??[]).some(pkg=>pkg.name===config.requiresPackage))return null;
+  }else if(!environmentAllowed(open[1],documentClass)&&!classProvided)return null;
+  if(config.requiresPackage&&!classProvided&&!(environmentDefinitions?.packages??[]).some(pkg=>pkg.name===config.requiresPackage))return null;
   // A local \newenvironment of the same name owns the meaning; never apply the
   // package semantics to a document-defined landscape/rotation box.
   if((config.rotation||config.landscape)&&environmentDefinitions?.definitions?.get(open[1])?.origin==='document')return null;
@@ -143,7 +156,7 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     if(!classProvided)return null;
   }
   const owner=(config.provider||config.definition)&&environmentOwner(open[1],environmentDefinitions);
-  if(config.provider&&environmentDefinitions&&owner.package!==config.provider)return null;
+  if(config.provider&&environmentDefinitions&&!classProvided&&owner.package!==config.provider)return null;
   if(config.definition){
     const definition=owner?.definition;
     if(!definition)return null;
@@ -406,7 +419,10 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
 
 export function serializeTextEnvironment(node,serialize) {
   const saved=node.attrs?.environmentSource;
-  if(!saved || node.type!=='blockquote' || node.attrs.latexEnvironment!==saved.name || node.content?.length!==saved.count)return null;
+  if(!saved || node.content?.length!==saved.count)return null;
+  if(node.type==='theoremBlock'){
+    if(saved.name!==node.attrs.kind || saved.begin!==node.attrs.begin)return null;
+  }else if(node.type!=='blockquote'||node.attrs.latexEnvironment!==saved.name)return null;
   if(!saved.parts.length)return node.content.every(n=>n.type==='paragraph'&&!n.content?.length)?saved.source:null;
   const edits=[];
   for(const part of saved.parts) {

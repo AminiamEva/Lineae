@@ -112,8 +112,38 @@ function registerImage(file, previousPath) {
   return path;
 }
 
+// Resolve a new raster before inserting it, so its first visible layout and
+// exported TeX use the same page-fitting size. Authored/replacement images keep
+// their existing dimensions; small images retain their natural size.
+export async function fittedImageAttributes(editor,file,{columns=1}={}) {
+  const url=URL.createObjectURL(file),image=new Image();
+  try{
+    image.src=url;
+    await image.decode();
+    const page=editor.view.dom.closest('.document-page');
+    if(!page||!image.naturalWidth||!image.naturalHeight)return {};
+    const probe=document.createElement('div');
+    probe.className='document-image';
+    probe.style.cssText='position:absolute;visibility:hidden;pointer-events:none;'+
+      'height:calc(var(--page-height,11in) - var(--page-margin-top,44.027mm) - var(--page-margin-bottom,42.070mm));';
+    page.append(probe);
+    const style=getComputedStyle(probe);
+    const height=parseFloat(style.height)-(parseFloat(style.marginTop)||0)-(parseFloat(style.marginBottom)||0)-
+      (parseFloat(getComputedStyle(editor.view.dom).lineHeight)||0);
+    probe.remove();
+    // Match the grouping command's allowance for space between subfigures.
+    const width=editor.view.dom.clientWidth*(columns>1?Math.min(.48,.94/columns):1);
+    if(!(width>0&&height>0))return {};
+    const scale=Math.min(1,width/image.naturalWidth,height/image.naturalHeight);
+    return scale<1?{width:(Math.floor(image.naturalWidth*scale*2.54/96*10000)/10000)+'cm'}:{};
+  }catch{
+    // Keep the asset and let the node's existing decode-error UI handle it.
+    return {};
+  }finally{URL.revokeObjectURL(url);}
+}
+
 export function installImageDrop(editor, paper) {
-  paper.addEventListener('paste',event=>{
+  paper.addEventListener('paste',async event=>{
     if (event.composedPath().some(node=>node?.tagName==='MATH-FIELD')) return;
     const data=event.clipboardData;
     // Preserve the richer Lineae HTML when a document image is copied with text.
@@ -123,23 +153,30 @@ export function installImageDrop(editor, paper) {
       .map(item=>item.getAsFile()).filter(Boolean);
     if (!files.length) return;
     event.preventDefault(); event.stopPropagation();
+    const documentBefore=editor.state.doc;
+    const range={from:editor.state.selection.from,to:editor.state.selection.to};
+    const sizes=await Promise.all(files.map(file=>fittedImageAttributes(editor,file)));
+    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     const extensions={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
-    const content=files.map(file=>{
+    const content=files.map((file,index)=>{
       const path='clipboard-'+crypto.randomUUID()+'.'+extensions[file.type];
       remember(path,file);
-      return {type:'documentImage',attrs:{path}};
+      return {type:'documentImage',attrs:{path,...sizes[index]}};
     });
-    editor.chain().focus().command(({tr})=>Boolean(closeHistory(tr))).insertContent(content).run();
+    editor.chain().focus().command(({tr})=>Boolean(closeHistory(tr))).insertContentAt(range,content).run();
   },true);
   paper.addEventListener('dragover',event=>{
     if(Array.from(event.dataTransfer?.items??[]).some(item=>item.kind==='file'&&rasterTypes.has(item.type)))event.preventDefault();
   },true);
-  paper.addEventListener('drop',event=>{
+  paper.addEventListener('drop',async event=>{
     const files=Array.from(event.dataTransfer?.files??[]).filter(file=>rasterTypes.has(file.type)&&/^[\p{L}\p{N}_. -]+$/u.test(file.name));
     if(!files.length)return;
     event.preventDefault();event.stopPropagation();
     const position=editor.view.posAtCoords({left:event.clientX,top:event.clientY})?.pos ?? editor.state.selection.from;
-    const content=files.map(file=>({type:'documentImage',attrs:{path:registerImage(file)}}));
+    const documentBefore=editor.state.doc;
+    const sizes=await Promise.all(files.map(file=>fittedImageAttributes(editor,file)));
+    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
+    const content=files.map((file,index)=>({type:'documentImage',attrs:{path:registerImage(file),...sizes[index]}}));
     editor.chain().focus().command(({tr})=>Boolean(closeHistory(tr))).insertContentAt(position,content).run();
   },true);
 }
@@ -147,11 +184,13 @@ export function installImageDrop(editor, paper) {
 export function insertLocalImage(editor) {
   const documentBefore = editor.state.doc;
   const range = { from:editor.state.selection.from, to:editor.state.selection.to };
-  chooseImageFile(file => {
+  chooseImageFile(async file => {
     if (editor.state.doc !== documentBefore) return;
     if (!/^[\p{L}\p{N}_. -]+$/u.test(file.name)) return;
+    const size=await fittedImageAttributes(editor,file);
+    if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     const path = registerImage(file);
-    editor.chain().focus().command(({tr})=>Boolean(closeHistory(tr))).insertContentAt(range, {type:'documentImage',attrs:{path}}).run();
+    editor.chain().focus().command(({tr})=>Boolean(closeHistory(tr))).insertContentAt(range, {type:'documentImage',attrs:{path,...size}}).run();
   });
 }
 

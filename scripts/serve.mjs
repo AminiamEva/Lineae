@@ -46,7 +46,8 @@ const server = createServer(async (request, response) => {
     const body = await readFile(file);
     response.writeHead(200, {
       'content-type': types[extname(file).toLowerCase()] ?? 'application/octet-stream',
-      'cache-control': 'no-cache',
+      'cache-control': /^\/assets\/templates\/thumbnails\/[a-f0-9]{64}\.webp$/.test(pathname)
+        ? 'public, max-age=31536000, immutable' : 'no-cache',
     });
     response.end(body);
   } catch (error) {

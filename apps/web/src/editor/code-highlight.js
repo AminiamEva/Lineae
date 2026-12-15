@@ -1,0 +1,113 @@
+import {Plugin, PluginKey} from '@tiptap/pm/state';
+import {Decoration, DecorationSet} from '@tiptap/pm/view';
+
+const aliases = {js:'javascript',ts:'typescript',py:'python','c++':'cpp','c#':'csharp',cs:'csharp',
+  bash:'shellscript',sh:'shellscript',shell:'shellscript',tex:'latex',md:'markdown',yml:'yaml'};
+const languages = new Set('c cpp csharp css dart dockerfile elixir erlang go haskell html ini java javascript json jsonc kotlin latex less lua makefile markdown perl php python r ruby rust sass scala scss shellscript sql swift toml typescript vue xml yaml zig'.split(' '));
+export const codeFenceLanguages = new Set([...languages,...Object.keys(aliases),'plaintext','text','txt']);
+export function codeLanguage(value) {
+  const name=String(value??'').trim().toLowerCase();
+  const language=aliases[name]??name;
+  return languages.has(language)?language:null;
+}
+
+let engine, loading;
+function loadHighlighter() {
+  // Keep the offline grammar bundle out of the application's startup path.
+  return loading??=import(new URL('./code-highlighter.mjs',import.meta.url).href)
+    .then(module=>{engine=module;return module;});
+}
+
+const key=new PluginKey('codeHighlight');
+export function codeHighlightPlugin() {
+  const cache=new WeakMap();
+  function decorations(doc) {
+    const result=[];
+    doc.descendants((node,pos)=>{
+      if(node.type.name!=='codeBlock')return;
+      const language=codeLanguage(node.attrs.language);
+      if(!language||!engine)return false;
+      let tokens=cache.get(node);
+      if(!tokens){tokens=engine.highlightCode(node.textContent,language);cache.set(node,tokens);}
+      for(const token of tokens)result.push(Decoration.inline(pos+1+token.from,pos+1+token.to,
+        {class:'code-token',style:token.style}));
+      return false;
+    });
+    return DecorationSet.create(doc,result);
+  }
+  return new Plugin({
+    key,
+    state:{
+      init:(_,state)=>decorations(state.doc),
+      apply:(tr,previous,oldState,state)=>tr.docChanged||tr.getMeta(key)?decorations(state.doc):previous,
+    },
+    props:{decorations:state=>key.getState(state)},
+    view(view) {
+      let destroyed=false,requested=false;
+      function update() {
+        if(engine||requested)return;
+        let needed=false;
+        view.state.doc.descendants(node=>{
+          if(node.type.name==='codeBlock'){needed ||= !!codeLanguage(node.attrs.language);return false;}
+        });
+        if(!needed)return;
+        requested=true;
+        loadHighlighter().then(()=>{
+          if(!destroyed)view.dispatch(view.state.tr.setMeta(key,true).setMeta('addToHistory',false));
+        }).catch(error=>console.error('Code highlighting unavailable',error));
+      }
+      update();
+      return {update,destroy(){destroyed=true;}};
+    },
+  });
+}
+
+// Preserve native textarea selection, IME and undo. Only the aria-hidden paint
+// layer is rebuilt; input.value remains the authoritative content.
+export function highlightCodeInput(input, language) {
+  language=codeLanguage(language);
+  if(!language)return ()=>{};
+  const wrapper=document.createElement('div');
+  wrapper.className='code-input';
+  const paint=document.createElement('pre');
+  paint.setAttribute('aria-hidden','true');
+  input.before(wrapper);
+  wrapper.append(paint,input);
+  let disposed=false;
+  function syncScroll(){paint.scrollTop=input.scrollTop;paint.scrollLeft=input.scrollLeft;}
+  function render() {
+    if(disposed||!engine)return;
+    const text=input.value,fragment=document.createDocumentFragment();
+    let end=0;
+    for(const token of engine.highlightCode(text,language)){
+      fragment.append(text.slice(end,token.from));
+      const span=document.createElement('span');
+      span.className='code-token';span.style.cssText=token.style;
+      span.textContent=text.slice(token.from,token.to);fragment.append(span);
+      end=token.to;
+    }
+    fragment.append(text.slice(end)+'\n');
+    paint.replaceChildren(fragment);
+    wrapper.classList.add('highlighted');
+    syncScroll();
+  }
+  input.addEventListener('input',render);
+  input.addEventListener('scroll',syncScroll);
+  loadHighlighter().then(render).catch(error=>console.error('Code highlighting unavailable',error));
+  return ()=>{disposed=true;input.removeEventListener('input',render);input.removeEventListener('scroll',syncScroll);};
+}
+
+export function inCodeLiteral(text,offset,language) {
+  if(!language)return false;
+  if(engine?.inLiteral)return engine.inLiteral(text,offset,language);
+  // The first keystrokes can precede the offline grammar bundle.
+  const line=text.slice(offset===0?0:text.lastIndexOf('\n',offset-1)+1,offset);
+  const unquoted=line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,'');
+  return /["']/.test(unquoted)||(['python','yaml','shellscript','ruby'].includes(language)
+    ? unquoted.includes('#'):unquoted.includes('//'));
+}
+
+export function codeBracketMatch(text,position,label) {
+  const language=codeLanguage(label);
+  return language&&engine?.bracketMatch?.(text,position,language);
+}

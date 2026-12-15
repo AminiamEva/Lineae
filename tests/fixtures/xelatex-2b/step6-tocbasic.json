@@ -1,0 +1,23 @@
+{
+  "_comment": "Step 6 tocbasic rows measured with XeLaTeX 2026 and KOMA-Script tocbasic 3.49.2. patches lists only the enabled names; every other known patch stays false.",
+  "rows": {
+    "P261": {"preamble": "\\documentclass{book}\n\\usepackage{tocbasic}", "patches": [], "unknown": [], "tableCaptionAbove": null, "komaClass": false},
+    "P585": {"preamble": "\\documentclass{book}\n\\usepackage[enablepatch={chapter,listofigure}]{tocbasic}", "patches": ["chapter"], "unknown": [{"name": "listofigure", "enable": true}], "tableCaptionAbove": null, "komaClass": false},
+    "P586": {"preamble": "\\documentclass{book}\n\\usepackage[enablepatch={chapter,listoffigures}]{tocbasic}", "patches": ["chapter", "listoffigures"], "unknown": [], "tableCaptionAbove": null, "komaClass": false},
+    "P587": {"preamble": "\\documentclass{article}\n\\usepackage[enablepatch=caption,tablecaptionabove]{tocbasic}", "patches": ["caption"], "unknown": [], "tableCaptionAbove": true, "komaClass": false},
+    "P588": {"preamble": "\\documentclass{book}\n\\usepackage[enablepatch=chapter]{tocbasic}", "patches": ["chapter"], "unknown": [], "tableCaptionAbove": null, "komaClass": false},
+    "P589": {"preamble": "\\documentclass{book}\n\\usepackage[enablepatch=chapter,enablepatch=listoffigures]{tocbasic}", "patches": ["chapter", "listoffigures"], "unknown": [], "tableCaptionAbove": null, "komaClass": false},
+    "P590": {"preamble": "\\documentclass{book}\n\\usepackage[enablepatch=listoffigures]{tocbasic}", "patches": ["listoffigures"], "unknown": [], "tableCaptionAbove": null, "komaClass": false},
+    "KOMA": {"preamble": "\\documentclass{scrbook}\n\\usepackage[enablepatch=chapter]{tocbasic}", "patches": ["chapter"], "unknown": [], "tableCaptionAbove": null, "komaClass": true}
+  },
+  "oracle": {
+    "version": "3.49.2",
+    "versionLine": "Package: tocbasic 2026/02/02 v3.49.2 KOMA-Script package (handling toc-files)",
+    "unknownWarning": "Package tocbasic Warning: Enbling of unknown patch listofigure ignored.",
+    "chapterInfo": "Package tocbasic Info: Dangerous chapter patch enabled.",
+    "patchedListOffigures": "\\listoftoc {ext@figure}",
+    "endMarker": "\\tocbasic@end@toc@file",
+    "captionGapPt": 10,
+    "chapterSkip": "\\addvspace"
+  }
+}

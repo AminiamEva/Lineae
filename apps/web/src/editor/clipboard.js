@@ -1,4 +1,5 @@
 import { DOMSerializer } from '@tiptap/pm/model';
+import { enterEmptyOperatorBody } from './math-node.js';
 
 let internalClipboard = null;
 
@@ -86,6 +87,7 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
   }
 
   async function read() {
+    if (window.lineaeDesktop?.readClipboard) return window.lineaeDesktop.readClipboard();
     let html = '', text = '';
     if (navigator.clipboard?.read && window.ClipboardItem) {
       try {
@@ -153,6 +155,7 @@ export function createClipboard(editor,{getField = () => null, getSource = () =>
       const {text} = await read();
       if (!text || !field.isConnected || field!==getField() || field.value!==value || JSON.stringify(field.selection)!==selection) return false;
       field.focus();
+      enterEmptyOperatorBody(field);
       field.executeCommand(['insert',text]);
       field.dispatchEvent(new Event('input',{bubbles:true}));
       return true;

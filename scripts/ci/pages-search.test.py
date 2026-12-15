@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+from struct import unpack
 import subprocess
 import tempfile
 import unittest
@@ -35,10 +36,44 @@ class PagesSearchTest(unittest.TestCase):
             first = search.sitemap_states(sitemap)
             self.assertEqual(set(first), {search.ORIGIN + path for path in search.PAGES})
             self.assertEqual(set(json.loads(payload.read_text())["submission"]["urlList"]), set(first))
-            self.assertEqual(search.Page((site / "index.html").read_text()).meta("robots"), "noindex, follow")
+            editor_html = (site / "index.html").read_text()
+            editor = search.Page(editor_html)
+            self.assertEqual(editor.meta("robots"), "noindex, follow")
+
+            for name, sample in (("homepage", "Write LaTeX"), ("docs", "Quick start")):
+                english = site / "en" / name / "index.html"
+                raw = english.read_text()
+                self.assertIn(sample, raw)
+                self.assertIn("Linux x86_64", raw)
+                self.assertIn("AppImage", raw)
+                self.assertIn(".deb", raw)
+                self.assertIn(search.ORIGIN + f"/en/{name}/", first)
+                page = search.Page(raw)
+                self.assertEqual(page.lang, "en")
+                self.assertIn("/en/docs/" if name == "homepage" else "/en/homepage/", page.links)
+                with self.assertRaisesRegex(ValueError, "hreflang"):
+                    search.check_page(search.Page(raw.replace('hreflang="zh-CN"', 'hreflang="fr"')),
+                                      search.ORIGIN + f"/en/{name}/")
+
+            guide = site / "en/docs/index.html"
+            original = guide.read_text()
+            guide.write_text(original.replace("Quick start", "First steps"))
+            search.build(site, payload, sitemap)
+            self.assertEqual(json.loads(payload.read_text())["submission"]["urlList"],
+                             [search.ORIGIN + "/en/docs/"])
+            guide.write_text(original)
 
             homepage = site / "homepage/index.html"
             initial_html = homepage.read_text()
+            icon_link = '<link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">'
+            for html in (editor_html, initial_html):
+                self.assertIn(icon_link, html.split("</head>")[0])
+            icon = (site / "favicon-96x96.png").read_bytes()
+            self.assertEqual(icon[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(unpack(">II", icon[16:24]), (96, 96))
+            site_name = json.loads("".join(editor.ld))
+            self.assertEqual((site_name["@type"], site_name["name"], site_name["url"]),
+                             ("WebSite", "Lineae", search.ORIGIN + "/"))
             self.assertIn("?v=" + first_sha, initial_html)
             homepage.write_text(initial_html.replace("?v=" + first_sha, "?v=" + "b" * 40))
             search.build(site, payload, sitemap)

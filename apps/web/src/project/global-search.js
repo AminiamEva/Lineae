@@ -39,17 +39,10 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
   panel.hidden = true;
   panel.setAttribute('aria-label', t('搜索项目', 'Search project'));
 
-  const head = document.createElement('div');
-  head.className = 'project-search-head';
-  const title = document.createElement('strong');
-  title.className = 'project-search-title';
-  title.textContent = t('搜索', 'Search');
   const closeButton = document.createElement('button');
   closeButton.type = 'button';
   closeButton.className = 'project-search-close';
   closeButton.textContent = '×';
-  head.append(title, closeButton);
-  placeWindowClose(closeButton);
 
   const form = document.createElement('form');
   form.className = 'project-search-form';
@@ -62,7 +55,8 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.className = 'project-search-submit';
-  form.append(input, submit);
+  form.append(closeButton, input, submit);
+  placeWindowClose(closeButton);
 
   const options = document.createElement('div');
   options.className = 'project-search-options';
@@ -87,7 +81,7 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
   const results = document.createElement('div');
   results.className = 'project-search-results';
   results.setAttribute('role', 'region');
-  panel.append(head, form, options, status, results);
+  panel.append(form, options, status, results);
   document.body.append(panel);
 
   let currentQuery = '';
@@ -267,7 +261,6 @@ export function installGlobalSearch({ toggle, sessions, getProject, openFile, on
 
   function relocalize() {
     panel.setAttribute('aria-label', t('搜索项目', 'Search project'));
-    title.textContent = t('搜索', 'Search');
     submit.textContent = t('搜索', 'Search');
     input.placeholder = t('搜索项目…', 'Search project…');
     input.setAttribute('aria-label', t('搜索项目', 'Search project'));

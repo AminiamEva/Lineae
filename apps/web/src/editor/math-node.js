@@ -157,7 +157,7 @@ function navigateEmptyMathSlot(field, backward) {
   if (next) field.selection = { ranges: [next], direction: 'forward' };
 }
 
-function enterEmptyOperatorBody(field) {
+export function enterEmptyOperatorBody(field) {
   if (!caretCollapsed(field)) return;
   const model = field._mathfield?.model;
   const caret = model?.at(field.position);
@@ -451,7 +451,7 @@ function editedFieldValue(field, previous) {
     // After an edit MathLive reserializes a style as a braced group. Preserve
     // the author's original whole-field declaration. The root's source cache
     // is invalidated by the next model change, including inserting a sibling.
-    if (previous.startsWith('\\displaystyle ') && value.startsWith('{\\displaystyle ') &&
+    if ((defaultStyle==='applied'||previous.startsWith('\\displaystyle ')) && value.startsWith('{\\displaystyle') &&
         oldModel.root.body.length === 2 && oldModel.root.body[1].command === '\\displaystyle') {
       const source = unwrapBraces(value);
       oldModel.root.verbatimLatex = source;
@@ -459,7 +459,7 @@ function editedFieldValue(field, previous) {
     }
     return value;
   }
-  if (!value.trim() || value.includes('\\')) return value;
+  if (!value.trim() || /^\s*\{?\s*\\(?:display|text|script|scriptscript)style\b/.test(value)) return value;
   const selection = field.selection;
   const paths = selection.ranges.map(range => range.map(offset => mathPositionPath(oldModel, offset)));
   field.setAttribute('data-lineae-default-displaystyle','applied');
@@ -935,6 +935,9 @@ export const MathNode = Node.create({
       }
       field.addEventListener('lineae-close-math-command', finishBlur);
       field.addEventListener('compositionstart', () => enterEmptyOperatorBody(field), true);
+      field.addEventListener('paste', event => {
+        if (!event.defaultPrevented && event.clipboardData?.types.length) enterEmptyOperatorBody(field);
+      }, true);
       field.addEventListener('blur', event => {
         if (event.relatedTarget || leftDuringFocus) {
           pointerFocus++;
@@ -1196,10 +1199,20 @@ export const MathNode = Node.create({
           const model=field._mathfield?.model;
           if (!model) return;
           const caret=active ? model.at(field.position) : null;
-          field.toggleAttribute('data-empty-matrix-cell', Boolean(caret?.type==='first' &&
-            Array.isArray(caret.parentBranch) && caret.parent.branch(caret.parentBranch)?.length===1));
-          const ids=new Set();
+          const emptyCell=caret?.type==='first' && caretCollapsed(field) &&
+            Array.isArray(caret.parentBranch) && caret.parent.branch(caret.parentBranch)?.length===1;
+          const renderedCaret=emptyCell && root.querySelector('.ML__mtable .ML__caret');
+          field.toggleAttribute('data-empty-matrix-cell', Boolean(renderedCaret));
+          const ids=new Set(),operatorLetters=new Set();
           for (const atom of model.atoms) {
+            // Typed letters in a newly inserted operator lack the upright
+            // style MathLive sets on parse. Leave the authored LaTeX intact.
+            if(/^\\operatorname\*?$/.test(atom.command)){
+              for(const child of atom.body??[]){
+                if(child.id && !child.style?.variantStyle && /^[A-Za-z]$/.test(child.value))
+                  operatorLetters.add(String(child.id));
+              }
+            }
             if (bodyOperator(atom)) {
               if (atom.id) ids.add(String(atom.id));
               for (const child of atom.body ?? []) if (child.id) ids.add(String(child.id));
@@ -1207,9 +1220,10 @@ export const MathNode = Node.create({
           }
           // MathLive may replace these boxes on blur. Keep the semantic
           // operand addressable while CSS hides its editing highlight.
-          if (!ids.size && !hadOperands) return;
+          if (!ids.size && !hadOperands && !operatorLetters.size) return;
           hadOperands = ids.size > 0;
           for (const element of root.querySelectorAll('[data-atom-id]')) {
+            if(operatorLetters.has(element.dataset.atomId))element.classList.replace('ML__mathit','ML__cmr');
             element.toggleAttribute('data-lineae-integrand',ids.has(element.dataset.atomId));
           }
         };
@@ -1224,9 +1238,11 @@ export const MathNode = Node.create({
         const observer=new MutationObserver(rendered);
         observer.observe(root,{subtree:true,childList:true});
         field.addEventListener('focus', rendered);
+        field.addEventListener('blur', rendered);
         field.addEventListener('unmount',()=>{
           observer.disconnect();
           field.removeEventListener('focus', rendered);
+          field.removeEventListener('blur', rendered);
         },{once:true});
         rendered();
       });

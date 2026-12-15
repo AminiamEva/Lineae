@@ -1,0 +1,21 @@
+\chapter{Introduction}
+\label{chap:introduction}
+
+\section{Background}
+
+Industrial equipment and information systems continuously produce high-frequency time series. Anomaly detection aims to identify departures from normal patterns quickly, even without complete labels \cite{chandola2009anomaly}. Reconstruction methods such as autoencoders perform consistently on many benchmarks. However, their parameter counts and inference costs grow rapidly with input dimension, making deployment on edge devices difficult.
+
+\section{Related Work}
+
+Statistical methods detect distributional shifts within a sliding window. They are inexpensive but sensitive to nonstationary series \cite{ahmed2016handling}. Distance- and density-based methods measure how isolated a sample is in feature space. Reconstruction methods learn a compressed representation of normal patterns. Our approach belongs to this third group.
+
+\section{Contributions}
+
+We propose a lightweight reconstruction model with three main contributions:
+\begin{enumerate}
+  \item replace fully connected layers with grouped convolutions to reduce the parameter count while preserving the receptive field;
+  \item define a sliding-window score based on reconstruction error and analyze its computational cost;
+  \item compare the model with two baselines on three public datasets using precision, recall, and F1.
+\end{enumerate}
+
+The thesis has four chapters. Chapter~\ref{chap:method} introduces the method, Chapter~\ref{chap:experiment} presents the experiments, and the appendix gives a proof of the main theorem.

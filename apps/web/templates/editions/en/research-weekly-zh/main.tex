@@ -1,0 +1,65 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Week, sample, and measurement indicators are examples.
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[a4paper,top=19mm,bottom=22mm,left=23mm,right=23mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+
+\definecolor{ink}{HTML}{253551}
+\definecolor{pale}{HTML}{ECF0F7}
+\ctexset{section={format=\large\sffamily\bfseries\color{ink},
+  beforeskip=1.1em,afterskip=0.5em}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.26}
+\pagestyle{empty}
+
+\begin{document}
+
+{\small\sffamily\bfseries\color{ink} Lighting conditions and text readability\hfill November 9-13, 2026}\par
+{\Huge\bfseries Research Progress Report}\par
+{\small Project Phase\enspace Pre-experiment\qquad Presenter\enspace Research Assistant}\par
+\vspace{4pt}{\color{ink}\hrule height 0.75pt}
+
+\section*{Progress this week}
+
+This week, the first round of text readability pre-experiment was completed. All 12 participants read the same text under two different lighting conditions, and the order in which they read was predetermined. Six people were assigned to each lighting condition. The timer starts when the text appears and ends when the participant presses the end button. The original records, the text version, and the testing order have been archived for review next week.
+
+\section*{Results and Records}
+
+\begin{tabularx}{\linewidth}{@{}p{22mm}rrX@{}}
+\toprule
+\textbf{Illumination Level} & \textbf{Total Number of Records} & \textbf{Median Time Taken} & \textbf{Notes} \\
+\midrule
+ 200 Lux & 12 & 47 seconds & Record with interruption by notification, marked accordingly. \\
+500 Lux & 12 & 43 seconds & No interruption records. \\
+\bottomrule
+\end{tabularx}
+
+The current median is used to check the magnitude and timing process. Before formal comparison, the difference should be calculated by measuring twice for the same person, and the effect of practice should be checked in the order of the test.
+
+\section*{Issues to be Confirmed}
+
+There was 1 test under 200 Lux conditions that was interrupted by a device notification. The original timing is retained and the reason for the interruption is noted. It is necessary to determine whether this measurement should be repeated during the pre-experiment review, and the same treatment rules should be written in the next version of the procedure.
+
+\section*{Plans for Next Week}
+
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+\toprule
+\textbf{Date} & \textbf{Work and Deliverables} & \textbf{Responsible party} \\
+\midrule
+ November 16 & Review 24 records and submit a discrepancy table per person. & Data organization \\
+November 18 & Run a round of self-check after disabling notifications and update the test list. & Experiment execution \\
+November 20 & Discuss the handling of interruption records and the second round of sequential allocation. & Group leader \\
+\bottomrule
+\end{tabularx}
+
+\vspace{7pt}
+\setlength{\fboxsep}{7pt}
+\noindent\colorbox{pale}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \small\textbf{Archived with weekly reports}\quad Original time sheet, light meter verification table, text numbering and test order table.}}
+
+\end{document}

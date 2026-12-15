@@ -1,0 +1,148 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Generic example, units and individuals are fictional. All data is generated according to the given rules. Please compile twice.
+\documentclass[scheme=plain,UTF8,fontset=fandol,12pt,a4paper,openany,oneside]{ctexbook}
+\usepackage[inner=32mm,outer=28mm,top=28mm,bottom=28mm]{geometry}
+\usepackage{amsmath,booktabs,xcolor}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+\definecolor{indigo}{HTML}{253966}
+\ctexset{chapter={format=\centering\LARGE\bfseries\color{indigo},
+  beforeskip=6pt,afterskip=22pt},
+  section={format=\large\bfseries\raggedright}}
+\renewcommand{\arraystretch}{1.3}
+\setcounter{tocdepth}{1}
+\begin{document}
+\begin{titlepage}
+\noindent Graduate School, Haiyu University\hfill Subject Code\quad 0714\par
+\noindent{\color{indigo}\rule{\linewidth}{2pt}}
+\vspace{28mm}
+\begin{center}
+{\LARGE Master's Thesis\par}
+\vspace{19mm}
+{\color{indigo}\Huge\bfseries Research on Rolling Prediction Errors in\par}
+\medskip
+{\color{indigo}\Huge\bfseries Short-Term Demand Surge\par}
+\bigskip
+\vspace{30mm}
+\begin{tabular}{@{}rl@{}}
+Applicant & Liang Wenxi \\
+Student ID & 202301062 \\
+Subject & Statistics \\
+Research Direction & Time Series Analysis \\
+Supervisor & Professor Ji Haiqing \\
+Applying for a Master's Degree & Master of Science \\
+\end{tabular}
+\end{center}
+\vfill
+\noindent School of Statistics and Data Science \hfill May 2026
+\end{titlepage}
+\frontmatter
+\chapter{Abstract}
+A lunch counter receives an unusually large order. How many meals should it prepare tomorrow? We compare forecasts based on the mean and the median of the previous three days. Each simulated series begins at twelve meals per day and rises to thirty. We vary the duration of the surge while holding the forecast horizon fixed at six days.
+
+The median reduces mean absolute error from six meals to three for a one-day surge. For a two-day surge the mean performs better, with an error of ten meals against twelve. When demand stays high, the rules incur equal total absolute error but reach the new level on different days. The timing of the return to baseline explains the change in ranking.
+
+\medskip
+\noindent\textbf{Keywords}\quad rolling forecast, moving median, surge duration
+\tableofcontents
+
+\mainmatter
+\chapter{Research Problem and Experimental Design}
+\section{Duration of Short-Term Increases}
+Record the daily order volume after each window closes, and estimate the number of meals to prepare the next day. Temporary group meals may only be ordered for one day, or for consecutive days. The difference between these two situations cannot be seen in the records when the first large order appears. The change will only be reflected in the historical window after one day.
+
+The original window was based on the average order volume over the past three days. This study uses this algorithm as a benchmark, and investigates whether using the median can reduce the impact of single large orders. To isolate the effect of duration, three control sequences with no other fluctuations were set, and all orders can be recorded, without being affected by being sold out.
+
+\section{Common Comparison Conditions}
+Record the order volume on day $t$ as $y_t$. The order volume for the first 3 days is 12, and it increases to 30 from the 4th day. Table ~\ref{tab:design} shows the actual demand for all days to be predicted. The continuous group only describes the situation within the observation period, and does not make any assumptions about the demand after the 9th day.
+
+\begin{table}[ht]
+\centering
+\caption{Demand Trajectory (in servings) for the Three Experimental Groups}\label{tab:design}
+\begin{tabular*}{.96\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+ Group & 4th Day & 5th Day & 6th Day & Day 7 & Day 8 & Day 9 \\
+\midrule
+ Single-day group & 30 & 12 & 12 & 12 & 12 & 12 \\
+Double-day group & 30 & 30 & 12 & 12 & 12 & 12 \\
+Continuous group & 30 & 30 & 30 & 30 & 30 & 30 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{Evaluation range}
+Each day, only one prediction is made, and the actual order quantity observed in the next calculation is used. The six prediction days cover the complete three-day window required after the double-day group returns to normal. The study also records the daily deviations and the average error over the entire observation period to avoid the average masking the adjustment process.
+
+\chapter{Rolling rules and error decomposition}
+\section{Prediction function}
+For $4\leq t\leq9$, both methods use the same three historical observations. $M$ and $D$ represent the mean and median methods, respectively, and their predictions are
+\begin{align}
+ M_t &= (y_{t-3}+y_{t-2}+y_{t-1})/3, \\
+ D_t &= \operatorname{median}(y_{t-3},y_{t-2},y_{t-1}).
+\end{align}
+If there are $k$ high-demand days in the window, the mean is $12+6k$. The median only has two possible values, taking 12 when $k$ is not greater than 1, and 30 otherwise. This allows the changes in the two predictions to be attributed to the timing of high-demand days entering and leaving the window.
+
+\section{Shortage and surplus}
+Let $F_t$ represent the amount prepared according to a given rule, with $x_+=\max(x,0)$ representing the positive and negative parts. Define the total shortage $U$ and total surplus $V$ over six days, and then calculate the average absolute error between them:
+\begin{equation}\label{eq:loss}
+ U=\sum_{t=4}^{9}(y_t-F_t)_+,\qquad
+ V=\sum_{t=4}^{9}(F_t-y_t)_+,\qquad
+ L=\frac{U+V}{6}.
+\end{equation}
+Both error directions have the same weight in equation \eqref{eq:loss}. The values of $U$ and $V$ are saved, and the index can be recalculated when the shortage is more important.
+
+\section{The turning point of the double-day group}
+The 6th window contains two days with high demand, with the median just rising to 30, while actual demand has already fallen to 12. The 7th window still has two high values, and this discrepancy will repeat once. The mean method gives 24 for both days, with a daily shortage of 6 units. Detailed daily results are in Appendix.~\ref{app:detail}.
+
+\chapter{Comparison Results and Conclusions}
+\section{Error Summary}
+Table ~\ref{tab:result} summarizes the results according to equation ~\eqref{eq:loss}. In the daily group, the median method avoided consecutive three days of high values after a peak. In the two-day group, the median method lagged behind in both the upward and downward phases.
+
+\begin{table}[ht]
+\centering
+\caption{Six-day totals and mean daily error (portions)}\label{tab:result}
+\begin{tabular*}{.92\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+ Group & Methods & Shortfall $U$ & Surplus $V$ & Daily error $L$ \\
+\midrule
+ One day & Mean & 18 & 18 & 6 \\
+     & Median & 18 & 0 & 3 \\
+\addlinespace
+ Two days & Mean & 30 & 30 & 10 \\
+     & Median & 36 & 36 & 12 \\
+\addlinespace
+ Sustained & Mean & 36 & 0 & 6 \\
+     & Median & 36 & 0 & 6 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{Breaking a tie}
+For sustained demand, the mean gives shortfalls of $(18,12,6,0,0,0)$. The median gives $(18,18,0,0,0,0)$. The median meets demand by day 6, one day sooner than the mean. On day 5, however, the mean provides six more portions.
+
+\section{Scope and limitations}
+Within the given three-day window, sustained high demand for one or two days will change the order of the two algorithms. The duration is unknown at the time of the initial order, so it cannot be directly selected based on subsequent grouping. In practice, order booking information must also be introduced, and the prediction results should be independently verified by date. The sequence presented in this paper is only for explaining the sources of error.
+\appendix
+\chapter{Daily calculation for the double-day group}\label{app:detail}
+The first three columns show the actual values from the previous day, followed by the actual order quantity for the current day. The last two columns show the difference between the prediction and the actual value, with negative values indicating overstocking and positive values indicating understocking.
+
+\begin{center}
+\begin{tabular}{@{}clrrrrr@{}}
+\toprule
+ Daily Schedule & Historical Window & $y_t$ & $M_t$ & $D_t$ & $M_t-y_t$ & $D_t-y_t$ \\
+\midrule
+4 & 12,12,12 & 30 & 12 & 12 & $-18$ & $-18$ \\
+5 & 12,12,30 & 30 & 18 & 12 & $-12$ & $-18$ \\
+6 & 12,30,30 & 12 & 24 & 30 & 12 & 18 \\
+7 & 30,30,12 & 12 & 24 & 30 & 12 & 18 \\
+8 & 30,12,12 & 12 & 18 & 12 & 6 & 0 \\
+9 & 12,12,12 & 12 & 12 & 12 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The sum of the two deviations is zero. After taking the absolute value of each item and adding them, the results are 60 and 72, which, when divided by 6, give the results for the double-day group as shown in Table~\ref{tab:result}.
+
+\section*{Additional tests}
+If the sample size is halved, the scoring method is changed to $(2U+V)/6$. When applied to the double-day group data, the mean method yields a value of 15, while the median method yields a value of 18. This adjustment only changes the error weighting, prediction rules, and daily records remain unchanged.
+\end{document}

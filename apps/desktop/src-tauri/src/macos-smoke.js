@@ -81,6 +81,18 @@ async function verifyMacWindowMotion(desktopWindow) {
   });
 }
 
+async function verifyMacCaption(invoke, caption, ...controls) {
+  const centers = [caption, ...controls].map(element => {
+    const {top, height} = element.getBoundingClientRect();
+    return top + height / 2;
+  });
+  const height = await invoke('macos_titlebar_height');
+  const center = height / 2;
+  if (height <= 0 || centers.some(value => Math.abs(value - center) > .5)) {
+    throw new Error(`macOS caption centers differ: close button ${center}px, UI ${centers.join(', ')}px`);
+  }
+}
+
 window.addEventListener('load', async () => {
   try {
     if(location.protocol!=='tauri:'&&location.hostname!=='tauri.localhost'){
@@ -95,15 +107,41 @@ window.addEventListener('load', async () => {
     }
     const back = document.querySelector('#start-page[open] [data-start-action=back]');
     if (!back) throw new Error('the packaged start page did not open');
+    const startPage = back.closest('#start-page');
+    const startCaption = startPage.querySelector('.start-identity');
+    const initialHeight = startCaption.getBoundingClientRect().height;
     const {isMac,windowControls:desktopWindow}=window.lineaeDesktop;
+    const invoke = window.__TAURI__.core.invoke;
     if(!isMac&&!document.querySelector('#start-page[open] [data-window-action=close]')){
       throw new Error('the start page has no window controls');
     }
-    back.click();
+    if (isMac) {
+      await verifyMacCaption(invoke, startCaption, startCaption.querySelector('.start-caption-title'));
+      if (getComputedStyle(startCaption).backgroundColor !== getComputedStyle(startPage.querySelector('.start-rail')).backgroundColor) {
+        throw new Error('the Start Page caption and sidebar use different backgrounds');
+      }
+    }
+    const catalog = await fetch('templates/projects/catalog.json');
+    if (!catalog.ok || !(await catalog.json()).templates.length) throw new Error('Missing external template catalog');
+    const template = await fetch('templates/bare-report-xetex.tex');
+    if (!template.ok || !(await template.text()).includes('\\documentclass')) throw new Error('Missing external TeX template');
+    const create = startPage.querySelector('footer [data-start-action=blank]');
+    if (!create) throw new Error('the start page has no blank document action');
+    const closed = new Promise(resolve => startPage.addEventListener('close', resolve, {once:true}));
+    create.click();
+    await closed;
     const caption=document.querySelector('.desktop-titlebar');
     const title=caption?.querySelector('.desktop-file-title:has(+ .ribbon-tab-row) .desktop-document-title');
     if(!title||!caption.querySelector('.ribbon-tabs')||await desktopWindow.isDecorated()!==isMac){
       throw new Error('the ribbon is not integrated with the desktop title bar');
+    }
+    for (let frame = 0; frame < 4; frame++) {
+      const height = caption.getBoundingClientRect().height;
+      if (initialHeight <= 0 || Math.abs(height - initialHeight) > .5) {
+        throw new Error(`new document caption changed from ${initialHeight}px to ${height}px before resize`);
+      }
+      if (isMac) await verifyMacCaption(invoke, caption, title, caption.querySelector('.ribbon-tab-row'));
+      await new Promise(resolve => requestAnimationFrame(resolve));
     }
     // Linux smoke runs under Xvfb without a window manager.
     if(/^Win/.test(navigator.platform)){
@@ -131,13 +169,40 @@ window.addEventListener('load', async () => {
     } else if (!customElements.get('math-field')) {
       throw new Error('MathLive did not load');
     }
+    if (isMac && !nativeWorkspace) {
+      const editor = document.querySelector('.ProseMirror').editor;
+      const paste = document.querySelector('.rb-large[data-en-title="Paste"]');
+      const read = window.lineaeDesktop.readClipboard;
+      let reads = 0;
+      // Exercise the native IPC without inserting the user's clipboard into the test document.
+      window.lineaeDesktop.readClipboard = async () => {
+        const data = await read();
+        if (typeof data.text !== 'string' || typeof data.html !== 'string') throw new Error('Invalid clipboard response');
+        reads++;
+        return {text:'Lineae paste check', html:'<strong>Lineae paste check</strong>'};
+      };
+      try {
+        editor.commands.focus('end');
+        const previous = editor.getText();
+        paste.click();
+        const deadline = performance.now() + 3000;
+        while (!editor.getText().endsWith('Lineae paste check') && performance.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        if (reads !== 1 || !editor.getHTML().includes('<strong>Lineae paste check</strong>')) {
+          throw new Error('One ribbon click did not paste formatted content through the Mac clipboard');
+        }
+        if (!editor.commands.undo() || editor.getText() !== previous) throw new Error('Cannot undo ribbon paste');
+      } finally {
+        window.lineaeDesktop.readClipboard = read;
+      }
+    }
     const fonts = await document.fonts.load('10pt "Latin Modern Roman"', 'Lineae');
     if (!fonts.length) throw new Error('the packaged Latin Modern font did not load');
     const symbols = await fetch('assets/tikz-symbols.svg');
     if (!symbols.ok || !(await symbols.text()).includes('<svg')) {
       throw new Error('the packaged symbol library did not load');
     }
-    const invoke = window.__TAURI__.core.invoke;
     const rejection = await invoke('write_tex', {
       path: window.__LINEAE_SMOKE_UNAUTHORIZED_PATH__,
       contents: '',
@@ -174,15 +239,11 @@ window.addEventListener('load', async () => {
     if (await desktopWindow.title() !== 'Lineae - smoke.tex') throw new Error('saved window title not applied');
     if (isMac) {
       await verifyMacWindowMotion(desktopWindow);
-      const height = await invoke('macos_titlebar_height');
-      const row = caption.getBoundingClientRect();
-      const titleBounds = title.getBoundingClientRect();
-      const buttonCenter = height / 2;
-      const rowCenter = row.top + row.height / 2;
-      const titleCenter = titleBounds.top + titleBounds.height / 2;
-      if (height <= 0 || Math.abs(rowCenter - buttonCenter) > .5 || Math.abs(titleCenter - buttonCenter) > .5) {
-        throw new Error(`macOS title bar centers differ: buttons ${buttonCenter}px, row ${rowCenter}px, title ${titleCenter}px`);
-      }
+      await verifyMacCaption(invoke, caption, title, caption.querySelector('.ribbon-tab-row'));
+      const ribbon = caption.closest('.ribbon');
+      const panel = ribbon.querySelector(':scope > .tools:not([hidden])');
+      const gap = panel?.getBoundingClientRect().top - caption.getBoundingClientRect().bottom;
+      if (!(gap >= 0 && gap <= 5)) throw new Error(`macOS title bar to command panel gap is ${gap}px`);
     }
     document.title = 'Lineae smoke: ok';
   } catch (error) {

@@ -1,0 +1,39 @@
+% !TEX program = lualatex
+% Lineae project template · Multi-file thesis · CC0-1.0
+% Build: lualatex → bibtex → lualatex → lualatex
+\documentclass[scheme=plain,UTF8,12pt,a4paper,fontset=fandol,openany]{ctexbook}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{definition}[theorem]{Definition}
+\renewcommand{\proofname}{Proof}
+
+\title{Lightweight Anomaly Detection for Time Series}
+\author{Ming Li\\ School of Computing, Example University\\ Supervisor: Professor Hua Wang}
+\date{June 2026}
+
+\begin{document}
+
+\frontmatter
+\maketitle
+\tableofcontents
+
+\mainmatter
+\include{chapters/ch1-introduction}
+\include{chapters/ch2-method}
+\include{chapters/ch3-experiment}
+
+\appendix
+\include{chapters/appendix-a}
+
+\backmatter
+\bibliographystyle{unsrt}
+\bibliography{refs}
+
+\end{document}

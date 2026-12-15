@@ -1,18 +1,19 @@
+import {displayEnvironment} from '../../latex/math-environments.mjs';
 import {serialize} from './latex-codec.js';
 import {mathSpan} from '../../latex/math-delimiters.mjs';
 import {groupEnd} from '../../latex/source-structure.mjs';
-import {ignoredInlineLayoutAt} from '../../latex/inline.mjs';
+import {ignoredInlineLayoutAt,footnoteAt,textCommands} from '../../latex/inline.mjs';
 
 // Map only source tokens whose rendered spelling can be checked against the
 // entire old paragraph. Offsets inside a rewritten TeX token have no owner.
 // A comment has two source boundaries at the same visible text position.
 export function proseSpelling(raw,target,children=[]) {
   if(!target)return null;
-  const map=[0],comments=[],italic=[],protectedRanges=[];
+  const map=[0],comments=[],wrappers=[],protectedRanges=[];
   const atoms=children.filter(n=>n.type!=='text').map(serialize);
   if(atoms.some(a=>!a))return null;
   let normalized='', nextAtom=0,match;
-  const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r?\n|$)|\r?\n[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
+  const tokens=/\\(?:noindent|indent)(?![A-Za-z])(?:\{\}[ \t]*|[ \t]*(?:(?:\r\n?|\n)[ \t]*)?)|\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r\n?|\n|$)|(?:\r\n?|\n)[ \t]*|[^\\%{}$\r\n\u00a0§¶•…–—‘’“”®™©]+|[\s\S]/gu;
   while((match=tokens.exec(raw))){
     const {index}=match;
     let token=match[0],end=tokens.lastIndex;
@@ -20,13 +21,18 @@ export function proseSpelling(raw,target,children=[]) {
     // Preserve formulas, references and other unchanged inline nodes verbatim.
     // Their contents can use the same commands as prose with different meaning.
     const atom=atoms[nextAtom];
-    const physicalAtom=atom==='\\\\\n' && token==='\\\\' ?
-      /^\\\\(?:[ \t]*\r?\n)?/.exec(raw.slice(index))[0] : atom;
+    let physicalAtom=atom;
+    if(atom==='\\\\\n' && /^(?:\\\\|\\newline|\\linebreak)$/.test(token)){
+      physicalAtom=/^(?:\\\\(?:\[[^\]]*\])?|\\(?:newline|linebreak)(?![A-Za-z]))[ \t]*(?:\r\n?|\n)?/.exec(raw.slice(index))?.[0];
+    }else if(/^\\(?:table)?footnote$/.test(token)){
+      const note=footnoteAt(raw.slice(index));
+      if(note && note.source.replace(/^(\\[A-Za-z]+)[ \t]*/,'$1')===atom)physicalAtom=note.source;
+    }
     if(physicalAtom && raw.startsWith(physicalAtom,index)){
       token=physicalAtom;
       value=atom;
       end=tokens.lastIndex=index+token.length;
-      protectedRanges.push({from:index,to:end});
+      protectedRanges.push({from:index,to:end,atom:true});
       nextAtom++;
     }else if(token[0]==='%'){
       const last=comments.at(-1);
@@ -37,6 +43,13 @@ export function proseSpelling(raw,target,children=[]) {
     }else if(/^\\(?:noindent|indent)(?![A-Za-z])/.test(token) &&
              !normalized.trim() && target.startsWith(token.match(/^\\[A-Za-z]+/)[0]+' ')){
       value=token.match(/^\\[A-Za-z]+/)[0]+' ';
+    }else if(token[0]==='\\' && Object.hasOwn(textCommands,token.slice(1))){
+      // The importer records a textCommand mark and the codec adds {} even
+      // when the author used delimiter space or punctuation. Own that
+      // delimiter with the command, never with the next editable word.
+      value=token+'{}';
+      token+=/^(?:\{\}|[ \t]+)/.exec(raw.slice(end))?.[0]??'';
+      end=tokens.lastIndex=index+token.length;
     }else if(token[0]==='\\' && ignoredInlineLayoutAt(token)){
       const ignored=ignoredInlineLayoutAt(raw.slice(index));
       if(!ignored)return null;
@@ -45,11 +58,13 @@ export function proseSpelling(raw,target,children=[]) {
       map[normalized.length]=end;
       continue;
     }else if(/^[\r\n]/.test(token))value=' ';
-    else if(/^\\(?:emph|textsl|textit)$/.test(token) && raw[end]==='{'){
+    else if(/^\\(?:textbf|textit|emph|textsl|sout|underline)$/.test(token)&&/^[ \t]*\{/.test(raw.slice(end))){
+      value=/^\\(?:emph|textsl)$/.test(token)?'\\textit':token;
+      token+=/^[ \t]*/.exec(raw.slice(end))[0];
+      end=tokens.lastIndex=index+token.length;
       const close=groupEnd(raw,end);
       if(close<0)return null;
-      italic.push({from:end+1,to:close-1,command:token});
-      value='\\textit';
+      wrappers.push({from:end+1,to:close-1,canonical:value,command:token});
     }else if(/^[\u00a0§¶•…–—‘’“”®™©]$/u.test(token))value=serialize({type:'text',text:token});
     const position=normalized.length;
     normalized+=value;
@@ -59,7 +74,7 @@ export function proseSpelling(raw,target,children=[]) {
   if(nextAtom!==atoms.length)return null;
   const start=normalized.indexOf(target);
   if(start<0 || normalized.slice(0,start).trim() || normalized.slice(start+target.length).trim())return null;
-  return {prose:true,canonicalBody:target,map,start,comments,italic,protectedRanges};
+  return {prose:true,canonicalBody:target,map,start,comments,wrappers,protectedRanges};
 }
 
 // MathLive normalizes a field's outer whitespace on the first edit. Retain
@@ -67,10 +82,9 @@ export function proseSpelling(raw,target,children=[]) {
 export function mathSpelling(raw,nodes){
   if(nodes.length!==1||nodes[0].type!=='mathBlock')return null;
   const node=nodes[0],source=raw.trim(),open=node.attrs.delimiter??'\\[';
-  // Numbered align owns its complete environment. Patch only those bytes;
-  // serializing the document here would reformat untouched neighboring prose.
-  if (!node.attrs.delimiter && /^\\begin\{align\}/.test(source) &&
-      source.endsWith('\\end{align}') && source === node.attrs.latex.trim()) {
+  // A source-backed alignment owns its complete environment. Patch only
+  // those bytes, including alignat's row separators, comments and arguments.
+  if (!node.attrs.delimiter && displayEnvironment(source) && source === node.attrs.latex.trim()) {
     return {math:true,latex:source,start:raw.length-raw.trimStart().length};
   }
   if(open==='equation'||open==='equation*'){

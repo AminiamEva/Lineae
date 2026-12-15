@@ -155,6 +155,20 @@ export function documentNumbers(doc){
  doc.descendants((node,position,parent)=>{
   restoreScopes(parent);
   restoreListScopes(position);
+  if(node.type.name==='matterStart'){
+   // memoir's matter commands counterwithin/counterwithout figure and table;
+   // article option never adds the prefix and back matter zeroes both
+   // (memoir.cls:2729-2742, 2761-2778). Equation keeps its chapter prefix.
+   const kind=node.attrs.matter||'main';
+   if(profile.memoir&&!profile.memoir.article){
+    if(kind==='main'){profile.resets.figure='chapter';profile.resets.table='chapter';}
+    else{
+     profile.resets.figure=null;profile.resets.table=null;
+     if(kind==='back'){counters.figure=0;counters.table=0;}
+    }
+   }
+   return false;
+  }
   if(LIST_CONTAINER_TYPES.has(node.type.name)){
    const variant=node.attrs?.listVariant;
    const ref=node.attrs?.enumitem?.ref??null;

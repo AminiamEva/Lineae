@@ -498,14 +498,14 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.type('rj');
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj',null,{timeout:60000});
-    const match=/rj!\s+\\strut\{\}\s+\\strut\{\}\s+(?<edited>rj)(?=\s+2)/d.exec(liveSource);
+    const match=/rj!\\par\s+\\strut\{\}\\par\s+\\strut\{\}\\par\s+(?<edited>rj)(?=\s+2)/d.exec(liveSource);
     assert.ok(match,'The new rj and the following paragraph both survive source writeback');
     const blankAt=match.index+match[0].indexOf('\\strut{}');
     const firstBlankByte=Buffer.byteLength(liveSource.slice(0,blankAt));
     const blankOwners=published.spans.filter(span=>{
       const body=Buffer.from(liveSource).subarray(span.range.start,span.range.end).toString().trim();
       return span.range.end>firstBlankByte && span.range.start<Buffer.byteLength(liveSource.slice(0,match.indices.groups.edited[0])) &&
-        body==='\\strut{}';
+        body==='\\strut{}\\par';
     });
     assert.equal(blankOwners.length,2);
     const blankRows=blankOwners.map(span=>published.placements.find(p=>p.par_id===span.id)?.fragments[0]);
@@ -562,7 +562,7 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj',null,{timeout:60000});
     assert.equal(await doc.evaluate(el=>[...el.querySelectorAll('p')].filter(p=>p.textContent==='rj').length),initialCount+1);
-    assert.match(liveSource,/\\section\{\}\s+rj\s+2/);
+    assert.match(liveSource,/\\section\{\}\\par\s+rj\s+2/);
     assert.equal(await page.locator('.native-rich-caret').count(),1);
     assert.equal(await page.locator('.native-pending-prose,.native-draft-mask').count(),0);
     const saved=liveSource;
@@ -576,7 +576,7 @@ async function testDesktopDocument(browser, origin, initial) {
     },beforeReload,{timeout:60000});
     assert.equal(seen.at(-1).command,'native_tex_open','Opening a file creates an isolated host session');
     assert.equal(liveSource,saved,'Reopened source matches the saved bytes');
-    const restored=await paperPoint('rj!');
+    const restored=await paperPoint('rj!\\par');
     await page.mouse.click(restored.x,restored.y);
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$from.parent.textContent==='rj!',null,{timeout:15000});
@@ -587,7 +587,7 @@ async function testDesktopDocument(browser, origin, initial) {
     await expect.poll(()=>page.locator('#native-tex-preview').getAttribute('data-split')).toBeNull();
     // Returning from Split can move the canvas and reset the scroll position.
     // Use a canvas-relative click so Playwright waits for a stable target.
-    const again=paperGlyph('rj!');
+    const again=paperGlyph('rj!\\par');
     await again.canvas.scrollIntoViewIfNeeded();
     const canvasBox=await again.canvas.boundingBox();
     assert.ok(canvasBox,'The target native canvas must be visible');
@@ -626,7 +626,7 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       !document.querySelector('.native-pending-prose') &&
       document.querySelector('.ProseMirror').editor.state.selection.$head.parent.textContent==='X中Y beta',null,{timeout:60000});
-    assert.match(liveSource,/rj! alpha\s+X中Y beta/);
+    assert.match(liveSource,/rj! alpha\\par\s+X中Y beta/);
     const beforeUndo=liveSource;
     const typedRevision=revision;
     let undos=0;
@@ -664,13 +664,13 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.press('Enter');
     await expect.poll(()=>paintedSourceAfter(beforeWrappedBreak),{timeout:60000,
       message:'Enter alone preserves the original physical lines and inserts a paragraph separator'}).toBe(
-        file.replace('alpha beta','alpha\r\n\r\n beta'));
+        file.replace('alpha beta','alpha\\par\r\n\r\n beta'));
     await page.keyboard.type('X');
     await cdp.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
     await cdp.send('Input.insertText',{text:'中'});await page.keyboard.type('Y');
     await page.waitForFunction(()=>document.querySelector('main.native-ink-confirmed') &&
       document.querySelector('.ProseMirror').editor.state.selection.$head.parent.textContent==='X中Y beta gamma two words end',null,{timeout:60000});
-    assert.equal(liveSource,file.replace('alpha beta','alpha\r\n\r\nX中Y beta'),'Physical source lines and original emphasis survive a typed split');
+    assert.equal(liveSource,file.replace('alpha beta','alpha\\par\r\n\r\nX中Y beta'),'Physical source lines and original emphasis survive a typed split');
     await page.keyboard.press('End');
     await page.keyboard.press('Shift+Home');
     assert.deepEqual(await doc.evaluate(el=>{
@@ -743,19 +743,20 @@ async function testDesktopDocument(browser, origin, initial) {
     }
     console.log('Heading and CJK paragraphs: draft to real glyph origin at 144%',JSON.stringify(displacement));
     assert.ok(displacement.every(v=>v.x<=2 && v.y<=2 && v.indent<=2),JSON.stringify(displacement));
-    const paperBehindToolbar=await page.evaluate(()=>{
+    const scrollStartsBelowToolbar=await page.evaluate(()=>{
       const panel=document.querySelector('#native-tex-preview');
       const ribbon=document.querySelector('header .ribbon');
       const bar=ribbon.getBoundingClientRect(),sheet=panel.querySelector('[data-native-page]');
-      const top=panel.scrollTop;
+      const top=panel.scrollTop, initialTop=sheet.getBoundingClientRect().top;
       panel.scrollTop+=sheet.getBoundingClientRect().top-bar.bottom+32;
       const box=sheet.getBoundingClientRect();
       const layers=document.elementsFromPoint((box.left+box.right)/2,bar.bottom-4);
       const ribbonIndex=layers.indexOf(ribbon),paperIndex=layers.findIndex(el=>sheet.contains(el));
       panel.scrollTop=top;
-      return ribbonIndex>=0 && paperIndex>ribbonIndex;
+      return ribbonIndex>=0 && paperIndex<0 && box.top<initialTop &&
+        panel.getBoundingClientRect().top>=bar.bottom-1;
     });
-    assert.ok(paperBehindToolbar,'The scrolling Lua sheet passes behind the floating ribbon');
+    assert.ok(scrollStartsBelowToolbar,'The native scroll viewport starts below the toolbar and clips the scrolling sheet');
     await doc.press('ControlOrMeta+a');
     await expect.poll(()=>doc.evaluate(el=>el.editor.state.selection.$from.index(0)!==el.editor.state.selection.$to.index(0))).toBe(true);
     await expect.poll(()=>page.locator('[data-native-page="1"] .native-rich-range').count()).toBeGreaterThan(0);
@@ -993,8 +994,8 @@ async function testDesktopDocument(browser, origin, initial) {
     await page.keyboard.type('\\sqrt');
     await page.keyboard.press('Enter');
     await page.keyboard.type('z');
-    assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\sqrt{z}');
-    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain(inlinePrefix+'$\\sqrt{z}$');
+    assert.equal(await doc.locator('.math-inline math-field').evaluate(field=>field.value),'\\displaystyle\\sqrt{z}');
+    await expect.poll(()=>paintedSourceAfter(beforeErase),{timeout:60000}).toContain(inlinePrefix+'$\\displaystyle\\sqrt{z}$');
     await freshPage();
     await page.keyboard.type('rj');
     await page.keyboard.press('Enter');
@@ -1010,7 +1011,7 @@ async function testDesktopDocument(browser, origin, initial) {
     assert.deepEqual(await doc.evaluate(el=>el.editor.state.doc.content.content.map(p=>
       [p.textContent,p.attrs.blankLine])),[['',true],['',true],['',true],['suffix',false]]);
     await expect.poll(()=>paintedSourceAfter(beforeLeadingLines),{timeout:60000}).toMatch(
-      /(?:\\strut\{\}\s+){3}suffix/);
+      /(?:\\strut\{\}\\par\s+){3}suffix/);
     const marksToggle=page.locator('.rb-marks');
     const ends=sheet.locator('.native-blank-marks .native-rich-endmark:visible');
     if(await marksToggle.getAttribute('aria-pressed')!=='true')await marksToggle.click();

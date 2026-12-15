@@ -87,7 +87,7 @@ async function measureHybridTyping() {
     await until(()=>document.querySelector('.cm-content')?.innerText.includes('next line'),'Authored TeX source');
     const source=document.querySelector('.cm-content').innerText;
     const body=source.split('\\begin{document}')[1].split('\\end{document}')[0].trim();
-    same(body.split(/\s*\n\s*/u),expected.map(line=>line || '\\strut{}'));
+    same(body.split(/\s*\n\s*/u),expected.map((line,i)=>(line || '\\strut{}')+(i+1<expected.length?'\\par':'')));
     assert(Object.values(metrics).every(n=>n<=2),'Same-line displacement exceeded 2 CSS pixels: '+
       JSON.stringify({metrics,samples:samples.slice(-30)}));
     return metrics;

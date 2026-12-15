@@ -24,6 +24,12 @@ export function includeEmptyParagraphs(blocks,index,parsed,text,doc) {
     return doc.content.length;
   }
   const owner = blocks.findLast(block => block.count > 0);
+  if(owner && /\\par\s*$/.test(text.slice(owner.to,text.length-parsed.end.length)) && tail.length===1){
+    const at=text.length-parsed.end.length;
+    blocks.push({from:at,to:at,index,count:1,raw:'',editable:true,typingGap:true,
+      emptyPrefix:'',emptySuffix:'',snapshot:JSON.stringify(tail)});
+    return doc.content.length;
+  }
   if (!owner?.editable&&!owner?.tableCells&&!owner?.tikz) {
     // The editor adds a typing paragraph after a terminal display or table.
     // It owns no source bytes and must not make the preceding block editable.
@@ -32,6 +38,9 @@ export function includeEmptyParagraphs(blocks,index,parsed,text,doc) {
     blocks.push({from:at,to:at,index,count:tail.length,raw:'',editable:false,snapshot:JSON.stringify(tail)});
     return doc.content.length;
   }
+  // A heading never owns the following typing line. Let sourceProjection
+  // assign each such line its own insertion point between separators.
+  if(doc.content[index-1]?.type==='heading')return index;
   owner.count += tail.length;
   owner.snapshot = JSON.stringify(doc.content.slice(owner.index,owner.index + owner.count));
   return doc.content.length;
@@ -45,6 +54,32 @@ export function blockWhitespace(raw) {
   return [leading,raw.slice(leading.length).match(/\s*$/)[0]];
 }
 
+// The importer also splits a single physical block at each top-level \par.
+// Keep the command and its delimiter out of both neighbouring paragraphs.
+// Nested groups and commands in comments are handled by sourceStructure.
+function explicitParagraphs(block,nodes){
+  if(!block.raw.includes('\\par')||nodes.some(n=>n.type!=='paragraph'))return null;
+  const breaks=[...sourceStructure(block.raw)].filter(t=>t.topLevel&&t.value==='\\par');
+  if(breaks.length!==nodes.length-1)return null;
+  let start=0;
+  const owners=[];
+  for(const [i,node] of nodes.entries()){
+    const index=block.index+i,stop=breaks[i]?.index??block.raw.length;
+    const raw=block.raw.slice(start,stop),body=serialize(node).slice(0,-2);
+    const placeholder=raw==='\\strut{}' && empty(node);
+    if(!placeholder && !proseSpelling(raw,body,node.content))return null;
+    owners.push({...block,from:block.from+start,to:block.from+stop,index,count:1,
+      raw,editable:placeholder || raw.trim()===body,snapshot:JSON.stringify([node])});
+    if(!breaks[i])break;
+    const delimiter=/^[ \t\r\n]+/.exec(block.raw.slice(breaks[i].end));
+    if(!delimiter)return null;
+    start=breaks[i].end+delimiter[0].length;
+    owners.push({from:block.from+stop,to:block.from+start,index:index+1,count:0,
+      raw:block.raw.slice(stop,start),editable:false,snapshot:'[]'});
+  }
+  return owners;
+}
+
 // A source block may contain a heading and a paragraph separated by one newline.
 // Split only where each canonical node is found verbatim and gaps are whitespace.
 // Every original byte remains owned by exactly one of the resulting blocks.
@@ -52,6 +87,8 @@ export function splitEditableBoundaries(blocks,doc){
   return blocks.flatMap(block=>{
     if(block.editable||block.count<2)return [block];
     const nodes=doc.content.slice(block.index,block.index+block.count);
+    const explicit=explicitParagraphs(block,nodes);
+    if(explicit)return explicit;
     // Source-isolated tables are patched only as a whole-block unit when a
     // node's spelling needs mapping; verbatim boundaries around them stay
     // splittable so neighbouring prose remains editable.

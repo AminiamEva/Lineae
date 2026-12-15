@@ -1,0 +1,130 @@
+% !TEX program = lualatex
+% Lineae 工程模板 · 计算机实验报告 · CC0-1.0
+% 编译顺序：lualatex → bibtex → lualatex → lualatex
+\documentclass[UTF8,fontset=fandol,11pt,a4paper]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue!60!black},
+  commentstyle=\color{green!35!black},
+  stringstyle=\color{orange!60!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  frame=single,
+  breaklines=true,
+  showstringspaces=false,
+  captionpos=b
+}
+
+\title{无权图最短路径的实现与性能测量}
+\author{陈艾利\\ 示例大学计算机系}
+\date{2026 年 12 月}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+本报告实现了用于求解无权图最短路径的广度优先搜索，比较邻接表和邻接矩阵两种表示，并测量图密度对运行时间的影响。实现采用标准队列算法\cite{clrs}。示例计时结果符合稀疏图上 $\Theta(V + E)$ 的预期，也显示了扫描稠密邻接矩阵的平方级开销。
+\end{abstract}
+
+\section{实验目标}
+
+实验回答两个问题。队列遍历能否对每个可达顶点给出正确的最少边数？随着边密度增大，图的存储方式会在多大程度上影响运行时间？
+
+\section{方法}
+
+算法对每个顶点至多访问一次，对每条边至多松弛一次\cite{clrs}。代码清单~\ref{alg:bfs} 给出具体过程。初始时各点距离为无穷大，顶点只在首次发现时入队。
+
+\begin{lstlisting}[caption={广度优先搜索求最短路径},label={alg:bfs}]
+输入：邻接表 adj，起点 s
+将所有距离设为无穷大
+令 d[s] = 0，将 s 加入空队列 Q
+当 Q 非空时：
+    u = dequeue(Q)
+    对 adj[u] 中的每个顶点 v：
+        若 d[v] 为无穷大：
+            d[v] = d[u] + 1
+            enqueue(Q, v)
+返回 d
+\end{lstlisting}
+
+每个顶点只入队一次，因此遍历 $\operatorname{adj}(u)$ 的循环体总共执行 $|E|$ 次。采用邻接表时，运行时间为 $\Theta(|V| + |E|)$；如果在内层循环中扫描矩阵的一整行，则为 $\Theta(|V|^2)$。
+
+\section{实现}
+
+在参考实现中，字典保存每个顶点的邻居。队列采用 \texttt{deque} ，入队和出队的均摊开销均为 $O(1)$.
+
+\begin{lstlisting}[language=Python]
+from collections import deque
+
+def bfs(adjacency, source):
+    """Return hop counts from source in an unweighted graph."""
+    distance = {vertex: None for vertex in adjacency}
+    distance[source] = 0
+    queue = deque([source])
+    while queue:
+        node = queue.popleft()
+        for neighbour in adjacency[node]:
+            if distance[neighbour] is None:
+                distance[neighbour] = distance[node] + 1
+                queue.append(neighbour)
+    return distance
+\end{lstlisting}
+
+不可达顶点保留初始值 \texttt{None}，调用方可将其解释为 $\infty$。采用邻接矩阵时，内层循环扫描长度为 $|V|$ 的一行。下面的代码保留了相同接口，两种实现可以共用测试程序。
+
+\begin{lstlisting}[language=Python]
+def bfs_matrix(matrix, source):
+    """Same contract, adjacency matrix input."""
+    size = len(matrix)
+    distance = [None] * size
+    distance[source] = 0
+    queue = deque([source])
+    while queue:
+        node = queue.popleft()
+        for neighbour in range(size):
+            if matrix[node][neighbour] and distance[neighbour] is None:
+                distance[neighbour] = distance[node] + 1
+                queue.append(neighbour)
+    return distance
+\end{lstlisting}
+
+\section{实验结果}
+
+\textit{示例数据。} 模拟采用 Erd\H{o}s--R\'enyi 随机图模型，参数为 $p \in \{0.01, 0.05, 0.2\}$ 和 $|V| = 2000$。对每组参数在同一台机器上重复实验十次。表~\ref{tab:runtime} 报告实测耗时的中位数。在小图上使用 Floyd--Warshall 算法校验结果。
+
+\begin{table}[htbp]
+  \centering
+  \caption{不同图表示和密度下的运行时间（$|V| = 2000$）}
+  \label{tab:runtime}
+  \begin{tabular}{lrrr}
+    \toprule
+    图的表示 & $p = 0.01$ & $p = 0.05$ & $p = 0.20$ \\
+    \midrule
+    邻接表   & 3.1 ms  & 14.6 ms & 61.2 ms \\
+    邻接矩阵 & 78.4 ms & 79.1 ms & 82.7 ms \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+邻接表的开销随边数增长。邻接矩阵需要扫描固定的 $|V|^2$ 个元素，运行时间几乎不受密度影响。在最稀疏的图上，邻接表的速度是矩阵的 25 倍；随着边数接近完全图，两者的差距逐渐缩小。
+
+\section{讨论}
+
+计时包含内存分配和垃圾回收。复用缓冲区可降低测得的常数开销，两种实现的渐近复杂度仍保持原有关系。生成的图也缺乏局部性，与相同规模的道路网络或社交图相比，这里的缓存表现可能偏差。
+
+\section{结论}
+
+实测运行时间与预测的 $\Theta(|V| + |E|)$ 和 $\Theta(|V|^2)$ 复杂度一致。对所有受检实例，遍历所得的最少边数均正确。一般情况下宜采用邻接表。对于稠密图或本来就以矩阵形式提供的输入，可以考虑矩阵实现。
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

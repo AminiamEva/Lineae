@@ -3,7 +3,7 @@
 <h3 align="center">像編輯一般文件一樣使用 LaTeX</h3>
 <p align="center">開放原始碼的所見即所得 LaTeX 編輯器</p>
 
-<p align="center"><a href="https://lineae.aminiam.com/">線上試用</a> · <a href="https://github.com/AminiamEva/Lineae/releases">下載</a> · <a href="https://github.com/AminiamEva/Lineae/issues">回報問題</a></p>
+<p align="center"><a href="https://lineae.aminiam.com/homepage/">官方網站</a> · <a href="https://lineae.aminiam.com/docs/">使用文件</a> · <a href="https://lineae.aminiam.com/">線上試用</a> · <a href="https://github.com/AminiamEva/Lineae/releases">下載</a> · <a href="https://github.com/AminiamEva/Lineae/issues">回報問題</a></p>
 
 <p align="center">
   <a href="https://github.com/AminiamEva/Lineae/actions/workflows/pages.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/AminiamEva/Lineae/pages.yml?branch=main&style=flat-square&label=build"></a>
@@ -21,7 +21,9 @@
 
 ## 為什麼要做 Lineae？
 
-用 LaTeX 寫論文時，常常要等到編譯完才知道公式、段落或圖片排得好不好。Lineae 希望讓使用者直接在排版後的文件上修改內容，同時保留原生的 `.tex` 檔案。我們正在開發的重點，是讓編輯畫面儘可能接近 TeX 的實際輸出。
+Lineae 是面向學術寫作與技術文件的視覺化 LaTeX 編輯器，將文書處理軟體的操作方式帶入數學文件，直接讀寫原生 `.tex` 檔案。
+
+Lineae 將 TeX 排版融入編輯畫面，結合頁面內直接編輯、原生 LaTeX 原始碼與即時排版。
 
 ## 主要功能
 
@@ -37,15 +39,15 @@
 
 <p align="center"><img src="docs/media/math-editing.webp" alt="數學式編輯" width="100%"></p>
 
-### 文件與原始碼
+### 原生 LaTeX 與原始碼保真
 
-提供文件、原始碼及分割畫面三種模式。可以開啟現有的 `.tex` 檔案，直接修改已支援的內容；尚未支援的指令則會儘量保留原始碼，方便手動編輯。
+在文件、原始碼及分割畫面中直接編輯原生 `.tex` 檔案。局部修補保留未修改的文字、註解、空白及指令寫法。
 
 <p align="center"><img src="docs/media/source-switching.webp" alt="文件與原始碼" width="100%"></p>
 
-### 所見即所得
+### 即時編輯與 TeX 排版
 
-以 TeX 實際編譯出的文件為排版依據，包括字型、間距、數學式、換行與分頁。目前正改進算圖架構，希望在維持流暢操作的同時，儘可能還原編譯結果。
+即時呈現編輯結果，以 TeX 編譯結果為排版依據，透過混合渲染架構非同步取得排版資訊。
 
 <p align="center"><img src="docs/media/typesetting-fidelity.webp" alt="所見即所得" width="100%"></p>
 
@@ -63,25 +65,47 @@
 
 <p align="center"><img src="docs/media/project-editing.webp" alt="多檔案專案" width="100%"></p>
 
+### 範本與工作區
+
+內建多語言範本與本機縮圖。桌面啟動畫面提供新建文件、最近文件及既有專案。
+
+[支援的 LaTeX 指令（英文）](docs/supported-commands.md)
+
+## 相關編輯器比較
+
+| 功能 | Lineæ | Overleaf | TeXmacs | LyX | Texpile |
+| --- | --- | --- | --- | --- | --- |
+| 原生 `.tex` 支援 | ✅ | ✅ | ❌ 僅匯入與匯出 | ❌ 僅匯入與匯出 | ✅ |
+| 即時排版回饋 | ✅ | 🟡 自動重新編譯，非逐次輸入排版 | ✅ 原生即時排版，非 LaTeX 輸出 | 🟡 WYSIWYM，部分元素即時預覽 | ✅ |
+| 直接在排版頁面編輯 | ✅ | ❌ | ✅ | ❌ | ❌ |
+| 視覺化內容編輯 | ✅ | 🟡 獨立視覺化編輯區 | ✅ | ✅ | 🟡 流式內文編輯；數學式等結構使用專用編輯器 |
+| 非 LaTeX 使用者的易用性 | ✅ | 🟡 基本編輯容易上手，進階功能需要 LaTeX 知識 | ✅ | 🟡 需熟悉操作介面 | ✅ |
+| 多 TeX 引擎支援 | 🟡 XeLaTeX 與 LuaLaTeX 大致完善；pdfLaTeX 開發中 | ✅ | ❌ 獨立排版引擎 | ✅ | ✅ 即時預覽僅支援 LuaLaTeX |
+| LaTeX 巨集套件支援 | 🟡 支援巨集套件編譯，視覺化編輯範圍有限 | ✅ | ❌ 獨立文件模型與排版引擎 | 🟡 支援巨集套件，原生視覺化編輯範圍有限 | 🟡 支援巨集套件編譯，視覺化編輯範圍有限 |
+| 專案成熟度 | 🟡 新興專案，持續開發中 | ✅ 成熟的主流線上 LaTeX 編輯器 | ✅ | ✅ | 🟡 |
+| 網頁版 | ✅ | ✅ | ❌ | ❌ | 🟡 協作工作階段支援瀏覽器編輯 |
+| 多人即時協作 | ▶️ 規劃中 | ✅ | 🟡 實驗性支援 | ❌ | ✅ |
+| 本機離線使用 | ✅ | 🟡 需自行架設 | ✅ | ✅ | ✅ |
+
+✅ 支援／成熟 · 🟡 部分支援、有限支援或開發中 · ❌ 不支援 · ▶️ 規劃中
+
 ## 開始使用
 
 **網頁版：** 直接前往 [lineae.aminiam.com](https://lineae.aminiam.com/) 即可使用。
 
-**桌面版：** 可在 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下載 Windows x64 與 macOS（Apple 晶片）版本。功能與安裝需求請參閱各版本的發行說明。早期安裝套件可能未經正式簽署，網頁版與桌面版支援的算圖及編譯功能也可能不同。
-
-[macOS 安裝指南](docs/macos-distribution.md#install-and-verify-on-a-mac)
+**桌面版：** 從 [GitHub Releases](https://github.com/AminiamEva/Lineae/releases) 下載 Windows x64 或 macOS Apple 晶片版本。參見 [macOS 安裝指南](docs/macos-distribution.md#install-and-verify-on-a-mac)。
 
 ## 架構
 
-文件編輯器採用 ProseMirror，數學式輸入採用 MathLive。LaTeX 解析與序列化模組負責在編輯器的文件模型和 .tex 檔案之間轉換。算圖架構以 TeX 引擎的排版資訊為依據，同時考量編輯時的反應速度。
+架構分為結構化編輯、原始碼同步、排版及應用四層，分別管理文件交易、LaTeX 解析與局部修補、即時與非同步 TeX 排版，以及網頁與桌面應用程式。
 
-[編輯器架構](docs/EDITOR_ARCHITECTURE.md) · [引擎選擇](docs/dual-engine/ENGINE_RESOLUTION.md) · [精度與限制](docs/dual-engine/ACCURACY_MATRIX.md) · [文獻 API](docs/bib-engine/API.md)
+[引擎選擇](docs/dual-engine/ENGINE_RESOLUTION.md) · [精度與限制](docs/dual-engine/ACCURACY_MATRIX.md) · [文獻 API](docs/bib-engine/API.md)
 
 ## 開發進度
 
-目前仍是早期開發版本。複雜的套件與自訂巨集可能需要手動修改原始碼；透過視覺介面編輯後，程式碼的寫法也可能改變。現階段以改善排版精確度、編輯穩定性及原始碼保留為主，尚無法保證任何文件都能無損地匯入、編輯及匯出。
+目前開發重點：無損往返、非同步排版校正、TeX 引擎與巨集套件相容性、桌面版本穩定性及即時協作。
 
-[實作路線圖](docs/IMPLEMENTATION_ROADMAP.md) · [發行版本](https://github.com/AminiamEva/Lineae/releases)
+[發行版本](https://github.com/AminiamEva/Lineae/releases)
 
 ## 在本機建置
 
@@ -91,25 +115,9 @@
 git clone https://github.com/AminiamEva/Lineae.git
 cd Lineae
 npm ci
-npm run build
-```
-
-安裝 MathLive 前端資源：
-
-```sh
-archive="$(npm pack mathlive@0.108.0 --silent)"
-mkdir -p apps/web/vendor/mathlive
-tar -xzf "$archive" -C apps/web/vendor/mathlive --strip-components=1 package/mathlive.min.js package/fonts
-rm "$archive"
-```
-
-準備 TikZ 相依套件：
-
-```sh
+npm run vendor:mathlive
 npm run vendor:tikz
-```
-
-```sh
+npm run build
 npm start
 ```
 
@@ -125,10 +133,9 @@ npm start
 
 ## 授權
 
-除另有說明外，Lineae 採用 [AGPL-3.0-only](LICENSE)。第三方元件保留各自授權。CircuiTikZ 編輯器改編自 [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer)，瀏覽器端 TikZ 預覽使用 [mp-tikz-wasm](https://github.com/jmckalex/mp-tikz-wasm)。
+除另有說明外，Lineae 採用 [AGPL-3.0-only](LICENSE)。第三方元件保留各自授權，見[第三方聲明](THIRD_PARTY_NOTICES.md)。
 
 ## 貢獻者
 
 <a href="https://github.com/AminiamEva/Lineae/graphs/contributors"><img src="https://contrib.rocks/image?repo=AminiamEva/lineae" alt="貢獻者"></a>
 
-貢獻者名單由 [contrib.rocks](https://contrib.rocks) 產生。

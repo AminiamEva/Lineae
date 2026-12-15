@@ -24,6 +24,8 @@ const server=createServer(async(req,res)=>{
    await put('main.tex',mainSource);await put('child.tex',childSource);
    await put('nested.tex','\\documentclass{article}\n\\begin{document}\nNested root.\n\n\\input{middle}\n\\end{document}\n');await put('middle.tex','Middle body.\n\n\\input{leaf}\n');await put('leaf.tex','Leaf body.\n');
    await put('empty-root.tex','\\documentclass{article}\n\\begin{document}\nRoot.\n\n\\input{empty}\n\\end{document}\n');await put('empty.tex','\n');
+   window.twice='\\documentclass{article}\r\n\\begin{document}\r\nOpening.\r\n\r\n\\input{shared}\r\n\r\nMiddle.\r\n\r\n\\input{shared}\r\n\\end{document}\r\n';
+   await put('twice.tex',twice);await put('shared.tex','Child.\r\n\r\nNext.\r\n');
    window.showDirectoryPicker=async()=>folder;
   });
   await revealToolbar(page);await page.locator('[data-group=files]').click();await page.locator('#project-open').click();await page.locator('[data-file-path="child.tex"] h1').waitFor();
@@ -53,6 +55,59 @@ const server=createServer(async(req,res)=>{
   await page.locator('.project-file[data-path="empty-root.tex"]').click();await page.locator('[data-edit-path="empty.tex"]').click();assert.equal(await owner(),'empty.tex');await page.keyboard.insertText('New child.');
   await page.keyboard.press('Control+Alt+j');assert.equal(await owner(),'empty-root.tex');await page.keyboard.insertText('After empty child.');await page.keyboard.press('ControlOrMeta+s');await page.waitForFunction(()=>document.querySelector('#project-explorer>[role=status]').textContent==='Saved');
   const empty=await page.evaluate(async()=>{const read=async p=>(await(await folder.getFileHandle(p)).getFile()).text();return {root:await read('empty-root.tex'),child:await read('empty.tex')};});assert.equal(empty.child,'New child.\n');assert.match(empty.root,/After empty child/);assert.ok(!empty.root.includes('New child.'));
+  await page.locator('.project-file[data-path="twice.tex"]').click();
+  const shared=paper.locator('[data-file-path="shared.tex"] p');
+  await shared.nth(2).click();await page.keyboard.press('End');await page.keyboard.type('ABC');
+  assert.deepEqual(await shared.allTextContents(),['Child.ABC','Next.','Child.ABC','Next.']);
+  await page.locator('[data-source-mode="split"]').click();
+  await page.locator('[data-source-mode="body"]').click();
+  await paper.focus();await page.keyboard.press('ControlOrMeta+z');
+  assert.deepEqual(await shared.allTextContents(),['Child.','Next.','Child.','Next.']);
+  await page.keyboard.press('ControlOrMeta+y');
+  await paper.evaluate(node=>{
+    const ed=node.editor;
+    const first=ed.state.doc.firstChild;
+    ed.chain().focus().setTextSelection({from:2+4,to:first.nodeSize+2+3}).run();
+  });
+  await page.keyboard.insertText('XYZ');
+  assert.deepEqual(await shared.allTextContents(),['ld.ABC','Next.','ld.ABC','Next.']);
+  // Both edits belong to the same transaction. An existing child conflict
+  // must be detected before the root is written.
+  const disk=path=>page.evaluate(async path=>(await(await folder.getFileHandle(path)).getFile()).text(),path);
+  await page.evaluate(()=>put('shared.tex','External.\r\n'));
+  await page.keyboard.press('ControlOrMeta+s');
+  const reload=page.locator('[data-file-conflict=reload]');
+  await reload.waitFor();
+  assert.equal(await disk('twice.tex'),await page.evaluate(()=>twice));
+  assert.equal(await disk('shared.tex'),'External.\r\n');
+  await page.evaluate(()=>put('shared.tex','Child.\r\n\r\nNext.\r\n'));
+  await page.keyboard.press('ControlOrMeta+s');
+  await page.waitForFunction(()=>document.querySelector('#project-explorer>[role=status]').textContent==='Saved');
+  const edited=await page.evaluate(async()=>{
+    const read=async p=>(await(await folder.getFileHandle(p)).getFile()).text();
+    return {main:await read('twice.tex'),original:twice,shared:await read('shared.tex')};
+  });
+  assert.equal(edited.main,edited.original.replace('Opening.','OpenXYZ'));
+  assert.equal(edited.shared,'ld.ABC\r\n\r\nNext.\r\n');
+  const idle=()=>page.waitForFunction(()=>document.querySelector('#project-explorer').getAttribute('aria-busy')==='false');
+  await shared.nth(2).click();await page.keyboard.press('End');
+  await page.evaluate(()=>put('shared.tex','Fresh.\r\n\r\n\\input{leaf}\r\n'));
+  await page.locator('.project-file[data-path="shared.tex"]').click({button:'right'});
+  await page.getByRole('menuitem',{name:'Refresh tree',exact:true}).click();await idle();
+  assert.deepEqual(await shared.allTextContents(),['Fresh.','','Fresh.','']);
+  assert.equal(await paper.locator('[data-file-path="leaf.tex"]').count(),2);
+  assert.equal(await owner(),'shared.tex');
+  await shared.nth(2).click();await page.keyboard.press('End');await page.keyboard.insertText(' edit');
+  await page.evaluate(()=>put('shared.tex','Outside.\r\n'));
+  await page.keyboard.press('ControlOrMeta+s');await reload.waitFor();
+  page.once('dialog',dialog=>dialog.accept());await reload.click();await idle();
+  assert.deepEqual(await shared.allTextContents(),['Outside.','Outside.']);
+  assert.equal(await paper.locator('[data-file-path="leaf.tex"]').count(),0);
+  await shared.nth(1).click();await page.keyboard.press('End');await page.keyboard.insertText(' ok');
+  await page.keyboard.press('ControlOrMeta+s');
+  await page.waitForFunction(()=>document.querySelector('#project-explorer>[role=status]').textContent==='Saved');
+  assert.equal(await disk('shared.tex'),'Outside. ok\r\n');
+  assert.equal(await disk('twice.tex'),edited.main);
   assert.deepEqual(errors,[]);console.log('PASS: marker collision layout at 100/174/251%, zero-flow main return control, source ownership, undo/redo, nested parent returns and initially empty child editing');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;server.close();});

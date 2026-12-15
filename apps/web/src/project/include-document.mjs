@@ -48,7 +48,7 @@ function importedReferences(source, commands, offset) {
 }
 
 export function composeProject(project, rootId, {boundariesOnly=false,repeated='reject',engine}={}) {
-  const result = {rootId,repeated,engine,hasRepeated:false,repeatedFiles:new Set(),regions:[],sources:new Map(),issues:[],content:[]};
+  const result = {rootId,repeated,engine,hasRepeated:false,repeatedFiles:new Set(),bindings:[],regions:[],sources:new Map(),issues:[],content:[]};
   const included = new Map();
   let expanded=0;
   const preamble=engine==='xelatex' ? parseDocument(project.file(rootId).draft,{fragment:true})?.start : '';
@@ -109,7 +109,14 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
       }else if(subfile){
         child=referenceTarget(project,reference,importOwner);
         if(child)childImportOwner=child.path;
-      }else child=referenceTarget(project,reference,importOwner??file.path);
+      }else {
+        const owner=importOwner??file.path;
+        child=referenceTarget(project,reference,owner);
+        // A new sibling can shadow a root fallback without changing the
+        // parent's text. Recheck that binding before publishing a draft.
+        if(child&&owner.includes('/')&&referenceFilePath(owner,reference.path,reference.command)!==child.path)
+          result.bindings.push({owner,reference,id:child.id});
+      }
       append(reference.start,true);
       if (reference.status === 'literal' && child && !child.missing) visit(child.id,nextAncestry,childImportOwner);
       else result.issues.push('Unresolved include: ' + reference.path);
@@ -119,33 +126,69 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
   }
   visit(rootId,new Set());
   for (const [id, count] of included) if (count > 1) result.repeatedFiles.add(id);
+  // A physical interval can have several visible occurrences, including
+  // through different parents. Only identical owner intervals are aliases.
+  result.aliases=new Map();
+  if(result.repeatedFiles.size){
+    const owners=new Map();
+    for(const [index,region] of result.regions.entries()){
+      if(!result.repeatedFiles.has(region.id))continue;
+      const key=JSON.stringify([region.id,region.from,region.to]);
+      if(!owners.has(key))owners.set(key,index);
+      else result.aliases.set(index,owners.get(key));
+    }
+  }
   return result;
 }
 
-export function projectDocumentEdits(composition, doc) {
+export function projectDocumentEdits(composition, doc, revised) {
   if (doc.content?.length !== composition.regions.length) return null;
-  const changesByFile = new Map();
+  // Native paragraph patches may carry an isolated owner projection and
+  // additional read-only context sources. Only publish represented owners.
+  const drafts=new Map();
   for (const [index, region] of composition.regions.entries()) {
     const node = doc.content[index];
-    if (node.type !== 'projectRegion' || node.attrs?.regionKey !== region.key) return null;
-    if (composition.repeatedFiles?.has(region.id)) {
-      // A repeated file appears at several sites; editing one occurrence would
-      // silently diverge the others, so repeated files must stay untouched.
-      if (JSON.stringify(node.content ?? []) !== JSON.stringify(region.doc?.content ?? [])) return null;
+    if (node.type !== 'projectRegion' || node.attrs?.regionKey !== region.key ||
+        node.attrs.path!==region.path || JSON.stringify(node.attrs.trail)!==JSON.stringify(composition.content?.[index]?.attrs?.trail)) return null;
+    const owner=composition.aliases?.get(index);
+    if(owner!==undefined){
+      // A single displayed edit must be mirrored by the transaction first.
+      // Never choose one of two conflicting edits or apply a patch twice.
+      if(JSON.stringify(node.content)!==JSON.stringify(doc.content[owner].content))return null;
+      if(revised)revised.push({...revised[owner],key:region.key,occurrence:region.occurrence});
+      continue;
     }
-    const changes = richSourceChanges(region.projection,{type:'doc',content:node.content ?? []},{editProse:true});
+    if(region.occurrence>0)return null; // different expansion boundaries
+    const next={type:'doc',content:node.content ?? []};
+    const original=composition.sources.get(region.id);
+    if(typeof original!=='string')return null;
+    if(!drafts.has(region.id))drafts.set(region.id,original);
+    const draft=drafts.get(region.id);
+    const from=region.from+draft.length-original.length;
+    const to=region.to??(region.projection&&region.from+region.projection.text.length);
+    if(!Number.isInteger(region.from)||!Number.isInteger(to)||region.from<0||to<region.from||to>original.length)return null;
+    const source=original.slice(region.from,to);
+    if(region.projection&&region.projection.text!==source)return null;
+    const unchanged=JSON.stringify(next.content)===JSON.stringify(region.doc?.content);
+    const changes=unchanged&&!region.projection ? [] : richSourceChanges(region.projection,next,{editProse:true});
     if(!changes)return null;
-    const owned = changesByFile.get(region.id) ?? [];
-    owned.push(...changes.map(change => ({...change,from:region.from + change.from,to:region.from + change.to})));
-    changesByFile.set(region.id,owned);
-  }
-  const drafts = new Map();
-  for (const [id, changes] of changesByFile) {
-    let draft = composition.sources.get(id);
-    for (const change of changes.sort((left,right) => right.from - left.from)) {
-      draft = draft.slice(0,change.from) + change.insert + draft.slice(change.to);
+    let edited=source,limit=source.length;
+    for(const change of changes.toSorted((a,b)=>b.from-a.from)){
+      if(change.from<0||change.to>limit||change.from>change.to)return null;
+      edited=edited.slice(0,change.from)+change.insert+edited.slice(change.to);
+      limit=change.from;
     }
-    drafts.set(id,draft);
+    if(edited!==source)drafts.set(region.id,draft.slice(0,from)+edited+draft.slice(from+source.length));
+    if(revised){
+      // Shift later intervals in this file only. Rebuild the mapping of the
+      // edited fragment, not all siblings or a flattened project document.
+      const updated={...region,from,to:from+edited.length,doc:next};
+      if(changes.length || !unchanged){
+        updated.projection=regionProjection(updated,edited,next);
+        if(!updated.projection)return null;
+      }
+      revised.push(updated);
+    }
   }
   return drafts;
 }

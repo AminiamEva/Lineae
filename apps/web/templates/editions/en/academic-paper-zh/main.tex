@@ -1,0 +1,118 @@
+% !TEX program = lualatex
+% Lineae project template · Journal article · CC0-1.0
+% Build: lualatex → bibtex → lualatex → lualatex
+\documentclass[scheme=plain,UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{definition}[theorem]{Definition}
+\renewcommand{\proofname}{Proof}
+
+\title{Sparse Representations for Low-Dose Image Denoising}
+\author{San Zhang\\ School of Information Science, Example University}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Low-dose imaging reduces radiation exposure but introduces noise that can compromise subsequent analysis. We formulate denoising as a regularized least-squares problem with sparse coding and derive updates using the alternating direction method of multipliers (ADMM). On our dataset, the method improves peak signal-to-noise ratio by an average of 2.1 dB over median filtering while preserving edges. We also compare the results with Gaussian filtering.
+\end{abstract}
+
+\noindent\textbf{Keywords:}sparse representation, image denoising, alternating direction method of multipliers
+
+\section{Introduction}
+
+Low-dose imaging is widely used in medicine and industrial inspection. Fewer photons reach the detector at lower doses, and Poisson noise can dominate the observations. Conventional linear filters suppress noise but also blur edges \cite{elad2010sparse}. Sparse representations model an image as a combination of a few dictionary atoms, providing a way to suppress noise while preserving structure \cite{donoho2006compressed}.
+
+We make two contributions. First, we formulate denoising as a convex problem with an $\ell_1$ constraint and give the iteration steps. Second, we compare it with two classical filters using the same data split and report peak signal-to-noise ratio and structural similarity.
+
+\section{Methods}
+
+\subsection{Problem Formulation}
+
+Let $y \in \mathbb{R}^{m}$ denote the observed image stacked by columns. Given the dictionary $D \in \mathbb{R}^{m \times n}$, the denoising objective is
+\begin{equation}
+  \min_{x \in \mathbb{R}^{n}} \;
+  \frac{1}{2}\lVert y - D x \rVert_{2}^{2} + \lambda \lVert x \rVert_{1},
+  \label{eq:objective}
+\end{equation}
+where $\lambda > 0$ controls sparsity. Equation~\eqref{eq:objective} is convex, but its $\ell_1$ term is nondifferentiable. We therefore split the variables.
+
+Introducing an auxiliary variable $z = x$ gives the augmented Lagrangian
+\begin{equation}
+  L_{\rho}(x, z, u)
+  = \frac{1}{2}\lVert y - D x \rVert_{2}^{2}
+    + \lambda \lVert z \rVert_{1}
+    + \frac{\rho}{2}\left\lVert x - z + u \right\rVert_{2}^{2},
+  \label{eq:augmented}
+\end{equation}
+where $u$ is the scaled dual variable and $\rho > 0$ is the penalty parameter. For a sample dictionary $D$ of size $2 \times 2$, one update takes the form
+\begin{equation}
+  x^{+} = \begin{pmatrix} D^{\mathsf{T}} D + \rho I \end{pmatrix}^{-1}
+           \begin{pmatrix} D^{\mathsf{T}} y + \rho (z - u) \end{pmatrix},
+  \qquad
+  D = \begin{pmatrix} 1 & -2 \\ 0.5 & 3 \end{pmatrix}.
+\end{equation}
+
+\begin{theorem}[Soft Thresholding]
+Let $z^{+}$ minimize Equation~\eqref{eq:augmented} with respect to $z$. Then for each component,
+\begin{equation}
+  z^{+}_{i} = \operatorname{sign}(t_i)\,\max\left(|t_i| - \frac{\lambda}{\rho},\, 0\right),
+  \qquad t = x^{+} + u .
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Equation~\eqref{eq:augmented} separates with respect to $z$ into scalar problems $\min_{z_i} \tfrac{\rho}{2}(z_i - t_i)^2 + \lambda |z_i|$. For $z_i > 0$, setting the derivative to zero gives $z_i = t_i - \lambda/\rho$, which requires $t_i > \lambda/\rho$. Similarly, for $z_i < 0$ we obtain $z_i = t_i + \lambda/\rho$, which requires $t_i < -\lambda/\rho$. In the remaining case the minimizer is $z_i = 0$. Combining the three cases proves the result.
+\end{proof}
+
+\begin{definition}[Active Support]
+We call $\mathcal{S}(x) = \{\, i : x_i \neq 0 \,\}$ the active support of $x$.
+\end{definition}
+
+\begin{lemma}
+If $\mathcal{S}(x^{+})$ remains constant during iteration, the iteration in Equation~\eqref{eq:augmented} converges in finitely many steps to a minimizer of Equation~\eqref{eq:objective}.
+\end{lemma}
+
+\section{Experiments}
+
+\subsection{Data and Settings}
+
+We split public low-dose CT slices into training, validation, and test sets in an 8:1:1 ratio. K-SVD learns a dictionary of 256 atoms on the training set. A grid search on the validation set selects $\lambda = 0.05$ and $\rho = 1.0$. We run 200 iterations.
+
+\subsection{Results}
+
+Table~\ref{tab:results} reports mean test-set metrics for the three methods. Each method uses the same noise-injection procedure. Values are averages over five independent runs.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Quantitative comparison of denoising methods}
+  \label{tab:results}
+  \begin{tabular}{lccc}
+    \toprule
+    Methods & PSNR (dB) & SSIM & Time (s) \\
+    \midrule
+    Gaussian filter     & 28.4 & 0.812 & 0.06 \\
+    Median filter     & 29.1 & 0.835 & 0.11 \\
+    Proposed method     & 31.2 & 0.884 & 1.37 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Compared with median filtering, our method improves PSNR by 2.1 dB and SSIM by about 0.049. Runtime increases by an order of magnitude. Interactive applications may need warm starts or a fixed support to reduce this cost.
+
+\section{Conclusion}
+
+We formulate sparse denoising as a convex problem with an $\ell_1$ constraint, derive ADMM updates using soft thresholding, and compare the results with two classical filters on a common data split. Future work will examine online dictionary updates and sensitivity to parameter choices on real low-dose data.
+
+\bibliographystyle{unsrt}
+\bibliography{refs}
+
+\end{document}

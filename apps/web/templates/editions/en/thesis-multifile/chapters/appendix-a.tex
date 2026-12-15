@@ -1,0 +1,33 @@
+\chapter{Proof of the Main Theorem}
+\label{chap:appendix-proof}
+
+\section{Convexity of the Score}
+
+\begin{proof}
+Let $g(s) = \lVert s - f_{\theta}(s) \rVert_{2}^{2}$. For any $s_1, s_2$ and $t \in [0,1]$, the triangle inequality and the assumption in this appendix that $f_{\theta}$ is affine give
+\begin{align}
+  g(t s_1 + (1-t) s_2)
+  &= \left\lVert t (s_1 - f_{\theta}(s_1)) + (1-t)(s_2 - f_{\theta}(s_2)) \right\rVert_{2}^{2} \\
+  &\le \left( t \left\lVert s_1 - f_{\theta}(s_1) \right\rVert_{2}
+           + (1-t) \left\lVert s_2 - f_{\theta}(s_2) \right\rVert_{2} \right)^{2} \\
+  &\le t\, g(s_1) + (1-t)\, g(s_2),
+\end{align}
+The final step uses convexity of the square function. Dividing by the constant $w d$ preserves convexity, so Equation~\eqref{eq:score} is convex in $s_i$.
+\end{proof}
+
+\section{Notation}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Principal symbols}
+  \begin{tabular}{ll}
+    \toprule
+    Symbol & Meaning \\
+    \midrule
+    $w$ & Sliding-window length \\
+    $d$ & Features per time step \\
+    $\theta$ & Model parameters \\
+    $\tau$ & Anomaly threshold \\
+    \bottomrule
+  \end{tabular}
+\end{table}

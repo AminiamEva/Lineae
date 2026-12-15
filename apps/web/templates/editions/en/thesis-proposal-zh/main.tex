@@ -1,0 +1,87 @@
+% Original template for Lineae.
+% !TEX program = lualatex
+% SPDX-License-Identifier: CC0-1.0
+% Example of a thesis proposal, with both the subject and characters being fictional. Please complete the required approval materials according to the school's requirements.
+\documentclass[scheme=plain,UTF8,fontset=fandol,a4paper,12pt]{ctexart}
+\usepackage[margin=26mm]{geometry}
+\usepackage{xcolor,booktabs}
+\definecolor{umber}{HTML}{893E22}
+\ctexset{section={format=\large\bfseries\raggedright\color{umber},
+ number=\arabic{section},aftername=,}}
+\renewcommand{\arraystretch}{1.28}
+\pagestyle{plain}
+\begin{document}
+\noindent\textbf{Thesis Proposal}\hfill Environmental Design Major\quad Spring 2026\par
+
+\smallskip
+
+{\color{umber}\hrule height 1.2pt}
+
+\bigskip
+
+\noindent{\LARGE\bfseries How Pergola Shadows Cover a Walkway at Midday\par}
+
+\medskip
+
+\noindent Applicant\quad Xiaoman Chi\qquad Student ID\quad 202205017\qquad Supervisor\quad Ren Qinghe
+
+\section{Rationale}
+
+Walking along the south-side path of the campus, the shadows cast by the overhanging structure sometimes fall entirely within the flowerbeds, while the pavement becomes very bright. If the length of the overhanging structure is used to estimate the shaded walking area, these deviations from the pavement will also be included. This paper aims to compare the shading provided by the overhanging structure and the actual walking position within the same section.
+
+\section{Research Questions and Data Preparation}
+
+At three different times on the same day, how many measurement points are located within the projection of the overhanging structure along the center line of the path? Which direction do the shadows shift? The center line and two parallel lines on either side will be drawn side by side, and the results of the center line will be checked to see if they represent the entire path.
+
+Literature review will be divided into two groups. The first group will search for definitions of shading ratio in studies of pedestrian environments, and record the denominator used (length, area, or number of points). The second group will organize methods for observing shadows, focusing on extracting sampling times and methods for determining the edge of the shadow. Only results with the same denominator will be used for numerical comparison.
+
+\section{Point selection and measurement}
+
+A straight section 3 meters wide and 24 meters long is selected. Measurement points are set up every 2 meters, starting 1 meter behind the starting point. The last group is located at 23 meters. The vertical projection outline of the overhanging structure is drawn on the map. Each group includes the center point and two points, each 1 meter away from the center point in both directions. The observer patrols in a fixed direction, draws the boundary of the shadow, and labels the following states.
+\begin{center}
+\begin{tabular*}{.96\linewidth}{@{\extracolsep{\fill}}p{.16\linewidth}p{.36\linewidth}p{.35\linewidth}@{}}
+\toprule
+ Code & Field conditions & Statistical processing \\
+\midrule
+S & Measurement points within the overhanging shadow & Accounting for shading from the overhanging structure \\
+L & Measurement points in direct sunlight & Accounting for effective points \\
+T & Only trees or buildings provide shade & Single source, accounting for effective points \\
+X & The source or edge of the shade is not identifiable & Mark as missing and specify the reason \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\clearpage
+
+\section{Sampling Plan and Analytical Methods}
+
+Choose three clear days within the same week and start rounds at 11:00, noon and 13:00 each day. Each round covers $12\times3=36$ points, for 324 observations across nine rounds. Record the start and end times. If a cloud obscures the shadows during a round, keep the observations and repeat the entire round at the same time on another clear day.
+
+For each line in each round, let $n_S,n_L,n_T,n_X$ denote the counts for the four states. The proportion of valid points shaded by the pergola is
+\[
+    p=\frac{n_S}{n_S+n_L+n_T}.
+\]
+If seven points on the centerline lie in pergola shade, three in direct sun, one in tree shade only and one is missing, then $p=7/11\approx63.6\%$. These figures serve only to check the calculation. If the denominator is zero, mark the result as missing.
+
+\section{Progress and Stage Achievements}
+
+\begin{center}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}p{.16\linewidth}p{.36\linewidth}p{.35\linewidth}@{}}
+\toprule
+ Week & Work content & Verifiable Stage Deliverables \\
+\midrule
+ Weeks 1 and 2 & Organize relevant research and conduct practical measurements of trail dimensions. & Reference Table and Point Map \\
+Week 3 & Two individuals independently recall the same round. & List of discrepancies and revised record table \\
+Weeks 4 to 5 & Formal inspection, with allocated time for re-testing in case of cloudy weather. & Nine rounds of successful recording and supplementary test logs \\
+Weeks 6 to 7 & Compare the three measurement lines and generate time-series projection plots. & Three figures and a table of point data \\
+Week 8 & Write a discussion, review figures and citations & Draft of the paper and appendix \\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\section{Feasibility and expected limitations}
+
+Measurements require a measuring tape, a base map, and a timer. If two people measuring the same shadow source disagree, first check along the projection edge. If the source cannot be confirmed, mark it as "X". Formal inspections do not involve photographing pedestrians or leaving fixed markers in the passage.
+
+The paper proposes using time-based icons to represent continuous periods of exposure, for reference when adjusting the position of the canopy. The ratio of measurement points can only approximate the shading conditions of the three measurement lines. A week of observations in the spring is not sufficient to demonstrate the summer performance, and cross-seasonal re-testing must be performed at the same location.
+\end{document}

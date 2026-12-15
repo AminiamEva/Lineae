@@ -1,9 +1,10 @@
 ﻿const TEX_POINT_SCALE = 72 / 72.27;
 import { resolveChineseProfile } from './chinese-profile.mjs';
-import { classDeclaration, isChapteredClass, texDeclarations } from './counter-profile.mjs';
+import { classDeclaration, isChapteredClass, komaTextProfile, texDeclarations } from './counter-profile.mjs';
 import { fontspecDeclarations } from '../src/typesetting/font-measurement.mjs';
 import { staticCommands } from './source-structure.mjs';
 import { standardClassPaper, xeGeometryRegisters } from './geometry.mjs';
+import { classPageRegisters } from './typearea.mjs';
 import { xeHeadingStyles } from './headings.mjs';
 import { packageConfiguration, paragraphPackageConfiguration } from './packages.mjs';
 import { listMarkerCSS } from './list-numbering.mjs';
@@ -533,8 +534,8 @@ const TEXT_SIZES = {
   17: { normal: 17.28, baseline: 22, indent: 25.92, large: 20.74, largeBaseline: 25, Large: 24.88, LargeBaseline: 30, LARGE: 29.86, LARGEBaseline: 35, huge: 35.83, hugeBaseline: 41, Huge: 42.99, HugeBaseline: 52 },
   20: { normal: 20.74, baseline: 25, indent: 31.11, large: 24.88, largeBaseline: 30, Large: 29.86, LargeBaseline: 35, LARGE: 35.83, LARGEBaseline: 41, huge: 42.99, hugeBaseline: 52, Huge: 51.59, HugeBaseline: 63 },
 };
-const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [], ams: [8, 9, 10, 11, 12] };
-const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal', amsart: 'ams', amsbook: 'ams', amsproc: 'ams' };
+const CLASS_SIZES = { standard: [10, 11, 12], ext: [8, 9, 10, 11, 12, 14, 17, 20], minimal: [], koma: [9, 10, 11, 12], memoir: [9, 10, 11, 12], letter: [10, 11, 12], ntg: [10, 11, 12], mw: [10, 11, 12], tufte: [], ams: [8, 9, 10, 11, 12] };
+const CLASS_GROUPS = { article: 'standard', report: 'standard', book: 'standard', extarticle: 'ext', extbook: 'ext', minimal: 'minimal', scrartcl: 'koma', scrreprt: 'koma', scrbook: 'koma', scrguide: 'koma', memoir: 'memoir', scrlttr2: 'letter', artikel3: 'ntg', mwrep: 'mw', 'tufte-book': 'tufte', 'tufte-handout': 'tufte', amsart: 'ams', amsbook: 'ams', amsproc: 'ams' };
 // amsclass \@typesizes, measured from XeLaTeX 2026. The steps differ from the
 // standard classes; amsbook/amsproc use an 18pt \parindent at every size.
 const AMS_TEXT_SIZES = {
@@ -546,6 +547,12 @@ const AMS_TEXT_SIZES = {
 };
 const AMS_INDENT = { amsart: 12, amsbook: 18, amsproc: 18 };
 const MINIMAL_METRICS = { normal: 10, baseline: 12, indent: 20 };
+// tufte-latex fixes its size block at 10pt regardless of class options
+// (tufte-common.def:369-405); \parindent and the list margins are 1pc.
+const TUFTE_METRICS = { normal: 10, baseline: 14, indent: 12, small: 9, smallBaseline: 12,
+  footnotesize: 8, footnotesizeBaseline: 10, scriptsize: 7, scriptsizeBaseline: 8, tiny: 5, tinyBaseline: 6,
+  large: 10.95, largeBaseline: 15, Large: 12, LargeBaseline: 16, LARGE: 14.4, LARGEBaseline: 18,
+  huge: 20.74, hugeBaseline: 30, Huge: 24, HugeBaseline: 36 };
 
 // Class page geometry from size1x.clo/bk1x.clo and extsizes size*.clo, in TeX
 // points: the onecolumn \textwidth cap, \topskip, \headheight, \headsep and
@@ -664,7 +671,24 @@ function classPageLayout(baseClassName, size, metrics, options, authoritative, s
 // chaptered ones; chapter titles are \Huge with 50pt/40pt skips. A negative
 // \@startsection before skip only marks a display heading, so the local skip
 // is its magnitude.
-function headingParameters(baseClassName, metrics) {
+// KOMA-Script heading modes measured on scrbook/scrartcl 3.49.2: each mode
+// re-fonts the heading commands and rescales the chapter skips (big 3.3/1.725
+// baselines, normal 3/1.5, small 2.8/1.35); headings=standardclasses keeps the
+// standard table, and every KOMA prefix line is set at the chapter size.
+const KOMA_HEADING_SIZES = {
+  chaptered: {
+    big: { part: 'Huge', chapter: 'huge', section: 'Large', subsection: 'large', subsubsection: 'normal', before: 3.3, after: 1.725 },
+    normal: { part: 'huge', chapter: 'LARGE', section: 'Large', subsection: 'large', subsubsection: 'normal', before: 3, after: 1.5 },
+    small: { part: 'LARGE', chapter: 'Large', section: 'large', subsection: 'normal', subsubsection: 'normal', before: 2.8, after: 1.35 },
+  },
+  article: {
+    big: { part: 'Huge', section: 'Large', subsection: 'large', subsubsection: 'normal' },
+    normal: { part: 'huge', section: 'large', subsection: 'normal', subsubsection: 'normal' },
+    small: { part: 'LARGE', section: 'normal', subsection: 'normal', subsubsection: 'normal' },
+  },
+};
+
+function headingParameters(baseClassName, metrics, komaText) {
   if (!metrics) return null;
   const chaptered = isChapteredClass(baseClassName);
   const style = (size, before, after) => ({
@@ -672,6 +696,62 @@ function headingParameters(baseClassName, metrics) {
     baseline: size === 'normal' ? metrics.baseline : metrics[size + 'Baseline'],
     series: 'bold', before, after,
   });
+  // artikel3.cls: part at \Large/\PartFont; section at \large with 2/1
+  // \baselineskip display skips, and every after skip is .01\baselineskip.
+  if (baseClassName === 'artikel3') {
+    const thin = round5(.01 * metrics.baseline) + 'pt';
+    return {
+      part: style('Large', '4ex', '3ex'),
+      section: style('large', round5(2 * metrics.baseline) + 'pt', thin),
+      subsection: style('normal', round5(metrics.baseline) + 'pt', thin),
+      subsubsection: { ...style('normal', round5(metrics.baseline) + 'pt', thin), series: 'normal', family: 'rmfamily' },
+    };
+  }
+  // mwrep.cls SetSectionFormatting: chapter \LARGE 56pt/24pt, section \large
+  // 24pt/10pt, then \normalsize; \@seccntformat adds the period and \enspace.
+  if (baseClassName === 'mwrep') {
+    return {
+      part: { ...style('LARGE', null, null), align: 'center' },
+      chapter: style('LARGE', '56pt', '24pt'),
+      section: { ...style('large', '24pt', '10pt'), labelSep: '.5em' },
+      subsection: { ...style('normal', '16pt', '6pt'), labelSep: '.5em' },
+      subsubsection: { ...style('normal', '10pt', '4pt'), labelSep: '.5em' },
+    };
+  }
+  // tufte-common.def:1611-1647: italic titlesec headings, chapter in the
+  // display shape with the bare number 0pt above a \huge title.
+  if (baseClassName === 'tufte-book' || baseClassName === 'tufte-handout') {
+    const italic = { series: 'normal', shapeFont: 'italic', family: 'rmfamily' };
+    const book = baseClassName === 'tufte-book';
+    return {
+      part: book ? style('Huge', null, null) : style('huge', '4ex', '3ex'),
+      ...(book ? { chapter: { ...style('huge', '50pt', '40pt'), ...italic, shape: 'display',
+        labelSize: metrics.huge, labelBaseline: metrics.hugeBaseline, labelGap: 0 } } : {}),
+      section: { ...style('Large', '3.5ex', '2.3ex'), ...italic },
+      subsection: { ...style('large', '3.25ex', '1.5ex'), ...italic },
+    };
+  }
+  const komaMode = komaText?.headings.size;
+  const koma = komaMode && komaMode !== 'standardclasses'
+    ? KOMA_HEADING_SIZES[chaptered ? 'chaptered' : 'article'][komaMode] : null;
+  if (koma) {
+    // \chapterheadstartvskip turns -factor\baselineskip-\parskip into that
+    // magnitude above the head; the prefix line adds .5\baselineskip.
+    const parskip = komaText.parskip === 'half' ? .5 : komaText.parskip === 'full' ? 1 : 0;
+    const baselineSkip = factor => round5(factor * metrics.baseline) + 'pt';
+    return {
+      part: chaptered ? style(koma.part, null, null) : style(koma.part, '4ex', '3ex'),
+      ...(chaptered ? { chapter: {
+        ...style(koma.chapter, baselineSkip(koma.before + parskip), baselineSkip(koma.after)),
+        labelSize: metrics[koma.chapter],
+        labelBaseline: metrics[koma.chapter + 'Baseline'],
+        labelGap: round5(.5 * metrics.baseline),
+      } } : {}),
+      section: style(koma.section, '3.5ex', '2.3ex'),
+      subsection: style(koma.subsection, '3.25ex', '1.5ex'),
+      subsubsection: style(koma.subsubsection, '3.25ex', '1.5ex'),
+    };
+  }
   return {
     part: chaptered ? style('Huge', null, null) : style('huge', '4ex', '3ex'),
     // \@makechapterhead prints "Chapter N" at \huge, then the title at \Huge.
@@ -706,7 +786,22 @@ function resolvedTitlepageOption(baseClassName, options, stockXe) {
     : options.findLast(value=>/^(?:titlepage|notitlepage)$/.test(value))) ?? null;
   if (option === 'titlepage') return true;
   if (option === 'notitlepage') return false;
-  return ['report', 'book', 'extbook'].includes(baseClassName);
+  // mwrep starts \@titlepagetrue (mwrep.cls:31-32); tufte-book selects the
+  // titlepage default and tufte-handout the notitlepage one
+  // (tufte-common.def:235-238).
+  return ['report', 'book', 'extbook', 'mwrep', 'tufte-book'].includes(baseClassName);
+}
+
+// scrextend's extendedfeature=title activates KOMA's title machinery on any
+// host class; its titlepage key then overrides the class default. Without the
+// feature the package changes no title behaviour (P996), so the key is not read.
+function scrextendTitlepage(preamble) {
+  const load = [...preamble.matchAll(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{[^}]*\bscrextend\b[^}]*\}/g)].at(-1);
+  const options = String(load?.[1] ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  if (!options.includes('extendedfeature=title')) return null;
+  const key = options.findLast(value => /^(?:titlepage|notitlepage|firstiscover)(?:=(?:true|false))?$/.test(value));
+  if (!key) return null;
+  return !/^(?:notitlepage|titlepage=false)$/.test(key);
 }
 
 function abstractLayout(baseClassName, classSize, metrics, normal, options, twocolumn, linespread, indent, headings, stockXe) {
@@ -820,6 +915,42 @@ function listGeometry(classGroup, classSize, metrics, twocolumn) {
   const glue = LIST_GLUE[classSize];
   if (!glue) return null;
   const em = metrics.normal;
+  // artikel3.cls: \leftmargini is the measured \unitindent (normalsize
+  // "2.2.2" plus .5em), levels ii-v the (m) \othermargin, vi 1em; \topsep is
+  // -.5\parskip because parskip is .5\baselineskip.
+  if (classGroup === 'ntg') {
+    const units = { 10: [1675100, 1449005], 11: [1834234, 1586659], 12: [1977090, 1712854] }[classSize];
+    if (!units) return null;
+    const pt = sp => cssPoints(sp / 65536);
+    return {
+      leftmargins: [pt(units[0]), pt(units[1]), pt(units[1]), pt(units[1]), pt(units[1]), cssPoints(em)],
+      labelsep: cssPoints(em * 0.5),
+      topsep: cssPoints(-0.25 * metrics.baseline),
+      partopsep: '0pt', itemsep: '0pt', parsep: '0pt',
+    };
+  }
+  // mwrep.cls: every level but v/vi is \parindent wide (1.5em, 1em in
+  // twocolumn); \@listi has .5\baselineskip topsep and zero nested glue.
+  if (classGroup === 'mw') {
+    const pi = em * (twocolumn ? 1 : 1.5);
+    return {
+      leftmargins: [pi, pi, pi, pi, twocolumn ? em * .5 : em, twocolumn ? em * .5 : em].map(cssPoints),
+      labelsep: cssPoints(em * 0.5),
+      topsep: cssPoints(.5 * metrics.baseline),
+      partopsep: '0pt', itemsep: '0pt', parsep: '0pt',
+    };
+  }
+  // tufte-common.def:407-413: 1pc margins and .5pc labelsep, kernel 10pt glue.
+  if (classGroup === 'tufte') {
+    return {
+      leftmargins: Array(6).fill(cssPoints(12)),
+      labelsep: cssPoints(6),
+      topsep: cssPoints(glue.topsep),
+      partopsep: cssPoints(glue.partopsep),
+      itemsep: cssPoints(glue.itemsep),
+      parsep: cssPoints(glue.parsep),
+    };
+  }
   const factors = twocolumn ? [2, 2.2, 1.87, 1.7, 1, 1] : [2.5, 2.2, 1.87, 1.7, 1, 1];
   const labelsep = em * 0.5;
   const depths = factors.map((factor, depth) => {
@@ -1262,16 +1393,18 @@ export function listLabelText({style, template, ordinal}) {
   return decode(prefix) + formatListCounter(name, ordinal) + decode(suffix);
 }
 
-// fleqn.clo sets \mathindent to \leftmargini (2.5em of the class normalsize,
-// 2em in twocolumn) and starts every display at it; leqno.clo moves the
-// equation number to the left margin. These are the only local display
-// parameters the existing layout consumes: counters, \eqref and the global
-// math state stay with XeLaTeX.
-function displayMathLayout(metrics, options, twocolumn) {
+// fleqn.clo sets \mathindent to \leftmargini at end of class (2.5em of the
+// class normalsize, 2em in twocolumn); leqno.clo moves the equation number to
+// the left margin. These are the only local display parameters the existing
+// layout consumes: counters, \eqref and the global math state stay with
+// XeLaTeX. artikel3's \leftmargini is \unitindent (mwrep's is \parindent).
+function displayMathLayout(classGroup, classSize, metrics, options, twocolumn) {
   return {
     numberSide: options.includes('leqno') ? 'left' : 'right',
     align: options.includes('fleqn') ? 'left' : 'center',
-    indent: metrics.normal * (twocolumn ? 2 : 2.5),
+    indent: classGroup === 'ntg' ? ({ 10: 25.56, 11: 27.98819, 12: 30.168 }[classSize] ?? metrics.normal * 2.5)
+      : classGroup === 'mw' ? metrics.normal * (twocolumn ? 1 : 1.5)
+      : metrics.normal * (twocolumn ? 2 : 2.5),
   };
 }
 
@@ -1280,7 +1413,9 @@ function displayMathLayout(metrics, options, twocolumn) {
 // class/size keeps the display fallback, and geometry.sty (or a runtime
 // \geometry) owns the text block. Everything else (macro preamble, packages,
 // language options) is opaque to this context and stays in Source.
-const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook', 'amsart', 'amsbook', 'amsproc']);
+const FRAME_CLASSES = new Set(['article', 'report', 'book', 'minimal', 'extarticle', 'extbook',
+  'scrartcl', 'scrreprt', 'scrbook', 'scrguide', 'memoir', 'scrlttr2',
+  'artikel3', 'mwrep', 'tufte-book', 'tufte-handout', 'amsart', 'amsbook', 'amsproc']);
 function paragraphContext(preamble, declaration, rawClassName, classSizeAuthoritative, pageLayout, indent, baseline) {
   const source = texDeclarations(preamble);
   const geometry = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bgeometry\b[^}]*\}/.test(source) || /\\geometry\s*\{/.test(source);
@@ -1428,18 +1563,32 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const baseClassName = standalone ? 'article' : chinese.enabled ? chinese.baseClassName : rawClassName;
   const fonts = readFonts(preamble, options, activeFonts, engine);
   const classGroup = CLASS_GROUPS[baseClassName] ?? null;
-  const sizeOption = option => /^\d+(?:\.\d+)?pt$/.test(option) ? Number.parseFloat(option) : null;
+  const koma = classGroup === 'koma';
+  // A letter class owns typearea's page but no sectioning and no title page.
+  const letter = classGroup === 'letter';
+  // Class options that steer KOMA text layout (headings, parskip, titlepage,
+  // numbers, captions); null for every other class family.
+  const komaText = komaTextProfile(options, rawClassName);
+  // KOMA-Script also accepts fontsize=<n>pt; the stock classes keep the exact
+  // <n>pt token.
+  const sizeOption = option => {
+    const match = /^(?:fontsize\s*=\s*)?(\d+(?:\.\d+)?)\s*pt$/i.exec(option);
+    return match ? Number.parseFloat(match[1]) : null;
+  };
   const sizes = CLASS_SIZES[classGroup] ?? [];
   // The stock classes use unstarred \ProcessOptions, which runs declarations in class order.
   const stockXe = (!engineOverride || engineOverride==='xelatex') && Boolean(CLASS_GROUPS[rawClassName]);
-  const classSize = (stockXe ? sizes.findLast(size=>options.includes(size+'pt'))
+  const classSize = (koma || letter ? options.map(sizeOption).findLast(size=>sizes.includes(size))
+    : stockXe ? sizes.findLast(size=>options.includes(size+'pt'))
     : options.map(sizeOption).findLast(size=>sizes.includes(size))) ?? null;
-  const effectiveClassSize = classSize ?? 10;
+  const effectiveClassSize = classSize ?? (koma ? 11 : letter ? 12 : 10);
   // An unknown class or a size-like option the class does not implement leaves
   // the 10pt display fallback, which must not pose as a legal class size.
-  const classSizeAuthoritative = declaration.present && classGroup !== null &&
+  let classSizeAuthoritative = declaration.present && classGroup !== null &&
     !(classSize === null && options.some(option => sizeOption(option) !== null));
   const metrics = classGroup === 'minimal' ? MINIMAL_METRICS
+    : classGroup === 'tufte' ? TUFTE_METRICS
+    : classGroup === 'memoir' && effectiveClassSize === 9 ? { ...TEXT_SIZES[9], baseline: 10, indent: 12 }
     : classGroup === 'ams' ? { ...AMS_TEXT_SIZES[effectiveClassSize], indent: AMS_INDENT[baseClassName] ?? 12 }
     : classGroup ? TEXT_SIZES[effectiveClassSize] : TEXT_SIZES[10];
   const standardBaseline = metrics.baseline;
@@ -1499,6 +1648,15 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const twocolumn = stockXe ? options.includes('twocolumn')
     : options.findLast(option=>/^(?:onecolumn|twocolumn)$/.test(option))==='twocolumn';
   if (twocolumn && !chinese.enabled && classGroup && classGroup !== 'minimal') indent = metrics.normal;
+  // KOMA-Script sets \parindent to 1em of \normalsize for every class size,
+  // and the parskip modes cancel the first-line indent instead. scrlttr2 keeps
+  // the same 1em indent with parskip off and defines no parskip class keys.
+  if (koma && !chinese.enabled) indent = komaText.parskip !== 'off' ? 0 : metrics.normal;
+  if (letter && !chinese.enabled) indent = metrics.normal;
+  // artikel3 sets \parindent 0 and replaces it with .5\baselineskip parskip;
+  // mwrep sets 1.5em (1em in twocolumn).
+  if (classGroup === 'ntg' && !chinese.enabled) indent = 0;
+  if (classGroup === 'mw' && !chinese.enabled) indent = metrics.normal * (twocolumn ? 1 : 1.5);
   if (staticFonts?.indent != null && !chinese.enabled) indent = staticFonts.indent;
   // parskip owns \parindent after its load: plain parskip removes it, a bare
   // `indent` option keeps the class value, and `indent=<length>` sets it.
@@ -1506,8 +1664,8 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     indent = lineSpacing.parindent * 72.27 / 96;
 
   const pageStyleCommand = [...preamble.matchAll(/\\pagestyle\s*\{([^}]*)\}/g)].at(-1);
-  const headings = classGroup && classGroup !== 'minimal'
-    ? headingParameters(baseClassName, metrics) : null;
+  const headings = classGroup && classGroup !== 'minimal' && !letter
+    ? headingParameters(baseClassName, metrics, komaText) : null;
   const titleStyles=engine==='xelatex'&&headings?xeHeadingStyles(preamble,headings,metrics):null;
   const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockXe,twocolumn);
   const geometryClass=classPageMetrics(baseClassName,effectiveClassSize);
@@ -1537,6 +1695,25 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
       ...(Number.isFinite(geometry.marginparSep)&&{marginparSep:pt(geometry.marginparSep)}),
     });
   }
+  // KOMA-Script typearea, memoir, artikel3, mwrep and tufte-latex own the page
+  // when no geometry provider does; their derived registers replace the
+  // display page layout. A model that cannot certify the class layout keeps
+  // the display fallback.
+  if(engine==='xelatex'&&classSizeAuthoritative&&!geometry){
+    const registers = classPageRegisters(preamble);
+    if(registers&&!registers.diagnostics.length){
+      const pt=value=>value/65536;
+      Object.assign(pageLayout,{
+        paper:registers.paper,orientation:registers.orientation,twoside:registers.twoside,
+        paperWidth:pt(registers.paperWidth),paperHeight:pt(registers.paperHeight),
+        textWidth:pt(registers.textWidth),textHeight:pt(registers.textHeight),
+        leftMargin:pt(registers.left),rightMargin:pt(registers.right),topMargin:pt(registers.top),
+        columnSep:pt(registers.columnSep),
+        columnWidth:pt(registers.twocolumn?(registers.textWidth-registers.columnSep)/2:registers.textWidth),
+      });
+    } else if(registers||classGroup==='koma'||classGroup==='memoir'||
+      classGroup==='ntg'||classGroup==='mw'||classGroup==='tufte') classSizeAuthoritative=false;
+  }
   const twoside = pageLayout.twoside;
   const abstract = classSizeAuthoritative
     ? abstractLayout(baseClassName, effectiveClassSize, metrics, size, options, pageLayout.twocolumn, linespread, indent, headings, stockXe)
@@ -1545,11 +1722,30 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const mathOptions = classGroup === 'ams' && !options.includes('leqno') && !options.includes('reqno')
     ? [...options, 'leqno'] : options;
   const displayMath = classSizeAuthoritative && classGroup !== 'minimal'
-    ? displayMathLayout(metrics, mathOptions, pageLayout.twocolumn) : null;
+    ? displayMathLayout(classGroup, effectiveClassSize, metrics, mathOptions, pageLayout.twocolumn) : null;
 
   // book.cls starts in headings, and ctex's heading machinery selects headings
-  // for article-like classes; report (ctexrep included) keeps plain.
-  const defaultStyle = baseClassName === 'book' || classGroup === 'ams' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
+  // for article-like classes; report (ctexrep included) keeps plain. KOMA
+  // classes install scrlayer-scrpage's scrheadings when that package loads;
+  // otherwise only scrbook starts in headings (scrartcl/scrreprt end in plain,
+  // measured on the installed 3.49.2 sources). amsclass \ps@headings is the
+  // class default.
+  const scrlayerLoad = [...preamble.matchAll(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{[^}]*\bscrlayer-scrpage\b[^}]*\}/g)].at(-1);
+  const scrlayerOptions = String(scrlayerLoad?.[1] ?? '').split(',').map(option => option.trim()).filter(Boolean);
+  const scrlayerSet = scrlayerOptions.find(option => /^pagestyleset\s*=/.test(option))?.split('=')[1]?.trim();
+  const scrlayer = scrlayerLoad ? {
+    loaded: true,
+    automark: scrlayerOptions.includes('automark'),
+    // scrlayer's default is autooneside=true; only an explicit false turns the
+    // one-sided special case off.
+    autooneside: !scrlayerOptions.some(option => /^autooneside\s*=\s*false$/i.test(option)),
+    pagestyleset: scrlayerSet ?? (koma ? 'KOMA-Script' : 'standard'),
+  } : null;
+  const defaultStyle = scrlayer ? 'scrheadings'
+    : koma ? (baseClassName === 'scrbook' ? 'headings' : 'plain')
+    // memoir ends in headings, or plain under the article option (memoir.cls:12303-12308).
+    : baseClassName === 'memoir' ? (options.includes('article') ? 'plain' : 'headings')
+    : baseClassName === 'book' || classGroup === 'ams' || (baseClassName === 'article' && chinese.heading) ? 'headings' : 'plain';
   const profile = {
     className: baseClassName,
     rawClassName,
@@ -1567,11 +1763,20 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     // The stock classes split \maketitle onto its own page only in the
     // \if@titlepage branch. article/extarticle default to the same-page
     // title block; report/book/extbook and an explicit titlepage option do not.
+    // KOMA classes resolve their own default (scrartcl false, others true).
     titlepageEnabled: classSizeAuthoritative
-      ? resolvedTitlepageOption(baseClassName, options, stockXe) : false,
+      ? (scrextendTitlepage(preamble) ?? (komaText ? komaText.titlepage : resolvedTitlepageOption(baseClassName, options, stockXe))) : false,
+    // KOMA parskip modes replace the first-line indent with inter-paragraph
+    // glue: half = .5\baselineskip, full = \baselineskip of the class size.
+    ...(komaText && komaText.parskip !== 'off'
+      ? { paragraphSpacing: cssPoints((komaText.parskip === 'half' ? .5 : 1) * standardBaseline) } : {}),
+    // artikel3 replaces the zero indent with .5\baselineskip paragraph glue
+    // (artikel3.cls:131-133).
+    ...(classGroup === 'ntg' ? { paragraphSpacing: cssPoints(.5 * standardBaseline) } : {}),
     displayMath,
     pageStyle: geometry?.style&&(!pageStyleCommand||geometry.styleFrom>pageStyleCommand.index)
       ? geometry.style : pageStyleCommand?.[1]?.trim() || defaultStyle,
+    ...(scrlayer && {scrlayer}),
     twoside,
     pageLayout,
     ...(geometry&&{geometry}),

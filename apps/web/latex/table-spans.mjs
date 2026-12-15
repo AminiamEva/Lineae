@@ -1,3 +1,5 @@
+import {group,trivia} from './tblr.mjs';
+
 export function readGroup(text, start) {
   if(text[start]!=='{')return null;
   let depth=1;
@@ -31,19 +33,20 @@ export function columnSpecs(text,depth=0){
   return result.length?result:null;
 }
 export function spanningCell(raw){
-  let text=raw.trim(),colspan=1,rowspan=1,align=null;
+  let text=raw.trim(),colspan=1,rowspan=1,align=null,offset=raw.length-raw.trimStart().length;
   for(;;){
     const command=/^\\(multicolumn|multirow)/.exec(text);
     if(!command)break;
-    const count=readGroup(text,command[0].length);
-    const format=count&&readGroup(text,count.end);
-    const body=format&&readGroup(text,format.end);
-    if(!body||body.end!==text.length||!/^\d+$/.test(count.value)||Number(count.value)<1)return null;
+    const count=group(text,trivia(text,command[0].length));
+    const format=count&&group(text,trivia(text,count.end));
+    const body=format&&group(text,trivia(text,format.end));
+    if(!body||body.end!==text.length||!/^\s*\d+\s*$/.test(count.value)||Number(count.value)<1)return null;
+    offset+=body.end-1-body.value.trimStart().length;
     if(command[1]==='multirow')rowspan=Number(count.value);
     else {colspan=Number(count.value);align=format.value.includes('c')?'center':format.value.includes('r')?'right':format.value.includes('l')?'left':null;}
     text=body.value.trim();
   }
-  return {text,colspan,rowspan,align};
+  return {text,colspan,rowspan,align,offset};
 }
 export function placeRow(rawCells,occupied){
   const parsed=rawCells.map(spanningCell);
