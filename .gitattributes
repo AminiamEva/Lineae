@@ -14,3 +14,5 @@ tests/fixtures/xelatex-2c/custom-env-crlf.tex -text
 apps/desktop/scripts/rtex-core.patch text eol=lf
 # The thumbnail generator verifies the canonical index byte for byte.
 apps/web/assets/templates/thumbnails/index.json text eol=lf
+# Step 12 hashes package fixtures and compares Raw source bytes on every platform.
+tests/fixtures/xelatex-2b/step12-* text eol=lf
