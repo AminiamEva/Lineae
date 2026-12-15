@@ -71,3 +71,51 @@ export function highlightCode(text, language) {
     };
   });
 }
+
+// Reuse TextMate's language-specific string/comment scopes. Probe *inside* the
+// caret, including empty quotes, without adding anything to the rendered text.
+let lastPrefix;
+export function inLiteral(text,offset,language) {
+  const grammar=highlighter.getLanguage(language);
+  const start=offset===0?0:text.lastIndexOf('\n',offset-1)+1;
+  const prefix=text.slice(Math.max(0,start-32000),start);
+  let state=null;
+  if(lastPrefix?.language===language&&lastPrefix.prefix===prefix)state=lastPrefix.state;
+  else{
+    if(prefix)for(const line of prefix.slice(0,-1).split(/\r?\n/))state=grammar.tokenizeLine(line,state).ruleStack;
+    lastPrefix={language,prefix,state};
+  }
+  const line=text.slice(start,offset)+'x';
+  const token=grammar.tokenizeLine(line,state).tokens.at(-1);
+  return token?.scopes.some(scope=>/^(?:string|comment|constant\.character\.escape)(?:\.|$)/.test(scope))??false;
+}
+
+// Only ask for scopes while beside a delimiter. The native textarea and the
+// document use the same UTF-16 offsets, even when a token spans several lines.
+export function bracketMatch(text,pos,language) {
+  const pairs={'(':')','[':']','{':'}'};
+  const at=/[([{]/.test(text[pos-1]??'')?pos-1:/[)\]}]/.test(text[pos]??'')?pos:
+    /[()[\]{}]/.test(text[pos-1]??'')?pos-1:pos;
+  if(!/[()[\]{}]/.test(text[at]??'')||text.length>32000)return null;
+  const grammar=highlighter.getLanguage(language);
+  const stack=[];
+  let state=null,start=0;
+  for(const line of text.split('\n')){
+    const result=grammar.tokenizeLine(line,state);
+    state=result.ruleStack;
+    for(const token of result.tokens){
+      if(token.scopes.some(scope=>/^(?:string|comment|constant\.character\.escape)(?:\.|$)/.test(scope)))continue;
+      for(let i=token.startIndex;i<token.endIndex&&i<line.length;i++){
+        const char=line[i],offset=start+i;
+        if(pairs[char])stack.push(offset);
+        else if(')]}'.includes(char)){
+          const left=stack.pop();
+          if(left===at||offset===at)return pairs[text[left]]===char?[left,offset]:null;
+        }
+      }
+    }
+    start+=line.length+1;
+    if(start>at&&!stack.includes(at))break;
+  }
+  return null;
+}

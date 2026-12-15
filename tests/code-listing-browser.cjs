@@ -18,6 +18,31 @@ exports.rich = async function rich(context, url) {
     await chooseEngine(page,'xelatex');
     await page.locator('[data-source-mode=body]').click();
     const blocks = page.locator('.ProseMirror pre code');
+    const paper=page.locator('.ProseMirror');
+    const before=await paper.evaluate(el=>el.editor.getJSON());
+    for(const key of ['Tab','Shift+Tab','ControlOrMeta+/']){
+      await paper.evaluate(el=>{
+        const editor=el.editor;
+        let end;
+        editor.state.doc.descendants((node,pos)=>{if(node.textContent==='original'&&node.type.name==='codeBlock')end=pos+3;});
+        editor.commands.setTextSelection({from:2,to:end});
+        editor.view.focus();
+      });
+      await page.keyboard.press(key);
+      assert.deepEqual(await paper.evaluate(el=>el.editor.getJSON()),before,'mixed prose/code selection survives '+key);
+    }
+    for(const key of ['Backspace','Delete']){
+      await paper.evaluate((el,key)=>{
+        const editor=el.editor;
+        editor.state.doc.descendants((node,pos)=>{
+          if(node.type.name==='codeBlock'&&node.textContent==='original')
+            editor.commands.setTextSelection(pos+1+(key==='Delete'?node.content.size:0));
+        });
+        editor.view.focus();
+      },key);
+      await page.keyboard.press(key);
+      assert.deepEqual(await paper.evaluate(el=>el.editor.getJSON()),before,key+' must stay inside a nonempty listing');
+    }
     await require('./code-braces-browser.cjs').rich(page);
     await blocks.first().click();
     await revealToolbar(page);
@@ -32,6 +57,9 @@ exports.rich = async function rich(context, url) {
     assert.equal(await firstBlock.getAttribute('data-language'),'Python');
     await page.keyboard.press(mod+'+Shift+z');
     assert.equal(await firstBlock.getAttribute('data-language'),'Java');
+    await blocks.first().click();
+    await page.keyboard.press('ControlOrMeta+/');
+    assert.equal(await blocks.first().textContent(),'// original','comment style follows the changed language');
     await page.locator('.ProseMirror pre').last().click({position:{x:6,y:6}});
     await page.keyboard.type('python');
     await page.keyboard.press('Enter');
@@ -39,7 +67,7 @@ exports.rich = async function rich(context, url) {
     assert.equal(await blocks.last().textContent(),'python\n50%');
     await page.locator('[data-source-mode=source]').click();
     const source = await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
-    assert.equal(source.trimEnd(),documentText.replace('language=Python','language=Java')
+    assert.equal(source.trimEnd(),documentText.replace('language=Python','language=Java').replace('original','// original')
       .replace('\\begin{verbatim}\n','\\begin{verbatim}\npython\n50%\n').trimEnd());
   } finally { await page.close(); }
 };
@@ -86,9 +114,13 @@ async function editNativeListings(page, url) {
     const input = dialog.getByRole('textbox',{name:'Code block',exact:true});
     assert.equal(await input.inputValue(),original);
     await input.fill(replacement);
-    await dialog.getByRole('button',{name:'OK',exact:true}).click();
+    await page.keyboard.press('ControlOrMeta+/');
+    const edited=opening===header?'  # a % b':replacement;
+    assert.equal(await input.inputValue(),edited,'only a listing with a line-comment syntax is changed');
+    if(opening===header)await page.keyboard.press('ControlOrMeta+Enter');
+    else await dialog.getByRole('button',{name:'OK',exact:true}).click();
     const before = expected;
-    expected = expected.replace(opening+'\n'+original,opening+'\n'+replacement+(original?'':'\n'));
+    expected = expected.replace(opening+'\n'+original,opening+'\n'+edited+(original?'':'\n'));
     await page.waitForFunction(value=>nativeProbe.source===value,expected);
     await page.keyboard.press(mod+'+z');
     await page.waitForFunction(value=>nativeProbe.source===value,before);

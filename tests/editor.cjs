@@ -2804,10 +2804,11 @@ A & B \\
     await languageDialog.fill('yaml');
     await languageDialog.press('Enter');
     await page.waitForFunction(()=>document.activeElement?.matches('.ProseMirror') && document.activeElement.querySelector('pre[data-language="yaml"]'));
-    for (const [index,line] of ['name: demo','items:','  - one','count: 42','# note'].entries()) {
+    for (const [index,line] of ['name: demo','items:','- one','count: 42','# note'].entries()) {
       if (index) await page.keyboard.press('Enter');
       await page.keyboard.type(line);
     }
+    assert.match(await paper.locator('pre code').textContent(),/items:\n  - one\n/,'YAML keys automatically indent their values');
     assert.equal(await paper.locator('pre[data-language="yaml"]').count(),1,'Code block keeps its language');
     await page.waitForFunction(()=>Boolean(
       document.querySelector('.ProseMirror pre .code-token-property')
@@ -2832,10 +2833,11 @@ A & B \\
     await languageDialog.fill('python');
     await languageDialog.press('Enter');
     await page.waitForFunction(()=>document.activeElement?.matches('.ProseMirror') && document.activeElement.querySelector('pre[data-language="python"]'));
-    for (const [index,line] of ['def greet(name):','    # note','    return "hi"'].entries()) {
+    for (const [index,line] of ['def greet(name):','# note','return "hi"'].entries()) {
       if (index) await page.keyboard.press('Enter');
       await page.keyboard.type(line);
     }
+    assert.match(await paper.locator('pre code').textContent(),/def greet\(name\):\n    # note\n    return "hi"$/,'Python block indentation continues');
     assert.ok(await paper.locator('pre .code-token-keyword').count(),'Python keywords are highlighted');
     assert.ok(await paper.locator('pre .code-token-string').count(),'Python strings are highlighted');
 

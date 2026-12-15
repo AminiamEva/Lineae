@@ -1,66 +1,79 @@
-function lineIndent(text, position) {
-  const start=text.lastIndexOf('\n',position-1)+1;
-  return /^[ \t]*/.exec(text.slice(start))[0];
+import {inCodeLiteral} from './code-highlight.js';
+
+const pairs={'(':')','[':']','{':'}','"':'"',"'":"'",'`':'`'};
+export const isPairKey=key=>Object.hasOwn(pairs,key)||[')',']','}'].includes(key);
+
+function lineStart(text,position) {
+  return position===0?0:text.lastIndexOf('\n',position-1)+1;
 }
 
-function openingBrace(text, position) {
-  const stack=[];
-  for(let index=0;index<position;index++){
-    if(text[index]==='{')stack.push(index);
-    if(text[index]==='}')stack.pop();
+function opening(text,position,left,right) {
+  let depth=0;
+  for(let i=position-1;i>=0;i--){
+    if(text[i]===right)depth++;
+    if(text[i]===left&&depth--===0)return i;
   }
-  return stack.at(-1);
 }
+
+function opensBlock(line,language) {
+  if(language==='python'){
+    return /^(?:async\s+)?(?:if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b[^#]*:\s*(?:#.*)?$/.test(line);
+  }
+  if(language==='yaml'){
+    return /^(?:-\s+)?(?:[\p{L}\p{N}_./-]+|"[^"]+"|'[^']+'):\s*(?:#.*)?$/u.test(line);
+  }
+  return false;
+}
+
+function caret(position){return {anchor:position,head:position};}
 
 // Positions are relative to one code block. Pasted text bypasses this handler.
-export function codeBraceEdit(text, from, to, key, width=4) {
-  const indent=lineIndent(text,from),unit=' '.repeat(width);
-  if(key==='{')return {from,to,insert:'{'+text.slice(from,to)+'}',anchor:from+1,head:to+1};
+export function codeBraceEdit(text, from, to, key, unit='    ', language=null) {
+  if(typeof unit==='number')unit=' '.repeat(unit);
+  const prev=text[from-1],next=text[to];
+  if(Object.hasOwn(pairs,key)){
+    const quote=pairs[key]===key;
+    if(quote&&(!language||key==='`'&&!['javascript','typescript','go','shellscript','vue'].includes(language)))return null;
+    if(from===to){
+      if(/(?:^|[^\\])(?:\\\\)*\\$/.test(text.slice(lineStart(text,from),from)))return null;
+      if(quote&&next===key&&inCodeLiteral(text,from,language))return caret(from+1);
+      if(key!=='{'&&(next&&!/[\s)\]}>,;:'"]/.test(next)||inCodeLiteral(text,from,language)))return null;
+      if(quote&&/[\p{L}\p{N}_$]/u.test(prev??'')&&
+         !(language==='python'&&/\b(?:[rfbu]|fr|rf)$/i.test(text.slice(0,from))))return null;
+    }
+    return {from,to,insert:key+text.slice(from,to)+pairs[key],anchor:from+1,head:to+1};
+  }
   if(from!==to)return null;
+  const start=lineStart(text,from),line=text.slice(start,from);
   if(key==='Enter'){
-    if(from===text.length&&text.endsWith('\n\n')&&openingBrace(text,from)===undefined)return null;
-    const before=text.slice(0,from),after=text.slice(to);
-    const opens=before.trimEnd().endsWith('{');
-    const inner=indent+(opens?unit:'');
-    const closes=opens&&/^[ \t]*}/.test(after);
-    const insert='\n'+inner+(closes?'\n'+indent:'');
-    return {from,to:closes?to+/^[ \t]*/.exec(after)[0].length:to,insert,
-      anchor:from+1+inner.length,head:from+1+inner.length};
+    if(from===text.length&&/\r?\n\r?\n$/.test(text)&&opening(text,from,'{','}')===undefined)return null;
+    const indent=/^[ \t]*/.exec(line)[0],code=line.trim();
+    const after=text.slice(to),gap=/^[ \t]*/.exec(after)[0].length;
+    const left=code.at(-1);
+    const opens=left==='{'||(['(','['].includes(left)&&!inCodeLiteral(text,from,language));
+    const inner=indent+(opens||opensBlock(code,language)?unit:'');
+    const closes=opens&&pairs[left]===after[gap];
+    const eol=text.includes('\r\n')?'\r\n':'\n';
+    const insert=eol+inner+(closes?eol+indent:'');
+    return {from,to:closes?to+gap:to,insert,...caret(from+eol.length+inner.length)};
   }
-  if(key==='Backspace'&&text.slice(from-1,from+1)==='{}')
-    return {from:from-1,to:from+1,insert:'',anchor:from-1,head:from-1};
-  const open=openingBrace(text,from);
-  if(key==='Backspace'&&open!==undefined&&/^\n[ \t]*$/.test(text.slice(open+1,from))&&
-      /^\n[ \t]*}/.test(text.slice(from))){
-    const end=from+/^\n[ \t]*}/.exec(text.slice(from))[0].length;
-    return {from:open,to:end,insert:'',anchor:open,head:open};
+  if(key==='Backspace'){
+    if(next&&pairs[prev]===next&&(!['"',"'","`"].includes(prev)||language))
+      return {from:from-1,to:from+1,insert:'',...caret(from-1)};
+    if(!/^[ \t]*$/.test(line))return null;
+    const left=text[start-1]==='\n'?start-(text[start-2]==='\r'?3:2):-1;
+    const closing=/^\r?\n[ \t]*([)\]}])/.exec(text.slice(from));
+    if(closing&&pairs[text[left]]===closing[1])return {from:left,to:from+closing[0].length,insert:'',...caret(left)};
+    return null;
   }
-  if(key==='}'&&open!==undefined){
-    const lineStart=text.lastIndexOf('\n',from-1)+1;
-    const ownLine=/^[ \t]*$/.test(text.slice(lineStart,from));
-    const closing=/^[ \t]*\n[ \t]*}/.exec(text.slice(from));
-    if(ownLine&&closing)return {anchor:from+closing[0].length,head:from+closing[0].length};
-    if(ownLine){
-      const insert=lineIndent(text,open)+'}';
-      return {from:lineStart,to:to+(text[to]==='}'?1:0),insert,
-        anchor:lineStart+insert.length,head:lineStart+insert.length};
-    }
-    if(text[from]==='}')return {anchor:from+1,head:from+1};
+  if(![')',']','}'].includes(key))return null;
+  const open=opening(text,from,{')':'(',']':'[','}':'{'}[key],key);
+  if(open===undefined)return null;
+  if(/^[ \t]*$/.test(line)){
+    const closing=/^[ \t]*\r?\n[ \t]*([)\]}])/.exec(text.slice(from));
+    if(closing?.[1]===key)return caret(from+closing[0].length);
+    const insert=/^[ \t]*/.exec(text.slice(lineStart(text,open)))[0]+key;
+    return {from:start,to:to+Number(next===key),insert,...caret(start+insert.length)};
   }
-  return null;
-}
-
-export function installCodeBraceInput(input, width=4) {
-  input.addEventListener('keydown',event=>{
-    if(event.isComposing || event.keyCode===229 || event.ctrlKey || event.metaKey || event.altKey)return;
-    const edit=codeBraceEdit(input.value,input.selectionStart,input.selectionEnd,event.key,width);
-    if(!edit)return;
-    event.preventDefault();
-    if(edit.insert!==undefined){
-      input.setSelectionRange(edit.from,edit.to);
-      // Use the same browser history as ordinary textarea typing.
-      document.execCommand(edit.insert ? 'insertText' : 'delete',false,edit.insert);
-    }
-    input.setSelectionRange(edit.anchor,edit.head);
-  });
+  return next===key?caret(from+1):null;
 }
