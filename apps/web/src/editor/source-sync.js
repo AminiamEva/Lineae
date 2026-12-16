@@ -1575,7 +1575,15 @@ function patchBlock(block,nodes) {
     // Prove the new block also round-trips through the existing importer.
     const parsed = parseDocument('\\begin{document}\n' + body + '\n\\end{document}\n');
     const expected=nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node)).map(serialize).join('').trim();
-    if (!parsed || parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors})).map(serialize).join('').trim() !== expected) return null;
+    if(!parsed)return null;
+    const imported=parsed.blocks.flatMap(raw=>importBlocks(raw,{colors:block.colors}));
+    if(imported.map(serialize).join('').trim()!==expected){
+      // Imported graphics retain their original spelling without the paragraph
+      // separator emitted by a new image. Verify each block independently.
+      if(!nodes.some(node=>node.type==='documentImage'&&node.attrs.path))return null;
+      const keys=list=>list.filter(node=>!typingGap(node)).map(node=>[node.type,sourceNodeKey(node)]);
+      if(JSON.stringify(keys(imported))!==JSON.stringify(keys(nodes)))return null;
+    }
     const originalBody=block.spelling&&body.startsWith(block.spelling.canonical)
       ? block.spelling.original+body.slice(block.spelling.canonical.length) : body;
     // Keep authored edge spaces separate from the surrounding source trivia.

@@ -48,6 +48,9 @@ module.exports = async (context,url) => {
       return page.evaluate(()=>window.formulaSource);
     };
     await change(0,'eq:old','eq:new');
+    assert.ok(await fields.first().evaluate(field=>document.activeElement===field &&
+      field.shadowRoot.activeElement?.matches('[part~="keyboard-sink"]')),
+      'closing the label dialog restores keyboard input before moving to the next formula');
     await change(1,'row:old','row:new');
     const expected=original.replace('eq:old','eq:new').replace('row:old','row:new');
     assert.equal(await read(),expected,'modify only the label key of each formula');

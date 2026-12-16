@@ -1777,6 +1777,12 @@ function applyStandaloneSourcePatch(transaction) {
   // Deleting a newly inserted empty formula can return exactly to the
   // imported document. Its valid source patch is empty, not a refusal.
   if(!changes || (!changes.length && JSON.stringify(after)!==importedSnapshot))return false;
+  if(transaction.getMeta('lineae-insert-image')){
+    const dependency=nativePackagePatch(importedSource,'\\includegraphics');
+    if(dependency===false)return false;
+    for(const change of changes)change.insert=change.insert.replace(/\r?\n/g,eolAt(importedSource,change.from));
+    if(dependency)changes.unshift(dependency);
+  }
   const draft=changes.reduceRight((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),importedSource);
   const next=sourceProjection(draft,after);
   if(!next)return false;
@@ -1934,6 +1940,9 @@ editor.registerPlugin(new Plugin({
       const structural=structuralProseDraft(importedSource,transaction.before.toJSON(),transaction.doc.toJSON(),{fragment:projectFileKind==='tex',transaction});
       if(structural){transaction.setMeta('standaloneParagraph',structural);return true;}
     }
+    if(transaction.getMeta('lineae-insert-image') && sourceView.hidden && !projectExplorer?.active &&
+        importedSource!==null && importedSnapshot===JSON.stringify(transaction.before.toJSON()) &&
+        applyStandaloneSourcePatch(transaction))return true;
     const insertedMath=transaction.getMeta('lineae-insert-math');
     if(insertedMath==='display' && sourceView.hidden && !projectExplorer?.active && importedSource!==null){
       if(transaction.before===state.doc && importedSnapshot===JSON.stringify(transaction.before.toJSON()) &&
@@ -2832,6 +2841,11 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   registerTheoremKinds(environmentDefinitions.theorems);
   let colors=activeEngine==='xelatex'?colorContext(context,environmentDefinitions.packages):null;
   const attrs={layoutPreamble:parsed.start,pageFurniture:readPageFurniture(parsed.start)};
+  // A new clock sample changes the root markup and remounts every formula.
+  // Pagination samples its own clock when it draws headers and footers.
+  const previous=editor.state.doc.attrs;
+  if(reconcile && previous.layoutPreamble===parsed.start && previous.pageFurniture?.clock)
+    attrs.pageFurniture.clock=previous.pageFurniture.clock;
   let target=richState?.doc;
   if(!target){
     const content=parsed.blocks.flatMap(block=>{
@@ -4138,7 +4152,7 @@ function editMathAtSelection() {
   const target=formulaAtSelection();
   const field=target && editor.view.nodeDOM(target.position)?.querySelector('math-field');
   if (!field) return false;
-  field.focus();
+  focusMathKeyboard(field);
   field.executeCommand('moveToMathfieldEnd');
   return true;
 }
@@ -7253,7 +7267,8 @@ async function editFormulaLabel() {
   const tr=editor.state.tr.setNodeMarkup(currentPosition,undefined,formulaLabelAttrs(current,updated));
   tr.setMeta('lineae-math-label',true);
   editor.view.dispatch(closeHistory(tr));
-  field?.focus();
+  // Focus the keyboard sink now so a subsequent click can cancel MathLive's deferred focus.
+  if(field?.isConnected)focusMathKeyboard(field);
 }
 groupButton(mathGroup,'equation label',editFormulaLabel);
 function runNativeMathToolbarCommand(command,fallback){

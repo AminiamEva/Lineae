@@ -80,3 +80,21 @@ test('a split inside a nested scope preserves its comment and reopens the physic
   assert.equal(patch?.draft,expected);
   assert.ok(read(expected).eq(tr.doc));
 });
+
+test('inline math on a new final line leaves the document closer intact for subsequent typing',()=>{
+  for(const eol of ['\n','\r\n']){
+    const text=['\\begin{document}','Before\\par','','\\end{document}% keep'].join(eol);
+    const blank=schema.nodes.paragraph.create();
+    const doc=read(text),before=doc.copy(doc.content.append(Fragment.from(blank)));
+    const state=EditorState.create({doc:before});
+    const inserted=state.tr.insert(before.content.size-1,schema.nodes.math.create({latex:'x'}));
+    const formula=inserted.doc.toJSON();
+    const projection=sourceProjection(text,before.toJSON());
+    const changes=richSourceChanges(projection,formula);
+    const draft=changes.reduceRight((s,c)=>s.slice(0,c.from)+c.insert+s.slice(c.to),text);
+    assert.equal(draft,text.replace('\\end{document}','$x$'+eol+'\\end{document}'));
+    const typed=state.apply(inserted).tr.insertText('Z',inserted.doc.content.size-1);
+    const result=standaloneParagraphDraft(text,projection,JSON.stringify(before.toJSON()),formula,typed.doc.toJSON(),1,typed);
+    assert.equal(result?.draft,draft.replace('$x$','$x$Z'));
+  }
+});
