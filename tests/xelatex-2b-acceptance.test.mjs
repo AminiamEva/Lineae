@@ -2766,3 +2766,62 @@ test('step 13 environment sources keep the recorded hashes',{skip:!haveXeLaTeX()
   }
 });
 
+
+// Step 14: one machine-checkable row for every one of the block's 108 IDs.
+const step14Manifest=JSON.parse(readFileSync(fixture('step14-matrix.json'),'utf8'));
+test('step 14 manifest accounts for exactly the 108 breakdown IDs',()=>{
+  assert.deepEqual(step14Manifest.counts,{class:72,package:33,environment:3,total:108});
+  const expected={
+    class:new Map(classes.map(([id,name,options])=>[id,{name,options:options==='—'?null:options}])),
+    package:new Map(packages.map(([id,name,options])=>[id,{name,options:options==='—'?null:options}])),
+    environment:new Map(environments.map(([id,name])=>[id,{name,options:null}])),
+  };
+  const seen=new Set();
+  for(const row of step14Manifest.rows){
+    assert.ok(!seen.has(row.id),'duplicate '+row.id);
+    seen.add(row.id);
+    const want=expected[row.kind]?.get(row.id);
+    assert.ok(want,row.id+' is a foreign or mistyped ID');
+    assert.equal(row.name,want.name,row.id+' name');
+    assert.equal(row.options,want.options,row.id+' exact options');
+    assert.ok(['modeled','fragment-diagnosed','unresolved-diagnosed','missing-diagnosed']
+      .includes(row.status),row.id+' status');
+    for(const key of ['basis','capability','rawBoundary'])
+      assert.ok(typeof row[key]==='string'&&row[key].trim().length>0,row.id+' '+key);
+    assert.ok(Array.isArray(row.corpusPaths)&&row.corpusPaths.length>0,row.id+' corpus paths');
+    assert.equal(new Set(row.corpusPaths).size,row.corpusPaths.length,row.id+' unique paths');
+    for(const path of row.corpusPaths){
+      assert.ok(!path.startsWith('/')&&!path.includes(String.fromCharCode(92))&&path.endsWith('.tex'),
+        row.id+' relative corpus path '+path);
+    }
+  }
+  for(const [kind,map] of Object.entries(expected))
+    assert.deepEqual([...new Set(step14Manifest.rows.filter(r=>r.kind===kind).map(r=>r.id))].sort(),
+      [...map.keys()].sort(),kind+' IDs');
+  assert.deepEqual([...seen].sort(),
+    [...classes,...packages,...environments].map(([id])=>id).sort(),'all 108 IDs');
+  // Equivalent but textually different corpus rows stay separate records.
+  for(const pair of [['D249','D254'],['D223','D228'],['P1058','P1059']]){
+    const a=step14Manifest.rows.find(r=>r.id===pair[0]),b=step14Manifest.rows.find(r=>r.id===pair[1]);
+    assert.ok(a&&b,pair.join('/')+' present');
+    assert.notEqual(a.options,b.options,pair.join('/')+' options differ');
+    assert.notEqual(a.rawBoundary,b.rawBoundary,pair.join('/')+' boundaries distinct');
+  }
+  // The three memoir syntax examples remain literal fragments, not controls.
+  for(const [id,raw] of [['D058','...'],['D222','...*pt...'],['D233','twocolumn...']]){
+    const row=step14Manifest.rows.find(r=>r.id===id);
+    assert.equal(row.status,'fragment-diagnosed',id+' status');
+    assert.equal(row.options,raw,id+' literal option');
+    assert.equal(row.name,'memoir',id+' class');
+    const source='\\documentclass['+raw+']{memoir}';
+    assert.equal(classDeclaration(source).classOptionsRaw,raw,id+' bytes');
+    assert.deepEqual(fragmentClassOptions(source),
+      [{option:raw,reason:'Document fragment, not a compilable document.'}],id+' diagnosis');
+  }
+  // If the pinned corpus checkout is available, every recorded path resolves.
+  const corpus=join(here,'..','..','lineae-corpus-535-20261119','data');
+  if(existsSync(corpus))
+    for(const row of step14Manifest.rows)
+      for(const path of row.corpusPaths)
+        assert.ok(existsSync(join(corpus,path)),row.id+' corpus file '+path);
+});

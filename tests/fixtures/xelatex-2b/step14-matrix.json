@@ -1,0 +1,1550 @@
+{
+  "block": "2B",
+  "corpusRoot": "lineae-corpus-535-20261119/data",
+  "counts": {
+    "class": 72,
+    "package": 33,
+    "environment": 3,
+    "total": 108
+  },
+  "rows": [
+    {
+      "id": "D013",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-exsheets/package/exsheets/grading-table.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-example-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-example-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-experts-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-experts-en.tex",
+        "paper/ctan/ctan-xsim/package/xsim/examples/xsim.multiplechoice.tex",
+        "paper/ctan/ctan-xsim/package/xsim/examples/xsim.texsx-199360.tex",
+        "paper/latex-examples/latex-examples-documents--gallery/gallery2.tex",
+        "paper/latex-examples/latex-examples-documents--math-fonts/math-fonts.tex",
+        "paper/tex-stackexchange/texse-109467/question.tex",
+        "paper/tex-stackexchange/texse-119513/question.tex",
+        "paper/tex-stackexchange/texse-122747/question.tex",
+        "paper/tex-stackexchange/texse-6114/question.tex",
+        "paper/tex-stackexchange/texse-74126/question.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D015",
+      "kind": "class",
+      "name": "scrbook",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-titles-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-titles-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-experts-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-experts-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, matter, headings); scrbook.cls:117-149",
+      "status": "modeled",
+      "capability": "book-level KOMA class: part/chapter, matter/appendix, twoside/openright and KOMA headings; editable title/body/list/math; PDF verified",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D020",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--acronyms-example/acronyms-example.tex",
+        "paper/latex-examples/latex-examples-documents--bachelor-proposal-latex-writing-recognition/bachelor-proposal-latex-writing-recognition.tex",
+        "paper/latex-examples/latex-examples-documents--bachelor-proposal/bachelor-proposal.tex",
+        "paper/latex-examples/latex-examples-documents--checkliste-holidays/checkliste-holidays.tex",
+        "paper/latex-examples/latex-examples-documents--checkliste-klettersteig/checkliste-klettersteig.tex",
+        "paper/latex-examples/latex-examples-documents--citation-cleveref-abbreviations/citation-cleveref-abbreviations.tex",
+        "paper/latex-examples/latex-examples-documents--confirmation-zwischenmiete-re/confirmation-zwischenmiete-re.tex",
+        "paper/latex-examples/latex-examples-documents--confirmation-zwischenmiete/confirmation-zwischenmiete.tex",
+        "paper/latex-examples/latex-examples-documents--csv-csvsimple-print-table/csv-csvsimple-print-table.tex",
+        "paper/latex-examples/latex-examples-documents--math-speech-a515/math-speech-a515.tex",
+        "paper/latex-examples/latex-examples-documents--mieter-selbstauskunft/mieter-selbstauskunft.tex",
+        "paper/latex-examples/latex-examples-documents--musterloesung-db-klausur-b/musterloesung-db-klausur-b.tex",
+        "paper/latex-examples/latex-examples-documents--proof-of-correctness-pogo/proof-of-correctness-pogo.tex",
+        "paper/latex-examples/latex-examples-documents--prove-transform-random-variable-theorem/prove-transform-random-variable-theorem.tex",
+        "paper/latex-examples/latex-examples-documents--sicherheit-uebungsblatt/sicherheit-uebungsblatt.tex",
+        "paper/latex-examples/latex-examples-documents--table-minimal/table-minimal.tex",
+        "paper/latex-examples/latex-examples-documents--time-conversion/time-conversion.tex",
+        "paper/latex-examples/latex-examples-documents--vollmacht-gesundheit/vollmacht-gesundheit.tex",
+        "paper/latex-examples/latex-examples-documents--wohnungsuebergabe-protokoll/wohnungsuebergabe-protokoll.tex",
+        "paper/latex-examples/latex-examples-documents--zwischenmiete-vertrag/zwischenmiete-vertrag.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D024",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper,9pt",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--eaz/eaz.tex",
+        "paper/latex-examples/latex-examples-documents--handout-art-in-ml/handout-art-in-ml.tex",
+        "paper/latex-examples/latex-examples-documents--mathe-burdsch-chalifa/Burdsch-Chalifa.tex",
+        "paper/latex-examples/latex-examples-documents--mathe-handlungsreisender/Handlungsreisender-in-Deutschland.tex",
+        "paper/latex-examples/latex-examples-documents--mathe-reis/Reis-Exponentielles-Wachstumsverhalten.tex",
+        "paper/latex-examples/latex-examples-documents--mathe-vorlage/mathe-vorlage.tex",
+        "paper/latex-examples/latex-examples-documents--musterloesung-db-2012-09-24/musterloesung-db-2012-09-24.tex",
+        "paper/latex-examples/latex-examples-documents--paper-peer-review/paper-peer-review.tex",
+        "paper/latex-examples/latex-examples-documents--si-units/si-units.tex",
+        "paper/latex-examples/latex-examples-documents--siunitx-pixel/siunitx-pixel.tex",
+        "paper/latex-examples/latex-examples-documents--table-multiple-pages/table-multiple-pages.tex",
+        "paper/latex-examples/latex-examples-math--fractions/fractions.tex",
+        "paper/latex-examples/latex-examples-math--sizes/sizes.tex",
+        "paper/latex-examples/latex-examples-math--strange-signs/strange-signs.tex",
+        "paper/latex-examples/latex-examples-presentations--diskrete-mathematik--handout/Handout.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper,9pt",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D034",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "twoside",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: twoside",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D037",
+      "kind": "class",
+      "name": "memoir",
+      "options": null,
+      "corpusPaths": [
+        "books/github/openlogic/courses/enderton/open-logic-enderton.tex",
+        "books/github/openlogic/open-logic-debug.tex",
+        "paper/ctan/ctan-datetime2/package/datetime2/samples/datetime2-sample-journal.tex",
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex",
+        "paper/tex-stackexchange/texse-15728/question.tex",
+        "paper/tex-stackexchange/texse-75168/question.tex",
+        "paper/tex-stackexchange/texse-79051/question.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir provider: book/part/chapter, matter/appendix, stock/trim, page/chapter styles and counters; editable title/body/list/math; PDF verified",
+      "rawBoundary": "unmodeled macros stay source-backed Raw; class options/stock/trim bytes preserved verbatim; never rewritten as geometry options"
+    },
+    {
+      "id": "D046",
+      "kind": "class",
+      "name": "scrreprt",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, chapter/TOC); scrreprt.cls",
+      "status": "modeled",
+      "capability": "report-level KOMA class: chapter hierarchy, oneside/openany defaults and KOMA titles/TOC; editable title/body/list/math; PDF verified",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D047",
+      "kind": "class",
+      "name": "scrreprt",
+      "options": "10pt,twoside,BCOR=12mm,DIV=calc",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, chapter/TOC); scrreprt.cls",
+      "status": "modeled",
+      "capability": "report-level KOMA class: chapter hierarchy, oneside/openany defaults and KOMA titles/TOC; editable title/body/list/math; PDF verified; authored options: 10pt,twoside,BCOR=12mm,DIV=calc",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D058",
+      "kind": "class",
+      "name": "memoir",
+      "options": "...",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "fragment-diagnosed",
+      "capability": "memoir syntax example: literal option bytes preserved and diagnosed as a document fragment; separate valid control covers actual memoir behavior",
+      "rawBoundary": "\"...\" stays literal; no PDF success claimed; diagnostic \"Document fragment, not a compilable document.\""
+    },
+    {
+      "id": "D060",
+      "kind": "class",
+      "name": "scrbook",
+      "options": "a4paper,oneside,DIV15,BCOR12mm",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--analysis-i/Analysis-I.tex",
+        "paper/latex-examples/latex-examples-documents--analysis-ii/Analysis-II.tex",
+        "paper/latex-examples/latex-examples-documents--analysis-iii/Analysis-III.tex",
+        "paper/latex-examples/latex-examples-documents--math-minimal-distance-to-cubic-function/math-minimal-distance-to-cubic-function.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, matter, headings); scrbook.cls:117-149",
+      "status": "modeled",
+      "capability": "book-level KOMA class: part/chapter, matter/appendix, twoside/openright and KOMA headings; editable title/body/list/math; PDF verified; authored options: a4paper,oneside,DIV15,BCOR12mm",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D061",
+      "kind": "class",
+      "name": "scrlttr2",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlttr2-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlttr2-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf letter chapter; scrlttr2.cls",
+      "status": "modeled",
+      "capability": "letter class provider: sender/address/date/subject/opening/closing/fold marks/LCO modeled; body text editable; PDF verified",
+      "rawBoundary": "letter variables, LCO and unknown commands stay source-backed Raw; body safe text only"
+    },
+    {
+      "id": "D071",
+      "kind": "class",
+      "name": "memoir",
+      "options": "openany",
+      "corpusPaths": [
+        "books/github/openlogic/include/open-logic-chapter.tex",
+        "books/github/openlogic/include/open-logic-part.tex",
+        "books/github/openlogic/open-logic-complete.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir provider: book/part/chapter, matter/appendix, stock/trim, page/chapter styles and counters; editable title/body/list/math; PDF verified; authored options: openany",
+      "rawBoundary": "unmodeled macros stay source-backed Raw; class options/stock/trim bytes preserved verbatim; never rewritten as geometry options"
+    },
+    {
+      "id": "D074",
+      "kind": "class",
+      "name": "scrbook",
+      "options": "headings=optiontotocandhead",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, matter, headings); scrbook.cls:117-149",
+      "status": "modeled",
+      "capability": "book-level KOMA class: part/chapter, matter/appendix, twoside/openright and KOMA headings; editable title/body/list/math; PDF verified; authored options: headings=optiontotocandhead",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D116",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "11pt,a4paper,oneside",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--feedback/Feedback.tex",
+        "paper/latex-examples/latex-examples-documents--protokoll/protokoll.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: 11pt,a4paper,oneside",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D117",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "areasetadvanced",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-experts-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-experts-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: areasetadvanced",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D118",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "BCOR=12mm,DIV=calc,twoside",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: BCOR=12mm,DIV=calc,twoside",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D119",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "DIV=classic",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: DIV=classic",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D120",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "footlines=2.1",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: footlines=2.1",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D121",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "pagesize=auto",
+      "corpusPaths": [
+        "paper/ctan/ctan-cancel/package/cancel/cancel.tex",
+        "paper/ctan/ctan-wrapfig/package/wrapfig/wrapfig-doc.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: pagesize=auto",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D122",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "paper=a4",
+      "corpusPaths": [
+        "paper/ctan/ctan-xsim/package/xsim/examples/xsim.texwelt-15093.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: paper=a4",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D123",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "twoside,DIV=15,BCOR=12mm",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: twoside,DIV=15,BCOR=12mm",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D124",
+      "kind": "class",
+      "name": "scrbook",
+      "options": "captions=topbeside",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, matter, headings); scrbook.cls:117-149",
+      "status": "modeled",
+      "capability": "book-level KOMA class: part/chapter, matter/appendix, twoside/openright and KOMA headings; editable title/body/list/math; PDF verified; authored options: captions=topbeside",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D125",
+      "kind": "class",
+      "name": "scrbook",
+      "options": "headheight=19.6pt",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, matter, headings); scrbook.cls:117-149",
+      "status": "modeled",
+      "capability": "book-level KOMA class: part/chapter, matter/appendix, twoside/openright and KOMA headings; editable title/body/list/math; PDF verified; authored options: headheight=19.6pt",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D126",
+      "kind": "class",
+      "name": "scrlttr2",
+      "options": "version=last",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlttr2-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlttr2-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf letter chapter; scrlttr2.cls",
+      "status": "modeled",
+      "capability": "letter class provider: sender/address/date/subject/opening/closing/fold marks/LCO modeled; body text editable; PDF verified; authored options: version=last",
+      "rawBoundary": "letter variables, LCO and unknown commands stay source-backed Raw; body safe text only"
+    },
+    {
+      "id": "D127",
+      "kind": "class",
+      "name": "scrlttr2",
+      "options": "visualize",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlttr2-experts-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlttr2-experts-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf letter chapter; scrlttr2.cls",
+      "status": "modeled",
+      "capability": "letter class provider: sender/address/date/subject/opening/closing/fold marks/LCO modeled; body text editable; PDF verified; authored options: visualize",
+      "rawBoundary": "letter variables, LCO and unknown commands stay source-backed Raw; body safe text only"
+    },
+    {
+      "id": "D128",
+      "kind": "class",
+      "name": "scrreprt",
+      "options": "BCOR=8.25mm",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, chapter/TOC); scrreprt.cls",
+      "status": "modeled",
+      "capability": "report-level KOMA class: chapter hierarchy, oneside/openany defaults and KOMA titles/TOC; editable title/body/list/math; PDF verified; authored options: BCOR=8.25mm",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D182",
+      "kind": "class",
+      "name": "artikel3",
+      "options": "parskip=false, DIV=8, headings=normal, pagesize=auto",
+      "corpusPaths": [
+        "paper/ctan/ctan-comment/package/comment/comment.tex"
+      ],
+      "basis": "NTG artikel3.cls:41-107; https://www.ctan.org/pkg/ntgclass",
+      "status": "modeled",
+      "capability": "NTG artikel3 variant: own list/heading/page model; KOMA keys diagnosed, never remapped to scrartcl; editable body; PDF verified; authored options: parskip=false, DIV=8, headings=normal, pagesize=auto",
+      "rawBoundary": "unmodeled NTG macros stay Raw; unused KOMA keys kept literal and diagnosed, not deleted or remapped"
+    },
+    {
+      "id": "D222",
+      "kind": "class",
+      "name": "memoir",
+      "options": "...*pt...",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "fragment-diagnosed",
+      "capability": "memoir font-size syntax example: literal option bytes preserved and diagnosed as a document fragment; separate 9pt/10pt/12pt controls cover real sizes",
+      "rawBoundary": "\"...*pt...\" stays literal, never parsed as a font size; no PDF success claimed"
+    },
+    {
+      "id": "D223",
+      "kind": "class",
+      "name": "memoir",
+      "options": "10pt,letterpaper,extrafontsizes",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir extrafontsizes: letter stock/10pt with extended font sizes admitted; body size unchanged; PDF verified",
+      "rawBoundary": "distinct option order \"10pt,letterpaper,extrafontsizes\" preserved verbatim; distinct from D228"
+    },
+    {
+      "id": "D224",
+      "kind": "class",
+      "name": "memoir",
+      "options": "10pt,letterpaper,oneside",
+      "corpusPaths": [
+        "paper/ctan/ctan-tikz-3dplot/package/tikz-3dplot/tikz-3dplot_documentation.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir provider: book/part/chapter, matter/appendix, stock/trim, page/chapter styles and counters; editable title/body/list/math; PDF verified; authored options: 10pt,letterpaper,oneside",
+      "rawBoundary": "unmodeled macros stay source-backed Raw; class options/stock/trim bytes preserved verbatim; never rewritten as geometry options"
+    },
+    {
+      "id": "D225",
+      "kind": "class",
+      "name": "memoir",
+      "options": "a4paper",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir provider: book/part/chapter, matter/appendix, stock/trim, page/chapter styles and counters; editable title/body/list/math; PDF verified; authored options: a4paper",
+      "rawBoundary": "unmodeled macros stay source-backed Raw; class options/stock/trim bytes preserved verbatim; never rewritten as geometry options"
+    },
+    {
+      "id": "D226",
+      "kind": "class",
+      "name": "memoir",
+      "options": "article",
+      "corpusPaths": [
+        "books/github/openlogic/include/open-logic-section.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir article option: chapter remains but ifartopt branches (heading/levels/section numbering/counter links) modeled; not plain memoir or article; PDF verified",
+      "rawBoundary": "class option article and unmodeled memoir macros stay verbatim; no article class rewrite"
+    },
+    {
+      "id": "D227",
+      "kind": "class",
+      "name": "memoir",
+      "options": "letterpaper",
+      "corpusPaths": [
+        "books/github/openlogic/courses/sample/open-logic-sample.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir provider: book/part/chapter, matter/appendix, stock/trim, page/chapter styles and counters; editable title/body/list/math; PDF verified; authored options: letterpaper",
+      "rawBoundary": "unmodeled macros stay source-backed Raw; class options/stock/trim bytes preserved verbatim; never rewritten as geometry options"
+    },
+    {
+      "id": "D228",
+      "kind": "class",
+      "name": "memoir",
+      "options": "letterpaper,10pt,extrafontsizes",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir extrafontsizes: same behavior evaluated in authored letterpaper,10pt order; PDF verified",
+      "rawBoundary": "distinct option order \"letterpaper,10pt,extrafontsizes\" preserved verbatim; never merged with D223"
+    },
+    {
+      "id": "D229",
+      "kind": "class",
+      "name": "memoir",
+      "options": "letterpaper,10pt,twoside,onecolumn,openright,final",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir provider: book/part/chapter, matter/appendix, stock/trim, page/chapter styles and counters; editable title/body/list/math; PDF verified; authored options: letterpaper,10pt,twoside,onecolumn,openright,final",
+      "rawBoundary": "unmodeled macros stay source-backed Raw; class options/stock/trim bytes preserved verbatim; never rewritten as geometry options"
+    },
+    {
+      "id": "D230",
+      "kind": "class",
+      "name": "memoir",
+      "options": "oneside,12pt",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir provider: book/part/chapter, matter/appendix, stock/trim, page/chapter styles and counters; editable title/body/list/math; PDF verified; authored options: oneside,12pt",
+      "rawBoundary": "unmodeled macros stay source-backed Raw; class options/stock/trim bytes preserved verbatim; never rewritten as geometry options"
+    },
+    {
+      "id": "D231",
+      "kind": "class",
+      "name": "memoir",
+      "options": "showtrims",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir showtrims: crop marks emitted and stock versus trimmed page dimensions separated; MediaBox stock verified",
+      "rawBoundary": "showtrims option verbatim; crop/trim drawing is class output, never editable body text"
+    },
+    {
+      "id": "D232",
+      "kind": "class",
+      "name": "memoir",
+      "options": "showtrims,a6paper,9pt,english",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/trims-example.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "modeled",
+      "capability": "memoir showtrims,a6paper,9pt,english: stock/trim, A6 stock, 9pt layout and English profile evaluated together; PDF verified",
+      "rawBoundary": "option order and language key verbatim; crop/trim output not editable text"
+    },
+    {
+      "id": "D233",
+      "kind": "class",
+      "name": "memoir",
+      "options": "twocolumn...",
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (class options, stock/layout, chapter/matter/appendix); memoir.cls:570-700,2799-2856,3060-3243,4355-4448",
+      "status": "fragment-diagnosed",
+      "capability": "memoir twocolumn syntax example: literal option bytes preserved and diagnosed as a document fragment; separate twocolumn control covers real behavior",
+      "rawBoundary": "\"twocolumn...\" stays literal and is not read as exact twocolumn; no PDF success claimed"
+    },
+    {
+      "id": "D236",
+      "kind": "class",
+      "name": "mwrep",
+      "options": null,
+      "corpusPaths": [
+        "paper/tex-stackexchange/texse-23313/question.tex"
+      ],
+      "basis": "MWCLS mwrep.cls; https://www.ctan.org/pkg/mwcls",
+      "status": "modeled",
+      "capability": "MWCLS mwrep provider: report/chapter hierarchy, own heading labels/TOC/page model; corpus fixture measured and compiles with installed class; missing install diagnosed",
+      "rawBoundary": "missing mwrep.cls keeps class line/body Raw with dependency diagnostic; unmodeled body macros stay Raw"
+    },
+    {
+      "id": "D248",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "11pt,a4paper,oneside,landscape",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--milgrams-small-world/milgrams-small-world-table.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: 11pt,a4paper,oneside,landscape",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D249",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper, landscape",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--journey-plan-west-highland-way/journey-plan-west-highland-way.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper, landscape",
+      "rawBoundary": "option bytes \"a4paper, landscape\" preserved verbatim including the space after the comma; distinct from D254"
+    },
+    {
+      "id": "D250",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper, landscape, 12pt",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--vs-helfer-zettel/vs-helfer-zettel.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper, landscape, 12pt",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D251",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper,10pt",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--mathe-lineare-algebra/mathe-lineare-algebra.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper,10pt",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D252",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper,12pt",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-publications--facharbeit-rsa/facharbeit-rsa.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper,12pt",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D253",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper,headlines=2.1",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper,headlines=2.1",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D254",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper,landscape",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--mathe-info-studium/mathe-info-studium.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper,landscape",
+      "rawBoundary": "option bytes \"a4paper,landscape\" preserved verbatim; never merged with D249 despite equal layout"
+    },
+    {
+      "id": "D255",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper,landscape,9pt",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-presentations--programmieren-tutorium--tutorium-01/email-liste.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper,landscape,9pt",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D256",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a4paper,parskip=half",
+      "corpusPaths": [
+        "paper/ctan/ctan-xsim/package/xsim/examples/xsim.texsx-369803.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a4paper,parskip=half",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D257",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a5paper",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--book-minimal/book-minimal.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a5paper",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D258",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "a5paper,9pt",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--entropie-distanz/entropie-distanz.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: a5paper,9pt",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D259",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "DIV=18,parskip=half",
+      "corpusPaths": [
+        "paper/ctan/ctan-xsim/package/xsim/xsim-manual.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: DIV=18,parskip=half",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D260",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "DIV=8, pagesize=auto",
+      "corpusPaths": [
+        "paper/ctan/ctan-framed/package/framed/framed.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: DIV=8, pagesize=auto",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D261",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "DIV=8, parskip=half, pagesize=auto",
+      "corpusPaths": [
+        "paper/ctan/ctan-import/package/import/import.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: DIV=8, parskip=half, pagesize=auto",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D262",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "fontsize=12pt,parskip=half",
+      "corpusPaths": [
+        "paper/ctan/ctan-xsim/package/xsim/examples/xsim.golatex-80640.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: fontsize=12pt,parskip=half",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D263",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "headlines=2.1",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: headlines=2.1",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D264",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "pagesize=auto, fontsize=12pt, DIV=9, parskip=half",
+      "corpusPaths": [
+        "paper/ctan/ctan-placeins/package/placeins/placeins-doc.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: pagesize=auto, fontsize=12pt, DIV=9, parskip=half",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D265",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "paper=a5,pagesize",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-lists-de.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: paper=a5,pagesize",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D266",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "parskip=false, DIV=8, headings=normal, pagesize=auto",
+      "corpusPaths": [
+        "paper/ctan/ctan-comment/package/comment/writeup.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: parskip=false, DIV=8, headings=normal, pagesize=auto",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D267",
+      "kind": "class",
+      "name": "scrartcl",
+      "options": "parskip=half, pagesize=auto, version=last",
+      "corpusPaths": [
+        "paper/ctan/ctan-braket/package/braket/braket.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (typearea/class options, headings/TOC); scrartcl.cls",
+      "status": "modeled",
+      "capability": "article-level KOMA class: part/section hierarchy, KOMA title/TOC/page-style model, option-driven typearea; editable title/body/list/math; PDF verified; authored options: parskip=half, pagesize=auto, version=last",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D268",
+      "kind": "class",
+      "name": "scrbook",
+      "options": "DIV15,BCOR12mm",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--programmierparadigmen/Programmierparadigmen.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, matter, headings); scrbook.cls:117-149",
+      "status": "modeled",
+      "capability": "book-level KOMA class: part/chapter, matter/appendix, twoside/openright and KOMA headings; editable title/body/list/math; PDF verified; authored options: DIV15,BCOR12mm",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D269",
+      "kind": "class",
+      "name": "scrbook",
+      "options": "headings=optiontohead",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrbookreportarticle-de.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, matter, headings); scrbook.cls:117-149",
+      "status": "modeled",
+      "capability": "book-level KOMA class: part/chapter, matter/appendix, twoside/openright and KOMA headings; editable title/body/list/math; PDF verified; authored options: headings=optiontohead",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D270",
+      "kind": "class",
+      "name": "scrbook",
+      "options": "paper=6in:9in,10pt,twoside,pagesize=pdftex,openright,headings=twolinechapter,chapterprefix=true",
+      "corpusPaths": [
+        "paper/tex-stackexchange/texse-209229/question.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, matter, headings); scrbook.cls:117-149",
+      "status": "modeled",
+      "capability": "book-level KOMA class: part/chapter, matter/appendix, twoside/openright and KOMA headings; editable title/body/list/math; PDF verified; authored options: paper=6in:9in,10pt,twoside,pagesize=pdftex,openright,headings=twolinechapter,chapterprefix=true",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D271",
+      "kind": "class",
+      "name": "scrguide",
+      "options": "english",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrguide-en.tex"
+      ],
+      "basis": "KOMA scrguide.cls:41-176 in corpus doc-src; KOMA-Script scrguide-en.pdf",
+      "status": "modeled",
+      "capability": "doc-only KOMA manual class: measured 11pt layout registers/counters modeled from scrguide.cls; manual-only macros Raw; other sizes demoted with diagnosis; authored options: english",
+      "rawBoundary": "\\linclude and manual-only macros stay Raw with exact bytes; unsupported sizes tested as demoted diagnostics"
+    },
+    {
+      "id": "D272",
+      "kind": "class",
+      "name": "scrguide",
+      "options": "ngerman",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrguide-de.tex"
+      ],
+      "basis": "KOMA scrguide.cls:41-176 in corpus doc-src; KOMA-Script scrguide-en.pdf",
+      "status": "modeled",
+      "capability": "doc-only KOMA manual class: measured 11pt layout registers/counters modeled from scrguide.cls; manual-only macros Raw; other sizes demoted with diagnosis; authored options: ngerman",
+      "rawBoundary": "\\linclude and manual-only macros stay Raw with exact bytes; unsupported sizes tested as demoted diagnostics"
+    },
+    {
+      "id": "D273",
+      "kind": "class",
+      "name": "scrlttr2",
+      "options": "a4paper, 12pt, KOMAold",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--einnahmenueberschussrechnung/Einnahmenueberschussrechnung.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf letter chapter; scrlttr2.cls",
+      "status": "modeled",
+      "capability": "letter class provider: sender/address/date/subject/opening/closing/fold marks/LCO modeled; body text editable; PDF verified; authored options: a4paper, 12pt, KOMAold",
+      "rawBoundary": "letter variables, LCO and unknown commands stay source-backed Raw; body safe text only"
+    },
+    {
+      "id": "D274",
+      "kind": "class",
+      "name": "scrlttr2",
+      "options": "a4paper, 12pt, KOMAold, sections",
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-documents--milgrams-small-world/milgrams-small-world-letter.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf letter chapter; scrlttr2.cls",
+      "status": "modeled",
+      "capability": "letter class provider: sender/address/date/subject/opening/closing/fold marks/LCO modeled; body text editable; PDF verified; authored options: a4paper, 12pt, KOMAold, sections",
+      "rawBoundary": "letter variables, LCO and unknown commands stay source-backed Raw; body safe text only"
+    },
+    {
+      "id": "D275",
+      "kind": "class",
+      "name": "scrreprt",
+      "options": "a4paper,notitlepage,parskip=half",
+      "corpusPaths": [
+        "paper/ctan/ctan-mhchem/package/mhchem/mhchem.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, chapter/TOC); scrreprt.cls",
+      "status": "modeled",
+      "capability": "report-level KOMA class: chapter hierarchy, oneside/openany defaults and KOMA titles/TOC; editable title/body/list/math; PDF verified; authored options: a4paper,notitlepage,parskip=half",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D276",
+      "kind": "class",
+      "name": "scrreprt",
+      "options": "paper=a4, pagesize, DIV=20, english, headings=small,11pt, titlepage=false, numbers=noendperiod",
+      "corpusPaths": [
+        "paper/ctan/ctan-thmtools/package/thmtools/doc/thmtools-manual.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf (class options, chapter/TOC); scrreprt.cls",
+      "status": "modeled",
+      "capability": "report-level KOMA class: chapter hierarchy, oneside/openany defaults and KOMA titles/TOC; editable title/body/list/math; PDF verified; authored options: paper=a4, pagesize, DIV=20, english, headings=small,11pt, titlepage=false, numbers=noendperiod",
+      "rawBoundary": "unmodeled preamble/body macros stay source-backed Raw; class options and whitespace preserved verbatim"
+    },
+    {
+      "id": "D288",
+      "kind": "class",
+      "name": "thesis",
+      "options": "12pt,a4paper",
+      "corpusPaths": [
+        "paper/tex-stackexchange/texse-10706/question.tex"
+      ],
+      "basis": "Corpus dependency unresolved (thesis.cls absent); recorded source https://tex.stackexchange.com/questions/10706; never substituted from CTAN",
+      "status": "unresolved-diagnosed",
+      "capability": "source-preserved unresolved corpus class: options diagnosed, shared body editing under the untouched class line; no fabricated registers or PDF success; authored options: 12pt,a4paper",
+      "rawBoundary": "thesis.cls absent/ambiguous in corpus; class line, options and unknown macros stay Raw with diagnosis; no CTAN substitute assumed"
+    },
+    {
+      "id": "D289",
+      "kind": "class",
+      "name": "tufte-book",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-tufte-latex/package/tufte-latex/sample-book.tex"
+      ],
+      "basis": "Tufte-LaTeX tufte-common.def; https://www.ctan.org/pkg/tufte-latex",
+      "status": "modeled",
+      "capability": "tufte-book provider: chapter hierarchy, asymmetric body/margin geometry and own headings/TOC; side notes Raw; PDF verified",
+      "rawBoundary": "sidenote/marginnote/fullwidth macros stay Raw; wide margin is class geometry, never typearea BCOR; class options verbatim"
+    },
+    {
+      "id": "D290",
+      "kind": "class",
+      "name": "tufte-handout",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-tufte-latex/package/tufte-latex/sample-handout.tex"
+      ],
+      "basis": "Tufte-LaTeX tufte-common.def; https://www.ctan.org/pkg/tufte-latex",
+      "status": "modeled",
+      "capability": "tufte-handout provider: article-level sections, handout titles and same margin geometry; never generates chapters; PDF verified",
+      "rawBoundary": "sidenote/marginnote/fullwidth macros stay Raw; no chapter structure invented; class options verbatim"
+    },
+    {
+      "id": "P070",
+      "kind": "package",
+      "name": "scrlayer-scrpage",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-example-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-example-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrlayer-scrpage chapter; scrlayer-scrpage.sty",
+      "status": "modeled",
+      "capability": "KOMA scrlayer-scrpage page-style model: layer slots, automatic/manual marks, odd/even and oneside behavior; body editable; PDF verified",
+      "rawBoundary": "unmodeled layer/page-style declarations out of scope stay source-backed Raw; package options/order preserved verbatim"
+    },
+    {
+      "id": "P125",
+      "kind": "package",
+      "name": "scrlayer-scrpage",
+      "options": "automark",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-experts-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-scrpage-experts-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrlayer-scrpage chapter; scrlayer-scrpage.sty",
+      "status": "modeled",
+      "capability": "scrlayer-scrpage[automark]: automatic marks follow class level (section/subsection for scrartcl, chapter/section for book classes); PDF headers verified",
+      "rawBoundary": "unmodeled layer declarations stay Raw; automark option verbatim"
+    },
+    {
+      "id": "P140",
+      "kind": "package",
+      "name": "typearea",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-biblatex-chicago/package/biblatex-chicago/doc/biblatex-chicago.tex",
+        "paper/ctan/ctan-biblatex-chicago/package/biblatex-chicago/doc/cms-notes-sample.tex",
+        "paper/ctan/ctan-biblatex/package/biblatex/doc/biblatex.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified",
+      "rawBoundary": "package option bytes (including spaces, order, duplicate paper keys and missing values) preserved verbatim; unknown keys diagnosed"
+    },
+    {
+      "id": "P180",
+      "kind": "package",
+      "name": "listpen",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-floatrow/package/floatrow/floatrow-rus.tex",
+        "paper/ctan/ctan-floatrow/package/floatrow/frsample06.tex",
+        "paper/ctan/ctan-floatrow/package/floatrow/frsample07.tex",
+        "paper/ctan/ctan-floatrow/package/floatrow/frsample10.tex",
+        "paper/ctan/ctan-floatrow/package/floatrow/frsample11.tex",
+        "paper/ctan/ctan-makecell/package/makecell/tablists-rus.tex"
+      ],
+      "basis": "floatrow/CTAN listpen.sty:23-54; https://www.ctan.org/pkg/floatrow",
+      "status": "modeled",
+      "capability": "listpen penalty levels for pre/post-list and item breaks modeled from listpen.sty; pagination and separated label/ref verified; other macros Raw",
+      "rawBoundary": "\\newseparatedlabel, \\newseparatedref, \\makelabelseparator and unmodeled penalties stay Raw; listpen.sty itself is never modified"
+    },
+    {
+      "id": "P250",
+      "kind": "package",
+      "name": "scrlayer-notecolumn",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-example-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-notecolumn-example-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrlayer-notecolumn chapter; scrlayer-notecolumn.sty",
+      "status": "modeled",
+      "capability": "note-column layer and \\makenote source-backed; note content stays Raw while ordinary body text reuses editing; PDF positions verified",
+      "rawBoundary": "\\makenote and note-column layer bytes stay Raw; never approximated as marginpar or blockquote"
+    },
+    {
+      "id": "P261",
+      "kind": "package",
+      "name": "tocbasic",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/book-remarkbox-nopatch-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/book-remarkbox-nopatch-en.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf tocbasic chapter; tocbasic.sty:88-205 (installed version recorded by step 6)",
+      "status": "modeled",
+      "capability": "tocbasic list registration, enablepatch accumulation and caption-patch metadata modeled from installed version; TOC/PDF verified; undefined toc macros Raw",
+      "rawBoundary": "unknown/undefined toc commands and manual list entries stay Raw; P585 singular listoffigure kept verbatim and diagnosed unknown-patch; versions not rewritten"
+    },
+    {
+      "id": "P540",
+      "kind": "package",
+      "name": "multivol",
+      "options": null,
+      "corpusPaths": [
+        "books/github/open-source-property/cduan/book.tex",
+        "books/github/open-source-property/cduan/chapter.tex"
+      ],
+      "basis": "Corpus local data/books/github/open-source-property/cduan/multivol.sty:1-69",
+      "status": "modeled",
+      "capability": "corpus-local multivol.sty provider: Roman volume counters, \\makevolume, cross-volume page save, volume titles and \\l@volume TOC entries modeled only from that definition file; XeLaTeX PDF/TOC verified",
+      "rawBoundary": "recognized only with the matching corpus-local multivol.sty definition; other/unowned same-name use stays Raw; definition file bytes untouched"
+    },
+    {
+      "id": "P569",
+      "kind": "package",
+      "name": "scrextend",
+      "options": "extendedfeature=title",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-titles-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-titles-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrextend/extended feature chapter; scrextend.sty",
+      "status": "modeled",
+      "capability": "scrextend KOMA extension provider: only explicitly enabled title feature exposes KOMA title commands on a non-KOMA host; body editable; PDF verified; authored options: extendedfeature=title",
+      "rawBoundary": "unmodeled hook macros stay Raw; host document class is never rewritten into scrartcl"
+    },
+    {
+      "id": "P570",
+      "kind": "package",
+      "name": "scrlayer",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlayer-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrlayer chapter; scrlayer.sty",
+      "status": "modeled",
+      "capability": "scrlayer layer declarations and page style metadata modeled; unknown layer declarations stay Raw; body editable; PDF verified",
+      "rawBoundary": "unknown layer declarations stay Raw with exact bytes; no guessed page furniture text"
+    },
+    {
+      "id": "P571",
+      "kind": "package",
+      "name": "scrlayer-scrpage",
+      "options": "autooneside=false",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/common-pagestylemanipulation-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrlayer-scrpage chapter; scrlayer-scrpage.sty",
+      "status": "modeled",
+      "capability": "scrlayer-scrpage[autooneside=false]: disables automatic oneside special case so automatic/manual left/right marks are kept; not treated as automark=false",
+      "rawBoundary": "option autooneside=false verbatim; unmodeled layers Raw"
+    },
+    {
+      "id": "P572",
+      "kind": "package",
+      "name": "scrlfile",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlfile-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/scrlfile-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrlfile chapter; scrlfile.sty",
+      "status": "modeled",
+      "capability": "scrlfile load-hook source preserved and only runs in real XeLaTeX compile; editor never executes hooks; round-trip verified",
+      "rawBoundary": "file-loading hooks stay raw source and are never executed by the editor; output of hooks not fabricated"
+    },
+    {
+      "id": "P585",
+      "kind": "package",
+      "name": "tocbasic",
+      "options": "enablepatch={chapter,listoffigure}",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf tocbasic chapter; tocbasic.sty:88-205 (installed version recorded by step 6)",
+      "status": "modeled",
+      "capability": "tocbasic[enablepatch={chapter,listoffigure}]: chapter patch applies; singular listoffigure is not registered and XeLaTeX unknown-patch warning is preserved/asserted",
+      "rawBoundary": "singular listoffigure kept verbatim, never silently corrected to listoffigures; undefined toc macros Raw"
+    },
+    {
+      "id": "P586",
+      "kind": "package",
+      "name": "tocbasic",
+      "options": "enablepatch={chapter,listoffigures}",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/book-remarkbox-patch-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/book-remarkbox-patch-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf tocbasic chapter; tocbasic.sty:88-205 (installed version recorded by step 6)",
+      "status": "modeled",
+      "capability": "tocbasic list registration, enablepatch accumulation and caption-patch metadata modeled from installed version; TOC/PDF verified; undefined toc macros Raw; authored options: enablepatch={chapter,listoffigures}",
+      "rawBoundary": "unknown/undefined toc commands and manual list entries stay Raw; P585 singular listoffigure kept verbatim and diagnosed unknown-patch; versions not rewritten"
+    },
+    {
+      "id": "P587",
+      "kind": "package",
+      "name": "tocbasic",
+      "options": "enablepatch=caption,tablecaptionabove",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf tocbasic chapter; tocbasic.sty:88-205 (installed version recorded by step 6)",
+      "status": "modeled",
+      "capability": "tocbasic[enablepatch=caption,tablecaptionabove]: caption patch and tablecaptionabove key modeled according to the installed tocbasic version, with version difference recorded; PDF caption placement verified",
+      "rawBoundary": "both tokens preserved verbatim and not collapsed into duplicate enablepatch; unsupported version behavior diagnosed rather than faked"
+    },
+    {
+      "id": "P588",
+      "kind": "package",
+      "name": "tocbasic",
+      "options": "enablepatch=chapter",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf tocbasic chapter; tocbasic.sty:88-205 (installed version recorded by step 6)",
+      "status": "modeled",
+      "capability": "tocbasic list registration, enablepatch accumulation and caption-patch metadata modeled from installed version; TOC/PDF verified; undefined toc macros Raw; authored options: enablepatch=chapter",
+      "rawBoundary": "unknown/undefined toc commands and manual list entries stay Raw; P585 singular listoffigure kept verbatim and diagnosed unknown-patch; versions not rewritten"
+    },
+    {
+      "id": "P589",
+      "kind": "package",
+      "name": "tocbasic",
+      "options": "enablepatch=chapter,enablepatch=listoffigures",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf tocbasic chapter; tocbasic.sty:88-205 (installed version recorded by step 6)",
+      "status": "modeled",
+      "capability": "tocbasic duplicate enablepatch=chapter then listoffigures: patches accumulate, later value does not overwrite earlier; TOC/PDF verified",
+      "rawBoundary": "both enablepatch occurrences preserved verbatim"
+    },
+    {
+      "id": "P590",
+      "kind": "package",
+      "name": "tocbasic",
+      "options": "enablepatch=listoffigures",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/tocbasic-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf tocbasic chapter; tocbasic.sty:88-205 (installed version recorded by step 6)",
+      "status": "modeled",
+      "capability": "tocbasic list registration, enablepatch accumulation and caption-patch metadata modeled from installed version; TOC/PDF verified; undefined toc macros Raw; authored options: enablepatch=listoffigures",
+      "rawBoundary": "unknown/undefined toc commands and manual list entries stay Raw; P585 singular listoffigure kept verbatim and diagnosed unknown-patch; versions not rewritten"
+    },
+    {
+      "id": "P594",
+      "kind": "package",
+      "name": "typearea",
+      "options": "BCOR=8.25mm",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: BCOR=8.25mm",
+      "rawBoundary": "package option bytes (including spaces, order, duplicate paper keys and missing values) preserved verbatim; unknown keys diagnosed"
+    },
+    {
+      "id": "P595",
+      "kind": "package",
+      "name": "typearea",
+      "options": "DIV=15",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: DIV=15",
+      "rawBoundary": "package option bytes (including spaces, order, duplicate paper keys and missing values) preserved verbatim; unknown keys diagnosed"
+    },
+    {
+      "id": "P596",
+      "kind": "package",
+      "name": "typearea",
+      "options": "DIV=15,BCOR=12mm",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: DIV=15,BCOR=12mm",
+      "rawBoundary": "package option bytes (including spaces, order, duplicate paper keys and missing values) preserved verbatim; unknown keys diagnosed"
+    },
+    {
+      "id": "P597",
+      "kind": "package",
+      "name": "typearea",
+      "options": "DIV=calc",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex",
+        "paper/tex-stackexchange/texse-59702/question.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: DIV=calc",
+      "rawBoundary": "package option bytes (including spaces, order, duplicate paper keys and missing values) preserved verbatim; unknown keys diagnosed"
+    },
+    {
+      "id": "P598",
+      "kind": "package",
+      "name": "typearea",
+      "options": "footlines=2.1",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: footlines=2.1",
+      "rawBoundary": "package option bytes (including spaces, order, duplicate paper keys and missing values) preserved verbatim; unknown keys diagnosed"
+    },
+    {
+      "id": "P599",
+      "kind": "package",
+      "name": "typearea",
+      "options": "headinclude=false,footinclude=false, paper=landscape,paper=5cm:3cm",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: headinclude=false,footinclude=false, paper=landscape,paper=5cm:3cm",
+      "rawBoundary": "option bytes with headinclude/footinclude false and ordered paper=landscape then custom paper=5cm:3cm preserved verbatim"
+    },
+    {
+      "id": "P600",
+      "kind": "package",
+      "name": "typearea",
+      "options": "headlines=2.1",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: headlines=2.1",
+      "rawBoundary": "package option bytes (including spaces, order, duplicate paper keys and missing values) preserved verbatim; unknown keys diagnosed"
+    },
+    {
+      "id": "P601",
+      "kind": "package",
+      "name": "typearea",
+      "options": "paper=A4,pagesize",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex",
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: paper=A4,pagesize",
+      "rawBoundary": "package option bytes (including spaces, order, duplicate paper keys and missing values) preserved verbatim; unknown keys diagnosed"
+    },
+    {
+      "id": "P733",
+      "kind": "package",
+      "name": "bringhurst",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf (bringhurst chapterstyle is memoir-native); bringhurst.sty not shipped in corpus or TeX Live",
+      "status": "missing-diagnosed",
+      "capability": "missing bringhurst.sty: \\usepackage{bringhurst} preserved and diagnosed with File not found; never conflated with memoir bringhurst chapterstyle/headstyles; provision for real local sty stays source-backed",
+      "rawBoundary": "missing sty source line preserved verbatim with diagnostic; no fabricated Bringhurst layout metadata without the real file"
+    },
+    {
+      "id": "P931",
+      "kind": "package",
+      "name": "memlays",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "CTAN memoir doc-src memlays.sty (https://mirrors.ctan.org/macros/latex/contrib/memoir/doc-src/memlays.sty)",
+      "status": "modeled",
+      "capability": "memoir doc-src layout diagrams: compiled in the corpus dependency tree; diagram macros stay Raw and are not flattened into body AST",
+      "rawBoundary": "\\drawchapter, \\chapterdiagram, \\headerfooterdiagram, \\drawheading and other drawing macros stay Raw; memlays.sty untouched"
+    },
+    {
+      "id": "P932",
+      "kind": "package",
+      "name": "memsty",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "CTAN memoir doc-src memsty.sty (https://mirrors.ctan.org/macros/latex/contrib/memoir/doc-src/memsty.sty)",
+      "status": "modeled",
+      "capability": "memoir doc-src manual style: compiled with its full dependency tree; manual page style/TOC/example/layout macros stay source-backed Raw",
+      "rawBoundary": "manual-maintenance commands and loaded package definitions stay Raw in their files; not flattened into body AST; memsty.sty untouched"
+    },
+    {
+      "id": "P996",
+      "kind": "package",
+      "name": "scrextend",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-xsim/package/xsim/examples/xsim.texsx-369636.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrextend/extended feature chapter; scrextend.sty",
+      "status": "modeled",
+      "capability": "scrextend KOMA extension provider: only explicitly enabled title feature exposes KOMA title commands on a non-KOMA host; body editable; PDF verified",
+      "rawBoundary": "unmodeled hook macros stay Raw; host document class is never rewritten into scrartcl"
+    },
+    {
+      "id": "P997",
+      "kind": "package",
+      "name": "scrhack",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-moderncv/package/moderncv/manual/moderncv_userguide.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrhack chapter; scrhack.sty",
+      "status": "modeled",
+      "capability": "scrhack compatibility patch metadata/provider kept; does not become visible body; logs checked unchanged",
+      "rawBoundary": "compatibility patch internals stay Raw; no visible body synthesized"
+    },
+    {
+      "id": "P998",
+      "kind": "package",
+      "name": "scrtime",
+      "options": null,
+      "corpusPaths": [
+        "paper/latex-examples/latex-examples-publications--proseminar-netzwerkanalyse/Ausarbeitung-Thoma.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf scrtime chapter; scrtime.sty",
+      "status": "modeled",
+      "capability": "scrtime \\thistime dynamic time output read-only/preview; export keeps command and never freezes compile time into text",
+      "rawBoundary": "dynamic \\thistime stays a command in exported source; never persisted as fixed timestamp text"
+    },
+    {
+      "id": "P1058",
+      "kind": "package",
+      "name": "typearea",
+      "options": "headinclude=false,footinclude=false, paper=A8,landscape",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-en.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: headinclude=false,footinclude=false, paper=A8,landscape",
+      "rawBoundary": "distinct token spelling \"... paper=A8,landscape\" preserved verbatim; final landscape derived without rewriting; never merged with P1059"
+    },
+    {
+      "id": "P1059",
+      "kind": "package",
+      "name": "typearea",
+      "options": "headinclude=false,footinclude=false, paper=A8,paper=landscape",
+      "corpusPaths": [
+        "paper/ctan/ctan-koma-script/package/koma-script/doc/typearea-de.tex"
+      ],
+      "basis": "KOMA-Script scrguide-en.pdf typearea chapter; typearea.sty:368-375,479-575,779-883,913-915,963-989,1348-1438,1668-1802",
+      "status": "modeled",
+      "capability": "independent typearea layout model: paper/DIV/BCOR/headlines/footlines/head-foot/pagesize registers and MediaBox; derived values never written back as class options; PDF verified; authored options: headinclude=false,footinclude=false, paper=A8,paper=landscape",
+      "rawBoundary": "distinct token spelling \"... paper=A8,paper=landscape\" preserved verbatim; final landscape derived without rewriting; never merged with P1058"
+    },
+    {
+      "id": "E452",
+      "kind": "environment",
+      "name": "articleside",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-tcolorbox/package/tcolorbox/tcolorbox.doc.magazine.tex"
+      ],
+      "basis": "tcolorbox.pdf magazine/sidebyside/box array sections; tcolorbox.doc.magazine.tex:43-49",
+      "status": "modeled",
+      "capability": "E452 articleside from the documented tcolorbox definition: optional before/after skip literal dimensions, \\tcblower split, left/right safe text editing, 6cm right column/5mm gap layout and continuation links; XeLaTeX PDF verified",
+      "rawBoundary": "tcolorbox keys, goto/from finish nodes, box-array commands and right-side Raw payload preserved verbatim; unknown definition/options or missing/duplicated \\tcblower keep whole construct Raw"
+    },
+    {
+      "id": "E705",
+      "kind": "environment",
+      "name": "EnvFullwidth",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-exam/package/exam/examdoc.tex"
+      ],
+      "basis": "examdoc.pdf; exam.cls:5061-5070",
+      "status": "modeled",
+      "capability": "E705 EnvFullwidth from exam.cls: unbreakable vbox, bigskip before, \\nobreak after, list left/right skip reset and full line width; top-level text editable; XeLaTeX PDF verified",
+      "rawBoundary": "EnvFullwidth inside exam questions/parts list stays Raw (legacy list parser boundary); only top-level safe text editable; wrong definition/ownership keeps whole construct Raw"
+    },
+    {
+      "id": "E818",
+      "kind": "environment",
+      "name": "vplace",
+      "options": null,
+      "corpusPaths": [
+        "paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex"
+      ],
+      "basis": "memoir memman.pdf; memoir.cls:11305-11309",
+      "status": "modeled",
+      "capability": "E818 vplace from memoir.cls: optional ratio default 1 interpreted as before/after elastic vertical stretch, not centering/fixed gap/blockquote; body editable; bbox ratio PDF verified",
+      "rawBoundary": "lcode and showtitle nested minipage samples stay Raw; explicit [ratio] or implicit default bytes preserved; invalid ratios/definitions/non-memoir ownership keep Raw"
+    }
+  ]
+}
