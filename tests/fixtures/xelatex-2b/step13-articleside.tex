@@ -1,0 +1,81 @@
+\documentclass{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable,magazine}
+\newboxarray{myarticle}
+\usepackage{hyperref}
+
+\newtcolorbox{articleside}[1][]{blanker,sidebyside,sidebyside gap=5mm,sidebyside align=top seam,
+  parbox=false,righthand width=6cm,
+  goto/.style={finish={\node[above=-2pt,color=green!50!black] at (frame.south)
+    {\slshape\scriptsize --- continued on page~\hypersetup{linkcolor=green!50!black}\pageref{myarticle-##1}\ \textcolor{green!50!black}{---}};}},
+  from/.style={finish={\node[below=-1pt,color=green!50!black] at (frame.north)
+    {\slshape\scriptsize --- continued from page~\hypersetup{linkcolor=green!50!black}\pageref{myarticle-##1}\ \textcolor{green!50!black}{---}};}},
+  #1}
+
+\begin{document}
+\boxarrayreset
+\begin{boxarraystore}{myarticle}\parbox{4.5cm}{RBOXONE 右侧一 $x^2$}\end{boxarraystore}
+\begin{boxarraystore}{myarticle}\parbox{4.5cm}{RBOXTWO 右侧二 $y^2$}\end{boxarraystore}
+\begin{boxarraystore}{myarticle}\parbox{4.5cm}{RBOXTHREE 右侧三 $z^2$}\end{boxarraystore}
+\begin{boxarraystore}{myarticle}\parbox{4.5cm}{RBOXFOUR 右侧四 $w^2$}\end{boxarraystore}
+\begin{boxarraystore}{myarticle}\parbox{4.5cm}{RBOXSKIPA}\end{boxarraystore}
+\begin{boxarraystore}{myarticle}\parbox{4.5cm}{RBOXSKIPB}\end{boxarraystore}
+\begin{boxarraystore}{myarticle}\parbox{4.5cm}{RBOXSKIPC}\end{boxarraystore}
+
+\section*{Page One}
+\begin{articleside}[after skip=6pt]
+LEFTPAGE1 中文段落 mixed English and $a^2+b^2=c^2$.
+
+LEFTSECOND1 第二段 second paragraph 中文 English.
+
+LEFTWRAP alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega 中文混排结束.
+\tcblower\consumetcboxarray[myarticle]{1}{blanker,nobeforeafter,phantomlabel=myarticle-one,goto=two}
+\end{articleside}
+\clearpage
+
+\section*{Page Two}
+\begin{articleside}[before skip=5pt]
+LEFTPAGE2 中文第二页 paragraph with English 和 $E=mc^2$.
+\tcblower\consumetcboxarray[myarticle]{2}{blanker,nobeforeafter,phantomlabel=myarticle-two,from=one,goto=three}
+\end{articleside}
+\clearpage
+
+\section*{Page Three}
+\begin{articleside}[before skip=5pt]
+LEFTPAGE3 中文第三页 mixed 混排 formula $x+y=z$.
+\tcblower\consumetcboxarray[myarticle]{3}{blanker,nobeforeafter,phantomlabel=myarticle-three,,from=two,goto=four}
+\end{articleside}
+\clearpage
+
+\section*{Page Four}
+\begin{articleside}[before skip=5pt]
+LEFTPAGE4 中文第四页 mixed English 混排 $a+b$.
+\tcblower\consumetcboxarray[myarticle]{4}{blanker,nobeforeafter,phantomlabel=myarticle-four,from=three}
+\end{articleside}
+\clearpage
+
+\section*{Page Five}
+\noindent SKIPSTART
+\par
+\begin{articleside}
+SKIPDEFAULT 中文 $u$
+\tcblower\consumetcboxarray[myarticle]{5}{blanker,nobeforeafter,phantomlabel=myarticle-skipa}
+\end{articleside}
+\noindent SKIPMIDDLE
+\par
+\begin{articleside}[before skip=5pt]
+SKIPBEFORE 中文 $v$
+\tcblower\consumetcboxarray[myarticle]{6}{blanker,nobeforeafter,phantomlabel=myarticle-skipb}
+\end{articleside}
+\noindent SKIPMID2
+\par
+\begin{articleside}[after skip=6pt]
+SKIPAFTER 中文 $w$
+\tcblower\consumetcboxarray[myarticle]{7}{blanker,nobeforeafter,phantomlabel=myarticle-skipc}
+\end{articleside}
+\noindent SKIPEND
+\end{document}

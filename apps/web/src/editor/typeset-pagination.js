@@ -2865,14 +2865,15 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const block = {
         top: rect.top,
         height: element.tagName === 'P' && !element.textContent ? 0 : rect.height,
-        keepWithNext: /^H[1-3]$/.test(element.tagName) || captionGroup,
+        keepWithNext: /^H[1-3]$/.test(element.tagName) || captionGroup ||
+          element.dataset.latexEnvironment==='EnvFullwidth',
         minimumRemaining: ['section','subsection','subsubsection'].includes(element.dataset.headingCommand)&&profile.titleStyles?.bottomTitleSpace
           ? bodyHeight*profile.titleStyles.bottomTitleSpace:0,
         keepWithPrevious: element.matches('.math-display'),
         // The kernel's page goal excludes the last box's depth, capped at \maxdepth.
         hang: element.matches('.math-display') ? glyphDepth(element,zoom,engineProfile.engine) :
           Math.min(topSkip/2,Math.max(0,boxDepth)),
-        atomicTable: texBox && !longtable || element.matches('[data-picture-visible],[data-savebox-visible],[data-latex-environment="minipage"],[data-latex-environment="varwidth"]')||
+        atomicTable: texBox && !longtable || element.matches('[data-picture-visible],[data-savebox-visible],[data-latex-environment="minipage"],[data-latex-environment="varwidth"],[data-latex-environment="articleside"],[data-latex-environment="EnvFullwidth"]')||
           element.dataset.latexEnvironment==='fullwidth'&&getComputedStyle(element).getPropertyValue('--fullwidth-atomic').trim()==='1',
         // Only longtables and authored rich tables take a row plan. The
         // authored (marker-less) case keeps the editor's optional continuation

@@ -1,0 +1,33 @@
+\documentclass[letterpaper]{memoir}
+\setlrmarginsandblock{2cm}{2cm}{*}
+\setulmarginsandblock{2cm}{2cm}{*}
+\checkandfixthelayout
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]
+\begin{document}
+\pagestyle{empty}
+\begin{vplace}[2]
+VP2START 中文 English mixed $a^2+b^2=c^2$ 垂直比例二。
+\end{vplace}
+\clearpage
+\begin{vplace}[1]
+VP1START 中文 English mixed $E=mc^2$ 比例一。
+\end{vplace}
+\clearpage
+\begin{vplace}
+VPDEFAULT 默认比例 default omitted parameter.
+\end{vplace}
+\clearpage
+\noindent VPTOPTEXT
+\begin{vplace}[2]
+VPSURROUND 环绕文字 surrounding text ratio two.
+\end{vplace}
+\noindent VPBOTTOMTEXT
+\clearpage
+\begin{vplace}[2]
+\begin{minipage}{0.6\textwidth}
+VPNESTED 嵌套 minipage 内容 $x^2$ 混排。
+\end{minipage}
+\end{vplace}
+\end{document}

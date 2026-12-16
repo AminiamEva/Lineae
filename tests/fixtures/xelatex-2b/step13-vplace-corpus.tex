@@ -1,0 +1,26 @@
+\documentclass{memoir}
+\begin{document}
+\begin{lcode}
+\documentclass[showtrims]{memoir}
+\trimLmarks
+\setstocksize{18cm}{15cm}
+\setpagebl{16cm}{12cm}{*}
+\setlrmarginsandblock{15mm}{15mm}{*}
+\setulmarginsandblock{15mm}{15mm}{*}
+\setheadfoot{5mm}{5mm}
+\checkandfixthelayout[fixed]
+\pagestyle{empty}
+\AtBeginDocument{\LARGE}
+\begin{document}
+\begin{vplace}
+  \centering
+  \cs{setpagebl}\marg{height}\marg{width}\marg{ratio}
+\end{vplace}
+\end{document}
+\end{lcode}
+\begin{showtitle}
+\centering\begin{vplace}\begin{minipage}[c][\txtheight]{\txtwidth}
+Nested showtitle body.
+\end{minipage}\end{vplace}
+\end{showtitle}
+\end{document}

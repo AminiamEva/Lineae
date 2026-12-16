@@ -1,0 +1,53 @@
+\documentclass{article}
+\usepackage{tcolorbox}
+\tcbuselibrary{magazine}
+\newboxarray{myarticle}
+\newtcolorbox{articleside}[1][]{blanker,sidebyside,sidebyside gap=5mm,sidebyside align=top seam,
+  parbox=false,righthand width=6cm,
+  goto/.style={finish={\node[above=-2pt,color=green!50!black] at (frame.south)
+    {\slshape\scriptsize --- continued on page~\hypersetup{linkcolor=green!50!black}\pageref{myarticle-##1}\ \textcolor{green!50!black}{---}};}},
+  from/.style={finish={\node[below=-1pt,color=green!50!black] at (frame.north)
+    {\slshape\scriptsize --- continued from page~\hypersetup{linkcolor=green!50!black}\pageref{myarticle-##1}\ \textcolor{green!50!black}{---}};}},
+  #1}
+\begin{document}
+\begin{articleside}[after skip=6pt]
+The main purpose of this library is to store a |tcolorbox| into an array
+of box registers for later usage.
+
+If the |tcolorbox| is not breakable, there is not much add-on
+compared to usual \TeX/\LaTeX\ box storage and usage (and you do not really need this
+library for that use case).
+For a breakable |tcolorbox|, this library allows to capture all partial boxes
+into a sequence of registers. The partial boxes can be used anywhere in
+arbitrary order.
+\tcblower\consumetcboxarray[myarticle]{1}{blanker,nobeforeafter,phantomlabel=myarticle-one,goto=two}
+\end{articleside}
+\begin{articleside}[before skip=5pt]
+  Stores the current size of a box array \meta{name} into a given \meta{macro}.
+  If no \meta{name} is given, the already existing |default| box array is used.
+\begin{dispExample}
+\boxarraygetsize{\mysize}
+Current size of the default box array:
+\mysize.
+\end{dispExample}
+\tcblower\consumetcboxarray[myarticle]{2}{blanker,nobeforeafter,phantomlabel=myarticle-two,from=one,goto=three}
+\end{articleside}
+\begin{articleside}[before skip=5pt]
+  Typesets the box with the given \meta{index} number from the box array \meta{name}
+  using \refCom{consumeboxarray} as content of a \refCom{tcbox}.
+  If no \meta{name} is given, the already existing |default| box array is used.
+  It is considered an error, if a not existing box array \meta{name} is used.
+  It is silently ignored, if the \meta{index} is out of range.
+  The \refCom{tcbox} can be customized by |tcolorbox| \meta{options}.
+  After typesetting the box register is cleared and cannot be used again.
+\tcblower\consumetcboxarray[myarticle]{3}{blanker,nobeforeafter,phantomlabel=myarticle-three,,from=two,goto=four}
+\end{articleside}
+\begin{articleside}[before skip=5pt]
+  Assigns the total height of the box with the given \meta{index} number from the box array \meta{name}
+  to a \meta{macro}.
+  If no \meta{name} is given, the already existing |default| box array is used.
+  It is considered an error, if a not existing box array \meta{name} is used.
+  If the \meta{index} is out of range, the \meta{macro} will be set to |0pt|.
+\tcblower\consumetcboxarray[myarticle]{4}{blanker,nobeforeafter,phantomlabel=myarticle-four,from=three}
+\end{articleside}
+\end{document}

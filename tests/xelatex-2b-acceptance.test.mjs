@@ -27,7 +27,7 @@ import {typesetProfile} from '../apps/web/latex/typeset-layout.mjs';
 import {readPageFurniture,pageFurnitureText,scrHeadingMarks} from '../apps/web/latex/page-furniture.mjs';
 import {readPageSetup,writePageSetup,PAGE_PAPERS} from '../apps/web/latex/geometry.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
-import {serializeTextEnvironment} from '../apps/web/latex/text-environments.mjs';
+import {serializeTextEnvironment,importTextEnvironment} from '../apps/web/latex/text-environments.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const breakdown=readFileSync(join(here,'..','docs','xelatex-documentclass-audit','02-work-breakdown.md'),'utf8');
@@ -226,6 +226,9 @@ const step11Fixture=JSON.parse(readFileSync(fixture('step11-classes.json'),'utf8
 // Step 12 packages: listpen's \ifcase level table and the compile sheets of
 // multivol, bringhurst, memlays and memsty were probed on XeLaTeX 2026.
 const step12Fixture=JSON.parse(readFileSync(fixture('step12-packages.json'),'utf8'));
+// Step 13 environments: XeLaTeX PDF geometry for articleside, EnvFullwidth
+// and vplace measured on the real definitions.
+const step13Fixture=JSON.parse(readFileSync(fixture('step13-environments.json'),'utf8'));
 const registersFor=source=>classPageRegisters(source);
 
 test('step 3 KOMA/memoir page registers match the measured XeLaTeX layout',()=>{
@@ -2311,6 +2314,450 @@ test('step 12 package sources keep the recorded hashes',{skip:!haveXeLaTeX()},()
   for(const [file,expected] of Object.entries(step12Fixture.fixtureSha256))
     assert.equal(sha(fixture(file)),expected,file+' fixture hash');
   for(const [file,record] of Object.entries(step12Fixture.provenance)){
+    let path=existsSync(record.path)?record.path:null;
+    if(!path)try{path=execFileSync('kpsewhich',[file],{encoding:'utf8'}).trim()||null;}catch{path=null;}
+    if(!path&&record.note)continue;
+    assert.ok(path,file+' located');
+    assert.equal(sha(path),record.sha256,file+' hash');
+  }
+});
+
+// Step 13: articleside, EnvFullwidth and vplace open only from their real
+// definitions, keep Raw boundaries and match their XeLaTeX layout.
+const step13Source=(documentClass,preamble,body)=>[
+  '\\documentclass{'+documentClass+'}',
+  ...preamble,
+  '\\begin{document}',
+  body,
+  '\\end{document}',
+  '',
+].join('\n');
+const step13SidePreamble=String.raw`\usepackage{tcolorbox}
+\newtcolorbox{articleside}[1][]{blanker,sidebyside,sidebyside gap=5mm,sidebyside align=top seam,
+  parbox=false,righthand width=6cm,
+  goto/.style={finish={\node[above=-2pt,color=green!50!black] at (frame.south)
+    {\slshape\scriptsize --- continued on page~\hypersetup{linkcolor=green!50!black}\pageref{myarticle-##1}\ \textcolor{green!50!black}{---}};}},
+  from/.style={finish={\node[below=-1pt,color=green!50!black] at (frame.north)
+    {\slshape\scriptsize --- continued from page~\hypersetup{linkcolor=green!50!black}\pageref{myarticle-##1}\ \textcolor{green!50!black}{---}};}},
+  #1}`;
+const step13ExamDefinition=String.raw`\newenvironment{EnvFullwidth}
+  {\par\bigskip\vbox\bgroup
+    % We entered internal vertical mode, and so we get \parshape=0.
+    \leftskip=0pt \rightskip=0pt
+    % We adjust \@totalleftmargin (and linewidth?) in case there's a
+    % solution environment inside of the environment:
+    \advance\linewidth\@totalleftmargin
+    \@totalleftmargin=0pt
+  }
+  {\egroup\nobreak}`;
+const step13MemoirDefinition=String.raw`\newenvironment{vplace}[1][1]{%
+  \par\vspace*{\stretch{#1}}%
+}{%
+  \vspace*{\stretch{1}}%
+  \par}`;
+const step13EditText=(node,find,append)=>{
+  if(node.type==='text'&&node.text.includes(find)){node.text+=append;return true;}
+  for(const child of node.content??[])if(step13EditText(child,find,append))return true;
+  return false;
+};
+const step13PdfWords=file=>{
+  const xml=String(spawnSync(pdftotext,['-bbox',file,'-'],{encoding:'utf8',maxBuffer:1<<26}).stdout);
+  return [...xml.matchAll(/<page [^>]*>([\s\S]*?)<\/page>/g)].map(match=>
+    [...match[1].matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)]
+      .map(([,xMin,yMin,xMax,yMax,text])=>({xMin:+xMin,yMin:+yMin,xMax:+xMax,yMax:+yMax,text})));
+};
+
+test('step 13 environments open only under their real definition ownership',()=>{
+  const sideBody='\\begin{articleside}[before skip=5pt]\nLeft 中文 mixed $x$.\n\\tcblower\\consumetcboxarray[myarticle]{1}{blanker}\n\\end{articleside}';
+  const sideNode=option=>step9Import(step13Source('article',[step13SidePreamble],
+    '\\begin{articleside}'+option+'\nLeft 中文 mixed $x$.\n\\tcblower\\consumetcboxarray[myarticle]{1}{blanker}\n\\end{articleside}'))
+    .nodes.find(node=>node.attrs?.latexEnvironment==='articleside');
+  const side=sideNode('[before skip=5pt]');
+  assert.ok(side,'articleside with exact definition');
+  assert.equal(side.attrs.atomicBox,true);
+  assert.equal(side.attrs.sidebysideSplit,1);
+  assert.deepEqual(side.attrs.environmentParameters,['before skip=5pt']);
+  assert.deepEqual(side.attrs.environmentSource.sidebyside,{rightWidth:'6cm',gap:'5mm',
+    beforeSkip:'5pt',afterSkip:null,split:1});
+  const sideDefault=sideNode('');
+  assert.ok(sideDefault,'default option');
+  assert.deepEqual(sideDefault.attrs.environmentParameters,['']);
+  assert.deepEqual(sideDefault.attrs.environmentSource.sidebyside,
+    {rightWidth:'6cm',gap:'5mm',beforeSkip:null,afterSkip:null,split:1});
+  const sideBoth=sideNode('[before skip=5pt, after skip=6pt]');
+  assert.ok(sideBoth,'both skips');
+  assert.deepEqual(sideBoth.attrs.environmentSource.sidebyside,
+    {rightWidth:'6cm',gap:'5mm',beforeSkip:'5pt',afterSkip:'6pt',split:1});
+  // Missing, altered or differently declared boxes stay Raw.
+  assert.ok(step9Import(step13Source('article',['\\usepackage{tcolorbox}'],sideBody))
+    .nodes.every(node=>node.type==='raw'),'missing definition');
+  for(const [label,preamble] of [
+    ['gap',step13SidePreamble.replace('sidebyside gap=5mm','sidebyside gap=4mm')],
+    ['arity',step13SidePreamble.replace('\\newtcolorbox{articleside}[1][]','\\newtcolorbox{articleside}[2][]')],
+    ['end',step13SidePreamble.replace('#1}','#1}{}')],
+  ])
+    assert.ok(step9Import(step13Source('article',[preamble],sideBody))
+      .nodes.every(node=>node.type==='raw'),label+' definition');
+  for(const option of ['[colback=red]','[before skip=\\mylen]','[before skip=5pt, colback=red]',
+    '[before skip=5pt,\nafter skip=6pt]'])
+    assert.ok(!sideNode(option),'invalid option '+option);
+  const noDivider=sideBody.replace('\\tcblower\\consumetcboxarray[myarticle]{1}{blanker}\n','');
+  assert.ok(step9Import(step13Source('article',[step13SidePreamble],noDivider))
+    .nodes.every(node=>node.type==='raw'),'missing tcblower');
+  const doubleDivider=sideBody.replace('\\tcblower','\\tcblower A\n\\tcblower');
+  assert.ok(step9Import(step13Source('article',[step13SidePreamble],doubleDivider))
+    .nodes.every(node=>node.type==='raw'),'two tcblowers');
+
+  const fwBody='\\begin{EnvFullwidth}\nBody 中文 $x$.\n\\end{EnvFullwidth}';
+  const fwNode=(documentClass,preamble=[])=>step9Import(step13Source(documentClass,preamble,fwBody))
+    .nodes.find(node=>node.attrs?.latexEnvironment==='EnvFullwidth');
+  const fw=fwNode('exam');
+  assert.ok(fw,'exam owns EnvFullwidth');
+  assert.equal(fw.attrs.atomicBox,true);
+  assert.deepEqual(fw.attrs.environmentParameters,[]);
+  assert.deepEqual(fw.attrs.environmentSource.fullwidthBox,
+    {provider:'exam',before:'\\bigskip',after:'\\nobreak',leftSkip:'0pt',rightSkip:'0pt'});
+  assert.ok(fwNode('exam',[step13ExamDefinition]),'matching local definition');
+  assert.ok(!fwNode('article'),'article has no EnvFullwidth');
+  assert.ok(!fwNode('exam',[step13ExamDefinition.replace('\\nobreak','\\par')]),
+    'mismatched local definition');
+  assert.ok(!fwNode('exam',[step13ExamDefinition.replace('\\newenvironment{EnvFullwidth}\n  {',
+    '\\newenvironment{EnvFullwidth}[1]\n  {')]),'wrong arity');
+  assert.ok(!fwNode('memoir'),'memoir has no EnvFullwidth');
+
+  const vpBody='\\begin{vplace}[2]\nCentered 中文 $x$.\n\\end{vplace}';
+  const vpNode=(documentClass,preamble=[],option='')=>step9Import(step13Source(documentClass,preamble,
+    '\\begin{vplace}'+option+'\nCentered 中文 $x$.\n\\end{vplace}'))
+    .nodes.find(node=>node.attrs?.latexEnvironment==='vplace');
+  const vp=vpNode('memoir',[],'[2]');
+  assert.ok(vp,'memoir owns vplace');
+  assert.deepEqual(vp.attrs.environmentParameters,['2']);
+  assert.deepEqual(vp.attrs.environmentSource.verticalRatio,{provider:'memoir',parameter:'2',ratio:2,
+    before:'\\vspace*{\\stretch{2}}',after:'\\vspace*{\\stretch{1}}'});
+  const vpDefault=vpNode('memoir');
+  assert.ok(vpDefault,'default ratio');
+  assert.deepEqual(vpDefault.attrs.environmentParameters,['1']);
+  assert.equal(vpDefault.attrs.environmentSource.verticalRatio.ratio,1);
+  assert.equal(vpNode('memoir',[],'[0.5]').attrs.environmentSource.verticalRatio.ratio,0.5);
+  assert.ok(vpNode('memoir',[step13MemoirDefinition],'[2]'),'matching local definition');
+  assert.ok(!vpNode('article'),'article has no vplace');
+  assert.ok(!vpNode('article',[],'[2]'),'option does not grant vplace');
+  assert.ok(!vpNode('memoir',[step13MemoirDefinition.replace('  \\vspace*{\\stretch{1}}%',
+    '  \\vspace*{\\stretch{2}}%')],'[2]'),'mismatched local definition');
+  for(const option of ['[abc]','[-1]','[1,2]','[\\mylen]'])assert.ok(!vpNode('memoir',[],option),option);
+
+  const luaChildren=source=>importBlocks(source,{engine:'lualatex'});
+  for(const [body,documentClass] of [[fwBody,'exam'],
+    ['\\begin{vplace}[2]\nBody.\n\\end{vplace}','memoir']])
+    assert.equal(importTextEnvironment(body,luaChildren,{includeQuote:true,documentClass,
+      environmentDefinitions:loadEnvironmentDefinitions(''),engine:'lualatex'}),null,
+    'lualatex keeps '+documentClass+' Raw');
+  assert.equal(importTextEnvironment(sideBody,luaChildren,{includeQuote:true,documentClass:'article',
+    environmentDefinitions:loadEnvironmentDefinitions(step13SidePreamble),engine:'lualatex'}),null,
+    'lualatex keeps articleside Raw');
+});
+
+test('step 13 fixtures and corpus samples round-trip with safe edits',()=>{
+  for(const file of ['step13-articleside.tex','step13-articleside-corpus.tex',
+    'step13-envfullwidth.tex','step13-vplace.tex','step13-vplace-corpus.tex']){
+    const source=readFileSync(fixture(file),'utf8');
+    const parsed=parseDocument(source);
+    assert.equal(parsed.start+parsed.blocks.join('')+parsed.end,source,file+' parse round-trip');
+    for(const node of step9Import(source).nodes){
+      if(node.type==='raw')assert.equal(serialize(node),node.attrs.source,file+' raw bytes');
+      if(node.attrs?.latexEnvironment){
+        assert.equal(serialize(node),node.attrs.environmentSource.source,file+' env bytes');
+        assert.equal(serializeTextEnvironment(node,serialize),
+          node.attrs.environmentSource.source,file+' untouched edit');
+      }
+    }
+  }
+  const sideSource=readFileSync(fixture('step13-articleside.tex'),'utf8');
+  const sideNodes=step9Import(sideSource).nodes.filter(node=>node.attrs?.latexEnvironment==='articleside');
+  assert.equal(sideNodes.length,7,'articleside instances');
+  assert.deepEqual(sideNodes.map(node=>node.attrs.environmentParameters[0]),
+    ['after skip=6pt','before skip=5pt','before skip=5pt','before skip=5pt','','before skip=5pt','after skip=6pt']);
+  assert.deepEqual(sideNodes.map(node=>node.attrs.sidebysideSplit),[3,1,1,1,1,1,1]);
+  const sideEdit=structuredClone(sideNodes[0]);
+  assert.ok(step13EditText(sideEdit,'LEFTPAGE1',' 编辑'));
+  const sideBlock=serializeTextEnvironment(sideEdit,serialize);
+  assert.ok(sideBlock.startsWith('\\begin{articleside}[after skip=6pt]'));
+  assert.ok(sideBlock.includes('编辑'));
+  assert.ok(sideBlock.includes('\\tcblower\\consumetcboxarray[myarticle]{1}{blanker,nobeforeafter,phantomlabel=myarticle-one,goto=two}'));
+  const sideProtected=structuredClone(sideNodes[0]);
+  sideProtected.content.find(node=>node.type==='raw').attrs.source+='% changed';
+  assert.equal(serializeTextEnvironment(sideProtected,serialize),null,'right Raw protected');
+
+  const corpusSource=readFileSync(fixture('step13-articleside-corpus.tex'),'utf8');
+  const corpusNodes=step9Import(corpusSource).nodes.filter(node=>node.attrs?.latexEnvironment==='articleside');
+  assert.equal(corpusNodes.length,4,'four corpus instances');
+  assert.deepEqual(corpusNodes.map(node=>node.attrs.environmentParameters[0]),
+    ['after skip=6pt','before skip=5pt','before skip=5pt','before skip=5pt']);
+  assert.deepEqual(corpusNodes.map(node=>node.attrs.sidebysideSplit),[2,2,1,1]);
+  for(const node of corpusNodes){
+    assert.equal(serializeTextEnvironment(node,serialize),node.attrs.environmentSource.source,
+      'corpus untouched');
+    assert.match(node.attrs.environmentSource.source,/\n\\tcblower\\consumetcboxarray\[myarticle\]\{[1-4]\}\{/);
+  }
+  const corpusEdit=structuredClone(corpusNodes[0]);
+  assert.ok(step13EditText(corpusEdit,'purpose',' 编辑'));
+  assert.equal(serializeTextEnvironment(corpusEdit,serialize),null,
+    'wrapped corpus paragraph stays Source-only');
+  assert.equal(serializeTextEnvironment(structuredClone(corpusNodes[0]),serialize),
+    corpusNodes[0].attrs.environmentSource.source,'corpus instance untouched');
+
+  const fwSource=readFileSync(fixture('step13-envfullwidth.tex'),'utf8');
+  const fwImport=step9Import(fwSource);
+  const fwListRaw=fwImport.nodes.find(node=>node.type==='raw'&&
+    node.attrs.source.includes('\\begin{questions}'));
+  assert.ok(fwListRaw,'exam list stays Raw');
+  assert.ok(fwListRaw.attrs.source.includes('\\begin{EnvFullwidth}'));
+  assert.ok(fwListRaw.attrs.source.includes('FWLIST'));
+  const fwBoxes=fwImport.nodes.filter(node=>node.attrs?.latexEnvironment==='EnvFullwidth');
+  assert.equal(fwBoxes.length,2,'top-level EnvFullwidth boxes');
+  const fwEdit=structuredClone(fwBoxes[0]);
+  assert.ok(step13EditText(fwEdit,'FWTOPSTART',' 已编辑'));
+  const fwBlock=serializeTextEnvironment(fwEdit,serialize);
+  assert.ok(fwBlock.startsWith('\\begin{EnvFullwidth}'));
+  assert.ok(fwBlock.includes('已编辑'));
+  assert.ok(fwBlock.includes('FWTOPSECOND'));
+
+  const vpSource=readFileSync(fixture('step13-vplace.tex'),'utf8');
+  const vpNodes=step9Import(vpSource).nodes.filter(node=>node.attrs?.latexEnvironment==='vplace');
+  assert.equal(vpNodes.length,5,'vplace instances');
+  assert.deepEqual(vpNodes.map(node=>node.attrs.environmentParameters[0]),['2','1','1','2','2']);
+  assert.deepEqual(vpNodes.map(node=>node.attrs.environmentSource.verticalRatio.ratio),[2,1,1,2,2]);
+  const vpEdit=structuredClone(vpNodes[0]);
+  assert.ok(step13EditText(vpEdit,'VP2START',' 已编辑'));
+  const vpBlock=serializeTextEnvironment(vpEdit,serialize);
+  assert.ok(vpBlock.startsWith('\\begin{vplace}[2]'));
+  assert.ok(vpBlock.includes('已编辑'));
+  const vpDefault=structuredClone(vpNodes[2]);
+  assert.ok(step13EditText(vpDefault,'VPDEFAULT',' 已编辑'));
+  const vpDefaultBlock=serializeTextEnvironment(vpDefault,serialize);
+  assert.ok(vpDefaultBlock.startsWith('\\begin{vplace}\n'),'default ratio stays implicit');
+  assert.equal(vpDefaultBlock.includes('\\begin{vplace}[1]'),false);
+  assert.ok(vpDefaultBlock.includes('已编辑'));
+  assert.ok(vpNodes[4].attrs.environmentSource.source.includes('\\begin{minipage}{0.6\\textwidth}'));
+
+  const vpCorpusSource=readFileSync(fixture('step13-vplace-corpus.tex'),'utf8');
+  const vpCorpusNodes=step9Import(vpCorpusSource).nodes;
+  assert.ok(vpCorpusNodes.every(node=>node.type==='raw'),'lcode/showtitle samples stay Raw');
+  const lcode=vpCorpusNodes.find(node=>node.attrs.source.includes('\\begin{lcode}'));
+  assert.ok(lcode,'lcode sample kept');
+  for(const part of ['\\setstocksize{18cm}{15cm}','\\begin{vplace}','\\centering',
+    '\\cs{setpagebl}\\marg{height}\\marg{width}\\marg{ratio}','\\end{vplace}'])
+    assert.ok(lcode.attrs.source.includes(part),'lcode '+part);
+  const showtitle=vpCorpusNodes.find(node=>node.attrs.source.includes('\\begin{showtitle}'));
+  assert.ok(showtitle.attrs.source.includes('\\begin{vplace}'));
+  assert.ok(showtitle.attrs.source.includes('\\begin{minipage}[c][\\txtheight]{\\txtwidth}'));
+});
+
+test('step 13 articleside XeLaTeX columns, gap, links and skips match the definition',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    copyFileSync(fixture('step13-articleside.tex'),join(directory,'step13-articleside.tex'));
+    step9Compile(directory,'step13-articleside',2);
+    const oracle=step13Fixture.articleside;
+    const pdf=join(directory,'step13-articleside.pdf');
+    const pages=step9Pages(directory,'step13-articleside');
+    assert.equal(pages.length,oracle.pages,'page count');
+    const words=step13PdfWords(pdf);
+    assert.equal(words.length,oracle.pages,'bbox pages');
+    for(const [index,[leftWord,rightWord]] of oracle.topPairs.entries()){
+      const page=words[index];
+      const left=page.find(word=>word.text===leftWord);
+      const right=page.find(word=>word.text===rightWord);
+      assert.ok(left&&right,leftWord+'/'+rightWord);
+      assert.ok(Math.abs(left.xMin-oracle.leftX)<0.6,leftWord+' left column');
+      assert.ok(Math.abs(right.xMin-oracle.rightBoxX)<1,rightWord+' right column');
+      assert.ok(Math.abs(left.yMin-right.yMin)<1,leftWord+' top aligned with '+rightWord);
+    }
+    const page1Left=words[0].filter(word=>word.yMin>75&&word.xMin<oracle.rightColumnStart);
+    const maxLeft=Math.max(...page1Left.map(word=>word.xMax));
+    assert.ok(maxLeft<oracle.rightColumnStart,'left column stops before the gap');
+    assert.ok(Math.abs(maxLeft-oracle.leftColumnRight)<1,
+      'left column right edge follows 6cm right and 5mm gap: '+maxLeft);
+    for(const [pageNumber,required] of Object.entries(oracle.linkWords)){
+      const tokens=new Set(words[Number(pageNumber)-1].map(word=>word.text));
+      for(const token of required)assert.ok(tokens.has(token),'page '+pageNumber+' link '+token);
+    }
+    const aux=readFileSync(join(directory,'step13-articleside.aux'),'utf8');
+    for(const [label,page] of Object.entries(oracle.labels))
+      assert.ok(new RegExp('\\\\newlabel\\{'+label+'\\}\\{\\{\\}\\{'+page+'\\}').test(aux),
+        label+' on page '+page);
+    const page5=words[4];
+    const yOf=marker=>page5.find(word=>word.text===marker)?.yMin;
+    for(const [marker,y] of Object.entries(oracle.skipY)){
+      const actual=yOf(marker);
+      assert.ok(actual!==undefined,marker);
+      assert.ok(Math.abs(actual-y)<0.8,marker+' y '+actual);
+    }
+    const markers=Object.keys(oracle.skipY);
+    for(let i=1;i<markers.length;i++)
+      assert.ok(Math.abs(yOf(markers[i])-yOf(markers[i-1])-oracle.skipGaps[i-1])<0.8,
+        markers[i]+' gap');
+
+    const source=readFileSync(fixture('step13-articleside.tex'),'utf8');
+    const imported=step9Import(source);
+    const node=structuredClone(imported.nodes.find(item=>item.attrs?.latexEnvironment==='articleside'));
+    assert.ok(step13EditText(node,'LEFTPAGE1',' 编辑'));
+    const block=serializeTextEnvironment(node,serialize);
+    const edited=source.replace(node.attrs.environmentSource.source,block);
+    assert.notEqual(edited,source);
+    assert.equal(edited.slice(0,edited.indexOf('\\begin{document}')),
+      source.slice(0,source.indexOf('\\begin{document}')),'definition and preamble preserved');
+    assert.equal(edited.split('\\tcblower').length-1,source.split('\\tcblower').length-1);
+    assert.ok(edited.includes('\\consumetcboxarray[myarticle]{1}{blanker,nobeforeafter,phantomlabel=myarticle-one,goto=two}'));
+    writeFileSync(join(directory,'side-edit.tex'),edited);
+    step9Compile(directory,'side-edit',2);
+    const editedPages=step9Pages(directory,'side-edit');
+    assert.equal(editedPages.length,oracle.pages,'edited page count');
+    assert.ok(editedPages[0].includes('编辑'),'edited left text');
+    assert.ok(editedPages[0].includes('RBOXONE'),'right Raw box kept');
+    const editedWords=step13PdfWords(join(directory,'side-edit.pdf'));
+    assert.ok(editedWords[0].some(word=>word.text==='RBOXONE'),'edited right column');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 13 EnvFullwidth is full width in a list, unbreakable and not followed by a break',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    copyFileSync(fixture('step13-envfullwidth.tex'),join(directory,'step13-envfullwidth.tex'));
+    step9Compile(directory,'step13-envfullwidth');
+    const oracle=step13Fixture.envfullwidth;
+    const pages=step9Pages(directory,'step13-envfullwidth');
+    assert.equal(pages.length,oracle.pages,'page count');
+    const words=step13PdfWords(join(directory,'step13-envfullwidth.pdf'));
+    const page1=words[0];
+    for(const [marker,x] of Object.entries(oracle.positions)){
+      if(marker==='FWLIST_RIGHT')continue;
+      const word=page1.find(item=>item.text===marker);
+      assert.ok(word,marker);
+      assert.ok(Math.abs(word.xMin-x)<0.8,marker+' x '+word.xMin);
+    }
+    const fw=page1.find(item=>item.text==='FWLIST');
+    const fwLine=page1.filter(word=>Math.abs(word.yMin-fw.yMin)<1);
+    assert.ok(Math.abs(Math.min(...fwLine.map(word=>word.xMin))-oracle.positions.FWLIST)<0.6,
+      'list box starts at the page margin');
+    const maxRight=Math.max(...fwLine.map(word=>word.xMax));
+    assert.ok(Math.abs(maxRight-oracle.positions.FWLIST_RIGHT)<1,
+      'list box uses the full line width '+maxRight);
+    const joined=pages.join(' ');
+    for(const marker of oracle.markers)assert.ok(joined.includes(marker),'marker '+marker);
+    const pageOf=marker=>pages.findIndex(page=>page.includes(marker))+1;
+    assert.equal(pageOf('FILLER58'),2,'filler page');
+    for(const letter of ['A','B','C','D','E','F'])
+      assert.equal(pageOf('FWPAGE1'+letter),oracle.breakBoxPage,'atomic box '+letter);
+    assert.equal(pageOf('FWNEXT'),oracle.breakNextPage,'text after box');
+
+    const nobreak=oracle.nobreak;
+    const filler=Array.from({length:nobreak.fillerLines},(_,i)=>
+      String.raw`\noindent FILLER${String(i+1).padStart(2,'0')} filler line of the page break test.\par`).join('\n');
+    const nb=['\\documentclass{exam}','\\usepackage[a4paper,margin=2cm]{geometry}','\\begin{document}',filler,
+      '\\begin{EnvFullwidth}','BOXLINE one.','\\par\\vspace{'+nobreak.pad+'}','\\end{EnvFullwidth}',
+      '\\noindent NEXTWORD following text.','\\end{document}',''].join('\n');
+    writeFileSync(join(directory,'nb.tex'),nb);
+    step9Compile(directory,'nb');
+    const nbPages=step9Pages(directory,'nb');
+    assert.equal(nbPages.findIndex(page=>page.includes('BOXLINE'))+1,nobreak.boxPage,
+      '\\nobreak keeps the box on the new page with the next line');
+    assert.equal(nbPages.findIndex(page=>page.includes('NEXTWORD'))+1,nobreak.nextPage);
+    const off=['\\documentclass{exam}','\\usepackage[a4paper,margin=2cm]{geometry}','\\makeatletter',
+      String.raw`\newenvironment{NoBreakOff}{\par\bigskip\vbox\bgroup\leftskip=0pt \rightskip=0pt\advance\linewidth\@totalleftmargin\@totalleftmargin=0pt}{\egroup}`,
+      '\\makeatother','\\begin{document}',filler,
+      '\\begin{NoBreakOff}','BOXLINE one.','\\par\\vspace{'+nobreak.pad+'}','\\end{NoBreakOff}',
+      '\\noindent NEXTWORD following text.','\\end{document}',''].join('\n');
+    writeFileSync(join(directory,'nb-off.tex'),off);
+    step9Compile(directory,'nb-off');
+    const offPages=step9Pages(directory,'nb-off');
+    assert.equal(offPages.findIndex(page=>page.includes('BOXLINE'))+1,nobreak.controlBoxPage,
+      'without \\nobreak the fitting box stays on the old page');
+    assert.equal(offPages.findIndex(page=>page.includes('NEXTWORD'))+1,nobreak.controlNextPage);
+
+    const source=readFileSync(fixture('step13-envfullwidth.tex'),'utf8');
+    const imported=step9Import(source);
+    const node=structuredClone(imported.nodes.find(item=>item.attrs?.latexEnvironment==='EnvFullwidth'));
+    assert.ok(step13EditText(node,'FWTOPSTART',' 已编辑'));
+    const block=serializeTextEnvironment(node,serialize);
+    const edited=source.replace(node.attrs.environmentSource.source,block);
+    assert.equal(edited.replace(block,node.attrs.environmentSource.source),source,
+      'only the safe EnvFullwidth body changes');
+    assert.ok(edited.includes('\\begin{questions}')&&
+      edited.includes('\\begin{EnvFullwidth}\nFWLIST'),'list Raw kept');
+    writeFileSync(join(directory,'fw-edit.tex'),edited);
+    step9Compile(directory,'fw-edit');
+    const editedPages=step9Pages(directory,'fw-edit');
+    assert.equal(editedPages.length,oracle.pages,'edited page count');
+    assert.ok(editedPages[0].includes('已编辑'),'edited box text');
+    assert.ok(editedPages[0].includes('PARTB'),'list kept');
+    assert.equal(editedPages.findIndex(page=>page.includes('FWNEXT'))+1,oracle.breakNextPage,
+      'edited atomic page');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 13 vplace bbox ratio follows the memoir stretch argument',
+  {skip:!haveXeLaTeX()||!havePdftotext()},()=>{
+  const directory=mkdtempSync(join(tmpdir(),'lineae-2b-'));
+  try{
+    copyFileSync(fixture('step13-vplace.tex'),join(directory,'step13-vplace.tex'));
+    step9Compile(directory,'step13-vplace');
+    const oracle=step13Fixture.vplace;
+    const pages=step9Pages(directory,'step13-vplace');
+    assert.equal(pages.length,oracle.pages,'page count');
+    const words=step13PdfWords(join(directory,'step13-vplace.pdf'));
+    assert.equal(words.length,oracle.pages,'bbox pages');
+    const wordOf=marker=>{
+      const expected=oracle.words[marker];
+      const word=words[expected.page-1].find(item=>item.text===marker);
+      assert.ok(word,marker);
+      assert.ok(Math.abs(word.yMin-expected.yMin)<0.8,marker+' yMin '+word.yMin);
+      assert.ok(Math.abs(word.yMax-expected.yMax)<0.8,marker+' yMax '+word.yMax);
+      return word;
+    };
+    for(const marker of Object.keys(oracle.words))wordOf(marker);
+    const ratioFor=marker=>(wordOf(marker).yMin-oracle.margin-oracle.topskip)/
+      (oracle.bottom-wordOf(marker).yMax);
+    assert.ok(Math.abs(ratioFor('VP2START')-2)<0.08,'[2] ratio '+ratioFor('VP2START'));
+    assert.ok(Math.abs(ratioFor('VP1START')-1)<0.08,'[1] ratio '+ratioFor('VP1START'));
+    const before=wordOf('VPSURROUND').yMin-wordOf('VPTOPTEXT').yMax;
+    const after=wordOf('VPBOTTOMTEXT').yMin-wordOf('VPSURROUND').yMax;
+    assert.ok(before>after*1.8&&before<after*2.2,'surrounding ratio '+before/after);
+    assert.ok(Math.abs(before/after-oracle.surroundRatio)<0.06,'recorded ratio');
+    assert.ok(Math.abs(wordOf('VPDEFAULT').yMin-wordOf('VP1START').yMin)<0.6,
+      'default ratio equals [1]');
+    assert.ok(Math.abs(wordOf('VPNESTED').yMin-wordOf('VP2START').yMin)<1,
+      'nested minipage keeps [2]');
+
+    const source=readFileSync(fixture('step13-vplace.tex'),'utf8');
+    const imported=step9Import(source);
+    const node=structuredClone(imported.nodes.find(item=>item.attrs?.latexEnvironment==='vplace'));
+    assert.ok(step13EditText(node,'VP2START',' 已编辑'));
+    const block=serializeTextEnvironment(node,serialize);
+    assert.ok(block.startsWith('\\begin{vplace}[2]'));
+    const edited=source.replace(node.attrs.environmentSource.source,block);
+    assert.ok(edited.includes('\\begin{vplace}\n'));
+    assert.ok(edited.includes('\\begin{vplace}[2]'));
+    assert.ok(edited.includes('\\begin{minipage}{0.6\\textwidth}'));
+    writeFileSync(join(directory,'vp-edit.tex'),edited);
+    step9Compile(directory,'vp-edit');
+    const editedPages=step9Pages(directory,'vp-edit');
+    assert.equal(editedPages.length,oracle.pages,'edited page count');
+    assert.ok(editedPages[0].includes('已编辑'),'edited body text');
+    const editedWords=step13PdfWords(join(directory,'vp-edit.pdf'));
+    const editedWord=editedWords[0].find(word=>word.text==='VP2START');
+    assert.ok(editedWord);
+    assert.ok(Math.abs(editedWord.yMin-oracle.words.VP2START.yMin)<1,'edited ratio kept');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('step 13 environment sources keep the recorded hashes',{skip:!haveXeLaTeX()},()=>{
+  const sha=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
+  for(const [file,expected] of Object.entries(step13Fixture.fixtureSha256))
+    assert.equal(sha(fixture(file)),expected,file+' fixture hash');
+  for(const [file,record] of Object.entries(step13Fixture.provenance)){
     let path=existsSync(record.path)?record.path:null;
     if(!path)try{path=execFileSync('kpsewhich',[file],{encoding:'utf8'}).trim()||null;}catch{path=null;}
     if(!path&&record.note)continue;

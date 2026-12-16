@@ -19,6 +19,34 @@ import {CUSTOM_LIST_ENVIRONMENTS} from './custom-lists.mjs';
 // Every entry shares the source-backed container in this file. Steps that add
 // an environment add one entry here and their own semantics elsewhere; they
 // must not introduce a second patch format.
+// Exact definitions from the owning file/class; a same-named local definition
+// with different source keeps the environment Raw.
+const canonicalDefinition=code=>String(code??'').replace(/%[^\r\n]*|\s+/g,'');
+const ARTICLE_SIDE_DEFINITION=String.raw`blanker,sidebyside,sidebyside gap=5mm,sidebyside align=top seam,
+  parbox=false,righthand width=6cm,
+  goto/.style={finish={\node[above=-2pt,color=green!50!black] at (frame.south)
+    {\slshape\scriptsize --- continued on page~\hypersetup{linkcolor=green!50!black}\pageref{myarticle-##1}\ \textcolor{green!50!black}{---}};}},
+  from/.style={finish={\node[below=-1pt,color=green!50!black] at (frame.north)
+    {\slshape\scriptsize --- continued from page~\hypersetup{linkcolor=green!50!black}\pageref{myarticle-##1}\ \textcolor{green!50!black}{---}};}},
+  #1`;
+// exam.cls:5061-5070 and memoir.cls:11305-11309.
+const EXAM_FULLWIDTH_DEFINITION={
+  begin:String.raw`\par\bigskip\vbox\bgroup
+    % We entered internal vertical mode, and so we get \parshape=0.
+    \leftskip=0pt \rightskip=0pt
+    % We adjust \@totalleftmargin (and linewidth?) in case there's a
+    % solution environment inside of the environment:
+    \advance\linewidth\@totalleftmargin
+    \@totalleftmargin=0pt`,
+  end:String.raw`\egroup\nobreak`,
+  arity:[],
+};
+const MEMOIR_VPLACE_DEFINITION={
+  begin:String.raw`\par\vspace*{\stretch{#1}}`,
+  end:String.raw`\vspace*{\stretch{1}}\par`,
+  arity:['1','1'],
+};
+
 const TEXT_ENVIRONMENTS=new Map([
   ['abstract',{classes:new Set(['article','report','extarticle','ctexart','amsart','amsbook','amsproc']),classless:true}],
   ['center',{}],
@@ -98,6 +126,18 @@ const TEXT_ENVIRONMENTS=new Map([
   // width. The outer scope is verifiable from its definition; its body may be
   // a TikZ diagram that stays opaque.
   ['maxwidth',{definition:'maxwidth'}],
+  // tcolorbox's articleside is only the documented side-by-side box: the
+  // definition must match tcolorbox.doc.magazine.tex exactly, only before/after
+  // skip literal dimensions are accepted as options, and \tcblower splits the
+  // two editable sides. The box array consumption commands stay Raw.
+  ['articleside',{tcolorboxDefinition:true,optional:1,optionalDefaults:[''],atomic:true,
+    sidebyside:{rightWidth:'6cm',gap:'5mm'}}],
+  // exam.cls EnvFullwidth: unbreakable vbox that resets list indentation.
+  ['EnvFullwidth',{classes:new Set(['exam']),classless:false,classProvider:'exam',
+    classDefinition:EXAM_FULLWIDTH_DEFINITION,atomic:true,fullwidthBox:true}],
+  // memoir vplace: editable body between two elastic \vspace* stretches.
+  ['vplace',{classes:new Set(['memoir']),classless:false,classProvider:'memoir',
+    classDefinition:MEMOIR_VPLACE_DEFINITION,optional:1,optionalDefaults:['1'],verticalRatio:true}],
 ]);
 // \begin{small}, \begin{em}, ... are groups around the same font declaration
 // the inline parser already understands.
@@ -137,6 +177,8 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     config={definitionFill:true};
   if(!config)return null;
   if(!includeQuote&&config.blocksByDefault===false)return null;
+  // These three environments have XeLaTeX layout providers only.
+  if((config.sidebyside||config.classDefinition)&&engine!=='xelatex')return null;
   if(config.providerPackages){
     // Provider-aware: titlingpage is only importable when the preamble loads
     // titling, the class provides it (memoir), or the project defines it.
@@ -151,6 +193,27 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   // package semantics to a document-defined landscape/rotation box.
   if((config.rotation||config.landscape)&&environmentDefinitions?.definitions?.get(open[1])?.origin==='document')return null;
   if(config.definitionEnvironment&&!environmentDefinitions?.definitions?.has(open[1]))return null;
+  if(config.tcolorboxDefinition){
+    const definition=environmentDefinitions?.definitions?.get(open[1]);
+    if(!definition||definition.kind!=='tcolorbox'||
+       canonicalDefinition(definition.begin)!==canonicalDefinition(ARTICLE_SIDE_DEFINITION)||
+       canonicalDefinition(definition.end)!=='')return null;
+    const arity=(definition.arity??[]).map(value=>String(value).trim());
+    if(arity.length!==2||arity[0]!=='1'||arity[1]!=='')return null;
+  }
+  if(config.classDefinition){
+    if(!environmentDefinitions||!classProvided)return null;
+    const definition=environmentDefinitions.definitions?.get(open[1]);
+    if(definition){
+      const expected=config.classDefinition;
+      const arity=(definition.arity??[]).map(value=>String(value).trim());
+      if(definition.kind!=='environment'||
+         canonicalDefinition(definition.begin)!==canonicalDefinition(expected.begin)||
+         canonicalDefinition(definition.end)!==canonicalDefinition(expected.end)||
+         arity.length!==expected.arity.length||
+         arity.some((value,index)=>value!==expected.arity[index]))return null;
+    }
+  }
   if(config.definitionCommand&&!environmentDefinitions?.commands?.has(open[1])){
     const classProvided=config.definitionCommand==='KeepFromToc'&&String(documentClass??'').toLowerCase()==='memoir';
     if(!classProvided)return null;
@@ -160,7 +223,7 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   if(config.definition){
     const definition=owner?.definition;
     if(!definition)return null;
-    const canonical=code=>code.replace(/%[^\r\n]*|\s+/g,'');
+    const canonical=canonicalDefinition;
     const expected=config.definition==='center'
       ? ['\\bgroup\\centering','\\egroup']
       : config.definition==='heading'
@@ -221,6 +284,8 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
     parameters.push(option.value);
     bodyStart=option.end;
   }
+  if(config.optionalDefaults)
+    for(let i=parameters.length;i<config.optionalDefaults.length;i++)parameters.push(config.optionalDefaults[i]);
   const declared=config.definitionEnvironment
     ? declaredArguments(environmentDefinitions?.definitions?.get(open[1]))
     : config.definitionCommand
@@ -253,8 +318,10 @@ function textEnvironmentAt(source,start,includeQuote,documentClass,environmentDe
   }
   return close?{name:open[1],language,bodyStart,bodyEnd:close.start,end:close.end,atomic:Boolean(config.atomic),
     rotation,landscape,fill:Boolean(config.definitionFill),
+    sidebyside:config.sidebyside??null,verticalRatio:Boolean(config.verticalRatio),
+    fullwidthBox:Boolean(config.fullwidthBox),
     outline:config.outline??null,listTocSuppressor:Boolean(config.listTocSuppressor),
-    ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline||config.rotation||config.landscape)&&{parameters})}:null;
+    ...((config.provider||config.atomic||config.color||config.definitionEnvironment||config.definitionCommand||config.outline||config.rotation||config.landscape||config.sidebyside||config.verticalRatio)&&{parameters})}:null;
 }
 
 export function savedBoxRegisters(preamble){
@@ -339,11 +406,31 @@ function contentStart(source,start,end) {
   return {start:Math.min(cursor,end),steps,parameters};
 }
 
+// articleside accepts only the literal before/after skip dimensions of the
+// tcolorbox before/after skip styles; every other key or macro keeps Raw.
+export function articleSideOptions(raw){
+  const value=String(raw??'').trim();
+  if(!value)return {beforeSkip:null,afterSkip:null};
+  if(/[\\{}%]|[\r\n]/.test(value))return null;
+  const options={beforeSkip:null,afterSkip:null};
+  for(const item of value.split(',')){
+    const match=/^(before skip|after skip)\s*=\s*(.+)$/.exec(item.trim());
+    if(!match)return null;
+    const dimension=match[2].trim();
+    if(xeLengthSp(dimension)===null)return null;
+    if(match[1]==='before skip')options.beforeSkip=dimension;
+    else options.afterSkip=dimension;
+  }
+  return options;
+}
+
 export function importTextEnvironment(source,importChildren,{includeQuote=false,documentClass=null,declaration=null,environmentDefinitions,colors,engine}={}) {
   const start=source.length-source.trimStart().length,env=textEnvironmentAt(source,start,includeQuote,documentClass,environmentDefinitions,engine);
   if(!env || source.slice(env.end).trim() || [...sourceStructure(source)].some(t=>t.kind==='invalid'))return null;
   if(env.name==='spacing'&&!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(env.parameters[0]?.trim()))return null;
   if(env.name==='fullwidth'&&fullwidthOptions(env.parameters[0])===null)return null;
+  if(env.sidebyside&&articleSideOptions(env.parameters[0])===null)return null;
+  if(env.verticalRatio&&!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test((env.parameters[0]??'1').trim()))return null;
   if(env.name.startsWith('adjustwidth')&&(engine!=='xelatex'||!environmentDefinitions||
       env.parameters.some(value=>value.trim()&&xeLengthSp(value)===null)))return null;
   const step=declarationEnvironments.get(env.name);
@@ -377,10 +464,17 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
     parts.push({from,to,index:content.length,count:nodes.length,nodes:original,protected:nodes.some(n=>n.type==='raw'),...(parameters&&{parameters})});content.push(...nodes);
   };
   const body=source.slice(env.bodyStart,env.bodyEnd);
-  let cursor=env.bodyStart;
+  let cursor=env.bodyStart,cblowerIndex=-1;
   for(const token of sourceStructure(body)) {
     const from=env.bodyStart+token.index,to=env.bodyStart+token.end;
     if(!token.topLevel || from<cursor)continue;
+    if(env.sidebyside && token.kind==='command' && token.value==='\\tcblower'){
+      if(cblowerIndex!==-1)return null;
+      append(cursor,from);
+      cblowerIndex=content.length;
+      cursor=to;
+      continue;
+    }
     if(token.kind==='blank' || token.value==='\\par') {
       append(cursor,from);cursor=to;
     } else if(token.kind==='displayMath') {
@@ -395,6 +489,7 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
     }
   }
   append(cursor,env.bodyEnd);
+  if(env.sidebyside&&cblowerIndex===-1)return null;
   if(!content.length)content.push({type:'paragraph'});
   const outline=env.outline&&env.parameters
     ? {command:env.outline.command,numbered:env.outline.numbered,
@@ -402,8 +497,19 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
       acronym:env.parameters[0]??''}
     : null;
   const environmentHeading=outline?.title ?? (env.name==='subsec'?env.parameters?.[0]:null);
+  const sideOptions=env.sidebyside?articleSideOptions(env.parameters[0]):null;
+  const sidebyside=env.sidebyside?{...env.sidebyside,...sideOptions,split:cblowerIndex}:null;
+  const verticalRatio=env.verticalRatio?(()=>{
+    const parameter=(env.parameters[0]??'1').trim();
+    return {provider:'memoir',parameter,ratio:Number(parameter),
+      before:'\\vspace*{\\stretch{'+parameter+'}}',after:'\\vspace*{\\stretch{1}}'};
+  })():null;
+  const fullwidthBox=env.fullwidthBox
+    ? {provider:'exam',before:'\\bigskip',after:'\\nobreak',leftSkip:'0pt',rightSkip:'0pt'}
+    : null;
   return {type:'blockquote',attrs:{latexEnvironment:env.name,
     ...(env.atomic&&{atomicBox:true}),
+    ...(sidebyside&&{sidebysideSplit:sidebyside.split}),
     ...(env.rotation&&{boxRotation:true,rotationEnvironment:env.name,
       rotationAngle:env.rotation.angle,rotationOrigin:env.rotation.origin,
       rotationNoSpace:env.rotation.noSpace}),
@@ -414,7 +520,9 @@ export function importTextEnvironment(source,importChildren,{includeQuote=false,
     ...(environmentHeading&&{environmentHeading}),
     ...(env.listTocSuppressor&&{listTocSuppressor:true}),
     ...(env.fill&&{verticalFill:true,environmentFill:'center'}),
-    environmentSource:{source,name:env.name,...(env.language&&{language:env.language}),parts,count:content.length}},content};
+    environmentSource:{source,name:env.name,...(env.language&&{language:env.language}),
+      ...(sidebyside&&{sidebyside}),...(verticalRatio&&{verticalRatio}),
+      ...(fullwidthBox&&{fullwidthBox}),parts,count:content.length}},content};
 }
 
 export function serializeTextEnvironment(node,serialize) {

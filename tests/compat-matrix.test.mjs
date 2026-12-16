@@ -196,6 +196,9 @@ const EXPECTED_MIXED = new Set([
   'xelatex-2b/step12-listpen.tex',         // listpen commands stay Raw; the list itself is editable
   'xelatex-2b/step12-multivol.tex',        // \makevolume stays Raw around editable chapters
   'xelatex-2b/step12-memsty.tex',          // showtitle needs the memsty provider, Raw here
+  'xelatex-2b/step13-articleside.tex',     // articleside needs the tcolorbox definition provider
+  'xelatex-2b/step13-envfullwidth.tex',    // EnvFullwidth needs the exam class provider
+  'xelatex-2b/step13-vplace.tex',          // vplace needs the memoir class provider
 ]);
 const EXPECTED_RAW = new Set([
   'tex-compat/macros/macros-local-scope.tex',      // group-scoped \renewcommand semantics
@@ -212,6 +215,8 @@ const EXPECTED_RAW = new Set([
   'xelatex-2b/letter-komaold.tex',
   'xelatex-2b/letter-komaold-sections.tex',
   'xelatex-2b/step12-memlays.tex',                 // layout diagram macros stay Raw
+  'xelatex-2b/step13-articleside-corpus.tex',      // corpus instances need their tcolorbox definition
+  'xelatex-2b/step13-vplace-corpus.tex',           // lcode/showtitle samples stay Raw without memsty
   'chinese/block-2d-collcell-raw.tex',             // unknown collectcell display macro stays Raw
   'chinese/block-2d-desctabular.tex',              // standalone sample lacks scrguide.cls
   'chinese/block-2d-tabls-makecell.tex',            // pinned TeX package combination fails

@@ -16,3 +16,5 @@ apps/desktop/scripts/rtex-core.patch text eol=lf
 apps/web/assets/templates/thumbnails/index.json text eol=lf
 # Step 12 hashes package fixtures and compares Raw source bytes on every platform.
 tests/fixtures/xelatex-2b/step12-* text eol=lf
+# Step 13 hashes environment fixtures and compares source bytes on every platform.
+tests/fixtures/xelatex-2b/step13-* text eol=lf
