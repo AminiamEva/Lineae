@@ -92,6 +92,19 @@ async function verifyMacStartupCaption(browser,url){
   });
   await trackBelowToolbar();
   const expandedTrackTop=await scrollTrackTop();
+  const guide=page.locator('#guide-query');
+  await page.locator('.guide-search button').click();
+  await guide.fill('矩阵');
+  assert.equal(await page.locator('#guide-results [data-section=math]').isVisible(),true);
+  await guide.fill('\\frac');
+  const opened=page.waitForEvent('popup');
+  await page.context().route('https://lineae.aminiam.com/**',route=>route.fulfill({body:'Guide'}));
+  await guide.press('Enter');
+  const guidePage=await opened;
+  assert.equal(guidePage.url(),'https://lineae.aminiam.com/en/docs/#math');
+  await guidePage.close();
+  await page.context().unroute('https://lineae.aminiam.com/**');
+  assert.ok(await guide.isHidden());
   assert.equal(await ribbon.locator('.desktop-titlebar').count(),0);
   await page.evaluate(()=>document.fonts.ready);
   const shadowClip=await ribbon.evaluate(element=>{
@@ -221,6 +234,7 @@ async function verifyMacStartupCaption(browser,url){
    let maximized=false;
    window.lineaeDesktop={
     isMac:false,
+    openGuide:async(english,id)=>{window.guideRequest=[english,id];},
     windowControls:{
      minimize:async()=>{window.minimizeRequests++;},
      isMaximized:async()=>maximized,
@@ -323,6 +337,14 @@ async function verifyMacStartupCaption(browser,url){
   assert.equal(await desktop.evaluate(()=>minimizeRequests),1,'Window buttons work on the modal start page');
   const controlBounds=()=>desktop.locator('[data-window-action=close]').boundingBox();
   const startClose=await controlBounds();
+  const docsButton=desktop.locator('.guide-search button');
+  const docsBounds=await docsButton.boundingBox();
+  assert.ok(docsBounds.x+docsBounds.width<=(await startMinimize.boundingBox()).x);
+  await docsButton.click();
+  await desktop.locator('#guide-query').fill('file tree');
+  await desktop.locator('#guide-results [data-section=sidebar]').click();
+  assert.deepEqual(await desktop.evaluate(()=>window.guideRequest),[true,'sidebar']);
+  assert.ok(await startDialog.isVisible());
   assert.equal(startClose.height,startGeometry.height,'Window controls must fill the Start Page caption');
   assert.equal(startClose.y,0);
   const startBottom=(await startDialog.locator('.start-surface').boundingBox()).y;
@@ -330,6 +352,7 @@ async function verifyMacStartupCaption(browser,url){
   assert.equal(startClose.x+startClose.width,1280);
   await desktop.keyboard.press('Escape');
   assert.deepEqual(await controlBounds(),startClose);
+  assert.deepEqual(await docsButton.boundingBox(),docsBounds);
   assert.equal((await caption.boundingBox()).y,0);
   assert.equal((await desktop.locator('.ribbon > .tools:visible').first().boundingBox()).y,startBottom,
    'The editor commands and Start Page content must begin at the same height');

@@ -92,6 +92,7 @@
       <p class="side-group" data-i18n="docs.startGroup">入门</p>
       <a href="#quick-start"><span data-i18n="docs.guide.2">快速开始</span></a>
       <p class="side-group" data-i18n="docs.guide.14">界面与交互</p>
+      <a href="#guide-search"><span data-i18n="docs.search.title">搜索使用文档</span></a>
       <a href="#sidebar"><span data-i18n="docs.guide.16">左侧边栏</span></a>
       <a href="#split"><span data-i18n="docs.guide.21">分屏</span></a>
       <a href="#status-bar"><span data-i18n="docs.guide.26">底部栏</span></a>
@@ -147,7 +148,12 @@
       <h2 id="interface" data-i18n="docs.guide.14">界面与交互</h2>
       <p class="lead" data-i18n="docs.guide.15">顶栏之外，还有几处常用界面：左侧边栏、分屏、底部栏，以及选中公式时浮出的工具条和随处可用的右键菜单。</p>
 
-      <section id="sidebar">
+      <section id="guide-search" data-keywords="帮助 help documentation">
+        <h3 data-i18n="docs.search.title">搜索使用文档</h3>
+        <p data-i18n-html="docs.search.body">点击标题栏右侧的书本按钮，用中文、英文或 LaTeX 命令搜索。按方向键选择章节，按 <kbd>Enter</kbd> 在浏览器中打开，按 <kbd>Esc</kbd> 收起搜索框。搜索在本机进行，打开在线手册需要联网。</p>
+      </section>
+
+      <section id="sidebar" data-keywords="文件树 项目 file tree explorer">
         <h3 data-i18n="docs.guide.16">左侧边栏</h3>
         <figure>
           <img src="media/sidebar.png" alt="左侧边栏：文件树列出 main.tex、sections/intro.tex 与 refs.bib，下方是大纲" data-i18n-alt="docs.guide.17">
@@ -315,7 +321,7 @@
         </dl>
       </section>
 
-      <section id="math">
+      <section id="math" data-keywords="公式 分数 根号 equation formula \frac \sqrt \sum \int \begin{matrix}">
         <h3 data-i18n="docs.guide.114">数学</h3>
         <figure>
           <img src="media/ribbon-math.png" alt="「数学」标签页：公式、公式结构、运算符、对齐环境" data-i18n-alt="docs.guide.115">

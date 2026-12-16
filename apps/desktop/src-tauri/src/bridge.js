@@ -84,6 +84,7 @@
   }
   window.lineaeDesktop = {
     isMac,
+    openGuide: (english, section) => invoke('open_guide', {english, section}),
     readClipboard: isMac ? () => invoke('read_clipboard') : undefined,
     setTheme: preference => window.__TAURI__.window.getCurrentWindow().setTheme(preference === 'system' ? null : preference),
     get windowControls() { return window.__TAURI__.window.getCurrentWindow(); },

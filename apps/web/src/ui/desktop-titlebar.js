@@ -1,7 +1,7 @@
 import {icon} from '../editor/icons.js';
 import {t} from './i18n.mjs';
 
-export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
+export function mountDesktopTitlebar(header,tabRow,desktop,signal,guide) {
   header.dataset.desktopChrome=desktop.isMac?'mac':'custom';
   const caption=document.createElement('div');
   caption.className='desktop-caption desktop-titlebar';
@@ -20,7 +20,7 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
   drag.className='desktop-titlebar-drag';
   drag.setAttribute('data-tauri-drag-region','');
   drag.setAttribute('aria-hidden','true');
-  end.append(drag);
+  end.append(drag,guide.root);
   tabRow.before(caption);
   caption.append(file,tabRow,end);
 
@@ -103,7 +103,8 @@ export function mountDesktopTitlebar(header,tabRow,desktop,signal) {
       identity.classList.add('desktop-caption');
       identity.setAttribute('data-tauri-drag-region','');
     }
-    if(controls)(identity??end).append(controls);
+    guide.close();
+    (identity??caption).append(end);
   }
   return {setTitle,relocalize,mountInStartPage,autosave};
 }

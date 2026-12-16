@@ -2,7 +2,7 @@
   "private": true,
   "scripts": {
     "templates:thumbnails": "node scripts/template-thumbnails.mjs",
-    "build": "esbuild code-highlighter=apps/web/src/editor/code-highlighter.mjs editor=apps/web/src/main.js native-tex-projection=apps/web/src/editor/native-text/observation-worker.mjs --bundle --format=esm --loader:.yaml=text --out-extension:.js=.mjs --outdir=apps/web",
+    "build": "esbuild code-highlighter=apps/web/src/editor/code-highlighter.mjs editor=apps/web/src/main.js native-tex-projection=apps/web/src/editor/native-text/observation-worker.mjs --bundle --format=esm --loader:.yaml=text --loader:.html=text --out-extension:.js=.mjs --outdir=apps/web",
     "start": "node scripts/serve.mjs apps/web 8000",
     "vendor:tikz": "node scripts/install-mp-tikz-wasm.mjs",
     "vendor:mathlive": "node scripts/install-mathlive.mjs",

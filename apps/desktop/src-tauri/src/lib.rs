@@ -496,6 +496,37 @@ fn read_clipboard(window: WebviewWindow) -> Result<ClipboardContent, String> {
     })
 }
 
+// The webview may request a guide section, never an arbitrary URL or command.
+#[cfg(desktop)]
+#[tauri::command(async)]
+fn open_guide(window: WebviewWindow, english: bool, section: String) -> Result<(), String> {
+    if window.label() != "main"
+        || section.is_empty()
+        || section.len() > 96
+        || !section.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Err("Invalid documentation section".into());
+    }
+    let language = if english { "en/" } else { "" };
+    let url = format!("https://lineae.aminiam.com/{language}docs/#{section}");
+    #[cfg(target_os = "windows")]
+    let mut opener = {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.arg("url.dll,FileProtocolHandler").creation_flags(0x0800_0000);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut opener = std::process::Command::new("/usr/bin/open");
+    #[cfg(target_os = "linux")]
+    let mut opener = std::process::Command::new("xdg-open");
+    let status = opener.arg(url).status().map_err(|error| error.to_string())?;
+    if !status.success() {
+        return Err("Cannot open the documentation".into());
+    }
+    Ok(())
+}
+
 pub fn run() {
     #[cfg(target_os = "macos")]
     let documents = FinderFiles::default();
@@ -523,6 +554,7 @@ pub fn run() {
     let builder = builder
         .manage(project::ProjectRoots::default())
         .invoke_handler(tauri::generate_handler![
+            open_guide,
             open_tex,
             read_tex,
             take_finder_document,

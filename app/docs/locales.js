@@ -1,5 +1,7 @@
 var documentationLocales = (function () {
   var english = {
+    'docs.search.title': 'Search documentation',
+    'docs.search.body': 'Click the book on the right of the title bar. Search in English or Chinese, or enter a LaTeX command. Use the arrow keys to select a section, <kbd>Enter</kbd> to open it in your browser and <kbd>Esc</kbd> to close the search field. Search runs locally. Opening the online guide requires an internet connection.',
     'docs.guide.1': 'Documentation',
     'docs.guide.2': 'Quick start',
     'docs.guide.3': 'Open Lineae',

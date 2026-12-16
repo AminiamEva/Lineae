@@ -1,5 +1,6 @@
 import {icon} from '../editor/icons.js';
 import {mountDesktopTitlebar} from './desktop-titlebar.js';
+import {createGuideSearch} from './guide-search.js';
 import {t} from './i18n.mjs';
 
 export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHide}) {
@@ -28,9 +29,11 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   tabRow.append(previous,tabs,button,next);
   const lifetime = new AbortController();
   const options = {signal:lifetime.signal};
+  const guide = createGuideSearch(lifetime.signal);
   const desktop = window.lineaeDesktop
-    ? mountDesktopTitlebar(header,tabRow,window.lineaeDesktop,lifetime.signal)
+    ? mountDesktopTitlebar(header,tabRow,window.lineaeDesktop,lifetime.signal,guide)
     : null;
+  if(!desktop)tabRow.append(guide.root);
   holder.append(ribbon);
   header.append(holder);
 
@@ -120,6 +123,6 @@ export function installFloatingToolbar({header,ribbon,tabs,sourceView,getAutoHid
   collapse(getAutoHide());
   // Importing preferences is an explicit reset, so the remembered choices go too.
   function refresh() { remembered.clear(); collapse(getAutoHide()); }
-  function relocalize() { label(); desktop?.relocalize?.(); }
+  function relocalize() { label(); guide.relocalize(); desktop?.relocalize?.(); }
   return {button,show,destroy,refresh,relocalize,desktop};
 }
