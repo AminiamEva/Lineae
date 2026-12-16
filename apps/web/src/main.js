@@ -4152,7 +4152,7 @@ function editMathAtSelection() {
   const target=formulaAtSelection();
   const field=target && editor.view.nodeDOM(target.position)?.querySelector('math-field');
   if (!field) return false;
-  field.focus();
+  focusMathKeyboard(field);
   field.executeCommand('moveToMathfieldEnd');
   return true;
 }
