@@ -112,6 +112,20 @@ pub struct NativeTexFile {
     pub bytes: Vec<u8>,
 }
 
+#[cfg(target_os = "macos")]
+fn macos_local_tex_bin(home: &Path, path: &std::ffi::OsStr) -> Option<PathBuf> {
+    use rustix::fs::{access, Access};
+    let executable = |file: &Path| file.is_file() && access(file, Access::EXEC_OK).is_ok();
+    // A directly opened build does not inherit the build launcher's environment.
+    // Never displace a distribution that rtex can already find on PATH.
+    if !home.is_absolute() || std::env::split_paths(path)
+        .any(|dir| dir.is_absolute() && executable(&dir.join("lualatex"))) {
+        return None;
+    }
+    let bin = home.join(".local/share/lineae-build/texlive/bin/universal-darwin");
+    (executable(&bin.join("lualatex")) && executable(&bin.join("kpsewhich"))).then_some(bin)
+}
+
 fn installed_tex_bin() -> Option<PathBuf> {
     if let Some(configured) = std::env::var_os("RTEX_TEXLIVE_BIN") {
         return Some(PathBuf::from(configured));
@@ -121,6 +135,9 @@ fn installed_tex_bin() -> Option<PathBuf> {
         // Finder launches do not normally inherit a shell's PATH.
         let bin = PathBuf::from("/Library/TeX/texbin");
         if bin.join("lualatex").is_file() { return Some(bin); }
+        if let Some(home) = std::env::var_os("HOME") {
+            return macos_local_tex_bin(Path::new(&home), &std::env::var_os("PATH").unwrap_or_default());
+        }
     }
     #[cfg(target_os = "windows")]
     {
@@ -1838,6 +1855,27 @@ pub async fn native_tex_close(state: State<'_, NativeTexSessions>, session_id: S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finder_uses_only_a_complete_local_tex_installation_when_path_lacks_lualatex() {
+        use std::os::unix::fs::symlink;
+        let fixture = Session::create("fixture").unwrap();
+        let home = &fixture.root;
+        let bin = home.join(".local/share/lineae-build/texlive/bin/universal-darwin");
+        let empty = std::ffi::OsStr::new("");
+        assert_eq!(macos_local_tex_bin(home, empty), None);
+        std::fs::create_dir_all(&bin).unwrap();
+        symlink("/usr/bin/true", bin.join("lualatex")).unwrap();
+        assert_eq!(macos_local_tex_bin(home, empty), None);
+        std::fs::write(bin.join("kpsewhich"), b"not executable").unwrap();
+        assert_eq!(macos_local_tex_bin(home, empty), None);
+        std::fs::remove_file(bin.join("kpsewhich")).unwrap();
+        symlink("/usr/bin/true", bin.join("kpsewhich")).unwrap();
+        assert_eq!(macos_local_tex_bin(home, empty).as_ref(), Some(&bin));
+        symlink("/usr/bin/true", home.join("lualatex")).unwrap();
+        assert_eq!(macos_local_tex_bin(home, home.as_os_str()), None);
+    }
 
     #[test]
     fn window_retirement_invalidates_late_requests_without_stopping_the_host() {

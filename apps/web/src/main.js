@@ -1777,6 +1777,12 @@ function applyStandaloneSourcePatch(transaction) {
   // Deleting a newly inserted empty formula can return exactly to the
   // imported document. Its valid source patch is empty, not a refusal.
   if(!changes || (!changes.length && JSON.stringify(after)!==importedSnapshot))return false;
+  if(transaction.getMeta('lineae-insert-image')){
+    const dependency=nativePackagePatch(importedSource,'\\includegraphics');
+    if(dependency===false)return false;
+    for(const change of changes)change.insert=change.insert.replace(/\r?\n/g,eolAt(importedSource,change.from));
+    if(dependency)changes.unshift(dependency);
+  }
   const draft=changes.reduceRight((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),importedSource);
   const next=sourceProjection(draft,after);
   if(!next)return false;
@@ -1934,6 +1940,9 @@ editor.registerPlugin(new Plugin({
       const structural=structuralProseDraft(importedSource,transaction.before.toJSON(),transaction.doc.toJSON(),{fragment:projectFileKind==='tex',transaction});
       if(structural){transaction.setMeta('standaloneParagraph',structural);return true;}
     }
+    if(transaction.getMeta('lineae-insert-image') && sourceView.hidden && !projectExplorer?.active &&
+        importedSource!==null && importedSnapshot===JSON.stringify(transaction.before.toJSON()) &&
+        applyStandaloneSourcePatch(transaction))return true;
     const insertedMath=transaction.getMeta('lineae-insert-math');
     if(insertedMath==='display' && sourceView.hidden && !projectExplorer?.active && importedSource!==null){
       if(transaction.before===state.doc && importedSnapshot===JSON.stringify(transaction.before.toJSON()) &&

@@ -30,6 +30,12 @@ const server=createXeReferenceServer();
       return canvas.toDataURL().split(',')[1];
     });
     const editor=page.locator('.ProseMirror');
+    async function pickPortrait(){
+      await revealToolbar(page);await page.locator('[data-group=insert]').click();
+      const chooser=page.waitForEvent('filechooser');
+      await page.locator('button[data-source-action=figure]').click();
+      await (await chooser).setFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    }
     for(const method of ['picker','paste','drop']){
       await editor.evaluate(el=>el.editor.commands.focus('end'));
       await page.evaluate(()=>{
@@ -41,10 +47,7 @@ const server=createXeReferenceServer();
         };sample();
       });
       if(method==='picker'){
-        await revealToolbar(page);await page.locator('[data-group=insert]').click();
-        const chooser=page.waitForEvent('filechooser');
-        await page.locator('button[data-source-action=figure]').click();
-        await (await chooser).setFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+        await pickPortrait();
       }else{
         await page.evaluate(({method,png})=>{
           const el=document.querySelector('.ProseMirror'),data=new DataTransfer();
@@ -54,6 +57,11 @@ const server=createXeReferenceServer();
         },{method,png});
       }
       await page.locator('.document-image[data-resource-state=ready]').waitFor();
+      assert.equal(await editor.evaluate(el=>{
+        const {empty,$from}=el.editor.state.selection;
+        return empty && $from.parent.type.name==='paragraph' && !$from.parentOffset &&
+          $from.node(-1).maybeChild($from.index(-1)-1)?.type.name==='documentImage';
+      }),true,method+' leaves the cursor after the image');
       await editor.evaluate(el=>{el.editor.state.doc.descendants((node,pos)=>{if(node.type.name==='documentImage')el.editor.commands.setNodeSelection(pos);});});
       await page.waitForTimeout(350);
       const geometry=await page.locator('.document-image').evaluate(el=>{
@@ -70,6 +78,7 @@ const server=createXeReferenceServer();
           pages:paper.dataset.pageCount,attrs:el.closest('.ProseMirror').editor.state.selection.node.attrs};
       });
       console.log(method,JSON.stringify({...geometry,attrs:{width:geometry.attrs.width}}));
+      assert.equal(geometry.pages,'1',method+' fits the portrait below the existing list');
       assert.ok(geometry.height<geometry.bodyHeight,'new portrait fits within one page body');
       assert.ok(geometry.fitsOneSheet,'whole image stays inside a single sheet, outside the page gap');
       const visibleHeights=await page.evaluate(()=>{cancelAnimationFrame(window.imageSampleFrame);return imageHeights;});
@@ -122,6 +131,73 @@ const server=createXeReferenceServer();
       }
       await editor.evaluate(el=>el.editor.commands.undo());
     }
+    // Do not reselect the image or click the paper before the next keystroke.
+    for(const action of ['blank','middle','inline','display','code','bottom']){
+      const body=action==='blank'?'':action==='middle'?'LeftRight':
+        action==='bottom'?'Line.\n\n'.repeat(34)+'End.':'One.\n\nTwo.\n\nThree.';
+      const text=['\\documentclass{article}','% keep','\\begin{document}',body,'\\end{document}% end',''].join('\n');
+      await page.locator('input#file').setInputFiles({name:'after.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+      await page.waitForFunction(body=>document.querySelector('.ProseMirror').editor.state.doc.textContent===body,
+        body.replaceAll('\n',''));
+      await editor.evaluate((el,pos)=>el.editor.commands.focus(pos),action==='middle'?5:'end');
+      await pickPortrait();
+      await page.locator('.document-image[data-resource-state=ready]').waitFor();
+      await page.waitForFunction(()=>document.activeElement?.classList.contains('ProseMirror'));
+      if(action==='inline'||action==='display'){
+        if(action==='inline'){
+          await page.keyboard.insertText('正文');
+          await page.keyboard.press('Enter');
+        }
+        await page.keyboard.press(action==='inline'?'ControlOrMeta+Shift+f':'ControlOrMeta+f');
+        await page.waitForFunction(()=>document.activeElement?.tagName==='MATH-FIELD');
+        await page.keyboard.type('x');
+        await page.waitForFunction(()=>document.querySelector('math-field')?.value.includes('x'));
+        if(action==='inline')await page.keyboard.type('$');
+        else await page.keyboard.press('ArrowRight');
+        await page.waitForFunction(()=>document.activeElement?.classList.contains('ProseMirror'));
+        await page.keyboard.type('tail');
+      }else if(action==='code'){
+        await page.locator('[data-group=insert]').click();
+        await page.getByRole('button',{name:'Code block',exact:true}).click();
+        await page.locator('.editor-dialog input').fill('Python');
+        await page.locator('.editor-dialog button[type=submit]').click();
+        await page.waitForFunction(()=>document.activeElement?.classList.contains('ProseMirror'));
+        await page.keyboard.type('pass');
+        assert.equal(await editor.locator('pre code').textContent(),'pass');
+      }else{
+        await page.keyboard.insertText('续写');
+        if(action==='blank'){
+          await page.keyboard.press('ControlOrMeta+z');
+          assert.equal(await editor.locator('.document-image').count(),1,'typing undoes separately from insertion');
+          assert.equal(await editor.locator('p').textContent(),'');
+          await page.keyboard.press('ControlOrMeta+Shift+z');
+        }
+      }
+      assert.equal(await editor.locator('.document-image').count(),1,action+' preserves the image');
+      const geometry=await editor.evaluate(el=>{
+        const frame=el.querySelector('.document-image-frame').getBoundingClientRect();
+        const sheet=el.closest('.document-page').querySelector('.document-sheet').getBoundingClientRect();
+        return {first:frame.top>=sheet.top&&frame.bottom<=sheet.bottom,height:frame.height};
+      });
+      assert.equal(geometry.first,action!=='bottom',action+' image placement');
+      if(action==='bottom')assert.ok(geometry.height>600,'avoid a thumbnail at the foot of the sheet');
+      await page.locator('[data-source-mode=source]').click();
+      const source=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+      assert.equal(source.match(/\\usepackage\{graphicx\}/g)?.length,1);
+      assert.ok(source.includes('% keep')&&source.includes('\\end{document}% end'));
+      assert.equal(source.match(/\\includegraphics/g)?.length,1);
+      const [prefix,suffix]=source.split('{portrait.png}');
+      assert.ok(suffix,action+' stores the original asset path');
+      if(action==='middle')assert.ok(prefix.includes('Left')&&suffix.includes('续写Right'));
+      else if(action==='display')assert.match(suffix,/\\\[x\\\]\s+tail/);
+      else if(action==='inline')assert.match(suffix,/正文[^]*\$[^$]*x\$tail/);
+      else if(action==='code')assert.match(suffix,/\\begin\{lstlisting\}\[language=Python\]\s+pass\s+\\end\{lstlisting\}/);
+      else assert.ok(suffix.includes('续写'));
+      if(action==='display'||action==='code')await writeFile('test-results/image-import/'+action+'.tex',source);
+      // Reset history and asset names between independent imports.
+      await page.reload({waitUntil:'networkidle'});
+    }
+    console.log('PASS editing text, inline/display math and code immediately after insertion');
     // The native source-editing path must serialize the same fit before it
     // sends the new source/assets to the TeX bridge (geometry is tested above).
     const native=await browser.newPage({viewport:{width:1440,height:1100},locale:'en-US'});
