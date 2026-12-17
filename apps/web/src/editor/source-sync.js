@@ -255,7 +255,7 @@ function projectBlocks(text, doc, options) {
   // A final top-level \par terminates the preceding paragraph. Keep it
   // outside the editable body, including when the next line is still empty.
   const editableBlocks=splitEditableBoundaries(blocks.flatMap(block=>{
-    if(block.count!==1 || doc.content[block.index]?.type!=='paragraph')return [block];
+    if(block.count!==1 || !['paragraph','heading'].includes(doc.content[block.index]?.type))return [block];
     const at=paragraphEnd(block.raw);
     if(at===block.raw.length)return [block];
     const raw=block.raw.slice(0,at),to=block.from+at;
@@ -740,7 +740,7 @@ export function structuralProseDraft(text,before,after,options,base) {
   const step=options?.transaction?.steps[0];
   if(step?.structure && step.from===step.to && next.length===old.length+1){
     const pos=options.transaction.before.resolve(step.from),i=pos.index(0);
-    if(pos.depth===1 && old[i]?.type==='paragraph' && next[i]?.type==='paragraph' &&
+    if(pos.depth===1 && ['paragraph','heading'].includes(old[i]?.type) && next[i]?.type===old[i].type &&
        typingGap(next[i+1]) && pos.parentOffset===pos.parent.content.size &&
        same(old.slice(0,i),next.slice(0,i)) && same(old.slice(i+1),next.slice(i+2)) &&
        (same(old[i],next[i]) || (typingGap(old[i]) && next[i].attrs?.blankLine===true && !next[i].content?.length))){
