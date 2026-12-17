@@ -618,7 +618,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
     await page.keyboard.insertText('中');
     await page.locator('[data-source-mode="source"]').click();
     const blankDraft=await page.locator('.tex-code .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
-    assert.match(blankDraft,/\\section\{Last\}\s*\\strut\{\}\\par\s*中\\par\s*\\strut\{\}\\par/);
+    assert.match(blankDraft,/\\section\{Last\}\\par\s*\\strut\{\}\\par\s*中\\par\s*\\strut\{\}\\par/);
     await page.locator('[data-source-mode="body"]').click();
     await page.locator('#file').setInputFiles({name:'blank.tex',mimeType:'text/plain',buffer:Buffer.from(blankDraft)});
     await paper.locator(':scope > p').first().click();
