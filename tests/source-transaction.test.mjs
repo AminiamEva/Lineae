@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
-import {sourceProjection,richSourceChanges,structuralProseDraft,standaloneParagraphDraft} from '../apps/web/src/editor/source-sync.js';
+import {sourceProjection,richSourceChanges,structuralProseDraft,standaloneParagraphDraft,prepareSourceTransaction} from '../apps/web/src/editor/source-sync.js';
 
 const wrap=body=>'\uFEFF% preamble\r\n\\begin{document}\r\n'+body+'\r\n\\end{document}\r\n';
 const doc=source=>({type:'doc',content:parseDocument(source).blocks.flatMap(importBlocks)});
@@ -17,6 +17,50 @@ function edit(source,expected) {
   return patch;
 }
 
+test('a new wrapper and its next edits reuse the same authored paragraph and delimiter',()=>{
+  const source=wrap('\\unknown{keep}\n\nA\\par\r\nAlpha \\emph{word} text');
+  let projection=sourceProjection(source,doc(source));
+  const change=expected=>{
+    const result=prepareSourceTransaction(projection,doc(expected));
+    assert.equal(result?.draft,expected);
+    assert.equal(apply(projection.text,result.changes),expected);
+    assert.equal(result.projection.text,expected);
+    projection=result.projection;
+  };
+  const list=source.replace('Alpha','\\begin{itemize}\r\n\\item Alpha').replace(' text',' text\r\n\\end{itemize}');
+  change(list);
+  change(list.replace('word','changed'));
+  change(source.replace('word','changed'));
+  change(source.replace('Alpha','\\noindent Alpha').replace('word','changed'));
+  const original=projection.text;
+  assert.equal(prepareSourceTransaction(projection,doc(original.replace('\\unknown{keep}','lost'))),null);
+  assert.equal(projection.text,original);
+  change(original.replace('changed','again'));
+});
+test('changing list labels preserves CRLF and the following edit',()=>{
+  const source=wrap('\\begin{enumerate}\r\n\\item Alpha\r\n\\item Beta\r\n\\end{enumerate}');
+  const model=doc(source),base=sourceProjection(source,model);
+  model.content[0].attrs.labelStyle='lower-alpha';
+  const result=prepareSourceTransaction(base,model);
+  const styled=source.replace('\\begin{enumerate}','\\begin{enumerate}[label=\\protect\\alphalph{\\arabic*}.]');
+  assert.equal(result?.draft,styled);
+  const edited=styled.replace('Beta','Beta2');
+  assert.equal(prepareSourceTransaction(result.projection,doc(edited))?.draft,edited);
+});
+test('temporary formula slots never become source and remain editable at the next revision',()=>{
+  for(const body of ['Before $x$ after','\\[x\\]','\\begin{equation}x\\end{equation}']){
+    const source=wrap(body),model=doc(source);
+    let projection=sourceProjection(source,model);
+    const node=model.content[0];
+    const formula=node.type==='mathBlock'?node:node.content.find(c=>c.type==='math');
+    for(const denominator of ['\\placeholder{}','2']){
+      formula.attrs.latex='\\frac{1}{'+denominator+'}';
+      const result=prepareSourceTransaction(projection,model);
+      assert.equal(result?.draft,source.replace('x',denominator==='2'?'\\frac{1}{2}':'\\frac{1}{}'));
+      projection=result.projection;
+    }
+  }
+});
 test('one transaction edits either side of formulas and aliased marks, then continues at rebased offsets',()=>{
   const source=wrap('Start \\emph{one} % anchor\r\n$x$ with \\textsl{two}.\n\nEnd \\ldots and \\TeX.');
   const changed=source.replace('Start','开始').replace('one','longer').replace('two','二').replace('End','Final');

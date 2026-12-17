@@ -2907,12 +2907,15 @@ header:not([data-desktop-chrome]) .ribbon-tab-row { position:relative; padding-i
 .inline-source-actions { display:flex; justify-content:flex-end; gap:4px; padding:4px; }
 @media print { .inline-block-source { display:none; } }
 .lua-atom-edit,.lua-atom-proof { display:none; }
-[data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }
+[data-formatting-marks=true] .ProseMirror [data-raw-inline] { outline:1px dotted var(--lineae-divider); }
+[data-formatting-marks=true] .ProseMirror [data-raw-inline] > .lua-atom-edit { display:inline-block; position:relative; z-index:1; width:.85em; margin-inline-start:-.85em; transform:translateY(-85%); cursor:pointer; padding:0; border:0; background:transparent; color:GrayText; }
+[data-raw-inline] > .lua-atom-edit svg { display:inline-block; width:.85em; height:.85em; }
+.ProseMirror [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { position:relative; }
 [data-lua-document] [data-raw][data-proof-ready] > :not(.lua-atom-proof,.lua-atom-edit,.inline-block-source) { display:none; }
 [data-lua-document] [data-raw][data-proof-ready] > .lua-atom-proof { display:block; }
 .lua-atom-proof canvas { display:block; max-width:100%; height:auto; }
-[data-formatting-marks=true] [data-lua-document] [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { outline:1px solid var(--line, #ccc); }
-[data-formatting-marks=true] [data-lua-document] [data-raw]:not(:has([data-picture-editable])) > .lua-atom-edit { display:inline-flex; position:absolute; right:0; top:0; z-index:1; cursor:pointer; padding:2px; border:0; background:transparent; color:GrayText; }
+[data-formatting-marks=true] .ProseMirror [data-raw]:has(> .lua-atom-proof):not(:has([data-picture-editable])) { outline:1px solid var(--line, #ccc); }
+[data-formatting-marks=true] .ProseMirror [data-raw]:not(:has([data-picture-editable])) > .lua-atom-edit { display:inline-flex; position:absolute; right:0; top:0; z-index:1; cursor:pointer; padding:2px; border:0; background:transparent; color:GrayText; }
 .ProseMirror [data-typed-space] { white-space:break-spaces; }
 
 .file-load-progress { border:0; padding:1em 2em; border-radius:12px; background:var(--lineae-raised); color:var(--lineae-ink); text-align:center; min-width:7em; font:1.4rem Georgia,serif; }

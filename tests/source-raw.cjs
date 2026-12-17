@@ -17,8 +17,10 @@ module.exports = async function checkRawSource(context, url) {
     await page.addScriptTag({content:fixture.outputFiles[0].text});
     const raw = '\\begin{minipage}{5cm}\r\n\\section{Protected}\n\\begin{future}\r\ncontent\n\\end{future}\r\n\\end{minipage}';
     const source = '\\documentclass{article}\r\n% keep preamble\n\\begin{document}\nBefore.\r\n\n' + raw + '\r\n\nAfter.\n\\end{document}\r\n';
-    const open = async () => {
-      await page.locator('input[type=file]').setInputFiles({name:'raw-source.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+    // minipage is a supported container. Only its future child is raw.
+    const opaque=raw.replaceAll('minipage','unknownbox');
+    const open = async (block=raw) => {
+      await page.locator('input[type=file]').setInputFiles({name:'raw-source.tex',mimeType:'text/plain',buffer:Buffer.from(source.replace(raw,block))});
       await page.locator('.ProseMirror pre[data-raw]').waitFor({state:'attached'});
     };
     const read = async () => {
@@ -34,14 +36,17 @@ module.exports = async function checkRawSource(context, url) {
       function assertPosition(value) { if (value===undefined) throw new Error('editable paragraph missing'); }
       editor.view.dispatch(editor.state.tr.insertText(' edited',at+6));
     });
-    await check('Raw HTML serialization retains mixed newline source', async () => {
-      await open();
+    for(const block of [opaque,raw])await check('Raw HTML serialization retains mixed newline source in '+block.split('}')[0], async () => {
+      await open(block);
       const actual = await page.locator('.ProseMirror').evaluate(element => {
         const editor = element.editor, wrapper = document.createElement('div');
         wrapper.innerHTML=editor.getHTML();
-        return rawFixture.DOMParser.fromSchema(editor.schema).parse(wrapper).toJSON().content.find(node=>node.type==='raw').attrs.source;
+        const nodes=rawFixture.DOMParser.fromSchema(editor.schema).parse(wrapper).toJSON().content;
+        const container=nodes.find(node=>node.type==='blockquote');
+        if(container)return [container.attrs.environmentSource.source,container.content.find(node=>node.type==='raw').attrs.source];
+        return [nodes.find(node=>node.type==='raw').attrs.source];
       });
-      assert.equal(actual,raw);
+      assert.deepEqual(actual,block===opaque?[opaque]:[raw,'\\begin{future}\r\ncontent\n\\end{future}']);
     });
     for (const mode of ['body','split']) {
       await check(mode + ' preserves exact source before and after neighbor edits', async () => {
@@ -52,15 +57,17 @@ module.exports = async function checkRawSource(context, url) {
         await page.locator('[data-source-mode=source]').click();
         assert.equal(await read(),source.replace('Before.','Before edited.'));
       });
-      await check(mode + ' refuses accidental Raw deletion', async () => {
-        await open();
+      for(const block of [opaque,raw])await check(mode + ' refuses accidental Raw deletion in '+block.split('}')[0], async () => {
+        await open(block);
         await page.locator('[data-source-mode='+mode+']').click();
         const remaining = await page.locator('.ProseMirror').evaluate(element => {
           const editor=element.editor;
           let from, to;
-          editor.state.doc.forEach((node,pos) => {if(node.type.name==='raw'){from=pos;to=pos+node.nodeSize;}});
+          const before=editor.state.doc;
+          before.descendants((node,pos) => {if(node.type.name==='raw'){from=pos;to=pos+node.nodeSize;}});
+          if(from===undefined)throw new Error('Raw node missing before deletion');
           editor.view.dispatch(editor.state.tr.delete(from,to));
-          return editor.getJSON().content.some(node=>node.type==='raw');
+          return editor.state.doc.eq(before);
         });
         assert.equal(remaining,true);
       });

@@ -821,7 +821,7 @@ export function resolveTheoremDeclarations(preamble,body){
   return declarations;
 }
 
-export function exportDocument({ start, end, eol }, body, options) {
+export function exportPreamble({ start, eol }, body, options) {
   let preamble = start;
   for (const { name, beforeClass } of resolvePackages(start, body, options)) {
     if (beforeClass) {
@@ -841,6 +841,11 @@ export function exportDocument({ start, end, eol }, body, options) {
     const declaration='\\DeclareRobustCommand{\\lineaeStem}[1]{\\ifcase#1\\or 甲\\or 乙\\or 丙\\or 丁\\or 戊\\or 己\\or 庚\\or 辛\\or 壬\\or 癸\\else#1\\fi}';
     preamble=preamble.replace(/^\\begin\{document\}/m,()=>declaration+eol+'\\begin{document}');
   }
+  return preamble;
+}
+
+export function exportDocument({ start, end, eol }, body, options) {
+  const preamble=exportPreamble({start,eol},body,options);
   const metadata = withoutComments(start);
   // titlepages is a collection of example title-page commands, not a
   // \maketitle provider. Its presence must not turn a \\title declaration into

@@ -67,7 +67,7 @@ import {rememberDocument,resolveRecentDocument} from './ui/recent-documents.mjs'
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
-import { structuralProseDraft, sourceProjection, requiresSourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
+import { importEditorBlocks, inlineSourceRange, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace, createInlineSourceEditor } from './editor/source-workspace.js';
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
@@ -157,7 +157,7 @@ import {columnSpecs} from '../latex/table-spans.mjs';
 import {parseColumnLayout} from '../latex/tables.mjs';
 import { parseDocument, replacePlainDocumentText } from '../latex/document.mjs';
 import { eolAt } from '../latex/eol.mjs';
-import { exportDocument } from '../latex/packages.mjs';
+import { exportDocument,exportPreamble } from '../latex/packages.mjs';
 import { alignmentLabelRange, appendAlignmentPair, displayEnvironment, numberedMathRows } from '../latex/math-environments.mjs';
 import { MARGIN_PRESETS, readPageSetup, writePageSetup, pageMetrics } from '../latex/geometry.mjs';
 import { readPageFurniture, writePageFurniture } from '../latex/page-furniture.mjs';
@@ -385,11 +385,23 @@ const TheoremReplay = Node.create({
 let inlineBlockEditor;
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
-  addAttributes:()=>({source:{default:''}}),
+  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false}}),
   addNodeView:()=>props=>{
-    const picture=pictureNodeView(props);
+    const picture=props.node.isInline?null:pictureNodeView(props);
     const {node,getPos}=props;
-    const dom=picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom;
+    const schema=node.type.schema;
+    const dom=node.attrs.preview
+      ? DOMSerializer.fromSchema(schema).serializeNode(schema.nodeFromJSON(node.attrs.preview))
+      : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom;
+    // Clipboard HTML carries the literal command. Only the live editor
+    // substitutes the human-readable preview of a known wrapper.
+    if(node.isInline)dom.textContent=node.attrs.label;
+    if(node.attrs.preview){
+      dom.dataset.raw='';
+      dom.dataset.rawSource=JSON.stringify(node.attrs.source);
+      dom.contentEditable='false';
+      dom.setAttribute('aria-readonly','true');
+    }
     const proof=document.createElement('span');
     const source=document.createElement('span');
     // Preserve the direct children used by the existing specialized renderers.
@@ -454,7 +466,8 @@ const Raw = Node.create({
       event.stopPropagation();
       expand();
     });
-    dom.append(proof,edit);
+    if(!node.isInline)dom.append(proof);
+    dom.append(edit);
     return {dom,ignoreMutation:()=>true,destroy:close,
       stopEvent:event=>edit.contains(event.target)||Boolean(event.target.closest?.('.inline-block-source'))||Boolean(picture?.stopEvent?.(event))};
   },
@@ -493,6 +506,13 @@ const Raw = Node.create({
       ...(included?[['span',{'data-comment-preview':''},...included.map(text=>['span',{},text])]]:[]),
       ...(appendix?[['span',{'data-appendices-preview':''},...appendix.paragraphs.map(text=>['span',{},text])]]:[])];
   },
+});
+const RawInline = Raw.extend({
+  name:'rawInline',inline:true,group:'inline',
+  addAttributes:()=>({source:{default:''},label:{default:''}}),
+  parseHTML:()=>[],
+  renderHTML:({node})=>['span',{'data-raw-inline':'',contenteditable:'false','aria-readonly':'true'},node.attrs.source],
+  renderText:({node})=>node.attrs.source,
 });
 const DescriptionList = Node.create({
   name:'descriptionList', group:'block', content:'descriptionItem+',
@@ -846,6 +866,23 @@ function wholeBlockSelection(selection) {
   });
   return blocks>0 && whole;
 }
+function liftEmptyListParagraph(editor,indentLevel=0){
+  editor.view.focus();
+  // A command can return true even if a transaction filter refused it.
+  // Build one transaction, so intermediate list shapes never reach TeX.
+  return editor.commands.command(({tr,chain})=>{
+    const start=tr.doc;
+    while(listItemDepthAt(tr.selection.$from)){
+      const previous=tr.doc;
+      if(!chain().liftEmptyBlock().run()||tr.doc===previous)break;
+    }
+    if(tr.doc===start)return false;
+    const {$from}=tr.selection;
+    if(indentLevel && $from.parent.type.name==='paragraph')
+      tr.setNodeMarkup($from.before(),undefined,{...$from.parent.attrs,indent:false,indentLevel});
+    return true;
+  });
+}
 function exitEmptyListItem(editor) {
   const { selection }=editor.state;
   if (!selection.empty) return false;
@@ -856,10 +893,7 @@ function exitEmptyListItem(editor) {
   const item=$from.node(itemDepth);
   const hasNestedList=item.content.content.some(child=>['bulletList','orderedList'].includes(child.type.name));
   if (item.textContent.trim() || hasNestedList) return false;
-  editor.view.focus();
-  let lifted=false;
-  while (editor.commands.liftEmptyBlock()) lifted=true;
-  return lifted;
+  return liftEmptyListParagraph(editor);
 }
 function applyCodeFenceLanguage(editor) {
   if(!config.value.editing.codeBlockAssistance)return false;
@@ -1110,21 +1144,7 @@ const Shortcuts = Extension.create({
             const item=$from.node(listItemDepth);
             const hasNestedList=item.content.content.some(child=>['bulletList','orderedList'].includes(child.type.name));
             if(!item.textContent.trim()&&!hasNestedList) {
-              const level=listDepths.length;
-              this.editor.view.focus();
-              let lifted=false;
-              // Lift the empty block out of one list level at a time. This
-              // keeps the paragraph at the caret position instead of moving
-              // it to the end of the outermost list.
-              while(this.editor.commands.liftEmptyBlock()) lifted=true;
-              if(lifted) {
-                const position=this.editor.state.selection.$from.before();
-                const paragraph=this.editor.state.doc.nodeAt(position);
-                if(paragraph?.type.name==='paragraph') {
-                  this.editor.view.dispatch(this.editor.state.tr.setNodeMarkup(position,undefined,{...paragraph.attrs,indent:false,indentLevel:level}));
-                }
-              }
-              return lifted;
+              return liftEmptyListParagraph(this.editor,listDepths.length);
             }
           }
         }
@@ -1208,7 +1228,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
 const codeAssistOptions={
@@ -1649,6 +1669,7 @@ const sourceView = createSourceWorkspace({
   render: text => {
     if (projectFileKind === 'bib') return;
     if (editor.view.composing) return false;
+    if(documentAuthored && !syncPending && text===sourceModeEntry && editor.state.doc===sourceModeDoc)return;
     // Opening Split can request the preview that load() has just mounted.
     if (!projectExplorer?.active && !syncPending && text === importedSource &&
         projection?.text === text && importedSnapshot === JSON.stringify(editor.getJSON())) return;
@@ -1662,6 +1683,14 @@ const sourceView = createSourceWorkspace({
   metadata: () => ({name: filename, saved: savedSource}),
 });
 let sourceModeEntry,sourceModeCommits=[],sourceModeRedos=[];
+// A saved rich state can be restored after previewing source or closing a project.
+// Only remember ownership for those checkpoints, never by comparing TeX strings.
+const authoredStates=new WeakSet();
+function captureStandaloneState(){
+  const state=editor.state;
+  if(documentAuthored)authoredStates.add(state);
+  return state;
+}
 function checkpointLayoutMatches(checkpoint,expected){
   if(!checkpoint.owner||checkpoint.owner===projectExplorer?.model?.activeFileId)return true;
   const current=projectExplorer.model.file(checkpoint.owner).draft;
@@ -1669,6 +1698,7 @@ function checkpointLayoutMatches(checkpoint,expected){
 }
 function restoreRichSourceState(state,text) {
   mountDocumentFormulas(editor,()=>editor.view.updateState(state));
+  documentAuthored=authoredStates.has(state);
   importedSource=text;
   importedSnapshot=JSON.stringify(editor.getJSON());
 }
@@ -1723,7 +1753,7 @@ function redoDocument() {
   const checkpoint=sourceModeRedos.at(-1);
   if(!sourceView.hidden&&!(checkpoint?.owner&&checkpoint.sourceText===sourceView.value)){sourceView.redo();sourceView.flush();return true;}
   if(checkpoint && matchesCheckpointDocument(checkpoint,checkpoint.beforeDoc,checkpoint.beforePreamble,checkpoint.before)){
-    if(checkpoint.beforeState)checkpoint.beforeState=editor.state;
+    if(checkpoint.beforeState)checkpoint.beforeState=captureStandaloneState();
     sourceModeRedos.pop();sourceModeCommits.push(checkpoint);
     restoreSourceCheckpoint(checkpoint.after,checkpoint.owner,checkpoint.before,checkpoint.afterState);
     checkpoint.afterDoc=editor.state.doc;checkpoint.afterPreamble=documentParts.start;
@@ -1742,9 +1772,6 @@ function applyEditorHistory(command,field) {
   }
 }
 paper.addEventListener('focusin', () => { if (!sourceView.hidden && syncPending) sourceView.flush(); syncUndoButtons(); });
-function usesSourceProjection() {
-  return !sourceView.hidden || (projectExplorer?.active && projectFileKind==='tex') || requiresSourceProjection(editor.state.doc);
-}
 function splitSpacedParagraph(editor) {
   const {empty,$from}=editor.state.selection;
   const supportedEngine=['xelatex','lualatex'].includes(activeEngine);
@@ -1762,33 +1789,6 @@ function splitSpacedParagraph(editor) {
   }).run();
 }
 
-function splitsTopLevelParagraph({steps,before,doc}) {
-  const [step,...attributes]=steps;
-  if(!step?.structure || attributes.some(attr=>attr.attr!=='blankLine' || (attr.value!==true&&attr.value!==1)) || step.from!==step.to ||
-      step.slice?.openStart!==1 || step.slice.openEnd!==1 || doc.childCount!==before.childCount+1)return false;
-  const at=before.resolve(step.from);
-  return at.depth===1 && at.parent.type.name==='paragraph' &&
-    step.slice.content.content.every(node=>node.type.name==='paragraph');
-}
-function applyStandaloneSourcePatch(transaction) {
-  if(syncPending || !projection || projection.text!==importedSource)return false;
-  const after=transaction.doc.toJSON();
-  const changes=richSourceChanges(projection,after);
-  // Deleting a newly inserted empty formula can return exactly to the
-  // imported document. Its valid source patch is empty, not a refusal.
-  if(!changes || (!changes.length && JSON.stringify(after)!==importedSnapshot))return false;
-  if(transaction.getMeta('lineae-insert-image')){
-    const dependency=nativePackagePatch(importedSource,'\\includegraphics');
-    if(dependency===false)return false;
-    for(const change of changes)change.insert=change.insert.replace(/\r?\n/g,eolAt(importedSource,change.from));
-    if(dependency)changes.unshift(dependency);
-  }
-  const draft=changes.reduceRight((text,{from,to,insert})=>text.slice(0,from)+insert+text.slice(to),importedSource);
-  const next=sourceProjection(draft,after);
-  if(!next)return false;
-  transaction.setMeta('standaloneParagraph',{draft,changes,projection:next});
-  return true;
-}
 // Limit standalone writeback to text edits within one top-level paragraph.
 function standaloneParagraphEdit(tr) {
   if (!sourceView.hidden || projectExplorer?.active || importedSource===null) return -1;
@@ -1861,11 +1861,12 @@ function prepareNativeParagraphHistory(transaction) {
   transaction.setMeta('standaloneParagraph',{draft:found.nextSource,changes:[found.patch],projection:nextProjection});
   return true;
 }
-editor.registerPlugin(new Plugin({
+const sourceWriteback=new Plugin({
   state: {
     init:()=>false,
-    apply:tr=>['standaloneParagraph','nativeProjectDraft','projectRevision'].some(key=>
-      tr.getMeta(key)||tr.getMeta('appendedTransaction')?.getMeta(key)),
+    apply:(tr,previous)=>tr.getMeta('appendedTransaction')
+      ? tr.getMeta('typingTail')??previous
+      : tr.getMeta('standaloneParagraph')??Boolean(tr.getMeta('nativeProjectDraft')||tr.getMeta('projectRevision')),
   },
   props: {handleKeyDown(view,event) {
     if (sourceView.hidden || event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey) return false;
@@ -1890,7 +1891,21 @@ editor.registerPlugin(new Plugin({
     if (!transaction.docChanged || syncApplying) return true;
     // A plugin may append transactions before Tiptap emits the original update.
     // Its extra document changes have no authority over the approved source range.
-    if(state!==editor.state && this.getState(state) && !transaction.doc.eq(state.doc))return refuseStandaloneWriteback();
+    if(state!==editor.state && this.getState(state) && !transaction.doc.eq(state.doc)){
+      const prepared=this.getState(state),next=transaction.doc;
+      // PaperBehavior appends a single empty caret stop after a terminal
+      // display or table. It has no TeX bytes, but must own the next key.
+      if(prepared.projection && ['mathBlock','table'].includes(state.doc.lastChild?.type.name) &&
+         next.lastChild?.eq(state.schema.nodes.paragraph.create()) &&
+         next.cut(0,state.doc.content.size).eq(state.doc) && next.childCount===state.doc.childCount+1){
+        const mapped=sourceProjection(prepared.draft,next.toJSON(),{fragment:projectFileKind==='tex'});
+        if(mapped){
+          transaction.setMeta('typingTail',{...prepared,projection:mapped,doc:next});
+          return true;
+        }
+      }
+      return refuseStandaloneWriteback();
+    }
     // Source-mode edits debounce their preview re-import. A rich edit inside
     // that window was built against a stale document: flush the pending
     // source so the editor reloads the current bytes, then refuse this one.
@@ -1918,6 +1933,10 @@ editor.registerPlugin(new Plugin({
       if(!valid)sourceView.error(t('请在对应文件的源码中修改此结构','Edit this structure in its source file'));
       return !!valid;
     }
+    // Title/layout commands can publish an exact TeX snapshot even for a
+    // blank sheet. That cache does not turn it into an imported document.
+    if(documentAuthored && sourceView.hidden && !projectExplorer?.active && !transaction.getMeta('standaloneParagraph'))
+      return !syncPending && transaction.before===state.doc;
     if(sourceView.hidden && !projectExplorer?.active && importedSource!==null && !syncPending && state===editor.state) {
       const depth=undoDepth(state);
       transaction.setMeta('standaloneHistoryOrigin',{depth,source:importedSource,snapshot:importedSnapshot,
@@ -1931,120 +1950,65 @@ editor.registerPlugin(new Plugin({
     const verified=transaction.getMeta('standaloneParagraph');
     if(verified)return !syncPending&&transaction.before===state.doc&&verified.projection?.text===verified.draft;
     if(sourceView.hidden&&prepareNativeParagraphHistory(transaction))return true;
-    // An untouched raw environment must not choose a less capable edit path.
-    // Share the verified local patch before routing by document-wide node kinds.
-    if(sourceView.hidden && !projectExplorer?.active && importedSource!==null &&
-        !syncPending && transaction.before===state.doc && standaloneParagraphEdit(transaction)<0 &&
-        importedSnapshot===JSON.stringify(transaction.before.toJSON())) {
-      if([...sourceStructure(importedSource)].some(token=>token.kind==='invalid'))return refuseStandaloneWriteback();
-      const structural=structuralProseDraft(importedSource,transaction.before.toJSON(),transaction.doc.toJSON(),{fragment:projectFileKind==='tex',transaction});
-      if(structural){transaction.setMeta('standaloneParagraph',structural);return true;}
+    // A new, unsaved sheet has no authored ranges. Preamble-only changes
+    // are owned by the layout and metadata handlers below.
+    if(transaction.before.content.eq(transaction.doc.content))return true;
+    const standalone=sourceView.hidden&&!projectExplorer?.active;
+    const text=sourceView.hidden?importedSource:sourceView.value;
+    if(text===null)return standalone;
+    if(syncPending || transaction.before!==state.doc)return refuseStandaloneWriteback();
+
+    const before=transaction.before.toJSON(),after=transaction.doc.toJSON();
+    const snapshot=JSON.stringify(before);
+    const index=standaloneParagraphEdit(transaction);
+    // A settings change can replace the preamble between two keystrokes.
+    // Never reuse ranges from the previous version of the file.
+    const base=projection?.text===text ? projection :
+      sourceProjection(text,before,{fragment:projectFileKind==='tex'});
+    if(standalone && snapshot!==importedSnapshot &&
+       (!importedSnapshot || JSON.stringify(JSON.parse(importedSnapshot).content)!==JSON.stringify(before.content))){
+      const reconciled=index>=0 && standaloneParagraphDraft(text,projection,importedSnapshot,before,after,index,transaction);
+      if(!reconciled?.projection)return refuseStandaloneWriteback();
+      transaction.setMeta('standaloneParagraph',reconciled);
+      return true;
     }
-    if(transaction.getMeta('lineae-insert-image') && sourceView.hidden && !projectExplorer?.active &&
-        importedSource!==null && importedSnapshot===JSON.stringify(transaction.before.toJSON()) &&
-        applyStandaloneSourcePatch(transaction))return true;
-    const insertedMath=transaction.getMeta('lineae-insert-math');
-    if(insertedMath==='display' && sourceView.hidden && !projectExplorer?.active && importedSource!==null){
-      if(transaction.before===state.doc && importedSnapshot===JSON.stringify(transaction.before.toJSON()) &&
-          applyStandaloneSourcePatch(transaction))return true;
-      // A display splitting a source-backed paragraph must preserve its two
-      // text owners. Do not fall back to generating a new document here.
-      if(state.selection.$from.depth===1 &&
-          state.selection.$from.parent.type.name==='paragraph' &&
-          transaction.doc.childCount===state.doc.childCount+2)return refuseStandaloneWriteback();
+    const prepared=prepareSourceTransaction(base,after,{
+      transaction,fragment:projectFileKind==='tex',paragraph:index,snapshot,
+    });
+    if(!prepared)return refuseStandaloneWriteback();
+    // Authoring a new wrapper can require a package. Resolve only the
+    // changed content, without regenerating the document or its title.
+    if(standalone && transaction.getMeta('lineae-insert-image')){
+      const dependency=nativePackagePatch(text,'\\includegraphics');
+      if(dependency===false)return refuseStandaloneWriteback();
+      if(dependency){
+        prepared.changes.unshift(dependency);
+        prepared.draft=prepared.draft.slice(0,dependency.from)+dependency.insert+prepared.draft.slice(dependency.to);
+        prepared.projection=sourceProjection(prepared.draft,after);
+        if(!prepared.projection)return refuseStandaloneWriteback();
+      }
+    }else if(standalone && index<0 && !isHistoryTransaction(transaction) &&
+       prepared.changes.some(c=>c.insert.includes('\\'))){
+      const from=transaction.before.content.findDiffStart(transaction.doc.content);
+      const to=transaction.before.content.findDiffEnd(transaction.doc.content).b;
+      const changed=[];
+      if(to>from)transaction.doc.nodesBetween(from,to,node=>{
+        if(node.type.name!=='raw')changed.push(serialize(node.toJSON()));
+        return false;
+      });
+      const preamble=exportPreamble(documentParts,changed.join(''),{chineseTypesetting:true});
+      if(preamble!==documentParts.start && prepared.draft.startsWith(documentParts.start)){
+        prepared.changes.unshift(...textPatch(documentParts.start,preamble));
+        prepared.draft=preamble+prepared.draft.slice(documentParts.start.length);
+        prepared.projection=sourceProjection(prepared.draft,after);
+        if(!prepared.projection)return refuseStandaloneWriteback();
+      }
     }
-    if(transaction.getMeta('lineae-math-label')&&sourceView.hidden&&!projectExplorer?.active&&importedSource!==null)
-      return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
-    if(!usesSourceProjection()) {
-      if((transaction.getMeta('lineae-table-columns') || transaction.getMeta('lineae-table-structure') || transaction.getMeta('lineae-math-delete')) && importedSource!==null)
-        return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
-      const growsSpacing=transaction.steps.length===1&&transaction.steps[0].attr==='blankLine'&&
-        typeof transaction.steps[0].value==='number';
-      if(importedSource!==null && (growsSpacing||splitsTopLevelParagraph(transaction)) &&
-          importedSnapshot===JSON.stringify(transaction.before.toJSON()) && applyStandaloneSourcePatch(transaction))return true;
-      const diff=transaction.before.content.findDiffStart(transaction.doc.content);
-      if(importedSource!==null && diff!==null){
-        const from=transaction.before.resolve(diff),to=transaction.doc.resolve(diff);
-        // A note or column attribute can change exactly at a top-level
-        // boundary; structural edits inside the same owner have depth > 0.
-        const owner=from.depth?from.node(1):from.nodeAfter;
-        const updated=to.depth?to.node(1):to.nodeAfter;
-        if(owner?.type.name==='codeBlock' && owner.attrs.listingSource && updated?.type===owner.type &&
-          importedSnapshot===JSON.stringify(transaction.before.toJSON()))
-          return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
-        if(owner&&updated&&owner.type!==updated.type&&owner.content.size&&owner.content.eq(updated.content)&&
-          [owner,updated].every(node=>['paragraph','heading'].includes(node.type.name)))
-          return applyStandaloneSourcePatch(transaction) || refuseStandaloneWriteback();
-        if(owner&&['orderedList','bulletList','descriptionList','theoremBlock','table'].includes(owner.type.name)&&
-           owner.type===updated?.type&&(!from.depth||owner.type.name!=='table')&&applyStandaloneSourcePatch(transaction))return true;
-        const table = from.depth && from.node(1);
-        const nextTable = to.depth && to.node(1);
-        if ((table?.attrs?.atomicTabular || table?.attrs?.floatSource?.tabularLength) && nextTable && table.sameMarkup(nextTable)) {
-          const cellEdit = from.depth >= 4 && to.depth === from.depth &&
-            from.parent.type.name === 'paragraph' && from.parent.sameMarkup(to.parent) &&
-            // Formula atoms can change without changing paragraph textContent.
-            !from.parent.eq(to.parent);
-          // Keep the source projection current across a row edit and its undo,
-          // so the next keystroke still maps to the author's original cell.
-          if (cellEdit || table.childCount !== nextTable.childCount) {
-            if (applyStandaloneSourcePatch(transaction)) return true;
-            if (cellEdit) return refuseStandaloneWriteback();
-          }
-        }
-      }
-      const index=standaloneParagraphEdit(transaction);
-      if (index<0) {
-        // Never let an unverified prose structure fall through to whole-file serialization.
-        const oldProse=transaction.before.content.content, newProse=transaction.doc.content.content;
-        let firstChanged=0, oldEnd=oldProse.length, newEnd=newProse.length;
-        while(firstChanged<oldEnd && firstChanged<newEnd && oldProse[firstChanged].eq(newProse[firstChanged]))firstChanged++;
-        while(oldEnd>firstChanged && newEnd>firstChanged && oldProse[oldEnd-1].eq(newProse[newEnd-1])){oldEnd--;newEnd--;}
-        const changedProse=[...oldProse.slice(firstChanged,oldEnd),...newProse.slice(firstChanged,newEnd)];
-        // Source-backed prose needs a verified patch. A preceding authoring
-        // command (e.g. a new code block) still owns its existing reconciliation.
-        if(importedSource!==null && !syncPending && importedSnapshot===JSON.stringify(transaction.before.toJSON())){
-          const batch=oldEnd===newEnd && oldEnd-firstChanged>1 &&
-            oldProse.slice(firstChanged,oldEnd).every((node,i)=>{
-              const next=newProse[firstChanged+i];
-              return node.eq(next)||(node.type.name==='paragraph'&&node.sameMarkup(next)&&node.textContent!==next.textContent);
-            });
-          if(batch || (changedProse.length && changedProse.every(n=>n.type.name==='paragraph') &&
-            (oldEnd!==newEnd || changedProse.some(n=>n.content.content.some(c=>c.type.name==='hardBreak')))))return refuseStandaloneWriteback();
-        }
-        // Attribute-only edits (image/table panels, heading labels) must still
-        // patch the imported source. Accept only when the patch system proves
-        // the writeback; otherwise refuse instead of drifting into a full
-        // regeneration that rewrites the preamble and unrelated blocks.
-        if(importedSource===null || syncPending)return true;
-        const [step]=transaction.steps;
-        if(transaction.steps.length!==1 || step.attr===undefined || !Number.isInteger(step.pos))return true;
-        const target=transaction.doc.nodeAt(step.pos);
-        if(target?.type.name==='math'||target?.type.name==='mathBlock'||nativeTexPreview?.hasNativeMathFocus?.())return true;
-        const base=projection?.text===importedSource?projection:
-          sourceProjection(importedSource,transaction.before.toJSON(),{fragment:projectFileKind==='tex'});
-        if(!base)return true;
-        const changes=richSourceChanges(base,transaction.doc.toJSON(),{editProse:true});
-        if(!changes)return refuseStandaloneWriteback();
-        const draft=[...changes].sort((a,b)=>b.from-a.from).reduce((value,change)=>
-          value.slice(0,change.from)+change.insert+value.slice(change.to),importedSource);
-        const next=sourceProjection(draft,transaction.doc.toJSON(),{fragment:projectFileKind==='tex'});
-        if(!next)return refuseStandaloneWriteback();
-        transaction.setMeta('standaloneParagraph',{draft,changes,projection:next});
-        return true;
-      }
-      const current=transaction.before.toJSON();
-      const prepared=!syncPending && transaction.before===editor.state.doc &&
-        standaloneParagraphDraft(importedSource,projection,importedSnapshot,current,transaction.doc.toJSON(),index,transaction);
-      if (prepared) {
-        transaction.setMeta('standaloneParagraph',prepared);
-        return true;
-      }
-      return refuseStandaloneWriteback();
-    }
-    const changes = !syncPending && richSourceChanges(projection,transaction.doc.toJSON(),{editProse:true,transaction});
-    return changes ? true : refuseStandaloneWriteback();
+    transaction.setMeta('standaloneParagraph',prepared);
+    return true;
   },
-}));
+});
+editor.registerPlugin(sourceWriteback);
 editor.on('update', ({transaction}) => {
   // A filtered transaction can still emit an update without changing the document.
   if (syncApplying || editor.state.doc===transaction.before) return;
@@ -2070,14 +2034,16 @@ editor.on('update', ({transaction}) => {
     projectExplorer.changed();
     return;
   }
-  let paragraph=transaction.getMeta('standaloneParagraph');
+  const tail=sourceWriteback.getState(editor.state);
+  const finalDoc=tail?.doc??transaction.doc;
+  let paragraph=tail?.doc?tail:transaction.getMeta('standaloneParagraph');
   const origin=transaction.getMeta('standaloneHistoryOrigin');
-  if(origin && editor.state.doc.eq(transaction.doc)){
-    const restored=standaloneSourceHistory.transition(origin,transaction.before,transaction.doc,
+  if(origin && editor.state.doc.eq(finalDoc)){
+    const restored=standaloneSourceHistory.transition(origin,transaction.before,finalDoc,
       undoDepth(editor.state),isHistoryTransaction(transaction));
     if(restored!==undefined){
-      const restoredDoc=transaction.doc.toJSON();
-      const editOrigin=standaloneSourceHistory.editOrigin(undoDepth(editor.state),transaction.doc);
+      const restoredDoc=finalDoc.toJSON();
+      const editOrigin=standaloneSourceHistory.editOrigin(undoDepth(editor.state),finalDoc);
       let next=sourceProjection(restored,restoredDoc,{fragment:projectFileKind==='tex'});
       // Identical space-only lines can hide which one was typed. Recover its
       // source position through the verified edit that produced this draft.
@@ -2090,16 +2056,18 @@ editor.on('update', ({transaction}) => {
       paragraph={draft:restored,changes:textPatch(importedSource,restored),projection:next};
     }
   }
-  if (paragraph && editor.state.doc.eq(transaction.doc)) {
+  if (paragraph && editor.state.doc.eq(finalDoc)) {
     const editedParts=activeEngine==='xelatex'&&projection?.text===importedSource&&
       replacePlainDocumentText(documentParts,paragraph.changes);
-    if(sourceView.value===importedSource)sourceView.applyChanges(paragraph.changes);
+    if(sourceView.value===importedSource || !sourceView.hidden)sourceView.applyChanges(paragraph.changes);
     importedSource=paragraph.draft;
     importedSnapshot=JSON.stringify(editor.getJSON());
     verifiedRichSource={doc:editor.state.doc,text:importedSource};
     const previousPreamble=documentParts.start;
     documentParts=editedParts||parseDocument(importedSource,{fragment:projectFileKind==='tex'});
     projection=paragraph.projection;
+    if(projectExplorer?.active)projectExplorer.changed();
+    if(!sourceView.hidden)sourceView.error('');
     if(documentParts.start!==previousPreamble){
       renderMeta();
       if(transaction.doc.attrs.layoutPreamble!==transaction.before.attrs.layoutPreamble){
@@ -2136,32 +2104,37 @@ editor.on('update', ({transaction}) => {
     return;
   }
   const storedLayout=editor.state.doc.attrs.layoutPreamble;
+  if(documentAuthored && sourceView.hidden && !projectExplorer?.active){
+    // ProseMirror owns both content and history here, including metadata
+    // undo. The normal exporter derives packages and explicit paragraph breaks.
+    importedSource=importedSnapshot=projection=verifiedRichSource=null;
+    if(typeof storedLayout==='string' && storedLayout!==transaction.before.attrs.layoutPreamble &&
+       storedLayout!==documentParts.start){
+      documentParts.start=storedLayout;
+      documentParts=parseDocument(source())??documentParts;
+      pageSetup=readPageSetup(storedLayout);
+      renderMeta();
+      applyPageSetup();
+    }
+    return;
+  }
   const preamble=typeof storedLayout==='string' && JSON.stringify(readPageSetup(storedLayout))!==JSON.stringify(readPageSetup(documentParts.start)) ? writePageSetup(documentParts.start,readPageSetup(storedLayout)) : documentParts.start;
   if (typeof preamble==='string' && preamble!==documentParts.start) {
     const previous=documentParts.start;
     documentParts.start=preamble;
     if(importedSource?.startsWith(previous))importedSource=preamble+importedSource.slice(previous.length);
-    if(projectExplorer?.active){
+    if(projectExplorer?.active||!sourceView.hidden){
       const old=sourceView.value;
       if(old.startsWith(previous))sourceView.applyChanges([{from:0,to:previous.length,insert:preamble}]);
     }
     pageSetup=readPageSetup(preamble);applyPageSetup();projectExplorer?.changed();
   }
-  const mathChanges=standaloneMathChanges(projection,editor.getJSON());
-  if(!mathChanges?.length&&!usesSourceProjection())return;
-  const changes = mathChanges?.length?mathChanges:richSourceChanges(projection,editor.getJSON(),{editProse:true,transaction});
-  if (!changes?.length) return;
-  const editIndex=standaloneParagraphEdit(transaction);
-  const editOrigin=projection?.editOrigin?.index===editIndex?projection.editOrigin:
-    {text:importedSource,snapshot:importedSnapshot,index:editIndex};
-  sourceView.applyChanges(changes);
-  importedSource = sourceView.value;
-  importedSnapshot = JSON.stringify(editor.getJSON());
-  documentParts = parseDocument(importedSource,{fragment:projectFileKind==='tex'});
-  projection = sourceProjection(importedSource,editor.getJSON(), {fragment:projectFileKind === 'tex'});
-  if(projection)projection.editOrigin=editOrigin;
-  projectExplorer?.changed();
-  sourceView.error('');
+  if(importedSource!==null && transaction.before.content.eq(editor.state.doc.content) &&
+     importedSnapshot===JSON.stringify(transaction.before.toJSON())){
+    importedSnapshot=JSON.stringify(editor.getJSON());
+    if(projection?.text!==importedSource)
+      projection=sourceProjection(importedSource,editor.getJSON(),{fragment:projectFileKind==='tex'});
+  }
 });
 let documentParts=parseDocument(DEFAULT_DOCUMENT_SOURCE);
 let currentEnvironmentDefinitions=null;
@@ -2524,6 +2497,8 @@ function updateDesktopTitle(){
   });
 }
 let documentGeneration=0;
+// The web editor starts with a blank sheet, without calling load().
+let documentAuthored=true;
 let importedSource=null;
 let importedSnapshot=null;
 let verifiedRichSource=null;
@@ -2579,6 +2554,10 @@ function applyMetadataEdit(before,edited) {
   if(projectDocument.composition)
     return editIncludeSource(text=>text===before?edited.draft:text,projectDocument.composition.rootId);
   if(!sourceView.hidden){sourceView.applyChanges([edited.change]);sourceView.flush();return true;}
+  // The first web sheet has no stored layout yet. Capture the real preamble
+  // before changing it, so undo restores both the header and the body.
+  if(documentAuthored && editor.state.doc.attrs.layoutPreamble===null)
+    editor.view.dispatch(editor.state.tr.setDocAttribute('layoutPreamble',documentParts.start).setMeta('addToHistory',false));
   const {state}=editor;
   const tr=state.tr.setDocAttribute('layoutPreamble',edited.preamble);
   if(edited.addMaketitle){
@@ -2593,6 +2572,10 @@ function applyMetadataEdit(before,edited) {
       }
     }
     tr.insert(position,editor.schema.nodes.layoutCommand.create({command:'\\maketitle'}));
+  }
+  if(documentAuthored && !projectExplorer?.active){
+    editor.view.dispatch(closeHistory(tr));
+    return editor.state.doc!==state.doc;
   }
   const projected=sourceProjection(edited.draft,tr.doc.toJSON());
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,before,edited.draft,edited.change,projected));
@@ -2849,7 +2832,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   let target=richState?.doc;
   if(!target){
     const content=parsed.blocks.flatMap(block=>{
-      const nodes=importBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
+      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
       colors=bodyColorContext(block,colors);
       return nodes;
     });
@@ -2881,6 +2864,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
     syncUndoButtons();
   }
   refreshReferences(paper,editor);syncTableAttributes();
+  documentAuthored=false;
   importedSource=text;importedSnapshot=JSON.stringify(editor.getJSON());
   if(markSaved) {savedSource=text;documentGeneration++;}
   if (markSaved) sourceView.reset(text);
@@ -2910,8 +2894,11 @@ function setSourceMode(active,{focus=true}={}) {
     const unchanged = returnedDraft?.doc === editor.state.doc && returnedDraft?.imported === importedSource && returnedDraft?.preamble === documentParts.start;
     sourceModeEntry=unchanged ? returnedDraft.text : source();
     projection=sourceProjection(sourceModeEntry,editor.getJSON(),{fragment:projectFileKind==='tex'});
+    // Restoring this checkpoint must not group subsequent replacements with
+    // typing from before the user left Document, even on a fast view switch.
+    if(!projectExplorer?.active)editor.view.dispatch(closeHistory(editor.state.tr));
     sourceModeDoc=editor.state.doc;
-    sourceModeState=projectExplorer?.active?null:editor.state;
+    sourceModeState=projectExplorer?.active?null:captureStandaloneState();
     sourceView.open(sourceModeEntry, true);
     sourceToolbar?.sourceTarget();
   } else {
@@ -3376,6 +3363,7 @@ async function approveDocumentReplacement(ask=true) {
 }
 function currentDocumentText(){return sourceView.hidden?source():sourceView.value;}
 function useBlankDocumentSource(){
+  documentAuthored=true;
   blankTitleGeneration=documentGeneration;
   titleContextCache=null;
   // A blank sheet has no authored bytes to round-trip. Let the regular
@@ -5456,7 +5444,7 @@ async function editNativeSourceContent(block,project,file){
 function rawSourceBlockAt(position) {
   if (!sourceView.hidden || typeof position!=='number') return;
   const {doc}=editor.state, at=doc.resolve(position), node=at.nodeAfter;
-  if (node?.type.name!=='raw') return;
+  if (node?.type.name!=='raw' && node?.type.name!=='rawInline') return;
   const project=projectExplorer?.model;
   if (projectDocument.composition && !projectDocument.rebase(currentNativeProjectComposition(),editor.getJSON())) return;
   const region=projectDocument.composition?.regions[at.index(0)];
@@ -5471,7 +5459,13 @@ function rawSourceBlockAt(position) {
   const options={engine:activeEngine,environmentDefinitions:currentEnvironmentDefinitions,
     documentClass:documentClassFromSource(doc.attrs.layoutPreamble??''),colors:block.colors};
   let offset=base, raw=block.raw, group=block;
-  for(let level=depth;level<=at.depth;level++){
+  if(node.isInline){
+    if(block.count!==1 || at.depth!==depth+1)return;
+    const range=inlineSourceRange(raw,at.parent.toJSON(),at.index());
+    if(!range || raw.slice(range.from,range.to)!==node.attrs.source)return;
+    offset+=range.from;
+    raw=node.attrs.source;
+  }else for(let level=depth;level<=at.depth;level++){
     const child=at.node(level).child(at.index(level));
     const owned=child.attrs.source;
     if(group.count>1 || (owned && raw.trim()!==owned.trim())){
@@ -5517,12 +5511,12 @@ function rawSourceBlockAt(position) {
 function replaceRawBlock(block,insert) {
   const {state}=editor, node=state.doc.nodeAt(block.position);
   const project=projectExplorer?.model, file=block.fileId ? project?.files.get(block.path) : null;
-  if (node?.type.name!=='raw' || (block.fileId && file?.id!==block.fileId) ||
+  if (!['raw','rawInline'].includes(node?.type.name) || (block.fileId && file?.id!==block.fileId) ||
       (file?.draft??source())!==block.text) return false;
   const draft=block.text.slice(0,block.from)+insert+block.text.slice(block.to);
   // Reparse the owning block so enclosing environments receive their updated source snapshot.
   const blockSource=block.text.slice(block.blockFrom,block.from)+insert+block.text.slice(block.to,block.blockTo);
-  const nodes=importBlocks(blockSource,block.options).map(value=>editor.schema.nodeFromJSON(value));
+  const nodes=importEditorBlocks(blockSource,block.options).map(value=>editor.schema.nodeFromJSON(value));
   const tr=state.tr.replaceWith(block.docFrom,block.docTo,nodes);
   // Replacing an enclosing container maps its entire interior to the end.
   // Keep a cursor in the edited child, or in an untouched sibling at the
@@ -5558,7 +5552,9 @@ function replaceRawBlock(block,insert) {
     return dispatchNativeProjectChange(state,tr,project,new Map([[file.id,draft]]));
   }
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
-  return projected && dispatchNativeParagraphChange(state,tr,block.text,draft,{from:block.from,to:block.to,insert},projected);
+  if(!projected || !dispatchNativeParagraphChange(state,tr,block.text,draft,{from:block.from,to:block.to,insert},projected))return false;
+  documentAuthored=false;
+  return true;
 }
 async function openNativeSourceBlock(block,mode){
   if(!sourceView.hidden)return;
@@ -6668,7 +6664,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
     if (!standaloneSession) standaloneSession = {
       text:sourceView.hidden?source():sourceView.value, filename, fileHandle, savedSource, hasSavedFile,
       sourceVisible:!sourceView.hidden, sourceSession:sourceView.captureSession(), split:sourceView.split,
-      richState:editor.state,modeHistory:copyModeHistory(sourceModeEntry,sourceModeCommits,sourceModeRedos),
+      richState:captureStandaloneState(),sourceModeState,modeHistory:copyModeHistory(sourceModeEntry,sourceModeCommits,sourceModeRedos),
     };
   },
   open(file) {
@@ -6724,6 +6720,8 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
       // treating the same draft as a newly imported document.
       load(previous.text, false); savedSource = previous.savedSource;
       const history=readModeHistory(previous.modeHistory);
+      sourceModeState=previous.sourceModeState;
+      sourceModeDoc=sourceModeState?.doc;
       sourceModeEntry=history.entry;sourceModeCommits=history.commits;sourceModeRedos=history.redos;
       if(previous.sourceVisible && sourceView.hidden)sourceView.open(previous.text);
       sourceView.restoreSession(previous.sourceVisible ? previous.sourceSession : null, previous.text);
@@ -6737,7 +6735,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
           editor.state.doc.resolve(Math.min(anchor,max)),editor.state.doc.resolve(Math.min(head,max)))));
       } else {
         sourceView.close();
-        mountDocumentFormulas(editor,()=>editor.view.updateState(previous.richState));
+        restoreRichSourceState(previous.richState,previous.text);
       }
     }
 
@@ -7145,7 +7143,10 @@ async function manageCitations(){
       const eol=documentParts.eol;
       const hasBiblatex=/\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^{}]*\bbiblatex\b[^{}]*\}/.test(documentParts.start);
       const declarations=(hasBiblatex?'':'\\usepackage{biblatex}'+eol)+'\\addbibresource{'+sourceName+'}'+eol;
-      documentParts={...documentParts,start:documentParts.start.replace(/^\\begin\{document\}/m,()=>declarations+'\\begin{document}')};
+      const previous=documentParts.start;
+      const start=previous.replace(/^\\begin\{document\}/m,()=>declarations+'\\begin{document}');
+      if(importedSource?.startsWith(previous))importedSource=start+importedSource.slice(previous.length);
+      documentParts={...documentParts,start};
     }
     persistCitationState();
     editor.chain().focus().insertContent({type:'cite',attrs:{key}}).run();

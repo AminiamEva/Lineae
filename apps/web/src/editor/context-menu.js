@@ -284,7 +284,7 @@ export function installContextMenu(editor, paper, language, reportError) {
   }, true);
   paper.addEventListener('contextmenu', event => {
     if(event.target.closest?.('.inline-block-source'))return;
-    const blockCommands=event.target.closest?.('[data-raw]')?.sourceBlockCommands?.();
+    const blockCommands=event.target.closest?.('[data-raw],[data-raw-inline]')?.sourceBlockCommands?.();
     event.preventDefault();
     event.stopPropagation();
     activeField = event.composedPath().find(element => element?.tagName === 'MATH-FIELD') ?? null;

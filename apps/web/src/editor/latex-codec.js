@@ -7,7 +7,7 @@ import {breakableWordSource} from '../../latex/breakable-word.mjs';
 import { serializeImage, serializeSubfigures } from '../../latex/images.mjs';
 import {serializeReference,serializeHeadingLabel} from '../../latex/reference-commands.mjs';
 import { alignmentLabel, displayEnvironment } from '../../latex/math-environments.mjs';
-import {inlineMathBody} from '../../latex/math-delimiters.mjs';
+import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
 export { importBlock, importBlocks };
 import {serializeSourceFloat} from '../../latex/table-floats.mjs';
 export {parseTableFloat} from '../../latex/table-floats.mjs';
@@ -19,9 +19,6 @@ import {CUSTOM_LIST_ENVIRONMENTS,serializeCustomList} from '../../latex/custom-l
 import {serializeTableStyle} from '../../latex/table-styles.mjs';
 import {theoremOpening} from '../../latex/theorem.mjs';
 import {serializeMulticolumn} from '../../latex/multicols.mjs';
-
-// MathLive placeholders are editing aids with no LaTeX meaning.
-const withoutPlaceholders = latex => latex.replace(/\\placeholder\{[^{}]*\}/g, '');
 
 let serializationClass = 'article';
 export function setSerializationClass(name) { serializationClass = (name || 'article').toLowerCase(); }
@@ -244,7 +241,8 @@ export function serialize(node, options) {
           'Latin Modern Sans':'\\sffamily',
           'Latin Modern Mono':'\\ttfamily','Consolas':'\\ttfamily','Courier New':'\\ttfamily','monospace':'\\ttfamily',
         }[mark.attrs.fontFamily];
-        if(family)value='{'+family+' '+value+'}';
+        // The importer represents monospace as the code mark.
+        if(family)value=family==='\\ttfamily'?'\\texttt{'+value+'}':'{'+family+' '+value+'}';
       }
     }
     return value;
@@ -407,6 +405,7 @@ export function serialize(node, options) {
       return '\\' + command + left + '{' + (node.attrs.text ?? '') + '}' + offset;
     }
     case 'label': return serializeReference(node.attrs,'label');
+    case 'rawInline':
     case 'raw': return node.attrs.source;
     case 'hardBreak': return '\\\\\n';
     case 'table': {
