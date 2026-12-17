@@ -9,7 +9,8 @@ import { eolAt } from '../../latex/eol.mjs';
 import { importBlocks, serialize } from './latex-codec.js';
 import {serializeTblr,serializeSourceTable,environmentEnd} from '../../latex/tblr.mjs';
 import {serializeTabbing} from '../../latex/tabbing.mjs';
-import {sourceStructure} from '../../latex/source-structure.mjs';
+import {groupEnd,sourceStructure} from '../../latex/source-structure.mjs';
+import {inlineContent} from '../../latex/blocks.mjs';
 import {headingAt} from '../../latex/headings.mjs';
 import {textCommands,ignoredInlineLayoutAt} from '../../latex/inline.mjs';
 import {inlineMathBody,withoutPlaceholders} from '../../latex/math-delimiters.mjs';
@@ -40,18 +41,83 @@ function sourceBlock(node){
 // A visible text run need not have a writable TeX range. Keep the existing
 // rendering of such paragraphs, but expose the source editor from the start.
 // Containers, formula atoms and tables have their own partial edit maps.
-export function importEditorBlocks(raw,options){
+export function importEditorBlocks(raw,options={}){
   const nodes=importBlocks(raw,options);
   const [node]=nodes;
-  if(nodes.length!==1 || node.type!=='paragraph' || !node.content?.length ||
-     !node.content.every(child=>child.type==='text') || !raw.includes('\\'))return nodes;
+  if(nodes.length!==1 || !raw.includes('\\'))return nodes;
+  if(node.type==='raw')return isolateCommands(raw.slice(0,paragraphEnd(raw)),options)??nodes;
+  if(node.type!=='paragraph' || !node.content?.length)return nodes;
   const body=serialize(node).slice(0,-2);
   const text=raw.slice(0,paragraphEnd(raw));
   if(text.trim()===body.trim() || paragraphSpelling(text,body.trim(),nodes) ||
-     proseSpelling(text,body,node.content) || markedRuns(text.trim(),0,[],null,[],[],[]))return nodes;
+     proseSpelling(text,body,node.content))return nodes;
+  const isolated=isolateCommands(text,options,node.attrs);
+  if(isolated)return isolated;
+  if(!node.content.every(child=>child.type==='text') || markedRuns(text.trim(),0,[],null,[],[],[]))return nodes;
   // Match rawSourceBlockAt. An appended paragraph can move the terminal
   // newline into the separator. Its bytes belong to the source projection.
   return [{type:'raw',attrs:{source:raw.trim(),preview:node}}];
+}
+
+// Recover the editable runs around self-contained calls. Never guess the
+// extent of a declaration, an environment, or an unbalanced argument.
+function isolateCommands(raw,options,attrs){
+  const text=raw.trim(),content=[];
+  let cursor=0;
+  for(const token of sourceStructure(text)){
+    if(token.index<cursor || !token.topLevel)continue;
+    if(['invalid','begin','end','opaque'].includes(token.kind))return null;
+    if(token.kind!=='command' || !/^\\[a-zA-Z]+$/.test(token.value))continue;
+    let end=token.end;
+    if(text[end]==='*')end++;
+    while(text[end]==='['){
+      end=groupEnd(text,end);
+      if(end<0)return null;
+    }
+    if(text[end]!=='{')continue;
+    while(text[end]==='{'){
+      end=groupEnd(text,end);
+      if(end<0)return null;
+    }
+    const source=text.slice(token.index,end);
+    const preview=inlineContent(source,false,options);
+    if(preview && !/^\\(?:mbox|hbox|textup|textmd|textnormal)$/.test(token.value))continue;
+    const left=inlineContent(text.slice(cursor,token.index),false,options);
+    if(!left)return null;
+    const label=preview?.every(n=>n.type==='text')?preview.map(n=>n.text).join(''):'';
+    content.push(...left,{type:'rawInline',attrs:{source,label:label||source}});
+    cursor=end;
+  }
+  if(!cursor)return null;
+  const tail=inlineContent(text.slice(cursor),false,{...options,paragraphEnd:true});
+  if(!tail)return null;
+  content.push(...tail);
+  if(!content.some(n=>n.type==='text'&&n.text.trim()) && !options.retainInline)return null;
+  const paragraph={type:'paragraph',attrs,content};
+  if(!proseSpelling(text,serialize(paragraph).slice(0,-2),content))return null;
+  return [paragraph];
+}
+
+export function inlineSourceRange(raw,paragraph,index){
+  const mapping=proseSpelling(raw,serialize(paragraph).slice(0,-2),paragraph.content);
+  const ordinal=paragraph.content.slice(0,index).filter(child=>child.type!=='text').length;
+  return mapping?.protectedRanges.filter(r=>r.atom)[ordinal];
+}
+
+function protectedCommands(nodes){
+  return nodes.flatMap(n=>n.type==='paragraph' ? (n.content??[])
+    .filter(child=>child.type==='rawInline').map(child=>child.attrs.source) : []);
+}
+
+// A single prefix/suffix diff can cross an unchanged command when both
+// neighbors change together. Use the protected leaves as exact anchors.
+function commandSegments(children){
+  const parts=[''];
+  for(const child of children){
+    if(child.type==='rawInline')parts.push(child.attrs.source,'');
+    else parts[parts.length-1]+=serialize(child);
+  }
+  return parts;
 }
 
 function paragraphEnd(raw){
@@ -89,7 +155,7 @@ const referenceSubtrees=new WeakMap();
 function containsSourceReference(node){
   if(referenceSubtrees.has(node))return referenceSubtrees.get(node);
   const attrs=node.attrs;
-  const result=Boolean(attrs.sourceCommand || attrs.labelSource || attrs.environmentSource || attrs.customListSource || node.marks.some(mark=>mark.type.name==='latexStyle') ||
+  const result=Boolean(node.type.name==='rawInline'||attrs.sourceCommand || attrs.labelSource || attrs.environmentSource || attrs.customListSource || node.marks.some(mark=>mark.type.name==='latexStyle') ||
     node.content.content.some(containsSourceReference));
   referenceSubtrees.set(node,result);
   return result;
@@ -174,8 +240,10 @@ function projectBlocks(text, doc, options) {
       raw.trim()===canonical.replaceAll('\n','\r\n');
     const spelling=mathSpelling(raw,nodes)??paragraphSpelling(raw,canonical,nodes)??
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
+    const protectedInline=protectedCommands(nodes);
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
-      crlf,editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
+      ...(protectedInline.length && {protectedInline}),
+      crlf,editable: count > 0 && !protectedInline.length && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
       snapshot: JSON.stringify(nodes) };
@@ -192,7 +260,7 @@ function projectBlocks(text, doc, options) {
     if(at===block.raw.length)return [block];
     const raw=block.raw.slice(0,at),to=block.from+at;
     const placeholder=raw==='\\strut{}' && typingGap(doc.content[block.index]);
-    return [{...block,raw,to,editable:placeholder || raw.trim()===serialize(doc.content[block.index]).trim()},
+    return [{...block,raw,to,editable:placeholder || !block.protectedInline && raw.trim()===serialize(doc.content[block.index]).trim()},
       {raw:block.raw.slice(at),from:to,to:block.to,index:block.index+1,count:0,editable:false,snapshot:'[]'}];
   }),doc);
   index = includeEmptyParagraphs(editableBlocks,index,parsed,text,doc);
@@ -268,6 +336,10 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index,trans
   // matching source indices, keeping every nonempty node in document order.
   const mapped=projection?.text===text && projection.blocks.find(b=>b.index===index && b.count===1 &&
     b.snapshot===JSON.stringify([previous]) && text.slice(b.from,b.to)===b.raw);
+  if(mapped?.protectedInline){
+    if(JSON.stringify(mapped.protectedInline)!==JSON.stringify(protectedCommands([next])))return null;
+    return mappedProseChanges(mapped,previous,next);
+  }
   if(mapped && transaction){
     const direct=literalTextEdit(mapped,previous,next,transaction);
     if(direct)return direct;
@@ -605,13 +677,14 @@ function mappedProseChanges(block,before,after){
   }
   const spelling=proseSpelling(block.raw,old,before.content);
   if(!spelling)return scopedProseChange(block,before,[after]);
-  const prior=before.content.map(serialize),current=(after.content??[]).map(serialize);
+  const prior=block.protectedInline?commandSegments(before.content):before.content.map(serialize);
+  const current=block.protectedInline?commandSegments(after.content??[]):(after.content??[]).map(serialize);
   const changes=[];
   if(prior.join('')===old&&current.join('')===next){
     // The ends of a selection can be inside distinct formatting commands.
     // Keep both surviving wrappers as anchors even when intervening runs
     // disappear or a paste adds new ones.
-    const aligned=(i,j)=>prior[i]===current[j]||
+    const aligned=(i,j)=>block.protectedInline||prior[i]===current[j]||
       (before.content[i].type==='text'&&after.content[j].type==='text'&&
        JSON.stringify(before.content[i].marks??[])===JSON.stringify(after.content[j].marks??[]));
     let first=0,left=prior.length,right=current.length;
@@ -639,9 +712,16 @@ function mappedProseChanges(block,before,after){
   }
   const draft=changes.reduceRight((raw,{from,to,insert})=>
     raw.slice(0,from-block.from)+insert+raw.slice(to-block.from),block.raw);
-  const parsed=importBlocks(draft,{colors:block.colors});
+  const parsed=verifyParagraphs(block,draft);
   if(typingGap(after)&&!draft.trim())return changes;
   return parsed.length===1&&paragraphKey(parsed[0])===paragraphKey(after)?changes:null;
+}
+
+// After deleting the last surrounding word the same command would normally
+// open as a standalone block. Keep its inline identity while still editing it.
+function verifyParagraphs(block,raw){
+  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true}):
+    importBlocks(raw,{colors:block.colors});
 }
 
 // Structural prose edits own only their changed canonical interval. Map its
@@ -720,7 +800,7 @@ export function structuralProseDraft(text,before,after,options,base) {
     if(!owner.count||owner.index>=right||owner.index+owner.count<=first)continue;
     const expected=next.slice(owner.index,owner.index+owner.count).filter(n=>!typingGap(n));
     if(expected.some(n=>n.type!=='paragraph'))continue;
-    const imported=importBlocks(owner.raw,{colors:owner.colors});
+    const imported=verifyParagraphs(owner,owner.raw);
     if(!same(expected.map(paragraphKey),imported.map(paragraphKey)))return null;
   }
   return {draft,changes,projection:projected};
@@ -897,6 +977,10 @@ export function prepareSourceTransaction(projection,doc,{transaction,fragment=fa
 
 export function richSourceChanges(projection, doc, {editProse=false,transaction}={}) {
   if (!projection) return null;
+  // A structural edit may move a command to the next paragraph. Only a
+  // deliberate source edit may change the commands or their order.
+  if(projection.blocks.some(b=>b.protectedInline) &&
+     JSON.stringify(projection.blocks.flatMap(b=>b.protectedInline??[]))!==JSON.stringify(protectedCommands(doc.content)))return null;
   if(projection.editOrigin?.snapshot===JSON.stringify(doc))
     return minimalChange(projection.text,projection.editOrigin.text,0);
   if (doc.content.length !== projection.count) {

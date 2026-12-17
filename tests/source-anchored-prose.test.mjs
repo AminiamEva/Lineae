@@ -4,10 +4,11 @@ import {Schema,Fragment} from '@tiptap/pm/model';
 import {EditorState} from '@tiptap/pm/state';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {importBlocks} from '../apps/web/src/editor/latex-codec.js';
-import {sourceProjection,standaloneParagraphDraft,richSourceChanges,structuralProseDraft} from '../apps/web/src/editor/source-sync.js';
+import {importEditorBlocks,inlineSourceRange,sourceProjection,standaloneParagraphDraft,richSourceChanges,structuralProseDraft} from '../apps/web/src/editor/source-sync.js';
 
 const schema=new Schema({
   nodes:{doc:{content:'paragraph+'},paragraph:{content:'inline*'},text:{group:'inline'},
+    rawInline:{group:'inline',inline:true,atom:true,attrs:{source:{},label:{}}},
     math:{group:'inline',inline:true,attrs:{latex:{},delimiter:{default:'$'},display:{default:false}}}},
   marks:{bold:{},italic:{},textCommand:{attrs:{name:{}}}},
 });
@@ -17,6 +18,24 @@ const read=text=>{
   return doc.copy(Fragment.fromArray(doc.content.content.map(p=>p.copy(Fragment.fromArray(p.content.content)))));
 };
 const wrap=body=>'\\begin{document}\r\n'+body+'\r\n\r\nTail.\n\\end{document}% original';
+test('recover independent edits around repeated opaque commands without rewriting either owner',()=>{
+  const call='\\custom[opt]{a{b}}{c}',body='左'+call+'中'+call+'右',source=wrap(body+'\\par');
+  const doc=schema.nodeFromJSON({type:'doc',content:parseDocument(source).blocks.flatMap(raw=>importEditorBlocks(raw))});
+  const state=EditorState.create({doc}),before=doc.toJSON(),projection=sourceProjection(source,before);
+  const first=before.content[0];
+  assert.deepEqual(first.content.map(n=>n.type),['text','rawInline','text','rawInline','text']);
+  const range=inlineSourceRange(body,first,3);
+  assert.equal(range.from,body.lastIndexOf(call));
+  assert.equal(body.slice(range.from,range.to),call);
+  const tr=state.tr.insertText('丙',5,6).insertText('乙',3,4).insertText('甲',1,2);
+  const expected=source.replace(body,'甲'+call+'乙'+call+'丙');
+  const edit=standaloneParagraphDraft(source,projection,JSON.stringify(before),before,tr.doc.toJSON(),0,tr);
+  assert.equal(edit?.draft,expected);
+  assert.equal(edit.changes.length,3);
+  const deletion=state.tr.delete(2,3);
+  assert.equal(richSourceChanges(projection,deletion.doc.toJSON(),{editProse:true,transaction:deletion}),null);
+  assert.equal(importEditorBlocks('左\\custom{unclosed 右')[0].type,'raw');
+});
 test('typing after Enter keeps an existing explicit paragraph break after the new text',()=>{
   for(const suffix of ['\r\n\r\nEnd','\r\nEnd','']){
     const source='\\begin{document}\r\nabc\\par'+suffix+'\r\n\\end{document}';

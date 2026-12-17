@@ -67,7 +67,7 @@ import {rememberDocument,resolveRecentDocument} from './ui/recent-documents.mjs'
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
-import { importEditorBlocks, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
+import { importEditorBlocks, inlineSourceRange, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace, createInlineSourceEditor } from './editor/source-workspace.js';
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
@@ -387,12 +387,15 @@ const Raw = Node.create({
   name:'raw', group:'block', atom:true,
   addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false}}),
   addNodeView:()=>props=>{
-    const picture=pictureNodeView(props);
+    const picture=props.node.isInline?null:pictureNodeView(props);
     const {node,getPos}=props;
     const schema=node.type.schema;
     const dom=node.attrs.preview
       ? DOMSerializer.fromSchema(schema).serializeNode(schema.nodeFromJSON(node.attrs.preview))
       : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom;
+    // Clipboard HTML carries the literal command. Only the live editor
+    // substitutes the human-readable preview of a known wrapper.
+    if(node.isInline)dom.textContent=node.attrs.label;
     if(node.attrs.preview){
       dom.dataset.raw='';
       dom.dataset.rawSource=JSON.stringify(node.attrs.source);
@@ -463,7 +466,8 @@ const Raw = Node.create({
       event.stopPropagation();
       expand();
     });
-    dom.append(proof,edit);
+    if(!node.isInline)dom.append(proof);
+    dom.append(edit);
     return {dom,ignoreMutation:()=>true,destroy:close,
       stopEvent:event=>edit.contains(event.target)||Boolean(event.target.closest?.('.inline-block-source'))||Boolean(picture?.stopEvent?.(event))};
   },
@@ -502,6 +506,13 @@ const Raw = Node.create({
       ...(included?[['span',{'data-comment-preview':''},...included.map(text=>['span',{},text])]]:[]),
       ...(appendix?[['span',{'data-appendices-preview':''},...appendix.paragraphs.map(text=>['span',{},text])]]:[])];
   },
+});
+const RawInline = Raw.extend({
+  name:'rawInline',inline:true,group:'inline',
+  addAttributes:()=>({source:{default:''},label:{default:''}}),
+  parseHTML:()=>[],
+  renderHTML:({node})=>['span',{'data-raw-inline':'',contenteditable:'false','aria-readonly':'true'},node.attrs.source],
+  renderText:({node})=>node.attrs.source,
 });
 const DescriptionList = Node.create({
   name:'descriptionList', group:'block', content:'descriptionItem+',
@@ -1217,7 +1228,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
 const codeAssistOptions={
@@ -5433,7 +5444,7 @@ async function editNativeSourceContent(block,project,file){
 function rawSourceBlockAt(position) {
   if (!sourceView.hidden || typeof position!=='number') return;
   const {doc}=editor.state, at=doc.resolve(position), node=at.nodeAfter;
-  if (node?.type.name!=='raw') return;
+  if (node?.type.name!=='raw' && node?.type.name!=='rawInline') return;
   const project=projectExplorer?.model;
   if (projectDocument.composition && !projectDocument.rebase(currentNativeProjectComposition(),editor.getJSON())) return;
   const region=projectDocument.composition?.regions[at.index(0)];
@@ -5448,7 +5459,13 @@ function rawSourceBlockAt(position) {
   const options={engine:activeEngine,environmentDefinitions:currentEnvironmentDefinitions,
     documentClass:documentClassFromSource(doc.attrs.layoutPreamble??''),colors:block.colors};
   let offset=base, raw=block.raw, group=block;
-  for(let level=depth;level<=at.depth;level++){
+  if(node.isInline){
+    if(block.count!==1 || at.depth!==depth+1)return;
+    const range=inlineSourceRange(raw,at.parent.toJSON(),at.index());
+    if(!range || raw.slice(range.from,range.to)!==node.attrs.source)return;
+    offset+=range.from;
+    raw=node.attrs.source;
+  }else for(let level=depth;level<=at.depth;level++){
     const child=at.node(level).child(at.index(level));
     const owned=child.attrs.source;
     if(group.count>1 || (owned && raw.trim()!==owned.trim())){
@@ -5494,7 +5511,7 @@ function rawSourceBlockAt(position) {
 function replaceRawBlock(block,insert) {
   const {state}=editor, node=state.doc.nodeAt(block.position);
   const project=projectExplorer?.model, file=block.fileId ? project?.files.get(block.path) : null;
-  if (node?.type.name!=='raw' || (block.fileId && file?.id!==block.fileId) ||
+  if (!['raw','rawInline'].includes(node?.type.name) || (block.fileId && file?.id!==block.fileId) ||
       (file?.draft??source())!==block.text) return false;
   const draft=block.text.slice(0,block.from)+insert+block.text.slice(block.to);
   // Reparse the owning block so enclosing environments receive their updated source snapshot.

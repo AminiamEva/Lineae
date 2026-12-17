@@ -405,6 +405,7 @@ export function serialize(node, options) {
       return '\\' + command + left + '{' + (node.attrs.text ?? '') + '}' + offset;
     }
     case 'label': return serializeReference(node.attrs,'label');
+    case 'rawInline':
     case 'raw': return node.attrs.source;
     case 'hardBreak': return '\\\\\n';
     case 'table': {

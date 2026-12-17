@@ -126,7 +126,7 @@ function declaredFloatTypes(definitions) {
 // rewriting their spelling or whitespace would lose a TeX-visible declaration.
 const opaqueOverlayCommand = text => /^\\(?:backgroundsetup|SetBg[A-Za-z]*|TP[A-Za-z]*|textblock[A-Za-z]*|newpagecolor|restorepagecolor|backgroundpagecolor)(?![A-Za-z])/.test(text);
 
-function inlineContent(text, groups=false, options={}) {
+export function inlineContent(text, groups=false, options={}) {
   const declaration = options.declaration ?? null;
   const parse = (source, state, end = true) => parseInline(source, 0, {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
