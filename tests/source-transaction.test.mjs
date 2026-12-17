@@ -37,6 +37,16 @@ test('a new wrapper and its next edits reuse the same authored paragraph and del
   assert.equal(projection.text,original);
   change(original.replace('changed','again'));
 });
+test('changing list labels preserves CRLF and the following edit',()=>{
+  const source=wrap('\\begin{enumerate}\r\n\\item Alpha\r\n\\item Beta\r\n\\end{enumerate}');
+  const model=doc(source),base=sourceProjection(source,model);
+  model.content[0].attrs.labelStyle='lower-alpha';
+  const result=prepareSourceTransaction(base,model);
+  const styled=source.replace('\\begin{enumerate}','\\begin{enumerate}[label=\\protect\\alphalph{\\arabic*}.]');
+  assert.equal(result?.draft,styled);
+  const edited=styled.replace('Beta','Beta2');
+  assert.equal(prepareSourceTransaction(result.projection,doc(edited))?.draft,edited);
+});
 test('temporary formula slots never become source and remain editable at the next revision',()=>{
   for(const body of ['Before $x$ after','\\[x\\]','\\begin{equation}x\\end{equation}']){
     const source=wrap(body),model=doc(source);

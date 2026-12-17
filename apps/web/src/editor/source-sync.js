@@ -145,10 +145,14 @@ function projectBlocks(text, doc, options) {
     const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(sourceBlock).join('').trim();
+    // A canonical multiline block may have been checked out as CRLF.
+    // Only accept a uniform conversion and retain it when replacing the block.
+    const crlf=canonical.includes('\n') && !canonical.includes('\r') &&
+      raw.trim()===canonical.replaceAll('\n','\r\n');
     const spelling=mathSpelling(raw,nodes)??paragraphSpelling(raw,canonical,nodes)??
       (nodes.length===1&&nodes[0].type==='table'&&plainTableCells(raw)?{plainTable:true}:null);
     const block = { spelling, from: offset, to: offset + raw.length, index, count, raw, text, colors,
-      editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || !!spelling),
+      crlf,editable: count > 0 && !nodes.some(node => node.type === 'raw') && (raw.trim() === canonical || crlf || !!spelling),
       tableCells: nodes.length===1 && nodes[0].type==='table' && Boolean(tableCellRanges(raw)),
       tikz: nodes.length===1 && tikzDrawingRanges(raw,nodes[0]).length>0,
       snapshot: JSON.stringify(nodes) };
@@ -919,6 +923,20 @@ export function richSourceChanges(projection, doc, {editProse=false,transaction}
     }
     const block=projection.blocks.find(block=>ownsEditedRange(block,first,oldEnd));
     if (!block) {
+      // Grouping owns the selected images and whitespace between them.
+      // Never swallow a comment, a protected block or a neighboring image.
+      const group=doc.content[first];
+      if(newEnd===first+1 && group?.type==='subfigures' && group.content.length===oldEnd-first &&
+          group.content.every((image,i)=>before[first+i].type==='documentImage' &&
+            image.attrs.path===before[first+i].attrs.path)){
+        const owners=projection.blocks.filter(b=>b.count && b.index>=first && b.index<oldEnd);
+        if(owners.length!==group.content.length || owners.some((b,i)=>!b.editable || b.count!==1 ||
+            /(^|[^\\])%/.test(b.raw) || (i && projection.text.slice(owners[i-1].to,b.from).trim())))return null;
+        const {from}=owners[0],{to}=owners.at(-1);
+        const raw=projection.text.slice(from,to);
+        return patchBlock({from,to,raw,count:owners.length,snapshot:JSON.stringify(before.slice(first,oldEnd)),
+          crlf:eolAt(projection.text,from)==='\r\n'},[group]);
+      }
       if(oldEnd>=first+2 && newEnd===first+1)return plainParagraphJoin(projection,before.slice(first,oldEnd),doc.content[first],first);
       const owner=oldEnd===first+1 && projection.blocks.find(b=>b.index===first && b.count===1);
       return owner?paragraphSplitChange(projection,owner,before[first],doc.content.slice(first,newEnd)):null;
@@ -1737,7 +1755,11 @@ function patchBlock(block,nodes) {
       return patchSpelling(block,serialize(nodes[0]).slice(0,-2),block.spelling);
     }
     let [leading,trailing] = block.emptyPrefix!==undefined&&!block.raw.trim()?[block.emptyPrefix,block.emptySuffix??'']:blockWhitespace(block.raw);
-    const body = nodes.map(sourceBlock).join('').trim();
+    // Imported graphics can end at the closing brace. After ungrouping
+    // each image must import as its own block, just like a new image.
+    const body = nodes.length>1 && nodes.every(node=>node.type==='documentImage')
+      ? nodes.map(node=>sourceBlock(node).trim()).join('\n\n')
+      : nodes.map(sourceBlock).join('').trim();
     // Prove the new block also round-trips through the existing importer.
     const parsed = parseDocument('\\begin{document}\n' + body + '\n\\end{document}\n');
     const expected=nodes.filter(node=>!node.attrs?.indentLevel||!typingGap(node)).map(sourceBlock).join('').trim();
@@ -1767,7 +1789,7 @@ function patchBlock(block,nodes) {
       typedLeading=nextBody.match(/^[ \t]+/)?.[0]??'';
       if(body)typedTrailing=nextBody.match(/[ \t]+$/)?.[0]??'';
     }
-    const next = leading + typedLeading + originalBody + typedTrailing + trailing;
+    const next = leading + typedLeading + (block.crlf?originalBody.replace(/\r?\n/g,'\r\n'):originalBody) + typedTrailing + trailing;
     return minimalChange(block.raw,next,block.from);
 }
 
