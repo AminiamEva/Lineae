@@ -49,7 +49,9 @@ export function importEditorBlocks(raw,options){
   const text=raw.slice(0,paragraphEnd(raw));
   if(text.trim()===body.trim() || paragraphSpelling(text,body.trim(),nodes) ||
      proseSpelling(text,body,node.content) || markedRuns(text.trim(),0,[],null,[],[],[]))return nodes;
-  return [{type:'raw',attrs:{source:raw,preview:node}}];
+  // Match rawSourceBlockAt. An appended paragraph can move the terminal
+  // newline into the separator. Its bytes belong to the source projection.
+  return [{type:'raw',attrs:{source:raw.trim(),preview:node}}];
 }
 
 function paragraphEnd(raw){
