@@ -107,6 +107,14 @@ function listSplice(raw,before,after){
   // Indenting wraps existing \item bytes. Outdenting removes only the
   // corresponding unadorned wrapper; options must not be thrown away.
   const old=a[left].content,newer=b[left].content;
+  // A bare \item has no text span. Insert after the command, preserving
+  // the original line ending and indentation. The caller reimports the list.
+  if(right===left+1 && end===left+1 && old.length===1 && newer.length===1 &&
+     old[0].type==='paragraph' && !old[0].content?.length && newer[0].type==='paragraph' &&
+     newer[0].content?.length && raw.slice(at(left),at(right)).trim()==='\\item'){
+    const from=at(left)+'\\item'.length;
+    return [{from,to:from,insert:' '+serialize(newer[0]).trimEnd().replace(/\r?\n/g,eol)}];
+  }
   if(!old||!newer)return null;
   const child=newer.at(-1),last=old.at(-1);
   if(right-left>1&&end===left+1&&lists.has(child?.type)&&

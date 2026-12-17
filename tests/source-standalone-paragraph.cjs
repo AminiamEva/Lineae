@@ -49,6 +49,42 @@ module.exports = async (context, url) => {
       await page.locator('.tex-actions button').nth(2).click();
       assert.equal(await page.evaluate(()=>window.paraCopied),expected,name+' reopened');
     }
+    // An accepted structure change must leave the *next* keystroke writable.
+    // Check both the live document and the actual source after reopening.
+    for(const [body,keys,expected] of [
+      ['\\unknown{keep}\n\nText',['Enter'],/\\unknown\{keep\}\s+Text\\par\s+xy/],
+      ['Text',['Enter','1','.','Space','a','Enter','Enter'],/\\item a\s+\\end\{enumerate\}\s+xy/],
+      ['\\unknown{keep}\n\nText',['Enter','1','.','Space','a','Enter','b','Enter','Enter'],
+        /\\unknown\{keep\}[\s\S]*\\item a\s+\\item b\s+\\end\{enumerate\}\s+xy/],
+      ['A % keep',['Enter'],/A\s+xy % keep/],
+      ['A % keep',['Backspace'],/\nxy % keep/],
+      ['A % keep',['ControlOrMeta+b'],/A\\textbf\{xy\} % keep/],
+      ['\\section{Title}\nText',['ControlOrMeta+a','q'],/\\begin\{document\}\s+qxy\s+\\end\{document\}/],
+    ]){
+      const open=async source=>{
+        await page.locator('#file').setInputFiles({name:'continue.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+        await page.locator('[data-source-mode=body]').click();
+      };
+      await open('\\documentclass{article}\n\\begin{document}\n'+body+'\n\\end{document}% tail');
+      await page.locator('.ProseMirror p').last().click();
+      if(body==='A % keep'){
+        // Place the caret immediately before the space, even when the
+        // browser's End key includes trailing whitespace.
+        await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowLeft':'Home');
+        await page.keyboard.press('ArrowRight');
+      }else await page.keyboard.press(lineEnd);
+      for(const key of keys)await page.keyboard.press(key);
+      await page.keyboard.type('xy');
+      const content=()=>page.locator('.ProseMirror').first().evaluate(el=>el.editor.state.doc.lastChild.textContent.trim());
+      assert.match(await content(),/xy$/,body);
+      await page.locator('[data-source-mode=source]').click();
+      await page.locator('.tex-actions button').nth(2).click();
+      const source=await page.evaluate(()=>window.paraCopied);
+      assert.match(source,expected);
+      assert.match(source,/\n\\end\{document\}% tail$/);
+      await open(source);
+      assert.match(await content(),/xy$/,source);
+    }
     // Undoing removal of the entire last paragraph must restore its original
     // insertion point between the same separators, including trailing spaces.
     const erased='\\documentclass{article}\n\\begin{document}\nFirst. % keep-note\r\n\nLast. \t\r\n\\end{document}';

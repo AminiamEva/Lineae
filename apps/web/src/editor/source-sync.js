@@ -231,6 +231,12 @@ function standaloneTextChanges(text,projection,snapshot,before,after,index,trans
   // matching source indices, keeping every nonempty node in document order.
   const mapped=projection?.text===text && projection.blocks.find(b=>b.index===index && b.count===1 &&
     b.snapshot===JSON.stringify([previous]) && text.slice(b.from,b.to)===b.raw);
+  // Deleting the final letter can leave only the space before a comment.
+  // A fresh import sees a raw comment, but the live mapping still owns that space.
+  if(mapped && typingSpaces(previous)){
+    const patch=beforeTrailingComment(mapped,previous,next);
+    if(patch)return patch;
+  }
   if(empty(previous) && Number.isInteger(mapped?.emptyOffset)) {
     const at=mapped.from+mapped.emptyOffset;
     if(at<mapped.from || at>mapped.to)return null;
@@ -472,6 +478,20 @@ function scopedProseChange(block,before,parts){
   return [{from:block.from+from,to:block.from+to,insert}];
 }
 
+// The space before a final comment can be the entire remaining text run.
+// Require a literal prefix and verify the new run with the comment intact.
+function beforeTrailingComment(block,before,after){
+  if(!block.raw.includes('%'))return null;
+  const old=serialize(before).slice(0,-2);
+  if(!old || old.includes('%') || !block.raw.startsWith(old))return null;
+  const suffix=block.raw.slice(old.length);
+  if(!/^%[^\r\n]*\s*$/.test(suffix))return null;
+  const body=serialize(after).slice(0,-2);
+  const [verified,...rest]=importBlocks(body+suffix,{colors:block.colors});
+  if(rest.length||verified?.type!=='paragraph'||serialize(verified)!==serialize(after))return null;
+  return minimalChange(old,body,block.from);
+}
+
 // Aligned inline leaves are independent edit owners. In particular a formula,
 // a line wrap or an aliased command between two edits must not be regenerated
 // by one common-prefix/suffix diff. A change in the run structure instead
@@ -481,6 +501,10 @@ function mappedProseChanges(block,before,after){
      !before.content?.length||JSON.stringify(before.attrs)!==JSON.stringify(after.attrs))return null;
   const old=serialize(before).slice(0,-2),next=serialize(after).slice(0,-2);
   if(old===next)return null;
+  if(before.content.every(c=>c.type==='text') && after.content?.every(c=>c.type==='text')){
+    const comment=beforeTrailingComment(block,before,after);
+    if(comment)return comment;
+  }
   const spelling=proseSpelling(block.raw,old,before.content);
   if(!spelling)return scopedProseChange(block,before,[after]);
   const prior=before.content.map(serialize),current=(after.content??[]).map(serialize);
@@ -605,6 +629,27 @@ export function structuralProseDraft(text,before,after,options,base) {
 
 function proseRangeChanges(projection,old,first,left,added,options,same){
   const {text}=projection;
+  // A replacement may keep the heading or turn it into a paragraph.
+  // Verify that change and the deletion of the following prose independently.
+  if(left>first+1 && added.length===1 && old[first].type==='heading'){
+    const owner=projection.blocks.find(b=>b.index===first && b.count===1);
+    if(!owner)return null;
+    const heading=headingAt(owner.raw.trim());
+    const title=added[0].type==='heading' ? headingTextChanges(owner,added) :
+      added[0].type==='paragraph' && heading && !heading.label && heading.short===undefined &&
+      owner.raw.trim()===serialize(old[first]).trim() && patchBlock(owner,added);
+    const removed=title && proseRangeChanges(projection,old,first+1,left,[],options,same);
+    return removed ? [...title,...removed] : null;
+  }
+  // Enter on the last empty item lifts a paragraph out of the list. Remove
+  // only the bare item now, before the next key needs the new insertion point.
+  if(left===first+1 && added.length===2 && typingGap(added[1]) &&
+     ['orderedList','bulletList'].includes(old[first].type) &&
+     same(old[first].content.slice(0,-1),added[0].content)){
+    const owner=projection.blocks.find(b=>b.index===first && b.count===1);
+    const edits=owner && structuredChanges(owner,[old[first]],[added[0]]);
+    if(edits?.length===1 && !edits[0].insert && text.slice(edits[0].from,edits[0].to).trim()==='\\item')return edits;
+  }
   if(left-first===added.length){
     const atoms=n=>(n.content??[]).filter(c=>c.type!=='text'&&c.type!=='hardBreak');
     const marks=n=>new Set((n.content??[]).flatMap(c=>(c.marks??[]).map(mark=>mark.type)));
