@@ -96,7 +96,10 @@ Requirements, installed separately (not silently downloaded by the application):
   extract the verified rtex release directory unchanged under `%LOCALAPPDATA%\Lineae`
   (Windows) or `~/Library/Application Support/Lineae` (macOS). Lineae checks
   `/Library/TeX/texbin` on macOS or the latest numeric TeX Live installation on the
-  Windows system drive. Explicit environment overrides take precedence. Missing tools
+  Windows system drive. Explicit environment overrides take precedence. When neither
+  MacTeX nor the process PATH provides LuaLaTeX, macOS builds also check
+  `~/.local/share/lineae-build/texlive/bin/universal-darwin` for an existing
+  installation with executable `lualatex` and `kpsewhich`. Missing tools
   are reported; another engine is never silently substituted.
 
 For example, Windows PowerShell (substitute installed locations):

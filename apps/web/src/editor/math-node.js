@@ -1155,9 +1155,13 @@ export const MathNode = Node.create({
         if (!oneScript || event.isComposing || !['insertText','insertCompositionText'].includes(event.inputType)) return;
         if (event.data==='-' && oneScript.branch==='subscript') return;
         const script=oneScript;
-        oneScript=null;
         const atom=field._mathfield?.model?.at(field.position);
-        if(atom?.parent===script.parent && atom.parentBranch===script.branch) field.executeCommand('moveAfterParent');
+        const inScript=atom?.parent===script.parent && atom.parentBranch===script.branch;
+        // MathLive may deliver the base character's input after entering a script.
+        // Its first atom marks the slot before any script character.
+        if(inScript && atom.type==='first')return;
+        oneScript=null;
+        if(inScript)field.executeCommand('moveAfterParent');
       });
       field.addEventListener('move-out', event => {
         event.preventDefault();

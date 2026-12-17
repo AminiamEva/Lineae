@@ -1,5 +1,6 @@
 import {localizedLabel,localizedPlaceholder} from '../ui/localized-control.mjs';
 import { Node, mergeAttributes } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { t } from '../ui/i18n.mjs';
 import { relativeImageWidth, tikzLooksCircuit, imageBoxGeometry, wrapPlacement, wrapParameters } from '../../latex/images.mjs';
@@ -115,7 +116,7 @@ function registerImage(file, previousPath) {
 // Resolve a new raster before inserting it, so its first visible layout and
 // exported TeX use the same page-fitting size. Authored/replacement images keep
 // their existing dimensions; small images retain their natural size.
-export async function fittedImageAttributes(editor,file,{columns=1}={}) {
+export async function fittedImageAttributes(editor,file,{columns=1,position}={}) {
   const url=URL.createObjectURL(file),image=new Image();
   try{
     image.src=url;
@@ -128,18 +129,59 @@ export async function fittedImageAttributes(editor,file,{columns=1}={}) {
       'height:calc(var(--page-height,11in) - var(--page-margin-top,44.027mm) - var(--page-margin-bottom,42.070mm));';
     page.append(probe);
     const style=getComputedStyle(probe);
-    const height=parseFloat(style.height)-(parseFloat(style.marginTop)||0)-(parseFloat(style.marginBottom)||0)-
-      (parseFloat(getComputedStyle(editor.view.dom).lineHeight)||0);
+    const lineHeight=parseFloat(getComputedStyle(editor.view.dom).lineHeight)||0;
+    const height=parseFloat(style.height)-(parseFloat(style.marginTop)||0)-(parseFloat(style.marginBottom)||0)-lineHeight;
     probe.remove();
     // Match the grouping command's allowance for space between subfigures.
     const width=editor.view.dom.clientWidth*(columns>1?Math.min(.48,.94/columns):1);
     if(!(width>0&&height>0))return {};
-    const scale=Math.min(1,width/image.naturalWidth,height/image.naturalHeight);
+    let scale=Math.min(1,width/image.naturalWidth,height/image.naturalHeight);
+    if(position!=null && page.dataset.pagination==='pages'){
+      const used=heightBeforeImage(editor,page,position);
+      // A display stays with its preceding block. Allow a line plus its two skips.
+      const remaining=height-used-2*lineHeight;
+      // A small sliver at the foot of a sheet shouldn't turn a photo into a thumbnail.
+      if(remaining>=image.naturalHeight*scale/2)scale=Math.min(scale,remaining/image.naturalHeight);
+    }
     return scale<1?{width:(Math.floor(image.naturalWidth*scale*2.54/96*10000)/10000)+'cm'}:{};
   }catch{
     // Keep the asset and let the node's existing decode-error UI handle it.
     return {};
   }finally{URL.revokeObjectURL(url);}
+}
+
+function heightBeforeImage(editor,page,position){
+  const {view}=editor,$pos=view.state.doc.resolve(position);
+  const caret=view.coordsAtPos(position);
+  const sheet=[...page.querySelectorAll('.document-sheet')].find(element=>{
+    const rect=element.getBoundingClientRect();
+    return caret.top>=rect.top && caret.top<rect.bottom;
+  });
+  if(!sheet)return 0;
+  // An empty paragraph is replaced. Otherwise the current line remains above the image.
+  const line=$pos.parent.isTextblock && !$pos.parent.content.size ? caret.top : caret.bottom;
+  const origin=sheet.getBoundingClientRect().top;
+  return Math.max(0,Math.ceil((line-origin)/layoutScale(page)-parseFloat(getComputedStyle(page).paddingTop)));
+}
+
+function insertImages(editor,range,content){
+  editor.chain().focus().command(({tr})=>Boolean(closeHistory(tr)))
+    .insertContentAt(range,content).command(({tr})=>{
+      tr.setMeta('lineae-insert-image',true);
+      // A split paragraph already has a text cursor in its right half. At a
+      // block boundary Tiptap instead selects the last image for replacement.
+      const {node,$to}=tr.selection;
+      if(node?.type.name!=='documentImage'||node.attrs.path!==content.at(-1).attrs.path)return true;
+      const paragraph=editor.schema.nodes.paragraph;
+      if($to.nodeAfter?.type!==paragraph){
+        if(!$to.parent.canReplaceWith($to.index(),$to.index(),paragraph))return false;
+        tr.insert($to.pos,paragraph.create());
+      }
+      tr.setSelection(TextSelection.create(tr.doc,$to.pos+1));
+      return true;
+    }).run();
+  // A keystroke immediately after the picker closes must undo independently.
+  editor.view.dispatch(closeHistory(editor.state.tr));
 }
 
 export function installImageDrop(editor, paper) {
@@ -155,7 +197,8 @@ export function installImageDrop(editor, paper) {
     event.preventDefault(); event.stopPropagation();
     const documentBefore=editor.state.doc;
     const range={from:editor.state.selection.from,to:editor.state.selection.to};
-    const sizes=await Promise.all(files.map(file=>fittedImageAttributes(editor,file)));
+    const sizes=await Promise.all(files.map((file,index)=>
+      fittedImageAttributes(editor,file,{position:index===0?range.from:undefined})));
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     const extensions={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
     const content=files.map((file,index)=>{
@@ -163,7 +206,7 @@ export function installImageDrop(editor, paper) {
       remember(path,file);
       return {type:'documentImage',attrs:{path,...sizes[index]}};
     });
-    editor.chain().focus().command(({tr})=>Boolean(closeHistory(tr))).insertContentAt(range,content).run();
+    insertImages(editor,range,content);
   },true);
   paper.addEventListener('dragover',event=>{
     if(Array.from(event.dataTransfer?.items??[]).some(item=>item.kind==='file'&&rasterTypes.has(item.type)))event.preventDefault();
@@ -174,10 +217,11 @@ export function installImageDrop(editor, paper) {
     event.preventDefault();event.stopPropagation();
     const position=editor.view.posAtCoords({left:event.clientX,top:event.clientY})?.pos ?? editor.state.selection.from;
     const documentBefore=editor.state.doc;
-    const sizes=await Promise.all(files.map(file=>fittedImageAttributes(editor,file)));
+    const sizes=await Promise.all(files.map((file,index)=>
+      fittedImageAttributes(editor,file,{position:index===0?position:undefined})));
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     const content=files.map((file,index)=>({type:'documentImage',attrs:{path:registerImage(file),...sizes[index]}}));
-    editor.chain().focus().command(({tr})=>Boolean(closeHistory(tr))).insertContentAt(position,content).run();
+    insertImages(editor,position,content);
   },true);
 }
 
@@ -187,10 +231,10 @@ export function insertLocalImage(editor) {
   chooseImageFile(async file => {
     if (editor.state.doc !== documentBefore) return;
     if (!/^[\p{L}\p{N}_. -]+$/u.test(file.name)) return;
-    const size=await fittedImageAttributes(editor,file);
+    const size=await fittedImageAttributes(editor,file,{position:range.from});
     if(editor.isDestroyed||editor.state.doc!==documentBefore)return;
     const path = registerImage(file);
-    editor.chain().focus().command(({tr})=>Boolean(closeHistory(tr))).insertContentAt(range, {type:'documentImage',attrs:{path,...size}}).run();
+    insertImages(editor,range,[{type:'documentImage',attrs:{path,...size}}]);
   });
 }
 

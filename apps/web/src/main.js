@@ -1944,7 +1944,16 @@ const sourceWriteback=new Plugin({
     if(!prepared)return refuseStandaloneWriteback();
     // Authoring a new wrapper can require a package. Resolve only the
     // changed content, without regenerating the document or its title.
-    if(standalone && index<0 && !isHistoryTransaction(transaction) &&
+    if(standalone && transaction.getMeta('lineae-insert-image')){
+      const dependency=nativePackagePatch(text,'\\includegraphics');
+      if(dependency===false)return refuseStandaloneWriteback();
+      if(dependency){
+        prepared.changes.unshift(dependency);
+        prepared.draft=prepared.draft.slice(0,dependency.from)+dependency.insert+prepared.draft.slice(dependency.to);
+        prepared.projection=sourceProjection(prepared.draft,after);
+        if(!prepared.projection)return refuseStandaloneWriteback();
+      }
+    }else if(standalone && index<0 && !isHistoryTransaction(transaction) &&
        prepared.changes.some(c=>c.insert.includes('\\'))){
       const from=transaction.before.content.findDiffStart(transaction.doc.content);
       const to=transaction.before.content.findDiffEnd(transaction.doc.content).b;
@@ -2757,6 +2766,11 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   registerTheoremKinds(environmentDefinitions.theorems);
   let colors=activeEngine==='xelatex'?colorContext(context,environmentDefinitions.packages):null;
   const attrs={layoutPreamble:parsed.start,pageFurniture:readPageFurniture(parsed.start)};
+  // A new clock sample changes the root markup and remounts every formula.
+  // Pagination samples its own clock when it draws headers and footers.
+  const previous=editor.state.doc.attrs;
+  if(reconcile && previous.layoutPreamble===parsed.start && previous.pageFurniture?.clock)
+    attrs.pageFurniture.clock=previous.pageFurniture.clock;
   let target=richState?.doc;
   if(!target){
     const content=parsed.blocks.flatMap(block=>{
@@ -4063,7 +4077,7 @@ function editMathAtSelection() {
   const target=formulaAtSelection();
   const field=target && editor.view.nodeDOM(target.position)?.querySelector('math-field');
   if (!field) return false;
-  field.focus();
+  focusMathKeyboard(field);
   field.executeCommand('moveToMathfieldEnd');
   return true;
 }
@@ -7181,7 +7195,8 @@ async function editFormulaLabel() {
   const tr=editor.state.tr.setNodeMarkup(currentPosition,undefined,formulaLabelAttrs(current,updated));
   tr.setMeta('lineae-math-label',true);
   editor.view.dispatch(closeHistory(tr));
-  field?.focus();
+  // Focus the keyboard sink now so a subsequent click can cancel MathLive's deferred focus.
+  if(field?.isConnected)focusMathKeyboard(field);
 }
 groupButton(mathGroup,'equation label',editFormulaLabel);
 function runNativeMathToolbarCommand(command,fallback){

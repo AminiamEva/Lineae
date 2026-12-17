@@ -1,8 +1,11 @@
 const assert = require('node:assert/strict');
 
 module.exports = async function checkSourceReconciliation(context,url) {
-  const page = await context.newPage();
+  // Playwright's clock also affects future pages in the same browser context.
+  const isolated = await context.browser().newContext({locale:'en-US',viewport:{width:1280,height:1400}});
   try {
+    const page = await isolated.newPage();
+    await page.clock.setFixedTime(new Date('2026-12-16T12:00:59Z'));
     await page.goto(url);
     const original='\\documentclass{article}\r\n\\begin{document}\nFirst  paragraph. % first\r\n\r\n'+
       'Stable $\\frac12$ formula.\n\nRepeated text.\r\n\r\nRepeated text.\n\\end{document}% tail';
@@ -31,6 +34,8 @@ module.exports = async function checkSourceReconciliation(context,url) {
         }
       });
     });
+    // A minute boundary must not turn a body edit into a document attribute change.
+    await page.clock.setFixedTime(new Date('2026-12-16T12:01:00Z'));
     await codeReplace('First','Much longer first');
     await paper.getByText('Much longer first  paragraph.',{exact:true}).waitFor();
     await paper.evaluate(el=>{
@@ -92,5 +97,5 @@ module.exports = async function checkSourceReconciliation(context,url) {
     await page.keyboard.press('ControlOrMeta+z');
     assert.equal(await paper.getByText('Repeated text.V',{exact:true}).count(),0,
       'discarded Source preview did not evict an earlier Document undo event');
-  } finally {await page.close();}
+  } finally {await isolated.close();}
 };
