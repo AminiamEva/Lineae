@@ -37,6 +37,14 @@ test('a new wrapper and its next edits reuse the same authored paragraph and del
   assert.equal(projection.text,original);
   change(original.replace('changed','again'));
 });
+test('cutting across pages leaves a writable paragraph and keeps surrounding source',()=>{
+  const source=wrap('A\r\n\r\n\\newpage\r\n\r\nB');
+  const empty={type:'doc',content:[{type:'paragraph'}]};
+  const cut=prepareSourceTransaction(sourceProjection(source,doc(source)),empty);
+  assert.equal(cut?.draft,wrap('\r\n\r\n'));
+  const next=prepareSourceTransaction(cut.projection,doc(wrap('Next')));
+  assert.deepEqual(doc(next.draft),doc(wrap('Next')));
+});
 test('changing list labels preserves CRLF and the following edit',()=>{
   const source=wrap('\\begin{enumerate}\r\n\\item Alpha\r\n\\item Beta\r\n\\end{enumerate}');
   const model=doc(source),base=sourceProjection(source,model);

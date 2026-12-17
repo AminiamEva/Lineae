@@ -851,12 +851,21 @@ function proseRangeChanges(projection,old,first,left,added,options,same){
     }
     return changes;
   }
-  if([...old.slice(first,left),...added].some(n=>n.type!=='paragraph'))return null;
-  if(!added.length){
+  // Select All + Cut leaves one empty insertion point in ProseMirror.
+  if(!added.length || (first===0 && left===old.length && added.length===1 &&
+     typingGap(added[0]) && old.some(n=>n.type==='pageBreak'))){
     const changes=[];
     for(let index=first;index<left;index++){
       const block=projection.blocks.find(b=>b.index===index&&b.count===1);
       if(!block)return null;
+      // A cut can span several sheets. Only consume the exact page-break
+      // command, never adjacent comments, aliases or unowned source.
+      if(old[index].type==='pageBreak' && block.editable && block.raw.trim()===serialize(old[index]).trim()){
+        const from=block.from+block.raw.length-block.raw.trimStart().length;
+        changes.push({from,to:from+block.raw.trim().length,insert:''});
+        continue;
+      }
+      if(old[index].type!=='paragraph')return null;
       if(old[index].content?.length){
         const body=serialize(old[index]).slice(0,-2);
         const spelling=proseSpelling(block.raw,body,old[index].content);
@@ -888,6 +897,7 @@ function proseRangeChanges(projection,old,first,left,added,options,same){
     }
     return changes;
   }
+  if([...old.slice(first,left),...added].some(n=>n.type!=='paragraph'))return null;
   if(first===left){
     // A newly inserted paragraph owns an insertion point, never a neighbor's
     // source spelling or comments. Keep the existing bytes on both sides.
