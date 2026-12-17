@@ -1,6 +1,6 @@
 import {paragraphSpelling,mathSpelling,proseSpelling} from './source-spelling.mjs';
 import {sourceStructure} from '../../latex/source-structure.mjs';
-import {serialize} from './latex-codec.js';
+import {importBlocks,serialize} from './latex-codec.js';
 import {eolAt} from '../../latex/eol.mjs';
 
 export function textPatch(before, after) {
@@ -60,18 +60,25 @@ export function blockWhitespace(raw) {
 // Keep the command and its delimiter out of both neighbouring paragraphs.
 // Nested groups and commands in comments are handled by sourceStructure.
 function explicitParagraphs(block,nodes){
-  if(!block.raw.includes('\\par')||nodes.some(n=>n.type!=='paragraph'))return null;
+  if(!block.raw.includes('\\par'))return null;
   const breaks=[...sourceStructure(block.raw)].filter(t=>t.topLevel&&t.value==='\\par');
   if(breaks.length!==nodes.length-1)return null;
   let start=0;
   const owners=[];
   for(const [i,node] of nodes.entries()){
     const index=block.index+i,stop=breaks[i]?.index??block.raw.length;
-    const raw=block.raw.slice(start,stop),body=serialize(node).slice(0,-2);
+    const raw=block.raw.slice(start,stop),canonical=serialize(node);
     const placeholder=raw==='\\strut{}' && empty(node);
-    if(!placeholder && !proseSpelling(raw,body,node.content))return null;
+    // A paragraph can become a heading, list or table. Its preceding
+    // delimiter still belongs to the document, never to the new wrapper.
+    if(node.type==='paragraph'){
+      if(!placeholder && !proseSpelling(raw,canonical.slice(0,-2),node.content))return null;
+    }else{
+      const [parsed,...rest]=importBlocks(raw,{colors:block.colors});
+      if(rest.length||parsed?.type!==node.type||serialize(parsed)!==canonical)return null;
+    }
     owners.push({...block,from:block.from+start,to:block.from+stop,index,count:1,
-      raw,editable:placeholder || raw.trim()===body,snapshot:JSON.stringify([node])});
+      raw,editable:placeholder || (node.type!=='raw' && raw.trim()===canonical.trim()),snapshot:JSON.stringify([node])});
     if(!breaks[i])break;
     const delimiter=/^[ \t\r\n]+/.exec(block.raw.slice(breaks[i].end));
     if(!delimiter)return null;
@@ -87,10 +94,11 @@ function explicitParagraphs(block,nodes){
 // Every original byte remains owned by exactly one of the resulting blocks.
 export function splitEditableBoundaries(blocks,doc){
   return blocks.flatMap(block=>{
-    if(block.editable||block.count<2)return [block];
+    if(block.count<2)return [block];
     const nodes=doc.content.slice(block.index,block.index+block.count);
     const explicit=explicitParagraphs(block,nodes);
     if(explicit)return explicit;
+    if(block.editable)return [block];
     // Source-isolated tables are patched only as a whole-block unit when a
     // node's spelling needs mapping; verbatim boundaries around them stay
     // splittable so neighbouring prose remains editable.

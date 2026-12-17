@@ -190,7 +190,9 @@ export function applyDeclaration(state, step) {
   if (step.bold !== undefined) next.bold = step.bold;
   if (step.italic !== undefined) next.italic = step.italic;
   if (step.em) next.italic = !next.italic;
-  if (step.family) next.family = step.family === 'rm' ? null : step.family;
+  // Explicit roman type is an authored family selection. Inheriting the
+  // surrounding family instead would erase the declaration on re-import.
+  if (step.family) next.family = step.family;
   if (step.baseline !== undefined) next.baseline = step.baseline;
   else if ('size' in step || step.selectfont) next.baseline = null;
   return next;

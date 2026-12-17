@@ -1,6 +1,10 @@
+// MathLive placeholders belong to the live field, never to a TeX patch.
+export const withoutPlaceholders = latex => latex.replace(/\\placeholder\{[^{}]*\}/g, '');
+
 // TeX reads two adjacent dollar signs as a display opener. A space inside
 // empty inline dollar math produces no ink and keeps both delimiters editable.
 export function inlineMathBody(latex,delimiter) {
+  latex=withoutPlaceholders(latex);
   return latex==='' && (!delimiter || delimiter==='$') ? ' ' : latex;
 }
 

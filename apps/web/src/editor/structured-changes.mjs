@@ -96,7 +96,9 @@ function listSplice(raw,before,after){
   const pad=i=>/[ \t]*$/.exec(raw.slice(0,at(i)))[0];
   const eol=eolAt(raw,at(left));
   if(left===right){
-    const insert=b.slice(left,end).map(item=>serialize(item).trimEnd().replace(/\r?\n/g,eol)+eol+pad(left)).join('');
+    // Keep the separator after a new bare \item. It is part of the
+    // canonical list spelling when the next action splits the list.
+    const insert=b.slice(left,end).map(item=>serialize(item).replace(/[\r\n]+$/,'').replace(/\r?\n/g,eol)+eol+pad(left)).join('');
     return [{from:at(left),to:at(left),insert}];
   }
   if(left===end){
@@ -112,8 +114,9 @@ function listSplice(raw,before,after){
   if(right===left+1 && end===left+1 && old.length===1 && newer.length===1 &&
      old[0].type==='paragraph' && !old[0].content?.length && newer[0].type==='paragraph' &&
      newer[0].content?.length && raw.slice(at(left),at(right)).trim()==='\\item'){
-    const from=at(left)+'\\item'.length;
-    return [{from,to:from,insert:' '+serialize(newer[0]).trimEnd().replace(/\r?\n/g,eol)}];
+    const start=at(left)+'\\item'.length;
+    const from=start+/^[ \t]*/.exec(raw.slice(start))[0].length;
+    return [{from,to:from,insert:(from===start?' ':'')+serialize(newer[0]).trimEnd().replace(/\r?\n/g,eol)}];
   }
   if(!old||!newer)return null;
   const child=newer.at(-1),last=old.at(-1);

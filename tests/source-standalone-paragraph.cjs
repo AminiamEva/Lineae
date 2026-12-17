@@ -52,6 +52,15 @@ module.exports = async (context, url) => {
     // An accepted structure change must leave the *next* keystroke writable.
     // Check both the live document and the actual source after reopening.
     for(const [body,keys,expected] of [
+      ['A\\par\nText',['ControlOrMeta+Shift+7','a','Enter','b','Enter','Enter'],
+        /A\\par\n\\begin\{enumerate\}\s+\\item Texta\s+\\item b\s+\\end\{enumerate\}\s+xy/],
+      ['A\\par\nText',['ControlOrMeta+Alt+1','a','ControlOrMeta+Alt+0'],/A\\par\nTextaxy/],
+      ['Alpha \\emph{word} text',['ControlOrMeta+Shift+7','a','Enter','Enter'],
+        /\\item Alpha \\emph\{word\} texta\s+\\end\{enumerate\}\s+xy/],
+      ['Alpha \\emph{word} text',['ControlOrMeta+a','Backspace'],/\\begin\{document\}\s+xy\s+\\end\{document\}/],
+      ['Text',['Enter','>','Space','a','Enter','Enter'],/\\begin\{quote\}\s+a\s+\\end\{quote\}\s+xy/],
+      ['Text',['Enter','ControlOrMeta+Shift+8','a','Enter','b','Tab','c','Enter','Enter'],
+        /\\item a\s+\\begin\{itemize\}\s+\\item bc\s+\\end\{itemize\}\s+\\end\{itemize\}\s+xy/],
       ['\\unknown{keep}\n\nText',['Enter'],/\\unknown\{keep\}\s+Text\\par\s+xy/],
       ['Text',['Enter','1','.','Space','a','Enter','Enter'],/\\item a\s+\\end\{enumerate\}\s+xy/],
       ['\\unknown{keep}\n\nText',['Enter','1','.','Space','a','Enter','b','Enter','Enter'],

@@ -1,7 +1,7 @@
 import {parseDocument} from '../../latex/document.mjs';
 import {eolAt} from '../../latex/eol.mjs';
 import {importBlocks} from '../editor/latex-codec.js';
-import {sourceProjection,richSourceChanges} from '../editor/source-sync.js';
+import {sourceProjection,prepareSourceTransaction} from '../editor/source-sync.js';
 import {includeEdges,referenceTarget} from './include-operations.mjs';
 import {staticCommands} from '../../latex/source-structure.mjs';
 import {referenceFilePath} from './reference-paths.mjs';
@@ -15,11 +15,12 @@ export function splicePreamble(updated, oldPreamble, preamble) {
 }
 
 export function regionProjection(region,source,doc){
+  if(source.trim()||!(region.continuation||region.beforeReference))
+    return sourceProjection(source,doc,{fragment:true});
   const count=(source.match(/\r\n|\r|\n/g)??[]).length;
-  const empty=!source.trim()&&(region.continuation||region.beforeReference);
   const separated=source+region.eol.repeat(Math.max(0,2-count));
-  const emptyPrefix=empty?(region.continuation?separated:''):undefined;
-  const emptySuffix=empty?(region.beforeReference?(region.continuation?region.eol.repeat(2):separated):region.eol):undefined;
+  const emptyPrefix=region.continuation?separated:'';
+  const emptySuffix=region.beforeReference?(region.continuation?region.eol.repeat(2):separated):region.eol;
   return sourceProjection(source,doc,{fragment:true,emptyPrefix,emptySuffix});
 }
 
@@ -170,24 +171,17 @@ export function projectDocumentEdits(composition, doc, revised) {
     const source=original.slice(region.from,to);
     if(region.projection&&region.projection.text!==source)return null;
     const unchanged=JSON.stringify(next.content)===JSON.stringify(region.doc?.content);
-    const changes=unchanged&&!region.projection ? [] : richSourceChanges(region.projection,next,{editProse:true});
-    if(!changes)return null;
-    let edited=source,limit=source.length;
-    for(const change of changes.toSorted((a,b)=>b.from-a.from)){
-      if(change.from<0||change.to>limit||change.from>change.to)return null;
-      edited=edited.slice(0,change.from)+change.insert+edited.slice(change.to);
-      limit=change.from;
-    }
+    // The live region may share its nodes with the caller. Its serialized
+    // block snapshots remain authoritative even if the JSON mutated in place.
+    const result=unchanged && !region.projection ? {draft:source,projection:null} :
+      prepareSourceTransaction(region.projection,next,{project:(draft,doc)=>regionProjection(region,draft,doc)});
+    if(!result)return null;
+    const edited=result.draft;
     if(edited!==source)drafts.set(region.id,draft.slice(0,from)+edited+draft.slice(from+source.length));
     if(revised){
       // Shift later intervals in this file only. Rebuild the mapping of the
       // edited fragment, not all siblings or a flattened project document.
-      const updated={...region,from,to:from+edited.length,doc:next};
-      if(changes.length || !unchanged){
-        updated.projection=regionProjection(updated,edited,next);
-        if(!updated.projection)return null;
-      }
-      revised.push(updated);
+      revised.push({...region,from,to:from+edited.length,doc:next,projection:result.projection});
     }
   }
   return drafts;
