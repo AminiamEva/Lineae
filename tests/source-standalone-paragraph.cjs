@@ -176,6 +176,10 @@ module.exports = async (context, url) => {
     await fixed.dblclick();
     await first.locator('.inline-block-source .cm-content').waitFor();
     assert.equal(await first.locator('.inline-block-source .cm-content').innerText(),'\\mbox{fixed span}');
+    // Observe the paragraph after layout with the panel still open. Closing
+    // the panel first can hide an erroneous break on the following frame.
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await first.locator('.tex-paragraph-break').count(),0);
     await page.keyboard.press('Escape');
     await first.locator('.inline-block-source').waitFor({state:'detached'});
     // A programmatic attempt to overwrite the atom still triggers the

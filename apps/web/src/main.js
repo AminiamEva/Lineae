@@ -404,6 +404,7 @@ const Raw = Node.create({
     }
     const proof=document.createElement('span');
     const source=document.createElement('span');
+    if(node.isInline)source.dataset.rawInlineLabel='';
     // Preserve the direct children used by the existing specialized renderers.
     for(const child of [...dom.childNodes])if(child.nodeType===3){child.before(source);source.append(child);}
     proof.className='lua-atom-proof';
