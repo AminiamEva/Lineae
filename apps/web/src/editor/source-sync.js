@@ -37,6 +37,27 @@ function sourceBlock(node){
   return serialize(node);
 }
 
+// A visible text run need not have a writable TeX range. Keep the existing
+// rendering of such paragraphs, but expose the source editor from the start.
+// Containers, formula atoms and tables have their own partial edit maps.
+export function importEditorBlocks(raw,options){
+  const nodes=importBlocks(raw,options);
+  const [node]=nodes;
+  if(nodes.length!==1 || node.type!=='paragraph' || !node.content?.length ||
+     !node.content.every(child=>child.type==='text') || !raw.includes('\\'))return nodes;
+  const body=serialize(node).slice(0,-2);
+  const text=raw.slice(0,paragraphEnd(raw));
+  if(text.trim()===body.trim() || paragraphSpelling(text,body.trim(),nodes) ||
+     proseSpelling(text,body,node.content) || markedRuns(text.trim(),0,[],null,[],[],[]))return nodes;
+  return [{type:'raw',attrs:{source:raw,preview:node}}];
+}
+
+function paragraphEnd(raw){
+  if(!/\\par\s*$/.test(raw))return raw.length;
+  const at=raw.lastIndexOf('\\par');
+  return [...sourceStructure(raw)].some(t=>t.topLevel&&t.index===at&&t.value==='\\par')?at:raw.length;
+}
+
 function typingSpaces(node) {
   const child=node.content?.length===1 && node.content[0];
   return node.type==='paragraph' && child?.type==='text' && /^ +$/.test(child.text) &&
@@ -164,9 +185,9 @@ function projectBlocks(text, doc, options) {
   // A final top-level \par terminates the preceding paragraph. Keep it
   // outside the editable body, including when the next line is still empty.
   const editableBlocks=splitEditableBoundaries(blocks.flatMap(block=>{
-    if(block.count!==1 || !/\\par\s*$/.test(block.raw) || doc.content[block.index]?.type!=='paragraph')return [block];
-    const at=block.raw.lastIndexOf('\\par');
-    if(![...sourceStructure(block.raw)].some(t=>t.topLevel&&t.index===at&&t.value==='\\par'))return [block];
+    if(block.count!==1 || doc.content[block.index]?.type!=='paragraph')return [block];
+    const at=paragraphEnd(block.raw);
+    if(at===block.raw.length)return [block];
     const raw=block.raw.slice(0,at),to=block.from+at;
     const placeholder=raw==='\\strut{}' && typingGap(doc.content[block.index]);
     return [{...block,raw,to,editable:placeholder || raw.trim()===serialize(doc.content[block.index]).trim()},

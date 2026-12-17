@@ -1,7 +1,6 @@
 import {parseDocument} from '../../latex/document.mjs';
 import {eolAt} from '../../latex/eol.mjs';
-import {importBlocks} from '../editor/latex-codec.js';
-import {sourceProjection,prepareSourceTransaction} from '../editor/source-sync.js';
+import {importEditorBlocks,sourceProjection,prepareSourceTransaction} from '../editor/source-sync.js';
 import {includeEdges,referenceTarget} from './include-operations.mjs';
 import {staticCommands} from '../../latex/source-structure.mjs';
 import {referenceFilePath} from './reference-paths.mjs';
@@ -27,7 +26,7 @@ export function regionProjection(region,source,doc){
 function regionFor(text, from, to, file, key, continuation, beforeReference) {
   const source = text.slice(from,to);
   const document = parseDocument(source,{fragment:true});
-  const nodes = document?.blocks.flatMap(importBlocks) ?? [{type:'raw',attrs:{source}}];
+  const nodes = document?.blocks.flatMap(block=>importEditorBlocks(block)) ?? [{type:'raw',attrs:{source}}];
   if (!nodes.length) nodes.push({type:'paragraph'});
   const doc = {type:'doc',content:nodes};
   const region={key,id:file.id,path:file.path,from,to,doc,continuation,beforeReference,eol:eolAt(text,from)};

@@ -11,6 +11,45 @@ module.exports = async (context, url) => {
   try {
     await page.goto(url);
     await setIndentOnSave(page,false);
+    // Editing the title publishes TeX metadata, not a source import. Neither
+    // a view-only round trip nor undo should change ownership of the body.
+    const title=page.locator('#document-meta .doc-title');
+    await title.fill('Generated 50%');
+    await title.press('Control+Shift+j');
+    const body=page.locator('.ProseMirror').first();
+    await body.locator('p').last().click();
+    await page.keyboard.press('ControlOrMeta+z');
+    assert.equal(await title.textContent(),'');
+    await page.keyboard.press('ControlOrMeta+y');
+    assert.equal(await title.textContent(),'Generated 50%');
+    await body.locator('p').last().click();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('tail');
+    assert.equal(await body.locator('p').count(),3);
+    await page.locator('[data-source-mode=source]').click();
+    await page.locator('[data-source-mode=body]').click();
+    await body.locator('p').last().click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('replacement');
+    assert.equal(await body.evaluate(el=>el.editor.state.doc.textContent),'replacement');
+    await page.keyboard.press('ControlOrMeta+z');
+    assert.equal(await body.evaluate(el=>el.editor.state.doc.textContent),'tail');
+    await page.keyboard.press('ControlOrMeta+y');
+    await page.locator('[data-source-mode=source]').click();
+    const authored=await page.locator('.tex-code .cm-content').innerText();
+    assert.match(authored,/\\title\{Generated 50\\%\}/);
+    assert.match(authored,/\\maketitle\s+replacement\s+\\end\{document\}/);
+    const code=page.locator('.tex-code .cm-content');
+    await code.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(authored.replace('replacement','\\mbox{protected}\n\nEditable'));
+    await page.locator('[data-source-mode=body]').click();
+    assert.equal(await body.locator('[data-raw]').first().getAttribute('contenteditable'),'false');
+    await body.locator('p').last().click();
+    await page.keyboard.press(lineEnd);
+    await page.keyboard.insertText('!');
+    assert.equal(await body.locator('p').last().innerText(),'Editable!');
     for (const [name,first,eol] of [
       ['comment','Before. % keep-note\r\nNext.','\n'],
       ['box','Left \\mbox{fixed span} right.','\r\n'],
@@ -115,9 +154,18 @@ module.exports = async (context, url) => {
     await page.locator('#file').setInputFiles({name:'pending.tex',mimeType:'text/plain',buffer:Buffer.from(original)});
     await page.locator('[data-source-mode=body]').click();
     const first=page.locator('.ProseMirror p').first();
-    await first.click();
-    await page.keyboard.press(lineEnd);
-    await page.keyboard.insertText('X');
+    assert.equal(await first.getAttribute('contenteditable'),'false');
+    assert.ok(await first.locator('.lua-atom-edit').count());
+    await first.dblclick();
+    await first.locator('.inline-block-source .cm-content').waitFor();
+    await page.keyboard.press('Escape');
+    await first.locator('.inline-block-source').waitFor({state:'detached'});
+    // A programmatic attempt to overwrite the atom still triggers the
+    // existing data-loss protection, even without a DOM editing surface.
+    await page.locator('.ProseMirror').evaluate(el=>{
+      const {state,view}=el.editor;
+      view.dispatch(state.tr.delete(0,state.doc.firstChild.nodeSize));
+    });
     assert.equal(await first.innerText(),'Left fixed span right.');
     assert.match(await page.locator('#status').innerText(),/source|源码/i);
     // A follow-up document transaction from a plugin is outside the verified

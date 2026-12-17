@@ -67,7 +67,7 @@ import {rememberDocument,resolveRecentDocument} from './ui/recent-documents.mjs'
 import {installStartPage} from './ui/start-page.mjs';
 import {BreakableWord,installWordWrapping} from './editor/breakable-word.js';
 import {nativeParagraphIndex} from './editor/native-paragraph-index.js';
-import { prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
+import { importEditorBlocks, prepareSourceTransaction, sourceProjection, richSourceChanges, standaloneParagraphDraft, standaloneMathChanges, standaloneInlineInsertionSource, matchesParagraphGap } from './editor/source-sync.js';
 import { installSourceToolbar } from './editor/source-toolbar.js';
 import { createSourceWorkspace, createInlineSourceEditor } from './editor/source-workspace.js';
 import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
@@ -385,11 +385,20 @@ const TheoremReplay = Node.create({
 let inlineBlockEditor;
 const Raw = Node.create({
   name:'raw', group:'block', atom:true,
-  addAttributes:()=>({source:{default:''}}),
+  addAttributes:()=>({source:{default:''},preview:{default:null,rendered:false}}),
   addNodeView:()=>props=>{
     const picture=pictureNodeView(props);
     const {node,getPos}=props;
-    const dom=picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom;
+    const schema=node.type.schema;
+    const dom=node.attrs.preview
+      ? DOMSerializer.fromSchema(schema).serializeNode(schema.nodeFromJSON(node.attrs.preview))
+      : picture?.dom??DOMSerializer.renderSpec(document,node.type.spec.toDOM(node)).dom;
+    if(node.attrs.preview){
+      dom.dataset.raw='';
+      dom.dataset.rawSource=JSON.stringify(node.attrs.source);
+      dom.contentEditable='false';
+      dom.setAttribute('aria-readonly','true');
+    }
     const proof=document.createElement('span');
     const source=document.createElement('span');
     // Preserve the direct children used by the existing specialized renderers.
@@ -1649,6 +1658,7 @@ const sourceView = createSourceWorkspace({
   render: text => {
     if (projectFileKind === 'bib') return;
     if (editor.view.composing) return false;
+    if(documentAuthored && !syncPending && text===sourceModeEntry && editor.state.doc===sourceModeDoc)return;
     // Opening Split can request the preview that load() has just mounted.
     if (!projectExplorer?.active && !syncPending && text === importedSource &&
         projection?.text === text && importedSnapshot === JSON.stringify(editor.getJSON())) return;
@@ -1662,6 +1672,14 @@ const sourceView = createSourceWorkspace({
   metadata: () => ({name: filename, saved: savedSource}),
 });
 let sourceModeEntry,sourceModeCommits=[],sourceModeRedos=[];
+// A saved rich state can be restored after previewing source or closing a project.
+// Only remember ownership for those checkpoints, never by comparing TeX strings.
+const authoredStates=new WeakSet();
+function captureStandaloneState(){
+  const state=editor.state;
+  if(documentAuthored)authoredStates.add(state);
+  return state;
+}
 function checkpointLayoutMatches(checkpoint,expected){
   if(!checkpoint.owner||checkpoint.owner===projectExplorer?.model?.activeFileId)return true;
   const current=projectExplorer.model.file(checkpoint.owner).draft;
@@ -1669,6 +1687,7 @@ function checkpointLayoutMatches(checkpoint,expected){
 }
 function restoreRichSourceState(state,text) {
   mountDocumentFormulas(editor,()=>editor.view.updateState(state));
+  documentAuthored=authoredStates.has(state);
   importedSource=text;
   importedSnapshot=JSON.stringify(editor.getJSON());
 }
@@ -1723,7 +1742,7 @@ function redoDocument() {
   const checkpoint=sourceModeRedos.at(-1);
   if(!sourceView.hidden&&!(checkpoint?.owner&&checkpoint.sourceText===sourceView.value)){sourceView.redo();sourceView.flush();return true;}
   if(checkpoint && matchesCheckpointDocument(checkpoint,checkpoint.beforeDoc,checkpoint.beforePreamble,checkpoint.before)){
-    if(checkpoint.beforeState)checkpoint.beforeState=editor.state;
+    if(checkpoint.beforeState)checkpoint.beforeState=captureStandaloneState();
     sourceModeRedos.pop();sourceModeCommits.push(checkpoint);
     restoreSourceCheckpoint(checkpoint.after,checkpoint.owner,checkpoint.before,checkpoint.afterState);
     checkpoint.afterDoc=editor.state.doc;checkpoint.afterPreamble=documentParts.start;
@@ -1903,6 +1922,10 @@ const sourceWriteback=new Plugin({
       if(!valid)sourceView.error(t('请在对应文件的源码中修改此结构','Edit this structure in its source file'));
       return !!valid;
     }
+    // Title/layout commands can publish an exact TeX snapshot even for a
+    // blank sheet. That cache does not turn it into an imported document.
+    if(documentAuthored && sourceView.hidden && !projectExplorer?.active && !transaction.getMeta('standaloneParagraph'))
+      return !syncPending && transaction.before===state.doc;
     if(sourceView.hidden && !projectExplorer?.active && importedSource!==null && !syncPending && state===editor.state) {
       const depth=undoDepth(state);
       transaction.setMeta('standaloneHistoryOrigin',{depth,source:importedSource,snapshot:importedSnapshot,
@@ -2070,6 +2093,20 @@ editor.on('update', ({transaction}) => {
     return;
   }
   const storedLayout=editor.state.doc.attrs.layoutPreamble;
+  if(documentAuthored && sourceView.hidden && !projectExplorer?.active){
+    // ProseMirror owns both content and history here, including metadata
+    // undo. The normal exporter derives packages and explicit paragraph breaks.
+    importedSource=importedSnapshot=projection=verifiedRichSource=null;
+    if(typeof storedLayout==='string' && storedLayout!==transaction.before.attrs.layoutPreamble &&
+       storedLayout!==documentParts.start){
+      documentParts.start=storedLayout;
+      documentParts=parseDocument(source())??documentParts;
+      pageSetup=readPageSetup(storedLayout);
+      renderMeta();
+      applyPageSetup();
+    }
+    return;
+  }
   const preamble=typeof storedLayout==='string' && JSON.stringify(readPageSetup(storedLayout))!==JSON.stringify(readPageSetup(documentParts.start)) ? writePageSetup(documentParts.start,readPageSetup(storedLayout)) : documentParts.start;
   if (typeof preamble==='string' && preamble!==documentParts.start) {
     const previous=documentParts.start;
@@ -2449,6 +2486,8 @@ function updateDesktopTitle(){
   });
 }
 let documentGeneration=0;
+// The web editor starts with a blank sheet, without calling load().
+let documentAuthored=true;
 let importedSource=null;
 let importedSnapshot=null;
 let verifiedRichSource=null;
@@ -2504,6 +2543,10 @@ function applyMetadataEdit(before,edited) {
   if(projectDocument.composition)
     return editIncludeSource(text=>text===before?edited.draft:text,projectDocument.composition.rootId);
   if(!sourceView.hidden){sourceView.applyChanges([edited.change]);sourceView.flush();return true;}
+  // The first web sheet has no stored layout yet. Capture the real preamble
+  // before changing it, so undo restores both the header and the body.
+  if(documentAuthored && editor.state.doc.attrs.layoutPreamble===null)
+    editor.view.dispatch(editor.state.tr.setDocAttribute('layoutPreamble',documentParts.start).setMeta('addToHistory',false));
   const {state}=editor;
   const tr=state.tr.setDocAttribute('layoutPreamble',edited.preamble);
   if(edited.addMaketitle){
@@ -2518,6 +2561,10 @@ function applyMetadataEdit(before,edited) {
       }
     }
     tr.insert(position,editor.schema.nodes.layoutCommand.create({command:'\\maketitle'}));
+  }
+  if(documentAuthored && !projectExplorer?.active){
+    editor.view.dispatch(closeHistory(tr));
+    return editor.state.doc!==state.doc;
   }
   const projected=sourceProjection(edited.draft,tr.doc.toJSON());
   return Boolean(projected&&dispatchNativeParagraphChange(state,tr,before,edited.draft,edited.change,projected));
@@ -2774,7 +2821,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   let target=richState?.doc;
   if(!target){
     const content=parsed.blocks.flatMap(block=>{
-      const nodes=importBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
+      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
       colors=bodyColorContext(block,colors);
       return nodes;
     });
@@ -2806,6 +2853,7 @@ function load(text, markSaved = true, preserveSourceHistory = false,
     syncUndoButtons();
   }
   refreshReferences(paper,editor);syncTableAttributes();
+  documentAuthored=false;
   importedSource=text;importedSnapshot=JSON.stringify(editor.getJSON());
   if(markSaved) {savedSource=text;documentGeneration++;}
   if (markSaved) sourceView.reset(text);
@@ -2835,8 +2883,11 @@ function setSourceMode(active,{focus=true}={}) {
     const unchanged = returnedDraft?.doc === editor.state.doc && returnedDraft?.imported === importedSource && returnedDraft?.preamble === documentParts.start;
     sourceModeEntry=unchanged ? returnedDraft.text : source();
     projection=sourceProjection(sourceModeEntry,editor.getJSON(),{fragment:projectFileKind==='tex'});
+    // Restoring this checkpoint must not group subsequent replacements with
+    // typing from before the user left Document, even on a fast view switch.
+    if(!projectExplorer?.active)editor.view.dispatch(closeHistory(editor.state.tr));
     sourceModeDoc=editor.state.doc;
-    sourceModeState=projectExplorer?.active?null:editor.state;
+    sourceModeState=projectExplorer?.active?null:captureStandaloneState();
     sourceView.open(sourceModeEntry, true);
     sourceToolbar?.sourceTarget();
   } else {
@@ -3301,6 +3352,7 @@ async function approveDocumentReplacement(ask=true) {
 }
 function currentDocumentText(){return sourceView.hidden?source():sourceView.value;}
 function useBlankDocumentSource(){
+  documentAuthored=true;
   blankTitleGeneration=documentGeneration;
   titleContextCache=null;
   // A blank sheet has no authored bytes to round-trip. Let the regular
@@ -5447,7 +5499,7 @@ function replaceRawBlock(block,insert) {
   const draft=block.text.slice(0,block.from)+insert+block.text.slice(block.to);
   // Reparse the owning block so enclosing environments receive their updated source snapshot.
   const blockSource=block.text.slice(block.blockFrom,block.from)+insert+block.text.slice(block.to,block.blockTo);
-  const nodes=importBlocks(blockSource,block.options).map(value=>editor.schema.nodeFromJSON(value));
+  const nodes=importEditorBlocks(blockSource,block.options).map(value=>editor.schema.nodeFromJSON(value));
   const tr=state.tr.replaceWith(block.docFrom,block.docTo,nodes);
   // Replacing an enclosing container maps its entire interior to the end.
   // Keep a cursor in the edited child, or in an untouched sibling at the
@@ -5483,7 +5535,9 @@ function replaceRawBlock(block,insert) {
     return dispatchNativeProjectChange(state,tr,project,new Map([[file.id,draft]]));
   }
   const projected=sourceProjection(draft,tr.doc.toJSON(),{fragment:projectFileKind==='tex'});
-  return projected && dispatchNativeParagraphChange(state,tr,block.text,draft,{from:block.from,to:block.to,insert},projected);
+  if(!projected || !dispatchNativeParagraphChange(state,tr,block.text,draft,{from:block.from,to:block.to,insert},projected))return false;
+  documentAuthored=false;
+  return true;
 }
 async function openNativeSourceBlock(block,mode){
   if(!sourceView.hidden)return;
@@ -6593,7 +6647,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
     if (!standaloneSession) standaloneSession = {
       text:sourceView.hidden?source():sourceView.value, filename, fileHandle, savedSource, hasSavedFile,
       sourceVisible:!sourceView.hidden, sourceSession:sourceView.captureSession(), split:sourceView.split,
-      richState:editor.state,modeHistory:copyModeHistory(sourceModeEntry,sourceModeCommits,sourceModeRedos),
+      richState:captureStandaloneState(),sourceModeState,modeHistory:copyModeHistory(sourceModeEntry,sourceModeCommits,sourceModeRedos),
     };
   },
   open(file) {
@@ -6649,6 +6703,8 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
       // treating the same draft as a newly imported document.
       load(previous.text, false); savedSource = previous.savedSource;
       const history=readModeHistory(previous.modeHistory);
+      sourceModeState=previous.sourceModeState;
+      sourceModeDoc=sourceModeState?.doc;
       sourceModeEntry=history.entry;sourceModeCommits=history.commits;sourceModeRedos=history.redos;
       if(previous.sourceVisible && sourceView.hidden)sourceView.open(previous.text);
       sourceView.restoreSession(previous.sourceVisible ? previous.sourceSession : null, previous.text);
@@ -6662,7 +6718,7 @@ projectExplorer = installProjectExplorer({footer, problemsDock:sourceView.proble
           editor.state.doc.resolve(Math.min(anchor,max)),editor.state.doc.resolve(Math.min(head,max)))));
       } else {
         sourceView.close();
-        mountDocumentFormulas(editor,()=>editor.view.updateState(previous.richState));
+        restoreRichSourceState(previous.richState,previous.text);
       }
     }
 
