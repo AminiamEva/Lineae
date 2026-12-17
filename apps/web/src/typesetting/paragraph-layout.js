@@ -191,11 +191,14 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
     }else if(child.type.name==='hardBreak'){text+='\n';}
     else if(child.isInline){
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
+      // The live source editor is a full-width child of the atom. Only its
+      // printed label participates in TeX line breaking.
+      const ink=child.type.name==='rawInline'?dom?.querySelector('[data-raw-inline-label]')??dom:dom;
       const mathLayout=profile.engine==='xelatex'&&math&&!(options.cjkMath&&containsCjk(child.attrs.latex))
         ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize),options.mathFont):null;
       atoms.set(text.length,{from,kind:child.type.name,simpleMath:math&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,
         smallMath:smallTable&&math?child.attrs.latex:null,
-        width:dom?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});
+        width:ink?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});
       text+='\ufffc'.repeat(child.nodeSize);
     }
   });
