@@ -1012,6 +1012,7 @@ async function verifySelectionGeometry(page, paper, importSource) {
       'break-spaces','Backspace after Enter restores the TeX line breaks');
 
     await importSource('First $x$ end\n\nDestination');
+    await formula.click();
     await page.locator('.math-drag-handle').hover();
     await page.locator('.math-drag-handle').dragTo(paper.locator(':scope > p').last(),{targetPosition:{x:40,y:10}});
     assert.equal(await formula.count(),1,'Drag moves rather than duplicates formula');
@@ -2043,6 +2044,7 @@ A & B \\
     });
     const handleGap=handlePlace.fieldLeft-handlePlace.handleRight;
     assert.ok(handleGap>=1&&handleGap<=6,'Inline drag handle sits directly left of the formula: '+JSON.stringify(handlePlace));
+    await page.locator('math-field').click();
     await page.evaluate(()=>{
       const paragraph=document.querySelector('.math-drag-handle').closest('p');
       const sample=()=>{const box=paragraph.getBoundingClientRect();return [box.top,box.height];};

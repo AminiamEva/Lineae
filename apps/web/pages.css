@@ -980,12 +980,12 @@ math-field {
 .ProseMirror [data-math-view].ProseMirror-selectednode, .ProseMirror math-field:focus-within { outline:none; box-shadow:none; }
 .ProseMirror [data-math-view] { position:relative; }
 .math-drag-handle { display:inline-block; width:16px; font:16px/1 sans-serif; opacity:0; color:var(--lineae-muted); cursor:grab; user-select:none; vertical-align:middle; }
-[data-math-view]:hover .math-drag-handle,
-[data-math-view]:focus-within .math-drag-handle,
-[data-math-view].ProseMirror-selectednode .math-drag-handle { opacity:1; }
+.math-display:hover .math-drag-handle,
+[data-math-view]:is(:focus-within,.ProseMirror-selectednode) .math-drag-handle,
+.math-inline .math-drag-handle:active { opacity:1; visibility:visible; }
 .math-drag-handle:active { cursor:grabbing; }
 .math-display .math-drag-handle { position:absolute; left:0; top:50%; transform:translateY(-50%); }
-.math-inline .math-drag-handle { position:absolute!important; left:-2px!important; right:auto!important; top:50%!important; bottom:auto!important; transform:translate(-100%,-50%)!important; z-index:0!important; }
+.math-inline .math-drag-handle { visibility:hidden; position:absolute!important; left:-2px!important; right:auto!important; top:50%!important; bottom:auto!important; transform:translate(-100%,-50%)!important; z-index:0!important; }
 .editor-context-menu {
   position:fixed; z-index:30; width:max-content; min-width:min(220px,calc(100vw - 16px));
   max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); overflow:auto;

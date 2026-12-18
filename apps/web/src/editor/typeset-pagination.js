@@ -9,7 +9,7 @@ import {installMathFieldStyle} from './math-field-style.js';
 import {localEnvironmentRules,fullwidthBoundary,updateSavedBoxes} from './environment-layout.mjs';
 import {sourceStructure,standardOpaquePresentation} from '../../latex/source-structure.mjs';
 import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
-import {inkMetrics,installParagraphLayout,xeWrapInterruptionLines} from '../typesetting/paragraph-layout.js';
+import {hasInlineMath,inkMetrics,installParagraphLayout,xeWrapInterruptionLines} from '../typesetting/paragraph-layout.js';
 import {texDimension,xeDisplayParameters,xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {displayEnvironment} from '../../latex/math-environments.mjs';
 import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
@@ -1854,6 +1854,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     if(engineProfile.engine!=='xelatex'||mode!=='pages'||document.body.classList.contains('native-tex-hybrid')||
         event.target!==editable||!['insertText','insertCompositionText','deleteContentBackward','deleteContentForward'].includes(event.inputType)||
         $from.depth!==1||!$from.sameParent($to)||$from.parent.type.name!=='paragraph')return;
+    // Inline formulas rely on the measured line height while editing prose.
+    if(hasInlineMath($from.parent)){finishTyping();return;}
     typingPosition=$from.before();
     deferTypingLayout();
   },true);

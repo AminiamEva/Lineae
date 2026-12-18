@@ -12,6 +12,72 @@ const server=createServer(async(req,res)=>{
  try{res.setHeader('Content-Type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.otf':'font/otf'}[extname(path)]??'application/octet-stream');res.end(await readFile(path));}catch{res.writeHead(404).end();}
 });
 
+
+async function checkInlineMathEditing(page){
+ const source=['\\documentclass[12pt,fontset=fandol]{ctexart}','\\usepackage[textwidth=142pt]{geometry}',
+  '\\setlength{\\parindent}{0pt}','\\begin{document}',
+  '这是中文正文的排版位置$\\frac{x}{y}$，后续中文文字和排版测试。长段落仍须保持公式周围的标点与文本稳定。',
+  '', '下一段。','\\end{document}'].join('\n');
+ await page.locator('[data-source-mode=source]').click();
+ await page.locator('.cm-content').click();
+ await page.keyboard.press('ControlOrMeta+a');
+ await page.keyboard.insertText(source);
+ await page.locator('[data-source-mode=body]').click();
+ const paragraph=page.locator('.ProseMirror p[data-tex-paragraph]').filter({has:page.locator('.math-inline')});
+ const formula=paragraph.locator('.math-inline'),field=formula.locator('math-field');
+ const handle=formula.locator('.math-drag-handle');
+ await paragraph.waitFor();
+ await page.waitForFunction(()=>document.querySelector('.math-inline math-field')?._mathfield?.model);
+ await page.evaluate(()=>document.fonts.ready);
+ await paragraph.evaluate(node=>{
+  const editor=node.closest('.ProseMirror').editor,inline=node.querySelector('.math-inline');
+  const end=editor.state.doc.resolve(inline.getMathPosition()).end();
+  editor.commands.setTextSelection(end);
+  editor.view.focus();
+  const geometry=()=>{
+   const top=node.getBoundingClientRect().top;
+   return [node.querySelector('.math-inline').getBoundingClientRect().top-top,node.nextElementSibling.getBoundingClientRect().top-top];
+  };
+  const probe=window.inlineMathFrames={initial:geometry(),frames:[],recording:true};
+  const frame=()=>{
+   if(!probe.recording)return;
+   probe.frames.push(geometry());
+   requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+ });
+ await page.keyboard.insertText('文');
+ await page.waitForFunction(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent.includes('稳定。文'));
+ const {initial,frames}=await page.evaluate(async()=>{
+  for(let index=0;index<5;index++)await new Promise(requestAnimationFrame);
+  const probe=window.inlineMathFrames;
+  probe.recording=false;
+  delete window.inlineMathFrames;
+  return probe;
+ });
+ assert.ok(frames.every(frame=>frame.every((offset,index)=>Math.abs(offset-initial[index])<=2)),
+  'Typing at the end must not move the earlier formula or the following paragraph: '+JSON.stringify({initial,frames}));
+ assert.equal(await formula.getAttribute('data-latex'),'\\frac{x}{y}');
+
+ const visibility=()=>handle.evaluate(node=>getComputedStyle(node).visibility);
+ assert.equal(await visibility(),'hidden','An unselected formula handle is hidden');
+ await field.hover();
+ assert.equal(await visibility(),'hidden','Hovering does not select the formula');
+ await field.click();
+ assert.equal(await visibility(),'visible','Focus inside the formula reveals its handle');
+ await formula.evaluate(node=>{
+  const editor=node.closest('.ProseMirror').editor;
+  editor.view.focus();
+  editor.commands.setNodeSelection(node.getMathPosition());
+ });
+ assert.equal(await visibility(),'visible','Selecting a formula node reveals its handle');
+ await formula.evaluate(node=>{
+  const editor=node.closest('.ProseMirror').editor,pos=node.getMathPosition();
+  editor.commands.setTextSelection(pos+editor.state.doc.nodeAt(pos).nodeSize);
+ });
+ assert.equal(await visibility(),'hidden','Moving the text caret out hides the handle while the pointer is still over it');
+}
+
 (async()=>{
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({headless:true});
  try{
@@ -55,6 +121,7 @@ const server=createServer(async(req,res)=>{
  assert.equal(await page.locator('.math-inline').getAttribute('data-latex'),'x');
  await page.keyboard.press('ControlOrMeta+z');assert.equal(await page.evaluate(()=>document.querySelector('.ProseMirror').editor.state.doc.textContent),originalText);
  await cdp.detach();
+ await checkInlineMathEditing(page);
  assert.deepEqual(errors,[]);
  }finally{await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

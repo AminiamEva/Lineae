@@ -786,6 +786,9 @@ export function xeWrapInterruptionLines(element){
   if(element?.matches('pre[data-raw]')&&/^\s*\\begin\{verbatim\*?\}/.test(element.textContent))return 1;
   return 0;
 }
+export function hasInlineMath(node){
+  return node.content.content.some(child=>child.type.name==='math');
+}
 export function installParagraphLayout(editor,profile){
   const fontMetrics=createFontMeasurement(context,globalThis.document?.fonts,globalThis.document);
   const {measure}=fontMetrics;
@@ -865,14 +868,14 @@ export function installParagraphLayout(editor,profile){
     // The formula edit changes no document positions. Keeping the line decorations
     // until remeasurement prevents ProseMirror from remounting its active field.
     if(tr.getMeta('lineae-math-field-input')||tr.mapping.maps.every(map=>map===StepMap.empty))return mapped;
-    // Keep the mapped lines on screen for an in-paragraph text deletion.
-    // Removing the whole decoration set here paints a browser-wrapped caret
-    // between the delete and the next measured paragraph layout.
+    // Retain measured lines for text deletions and text edits beside MathLive.
+    // The next layout can replace all line geometry together.
     if(tr.steps.length===1){
       const step=tr.steps[0];
-      if(step instanceof ReplaceStep && step.from<step.to && !step.slice.size){
+      if(step instanceof ReplaceStep && step.slice.content.content.every(node=>node.isText)){
         const from=tr.before.resolve(step.from),to=tr.before.resolve(step.to);
         if(from.sameParent(to) && from.parent.type.name==='paragraph' &&
+            (!step.slice.size || hasInlineMath(from.parent)) &&
             from.parent.content.cut(from.parentOffset,to.parentOffset).content.every(node=>node.isText)){
           lastSignature='';
           return mapped;
