@@ -16,6 +16,7 @@ mod project;
 #[cfg(target_os = "windows")]
 mod project_checkpoints;
 mod project_storage;
+mod project_state;
 mod project_owners;
 #[cfg(target_os = "macos")]
 mod desktop_menu;

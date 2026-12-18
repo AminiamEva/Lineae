@@ -1,6 +1,6 @@
 export function reservedProjectEntry(name){
   name=name.toLowerCase();
-  return name.startsWith('.lineae-')||name==='~$lineae.lock';
+  return name==='.lineae'||name.startsWith('.lineae-')||(name.startsWith('~$')&&name.endsWith('.lock'));
 }
 
 /** Project paths use '/' and are relative to the project root, never OS paths. */

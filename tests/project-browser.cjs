@@ -230,7 +230,9 @@ async function clickOpenProject(page) {
     await writeFile(resolve(diskRoot,'paper.tex'),'\\documentclass{article}\n\\begin{document}\nPaper.\\input{sections/method}\n\\end{document}\n');
     await writeFile(resolve(diskRoot,'sections/method.tex'),'Method.\r\n');
     const checkpointStore=new Map();
-    const ownerPath=resolve(diskRoot,'~$Lineae.lock');
+    const information=resolve(diskRoot,'.lineae');
+    const ownerPath=resolve(information,'~$Lineae.lock');
+    const currentState=resolve(information,'project.json');
     let ownerSession=null;
     await page.exposeFunction('nativeOwnerClosed',()=>ownerSession===null);
     await page.exposeFunction('nativeInvoke',async(command,args={})=>{
@@ -240,6 +242,7 @@ async function clickOpenProject(page) {
         assert.equal(args.root,diskRoot);
         if(args.open){
           ownerSession=args.session;
+          await mkdir(information,{recursive:true});
           await writeFile(ownerPath,'Lineae owner\n');
         }else if(ownerSession===args.session){
           await require('node:fs/promises').unlink(ownerPath);
@@ -249,7 +252,14 @@ async function clickOpenProject(page) {
       }
       assert.equal(command,'project_operation');assert.equal(args.root,diskRoot);
       const target=path=>{const result=resolve(diskRoot,path);assert.ok(result.startsWith(diskRoot+require('node:path').sep));return result;};
-      if(args.operation==='checkpoint'){checkpointStore.set(args.target,Buffer.from(args.bytes));return {};}
+      if(args.operation==='checkpoint'){
+        const state=JSON.parse(Buffer.from(args.bytes));
+        const {drafts,...metadata}=state;
+        if(drafts.length)checkpointStore.set(args.target,Buffer.from(args.bytes));else checkpointStore.delete(args.target);
+        await mkdir(information,{recursive:true});
+        await writeFile(currentState,JSON.stringify({metadata,drafts:[...checkpointStore.keys()]}));
+        return {};
+      }
       if(args.operation==='load_state'){
         let state={files:{},drafts:[]};const versions=[];
         for(const [id,raw] of checkpointStore){state=JSON.parse(raw);if(state.drafts.length)versions.push({id,drafts:state.drafts,expected:Array.from(raw)});}
@@ -258,7 +268,7 @@ async function clickOpenProject(page) {
       if(args.operation==='ack_checkpoint'){assert.deepEqual(Array.from(checkpointStore.get(args.target)),args.expected);checkpointStore.delete(args.target);return {};}
       if(args.operation==='list'){
         const entries=[];
-        async function visit(path=''){for(const entry of await readdir(resolve(diskRoot,path),{withFileTypes:true})){if(entry.name==='~$Lineae.lock'||entry.name.startsWith('.lineae-'))continue;const name=path?path+'/'+entry.name:entry.name;entries.push({path:name,kind:entry.isDirectory()?'directory':'file'});if(entry.isDirectory())await visit(name);}}
+        async function visit(path=''){for(const entry of await readdir(resolve(diskRoot,path),{withFileTypes:true})){if(entry.name==='.lineae'||entry.name.startsWith('.lineae-'))continue;const name=path?path+'/'+entry.name:entry.name;entries.push({path:name,kind:entry.isDirectory()?'directory':'file'});if(entry.isDirectory())await visit(name);}}
         await visit();return {entries,bytes:[]};
       }
       if(args.operation==='read')return {bytes:Array.from(await readFile(target(args.path)))};
@@ -326,12 +336,15 @@ async function clickOpenProject(page) {
     await page.locator('#project-save').click();
     await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('changed on disk'));
     assert.equal(await readFile(resolve(diskRoot,'destination/final.tex'),'utf8'),'external after interruption');
-    assert.deepEqual((await readdir(diskRoot)).filter(name=>name.startsWith('~$')||name.startsWith('.lineae-')),['~$Lineae.lock']);
+    assert.deepEqual((await readdir(diskRoot)).filter(name=>name.startsWith('~$')||name.startsWith('.lineae')),['.lineae']);
+    assert.deepEqual((await readdir(information)).sort(),['project.json','~$Lineae.lock']);
     await page.locator('#project-close').click();
     await confirmation.locator('[data-save-choice=discard]').click();
     await page.waitForFunction(()=>window.nativeOwnerClosed());
     await assert.rejects(stat(ownerPath),{code:'ENOENT'});
-    console.log('PASS: one project owner file, removed on close; no recovery files in the document directory');
+    assert.deepEqual(await readdir(information),['project.json']);
+    assert.deepEqual(JSON.parse(await readFile(currentState,'utf8')).drafts,[]);
+    console.log('PASS: only current project information remains after releasing the owner file');
     console.log('PASS: draft checkpoint survives fresh page instance, restore confirmation and external-change conflict protection');
     console.log('PASS: native bridge contract + real Windows disk UI rename/move, no-main.tex detection, unsaved draft retention, save at moved path');
     console.log('PASS: native OPFS project lifecycle, hidden tree, toggle placement, drafts, Split, byte-exact mixed EOL save, conflict protection, reopen, four viewport layouts');

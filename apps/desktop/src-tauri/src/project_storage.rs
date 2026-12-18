@@ -7,16 +7,18 @@ use tauri::{AppHandle, Manager};
 
 // The path identifies a project within this installation. Keeping its exact
 // spelling beside the hash prevents a collision from mixing two recovery stores.
+pub(super) fn path_hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf29ce484222325u64, |hash, byte|
+        (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3))
+}
+
+pub(super) fn location(base: &Path, project: &Path) -> PathBuf {
+    base.join(format!("{:016x}", path_hash(project.as_os_str().as_encoded_bytes())))
+}
+
 pub(super) fn directory(base: &Path, project: &Path) -> Result<PathBuf, String> {
+    let directory = location(base, project);
     let project = project.to_str().ok_or("Non-UTF-8 project root")?;
-    #[cfg(target_os = "windows")]
-    let project = project.to_lowercase();
-    let mut hash = 0xcbf29ce484222325u64;
-    for byte in project.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    let directory = base.join(format!("{hash:016x}"));
     let mut builder=fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

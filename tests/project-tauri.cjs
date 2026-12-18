@@ -49,7 +49,8 @@ async function edit(path,text){await page.locator(`[data-path="${path}"]`).click
  });}
  for(let n=0;n<100 && !await journalReady();n++)await new Promise(done=>setTimeout(done,100));
  assert.ok(await journalReady());
- assert.deepEqual((await fs.readdir(fixture)).filter(name=>name.startsWith('~$')||name.startsWith('.lineae-')),['~$Lineae.lock']);
+ assert.deepEqual((await fs.readdir(fixture)).filter(name=>name.startsWith('~$')||name.startsWith('.lineae')),['.lineae']);
+ assert.deepEqual((await fs.readdir(resolve(fixture,'.lineae'))).sort(),['project.json','~$Lineae.lock']);
  const killedPid=child.pid;execFileSync('taskkill',['/PID',String(killedPid),'/T','/F']);await new Promise(done=>setTimeout(done,1000));
  browser=null;await fs.writeFile(resolve(fixture,'sections/method.tex'),'external editor changed after kill');
  await start();
