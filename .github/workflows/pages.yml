@@ -92,3 +92,4 @@ jobs:
       windows: false
       linux: true
       editor_regressions: false
+      pages_artifact: true

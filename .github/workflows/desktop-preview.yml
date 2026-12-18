@@ -54,13 +54,14 @@ jobs:
           name: lineae-desktop-${{ github.sha }}
           path: artifacts/windows
       - name: Publish the verified two-device preview
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version || needs.build.outputs.version }}
           PUBLISH_PREVIEW: "true"
         run: bash apps/desktop/scripts/publish-preview.sh
-      - name: Preserve the verified publication bundle
-        if: ${{ always() && hashFiles('artifacts/preview/SHA256SUMS') != '' }}
+      - name: Preserve the verified bundle for recovery
+        if: ${{ always() && steps.publish.outcome != 'success' && hashFiles('artifacts/preview/SHA256SUMS') != '' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: lineae-verified-preview-${{ github.sha }}

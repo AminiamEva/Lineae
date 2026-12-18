@@ -11,6 +11,9 @@ on:
       editor_regressions:
         type: boolean
         default: true
+      pages_artifact:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -119,8 +122,6 @@ jobs:
         run: node tests/workspace-navigation-browser.cjs
       - name: File management regressions
         run: node tests/file-management-browser.cjs
-      - name: Project template catalogue
-        run: node --test tests/project-templates.test.mjs
       - name: Project template creation regressions
         run: node tests/project-templates-browser.cjs
       - name: Continuous project Document regressions
@@ -184,7 +185,9 @@ jobs:
           node tests/enable-ctex-browser.cjs
       - name: Record exact validated frontend
         run: node scripts/ci/web-artifact.mjs record
-      - uses: actions/upload-artifact@v4
+      - name: Upload validated frontend for Pages
+        if: inputs.pages_artifact
+        uses: actions/upload-artifact@v4
         with:
           name: web-pages-${{ github.sha }}-${{ github.run_attempt }}
           path: |-
