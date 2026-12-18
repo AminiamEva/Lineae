@@ -141,18 +141,20 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     const seeded=createNew && next.files.size>initialFileCount;
     let recoveryNotice='';
     try {
-      const recovery=await recoveryOffers(next.recoveryVersions,next.storage,adapter.root);
+      const recovery=await recoveryOffers(next.recoveryVersions,adapter.skipRecovery ? null : next.storage,adapter.root);
       for(const group of recovery.versions){
         const [version]=group.versions;
         const detail=version.drafts.map(draft=>`${draft.path}: ${draft.draft.length} ${t('字符','characters')} · ${next.files.get(draft.path)?.saved===draft.saved?t('磁盘未变','unchanged on disk'):t('磁盘已变或缺失','changed or missing')}\n${draft.draft.slice(0,160)}`).join('\n\n');
         if(!confirm(t('恢复版本','Restore version')+' '+version.id+t('？同名草稿会替换当前编辑器草稿。取消会跳过此版本，草稿仍保留。','? Drafts with the same name replace the editor draft. Cancel skips this version and keeps its draft.')+'\n'+detail)){
-          recovery.skip(group.digest);
+          if (adapter.skipRecovery) {
+            for (const duplicate of group.versions) await adapter.skipRecovery(duplicate);
+          } else recovery.skip(group.digest);
           continue;
         }
         next.restoreDrafts(version.drafts);next.diskRecovery=[];next.checkpoint();await next.pendingCheckpoint;
         if(next.persistenceError)throw new Error(next.persistenceError);
         for(const duplicate of group.versions) await adapter.acknowledge(duplicate);
-        recoveryNotice=t('已恢复选择的版本；原检查点已归档','Selected checkpoint restored and archived');
+        recoveryNotice=t('已恢复所选草稿','Selected draft restored');
       }
       const drafts=next.diskRecovery.length?next.diskRecovery:adapter.loadState?[]:next.recovery?.read() ?? [];
       const summary=drafts.map(draft=>`${draft.path}: ${draft.draft.length} ${t('字符','characters')} · ${next.files.get(draft.path)?.saved===draft.saved?t('磁盘未变','unchanged'):t('磁盘已变或缺失','changed or missing')}`).join('\n');
@@ -170,7 +172,16 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     } else if (sessions.text()!==standaloneBefore && !await sessions.approveOpen(newOrOpen)) return;
     sessions.ensureIdle();
     if (!sessions.canOpen()) return;
-    sessions.begin();
+    await adapter.claimOwner?.();
+    let started=false;
+    try {
+      sessions.ensureIdle();
+      if (!sessions.canOpen()) return;
+      sessions.begin();
+      started=true;
+    } finally {
+      if (!started) await adapter.releaseOwner?.();
+    }
     if(previous)clearDraftCheckpoint(previous);
     project = next; expanded.clear(); title.textContent = adapter.name ?? adapter.handle?.name ?? t('工程','Project');
     treeView.invalidate();
@@ -179,6 +190,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if(recoveryNotice){message.textContent=recoveryNotice;sessions.error(recoveryNotice);}
     if(next.persistenceError){message.textContent=next.persistenceError;sessions.error(next.persistenceError);}
     sessions.opened?.(adapter);
+    if(previous)await releaseOwner(previous);
     return seeded;
   }
   async function save({automatic=false}={}) {
@@ -226,11 +238,19 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   async function close(beforeCommit) {
     sessions.ensureIdle();
     if (!await approveClose(beforeCommit)) return false;
-    clearDraftCheckpoint(project);
+    const closing=project;
+    clearDraftCheckpoint(closing);
     project = null; switching = true;
     try { sessions.end(); } finally { switching = false; }
     search?.hide(false);
-    visible(false); render(); return true;
+    visible(false); render();
+    await releaseOwner(closing);
+    return true;
+  }
+  async function releaseOwner(closing){
+    if(!closing.adapter.releaseOwner)return;
+    await closing.pendingCheckpoint;
+    await closing.adapter.releaseOwner();
   }
   function clearDraftCheckpoint(closing){
     closing.recovery?.storage.removeItem(closing.recovery.key);

@@ -6,8 +6,7 @@
 //! atomic exchange and retain the displaced inode; a late external change therefore
 //! produces an explicit conflict with a recovery location, never lost bytes.
 //! Removal is an archival rename, never recursive unlink. Recovery material is
-//! deliberately not garbage-collected: deleting it safely needs a separate,
-//! user-confirmed retention policy.
+//! kept in application storage with the transaction journal.
 use cap_std::fs::Dir;
 use rustix::fs::{self, FlockOperation, Mode, OFlags, RenameFlags};
 use serde::{Deserialize, Serialize};
@@ -24,6 +23,73 @@ use tauri_plugin_dialog::DialogExt;
 
 #[derive(Default)]
 pub struct ProjectRoots(Mutex<HashMap<PathBuf, Dir>>);
+
+pub(super) struct OwnerFile {
+    root: Dir,
+    name: String,
+    file: File,
+}
+
+pub(super) fn open_owner(roots: &ProjectRoots, root: &Path) -> Result<Option<OwnerFile>, String> {
+    let roots = roots.0.lock().map_err(error)?;
+    let root = roots.get(root).ok_or("Project was not selected through a native dialog")?;
+    claim_owner(&information_directory(root)?, super::project_owners::NAME)
+}
+
+pub(super) fn open_directory_owner(root: &Path, name: &str) -> Result<Option<OwnerFile>, String> {
+    claim_owner(&open_project_root(root)?, name)
+}
+
+fn claim_owner(root: &Dir, name: &str) -> Result<Option<OwnerFile>, String> {
+    use super::project_owners::CONTENT;
+    let _lock = ProjectLock::acquire(root)?;
+    let read = || fs::openat(root, name, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty());
+    for _ in 0..2 {
+        let mut file = File::from(match read() {
+            Ok(file) => file,
+            Err(rustix::io::Errno::NOENT) => {
+                let fd = match fs::openat(root, name, OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW
+                    | OFlags::CLOEXEC, Mode::RUSR | Mode::WUSR | Mode::RGRP | Mode::ROTH) {
+                    Ok(fd) => fd,
+                    Err(rustix::io::Errno::ACCESS | rustix::io::Errno::PERM | rustix::io::Errno::ROFS) => return Ok(None),
+                    Err(e) => return Err(error(e)),
+                };
+                let mut marker = File::from(fd);
+                marker.write_all(CONTENT).and_then(|_| marker.sync_all()).map_err(error)?;
+                drop(marker);
+                read().map_err(error)?
+            }
+            Err(rustix::io::Errno::ACCESS | rustix::io::Errno::LOOP) => return Ok(None),
+            Err(e) => return Err(error(e)),
+        });
+        let meta = file.metadata().map_err(error)?;
+        let mut raw = vec![0; CONTENT.len()];
+        if !meta.is_file() || meta.len() != CONTENT.len() as u64 || file.read_exact(&mut raw).is_err() || raw != CONTENT {
+            return Ok(None);
+        }
+        if fs::flock(&file, FlockOperation::NonBlockingLockShared).is_err() { continue; }
+        let held = fs::fstat(&file).map_err(error)?;
+        match fs::statat(root, name, fs::AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(current) if (held.st_dev, held.st_ino) == (current.st_dev, current.st_ino) => {
+                return Ok(Some(OwnerFile { root: root.try_clone().map_err(error)?, name: name.to_owned(), file }));
+            }
+            Ok(_) | Err(rustix::io::Errno::NOENT) => continue,
+            Err(e) => return Err(error(e)),
+        }
+    }
+    Ok(None)
+}
+
+impl Drop for OwnerFile {
+    fn drop(&mut self) {
+        if fs::flock(&self.file, FlockOperation::NonBlockingLockExclusive).is_err() { return; }
+        let Ok(held) = fs::fstat(&self.file) else { return; };
+        let Ok(current) = fs::statat(&self.root, &self.name, fs::AtFlags::SYMLINK_NOFOLLOW) else { return; };
+        if (held.st_dev, held.st_ino) == (current.st_dev, current.st_ino) {
+            let _ = fs::unlinkat(&self.root, &self.name, fs::AtFlags::empty());
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 pub struct Entry {
@@ -56,7 +122,7 @@ fn error(error: impl std::fmt::Display) -> String {
 
 fn reserved_metadata(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    name == ".lineae" || name.starts_with(".lineae-")
+    name == ".lineae" || name.starts_with(".lineae-") || super::project_owners::is_owner_file(&name)
 }
 
 fn valid_component(name: &str) -> bool {
@@ -265,16 +331,44 @@ fn baseline(
     Ok(requested)
 }
 
-// Persist intent before mutation. Retain both this manifest and the displaced
-// object indefinitely; neither a crash nor a late external writer can make us
-// unlink somebody else's replacement as part of temporary-file cleanup.
-fn journal(root: &Dir, id: &str, value: Value) -> Result<(), String> {
-    create_file(root, &format!(".lineae-journal-{id}.json"), &serde_json::to_vec(&value).map_err(error)?)?;
-    fs::fsync(root).map_err(error)
+fn journal(recovery: &Dir, id: &str, value: Value) -> Result<(), String> {
+    create_file(recovery, &format!(".lineae-journal-{id}.json"), &serde_json::to_vec(&value).map_err(error)?)?;
+    fs::fsync(recovery).map_err(error)
+}
+
+// Atomic publication requires staging on the destination volume. The app
+// store is preferred, including for the displaced contents after a swap.
+fn recovery_staging<'a>(directory: &'a Dir, recovery: &'a Dir) -> Result<&'a Dir, String> {
+    Ok(if fs::fstat(directory).map_err(error)?.st_dev == fs::fstat(recovery).map_err(error)?.st_dev {
+        recovery
+    } else {
+        directory
+    })
+}
+
+fn archive_displaced(staging: &Dir, recovery: &Dir, name: &str) -> Result<(), String> {
+    if std::ptr::eq(staging, recovery) { return Ok(()); }
+    let (file, bytes) = read_file(staging, name)?;
+    let archived = create_file(recovery, name, &bytes)?;
+    archived.set_permissions(file.metadata().map_err(error)?.permissions()).map_err(error)?;
+    archived.sync_all().map_err(error)?;
+    fs::fsync(recovery).map_err(error)?;
+    unlink_checked(staging, name, &file, &bytes)
+}
+
+fn unlink_checked(directory: &Dir, name: &str, file: &File, bytes: &[u8]) -> Result<(), String> {
+    let held = fs::fstat(file).map_err(error)?;
+    let current = fs::statat(directory, name, fs::AtFlags::SYMLINK_NOFOLLOW).map_err(error)?;
+    if (held.st_dev, held.st_ino) != (current.st_dev, current.st_ino) || read_file(directory, name)?.1 != bytes {
+        return Err("Displaced file changed; retained for recovery".into());
+    }
+    fs::unlinkat(directory, name, fs::AtFlags::empty()).map_err(error)?;
+    fs::fsync(directory).map_err(error)
 }
 
 fn write(
     root: &Dir,
+    recovery: &Dir,
     directory: &Dir,
     name: &str,
     path: &str,
@@ -315,21 +409,24 @@ fn write(
     }
     let id = nonce();
     let backup = format!(".lineae-save-{id}");
-    // Keep recovery objects at the project root, not inside editable subtrees:
-    // otherwise our own metadata would make future subtree manifests inexact.
-    let staged = create_file(root, &backup, bytes)?;
+    let staging = recovery_staging(directory, recovery)?;
+    let staged = create_file(staging, &backup, bytes)?;
     staged.set_permissions(metadata.permissions()).map_err(error)?;
     staged.sync_all().map_err(error)?;
-    journal(root, &id, json!({
+    journal(recovery, &id, json!({
         "operation":"write", "path":path, "backup":backup,
+        "localStaging": !std::ptr::eq(staging, recovery),
         "note":"Before commit backup contains proposed bytes; after commit it contains displaced bytes"
     }))?;
-    fs::fsync(directory).map_err(error)?;
-    fs::renameat_with(root, &backup, directory, name, RenameFlags::EXCHANGE).map_err(error)?;
+    fs::fsync(staging).map_err(error)?;
+    if let Err(e) = fs::renameat_with(staging, &backup, directory, name, RenameFlags::EXCHANGE) {
+        archive_displaced(staging, recovery, &backup).map_err(|archive_error| format!("Save failed: {e}; staging retained as {backup}: {archive_error}"))?;
+        return Err(error(e));
+    }
     // Do not attempt rollback: another editor may already have replaced target.
     // Returning an error keeps the frontend's old baseline/draft intact.
     let checked = (|| {
-        let (displaced, actual) = read_file(root, &backup)?;
+        let (displaced, actual) = read_file(staging, &backup)?;
         use std::os::unix::fs::MetadataExt;
         let displaced = displaced.metadata().map_err(error)?;
         if displaced.dev() != metadata.dev() || displaced.ino() != metadata.ino() || actual != expected {
@@ -341,17 +438,25 @@ fn write(
         if published.dev() != staged.dev() || published.ino() != staged.ino() || actual != bytes {
             return Err("File changed immediately after atomic save".into());
         }
-        fs::fsync(root).and_then(|_| fs::fsync(directory)).map_err(error)
+        fs::fsync(staging).and_then(|_| fs::fsync(directory)).map_err(error)
     })();
-    checked.map_err(|e| format!(
-        "Save committed but requires review: {e}; displaced entry retained at project root as {backup}. Reload {path} before saving again"
-    ))
+    match checked.and_then(|()| unlink_checked(staging, &backup, &original, expected)) {
+        Ok(()) => {
+            recovery.remove_file(&format!(".lineae-journal-{id}.json")).map_err(error)?;
+            fs::fsync(recovery).map_err(error)
+        }
+        Err(e) => match archive_displaced(staging, recovery, &backup) {
+            Ok(()) => Err(format!("Save committed but requires review: {e}; displaced entry retained in app recovery as {backup}. Reload {path} before saving again")),
+            Err(archival) => Err(format!("Save committed but recovery needs review: {e}; {archival}; displaced entry retained as {backup}. Reload {path} before saving again")),
+        }
+    }
 }
 
-pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>, expect_missing: bool) -> Result<(), String> {
+pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>, expect_missing: bool, data: &Path) -> Result<(), String> {
     let directory = open_project_root(path.parent().ok_or("The selected file has no parent directory")?)?;
     let name = path.file_name().and_then(|name| name.to_str()).ok_or("Invalid filename")?;
     let _guard = ProjectLock::acquire(&directory)?;
+    let recovery = open_project_root(&super::project_storage::directory(data, path)?)?;
     match directory.symlink_metadata(name) {
         Ok(_) if expect_missing => Err("File changed on disk".into()),
         Ok(_) => {
@@ -363,18 +468,19 @@ pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]
                     &current
                 }
             };
-            write(&directory, &directory, name, name, bytes, expected)
+            write(&directory, &recovery, &directory, name, name, bytes, expected)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && expected.is_some() => {
             Err("File changed on disk".into())
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let stage = format!(".lineae-save-{}", nonce());
-            let staged = create_file(&directory, &stage, bytes)?;
+            let staging = recovery_staging(&directory, &recovery)?;
+            let staged = create_file(staging, &stage, bytes)?;
             drop(staged);
-            let publish = fs::renameat_with(&directory, &stage, &directory, name, RenameFlags::NOREPLACE);
+            let publish = fs::renameat_with(staging, &stage, &directory, name, RenameFlags::NOREPLACE);
             if publish.is_err() {
-                let _ = directory.remove_file(&stage);
+                let _ = staging.remove_file(&stage);
             }
             publish.map_err(|err| if err==rustix::io::Errno::EXIST {"File changed on disk".into()} else {error(err)})?;
             fs::fsync(&directory).map_err(error)
@@ -384,7 +490,7 @@ pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]
 }
 
 fn remove(
-    root: &Dir,
+    recovery: &Dir,
     directory: &Dir,
     name: &str,
     path: &str,
@@ -394,19 +500,61 @@ fn remove(
     let requested = baseline(directory, name, path, manifest, expected)?;
     let id = nonce();
     let archive = format!(".lineae-trash-{id}");
-    journal(root, &id, json!({"operation":"remove","path":path,"backup":archive}))?;
-    fs::renameat_with(directory, name, root, &archive, RenameFlags::NOREPLACE).map_err(error)?;
-    if snapshot(root, &archive, path).as_ref().ok() != Some(&requested) {
+    let staging = recovery_staging(directory, recovery)?;
+    journal(recovery, &id, json!({"operation":"remove","path":path,"backup":archive,
+        "localStaging": !std::ptr::eq(staging, recovery)}))?;
+    fs::renameat_with(directory, name, staging, &archive, RenameFlags::NOREPLACE).map_err(error)?;
+    if snapshot(staging, &archive, path).as_ref().ok() != Some(&requested) {
         // Restoration is also exclusive: never clobber an external replacement.
-        let restored = fs::renameat_with(root, &archive, directory, name, RenameFlags::NOREPLACE).is_ok();
+        let restored = fs::renameat_with(staging, &archive, directory, name, RenameFlags::NOREPLACE).is_ok();
         return Err(if restored {
             "Entry changed during removal; restored without deleting bytes".into()
         } else {
-            format!("Entry changed during removal; retained at project root as {archive}; refresh {path} before continuing")
+            format!("Entry changed during removal; retained as {archive}; refresh {path} before continuing")
         });
     }
-    fs::fsync(root).and_then(|_| fs::fsync(directory))
+    if !std::ptr::eq(staging, recovery) {
+        archive_removal(staging, recovery, &archive, path, &requested)
+            .map_err(|e| format!("Removal needs review: {e}; original retained as {archive}"))?;
+    }
+    fs::fsync(recovery).and_then(|_| fs::fsync(directory))
         .map_err(|e| format!("Removal archived at {archive}, but directory sync failed: {e}"))
+}
+
+// On another volume, copy the verified tree before removing the reserved
+// staging entry. A file that appears later is never recursively unlinked.
+fn archive_removal(staging: &Dir, recovery: &Dir, archive: &str, path: &str, entries: &[MoveEntry]) -> Result<(), String> {
+    if entries[0].kind == "file" { return archive_displaced(staging, recovery, archive); }
+    recovery.create_dir(archive).map_err(error)?;
+    let output = child_dir(recovery, archive)?;
+    let original = child_dir(staging, archive)?;
+    let relative = |entry: &MoveEntry| entry.path[path.len() + 1..].to_owned();
+    for entry in &entries[1..] {
+        let (directory, name) = parent(&output, &relative(entry))?;
+        if let Some(bytes) = &entry.bytes {
+            create_file(&directory, &name, bytes)?;
+        } else {
+            directory.create_dir(&name).map_err(error)?;
+        }
+        fs::fsync(&directory).map_err(error)?;
+    }
+    fs::fsync(&output).and_then(|_| fs::fsync(recovery)).map_err(error)?;
+    if snapshot(staging, archive, path)?.as_slice() != entries {
+        return Err("Archived tree changed while copying".into());
+    }
+    for entry in entries[1..].iter().rev() {
+        let (directory, name) = parent(&original, &relative(entry))?;
+        if let Some(bytes) = &entry.bytes {
+            if read_file(&directory, &name)?.1 != *bytes {
+                return Err("Archived file changed while copying".into());
+            }
+            directory.remove_file(&name).map_err(error)?;
+        } else {
+            directory.remove_dir(&name).map_err(error)?;
+        }
+    }
+    staging.remove_dir(archive).map_err(error)?;
+    fs::fsync(staging).map_err(error)
 }
 
 fn move_entry(
@@ -451,14 +599,6 @@ fn move_entry(
     Ok(reply)
 }
 
-fn session(id: &str) -> Result<(), String> {
-    if id.is_empty() || id.len() > 80 || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
-        Err("Invalid checkpoint session".into())
-    } else {
-        Ok(())
-    }
-}
-
 struct Checkpoint {
     id: String,
     revision: u64,
@@ -484,23 +624,10 @@ fn checkpoints(root: &Dir) -> Result<(HashMap<String, Checkpoint>, u64), String>
     for entry in root.entries().map_err(error)? {
         let name = entry.map_err(error)?.file_name().into_string()
             .map_err(|_| "Non-UTF-8 project path")?;
-        // Retain the original checkpoint name so a project can move between
-        // macOS and Linux without losing its checkpoint history.
-        let (id, revision) = if let Some(tail) = name.strip_prefix(".lineae-macos-state-").and_then(|s| s.strip_suffix(".json")) {
-            let (id, revision) = tail.rsplit_once('-').ok_or("Invalid checkpoint filename; retained")?;
-            session(id)?;
-            (id.to_owned(), revision.parse::<u64>().map_err(error)?)
-        } else if name == ".lineae-state.json" {
-            ("legacy".into(), 0)
-        } else if let Some(id) = name.strip_prefix(".lineae-state-").and_then(|s| s.strip_suffix(".json")) {
-            session(id)?;
-            (id.to_owned(), 0)
-        } else {
-            continue;
-        };
+        let Some((id, revision)) = super::project_storage::legacy_revision(&name)? else { continue; };
         maximum = maximum.max(revision);
-        if names.get(&id).map_or(true, |(_, old)| revision > *old) {
-            names.insert(id, (name, revision));
+        if names.get(id).map_or(true, |(_, old)| revision > *old) {
+            names.insert(id.to_owned(), (name, revision));
         }
     }
     // Do not deserialize every historical draft on every keystroke. Only the
@@ -519,52 +646,148 @@ fn checkpoints(root: &Dir) -> Result<(HashMap<String, Checkpoint>, u64), String>
     Ok((latest, maximum))
 }
 
-fn publish_checkpoint(root: &Dir, id: &str, revision: u64, raw: &[u8]) -> Result<(), String> {
-    let stage = format!(".lineae-checkpoint-stage-{}", nonce());
-    create_file(root, &stage, raw)?;
-    fs::fsync(root).map_err(error)?;
-    let target = format!(".lineae-macos-state-{id}-{revision}.json");
-    fs::renameat_with(root, &stage, root, &target, RenameFlags::NOREPLACE).map_err(error)?;
-    fs::fsync(root).map_err(error)
+fn information_directory(root: &Dir) -> Result<Dir, String> {
+    match fs::mkdirat(root, ".lineae", Mode::RUSR | Mode::WUSR | Mode::XUSR) {
+        Ok(()) | Err(rustix::io::Errno::EXIST) => child_dir(root, ".lineae"),
+        Err(e) => Err(error(e)),
+    }
+}
+
+fn load_legacy_state(root: &Dir) -> Result<super::project_state::ProjectState, String> {
+    let (latest, _) = checkpoints(root)?;
+    let mut state = latest.values().max_by_key(|v| (v.modified, v.revision))
+        .map(|v| v.state.clone()).unwrap_or(json!({"files":{},"main":null}));
+    match root.symlink_metadata(".lineae-engine.json") {
+        Ok(_) => {
+            let (_, raw) = read_file(root, ".lineae-engine.json")?;
+            let preference: Value = serde_json::from_slice(&raw).map_err(error)?;
+            if preference["engineRevision"].as_u64().unwrap_or(0) > state["engineRevision"].as_u64().unwrap_or(0) {
+                state["engineChoice"] = preference["engineChoice"].clone();
+                state["engineRevision"] = preference["engineRevision"].clone();
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+        Err(e) => return Err(error(e)),
+    }
+    state["recoveryVersions"] = json!(latest.values()
+        .filter(|v| !v.state["drafts"].as_array().unwrap().is_empty())
+        .map(|v| json!({"id":v.id,"expected":v.raw})).collect::<Vec<_>>());
+    super::project_state::ProjectState::import(state)
+}
+
+fn publish_information(directory: &Dir, bytes: &[u8]) -> Result<(), String> {
+    let stage = format!("state-stage-{}", nonce());
+    create_file(directory, &stage, bytes)?;
+    if let Err(e) = fs::renameat(directory, &stage, directory, "project.json") {
+        let _ = directory.remove_file(&stage);
+        return Err(error(e));
+    }
+    fs::fsync(directory).map_err(error)
+}
+
+fn import_project_checkpoints(root: &Dir, storage: &Path) -> Result<(), String> {
+    let names = root.entries().map_err(error)?.map(|entry| entry.map(|e| e.file_name()))
+        .collect::<std::io::Result<Vec<_>>>().map_err(error)?;
+    for name in names {
+        let Ok(name) = name.into_string() else { continue; };
+        if !super::project_storage::legacy_checkpoint(&name) { continue; }
+        let (file, raw) = read_file(root, &name).map_err(|e| format!("Checkpoint {name} retained: {e}"))?;
+        let opened = fs::fstat(&file).map_err(error)?;
+        super::project_storage::import_checkpoint(storage, &name, &raw, file.metadata().map_err(error)?.modified().map_err(error)?)?;
+        let current = fs::statat(root, &name, fs::AtFlags::SYMLINK_NOFOLLOW).map_err(error)?;
+        if (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino) || read_file(root, &name)?.1 != raw {
+            return Err(format!("Checkpoint {name} changed; newer data retained"));
+        }
+        fs::unlinkat(root, &name, fs::AtFlags::empty()).map_err(error)?;
+        fs::fsync(root).map_err(error)?;
+    }
+    Ok(())
+}
+
+fn import_transaction_logs(root: &Dir, recovery: &Dir, storage: &Path) -> Result<(), String> {
+    let names = root.entries().map_err(error)?.map(|entry| entry.map(|e| e.file_name()))
+        .collect::<std::io::Result<Vec<_>>>().map_err(error)?;
+    for name in names {
+        let Ok(name) = name.into_string() else { continue; };
+        let Some(id) = name.strip_prefix(".lineae-journal-").and_then(|tail| tail.strip_suffix(".json")) else { continue; };
+        if !super::project_storage::numbered_transaction(id, 3) { continue; }
+        let (file, raw) = read_file(root, &name)?;
+        let value: Value = serde_json::from_slice(&raw).map_err(error)?;
+        let kind = match value["operation"].as_str() { Some("write") => "save", Some("remove") => "trash", _ => continue };
+        let backup = format!(".lineae-{kind}-{id}");
+        let Some(path) = value["path"].as_str() else { continue; };
+        if value["backup"].as_str() != Some(backup.as_str()) || validate(path).is_err() { continue; }
+        match root.symlink_metadata(&backup) {
+            Ok(metadata) if metadata.is_file() => archive_displaced(root, recovery, &backup)?,
+            Ok(metadata) if metadata.is_dir() && kind == "trash" => {
+                let entries = snapshot(root, &backup, path)?;
+                archive_removal(root, recovery, &backup, path, &entries)?;
+            }
+            Ok(_) => return Err(format!("Unrecognized legacy backup {backup}; retained")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+            Err(e) => return Err(error(e)),
+        }
+        super::project_storage::import_recovery_file(storage, &name, &raw, file.metadata().map_err(error)?.modified().map_err(error)?)?;
+        let held = fs::fstat(&file).map_err(error)?;
+        let current = fs::statat(root, &name, fs::AtFlags::SYMLINK_NOFOLLOW).map_err(error)?;
+        if (held.st_dev, held.st_ino) != (current.st_dev, current.st_ino) || read_file(root, &name)?.1 != raw {
+            return Err(format!("Journal {name} changed; newer data retained"));
+        }
+        fs::unlinkat(root, &name, fs::AtFlags::empty()).map_err(error)?;
+        fs::fsync(root).map_err(error)?;
+    }
+    Ok(())
 }
 
 fn checkpoint_operation(
-    root: &Dir,
-    operation: &str,
-    id: Option<&str>,
-    bytes: Option<Vec<u8>>,
-    expected: Option<Vec<u8>>,
+    root: &Dir, project: &Path, data: &Path, operation: &str, id: Option<&str>,
+    bytes: Option<Vec<u8>>, expected: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, String> {
-    let (latest, revision) = checkpoints(root)?;
-    if operation == "load_state" {
-        let mut versions = latest.values().collect::<Vec<_>>();
-        versions.sort_by(|a, b| a.id.cmp(&b.id));
-        let mut state = versions.iter().max_by_key(|v| (v.modified, v.revision))
-            .map(|v| v.state.clone()).unwrap_or(json!({"files":{},"main":null}));
-        state["drafts"] = json!([]);
-        state["recoveryVersions"] = json!(versions.iter()
-            .filter(|v| !v.state["drafts"].as_array().unwrap().is_empty())
-            .map(|v| json!({"id":v.id,"drafts":v.state["drafts"],"expected":v.raw}))
-            .collect::<Vec<_>>());
-        return serde_json::to_vec(&state).map_err(error);
-    }
-    let id = id.ok_or("Missing checkpoint session")?;
-    session(id)?;
-    let raw = if operation == "ack_checkpoint" {
-        let old = latest.get(id).ok_or("Checkpoint not found; retained")?;
-        if Some(&old.raw) != expected.as_ref() {
-            return Err("Checkpoint changed; the newer version was retained".into());
-        }
-        let mut state = old.state.clone();
-        state["drafts"] = json!([]);
-        serde_json::to_vec(&state).map_err(error)?
-    } else {
-        let raw = bytes.ok_or("Missing checkpoint bytes")?;
-        checkpoint_state(&raw)?;
-        raw
+    use super::{project_state::ProjectState, project_storage};
+    let directory = information_directory(root)?;
+    let existing = match directory.symlink_metadata("project.json") {
+        Ok(_) => Some(read_file(&directory, "project.json")?.1),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(error(e)),
     };
-    publish_checkpoint(root, id, revision.checked_add(1).ok_or("Checkpoint revision exhausted")?, &raw)?;
-    Ok(Vec::new())
+    let mut current = if let Some(raw) = &existing {
+        ProjectState::decode(raw)?
+    } else {
+        let mut legacy = false;
+        for entry in root.entries().map_err(error)? {
+            let name = entry.map_err(error)?.file_name();
+            let name = name.to_string_lossy();
+            if project_storage::legacy_checkpoint(&name) || name.starts_with(".lineae-journal-") {
+                legacy = true;
+                break;
+            }
+        }
+        if legacy || project_storage::location(data, project).is_dir() {
+            let storage = project_storage::directory(data, project)?;
+            import_project_checkpoints(root, &storage)?;
+            let archive = open_project_root(&storage)?;
+            import_transaction_logs(root, &archive, &storage)?;
+            load_legacy_state(&archive)?
+        } else {
+            ProjectState::default()
+        }
+    };
+    if operation == "load_state" {
+        for entry in directory.entries().map_err(error)? {
+            let name = entry.map_err(error)?.file_name();
+            let Ok(name) = name.into_string() else { continue; };
+            let Some(id) = name.strip_prefix("state-stage-") else { continue; };
+            if !project_storage::numbered_transaction(id, 3) { continue; }
+            let (file, raw) = read_file(&directory, &name)?;
+            let storage = project_storage::directory(data, project)?;
+            project_storage::import_recovery_file(&storage, &name, &raw, file.metadata().map_err(error)?.modified().map_err(error)?)?;
+            unlink_checked(&directory, &name, &file, &raw)?;
+        }
+    } else {
+        current.update(operation, id, bytes, expected)?;
+    }
+    if operation != "load_state" || existing.is_none() { publish_information(&directory, &current.bytes()?)?; }
+    if operation == "load_state" { current.response() } else { Ok(Vec::new()) }
 }
 
 #[tauri::command]
@@ -588,6 +811,7 @@ pub async fn open_project(
 
 #[tauri::command]
 pub fn project_operation(
+    app: AppHandle,
     roots: State<'_, ProjectRoots>,
     root: String,
     operation: String,
@@ -596,11 +820,13 @@ pub fn project_operation(
     bytes: Option<Vec<u8>>,
     expected: Option<Vec<u8>>,
 ) -> Result<Reply, String> {
-    operate_checked(&roots, root, operation, path, target, bytes, expected)
+    let data = super::project_storage::data_root(&app)?;
+    operate_checked(&roots, &data, root, operation, path, target, bytes, expected)
 }
 
 fn operate_checked(
     roots: &ProjectRoots,
+    data: &Path,
     root: String,
     operation: String,
     path: Option<String>,
@@ -609,11 +835,12 @@ fn operate_checked(
     expected: Option<Vec<u8>>,
 ) -> Result<Reply, String> {
     let roots = roots.0.lock().map_err(error)?;
-    let root = roots.get(Path::new(&root)).ok_or("Project was not selected through a native dialog")?;
+    let project = Path::new(&root);
+    let root = roots.get(project).ok_or("Project was not selected through a native dialog")?;
     let _guard = ProjectLock::acquire(root)?;
     let mut reply = Reply::default();
-    if ["load_state", "checkpoint", "ack_checkpoint"].contains(&operation.as_str()) {
-        reply.bytes = checkpoint_operation(root, &operation, target.as_deref(), bytes, expected)?;
+    if matches!(operation.as_str(), "load_state" | "checkpoint" | "ack_checkpoint" | "skip_checkpoint") {
+        reply.bytes = checkpoint_operation(root, project, data, &operation, target.as_deref(), bytes, expected)?;
         return Ok(reply);
     }
     if operation == "list" {
@@ -624,11 +851,11 @@ fn operate_checked(
     let (directory, name) = parent(root, &path)?;
     match operation.as_str() {
         "read" => reply.bytes = read_file(&directory, &name)?.1,
-        "write" => write(
-            root, &directory, &name, &path,
-            &bytes.ok_or("Missing bytes")?,
-            expected.as_deref().ok_or("Save requires expected bytes")?,
-        )?,
+        "write" => {
+            let recovery = open_project_root(&super::project_storage::directory(data, project)?)?;
+            write(root, &recovery, &directory, &name, &path,
+                &bytes.ok_or("Missing bytes")?, expected.as_deref().ok_or("Save requires expected bytes")?)?;
+        }
         "create" => {
             create_file(&directory, &name, &bytes.ok_or("Missing bytes")?)?;
             fs::fsync(&directory).map_err(error)?;
@@ -637,7 +864,10 @@ fn operate_checked(
             directory.create_dir(&name).map_err(error)?;
             fs::fsync(&directory).map_err(error)?;
         }
-        "remove" => remove(root, &directory, &name, &path, bytes.as_deref(), expected.as_deref())?,
+        "remove" => {
+            let recovery = open_project_root(&super::project_storage::directory(data, project)?)?;
+            remove(&recovery, &directory, &name, &path, bytes.as_deref(), expected.as_deref())?;
+        }
         "move" => {
             let target = target.ok_or("Missing target")?;
             let (destination, target_name) = parent(root, &target)?;
@@ -671,7 +901,7 @@ mod tests {
         target: Option<&str>, bytes: Option<&[u8]>, expected: Option<&[u8]>,
     ) -> Result<Reply, String> {
         operate_checked(
-            roots, root.to_str().unwrap().into(), operation.into(),
+            roots, &root.with_extension("private-recovery"), root.to_str().unwrap().into(), operation.into(),
             path.map(str::to_owned), target.map(str::to_owned),
             bytes.map(<[u8]>::to_vec), expected.map(<[u8]>::to_vec),
         )
@@ -700,11 +930,9 @@ mod tests {
         assert_eq!(call(&roots, &root, "read", Some("main.tex"), None, None, None).unwrap().bytes, b"new");
         let listing = call(&roots, &root, "list", None, None, None, None).unwrap();
         assert_eq!(listing.entries.len(), 1);
-        assert!(std::fs::read_dir(&root).unwrap().any(|e| {
-            let e = e.unwrap();
-            e.file_name().to_string_lossy().starts_with(".lineae-save-")
-                && std::fs::read(e.path()).unwrap() == original
-        }));
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        let storage = super::super::project_storage::directory(&root.with_extension("private-recovery"), &root).unwrap();
+        assert!(std::fs::read_dir(&storage).unwrap().all(|entry| entry.unwrap().file_name() == "project-path"));
     }
 
     #[test]
@@ -721,7 +949,7 @@ mod tests {
         assert_eq!(std::fs::read(&target).unwrap(), b"original");
         drop(parent_lock);
         call(&roots, &root, "write", Some("chapter/draft.tex"), None, Some(b"project"), Some(b"original")).unwrap();
-        assert_eq!(write_standalone(&target, b"standalone", Some(b"original"), false).unwrap_err(), "File changed on disk");
+        assert_eq!(write_standalone(&target, b"standalone", Some(b"original"), false, &root.with_extension("private-recovery")).unwrap_err(), "File changed on disk");
         assert_eq!(std::fs::read(&target).unwrap(), b"project");
     }
 
@@ -769,9 +997,66 @@ mod tests {
         let manifest = serde_json::to_vec(&snapshot(&dir, "destination", "destination").unwrap()).unwrap();
         call(&roots, &root, "remove", Some("destination"), None, Some(&manifest), None).unwrap();
         assert!(!root.join("destination").exists());
-        let archived = std::fs::read_dir(&root).unwrap().map(Result::unwrap)
+        let storage = super::super::project_storage::directory(&root.with_extension("private-recovery"), &root).unwrap();
+        let archived = std::fs::read_dir(&storage).unwrap().map(Result::unwrap)
             .find(|e| e.file_name().to_string_lossy().starts_with(".lineae-trash-")).unwrap();
         assert_eq!(std::fs::read(archived.path().join("late.tex")).unwrap(), b"unrelated");
+    }
+
+    #[test]
+    fn one_owner_file_remains_until_the_last_editor_closes() {
+        let (roots, root) = fixture();
+        let name = super::super::project_owners::NAME;
+        let owner_path = root.join(".lineae").join(name);
+        let one = open_owner(&roots, &root).unwrap().unwrap();
+        let two = open_owner(&roots, &root).unwrap().unwrap();
+        assert!(owner_path.is_file());
+        assert_eq!(std::fs::read(&owner_path).unwrap(), super::super::project_owners::CONTENT);
+        drop(one);
+        assert!(owner_path.is_file());
+        drop(two);
+        assert!(!owner_path.exists());
+        std::fs::write(&owner_path, b"not a Lineae owner").unwrap();
+        assert!(open_owner(&roots, &root).unwrap().is_none());
+        assert_eq!(std::fs::read(&owner_path).unwrap(), b"not a Lineae owner");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn copying_a_displaced_tree_cleans_the_staging_directory() {
+        let (_, root) = fixture();
+        let (_, recovery) = fixture();
+        let staging = open_project_root(&root).unwrap();
+        let private = open_project_root(&recovery).unwrap();
+        std::fs::create_dir_all(root.join("staged/chapter")).unwrap();
+        std::fs::write(root.join("staged/chapter/part.tex"), b"referenced text").unwrap();
+        let before = snapshot(&staging, "staged", "project").unwrap();
+        archive_removal(&staging, &private, "staged", "project", &before).unwrap();
+        assert!(!root.join("staged").exists());
+        assert_eq!(std::fs::read(recovery.join("staged/chapter/part.tex")).unwrap(), b"referenced text");
+        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(recovery).unwrap();
+    }
+
+    #[test]
+    fn legacy_save_journal_and_displaced_bytes_move_to_app_storage() {
+        let (roots, root) = fixture();
+        let backup = ".lineae-save-123-456-0";
+        let journal = ".lineae-journal-123-456-0.json";
+        std::fs::write(root.join("main.tex"), b"published").unwrap();
+        std::fs::write(root.join(backup), b"original").unwrap();
+        let raw=serde_json::to_vec(&json!({"operation":"write","path":"main.tex","backup":backup})).unwrap();
+        std::fs::write(root.join(journal), &raw).unwrap();
+        call(&roots, &root, "load_state", None, None, None, None).unwrap();
+        let data=root.with_extension("private-recovery");
+        let storage=super::super::project_storage::directory(&data, &root).unwrap();
+        assert_eq!(std::fs::read(storage.join(backup)).unwrap(), b"original");
+        assert_eq!(std::fs::read(storage.join(journal)).unwrap(), raw);
+        assert_eq!(std::fs::read(root.join("main.tex")).unwrap(), b"published");
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 2);
+        assert!(root.join(".lineae/project.json").is_file());
+        std::fs::remove_dir_all(data).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -782,13 +1067,21 @@ mod tests {
         for id in ["one", "two"] {
             call(&roots, &root, "checkpoint", None, Some(id), Some(dirty), None).unwrap();
         }
-        // Simulate an interrupted checkpoint publication: immutable committed
-        // revisions, not a partial staging file, determine recovery.
-        std::fs::write(root.join(".lineae-checkpoint-stage-crash"), b"{partial").unwrap();
+        // An interrupted publication leaves the last committed state available.
+        let storage = root.join(".lineae");
+        let names = std::fs::read_dir(&storage).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>();
+        assert_eq!(names, vec![std::ffi::OsString::from("project.json")]);
+        // A partially staged edit cannot replace the committed current file.
+        let interrupted = "state-stage-123-456-0";
+        std::fs::write(storage.join(interrupted), b"{partial").unwrap();
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
         let load = || {
             serde_json::from_slice::<Value>(&call(&roots, &root, "load_state", None, None, None, None).unwrap().bytes).unwrap()
         };
         assert_eq!(load()["recoveryVersions"].as_array().unwrap().len(), 2);
+        assert!(!storage.join(interrupted).exists());
+        let recovery = super::super::project_storage::directory(&root.with_extension("private-recovery"), &root).unwrap();
+        assert_eq!(std::fs::read(recovery.join(interrupted)).unwrap(), b"{partial");
         call(&roots, &root, "checkpoint", None, Some("one"), Some(clean), None).unwrap();
         assert!(call(&roots, &root, "ack_checkpoint", None, Some("one"), None, Some(dirty)).is_err());
         call(&roots, &root, "ack_checkpoint", None, Some("two"), None, Some(dirty)).unwrap();
@@ -811,17 +1104,20 @@ mod tests {
         assert_eq!(loaded["recoveryVersions"][0]["id"], "legacy");
         call(&roots, &root, "ack_checkpoint", None, Some("legacy"), None, Some(raw)).unwrap();
         // Original journal bytes are archived by retention, not destroyed.
-        assert_eq!(std::fs::read(root.join(".lineae-state.json")).unwrap(), raw);
+        let storage = super::super::project_storage::directory(&root.with_extension("private-recovery"), &root).unwrap();
+        assert_eq!(std::fs::read(storage.join(".lineae-state.json")).unwrap(), raw);
+        assert!(!root.join(".lineae-state.json").exists());
         let loaded: Value = serde_json::from_slice(
             &call(&roots, &root, "load_state", None, None, None, None).unwrap().bytes,
         ).unwrap();
         assert!(loaded["recoveryVersions"].as_array().unwrap().is_empty());
+        let (first_open, linked_root) = fixture();
         let (_, outside) = fixture();
         std::fs::write(outside.join("private.json"), raw).unwrap();
         std::os::unix::fs::symlink(
-            outside.join("private.json"), root.join(".lineae-state-linked.json"),
+            outside.join("private.json"), linked_root.join(".lineae-state-linked.json"),
         ).unwrap();
-        assert!(call(&roots, &root, "load_state", None, None, None, None).is_err());
+        assert!(call(&first_open, &linked_root, "load_state", None, None, None, None).is_err());
         assert_eq!(std::fs::read(outside.join("private.json")).unwrap(), raw);
     }
 }

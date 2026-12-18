@@ -94,7 +94,7 @@
       await measureCaption();
       window.addEventListener('resize', measureCaption);
     },
-    setTitle: (filename, dirty) => invoke('set_document_title', { filename, dirty }),
+    setTitle: (filename, dirty, ownerPath = null) => invoke('set_document_title', { filename, dirty, ownerPath }),
     onMenuAction: callback => window.__TAURI__.event.listen('lineae-menu-action', event => callback(event.payload)),
     async onCloseRequested(callback) {
       const unlisten=await window.__TAURI__.event.listen('lineae-close-requested',()=>callback());
@@ -141,9 +141,12 @@
     const session=crypto.randomUUID();
     const operation = (operation, path, target, bytes, expected) => projectInvoke('project_operation', {root, operation, path, target, bytes, expected});
     return {root, session, name:fileName(root),
+      claimOwner:()=>projectInvoke('project_owner',{root,session,open:true}),
+      releaseOwner:()=>projectInvoke('project_owner',{root,session,open:false}),
       loadState:async()=>{const bytes=(await operation('load_state')).bytes;return bytes.length?JSON.parse(new TextDecoder().decode(new Uint8Array(bytes))):null;},
       checkpoint:state=>operation('checkpoint',null,session,Array.from(new TextEncoder().encode(JSON.stringify(state)))),
       acknowledge:version=>operation('ack_checkpoint',null,version.id,null,version.expected),
+      skipRecovery:version=>operation('skip_checkpoint',null,version.id,null,version.expected),
       list:async () => (await operation('list')).entries,
       read:async path => new Uint8Array((await operation('read',path)).bytes),
       write:(path,bytes,expected) => operation('write',path,null,Array.from(bytes),expected && Array.from(expected)),

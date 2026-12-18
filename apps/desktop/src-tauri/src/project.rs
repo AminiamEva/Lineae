@@ -9,6 +9,61 @@ use tauri_plugin_dialog::DialogExt;
 
 #[derive(Default)]
 pub struct ProjectRoots(pub Mutex<HashSet<PathBuf>>);
+pub(super) struct OwnerFile {
+    root: PathBuf,
+    path: PathBuf,
+    file: Option<std::fs::File>,
+}
+
+pub(super) fn open_owner(roots: &ProjectRoots, root: &Path) -> Result<Option<OwnerFile>, String> {
+    if !roots.0.lock().map_err(|e| e.to_string())?.contains(root) {
+        return Err("Project was not selected through a native dialog".into());
+    }
+    open_directory_owner(&information_directory(root)?, super::project_owners::NAME)
+}
+
+pub(super) fn open_directory_owner(root: &Path, name: &str) -> Result<Option<OwnerFile>, String> {
+    use super::project_owners::CONTENT;
+    use std::io::{Read, Write};
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let _lock = ProcessSaveLock::acquire(&root)?;
+    let path = root.join(name);
+    // Readers share the same owner file and deny deletion until the last closes.
+    let read = || std::fs::OpenOptions::new().read(true).share_mode(1)
+        .custom_flags(0x0020_0000).open(&path); // FILE_FLAG_OPEN_REPARSE_POINT
+    let mut file = match read() {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let mut marker = match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(file) => file,
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => return Ok(None),
+                Err(e) => return Err(e.to_string()),
+            };
+            marker.write_all(CONTENT).and_then(|_| marker.sync_all()).map_err(|e| e.to_string())?;
+            drop(marker);
+            read().map_err(|e| e.to_string())?
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(32) => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    let mut raw = vec![0; CONTENT.len()];
+    if !meta.is_file() || meta.file_attributes() & 0x400 != 0 || meta.len() != CONTENT.len() as u64 ||
+        file.read_exact(&mut raw).is_err() || raw != CONTENT {
+        return Ok(None);
+    }
+    Ok(Some(OwnerFile { root, path, file: Some(file) }))
+}
+
+impl Drop for OwnerFile {
+    fn drop(&mut self) {
+        let Ok(_lock) = ProcessSaveLock::acquire(&self.root) else { return; };
+        drop(self.file.take());
+        let _ = mutate_entry(&self.path, None, Some(super::project_owners::CONTENT));
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Entry {
     path: String,
@@ -34,7 +89,8 @@ struct MoveEntry {
 }
 
 fn reserved_metadata(name: &str) -> bool {
-    name.to_ascii_lowercase().starts_with(".lineae-")
+    let name = name.to_ascii_lowercase();
+    name == ".lineae" || name.starts_with(".lineae-") || super::project_owners::is_owner_file(&name)
 }
 
 fn valid_component(name: &str) -> bool {
@@ -145,6 +201,7 @@ pub async fn open_project(
 
 #[tauri::command]
 pub fn project_operation(
+    app: AppHandle,
     roots: State<'_, ProjectRoots>,
     root: String,
     operation: String,
@@ -153,7 +210,95 @@ pub fn project_operation(
     bytes: Option<Vec<u8>>,
     expected: Option<Vec<u8>>,
 ) -> Result<Reply, String> {
+    if matches!(operation.as_str(), "load_state" | "checkpoint" | "ack_checkpoint" | "skip_checkpoint") {
+        let root = Path::new(&root);
+        if !roots.0.lock().map_err(|e| e.to_string())?.contains(root) {
+            return Err("Project was not selected through a native dialog".into());
+        }
+        let data = super::project_storage::data_root(&app)?;
+        return checkpoint_in_project(root, &data, &operation, target.as_deref(), bytes, expected)
+            .map(|bytes| Reply { bytes, ..Reply::default() });
+    }
     operate_checked(&roots, root, operation, path, target, bytes, expected)
+}
+
+fn information_directory(root: &Path) -> Result<PathBuf, String> {
+    let directory = root.join(".lineae");
+    match std::fs::create_dir(&directory) {
+        Ok(()) => {},
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {},
+        Err(e) => return Err(e.to_string()),
+    }
+    if !directory.is_dir() || directory.canonicalize().map_err(|e| e.to_string())? != directory {
+        return Err("Invalid .lineae project directory".into());
+    }
+    Ok(directory)
+}
+
+fn checkpoint_in_project(
+    root: &Path, data: &Path, operation: &str, id: Option<&str>,
+    bytes: Option<Vec<u8>>, expected: Option<Vec<u8>>,
+) -> Result<Vec<u8>, String> {
+    use super::{project_state::ProjectState, project_storage};
+    let _lock = ProcessSaveLock::acquire(root)?;
+    let information = information_directory(root)?;
+    let file = information.join("project.json");
+    let previous = match std::fs::symlink_metadata(&file) {
+        Ok(m) if m.is_file() && !m.is_symlink() && file.canonicalize().map_err(|e| e.to_string())? == file =>
+            Some(std::fs::read(&file).map_err(|e| e.to_string())?),
+        Ok(_) => return Err("Invalid project information file; retained".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut current = if let Some(raw) = &previous {
+        ProjectState::decode(raw)?
+    } else {
+        let entries = std::fs::read_dir(root).map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+        let legacy = entries.into_iter().filter(|entry| project_storage::legacy_checkpoint(&entry.file_name().to_string_lossy()))
+            .collect::<Vec<_>>();
+        if legacy.is_empty() && !project_storage::location(data, root).is_dir() {
+            ProjectState::default()
+        } else {
+            let archive = project_storage::directory(data, root)?;
+            for entry in legacy {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let path = entry.path();
+                let metadata = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+                if !metadata.is_file() || metadata.is_symlink() || path.canonicalize().map_err(|e| e.to_string())? != path {
+                    return Err(format!("Unsafe checkpoint {name}; retained"));
+                }
+                let raw = std::fs::read(&path).map_err(|e| e.to_string())?;
+                project_storage::import_checkpoint(&archive, &name, &raw, metadata.modified().map_err(|e| e.to_string())?)?;
+                mutate_entry(&path, None, Some(&raw))?;
+            }
+            let snapshot = super::project_checkpoints::operate(&archive, "load_state", None, None, None)?;
+            ProjectState::import(serde_json::from_slice(&snapshot).map_err(|e| e.to_string())?)?
+        }
+    };
+    if operation == "load_state" {
+        for entry in std::fs::read_dir(&information).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let Ok(name) = entry.file_name().into_string() else { continue; };
+            let Some(id) = name.strip_prefix(".lineae-save-") else { continue; };
+            if !project_storage::numbered_transaction(id.strip_suffix("-previous").unwrap_or(id), 2) { continue; }
+            let path = entry.path();
+            let metadata = entry.metadata().map_err(|e| e.to_string())?;
+            if !metadata.is_file() || metadata.is_symlink() || path.canonicalize().map_err(|e| e.to_string())? != path {
+                return Err(format!("Unsafe staged project data {name}; retained"));
+            }
+            let raw = std::fs::read(&path).map_err(|e| e.to_string())?;
+            let archive = project_storage::directory(data, root)?;
+            project_storage::import_recovery_file(&archive, &name, &raw, metadata.modified().map_err(|e| e.to_string())?)?;
+            mutate_entry(&path, None, Some(&raw))?;
+        }
+    } else {
+        current.update(operation, id, bytes, expected)?;
+    }
+    if operation != "load_state" || previous.is_none() {
+        write_standalone(&file, &current.bytes()?, previous.as_deref(), previous.is_none(), data)?;
+    }
+    if operation == "load_state" { current.response() } else { Ok(Vec::new()) }
 }
 
 // A sibling staging file is flushed before Windows atomically replaces the target.
@@ -162,7 +307,7 @@ pub(super) fn safe_write(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> 
     staged_write(path, bytes, expected, false, false)
 }
 
-pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>, expect_missing: bool) -> Result<(), String> {
+pub(super) fn write_standalone(path: &Path, bytes: &[u8], expected: Option<&[u8]>, expect_missing: bool, _data: &Path) -> Result<(), String> {
     staged_write(path, bytes, expected, true, expect_missing)
 }
 
@@ -635,16 +780,6 @@ fn operate_checked(
         return Err("Project was not selected through a native dialog".into());
     }
     let mut reply = Reply::default();
-    if ["load_state", "checkpoint", "ack_checkpoint"].contains(&operation.as_str()) {
-        reply.bytes = super::project_checkpoints::operate(
-            &root,
-            &operation,
-            target.as_deref(),
-            bytes,
-            expected,
-        )?;
-        return Ok(reply);
-    }
     // Same canonical root key across Lineae processes. A directory mutation
     // cannot interleave with another Lineae create/read/write/remove operation.
     let _project_guard = ProcessSaveLock::acquire(&root)?;
@@ -1296,6 +1431,62 @@ mod tests {
             let _ = safe_write(Path::new(&path), b"replacement", Some(b"original"));
             panic!("Crash hook did not exit");
         }
+    }
+    #[test]
+    fn one_owner_file_remains_until_the_last_editor_closes() {
+        let (roots, root) = fixture();
+        let name = super::super::project_owners::NAME;
+        let owner_path = root.join(".lineae").join(name);
+        let one = open_owner(&roots, &root).unwrap().unwrap();
+        let two = open_owner(&roots, &root).unwrap().unwrap();
+        assert!(owner_path.is_file());
+        assert_eq!(std::fs::read(&owner_path).unwrap(), super::super::project_owners::CONTENT);
+        drop(one);
+        assert!(owner_path.is_file());
+        drop(two);
+        assert!(!owner_path.exists());
+        std::fs::write(&owner_path, b"not a Lineae owner").unwrap();
+        assert!(open_owner(&roots, &root).unwrap().is_none());
+        assert_eq!(std::fs::read(&owner_path).unwrap(), b"not a Lineae owner");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn checkpoints_move_outside_the_project_without_losing_drafts() {
+        let (_, root) = fixture();
+        let data = root.with_extension("private-recovery");
+        let old = root.join(".lineae-state-older.json");
+        let dirty = br#"{"files":{},"drafts":[{"path":"main.tex","draft":"recovered"}]}"#;
+        std::fs::write(&old, dirty).unwrap();
+        std::fs::write(root.join(".lineae-macos-state-mac-editor-1.json"), dirty).unwrap();
+        let mac = br#"{"files":{},"drafts":[{"path":"chap.tex","draft":"mac current"}]}"#;
+        std::fs::write(root.join(".lineae-macos-state-mac-editor-2.json"), mac).unwrap();
+        std::fs::write(root.join(".lineae-macos-state-clean-editor-1.json"), dirty).unwrap();
+        std::fs::write(root.join(".lineae-macos-state-clean-editor-2.json"), br#"{"files":{},"drafts":[]}"#).unwrap();
+        let initial = checkpoint_in_project(&root, &data, "load_state", None, None, None).unwrap();
+        let initial: serde_json::Value = serde_json::from_slice(&initial).unwrap();
+        let versions = initial["recoveryVersions"].as_array().unwrap();
+        assert_eq!(versions.len(), 2);
+        assert_eq!(versions[0]["drafts"][0]["draft"], "mac current");
+        assert_eq!(versions[1]["drafts"][0]["draft"], "recovered");
+        assert!(!old.exists());
+        assert!(!root.join(".lineae-macos-state-mac-editor-2.json").exists());
+        checkpoint_in_project(&root, &data, "checkpoint", Some("new"), Some(dirty.to_vec()), None).unwrap();
+        assert!(!root.join(".lineae-state-new.json").exists());
+        let state=super::super::project_storage::directory(&data, &root).unwrap();
+        assert_eq!(std::fs::read(state.join(".lineae-state-older.json")).unwrap(), dirty);
+        assert!(!state.join(".lineae-state-new.json").exists());
+        let live = root.join(".lineae");
+        let stage = ".lineae-save-123-456";
+        std::fs::write(live.join(stage), b"{partial").unwrap();
+        let current = checkpoint_in_project(&root, &data, "load_state", None, None, None).unwrap();
+        let names = std::fs::read_dir(&live).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>();
+        assert_eq!(names, vec![std::ffi::OsString::from("project.json")]);
+        assert_eq!(std::fs::read(state.join(stage)).unwrap(), b"{partial");
+        let response: serde_json::Value = serde_json::from_slice(&current).unwrap();
+        assert_eq!(response["recoveryVersions"].as_array().unwrap().len(), 3);
+        std::fs::remove_dir_all(data).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn stale_checkpoint_preserves_explicit_engine_and_both_drafts() {
