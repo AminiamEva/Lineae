@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {parse} from 'yaml';
 import {macosReleasePlan,releasePlan} from '../apps/desktop/scripts/validate-release.mjs';
 import {selectFromEvent} from '../scripts/ci/changes.mjs';
 import {checkGate} from '../scripts/ci/gate.mjs';
+const workflow=name=>parse(readFileSync('.github/workflows/'+name+'.yml','utf8'));
 const versions={desktop:'0.2.0',tauri:'0.2.0',cargo:'0.2.0',lock:'0.2.0'};
 test('an unsigned formal release requires a deliberate request',()=>{
  assert.throws(()=>releasePlan({tag:'v0.2.0',versions}),/certificate/);
@@ -69,7 +72,6 @@ test('a verified predecessor still allows a donation-only run',()=>{
 });
 
 test('formal tag publication requires the gate, including native validation',()=>{
- const workflow=name=>parse(readFileSync(`.github/workflows/${name}.yml`,'utf8'));
  const delivery=workflow('macos-release');
  const selected=selectFromEvent({},'push',()=>{throw Error('Tags need no diff');},'refs/tags/v0.2.0');
  assert.ok(selected.web&&selected.native&&selected.desktop);
@@ -91,4 +93,78 @@ test('formal tag publication requires the gate, including native validation',()=
  assert.equal(publication.on.workflow_call.outputs.published.value,'${{ jobs.release.outputs.published }}');
  assert.equal(publication.jobs.release.outputs.published,'${{ steps.publish.outputs.published }}');
  assert.equal(workflow('desktop').jobs.publish,undefined);
+});
+
+test('CI Gate rejects validation jobs omitted from explicit requirements',()=>{
+ const needs={changes:{result:'success'},web:{result:'failure'},native:{result:'success'}};
+ assert.throws(()=>checkGate(needs,{native:'true'}),/web: missing selection/);
+ assert.throws(()=>checkGate(needs,{}),/requirements/);
+ assert.throws(()=>checkGate(needs,null),/requirements/);
+ assert.throws(()=>checkGate({changes:needs.changes},{changes:'true'}),/requirements/);
+});
+
+test('CI Gate enforces the result and selection for each declared validation job',()=>{
+ const needs={changes:{result:'success'},web:{result:'success'},native:{result:'skipped'}};
+ assert.doesNotThrow(()=>checkGate(needs,{web:'true',native:'false'}));
+ for(const result of ['failure','cancelled','skipped']){
+   assert.throws(()=>checkGate({...needs,web:{result}},{web:'true',native:'false'}),/web: required/);
+ }
+ assert.throws(()=>checkGate(needs,{web:'false',native:'false'}),/web: unselected/);
+ assert.throws(()=>checkGate(needs,{web:true,native:'false'}),/web: missing\/invalid selection/);
+ assert.throws(()=>checkGate(needs,{web:'true',native:'false',linux:'false'}),/linux: unselected/);
+});
+
+test('CI Gate rejects extra dependencies in the default pull request workflow',()=>{
+ const jobs=['web','homepage','donate','windows','native','desktop'];
+ const outputs=Object.fromEntries(jobs.map(job=>[job,'false']));
+ const needs={changes:{result:'success',outputs},...Object.fromEntries(jobs.map(job=>[job,{result:'skipped'}]))};
+ assert.doesNotThrow(()=>checkGate(needs));
+ assert.throws(()=>checkGate({...needs,linux:{result:'failure'}}),/linux: missing selection/);
+});
+
+test('CI Gate command fails when its workflow job results are missing',()=>{
+ const gate=fileURLToPath(new URL('../scripts/ci/gate.mjs',import.meta.url));
+ const env={...process.env};
+ for(const name of ['CI_NEEDS','CI_REQUIREMENTS','GITHUB_STEP_SUMMARY'])delete env[name];
+ const result=spawnSync(process.execPath,[gate],{env,encoding:'utf8'});
+ assert.ifError(result.error);
+ assert.equal(result.status,1);
+ assert.match(result.stderr,/CI_NEEDS/);
+});
+
+test('CI Gate accounts for the validation dependencies declared by both workflows',()=>{
+ for(const name of ['ci','macos-release']){
+   const gate=workflow(name).jobs.gate;
+   const needs=Object.fromEntries(gate.needs.map(job=>[job,{result:'success'}]));
+   const outputs=Object.fromEntries(gate.needs.filter(job=>job!=='changes').map(job=>[job,'true']));
+   needs.changes.outputs=outputs;
+   const requirements=gate.steps.at(-1).env.CI_REQUIREMENTS;
+   const evaluated=requirements===undefined?undefined:JSON.parse(requirements.replace(/\$\{\{[^}]+\}\}/g,'true'));
+   assert.doesNotThrow(()=>checkGate(needs,evaluated),name);
+ }
+});
+
+test('Pages requests an exact frontend artifact from validation before deployment',()=>{
+ const frontend=workflow('web-ci');
+ const pages=workflow('pages');
+ const delivery=workflow('macos-release');
+ const download=pages.jobs.deploy.steps.find(step=>step.uses?.startsWith('actions/download-artifact@'));
+ const upload=frontend.jobs.linux.steps.find(step=>step.with?.name===download.with.name);
+ assert.equal(download.with.name,'web-pages-${{ github.sha }}-${{ github.run_attempt }}');
+ assert.ok(upload.uses.startsWith('actions/upload-artifact@'));
+ assert.deepEqual(frontend.on.workflow_call.inputs.pages_artifact,{type:'boolean',default:false});
+ assert.equal(upload.if,'inputs.pages_artifact');
+ assert.equal(pages.jobs.web.with.pages_artifact,true);
+ assert.equal(delivery.jobs['pages-frontend'].with.pages_artifact,true);
+ assert.equal(delivery.jobs.web.with.pages_artifact,
+   "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.pages == 'true' }}");
+});
+
+test('a prepared preview bundle is uploaded for recovery when publication fails',()=>{
+ const steps=workflow('desktop-preview').jobs.preview.steps;
+ const publish=steps.find(step=>step.run==='bash apps/desktop/scripts/publish-preview.sh');
+ const recovery=steps.find(step=>step.with?.name==='lineae-verified-preview-${{ github.sha }}');
+ assert.equal(publish.id,'publish');
+ assert.equal(recovery.if,
+   "${{ always() && steps.publish.outcome != 'success' && hashFiles('artifacts/preview/SHA256SUMS') != '' }}");
 });

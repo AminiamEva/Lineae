@@ -163,25 +163,26 @@ const server=createServer(async(req,res)=>{
       await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent==='main.tex');
       assert.equal(await page.locator('[data-source-mode=body]').getAttribute('aria-pressed'),'true',template.id+': opens in Document mode');
 
-      const disk=await page.evaluate(async()=>{
-        const files={};
-        const walk=async(directory,prefix)=>{
-          for await(const [name,handle] of directory.entries()){
-            const path=prefix?prefix+'/'+name:name;
-            if(handle.kind==='directory')await walk(handle,path);
-            else files[path]=await (await handle.getFile()).text();
-          }
-        };
-        await walk(window.currentDirectory,'');
-        return files;
-      });
-      const expected={};
       const directory=language===template.language?'templates/projects':'templates/editions/'+language;
-      for(const path of template.files)expected[path]=await readFile(resolve(root,directory,template.id,path),'utf8');
-      assert.deepEqual(disk,expected,template.id+': project copy differs from the template source');
+      const [disk,expectedFiles]=await Promise.all([
+        page.evaluate(async()=>{
+          const files={};
+          const walk=async(directory,prefix)=>{
+            for await(const [name,handle] of directory.entries()){
+              const path=prefix?prefix+'/'+name:name;
+              if(handle.kind==='directory')await walk(handle,path);
+              else files[path]=await (await handle.getFile()).text();
+            }
+          };
+          await walk(window.currentDirectory,'');
+          return files;
+        }),
+        Promise.all(template.files.map(async path=>[path,await readFile(resolve(root,directory,template.id,path),'utf8')])),
+      ]);
+      assert.deepEqual(disk,Object.fromEntries(expectedFiles),template.id+': project copy differs from the template source');
 
-      const mainText=await page.locator('.ProseMirror').innerText();
-      assert.ok(mainText.trim().length>20,template.id+': main document is empty in the editor');
+      const mainTextLength=await page.locator('.ProseMirror').evaluate(el=>el.innerText.trim().length);
+      assert.ok(mainTextLength>20,template.id+': main document is empty in the editor');
       if(template.id==='academic-paper-zh'){
         const cites=page.locator('.ProseMirror .cite-node');
         assert.deepEqual(await cites.allTextContents(),['[1]','[2]']);
