@@ -1,0 +1,65 @@
+{
+  "articleside": {
+    "pages": 5,
+    "leftX": 56.693,
+    "rightBoxX": 383.448,
+    "rightColumnStart": 368.504,
+    "leftColumnRight": 354.278,
+    "leftWrapMaxX": 354.336,
+    "topPairs": [["LEFTPAGE1", "RBOXONE"], ["LEFTPAGE2", "RBOXTWO"],
+      ["LEFTPAGE3", "RBOXTHREE"], ["LEFTPAGE4", "RBOXFOUR"]],
+    "labels": {"myarticle-one": 1, "myarticle-two": 2, "myarticle-three": 3,
+      "myarticle-four": 4, "myarticle-skipa": 5, "myarticle-skipb": 5, "myarticle-skipc": 5},
+    "linkWords": {
+      "1": ["continued", "on", "page"],
+      "2": ["continued", "from", "on", "page"],
+      "3": ["continued", "from", "on", "page"],
+      "4": ["continued", "from", "page"]
+    },
+    "skipY": {"SKIPSTART": 80.457, "SKIPDEFAULT": 97.772, "SKIPMIDDLE": 113.732,
+      "SKIPBEFORE": 126.683, "SKIPMID2": 142.643, "SKIPAFTER": 159.958, "SKIPEND": 174.574},
+    "skipGaps": [17.315, 15.960, 12.951, 15.960, 17.315, 14.616]
+  },
+  "envfullwidth": {
+    "pages": 3,
+    "positions": {"FWTOPSTART": 71.637, "QUESTIONONE": 74.406, "PARTA": 95.437,
+      "FWLIST": 56.693, "FWLIST_RIGHT": 538.575},
+    "markers": ["FWTOPSTART", "FWTOPSECOND", "QUESTIONONE", "PARTA", "PARTB", "FWLIST",
+      "FILLER01", "FILLER58", "FWPAGE1A", "FWPAGE1B", "FWPAGE1C", "FWPAGE1D",
+      "FWPAGE1E", "FWPAGE1F", "FWNEXT"],
+    "breakBoxPage": 3,
+    "breakNextPage": 3,
+    "nobreak": {"fillerLines": 58, "pad": "6pt", "boxPage": 2, "nextPage": 2,
+      "controlBoxPage": 1, "controlNextPage": 2}
+  },
+  "vplace": {
+    "pages": 5,
+    "words": {
+      "VP2START": {"page": 1, "yMin": 507.569, "yMax": 517.532},
+      "VP1START": {"page": 2, "yMin": 398.322, "yMax": 408.285},
+      "VPDEFAULT": {"page": 3, "yMin": 398.381, "yMax": 408.343},
+      "VPTOPTEXT": {"page": 4, "yMin": 58.626, "yMax": 68.589},
+      "VPSURROUND": {"page": 4, "yMin": 500.821, "yMax": 510.783},
+      "VPBOTTOMTEXT": {"page": 4, "yMin": 727.896, "yMax": 737.859},
+      "VPNESTED": {"page": 5, "yMin": 507.748, "yMax": 517.711}
+    },
+    "margin": 56.693,
+    "bottom": 735.307,
+    "topskip": 10,
+    "surroundRatio": 1.991
+  },
+  "fixtureSha256": {
+    "step13-articleside-corpus.tex": "2cdb66b16593620791072bb0aa44ccd9f654739da1d183e78adffc0ef439e996",
+    "step13-articleside.tex": "ccb3646d167a80f8a2bbc79c6a5cd34c98d62973d68cb18b604572aca7464446",
+    "step13-envfullwidth.tex": "74a89227df6f4c0cb6b1060b2949f46903674ecefb145171c42ee7c06cded395",
+    "step13-vplace-corpus.tex": "7e50d1ebe6e47500443924f7bd0f0c42b563478e59712ecae3a3fbb4f5e4723f",
+    "step13-vplace.tex": "8d3be116280feaa0fe05e6f96ba08e696daac281a43c07e94d057efea2e4e55f"
+  },
+  "provenance": {
+    "tcolorbox.doc.magazine.tex": {"path": "D:/Weiqi Sun's folder/harmony/lineae-corpus-535-20261119/data/paper/ctan/ctan-tcolorbox/package/tcolorbox/tcolorbox.doc.magazine.tex", "sha256": "7485730c16daf2740709f6dfee125b3545b187330d93ebb65f5d2c4b18c184c2"},
+    "exam.cls": {"path": "D:/Weiqi Sun's folder/harmony/lineae-corpus-535-20261119/data/paper/ctan/ctan-exam/package/exam/exam.cls", "sha256": "69a71dddd6a5d27568ff6f8358e6ed24fc5cc06bee958ab0ae632feddbc53b80"},
+    "memoir.cls": {"path": "C:/texlive/2026/texmf-dist/tex/latex/memoir/memoir.cls", "sha256": "6a69205805844c1fc29576261f942625e0993512d6d2454278d589991971f44b"},
+    "memman.tex": {"path": "D:/Weiqi Sun's folder/harmony/lineae-corpus-535-20261119/data/paper/ctan/ctan-memoir/package/memoir/doc-src/memman.tex", "sha256": "188553855c07f4694162b487a8fa7e1601f844be6ff9bc510335e590fc7736b4", "note": "memman.tex ships with the memoir docs and is not on the kpsewhich path"},
+    "memsty.sty": {"path": "D:/Weiqi Sun's folder/harmony/lineae-corpus-535-20261119/data/paper/ctan/ctan-memoir/package/memoir/doc-src/memsty.sty", "sha256": "9bc47ce4d7fcc419d45b82a5c9c6f67e26c06c48dda0661426237e7932d0b613"}
+  }
+}

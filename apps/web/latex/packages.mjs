@@ -645,6 +645,147 @@ export function inlinePackageConfiguration(preamble = '', configuration = null) 
   };
 }
 
+// listpen.sty (floatrow) owns three paragraph penalties. Its optional level is
+// a signed \ifcase selector, not a length: 0|1|2|3|4 selects \z@, -51, -151,
+// -301 or -10000, and a leading '-' flips the sign (+51 … +10000). A level
+// outside 0..4 matches no arm and the register stays unchanged; the documented
+// default form calls \LP@setlistbreaks[{-1}], which also matches no case, so a
+// bare \allowprelistbreaks is a no-op. Occurrences inside a definition body run
+// only when that environment is used and therefore do not change the state
+// here.
+const LISTPEN_LEVEL_PENALTIES = [0, 51, 151, 301, 10000];
+const LISTPEN_COMMANDS = new Map([
+  ['\\allowprelistbreaks', 'prelist'],
+  ['\\allowpostlistbreaks', 'postlist'],
+  ['\\allowitembreaks', 'itembreak'],
+]);
+const LISTPEN_UNSUPPORTED = new Set(['\\newseparatedlabel', '\\newseparatedref',
+  '\\makelabelseparator']);
+
+export function listPenConfiguration(preamble = '') {
+  const text = String(preamble ?? '');
+  const configuration = {loaded: declaredPackages(text).has('listpen'),
+    penalties: {prelist: null, postlist: null, itembreak: null},
+    spaces: 'restore', commands: [], unsupportedCommands: [], diagnostics: []};
+  if (!configuration.loaded) return configuration;
+  const masked = maskedForScan(text);
+  // \begin{document} ends the preamble region; the body is scanned as its own
+  // top-level text so a command that precedes a list counts like one in the
+  // preamble (both set the register for the rest of the document).
+  let bodyStart = null, bodyEnd = masked.length;
+  for (const token of sourceStructure(masked)) {
+    if (bodyStart === null) {
+      if (token.kind === 'begin' && token.value === '\\begin{document}') bodyStart = token.end;
+    } else if (token.kind === 'end' && token.value === '\\end{document}') { bodyEnd = token.index; break; }
+  }
+  const scan = (region, offset) => {
+    let definitionTarget = false;
+    for (const token of sourceStructure(region)) {
+      if (token.kind !== 'command' || !token.topLevel) continue;
+      if (definitionTarget) { definitionTarget = false; continue; }
+      if (/^\\(?:[gex]?def|let|newcommand|renewcommand|providecommand)$/.test(token.value)) {
+        definitionTarget = true;
+        continue;
+      }
+      const key = LISTPEN_COMMANDS.get(token.value);
+      const index = offset + token.index, end = offset + token.end;
+      if (key) {
+        let level = null, source = text.slice(index, end);
+        const cursor = offset + skipTrivia(region, token.end);
+        if (masked[cursor] === '[') {
+          const close = groupEnd(masked, cursor);
+          if (close > 0) {
+            level = text.slice(cursor + 1, close - 1).trim();
+            source = text.slice(index, close);
+          }
+        }
+        let penalty = null;
+        if (level) {
+          const negative = level.startsWith('-');
+          const body = negative ? level.slice(1) : level;
+          // The negative branch passes the whole remainder to \ifcase; the
+          // positive branch reads only its first token.
+          const selected = negative ? (/^\d+$/.test(body) ? Number(body) : null)
+            : (/^\d/.test(body) ? Number(body[0]) : null);
+          if (selected !== null && selected < LISTPEN_LEVEL_PENALTIES.length)
+            penalty = 0 + (negative ? 1 : -1) * LISTPEN_LEVEL_PENALTIES[selected];
+          if (penalty === null) configuration.diagnostics.push({command: token.value, level,
+            reason: 'Level is outside listpen\'s 0..4 cases; the penalty is unchanged.'});
+        }
+        if (penalty !== null) configuration.penalties[key] = penalty;
+        configuration.commands.push({command: token.value, level, penalty, source});
+      } else if (LISTPEN_UNSUPPORTED.has(token.value)) {
+        configuration.unsupportedCommands.push({command: token.value, source: text.slice(index, end)});
+      } else if (token.value === '\\RestoreSpaces') configuration.spaces = 'restore';
+      else if (token.value === '\\RemoveSpaces') configuration.spaces = 'remove';
+    }
+  };
+  scan(masked.slice(0, bodyStart ?? masked.length), 0);
+  if (bodyStart !== null) scan(masked.slice(bodyStart, bodyEnd), bodyStart);
+  return configuration;
+}
+
+// Package names whose behaviour comes from a document-local definition file,
+// never from a same-named CTAN package or a class feature of the same spelling.
+// `files` is loadEnvironmentDefinitions()'s merged project file list, so a
+// resolution here is the same source the document actually loads.
+const DOCUMENT_PACKAGE_FEATURES = {
+  bringhurst: {detail: 'The memoir bringhurst chapter style and head style are a class feature, not this package.'},
+  memlays: {detail: 'memlays is the memoir manual\'s layout-diagram package.'},
+  memsty: {detail: 'memsty is the memoir manual\'s documentation style.'},
+  multivol: {detail: 'multivol is the corpus book project\'s local volume package; CTAN has no equivalent.'},
+};
+
+export function documentPackageOwnership(preamble = '', { files = [] } = {}) {
+  const declared = declaredPackages(preamble);
+  const present = new Set(files ?? []);
+  const packages = {}, diagnostics = [];
+  for (const [name, features] of Object.entries(DOCUMENT_PACKAGE_FEATURES)) {
+    const localDefinition = present.has(name + '.sty') ? name + '.sty'
+      : present.has(name + '.cls') ? name + '.cls' : null;
+    const isDeclared = declared.has(name);
+    packages[name] = {declared: isDeclared, localDefinition,
+      resolved: Boolean(localDefinition), ...features};
+    if (isDeclared && !localDefinition) diagnostics.push({package: name,
+      severity: 'warning',
+      message: 'No local definition for package ' + name + '; its commands stay in Source.',
+      detail: features.detail});
+  }
+  return {packages, diagnostics};
+}
+
+// The corpus multivol.sty is only meaningful when the project supplies that
+// same definition. Every reported feature is pattern-checked against the file
+// so a different same-named package is never reported as the corpus model.
+export function multivolConfiguration(preamble = '', { definition = null } = {}) {
+  if (!declaredPackages(preamble).has('multivol')) return null;
+  if (typeof definition !== 'string') return {loaded: true, resolved: false,
+    sourceAvailable: false,
+    diagnostics: ['No local multivol definition; \\makevolume and the volume structure stay in Source.']};
+  const volumeCounter = /\\newcounter\{volume\}/.test(definition) &&
+    /\\renewcommand\s*\\thevolume\s*\{\\@Roman\s*\\c@volume\}/.test(definition);
+  const makevolume = /\\def\\makevolume\b/.test(definition) &&
+    /\\refstepcounter\{volume\}/.test(definition) &&
+    /\\addtocontents\{toc\}\{\\protect\\l@volume/.test(definition) &&
+    /\\maketitle/.test(definition) && /\\frontmatter/.test(definition);
+  const savedPage = /\\c@multivol@page\s*=\s*\\c@page/.test(definition) &&
+    /\\c@page\s*=\\c@multivol@page/.test(definition);
+  const tocEntry = /\\def\\l@volume#1\b/.test(definition) &&
+    /\\Large\s*\\textsc\{Volume #1\}/.test(definition) &&
+    /\\addpenalty\{-\\@highpenalty\}/.test(definition) &&
+    /\\addvspace\{2\.25em\s*\\@plus\s*\\p@\}/.test(definition);
+  const titleVolume = /Volume\s*\\thevolume/.test(definition);
+  const model = {loaded: true, sourceAvailable: true,
+    resolved: volumeCounter && makevolume, volumeCounter: volumeCounter ? 'roman-upper' : null,
+    makevolume: makevolume ? {frontmatter: true, refstepcounter: true,
+      tocEntry: true, maketitle: true} : null,
+    savedPage, tocEntry, titlepage: {volumeLine: titleVolume},
+    diagnostics: []};
+  if (!model.resolved || !savedPage)
+    model.diagnostics.push('The local multivol definition does not match the corpus package; its commands stay in Source.');
+  return model;
+}
+
 // enumitem's package options. Only these names were declared by the package;
 // any other name (the corpus' `checklist`) is an XeLaTeX error, not a feature.
 const ENUMITEM_PACKAGE_OPTIONS = new Set([
@@ -849,8 +990,12 @@ export function exportDocument({ start, end, eol }, body, options) {
   const metadata = withoutComments(start);
   // titlepages is a collection of example title-page commands, not a
   // \maketitle provider. Its presence must not turn a \\title declaration into
-  // an invented standard title page in the exported source.
-  if (/\\title\s*\{/.test(metadata) && !hasTitleCommand(body) && !titlePageProviders(start).titlepages) {
+  // an invented standard title page in the exported source. multivol's
+  // \makevolume calls \maketitle itself, so it owns the title page too.
+  const volumeTitle = declaredPackages(start).has('multivol') &&
+    /\\makevolume\b/.test(withoutComments(body));
+  if (/\\title\s*\{/.test(metadata) && !hasTitleCommand(body) &&
+      !titlePageProviders(start).titlepages && !volumeTitle) {
     body = '\\maketitle' + eol + eol + body;
   }
   const separator = body && !body.endsWith('\n') ? eol : '';

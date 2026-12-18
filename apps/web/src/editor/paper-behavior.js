@@ -959,6 +959,14 @@ export const PaperBehavior = Extension.create({
           },
           renderHTML:({environmentParameters})=>environmentParameters?{'data-environment-parameters':JSON.stringify(environmentParameters)}:{},
         },
+        sidebysideSplit:{
+          default:null,
+          parseHTML:element=>{
+            const value=element.dataset.sidebysideSplit;
+            return value!==undefined&&/^\d+$/.test(value)?Number(value):null;
+          },
+          renderHTML:({sidebysideSplit})=>Number.isSafeInteger(sidebysideSplit)?{'data-sidebyside-split':String(sidebysideSplit)}:{},
+        },
         boxRotation:{
           default:false,
           parseHTML:element=>element.dataset.boxRotation==='true',

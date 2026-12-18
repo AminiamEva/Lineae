@@ -460,6 +460,21 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   min-block-size:calc(var(--page-height,297mm) - var(--page-margin-top,22mm) - var(--page-margin-bottom,22mm));
 }
 .ProseMirror blockquote[data-environment-fill="true"] > p { text-indent:0; }
+.ProseMirror blockquote[data-latex-environment="articleside"],
+.ProseMirror blockquote[data-latex-environment="EnvFullwidth"],
+.ProseMirror blockquote[data-latex-environment="vplace"] { margin:0; padding:0; border:0; }
+.ProseMirror blockquote[data-latex-environment="articleside"] { display:flow-root; }
+.ProseMirror blockquote[data-latex-environment="articleside"] > * { float:left; clear:left; }
+.ProseMirror blockquote[data-latex-environment="vplace"] { display:flex; flex-direction:column; }
+.ProseMirror blockquote[data-latex-environment="vplace"]::before,
+.ProseMirror blockquote[data-latex-environment="vplace"]::after { content:""; display:block; flex:0 1 0px; min-height:0; }
+.ProseMirror blockquote[data-latex-environment="vplace"]::before { flex-grow:var(--vplace-before,1); }
+.ProseMirror blockquote[data-latex-environment="vplace"]::after { flex-grow:var(--vplace-after,1); }
+.ProseMirror blockquote[data-latex-environment="vplace"] > * { flex:0 0 auto; }
+.document-page[data-engine="xelatex"] .ProseMirror > blockquote[data-latex-environment="vplace"] {
+  min-block-size:calc(var(--page-height,297mm) - var(--page-margin-top,22mm) - var(--page-margin-bottom,22mm));
+}
+.document-page[data-engine="xelatex"] .ProseMirror blockquote:is([data-latex-environment="articleside"],[data-latex-environment="EnvFullwidth"]) { break-inside:avoid; }
 .ProseMirror blockquote[data-latex-environment="quote"],
 .ProseMirror blockquote[data-latex-environment="quotation"] { margin-inline:2.5em; }
 .ProseMirror blockquote[data-latex-environment="quotation"] > p { text-indent:var(--tex-paragraph-indent); }

@@ -5,7 +5,7 @@ import {loadEnvironmentDefinitions} from '../../latex/environment-definitions.mj
 import {texDimension,xeDisplayParameters} from '../typesetting/paragraph-parameters.mjs';
 import {lineBoxAscent} from '../typesetting/layout-geometry.js';
 import {inkMetrics} from '../typesetting/paragraph-layout.js';
-import {savedBoxCommand,savedBoxRegisters} from '../../latex/text-environments.mjs';
+import {articleSideOptions,savedBoxCommand,savedBoxRegisters} from '../../latex/text-environments.mjs';
 import {mathEditorSource} from '../../latex/math-environments.mjs';
 import {readOverlayProfile,textblockMetrics} from '../../latex/page-overlays.mjs';
 import {installMathFieldStyle} from './math-field-style.js';
@@ -65,8 +65,11 @@ export function localEnvironmentRules(editable,preamble,profile){
     const name=element.dataset.latexEnvironment;
     const raw=element.dataset.environmentParameters;
     const params=JSON.parse(raw??'[]');
+    const splitRaw=element.dataset.sidebysideSplit;
+    const split=splitRaw!==undefined&&/^\d+$/.test(splitRaw)?Number(splitRaw):null;
     const selector='.document-page[data-engine="xelatex"] .ProseMirror [data-environment-source][data-latex-environment="'+CSS.escape(name)+'"]'+
-      (raw?'[data-environment-parameters="'+CSS.escape(raw)+'"]':'');
+      (raw?'[data-environment-parameters="'+CSS.escape(raw)+'"]':'')+
+      (split!==null?'[data-sidebyside-split="'+split+'"]':'');
     if(rules.has(selector))continue;
     if(name==='spacing'||name==='doublespace'){
       const factor=name==='spacing'?Number(params[0]):({11:1.618,12:1.655}[profile.classSize]??1.667);
@@ -127,6 +130,24 @@ export function localEnvironmentRules(editable,preamble,profile){
       rules.set(selector,'position:relative;z-index:3;display:block;box-sizing:border-box;'+
         'height:0;min-height:0;overflow:visible;margin:0;padding:0;border:0;'+
         'width:'+(metrics.widthPt*TEXPX).toFixed(4)+'px');
+    }else if(name==='articleside'){
+      const options=articleSideOptions(params[0]??'')??{beforeSkip:null,afterSkip:null};
+      const length=value=>value===null?0:(xeLengthSp(value)??0)*96/72.27/65536;
+      const right=length('6cm'),gap=length('5mm');
+      rules.set(selector,'display:flow-root;margin:0;margin-block:'+length(options.beforeSkip)+'px '+length(options.afterSkip)+'px;'+
+        'padding:0;border:0;break-inside:avoid;');
+      rules.set(selector+' > *','float:left;clear:left;width:calc(100% - '+(right+gap)+'px);');
+      if(Number.isInteger(split))
+        rules.set(selector+' > :nth-child(n+'+(split+1)+')','float:right;clear:right;width:'+right+'px;');
+    }else if(name==='EnvFullwidth'){
+      rules.set(selector,'margin-block:'+(12*TEXPX).toFixed(4)+'px 0;'+
+        'margin-inline:calc(-1 * var(--list-leftmargin,0px)) calc(-1 * var(--list-rightmargin,0px));'+
+        'padding:0;border:0;break-inside:avoid;');
+    }else if(name==='vplace'){
+      const value=(params[0]??'1').trim();
+      const ratio=/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)?Number(value):1;
+      rules.set(selector,'margin:0;padding:0;border:0;display:flex;flex-direction:column;'+
+        '--vplace-before:'+ratio+';--vplace-after:1;');
     }
   }
   return [...rules].map(([selector,body])=>selector+'{'+body+'}').join('\n');
