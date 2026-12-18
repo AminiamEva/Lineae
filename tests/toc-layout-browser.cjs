@@ -27,6 +27,8 @@ const articleSource = [
   '短段落。',
   '\\subsection{短小节}',
   '短段落。',
+  '\\subsection{改变$R_1$的影响}',
+  '短段落。',
   `\\subsection{${longTitle}}`,
   '短段落。',
   '\\subsubsection{三级小节}',
@@ -77,7 +79,13 @@ async function readToc(page) {
         leaderType: leader?.dataset.tocLeader ?? null,
         leaderWidth: leader ? leader.getBoundingClientRect().width : 0,
         leaderRight: leader ? leader.getBoundingClientRect().right : 0,
-        leaderClipped: leader ? leader.scrollWidth > leader.clientWidth : false,
+        math: text.querySelector('math-field')?.getAttribute('aria-label'),
+        firstDot: (() => {
+          if (!leader?.firstChild) return null;
+          const range = document.createRange();
+          range.setStart(leader.firstChild, 0); range.setEnd(leader.firstChild, 1);
+          return range.getBoundingClientRect().left - rowRect.left;
+        })(),
         dotStep: (() => {
           const dot = leader?.firstChild;
           if (!dot || dot.nodeType !== Node.TEXT_NODE || dot.data.length < 2) return NaN;
@@ -161,7 +169,12 @@ async function run(browser, source, name) {
     const leaderRights = dotted.map(row => row.leaderRight);
     assert.ok(dotted.length >= 2 && Math.max(...leaderRights) - Math.min(...leaderRights) < 1,
       'TOC leaders share the right edge: ' + JSON.stringify(leaderRights));
-    assert.ok(dotted.every(row => row.leaderClipped), 'TOC dot glyphs fill to and clip at the right edge');
+    assert.ok(article.rows.some(row => row.math === 'R_1'), 'TOC preserves inline heading math');
+    assert.ok(dotted.every(row => row.paddingRight === 0), 'the final line cancels the right skip');
+    for (const row of dotted.filter(row => row.firstDot != null)) {
+      const steps = (row.firstDot - subsection.firstDot) / subsection.dotStep;
+      assert.ok(Math.abs(steps - Math.round(steps)) < .08, 'leader dots share one horizontal grid');
+    }
     assert.ok(!subsection.bold, 'article subsection is not bold');
     assert.deepEqual([subsubsection.indent, subsubsection.numwidth], ['3.8em', '3.2em'], 'article subsubsection params');
     assert.ok(wrapped.lines > 1, 'long subsection title wraps');

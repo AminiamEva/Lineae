@@ -25,7 +25,7 @@ const canvas=typeof document==='undefined'?null:document.createElement('canvas')
 const context=canvas?.getContext('2d');
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 function textPieces(text,runs,metric){
-  const paragraphTokens=metric?/[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu:/---|--|[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu;
+  const paragraphTokens=metric?/[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu:/---|--|``|''|[A-Za-z]+|[^\S\n\u00a0]+|\n|[^]/gu;
   const pieces=[];
   let start=0;
   function ordinary(end){
@@ -35,6 +35,11 @@ function textPieces(text,runs,metric){
     }
   }
   for(const run of runs){
+    if(run.logo){
+      ordinary(run.from);
+      for(let index=run.from;index<run.to;index+=run.logo.length)pieces.push({0:run.logo,index});
+      start=run.to;continue;
+    }
     if(!run.breakable&&!run.explicitSpace)continue;
     ordinary(run.from);
     for(const {segment,index} of graphemes.segment(text.slice(run.from,run.to))){
@@ -177,17 +182,20 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       const latexStack=child.marks?.find(mark=>mark.type.name==='latexStyle')?.attrs?.stack??[];
       const noHyphens=latexStack.some(entry=>entry?.noHyphenate);
       const hyphenBreak=latexStack.some(entry=>entry?.command==='hyp');
+      const atCommand=latexStack.some(entry=>entry?.command==='at');
       const letterSpacing=latexStack.find(entry=>entry?.letterSpacing)?.letterSpacing??null;
       const lettrine=latexStack.find(entry=>entry?.command==='lettrine')?.lettrine??null;
       const align=latexStack.find(entry=>entry?.align)?.align??null;
       const xe=profile.engine==='xelatex';
+      const logo=xe?child.marks?.find(mark=>mark.type.name==='textCommand')?.attrs?.name:null;
+      const repeatedLogo=(logo==='LaTeX'||logo==='TeX')&&Number.isInteger(child.text.length/logo.length)&&child.text===logo.repeat(child.text.length/logo.length)?logo:null;
       const point=editor.view.domAtPos(from,xe||breakable?1:0);let dom=point.node;
       if(xe&&dom.nodeType===1){let rendered=dom.childNodes[point.offset];while(rendered?.nodeType===1&&rendered.classList?.contains('ProseMirror-widget'))rendered=rendered.nextSibling;if(rendered)dom=rendered;}
       if(dom.nodeType===3)dom=dom.parentElement;
-      const owner=dom.closest('.tex-word-glue,.tex-cjk-punctuation')?.parentElement??dom;
+      const owner=dom.closest('.tex-word-glue,.tex-cjk-punctuation,.tex-quote-ligature')?.parentElement??dom;
       if(!styles.has(owner))styles.set(owner,fontMeasurementStyle(getComputedStyle(owner)));
       const runStyle=styles.get(owner);
-      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='typedSpace'||mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:runStyle,noHyphens,hyphenBreak,letterSpacing,lettrine,align,italic:/italic|oblique/.test(runStyle?.fontStyle??'')});text+=child.text;
+      runs.push({from:text.length,to:text.length+child.text.length,breakable,explicitSpace:child.marks?.some(mark=>mark.type.name==='typedSpace'||mark.type.name==='textCommand'&&mark.attrs.name==='space'),style:runStyle,noHyphens:noHyphens||Boolean(repeatedLogo),logo:repeatedLogo,logoScriptSize:parseFloat(getComputedStyle(owner).getPropertyValue('--tex-script-size')),hyphenBreak,atCommand,letterSpacing,lettrine,align,italic:/italic|oblique/.test(runStyle?.fontStyle??'')});text+=child.text;
     }else if(child.type.name==='hardBreak'){text+='\n';}
     else if(child.isInline){
       const dom=editor.view.nodeDOM(from),math=child.type.name==='math';
@@ -241,7 +249,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
     const items=[];const emit=item=>{
       if(profile.engine==='xelatex'&&item.type==='box'&&context&&item.mathWidth==null){
         const offset=item.from-start-1,raw=text.slice(offset,offset+(item.to-item.from));
-        const ink=raw&&!raw.includes('\ufffc')?inkMetrics(raw,styleAt(offset)):null;
+        const ink=raw&&!raw.includes('\ufffc')?inkMetrics(item.quoteLigature??raw,styleAt(offset)):null;
         if(ink){item.inkAsc=ink.a;item.inkDesc=ink.d;}
       }
       items.push(item);
@@ -277,7 +285,7 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         if(!metric&&atom?.kind==='math'&&cjkChar(pieces[n+1]?.[0]??'')){
           const localEm=parseFloat(local.fontSize)||em;
           const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-          if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'?options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+atom.size,to:from+atom.size});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+atom.size,to:from+atom.size,cjk:true});}
+          if(glue.width||glue.stretch||glue.shrink){if(profile.engine==='xelatex'?options.cjkEcGlueTouched&&options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched)emit({type:'penalty',width:0,cost:10000,from:from+atom.size,to:from+atom.size});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+atom.size,to:from+atom.size,cjk:true});}
         }
         continue;
       }
@@ -288,6 +296,11 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         const extra=spaceFactor>=2000&&!options.frenchSpacing;
         emit({type:'penalty',width:0,cost:10000,from,to:from});
         emit({type:'glue',...interwordGlue({space,em:localEm,skip,factor,extra,profile}),from,to:from+1,spaceWidth:measure(value,local)});
+        continue;
+      }
+      if(profile.engine==='xelatex'&&value==='\u2009'){
+        emit({type:'penalty',width:0,cost:10000,from,to:from});
+        emit({type:'glue',width:em/6,stretch:0,shrink:0,from,to:from+1});
         continue;
       }
       if(/^\s+$/u.test(value)&&value!=='\u00a0'){
@@ -305,10 +318,10 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
           const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
           if(glue.width||glue.stretch||glue.shrink){emit({type:'penalty',width:0,cost:10000,from,to:from});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from,to:from,cjk:true});continue;}
         }
-        const space=measure(' ',local),em=parseFloat(local.fontSize),skip=options.spaceSkip;
+        const space=measure(' ',local),skip=options.spaceSkip;
         const factor = options.frenchSpacing ? 1 : spaceFactor / 1000;
         const extra = spaceFactor >= 2000 && !options.frenchSpacing;
-        emit({type:'glue', ...interwordGlue({space, em, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space,explicitSpace:match.explicitSpace});
+        emit({type:'glue', ...interwordGlue({space, em:localEm, skip, factor, extra, profile}), from, to:from+value.length,spaceWidth:space,explicitSpace:match.explicitSpace});
         continue;
       }
       const jfmBox = metric && profile.cjk.box(metric, value, em);
@@ -356,6 +369,13 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         if(after)emit({type:'glue',width:after,stretch:0,shrink:afterShrink,from:from+value.length,to:from+value.length,cjk:true});
         // 行尾禁则: an opening punctuation may not end a line.
         if(rules.noBreakAfter&&pieces[n+1]&&!/^\s*$/.test(pieces[n+1][0]))emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
+      }else if(run?.logo){
+        const script={...local,fontSize:(run.logoScriptSize||em*.7)+'px'};
+        const advance=run.logo==='LaTeX'
+          ?measure('L',local)-.36*em+measure('A',script)-.15*em+
+            measure('T',local)-.1667*em+measure('E',local)-.125*em+measure('X',local)
+          :measure('T',local)-.1667*em+measure('E',local)-.125*em+measure('X',local);
+        emit({type:'box',width:advance,from,to:from+value.length,logo:run.logo});
       }else if(options.hyphenation!=='none'&&!run?.noHyphens&&/^[A-Za-z]{5,}$/.test(value)){
         const exception=options.exceptions.get(value.toLowerCase());
         const parts=exception?exception.map((part,i)=>value.slice(exception.slice(0,i).join('').length,exception.slice(0,i+1).join('').length)):profile.englishHyphenation(value,{leftMin:options.leftHyphenMin,rightMin:options.rightHyphenMin});let position=0;
@@ -363,6 +383,10 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
           const part=parts[i];emit({type:'box',width:width(value.slice(0,position+part.length),at)-width(value.slice(0,position),at),from:from+position,to:from+position+part.length});position+=part.length;
           if(i<parts.length-1&&position>=options.leftHyphenMin&&value.length-position>=options.rightHyphenMin)emit({type:'penalty',width:measure('-',styleAt(at+position)),cost:options.hyphenPenalty,hyphen:true,from:from+position,to:from+position});
         }
+      }else if(!metric&&(value==='``'||value==="''"||value==='`'||value==="'")){
+        const glyph={'``':'“',"''":'”','`':'‘',"'":'’'}[value];
+        emit({type:'box',width:measure(glyph,local),from,to:from+value.length,quoteLigature:glyph,
+          font:[local.fontStyle,local.fontWeight,local.fontSize,local.fontFamily].join(' ')});
       }else if(!metric&&(value==='--'||value==='---')){
         emit({type:'box',width:measure(value==='--'?'–':'—',local),from,to:from+value.length,dashLigature:true});
         emit({type:'penalty',width:0,cost:0,from:from+value.length,to:from+value.length});
@@ -391,11 +415,15 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
             ? width(previous + value, at-previous.length) - width(previous, at-previous.length) : width(value,at);
           emit({type:'box',width:advance,from,to:from+value.length});
         }
+        if(profile.engine==='xelatex'&&value==='-')emit({type:'penalty',width:0,
+          cost:options.hyphenationDisabled?10000:(options.exHyphenPenalty??50),
+          hyphen:true,explicit:true,from:from+value.length,to:from+value.length});
         // hyphenat's \hyp keeps the visible '-' and adds a discretionary break
         // after it. A zero-cost penalty is exactly an allowed break with no
         // inserted hyphen glyph.
         if(run?.hyphenBreak)emit({type:'penalty',width:0,cost:0,from:from+value.length,to:from+value.length});
       }
+      if(profile.engine==='xelatex'&&run?.atCommand)spaceFactor=1000;
       updateFactor(value.at(-1));
       const next=pieces[n+1]?.[0];
       if(!metric&&next&&!(isCjkPunctuation(value)&&isCjkPunctuation(next))&&value!=='\u00a0'&&next!=='\u00a0'&&!/\s/.test(next)&&!isClosing(next)&&!isOpening(value)&&(cjkChar(value)||cjkChar(next)||isCjkPunctuation(value)||isCjkPunctuation(next))){
@@ -413,7 +441,9 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
           if(options.checkSingle&&n+2>lastContent)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});
         }else if(!refOutgoing&&mixed){
           const glue=evaluateCjkGlue(options.cjkEcGlue,{space:measure(' ',local),em:localEm,ccwd:localEm,baselineskip:baseline,zijuPx:ziju*localEm});
-          const tie=profile.engine==='xelatex'?(nextMath?options.cjkEcGlue.tie:options.cjkEcGlueTouched&&options.cjkEcGlue.tie):!options.ctex||options.cjkEcGlueTouched;
+          // xeCJK declares its default ~ under expl3 syntax, where it is a
+          // breakable space. Only an explicit user tie forbids a line break.
+          const tie=profile.engine==='xelatex'?options.cjkEcGlueTouched&&options.cjkEcGlue.tie:!options.ctex||options.cjkEcGlueTouched;
           if(glue.width||glue.stretch||glue.shrink){if(tie)emit({type:'penalty',width:0,cost:10000,from:from+value.length,to:from+value.length});emit({type:'glue',width:glue.width,stretch:glue.stretch,shrink:glue.shrink,from:from+value.length,to:from+value.length,cjk:true});}
         }else if(!refOutgoing&&(valueCjk||isCjkPunctuation(value))&&(nextCjk||isCjkPunctuation(next))){
           const glue=cjkCjkGlue(localEm,local);
@@ -521,7 +551,8 @@ function layoutXeCaption(dom,options,profile,metric,fontMetrics,zoom=1){
   if(labelCalibration){
     const {space,glue,separator}=labelCalibration,ratio=plan.lines[0].ratio,scale=ratio<0?'shrink':'stretch';
     label.style.wordSpacing=glue.width+ratio*glue[scale]-space+'px';
-    caption.style.setProperty('--caption-label-sep',(separator.width+ratio*separator[scale])+'pt');
+    if(caption.dataset.captionLabelsep==='colon')
+      label.style.marginRight=(separator.width+ratio*separator[scale])*96/72.27+'px';
   }
   const pointAt=position=>{
     let offset=position-1;
@@ -1254,6 +1285,7 @@ export function installParagraphLayout(editor,profile){
           return;
         }
         const widthAt=line=>wrapLineWidthAt(line,{elementTop,lineHeight,baseWidth,wraps,zoom});
+        const verseBreakIndent=profile.engine==='xelatex'&&element.closest('blockquote[data-latex-environment="verse"]');
         const wrapOptions=wraps.length?{...scoped,tolerance:9999}:scoped;
         // An in-paragraph \RaggedRight/\Centering declaration is part of the
         // measured shape; the paragraph attr and document default still win at
@@ -1270,7 +1302,7 @@ export function installParagraphLayout(editor,profile){
         const paragraph=native?.paragraphs.get(start);
         const plan=paragraph
           ? nativeProseLinePlan(paragraph,native.pages.get(paragraph.rows[0].page),items)
-          : optimumParagraph(items,line=>naturalTableCell?1e6:widthAt(line)-lineIndent(line),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
+          : optimumParagraph(items,(line,afterForced)=>naturalTableCell?1e6:widthAt(line)-(verseBreakIndent&&afterForced?lineIndent(0):lineIndent(line)),{...wrapOptions,ragged,texFinalPass:profile.texFinalPass,emergencyStretch:scoped.emergency?texDimension(scoped.emergency,parseFloat(style.fontSize)):0});
         if(!plan){if(active.length)consume(estimate());return;}
         // The token stream ends with infinite glue and a forced penalty. If the
         // optimizer leaves them on a trailing line with no text, rendering a
@@ -1393,6 +1425,8 @@ export function installParagraphLayout(editor,profile){
             // paragraph strut; inheriting its line-height deepens every such line.
             if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
             if(item.dashLigature)entries.push(Decoration.inline(item.from,item.to,{style:'font-feature-settings:"dlig"'}));
+            if(item.quoteLigature)entries.push(Decoration.inline(item.from,item.to,{class:'tex-quote-ligature','data-tex-ligature':item.quoteLigature,
+              style:'font-size:0;--tex-ligature-font:'+item.font}));
             if(item.type!=='glue'||item.stretch>=1e10)continue;
             const adjusted=item.width+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch)),size=item.cjk?adjusted:Math.max(0,adjusted);
             if(item.to>item.from)entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??spaceWidth))+'px;text-indent:0'}));
@@ -1408,9 +1442,10 @@ export function installParagraphLayout(editor,profile){
                 : 'font-size:0;line-height:0';
               entries.push(Decoration.inline(end.from,end.to,{class:'tex-word-glue',style:styleValue}));
             }
-            if(end.hyphen)entries.push(widget(end.from,'tex-discretionary-hyphen'));
+            if(end.hyphen&&!end.explicit)entries.push(widget(end.from,'tex-discretionary-hyphen'));
             // A visual break is a view decoration, never a hardBreak/source edit.
             if(!end.forced)entries.push(widget(end.to,'tex-paragraph-break'));
+            else if(verseBreakIndent)entries.push(widget(end.to,'tex-interchar-glue',lineIndent(0)));
           }
         }
         signature+='|'+start+':'+baseWidth+':'+effectiveAlignment+':'+

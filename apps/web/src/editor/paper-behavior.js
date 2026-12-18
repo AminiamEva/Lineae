@@ -1071,6 +1071,7 @@ export const PaperBehavior = Extension.create({
         },
         explicitIndent: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.explicitIndent==='true',renderHTML:({explicitIndent})=>explicitIndent?{'data-explicit-indent':'true'}:{}},
         afterDisplay: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.afterDisplay==='true',renderHTML:({afterDisplay})=>afterDisplay?{'data-after-display':'true'}:{}},
+        afterTrivlist: {default:false,keepOnSplit:false,parseHTML:element=>element.dataset.afterTrivlist==='true',renderHTML:({afterTrivlist})=>afterTrivlist?{'data-after-trivlist':'true'}:{}},
         blankLine: {
           default:false,
           keepOnSplit:false,
@@ -1414,6 +1415,7 @@ export const PaperBehavior = Extension.create({
           renderHTML: attributes => {
             const rule = (attributes.rules ?? []).find(value => /^\\?(toprule|midrule|bottomrule)$/.test(String(value)));
             const data = attributes.rules?.length ? { 'data-rules': JSON.stringify(attributes.rules) } : {};
+            if (attributes.rules?.includes('\\hline')) data['data-hline']='';
             if (rule) data['data-booktabs-rule'] = String(rule).replace(/^\\/,'');
             return data;
           },

@@ -82,6 +82,16 @@ test('label, ref, counter and length semantics stay distinct', () => {
   assert.deepEqual(model.widest, {template: 'iv', star: false});
 });
 
+test('enumitem spacing presets apply in declaration order', () => {
+  const lengths = source => enumitemModel(parseEnumitemOptions(source).options).lengths;
+  const compact = lengths('itemsep=5pt,noitemsep,itemsep=2pt');
+  assert.equal(compact.itemsep.value, '2pt');
+  assert.equal(compact.parsep.value, '0pt');
+  assert.equal(compact.topsep, undefined);
+  const tight = lengths('topsep=3pt,nosep');
+  for (const key of ['topsep','partopsep','itemsep','parsep']) assert.equal(tight[key].value, '0pt');
+});
+
 test('setlist scope, levels, newlist, starred additions and setlistdepth are parsed', () => {
   const preamble = String.raw`\documentclass{article}
 \usepackage{enumitem}

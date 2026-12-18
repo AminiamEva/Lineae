@@ -12,6 +12,7 @@ import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs'
 import {hasInlineMath,inkMetrics,installParagraphLayout,xeWrapInterruptionLines} from '../typesetting/paragraph-layout.js';
 import {texDimension,xeDisplayParameters,xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {displayEnvironment} from '../../latex/math-environments.mjs';
+import {packageDeclarations} from '../../latex/packages.mjs';
 import {getTypesettingProfile} from '../typesetting/engine-profile.mjs';
 import {documentLayoutBlocks} from '../project/fold-layout.mjs';
 import {t} from '../ui/i18n.mjs';
@@ -1545,7 +1546,9 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       /\\frontmatter(?!\*)/.test(preamble));
     setSerializationClass(profile.baseClassName);
     setHeadingBase(isChapteredClass(profile.baseClassName) ? 'chapter' : null);
-    setNamedFontSizes(namedFontSizes(preamble));
+    const namedSizes=namedFontSizes(preamble);
+    const texPx=96/72.27;
+    setNamedFontSizes(namedSizes);
     page.dataset.pageStyle = furniture.style === 'fancy' ? 'fancy' : profile.pageStyle;
     page.dataset.twoside = String(Boolean(profile.twoside));
     page.style.setProperty('--page-head-rule-width', furniture.rules.headWidth);
@@ -1554,6 +1557,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     page.style.setProperty('--page-foot-rule-color', furniture.rules.footColor);
     page.style.setProperty('--tex-font-size', profile.fontSize);
     page.style.setProperty('--tex-title-date-size', engineProfile.engine === 'xelatex' ? profile.titleDateFontSize : '');
+    page.style.setProperty('--tex-script-size',engineProfile.engine==='xelatex'?namedSizes.scriptsize*texPx+'px':'');
     page.style.setProperty('--tex-line-height', profile.lineHeight);
     page.style.setProperty('--tex-paragraph-indent', profile.paragraphIndent);
     // A parsed \parskip wins; KOMA parskip/artikel3 paragraph glue arrives as
@@ -1583,7 +1587,6 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const classSize=engineProfile.engine==='xelatex'?profile.classSize:
       /(?:^|,)\s*12pt\s*(?:,|$)/.test(classOptions)?12:/(?:^|,)\s*11pt\s*(?:,|$)/.test(classOptions)?11:10;
     page.dataset.classSize=String(classSize);
-    const texPx=96/72.27;
     page.style.setProperty('--table-caption-intextsep',/\\setlength\s*\{\\intextsep\}/.test(preamble)||classSize!==12
       ?'var(--image-intextsep)':engineProfile.engine==='xelatex'?(14*texPx)+'px':'14pt');
     // Standard classes place chapter text on a fixed baseline grid after
@@ -1914,7 +1917,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     return true;
   }
 
-  function xeDisplaySpacing(element,previous,preceding,zoom){
+  function xeDisplaySpacing(element,previous,preceding,zoom,initialBracket=false){
     const local=preceding?.getAttribute('data-raw-source');
     const params=xeDisplayParameters(/^(?:article|report|book)$/.test(profile.rawClassName)?profile.classSize:null,
       local?JSON.parse(local):'');
@@ -1927,7 +1930,8 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // shortcut: MathLive provides approximate display width, use XeTeX box coordinates when available.
     const indent=(linewidth-(formula?.width??rect.width)/zoom)/2;
     const leftNumber=element.querySelector('.math-equation-numbers')?.style.left;
-    const short=!leftNumber&&!displayEnvironment(element.dataset.latex??'')&&
+    // In vertical mode latex.ltx starts \[ with a .6\linewidth box.
+    const short=!initialBracket&&!leftNumber&&!displayEnvironment(element.dataset.latex??'')&&
       (right===null||indent>(right-rect.left)/zoom+2*em);
     // setspace multiplies the display skips by \displayskipstretch, which is
     // \baselinestretch unless nodisplayskipstretch replaced it with 1.0.
@@ -2085,6 +2089,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     elements.forEach((element,index)=>{
       if(engineProfile.engine==='lualatex'&&element.hasAttribute('data-layout-command'))return;
       if(element.matches('[data-layout-command],[data-raw-zero-candidate],[data-savebox-declaration]')&&getComputedStyle(element).display==='none')return;
+      if(engineProfile.engine==='xelatex'&&element.matches('[data-raw-comment]')&&getComputedStyle(element).display==='none')return;
       children.push(element);blockSelectors.push(selectors[index]);
     });
     const isTitlePageEnvironment=element=>engineProfile.engine==='xelatex'&&element.matches(
@@ -2096,6 +2101,19 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // their own page, independent of that option.
     const separateTitlePage=firstTitlePage||(Boolean(maketitle)&&Boolean(profile.titlepageEnabled));
     const baseRules=[];
+    if(engineProfile.engine==='xelatex'&&!profile.fonts.serif&&editable.querySelector('table [data-smallcaps]'))
+      baseRules.push('.document-page .ProseMirror table [data-smallcaps]{font-family:"Latin Modern Roman Caps",var(--tex-cjk-font-family),serif;font-variant:normal!important}');
+    if(engineProfile.engine==='xelatex'&&maketitle&&!profile.titlepageEnabled&&
+       profile.rawClassName==='article'&&!profile.pageLayout.twocolumn){
+      const title=page.querySelector(':scope > #document-meta .doc-title');
+      if(title?.textContent.trim()){
+        // article.cls starts with \null (topskip), 2em and a \LARGE line.
+        const sizes=namedFontSizes(paragraphPreamble);
+        const baseline=Number(profile.classSize)+2*sizes.normalsize+sizes.baselines.LARGE;
+        baseRules.push('.document-page > #document-meta{margin-top:'+
+          (baseline*96/72.27-lineBoxAscent(title))+'px}');
+      }
+    }
     // parskip's \@starttoc patch adds \parskip before the TOC and uses
     // \parskip@tocskip between entries (0pt unless the option was given).
     if(engineProfile.engine==='xelatex'&&profile.parskipPx>0){
@@ -2142,9 +2160,22 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const fixedTableCaption=element=>element?.matches('.table-caption-widget[data-placement="H"]') &&
       element.nextElementSibling?.matches('.tableWrapper:has(> table[data-booktabs][data-table-font-size]:not([data-table-font-size=""]))');
     const singleFixedTableCaption=element=>fixedTableCaption(element)&&element.dataset.captionStyle==='single';
+    const fixedFigure=element=>element?.matches('.document-image[data-figure="true"][data-placement="H"]');
+    if(engineProfile.engine==='xelatex')children.forEach((element,index)=>{
+      if(!fixedFigure(element))return;
+      // float.sty uses \intextsep on both sides of H, including 14pt at 12pt.
+      const selector='.document-page .ProseMirror > '+blockSelectors[index];
+      baseRules.push(selector+'[data-placement="H"]{margin-block:var(--table-caption-intextsep)}');
+      // A nested center around the graphic is a trivlist, unlike \centering.
+      if(/\\begin\{center\}\s*\\includegraphics\b[\s\S]*?\\end\{center\}/.test(element.dataset.figureSource)){
+        // Keep the list skips inside the float and separate from caption skips.
+        baseRules.push(selector+'{display:flex;flex-direction:column;align-items:center}'+
+          selector+' > .document-image-frame{margin-block:calc(var(--list-topsep-1) + var(--list-partopsep-1))}');
+      }
+    });
     const elasticTables=engineProfile.engine==='xelatex'&&profile.rawClassName==='article'&&
       profile.classSizeAuthoritative&&!profile.setspace?.loaded&&!doubleColumn&&
-      !wraps.length&&children.some(fixedTableCaption)&&
+      !wraps.length&&children.some(element=>fixedTableCaption(element)||fixedFigure(element))&&
       !/(?:\\intextsep\b|\\(?:above|below)display(?:short)?skip\b)/.test(paragraphPreamble+'\n'+layoutBody);
     // shortcut: reuse only the simple one-column flow, extend when other blocks expose their geometry dependencies.
     const cacheable=engineProfile.engine==='xelatex'&&!doubleColumn&&!compactPageSpace&&
@@ -2195,6 +2226,36 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const size=Number(/(?:^|,)\s*(10|11|12)pt\s*(?:,|$)/.exec(options)?.[1]??10);
       const delta=size*96/72.27-ascent;
       baseRules.push('.document-page .ProseMirror > '+blockSelectors[0]+'{margin-block-start:'+delta+'px}');
+    }
+    if(engineProfile.engine==='xelatex'){
+      children.forEach((element,index)=>{
+        if(!/^H[1-3]$/.test(element.tagName)||element.dataset.headingStyle==='true')return;
+        const selector='.document-page[data-engine="xelatex"] .ProseMirror > '+blockSelectors[index]+
+          '[data-heading-command]:not([data-heading-style="true"])';
+        const style=getComputedStyle(element),ascent=lineBoxAscent(element);
+        const following=children[index+1];
+        // \@startsection skips its before-skip while \if@nobreak is true.
+        if(profile.rawClassName==='article'&&!profile.titleStyles&&element.tagName==='H1'&&
+           children[index-1]?.tagName==='H1')baseRules.push(selector+'{margin-top:0}');
+        if(following?.tagName==='P'&&!following.querySelector('math-field,img,br')){
+          const followingStyle=getComputedStyle(following);
+          const correction=parseFloat(followingStyle.lineHeight)-lineBoxAscent(following)-
+            parseFloat(style.lineHeight)+ascent;
+          baseRules.push(selector+'{margin-bottom:'+((parseFloat(style.marginBottom)||0)+correction)+'px}');
+        }
+        const previous=children[index-1]?.matches('[data-appendix-start]')?children[index-2]:children[index-1];
+        const afterPageBreak=previous?.matches('.page-break,[data-page-break]');
+        if(((index===0&&!maketitle)||afterPageBreak)&&element.tagName==='H1'&&profile.rawClassName==='article'&&!profile.titleStyles){
+          // The first section box replaces topskip when its ink is taller.
+          const ink=inkMetrics(element.textContent,style);
+          if(ink)baseRules.push(selector+'{top:0;margin-top:'+
+            (Math.max(profile.classSize*96/72.27,ink.a)-ascent)+'px}');
+        }else if(index===0&&element.tagName==='H1'&&!maketitle){
+          const ink=inkMetrics(element.textContent,style);
+          if(ink)baseRules.push(selector+'{top:0;margin-top:'+
+            (-3.75*96/72+ink.a-ascent)+'px}');
+        }
+      });
     }
     children.forEach((element,index)=>{
       if(!element.closest('[data-project-region]'))return;
@@ -2485,8 +2546,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       let short=false;
       if(engineProfile.engine==='xelatex'){
         const preceding=previous?.tagName==='P'?children[index-2]:previous;
-        const {skip,above,below}=xeDisplaySpacing(element,previous,preceding,zoom);
-        element.style.marginBlockStart=index&&above!==null?above+'px':'';
+        const initialDisplay=!index&&!maketitle&&profile.rawClassName==='article'&&
+          editor.state.doc.firstChild?.type.name==='mathBlock'&&
+          ['\\[','displaymath'].includes(editor.state.doc.firstChild.attrs.delimiter);
+        const kernelBracket=initialDisplay&&!packageDeclarations(paragraphPreamble).some(
+          pkg=>!pkg.opaque&&['amsmath','mathtools'].includes(pkg.name));
+        const {skip,above,below}=xeDisplaySpacing(element,previous,preceding,zoom,kernelBracket);
+        const start=initialDisplay?topSkip+(above??0):index?above:null;
+        element.style.marginBlockStart=start===null?'':start+'px';
         element.style.marginBlockEnd=below!==null?below+'px':'';
         element.dataset.displaySkip=skip;
         return;
@@ -2889,6 +2956,12 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
             angle:Number(element.dataset.landscapeAngle)||90}
           : null,
       };
+      if(engineProfile.engine==='xelatex'&&profile.rawClassName==='article'&&!profile.titleStyles&&
+         element.matches('h1[data-heading-command="section"]:not([data-heading-style="true"])')){
+        // Allow the heading's leading above its ink to extend into the margin.
+        const ink=inkMetrics(element.textContent,getComputedStyle(element));
+        if(ink)block.pageStartAdjustment=Math.max(topSkip,ink.a)-lineBoxAscent(element);
+      }
       if(elasticTables&&element.matches('p')){
         const ascent=lineBoxAscent(element);
         block.pageStartAdjustment=topSkip-ascent;
@@ -2959,12 +3032,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const displayShrink=(classSize-5)*lineSkip;
       for(const [index,element] of children.entries()){
         const prior=children[index-1];
-        const beforeTable=fixedTableCaption(element)?hShrink:0;
-        const afterTable=fixedTableCaption(children[index-2])?hShrink:0;
+        const beforeFloat=fixedTableCaption(element)||fixedFigure(element)?hShrink:0;
+        const afterFloat=fixedTableCaption(children[index-2])||fixedFigure(prior)?hShrink:0;
         const beforeDisplay=element.dataset.displaySkip==='long'?displayShrink:0;
         const afterDisplay=prior?.dataset.displaySkip==='long'?displayShrink:
           prior?.dataset.displaySkip==='short'?3*lineSkip:0;
-        blocks[index].shrinkBefore=beforeTable+afterTable+beforeDisplay+afterDisplay;
+        // size*.clo caps the depth outside the page body at half of topskip.
+        if(element.matches('.math-display'))blocks[index].hang=Math.min(blocks[index].hang,topSkip/2);
+        blocks[index].shrinkBefore=beforeFloat+afterFloat+beforeDisplay+afterDisplay;
       }
     }
     if(profile.className==='ctexart')blocks.forEach((block,index)=>{

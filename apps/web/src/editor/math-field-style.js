@@ -27,8 +27,12 @@ export function createFormulaField(editor) {
 // MathLive renders inside a shadow root, so the XeLaTeX Computer Modern faces
 // must be installed in each field rather than inherited from the page.
 const xeFieldStyle = `
-  :host-context([data-paragraph-profile="xelatex"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__mathit { font-family:"Lineae Math Italic 10","Lineae Symbol 10","Lineae Extension 10","KaTeX_Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__cmr { font-family:"Lineae Roman 10","Lineae Symbol 10","Lineae Extension 10","KaTeX_Main"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 7","Lineae Symbol 7","Lineae Math Italic 10"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 7","Lineae Symbol 7","Lineae Roman 10"; }
   :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] { font-size:66.666667%!important; }
   :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 8","Latin Modern Math"; }
   :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 8","Latin Modern Roman 12 ASCII","Latin Modern Math"; }

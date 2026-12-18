@@ -51,7 +51,10 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
       await page.waitForFunction(expected => document.querySelector('#document-meta .doc-title')?.textContent === expected, title);
       await page.waitForTimeout(300);
       return { text: (await date.textContent()).trim(), visible: await date.isVisible(),
-        fontSize: await date.evaluate(element => parseFloat(getComputedStyle(element).fontSize)) };
+        fontSize: await date.evaluate(element => parseFloat(getComputedStyle(element).fontSize)),
+        boxes: await page.locator('#document-meta > *').evaluateAll(elements=>elements.map(element=>{
+          const box=element.getBoundingClientRect();return {top:box.top,bottom:box.bottom};
+        })) };
     };
     const assertFontSize = (actual, expected, label) => {
       assert.ok(Math.abs(actual - expected) < 0.02, `${label}: expected ${expected}px, received ${actual}px`);
@@ -77,6 +80,11 @@ const pageSource = (title, date, documentClass = '\\documentclass{article}') => 
     assert.equal(literal.visible, true, 'literal date is displayed');
     assert.equal(literal.text, '2026.11.22', 'literal date is preserved');
     assertFontSize(literal.fontSize, 12 * 96 / 72.27, '10pt article date uses 12 TeX points');
+    const [literalTitle,literalAuthor,literalDate]=literal.boxes;
+    assert.ok(Math.abs(literalAuthor.top-literalTitle.bottom-15*96/72.27)<.02,
+      '\\@maketitle separates the title and author by 1.5em: '+JSON.stringify(literal.boxes));
+    assert.ok(Math.abs(literalDate.top-literalAuthor.bottom-10*96/72.27)<.02,
+      '\\@maketitle separates the author and date by 1em');
     assert.equal(await dateMark(),'"¶"');
     await date.click();
     await checkSelected('2026.11.22');

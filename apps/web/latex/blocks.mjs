@@ -1653,8 +1653,15 @@ function importSegment(block,options,recordRange) {
     return [inlineParagraph];
   }
   const nodes = [];
-  let cursor = 0, displayEnd = null;
+  let cursor = 0, displayEnd = null, listEnd = null;
   function append(node, mathEnd = null, from = cursor) {
+    if (node?.type === 'paragraph' && listEnd !== null && !node.attrs?.explicitIndent) {
+      // latex.ltx \@endparenv suppresses indentation until a blank line.
+      const gap = block.slice(listEnd, trivia(block,listEnd));
+      if (!Array.from(sourceStructure(gap)).some(token => token.kind === 'blank'))
+        node = {...node,attrs:{...node.attrs,afterTrivlist:true}};
+    }
+    listEnd = null;
     if (node?.type === 'paragraph' && displayEnd !== null) {
       const start = trivia(block,displayEnd);
       const blank = Array.from(sourceStructure(block.slice(displayEnd,start))).some(token => token.kind === 'blank');
@@ -1704,6 +1711,8 @@ function importSegment(block,options,recordRange) {
       const end=closing.end+(block.slice(closing.end).match(/^\s*/)?.[0].length??0);
       const imported=importBlock(block.slice(start,end),options);
       append(imported,imported?.type==='mathBlock'?closing.end:null,start);
+      if(options.engine==='xelatex'&&imported?.type==='blockquote'&&/^(quote|quotation|verse)$/.test(environment))
+        listEnd=closing.end;
       if(imported&&!imported.attrs?.environmentSource&&imported.type!=='raw')recordRange?.(imported,start,end);
       cursor=trivia(block,end);
       if(cursor>end)append(rawNode(block.slice(end,cursor)),displayEnd,end);

@@ -2,7 +2,7 @@
 // Units are supplied by the font metric adapter, never inferred from character count.
 export function optimumParagraph(items,widths,options={}){
   const o={pretolerance:100,tolerance:200,linePenalty:10,hyphenPenalty:50,adjDemerits:10000,doubleHyphenDemerits:10000,finalHyphenDemerits:5000,emergencyStretch:0,...options};
-  const width=line=>typeof widths==='function'?widths(line):Array.isArray(widths)?widths[Math.min(line,widths.length-1)]:widths;
+  const width=(line,afterForced)=>typeof widths==='function'?widths(line,afterForced):Array.isArray(widths)?widths[Math.min(line,widths.length-1)]:widths;
   const nonnegative=items.every(item=>item.type==='penalty'||item.width>=0);
   const sums=Array.from({length:3},()=>[0]);
   for(const item of items){sums[0].push(sums[0].at(-1)+(item.type==='penalty'?0:item.width));sums[1].push(sums[1].at(-1)+(item.stretch??0));sums[2].push(sums[2].at(-1)+(item.shrink??0));}
@@ -10,17 +10,17 @@ export function optimumParagraph(items,widths,options={}){
   // TeX resolves equal-demerits paths in favour of the later breakpoint.
   const laterPath=(a,b)=>{for(let x=a,y=b;x&&y;x=x.previous,y=y.previous)if(x.index!==y.index)return x.index>y.index;return false;};
   function solve(tolerance,hyphenate,emergency,finalPass=false){
-    let active=[{index:-1,next:0,line:0,fitness:1,cost:0,previous:null,hyphen:false}],final=[];
+    let active=[{index:-1,next:0,line:0,fitness:1,cost:0,previous:null,hyphen:false,forced:false}],final=[];
     for(const end of breaks){
       const last=end===items.length-1,item=items[end],forced=item.type==='penalty'&&item.cost<=-10000;
-      if(item.hyphen&&!hyphenate)continue;
+      if(item.hyphen&&!item.explicit&&!hyphenate)continue;
       const best=new Map();
       let survivors=active.length;
       for(const previous of active){
         const start=previous.next;if(start>end)continue;
         const natural=sums[0][end]-sums[0][start]+(item.type==='penalty'?item.width:0);
         const stretch=sums[1][end]-sums[1][start]+emergency+(item.breakStretch??0),shrink=sums[2][end]-sums[2][start];
-        const delta=width(previous.line)-natural;
+        const delta=width(previous.line,previous.forced)-natural;
         const ratio=delta>=0?(last||o.ragged?0:stretch?delta/stretch:delta===0?0:Infinity):(shrink?delta/shrink:-Infinity);
         const scaledRatio = Math.floor(297*Math.abs(ratio));
         const badness = o.texFinalPass ? Math.min(10000,Math.round(scaledRatio**3 / 262144))
@@ -42,7 +42,7 @@ export function optimumParagraph(items,widths,options={}){
         if(artificial)cost=previous.cost;
         let next=end+1;while(next<items.length&&items[next].type!=='box') {if(items[next].type==='penalty'&&items[next].cost<=-10000)break;next++;}
         const key=(previous.line+1)+':'+fitness;
-        const candidate={index:end,next,line:previous.line+1,fitness,cost,previous,hyphen:!!item.hyphen,start,natural,ratio:artificial?Math.max(-1,ratio):ratio,badness,width:width(previous.line)};
+        const candidate={index:end,next,line:previous.line+1,fitness,cost,previous,hyphen:!!item.hyphen,...(item.explicit?{explicit:true}:{}),forced,start,natural,ratio:artificial?Math.max(-1,ratio):ratio,badness,width:width(previous.line,previous.forced)};
         const existing=best.get(key);
         if(!existing||existing.cost>cost||existing.cost===cost&&laterPath(candidate,existing))best.set(key,candidate);
       }
@@ -54,12 +54,12 @@ export function optimumParagraph(items,widths,options={}){
         // Nonnegative box/glue widths make this lower bound monotonic.
         // Do not retain paths that cannot fit even after all allowed shrink.
         const start=previous.next;
-        return sums[0][end]-sums[0][start]-(sums[2][end]-sums[2][start])<=width(previous.line);
+        return sums[0][end]-sums[0][start]-(sums[2][end]-sums[2][start])<=width(previous.line,previous.forced);
       }).concat(added);
     }
     if(!final.length)return null;
     let node=final.reduce((a,b)=>a.cost<b.cost||a.cost===b.cost&&laterPath(b,a)?a:b),lines=[],demerits=node.cost;
-    while(node.previous){lines.push({start:node.start,end:node.index,width:node.width,natural:node.natural,ratio:node.ratio,badness:node.badness,hyphen:node.hyphen});node=node.previous;}
+    while(node.previous){lines.push({start:node.start,end:node.index,width:node.width,natural:node.natural,ratio:node.ratio,badness:node.badness,hyphen:node.hyphen,...(node.explicit?{explicit:true}:{})});node=node.previous;}
     return {lines:lines.reverse(),demerits};
   }
   const passes = [[o.pretolerance,false,0],[o.tolerance,true,0]];

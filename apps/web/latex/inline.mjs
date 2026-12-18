@@ -379,6 +379,27 @@ export function parseInline(source, depth = 0, options = {}) {
       const comment = rest.match(/^%[^\r\n]*(?:\r\n|\r|\n)?/);
       if (comment) { cursor += comment[0].length; continue; }
 
+      const controlSpace = rest.match(/^\\[ \t]/);
+      if (controlSpace) {
+        nodes.push({latexStyle:{id:depth+':'+cursor,before:'\\',after:'',command:'controlSpace'},children:[' ']});
+        cursor += controlSpace[0].length;
+        continue;
+      }
+
+      const thinSpace = rest.match(/^\\,/);
+      if (thinSpace) {
+        nodes.push({latexStyle:{id:depth+':'+cursor,before:'',after:'',command:'thinSpace'},children:['\u2009']});
+        cursor += thinSpace[0].length;
+        continue;
+      }
+
+      const atCommand = rest.match(/^\\@(?=.)/s);
+      if (atCommand) {
+        nodes.push({latexStyle:{id:depth+':'+cursor,before:'\\@',after:'',command:'at'},children:[rest[2]]});
+        cursor += atCommand[0].length + 1;
+        continue;
+      }
+
       const escaped = rest.match(/^\\([%&_#${}])/);
       if (escaped) { emit(escaped[1]); cursor += escaped[0].length; continue; }
 

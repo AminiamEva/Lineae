@@ -210,6 +210,7 @@ export function serialize(node, options) {
     const owns = (...names) => names.some(name => stackCommands.has(name));
     const ulForeEm = latexStack.some(entry => entry?.ulforem);
     if (owns('hyp')) value = '\\hyp{}';
+    if (owns('thinSpace')) value = '\\,';
     // Wrap in a fixed mark order so nesting (and therefore the bytes) does not
     // flip between canonicalizations of the same content.
     const orderedMarks = [...(node.marks ?? [])].sort((a,b)=>String(a.type).localeCompare(String(b.type)));

@@ -267,7 +267,7 @@ export function resolveCjkOptions(source,layoutProfile={},base=null){
  return options;
 }
 
-const PARAGRAPH_DEFAULTS={pretolerance:100,tolerance:200,linePenalty:10,hyphenPenalty:50,adjDemerits:10000,doubleHyphenDemerits:10000,finalHyphenDemerits:5000,leftHyphenMin:2,rightHyphenMin:3,spaceSkip:null,emergency:undefined,frenchSpacing:false};
+const PARAGRAPH_DEFAULTS={pretolerance:100,tolerance:200,linePenalty:10,hyphenPenalty:50,exHyphenPenalty:50,adjDemerits:10000,doubleHyphenDemerits:10000,finalHyphenDemerits:5000,leftHyphenMin:2,rightHyphenMin:3,spaceSkip:null,emergency:undefined,frenchSpacing:false};
 // Assignments found in `source` win, `base` (a resolved preamble result) fills
 // what the source leaves out, defaults fill the rest. With base=null the source
 // is the whole preamble and the last assignment wins, as before. staticOnly
@@ -303,7 +303,7 @@ export function paragraphParameters(source,base=null,staticOnly=false){
     resolvedInline.lettrine.loaded;
   const inlinePackages=inlineLoaded||!base?.inlinePackages?resolvedInline:base.inlinePackages;
   const result={...(base??{})};
- for(const [key,name] of Object.entries({pretolerance:'pretolerance',tolerance:'tolerance',linePenalty:'linepenalty',hyphenPenalty:'hyphenpenalty',adjDemerits:'adjdemerits',doubleHyphenDemerits:'doublehyphendemerits',finalHyphenDemerits:'finalhyphendemerits',leftHyphenMin:'lefthyphenmin',rightHyphenMin:'righthyphenmin'}))result[key]=value(key,read(name));
+ for(const [key,name] of Object.entries({pretolerance:'pretolerance',tolerance:'tolerance',linePenalty:'linepenalty',hyphenPenalty:'hyphenpenalty',exHyphenPenalty:'exhyphenpenalty',adjDemerits:'adjdemerits',doubleHyphenDemerits:'doublehyphendemerits',finalHyphenDemerits:'finalhyphendemerits',leftHyphenMin:'lefthyphenmin',rightHyphenMin:'righthyphenmin'}))result[key]=value(key,read(name));
  result.frenchSpacing=spacing===undefined?value('frenchSpacing',undefined):spacing==='frenchspacing';
  result.spaceSkip=value('spaceSkip',glue('spaceskip'));
  result.emergency=value('emergency',emergencyGlue?.width);

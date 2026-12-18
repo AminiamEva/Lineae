@@ -16,6 +16,8 @@ import {isCjk,isCjkPunctuation,isClosing,isOpening} from '../typesetting/cjk-cha
 import {evaluateCjkGlue} from '../typesetting/cjk-glue.mjs';
 import {resolveCjkOptions} from '../typesetting/paragraph-parameters.mjs';
 import {lineLabelTarget} from '../../latex/line-notes.mjs';
+import {renderCaptionPreview} from './caption-preview.js';
+import {layoutScale} from '../typesetting/layout-geometry.js';
 
 function hasNumberedCaption(attrs) {
   if(attrs.caption===null || attrs.caption===undefined)return false;
@@ -558,11 +560,14 @@ function createList(kind) {
       // with just enough measured dot glyphs and clip the remainder.
       const updateLeaders = () => {
         tocMeasureContext ??= document.createElement('canvas').getContext('2d');
+        const xe = editor.view.dom.dataset.paragraphProfile === 'xelatex';
+        const zoom = xe ? layoutScale(dom) || 1 : 1;
         for (const row of rows) {
           const leader = row.leader;
           if (!leader?.isConnected) continue;
           if (leader.dataset.tocLeader !== 'dots') { if (leader.textContent) leader.textContent = ''; continue; }
-          const width = leader.getBoundingClientRect().width;
+          const rect = leader.getBoundingClientRect();
+          const width = rect.width / zoom;
           if (!(width > 0)) {
             if (leader.textContent) leader.textContent = '';
             leader.dataset.tocLeaderSignature = '';
@@ -580,13 +585,16 @@ function createList(kind) {
             ? Number(leader.dataset.tocAdvanceEm) * fontSize
             : dotWidth + sepEm * fontSize;
           if (!(advance > 0)) continue;
-          // Fill past the right edge and clip there, like TeX \leaders. A full
-          // floor leaves a row-dependent remainder and a ragged right edge.
-          const count = Math.max(2, Math.ceil(width / advance) + 1);
-          const signature = `${count}|${advance.toFixed(3)}|${dot}`;
+          // TeX aligns complete leader boxes to the start of the line.
+          const start = xe ? (rect.left - row.body.parentElement.getBoundingClientRect().left) / zoom : 0;
+          const offset = Math.ceil(start / advance) * advance - start;
+          const count = xe ? Math.max(0, Math.floor((width - offset) / advance)) : Math.ceil(width / advance) + 1;
+          const indent = xe ? offset + (advance - dotWidth) / 2 : 0;
+          const signature = `${count}|${advance.toFixed(3)}|${indent.toFixed(3)}|${dot}`;
           if (leader.dataset.tocLeaderSignature === signature) continue;
           leader.dataset.tocLeaderSignature = signature;
           leader.textContent = dot.repeat(count);
+          leader.style.textIndent = indent + 'px';
           leader.style.letterSpacing = `${advance - dotWidth}px`;
         }
       };
@@ -602,7 +610,14 @@ function createList(kind) {
           changes.push({row,width});
         }
         for (const {row,width} of changes) {
-          mixTocText(row.element, row.text, width);
+          const fields = row.element.querySelectorAll('math-field');
+          if (!fields.length) mixTocText(row.element, row.text, width);
+          for (const field of fields) {
+            const left = field.previousSibling?.nodeValue?.at(-1);
+            const right = field.nextSibling?.nodeValue?.[0];
+            field.style.marginInlineStart = left && mixesScripts(left,'x') ? width+'px' : '';
+            field.style.marginInlineEnd = right && mixesScripts('x',right) ? width+'px' : '';
+          }
           row.width = width;
           row.mixed = true;
         }
@@ -657,6 +672,13 @@ function createList(kind) {
         const chinese = resolveChineseProfile({ preamble });
         const cjk = chinese.enabled ? resolveCjkOptions(preamble, chinese) : null;
         const model = buildListModel(editor.state.doc, { kind });
+        if (editor.view.dom.dataset.paragraphProfile === 'xelatex') for (const item of model.entries) {
+          if (item.kind !== 'heading' || item.shortTitle != null || !Number.isInteger(item.position)) continue;
+          const heading = editor.state.doc.nodeAt(item.position);
+          if (heading?.type.name !== 'heading' || !heading.content.content.some(child => child.type.name === 'math')) continue;
+          item.mathTitle = heading.content.content.map(child =>
+            child.type.name === 'math' ? '$' + child.attrs.latex + '$' : child.textContent.replaceAll('$','\\$')).join('');
+        }
         const chapters = Boolean(model.chapters);
         const modelStyle = model.style ?? {};
         const levelSignature = Object.fromEntries(Object.entries(modelStyle.levels ?? {}).map(([name, level]) => [name, {
@@ -670,7 +692,7 @@ function createList(kind) {
           r: modelStyle.rightMarginCss ?? modelStyle.rightMargin,
           d: modelStyle.dot, s: modelStyle.dotsep, levels: levelSignature,
         });
-        const keys = kind + '|' + styleSignature + '|' + model.entries.map(item => `${item.position}:${item.command}:${item.tocPrefix ?? ''}:${item.displayLabel || item.number}:${item.tocText}:${item.tocDataText ?? ''}:${item.penalty ?? 0}`).join('|');
+        const keys = kind + '|' + styleSignature + '|' + model.entries.map(item => `${item.position}:${item.command}:${item.tocPrefix ?? ''}:${item.displayLabel || item.number}:${item.mathTitle ?? item.tocText}:${item.tocDataText ?? ''}:${item.penalty ?? 0}`).join('|');
         if (keys === currentKeys) {
           // Pagination publishes the settled coordinates after a text edit.
           if (!afterEdit) schedulePages();
@@ -735,7 +757,8 @@ function createList(kind) {
           body.className = 'toc-entry-body';
           const content = document.createElement('span');
           content.className = 'toc-entry-text';
-          content.textContent = item.tocText ?? item.text;
+          if (item.mathTitle) renderCaptionPreview(content, item.mathTitle);
+          else content.textContent = item.tocText ?? item.text;
           const data = document.createElement('span');
           data.className = 'toc-data';
           data.textContent = item.tocDataText ?? '';
