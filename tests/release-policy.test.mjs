@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {spawnSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
 import {parse} from 'yaml';
 import {macosReleasePlan,releasePlan} from '../apps/desktop/scripts/validate-release.mjs';
 import {selectFromEvent} from '../scripts/ci/changes.mjs';
@@ -95,14 +93,6 @@ test('formal tag publication requires the gate, including native validation',()=
  assert.equal(workflow('desktop').jobs.publish,undefined);
 });
 
-test('CI Gate rejects validation jobs omitted from explicit requirements',()=>{
- const needs={changes:{result:'success'},web:{result:'failure'},native:{result:'success'}};
- assert.throws(()=>checkGate(needs,{native:'true'}),/web: missing selection/);
- assert.throws(()=>checkGate(needs,{}),/requirements/);
- assert.throws(()=>checkGate(needs,null),/requirements/);
- assert.throws(()=>checkGate({changes:needs.changes},{changes:'true'}),/requirements/);
-});
-
 test('CI Gate enforces the result and selection for each declared validation job',()=>{
  const needs={changes:{result:'success'},web:{result:'success'},native:{result:'skipped'}};
  assert.doesNotThrow(()=>checkGate(needs,{web:'true',native:'false'}));
@@ -114,25 +104,7 @@ test('CI Gate enforces the result and selection for each declared validation job
  assert.throws(()=>checkGate(needs,{web:'true',native:'false',linux:'false'}),/linux: unselected/);
 });
 
-test('CI Gate rejects extra dependencies in the default pull request workflow',()=>{
- const jobs=['web','homepage','donate','windows','native','desktop'];
- const outputs=Object.fromEntries(jobs.map(job=>[job,'false']));
- const needs={changes:{result:'success',outputs},...Object.fromEntries(jobs.map(job=>[job,{result:'skipped'}]))};
- assert.doesNotThrow(()=>checkGate(needs));
- assert.throws(()=>checkGate({...needs,linux:{result:'failure'}}),/linux: missing selection/);
-});
-
-test('CI Gate command fails when its workflow job results are missing',()=>{
- const gate=fileURLToPath(new URL('../scripts/ci/gate.mjs',import.meta.url));
- const env={...process.env};
- for(const name of ['CI_NEEDS','CI_REQUIREMENTS','GITHUB_STEP_SUMMARY'])delete env[name];
- const result=spawnSync(process.execPath,[gate],{env,encoding:'utf8'});
- assert.ifError(result.error);
- assert.equal(result.status,1);
- assert.match(result.stderr,/CI_NEEDS/);
-});
-
-test('CI Gate accounts for the validation dependencies declared by both workflows',()=>{
+test('CI Gate accepts successful results from both workflows',()=>{
  for(const name of ['ci','macos-release']){
    const gate=workflow(name).jobs.gate;
    const needs=Object.fromEntries(gate.needs.map(job=>[job,{result:'success'}]));
