@@ -15,6 +15,8 @@ mod project;
 mod project;
 #[cfg(target_os = "windows")]
 mod project_checkpoints;
+mod project_storage;
+mod project_owners;
 #[cfg(target_os = "macos")]
 mod desktop_menu;
 #[cfg(desktop)]
@@ -168,7 +170,10 @@ async fn take_finder_document(
 }
 
 #[tauri::command]
-fn set_document_title(window: WebviewWindow, filename: String, dirty: bool) -> Result<(), String> {
+fn set_document_title(
+    window: WebviewWindow, filename: String, dirty: bool, owner_path: Option<String>,
+    allowed: State<'_, AllowedFiles>, owners: State<'_, project_owners::ProjectOwners>,
+) -> Result<(), String> {
     let name: String = filename.chars().filter(|ch| !ch.is_control()).collect();
     let suffix = if dirty { "*" } else { "" };
     let title = if name.is_empty() {
@@ -176,7 +181,9 @@ fn set_document_title(window: WebviewWindow, filename: String, dirty: bool) -> R
     } else {
         format!("Lineae - {name}{suffix}")
     };
-    window.set_title(&title).map_err(|error| error.to_string())
+    window.set_title(&title).map_err(|error| error.to_string())?;
+    let path = owner_path.as_deref().map(|path| authorized_file(path, &allowed)).transpose()?;
+    owners.set_document(window.label(), path.as_deref())
 }
 
 #[cfg(desktop)]
@@ -233,6 +240,7 @@ async fn pick_save_tex(
 
 #[tauri::command]
 async fn write_tex(
+    app: AppHandle,
     allowed: State<'_, AllowedFiles>,
     path: String,
     contents: String,
@@ -240,8 +248,9 @@ async fn write_tex(
     expect_missing: Option<bool>,
 ) -> Result<(), String> {
     let target = authorized_file(&path, &allowed)?;
+    let recovery = project_storage::data_root(&app)?;
     project::write_standalone(
-        &target, contents.as_bytes(), expected.as_deref().map(str::as_bytes), expect_missing.unwrap_or(false),
+        &target, contents.as_bytes(), expected.as_deref().map(str::as_bytes), expect_missing.unwrap_or(false), &recovery,
     )
 }
 
@@ -461,9 +470,11 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         Err(error) => { sessions.retire_window(owner); return Err(error); }
     };
     let handle = app.clone();
+    let label = window.label().to_owned();
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             handle.state::<tex_session::NativeTexSessions>().retire_window(owner);
+            handle.state::<project_owners::ProjectOwners>().close_window(&label);
             if let Some(dialog) = handle.get_webview_window("tex-trust") {
                 let _ = dialog.close();
             }
@@ -553,6 +564,7 @@ pub fn run() {
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     let builder = builder
         .manage(project::ProjectRoots::default())
+        .manage(project_owners::ProjectOwners::default())
         .invoke_handler(tauri::generate_handler![
             open_guide,
             open_tex,
@@ -585,6 +597,7 @@ pub fn run() {
             tex_session::native_tex_observe_formula,
             tex_session::native_tex_close,
             project::open_project,
+            project_owners::project_owner,
             project::project_operation
         ]);
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -642,7 +655,10 @@ pub fn run() {
         #[cfg(not(target_os = "macos"))]
         let _ = &handle;
         match event {
-            tauri::RunEvent::Exit => handle.state::<tex_session::NativeTexSessions>().close_all(),
+            tauri::RunEvent::Exit => {
+                handle.state::<project_owners::ProjectOwners>().close_all();
+                handle.state::<tex_session::NativeTexSessions>().close_all();
+            }
             tauri::RunEvent::ExitRequested { code, api, .. } => {
                 #[cfg(target_os = "macos")]
                 if code.is_none()
@@ -712,25 +728,25 @@ mod standalone_save_tests {
         fs::create_dir(&directory).unwrap();
         let target = directory.join("file.tex");
         let original = b"\xef\xbb\xbfOriginal\r\n";
-        project::write_standalone(&target, original, None, true).unwrap();
+        project::write_standalone(&target, original, None, true, &directory.join("recovery")).unwrap();
         assert_eq!(fs::read(&target).unwrap(), original);
 
         fs::write(&target, b"External edit\n").unwrap();
         assert_eq!(
-            project::write_standalone(&target, b"New file", None, true).unwrap_err(),
+            project::write_standalone(&target, b"New file", None, true, &directory.join("recovery")).unwrap_err(),
             "File changed on disk"
         );
         assert_eq!(
-            project::write_standalone(&target, b"New draft", Some(original), false).unwrap_err(),
+            project::write_standalone(&target, b"New draft", Some(original), false, &directory.join("recovery")).unwrap_err(),
             "File changed on disk"
         );
         assert_eq!(fs::read(&target).unwrap(), b"External edit\n");
-        project::write_standalone(&target, b"New draft\r\n", Some(b"External edit\n"), false).unwrap();
+        project::write_standalone(&target, b"New draft\r\n", Some(b"External edit\n"), false, &directory.join("recovery")).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"New draft\r\n");
 
         fs::remove_file(&target).unwrap();
         assert_eq!(
-            project::write_standalone(&target, b"New draft", Some(original), false).unwrap_err(),
+            project::write_standalone(&target, b"New draft", Some(original), false, &directory.join("recovery")).unwrap_err(),
             "File changed on disk"
         );
         assert!(!target.exists());

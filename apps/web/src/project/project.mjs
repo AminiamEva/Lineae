@@ -1,5 +1,5 @@
 import {removeProjectDirectory,rewriteProjectReferences} from './project-actions.mjs';
-import {projectPath, fileKind, directoryTree} from './paths.mjs';
+import {projectPath, fileKind, directoryTree, reservedProjectEntry} from './paths.mjs';
 import {scanDependencies, resolveMetadata} from './dependencies.mjs';
 import {resolveEngine} from '../typesetting/engine-resolution.mjs';
 import {RecoveryStore,recoveryDrafts} from './recovery.mjs';
@@ -433,7 +433,7 @@ export class DirectoryHandleAdapter {
     const entries = [];
     async function visit(handle, prefix) {
       for await (const [name, child] of handle.entries()) {
-        if(name.toLowerCase().startsWith('.lineae-'))continue;
+        if(reservedProjectEntry(name))continue;
         const path = projectPath(prefix + name);
         entries.push({path, kind:child.kind});
         if (child.kind === 'directory') await visit(child, path + '/');

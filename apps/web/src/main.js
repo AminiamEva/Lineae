@@ -2488,11 +2488,12 @@ function updateDesktopTitle(){
     ? [...project.files.values()].some(file=>file.dirty)
     : !hasSavedFile||(sourceView.hidden?source():sourceView.value)!==savedSource);
   scheduleAutosave(project??fileHandle,dirty);
-  if(sentDesktopTitle?.name===name&&sentDesktopTitle.dirty===dirty)return;
-  const requested={name,dirty};
+  const ownerPath=project?null:fileHandle?.nativePath??null;
+  if(sentDesktopTitle?.name===name&&sentDesktopTitle.dirty===dirty&&sentDesktopTitle.ownerPath===ownerPath)return;
+  const requested={name,dirty,ownerPath};
   sentDesktopTitle=requested;
   toolbarController.desktop?.setTitle(name,dirty);
-  desktop.setTitle(name,dirty).catch(error=>{
+  desktop.setTitle(name,dirty,ownerPath).catch(error=>{
     if(sentDesktopTitle===requested)sentDesktopTitle=null;
     console.error(error);
   });

@@ -31,6 +31,19 @@ test('native bridge retains Chinese/space root and routes binary moves through s
   await adapter.remove('章节',undefined,removal);
   assert.deepEqual(JSON.parse(new TextDecoder().decode(new Uint8Array(calls.at(-1).args.bytes))),removal);
 });
+test('native project owner starts and closes with the same workspace session',async()=>{
+ const calls=[];
+ const adapter=await bridge(async(command,args)=>{
+  calls.push([command,args]);
+  if(command==='open_project')return 'C:\\project';
+ }).open();
+ assert.equal(calls.length,1,'choosing a folder does not claim it before the editor accepts');
+ await adapter.claimOwner();
+ await adapter.releaseOwner();
+ assert.deepEqual(calls.slice(1).map(([command,{root,session,open}])=>[command,root,session,open]),
+  [['project_owner',adapter.root,adapter.session,true],['project_owner',adapter.root,adapter.session,false]]);
+});
+
 test('native bridge sends directory baseline manifests and preserves committed reconciliation warnings',async()=>{
  let request;
  const response={entries:[],bytes:[],reconciliationRequired:true,warning:'Directory changed during move'};

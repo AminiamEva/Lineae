@@ -1,3 +1,8 @@
+export function reservedProjectEntry(name){
+  name=name.toLowerCase();
+  return name.startsWith('.lineae-')||name==='~$lineae.lock';
+}
+
 /** Project paths use '/' and are relative to the project root, never OS paths. */
 export function projectPath(value, base = '') {
   if (typeof value !== 'string' || !value || /[\\:\x00-\x1f]/.test(value) || value.startsWith('/')) {
@@ -10,7 +15,7 @@ export function projectPath(value, base = '') {
       if (!parts.length) throw new RangeError('Path escapes project root');
       parts.pop();
     } else {
-      if(part.toLowerCase().startsWith('.lineae-'))throw new TypeError('Reserved project metadata path');
+      if(reservedProjectEntry(part))throw new TypeError('Reserved project metadata path');
       if(/[<>"|?*]/.test(part) || /[. ]$/.test(part) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))throw new TypeError('Invalid filename');
       parts.push(part);
     }

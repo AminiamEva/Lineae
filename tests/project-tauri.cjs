@@ -16,6 +16,10 @@ async function start(){
  for(let n=0;n<100;n++){page=browser.contexts()[0]?.pages().find(p=>p.url().includes('tauri.localhost'));if(page)break;await new Promise(done=>setTimeout(done,200));}
  assert.ok(page);await openFileRibbon(page);await page.locator('#project-open').waitFor();
  page.on('dialog',dialog=>dialog.accept());
+ await page.evaluate(()=>{
+   const open=window.lineaeProject.open;
+   window.lineaeProject.open=async()=>{const adapter=await open();window.acceptanceProject=adapter;return adapter;};
+ });
  await page.locator('#project-open').click();
  console.log('NATIVE_PICKER_READY '+fixture);
  await page.waitForFunction(()=>document.querySelector('.tex-filename')?.textContent.includes('main.tex'),null,{timeout:180000});
@@ -39,9 +43,13 @@ async function edit(path,text){await page.locator(`[data-path="${path}"]`).click
  const checkpoint=await page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('lineae:project-')));
  assert.ok(checkpoint.some(([key,value])=>key.includes('recovery')&&value.includes('Native intro draft')&&value.includes('Native method draft')));
  const metadata=checkpoint.find(([key])=>key.includes('project-state'))[1];
- async function journalReady(){for(const name of await fs.readdir(fixture)){if(!name.startsWith('.lineae-state-'))continue;try{const state=JSON.parse(await fs.readFile(resolve(fixture,name),'utf8'));if(JSON.stringify(state.drafts).includes('Native intro draft')&&JSON.stringify(state.drafts).includes('Native method draft'))return true;}catch{}}return false;}
+ async function journalReady(){return page.evaluate(async()=>{
+   const state=await window.acceptanceProject.loadState();
+   return state.recoveryVersions.some(version=>JSON.stringify(version.drafts).includes('Native intro draft')&&JSON.stringify(version.drafts).includes('Native method draft'));
+ });}
  for(let n=0;n<100 && !await journalReady();n++)await new Promise(done=>setTimeout(done,100));
  assert.ok(await journalReady());
+ assert.deepEqual((await fs.readdir(fixture)).filter(name=>name.startsWith('~$')||name.startsWith('.lineae-')),['~$Lineae.lock']);
  const killedPid=child.pid;execFileSync('taskkill',['/PID',String(killedPid),'/T','/F']);await new Promise(done=>setTimeout(done,1000));
  browser=null;await fs.writeFile(resolve(fixture,'sections/method.tex'),'external editor changed after kill');
  await start();

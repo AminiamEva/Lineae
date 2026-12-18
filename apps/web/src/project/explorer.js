@@ -170,7 +170,16 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     } else if (sessions.text()!==standaloneBefore && !await sessions.approveOpen(newOrOpen)) return;
     sessions.ensureIdle();
     if (!sessions.canOpen()) return;
-    sessions.begin();
+    await adapter.claimOwner?.();
+    let started=false;
+    try {
+      sessions.ensureIdle();
+      if (!sessions.canOpen()) return;
+      sessions.begin();
+      started=true;
+    } finally {
+      if (!started) await adapter.releaseOwner?.();
+    }
     if(previous)clearDraftCheckpoint(previous);
     project = next; expanded.clear(); title.textContent = adapter.name ?? adapter.handle?.name ?? t('工程','Project');
     treeView.invalidate();
@@ -179,6 +188,7 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
     if(recoveryNotice){message.textContent=recoveryNotice;sessions.error(recoveryNotice);}
     if(next.persistenceError){message.textContent=next.persistenceError;sessions.error(next.persistenceError);}
     sessions.opened?.(adapter);
+    if(previous)await releaseOwner(previous);
     return seeded;
   }
   async function save({automatic=false}={}) {
@@ -226,11 +236,19 @@ export function installProjectExplorer({footer, problemsDock, filePanel, session
   async function close(beforeCommit) {
     sessions.ensureIdle();
     if (!await approveClose(beforeCommit)) return false;
-    clearDraftCheckpoint(project);
+    const closing=project;
+    clearDraftCheckpoint(closing);
     project = null; switching = true;
     try { sessions.end(); } finally { switching = false; }
     search?.hide(false);
-    visible(false); render(); return true;
+    visible(false); render();
+    await releaseOwner(closing);
+    return true;
+  }
+  async function releaseOwner(closing){
+    if(!closing.adapter.releaseOwner)return;
+    await closing.pendingCheckpoint;
+    await closing.adapter.releaseOwner();
   }
   function clearDraftCheckpoint(closing){
     closing.recovery?.storage.removeItem(closing.recovery.key);
