@@ -1,0 +1,1246 @@
+{
+  "block": "3A",
+  "source": "docs/xelatex-documentclass-audit/02-work-breakdown.md",
+  "packages": [
+    {
+      "id": "P085",
+      "name": "makeidx",
+      "options": null,
+      "role": "index",
+      "step": 10,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第10步已验证 makeidx+makeindex 外部闭环与 PDF 索引（含子项/范围/自定义标题）；证据 tests/bib/block-3a/evidence/step10-20261216/step10-report.json；浏览器仅静态分析，限制见 3a-unimplemented.md 第10步。"
+    },
+    {
+      "id": "P100",
+      "name": "biblatex",
+      "options": null,
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P122",
+      "name": "cite",
+      "options": null,
+      "role": "citation",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第3步已实现并验证（cite/natbib 浏览器引用模型与真实 XeLaTeX+BibTeX 证据）；预览限制见 `3a-unimplemented.md` 第3步。"
+    },
+    {
+      "id": "P172",
+      "name": "biblatex",
+      "options": "style=alphabetic",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P173",
+      "name": "biblatex",
+      "options": "style=authoryear,backend=biber",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P181",
+      "name": "natbib",
+      "options": null,
+      "role": "citation",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第3步已实现并验证（cite/natbib 浏览器引用模型与真实 XeLaTeX+BibTeX 证据）；预览限制见 `3a-unimplemented.md` 第3步。"
+    },
+    {
+      "id": "P191",
+      "name": "biblatex-chicago",
+      "options": null,
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证默认 notes 模式与 biblatex-chicago 真实 XeLaTeX+Biber；同一文档中的多种示例声明只保留首次有效配置，其余源码不丢；第13步复核重复活动声明、语料内联示例保持与源码往返/历史；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json、step13-20261216/step13-report.json；限制见 3a-unimplemented.md 第7/13步。"
+    },
+    {
+      "id": "P217",
+      "name": "biblatex",
+      "options": "style=authortitle,backend=biber",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P276",
+      "name": "biblatex",
+      "options": "style=apa",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "unverified",
+      "flags": [
+        "unverified"
+      ],
+      "note": "本机 TeX Live 2025 缺 biblatex-apa.sty/apa.bbx，未真实编译；不退回普通 author-year。证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P316",
+      "name": "natbib",
+      "options": "numbers,sort&compress",
+      "role": "citation",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第3步已实现并验证（cite/natbib 浏览器引用模型与真实 XeLaTeX+BibTeX 证据）；预览限制见 `3a-unimplemented.md` 第3步。"
+    },
+    {
+      "id": "P348",
+      "name": "acronym",
+      "options": null,
+      "role": "acronym",
+      "step": 11,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第11步已验证 acronym v1.50（2025/01/17）无选项默认：环境宽标签、首用/后续/星号/复数/reset/逐 ID 状态、undeclared/Raw 边界；真实 XeLaTeX 多轮 .aux 收敛、中文/英文/混排 PDF 文本/字体/bbox；证据 tests/bib/block-3a/evidence/step11-20261216/step11-report.json；限制见 3a-unimplemented.md 第11步。"
+    },
+    {
+      "id": "P357",
+      "name": "amsrefs",
+      "options": "alphabetic",
+      "role": "bibliography",
+      "step": 8,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第8步已验证直接 \bib、.ltb(\bibselect) 与真实 BibTeX 互操作三条工作流（XeLaTeX 多轮至 .aux 稳定，BibTeX 仅用于声明的样本）；bibdiv/biblist 选项与语义、abbrev/nobysame/backrefs 已核对；证据 tests/bib/block-3a/evidence/step8-20261216/step8-report.json；限制见 3a-unimplemented.md 第8步。"
+    },
+    {
+      "id": "P358",
+      "name": "amsrefs",
+      "options": "alphabetic,abbrev,lite",
+      "role": "bibliography",
+      "step": 8,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第8步已验证直接 \bib、.ltb(\bibselect) 与真实 BibTeX 互操作三条工作流（XeLaTeX 多轮至 .aux 稳定，BibTeX 仅用于声明的样本）；bibdiv/biblist 选项与语义、abbrev/nobysame/backrefs 已核对；证据 tests/bib/block-3a/evidence/step8-20261216/step8-report.json；限制见 3a-unimplemented.md 第8步。"
+    },
+    {
+      "id": "P359",
+      "name": "amsrefs",
+      "options": "nobysame",
+      "role": "bibliography",
+      "step": 8,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第8步已验证直接 \bib、.ltb(\bibselect) 与真实 BibTeX 互操作三条工作流（XeLaTeX 多轮至 .aux 稳定，BibTeX 仅用于声明的样本）；bibdiv/biblist 选项与语义、abbrev/nobysame/backrefs 已核对；证据 tests/bib/block-3a/evidence/step8-20261216/step8-report.json；限制见 3a-unimplemented.md 第8步。"
+    },
+    {
+      "id": "P368",
+      "name": "biblatex",
+      "options": "...",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "raw-placeholder",
+      "flags": [
+        "placeholder"
+      ],
+      "note": "字面 ... 为文档占位符，不是可执行选项集；第4/13步已验证保持原始源码、不执行且不把 ... 当其他选项；证据 step13-20261216/step13-report.json。"
+    },
+    {
+      "id": "P369",
+      "name": "biblatex",
+      "options": "backend=biber",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P370",
+      "name": "biblatex",
+      "options": "backend=biber, style=alphabetic, doi=true, isbn=false, url=true, maxbibnames=99, maxalphanames=6, minalphanames=3",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P371",
+      "name": "biblatex",
+      "options": "backend=biber, style=alphabetic, maxalphanames=5, maxnames=5",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P372",
+      "name": "biblatex",
+      "options": "backend=biber, style=alphabetic, sorting=nyt",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P373",
+      "name": "biblatex",
+      "options": "backend=biber, style=alphabetic, sorting=nyt, giveninits=true, maxbibnames=99, isbn=false, doi=true, url=true, eprint=true",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P374",
+      "name": "biblatex",
+      "options": "backend=bibtex",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P375",
+      "name": "biblatex",
+      "options": "bibencoding=auto",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P376",
+      "name": "biblatex",
+      "options": "bibencoding=latin1",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P377",
+      "name": "biblatex",
+      "options": "maxbibnames=99,sorting=nyt,giveninits=true,maxnames=10,backend=bibtex,block=space",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P378",
+      "name": "biblatex",
+      "options": "maxnames=99, backend=biber, style=numeric, sorting=nyt, giveninits=true",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P379",
+      "name": "biblatex",
+      "options": "style=alphabetic, backend=biber, natbib=true, url=false, doi=false, isbn=false, eprint=false, maxbibnames=99",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P380",
+      "name": "biblatex",
+      "options": "style=alphabetic,backend=biber",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P381",
+      "name": "biblatex",
+      "options": "style=alphabetic,backref,url=false,maxnames=10,giveninits,isbn=false",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P382",
+      "name": "biblatex",
+      "options": "style=numeric,defernumbers,backend=biber",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P383",
+      "name": "biblatex",
+      "options": "style=reading,backend=biber",
+      "role": "bibliography",
+      "step": 4,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第4步已验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "P397",
+      "name": "cite",
+      "options": "noadjust",
+      "role": "citation",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第3步已实现并验证（cite/natbib 浏览器引用模型与真实 XeLaTeX+BibTeX 证据）；预览限制见 `3a-unimplemented.md` 第3步。"
+    },
+    {
+      "id": "P462",
+      "name": "glossaries",
+      "options": null,
+      "role": "glossary",
+      "step": 12,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第12步已验证 glossaries 4.56 默认 postpunc \".\"、makeglossaries+makeindex 真实闭环与 PDF 文本/字体/bbox；浏览器结构化 glossaries 条目/列表与产物行模型，外部定义/input/未支持选项保持 Raw；证据 tests/bib/block-3a/evidence/step12-20261216/step12-report.json；限制见 3a-unimplemented.md 第12步。"
+    },
+    {
+      "id": "P463",
+      "name": "glossaries",
+      "options": "sort=use",
+      "role": "glossary",
+      "step": 12,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第12步已验证 glossaries 4.56 sort=use 与默认字母排序的真实 PDF 列表顺序差异及浏览器行顺序；证据 tests/bib/block-3a/evidence/step12-20261216/step12-report.json；限制见 3a-unimplemented.md 第12步。"
+    },
+    {
+      "id": "P464",
+      "name": "glossaries-extra",
+      "options": "postpunc=;",
+      "role": "glossary",
+      "step": 12,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第12步已验证 glossaries-extra 1.57 postpunc=;（分号）、postpunc=none 与默认无标点行为；证据 tests/bib/block-3a/evidence/step12-20261216/step12-report.json；限制见 3a-unimplemented.md 第12步。"
+    },
+    {
+      "id": "P518",
+      "name": "imakeidx",
+      "options": null,
+      "role": "index",
+      "step": 10,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第10步已验证 imakeidx（自动 runsystem 与手动 xindy/texindy、多索引、中文/中英混排）真实闭环；证据 tests/bib/block-3a/evidence/step10-20261216/step10-report.json；浏览器仅静态分析，限制见 3a-unimplemented.md 第10步。"
+    },
+    {
+      "id": "P520",
+      "name": "index",
+      "options": null,
+      "role": "index",
+      "step": 10,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第10步已验证 index 宏包多索引（.idx/.ind 与 .ndx/.nnd）与 texindy 中文/混排闭环；证据 tests/bib/block-3a/evidence/step10-20261216/step10-report.json；浏览器仅静态分析，限制见 3a-unimplemented.md 第10步。"
+    },
+    {
+      "id": "P523",
+      "name": "jurabib",
+      "options": "commabeforerest,titleformat=commasep",
+      "role": "bibliography",
+      "step": 9,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第9步已验证 jurabib 历史法律引用及 commabeforerest/titleformat=commasep 标点（jbendoc/jbgerdoc 可编译子例，真实 XeLaTeX+BibTeX）；与 biblatex 隔离，浏览器不生成 author-year 预览；证据 tests/bib/block-3a/evidence/step9-20261216/step9-report.json；限制见 3a-unimplemented.md 第9步。"
+    },
+    {
+      "id": "P544",
+      "name": "natbib",
+      "options": "numbers",
+      "role": "citation",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第3步已实现并验证（cite/natbib 浏览器引用模型与真实 XeLaTeX+BibTeX 证据）；预览限制见 `3a-unimplemented.md` 第3步。"
+    },
+    {
+      "id": "P545",
+      "name": "natbib",
+      "options": "numbers,sort",
+      "role": "citation",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第3步已实现并验证（cite/natbib 浏览器引用模型与真实 XeLaTeX+BibTeX 证据）；预览限制见 `3a-unimplemented.md` 第3步。"
+    },
+    {
+      "id": "P630",
+      "name": "acro",
+      "options": "accsupp",
+      "role": "acronym",
+      "step": 11,
+      "disposition": "raw-version-sensitive",
+      "flags": [
+        "version-sensitive"
+      ],
+      "note": "版本敏感：本机 TeX Live 2025 acro 3.8（2022/04/01）对 accsupp 加载选项警告 Unknown option，对 accsupp= 属性致命错误 This property does not exist；P630 保持 Raw/版本敏感，不静默改写为 short-acc；short-acc/long-acc 等有效 ActualText 属性独立建模且不改写源码；第13步复核源码/投影/历史不改写；证据 tests/bib/block-3a/evidence/step11-20261216/step11-report.json、step13-20261216/step13-report.json；限制见 3a-unimplemented.md 第11/13步。"
+    },
+    {
+      "id": "P636",
+      "name": "amsrefs",
+      "options": null,
+      "role": "bibliography",
+      "step": 8,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第8步已验证直接 \bib、.ltb(\bibselect) 与真实 BibTeX 互操作三条工作流（XeLaTeX 多轮至 .aux 稳定，BibTeX 仅用于声明的样本）；bibdiv/biblist 选项与语义、abbrev/nobysame/backrefs 已核对；证据 tests/bib/block-3a/evidence/step8-20261216/step8-report.json；限制见 3a-unimplemented.md 第8步。"
+    },
+    {
+      "id": "P637",
+      "name": "amsrefs",
+      "options": "abbrev,alphabetic",
+      "role": "bibliography",
+      "step": 8,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第8步已验证直接 \bib、.ltb(\bibselect) 与真实 BibTeX 互操作三条工作流（XeLaTeX 多轮至 .aux 稳定，BibTeX 仅用于声明的样本）；bibdiv/biblist 选项与语义、abbrev/nobysame/backrefs 已核对；证据 tests/bib/block-3a/evidence/step8-20261216/step8-report.json；限制见 3a-unimplemented.md 第8步。"
+    },
+    {
+      "id": "P638",
+      "name": "amsrefs",
+      "options": "alphabetic,backrefs,lite",
+      "role": "bibliography",
+      "step": 8,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第8步已验证直接 \bib、.ltb(\bibselect) 与真实 BibTeX 互操作三条工作流（XeLaTeX 多轮至 .aux 稳定，BibTeX 仅用于声明的样本）；bibdiv/biblist 选项与语义、abbrev/nobysame/backrefs 已核对；证据 tests/bib/block-3a/evidence/step8-20261216/step8-report.json；限制见 3a-unimplemented.md 第8步。"
+    },
+    {
+      "id": "P670",
+      "name": "biblatex",
+      "options": "backend=biber, style=alphabetic, sorting=ynt",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P671",
+      "name": "biblatex",
+      "options": "backend=biber, style=authoryear-icomp, sortlocale=de_DE, natbib=true, url=false, doi=true, eprint=false",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P672",
+      "name": "biblatex",
+      "options": "backend=biber,autolang=hyphen,sorting=none,style=numeric,maxbibnames=99,doi=false,isbn=false,maxcitenames=2",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证（sorting=none、maxbibnames=99、doi/isbn=false、autolang=hyphen）；同时作为第 9 步 europasscv_bib_en.tex 的联合用例；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P673",
+      "name": "biblatex",
+      "options": "backref=true",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P674",
+      "name": "biblatex",
+      "options": "bibencoding=ascii",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证真实 Biber 2.20/XeLaTeX 编译与日志：bibencoding=ascii 按 Biber 实际行为作为 UTF-8 输入读取；非法 UTF-8 字节由 Biber 以 U+FFFD 替换并退出 0（记录实际行为，不宣称拒绝非法字节）；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P675",
+      "name": "biblatex",
+      "options": "bibencoding=utf8",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证真实 Biber 2.20/XeLaTeX 解码日志；非法 UTF-8 字节由 Biber 以 U+FFFD 替换并退出 0（记录实际行为）；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P676",
+      "name": "biblatex",
+      "options": "defernumbers=true",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证真实 Biber 2.20/XeLaTeX 的 defernumbers 编号结果；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P677",
+      "name": "biblatex",
+      "options": "indexing,style=authortitle,autolang=hyphen,backend=biber",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。 第10步联合索引闭环已验证；证据 tests/bib/block-3a/evidence/step10-20261216/step10-report.json，限制见 3a-unimplemented.md 第10步。"
+    },
+    {
+      "id": "P678",
+      "name": "biblatex",
+      "options": "indexing,style=authortitle,backend=biber",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。 第10步联合索引闭环已验证；证据 tests/bib/block-3a/evidence/step10-20261216/step10-report.json，限制见 3a-unimplemented.md 第10步。"
+    },
+    {
+      "id": "P679",
+      "name": "biblatex",
+      "options": "indexing=cite,style=authortitle,autolang=hyphen,backend=biber",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。 第10步联合索引闭环已验证；证据 tests/bib/block-3a/evidence/step10-20261216/step10-report.json，限制见 3a-unimplemented.md 第10步。"
+    },
+    {
+      "id": "P680",
+      "name": "biblatex",
+      "options": "safeinputenc",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已在 ctexart 可执行上下文真实 XeLaTeX/Biber 编译并检查日志（Assuming data encoding utf8）；非法字节按 Biber U+FFFD 替换路径记录；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P681",
+      "name": "biblatex",
+      "options": "sorting=nty",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P682",
+      "name": "biblatex",
+      "options": "sorting=nyt",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P683",
+      "name": "biblatex",
+      "options": "sorting=nyt,style=authoryear",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P684",
+      "name": "biblatex",
+      "options": "sortlocale=auto",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；系统 Intl locale=zh-CN、LANG=LC_ALL=C.UTF-8、Biber 2.20 日志 sortlocale=auto 记录 en-US；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P685",
+      "name": "biblatex",
+      "options": "sortlocale=de",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；系统 Intl locale=zh-CN、Biber 2.20 日志 sortlocale=de 记录 de，Alpha<Älpler<Beta；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P686",
+      "name": "biblatex",
+      "options": "style=alphabetic-verb,backend=biber",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P687",
+      "name": "biblatex",
+      "options": "style=alphabetic,defernumbers,backend=biber",
+      "role": "bibliography",
+      "step": 5,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第5步已验证；证据 tests/bib/block-3a/evidence/step5-20261216/step5-report.json；限制见 3a-unimplemented.md 第5步。"
+    },
+    {
+      "id": "P688",
+      "name": "biblatex",
+      "options": "style=authortitle-comp,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P689",
+      "name": "biblatex",
+      "options": "style=authortitle-ibid,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P690",
+      "name": "biblatex",
+      "options": "style=authortitle-icomp,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P691",
+      "name": "biblatex",
+      "options": "style=authortitle-tcomp,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P692",
+      "name": "biblatex",
+      "options": "style=authortitle-terse,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P693",
+      "name": "biblatex",
+      "options": "style=authortitle-ticomp,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P694",
+      "name": "biblatex",
+      "options": "style=authoryear-comp,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P695",
+      "name": "biblatex",
+      "options": "style=authoryear-ibid,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P696",
+      "name": "biblatex",
+      "options": "style=authoryear-icomp,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P697",
+      "name": "biblatex",
+      "options": "style=authoryear, alldates=short, alldatesusetime=true, alltimes=12h, datezeros=false, dateera=secular, dateeraauto=600, dateuncertain=true, datecirca=true, sorting=none, backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P698",
+      "name": "biblatex",
+      "options": "style=authoryear,datamodel=93-nameparts,backend=biber, autolang=hyphen",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证项目 .dbx 数据模型经 Biber 加载；缺失 .dbx 时上游仅记录 not found 并回退默认模型，验收拒绝该回退，浏览器不执行 TeX。证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P699",
+      "name": "biblatex",
+      "options": "style=authoryear,datamodel=95-customlists,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证项目 .dbx 数据模型经 Biber 加载；缺失 .dbx 时上游仅记录 not found 并回退默认模型，验收拒绝该回退，浏览器不执行 TeX。证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P700",
+      "name": "biblatex",
+      "options": "style=authoryear,labelnumber,defernumbers,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P701",
+      "name": "biblatex",
+      "options": "style=authoryear,sortcites,sorting=ynt,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P702",
+      "name": "biblatex",
+      "options": "style=debug,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证真实 XeLaTeX/Biber 输出 debug/draft 可见内容；浏览器不模拟样式标题、不伪造标签（styleMode=null）。证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P703",
+      "name": "biblatex",
+      "options": "style=draft,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证真实 XeLaTeX/Biber 输出 debug/draft 可见内容；浏览器不模拟样式标题、不伪造标签（styleMode=null）。证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P704",
+      "name": "biblatex",
+      "options": "style=numeric-comp,sorting=nyt, maxnames=8,minnames=8,abbreviate=false,backend=biber, bibencoding=latin1,texencoding=ascii",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证 latin1/ascii 真实后端约束：ASCII-only .bbl 用 LaTeX 转义、PDF 呈现重音字符且无 CJK 字体。证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P705",
+      "name": "biblatex",
+      "options": "style=numeric-comp,subentry,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P706",
+      "name": "biblatex",
+      "options": "style=numeric-verb,subentry,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P707",
+      "name": "biblatex",
+      "options": "style=numeric, sorting=none, defernumbers=true, backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P708",
+      "name": "biblatex",
+      "options": "style=numeric,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P709",
+      "name": "biblatex",
+      "options": "style=numeric,subentry,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P710",
+      "name": "biblatex",
+      "options": "style=reading,abstract=false,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P711",
+      "name": "biblatex",
+      "options": "style=verbose-ibid,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P712",
+      "name": "biblatex",
+      "options": "style=verbose-inote,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P713",
+      "name": "biblatex",
+      "options": "style=verbose-note,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P714",
+      "name": "biblatex",
+      "options": "style=verbose-trad1,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P715",
+      "name": "biblatex",
+      "options": "style=verbose-trad2,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P716",
+      "name": "biblatex",
+      "options": "style=verbose-trad3,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P717",
+      "name": "biblatex",
+      "options": "style=verbose,backend=biber",
+      "role": "bibliography",
+      "step": 6,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第6步已验证；证据 tests/bib/block-3a/evidence/step6-20261216/step6-report.json；限制见 3a-unimplemented.md 第6步。"
+    },
+    {
+      "id": "P718",
+      "name": "biblatex-chicago",
+      "options": "authordate-trad,backend=biber",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证 authordate-trad 真实 XeLaTeX+Biber；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P719",
+      "name": "biblatex-chicago",
+      "options": "authordate-trad,backend=biber,autolang=none,booklongxref=false, postnotepunct,compresspages,strict",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证官方 cms-trad-sample.tex（preamble babel 语言在验收副本内适配；原语料未改）；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P720",
+      "name": "biblatex-chicago",
+      "options": "authordate-trad,backend=biber,autolang=none,booklongxref=false, postnotepunct,compresspages,strict,annotation",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证官方 cms-trad-appendix.tex（preamble babel 语言在验收副本内适配；原语料未改）；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P721",
+      "name": "biblatex-chicago",
+      "options": "authordate,backend=biber",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证 authordate 真实 XeLaTeX+Biber；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P722",
+      "name": "biblatex-chicago",
+      "options": "authordate,backend=biber,autolang=none,booklongxref=false, postnotepunct,compresspages,strict,annotation,cmsbreakurl, formatbib=minwo",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证官方 cms-dates-intro.tex（preamble babel 语言在验收副本内适配；原语料未改）；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P723",
+      "name": "biblatex-chicago",
+      "options": "authordate,backend=biber,autolang=none,booklongxref=false, postnotepunct,compresspages,strict,cmsbreakurl,cmsnameparts",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证官方 cms-dates-sample.tex（preamble babel 语言在验收副本内适配，中文 babelfont/tag 与语料原文件未改）；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P724",
+      "name": "biblatex-chicago",
+      "options": "authordate16,backend=biber",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证 authordate16 独立配置/真实输出（旧版 DOI 与页码格式），不静默映射为当前 authordate；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P725",
+      "name": "biblatex-chicago",
+      "options": "notes,backend=biber",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证 notes 真实 XeLaTeX+Biber；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P726",
+      "name": "biblatex-chicago",
+      "options": "notes,short,backend=biber",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证 notes short 真实 XeLaTeX+Biber；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P727",
+      "name": "biblatex-chicago",
+      "options": "notes,strict,backend=biber,autolang=other, booklongxref=false,compresspages,related=true",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证官方 cms-legal-sample.tex；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P728",
+      "name": "biblatex-chicago",
+      "options": "notes,strict,backend=biber,autolang=other,cmsbreakurl, booklongxref=false,annotation,compresspages,formatbib=min",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证官方 cms-notes-intro.tex（验收副本在内存中等效中和本机 cmsdocs.sty 多余 \\show；语料原文件未改）；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P729",
+      "name": "biblatex-chicago",
+      "options": "notes,strict,backend=biber,autolang=other,cmsbreakurl, booklongxref=false,compresspages, noteref=section,noterefintro=introduction",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证官方 cms-noteref-demo.tex；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步（该样本 PDF 无 URL 输出）。"
+    },
+    {
+      "id": "P730",
+      "name": "biblatex-chicago",
+      "options": "notes,strict,backend=biber,autolang=other,cmsbreakurl, booklongxref=false,compresspages,cmsnameparts",
+      "role": "bibliography",
+      "step": 7,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第7步已验证官方 cms-notes-sample.tex（中文/混排与字体核对）；证据 tests/bib/block-3a/evidence/step7-20261216/step7-report.json；限制见 3a-unimplemented.md 第7步。"
+    },
+    {
+      "id": "P782",
+      "name": "europasscv-bibliography",
+      "options": null,
+      "role": "bibliography",
+      "step": 9,
+      "disposition": "raw-class-specific",
+      "flags": [
+        "class-specific"
+      ],
+      "note": "类专用：第9步已在 europasscv 类及 P672 biblatex 配置中真实 XeLaTeX+Biber 验收（原样本与中文/混排用例），浏览器不伪造标签且类外不视作可执行配套；证据 tests/bib/block-3a/evidence/step9-20261216/step9-report.json；限制见 3a-unimplemented.md 第9步。"
+    },
+    {
+      "id": "P855",
+      "name": "glossaries",
+      "options": "nonumberlist",
+      "role": "glossary",
+      "step": 12,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第12步已验证 glossaries 4.56 nonumberlist 隐藏 PDF location 但保留标点、.glo 仍记录 location；浏览器 numberList=false 且不伪造页码；证据 tests/bib/block-3a/evidence/step12-20261216/step12-report.json；限制见 3a-unimplemented.md 第12步。"
+    },
+    {
+      "id": "P856",
+      "name": "glossaries",
+      "options": "xindy,toc,section=section",
+      "role": "glossary",
+      "step": 12,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第12步已验证 xindy,toc,section=section 真实 makeglossaries+xindy 排序、.aux contentsline TOC 条目与 section 级标题；计划引用的 texse-18483 与配置不符，实际配置见 activation-functions main.tex，且该完整语料因 pdfoutput 在 XeLaTeX 下预期失败，证据改用同配置+原 glossary.tex；证据 tests/bib/block-3a/evidence/step12-20261216/step12-report.json；限制见 3a-unimplemented.md 第12步。"
+    },
+    {
+      "id": "P864",
+      "name": "hicite",
+      "options": "journalfonts,italcase",
+      "role": "citation",
+      "step": 9,
+      "disposition": "unverified",
+      "flags": [
+        "unverified"
+      ],
+      "note": "第9步未验证：本机 TeX Live 2025 缺 histrings.sty/hisort.sty/hiabbrev.sty，hicite 2022/07/20 与 modbook 的 sample/book.tex 真实 XeLaTeX 尝试失败；不替换包，浏览器仅声明法律引用模型、不猜 author-year；证据 tests/bib/block-3a/evidence/step9-20261216/step9-report.json；见 3a-unimplemented.md 第9步。"
+    },
+    {
+      "id": "P947",
+      "name": "natbib",
+      "options": "...",
+      "role": "citation",
+      "step": 3,
+      "disposition": "raw-placeholder",
+      "flags": [
+        "placeholder"
+      ],
+      "note": "字面 `...` 为文档占位符，不是可执行选项集；保持原始源码（第3/13步已验证 source-faithful Raw、不执行且 formatCitation 返回 null）；证据 step13-20261216/step13-report.json。"
+    },
+    {
+      "id": "P948",
+      "name": "natbib",
+      "options": "authoryear",
+      "role": "citation",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第3步已实现并验证（cite/natbib 浏览器引用模型与真实 XeLaTeX+BibTeX 证据）；预览限制见 `3a-unimplemented.md` 第3步。"
+    },
+    {
+      "id": "P949",
+      "name": "natbib",
+      "options": "round",
+      "role": "citation",
+      "step": 3,
+      "disposition": "supported",
+      "flags": [],
+      "note": "第3步已实现并验证（cite/natbib 浏览器引用模型与真实 XeLaTeX+BibTeX 证据）；预览限制见 `3a-unimplemented.md` 第3步。"
+    }
+  ],
+  "environments": [
+    {
+      "id": "E107",
+      "name": "thebibliography",
+      "step": 2,
+      "provider": "kernel/class (local or class definition takes priority)",
+      "disposition": "supported",
+      "flags": [],
+      "note": "标准类显式 thebibliography；不调用 BibTeX。"
+    },
+    {
+      "id": "E170",
+      "name": "refsection",
+      "step": 4,
+      "provider": "biblatex",
+      "disposition": "supported",
+      "flags": [],
+      "note": "局部 refsection 与 refsegment 语义不同，不能合并。 第4步真实 Biber/XeLaTeX 语料验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "E196",
+      "name": "bibexample",
+      "step": 13,
+      "provider": "document/custom",
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "jurabib 英/德手册文档环境候选，不是宏包标准书目列表；第9步已确认即使有局部定义也保持整个环境 Raw 往返；第13步复核局部定义优先、语料片段/畸形/CRLF/深度与导入导出/历史；证据 tests/bib/block-3a/evidence/step9-20261216/step9-report.json、step13-20261216/step13-report.json。"
+    },
+    {
+      "id": "E236",
+      "name": "bibsample",
+      "step": 13,
+      "provider": "document/custom",
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "biblatex author-year 示例文档自定义环境候选；第13步复核 a50–a53 局部定义与片段 Raw 往返/历史；证据 step13-20261216/step13-report.json；保持 Raw。"
+    },
+    {
+      "id": "E396",
+      "name": "bibdiv",
+      "step": 8,
+      "provider": "amsrefs",
+      "disposition": "supported",
+      "flags": [],
+      "note": "bibliography 外层/标题，与 biblist 分工；amsrefs 提供者结构导入与无损写回已验证；证据 tests/bib/block-3a/evidence/step8-20261216/step8-report.json。"
+    },
+    {
+      "id": "E397",
+      "name": "biblist",
+      "step": 8,
+      "provider": "amsrefs",
+      "disposition": "supported",
+      "flags": [],
+      "note": "实际列表；没有 thebibliography 相同必选最宽标签参数；直接 \bib 条目结构化、未知字段/宏保持 Raw；证据 tests/bib/block-3a/evidence/step8-20261216/step8-report.json。"
+    },
+    {
+      "id": "E399",
+      "name": "citations",
+      "step": 13,
+      "provider": "document/custom",
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "来自 LaTeX News 文档的出现，不能自动视为 bibliography；第13步复核 ltx3info 局部定义与 ltnews01 类文件定义（origin ltnews.cls）均整块 Raw；证据 step13-20261216/step13-report.json；保持 Raw。"
+    },
+    {
+      "id": "E437",
+      "name": "refsegment",
+      "step": 4,
+      "provider": "biblatex",
+      "disposition": "supported",
+      "flags": [],
+      "note": "只划分 citation segment，不能实现成同一种局部书目。 第4步真实 Biber/XeLaTeX 语料验证；证据 tests/bib/block-3a/evidence/step4-20261216/step4-report.json。"
+    },
+    {
+      "id": "E554",
+      "name": "acronym",
+      "step": 11,
+      "provider": "acronym",
+      "disposition": "supported",
+      "flags": [],
+      "note": "acronym 环境由 pinned acronym 1.50 包提供并归属；结构化为列表节点，保留重复行/macro 与 widest 可选标签，局部/类/未解析覆盖保持 Raw；证据同第11步。"
+    },
+    {
+      "id": "E636",
+      "name": "theglossary",
+      "step": 12,
+      "provider": "glossaries/glossaries-extra (class or local override boundary)",
+      "disposition": "supported",
+      "flags": [],
+      "note": "第12步已验证仅 glossaries/glossaries-extra 拥有时可结构化 theglossary（生成 .gls 边界）；局部重定义、memoir/未解析归属与显式作者环境保持 Raw；第13步复核 memoir 类文件/无类文件/memman lcode 边界；证据 tests/bib/block-3a/evidence/step12-20261216/step12-report.json、step13-20261216/step13-report.json；限制见 3a-unimplemented.md 第12/13步。"
+    },
+    {
+      "id": "E637",
+      "name": "theindex",
+      "step": 10,
+      "provider": "index packages/class (local override boundary)",
+      "disposition": "supported",
+      "flags": [],
+      "note": "第10步已验证标准类与 index/imakeidx 拥有时的 theindex 结构导入/无损写回及真实 makeindex/texindy 索引；memoir 自定义边界与局部覆盖保持 Raw；第13步复核 memoir 类文件/无类文件/memman 代码示例与 local 优先；证据 tests/bib/block-3a/evidence/step10-20261216/step10-report.json、step13-20261216/step13-report.json，限制见 3a-unimplemented.md 第10/13步。"
+    },
+    {
+      "id": "E670",
+      "name": "bibitemlist",
+      "step": 13,
+      "provider": "document/custom",
+      "disposition": "raw-document-custom",
+      "flags": [
+        "document-custom"
+      ],
+      "note": "memoir 文档环境候选，先按文档/自定义上下文处理；第13步复核 memoir 类文件/无类文件与 memman lcode 上下文均保持 Raw；证据 step13-20261216/step13-report.json；保持 Raw。"
+    }
+  ]
+}

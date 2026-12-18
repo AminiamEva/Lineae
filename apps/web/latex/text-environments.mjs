@@ -370,8 +370,8 @@ const strippedDeclaration=/^\\(zihao\*?|setlength|addtolength|fontsize|selectfon
 const sizeName=/^(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)$/;
 // Leading numeric line-breaking assignments take effect for this part only; the
 // names match paragraphParameters keys so the layout can overlay them.
-const lineBreakingDeclaration=/^\\(pretolerance|tolerance|linepenalty|hyphenpenalty|adjdemerits|doublehyphendemerits|finalhyphendemerits|lefthyphenmin|righthyphenmin)(?![A-Za-z])\s*(?:=\s*)?(-?\d+)/;
-const PARAMETER_KEYS={pretolerance:'pretolerance',tolerance:'tolerance',linepenalty:'linePenalty',hyphenpenalty:'hyphenPenalty',adjdemerits:'adjDemerits',doublehyphendemerits:'doubleHyphenDemerits',finalhyphendemerits:'finalHyphenDemerits',lefthyphenmin:'leftHyphenMin',righthyphenmin:'rightHyphenMin'};
+const lineBreakingDeclaration=/^\\(pretolerance|tolerance|linepenalty|hyphenpenalty|exhyphenpenalty|adjdemerits|doublehyphendemerits|finalhyphendemerits|lefthyphenmin|righthyphenmin)(?![A-Za-z])\s*(?:=\s*)?(-?\d+)/;
+const PARAMETER_KEYS={pretolerance:'pretolerance',tolerance:'tolerance',linepenalty:'linePenalty',hyphenpenalty:'hyphenPenalty',exhyphenpenalty:'exHyphenPenalty',adjdemerits:'adjDemerits',doublehyphendemerits:'doubleHyphenDemerits',finalhyphendemerits:'finalHyphenDemerits',lefthyphenmin:'leftHyphenMin',righthyphenmin:'rightHyphenMin'};
 function contentStart(source,start,end) {
   let cursor=trivia(source,start);
   const steps=[],parameters={};

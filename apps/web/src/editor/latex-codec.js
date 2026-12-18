@@ -142,6 +142,69 @@ function serializeSourceList(node, serialize) {
     source.slice(0, edit.from) + edit.value + source.slice(edit.to), saved.source);
 }
 
+// Standard thebibliography keeps every untouched byte, including entries whose
+// source spelling is not the canonical export (\emph, line breaks). Only an
+// edited item body is spliced into its recorded range; a noncanonical body is
+// replaced there by its canonical serialization instead of discarding the edit.
+function serializeBibliographyList(node, serialize) {
+  const saved = node.attrs?.customListSource;
+  if (!saved || !Array.isArray(saved.items) || (node.content ?? []).length !== saved.count) return null;
+  const normalized = text => text.replace(/\r\n?/g, '\n');
+  const edits = [];
+  for (const part of saved.items) {
+    const item = node.content[part.index];
+    if (!item) return null;
+    const current = serialize(item).trim();
+    const original = (part.nodes ?? []).map(serialize).join('').trim();
+    if (current === original) continue;
+    const before = saved.source.slice(part.from, part.to);
+    const rawBody = listItemBody(item, serialize).trim();
+    if (normalized(before.trim()) === rawBody) continue;
+    if ((item.content ?? []).some(child => child.type === 'raw')) return null;
+    const leading = before.match(/^\s*/)[0];
+    const trailing = before.slice(leading.length).match(/\s*$/)[0];
+    const body = /\r\n/.test(before) ? rawBody.replace(/\n/g, '\r\n') : rawBody;
+    edits.push({from: part.from, to: part.to, value: leading + body + trailing});
+  }
+  return edits.reverse().reduce((source, edit) =>
+    source.slice(0, edit.from) + edit.value + source.slice(edit.to), saved.source);
+}
+
+
+// amsrefs direct data keeps every untouched entry, header and comment byte.
+// Field edits splice only the field value range; structural changes outside the
+// modeled key/type/fields keep the stored source instead of guessing a rewrite.
+function serializeAmsrefsList(node, serialize) {
+  const saved = node.attrs?.customListSource;
+  if (!saved || !Array.isArray(saved.items) || (node.content ?? []).length !== saved.count) return null;
+  const normalize = text => text.replace(/\r\n?/g, '\n');
+  const edits = [];
+  for (const entry of saved.items) {
+    const item = node.content[entry.index];
+    if (!item) return null;
+    const current = serialize(item).trim();
+    const original = (entry.nodes ?? []).map(serialize).join('').trim();
+    if (current === original) continue;
+    const fields = entry.fields ?? [];
+    const paragraphs = item.content ?? [];
+    if (paragraphs.length !== fields.length) return null;
+    for (const field of fields) {
+      const paragraph = paragraphs[field.index];
+      if (!paragraph) return null;
+      const currentField = serialize(paragraph).trim();
+      const originalField = (field.nodes ?? []).map(serialize).join('').trim();
+      if (normalize(currentField) === normalize(originalField)) continue;
+      if ((paragraph.content ?? []).some(child => child.type === 'raw')) return null;
+      const before = saved.source.slice(field.valueFrom, field.valueTo);
+      if (normalize(before.trim()) === normalize(currentField)) continue;
+      const value = /\r\n/.test(before) ? currentField.replace(/\n/g, '\r\n') : currentField;
+      edits.push({from: field.valueFrom, to: field.valueTo, value});
+    }
+  }
+  return edits.sort((a, b) => b.from - a.from).reduce((source, edit) =>
+    source.slice(0, edit.from) + edit.value + source.slice(edit.to), saved.source);
+}
+
 function storedListSource(node) {
   const stored = node.attrs?.customListSource?.source;
   return typeof stored === 'string' ? stored + '\n\n' : null;
@@ -349,7 +412,16 @@ export function serialize(node, options) {
         if (typeof stored === 'string') return stored + '\n\n';
         return '\\begin{' + custom + '}\n' + content + '\\end{' + custom + '}\n\n';
       }
-      const source = serializeSourceList(node, serialize);
+      const kind = node.attrs?.listVariant?.kind;
+      if (kind === 'theindex') {
+        const source = serializeBibliographyList(node, serialize);
+        if (source !== null) return /\r?\n$/.test(source) ? source : source + '\n\n';
+      }
+      const source = kind === 'thebibliography'
+        ? serializeBibliographyList(node, serialize)
+        : kind === 'amsrefs'
+        ? serializeAmsrefsList(node, serialize)
+        : serializeSourceList(node, serialize);
       if (source !== null) return source + '\n\n';
       const stored = storedListSource(node);
       if (stored !== null) return stored;
@@ -406,6 +478,11 @@ export function serialize(node, options) {
       return '\\' + command + left + '{' + (node.attrs.text ?? '') + '}' + offset;
     }
     case 'label': return serializeReference(node.attrs,'label');
+    case 'index': return serializeReference(node.attrs,'index');
+    case 'acronym': return node.attrs.sourceCommand;
+    case 'acronymList': return node.attrs.source;
+    case 'glossary': return node.attrs.sourceCommand;
+    case 'glossaryList': return node.attrs.source;
     case 'rawInline':
     case 'raw': return node.attrs.source;
     case 'hardBreak': return '\\\\\n';

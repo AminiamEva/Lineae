@@ -460,6 +460,196 @@ export function packageOptions(preamble, name, options = {}) {
   return entry ? entry.loads.flatMap(load => load.options) : [];
 }
 
+// Block 3A: the packages that participate in citations, bibliographies,
+// indexes and glossaries. The view below is read-only: it reports the first
+// document-scoped load from packageConfiguration(), its verbatim option
+// spellings, placeholders and opaque declarations. It never interprets or
+// rewrites the declaration and never runs XeLaTeX/Biber/BibTeX/makeindex/xindy.
+const REFERENCE_PACKAGE_PROVIDERS = new Map([
+  ['makeidx', {role: 'index'}],
+  ['imakeidx', {role: 'index'}],
+  ['index', {role: 'index'}],
+  ['biblatex', {role: 'bibliography', backend: 'biber', environments: ['refsection', 'refsegment']}],
+  ['biblatex-chicago', {role: 'bibliography', backend: 'biber'}],
+  ['cite', {role: 'citation', backend: 'bibtex'}],
+  ['natbib', {role: 'citation', backend: 'bibtex'}],
+  ['acronym', {role: 'acronym', environments: ['acronym'],
+    versionCapabilities: {pinnedVersion: '1.50', pinnedDate: '2025/01/17',
+      strictOptions: [], environments: ['acronym']}}],
+  ['acro', {role: 'acronym', versionSensitiveOptions: ['accsupp'],
+    versionCapabilities: {pinnedVersion: '3.8', pinnedDate: '2022/04/01',
+      strictOptions: [], loadOptionAccsupp: false, propertyAccsupp: false,
+      actualTextProperties: ['short-acc', 'long-acc', 'alt-acc', 'foreign-acc', 'extra-acc'],
+      accsuppRewrite: false}}],
+  ['glossaries', {role: 'glossary', environments: ['theglossary'],
+    versionCapabilities: {pinnedVersion: '4.56', pinnedDate: '2025/03/03',
+      strictOptions: ['sort=use', 'nonumberlist', 'xindy', 'toc', 'section=section'],
+      environments: ['theglossary'], loadsGlossaries: false, changesDefaults: false}}],
+  ['glossaries-extra', {role: 'glossary', environments: ['theglossary'],
+    versionCapabilities: {pinnedVersion: '1.57', pinnedDate: '2025/03/04',
+      strictOptions: ['postpunc=;', 'postpunc=none'],
+      environments: ['theglossary'], loadsGlossaries: true, changesDefaults: true,
+      postpuncLiteral: ';', nopostdotFalse: true}}],
+  ['amsrefs', {role: 'bibliography', environments: ['bibdiv', 'biblist']}],
+  ['jurabib', {role: 'bibliography', backend: 'bibtex', citationModel: 'jurabib-legal',
+    capabilities: ['historical-legal-citations'], conflicts: ['biblatex', 'biblatex-chicago', 'hicite']}],
+  ['europasscv-bibliography', {role: 'bibliography', classSpecific: true,
+    citationModel: 'biblatex', requiredClass: 'europasscv', requires: ['biblatex'],
+    capabilities: ['class-scoped-bibliography', 'tabular-bibliography']}],
+  ['hicite', {role: 'citation', citationModel: 'hicite-legal',
+    capabilities: ['legal-citations'], conflicts: ['cite', 'natbib', 'biblatex-chicago', 'jurabib']}],
+]);
+
+function declaredDocumentClass(preamble = '') {
+  const text = String(preamble ?? '');
+  const masked = maskedForScan(text);
+  for (const token of sourceStructure(masked)) {
+    if (!token.topLevel || token.kind !== 'command' || token.value !== '\\documentclass') continue;
+    let cursor = skipTrivia(masked, token.end);
+    if (masked[cursor] === '[') {
+      const end = groupEnd(masked, cursor);
+      if (end < 0) return null;
+      cursor = skipTrivia(masked, end);
+    }
+    if (masked[cursor] !== '{') return null;
+    const end = groupEnd(masked, cursor);
+    if (end < 0) return null;
+    const name = text.slice(cursor + 1, end - 1).trim().toLowerCase();
+    return /^[a-z0-9_-]+$/.test(name) ? name : null;
+  }
+  return null;
+}
+
+function referenceProviderEntry(entry, descriptor, configuration, documentClass) {
+  const load = entry.loads[0];
+  const options = load.options ?? [];
+  const semanticOptions = load.semanticOptions ?? [];
+  const placeholderOptions = options
+    .filter(option => option.key === '...' || option.semantic === '...' ||
+      /^\.\.\.$/.test(String(option.value ?? '').trim()))
+    .map(option => option.raw.trim());
+  const placeholder = placeholderOptions.length > 0 ||
+    semanticOptions.some(option => option === '...');
+  const opaque = Boolean(load.opaque || entry.opaque);
+  let backend = null, backendExplicit = false, unsupportedBackend = null;
+  if (descriptor.backend) {
+    backend = descriptor.backend;
+    for (const option of options) {
+      if (String(option.key ?? '').toLowerCase() !== 'backend') continue;
+      const value = String(option.value ?? '').trim().toLowerCase();
+      backendExplicit = true;
+      if (value === 'biber' || value === 'bibtex') backend = value;
+      else {backend = null; unsupportedBackend = option.semantic;}
+    }
+  }
+  const versionSensitiveOptions = (descriptor.versionSensitiveOptions ?? [])
+    .filter(key => options.some(option => String(option.key ?? '').toLowerCase() === key));
+  const flags = [
+    ...(placeholder ? ['placeholder'] : []),
+    ...(opaque ? ['opaque'] : []),
+    ...(descriptor.classSpecific ? ['class-specific'] : []),
+    ...(versionSensitiveOptions.length ? ['version-sensitive'] : []),
+  ];
+  const requires = descriptor.requires ?? [];
+  const missingRequirements = requires
+    .filter(name => !configuration.packages.some(pkg => pkg.name === name));
+  const requiredClass = descriptor.requiredClass ?? null;
+  const classMatched = requiredClass ? documentClass === requiredClass : null;
+  const conflicts = (descriptor.conflicts ?? [])
+    .filter(name => configuration.packages.some(pkg => pkg.name === name));
+  return {
+    name: entry.name, role: descriptor.role, order: entry.order,
+    optionsRaw: load.optionsRaw, from: load.from, to: load.to,
+    options, semanticOptions, placeholder, placeholderOptions, opaque,
+    executable: !placeholder && !opaque,
+    backend: placeholder || opaque ? null : backend,
+    backendExplicit, ...(unsupportedBackend ? {unsupportedBackend} : {}),
+    environments: descriptor.environments ?? [], flags,
+    citationModel: descriptor.citationModel ?? null,
+    capabilities: descriptor.capabilities ?? [],
+    requires: [...requires], missingRequirements,
+    requiredClass, classMatched,
+    requiresSatisfied: missingRequirements.length === 0 &&
+      (requiredClass === null || classMatched),
+    conflicts,
+    ...(descriptor.versionCapabilities ? {versionCapabilities: {...descriptor.versionCapabilities}} : {}),
+    loads: entry.loads,
+    repeatedLoads: configuration.repeatedLoads.filter(repeat => repeat.name === entry.name),
+    optionClashes: configuration.optionClashes.filter(repeat => repeat.name === entry.name),
+  };
+}
+
+// Static provider/capability boundary for block 3A. Provider families are
+// reported separately rather than merged: biblatex, natbib/cite and jurabib
+// own the same citation facilities and must not be combined silently.
+export function referencePackageConfiguration(preamble = '', options = {}) {
+  const configuration = packageConfiguration(preamble, options);
+  const documentClass = declaredDocumentClass(preamble);
+  const providers = configuration.packages
+    .map((entry, index) => ({entry, descriptor: REFERENCE_PACKAGE_PROVIDERS.get(entry.name), index}))
+    .filter(({descriptor}) => descriptor)
+    .map(({entry, descriptor}) =>
+      referenceProviderEntry(entry, descriptor, configuration, documentClass));
+  const byName = {};
+  const families = {bibliography: [], citation: [], index: [], glossary: [], acronym: []};
+  for (const provider of providers) {
+    byName[provider.name] = provider;
+    if (families[provider.role]) families[provider.role].push(provider.name);
+  }
+  const conflicts = providers.flatMap(provider => provider.conflicts.map(name => ({
+    provider: provider.name, conflictsWith: name,
+  })));
+  return {
+    engine: configuration.engine, documentClass,
+    providers, byName, families, conflicts,
+    placeholders: providers.filter(provider => provider.placeholder)
+      .map(provider => ({name: provider.name, optionsRaw: provider.optionsRaw})),
+    ignoredDeclarations: configuration.ignoredDeclarations
+      .filter(load => REFERENCE_PACKAGE_PROVIDERS.has(load.name)),
+  };
+}
+
+// Version-sensitive provider capability. This view is static and pinned to
+// the TeX Live 2025 packages verified by the Step 11 evidence; it never probes
+// a TeX installation from the browser and never rewrites a source option.
+export function acronymVersionCapability(provider) {
+  if (!provider || provider.role !== 'acronym' || !provider.versionCapabilities) return null;
+  const capability = provider.versionCapabilities;
+  if (provider.name === 'acro') {
+    return {
+      name: 'acro', version: capability.pinnedVersion, date: capability.pinnedDate,
+      loadOptionAccsupp: capability.loadOptionAccsupp,
+      propertyAccsupp: capability.propertyAccsupp,
+      actualTextProperties: [...capability.actualTextProperties],
+      rewriteAccsupp: capability.accsuppRewrite,
+    };
+  }
+  return {
+    name: provider.name, version: capability.pinnedVersion, date: capability.pinnedDate,
+    strictOptions: [...capability.strictOptions],
+    environments: [...capability.environments],
+  };
+}
+
+// Pinned static capability for the installed glossaries / glossaries-extra
+// pair. glossaries-extra loads glossaries internally but keeps a separate
+// interface, version and default punctuation semantics.
+export function glossaryVersionCapability(provider) {
+  if (!provider || provider.role !== 'glossary' || !provider.versionCapabilities) return null;
+  const capability = provider.versionCapabilities;
+  return {
+    name: provider.name, version: capability.pinnedVersion, date: capability.pinnedDate,
+    strictOptions: [...capability.strictOptions],
+    environments: [...capability.environments],
+    loadsGlossaries: capability.loadsGlossaries,
+    changesDefaults: capability.changesDefaults,
+    ...(provider.name === 'glossaries-extra' ? {
+      postpuncLiteral: capability.postpuncLiteral,
+      nopostdotFalse: capability.nopostdotFalse,
+    } : {}),
+  };
+}
+
 const SETSPACE_SPACING_OPTIONS = ['singlespacing', 'onehalfspacing', 'doublespacing'];
 
 // The four packages that change the paragraph frame (parskip, indentfirst,

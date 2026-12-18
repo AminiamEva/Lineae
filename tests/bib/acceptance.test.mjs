@@ -10,5 +10,8 @@ test('remote bibliography acceptance fixtures are complete and independent', () 
     assert.equal(existsSync(join(testCase.directory, 'refs.bib')), testCase.name !== 'missing-resource', testCase.name);
     const tex = readFileSync(join(testCase.directory, 'main.tex'), 'utf8');
     assert.match(tex, /\\(?:bibliography|addbibresource)/, testCase.name);
+    if (testCase.name.includes('中文')) {
+      assert.match(tex, /\\documentclass\[[^\]]*fontset=fandol[^\]]*\]\{ctexart\}/, `${testCase.name} selects CJK fonts explicitly`);
+    }
   }
 });

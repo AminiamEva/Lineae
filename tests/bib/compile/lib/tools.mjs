@@ -51,19 +51,39 @@ export function createToolchain(options = {}) {
   /** @param {string} name */
   function probe(name) {
     const candidates = process.platform === 'win32' ? [`${name}.exe`, name] : [name];
-    for (const candidate of candidates) {
-      try {
-        const result = spawnSync(candidate, name === 'pdftoppm' || name === 'pdfinfo' || name === 'pdffonts' || name === 'pdftotext' ? ['-v'] : ['--version'], {
-          env,
-          stdio: 'ignore',
-          timeout: 20000,
-        });
-        if (!result.error && result.status === 0) return candidate;
-      } catch {
-        // tool not runnable here
+    const names = name.startsWith('pdf') ? ['-v'] : ['--version'];
+    const isPdf = name === 'pdftoppm' || name === 'pdfinfo' || name === 'pdffonts' || name === 'pdftotext';
+    const locations = [''];
+    for (const dir of (env.PATH ?? '').split(delimiter).filter(Boolean)) locations.push(dir);
+    const seen = new Set();
+    let fallback = null;
+    for (const location of locations) {
+      for (const candidate of candidates) {
+        const command = location ? join(location, candidate) : candidate;
+        const key = command.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (location && !existsSync(command)) continue;
+        try {
+          const result = spawnSync(command, names, {
+            env,
+            stdio: 'ignore',
+            timeout: 20000,
+          });
+          if (result.error || !(result.status === 0 || (isPdf && result.status === 99))) continue;
+          if (name === 'pdftotext') {
+            const help = spawnSync(command, ['-h'], { env, encoding: 'utf8', timeout: 20000 });
+            if (`${help.stdout ?? ''}${help.stderr ?? ''}`.includes('-bbox-layout')) return command;
+            fallback ??= command;
+            continue;
+          }
+          return command;
+        } catch {
+          // tool not runnable here
+        }
       }
     }
-    return null;
+    return fallback;
   }
 
   /** @type {Record<string, string|null>} */
@@ -134,7 +154,7 @@ export function createToolchain(options = {}) {
   /** @param {string} directory */
   function readPdfText(directory) {
     if (!commands.pdftotext) return null;
-    const result = run(commands.pdftotext, ['-layout', 'main.pdf', 'main.txt'], {
+    const result = run(commands.pdftotext, ['-enc', 'UTF-8', '-layout', 'main.pdf', 'main.txt'], {
       cwd: directory,
       logPath: join(directory, 'pdftotext.log'),
     });
@@ -217,7 +237,10 @@ export function createToolchain(options = {}) {
         continue;
       }
       const output = capture(command, name.startsWith('pdf') ? ['-v'] : ['--version']);
-      const line = output.output.split(/\r?\n/).map(item => item.trim()).find(Boolean) ?? '';
+      const lines = output.output.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+      const line = lines.find(item =>
+        !/^(?:perl:|LC_|LANG\b|are supported|Initial Win CP|I changed them)/i.test(item) &&
+        !/Falling back to the/i.test(item)) ?? '';
       result[name] = line || null;
     }
     return { commands, versions: result };

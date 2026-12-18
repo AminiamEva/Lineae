@@ -14,6 +14,8 @@ import {referenceAt} from '../latex/reference-commands.mjs';
 import {isBlock1dOpaqueEnvironment,literalEnvironmentClose,plainCommentParagraphs,sourceStructure} from '../latex/source-structure.mjs';
 import {appendicesParagraphs} from '../latex/opaque-layout.mjs';
 import {loadEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
+import {createAcronymContext} from '../latex/acronyms.mjs';
+import {createGlossaryContext, finalizeGlossaryLists} from '../latex/glossaries.mjs';
 import {colorContext,bodyColorContext} from '../latex/colors.mjs';
 import {savedBoxCommand} from '../latex/text-environments.mjs';
 import {pictureNodeView} from './editor/picture-view.mjs';
@@ -88,7 +90,7 @@ import { decorateToolbar, applyToolbarDescriptions, icon } from './editor/icons.
 import { PaperBehavior } from './editor/paper-behavior.js';
 import { MathNode, MathBlock, configureMathFences, focusInsertedOperator, focusMathKeyboard, insertFormula, isMathOperatorWithBody, mathEnvironment, mathPositionPath, mathOffsetAtPath, toggleDisplayStyle } from './editor/math-node.js';
 import { MathGlue } from './editor/math-glue.js';
-import { Ref, Label, Cite, Footnote, MarginNote, TableOfContents, ListOfFigures, ListOfTables, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline } from './editor/references.js';
+import { Ref, Label, Index, Acronym, AcronymList, Glossary, GlossaryList, Cite, Footnote, MarginNote, TableOfContents, ListOfFigures, ListOfTables, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline, citationConfiguration } from './editor/references.js';
 import { createCitationLibrary, openCitationPanel } from './editor/citation-library.js';
 import { installProjectExplorer } from './project/explorer.js';
 import { applyCitationRenames } from '../bib/index.mjs';
@@ -1229,7 +1231,7 @@ editor=new Editor({
     scrollThreshold:{get top(){return paperScrollTop();},right:0,bottom:0,left:0},
     scrollMargin:{get top(){return paperScrollTop()+5;},right:5,bottom:5,left:5},
   },
-  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary}),Footnote,MarginNote,Label,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
+  extensions:[CounterDirective,AppendixStart,MatterStart,LayoutCommand,Lipsum.configure({expandPreview:!nativeOnlyAcceptance()}),ProjectRegion,PageLayoutHistory,ConfigurableStarterKit.configure({heading:{levels:[1,2,3]},codeBlock:false}),LanguageCodeBlock,MultiSelection.configure({isMac}),PaperBehavior,TextStyle,LatexStyle,TextCommand,TypedSpace,DateCommand,BreakableWord,Underline,Superscript,Subscript,SmallCaps,Boxed,Circled,PageBreak,MultiColumn,HistoryTable.configure({resizable:true,View:PaperTableView}),TableRow,TableCell,TableHeader,TblrSource,TabularxSource,NiceMatrixSource,TabbingSource,Raw,RawInline,DocumentImage,TheoremBlock,TheoremReplay,DescriptionList,DescriptionItem,MathNode,MathBlock,...(nativeOnlyAcceptance()?[]:[MathGlue]),Ref.configure({externalLabels:currentExternalLabels}),Cite.configure({library:()=>projectCitationLookup??citationLibrary,preview:()=>({style:paper.dataset.citationStyle||null})}),Footnote,MarginNote,Label,Index,Acronym,AcronymList,Glossary,GlossaryList,Subfigures,TableOfContents,ListOfFigures,ListOfTables,Shortcuts],
   content:'<p></p>',
 });
 const codeAssistOptions={
@@ -2621,10 +2623,18 @@ function loadCitationPreview(text, parsed) {
   // styles with other ordering rules and separately compiled inputs to TeX.
   const body=linked&&!hasIncludes&&!hasBiblatexResource?parsed.blocks.join('\n'):'';
   const commands=[...sourceStructure(body)];
+  const styleToken=commands.find(token=>token.topLevel&&token.value==='\\bibliographystyle');
+  const style=styleToken?(/^\s*\{([^{}]*)\}/.exec(body.slice(styleToken.end))?.[1].trim()||null):null;
+  const context=projectFileKind==='tex'&&activeEngine==='xelatex'
+    ? projectLayoutPreamble(projectExplorer?.model,parsed.start,activeEngine) : parsed.start;
+  const citation=citationConfiguration(context,{style,project,ownerPath:main?.path??active?.path??null});
+  const blocked=Boolean(citation&&!citation.supported);
+  if(body&&style&&!blocked)paper.dataset.citationStyle=style;
+  else delete paper.dataset.citationStyle;
   paper.toggleAttribute('data-unsrt-citations',
     commands.some(token=>token.topLevel&&token.value==='\\bibliographystyle'&&
-      /^\s*\{unsrt\}/.test(body.slice(token.end)))&&
-    !commands.some(token=>token.value==='\\nocite'));
+      /^\s*\{(?:unsrt|unsrtnat)\}/.test(body.slice(token.end)))&&
+    !commands.some(token=>token.value==='\\nocite')&&!blocked);
 }
 const metaBar=document.createElement('section');metaBar.id='document-meta';
 const metaTitle=document.createElement('div');metaTitle.className='doc-title';
@@ -2823,6 +2833,10 @@ function load(text, markSaved = true, preserveSourceHistory = false,
     },
   }):{packages:[],definitions:new Map(),commands:new Map(),theorems:new Map()};
   currentEnvironmentDefinitions=environmentDefinitions;
+  const acronymContext=activeEngine==='xelatex'
+    ? createAcronymContext(text,{preamble:context,environmentDefinitions}) : null;
+  const glossaryContext=activeEngine==='xelatex'
+    ? createGlossaryContext(text,{preamble:context,environmentDefinitions,documentClass}) : null;
   registerTheoremKinds(environmentDefinitions.theorems);
   let colors=activeEngine==='xelatex'?colorContext(context,environmentDefinitions.packages):null;
   const attrs={layoutPreamble:parsed.start,pageFurniture:readPageFurniture(parsed.start)};
@@ -2834,10 +2848,12 @@ function load(text, markSaved = true, preserveSourceHistory = false,
   let target=richState?.doc;
   if(!target){
     const content=parsed.blocks.flatMap(block=>{
-      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors});
+      const nodes=importEditorBlocks(block,{documentClass,environmentDefinitions,engine:activeEngine,colors,
+        ...(acronymContext&&{acronym:acronymContext}),...(glossaryContext&&{glossary:glossaryContext})});
       colors=bodyColorContext(block,colors);
       return nodes;
     });
+    finalizeGlossaryLists(glossaryContext);
     // A leading or trailing break needs an adjacent editable line.
     if(content[0]?.type==='pageBreak')content.unshift({type:'paragraph'});
     if(content.at(-1)?.type==='pageBreak')content.push({type:'paragraph'});
