@@ -40,21 +40,21 @@ async function edit(path,text){await page.locator(`[data-path="${path}"]`).click
  await page.locator('[data-source-mode="split"]').click();
  await page.waitForFunction(()=>document.querySelector('.tex-preview')?.textContent.includes('Native method draft'));
  await page.screenshot({path:resolve(output,'before-termination.png')});
- const checkpoint=await page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('lineae:project-')));
- assert.ok(checkpoint.some(([key,value])=>key.includes('recovery')&&value.includes('Native intro draft')&&value.includes('Native method draft')));
- const metadata=checkpoint.find(([key])=>key.includes('project-state'))[1];
+ const currentState=resolve(fixture,'.lineae/project.json');
  async function journalReady(){return page.evaluate(async()=>{
    const state=await window.acceptanceProject.loadState();
    return state.recoveryVersions.some(version=>JSON.stringify(version.drafts).includes('Native intro draft')&&JSON.stringify(version.drafts).includes('Native method draft'));
  });}
  for(let n=0;n<100 && !await journalReady();n++)await new Promise(done=>setTimeout(done,100));
  assert.ok(await journalReady());
+ const {metadata}=JSON.parse(await fs.readFile(currentState,'utf8'));
+ assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('lineae:project-')&&key.includes(window.acceptanceProject.root))),false);
  assert.deepEqual((await fs.readdir(fixture)).filter(name=>name.startsWith('~$')||name.startsWith('.lineae')),['.lineae']);
  assert.deepEqual((await fs.readdir(resolve(fixture,'.lineae'))).sort(),['project.json','~$Lineae.lock']);
  const killedPid=child.pid;execFileSync('taskkill',['/PID',String(killedPid),'/T','/F']);await new Promise(done=>setTimeout(done,1000));
  browser=null;await fs.writeFile(resolve(fixture,'sections/method.tex'),'external editor changed after kill');
  await start();
- const restoredMetadata=await page.evaluate(()=>Object.entries(localStorage).find(([key])=>key.includes('project-state'))[1]);assert.equal(restoredMetadata,metadata);
+ const {metadata:restoredMetadata}=JSON.parse(await fs.readFile(currentState,'utf8'));assert.deepEqual(restoredMetadata.files,metadata.files);
  await page.locator('[data-path="sections/method.tex"]').click();assert.match(await page.locator('.cm-content').innerText(),/Native method draft/);
  await page.locator('#project-save').click();await page.waitForFunction(()=>document.querySelector('#project-explorer > [role=status]').textContent.includes('changed on disk'));
  assert.equal(await fs.readFile(resolve(fixture,'sections/method.tex'),'utf8'),'external editor changed after kill');

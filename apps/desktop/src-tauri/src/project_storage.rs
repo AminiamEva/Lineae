@@ -40,6 +40,28 @@ pub(super) fn directory(base: &Path, project: &Path) -> Result<PathBuf, String> 
     Ok(directory)
 }
 
+pub(super) fn numbered_transaction(id: &str, parts: usize) -> bool {
+    id.split('-').count() == parts
+        && id.split('-').all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+pub(super) fn legacy_revision(name: &str) -> Result<Option<(&str, u64)>, String> {
+    let (id, revision) = if let Some(tail) = name.strip_prefix(".lineae-macos-state-").and_then(|tail| tail.strip_suffix(".json")) {
+        let (id, revision) = tail.rsplit_once('-').ok_or("Invalid checkpoint filename; retained")?;
+        (id, revision.parse::<u64>().map_err(|error| error.to_string())?)
+    } else if name == ".lineae-state.json" {
+        ("legacy", 0)
+    } else if let Some(id) = name.strip_prefix(".lineae-state-").and_then(|tail| tail.strip_suffix(".json")) {
+        (id, 0)
+    } else {
+        return Ok(None);
+    };
+    if id.is_empty() || id.len() > 80 || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') {
+        return Err("Invalid checkpoint session".into());
+    }
+    Ok(Some((id, revision)))
+}
+
 pub(super) fn legacy_checkpoint(name: &str) -> bool {
     if matches!(name, ".lineae-state.json" | ".lineae-engine.json") {
         return true;

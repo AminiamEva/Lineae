@@ -599,14 +599,6 @@ fn move_entry(
     Ok(reply)
 }
 
-fn session(id: &str) -> Result<(), String> {
-    if id.is_empty() || id.len() > 80 || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
-        Err("Invalid checkpoint session".into())
-    } else {
-        Ok(())
-    }
-}
-
 struct Checkpoint {
     id: String,
     revision: u64,
@@ -632,23 +624,10 @@ fn checkpoints(root: &Dir) -> Result<(HashMap<String, Checkpoint>, u64), String>
     for entry in root.entries().map_err(error)? {
         let name = entry.map_err(error)?.file_name().into_string()
             .map_err(|_| "Non-UTF-8 project path")?;
-        // Retain the original checkpoint name so a project can move between
-        // macOS and Linux without losing its checkpoint history.
-        let (id, revision) = if let Some(tail) = name.strip_prefix(".lineae-macos-state-").and_then(|s| s.strip_suffix(".json")) {
-            let (id, revision) = tail.rsplit_once('-').ok_or("Invalid checkpoint filename; retained")?;
-            session(id)?;
-            (id.to_owned(), revision.parse::<u64>().map_err(error)?)
-        } else if name == ".lineae-state.json" {
-            ("legacy".into(), 0)
-        } else if let Some(id) = name.strip_prefix(".lineae-state-").and_then(|s| s.strip_suffix(".json")) {
-            session(id)?;
-            (id.to_owned(), 0)
-        } else {
-            continue;
-        };
+        let Some((id, revision)) = super::project_storage::legacy_revision(&name)? else { continue; };
         maximum = maximum.max(revision);
-        if names.get(&id).map_or(true, |(_, old)| revision > *old) {
-            names.insert(id, (name, revision));
+        if names.get(id).map_or(true, |(_, old)| revision > *old) {
+            names.insert(id.to_owned(), (name, revision));
         }
     }
     // Do not deserialize every historical draft on every keystroke. Only the
@@ -731,7 +710,7 @@ fn import_transaction_logs(root: &Dir, recovery: &Dir, storage: &Path) -> Result
     for name in names {
         let Ok(name) = name.into_string() else { continue; };
         let Some(id) = name.strip_prefix(".lineae-journal-").and_then(|tail| tail.strip_suffix(".json")) else { continue; };
-        if id.split('-').count() != 3 || !id.split('-').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())) { continue; }
+        if !super::project_storage::numbered_transaction(id, 3) { continue; }
         let (file, raw) = read_file(root, &name)?;
         let value: Value = serde_json::from_slice(&raw).map_err(error)?;
         let kind = match value["operation"].as_str() { Some("write") => "save", Some("remove") => "trash", _ => continue };
@@ -793,7 +772,20 @@ fn checkpoint_operation(
             ProjectState::default()
         }
     };
-    if operation != "load_state" { current.update(operation, id, bytes, expected)?; }
+    if operation == "load_state" {
+        for entry in directory.entries().map_err(error)? {
+            let name = entry.map_err(error)?.file_name();
+            let Ok(name) = name.into_string() else { continue; };
+            let Some(id) = name.strip_prefix("state-stage-") else { continue; };
+            if !project_storage::numbered_transaction(id, 3) { continue; }
+            let (file, raw) = read_file(&directory, &name)?;
+            let storage = project_storage::directory(data, project)?;
+            project_storage::import_recovery_file(&storage, &name, &raw, file.metadata().map_err(error)?.modified().map_err(error)?)?;
+            unlink_checked(&directory, &name, &file, &raw)?;
+        }
+    } else {
+        current.update(operation, id, bytes, expected)?;
+    }
     if operation != "load_state" || existing.is_none() { publish_information(&directory, &current.bytes()?)?; }
     if operation == "load_state" { current.response() } else { Ok(Vec::new()) }
 }
@@ -847,7 +839,7 @@ fn operate_checked(
     let root = roots.get(project).ok_or("Project was not selected through a native dialog")?;
     let _guard = ProjectLock::acquire(root)?;
     let mut reply = Reply::default();
-    if matches!(operation.as_str(), "load_state" | "checkpoint" | "ack_checkpoint") {
+    if matches!(operation.as_str(), "load_state" | "checkpoint" | "ack_checkpoint" | "skip_checkpoint") {
         reply.bytes = checkpoint_operation(root, project, data, &operation, target.as_deref(), bytes, expected)?;
         return Ok(reply);
     }
@@ -1075,18 +1067,21 @@ mod tests {
         for id in ["one", "two"] {
             call(&roots, &root, "checkpoint", None, Some(id), Some(dirty), None).unwrap();
         }
-        // Simulate an interrupted checkpoint publication: immutable committed
-        // revisions, not a partial staging file, determine recovery.
+        // An interrupted publication leaves the last committed state available.
         let storage = root.join(".lineae");
         let names = std::fs::read_dir(&storage).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>();
         assert_eq!(names, vec![std::ffi::OsString::from("project.json")]);
         // A partially staged edit cannot replace the committed current file.
-        std::fs::write(storage.join("state-stage-crash"), b"{partial").unwrap();
+        let interrupted = "state-stage-123-456-0";
+        std::fs::write(storage.join(interrupted), b"{partial").unwrap();
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
         let load = || {
             serde_json::from_slice::<Value>(&call(&roots, &root, "load_state", None, None, None, None).unwrap().bytes).unwrap()
         };
         assert_eq!(load()["recoveryVersions"].as_array().unwrap().len(), 2);
+        assert!(!storage.join(interrupted).exists());
+        let recovery = super::super::project_storage::directory(&root.with_extension("private-recovery"), &root).unwrap();
+        assert_eq!(std::fs::read(recovery.join(interrupted)).unwrap(), b"{partial");
         call(&roots, &root, "checkpoint", None, Some("one"), Some(clean), None).unwrap();
         assert!(call(&roots, &root, "ack_checkpoint", None, Some("one"), None, Some(dirty)).is_err());
         call(&roots, &root, "ack_checkpoint", None, Some("two"), None, Some(dirty)).unwrap();

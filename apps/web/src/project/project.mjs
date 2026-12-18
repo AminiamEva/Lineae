@@ -29,7 +29,7 @@ export class Project {
     this.engineChoice = 'auto';
     this.engineRevision=0;
     this.scans = new Map(); this.dependencies = []; this.pathChanges = [];
-    this.recovery = adapter.root && storage ? new RecoveryStore(storage,adapter.root+(adapter.session?':'+adapter.session:'')) : null;
+    this.recovery = adapter.root && storage && !adapter.checkpoint ? new RecoveryStore(storage,adapter.root+(adapter.session?':'+adapter.session:'')) : null;
     this.storage=storage;this.metadataKey=adapter.root?'lineae:project-state:v1:'+adapter.root:null;this.persistenceError='';
     this.pendingCheckpoint=Promise.resolve();this.diskRecovery=[];this.recoveryVersions=[];
     this.pendingOperation=Promise.resolve();
@@ -48,11 +48,28 @@ export class Project {
     }
     this.files = files;
     this.directories = directories;
-    let metadata={};
-    try {metadata=JSON.parse(this.metadataKey && this.storage?.getItem(this.metadataKey) || '{}');}catch(error){this.persistenceError=error.message;}
-    if(this.adapter.loadState){try{const state=await this.adapter.loadState();if(state){if(!state.files || !Array.isArray(state.drafts))throw new Error('Invalid disk checkpoint');if(state.main || state.engineChoice || Object.keys(state.files).length)metadata=state;this.diskRecovery=state.drafts;this.recoveryVersions=state.recoveryVersions ?? [];}}catch(error){this.diskRecoveryError='Disk recovery failed; checkpoint retained: '+error.message;this.persistenceError=this.diskRecoveryError;}}
+    let metadata;
+    if (this.adapter.loadState) {
+      try {
+        const state = await this.adapter.loadState();
+        if (state) {
+          if (!state.files || !Array.isArray(state.drafts)) throw new Error('Invalid disk checkpoint');
+          if (state.main || state.engineChoice || Object.keys(state.files).length) metadata = state;
+          this.diskRecovery = state.drafts;
+          this.recoveryVersions = state.recoveryVersions ?? [];
+        }
+      } catch (error) {
+        this.diskRecoveryError = 'Disk recovery failed; checkpoint retained: ' + error.message;
+        this.persistenceError = this.diskRecoveryError;
+      }
+    }
+    const preference = metadata ? null : this.readPreference();
+    // An existing desktop project can have settings from before disk persistence.
+    if (!metadata) {
+      try { metadata = JSON.parse(this.metadataKey && this.storage?.getItem(this.metadataKey) || '{}'); }
+      catch (error) { this.persistenceError = error.message; }
+    }
     this.engineRevision=Number(metadata?.engineRevision)||0;
-    const preference=this.readPreference();
     if(preference && preference.revision>=this.engineRevision){
       metadata={...metadata,engineChoice:preference.choice};this.engineRevision=preference.revision;
     }
@@ -131,11 +148,11 @@ export class Project {
   }
   setEngineChoice(choice) {
     if (!['auto','lualatex','xelatex'].includes(choice)) throw new TypeError('Invalid typesetting choice');
-    const latest=this.readPreference();
+    const latest=this.adapter.checkpoint ? null : this.readPreference();
     this.engineRevision=Math.max((latest?.revision ?? 0)+1,this.engineRevision+1,
       Math.floor((performance.timeOrigin+performance.now())*1000));
     this.engineChoice = choice;
-    if(this.metadataKey && this.storage){
+    if(!this.adapter.checkpoint && this.metadataKey && this.storage){
       try{this.storage.setItem(this.metadataKey+':engine',JSON.stringify({choice,revision:this.engineRevision}));}
       catch(error){this.preferenceError=error.message;}
     }
@@ -150,12 +167,15 @@ export class Project {
   }
   persistMetadata() {
     if(!this.metadataKey){this.persistenceError=this.adapter.preferenceError ?? '';return;}
-    const shared=this.readPreference();
+    const shared=this.adapter.checkpoint ? null : this.readPreference();
     if(shared && shared.revision>this.engineRevision){
       this.engineChoice=shared.choice;this.engineRevision=shared.revision;
     }
     const metadata={engineChoice:this.engineChoice,engineRevision:this.engineRevision,main:this.mainFileId?this.file(this.mainFileId).path:null,files:Object.fromEntries([...this.files.values()].map(file=>[file.path,file.id]))};
-    try {this.storage?.setItem(this.metadataKey,JSON.stringify(metadata));this.persistenceError=this.diskRecoveryError || this.preferenceError || this.adapter.preferenceError || '';}
+    try {
+      if (!this.adapter.checkpoint) this.storage?.setItem(this.metadataKey, JSON.stringify(metadata));
+      this.persistenceError=this.diskRecoveryError || this.preferenceError || this.adapter.preferenceError || '';
+    }
     catch(error){this.persistenceError='Project settings could not be persisted: '+error.message;}
     if(this.adapter.checkpoint && !this.diskRecoveryError){
       const state={...metadata,drafts:recoveryDrafts(this.files.values())};

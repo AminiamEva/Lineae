@@ -77,3 +77,40 @@ pub fn project_owner(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standalone_locks_are_per_file_and_end_when_the_last_editor_closes() {
+        let root = std::env::temp_dir().join(format!(
+            "lineae-owner-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let first = root.join("first.tex");
+        let second = root.join("second.tex");
+        std::fs::write(&first, "first source").unwrap();
+        std::fs::write(&second, "second source").unwrap();
+        let first_lock = root.join("~$first.tex.lock");
+        let second_lock = root.join("~$second.tex.lock");
+        let owners = ProjectOwners::default();
+        owners.set_document("one", Some(&first)).unwrap();
+        owners.set_document("two", Some(&first)).unwrap();
+        assert_eq!(std::fs::read(&first_lock).unwrap(), CONTENT);
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 3);
+
+        owners.set_document("one", Some(&second)).unwrap();
+        assert_eq!(std::fs::read(&second_lock).unwrap(), CONTENT);
+        assert!(first_lock.is_file());
+        owners.close_window("two");
+        assert!(!first_lock.exists());
+        assert!(second_lock.is_file());
+        owners.close_all();
+        assert!(!second_lock.exists());
+        assert_eq!(std::fs::read(&first).unwrap(), b"first source");
+        assert_eq!(std::fs::read(&second).unwrap(), b"second source");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

@@ -210,7 +210,7 @@ pub fn project_operation(
     bytes: Option<Vec<u8>>,
     expected: Option<Vec<u8>>,
 ) -> Result<Reply, String> {
-    if matches!(operation.as_str(), "load_state" | "checkpoint" | "ack_checkpoint") {
+    if matches!(operation.as_str(), "load_state" | "checkpoint" | "ack_checkpoint" | "skip_checkpoint") {
         let root = Path::new(&root);
         if !roots.0.lock().map_err(|e| e.to_string())?.contains(root) {
             return Err("Project was not selected through a native dialog".into());
@@ -241,7 +241,8 @@ fn checkpoint_in_project(
 ) -> Result<Vec<u8>, String> {
     use super::{project_state::ProjectState, project_storage};
     let _lock = ProcessSaveLock::acquire(root)?;
-    let file = information_directory(root)?.join("project.json");
+    let information = information_directory(root)?;
+    let file = information.join("project.json");
     let previous = match std::fs::symlink_metadata(&file) {
         Ok(m) if m.is_file() && !m.is_symlink() && file.canonicalize().map_err(|e| e.to_string())? == file =>
             Some(std::fs::read(&file).map_err(|e| e.to_string())?),
@@ -275,7 +276,25 @@ fn checkpoint_in_project(
             ProjectState::import(serde_json::from_slice(&snapshot).map_err(|e| e.to_string())?)?
         }
     };
-    if operation != "load_state" { current.update(operation, id, bytes, expected)?; }
+    if operation == "load_state" {
+        for entry in std::fs::read_dir(&information).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let Ok(name) = entry.file_name().into_string() else { continue; };
+            let Some(id) = name.strip_prefix(".lineae-save-") else { continue; };
+            if !project_storage::numbered_transaction(id.strip_suffix("-previous").unwrap_or(id), 2) { continue; }
+            let path = entry.path();
+            let metadata = entry.metadata().map_err(|e| e.to_string())?;
+            if !metadata.is_file() || metadata.is_symlink() || path.canonicalize().map_err(|e| e.to_string())? != path {
+                return Err(format!("Unsafe staged project data {name}; retained"));
+            }
+            let raw = std::fs::read(&path).map_err(|e| e.to_string())?;
+            let archive = project_storage::directory(data, root)?;
+            project_storage::import_recovery_file(&archive, &name, &raw, metadata.modified().map_err(|e| e.to_string())?)?;
+            mutate_entry(&path, None, Some(&raw))?;
+        }
+    } else {
+        current.update(operation, id, bytes, expected)?;
+    }
     if operation != "load_state" || previous.is_none() {
         write_standalone(&file, &current.bytes()?, previous.as_deref(), previous.is_none(), data)?;
     }
@@ -1439,20 +1458,33 @@ mod tests {
         let old = root.join(".lineae-state-older.json");
         let dirty = br#"{"files":{},"drafts":[{"path":"main.tex","draft":"recovered"}]}"#;
         std::fs::write(&old, dirty).unwrap();
+        std::fs::write(root.join(".lineae-macos-state-mac-editor-1.json"), dirty).unwrap();
+        let mac = br#"{"files":{},"drafts":[{"path":"chap.tex","draft":"mac current"}]}"#;
+        std::fs::write(root.join(".lineae-macos-state-mac-editor-2.json"), mac).unwrap();
+        std::fs::write(root.join(".lineae-macos-state-clean-editor-1.json"), dirty).unwrap();
+        std::fs::write(root.join(".lineae-macos-state-clean-editor-2.json"), br#"{"files":{},"drafts":[]}"#).unwrap();
         let initial = checkpoint_in_project(&root, &data, "load_state", None, None, None).unwrap();
-        assert!(String::from_utf8(initial).unwrap().contains("recovered"));
+        let initial: serde_json::Value = serde_json::from_slice(&initial).unwrap();
+        let versions = initial["recoveryVersions"].as_array().unwrap();
+        assert_eq!(versions.len(), 2);
+        assert_eq!(versions[0]["drafts"][0]["draft"], "mac current");
+        assert_eq!(versions[1]["drafts"][0]["draft"], "recovered");
         assert!(!old.exists());
+        assert!(!root.join(".lineae-macos-state-mac-editor-2.json").exists());
         checkpoint_in_project(&root, &data, "checkpoint", Some("new"), Some(dirty.to_vec()), None).unwrap();
         assert!(!root.join(".lineae-state-new.json").exists());
         let state=super::super::project_storage::directory(&data, &root).unwrap();
         assert_eq!(std::fs::read(state.join(".lineae-state-older.json")).unwrap(), dirty);
         assert!(!state.join(".lineae-state-new.json").exists());
         let live = root.join(".lineae");
+        let stage = ".lineae-save-123-456";
+        std::fs::write(live.join(stage), b"{partial").unwrap();
+        let current = checkpoint_in_project(&root, &data, "load_state", None, None, None).unwrap();
         let names = std::fs::read_dir(&live).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>();
         assert_eq!(names, vec![std::ffi::OsString::from("project.json")]);
-        let current = checkpoint_in_project(&root, &data, "load_state", None, None, None).unwrap();
+        assert_eq!(std::fs::read(state.join(stage)).unwrap(), b"{partial");
         let response: serde_json::Value = serde_json::from_slice(&current).unwrap();
-        assert_eq!(response["recoveryVersions"].as_array().unwrap().len(), 2);
+        assert_eq!(response["recoveryVersions"].as_array().unwrap().len(), 3);
         std::fs::remove_dir_all(data).unwrap();
         std::fs::remove_dir_all(root).unwrap();
     }

@@ -230,9 +230,16 @@ async function clickOpenProject(page) {
     await writeFile(resolve(diskRoot,'paper.tex'),'\\documentclass{article}\n\\begin{document}\nPaper.\\input{sections/method}\n\\end{document}\n');
     await writeFile(resolve(diskRoot,'sections/method.tex'),'Method.\r\n');
     const checkpointStore=new Map();
+    const skipped=new Set();
+    let projectMetadata={files:{}};
     const information=resolve(diskRoot,'.lineae');
     const ownerPath=resolve(information,'~$Lineae.lock');
     const currentState=resolve(information,'project.json');
+    async function writeCurrentState() {
+      await mkdir(information,{recursive:true});
+      const drafts=Object.fromEntries([...checkpointStore].map(([id,raw])=>[id,raw.toString()]));
+      await writeFile(currentState,JSON.stringify({metadata:projectMetadata,drafts,skipped:[...skipped]}));
+    }
     let ownerSession=null;
     await page.exposeFunction('nativeOwnerClosed',()=>ownerSession===null);
     await page.exposeFunction('nativeInvoke',async(command,args={})=>{
@@ -256,16 +263,21 @@ async function clickOpenProject(page) {
         const state=JSON.parse(Buffer.from(args.bytes));
         const {drafts,...metadata}=state;
         if(drafts.length)checkpointStore.set(args.target,Buffer.from(args.bytes));else checkpointStore.delete(args.target);
-        await mkdir(information,{recursive:true});
-        await writeFile(currentState,JSON.stringify({metadata,drafts:[...checkpointStore.keys()]}));
+        projectMetadata=metadata;
+        await writeCurrentState();
         return {};
       }
       if(args.operation==='load_state'){
-        let state={files:{},drafts:[]};const versions=[];
-        for(const [id,raw] of checkpointStore){state=JSON.parse(raw);if(state.drafts.length)versions.push({id,drafts:state.drafts,expected:Array.from(raw)});}
-        state.drafts=[];state.recoveryVersions=versions;return {bytes:Array.from(Buffer.from(JSON.stringify(state)))};
+        const versions=[...checkpointStore].map(([id,raw])=>({id,drafts:JSON.parse(raw).drafts,expected:Array.from(raw),skipped:skipped.has(id)}));
+        return {bytes:Array.from(Buffer.from(JSON.stringify({...projectMetadata,drafts:[],recoveryVersions:versions})))};
       }
-      if(args.operation==='ack_checkpoint'){assert.deepEqual(Array.from(checkpointStore.get(args.target)),args.expected);checkpointStore.delete(args.target);return {};}
+      if(args.operation==='ack_checkpoint'||args.operation==='skip_checkpoint'){
+        assert.deepEqual(Array.from(checkpointStore.get(args.target)),args.expected);
+        if(args.operation==='skip_checkpoint')skipped.add(args.target);
+        else {checkpointStore.delete(args.target);skipped.delete(args.target);}
+        await writeCurrentState();
+        return {};
+      }
       if(args.operation==='list'){
         const entries=[];
         async function visit(path=''){for(const entry of await readdir(resolve(diskRoot,path),{withFileTypes:true})){if(entry.name==='.lineae'||entry.name.startsWith('.lineae-'))continue;const name=path?path+'/'+entry.name:entry.name;entries.push({path:name,kind:entry.isDirectory()?'directory':'file'});if(entry.isDirectory())await visit(name);}}
@@ -320,7 +332,11 @@ async function clickOpenProject(page) {
     assert.match(await readFile(resolve(diskRoot,'paper.tex'),'utf8'),/\\input\{destination\/final\}/);
     await page.locator('[data-path="destination/final.tex"]').click();
     await code.click();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText(' Recovered draft');
-    assert.ok(await page.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('lineae:project-recovery:'))));
+    await page.waitForFunction(async root=>{
+      const result=await window.nativeInvoke('project_operation',{root,operation:'load_state'});
+      return JSON.stringify(JSON.parse(new TextDecoder().decode(new Uint8Array(result.bytes))).recoveryVersions).includes('Recovered draft');
+    },diskRoot);
+    assert.equal(await page.evaluate(root=>Object.keys(localStorage).some(key=>key.startsWith('lineae:project-')&&key.includes(root)),diskRoot),false);
     await writeFile(resolve(diskRoot,'destination/final.tex'),'external after interruption');
     page.once('dialog',dialog=>dialog.accept());
     await page.reload();await showFilePanel(page);
@@ -343,7 +359,7 @@ async function clickOpenProject(page) {
     await page.waitForFunction(()=>window.nativeOwnerClosed());
     await assert.rejects(stat(ownerPath),{code:'ENOENT'});
     assert.deepEqual(await readdir(information),['project.json']);
-    assert.deepEqual(JSON.parse(await readFile(currentState,'utf8')).drafts,[]);
+    assert.deepEqual(JSON.parse(await readFile(currentState,'utf8')).drafts,{});
     console.log('PASS: only current project information remains after releasing the owner file');
     console.log('PASS: draft checkpoint survives fresh page instance, restore confirmation and external-change conflict protection');
     console.log('PASS: native bridge contract + real Windows disk UI rename/move, no-main.tex detection, unsaved draft retention, save at moved path');

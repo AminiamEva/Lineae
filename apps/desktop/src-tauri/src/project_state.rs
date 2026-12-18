@@ -1,16 +1,18 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize, Serialize)]
 pub(super) struct ProjectState {
     metadata: Value,
     drafts: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    skipped: BTreeSet<String>,
 }
 
 impl Default for ProjectState {
     fn default() -> Self {
-        Self { metadata: json!({"files":{},"main":null}), drafts: BTreeMap::new() }
+        Self { metadata: json!({"files":{},"main":null}), drafts: BTreeMap::new(), skipped: BTreeSet::new() }
     }
 }
 
@@ -26,6 +28,9 @@ impl ProjectState {
             if current["drafts"].as_array().is_some_and(Vec::is_empty) {
                 return Err("Invalid empty recovery version; retained".into());
             }
+        }
+        if !state.skipped.iter().all(|id| state.drafts.contains_key(id)) {
+            return Err("Invalid skipped recovery version; retained".into());
         }
         Ok(state)
     }
@@ -58,7 +63,7 @@ impl ProjectState {
         state["drafts"] = json!([]);
         let versions = self.drafts.iter().map(|(id, raw)| {
             let decoded = payload(raw.as_bytes())?;
-            Ok(json!({"id":id,"drafts":decoded["drafts"],"expected":raw.as_bytes()}))
+            Ok(json!({"id":id,"drafts":decoded["drafts"],"expected":raw.as_bytes(),"skipped":self.skipped.contains(id)}))
         }).collect::<Result<Vec<_>, String>>()?;
         state["recoveryVersions"] = json!(versions);
         serde_json::to_vec(&state).map_err(|err| err.to_string())
@@ -84,6 +89,9 @@ impl ProjectState {
                 let metadata = state.as_object_mut().ok_or("Invalid checkpoint payload")?;
                 let drafts = metadata.remove("drafts").ok_or("Missing drafts")?;
                 metadata.remove("recoveryVersions");
+                if let Some(previous) = self.drafts.get(id).filter(|_| self.skipped.contains(id)) {
+                    if payload(previous.as_bytes())?["drafts"] != drafts { self.skipped.remove(id); }
+                }
                 if drafts.as_array().is_some_and(Vec::is_empty) {
                     self.drafts.remove(id);
                 } else {
@@ -91,11 +99,16 @@ impl ProjectState {
                 }
                 self.metadata = state;
             }
-            "ack_checkpoint" => {
+            "ack_checkpoint" | "skip_checkpoint" => {
                 if self.drafts.get(id).map(|raw| raw.as_bytes()) != expected.as_deref() || expected.is_none() {
                     return Err("Checkpoint changed; the newer version was retained".into());
                 }
-                self.drafts.remove(id);
+                if operation == "skip_checkpoint" {
+                    self.skipped.insert(id.to_owned());
+                } else {
+                    self.drafts.remove(id);
+                    self.skipped.remove(id);
+                }
             }
             _ => return Err("Unknown checkpoint operation".into()),
         }
@@ -126,6 +139,29 @@ mod tests {
     fn checkpoint(name: &str, revision: u64, choice: &str, dirty: bool) -> Vec<u8> {
         serde_json::to_vec(&json!({"files":{}, "main":"main.tex", "engineChoice":choice,
             "engineRevision":revision, "drafts": if dirty {json!([{"path":"main.tex","draft":name}])} else {json!([])}})).unwrap()
+    }
+
+    #[test]
+    fn skipping_is_durable_only_while_the_draft_is_current() {
+        let mut state = ProjectState::default();
+        let original = checkpoint("draft", 1, "xelatex", true);
+        state.update("checkpoint", Some("one"), Some(original.clone()), None).unwrap();
+        state.update("skip_checkpoint", Some("one"), None, Some(original.clone())).unwrap();
+
+        let mut state = ProjectState::decode(&state.bytes().unwrap()).unwrap();
+        let unchanged_draft = checkpoint("draft", 2, "lualatex", true);
+        state.update("checkpoint", Some("one"), Some(unchanged_draft), None).unwrap();
+        let decoded: Value = serde_json::from_slice(&state.response().unwrap()).unwrap();
+        assert_eq!(decoded["recoveryVersions"][0]["skipped"], true);
+
+        let changed = checkpoint("new draft", 2, "lualatex", true);
+        state.update("checkpoint", Some("one"), Some(changed.clone()), None).unwrap();
+        assert!(state.update("skip_checkpoint", Some("one"), None, Some(original)).is_err());
+        assert!(state.skipped.is_empty());
+        state.update("skip_checkpoint", Some("one"), None, Some(changed.clone())).unwrap();
+        state.update("ack_checkpoint", Some("one"), None, Some(changed)).unwrap();
+        assert!(state.skipped.is_empty());
+        assert!(state.drafts.is_empty());
     }
 
     #[test]

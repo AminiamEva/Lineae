@@ -1,5 +1,5 @@
 use serde_json::{json, Value};
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 fn session(value: Option<&str>) -> Result<&str, String> {
     let value = value.ok_or("Missing checkpoint session")?;
@@ -32,48 +32,40 @@ pub fn operate(
         Err(err) => return Err(err.to_string()),
     };
     if operation == "load_state" {
-        let mut versions = Vec::new();
-        let mut latest = None;
+        let mut sessions = BTreeMap::new();
         for entry in std::fs::read_dir(root).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name != ".lineae-state.json"
-                && !(name.starts_with(".lineae-state-") && name.ends_with(".json"))
-            {
-                continue;
+            let Some((id, revision)) = super::project_storage::legacy_revision(&name)? else { continue; };
+            if !entry.file_type().map_err(|e| e.to_string())?.is_file() {
+                return Err("Linked or invalid checkpoint rejected".into());
             }
-            if entry.file_type().map_err(|e| e.to_string())?.is_symlink() {
-                return Err("Linked checkpoint rejected".into());
+            let modified = entry.metadata().and_then(|metadata| metadata.modified()).map_err(|e| e.to_string())?;
+            let previous = sessions.entry(id.to_owned()).or_insert((revision, modified, entry.path()));
+            if (revision, modified) > (previous.0, previous.1) {
+                *previous = (revision, modified, entry.path());
             }
-            let raw = std::fs::read(entry.path()).map_err(|e| e.to_string())?;
+        }
+        let mut versions = Vec::new();
+        let mut latest = None;
+        for (id, (revision, modified, path)) in sessions {
+            let raw = std::fs::read(&path).map_err(|e| e.to_string())?;
             let state: Value = serde_json::from_slice(&raw)
-                .map_err(|e| format!("Checkpoint {name} retained: {e}"))?;
+                .map_err(|e| format!("Checkpoint {} retained: {e}", path.display()))?;
             if !state["files"].is_object() || !state["drafts"].is_array() {
-                return Err(format!("Invalid checkpoint {name}; retained"));
-            }
-            let modified = entry
-                .metadata()
-                .map_err(|e| e.to_string())?
-                .modified()
-                .map_err(|e| e.to_string())?;
-            if latest.as_ref().map_or(true, |(time, _)| modified > *time) {
-                latest = Some((modified, state.clone()));
+                return Err(format!("Invalid checkpoint {}; retained", path.display()));
             }
             if !state["drafts"].as_array().unwrap().is_empty() {
-                let id = if name == ".lineae-state.json" {
-                    "legacy".to_string()
-                } else {
-                    name.trim_start_matches(".lineae-state-")
-                        .trim_end_matches(".json")
-                        .to_string()
-                };
                 versions.push(json!({"id":id,"drafts":state["drafts"],"expected":raw}));
+            }
+            if latest.as_ref().map_or(true, |(time, old, _)| (modified, revision) > (*time, *old)) {
+                latest = Some((modified, revision, state));
             }
         }
         let mut state = latest
-            .map(|(_, state)| state)
+            .map(|(_, _, state)| state)
             .unwrap_or(json!({"files":{},"main":null}));
-        if !preference.is_null() {
+        if preference["engineRevision"].as_u64().unwrap_or(0) > state["engineRevision"].as_u64().unwrap_or(0) {
             state["engineChoice"] = preference["engineChoice"].clone();
             state["engineRevision"] = preference["engineRevision"].clone();
         }
