@@ -88,10 +88,6 @@ const verified = [
   ...grouped('emph textbf textit textsl textsc texttt underline sout textsuperscript textsubscript fbox footnote',
     'text', 'editable', [body()]),
   ...grouped('label ref eqref pageref', 'references', 'editable', [arg('{key}', '标签键', 'Label key')]),
-  ...grouped('cite citep citet parencite textcite autocite', 'references', 'editable', [
-    render('[prenote][postnote]', '支持的引用前注和后注', 'Supported citation prefixes and suffixes'),
-    arg('{keys}', '逗号分隔的文献键', 'Comma-separated citation keys'),
-  ], {related: ['bibliography', 'addbibresource']}),
   entry(command('href'), 'references', 'editable', [
     arg('{url}', '链接地址', 'Link URL'), arg('{text}', '链接文字', 'Link text'),
   ]),
@@ -99,35 +95,6 @@ const verified = [
   ...grouped('input include', 'references', 'editable', [
     arg('{file}', '项目内的字面相对路径', 'Literal relative path within the project'),
   ]),
-  ...grouped('bibliography addbibresource', 'references', 'source', [
-    source('{file}', '在源码中声明文献数据库', 'Declare bibliography resources in Source'),
-  ]),
-  entry(command('index'), 'references', 'source', [
-    source('[index]', '有命名索引时指定目标', 'Destination when the package supports named indexes'),
-    source('{entry}', '索引条目语法保留在源码中', 'Index entry syntax is preserved in Source'),
-  ], {related: ['makeindex', 'printindex']}),
-  ...grouped('makeindex printindex', 'references', 'source', null, {
-    zh: '生成索引依赖外部索引工具。',
-    en: 'Index generation requires an external index processor.',
-  }),
-  ...grouped('gls Gls glspl Glspl glsdesc Glsdesc glsname Glsname acrshort acrlong acrfull',
-    'references', 'render', [render('{label}', '已声明的术语或缩略语标签', 'Declared glossary or acronym label')], {
-      packages: ['glossaries'],
-      related: ['printglossary'],
-    }),
-  entry(command('printglossary'), 'references', 'render', [
-    render('[type=main]', '选择受支持的术语表类型', 'Select a supported glossary type'),
-    render('[title=…]', '自定义术语表标题', 'Custom glossary title'),
-  ], {packages: ['glossaries'], related: ['gls']}),
-  ...grouped('ac Ac acp Acp acs acl acf', 'references', 'render', [
-    render('{label}', '已声明的缩略语标签', 'Declared acronym label'),
-    render('*', '由所用宏包决定的星号变体', 'Package-specific starred form'),
-  ], {
-    zh: '缩略语的可选参数取决于所用宏包和命令变体。',
-    en: 'Optional arguments depend on the acronym package and command variant.',
-    related: ['printacronyms', 'gls'],
-  }),
-  entry(command('printacronyms'), 'references', 'render', null, {packages: ['acro'], related: ['ac']}),
   ...environments('equation equation* align align* gather gather* multline multline* flalign flalign*',
     'math', 'editable', []),
   ...environments('alignat alignat*', 'math', 'editable', [
@@ -176,6 +143,8 @@ export const supportedCommands = [...verified, ...insertions];
 
 function normalized(text) {
   const query = text.trim();
+  const usePackage = /^\\?usepackage\s*(?:\[[^\]]*\]\s*)?\{\s*([^}]+?)\s*\}/.exec(query);
+  if (usePackage) return usePackage[1];
   const env = /^\\?begin\s*\{\s*([^}]+?)\s*(?:\}|$)/.exec(query);
   if (env) return env[1];
   if (/^\\\s$/.test(text)) return ' ';
@@ -193,19 +162,31 @@ function oneEditApart(a, b) {
     || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
 }
 
+function syntaxKind(syntax) {
+  if (/^\\?begin\s*\{/.test(syntax)) return 'environment';
+  if (/^\\?usepackage\s*(?:\[[^\]]*\]\s*)?\{/.test(syntax)) return 'package';
+  return 'command';
+}
+
 export function searchSupportedCommands(query, entries = supportedCommands) {
   const key = normalized(query);
   if (!key) return entries.map(command => ({command, match: 'browse'}));
   const lower = key.toLowerCase();
+  const requested = syntaxKind(query.trim());
+  const explicit = requested !== 'command' || query.trim().startsWith('\\');
+  const priority = {command: 0, environment: 1, package: 2};
   const exact = [], matches = [], similar = [];
   for (const item of entries) {
     const name = normalized(item.syntax);
     const text = name.toLowerCase();
-    if (name === key) exact.push({command: item, match: 'exact'});
-    else if (text.includes(lower)) matches.push({command: item, match: 'match'});
+    if (name === key && (!explicit || syntaxKind(item.syntax) === requested)) {
+      exact.push({command: item, match: 'exact'});
+    }
+    else if (text.includes(lower) || item.syntax.toLowerCase().includes(lower)) matches.push({command: item, match: 'match'});
     else if (item.related?.some(other => other.toLowerCase() === lower)
       || (key.length >= 3 && oneEditApart(lower, text))) similar.push({command: item, match: 'similar'});
   }
+  exact.sort((a, b) => priority[syntaxKind(a.command.syntax)] - priority[syntaxKind(b.command.syntax)]);
   const linked = new Set(exact.flatMap(({command}) => command.related ?? []));
   const seen = new Set([...exact, ...matches, ...similar].map(({command}) => command));
   for (const item of entries) {

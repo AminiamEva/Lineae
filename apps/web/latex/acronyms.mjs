@@ -44,6 +44,13 @@ const ACRO_COMMANDS = new Map([
   ['Acfp', {template: 'first', plural: true, upper: true, forced: true}],
 ]);
 
+export function acronymCommandSignatures() {
+  const uses = [['acronym', ACRONYM_COMMANDS], ['acro', ACRO_COMMANDS]];
+  return uses.flatMap(([provider, commands]) => [...commands].map(([name, spec]) => ({
+    provider, name, star: spec.star === true || provider === 'acro', option: Boolean(spec.optional),
+  })));
+}
+
 const ACRO_ENTRY_KEYS = new Set([
   'short', 'long', 'alt', 'foreign', 'single', 'first-style', 'subsequent-style',
   'single-style', 'short-plural', 'short-plural-form', 'long-plural',

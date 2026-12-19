@@ -14,6 +14,7 @@ cp app/search/favicon-96x96.png "$site_root/favicon-96x96.png"
 cp app/registration/footer.css "$site_root/site-registration.css"
 mkdir -p "$site_root/docs"
 cp -R app/docs/. "$site_root/docs/"
+node scripts/ci/stage-command-catalogue.mjs "$site_root/docs/commands-3a.json"
 
 for source in supported-commands command-catalog math-symbols; do
   asset="latex/$source.mjs"

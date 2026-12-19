@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {commandCatalogueSupplement} from '../scripts/ci/stage-command-catalogue.mjs';
+import {citationCommandSignatures} from '../apps/web/latex/reference-commands.mjs';
+import {acronymCommandSignatures} from '../apps/web/latex/acronyms.mjs';
+import {glossaryCommandSignatures} from '../apps/web/latex/glossaries.mjs';
 import {environmentAlternatives, searchSupportedCommands, supportedCommands} from '../apps/web/latex/supported-commands.mjs';
 
 test('a pasted figure opener finds the editable figure and its placement support', () => {
@@ -29,4 +34,63 @@ test('render-only and unverified entries do not imply parameter editing support'
     assert.equal(item.status, 'source');
     assert.equal(item.warning, warning);
   }
+});
+
+const supplement = commandCatalogueSupplement();
+const exact = query => searchSupportedCommands(query, supplement).find(item => item.match === 'exact')?.command;
+
+test('every 3A acceptance case is present without conflating compilation and browser support', () => {
+  const matrix = JSON.parse(readFileSync(new URL('../tests/fixtures/xelatex-3a/acceptance.json', import.meta.url)));
+  const parameters = supplement.flatMap(entry => entry.parameters ?? []);
+  for (const row of matrix.packages) {
+    const item = parameters.find(parameter => parameter.evidence?.includes(row.id));
+    assert.ok(item, row.id);
+    if (row.disposition === 'supported') {
+      assert.ok(['compile', 'render'].includes(item.status), row.id);
+      assert.equal(item.testedEngine, 'xelatex');
+    } else {
+      assert.equal(item.status, row.disposition === 'unverified' ? 'unverified' : 'source');
+    }
+    assert.equal(item.onlyEngine, undefined, row.id + ' is not compiler-exclusive by inference');
+  }
+  for (const row of matrix.environments) {
+    const env = exact('\\begin{' + row.name + '}');
+    assert.ok(env.evidence.includes(row.id));
+    if (row.disposition !== 'supported') assert.equal(env.status, 'source');
+  }
+  const biblatex = exact(String.raw`\usepackage[backend=biber]{biblatex}`);
+  const biber = biblatex.parameters.find(item => item.syntax === '[backend=biber]');
+  assert.equal(biber.testedEngine, 'xelatex');
+  assert.deepEqual(biber.tools, ['Biber']);
+  const natbib = exact(String.raw`\usepackage[numbers,sort&compress]{natbib}`);
+  const numeric = natbib.parameters.find(item => item.syntax === '[numbers,sort&compress]');
+  assert.equal(numeric.status, 'render');
+  assert.equal(numeric.profile, 'xelatex');
+  assert.equal(numeric.onlyEngine, undefined);
+});
+
+test('the catalogue covers the actual reference package command signatures', () => {
+  for (const {name, repeat, paren, star} of citationCommandSignatures()) {
+    const citation = exact(name);
+    assert.ok(citation, name);
+    assert.equal(citation.parameters.some(arg => arg.syntax === '*'), star);
+    if (repeat) assert.ok(citation.parameters.some(arg => arg.syntax.endsWith(' ...')));
+    if (paren) assert.ok(citation.parameters.some(arg => arg.syntax.startsWith('(')));
+  }
+  for (const {name, provider} of acronymCommandSignatures()) {
+    assert.ok(exact(name).parameters.some(arg => arg.packages?.includes(provider)), name + ' ' + provider);
+  }
+  for (const {name} of glossaryCommandSignatures()) assert.ok(exact(name), name);
+  const glossary = exact('printglossary');
+  assert.equal(glossary.parameters.find(arg => arg.syntax === '[title=…]').status, 'render');
+  assert.equal(glossary.parameters.find(arg => arg.syntax === '[type=…]').status, 'source');
+  assert.equal(exact('refsegment').parameters.length, 0);
+});
+
+test('engine-specific drivers are labelled on individual options', () => {
+  const drivers = exact(String.raw`\usepackage[xetex]{hyperref}`).parameters;
+  assert.deepEqual(drivers.map(({onlyEngine}) => onlyEngine), ['xelatex', 'lualatex', 'pdflatex']);
+  assert.equal(exact('XeTeXlinebreakskip').onlyEngine, 'xelatex');
+  assert.equal(exact('begin{acronym}').profile, 'xelatex');
+  assert.equal(exact('begin{acronym}').onlyEngine, undefined);
 });

@@ -197,7 +197,7 @@ def content_state(site, route, source):
     if route.removeprefix("/en").startswith("/docs/"):
         translations.append(Path("app/docs/locales.js"))
         assets.update(Path(name) for name in (
-            "docs/command-search.mjs", "latex/supported-commands.mjs",
+            "docs/command-search.mjs", "docs/commands-3a.json", "latex/supported-commands.mjs",
             "latex/command-catalog.mjs", "latex/math-symbols.mjs",
         ))
     localized = {
@@ -213,6 +213,12 @@ def content_state(site, route, source):
     sources = [source, "app/registration/footer.html", "app/src/site-actions.html", *map(media_source, sorted(assets))]
     if route.removeprefix("/en") == "/docs/supported-commands/":
         sources.append("app/docs/index.html")
+    if route.removeprefix("/en").startswith("/docs/"):
+        sources.extend((
+            "scripts/ci/stage-command-catalogue.mjs", "tests/fixtures/xelatex-3a/acceptance.json",
+            "apps/web/latex/reference-commands.mjs", "apps/web/latex/acronyms.mjs",
+            "apps/web/latex/glossaries.mjs",
+        ))
     if route.startswith("/en/"):
         sources.append("app/search/render-english.py")
     git_date = ["git", "log", "-1", "--format=%cs"]

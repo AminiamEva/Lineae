@@ -153,6 +153,20 @@ async function verifyDocumentationPreferences(page) {
       await catalogue.locator('.command-results').getByText('Render only', {exact:true}).first().waitFor();
       await catalogue.getByRole('searchbox').fill('supported-cmd-missing');
       await catalogue.getByText(/No related commands found/).waitFor();
+
+      await catalogue.getByRole('combobox').selectOption('compile');
+      await catalogue.getByRole('searchbox').fill('\\usepackage[backend=biber]{biblatex}');
+      const bibliography = catalogue.locator('.command-results > li').first();
+      await bibliography.getByText('[backend=biber]', {exact:true}).waitFor();
+      assert.match(await bibliography.textContent(), /Tested engine · XeLaTeX/);
+      assert.match(await bibliography.textContent(), /External tools · Biber/);
+      assert.doesNotMatch(await bibliography.textContent(), /Required engine/);
+      await catalogue.getByRole('combobox').selectOption('');
+      await catalogue.getByRole('searchbox').fill('\\usepackage[xetex]{hyperref}');
+      const hyperref = catalogue.locator('.command-results > li').first();
+      await hyperref.getByText('[xetex]', {exact:true}).waitFor();
+      assert.match(await hyperref.textContent(), /Required engine · XeLaTeX/);
+
       for(const [language, title, status] of [
         ['fr', 'Commandes prises en charge', 'Éditable visuellement'],
         ['de', 'Unterstützte Befehle', 'Visuell bearbeitbar'],
