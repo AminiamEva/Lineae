@@ -747,9 +747,9 @@ function headingParameters(baseClassName, metrics, komaText) {
         labelBaseline: metrics[koma.chapter + 'Baseline'],
         labelGap: round5(.5 * metrics.baseline),
       } } : {}),
-      section: style(koma.section, '3.5ex', '2.3ex'),
-      subsection: style(koma.subsection, '3.25ex', '1.5ex'),
-      subsubsection: style(koma.subsubsection, '3.25ex', '1.5ex'),
+      section: { ...style(koma.section, '3.5ex', '2.3ex'), labelSep: '.5em' },
+      subsection: { ...style(koma.subsection, '3.25ex', '1.5ex'), labelSep: '.5em' },
+      subsubsection: { ...style(koma.subsubsection, '3.25ex', '1.5ex'), labelSep: '.5em' },
     };
   }
   return {
@@ -880,7 +880,7 @@ function abstractLayout(baseClassName, classSize, metrics, normal, options, twoc
 // normalsize em, so depth is not tied to the browser's font-size inheritance.
 const LIST_GLUE = {
   8: {topsep:6, partopsep:2, itemsep:3, parsep:3},
-  9: {topsep:6, partopsep:2, itemsep:3.5, parsep:3.5},
+  9: {topsep:6, partopsep:2, itemsep:4, parsep:4},
   10: {topsep:8, partopsep:2, itemsep:4, parsep:4},
   11: {topsep:9, partopsep:3, itemsep:4.5, parsep:4.5},
   12: {topsep:10, partopsep:3, itemsep:5, parsep:5},
@@ -1018,7 +1018,7 @@ function texLengthPx(raw, context) {
   if (text === '\\p@') return {auto: false, value: TEX_PX};
   const registers = context?.registers ?? {};
   text = text.replace(/\\(leftmargin|labelwidth|labelsep|labelindent|itemindent|rightmargin|listparindent|parindent|parskip|baselineskip|topsep|partopsep|itemsep|parsep)\b/g,
-    (_match, name) => String(registers[name] ?? 0));
+    (_match, name) => `${registers[name] ?? 0}px`);
   const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(pt|bp|mm|cm|in|pc|em|ex|px|sp)?$/.exec(text);
   if (!match) return null;
   const value = Number(match[1]);
@@ -1155,45 +1155,123 @@ export function resolveListLayout(base, {
       itemsep: fallback.itemsep, parsep: fallback.parsep,
     },
   };
-  const numeric = (key, defaultValue) => {
-    const raw = listOptionPx(model, key, context);
-    return {present: Boolean(raw), auto: Boolean(raw?.auto), primary: Boolean(raw?.primary),
-      value: raw && Number.isFinite(raw.value) ? raw.value : defaultValue};
-  };
-  const labelsepOption = numeric('labelsep', fallback.labelsep);
-  const labelsep = labelsepOption.auto ? fallback.labelsep : labelsepOption.value;
-  // labelindent* is relative to the final \leftmargin; the plain key is absolute.
-  const labelindentStar = listOption(model, 'labelindent*');
-  const labelindentOption = numeric('labelindent', 0);
   const widest = widestPx ?? labelPx ?? fallback.labelwidth;
-  const labelwidthOption = numeric('labelwidth', fallback.labelwidth);
-  const leftmarginOption = numeric('leftmargin', fallback.leftmargin);
-  const itemindentOption = numeric('itemindent',
-    environment === 'description' ? labelsep - fallback.leftmargin : fallback.itemindent);
-  const leftmarginExplicit = leftmarginOption.present && !leftmarginOption.auto;
-  const itemindentExplicit = itemindentOption.present && !itemindentOption.auto;
-  // A computed label width is the widest label. A bare list without a
-  // computed key keeps the class value (article's 2em at depth one).
-  const computedWidth = labelwidthOption.present && (labelwidthOption.auto || labelwidthOption.primary);
-  let labelwidth = computedWidth ? widest : labelwidthOption.value;
-  let labelindent = labelindentOption.auto
-    ? leftmarginOption.value + itemindentOption.value - labelsep - labelwidth
-    : labelindentOption.value;
-  let itemindent = itemindentExplicit ? itemindentOption.value
-    : environment === 'description' ? labelsep - leftmarginOption.value
-      : itemindentOption.value;
-  let leftmargin;
-  if (leftmarginExplicit) {
-    leftmargin = leftmarginOption.value;
+  let leftmargin, labelwidth, labelsep, itemindent;
+  const steps = Array.isArray(model?.lengthSteps) ? model.lengthSteps : null;
+  if (steps) {
+    // Replay enumitem's horizontal key assignments against the live registers,
+    // then solve the single pending \enit@calcleft.
+    let L = fallback.leftmargin, W = fallback.labelwidth, S = fallback.labelsep, I = 0;
+    let T = environment === 'description' ? 0 : fallback.itemindent;
+    let calc = environment === 'description' ? 4 : 0;
+    let calcwidest = false, lblfrommargin = false, sepfrommargin = false;
+    const registers = {...context.registers};
+    const live = {...context, registers};
+    const sync = () => {
+      registers.leftmargin = L; registers.labelwidth = W; registers.labelsep = S;
+      registers.labelindent = I; registers.itemindent = T;
+    };
+    const lengthPx = text => {
+      const parsed = texLengthPx(text, live);
+      return parsed && !parsed.auto && Number.isFinite(parsed.value) ? parsed.value : null;
+    };
+    const calcset = (index, text) => {
+      if (text === '*') { calcwidest = true; calc = index; return null; }
+      if (text.startsWith('!')) { calcwidest = false; calc = index; return null; }
+      if (calc === index) { calcwidest = false; calc = 0; }
+      return lengthPx(text);
+    };
+    sync();
+    for (const step of steps) {
+      const text = String(step.value ?? '').trim();
+      if (step.key === 'labelindent*') {
+        lblfrommargin = true;
+        if (calc === 0) calcwidest = false;
+        const value = lengthPx(text);
+        if (value != null) I = value + L;
+      } else if (step.key === 'labelindent') {
+        lblfrommargin = false;
+        const value = calcset(0, text);
+        if (value != null) I = value;
+      } else if (step.key === 'labelwidth') {
+        const value = calcset(1, text);
+        if (value != null) W = value;
+      } else if (step.key === 'leftmargin') {
+        const previous = L;
+        const value = calcset(3, text);
+        if (value != null) L = value;
+        if (lblfrommargin) I += L - previous;
+      } else if (step.key === 'itemindent') {
+        const previous = T;
+        const value = calcset(4, text);
+        if (value != null) T = value;
+        if (sepfrommargin) S += T - previous;
+      } else if (step.key === 'labelsep*') {
+        sepfrommargin = true;
+        if (calc === 2) { calcwidest = false; calc = 0; }
+        const value = lengthPx(text);
+        if (value != null) S = value + T;
+      } else if (step.key === 'labelsep') {
+        sepfrommargin = false;
+        const value = calcset(2, text);
+        if (value != null) S = value;
+      } else if (step.key === 'style') {
+        if (['standard','normal','unboxed'].includes(text)) calcset(4, '!');
+        else if (['sameline','multiline','nextline'].includes(text)) calcset(1, '!');
+      }
+      sync();
+    }
+    let dimen = L + T - S - I;
+    if (calc === 1) {
+      W = dimen;
+    } else {
+      if (calcwidest) W = widest;
+      dimen -= W;
+      if (calc === 0) I += dimen;
+      else if (calc === 2) S += dimen;
+      else if (calc === 3) L -= dimen;
+      else if (calc === 4) T -= dimen;
+    }
+    leftmargin = L; labelwidth = W; labelsep = S; itemindent = T;
   } else {
-    // \leftmargin=* solves the label-box identity with the widest label.
-    if (leftmarginOption.auto) labelwidth = widest;
-    leftmargin = labelwidth + labelsep + labelindent - itemindent;
-  }
-  if (itemindentOption.auto) itemindent = labelwidth + labelsep + labelindent - leftmargin;
-  if (labelindentStar) {
-    const star = texLengthPx(labelindentStar.value, context);
-    if (star && !star.auto) labelindent = star.value + leftmargin;
+    const numeric = (key, defaultValue) => {
+      const raw = listOptionPx(model, key, context);
+      return {present: Boolean(raw), auto: Boolean(raw?.auto), primary: Boolean(raw?.primary),
+        value: raw && Number.isFinite(raw.value) ? raw.value : defaultValue};
+    };
+    const labelsepOption = numeric('labelsep', fallback.labelsep);
+    labelsep = labelsepOption.auto ? fallback.labelsep : labelsepOption.value;
+    // labelindent* is relative to the final \leftmargin; the plain key is absolute.
+    const labelindentStar = listOption(model, 'labelindent*');
+    const labelindentOption = numeric('labelindent', 0);
+    const labelwidthOption = numeric('labelwidth', fallback.labelwidth);
+    const leftmarginOption = numeric('leftmargin', fallback.leftmargin);
+    const itemindentOption = numeric('itemindent',
+      environment === 'description' ? labelsep - fallback.leftmargin : fallback.itemindent);
+    const leftmarginExplicit = leftmarginOption.present && !leftmarginOption.auto;
+    const itemindentExplicit = itemindentOption.present && !itemindentOption.auto;
+    // A computed label width is the widest label. A bare list without a
+    // computed key keeps the class value (article's 2em at depth one).
+    const computedWidth = labelwidthOption.present && (labelwidthOption.auto || labelwidthOption.primary);
+    labelwidth = computedWidth ? widest : labelwidthOption.value;
+    let labelindent = labelindentOption.auto
+      ? leftmarginOption.value + itemindentOption.value - labelsep - labelwidth
+      : labelindentOption.value;
+    itemindent = itemindentExplicit ? itemindentOption.value
+      : environment === 'description' ? labelsep - leftmarginOption.value
+        : itemindentOption.value;
+    if (leftmarginExplicit) {
+      leftmargin = leftmarginOption.value;
+    } else {
+      // \leftmargin=* solves the label-box identity with the widest label.
+      if (leftmarginOption.auto) labelwidth = widest;
+      leftmargin = labelwidth + labelsep + labelindent - itemindent;
+    }
+    if (itemindentOption.auto) itemindent = labelwidth + labelsep + labelindent - leftmargin;
+    if (labelindentStar) {
+      const star = texLengthPx(labelindentStar.value, context);
+      if (star && !star.auto) labelindent = star.value + leftmargin;
+    }
   }
   const length = key => {
     if (key === 'leftmargin') return leftmargin;
@@ -1669,6 +1747,23 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   const titleStyles=engine==='xelatex'&&headings?xeHeadingStyles(preamble,headings,metrics):null;
   const pageLayout = classPageLayout(baseClassName, effectiveClassSize, metrics, options, classSizeAuthoritative, stockXe,twocolumn);
   const geometryClass=classPageMetrics(baseClassName,effectiveClassSize);
+  // KOMA, letter, memoir, NTG, mw and tufte classes own their page furniture;
+  // geometry.sty inherits it instead of the standard-class stock registers.
+  const ownsPage = ['koma','letter','memoir','ntg','mw','tufte'].includes(classGroup);
+  const classRegisters = engine==='xelatex'&&classSizeAuthoritative&&ownsPage
+    ? classPageRegisters(preamble) : null;
+  const ownedRegisters = classRegisters&&!classRegisters.diagnostics.length ? classRegisters : null;
+  const pt=value=>value/65536;
+  const layoutFromRegisters = registers => ({
+    paper:registers.paper,orientation:registers.orientation,twoside:registers.twoside,
+    paperWidth:pt(registers.paperWidth),paperHeight:pt(registers.paperHeight),
+    textWidth:pt(registers.textWidth),textHeight:pt(registers.textHeight),
+    leftMargin:pt(registers.left),rightMargin:pt(registers.right),topMargin:pt(registers.top),
+    columnSep:pt(registers.columnSep),
+    columnWidth:pt(registers.twocolumn?(registers.textWidth-registers.columnSep)/2:registers.textWidth),
+    footSkip:pt(registers.footSkip),
+  });
+  if(ownedRegisters)Object.assign(pageLayout,layoutFromRegisters(ownedRegisters));
   let classFurniture=null;
   if(geometryClass&&FRAME_CLASSES.has(rawClassName)&&[10,11,12].includes(effectiveClassSize)&&pageLayout.paper){
     const book=isChapteredClass(baseClassName)&&baseClassName!=='report';
@@ -1680,10 +1775,16 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
     Object.defineProperty(pageLayout,'marginparWidth',{value:marginparWidth,enumerable:false,configurable:true,writable:true});
     Object.defineProperty(pageLayout,'marginparSep',{value:marginparSep,enumerable:false,configurable:true,writable:true});
   }
-  const geometry=engine==='xelatex'&&classSizeAuthoritative&&geometryClass&&
-    xeGeometryRegisters(preamble,{...pageLayout,...geometryClass,...classFurniture,baseline,classSize:effectiveClassSize});
+  const geometry=engine==='xelatex'&&classSizeAuthoritative&&(geometryClass||ownedRegisters)&&
+    xeGeometryRegisters(preamble,{
+      ...pageLayout,
+      ...(ownedRegisters
+        ? {headHeight:pt(ownedRegisters.headHeight),headSep:pt(ownedRegisters.headSep),
+          footSkip:pt(ownedRegisters.footSkip),topSkip:effectiveClassSize,
+          marginparWidth:pt(ownedRegisters.marginparwidth),marginparSep:pt(ownedRegisters.marginparsep)}
+        : geometryClass),
+      ...classFurniture,baseline,classSize:effectiveClassSize});
   if(geometry&&!geometry.diagnostics.length){
-    const pt=value=>value/65536;
     Object.assign(pageLayout,{
       paper:geometry.paper,orientation:geometry.orientation,twoside:geometry.twoside,
       paperWidth:pt(geometry.paperWidth),paperHeight:pt(geometry.paperHeight),
@@ -1691,6 +1792,7 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
       leftMargin:pt(geometry.left),rightMargin:pt(geometry.right),topMargin:pt(geometry.top),
       columnSep:pt(geometry.columnSep),
       columnWidth:pt(pageLayout.twocolumn?(geometry.textWidth-geometry.columnSep)/2:geometry.textWidth),
+      footSkip:pt(geometry.footSkip),
       ...(Number.isFinite(geometry.marginparWidth)&&{marginparWidth:pt(geometry.marginparWidth)}),
       ...(Number.isFinite(geometry.marginparSep)&&{marginparSep:pt(geometry.marginparSep)}),
     });
@@ -1700,19 +1802,18 @@ export function typesetProfile(preamble = '', activeFonts, engineOverride) {
   // display page layout. A model that cannot certify the class layout keeps
   // the display fallback.
   if(engine==='xelatex'&&classSizeAuthoritative&&!geometry){
-    const registers = classPageRegisters(preamble);
-    if(registers&&!registers.diagnostics.length){
-      const pt=value=>value/65536;
-      Object.assign(pageLayout,{
-        paper:registers.paper,orientation:registers.orientation,twoside:registers.twoside,
-        paperWidth:pt(registers.paperWidth),paperHeight:pt(registers.paperHeight),
-        textWidth:pt(registers.textWidth),textHeight:pt(registers.textHeight),
-        leftMargin:pt(registers.left),rightMargin:pt(registers.right),topMargin:pt(registers.top),
-        columnSep:pt(registers.columnSep),
-        columnWidth:pt(registers.twocolumn?(registers.textWidth-registers.columnSep)/2:registers.textWidth),
-      });
-    } else if(registers||classGroup==='koma'||classGroup==='memoir'||
-      classGroup==='ntg'||classGroup==='mw'||classGroup==='tufte') classSizeAuthoritative=false;
+    if(ownedRegisters){}
+    else{
+      const registers = classRegisters ?? classPageRegisters(preamble);
+      if(registers&&!registers.diagnostics.length)Object.assign(pageLayout,layoutFromRegisters(registers));
+      else if(registers||classGroup==='koma'||classGroup==='memoir'||
+        classGroup==='ntg'||classGroup==='mw'||classGroup==='tufte') classSizeAuthoritative=false;
+    }
+  }
+  if(engine==='xelatex'&&classSizeAuthoritative&&pageLayout.footSkip===undefined&&classGroup!=='minimal'){
+    const footSkip=ownedRegisters?pt(ownedRegisters.footSkip):
+      geometry?.footSkip!==undefined?pt(geometry.footSkip):geometryClass?.footSkip;
+    if(Number.isFinite(footSkip))pageLayout.footSkip=footSkip;
   }
   const twoside = pageLayout.twoside;
   const abstract = classSizeAuthoritative

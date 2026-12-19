@@ -117,6 +117,21 @@ const ascentCache=new Map();
 // MathLive renders TeX's medmuskip/thickmuskip as fixed glue, so a justified
 // line must resize those registers too instead of only clipping the wrapper.
 const mathSpacing=new WeakMap();
+const mathFieldBaseMargins=new WeakMap();
+function constrainMathDescent(field,item,descent){
+  if(!field||item.mathFieldDepth==null)return;
+  if(item.mathFieldDepth<=descent+.05){if(field.style.marginBottom)field.style.removeProperty('margin-bottom');return;}
+  const fontSize=parseFloat(getComputedStyle(field).fontSize)||0;
+  let cached=mathFieldBaseMargins.get(field);
+  if(!cached||cached.fontSize!==fontSize){
+    field.style.removeProperty('margin-bottom');
+    cached={fontSize,base:parseFloat(getComputedStyle(field).marginBottom)||0};
+    mathFieldBaseMargins.set(field,cached);
+  }
+  const desired=descent-item.mathFieldDepth;
+  if(desired<cached.base-.05)field.style.marginBottom=desired.toFixed(2)+'px';
+  else field.style.removeProperty('margin-bottom');
+}
 function resizeMathSpacing(field,ratio){
   if(!field?._mathfield||mathSpacing.get(field)===ratio)return;
   // Zero-ratio fields keep MathLive's own TeX defaults unless a previous line stretched them.
@@ -204,9 +219,21 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
       const ink=child.type.name==='rawInline'?dom?.querySelector('[data-raw-inline-label]')??dom:dom;
       const mathLayout=profile.engine==='xelatex'&&math&&!(options.cjkMath&&containsCjk(child.attrs.latex))
         ?xeMathLayout12(child.attrs.latex,parseFloat(style.fontSize),options.mathFont):null;
+      let mathInk=null;
+      if(profile.engine==='xelatex'&&math){
+        const field=dom?.querySelector?.('math-field');
+        const root=field?.shadowRoot;
+        const strut=root?.querySelector('.ML__strut'),strutBottom=root?.querySelector('.ML__strut--bottom');
+        if(field&&strut&&strutBottom){
+          const s=strut.getBoundingClientRect(),b=strutBottom.getBoundingClientRect(),f=field.getBoundingClientRect();
+          const baseline=s.bottom,asc=(baseline-s.top)/zoom;
+          // shortcut: MathLive strut heights approximate TeX fraction boxes (~2px on deep \frac/\dfrac); upgrade when TeX math vbox metrics exist.
+          if(asc>0)mathInk={mathAsc:asc,mathDesc:Math.max(0,(b.bottom-baseline)/zoom),mathFieldDepth:Math.max(0,(f.bottom-baseline)/zoom)};
+        }
+      }
       atoms.set(text.length,{from,kind:child.type.name,simpleMath:math&&/^[A-Za-z0-9]$/.test(child.attrs.latex),size:child.nodeSize,
         smallMath:smallTable&&math?child.attrs.latex:null,
-        width:ink?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0});
+        width:ink?.getBoundingClientRect().width??0,mathWidth:mathLayout?.width??null,mathStretch:mathLayout?.stretch??0,mathShrink:mathLayout?.shrink??0,...(mathInk??{})});
       text+='\ufffc'.repeat(child.nodeSize);
     }
   });
@@ -279,7 +306,8 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
           const smallWidth=atom.smallMath?xeSmallMathUnitWidth(atom.smallMath,em,unit=>measure(unit,local)):null;
           const mathWidth=smallWidth??atom.mathWidth;
           emit({type:'box',width:mathWidth??atom.width/zoom,stretch:atom.mathStretch,shrink:atom.mathShrink,
-            from,to:from+atom.size,simpleMath:metric&&atom.simpleMath,mathWidth,smallWidth});
+            from,to:from+atom.size,simpleMath:metric&&atom.simpleMath,mathWidth,smallWidth,
+            ...(atom.mathAsc!==undefined?{inkAsc:atom.mathAsc,inkDesc:atom.mathDesc,mathFieldDepth:atom.mathFieldDepth}:{})});
         }
         if(profile.engine==='xelatex'&&atom?.kind==='math')spaceFactor=1000;
         if(!metric&&atom?.kind==='math'&&cjkChar(pieces[n+1]?.[0]??'')){
@@ -388,7 +416,9 @@ function prepareTokens(editor,node,start,element,options,profile,metric,lineWidt
         emit({type:'box',width:measure(glyph,local),from,to:from+value.length,quoteLigature:glyph,
           font:[local.fontStyle,local.fontWeight,local.fontSize,local.fontFamily].join(' ')});
       }else if(!metric&&(value==='--'||value==='---')){
-        emit({type:'box',width:measure(value==='--'?'–':'—',local),from,to:from+value.length,dashLigature:true});
+        const glyph=value==='--'?'–':'—';
+        emit({type:'box',width:measure(glyph,local),from,to:from+value.length,quoteLigature:glyph,
+          font:[local.fontStyle,local.fontWeight,local.fontSize,local.fontFamily].join(' ')});
         emit({type:'penalty',width:0,cost:0,from:from+value.length,to:from+value.length});
       }else {
         const embrac=options.inlinePackages?.embrac;
@@ -860,11 +890,22 @@ export function installParagraphLayout(editor,profile){
     fontMetrics.dispose();
   });
   setFormulaProfile(editable,profile.engine);
-  let current='',lastSignature='',running=false,preferredX=null,wrappedParagraphs=new WeakSet(),wrapContexts=new WeakMap(),captionLayouts=new WeakMap();
+  let current='',lastSignature='',running=false,preferredX=null,wrappedParagraphs=new WeakSet(),wrapContexts=new WeakMap(),captionLayouts=new WeakMap(),blockDepths=new WeakMap();
   let overlappingWraps=false;
   // Keep the predictive decorations available during proof publication. The
   // first edit can display them again without shaping the whole document.
   let proof=null;
+  function precedingDepth(element){
+    if(!element)return null;
+    for(let node=element;node&&node!==editable;node=node.parentElement){
+      for(let previous=node.previousElementSibling;previous;previous=previous.previousElementSibling){
+        if(blockDepths.has(previous))return blockDepths.get(previous);
+        const blocks=previous.querySelectorAll('p,h1,h2,h3,h4,h5,h6');
+        for(let index=blocks.length-1;index>=0;index--)if(blockDepths.has(blocks[index]))return blockDepths.get(blocks[index]);
+      }
+    }
+    return null;
+  }
   function visibleDecorations(state){
     const predicted=key.getState(state);
     if(!proof || proof.doc!==state.doc)return predicted;
@@ -1002,6 +1043,7 @@ export function installParagraphLayout(editor,profile){
     const wrapDefaults=wrapParameters(preamble);
     const twosideDocument=Boolean(profile.pageLayout?.twoside);
     const pending=[];
+    let previousDepth=null;
     const previousWrap=previousNode&&wrapContexts.get(previousNode);
     if(previousNode&&wrappedParagraphs.has(previousNode)&&!previousWrap)return false;
     let sameWrap=false;
@@ -1321,7 +1363,33 @@ export function installParagraphLayout(editor,profile){
           sameWrap=previousWrap?.geometry===geometry&&previousWrap.outgoing===outgoing;
           wrapContexts.set(node,{incoming,geometry,outgoing});
         }
-        if(!paragraph && plan.lines.length===1&&!containsCjk(node.textContent)&&!items.some(item=>item.smallWidth!=null)){
+        const ligature=item=>{
+          if(item.quoteLigature)entries.push(Decoration.inline(item.from,item.to,{class:'tex-quote-ligature','data-tex-ligature':item.quoteLigature,
+            style:'font-size:0;--tex-ligature-font:'+item.font}));
+        };
+        // XeLaTeX measures a line from its glyph ink; sizes runs collapse their
+        // CSS line box (pages.css), so each line's TeX ascent comes from a strut.
+        const vertical=profile.engine==='xelatex'&&context?(()=>{
+          const cjkFamily=(isHeading&&style.getPropertyValue('--tex-heading-cjk-family'))||style.getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'FandolSong';
+          const cjkFont={fontStyle:style.fontStyle,fontWeight:style.fontWeight,fontSize:style.fontSize,fontFamily:cjkFamily};
+          const fallbackDepth=inkMetrics('中',cjkFont)?.d??0;
+          const firstDepth=previousDepth??fallbackDepth;
+          const ink=plan.lines.map(line=>{
+            let height=0,depth=0;
+            for(let index=line.start;index<line.end;index++){
+              const item=items[index];
+              if(item.inkAsc===undefined)continue;
+              if(item.inkAsc>height)height=item.inkAsc;
+              if(item.inkDesc>depth)depth=item.inkDesc;
+            }
+            return {height,depth:height?depth:firstDepth};
+          });
+          // LaTeX \lineskip is 1pt (96/72.27 px) with \lineskiplimit 0pt.
+          return {extras:interlineExtras(ink,{lineHeight:lineHeightLayout,lineskip:96/72.27,firstDepth}),probe:containsCjk(node.textContent)?'中':'x',lines:ink};
+        })():null;
+        if(vertical?.lines.length){previousDepth=vertical.lines.at(-1).depth;blockDepths.set(element,previousDepth);}
+        if(!paragraph && plan.lines.length===1&&!containsCjk(node.textContent)&&!items.some(item=>item.smallWidth!=null)&&!items.some(item=>item.mathFieldDepth!==undefined)){
+          for(const item of items)ligature(item);
           if(active.length)consume(1);
           return;
         }
@@ -1377,25 +1445,6 @@ export function installParagraphLayout(editor,profile){
           entries.push(Decoration.inline(space.from,space.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+spacing+'px;text-indent:0'}));
           signature+='|space:'+space.from+','+space.to+','+spacing;
         }
-        // XeLaTeX measures a line from its glyph ink; sizes runs collapse their
-        // CSS line box (pages.css), so each line's TeX ascent comes from a strut.
-        const vertical=profile.engine==='xelatex'&&context?(()=>{
-          const cjkFamily=(isHeading&&style.getPropertyValue('--tex-heading-cjk-family'))||style.getPropertyValue('--tex-cjk-font-family')||profile.cjk?.family||'FandolSong';
-          const cjkFont={fontStyle:style.fontStyle,fontWeight:style.fontWeight,fontSize:style.fontSize,fontFamily:cjkFamily};
-          const firstDepth=inkMetrics('中',cjkFont)?.d??0;
-          const ink=plan.lines.map(line=>{
-            let height=0,depth=0;
-            for(let index=line.start;index<line.end;index++){
-              const item=items[index];
-              if(item.inkAsc===undefined)continue;
-              if(item.inkAsc>height)height=item.inkAsc;
-              if(item.inkDesc>depth)depth=item.inkDesc;
-            }
-            return {height,depth:height?depth:firstDepth};
-          });
-          // LaTeX \lineskip is 1pt (96/72.27 px) with \lineskiplimit 0pt.
-          return {extras:interlineExtras(ink,{lineHeight:lineHeightLayout,lineskip:96/72.27,firstDepth}),probe:containsCjk(node.textContent)?'中':'x'};
-        })():null;
         let strutSignature='';
         for(const [lineNumber,line] of plan.lines.entries()){
           const last=lineNumber===plan.lines.length-1;
@@ -1415,6 +1464,7 @@ export function installParagraphLayout(editor,profile){
           for(let index=line.start;index<line.end;index++){
             const item=items[index];
             if(item.mathWidth!==null&&item.mathWidth!==undefined)resizeMathSpacing(editor.view.nodeDOM(item.from)?.querySelector('math-field'),last?0:line.ratio);
+            if(item.mathFieldDepth!==undefined&&vertical)constrainMathDescent(editor.view.nodeDOM(item.from)?.querySelector('math-field'),item,lineHeightLayout-naturalLineAscent(element,vertical.probe));
             if(item.simpleMath||item.mathWidth!==null&&item.mathWidth!==undefined){
               // TeX keeps inline math as nodes in the paragraph list, so its
               // internal atom glue is part of the line's stretch and shrink.
@@ -1424,9 +1474,7 @@ export function installParagraphLayout(editor,profile){
             // The CJK punctuation font splits ascent/descent differently from the
             // paragraph strut; inheriting its line-height deepens every such line.
             if(item.punctuation)entries.push(Decoration.inline(item.from,item.to,{class:'tex-cjk-punctuation',style:'font:'+item.font+';line-height:0;margin-left:'+(-item.before)+'px;margin-right:'+(-item.after)+'px'}));
-            if(item.dashLigature)entries.push(Decoration.inline(item.from,item.to,{style:'font-feature-settings:"dlig"'}));
-            if(item.quoteLigature)entries.push(Decoration.inline(item.from,item.to,{class:'tex-quote-ligature','data-tex-ligature':item.quoteLigature,
-              style:'font-size:0;--tex-ligature-font:'+item.font}));
+            ligature(item);
             if(item.type!=='glue'||item.stretch>=1e10)continue;
             const adjusted=item.width+(last?0:line.ratio*(line.ratio<0?item.shrink:item.stretch)),size=item.cjk?adjusted:Math.max(0,adjusted);
             if(item.to>item.from)entries.push(Decoration.inline(item.from,item.to,{class:'tex-word-glue',style:'white-space:pre;word-spacing:'+(size/(item.to-item.from)-(item.spaceWidth??spaceWidth))+'px;text-indent:0'}));
@@ -1491,6 +1539,7 @@ export function installParagraphLayout(editor,profile){
         scope={language:ancestor.attrs?.environmentSource?.language??scope.language,parameters:{...scope.parameters,...part?.parameters}};
       }
       if(previousWrap)pending.push(...previousWrap.incoming.map(wrap=>({...wrap})));
+      previousDepth=precedingDepth(editor.view.nodeDOM(paragraphPosition));
       visit(node,paragraphPosition,scope);
       if(previousWrap&&!sameWrap)return false;
       const end=paragraphPosition+node.nodeSize,previous=key.getState(editor.state);
@@ -1506,6 +1555,7 @@ export function installParagraphLayout(editor,profile){
     wrappedParagraphs=new WeakSet();
     wrapContexts=new WeakMap();
     overlappingWraps=false;
+    previousDepth=null;
     walk(editor.state.doc,-1,{parameters:{}});
     flushParagraphs();
     if(profile.engine==='xelatex')for(const caption of editor.view.dom.querySelectorAll('.table-caption-widget')){
@@ -1515,7 +1565,7 @@ export function installParagraphLayout(editor,profile){
     if(signature===lastSignature)return;lastSignature=signature;
     running=true;try{editor.view.dispatch(editor.state.tr.setMeta(key,DecorationSet.create(editor.state.doc,entries)).setMeta('addToHistory',false));}finally{running=false;}
   }
-  function invalidate(){lastSignature='';captionLayouts=new WeakMap();}
+  function invalidate(){lastSignature='';captionLayouts=new WeakMap();blockDepths=new WeakMap();}
   function reconcileProse(doc,frame,pages){
     if(doc && (doc!==editor.state.doc || editor.view.composing || profile?.engine!=='lualatex'))return false;
     let next=null;

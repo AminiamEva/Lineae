@@ -189,7 +189,7 @@ export function headingOutline(doc) {
       return false;
     }
     if (node.type.name === 'counterDirective') {
-      const latex = String(node.attrs.latex || '');
+      const latex = String(node.attrs.expanded ?? node.attrs.latex ?? '');
       const toc = /^\\setcounter\s*\{tocdepth\}\s*\{(-?\d+)\}/.exec(latex.trim());
       if (toc) profile.tocdepth = Number(toc[1]);
       const declaration = counterDeclarationAt(latex, 0);

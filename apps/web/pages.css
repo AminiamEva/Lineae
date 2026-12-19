@@ -363,7 +363,8 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
   transform:translateX(var(--list-label-shift,0px));
   inline-size:max-content; white-space:nowrap; text-indent:0; pointer-events:none;
 }
-.tex-item-label math-field { display:inline-block; font-size:inherit; vertical-align:baseline; min-width:0; padding:0; border:0; }
+:is(.tex-item-label,.tex-description-term) math-field { display:inline-block; font-size:inherit; vertical-align:baseline; min-width:0; padding:0; border:0; }
+:is(.tex-item-label,.tex-description-term) math-field::part(container) { padding:0; }
 .ProseMirror table { border-collapse:collapse; table-layout:auto; width:100%; }
 .ProseMirror td table { min-width:30em !important; }
 .ProseMirror td col { min-width:0 !important; }
@@ -591,8 +592,8 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .document-page[data-engine="xelatex"][data-document-class="article"] #document-meta :is(.doc-author,.doc-date) { font-family:var(--tex-optical-12),var(--tex-cjk-font-family),serif; }
 .document-page[data-engine="xelatex"] #document-meta .doc-author { margin-top:calc(1.5 * var(--tex-font-size)); }
 .document-page[data-engine="xelatex"] #document-meta .doc-date { margin-top:var(--tex-font-size); }
-#document-meta .doc-title { font-size:1.728em; font-weight:400; line-height:1.2; min-height:1.2em; }
-#document-meta .doc-author { font-size:1.2em; opacity:1; line-height:1.2; min-height:1.2em; }
+#document-meta .doc-title { font-size:var(--tex-meta-title-size,1.728em); font-weight:400; line-height:1.2; min-height:1.2em; }
+#document-meta .doc-author { font-size:var(--tex-meta-author-size,1.2em); opacity:1; line-height:1.2; min-height:1.2em; }
 #document-meta :is(.doc-title,.doc-author) { white-space:pre-wrap; }
 #document-meta .doc-date {
   position:relative;
@@ -1233,13 +1234,16 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page[data-page-style="empty"] :is(.document-page-header,.document-page-footer) { display:none; }
 .document-page-number { position:absolute; left:var(--page-margin-left,47.191mm); right:var(--page-margin-right,47.456mm); bottom:var(--page-footer-bottom); translate:0; text-align:center; color:inherit; font:var(--tex-font-size)/var(--tex-line-height) var(--tex-font-family,"Latin Modern Roman"),var(--tex-cjk-font-family,"Songti SC",SimSun),serif; }
 .document-page[data-page-style="empty"] .document-page-number { display:none; }
+.document-page[data-footer-outside="true"] :is(.document-page-number,.document-page-footer) { visibility:hidden; }
 .document-page[data-page-style="headings"] .document-page-number { inset:30mm var(--page-margin-right) auto auto; translate:0; }
 .document-page[data-page-style="headings"][data-twoside="true"] .document-sheet[data-parity="even"] .document-page-number { inset:30mm auto auto var(--page-margin-left); }
 .document-page[data-page-style="headings"] .document-sheet[data-plain-page="true"] .document-page-number { inset:auto var(--page-margin-right) var(--page-footer-bottom) var(--page-margin-left); text-align:center; }
 #document-meta,#editor { position:relative; z-index:1; }
-#document-meta[data-empty="true"] { position:absolute; inset:7mm var(--page-margin-right) auto var(--page-margin-left); margin:0; gap:0; opacity:0; }
-.document-page:hover > #document-meta[data-empty="true"],#document-meta[data-empty="true"]:focus-within { opacity:.32; }
-#document-meta[data-empty="true"] :is(.doc-title,.doc-author,.doc-date) { min-height:1.2em; font-size:.8em; }
+#document-meta[data-empty="true"],#document-meta[data-hidden="true"] { position:absolute; inset:7mm var(--page-margin-right) auto var(--page-margin-left); margin:0; gap:0; opacity:0; }
+.document-page:hover > #document-meta[data-empty="true"],#document-meta[data-empty="true"]:focus-within,
+.document-page:hover > #document-meta[data-hidden="true"],#document-meta[data-hidden="true"]:focus-within { opacity:.32; }
+#document-meta[data-empty="true"] :is(.doc-title,.doc-author,.doc-date),
+#document-meta[data-hidden="true"] :is(.doc-title,.doc-author,.doc-date) { min-height:1.2em; font-size:.8em; }
 #editor,.document-page .ProseMirror { min-height:var(--editor-min-height,1.2em); }
 .document-page[data-column-shipout] > #editor,
 .document-page[data-column-shipout] .ProseMirror { height:var(--editor-min-height,1.2em); }
@@ -2689,6 +2693,7 @@ header:not([data-desktop-chrome]) .ribbon-tab-row { position:relative; padding-i
 /* TeX keeps the baseline distance of every line, even when an inline formula is
    taller than the strut. MathLive's editing box must not raise the line box. */
 .document-page .ProseMirror [data-tex-paragraph] .math-inline math-field { margin-block: -.35em; }
+.document-page[data-engine="xelatex"] .ProseMirror .math-inline math-field { margin-block: -.35em; }
 .tex-paragraph-break{display:block;height:0;line-height:0;pointer-events:none;}
 .tex-interchar-glue{display:inline-block;height:0;text-indent:0;pointer-events:none;}
 /* XeLaTeX metrics measure a sized line from its glyph ink, not from a CSS font

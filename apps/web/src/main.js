@@ -491,7 +491,9 @@ const Raw = Node.create({
       /^(?:abstract|titlepage|titlingpage|appendices|appendix|frontmatter|onecolabstract)$/.test(name);
     const boundary=block1d && literalEnvironmentClose(source,name,opening[0].length,true);
     const zeroCandidate=boundary && !boundary.unbounded && !source.slice(boundary.end).trim();
+    const comment=source.includes('%') && source.split(/\r?\n/).every(line=>/^[ \t]*(?:%.*)?$/.test(line));
     const attrs={'data-raw':'','data-raw-source':JSON.stringify(source),contenteditable:'false',
+      ...(comment && {'data-raw-comment':''}),
       ...(zeroCandidate && {'data-raw-zero-candidate':name}),
       ...(float && {'data-table-float':float.environment,'data-table-placement':float.placement,
         'data-table-caption':float.caption,'data-table-label':float.label,'data-table-centered':String(float.centered)}),

@@ -51,6 +51,17 @@ function mathFieldSource(latex, options) {
   return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
 }
 
+// MathLive 0.108's smartFence parser drops nested parentheses inside a
+// function argument such as \log(p(m)). Parse whole values with it off and
+// enable the user's option only while editing.
+function assignFieldValue(field, value, setOptions) {
+  const smart=field._getOption?.('smartFence');
+  if(smart&&field._setOptions)field._setOptions({smartFence:false});
+  if(setOptions)field.setValue(value,setOptions);
+  else field.value=value;
+  if(smart&&field._setOptions)field._setOptions({smartFence:true});
+}
+
 // A hidden reusable field runs the same MathLive normalization pipeline on a
 // candidate value. The live field cannot be reused because it holds the
 // user's model; and the previous value can no longer be recovered from it.
@@ -75,7 +86,7 @@ function normalizeWithScratch(latex, options) {
     document.body.append(host);
   }
   scratchField.setAttribute('default-mode', options.inline ? 'inline-math' : 'math');
-  scratchField._setOptions({defaultMode:options.inline?'inline-math':'math'});
+  scratchField._setOptions({defaultMode:options.inline?'inline-math':'math',smartFence:false});
   if(options.xe)scratchField._setOptions({macros:{...scratchField._getOption('macros'),...(options.macros??{})}});
   scratchField.value = mathFieldSource(latex, options);
   // A newly assigned field returns its verbatim input until the root is
@@ -395,7 +406,7 @@ function commitUnclosedFences(field) {
   if (changed) {
     const latex = field.getValue();
     field.setValue('', { silenceNotifications:true });
-    field.setValue(latex, { silenceNotifications:true });
+    assignFieldValue(field,latex,{silenceNotifications:true});
     field.dispatchEvent(new Event('input',{bubbles:true}));
   }
 }
@@ -484,7 +495,7 @@ function editedFieldValue(field, previous) {
   // MathLive may deliver one input notification after multiple typed letters.
   // The style creates an extra outer atom. Keep the same editable positions
   // inside it so the next Backspace deletes the letter beside the caret.
-  field.setValue('\\displaystyle ' + value, {silenceNotifications: true});
+  assignFieldValue(field,'\\displaystyle ' + value,{silenceNotifications:true});
   const model = field._mathfield.model;
   const wrapper = model.root.body.find(atom => atom.command === '\\displaystyle');
   const parent = wrapper ? mathPositionPath(model, model.offsetOf(wrapper)) : [];
@@ -589,7 +600,7 @@ function addDisplayLine(field) {
   const after=split ? field.getValue(field.position,field.lastOffset) : '';
   // Empty rows use the same baseline-anchored cell hint as addRowAfter.
   // A placeholder glyph has a different advance and shifts the empty-row caret.
-  field.value='\\begin{gathered}'+before+'\\\\'+after+'\\end{gathered}';
+  assignFieldValue(field,'\\begin{gathered}'+before+'\\\\'+after+'\\end{gathered}');
   const updated=field._mathfield?.model;
   for(let i=0;i<=field.lastOffset;i++) {
     const atom=updated?.at(i);
@@ -720,7 +731,7 @@ export const MathNode = Node.create({
       const configureField=()=>{
         const options={defaultMode,mathVirtualKeyboardPolicy:'manual',popoverPolicy:'off',inlineShortcuts:{},
           smartMode:false,smartSuperscript:false,environmentPopoverPolicy:'off',mathModeSpace:'\\space'};
-        if(smartFences!==undefined)options.smartFence=smartFences;
+        options.smartFence=false;
         field._setOptions(options);
         if(usesXe()){
           baseMacros={...field._getOption('macros')};
@@ -769,7 +780,7 @@ export const MathNode = Node.create({
           field._setOptions({macros:{...baseMacros,...options.macros}});
         }
         fieldSpelling.delete(field);
-        field.value=mathFieldSource(node.attrs.latex,options);
+        assignFieldValue(field,mathFieldSource(node.attrs.latex,options));
         lastFieldValue=field.value;
       }
       field.textContent = mathFieldSource(node.attrs.latex, editingOptions());
@@ -861,7 +872,7 @@ export const MathNode = Node.create({
         if(latex.includes('\\sqrt[')){
           const depth=indexedRootDepth(latex);
           if(depth>8 && depth>indexedRootDepth(node.attrs.latex)){
-            field.setValue(mathFieldSource(node.attrs.latex,options),{silenceNotifications:true});
+            assignFieldValue(field,mathFieldSource(node.attrs.latex,options),{silenceNotifications:true});
             lastFieldValue=field.value;
             field.dispatchEvent(new Event('lineae-after-math-history'));
             const status=document.querySelector('#status');
@@ -967,6 +978,7 @@ export const MathNode = Node.create({
         lastFieldValue ??= field.value;
         leftDuringFocus = false;
         field.setAttribute('data-lineae-editing','');
+        if(field._setOptions)field._setOptions({smartFence:smartFences!==false});
       });
       function finishBlur() {
         if (!field.isConnected || field.hasAttribute('data-lineae-command-open')) return;
@@ -982,6 +994,7 @@ export const MathNode = Node.create({
         if (!event.defaultPrevented && event.clipboardData?.types.length) enterEmptyOperatorBody(field);
       }, true);
       field.addEventListener('blur', event => {
+        field._setOptions?.({smartFence:false});
         if (event.relatedTarget || leftDuringFocus) {
           pointerFocus++;
           if (field._mathfield?.focusBlurInProgress) leftDuringFocus = true;
@@ -1084,7 +1097,7 @@ export const MathNode = Node.create({
           replacedOperator=null;
           if (plain && event.key==='Backspace' && field.value===previous.after && field.position===previous.position && caretCollapsed(field)) {
             consume();
-            field.value=previous.before;
+            assignFieldValue(field,previous.before);
             field.selection=previous.selection;
             field.dispatchEvent(new Event('input',{bubbles:true}));
             return;
@@ -1311,7 +1324,7 @@ export const MathNode = Node.create({
               const spelling=fieldSpelling.get(field);
               if (spelling?.latex !== node.attrs.latex || spelling.value !== field.value) {
                 fieldSpelling.delete(field);
-                if (field.value !== latex) field.value=latex;
+                if (field.value !== latex) assignFieldValue(field,latex);
                 const model=field._mathfield?.model;
                 if (model) model.root.verbatimLatex=latex;
               }

@@ -811,7 +811,7 @@ const TOC_LEVELS={
   },
   chapters:{
     part:{indent:0,numwidth:1.5,special:true},
-    chapter:{indent:1,numwidth:1.5,special:true},
+    chapter:{indent:0,numwidth:1.5,special:true},
     section:{indent:1.5,numwidth:2.3},
     subsection:{indent:3.8,numwidth:3.2},
     subsubsection:{indent:7,numwidth:4.1},
@@ -1789,10 +1789,13 @@ function createList(kind) {
           pageWidth: level.pageWidth, rightMargin: level.rightMargin,
           pageNumbers: level.pageNumbers, above: level.aboveCss, below: level.belowCss, before: level.beforeSkipCss,
         }]));
+        const modeled = Boolean(
+          Object.keys(modelStyle.levels ?? {}).length || modelStyle.packages?.tocloft ||
+          modelStyle.packages?.titletoc || modelStyle.tocbasic?.present);
         const styleSignature = JSON.stringify({
           w: modelStyle.pageWidthCss ?? modelStyle.pageWidth,
           r: modelStyle.rightMarginCss ?? modelStyle.rightMargin,
-          d: modelStyle.dot, s: modelStyle.dotsep, levels: levelSignature,
+          d: modelStyle.dot, s: modelStyle.dotsep, levels: levelSignature, m: modeled,
         });
         const keys = kind + '|' + styleSignature + '|' + model.entries.map(item => `${item.position}:${item.command}:${item.tocPrefix ?? ''}:${item.displayLabel || item.number}:${item.mathTitle ?? item.tocText}:${item.tocDataText ?? ''}:${item.penalty ?? 0}`).join('|');
         if (keys === currentKeys) {
@@ -1811,6 +1814,7 @@ function createList(kind) {
         title.textContent = chinese.names[config.titleKey] || config.titleEn;
         if (chinese.enabled) title.dataset.headingCjkFace = chinese.headingFace;
         dom.dataset.tocChapters = String(chapters);
+        dom.dataset.tocModeled = String(modeled);
         dom.style.setProperty('--toc-pnumwidth', modelStyle.pageWidthCss ?? modelStyle.pageWidth ?? '1.55em');
         dom.style.setProperty('--toc-tocrmarg', modelStyle.rightMarginCss ?? modelStyle.rightMargin ?? '2.55em');
         dom.append(title);

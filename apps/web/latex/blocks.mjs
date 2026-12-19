@@ -1901,8 +1901,14 @@ export function importBlock(block, options={}) {
   if (text === '\\appendix') return {type:'appendixStart'};
   // \backmatter takes no star (memoir.cls:2761); only front/main matter do.
   const matter = /^\\(frontmatter|mainmatter|backmatter)(\*?)$/.exec(text);
-  if (matter && !(matter[2] && matter[1] === 'backmatter'))
+  if (matter && !(matter[2] && matter[1] === 'backmatter')) {
+    const local = options.engine === 'xelatex' ? options.environmentDefinitions?.commands?.get(matter[1]) : null;
+    const body = local?.body.trim() ?? '';
+    const localDeclaration = body ? counterDeclarationAt(body, 0) : null;
+    if (localDeclaration?.to === body.length)
+      return {type:'counterDirective',attrs:{latex:text,expanded:body}};
     return {type:'matterStart',attrs:{matter:matter[1].replace('matter','')||'main', ...(matter[2] && {starred:true})}};
+  }
   if (text === '\\tableofcontents') return { type: 'tableOfContents' };
   if (text === '\\listoffigures') return { type: 'listOfFigures' };
   if (text === '\\listoftables') return { type: 'listOfTables' };

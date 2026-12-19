@@ -193,7 +193,7 @@ export function documentNumbers(doc){
     }
    }
   }
-  if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
+  if(node.type.name==='counterDirective'){const declaration=counterDeclarationAt(node.attrs.expanded??node.attrs.latex,0);if(declaration)applyCounterDeclaration(profile,counters,declaration);return false;}
   if(node.type.name==='appendixStart'){appendix=true;delete profile.formats[primary];counters[primary]=0;counters.section=0;if(!profile.chapters)counters.subsection=0;return false;}
   if(isAppendixEnvironmentNode(node)){
    scopes.push({node,savedPrimary:counters[primary],savedFormat:profile.formats[primary],
