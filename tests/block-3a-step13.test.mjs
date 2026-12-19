@@ -195,7 +195,7 @@ test('step 13 E196/E236/E399/E670 document-custom environments stay whole-block 
   }
 });
 
-test('step 13 corpus E196/E236/E399 document-defined snippets stay Raw and byte-faithful', () => {
+test('step 13 corpus E196/E236/E399 document-defined snippets stay Raw and byte-faithful', async t => {
   const cases = [
     ['jbendoc', 'data/paper/ctan/ctan-jurabib/package/jurabib/docs/english/jbendoc.tex', 'bibexample', 'utf8', null, 'document', null],
     ['jbgerdoc', 'data/paper/ctan/ctan-jurabib/package/jurabib/docs/german/jbgerdoc.tex', 'bibexample', 'latin1', null, 'document', null],
@@ -208,7 +208,7 @@ test('step 13 corpus E196/E236/E399 document-defined snippets stay Raw and byte-
   ];
   for (const [name, relative, env, encoding, classRelative, expectedOrigin, fileName] of cases) {
     const file = corpus(...relative.split('/'));
-    test(`step 13 corpus ${name} ${env}`, {skip: !have(file)}, async () => {
+    await t.test(`step 13 corpus ${name} ${env}`, {skip: !have(file)}, async () => {
       const text = readFileSync(file, encoding);
       const readFile = classRelative
         ? candidate => candidate === fileName ? readFileSync(corpus(...classRelative.split('/')), encoding) : null

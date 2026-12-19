@@ -142,6 +142,7 @@ async function testFormulaDraft(page){
       await customElements.whenDefined('math-field');
       for(let i=0;i<150 && !field.shadowRoot?.querySelector('.ML__mathit');i++)
         await new Promise(resolve=>requestAnimationFrame(resolve));
+      root.dataset.classSize='10';
       setFormulaProfile(root,'lualatex');
       installMathFieldStyle(field);
       const italic=field.shadowRoot.querySelector('.ML__mathit');

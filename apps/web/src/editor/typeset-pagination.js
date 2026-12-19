@@ -2401,7 +2401,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const focusElement=focused&&editor.view.nodeDOM(focused.position);
     const focusIndex=focusElement?children.indexOf(focusElement):-1;
     const nextDisplay=children[focusIndex+1]?.matches('.math-display');
-    const reuse=cacheable&&focusIndex>=0&&!(focusIndex===0&&profile.className==='ctexart')&&
+    // A display's below skip contributes to the next display's above gap.
+    // Recompute the flow when a paragraph edit can change that shared gap.
+    const displayChain=nextDisplay&&children[focusIndex+2]?.matches('.math-display');
+    const reuse=cacheable&&!displayChain&&focusIndex>=0&&!(focusIndex===0&&profile.className==='ctexart')&&
       !children.slice(Math.max(0,focusIndex-1),focusIndex+2).some(element=>
         element.matches('.table-caption-widget[data-placement="H"],.tableWrapper:has(>table[data-placement="H"])'))&&
       children.length===natural.children.length&&children.every((element,index)=>index===focusIndex||element===natural.children[index]);
