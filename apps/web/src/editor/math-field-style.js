@@ -188,6 +188,7 @@ function watchScriptSpacing(field) {
   if (!unmountWired.has(field)) {
     unmountWired.add(field);
     field.addEventListener('unmount', () => {
+      previousRegisters.delete(field);
       const currentRoot = field.shadowRoot;
       if (!currentRoot) return;
       scriptObservers.get(currentRoot)?.disconnect();
@@ -199,6 +200,29 @@ function watchScriptSpacing(field) {
 
 const editorStyles = new WeakMap();
 const installedStyle = new WeakMap();
+const previousRegisters = new WeakMap();
+
+function syncFormulaRegisters(field, engine) {
+  if (!field._mathfield) return;
+  if (engine==='xelatex') {
+    if (previousRegisters.has(field)) return;
+    const registers=field._getOption('registers');
+    previousRegisters.set(field,registers);
+    field._setOptions({registers:{
+      ...registers,
+      lineaeXeFractions:1,
+      fboxsep:registers?.fboxsep??{dimension:3},
+      fboxrule:registers?.fboxrule??{dimension:.4},
+      thinmuskip:{glue:{dimension:3,unit:'mu'}},
+      medmuskip:{glue:{dimension:4,unit:'mu'}},
+      thickmuskip:{glue:{dimension:5,unit:'mu'}},
+    }});
+  } else if (previousRegisters.has(field)) {
+    field._setOptions({registers:previousRegisters.get(field)});
+    previousRegisters.delete(field);
+  }
+}
+
 // All fields belonging to an editor share the same sheet. Installing the Xe
 // ancestor selectors on a Lua manuscript would make ordinary page layout
 // invalidate styles inside thousands of independent math shadow trees.
@@ -208,9 +232,12 @@ export function setFormulaProfile(owner,engine) {
   const style=fieldRules(engine);
   const sheet=editorStyles.get(owner);
   if(sheet)sheet.replaceSync(style);
-  else for(const field of owner.querySelectorAll('math-field')){
-    const fallback=field.shadowRoot?.querySelector('style[data-lineae-field]');
-    if(fallback)fallback.textContent=style;
+  for(const field of owner.querySelectorAll('math-field')){
+    syncFormulaRegisters(field,engine);
+    if(!sheet){
+      const fallback=field.shadowRoot?.querySelector('style[data-lineae-field]');
+      if(fallback)fallback.textContent=style;
+    }
   }
 }
 export function installMathFieldStyle(field, {matchLineHeight = false, profileOwner} = {}) {
@@ -219,6 +246,7 @@ export function installMathFieldStyle(field, {matchLineHeight = false, profileOw
   const doc = field.ownerDocument, Sheet = doc.defaultView?.CSSStyleSheet;
   const owner=profileOwner??field.closest('[data-paragraph-profile],.ProseMirror')??doc;
   const rules=fieldRules(owner.dataset?.paragraphProfile);
+  syncFormulaRegisters(field,owner.dataset?.paragraphProfile);
   if ('adoptedStyleSheets' in root && Sheet?.prototype.replaceSync) {
     let sharedStyle = editorStyles.get(owner);
     if (!sharedStyle) {

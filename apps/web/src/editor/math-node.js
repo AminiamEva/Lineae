@@ -736,16 +736,6 @@ export const MathNode = Node.create({
         if(usesXe()){
           baseMacros={...field._getOption('macros')};
           field._setOptions({macros:{...baseMacros,...mathOptions().macros}});
-          const registers={...field._getOption('registers')};
-          registers.lineaeXeFractions=1;
-          // Prior to connection the register map is empty. Supply the class
-          // defaults for framed math and the three TeX inter-atom skips.
-          registers.fboxsep??={dimension:3};
-          registers.fboxrule??={dimension:.4};
-          registers.thinmuskip={glue:{dimension:3,unit:'mu'}};
-          registers.medmuskip={glue:{dimension:4,unit:'mu'}};
-          registers.thickmuskip={glue:{dimension:5,unit:'mu'}};
-          field._setOptions({registers});
         }
       };
       // MathLive accepts its initial options before connection. Applying them
