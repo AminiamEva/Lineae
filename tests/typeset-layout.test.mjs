@@ -102,7 +102,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: css(12),
     lineHeight: css(12),
     paragraphIndent: css(15),
-    pageLayout: pageLetter10,
+    pageLayout: {...pageLetter10, footSkip: 30},
     paragraphContext: contextOf(345, 15, 12),
     classSize: 10,
     classSizeAuthoritative: true,
@@ -127,7 +127,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: css(14.4),
     lineHeight: css(14.5),
     paragraphIndent: css(18),
-    pageLayout: pageLetter12,
+    pageLayout: {...pageLetter12, footSkip: 30},
     paragraphContext: contextOf(390, 18, 14.5),
     classSize: 12,
     classSizeAuthoritative: true,
@@ -152,7 +152,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: '12.0000pt',
     lineHeight: css(10.5 * BP * 1.2 * 1.3),
     paragraphIndent: css(2 * 10.5 * BP),
-    pageLayout: pageLetter10,
+    pageLayout: {...pageLetter10, footSkip: 30},
     paragraphContext: contextOf(345, 2 * 10.5 * BP, 10.5 * BP * 1.2 * 1.3, 'display'),
     classSize: 10,
     classSizeAuthoritative: true,
@@ -182,7 +182,7 @@ test('derives XeLaTeX article and ctex typography profiles', () => {
     titleDateFontSize: css(14.4),
     lineHeight: css(14.5 * 1.3),
     paragraphIndent: css(24),
-    pageLayout: pageLetter12,
+    pageLayout: {...pageLetter12, footSkip: 30},
     paragraphContext: contextOf(390, 24, 14.5 * 1.3, 'display'),
     classSize: 12,
     classSizeAuthoritative: true,
@@ -612,6 +612,10 @@ test('kernel list geometry follows the class size and column mode', () => {
   const two = listGeometryFor('\\documentclass[twocolumn]{article}');
   assert.equal(two.leftmargins[0], '19.9253pt');
   assert.equal(two.leftmargins[1], '21.9178pt');
+  // KOMA 9pt takes itemsep/parsep 4pt from size9.clo, not article's 3.5pt.
+  const komaNine = listGeometryFor('\\documentclass[a4paper,9pt]{scrartcl}');
+  assert.equal(komaNine.itemsep, '3.9851pt');
+  assert.equal(komaNine.parsep, '3.9851pt');
   assert.equal(listGeometryFor('\\documentclass{minimal}'), null);
 });
 

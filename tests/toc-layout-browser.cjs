@@ -27,6 +27,8 @@ const articleSource = [
   '短段落。',
   '\\subsection{短小节}',
   '短段落。',
+  '\\subsection{改变$R_1$的影响}',
+  '短段落。',
   `\\subsection{${longTitle}}`,
   '短段落。',
   '\\subsubsection{三级小节}',
@@ -77,7 +79,13 @@ async function readToc(page) {
         leaderType: leader?.dataset.tocLeader ?? null,
         leaderWidth: leader ? leader.getBoundingClientRect().width : 0,
         leaderRight: leader ? leader.getBoundingClientRect().right : 0,
-        leaderClipped: leader ? leader.scrollWidth > leader.clientWidth : false,
+        math: text.querySelector('math-field')?.getAttribute('aria-label'),
+        firstDot: (() => {
+          if (!leader?.firstChild) return null;
+          const range = document.createRange();
+          range.setStart(leader.firstChild, 0); range.setEnd(leader.firstChild, 1);
+          return range.getBoundingClientRect().left - rowRect.left;
+        })(),
         dotStep: (() => {
           const dot = leader?.firstChild;
           if (!dot || dot.nodeType !== Node.TEXT_NODE || dot.data.length < 2) return NaN;
@@ -101,9 +109,27 @@ async function readToc(page) {
         overflow: row.scrollWidth - row.clientWidth,
       };
     });
+    const title = document.querySelector('[data-toc-view] .toc-title');
+    const titleStyle = title ? getComputedStyle(title) : null;
+    const body = document.querySelector('.ProseMirror');
     return {
       chapters: document.querySelector('[data-toc-view]')?.dataset.tocChapters,
       rows,
+      title: title ? {
+        textAlign: titleStyle.textAlign,
+        fontSize: Number.parseFloat(titleStyle.fontSize),
+        lineHeight: Number.parseFloat(titleStyle.lineHeight),
+        top: title.getBoundingClientRect().top,
+        bodyTop: body.getBoundingClientRect().top,
+        baseline: (() => {
+          const mark = document.createElement('i');
+          mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+          title.append(mark);
+          const y = mark.getBoundingClientRect().top;
+          mark.remove();
+          return y;
+        })(),
+      } : null,
     };
   });
 }
@@ -161,7 +187,12 @@ async function run(browser, source, name) {
     const leaderRights = dotted.map(row => row.leaderRight);
     assert.ok(dotted.length >= 2 && Math.max(...leaderRights) - Math.min(...leaderRights) < 1,
       'TOC leaders share the right edge: ' + JSON.stringify(leaderRights));
-    assert.ok(dotted.every(row => row.leaderClipped), 'TOC dot glyphs fill to and clip at the right edge');
+    assert.ok(article.rows.some(row => row.math === 'R_1'), 'TOC preserves inline heading math');
+    assert.ok(dotted.every(row => row.paddingRight === 0), 'the final line cancels the right skip');
+    for (const row of dotted.filter(row => row.firstDot != null)) {
+      const steps = (row.firstDot - subsection.firstDot) / subsection.dotStep;
+      assert.ok(Math.abs(steps - Math.round(steps)) < .08, 'leader dots share one horizontal grid');
+    }
     assert.ok(!subsection.bold, 'article subsection is not bold');
     assert.deepEqual([subsubsection.indent, subsubsection.numwidth], ['3.8em', '3.2em'], 'article subsubsection params');
     assert.ok(wrapped.lines > 1, 'long subsection title wraps');
@@ -175,10 +206,20 @@ async function run(browser, source, name) {
     assert.ok(part && chapter && bookSection, 'book TOC has part/chapter/section');
     assert.equal(part.special, true, 'part is special');
     assert.ok(part.leaderDisplay === 'none' && part.bold, 'part is bold without dotted leader');
-    assert.deepEqual([chapter.indent, chapter.numwidth, chapter.special], ['1em', '1.5em', true], 'book chapter params');
+    assert.deepEqual([chapter.indent, chapter.numwidth, chapter.special], ['0em', '1.5em', true], 'book chapter params');
     assert.ok(chapter.leaderDisplay === 'none' && chapter.bold, 'book chapter is bold without dotted leader');
     assert.deepEqual([bookSection.indent, bookSection.numwidth, bookSection.special], ['1.5em', '2.3em', false], 'book section params');
     assert.ok(bookSection.leaderDisplay !== 'none' && bookSection.leaderWidth > 0, 'book section has dotted leader');
+    // Standard class \tableofcontents: \Large/\Huge left-aligned title on
+    // \topskip (article) or after the chapter head (book), baselines from TeX.
+    assert.equal(article.title.textAlign, 'left', 'article TOC title alignment');
+    assert.ok(Math.abs(article.title.fontSize - 14.4 * 96 / 72.27) < .01, 'article TOC title font size');
+    assert.ok(Math.abs(article.title.lineHeight - 18 * 96 / 72.27) < .01, 'article TOC title baseline skip');
+    assert.ok(Math.abs(article.title.baseline - article.title.bodyTop - 10 * 96 / 72.27) < 1, 'article TOC title starts at topskip');
+    assert.equal(book.title.textAlign, 'left', 'book TOC title alignment');
+    assert.ok(Math.abs(book.title.fontSize - 24.88 * 96 / 72.27) < .01, 'book TOC title font size');
+    assert.ok(Math.abs(book.title.lineHeight - 30 * 96 / 72.27) < .01, 'book TOC title baseline skip');
+    assert.ok(Math.abs(book.title.baseline - book.title.bodyTop - 90 * 96 / 72.27) < 1, 'book TOC title follows chapter head skip');
 
     const chinese = await run(browser, chineseSource, 'chinese-article.tex');
     const chineseSubsection = chinese.rows.find(row => row.command === 'subsection' && row.text.includes('短小节'));

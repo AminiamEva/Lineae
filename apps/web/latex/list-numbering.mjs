@@ -273,6 +273,10 @@ export const LIST_LENGTH_KEYS = new Set([
   'itemindent','rightmargin','listparindent','topsep','partopsep','itemsep','parsep','parskip',
 ]);
 const ADDITIVE_KEYS = new Set(['before','after','first']);
+// enumitem resolves horizontal lengths by replaying key assignments in order.
+const HORIZONTAL_KEYS = new Set([
+  'labelindent','labelindent*','labelwidth','labelsep','labelsep*','leftmargin','itemindent','style',
+]);
 
 function skipSpace(source, index = 0) {
   const pattern = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
@@ -670,6 +674,14 @@ function modelFromOptions(options) {
       const code = unbrace(option.value);
       if (key === 'itemjoin') itemjoin = code; else itemjoinStar = code;
       values[key] = option.value;
+    } else if (key === 'noitemsep' || key === 'nosep') {
+      lengths.itemsep = parseLength('0pt');
+      lengths.parsep = parseLength('0pt');
+      if (key === 'nosep') {
+        lengths.topsep = parseLength('0pt');
+        lengths.partopsep = parseLength('0pt');
+      }
+      values[key] = option.value;
     } else if (LIST_LENGTH_KEYS.has(key)) {
       lengths[key] = parseLength(option.value);
       values[key] = option.value;
@@ -698,6 +710,8 @@ function mergeLists(groups) {
           : `${previous.value} ${option.value ?? ''}`.trim();
         merged.set(base, {...option, key: base, value});
       } else {
+        // The last assignment must also follow any intervening spacing preset.
+        merged.delete(key);
         merged.set(key, option);
       }
     }
@@ -706,7 +720,12 @@ function mergeLists(groups) {
 }
 
 export function enumitemModel(options) {
-  return modelFromOptions(mergeLists([options ?? []]));
+  const list = options ?? [];
+  const model = modelFromOptions(mergeLists([list]));
+  model.lengthSteps = list
+    .filter(option => HORIZONTAL_KEYS.has(option.key))
+    .map(option => ({key: option.key, value: option.value}));
+  return model;
 }
 
 export function parseEnumitemDeclarations(source) {

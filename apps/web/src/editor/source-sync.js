@@ -22,6 +22,8 @@ import {markedRuns} from './native-text/prose-runs.mjs';
 import {kernelPictureUnit,pictureLabelChange} from '../../latex/picture.mjs';
 import {colorContext,bodyColorContext} from '../../latex/colors.mjs';
 import {loadEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
+import {createAcronymContext} from '../../latex/acronyms.mjs';
+import {createGlossaryContext, finalizeGlossaryLists} from '../../latex/glossaries.mjs';
 
 // This is a projection of the authoritative source, not a second document.
 // A rich edit may only replace a block whose original spelling round-trips
@@ -155,7 +157,7 @@ const referenceSubtrees=new WeakMap();
 function containsSourceReference(node){
   if(referenceSubtrees.has(node))return referenceSubtrees.get(node);
   const attrs=node.attrs;
-  const result=Boolean(node.type.name==='rawInline'||attrs.sourceCommand || attrs.labelSource || attrs.environmentSource || attrs.customListSource || node.marks.some(mark=>mark.type.name==='latexStyle') ||
+  const result=Boolean(node.type.name==='rawInline'||attrs.sourceCommand || attrs.labelSource || attrs.environmentSource || attrs.customListSource || (attrs.provider && attrs.source) || node.marks.some(mark=>mark.type.name==='latexStyle') ||
     node.content.content.some(containsSourceReference));
   referenceSubtrees.set(node,result);
   return result;
@@ -227,11 +229,18 @@ function projectBlocks(text, doc, options) {
       (node.type==='blockquote'&&node.attrs?.latexEnvironment==='appendices')||
       node.content?.some(containsStyle);
   });
-  const definitions=styled?loadEnvironmentDefinitions(parsed.start):null;
+  const acronymSource = /\\begin\{acronym\}|\\printacronyms(?![A-Za-z])/.test(text) ||
+    /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:acronym|acro)\b/.test(parsed.start);
+  const glossarySource = /\\(?:newglossaryentry|newacronym|printglossaries|printglossary|gls(?:pl|desc|name|add|reset|unset|resetall|addall)?|Gls(?:pl|desc|name)?|acr(?:short|long|full)(?:pl)?)(?![A-Za-z])|\\begin\{theglossary\}/.test(text) ||
+    /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\bglossaries(?:-extra)?\b/.test(parsed.start);
+  const definitions=styled||acronymSource||glossarySource?loadEnvironmentDefinitions(parsed.start):null;
+  const acronym=acronymSource?createAcronymContext(text,{preamble:parsed.start,environmentDefinitions:definitions}):null;
+  const documentClass=/\\(?:documentclass|LoadClass)(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(parsed.start)?.[1]?.trim().toLowerCase()??null;
+  const glossary=glossarySource?createGlossaryContext(text,{preamble:parsed.start,environmentDefinitions:definitions,documentClass}):null;
   let colors=definitions?colorContext(parsed.start,definitions.packages):null;
   let offset = parsed.start.length, index = 0;
   const blocks = parsed.blocks.map(raw => {
-    const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined}).length;
+    const count = importBlocks(raw,{colors,environmentDefinitions:definitions??undefined,documentClass,...(acronym&&{acronym}),...(glossary&&{glossary})}).length;
     const nodes = doc.content.slice(index, index + count);
     const canonical = nodes.map(sourceBlock).join('').trim();
     // A canonical multiline block may have been checked out as CRLF.
@@ -252,6 +261,7 @@ function projectBlocks(text, doc, options) {
     colors=bodyColorContext(raw,colors);
     return block;
   });
+  finalizeGlossaryLists(glossary);
   // A final top-level \par terminates the preceding paragraph. Keep it
   // outside the editable body, including when the next line is still empty.
   const editableBlocks=splitEditableBoundaries(blocks.flatMap(block=>{
@@ -1834,6 +1844,8 @@ function patchSpelling(block,body,spelling,split=false,hunk){
   if(protectedRanges.some(atom=>a<atom.to && b>atom.from))return null;
   let insert=patch.insert;
   if(needsDelimiter(block.raw,a,insert||block.raw.slice(b)))insert='{}'+insert;
+  if(from===to&&from===old.length&&a===block.raw.length&&old.endsWith('\n')&&
+      /(?:\r\n?|\n)$/.test(block.raw)&&insert&&!/[\r\n]$/.test(insert))insert+=eolAt(block.raw,block.raw.length);
   if(split)for(const mark of wrappers){
     if(mark.from<=a&&a<=mark.to)insert=insert.replaceAll(mark.canonical+'{',mark.command+'{');
   }

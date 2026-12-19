@@ -1666,7 +1666,7 @@ const server=createServer(async(req,res)=>{
       const markedChild='\\textbf{XYZ} child.\n';
       await openMockProject(page,false,mixedProject,markedChild);
       await page.evaluate(()=>{nativeProbe.targetInclude=true;nativeProbe.includeMainText=true;});
-      await page.locator('#native-tex-toggle').click();
+      await page.locator('#native-tex-toggle').press('Enter');
       await page.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='current');
       await page.locator('#native-tex-target').click();
       await panel.getByText('Click prose on the native page',{exact:false}).waitFor();

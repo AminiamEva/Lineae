@@ -65,6 +65,7 @@ function isEscaped(source, index) {
  */
 function findBalanced(source, openIndex, open, close) {
   let depth = 0;
+  let braces = 0;
   let index = openIndex;
   while (index < source.length) {
     const char = source[index];
@@ -72,8 +73,18 @@ function findBalanced(source, openIndex, open, close) {
       index += 2;
       continue;
     }
-    if (char === open) depth += 1;
-    else if (char === close) {
+    if (open === '[' && char === '{') {
+      braces += 1;
+      index += 1;
+      continue;
+    }
+    if (open === '[' && char === '}') {
+      braces = Math.max(0, braces - 1);
+      index += 1;
+      continue;
+    }
+    if (braces === 0 && char === open) depth += 1;
+    else if (braces === 0 && char === close) {
       depth -= 1;
       if (depth === 0) return index + 1;
     }
@@ -122,19 +133,125 @@ function splitKeys(source, contentStart, contentEnd) {
   return keys;
 }
 
-const CITATION_COMMAND = /\\([A-Za-z]*cite[A-Za-z]*)(\*?)(?![A-Za-z])/g;
+const CITATION_COMMAND = /\\([A-Za-z]*[Cc]ite[A-Za-z]*)(\*?)(?![A-Za-z])/g;
 const BIBLIOGRAPHY_COMMAND = /\\bibliography\s*\{([^{}]*)\}/g;
 const STYLE_COMMAND = /\\bibliographystyle\s*\{([^{}]*)\}/g;
-const RESOURCE_COMMAND = /\\(addbibresource|addglobalbib|addsectionbib)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g;
-const PRINT_COMMAND = /\\printbibliography\b/g;
+const RESOURCE_COMMAND = /\\(addbibresource|addglobalbib|addsectionbib)(?![A-Za-z])/g;
+const PRINT_COMMAND = /\\(printbibliography|printbibheading|bibbysection|bibbysegment|bibbycategory)(?![A-Za-z])/g;
+const SCOPE_COMMAND = /\\(begin|end)\{(refsection|refsegment)\}/g;
+const RESOURCE_OWNERSHIP = { addbibresource: 'local', addglobalbib: 'global', addsectionbib: 'section' };
+
+function parseKeyValueOptions(texSource, masked, openIndex, closeAfter) {
+  const contentStart = openIndex + 1;
+  const contentEnd = closeAfter - 1;
+  const segments = [];
+  let segmentStart = contentStart;
+  let braces = 0;
+  let brackets = 0;
+  for (let index = contentStart; index <= contentEnd; index += 1) {
+    const char = index < contentEnd ? masked[index] : ',';
+    if (char === '\\') {
+      index += 1;
+      continue;
+    }
+    if (char === '{') braces += 1;
+    else if (char === '}') braces = Math.max(0, braces - 1);
+    else if (char === '[') brackets += 1;
+    else if (char === ']') brackets = Math.max(0, brackets - 1);
+    else if (char === ',' && braces === 0 && brackets === 0) {
+      segments.push([segmentStart, index]);
+      segmentStart = index + 1;
+    }
+  }
+  const options = [];
+  for (const [from, to] of segments) {
+    const rawSegment = texSource.slice(from, to);
+    const leading = rawSegment.match(/^\s*/)?.[0].length ?? 0;
+    const trailing = rawSegment.match(/\s*$/)?.[0].length ?? 0;
+    const start = from + leading;
+    const end = to - trailing;
+    if (end <= start) continue;
+    const raw = texSource.slice(start, end);
+    let equals = -1;
+    let segmentBraces = 0;
+    for (let index = start; index < end; index += 1) {
+      const char = masked[index];
+      if (char === '\\') { index += 1; continue; }
+      if (char === '{') segmentBraces += 1;
+      else if (char === '}') segmentBraces = Math.max(0, segmentBraces - 1);
+      else if (char === '=' && segmentBraces === 0) { equals = index; break; }
+    }
+    const key = texSource.slice(start, equals >= 0 ? equals : end).trim();
+    const value = equals >= 0 ? texSource.slice(equals + 1, end).trim() : null;
+    if (!key) continue;
+    options.push({ key, value, raw, start, end });
+  }
+  return options;
+}
+
+function scanScopes(texSource, masked) {
+  const scopes = [];
+  const stack = [];
+  let match;
+  SCOPE_COMMAND.lastIndex = 0;
+  while ((match = SCOPE_COMMAND.exec(masked))) {
+    const kind = match[2];
+    if (match[1] === 'begin') {
+      const start = match.index;
+      let cursor = skipSpaces(masked, match.index + match[0].length);
+      let optionRaw = null;
+      if (masked[cursor] === '[') {
+        const after = findBalanced(masked, cursor, '[', ']');
+        if (after >= 0) {
+          optionRaw = texSource.slice(cursor + 1, after - 1);
+          cursor = after;
+        }
+      }
+      const scope = {
+        id: `${kind}-${scopes.length + 1}`,
+        kind,
+        start,
+        end: null,
+        depth: stack.length,
+        parentId: stack.at(-1)?.id ?? null,
+        localBibliography: kind === 'refsection',
+        citationLabels: kind === 'refsection' ? 'local' : 'global',
+        optionRaw,
+        resources: kind === 'refsection' && optionRaw !== null
+          ? optionRaw.split(',').map(value => value.trim()).filter(Boolean)
+          : [],
+      };
+      scopes.push(scope);
+      stack.push(scope);
+      continue;
+    }
+    const open = stack.at(-1);
+    if (open && open.kind === kind) {
+      open.end = match.index + match[0].length;
+      stack.pop();
+    }
+  }
+  return scopes;
+}
+
+function scopeAt(scopes, position) {
+  let found = null;
+  for (const scope of scopes) {
+    if (scope.end === null || position < scope.start || position >= scope.end) continue;
+    if (!found || scope.depth > found.depth ||
+        (scope.depth === found.depth && scope.start > found.start)) found = scope;
+  }
+  return found;
+}
 
 /**
  * Scan a `.tex` source for citation commands and bibliography declarations.
  *
  * Supported citation commands: any `\...cite...` command (for example `\cite`,
  * `\citep`, `\citet`, `\parencite`, `\textcite`, `\autocite`, `\footcite`,
- * `\nocite`), including starred variants and plural `\cites` forms with
- * several brace groups. Optional `[...]` arguments are skipped.
+ * `\nocite`), including starred variants, capitalized `\Cite...` forms,
+ * plural `\cites` forms with several brace groups and leading `(pre)(post)`
+ * group notes. Optional `[...]` arguments are skipped.
  *
  * @param {string} texSource
  * @returns {{citations: Citation[], bibliography: Resource[],
@@ -147,6 +264,7 @@ export function scanTexCitations(texSource) {
     throw new BibError(CODES.INVALID_ARGUMENT, 'TeX source must be a string.');
   }
   const masked = stripTexComments(texSource);
+  const scopes = scanScopes(texSource, masked);
   /** @type {Citation[]} */
   const citations = [];
 
@@ -159,21 +277,51 @@ export function scanTexCitations(texSource) {
     const commandStart = match.index;
     let cursor = commandStart + match[0].length;
     let commandEnd = cursor;
+    /** @type {Array<{value:string, start:number, end:number}>} */
+    const options = [];
+    /** @type {Array<{value:string, start:number, end:number}>} */
+    const parenOptions = [];
     /** @type {CitationKey[]} */
     const keys = [];
-    while (true) {
-      cursor = skipSpaces(masked, cursor);
-      if (masked[cursor] === '[') {
-        const after = findBalanced(masked, cursor, '[', ']');
+    const groups = [];
+    if (plural && masked[cursor] === '(') {
+      for (let count = 0; count < 2; count += 1) {
+        cursor = skipSpaces(masked, cursor);
+        if (masked[cursor] !== '(') break;
+        const after = findBalanced(masked, cursor, '(', ')');
         if (after < 0) break;
+        parenOptions.push({
+          value: texSource.slice(cursor + 1, after - 1),
+          start: cursor + 1,
+          end: after - 1,
+        });
         cursor = after;
         commandEnd = cursor;
-        continue;
+      }
+    }
+    while (true) {
+      cursor = skipSpaces(masked, cursor);
+      const groupOptions = [];
+      while (masked[cursor] === '[') {
+        const after = findBalanced(masked, cursor, '[', ']');
+        if (after < 0) break;
+        const option = {
+          value: texSource.slice(cursor + 1, after - 1),
+          start: cursor + 1,
+          end: after - 1,
+        };
+        options.push(option);
+        groupOptions.push(option);
+        cursor = after;
+        commandEnd = cursor;
+        cursor = skipSpaces(masked, cursor);
       }
       if (masked[cursor] === '{') {
         const after = findBalanced(masked, cursor, '{', '}');
         if (after < 0) break;
-        keys.push(...splitKeys(masked, cursor + 1, after - 1));
+        const groupKeys = splitKeys(masked, cursor + 1, after - 1);
+        keys.push(...groupKeys);
+        groups.push({ options: groupOptions, keys: groupKeys });
         cursor = after;
         commandEnd = cursor;
         // Plural commands accept further groups; singular commands stop.
@@ -183,12 +331,18 @@ export function scanTexCitations(texSource) {
       break;
     }
     if (keys.length || commandEnd > commandStart) {
-      citations.push({
+      const citation = {
         command,
+        starred: command.endsWith('*'),
         start: commandStart,
         end: commandEnd,
+        options,
+        parenOptions,
         keys,
-      });
+        groups,
+        scopeId: scopeAt(scopes, commandStart)?.id ?? null,
+      };
+      citations.push(citation);
     }
   }
 
@@ -226,22 +380,64 @@ export function scanTexCitations(texSource) {
   const resources = [];
   RESOURCE_COMMAND.lastIndex = 0;
   while ((match = RESOURCE_COMMAND.exec(masked))) {
-    const optionalEnd = match[0].lastIndexOf(']');
-    const brace = match[0].indexOf('{', optionalEnd >= 0 ? optionalEnd + 1 : 0);
-    const start = match.index + (brace >= 0 ? brace + 1 : match[0].length);
+    const command = match[1];
+    let cursor = skipSpaces(masked, match.index + match[0].length);
+    let options = [];
+    if (masked[cursor] === '[') {
+      const after = findBalanced(masked, cursor, '[', ']');
+      if (after < 0) continue;
+      options = parseKeyValueOptions(texSource, masked, cursor, after);
+      cursor = skipSpaces(masked, after);
+    }
+    if (masked[cursor] !== '{') continue;
+    const afterBrace = findBalanced(masked, cursor, '{', '}');
+    if (afterBrace < 0) continue;
+    const contentStart = cursor + 1;
+    const contentEnd = afterBrace - 1;
+    const rawPath = texSource.slice(contentStart, contentEnd);
+    const leading = rawPath.match(/^\s*/)?.[0].length ?? 0;
+    const trailing = rawPath.match(/\s*$/)?.[0].length ?? 0;
+    const path = rawPath.trim();
+    const start = contentStart + leading;
+    const end = Math.max(start, contentEnd - trailing);
+    const location = options.find(option => option.key.toLowerCase() === 'location');
     resources.push({
-      command: match[1],
-      path: match[2].trim(),
+      command,
+      path,
       start,
-      end: start + match[2].length,
+      end,
+      ownership: RESOURCE_OWNERSHIP[command],
+      location: location?.value ?? null,
+      options,
+      scopeId: scopeAt(scopes, match.index)?.id ?? null,
     });
   }
 
-  /** @type {Array<{start:number,end:number}>} */
+  /** @type {Array<{command:string,start:number,end:number,options:Array<{key:string,value:string|null,raw:string,start:number,end:number}>,scopeId:string|null}>} */
   const printBibliography = [];
   PRINT_COMMAND.lastIndex = 0;
   while ((match = PRINT_COMMAND.exec(masked))) {
-    printBibliography.push({ start: match.index, end: match.index + match[0].length });
+    const command = match[1];
+    const start = match.index;
+    const commandEnd = match.index + match[0].length;
+    let cursor = skipSpaces(masked, commandEnd);
+    let options = [];
+    let end = commandEnd;
+    if (masked[cursor] === '[') {
+      const after = findBalanced(masked, cursor, '[', ']');
+      if (after >= 0) {
+        options = parseKeyValueOptions(texSource, masked, cursor, after);
+        end = after;
+        cursor = skipSpaces(masked, after);
+      }
+    }
+    printBibliography.push({
+      command,
+      start,
+      end,
+      options,
+      scopeId: scopeAt(scopes, start)?.id ?? null,
+    });
   }
 
   const nociteAll = citations.some(citation => citation.command === 'nocite' && citation.keys.some(key => key.key === '*'));
@@ -254,6 +450,7 @@ export function scanTexCitations(texSource) {
     bibliographyStyle,
     resources,
     printBibliography,
+    scopes,
     nociteAll,
     mode,
     maskedSource: masked,

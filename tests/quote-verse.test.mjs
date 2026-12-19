@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import {importBlocks, serialize} from '../apps/web/src/editor/latex-codec.js';
 import {importTextEnvironment} from '../apps/web/latex/text-environments.mjs';
 
+test('XeLaTeX resumes a paragraph after a quotation unless separated by a blank line', () => {
+  for(const name of ['quote','quotation','verse']){
+    const source='\\begin{'+name+'}First.\\end{'+name+'}';
+    const next=gap=>importBlocks(source+gap+'Second.',{engine:'xelatex'}).at(-1);
+    assert.equal(next('\n').attrs?.afterTrivlist,true);
+    assert.ok(!next('\n\n').attrs?.afterTrivlist);
+    assert.ok(!next('\n\\indent ').attrs?.afterTrivlist);
+  }
+});
+
 test('quote, quotation and verse keep their source through the shared container', () => {
   const children = source => importBlocks(source);
   for (const name of ['quote', 'quotation', 'verse', 'altverse', 'patverse']) {

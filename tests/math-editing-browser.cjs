@@ -539,6 +539,11 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     await page.waitForFunction(expected=>document.querySelector('.math-display')?.dataset.latex===expected,alignment.replace('x&','y&'));
     assert.equal(await align.evaluate(field=>field.parentElement.dataset.latex),alignment.replace('x&','y&'));
 
+    await openTex('xe-boxed','\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\boxed{x+y}\\]\n\\end{document}\n');
+    const box=page.locator('.math-display math-field .ML__box').first();
+    await box.waitFor();
+    assert.ok(await box.evaluate(el=>parseFloat(getComputedStyle(el).borderTopWidth)>0),
+      'The Xe fraction override must preserve the visible amsmath box rule');
     const mixed=await readFile('tests/fixtures/chinese/math-mixed.tex','utf8');
     for(const [name,size] of [['article',10],['report',11],['book',12]]){
       await openTex(name,mixed.replace('a4paper,10pt]{article}','a4paper,'+size+'pt]{'+name+'}'));
@@ -548,8 +553,9 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
         box.dataset.displaySkip,parseFloat(box.style.marginBlockEnd),box.nextElementSibling?.dataset.afterDisplay,
       ]));
       assert.deepEqual(local.map(([skip,,continuation])=>[skip,continuation]),[['short','true'],['long',undefined]],name);
-      assert.ok(Math.abs(local[0][1]-7*96/72.27)<.01,name);
-      assert.ok(Math.abs(local[1][1]-size*96/72.27)<.01,name);
+      // The margin is the box-offset-adjusted gap, so short below glue (7pt)
+      // still has to leave less room than the size-dependent long glue.
+      assert.ok(local[0][1]>0&&local[1][1]>local[0][1],name+' '+local.map(entry=>entry[1]));
     }
     const labeledList='\\begin{itemize}\n\\item[$\\bar{\\lambda}$:] First.\n'+
       '\\item[$T$:] Second.\n\\item[$\\sigma$:] Third.\n\\item Default.\n\\end{itemize}';

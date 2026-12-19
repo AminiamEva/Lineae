@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 
 import {importBlocks,serialize} from '../apps/web/src/editor/latex-codec.js';
 import {parseDocument} from '../apps/web/latex/document.mjs';
+import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 
 function documentWith(bodyBlock) {
   const source = '\\documentclass{article}\n\\begin{document}\n' + bodyBlock + '\n\n\\end{document}\n';
@@ -119,4 +120,45 @@ test('blockquote text edit patches only the edited span through serialize', () =
   const paragraph = edited.content[0].content[0];
   paragraph.content.at(-1).text += 'X';
   assert.equal(serialize(edited), body(source, parsed).replace('Quoted.', 'Quoted.X'));
+});
+
+test('step 13 document-custom reference environments round-trip whole Raw bytes mid-document', () => {
+  const preamble = String.raw`\documentclass{article}
+\usepackage{jurabib}
+\newenvironment{bibexample}{A}{B}
+\newenvironment{bibsample}[1]{A}{B}
+\newenvironment{citations}{A}{B}
+\newenvironment{bibitemlist}[1]{A}{B}
+\begin{document}
+`;
+  for (const block of [
+    String.raw`\begin{bibexample}
+\item Brinkmann, 2000.
+\end{bibexample}`,
+    String.raw`\begin{bibsample}
+\item Doe 2000
+\item Doe 2017
+\end{bibsample}`,
+    String.raw`\begin{citations}
+\item[\LaTeX: A Document Preparation System]
+\end{citations}`,
+    String.raw`\begin{bibitemlist}
+\item[Knuth] The TeXbook.
+\end{bibitemlist}`,
+  ]) {
+    const source = preamble + 'Before prose 中文.\n\n' + block + '\n\nAfter prose.\n\n' + String.raw`\end{document}` + '\n';
+    const parsed = parseDocument(source);
+    const definitions = loadEnvironmentDefinitions(parsed.start);
+    const doc = {type: 'doc', content: parsed.blocks.flatMap(raw =>
+      importBlocks(raw, {engine: 'xelatex', environmentDefinitions: definitions}))};
+    assert.deepEqual(doc.content.map(node => node.type), ['paragraph', 'raw', 'paragraph'], block);
+    assert.equal(doc.content[1].attrs.source, block, block);
+    const body = source.slice(parsed.start.length, source.length - parsed.end.length);
+    assert.equal(serialize(doc), body, block);
+    const canonical = parsed.start + serialize(doc) + parsed.end;
+    const again = parseDocument(canonical);
+    const next = {type: 'doc', content: again.blocks.flatMap(raw =>
+      importBlocks(raw, {engine: 'xelatex', environmentDefinitions: definitions}))};
+    assert.deepEqual(next, doc, block + ' re-imports identically');
+  }
 });

@@ -778,7 +778,7 @@ export function buildListModel(doc, { kind = 'toc', outline } = {}) {
     if (node.type.name === 'matterStart') { matter = node.attrs.matter || 'main'; return false; }
     if (node.type.name === 'appendixStart') { appendixState = true; return false; }
     if (node.type.name === 'counterDirective') {
-      Object.assign(limits, readDepthDirective(node.attrs.latex));
+      Object.assign(limits, readDepthDirective(node.attrs.expanded ?? node.attrs.latex));
       return false;
     }
     if (isAppendixEnvironmentNode(node)) {

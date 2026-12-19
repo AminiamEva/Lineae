@@ -11,6 +11,7 @@ import { createFormulaField, installMathFieldStyle } from './math-field-style.js
 import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
+import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -30,9 +31,35 @@ function indexedRootDepth(latex){
 const integralLimits = /(?<!\\)\\(i{1,3}nt|oint|idotsint)(?![A-Za-z]|\s*\\(?:limits|nolimits|displaylimits)(?![A-Za-z]))/g;
 const projectedIntegralLimits = /(\\(?:i{1,3}nt|oint|idotsint))\\displaylimits(?![A-Za-z])/g;
 
+let macroPreamble = null;
+let macroCache = {};
+function documentMathMacros(preamble) {
+  if (preamble === macroPreamble) return macroCache;
+  macroPreamble = preamble;
+  macroCache = {};
+  for (const [name, command] of parseEnvironmentDefinitions(preamble).commands) {
+    const arity = command.arity ?? [];
+    const args = Number(arity[0] ?? 0);
+    if (arity.length > 1 || !Number.isInteger(args) || args < 0 || args > 9) continue;
+    macroCache[name] = {args, def: command.body, captureSelection: false};
+  }
+  return macroCache;
+}
+
 function mathFieldSource(latex, options) {
   const source = mathEditorSource(latex, options);
   return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
+}
+
+// MathLive 0.108's smartFence parser drops nested parentheses inside a
+// function argument such as \log(p(m)). Parse whole values with it off and
+// enable the user's option only while editing.
+function assignFieldValue(field, value, setOptions) {
+  const smart=field._getOption?.('smartFence');
+  if(smart&&field._setOptions)field._setOptions({smartFence:false});
+  if(setOptions)field.setValue(value,setOptions);
+  else field.value=value;
+  if(smart&&field._setOptions)field._setOptions({smartFence:true});
 }
 
 // A hidden reusable field runs the same MathLive normalization pipeline on a
@@ -59,6 +86,8 @@ function normalizeWithScratch(latex, options) {
     document.body.append(host);
   }
   scratchField.setAttribute('default-mode', options.inline ? 'inline-math' : 'math');
+  scratchField._setOptions({defaultMode:options.inline?'inline-math':'math',smartFence:false});
+  if(options.xe)scratchField._setOptions({macros:{...scratchField._getOption('macros'),...(options.macros??{})}});
   scratchField.value = mathFieldSource(latex, options);
   // A newly assigned field returns its verbatim input until the root is
   // edited. Compare the same serialization used by an edited live field.
@@ -377,7 +406,7 @@ function commitUnclosedFences(field) {
   if (changed) {
     const latex = field.getValue();
     field.setValue('', { silenceNotifications:true });
-    field.setValue(latex, { silenceNotifications:true });
+    assignFieldValue(field,latex,{silenceNotifications:true});
     field.dispatchEvent(new Event('input',{bubbles:true}));
   }
 }
@@ -466,7 +495,7 @@ function editedFieldValue(field, previous) {
   // MathLive may deliver one input notification after multiple typed letters.
   // The style creates an extra outer atom. Keep the same editable positions
   // inside it so the next Backspace deletes the letter beside the caret.
-  field.setValue('\\displaystyle ' + value, {silenceNotifications: true});
+  assignFieldValue(field,'\\displaystyle ' + value,{silenceNotifications:true});
   const model = field._mathfield.model;
   const wrapper = model.root.body.find(atom => atom.command === '\\displaystyle');
   const parent = wrapper ? mathPositionPath(model, model.offsetOf(wrapper)) : [];
@@ -571,7 +600,7 @@ function addDisplayLine(field) {
   const after=split ? field.getValue(field.position,field.lastOffset) : '';
   // Empty rows use the same baseline-anchored cell hint as addRowAfter.
   // A placeholder glyph has a different advance and shifts the empty-row caret.
-  field.value='\\begin{gathered}'+before+'\\\\'+after+'\\end{gathered}';
+  assignFieldValue(field,'\\begin{gathered}'+before+'\\\\'+after+'\\end{gathered}');
   const updated=field._mathfield?.model;
   for(let i=0;i<=field.lastOffset;i++) {
     const atom=updated?.at(i);
@@ -697,23 +726,30 @@ export const MathNode = Node.create({
       field.setAttribute('data-lineae-no-math-menu', '');
       const defaultMode=node.isBlock ? 'math' : 'inline-math';
       field.setAttribute('default-mode',defaultMode);
+      const usesXe=()=>editor.options.element.closest('[data-engine]')?.dataset.engine === 'xelatex';
+      let baseMacros={};
       const configureField=()=>{
         const options={defaultMode,mathVirtualKeyboardPolicy:'manual',popoverPolicy:'off',inlineShortcuts:{},
           smartMode:false,smartSuperscript:false,environmentPopoverPolicy:'off',mathModeSpace:'\\space'};
-        if(smartFences!==undefined)options.smartFence=smartFences;
+        options.smartFence=false;
         field._setOptions(options);
+        if(usesXe()){
+          baseMacros={...field._getOption('macros')};
+          field._setOptions({macros:{...baseMacros,...mathOptions().macros}});
+        }
       };
       // MathLive accepts its initial options before connection. Applying them
       // to a mounted field serializes and reparses an already shaped formula.
       let configuredBeforeMount=typeof field._setOptions==='function';
       if(configuredBeforeMount)configureField();
-      const usesXe=()=>editor.options.element.closest('[data-engine]')?.dataset.engine === 'xelatex';
       function mathOptions() {
+        const preamble=editor.state.doc.attrs.layoutPreamble??'';
         return usesXe()
-          ? xeMathOptions(editor.state.doc.attrs.layoutPreamble??'') : {};
+          ? {...xeMathOptions(preamble),macros:documentMathMacros(preamble)} : {macros:{}};
       }
       function editingOptions() {
-        return {inline:!node.isBlock, xe:usesXe(), intLimits:mathOptions().intLimits === true &&
+        const options=mathOptions();
+        return {inline:!node.isBlock, xe:usesXe(), macros:options.macros, intLimits:options.intLimits === true &&
           !node.attrs.latex.includes('\\displaylimits')};
       }
       function documentValue(value) {
@@ -721,12 +757,18 @@ export const MathNode = Node.create({
         return mathDocumentSource(options.intLimits?value.replace(projectedIntegralLimits,'$1'):value,node.attrs.latex,options);
       }
       let appliedIntLimits=editingOptions().intLimits;
+      let appliedMacros=JSON.stringify(mathOptions().macros);
       function refreshMathOptions() {
         const options=editingOptions();
-        if (options.intLimits===appliedIntLimits) return;
+        const macros=JSON.stringify(options.macros);
+        if (options.intLimits===appliedIntLimits && macros===appliedMacros) return;
         appliedIntLimits=options.intLimits;
+        if(macros!==appliedMacros){
+          appliedMacros=macros;
+          field._setOptions({macros:{...baseMacros,...options.macros}});
+        }
         fieldSpelling.delete(field);
-        field.value=mathFieldSource(node.attrs.latex,options);
+        assignFieldValue(field,mathFieldSource(node.attrs.latex,options));
         lastFieldValue=field.value;
       }
       field.textContent = mathFieldSource(node.attrs.latex, editingOptions());
@@ -818,7 +860,7 @@ export const MathNode = Node.create({
         if(latex.includes('\\sqrt[')){
           const depth=indexedRootDepth(latex);
           if(depth>8 && depth>indexedRootDepth(node.attrs.latex)){
-            field.setValue(mathFieldSource(node.attrs.latex,options),{silenceNotifications:true});
+            assignFieldValue(field,mathFieldSource(node.attrs.latex,options),{silenceNotifications:true});
             lastFieldValue=field.value;
             field.dispatchEvent(new Event('lineae-after-math-history'));
             const status=document.querySelector('#status');
@@ -924,6 +966,7 @@ export const MathNode = Node.create({
         lastFieldValue ??= field.value;
         leftDuringFocus = false;
         field.setAttribute('data-lineae-editing','');
+        if(field._setOptions)field._setOptions({smartFence:smartFences!==false});
       });
       function finishBlur() {
         if (!field.isConnected || field.hasAttribute('data-lineae-command-open')) return;
@@ -939,6 +982,7 @@ export const MathNode = Node.create({
         if (!event.defaultPrevented && event.clipboardData?.types.length) enterEmptyOperatorBody(field);
       }, true);
       field.addEventListener('blur', event => {
+        field._setOptions?.({smartFence:false});
         if (event.relatedTarget || leftDuringFocus) {
           pointerFocus++;
           if (field._mathfield?.focusBlurInProgress) leftDuringFocus = true;
@@ -1041,7 +1085,7 @@ export const MathNode = Node.create({
           replacedOperator=null;
           if (plain && event.key==='Backspace' && field.value===previous.after && field.position===previous.position && caretCollapsed(field)) {
             consume();
-            field.value=previous.before;
+            assignFieldValue(field,previous.before);
             field.selection=previous.selection;
             field.dispatchEvent(new Event('input',{bubbles:true}));
             return;
@@ -1268,7 +1312,7 @@ export const MathNode = Node.create({
               const spelling=fieldSpelling.get(field);
               if (spelling?.latex !== node.attrs.latex || spelling.value !== field.value) {
                 fieldSpelling.delete(field);
-                if (field.value !== latex) field.value=latex;
+                if (field.value !== latex) assignFieldValue(field,latex);
                 const model=field._mathfield?.model;
                 if (model) model.root.verbatimLatex=latex;
               }

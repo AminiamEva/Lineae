@@ -8,6 +8,7 @@ import {importBlocks} from '../apps/web/latex/blocks.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {readPageSetup,writePageSetup} from '../apps/web/latex/geometry.mjs';
 import {sourceProjection} from '../apps/web/src/editor/source-sync.js';
+import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 
 const blocks = source => parseDocument(source,{fragment:true})?.blocks.flatMap(raw=>importBlocks(raw))??[];
 
@@ -182,4 +183,68 @@ test('verbatim keeps its original environment, literal body and compact empty fo
     assert.equal(node.type,'raw');
     assert.equal(node.attrs.source,source);
   }
+});
+
+test('step 13 malformed, comment, CRLF, custom and depth counterexamples keep whole bytes', () => {
+  const definitions = loadEnvironmentDefinitions(String.raw`\documentclass{article}
+\usepackage{jurabib}
+\newenvironment{bibexample}{A}{B}
+\newenvironment{bibsample}[1]{A}{B}
+\newenvironment{citations}{A}{B}
+\newenvironment{bibitemlist}[1]{A}{B}
+`);
+  const importFragment = (source, options = {}) => importBlocks(source, {
+    engine: 'xelatex', environmentDefinitions: definitions, ...options,
+  });
+  const cases = [
+    ['unclosed', String.raw`\begin{bibitemlist}
+\item orphan {brace`],
+    ['illegal parameters', String.raw`\begin{bibsample}[ok]{extra}
+\item Doe 2000
+\end{bibsample}`],
+    ['illegal optional', String.raw`\begin{bibitemlist}[a][b]
+\item Knuth
+\end{bibitemlist}`],
+    ['unknown macro', String.raw`\begin{bibexample}
+\item \unknownmacro{x}
+\end{bibexample}`],
+    ['comment', String.raw`\begin{citations}
+% keep comment
+\item[LaTeX] Text.
+\end{citations}`],
+  ];
+  for (const [name, source] of cases) {
+    const nodes = importFragment(source);
+    assert.equal(nodes.length, 1, name);
+    assert.equal(nodes[0].type, 'raw', name);
+    assert.equal(nodes[0].attrs.source, source, name);
+    assert.equal(serialize(nodes[0]), source, name);
+  }
+  const crlf = String.raw`\begin{bibexample}` + '\r\n' + String.raw`\item Doe, 2000.` + '\r\n' + String.raw`\end{bibexample}`;
+  const crlfNodes = importFragment(crlf);
+  assert.equal(crlfNodes.length, 1);
+  assert.equal(crlfNodes[0].type, 'raw');
+  assert.equal(crlfNodes[0].attrs.source, crlf);
+  assert.equal(serialize(crlfNodes[0]), crlf);
+
+  const unclosedWithProse = 'Before.\n\n' + String.raw`\begin{bibexample}
+\item Closed?
+
+After.`;
+  const unclosedNodes = blocks(unclosedWithProse);
+  assert.equal(unclosedNodes[0].type, 'paragraph');
+  assert.equal(unclosedNodes[1].type, 'raw');
+  assert.equal(unclosedNodes[1].attrs.source, String.raw`\begin{bibexample}
+\item Closed?
+
+After.`);
+  assert.equal(serialize({type: 'doc', content: unclosedNodes}), unclosedWithProse);
+
+  const depthSource = String.raw`\begin{quote}
+Nested.
+\end{quote}`;
+  const depth = importFragment(depthSource, {environmentDepth: 33});
+  assert.equal(depth.length, 1);
+  assert.equal(depth[0].type, 'raw');
+  assert.equal(depth[0].attrs.source, depthSource);
 });

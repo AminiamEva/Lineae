@@ -49,6 +49,11 @@ const PACKAGE_ENVIRONMENTS = new Map([
   ['paralist', new Set(['compactitem','compactenum','asparaenum','inparaenum'])],
   ['pifont', new Set(['dinglist','dingautolist','Pilist','Piautolist'])],
   ['probsoln', new Set(['textenum'])],
+  ['biblatex', new Set(['refsection', 'refsegment'])],
+  ['amsrefs', new Set(['bibdiv', 'biblist'])],
+  ['acronym', new Set(['acronym'])],
+  ['glossaries', new Set(['theglossary'])],
+  ['glossaries-extra', new Set(['theglossary'])],
 ]);
 
 // Some package environments only exist when the package was loaded with one of
@@ -59,6 +64,55 @@ const OPTION_PACKAGE_ENVIRONMENTS = new Map([
     ['inline', new Set(['enumerate*','itemize*','description*'])],
   ])],
 ]);
+
+// Document-class environments that are only valid when the matching class is
+// actually declared. They are reported as class-owned, never as kernel names,
+// and packages such as europasscv-bibliography only extend that class context.
+const CLASS_ENVIRONMENTS = new Map([
+  ['europasscv', new Set(['europasscv', 'ecvitemize', 'ecvenumerate'])],
+]);
+const CLASS_SCOPED_PACKAGES = new Map([
+  ['europasscv-bibliography', 'europasscv'],
+]);
+
+// article/report/book and their size/ctex variants define \newenvironment{theindex}.
+// memoir reimplements theindex in the class file, so it stays outside the
+// standard provider boundary and is kept Raw when the document does not
+// redefine or load an index package.
+const INDEX_STANDARD_CLASSES = new Set([
+  'article', 'report', 'book',
+  'extarticle', 'extreport', 'extbook',
+  'ctexart', 'ctexrep', 'ctexbook',
+]);
+const INDEX_PACKAGES = new Set(['makeidx', 'index', 'imakeidx']);
+const IMAKEIDX_OPTIONS = new Set([
+  'xindy', 'texindy', 'truexindy', 'makeindex', 'noautomatic',
+  'nonewpage', 'splitindex', 'original', 'quiet',
+]);
+
+function indexPackageState(loaded, pkg) {
+  const entry = loaded?.packageConfiguration?.packages?.find(item => item.name === pkg.name);
+  const options = entry?.loads?.[0]?.options ?? entry?.options ?? [];
+  const opaque = Boolean(entry?.opaque || entry?.loads?.some(load => load.opaque));
+  const placeholder = options.some(option =>
+    option?.key === '...' || option?.semantic === '...' ||
+    String(option?.value ?? '').trim() === '...');
+  if (placeholder || opaque) return {executable: false, original: false, options};
+  if (pkg.name === 'makeidx' || pkg.name === 'index') {
+    return {executable: options.length === 0, original: false, options};
+  }
+  const valid = options.every(option => {
+    const key = String(option?.key ?? option?.semantic ?? '').toLowerCase();
+    const semantic = option?.semantic == null ? key : String(option.semantic).toLowerCase();
+    return option?.value == null && IMAKEIDX_OPTIONS.has(key) && IMAKEIDX_OPTIONS.has(semantic);
+  });
+  const original = options.some(option => {
+    const key = String(option?.key ?? option?.semantic ?? '').toLowerCase();
+    const semantic = option?.semantic == null ? key : String(option.semantic).toLowerCase();
+    return key === 'original' || semantic === 'original';
+  });
+  return {executable: valid, original, options};
+}
 
 function skipTrivia(source, index) {
   const pattern = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
@@ -182,7 +236,7 @@ export function parseEnvironmentDefinitions(source, {
         for (const item of list.value.split(',')) {
           const pkg = item.trim();
           if (!pkg) continue;
-          packages.push({name: pkg, options: options.values});
+          packages.push({name: pkg, options: options.values, origin});
           if (readFile) loads.push({kind: 'package', name: pkg});
         }
         skipUntil = list.end;
@@ -515,7 +569,10 @@ export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 
     merged.enumitem.setlists.push(...enumitem.setlists);
     for (const [name, entry] of enumitem.lists) merged.enumitem.lists.set(name, entry);
     if (enumitem.setlistdepth !== null) merged.enumitem.setlistdepth = enumitem.setlistdepth;
-    for (const [name, entry] of parsed.definitions) merged.definitions.set(name, entry);
+    for (const [name, entry] of parsed.definitions) {
+      if (origin !== 'document' && merged.definitions.get(name)?.origin === 'document') continue;
+      merged.definitions.set(name, entry);
+    }
     for (const [name, entry] of parsed.commands) merged.commands.set(name, entry);
     for (const [name, entry] of parsed.theorems) merged.theorems.set(name, entry);
     for (const [name, entry] of parsed.floats) merged.floats.set(name, entry);
@@ -551,6 +608,93 @@ export function loadEnvironmentDefinitions(source, {readFile = null, maxDepth = 
   return merged;
 }
 
+// Provider priority for environments: a definition owned by the current
+// document/class/style keeps the environment; then an effectively loaded
+// package (document-scoped first load; conditional or grouped package
+// declarations never grant an environment) redefines the kernel; the kernel
+// owns the remaining standard names; anything else is unresolved and stays Raw.
+function effectiveEnvironmentPackages(loaded) {
+  const packages = loaded?.packages ?? [];
+  const configuration = loaded?.packageConfiguration;
+  if (!Array.isArray(configuration?.packages)) return packages;
+  const effective = new Map(configuration.packages.map(entry => [entry.name, entry]));
+  return packages
+    .filter(pkg => (pkg.origin && pkg.origin !== 'document') || effective.has(pkg.name))
+    .map(pkg => {
+      const entry = effective.get(pkg.name);
+      if (!entry || (pkg.origin && pkg.origin !== 'document')) return pkg;
+      return {...pkg, options: entry.loads[0]?.semanticOptions ?? []};
+    });
+}
+
+const AMSREFS_OPTIONS = new Set([
+  'sorted', 'citation-order', 'alphabetic', 'shortalphabetic', 'author-year', 'numeric',
+  'y2k', 'nobysame', 'short-journals', 'short-publishers', 'short-months', 'initials',
+  'abbrev', 'traditional-quotes', 'logical-quotes', 'sorted-cites', 'non-sorted-cites',
+  'non-compressed-cites', 'compressed-cites', 'backrefs', 'lite', 'beta', 'bibtex-style',
+  'msc-links', 'jpa', '?',
+]);
+
+function executableAmsrefs(loaded, pkg) {
+  const entry = loaded?.packageConfiguration?.packages?.find(item => item.name === pkg.name);
+  if (!entry) return true;
+  const options = entry.loads?.[0]?.options ?? entry.options ?? [];
+  if (entry.opaque || entry.loads?.some(load => load.opaque)) return false;
+  return options.every(option => {
+    const key = String(option?.key ?? option?.semantic ?? '').toLowerCase();
+    const semantic = option?.semantic == null ? key : String(option.semantic).toLowerCase();
+    if (option?.value != null || !AMSREFS_OPTIONS.has(key) || !AMSREFS_OPTIONS.has(semantic)) return false;
+    return key !== '' && semantic !== '';
+  });
+}
+
+function executableBiblatex(loaded, pkg) {
+  const entry = loaded?.packageConfiguration?.packages?.find(item => item.name === pkg.name);
+  if (!entry) return true;
+  const options = entry.loads?.[0]?.options ?? [];
+  const placeholder = options.some(option =>
+    option.key === '...' || option.semantic === '...' ||
+    String(option.value ?? '').trim() === '...');
+  const opaque = Boolean(entry.opaque || entry.loads?.some(load => load.opaque));
+  const datamodel = options.some(option =>
+    ['datamodel', 'datamodelfile'].includes(String(option.key ?? option.semantic ?? '').toLowerCase()));
+  return !placeholder && !opaque && !datamodel;
+}
+
+const GLOSSARY_PACKAGE_OPTIONS = new Map([
+  ['glossaries', new Set(['sort=use', 'nonumberlist', 'xindy', 'toc', 'section=section'])],
+  ['glossaries-extra', new Set(['postpunc=;', 'postpunc=none'])],
+]);
+
+function executableGlossary(loaded, pkg) {
+  const entry = loaded?.packageConfiguration?.packages?.find(item => item.name === pkg.name);
+  if (!entry) return true;
+  const options = entry.loads?.[0]?.options ?? [];
+  const placeholder = options.some(option =>
+    option.key === '...' || option.semantic === '...' ||
+    String(option.value ?? '').trim() === '...');
+  const opaque = Boolean(entry.opaque || entry.loads?.some(load => load.opaque));
+  const repeated = (loaded?.packageConfiguration?.repeatedLoads ?? [])
+    .some(repeat => repeat.name === pkg.name && repeat.clash);
+  if (placeholder || opaque || repeated) return false;
+  const allowed = GLOSSARY_PACKAGE_OPTIONS.get(pkg.name);
+  return Boolean(allowed) && options.every(option =>
+    allowed.has(String(option?.semantic ?? option?.raw ?? '').trim()));
+}
+
+function executableAcronym(loaded, pkg) {
+  const entry = loaded?.packageConfiguration?.packages?.find(item => item.name === pkg.name);
+  if (!entry) return true;
+  const options = entry.loads?.[0]?.options ?? [];
+  const placeholder = options.some(option =>
+    option.key === '...' || option.semantic === '...' ||
+    String(option.value ?? '').trim() === '...');
+  const opaque = Boolean(entry.opaque || entry.loads?.some(load => load.opaque));
+  const repeated = (loaded?.packageConfiguration?.repeatedLoads ?? [])
+    .some(repeat => repeat.name === pkg.name && repeat.clash);
+  return !placeholder && !opaque && options.length === 0 && !repeated;
+}
+
 export function environmentOwner(name, loaded) {
   const definition = loaded?.definitions?.get(name);
   if (definition) {
@@ -560,9 +704,35 @@ export function environmentOwner(name, loaded) {
   if (theorem) {
     return {name, owner: 'document', origin: theorem.origin, theorem};
   }
-  if (KERNEL_ENVIRONMENTS.has(name)) return {name, owner: 'kernel'};
-  for (const pkg of loaded?.packages ?? []) {
+  const classes = new Set((loaded?.documentClasses ?? [])
+    .map(entry => String(entry.name ?? '').trim().toLowerCase())
+    .filter(Boolean));
+  const packages = effectiveEnvironmentPackages(loaded);
+  const indexPackages = packages.filter(pkg => INDEX_PACKAGES.has(pkg.name));
+  if (name === 'theindex' && indexPackages.length > 1) {
+    return {name, owner: 'unresolved'};
+  }
+  if (name === 'theindex' && loaded?.packageConfiguration?.ignoredDeclarations
+      ?.some(load => INDEX_PACKAGES.has(load.name))) {
+    return {name, owner: 'unresolved'};
+  }
+  for (const pkg of packages) {
+    const requiredClass = CLASS_SCOPED_PACKAGES.get(pkg.name);
+    if (requiredClass && !classes.has(requiredClass)) continue;
+    if (name === 'theindex' && INDEX_PACKAGES.has(pkg.name)) {
+      const state = indexPackageState(loaded, pkg);
+      if (!state.executable) return {name, owner: 'unresolved'};
+      if (pkg.name === 'index' || pkg.name === 'imakeidx') {
+        if (pkg.name === 'imakeidx' && state.original) continue;
+        return {name, owner: 'package', package: pkg.name};
+      }
+    }
     if (PACKAGE_ENVIRONMENTS.get(pkg.name)?.has(name)) {
+      if (pkg.name === 'biblatex' && !executableBiblatex(loaded, pkg)) continue;
+      if (pkg.name === 'amsrefs' && !executableAmsrefs(loaded, pkg)) continue;
+      if (pkg.name === 'acronym' && !executableAcronym(loaded, pkg)) return {name, owner: 'unresolved'};
+      if ((pkg.name === 'glossaries' || pkg.name === 'glossaries-extra') &&
+          !executableGlossary(loaded, pkg)) return {name, owner: 'unresolved'};
       return {name, owner: 'package', package: pkg.name};
     }
     const optionSets = OPTION_PACKAGE_ENVIRONMENTS.get(pkg.name);
@@ -577,6 +747,16 @@ export function environmentOwner(name, loaded) {
       }
     }
   }
+  for (const [className, environments] of CLASS_ENVIRONMENTS) {
+    if (classes.has(className) && environments.has(name)) {
+      return {name, owner: 'class', className};
+    }
+  }
+  if (name === 'theindex') {
+    const standardClass = [...classes].find(className => INDEX_STANDARD_CLASSES.has(className));
+    if (standardClass) return {name, owner: 'class', className: standardClass};
+  }
+  if (KERNEL_ENVIRONMENTS.has(name)) return {name, owner: 'kernel'};
   return {name, owner: 'unresolved'};
 }
 
@@ -950,4 +1130,4 @@ export const AUDIT_ENVIRONMENTS = new Map([
   ['yellow', {kernel: false, definitionMatters: true}],
 ]);
 
-export {KERNEL_ENVIRONMENTS, PACKAGE_ENVIRONMENTS};
+export {KERNEL_ENVIRONMENTS, PACKAGE_ENVIRONMENTS, CLASS_ENVIRONMENTS, CLASS_SCOPED_PACKAGES};

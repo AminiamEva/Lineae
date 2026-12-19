@@ -273,6 +273,266 @@ export function getCase(id) {
 }
 
 /**
+ * Block 3A step 4 biblatex option/backend cases. Option strings are copied
+ * verbatim from docs/xelatex-documentclass-audit/02-work-breakdown.md.
+ * `P368` and `P276` are handled separately in the acceptance driver (raw
+ * placeholder and availability-gated style).
+ */
+export const STEP4_BIBLATEX_CASES = [
+  { id: 'P100', options: null, backend: 'auto',
+    body: String.raw`Default: \parencite{alpha}. Multi: \parencite{beta}.` },
+  { id: 'P172', options: 'style=alphabetic', backend: 'auto',
+    body: String.raw`Alpha: \parencite{alpha}. Many: \parencite{many}.` },
+  { id: 'P173', options: 'style=authoryear,backend=biber', backend: 'biber',
+    body: String.raw`Alpha: \parencite{alpha}. Many: \parencite{many}.` },
+  { id: 'P217', options: 'style=authortitle,backend=biber', backend: 'biber',
+    body: String.raw`Cite: \parencite{alpha}.` },
+  { id: 'P369', options: 'backend=biber', backend: 'biber',
+    body: String.raw`Alpha: \parencite{alpha}. Multi: \parencite{beta}.` },
+  { id: 'P370',
+    options: 'backend=biber, style=alphabetic, doi=true, isbn=false, url=true, maxbibnames=99, maxalphanames=6, minalphanames=3',
+    backend: 'biber',
+    body: String.raw`Cite: \parencite{alpha}. Many: \parencite{many}.` },
+  { id: 'P371',
+    options: 'backend=biber, style=alphabetic, maxalphanames=5, maxnames=5',
+    backend: 'biber',
+    body: String.raw`Cite: \parencite{alpha}. Many: \parencite{many}.` },
+  { id: 'P372',
+    options: 'backend=biber, style=alphabetic, sorting=nyt', backend: 'biber',
+    body: String.raw`S1: \parencite{sort1}. S2: \parencite{sort2}.` },
+  { id: 'P373',
+    options: 'backend=biber, style=alphabetic, sorting=nyt, giveninits=true, maxbibnames=99, isbn=false, doi=true, url=true, eprint=true',
+    backend: 'biber',
+    body: String.raw`Cite: \parencite{alpha}. Many: \parencite{many}.` },
+  { id: 'P374', options: 'backend=bibtex', backend: 'bibtex',
+    body: String.raw`Cite: \parencite{alpha}.` },
+  { id: 'P375', options: 'bibencoding=auto', backend: 'auto', class: 'ctexart',
+    body: String.raw`中文引用: \parencite{zh}. 混合: \parencite{mix}. English: \parencite{alpha}.` },
+  { id: 'P376', options: 'bibencoding=latin1', backend: 'auto', latin1: true,
+    body: String.raw`Latin: \parencite{latin}.` },
+  { id: 'P377',
+    options: 'maxbibnames=99,sorting=nyt,giveninits=true,maxnames=10,backend=bibtex,block=space',
+    backend: 'bibtex',
+    body: String.raw`Many: \parencite{many}. S1: \parencite{sort1}. S2: \parencite{sort2}.` },
+  { id: 'P378',
+    options: 'maxnames=99, backend=biber, style=numeric, sorting=nyt, giveninits=true',
+    backend: 'biber',
+    body: String.raw`Many: \parencite{many}. Alpha: \parencite{alpha}. S1: \parencite{sort1}. S2: \parencite{sort2}. Beta: \parencite{beta}.` },
+  { id: 'P379',
+    options: 'style=alphabetic, backend=biber, natbib=true, url=false, doi=false, isbn=false, eprint=false, maxbibnames=99',
+    backend: 'biber',
+    body: String.raw`Citep: \citep{alpha}. Many: \citep{many}.` },
+  { id: 'P380', options: 'style=alphabetic,backend=biber', backend: 'biber',
+    body: String.raw`Cite: \parencite{alpha}. Many: \parencite{many}.` },
+  { id: 'P381',
+    options: 'style=alphabetic,backref,url=false,maxnames=10,giveninits,isbn=false',
+    backend: 'biber',
+    body: String.raw`Cite: \parencite{alpha}. Many: \parencite{many}.` },
+  { id: 'P382', options: 'style=numeric,defernumbers,backend=biber', backend: 'biber',
+    body: String.raw`First: \parencite{beta}. Second: \parencite{alpha}.` },
+  { id: 'P383', options: 'style=reading,backend=biber', backend: 'biber',
+    body: String.raw`Cite: \parencite{read}. Many: \parencite{alpha}.` },
+];
+
+/**
+ * Block 3A step 6 biblatex style, tracking, date, data-model, subentry,
+ * reading, draft/debug and numeric/verbose cases. Option strings are copied
+ * verbatim from docs/xelatex-documentclass-audit/03-block-3a.md. The external
+ * acceptance driver attaches assertions and resources for P697-P717.
+ */
+export const STEP6_BIBLATEX_CASES = [
+  { id: 'P688', options: 'style=authortitle-comp,backend=biber', backend: 'biber',
+    body: String.raw`\cite{twoA,twoB,alpha}
+
+\cite[12]{twoA}
+
+\cite{twoA,twoB}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P689', options: 'style=authortitle-ibid,backend=biber', backend: 'biber',
+    body: String.raw`\cite[12]{alpha}
+
+\cite[12]{alpha}
+
+\cite{beta}
+
+\cite{alpha}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P690', options: 'style=authortitle-icomp,backend=biber', backend: 'biber',
+    body: String.raw`\cite{twoA,twoB}
+
+\cite{twoA}
+
+\cite{twoB}
+
+\cite{alpha}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P691', options: 'style=authortitle-tcomp,backend=biber', backend: 'biber',
+    body: String.raw`\cite{twoA,twoB}
+
+\cite{twoA}
+
+\cite{twoB}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P692', options: 'style=authortitle-terse,backend=biber', backend: 'biber',
+    body: String.raw`\cite{twoA}
+
+\cite{twoB}
+
+\cite{alpha}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P693', options: 'style=authortitle-ticomp,backend=biber', backend: 'biber',
+    body: String.raw`\cite{twoA,twoB}
+
+\cite{twoA}
+
+\cite{twoB}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P694', options: 'style=authoryear-comp,backend=biber', backend: 'biber',
+    body: String.raw`\parencite{smithA,smithB,smithC}
+
+\parencite{twoA,twoB}
+
+\parencite{smithC}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P695', options: 'style=authoryear-ibid,backend=biber', backend: 'biber',
+    body: String.raw`\parencite[12]{alpha}
+
+\parencite[12]{alpha}
+
+\parencite{beta}
+
+\parencite{alpha}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P696', options: 'style=authoryear-icomp,backend=biber', backend: 'biber',
+    body: String.raw`\parencite{smithA,smithB,smithC}
+
+\parencite{smithC}
+
+\parencite{twoA,twoB}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P697',
+    options: 'style=authoryear, alldates=short, alldatesusetime=true, alltimes=12h, datezeros=false, dateera=secular, dateeraauto=600, dateuncertain=true, datecirca=true, sorting=none, backend=biber',
+    backend: 'biber',
+    body: String.raw`\parencite{dateTime,dateCirca,dateUncertain,dateEra,dateBCE}
+\nocite{*}
+\printbibliography` },
+  { id: 'P698',
+    options: 'style=authoryear,datamodel=93-nameparts,backend=biber, autolang=hyphen',
+    backend: 'biber',
+    body: String.raw`\parencite{zhparts,alpha,zh,mix}
+\printbibliography` },
+  { id: 'P699',
+    options: 'style=authoryear,datamodel=95-customlists,backend=biber',
+    backend: 'biber',
+    body: String.raw`\parencite{alpha,zh,mix}
+\printbibliography` },
+  { id: 'P700',
+    options: 'style=authoryear,labelnumber,defernumbers,backend=biber',
+    backend: 'biber',
+    body: String.raw`First \parencite{beta}. Second \parencite{alpha}.
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P701',
+    options: 'style=authoryear,sortcites,sorting=ynt,backend=biber',
+    backend: 'biber',
+    body: String.raw`\parencite{sortC,sortA,alpha,sortB}
+\nocite{*}
+\printbibliography` },
+  { id: 'P702', options: 'style=debug,backend=biber', backend: 'biber',
+    body: String.raw`\cite{alpha}
+\parencite[30]{alpha}
+\footcite[see][]{alpha}
+\cite[see][30]{alpha}
+\cites(see)()[30]{alpha}
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P703', options: 'style=draft,backend=biber', backend: 'biber',
+    body: String.raw`\cite{beta,alpha,zh}
+\autocite{mix,gamma}
+\printbibliography` },
+  { id: 'P704',
+    options: 'style=numeric-comp,sorting=nyt, maxnames=8,minnames=8,abbreviate=false,backend=biber, bibencoding=latin1,texencoding=ascii',
+    backend: 'biber',
+    body: String.raw`\parencite{muller,many,alpha,beta}
+\printbibliography` },
+  { id: 'P705', options: 'style=numeric-comp,subentry,backend=biber', backend: 'biber',
+    body: String.raw`\cite{childA,childB,alpha}
+\nocite{setFather,zh,mix}
+\printbibliography` },
+  { id: 'P706', options: 'style=numeric-verb,subentry,backend=biber', backend: 'biber',
+    body: String.raw`\cite{childA,childB,alpha}
+\nocite{setFather,zh,mix}
+\printbibliography` },
+  { id: 'P707',
+    options: 'style=numeric, sorting=none, defernumbers=true, backend=biber',
+    backend: 'biber',
+    body: String.raw`First: \cite{beta}. Second: \cite{alpha}.
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P708', options: 'style=numeric,backend=biber', backend: 'biber',
+    body: String.raw`\cite{beta,alpha,zh,mix}
+\printbibliography` },
+  { id: 'P709', options: 'style=numeric,subentry,backend=biber', backend: 'biber',
+    body: String.raw`\cite{childA,childB,alpha}
+\nocite{setFather,zh,mix}
+\printbibliography` },
+  { id: 'P710', options: 'style=reading,abstract=false,backend=biber', backend: 'biber',
+    body: String.raw`\nocite{read,zh,mix}
+\printbibliography` },
+  { id: 'P711', options: 'style=verbose-ibid,backend=biber', backend: 'biber',
+    body: String.raw`In text: \cite{alpha}. Same: \cite{alpha}. Other: \cite{beta}. Again: \cite{alpha}.
+\newpage Cross page: \cite{alpha}.
+Footnote: \footcite{gamma}. After footnote: \parencite{gamma}.
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P712', options: 'style=verbose-inote,backend=biber', backend: 'biber',
+    body: String.raw`In text: \cite{alpha}. Same: \cite{alpha}. Other: \cite{beta}. Again: \cite{alpha}.
+\newpage Cross page: \cite{alpha}.
+Footnote: \footcite{gamma}. After footnote: \parencite{gamma}.
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P713', options: 'style=verbose-note,backend=biber', backend: 'biber',
+    body: String.raw`In text: \cite{alpha}. Same: \cite{alpha}. Other: \cite{beta}. Again: \cite{alpha}.
+\newpage Cross page: \cite{alpha}.
+Footnote: \footcite{gamma}. After footnote: \parencite{gamma}.
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P714', options: 'style=verbose-trad1,backend=biber', backend: 'biber',
+    body: String.raw`In text: \cite{alpha}. Same: \cite{alpha}. Other: \cite{beta}. Again: \cite{alpha}.
+\newpage Cross page: \cite{alpha}.
+Footnote: \footcite{gamma}. After footnote: \parencite{gamma}.
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P715', options: 'style=verbose-trad2,backend=biber', backend: 'biber',
+    body: String.raw`In text: \cite{alpha}. Same: \cite{alpha}. Other: \cite{beta}. Again: \cite{alpha}.
+\newpage Cross page: \cite{alpha}.
+Footnote: \footcite{gamma}. After footnote: \parencite{gamma}.
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P716', options: 'style=verbose-trad3,backend=biber', backend: 'biber',
+    body: String.raw`In text: \cite{alpha}. Same: \cite{alpha}. Other: \cite{beta}. Again: \cite{alpha}.
+\newpage Cross page: \cite{alpha}.
+Footnote: \footcite{gamma}. After footnote: \parencite{gamma}.
+\nocite{zh,mix}
+\printbibliography` },
+  { id: 'P717', options: 'style=verbose,backend=biber', backend: 'biber',
+    body: String.raw`In text: \cite{alpha}. Same: \cite{alpha}. Other: \cite{beta}. Again: \cite{alpha}.
+\newpage Cross page: \cite{alpha}.
+Footnote: \footcite{gamma}. After footnote: \parencite{gamma}.
+\nocite{zh,mix}
+\printbibliography` },
+];
+
+/**
  * Apply a case through the public Editor API.
  * @param {import('../../../apps/web/bib/index.mjs').BibEditor} editor
  * @param {string} id

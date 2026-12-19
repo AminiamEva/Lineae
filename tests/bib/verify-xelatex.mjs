@@ -26,7 +26,6 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
-  cpSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -45,6 +44,16 @@ const CASES = [
 /** @param {string} file */
 function normalize(text) {
   return text.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').trim();
+}
+
+function copyDirectory(source, target) {
+  mkdirSync(target, { recursive: true });
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const from = join(source, entry.name);
+    const to = join(target, entry.name);
+    if (entry.isDirectory()) copyDirectory(from, to);
+    else copyFileSync(from, to);
+  }
 }
 
 const engine = process.argv.find(arg => arg.startsWith('--engine='))?.slice(9) ?? 'xelatex';
@@ -149,7 +158,7 @@ if (!TOOLS[engine] || (driver === 'latexmk' && !TOOLS.latexmk)) {
       for (const testCase of ACCEPTANCE_CASES) {
         const directory = join(work, 'acceptance', testCase.name);
         mkdirSync(directory, { recursive: true });
-        cpSync(testCase.directory, directory, { recursive: true });
+        copyDirectory(testCase.directory, directory);
         if (testCase.newline === 'crlf') {
           for (const name of ['main.tex', 'refs.bib']) {
             const file = join(directory, name);

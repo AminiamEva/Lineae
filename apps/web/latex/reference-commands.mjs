@@ -11,6 +11,57 @@ const COMMANDS = {
   label:{kind:'label',args:['key'],star:false},
   linelabel:{kind:'label',args:['key'],star:false},
   cite:{kind:'cite',args:['keys'],options:2},
+  citet:{kind:'cite',args:['keys'],options:2},
+  citep:{kind:'cite',args:['keys'],options:2},
+  citealt:{kind:'cite',args:['keys'],options:2},
+  citealp:{kind:'cite',args:['keys'],options:2},
+  Citet:{kind:'cite',args:['keys'],options:2},
+  Citep:{kind:'cite',args:['keys'],options:2},
+  Citealt:{kind:'cite',args:['keys'],options:2},
+  Citealp:{kind:'cite',args:['keys'],options:2},
+  citeauthor:{kind:'cite',args:['keys'],options:2},
+  Citeauthor:{kind:'cite',args:['keys'],options:2},
+  // biblatex citation commands keep their star and up to two optional
+  // arguments per cite; plural forms repeat [pre][post]{keys} groups.
+  parencite:{kind:'cite',args:['keys'],options:2},
+  Parencite:{kind:'cite',args:['keys'],options:2},
+  textcite:{kind:'cite',args:['keys'],options:2},
+  Textcite:{kind:'cite',args:['keys'],options:2},
+  autocite:{kind:'cite',args:['keys'],options:2},
+  Autocite:{kind:'cite',args:['keys'],options:2},
+  footcite:{kind:'cite',args:['keys'],options:2},
+  Footcite:{kind:'cite',args:['keys'],options:2},
+  smartcite:{kind:'cite',args:['keys'],options:2},
+  Smartcite:{kind:'cite',args:['keys'],options:2},
+  supercite:{kind:'cite',args:['keys'],options:2},
+  Supercite:{kind:'cite',args:['keys'],options:2},
+  fullcite:{kind:'cite',args:['keys'],options:2},
+  Fullcite:{kind:'cite',args:['keys'],options:2},
+  citetitle:{kind:'cite',args:['keys'],options:2},
+  Citetitle:{kind:'cite',args:['keys'],options:2},
+  citeurl:{kind:'cite',args:['keys'],options:2},
+  Citeurl:{kind:'cite',args:['keys'],options:2},
+  citedate:{kind:'cite',args:['keys'],options:2},
+  Citedate:{kind:'cite',args:['keys'],options:2},
+  cites:{kind:'cite',args:['keys'],options:2,repeat:true,paren:2},
+  Cites:{kind:'cite',args:['keys'],options:2,repeat:true,paren:2},
+  parencites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  Parencites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  textcites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  Textcites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  autocites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  Autocites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  footcites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  Footcites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  smartcites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  Smartcites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  supercites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  Supercites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  fullcites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  Fullcites:{kind:'cite',args:['keys'],options:2,repeat:true},
+  citeyear:{kind:'cite',args:['keys'],options:2,star:false},
+  citeyearpar:{kind:'cite',args:['keys'],options:2,star:false},
+  citenum:{kind:'cite',args:['keys'],options:2,star:false},
   ref:{kind:'ref',args:['key']},
   pageref:{kind:'ref',args:['key']},
   eqref:{kind:'ref',args:['key'],star:false},
@@ -62,11 +113,16 @@ const COMMANDS = {
   hyperref:{kind:'link',args:['text'],options:1,star:false},
   hyperlink:{kind:'link',args:['text','text'],star:false},
   hypertarget:{kind:'link',args:['text','text'],star:false},
+  // makeidx/index/imakeidx write raw makeindex/xindy entry syntax inside the
+  // required group; the optional argument names the target index.
+  index:{kind:'index',args:['index'],options:1,star:false},
 };
 
 const REFERENCE_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'ref'));
 const LABEL_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'label'));
 const LINK_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'link'));
+const CITE_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'cite'));
+const INDEX_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'index'));
 
 // Balanced braced content without comment stripping: link URLs and names may
 // legitimately contain `%`. Escaped braces never change the balance.
@@ -82,7 +138,7 @@ function rawGroup(source,index) {
 }
 
 function readArg(source,index,type) {
-  const parsed=type==='text' ? rawGroup(source,index) : groupAt(source,index);
+  const parsed=type==='text' || type==='index' ? rawGroup(source,index) : groupAt(source,index);
   if(!parsed) return null;
   if(type==='key') {
     const key=clean(parsed.value);
@@ -96,6 +152,7 @@ function readArg(source,index,type) {
     return {value,keys,from:index+1,to:parsed.end-1,end:parsed.end};
   }
   const value=parsed.value;
+  if(type==='index' && !value.trim()) return null;
   return {value,from:index+1,to:parsed.end-1,end:parsed.end};
 }
 
@@ -115,42 +172,69 @@ export function referenceAt(source,index=0,ranges=null) {
     cursor++;
   }
   cursor=trivia(source,cursor);
-  const options=[];
+  const options=[],args=[],groups=[],parenOptions=[];
   const optionCount=spec.options ?? 0;
-  for(let n=0;n<optionCount;n++) {
-    if(source[cursor]!=='[') break;
-    const option=group(source,cursor,'[',']');
-    if(!option) return null;
-    ranges?.options?.push({from:cursor+1,to:option.end-1});
-    options.push(option.value);
-    cursor=trivia(source,option.end);
+  if(spec.paren) {
+    for(let n=0;n<spec.paren;n++) {
+      cursor=trivia(source,cursor);
+      if(source[cursor]!=='(') break;
+      const option=group(source,cursor,'(',')');
+      if(!option) return null;
+      ranges?.parens?.push({from:cursor+1,to:option.end-1});
+      parenOptions.push(option.value);
+      cursor=trivia(source,option.end);
+    }
   }
-  const args=[];
-  for(const type of spec.args) {
-    const arg=readArg(source,cursor,type);
-    if(!arg) return null;
-    ranges?.args?.push({from:arg.from,to:arg.to});
-    args.push(arg);
-    cursor=trivia(source,arg.end);
+  const readGroup=()=>{
+    const groupOptions=[];
+    for(let n=0;n<optionCount;n++) {
+      if(source[cursor]!=='[') break;
+      const option=group(source,cursor,'[',']');
+      if(!option) return null;
+      ranges?.options?.push({from:cursor+1,to:option.end-1});
+      options.push(option.value);
+      groupOptions.push(option.value);
+      cursor=trivia(source,option.end);
+    }
+    const groupArgs=[];
+    for(const type of spec.args) {
+      const arg=readArg(source,cursor,type);
+      if(!arg) return null;
+      ranges?.args?.push({from:arg.from,to:arg.to});
+      args.push(arg);
+      groupArgs.push(arg);
+      cursor=trivia(source,arg.end);
+    }
+    if(spec.repeat) groups.push({options:groupOptions,args:groupArgs.map(arg=>arg.value)});
+    return groupArgs[0];
+  };
+  if(!readGroup()) return null;
+  if(spec.repeat) while(source[cursor]==='['||source[cursor]==='{') {
+    if(!readGroup()) return null;
   }
-  const first=args[0];
-  const key=spec.args[0]==='keys' ? first.value : first.key ?? first.value;
-  const keys=spec.args[0]==='keys' ? first.value : undefined;
+  const firstArg=args[0];
+  const key=spec.args[0]==='keys' ? firstArg.value : firstArg.key ?? firstArg.value;
+  const keys=spec.args[0]==='keys' ? firstArg.value : undefined;
   return {
     kind:spec.kind,command,key,keys,args:args.map(arg=>arg.value),options,starred,
-    end:args.at(-1).end,keyFrom:first.from,keyTo:first.to,
+    ...(parenOptions.length&&{parenOptions}),
+    ...(spec.repeat&&{groups}),
+    end:args.at(-1).end,keyFrom:firstArg.from,keyTo:firstArg.to,
     sourceCommand:source.slice(index,args.at(-1).end),
   };
 }
 
 export function referenceCommand(attrs,kind='ref') {
   if(kind==='label') return LABEL_COMMANDS.has(attrs.command) ? attrs.command : 'label';
+  if(kind==='cite') return CITE_COMMANDS.has(attrs.command) ? attrs.command : 'cite';
+  if(kind==='index') return INDEX_COMMANDS.has(attrs.command) ? attrs.command : 'index';
   if(kind!=='ref') return kind;
   return REFERENCE_COMMANDS.has(attrs.command)||LINK_COMMANDS.has(attrs.command) ? attrs.command : attrs.equation?'eqref':'ref';
 }
 
-function commandSource(command,starred,options,args) {
+function commandSource(command,starred,options,args,parenOptions=[]) {
   let out='\\'+command+(starred?'*':'');
+  for(const option of parenOptions??[]) out+='('+option+')';
   for(const option of options??[]) out+='['+option+']';
   for(const arg of args??[]) out+='{'+arg+'}';
   return out;
@@ -179,11 +263,13 @@ function keySpelling(raw,value) {
 
 export function serializeReference(attrs,kind='ref') {
   const command=referenceCommand(attrs,kind),saved=attrs.sourceCommand;
-  const ranges={args:[],options:[]};
+  const ranges={args:[],options:[],parens:[]};
   const parsed=typeof saved==='string'?referenceAt(saved,0,ranges):null;
   if(parsed && parsed.end===saved.length && (parsed.kind===kind||(parsed.kind==='link'&&kind==='ref')) &&
       parsed.command===command && parsed.starred===Boolean(attrs.starred)) {
     const args=parsed.args.slice(),options=[...(attrs.options??parsed.options)];
+    const parsedParen=parsed.parenOptions??[];
+    const parenOptions=attrs.parenOptions??parsedParen;
     if(attrs.args&&JSON.stringify(attrs.args)!==JSON.stringify(parsed.args))args.splice(0,args.length,...attrs.args);
     else if(attrs.keys!=null && attrs.keys!==parsed.key)args[0]=attrs.keys;
     else if(attrs.key!=null)args[0]=attrs.key;
@@ -192,16 +278,20 @@ export function serializeReference(attrs,kind='ref') {
       if(command==='hyperref'&&attrs.target!=null&&attrs.target!==(parsed.options[0]??''))options[0]=attrs.target;
       if(command!=='hyperref'&&attrs.target!=null&&attrs.target!==parsed.key)args[0]=attrs.target;
     }
-    if(args.length!==parsed.args.length)return commandSource(command,parsed.starred,options,args);
+    if(args.length!==parsed.args.length||parenOptions.length!==parsedParen.length)
+      return commandSource(command,parsed.starred,options,args,parenOptions);
     const edits=[];
     args.forEach((value,index)=>{
       if(value===parsed.args[index])return;
       const {from,to}=ranges.args[index];
-      edits.push({from,to,value:parsed.kind==='link'?value:keySpelling(saved.slice(from,to),value)});
+      edits.push({from,to,value:parsed.kind==='link'||parsed.kind==='index'?value:keySpelling(saved.slice(from,to),value)});
     });
     ranges.options.forEach(({from,to},index)=>{
       if(index>=options.length)edits.push({from:from-1,to:to+1,value:''});
       else if(options[index]!==parsed.options[index])edits.push({from,to,value:options[index]});
+    });
+    ranges.parens.forEach(({from,to},index)=>{
+      if(parenOptions[index]!==parsedParen[index])edits.push({from,to,value:parenOptions[index]});
     });
     if(options.length>parsed.options.length){
       const at=parsed.keyFrom-1;
@@ -209,7 +299,7 @@ export function serializeReference(attrs,kind='ref') {
     }
     return edits.sort((a,b)=>b.from-a.from).reduce((s,e)=>s.slice(0,e.from)+e.value+s.slice(e.to),saved);
   }
-  return commandSource(command,attrs.starred,attrs.options,attrs.args??[attrs.keys??attrs.key]);
+  return commandSource(command,attrs.starred,attrs.options,attrs.args??[attrs.keys??attrs.key],attrs.parenOptions);
 }
 
 export function serializeHeadingLabel(attrs) {

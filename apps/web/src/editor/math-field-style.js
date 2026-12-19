@@ -27,8 +27,12 @@ export function createFormulaField(editor) {
 // MathLive renders inside a shadow root, so the XeLaTeX Computer Modern faces
 // must be installed in each field rather than inherited from the page.
 const xeFieldStyle = `
-  :host-context([data-paragraph-profile="xelatex"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__mathit { font-family:"Lineae Math Italic 10","Lineae Symbol 10","Lineae Extension 10","KaTeX_Math"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__cmr { font-family:"Lineae Roman 10","Lineae Symbol 10","Lineae Extension 10","KaTeX_Main"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 7","Lineae Symbol 7","Lineae Math Italic 10"; }
+  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 7","Lineae Symbol 7","Lineae Roman 10"; }
   :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] { font-size:66.666667%!important; }
   :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 8","Latin Modern Math"; }
   :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 8","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
@@ -41,6 +45,9 @@ const xeFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
 `;
 const commonFieldStyle = `
+  /* Chromium needs a nonempty editable box to deliver printable input.
+     MathLive clips the keyboard sink so these dimensions do not paint. */
+  .ML__keyboard-sink { min-width:1px; min-height:1px; }
   .ML__focused .ML__focusedPromptBox { outline:1px solid currentColor; }
   .ML__text { font-family: inherit; }
   [data-lineae-script-gap] { margin-right:0 !important; }
@@ -181,6 +188,7 @@ function watchScriptSpacing(field) {
   if (!unmountWired.has(field)) {
     unmountWired.add(field);
     field.addEventListener('unmount', () => {
+      previousRegisters.delete(field);
       const currentRoot = field.shadowRoot;
       if (!currentRoot) return;
       scriptObservers.get(currentRoot)?.disconnect();
@@ -192,6 +200,29 @@ function watchScriptSpacing(field) {
 
 const editorStyles = new WeakMap();
 const installedStyle = new WeakMap();
+const previousRegisters = new WeakMap();
+
+function syncFormulaRegisters(field, engine) {
+  if (!field._mathfield) return;
+  if (engine==='xelatex') {
+    if (previousRegisters.has(field)) return;
+    const registers=field._getOption('registers');
+    previousRegisters.set(field,registers);
+    field._setOptions({registers:{
+      ...registers,
+      lineaeXeFractions:1,
+      fboxsep:registers?.fboxsep??{dimension:3},
+      fboxrule:registers?.fboxrule??{dimension:.4},
+      thinmuskip:{glue:{dimension:3,unit:'mu'}},
+      medmuskip:{glue:{dimension:4,unit:'mu'}},
+      thickmuskip:{glue:{dimension:5,unit:'mu'}},
+    }});
+  } else if (previousRegisters.has(field)) {
+    field._setOptions({registers:previousRegisters.get(field)});
+    previousRegisters.delete(field);
+  }
+}
+
 // All fields belonging to an editor share the same sheet. Installing the Xe
 // ancestor selectors on a Lua manuscript would make ordinary page layout
 // invalidate styles inside thousands of independent math shadow trees.
@@ -201,9 +232,12 @@ export function setFormulaProfile(owner,engine) {
   const style=fieldRules(engine);
   const sheet=editorStyles.get(owner);
   if(sheet)sheet.replaceSync(style);
-  else for(const field of owner.querySelectorAll('math-field')){
-    const fallback=field.shadowRoot?.querySelector('style[data-lineae-field]');
-    if(fallback)fallback.textContent=style;
+  for(const field of owner.querySelectorAll('math-field')){
+    syncFormulaRegisters(field,engine);
+    if(!sheet){
+      const fallback=field.shadowRoot?.querySelector('style[data-lineae-field]');
+      if(fallback)fallback.textContent=style;
+    }
   }
 }
 export function installMathFieldStyle(field, {matchLineHeight = false, profileOwner} = {}) {
@@ -212,6 +246,7 @@ export function installMathFieldStyle(field, {matchLineHeight = false, profileOw
   const doc = field.ownerDocument, Sheet = doc.defaultView?.CSSStyleSheet;
   const owner=profileOwner??field.closest('[data-paragraph-profile],.ProseMirror')??doc;
   const rules=fieldRules(owner.dataset?.paragraphProfile);
+  syncFormulaRegisters(field,owner.dataset?.paragraphProfile);
   if ('adoptedStyleSheets' in root && Sheet?.prototype.replaceSync) {
     let sharedStyle = editorStyles.get(owner);
     if (!sharedStyle) {

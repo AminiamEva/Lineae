@@ -183,6 +183,104 @@ async function checkWrappedSourceTyping(page) {
  await page.locator('[data-source-mode=body]').click();
 }
 
+async function checkTexQuoteLigatures(page) {
+ const body="Because printing is different from typewriting, there are a number of things that you have to do differently when preparing an input file than if you were just typing the document directly. Quotation marks like ``this'' have to be handled specially, as do quotes within quotes: ``\\,`this' is what I just wrote, not `that'\\,''.";
+ const source='\\documentclass{article}\n\\begin{document}\n'+body+'\n\\end{document}\n';
+ await page.locator('#file').setInputFiles({name:'quotes.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ const paragraph=page.locator('.ProseMirror p').filter({hasText:'Because printing'});
+ await paragraph.locator('.tex-quote-ligature').first().waitFor({state:'attached'});
+ await page.evaluate(()=>document.fonts.ready);
+ assert.equal(await paragraph.locator('.tex-paragraph-break').count(),3,'TeX quote widths restore the four-line reference plan');
+ assert.ok(await paragraph.evaluate(p=>Math.abs(p.offsetHeight-4*parseFloat(getComputedStyle(p).lineHeight))<1),
+  'Quote replacements must not add leading to the four reference lines');
+ const quotes=await paragraph.locator('.tex-quote-ligature').evaluateAll(elements=>elements.map(element=>{
+  const glyph=element.dataset.texLigature,probe=document.createElement('span');
+  probe.style.cssText='position:fixed;visibility:hidden;white-space:pre;font:'+getComputedStyle(element).getPropertyValue('--tex-ligature-font');
+  probe.textContent=glyph;document.body.append(probe);
+  const result={source:element.textContent,glyph,content:getComputedStyle(element,'::after').content,
+   fontSize:getComputedStyle(element,'::after').fontSize,
+   actual:element.getBoundingClientRect().width,expected:probe.getBoundingClientRect().width};
+  probe.remove();return result;
+ }));
+ assert.deepEqual(quotes.map(quote=>quote.glyph),['“','”','“','‘','’','‘','’','”']);
+ for(const quote of quotes){
+  assert.notEqual(quote.content,'none','The source range has a visible replacement glyph');
+  assert.ok(parseFloat(quote.fontSize)>0,'Relayout must not inherit the hidden source font size');
+  assert.ok(Math.abs(quote.actual-quote.expected)<0.05,'The visible glyph has the measured TeX advance: '+JSON.stringify(quote));
+ }
+ await page.locator('[data-source-mode=source]').click();
+ assert.equal((await page.locator('.cm-content').innerText()).trimEnd(),source.trimEnd());
+ await page.locator('[data-source-mode=body]').click();
+}
+
+async function checkTexLogoLineBreaks(page) {
+ const body="It is sometimes necessary to prevent \\LaTeX\\ from breaking a line where it might otherwise do so. This may be at a space, as between the ``Mr.''\\ and ``Jones'' in ``Mr.~Jones'', or within a word---especially when the word is a symbol like \\mbox{\\emph{itemnum}} that makes little sense when hyphenated across lines.";
+ const source='\\documentclass{article}\n\\begin{document}\n'+body+'\n\\end{document}\n';
+ await page.locator('#file').setInputFiles({name:'logo-lines.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ const paragraph=page.locator('.ProseMirror p').filter({hasText:'It is sometimes necessary'});
+ await paragraph.locator('[data-text-command="LaTeX"]').waitFor({state:'attached'});
+ await page.evaluate(()=>document.fonts.ready);
+ await page.waitForFunction(()=>document.querySelector('.ProseMirror p[data-tex-paragraph] .tex-paragraph-break'));
+ const lines=await paragraph.evaluate(node=>{
+  const lines=[''],walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
+  for(let current=walker.nextNode();current;current=walker.nextNode()){
+   if(current.nodeType===Node.ELEMENT_NODE){
+    if(current.classList.contains('tex-paragraph-break')||current.tagName==='BR')lines.push('');
+    continue;
+   }
+   if(current.parentElement.closest('.ProseMirror-widget'))continue;
+   lines[lines.length-1]+=current.data;
+  }
+  return lines.map(line=>line.replace(/\s+/g,' ').trim());
+ });
+ assert.equal(lines.length,4,'The reference paragraph has four lines: '+JSON.stringify(lines));
+ for(const [index,ending] of ['where it','and','symbol','lines.'].entries())
+  assert.ok(lines[index].endsWith(ending),'XeLaTeX logo advance determines every line ending: '+JSON.stringify(lines));
+ await page.locator('[data-source-mode=source]').click();
+ assert.equal((await page.locator('.cm-content .cm-line').allTextContents()).join('\n').trimEnd(),source.trimEnd());
+ await page.locator('[data-source-mode=body]').click();
+}
+
+async function checkTexMathAndHyphenLineBreaks(page) {
+ const math="\\LaTeX\\ is good at typesetting mathematical formulas like \\( x-3y + z = 7 \\) or \\( a_{1} > x^{2n} + y^{2n} > x' \\) or \\( \\ip{A}{B} = \\sum_{i} a_{i} b_{i} \\). The spaces you type in a formula are ignored. Remember that a letter like $x$ is a formula when it denotes a mathematical symbol, and it should be typed as one.";
+ const displayed='Mathematical formulas may also be displayed. A displayed formula is one-line long; multiline formulas require special formatting instructions.';
+ const verse="For instead of making\\\\\nThem do \\emph{all} line breaking, \\\\\nIt allows them to put too many words on a line when they'd rather be\nforced to be terse.";
+ const source='\\documentclass{article}\n\\newcommand{\\ip}[2]{(#1, #2)}\n\\begin{document}\n'+math+'\n\n'+displayed+'\n\n\\begin{verse}\n'+verse+'\n\\end{verse}\n\\end{document}\n';
+ await page.locator('#file').setInputFiles({name:'math-and-hyphen-lines.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
+ await page.evaluate(()=>document.fonts.ready);
+ await page.waitForFunction(()=>{
+  const paragraphs=[...document.querySelectorAll('.ProseMirror p[data-tex-paragraph]')];
+  return paragraphs.length===3&&paragraphs.every(paragraph=>paragraph.querySelector('.tex-paragraph-break'));
+ });
+ const paragraphs=page.locator('.ProseMirror p');
+ const readLines=paragraph=>paragraph.evaluate(node=>{
+  const lines=[''],walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
+  for(let current=walker.nextNode();current;current=walker.nextNode()){
+   if(current.nodeType===Node.ELEMENT_NODE){
+    if(current.classList.contains('tex-paragraph-break')||current.tagName==='BR')lines.push('');
+    continue;
+   }
+   if(current.parentElement.closest('.ProseMirror-widget'))continue;
+   lines[lines.length-1]+=current.data;
+  }
+  return lines.map(line=>line.replace(/\s+/g,' ').trim());
+ });
+ const mathLines=await readLines(paragraphs.nth(0));
+ const displayedLines=await readLines(paragraphs.nth(1));
+ assert.ok(displayedLines[0].endsWith('one-'),'An explicit hyphen is a first-pass TeX breakpoint: '+JSON.stringify(displayedLines));
+ assert.equal(await paragraphs.nth(1).locator('.tex-discretionary-hyphen').count(),0,'The existing explicit hyphen is not drawn twice');
+ const verseLines=await readLines(paragraphs.nth(2));
+ assert.ok(verseLines[0].endsWith('making'),'Verse preserves its preceding hard lines: '+JSON.stringify(verseLines));
+ assert.ok(verseLines[1].endsWith('breaking,'),'Verse hard lines remain separate: '+JSON.stringify(verseLines));
+ assert.ok(verseLines[2].endsWith('rather'),'Article verse uses the actual list margins and negative parindent: '+JSON.stringify(verseLines));
+ assert.ok(verseLines[3].startsWith('be forced'),'A verse \\\\ starts a new paragraph with its negative parindent: '+JSON.stringify(verseLines));
+ assert.equal(mathLines.length,4,'XeLaTeX math glue restores the four-line reference plan: '+JSON.stringify(mathLines));
+ assert.ok(mathLines[1].endsWith('The spaces you type in a formula'),'Math boxes have their XeLaTeX advances: '+JSON.stringify(mathLines));
+ await page.locator('[data-source-mode=source]').click();
+ assert.equal((await page.locator('.cm-content .cm-line').allTextContents()).join('\n').trimEnd(),source.trimEnd());
+ await page.locator('[data-source-mode=body]').click();
+}
+
 async function checkPunctuationEndMarks(page) {
  const body=['短段中文','逗号，后面还有文字','长段中文'.repeat(22)+'末尾，','下一段'];
  const source=['\\documentclass{ctexart}','\\begin{document}',body.join('\n\n'),'\\end{document}',''].join('\n');
@@ -238,7 +336,7 @@ async function checkPunctuationEndMarks(page) {
 (async()=>{
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({headless:true});
  try{
- const page=await browser.newPage({viewport:{width:1600,height:1100},locale:'en-US'}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+ const page=await browser.newPage({viewport:{width:1600,height:1100},locale:'en-US'}),errors=[];page.on('pageerror',error=>errors.push(error.stack));page.on('console',message=>{if(message.type()==='error'||message.type()==='warning')console.log('BROWSER-'+message.type().toUpperCase()+' '+message.text());});
  await openXeReference(page,'http://127.0.0.1:'+server.address().port);
  const reference=JSON.parse(await readFile('tests/fixtures/paragraph-layout/xelatex-reference.json','utf8'));
  for(const fixture of reference.cases){
@@ -284,6 +382,21 @@ async function checkPunctuationEndMarks(page) {
  await page.locator('[data-source-mode=body]').click();
  await checkWrappedSourceTyping(page);
  await checkPunctuationEndMarks(page);
+ await checkTexQuoteLigatures(page);
+ await checkTexLogoLineBreaks(page);
+ await checkTexMathAndHyphenLineBreaks(page);
+ // xeCJK's default inter-script glue is breakable even beside inline math.
+ const boundary='\\documentclass[12pt]{article}\n\\usepackage{ctex}\n\\usepackage[textwidth=96pt]{geometry}\n'+
+  '\\begin{document}\n\\noindent 甲乙丙丁甲乙丙和$0.05\\,\\mu\\mathrm{F}$结束。\n\\end{document}\n';
+ await page.locator('#file').setInputFiles({name:'cjk-math-break.tex',mimeType:'text/plain',buffer:Buffer.from(boundary)});
+ const mixed=page.locator('.ProseMirror p').filter({hasText:'甲乙丙和'});
+ await mixed.locator('.tex-paragraph-break').first().waitFor({state:'attached'});
+ assert.equal(await mixed.evaluate(p=>{
+  const range=document.createRange();
+  range.setStart(p,0);
+  range.setEndBefore(p.querySelector('.tex-paragraph-break'));
+  return range.toString().trim();
+ }),'甲乙丙丁甲乙丙和');
  await chooseEngine(page,'lualatex');
  const lua=await browser.newPage();
  await lua.addInitScript(()=>{

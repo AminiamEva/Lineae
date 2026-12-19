@@ -154,3 +154,176 @@ test('newtheorem declarations record the shared counter and printed title', () =
   const command = loadEnvironmentDefinitions('\\newcommand{\\subsect}[2]{x}');
   assert.deepEqual(command.commands.get('subsect').arity, ['2']);
 });
+
+test('step 4 biblatex owns refsection and refsegment only when executable', () => {
+  const loaded = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage[backend=biber,style=alphabetic,doi=true]{biblatex}\n');
+  for (const name of ['refsection', 'refsegment']) {
+    const owner = environmentOwner(name, loaded);
+    assert.equal(owner.owner, 'package', name);
+    assert.equal(owner.package, 'biblatex', name);
+  }
+  const placeholder = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage[...]{biblatex}\n');
+  assert.equal(environmentOwner('refsection', placeholder).owner, 'unresolved');
+  assert.equal(environmentOwner('refsegment', placeholder).owner, 'unresolved');
+  const local = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage[backend=biber]{biblatex}\n' +
+    '\\newenvironment{refsection}[1][]{A}{B}\n');
+  assert.equal(environmentOwner('refsection', local).owner, 'document');
+  assert.equal(environmentOwner('refsegment', local).owner, 'package');
+  const unloaded = loadEnvironmentDefinitions('\\documentclass{article}\n');
+  assert.equal(environmentOwner('refsection', unloaded).owner, 'unresolved');
+});
+
+test('step 8 amsrefs owns bibdiv and biblist only when executable', () => {
+  const loaded = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage[alphabetic,abbrev,lite]{amsrefs}\n');
+  for (const name of ['bibdiv', 'biblist']) {
+    const owner = environmentOwner(name, loaded);
+    assert.equal(owner.owner, 'package', name);
+    assert.equal(owner.package, 'amsrefs', name);
+  }
+  const placeholder = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage[...]{amsrefs}\n');
+  assert.equal(environmentOwner('bibdiv', placeholder).owner, 'unresolved');
+  assert.equal(environmentOwner('biblist', placeholder).owner, 'unresolved');
+  const unknown = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage[unknown-option]{amsrefs}\n');
+  assert.equal(environmentOwner('bibdiv', unknown).owner, 'unresolved');
+  assert.equal(environmentOwner('biblist', unknown).owner, 'unresolved');
+  const local = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage[alphabetic]{amsrefs}\n' +
+    '\\newenvironment{biblist}{A}{B}\n');
+  assert.equal(environmentOwner('biblist', local).owner, 'document');
+  assert.equal(environmentOwner('bibdiv', local).owner, 'package');
+  const unloaded = loadEnvironmentDefinitions('\\documentclass{article}\n');
+  assert.equal(environmentOwner('bibdiv', unloaded).owner, 'unresolved');
+  assert.equal(environmentOwner('biblist', unloaded).owner, 'unresolved');
+});
+
+test('step 9 europasscv environments stay scoped to the europasscv class', () => {
+  const loaded = loadEnvironmentDefinitions(
+    '\\documentclass[english,a4paper]{europasscv}\n\\usepackage{europasscv-bibliography}\n');
+  for (const name of ['europasscv', 'ecvitemize', 'ecvenumerate']) {
+    assert.deepEqual(environmentOwner(name, loaded), {name, owner: 'class', className: 'europasscv'});
+  }
+  for (const source of [
+    '\\documentclass{article}\n\\usepackage{europasscv-bibliography}\n',
+    '\\documentclass{article}\n',
+  ]) {
+    const definitions = loadEnvironmentDefinitions(source);
+    for (const name of ['europasscv', 'ecvitemize', 'ecvenumerate']) {
+      assert.equal(environmentOwner(name, definitions).owner, 'unresolved', name);
+    }
+  }
+  const local = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\newenvironment{europasscv}{A}{B}\n');
+  assert.equal(environmentOwner('europasscv', local).owner, 'document');
+  const classLocal = loadEnvironmentDefinitions(
+    '\\documentclass{europasscv}\n\\newenvironment{ecvitemize}{A}{B}\n');
+  assert.equal(environmentOwner('ecvitemize', classLocal).owner, 'document');
+  assert.equal(environmentOwner('europasscv', classLocal).owner, 'class');
+  const jurabib = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage{jurabib}\n');
+  assert.equal(environmentOwner('bibexample', jurabib).owner, 'unresolved');
+  const localBibexample = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage{jurabib}\n\\newenvironment{bibexample}{A}{B}\n');
+  assert.equal(environmentOwner('bibexample', localBibexample).owner, 'document');
+});
+
+test('step 10 theindex is owned by standard classes or executable index packages', () => {
+  const makeidx = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage{makeidx}\n\\makeindex\n');
+  assert.deepEqual(environmentOwner('theindex', makeidx),
+    {name: 'theindex', owner: 'class', className: 'article'});
+  const plain = loadEnvironmentDefinitions('\\documentclass{report}\n');
+  assert.deepEqual(environmentOwner('theindex', plain),
+    {name: 'theindex', owner: 'class', className: 'report'});
+  const index = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage{index}\n\\newindex{default}{idx}{ind}{Subject Index}\n');
+  assert.deepEqual(environmentOwner('theindex', index),
+    {name: 'theindex', owner: 'package', package: 'index'});
+  const imakeidx = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage[xindy,noautomatic]{imakeidx}\n');
+  assert.deepEqual(environmentOwner('theindex', imakeidx),
+    {name: 'theindex', owner: 'package', package: 'imakeidx'});
+  const original = loadEnvironmentDefinitions(
+    '\\documentclass{book}\n\\usepackage[original]{imakeidx}\n');
+  assert.deepEqual(environmentOwner('theindex', original),
+    {name: 'theindex', owner: 'class', className: 'book'});
+});
+
+test('step 10 theindex stays unresolved for placeholders, bad options, and custom classes', () => {
+  for (const source of [
+    '\\documentclass{article}\n\\usepackage[...]{index}\n',
+    '\\documentclass{article}\n\\usepackage[unknown]{imakeidx}\n',
+    '\\documentclass{article}\n\\usepackage[...]{makeidx}\n',
+    '\\documentclass{memoir}\n\\usepackage{makeidx}\n\\makeindex\n',
+    '\\documentclass{article}\n\\ifdraft\\usepackage{imakeidx}\\fi\n',
+  ]) {
+    const definitions = loadEnvironmentDefinitions(source);
+    assert.equal(environmentOwner('theindex', definitions).owner, 'unresolved', source);
+  }
+  const local = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage{makeidx}\n\\renewenvironment{theindex}{A}{B}\n');
+  assert.equal(environmentOwner('theindex', local).owner, 'document');
+  const imakeidxLocal = loadEnvironmentDefinitions(
+    '\\documentclass{article}\n\\usepackage{imakeidx}\n' +
+    '\\makeatletter\\def\\indexname{Index of Key Terms}\\renewenvironment{theindex}{A}{B}\\makeatother\n');
+  assert.equal(environmentOwner('theindex', imakeidxLocal).owner, 'document');
+});
+
+test('step 13 document definitions override loaded class/style definitions and files beat package defaults', () => {
+  const files = {
+    'report.cls': String.raw`\ProvidesClass{report}
+\newenvironment{theindex}{\begin{theindexfile}}{\end{theindexfile}}
+\newenvironment{theglossary}{G}{G}
+\newenvironment{bibitemlist}{B}{B}
+\newenvironment{bibexample}{C}{D}
+`,
+    'jurabib.sty': String.raw`\ProvidesPackage{jurabib}
+\newenvironment{bibexample}{S}{S}
+`,
+  };
+  const readFile = name => files[name] ?? null;
+
+  const loaded = loadEnvironmentDefinitions(String.raw`\documentclass{report}
+\usepackage{makeidx,glossaries}
+`, {readFile});
+  for (const name of ['theindex', 'theglossary', 'bibitemlist', 'bibexample']) {
+    const owner = environmentOwner(name, loaded);
+    assert.equal(owner.owner, 'document', name);
+    assert.equal(owner.origin, 'report.cls', name);
+  }
+  assert.equal(environmentOwner('theindex', loaded).definition.begin, String.raw`\begin{theindexfile}`);
+  assert.equal(environmentOwner('theglossary', loaded).definition.begin, 'G');
+
+  const style = loadEnvironmentDefinitions(String.raw`\documentclass{article}
+\usepackage{jurabib}
+`, {readFile});
+  assert.equal(environmentOwner('bibexample', style).owner, 'document');
+  assert.equal(environmentOwner('bibexample', style).origin, 'jurabib.sty');
+
+  const local = loadEnvironmentDefinitions(String.raw`\documentclass{report}
+\usepackage{makeidx,glossaries,jurabib}
+\newenvironment{theindex}{LOCAL I}{LOCAL E}
+\renewenvironment{bibexample}{LOCAL B}{LOCAL E}
+`, {readFile});
+  const localIndex = environmentOwner('theindex', local);
+  assert.equal(localIndex.owner, 'document');
+  assert.equal(localIndex.origin, 'document');
+  assert.equal(localIndex.definition.begin, 'LOCAL I');
+  const localExample = environmentOwner('bibexample', local);
+  assert.equal(localExample.owner, 'document');
+  assert.equal(localExample.origin, 'document');
+  assert.equal(localExample.definition.begin, 'LOCAL B');
+  assert.equal(environmentOwner('bibitemlist', local).origin, 'report.cls');
+
+  const fresh = loadEnvironmentDefinitions(String.raw`\documentclass{article}
+\usepackage{jurabib}
+`);
+  for (const name of ['bibexample', 'bibsample', 'citations', 'bibitemlist']) {
+    assert.equal(environmentOwner(name, fresh).owner, 'unresolved', name);
+  }
+});

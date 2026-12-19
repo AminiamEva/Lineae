@@ -78,7 +78,8 @@ const near=(actual,expected,tolerance)=>Math.abs(actual-expected)<=tolerance;
     const expected=(6*0.25)*96/72;
     assert.ok(near(parseFloat(stretched.displayMarginEnd)-parseFloat(reset.displayMarginEnd),
       expected,0.15),'display skip difference '+stretched.displayMarginEnd+' '+reset.displayMarginEnd);
-    assert.equal(parseFloat(stretched.displayMarginStart),0);
+    assert.ok(near(parseFloat(stretched.displayMarginStart),
+      parseFloat(reset.displayMarginStart),0.01));
     assert.ok(parseFloat(stretched.displayMarginEnd)>parseFloat(reset.displayMarginEnd));
 
     await load(source('\\usepackage[indent,skip=3pt plus 1pt minus 1pt]{parskip}\n',

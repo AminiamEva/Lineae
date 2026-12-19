@@ -23,6 +23,18 @@ try {
   // Computer Modern symbol font, fontdimen 8 (num1) at text size.
   // This feeds fraction layout itself, including its struts and nested boxes.
   replaceOnce('num1:[.5,.732,.925]','num1:[.676508,.732,.925]');
+  // XeTeX takes fraction parameters from the fraction's current math style,
+  // not from the smaller numerator/denominator contexts. Its rule thickness
+  // is also absolute across styles. Keep upstream layout for every other
+  // engine; scriptscript num2 comes from CMEX/CM fontdimen measurements.
+  replaceOnce('i=r.metrics,n=new B','i=r.metrics,q=r.getRegister("lineaeXeFractions")===1,n=new B');
+  replaceOnce('l=this.hasBarLine?i.defaultRuleThickness:0',
+    'l=this.hasBarLine?(q?0.04/r.effectiveFontSize:i.defaultRuleThickness):0');
+  replaceOnce('c=n.metrics.num1','c=(q?r:n).metrics.num1');
+  replaceOnce('m=a.metrics.denom1','m=(q?r:a).metrics.denom1');
+  replaceOnce('c=n.metrics.num2','c=q&&r.mathstyle.sizeDelta===-4?0.387464:(q?r:n).metrics.num2');
+  replaceOnce('m=a.metrics.denom2','m=(q?r:a).metrics.denom2');
+  replaceOnce('c=n.metrics.num3','c=(q?r:n).metrics.num3');
   // Hand off the latest shaped ink when the paper has to read geometry
   // before the field's scheduled animation frame. Share the upstream paint
   // callback, including its bounds cache and ResizeObserver bookkeeping.

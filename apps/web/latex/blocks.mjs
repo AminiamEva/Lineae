@@ -15,7 +15,7 @@ import {groupEnd,sourceStructure} from './source-structure.mjs';
 import {parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
 import {parseTableFloat} from './table-floats.mjs';
-import {importTblr,environmentEnd,trivia} from './tblr.mjs';
+import {importTblr,environmentEnd,trivia,group} from './tblr.mjs';
 import {importTabularx,importLongtable,importXtabular,importExtendedTabular,importDelarrayArray,importThreeparttable} from './tabularx.mjs';
 import {importTabu} from './tabu.mjs';
 import {xtabDeclaration,xtabSourceAt} from './xtab-source.mjs';
@@ -32,6 +32,8 @@ import {sidecapConfiguration} from './sidecap.mjs';
 import {lineNumberCommandAt,marginNoteCommandAt} from './line-notes.mjs';
 import {floatrowConfiguration} from './floatrow.mjs';
 import {isColumnBreakSource,parseMulticolumn} from './multicols.mjs';
+import {isAcronymEnvironmentSource,isAcroPrintSource} from './acronyms.mjs';
+import {isGlossaryPrintSource} from './glossaries.mjs';
 
 // TeX skips the endline and following indentation after a control word.
 export const paragraphIndentPrefix = /^\\(noindent|indent)(?![A-Za-z])[ \t]*(?:(?:\r\n?|\n)[ \t]*)?/;
@@ -74,7 +76,7 @@ function delarrayMathNode(source,options){
   const end=environmentEnd(body,open.index+open[0].indexOf('\\begin'),'array');
   if(!end||body.slice(end.end).trim())return null;
   const arraySource=body.slice(open.index,end.end);
-  const node=importDelarrayArray(arraySource,value=>inlineContent(value,false,{colors:options.colors}),
+  const node=importDelarrayArray(arraySource,value=>inlineContent(value,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
     definitions,options.colors);
   if(!node)return null;
   const prefix=source.indexOf(arraySource);
@@ -112,6 +114,184 @@ function locallyDefinedEnvironment(source, definitions) {
   return owner.owner === 'document' ? owner : null;
 }
 
+// Block 3A environments that have no verified structured importer yet stay
+// whole-block Raw. Each step removes only the environment it models; a
+// malformed body or an undocumented local meaning is rejected by that
+// importer and falls back here.
+const SOURCE_ONLY_REFERENCE_ENVIRONMENTS = new Set([
+  'refsection', 'bibexample', 'bibsample',
+  'citations', 'refsegment', 'theglossary',
+  'theindex', 'bibitemlist',
+]);
+function sourceOnlyReferenceEnvironment(source) {
+  const name = /^\s*\\begin\{([^{}\r\n]+)\}/.exec(source)?.[1];
+  return Boolean(name && SOURCE_ONLY_REFERENCE_ENVIRONMENTS.has(name));
+}
+
+function sourceOnlyAcronym(source) {
+  return /^\s*\\begin\{acronym\}/.test(source) ||
+    /^\s*\\printacronyms(?![A-Za-z])/.test(source);
+}
+
+function importAcronymList(source, options) {
+  if (options.engine && options.engine !== 'xelatex') return null;
+  const environment = isAcronymEnvironmentSource(source, options);
+  if (environment) return environment;
+  return isAcroPrintSource(source, options);
+}
+
+function sourceOnlyGlossary(source) {
+  return /^\s*\\(?:printglossaries|printglossary)(?![A-Za-z])/.test(source);
+}
+
+function importGlossaryList(source, options) {
+  if (options.engine && options.engine !== 'xelatex') return null;
+  const list = isGlossaryPrintSource(source, options);
+  if (list) options.glossary?.listNodes?.push(list);
+  return list;
+}
+
+// A theindex environment is structured only when a standard class or an
+// executable index/imakeidx package supplies the environment and every entry
+// is a provable \item whose body parses through the normal inline path. Any
+// generated macro, custom class, local redefinition or unprovable entry stays
+// byte-faithful Raw; no page numbers or sort order are invented here.
+function importTheIndex(source, options) {
+  if (options.engine !== 'xelatex' || !options.environmentDefinitions) return null;
+  const start = source.length - source.trimStart().length;
+  const open = /^\\begin\{theindex\}/.exec(source.slice(start));
+  if (!open) return null;
+  const owner = environmentOwner('theindex', options.environmentDefinitions);
+  const provable = owner.owner === 'class' ||
+    (owner.owner === 'package' && (owner.package === 'index' || owner.package === 'imakeidx'));
+  if (!provable) return null;
+  if ([...sourceStructure(source)].some(token => token.kind === 'invalid')) return null;
+  const close = environmentEnd(source, start, 'theindex');
+  if (!close || source.slice(close.end).trim()) return null;
+  const openEnd = start + open[0].length;
+  if (openEnd > close.start) return null;
+  const body = source.slice(openEnd, close.start);
+  const tokens = [...sourceStructure(body)];
+  if (tokens.some(token => token.kind === 'invalid')) return null;
+  const triviaOnly = value => /^(?:\s|%[^\r\n]*(?:\r\n|\r|\n|$))*$/.test(value);
+  const items = tokens.filter(token => token.topLevel && token.kind === 'command' && token.value === '\\item');
+  if (!items.length) return null;
+  const events = tokens
+    .filter(token => token.topLevel && token.kind === 'command' &&
+      (token.value === '\\item' || token.value === '\\indexspace'))
+    .sort((left, right) => left.index - right.index);
+  if (!triviaOnly(body.slice(0, events[0].index))) return null;
+  for (let index = 0; index < events.length; index += 1) {
+    if (events[index].value !== '\\indexspace') continue;
+    const next = events[index + 1]?.index ?? body.length;
+    if (!triviaOnly(body.slice(events[index].end, next))) return null;
+  }
+  const content = [], records = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const token = items[index];
+    const eventIndex = events.findIndex(event => event.index === token.index);
+    const next = events.slice(eventIndex + 1).find(event => event.index > token.end);
+    const rawEnd = next?.index ?? body.length;
+    const raw = body.slice(token.end, rawEnd);
+    if (raw.startsWith('*') || /^\s*\[/.test(raw)) return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const parsed = inlineContent(trimmed, false, {colors: options.colors, declaration: options.declaration, acronym: options.acronym, glossary: options.glossary});
+    if (!parsed) return null;
+    const leading = raw.match(/^\s*/)[0].length;
+    const trailing = raw.slice(leading).match(/\s*$/)[0].length;
+    const paragraph = {type: 'paragraph', content: parsed};
+    const item = {type: 'listItem', content: [paragraph]};
+    records.push({
+      from: openEnd + token.end + leading,
+      to: openEnd + token.end + raw.length - trailing,
+      index: content.length, count: 1, nodes: [structuredClone(item)], entry: trimmed,
+    });
+    content.push(item);
+  }
+  return {
+    type: 'orderedList',
+    attrs: {
+      latexEnvironment: 'theindex',
+      listVariant: {kind: 'theindex'},
+      customListSource: {source, items: records, count: content.length},
+    },
+    content,
+  };
+}
+
+// biblatex refsection/refsegment are citation scopes, not list markup. The
+// source-backed container keeps the begin/end bytes and records the scope so
+// no citation label, bibliography entry or scope boundary is guessed here.
+// Only an executable biblatex package (or a project definition outside the
+// scope names) can grant these environments; everything else stays Raw.
+const BIBLATEX_SCOPE_ENVIRONMENTS = new Set(['refsection', 'refsegment']);
+function importBiblatexScope(source, options, importChildren) {  if (options.engine !== 'xelatex' || !options.environmentDefinitions) return null;
+  const start = source.length - source.trimStart().length;
+  const open = /^\\begin\{([^{}\r\n]+)\}/.exec(source.slice(start));
+  if (!open || !BIBLATEX_SCOPE_ENVIRONMENTS.has(open[1])) return null;
+  const name = open[1];
+  const owner = environmentOwner(name, options.environmentDefinitions);
+  if (owner.owner !== 'package' || owner.package !== 'biblatex') return null;
+  if ([...sourceStructure(source)].some(token => token.kind === 'invalid')) return null;
+  let cursor = start + open[0].length;
+  const at = trivia(source, cursor);
+  let optionRaw = null, bodyStart = cursor;
+  if (source[at] === '[') {
+    if (name === 'refsegment') return null;
+    const option = group(source, at, '[', ']');
+    if (!option) return null;
+    optionRaw = option.value;
+    bodyStart = option.end;
+  }
+  const close = environmentEnd(source, start, name);
+  if (!close || source.slice(close.end).trim()) return null;
+  if (bodyStart > close.start) return null;
+  const content = [], parts = [];
+  const append = (from, to, layout = true) => {
+    if (!source.slice(from, to).trim()) return;
+    const raw = source.slice(from, to);
+    const nodes = importChildren(raw, options.declaration ?? undefined, options.colors ?? undefined);
+    if (!nodes.length) return;
+    const original = nodes.map(node => node.attrs?.environmentSource
+      ? {type: 'raw', attrs: {source: node.attrs.environmentSource.source}}
+      : structuredClone(node));
+    parts.push({from, to, index: content.length, count: nodes.length, nodes: original,
+      protected: nodes.some(node => node.type === 'raw')});
+    content.push(...nodes);
+  };
+  const body = source.slice(bodyStart, close.start);
+  cursor = bodyStart;
+  for (const token of sourceStructure(body)) {
+    const from = bodyStart + token.index, to = bodyStart + token.end;
+    if (!token.topLevel || from < cursor) continue;
+    if (token.kind === 'blank' || token.value === '\\par') {
+      append(cursor, from); cursor = to;
+    } else if (token.kind === 'displayMath') {
+      append(cursor, from); append(from, to, false); cursor = to;
+    } else if (token.kind === 'begin') {
+      const nestedName = /^\\begin\{([^{}]+)\}$/.exec(token.value)?.[1];
+      const nestedClose = nestedName ? environmentEnd(source, from, nestedName) : null;
+      if (!nestedClose || nestedClose.end > close.start) break;
+      append(cursor, from); append(from, nestedClose.end, false); cursor = nestedClose.end;
+    }
+  }
+  append(cursor, close.start);
+  if (!content.length) content.push({type: 'paragraph'});
+  const optionResources = optionRaw === null ? []
+    : optionRaw.split(',').map(value => value.trim()).filter(Boolean);
+  const scope = {
+    kind: name,
+    localBibliography: name === 'refsection',
+    citationLabels: name === 'refsection' ? 'local' : 'global',
+    optionRaw,
+    resources: optionResources,
+    depth: options.environmentDepth ?? 0,
+  };
+  return {type: 'blockquote', attrs: {latexEnvironment: name,
+    environmentSource: {source, name, scope, parts, count: content.length}}, content};
+}
+
 // Only literal float declarations grant a structural importer. A declaration
 // whose counter, extension or placement is not a literal value stays Raw.
 function declaredFloatTypes(definitions) {
@@ -128,9 +308,19 @@ const opaqueOverlayCommand = text => /^\\(?:backgroundsetup|SetBg[A-Za-z]*|TP[A-
 
 export function inlineContent(text, groups=false, options={}) {
   const declaration = options.declaration ?? null;
+  const acronym = options.acronym ?? null;
+  const glossary = options.glossary ?? null;
+  const acronymSnapshot = acronym?.snapshot?.();
+  const glossarySnapshot = glossary?.snapshot?.();
+  const rollback = () => {
+    acronym?.restore?.(acronymSnapshot);
+    glossary?.restore?.(glossarySnapshot);
+  };
   const parse = (source, state, end = true) => parseInline(source, 0, {
     groups, paragraphEnd: end && options.paragraphEnd, state, base: declaration, colors: options.colors,
     namedSizes, linespread: namedSizes.linespread,
+    ...(acronym && {acronym}),
+    ...(glossary && {glossary}),
     ...(options.track && {track: options.track}),
   });
   let parsed;
@@ -142,16 +332,16 @@ export function inlineContent(text, groups=false, options={}) {
       if (!token.topLevel || token.kind !== 'begin' || token.value !== '\\begin{math}') continue;
       const close = environmentEnd(text, token.index, 'math');
       const prefix = parse(text.slice(cursor, token.index), state, false);
-      if (!close || !prefix) return null;
+      if (!close || !prefix) { rollback(); return null; }
       state = options.track?.end ?? state;
       parsed.push(...prefix, {math: text.slice(token.end, close.start), delimiters: ['math']});
       cursor = close.end;
     }
     const suffix = parse(text.slice(cursor), state);
-    if (!suffix) return null;
+    if (!suffix) { rollback(); return null; }
     parsed.push(...suffix);
   } else parsed = parse(text, declaration);
-  if (!parsed) return null;
+  if (!parsed) { rollback(); return null; }
   function convert(parts, marks = []) {
     return parts.flatMap(part => {
       if (typeof part === 'string') return part ? [{ type: 'text', text: part, marks }] : [];
@@ -164,6 +354,8 @@ export function inlineContent(text, groups=false, options={}) {
           ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')}) }];
       }
       if (part.ref !== undefined) return [{ type: 'ref', attrs: { key: part.ref, ...part.referenceAttrs, ...(part.equation && {equation:true}) } }];
+      if (part.acronym) return [{ type: 'acronym', attrs: part.acronym }];
+      if (part.glossary) return [{ type: 'glossary', attrs: part.glossary }];
       if (part.cite !== undefined) return [{ type: 'cite', attrs: { key: part.cite, ...part.referenceAttrs } }];
       if (part.footnote !== undefined) return [{ type: 'footnote', attrs: {
         text: part.footnote, sourceCommand:part.footnoteSource,
@@ -182,6 +374,7 @@ export function inlineContent(text, groups=false, options={}) {
         } }];
       }
       if (part.label !== undefined) return [{ type: 'label', attrs: { key: part.label, ...part.referenceAttrs } }];
+      if (part.index !== undefined) return [{ type: 'index', attrs: { key: part.index, ...part.referenceAttrs } }];
       if (part.hardBreak) return [{ type: 'hardBreak', ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')}) }];
       if(part.latexStyle){
         const previous=marks.find(mark=>mark.type==='latexStyle');
@@ -205,7 +398,7 @@ export function inlineContent(text, groups=false, options={}) {
       return convert(part.children,current?marks.map(mark=>mark===current?style:mark):[...marks,style]);
     });
   }
-  try { return convert(parsed); } catch { return null; }
+  try { return convert(parsed); } catch { rollback(); return null; }
 }
 
 // The paragraph-start size/series/shape/family and the paragraph-end
@@ -1052,6 +1245,330 @@ function parseAnyListBlock(text,location,customLists,definitions,depth=1) {
     parseCustomListBlock(text,location,customLists,definitions,depth);
 }
 
+// Only the standard classes' thebibliography form is imported: a literal
+// environment, a mandatory braced widest-label argument and top-level \bibitem
+// entries. The body keeps its exact source; only edited item bodies are spliced
+// back. Anything else (including a local/class redefinition) stays Raw.
+function bibliographyInlineSource(source) {
+  let out = '', math = null;
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (char === '\\') {
+      const next = source[i + 1];
+      if (next === '(' && !math) math = 'paren';
+      else if (next === ')' && math === 'paren') math = null;
+      else if (next === ' ' && !math) { out += '\\space '; i++; continue; }
+      out += char + (next ?? '');
+      i++;
+      continue;
+    }
+    if (char === '$' && source[i + 1] !== '$') math = math === 'dollar' ? null : !math ? 'dollar' : math;
+    out += char;
+  }
+  return out;
+}
+
+function bibliographyBodyEnd(source) {
+  let end = source.length;
+  for (;;) {
+    while (end > 0 && /\s/.test(source[end - 1])) end--;
+    if (!end) return 0;
+    const lineStart = Math.max(source.lastIndexOf('\n', end - 1), source.lastIndexOf('\r', end - 1)) + 1;
+    if (/^[ \t]*%/.test(source.slice(lineStart, end))) { end = lineStart; continue; }
+    return end;
+  }
+}
+
+
+// amsrefs direct data: \bib entries are keyval blocks whose values remain
+// source-backed. Unknown keys/types, malformed fields, placeholders and
+// executable TeX the inline model cannot own stay whole-block Raw.
+const AMSREFS_FIELDS = new Set([
+  'author', 'editor', 'translator', 'contribution', 'isbn', 'issn', 'review', 'partial',
+  'accessdate', 'address', 'book', 'booktitle', 'conference', 'copula', 'date', 'doi',
+  'edition', 'eprint', 'fulljournal', 'hyphenation', 'institution', 'journal', 'label',
+  'language', 'name', 'note', 'number', 'organization', 'pages', 'part', 'place',
+  'publisher', 'reprint', 'school', 'series', 'setup', 'status', 'subtitle', 'title',
+  'translation', 'type', 'url', 'volume', 'xref', 'year',
+]);
+const AMSREFS_ENTRY_TYPES = new Set([
+  'article', 'partial', 'contribution', 'book', 'collection.article', 'conference',
+  'innerbook', 'report', 'thesis', 'webpage', 'periodical', 'collection', 'proceedings',
+  'manual', 'miscellaneous', 'misc', 'unpublished', 'proceedings.article', 'techreport',
+  'incollection', 'inproceedings',
+]);
+
+function amsrefsExecutable(definitions) {
+  const owner = environmentOwner('biblist', definitions);
+  return owner.owner === 'package' && owner.package === 'amsrefs';
+}
+
+function amsrefsTrivia(source, index) {
+  const pattern = /(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
+  pattern.lastIndex = index;
+  pattern.exec(source);
+  return pattern.lastIndex;
+}
+
+function amsrefsUnescapedPercent(source) {
+  for (let index = 0; index < source.length; index++) {
+    if (source[index] === '\\') { index++; continue; }
+    if (source[index] === '%') return true;
+  }
+  return false;
+}
+
+function parseAmsrefsFields(source, offset, colors) {
+  const fields = [];
+  let cursor = 0;
+  for (;;) {
+    cursor = amsrefsTrivia(source, cursor);
+    if (cursor >= source.length) break;
+    if (source[cursor] === ',') { cursor++; continue; }
+    const rawName = /^[A-Za-z]+/.exec(source.slice(cursor))?.[0];
+    const name = rawName?.toLowerCase();
+    if (!name || !AMSREFS_FIELDS.has(name)) return null;
+    const fieldFrom = cursor;
+    cursor = amsrefsTrivia(source, cursor + rawName.length);
+    if (source[cursor] !== '=') return null;
+    cursor = amsrefsTrivia(source, cursor + 1);
+    if (source[cursor] !== '{') return null;
+    const end = groupEnd(source, cursor);
+    if (end < 0) return null;
+    const valueFrom = cursor + 1, valueTo = end - 1;
+    const value = source.slice(valueFrom, valueTo);
+    if (amsrefsUnescapedPercent(value)) return null;
+    if (source[amsrefsTrivia(source, end)] === '*') return null;
+    const normalized = value.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim();
+    let content;
+    try { content = inlineContent(normalized, true, {colors}); } catch { return null; }
+    if (!content) return null;
+    const node = {type: 'paragraph', content};
+    fields.push({name, from: offset + fieldFrom, to: offset + end,
+      valueFrom: offset + valueFrom, valueTo: offset + valueTo,
+      rawValue: value, index: fields.length, count: 1, nodes: [structuredClone(node)], node});
+    cursor = end;
+  }
+  return fields;
+}
+
+function parseAmsrefsList(text, customLists, definitions, depth = 1, colors = null) {
+  const open = /^\\begin\{(biblist\*?|thebibliography)}/.exec(text);
+  if (!open) return null;
+  const environment = open[1];
+  if (environment === 'thebibliography') {
+    if (!amsrefsExecutable(definitions)) return null;
+  } else {
+    const owner = environmentOwner('biblist', definitions);
+    if (owner.owner !== 'package' || owner.package !== 'amsrefs') return null;
+  }
+  if ([...sourceStructure(text)].some(token => token.kind === 'invalid')) return null;
+  const close = environmentEnd(text, 0, environment);
+  if (!close || close.end !== text.length) return null;
+  let cursor = open[0].length;
+  let optionRaw = null, setupRaw = null, widest = null;
+  if (environment === 'thebibliography') {
+    cursor = amsrefsTrivia(text, cursor);
+    if (text[cursor] !== '{') return null;
+    const end = groupEnd(text, cursor);
+    if (end < 0) return null;
+    widest = text.slice(cursor + 1, end - 1);
+    if (!widest.trim()) return null;
+    cursor = end;
+  } else {
+    cursor = amsrefsTrivia(text, cursor);
+    if (text[cursor] === '[') {
+      const option = group(text, cursor, '[', ']');
+      if (!option) return null;
+      optionRaw = option.value;
+      cursor = amsrefsTrivia(text, option.end);
+    }
+    if (text[cursor] === '*') {
+      cursor = amsrefsTrivia(text, cursor + 1);
+      if (text[cursor] !== '{') return null;
+      const setupEnd = groupEnd(text, cursor);
+      if (setupEnd < 0) return null;
+      setupRaw = text.slice(cursor + 1, setupEnd - 1);
+      cursor = setupEnd;
+    }
+  }
+  if (cursor > close.start) return null;
+  const body = text.slice(cursor, close.start);
+  const bodyOffset = cursor;
+  const entries = [];
+  let entryCursor = 0;
+  for (const token of sourceStructure(body)) {
+    if (!token.topLevel || token.kind !== 'command' || token.value !== '\\bib') continue;
+    if (amsrefsTrivia(body, entryCursor) !== token.index) return null;
+    let p = token.index + token.value.length;
+    if (body[p] === '*') return null;
+    p = amsrefsTrivia(body, p);
+    if (body[p] !== '{') return null;
+    const keyEnd = groupEnd(body, p);
+    if (keyEnd < 0) return null;
+    const key = body.slice(p + 1, keyEnd - 1);
+    if (!key || /[{}\\%,\s]/.test(key)) return null;
+    p = amsrefsTrivia(body, keyEnd);
+    if (body[p] !== '{') return null;
+    const typeEnd = groupEnd(body, p);
+    if (typeEnd < 0) return null;
+    const type = body.slice(p + 1, typeEnd - 1).trim();
+    if (!AMSREFS_ENTRY_TYPES.has(type)) return null;
+    p = amsrefsTrivia(body, typeEnd);
+    if (body[p] !== '{') return null;
+    const fieldsEnd = groupEnd(body, p);
+    if (fieldsEnd < 0) return null;
+    const fieldsStart = p + 1;
+    const fields = parseAmsrefsFields(body.slice(fieldsStart, fieldsEnd - 1),
+      bodyOffset + fieldsStart, colors);
+    if (!fields) return null;
+    entries.push({key, type, tokenFrom: token.index, entryTo: fieldsEnd,
+      fields, label: fields.find(field => field.name === 'label')?.rawValue ?? null});
+    entryCursor = fieldsEnd;
+  }
+  if (!entries.length) return null;
+  if (amsrefsTrivia(body, entryCursor) !== body.length) return null;
+  const content = [], records = [];
+  for (const entry of entries) {
+    const item = {type: 'listItem', content: entry.fields.length
+      ? entry.fields.map(field => field.node)
+      : [{type: 'paragraph', content: []}]};
+    const fields = entry.fields.map((field, index) => ({
+      name: field.name, from: field.from, to: field.to,
+      valueFrom: field.valueFrom, valueTo: field.valueTo,
+      index, count: 1, nodes: [structuredClone(field.node)],
+    }));
+    records.push({
+      from: bodyOffset + entry.tokenFrom, to: bodyOffset + entry.entryTo,
+      index: content.length, count: 1, nodes: [structuredClone(item)],
+      key: entry.key, type: entry.type, label: entry.label, fields,
+    });
+    content.push(item);
+  }
+  const variant = {kind: 'amsrefs', environment, starred: environment === 'biblist*',
+    ...(widest !== null && {widestLabel: widest}),
+    ...(optionRaw !== null && {optionRaw}),
+    ...(setupRaw !== null && {setupRaw})};
+  return {type: 'orderedList', attrs: {
+    latexEnvironment: environment,
+    ...(widest !== null && {environmentParameters: [widest]}),
+    listVariant: variant,
+    customListSource: {source: text, items: records, count: content.length},
+  }, content};
+}
+
+function importAmsrefsDiv(source, options, importChildren) {
+  if (options.engine !== 'xelatex' || !options.environmentDefinitions) return null;
+  const start = source.length - source.trimStart().length;
+  const open = /^\\begin\{bibdiv}/.exec(source.slice(start));
+  if (!open) return null;
+  const owner = environmentOwner('bibdiv', options.environmentDefinitions);
+  if (owner.owner !== 'package' || owner.package !== 'amsrefs') return null;
+  if ([...sourceStructure(source)].some(token => token.kind === 'invalid')) return null;
+  let bodyStart = trivia(source, start + open[0].length);
+  const close = environmentEnd(source, start, 'bibdiv');
+  if (!close || source.slice(close.end).trim() || bodyStart > close.start) return null;
+  const content = [], parts = [];
+  const append = (from, to) => {
+    if (!source.slice(from, to).trim()) return;
+    const raw = source.slice(from, to);
+    const nodes = importChildren(raw, options.declaration ?? undefined, options.colors ?? undefined);
+    if (!nodes.length) return;
+    parts.push({from, to, index: content.length, count: nodes.length,
+      nodes: nodes.map(compactSnapshot), protected: nodes.some(node => node.type === 'raw')});
+    content.push(...nodes);
+  };
+  let cursor = bodyStart;
+  const body = source.slice(bodyStart, close.start);
+  for (const token of sourceStructure(body)) {
+    const from = bodyStart + token.index, to = bodyStart + token.end;
+    if (!token.topLevel || from < cursor) continue;
+    if (token.kind === 'blank' || token.value === '\\par') {
+      append(cursor, from); cursor = to;
+    } else if (token.kind === 'displayMath') {
+      append(cursor, from); append(from, to); cursor = to;
+    } else if (token.kind === 'begin') {
+      const nestedName = /^\\begin\{([^{}]+)\}$/.exec(token.value)?.[1];
+      const nestedClose = nestedName ? environmentEnd(source, from, nestedName) : null;
+      if (!nestedClose || nestedClose.end > close.start) break;
+      append(cursor, from); append(from, nestedClose.end); cursor = nestedClose.end;
+    }
+  }
+  append(cursor, close.start);
+  if (!content.length) content.push({type: 'paragraph'});
+  return {type: 'blockquote', attrs: {latexEnvironment: 'bibdiv',
+    environmentSource: {source, name: 'bibdiv',
+      scope: {kind: 'bibdiv', depth: options.environmentDepth ?? 0},
+      parts, count: content.length}}, content};
+}
+
+function parseBibliographyBlock(text, location, customLists, definitions, depth = 1) {
+  const open = '\\begin{thebibliography}';
+  const close = '\\end{thebibliography}';
+  if (!text.startsWith(open) || !text.endsWith(close)) return null;
+  if (definitions && environmentOwner('thebibliography', definitions).owner !== 'kernel') return null;
+  const tokens = [...sourceStructure(text)];
+  if (tokens.some(token => token.kind === 'invalid')) return null;
+  let cursor = trivia(text, open.length);
+  if (text[cursor] !== '{') return null;
+  const argEnd = groupEnd(text, cursor);
+  if (argEnd < 0) return null;
+  const widest = text.slice(cursor + 1, argEnd - 1);
+  if (!widest.trim()) return null;
+  const bodyEnd = text.length - close.length;
+  if (bodyEnd < argEnd) return null;
+  const body = text.slice(argEnd, bodyEnd);
+  const bodyTokens = [...sourceStructure(body)];
+  if (bodyTokens.some(token => token.kind === 'invalid')) return null;
+  const items = [];
+  for (const token of bodyTokens) {
+    if (!token.topLevel || token.kind !== 'command' || token.value !== '\\bibitem') continue;
+    let p = token.end, label = null;
+    if (body[p] === '[') {
+      const optionEnd = groupEnd(body, p);
+      if (optionEnd < 0) return null;
+      label = body.slice(p + 1, optionEnd - 1);
+      p = optionEnd;
+    }
+    p = trivia(body, p);
+    if (body[p] !== '{') return null;
+    const keyEnd = groupEnd(body, p);
+    if (keyEnd < 0) return null;
+    const key = body.slice(p + 1, keyEnd - 1);
+    if (!/^[^{}\\%,#\s]+$/.test(key)) return null;
+    items.push({start: token.index, headerEnd: keyEnd, key, label});
+  }
+  if (!items.length) return null;
+  const content = [], records = [];
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    const rawEnd = index + 1 < items.length ? items[index + 1].start : body.length;
+    const trimmedEnd = item.headerEnd + bibliographyBodyEnd(body.slice(item.headerEnd, rawEnd));
+    const itemBody = body.slice(item.headerEnd, trimmedEnd);
+    let parts = itemParts(bibliographyInlineSource(itemBody), location && {
+      ...location, offset: location.offset + argEnd + item.headerEnd,
+      path: [...location.path, content.length],
+    }, customLists, definitions, depth + 1);
+    if (!parts) parts = [rawNode(itemBody.trim())];
+    const node = {type: 'listItem', ...(item.label !== null && {attrs: {itemLabel: item.label}}), content: parts};
+    records.push({
+      from: argEnd + item.headerEnd, to: argEnd + trimmedEnd, index: content.length, count: 1,
+      nodes: [structuredClone(node)], key: item.key, label: item.label,
+    });
+    content.push(node);
+  }
+  return {
+    type: 'orderedList',
+    attrs: {
+      latexEnvironment: 'thebibliography',
+      environmentParameters: [widest],
+      listVariant: {kind: 'thebibliography', widestLabel: widest, labelTemplate: '[\\arabic*]'},
+      customListSource: {source: text, items: records, count: content.length},
+    },
+    content,
+  };
+}
+
 // An inline list shares its paragraph with the surrounding text. The block AST
 // cannot nest a list inside a paragraph, so the whole paragraph becomes one
 // source-backed container: each list item stays an editable list node and the
@@ -1315,7 +1832,21 @@ function importTheorem(block,options) {
 export function importBlock(block, options={}) {
   if((options.environmentDepth??0)>32)return rawNode(block);
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
-    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions})});
+    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions}),
+    ...(options.acronym&&{acronym:options.acronym}),...(options.glossary&&{glossary:options.glossary})});
+  const biblatexScope=importBiblatexScope(block,options,importChildren);
+  if(biblatexScope)return biblatexScope;
+  const amsrefsDiv=importAmsrefsDiv(block,options,importChildren);
+  if(amsrefsDiv)return amsrefsDiv;
+  const theIndex=importTheIndex(block,options);
+  if(theIndex)return theIndex;
+  const acronymList=importAcronymList(block,options);
+  if(acronymList)return acronymList;
+  const glossaryList=importGlossaryList(block,options);
+  if(glossaryList)return glossaryList;
+  if(options.engine==='xelatex'&&sourceOnlyReferenceEnvironment(block))return rawNode(block);
+  if((options.engine==='xelatex'||!options.engine)&&sourceOnlyAcronym(block))return rawNode(block);
+  if((options.engine==='xelatex'||!options.engine)&&sourceOnlyGlossary(block))return rawNode(block);
   const textEnvironment=importTextEnvironment(block,importChildren,options);
   if(textEnvironment)return textEnvironment;
   const theorem=importTheorem(block,options);
@@ -1323,21 +1854,32 @@ export function importBlock(block, options={}) {
   if(options.engine==='xelatex'&&locallyDefinedEnvironment(block,options.environmentDefinitions))return rawNode(block);
   if(options.engine==='xelatex'&&/^\s*\\begin\{tabbing\}/.test(block))
     return options.environmentDefinitions?.definitions?.has('tabbing')?rawNode(block):
-      importTabbing(block,text=>inlineContent(text,false,{colors:options.colors}),options.environmentDefinitions)??rawNode(block);
+      importTabbing(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),options.environmentDefinitions)??rawNode(block);
   const replay=replayParts(block);
   if(replay)return {type:'theoremReplay',attrs:replay};
   const wrapped = unwrapParagraphWrappers(block);
   const text = wrapped.text;
   if (!text) return null;
+  if (options.engine === 'xelatex' && (text.startsWith('\\begin{biblist}') || text.startsWith('\\begin{biblist*}'))) {
+    if (!amsrefsExecutable(options.environmentDefinitions)) return rawNode(block);
+    return parseAmsrefsList(text, null, options.environmentDefinitions, 1, options.colors) ?? rawNode(block);
+  }
+  if (options.engine === 'xelatex' && text.startsWith('\\begin{thebibliography}')) {
+    if (amsrefsExecutable(options.environmentDefinitions)) {
+      return parseAmsrefsList(text, null, options.environmentDefinitions, 1, options.colors) ?? rawNode(block);
+    }
+    const customLists = options.environmentDefinitions ? CUSTOM_LIST_ENVIRONMENTS : null;
+    return parseBibliographyBlock(text, null, customLists, options.environmentDefinitions, 1) ?? rawNode(block);
+  }
   if(standaloneColorDeclaration(text,options.colors))return {type:'layoutCommand',attrs:{command:text}};
   const floatTypes=options.engine==='xelatex'?declaredFloatTypes(options.environmentDefinitions):null;
   if(options.engine==='xelatex'&&/\\begin\{desctabular\}/.test(text)){
-    const table=importDesctabular(block,value=>inlineContent(value,false,{colors:options.colors}),
+    const table=importDesctabular(block,value=>inlineContent(value,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
       options.environmentDefinitions,options.colors,floatTypes);
     if(table)return table;
   }
   if(options.engine==='xelatex'&&/\\begin\{(?:[pBbVv]?Nice(?:Array|Matrix)|NiceTabularX?)\}/.test(text)){
-    const imported=importNiceMatrix(block,value=>inlineContent(value,false,{colors:options.colors}),
+    const imported=importNiceMatrix(block,value=>inlineContent(value,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
       options.environmentDefinitions,options.colors,floatTypes);
     if(imported)return imported;
   }
@@ -1359,8 +1901,14 @@ export function importBlock(block, options={}) {
   if (text === '\\appendix') return {type:'appendixStart'};
   // \backmatter takes no star (memoir.cls:2761); only front/main matter do.
   const matter = /^\\(frontmatter|mainmatter|backmatter)(\*?)$/.exec(text);
-  if (matter && !(matter[2] && matter[1] === 'backmatter'))
+  if (matter && !(matter[2] && matter[1] === 'backmatter')) {
+    const local = options.engine === 'xelatex' ? options.environmentDefinitions?.commands?.get(matter[1]) : null;
+    const body = local?.body.trim() ?? '';
+    const localDeclaration = body ? counterDeclarationAt(body, 0) : null;
+    if (localDeclaration?.to === body.length)
+      return {type:'counterDirective',attrs:{latex:text,expanded:body}};
     return {type:'matterStart',attrs:{matter:matter[1].replace('matter','')||'main', ...(matter[2] && {starred:true})}};
+  }
   if (text === '\\tableofcontents') return { type: 'tableOfContents' };
   if (text === '\\listoffigures') return { type: 'listOfFigures' };
   if (text === '\\listoftables') return { type: 'listOfTables' };
@@ -1404,7 +1952,7 @@ export function importBlock(block, options={}) {
     // A quote that nests a font-declaration environment keeps its bytes through
     // the source-backed container; a plain quote keeps the canonical form.
     if (/\\begin\{(?:small|footnotesize|scriptsize|large|sl|itshape|bfseries|ttfamily|em)\}/.test(quote[1])) {
-      const backed=importTextEnvironment(block,importChildren,{includeQuote:true,documentClass:options.documentClass,declaration:options.declaration??null,environmentDefinitions:options.environmentDefinitions,colors:options.colors});
+      const backed=importTextEnvironment(block,importChildren,{includeQuote:true,documentClass:options.documentClass,declaration:options.declaration??null,environmentDefinitions:options.environmentDefinitions,colors:options.colors,acronym:options.acronym,glossary:options.glossary});
       if(backed)return backed;
     }
     const content = paragraphs(quote[1]);
@@ -1437,7 +1985,7 @@ export function importBlock(block, options={}) {
     options.engine==='xelatex'?options.colors:undefined,0,floatTypes);
   if(tabularx)return tabularx;
   if(options.engine!=='lualatex'&&options.engine!=='pdflatex'){
-    const extended=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors,
+    const extended=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),options.colors,
       options.engine==='xelatex'?options.environmentDefinitions:undefined,options.engine==='xelatex',floatTypes);
     if(extended)return extended;
   }
@@ -1572,10 +2120,10 @@ export function importBlock(block, options={}) {
   const baselineSpace = /^\\vspace\{([1-9]\d{0,3})\\baselineskip\}$/.exec(inline);
   const blankLine = inline === '\\strut{}' || (baselineSpace && Number(baselineSpace[1]));
   const track = {};
-  const content = blankLine ? [] : inlineContent(inline,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors});
-  // A block whose only bytes are comments has no AST content. Keep it Raw so
-  // canonical regeneration preserves the comment instead of dropping it.
-  if (content && !content.length) {
+  const content = blankLine ? [] : inlineContent(inline,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors,acronym:options.acronym,glossary:options.glossary});
+  // A block whose only output is source whitespace has no typeset box. Keep
+  // indented comment-only blocks Raw instead of creating an empty paragraph.
+  if (content && (!content.length || options.engine === 'xelatex' && content.every(node => node.type === 'text' && /^[\t\n\r ]*$/.test(node.text ?? '')))) {
     if (/%/.test(text)) return rawNode(block);
     // Declaration-only lines produce no output in TeX. Keep their bytes as an
     // invisible layout command instead of an empty paragraph. \noindent still
@@ -1653,8 +2201,15 @@ function importSegment(block,options,recordRange) {
     return [inlineParagraph];
   }
   const nodes = [];
-  let cursor = 0, displayEnd = null;
+  let cursor = 0, displayEnd = null, listEnd = null;
   function append(node, mathEnd = null, from = cursor) {
+    if (node?.type === 'paragraph' && listEnd !== null && !node.attrs?.explicitIndent) {
+      // latex.ltx \@endparenv suppresses indentation until a blank line.
+      const gap = block.slice(listEnd, trivia(block,listEnd));
+      if (!Array.from(sourceStructure(gap)).some(token => token.kind === 'blank'))
+        node = {...node,attrs:{...node.attrs,afterTrivlist:true}};
+    }
+    listEnd = null;
     if (node?.type === 'paragraph' && displayEnd !== null) {
       const start = trivia(block,displayEnd);
       const blank = Array.from(sourceStructure(block.slice(displayEnd,start))).some(token => token.kind === 'blank');
@@ -1704,6 +2259,8 @@ function importSegment(block,options,recordRange) {
       const end=closing.end+(block.slice(closing.end).match(/^\s*/)?.[0].length??0);
       const imported=importBlock(block.slice(start,end),options);
       append(imported,imported?.type==='mathBlock'?closing.end:null,start);
+      if(options.engine==='xelatex'&&imported?.type==='blockquote'&&/^(quote|quotation|verse)$/.test(environment))
+        listEnd=closing.end;
       if(imported&&!imported.attrs?.environmentSource&&imported.type!=='raw')recordRange?.(imported,start,end);
       cursor=trivia(block,end);
       if(cursor>end)append(rawNode(block.slice(end,cursor)),displayEnd,end);
@@ -1765,20 +2322,34 @@ export function importBlocks(block, options={}, recordRange) {
   }
   if (Array.from(sourceStructure(block)).some(token => token.kind === 'invalid')) return [rawNode(block)];
   if(xtabDeclaration.test(block.trimStart())&&xtabSourceAt(block)){
-    const rendered=options.engine==='xelatex'&&importXtabular(block,text=>inlineContent(text,false,{colors:options.colors}),
+    const rendered=options.engine==='xelatex'&&importXtabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
       options.environmentDefinitions,options.colors);
     return [rendered||rawNode(block)];
   }
   if(/^\s*\\noindent\s*\\begin\{desctabular\}/.test(block)){
-    const rendered=options.engine==='xelatex'&&importDesctabular(block,text=>inlineContent(text,false,{colors:options.colors}),
+    const rendered=options.engine==='xelatex'&&importDesctabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),
       options.environmentDefinitions,options.colors);
     return [rendered||rawNode(block)];
   }
   const importChildren=(source,declaration,colors)=>importBlocks(source,{groups:true,documentClass:options.documentClass,environmentDepth:(options.environmentDepth??0)+1,declaration,colors,
-    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions})});
+    ...(options.engine==='xelatex'&&{engine:options.engine,environmentDefinitions:options.environmentDefinitions}),
+    ...(options.acronym&&{acronym:options.acronym}),...(options.glossary&&{glossary:options.glossary})});
+  const biblatexScope=importBiblatexScope(block,options,importChildren);
+  if(biblatexScope)return [biblatexScope];
+  const amsrefsDiv=importAmsrefsDiv(block,options,importChildren);
+  if(amsrefsDiv)return [amsrefsDiv];
+  const theIndex=importTheIndex(block,options);
+  if(theIndex)return [theIndex];
+  const acronymList=importAcronymList(block,options);
+  if(acronymList)return [acronymList];
+  const glossaryList=importGlossaryList(block,options);
+  if(glossaryList)return [glossaryList];
+  if(options.engine==='xelatex'&&sourceOnlyReferenceEnvironment(block))return [rawNode(block)];
+  if((options.engine==='xelatex'||!options.engine)&&sourceOnlyAcronym(block))return [rawNode(block)];
+  if((options.engine==='xelatex'||!options.engine)&&sourceOnlyGlossary(block))return [rawNode(block)];
   if(options.engine!=='lualatex'&&options.engine!=='pdflatex'&&/^\s*\\noindent(?![A-Za-z])/.test(block)){
     const floatTypes=options.engine==='xelatex'?declaredFloatTypes(options.environmentDefinitions):null;
-    const table=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors}),options.colors,
+    const table=importExtendedTabular(block,text=>inlineContent(text,false,{colors:options.colors,acronym:options.acronym,glossary:options.glossary}),options.colors,
       options.engine==='xelatex'?options.environmentDefinitions:undefined,options.engine==='xelatex',floatTypes);
     if(table)return [table];
   }
