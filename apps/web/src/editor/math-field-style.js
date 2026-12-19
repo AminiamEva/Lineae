@@ -45,6 +45,9 @@ const xeFieldStyle = `
   :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
 `;
 const commonFieldStyle = `
+  /* Chromium needs a nonempty editable box to deliver printable input.
+     MathLive clips the keyboard sink so these dimensions do not paint. */
+  .ML__keyboard-sink { min-width:1px; min-height:1px; }
   .ML__focused .ML__focusedPromptBox { outline:1px solid currentColor; }
   .ML__text { font-family: inherit; }
   [data-lineae-script-gap] { margin-right:0 !important; }
