@@ -92,6 +92,44 @@ test('resource listeners refresh attached images and clear on project changes',(
   const dispose=assets.onAssetsChanged(()=>changes++);assets.rememberAsset('a.png',new Blob(['a']));assets.clearProjectAssets();
   assert.equal(changes,2);dispose();assets.rememberAsset('b.png',new Blob(['b']));assert.equal(changes,2);assets.clearProjectAssets();
 });
+test('active project images resolve in the editor and standalone attachments return on close',()=>{
+  assets.clearProjectAssets();
+  const standalone=new Blob(['standalone'],{type:'image/png'});
+  assets.rememberAsset('a.png',standalone);
+  const png=new Uint8Array([137,80,78,71]);
+  const plot={id:'plot',path:'figures/a.png',kind:'image',bytes:png,missing:false};
+  const project={files:new Map([
+    ['figures/a.png',plot],
+    ['main.tex',{kind:'tex',path:'main.tex',bytes:new Uint8Array(),missing:false}],
+    ['notes.txt',{kind:'resource',path:'notes.txt',bytes:new Uint8Array(),missing:false}],
+  ])};
+  let changes=0;const dispose=assets.onAssetsChanged(()=>changes++);
+  assets.setProjectAssets(project);
+  assert.equal(changes,1);
+  assert.equal(assets.resolveImageAsset('a.png'),null,'standalone attachments do not leak into the project');
+  const file=assets.resolveImageAsset('figures/a.png');
+  assert.ok(file instanceof File);
+  assert.equal(file.name,'a.png');assert.equal(file.type,'image/png');assert.equal(file.size,png.length);
+  assert.equal(assets.resolveImageAsset('figures/a'),file);
+  assert.equal(assets.resolveImageAsset('notes.txt'),null);
+  assets.setProjectAssets(project);
+  assert.equal(changes,1,'unchanged project files keep the same asset');
+  assert.equal(assets.resolveImageAsset('figures/a.png'),file);
+  plot.bytes=new Uint8Array([1,2]);
+  assets.setProjectAssets(project);
+  assert.equal(changes,2);assert.notEqual(assets.resolveImageAsset('figures/a.png'),file);
+  const local=new Blob(['local'],{type:'image/png'});
+  assets.rememberAsset('local.png',local);
+  project.files.delete('figures/a.png');
+  assets.setProjectAssets(project);
+  assert.equal(assets.resolveImageAsset('figures/a.png'),null,'removed project images stop resolving');
+  assert.equal(assets.resolveImageAsset('local.png'),local,'project-session assets survive a file sync');
+  assets.setProjectAssets(null);
+  assert.equal(assets.resolveImageAsset('figures/a.png'),null);
+  assert.equal(assets.resolveImageAsset('local.png'),null);
+  assert.equal(assets.resolveImageAsset('a.png'),standalone,'standalone attachments return after the project closes');
+  dispose();assets.clearProjectAssets();
+});
 test('subfigures keep their [pos] alignment, {width} and per-subfigure label',()=>{
   const source='\\begin{figure}[htbp]\n\\centering\n'
     +'\\begin{subfigure}[t]{0.48\\textwidth}\n\\centering\n\\includegraphics{a.png}\n\\caption{Left}\n\\label{sub:a}\n\\end{subfigure}\\hfill\n'

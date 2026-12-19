@@ -128,6 +128,8 @@ jobs:
         run: node tests/project-composition-browser.cjs
       - name: File tree interaction regressions
         run: node tests/file-tree-browser.cjs
+      - name: Project image assets
+        run: node tests/project-image-browser.cjs
       - name: Project workspace regressions
         run: node tests/project-browser.cjs
       - name: Project session regressions
