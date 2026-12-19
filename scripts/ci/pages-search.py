@@ -23,9 +23,11 @@ SITEMAP = f"{ORIGIN}/sitemap.xml"
 PAGES = {
     "/homepage/": "app/index.html",
     "/docs/": "app/docs/index.html",
+    "/docs/supported-commands/": "app/docs/supported-commands/index.html",
     "/donate/": "app/donate/index.html",
     "/en/homepage/": "app/index.html",
     "/en/docs/": "app/docs/index.html",
+    "/en/docs/supported-commands/": "app/docs/supported-commands/index.html",
 }
 SETTINGS = Path("app/search")
 NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -115,7 +117,7 @@ def check_page(page, url):
     if page.canonical != [url] or page.meta("og:url") != url:
         raise ValueError(f"canonical and og:url must be {url}")
     route = urlsplit(url).path.removeprefix("/en")
-    if route in ("/homepage/", "/docs/"):
+    if route in ("/homepage/", "/docs/", "/docs/supported-commands/"):
         expected = {"zh-CN": ORIGIN + route, "en": ORIGIN + "/en" + route}
         if expected.get(page.lang) != url or sorted(page.alternates) != sorted(expected.items()):
             raise ValueError(f"wrong language or hreflang links for {url}")
@@ -167,6 +169,8 @@ def digest_file(path):
 def media_source(path):
     if path.parts[0] == "homepage":
         return Path("app", *path.parts[1:])
+    if path.parts[0] == "latex":
+        return str(Path("apps/web") / path)
     if path.parts[0] in {"docs", "donate"}:
         return Path("app", path)
     if path.name == "beian.png":
@@ -190,8 +194,12 @@ def content_state(site, route, source):
         if asset:
             assets.add(asset.relative_to(site))
     translations = [Path("app/src/main.js"), Path("app/src/locales.js")]
-    if route.removeprefix("/en") == "/docs/":
+    if route.removeprefix("/en").startswith("/docs/"):
         translations.append(Path("app/docs/locales.js"))
+        assets.update(Path(name) for name in (
+            "docs/command-search.mjs", "latex/supported-commands.mjs",
+            "latex/command-catalog.mjs", "latex/math-symbols.mjs",
+        ))
     localized = {
         str(path): [(key, value) for key, value in COPY.findall(path.read_text(encoding="utf-8"))
                     if key in page.keys]
@@ -202,7 +210,9 @@ def content_state(site, route, source):
     normalized = " ".join(re.sub(r"<!--.*?-->", "", normalized, flags=re.S).split())
     hashes = {str(path): digest_file(site / path) for path in sorted(assets)}
     fingerprint = sha256(json.dumps([normalized, localized, hashes], sort_keys=True).encode()).hexdigest()
-    sources = [source, "app/registration/footer.html", *map(media_source, sorted(assets))]
+    sources = [source, "app/registration/footer.html", "app/src/site-actions.html", *map(media_source, sorted(assets))]
+    if route.removeprefix("/en") == "/docs/supported-commands/":
+        sources.append("app/docs/index.html")
     if route.startswith("/en/"):
         sources.append("app/search/render-english.py")
     git_date = ["git", "log", "-1", "--format=%cs"]
