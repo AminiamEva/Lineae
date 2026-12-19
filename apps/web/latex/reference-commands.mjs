@@ -118,6 +118,13 @@ const COMMANDS = {
   index:{kind:'index',args:['index'],options:1,star:false},
 };
 
+export function citationCommandSignatures() {
+  return Object.entries(COMMANDS).filter(([, spec]) => spec.kind === 'cite')
+    .map(([name, {star, options, repeat, paren}]) => ({
+      name, star: star !== false, options: options ?? 0, repeat: Boolean(repeat), paren: paren ?? 0,
+    }));
+}
+
 const REFERENCE_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'ref'));
 const LABEL_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'label'));
 const LINK_COMMANDS = new Set(Object.keys(COMMANDS).filter(name => COMMANDS[name].kind === 'link'));

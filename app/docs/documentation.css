@@ -188,3 +188,32 @@ dl.ref dd b{font-weight:700}
   dl.ref{grid-template-columns:minmax(0,1fr);gap:2px}
   dl.ref dt{padding-top:10px}
 }
+
+/* Command lookup and catalogue */
+.command-catalogue{display:block;max-width:880px}
+.command-search{margin:16px 0 26px}
+.command-search label{display:block;margin-bottom:6px;font-weight:600}
+.command-search :is(input,select){
+  max-width:100%;padding:9px 12px;border:1px solid var(--line);
+  border-radius:6px;background:var(--paper);color:var(--ink);font:inherit;
+}
+.command-search input{width:min(100%,420px);font-family:var(--font-mono)}
+.command-search select{margin:6px 0 0 8px}
+.command-search-status{margin-top:8px;color:var(--ink-3);font-size:14px}
+.command-search-status:empty{display:none}
+.command-results{list-style:none;padding:0;margin:0}
+.command-results>li{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
+.command-results p{margin:5px 0}
+.command-title{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap}
+.command-title code{font-size:1em}
+.command-badge,.command-context{font-size:14px;color:var(--ink-3)}
+.command-badge{border:1px solid var(--line);border-radius:4px;padding:0 6px}
+.command-results details{margin-top:6px}
+.command-results summary{cursor:pointer}
+.command-results dl{display:grid;grid-template-columns:minmax(0,1fr) 2fr;gap:4px 12px;padding:6px 0}
+.command-results dd{margin:0}
+@media(max-width:650px){
+  .command-search select{margin-left:0;display:block}
+  .command-results dl{grid-template-columns:1fr}
+  .command-results dd{padding-bottom:8px}
+}
