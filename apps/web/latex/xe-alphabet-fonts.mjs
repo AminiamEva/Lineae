@@ -1,4 +1,4 @@
-import {scientificPackageConfiguration} from './packages.mjs';
+import {packageDeclarations, scientificPackageConfiguration} from './packages.mjs';
 import {scientificMathAlphabets} from './math-symbols.mjs';
 import {sourceStructure} from './source-structure.mjs';
 
@@ -15,16 +15,19 @@ function alphabetProfile(preamble) {
     if (token.kind !== 'command') continue;
     if (token.topLevel && token.value === '\\documentclass')
       article = /^\s*(?:\[\s*10pt\s*\])?\s*\{article\}/.test(preamble.slice(token.end));
-    if (/^\\(?:DeclareMathSizes|setmathfont|boldmath|mathversion)$/.test(token.value)) changesMathStyle = true;
+    if (/^\\(?:DeclareMathSizes|DeclareSymbolFont|SetSymbolFont|setmathfont|boldmath|mathversion)$/.test(token.value))
+      changesMathStyle = true;
   }
   const configuration = scientificPackageConfiguration(preamble);
-  return cachedAlphabets = {preamble, eligible: article && !changesMathStyle,
+  const bmStock = packageDeclarations(preamble).every(load => load.name === 'bm' && !load.opaque && !load.optionsRaw);
+  return cachedAlphabets = {preamble, eligible: article && !changesMathStyle, bmStock,
     commands: scientificMathAlphabets(configuration)};
 }
 
-function fontFile(alphabet) {
+function fontFile(alphabet, style) {
   const name = alphabet?.face?.[alphabet.series];
-  return name === 'rsfs' ? 'rsfs10' : name;
+  if (name !== 'rsfs' && name !== 'cmmib') return name;
+  return name + (style === '\\scriptstyle' ? '7' : style === '\\scriptscriptstyle' ? '5' : '10');
 }
 
 export async function loadXeAlphabetFonts(preamble) {
@@ -39,7 +42,9 @@ export async function loadXeAlphabetFonts(preamble) {
     fontManifest = null;
     return;
   }
-  const files = new Set([...commands.values()].map(fontFile));
+  const files = new Set([...commands.values()].flatMap(alphabet => [
+    fontFile(alphabet), fontFile(alphabet, '\\scriptstyle'), fontFile(alphabet, '\\scriptscriptstyle'),
+  ]));
   await Promise.all([...files].filter(file => Object.hasOwn(fontData, file)).map(file => {
     if (loadedFonts.has(file)) return;
     if (pendingFonts.has(file)) return pendingFonts.get(file);
@@ -56,19 +61,28 @@ export async function loadXeAlphabetFonts(preamble) {
 }
 
 export function verifiedXeAlphabet(latex, preamble, commands) {
-  // The first enabled path covers an isolated alphabet run at the 10pt
-  // article text size. Nested styles and differently sized boxes stay Raw.
-  const atom = /^\s*\\(mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr)\s*\{\s*([A-Za-z]+)\s*\}\s*$/.exec(latex);
+  // This path covers an isolated alphabet run at the 10pt article sizes.
+  // Nested scripts and custom math sizes keep their source.
+  const atom = /^\s*(?:(\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle))\s*)?\\(mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol)\s*\{\s*((?:[A-Za-z]|\\[A-Za-z]+ ?)*)\s*\}\s*$/.exec(latex);
   if (!atom) return null;
-  const [, command, letters] = atom;
+  const [, style, command, letters] = atom;
   const profile = alphabetProfile(preamble);
   if (!profile.eligible) return null;
   const alphabet = (commands ?? profile.commands).get(command);
-  const file = fontFile(alphabet);
+  const boldMath = alphabet?.owner === 'bm';
+  if (boldMath && !profile.bmStock) return null;
+  const file = fontFile(alphabet, style);
   if (alphabet?.scale !== 1 || !loadedFonts.has(file)) return null;
   const font = loadedFonts.get(file);
-  if (![...letters].every(letter => Object.hasOwn(font.glyphs, letter))) return null;
+  if (!hasXeAlphabetGlyphs(font, letters)) return null;
+  if (boldMath) return {command, editorCommand: 'mathnormal', variant: 'normal', ...font};
   const isScript = /(?:scr|rsfs)$/.test(command);
   return {command, editorCommand: isScript ? 'mathscr' : 'mathcal',
     variant: isScript ? 'script' : 'calligraphic', ...font};
+}
+
+export function hasXeAlphabetGlyphs(font, latex) {
+  const tokens = latex.match(/\\[A-Za-z]+ ?|[A-Za-z]/g);
+  return Boolean(tokens?.length && (!font.single || tokens.length === 1) && tokens.join('') === latex &&
+    tokens.every(token => Object.hasOwn(font.glyphs, font.commands?.[token.trim().slice(1)] ?? token)));
 }

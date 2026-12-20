@@ -1,4 +1,4 @@
-"""Build the approved XeLaTeX script fonts from a TeX Live installation."""
+"""Build the approved XeLaTeX mathematical fonts from a TeX Live installation."""
 
 from hashlib import sha256
 import json
@@ -27,6 +27,9 @@ FACES = {
     "BOONDOX-b-calo": "Lineae Script Calligraphic Oblique Reduced Bold",
     "dutchcal-r": "Lineae Script Round Regular",
     "dutchcal-b": "Lineae Script Round Bold",
+    "cmmib5": "Lineae Bold Math Italic Five",
+    "cmmib7": "Lineae Bold Math Italic Seven",
+    "cmmib10": "Lineae Bold Math Italic Ten",
 }
 OUTLINES = {
     "rsfs5.pfb": "b00533850eeb81e23fe8457c9e2c74eceda33aa2eacc03b5527d39dafc98d454",
@@ -36,7 +39,15 @@ OUTLINES = {
     "zxxbw8a.pfb": "9632b43cc7541aedc7e59092e282518ccafc39e4d754411406157c2ef28fcfcf",
     "DutchCalReg.pfb": "94984557727c90b81f586c6e5543bd9b99953bbb2a2dc274d478b633baa2e8e0",
     "DutchCalBold.pfb": "10e7254e88b1d234c2ca638e01d6bcb5de9150cf8a0dc681e999eff998c5d652",
+    "cmmib5.pfb": "8e6ae2dc30a733de40ae65fc83466226027a67419c00f8287d78c9e470b56e1c",
+    "cmmib7.pfb": "a549852af2f5fc02fdd64b0b40ddec91936f61630f130e0e7be8ebc809463cc8",
+    "cmmib10.pfb": "6cecc91b2c53569dc3c8ce12211e2252e80eb5d8709f1f1ddae67cb31c96f6a4",
 }
+GREEK_COMMANDS = (
+    "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho "
+    "sigma tau upsilon phi chi psi omega varepsilon vartheta varpi varrho varsigma varphi"
+).split()
+GREEK_GLYPHS = "αβγδϵζηθικλμνξπρστυϕχψωεϑϖϱςφ"
 
 
 def tex_file(name):
@@ -48,10 +59,10 @@ def convert_slot(form, number):
     return ord(number) if form == "C" else int(number, 8 if form == "O" else 10)
 
 
-def virtual_glyphs(tfm, letters):
+def virtual_glyphs(tfm, slots):
     vf = tex_file(tfm.stem + ".vf")
     if not vf:
-        return {letter: (tfm.stem, ord(letter), 0, 0) for letter in letters}
+        return {letter: (tfm.stem, slot, 0, 0) for letter, slot in slots.items()}
     vpl = subprocess.check_output(["vftovp", vf, str(tfm)], text=True)
     if any(float(scale) != 1 for scale in re.findall(r"\(FONTAT R ([^)]+)\)", vpl)):
         raise ValueError(f"{tfm.name}: unsupported virtual font scale")
@@ -61,7 +72,7 @@ def virtual_glyphs(tfm, letters):
         r"^\(CHARACTER ([COD]) (\S+)\n(.*?)(?=^\(|\Z)", vpl, re.M | re.S
     ):
         letter = chr(convert_slot(form, number))
-        if letter not in letters:
+        if letter not in slots:
             continue
         font, x, y, operations = "0", 0, 0, []
         body = character.split("(MAP\n", 1)[1]
@@ -79,7 +90,7 @@ def virtual_glyphs(tfm, letters):
         if len(operations) != 1:
             raise ValueError(f"{tfm.name} {letter}: expected one drawn glyph")
         glyphs[letter] = operations[0]
-    if glyphs.keys() != set(letters):
+    if glyphs.keys() != slots.keys():
         raise ValueError(f"{tfm.name}: virtual font has missing alphabet slots")
     return glyphs
 
@@ -102,14 +113,19 @@ def load_outline(face, font_map, sources):
 
 def build_face(output, face, name, font_map, sources):
     rsfs = face.startswith("rsfs")
+    bm = face.startswith("cmmib")
     tfm_path = Path(tex_file(face + ".tfm"))
     tfm = TFM(tfm_path)
     letters = string.ascii_uppercase if rsfs else string.ascii_letters
-    slots = set(map(ord, letters))
+    slots = {letter: ord(letter) for letter in letters}
+    if bm:
+        slots.update({letter: index for index, letter in enumerate(GREEK_GLYPHS, start=11)})
+    codes = set(slots.values())
     for rules in (tfm.kerning, tfm.ligatures):
-        if any(left in slots and slots.intersection(right) for left, right in rules.items()):
+        if not bm and any(left in codes and codes.intersection(right) for left, right in rules.items()):
             raise ValueError(f"{face}: the browser path needs alphabet pair shaping")
-    outline_slots = virtual_glyphs(tfm_path, letters)
+    outline_slots = virtual_glyphs(tfm_path, slots)
+    cmap = {ord(letter): letter if letter.isascii() else f"uni{ord(letter):04X}" for letter in slots}
     glyphs, advances, metrics = {}, {}, {}
     advances[".notdef"] = (0, 0)
     glyphs[".notdef"] = T2CharStringPen(0, None).getCharString()
@@ -120,7 +136,7 @@ def build_face(output, face, name, font_map, sources):
         glyph = glyph_set[font["Encoding"][slot]]
         if font["FontMatrix"] != [0.001, 0, 0, 0.001, 0, 0]:
             raise ValueError(f"{base}: unsupported Type 1 FontMatrix")
-        record = tfm.chars[ord(letter)]
+        record = tfm.chars[slots[letter]]
         width = round(record["width"] * UNITS)
         scale = UNITS / 1000
         transform = (scale, 0, slant * scale, scale, x * UNITS, y * UNITS)
@@ -130,8 +146,9 @@ def build_face(output, face, name, font_map, sources):
         glyph.draw(TransformPen(bounds, transform))
         if not bounds.bounds:
             raise ValueError(f"{base}: missing outline for {letter}")
-        glyphs[letter] = pen.getCharString()
-        advances[letter] = width, round(bounds.bounds[0])
+        glyph_name = cmap[ord(letter)]
+        glyphs[glyph_name] = pen.getCharString()
+        advances[glyph_name] = width, round(bounds.bounds[0])
         metrics[letter] = [record.get(key, 0) for key in ("depth", "height", "italic", "width")]
         info = font["FontInfo"]
         notices.update(info[key] for key in ("Copyright", "Notice") if key in info)
@@ -140,7 +157,7 @@ def build_face(output, face, name, font_map, sources):
     builder = FontBuilder(UNITS, isTTF=False)
     builder.font.recalcTimestamp = False
     builder.setupGlyphOrder(list(glyphs))
-    builder.setupCharacterMap({ord(letter): letter for letter in letters})
+    builder.setupCharacterMap(cmap)
     builder.setupCFF(ps_name, {"FullName": name, "FamilyName": name, "Weight": "Regular"}, glyphs, {})
     builder.setupHorizontalMetrics(advances)
     builder.setupHorizontalHeader(ascent=UNITS, descent=-UNITS // 3)
@@ -154,7 +171,11 @@ def build_face(output, face, name, font_map, sources):
     builder.setupPost()
     builder.font["head"].created = builder.font["head"].modified = 3650000000
     builder.save(output / (face + ".otf"))
-    return {"name": name, "glyphs": metrics}
+    result = {"name": name, "glyphs": metrics}
+    if bm:
+        result["commands"] = dict(zip(GREEK_COMMANDS, GREEK_GLYPHS, strict=True))
+        result["single"] = True
+    return result
 
 
 def main(output):

@@ -12,7 +12,7 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
-import {verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+import {hasXeAlphabetGlyphs, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -51,7 +51,7 @@ function mathFieldSource(latex, options) {
   let source = mathEditorSource(latex, options);
   const alphabet = options.alphabet;
   if (alphabet && alphabet.command !== alphabet.editorCommand) {
-    source = source.replace(/^(\s*)\\[A-Za-z]+/, '$1\\' + alphabet.editorCommand);
+    source = source.replace(new RegExp('\\\\' + alphabet.command + '(?![A-Za-z])'), '\\' + alphabet.editorCommand);
   }
   return options.intLimits ? source.replace(integralLimits, '\\$1\\displaylimits') : source;
 }
@@ -770,8 +770,8 @@ export const MathNode = Node.create({
       function documentValue(value) {
         const options=editingOptions();
         if (alphabet && alphabet.command !== alphabet.editorCommand) {
-          value = value.replace(new RegExp('^(\\s*)\\\\' + alphabet.editorCommand + '(?![A-Za-z])'),
-            '$1\\' + alphabet.command);
+          value = value.replace(new RegExp('\\\\' + alphabet.editorCommand + '(?![A-Za-z])'),
+            '\\' + alphabet.command);
         }
         return mathDocumentSource(options.intLimits?value.replace(projectedIntegralLimits,'$1'):value,node.attrs.latex,options);
       }
@@ -876,12 +876,13 @@ export const MathNode = Node.create({
         let alphabetSource = null;
         // Replacing all selected glyphs can drop MathLive's variant.
         // A contiguous replacement still belongs to the author's command.
-        const letters = alphabet && (/^[A-Za-z]+$/.test(value) ? value :
-          new RegExp('^\\\\' + alphabet.editorCommand + '\\{([A-Za-z]+)\\}$').exec(value)?.[1]);
-        if (letters) {
-          const supported = [...letters].every(letter => Object.hasOwn(alphabet.glyphs, letter));
+        const letters = alphabet && (/^(?:[A-Za-z]|\\[A-Za-z]+ ?)+$/.test(value) ? value :
+          new RegExp('^\\s*(?:\\\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)\\s*)?\\\\'
+            + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(value)?.[1]);
+        if (alphabet) {
+          const supported = letters && hasXeAlphabetGlyphs(alphabet, letters);
           alphabetSource = supported
-            ? node.attrs.latex.replace(/(\{\s*)[A-Za-z]+(?=\s*\}\s*$)/, '$1' + letters) : node.attrs.latex;
+            ? node.attrs.latex.replace(/(\{\s*)\S(?:[^{}]*?\S)?(?=\s*\}\s*$)/, '$1' + letters) : node.attrs.latex;
           const shown = mathFieldSource(alphabetSource, editingOptions());
           if (field.value !== shown) {
             assignFieldValue(field, shown, {silenceNotifications:true});
@@ -893,7 +894,7 @@ export const MathNode = Node.create({
             const status = document.querySelector('#status');
             if (status) {
               status.hidden = false;
-              status.textContent = t('此花体没有该字母，请在源码中修改。', 'This alphabet has no glyph for that letter. Edit in Source.');
+              status.textContent = t('此公式的这项更改需要在源码中完成。', 'Make this formula change in Source.');
             }
             return;
           }

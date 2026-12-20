@@ -3304,19 +3304,27 @@ async function openStandalone(file,handle,ask=true,recentId) {
     const loaded=await readStandalone(file);
     const key=await engineStorageKey(file.name,loaded.bytes,handle).catch(()=>null);
     if(!await approveDocumentReplacement(ask))return;
-    if(activeEngine==='xelatex' && /\\math(?:scr|cal|rsfs|bcal|bscr|bfscr)|\\mathbfcal/.test(loaded.text))
-      await loadXeAlphabetFonts(loaded.text);
-    mountStandalone(file,handle,loaded,key,recentId);
+    await mountStandalone(file,handle,loaded,key,recentId);
   } finally {progress.close();progress.remove();}
 }
-function mountStandalone(file,handle,{hadBom,text},key,recentId) {
-  load(text);
+async function mountStandalone(file,handle,{hadBom,text},key,recentId) {
+  let stored, readError=false;
+  try {stored=localStorage.getItem(key);} catch {readError=true;}
+  const choice=['xelatex','lualatex','pdflatex'].includes(stored)?stored:'auto';
+  const previousEngine=activeEngine;
+  if (/\\(?:math(?:scr|cal|rsfs|bcal|bscr|bfscr)|mathbfcal|bm|boldsymbol)(?![A-Za-z])/.test(text)) {
+    const engine=resolveEngine({explicitChoice:forcedEngine()??choice,globalDefault:config.value.typesetting.defaultEngine,
+      source:{path:file.name,text}}).resolvedEngine;
+    if (engine==='xelatex') await loadXeAlphabetFonts(text);
+    if (engine==='xelatex' || activeEngine==='xelatex') activeEngine=engine;
+  }
+  try {load(text);} catch(error) {activeEngine=previousEngine;throw error;}
+  if(activeEngine!==previousEngine) typesetPagination?.setEngine(activeEngine?getTypesettingProfile(activeEngine):null);
   standaloneHadBom=hadBom;
   rememberDocument(file.name,handle,key,recentId);
   fileHandle=handle;filename=file.name;hasSavedFile=true;standaloneKey=key;preferenceError=key?'':t('文档偏好无法保存','Document preference cannot be saved');
-  let stored;
-  try {stored=localStorage.getItem(key);} catch {preferenceError=t('无法读取文档设置','Document settings unavailable');}
-  standaloneChoice=['xelatex','lualatex','pdflatex'].includes(stored)?stored:'auto';
+  if(readError)preferenceError=t('无法读取文档设置','Document settings unavailable');
+  standaloneChoice=choice;
   sourceView.refresh();scheduleEngine();scheduleDesktopTitle();
   startPage?.finish();
 }
@@ -3332,7 +3340,7 @@ async function reloadStandalone(handle){
     const file=await handle.getFile();
     const loaded=await readStandalone(file);
     if(before!==currentDocumentText()||!canLeaveDocument())return;
-    mountStandalone(file,handle,loaded,standaloneKey);
+    await mountStandalone(file,handle,loaded,standaloneKey);
     showStatusNotice(document.querySelector('#status'),t('已重新读取','Reloaded from disk'));
   });
 }

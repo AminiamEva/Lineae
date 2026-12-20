@@ -24,7 +24,7 @@ In a separate load check, each of the 70 preambles was compiled against a minima
 
 P242 compiled with mathtext 1.1 generated from the [CTAN T2 sources](https://ctan.org/tex-archive/macros/latex/contrib/t2). P963 compiled with the document's pbsifont 2001/06/19. P312 loaded the corpus mathe and latexki packages and stopped at the missing German Babel module. The explicit siunitx release selector `[=v2]` selected 2.8e and accepted `binary-units`. The mathalpha oracle checks the difference between options passed before and after load. The registered options can also change when the mathalfa wrapper loads after mathalpha, while the font selected by the first load stays in effect.
 
-## Font provenance for the next step
+## Font provenance
 
 | Asset | Reference | Licensing to verify before reuse |
 | --- | --- | --- |
@@ -33,12 +33,16 @@ P242 compiled with mathtext 1.1 generated from the [CTAN T2 sources](https://cta
 | DutchCal | [Michael Sharpe's ESSTIX13 derivative, 1.0](https://ctan.org/pkg/dutchcal) | The fonts use SIL OFL 1.1 and the support files use LPPL. |
 | URW Chancery | [URWchancal 1](https://ctan.org/pkg/urwchancal) with the TeX Live zapfchan revision 61719 outline `uzcmi8a.pfb` 1.05, URW++ Design & Development (1999) | The [URW Base 35](https://ctan.org/pkg/urw-base35) outline notice specifies GPL terms and a PostScript/PDF document embedding exception. Review the conversion and browser distribution terms separately from the LPPL virtual metrics. |
 
-The approved RSFS, BOONDOX and DutchCal derivatives and their notices live
+The approved RSFS, BOONDOX, DutchCal and [AMSFonts](https://ctan.org/pkg/amsfonts) derivatives and their notices live
 in the web font assets. The generator pins the reviewed Type 1 files by
 SHA-256 and compares the virtual maps and TFM metrics during conversion.
 
 The native oracle verifies all seven configurations from step 2. The
 Chromium fixture checks all converted advances, selection of normal and
-bold faces on a 10pt article, source-preserving letter replacement,
-undo/redo, and Raw fallback when the font cannot load. Nested scripts, the
-bm layout and URW Chancery still need separate verification.
+bold faces on a 10pt article, explicit script and scriptscript sizes,
+source-preserving letter replacement, undo/redo, and Raw fallback when
+fonts fail to load. The bm oracle compares Latin and lowercase Greek
+letters across all three sizes and checks native relation/binary spacing
+and declarations. The browser covers isolated bold glyphs. Nested
+scripts, general bm expressions and declarations remain Raw, as does
+URW Chancery.

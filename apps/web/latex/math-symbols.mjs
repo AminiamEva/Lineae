@@ -66,7 +66,13 @@ export function scientificMathAlphabets(configuration, resolvedPackages = []) {
       set('mathcal', name, dutchcal);
       set('mathbcal', name, dutchcal, 1, 'bold');
     }
-    if (name === 'bm') unresolved(name);
+    if (name === 'bm') {
+      const face = {family: 'cmmib', regular: 'cmmib', bold: null};
+      set('bm', name, face);
+      set('boldsymbol', name, face);
+      set('hm', name);
+      set('heavysymbol', name);
+    }
     const alpha = configuration.mathalpha;
     if (alpha?.owner.index !== load.index) continue;
     if (!alpha.effectiveOptions) { unresolved(name); continue; }

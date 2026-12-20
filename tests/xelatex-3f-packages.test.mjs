@@ -317,6 +317,16 @@ test('the shared oracle collects font, box and page evidence for a mixed-languag
 test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   skip: process.env.LINEAE_XE_ORACLE !== '1',
 }, () => withXeLaTeXOracle(({compile, fonts}) => {
+  const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const latin = upper + upper.toLowerCase();
+  const alphabet = {
+    P017: [['mathscr', upper]],
+    P311: [['mathcal', latin], ['mathbfcal', latin]],
+    P386: [['mathcal', upper], ['mathrsfs', upper]],
+    P408: [['mathcal', latin], ['mathbcal', latin]],
+    P529: [['mathscr', latin], ['mathbfscr', latin]],
+    P530: [['mathcal', upper], ['mathscr', latin], ['mathbfscr', latin]],
+  };
   const examples = [
     ['P017', '\\mathcal{A}+\\mathscr{A}', ['CMSY10', 'rsfs10']],
     ['P046', '\\bm{A}+\\bm{\\alpha}+\\bm{\\times}+\\bm{=}\\bm{\\sum}_{i}', ['CMMIB10', 'CMBSY10']],
@@ -329,8 +339,30 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   for (const [id, formula, expectedFonts] of examples) {
     const {name, optionsRaw} = matrix.packages.find(row => row.id === id);
     const declaration = '\\usepackage' + (optionsRaw === null ? '' : '[' + optionsRaw + ']') + '{' + name + '}';
-    const {status, stdout} = compile(id, makeDocument(['\\listfiles', declaration], ['$' + formula + '$']));
+    const specimen = (alphabet[id] ?? []).flatMap(([command, letters]) =>
+      ['textstyle', 'scriptstyle', 'scriptscriptstyle'].flatMap(style => [...letters].map(letter =>
+        '\\setbox0=\\hbox{$\\' + style + '\\' + command + '{' + letter + '}$}' +
+        '\\typeout{LINEAE-ALPHABET ' + command + ' ' + style + ' ' + letter + ': \\the\\wd0,\\the\\ht0,\\the\\dp0}')));
+    const preamble = ['\\listfiles', declaration, '\\tracinglostchars=3'];
+    if (id === 'P046') {
+      preamble.push('\\DeclareBoldMathCommand{\\Balpha}{\\alpha}', '\\bmdefine\\Bplus{+}');
+      specimen.push(
+        '\\setbox0=\\hbox{$x\\Bplus\\Balpha$}\\typeout{LINEAE-BM-DECLARATION: \\the\\wd0}',
+        '\\setbox0=\\hbox{$x\\bm{=}x$}\\setbox1=\\hbox{$x\\mathrel{\\bm{=}}x$}',
+        '\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-RELATION}\\fi',
+        '\\setbox0=\\hbox{$x\\bm{+}x$}\\setbox1=\\hbox{$x\\mathbin{\\bm{+}}x$}',
+        '\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-BINARY}\\fi',
+      );
+    }
+    const {status, stdout} = compile(id, makeDocument(preamble, [...specimen, '$' + formula + '$']));
     assert.equal(status, 0, stdout);
+    assert.equal([...stdout.matchAll(/^LINEAE-ALPHABET /gm)].length,
+      (alphabet[id] ?? []).reduce((count, [, letters]) => count + 3 * letters.length, 0), id);
+    if (id === 'P046') {
+      assert.match(stdout, /LINEAE-BM-DECLARATION: 26\.71045pt/);
+      assert.match(stdout, /LINEAE-BM-RELATION/);
+      assert.match(stdout, /LINEAE-BM-BINARY/);
+    }
     const pdfFonts = fonts(id);
     assert.equal(pdfFonts.status, 0, pdfFonts.stderr);
     for (const font of expectedFonts) assert.ok(pdfFonts.stdout.includes(font), id + ' ' + font);
