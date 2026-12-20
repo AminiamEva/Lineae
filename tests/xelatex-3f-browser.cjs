@@ -96,6 +96,24 @@ async function verify() {
     }
 
     const editorCommand = name => view.evaluate((node, command) => node.editor.commands[command](), name);
+    await view.evaluate(node => {
+      node.editor.commands.setTextSelection(8);
+      node.editor.view.focus();
+    });
+    const ime = await page.context().newCDPSession(page);
+    await ime.send('Input.imeSetComposition', {text: 'wen', selectionStart: 3, selectionEnd: 3});
+    await page.waitForFunction(() => document.querySelector('.ProseMirror p')?.textContent.includes('Englishwen 中文'));
+    await ime.send('Input.insertText', {text: '文'});
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .firstChild?.text === 'English文 中文 ');
+    const composed = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), initial);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), composed);
+    assert.equal(await editorCommand('undo'), true);
+    await ime.detach();
+
     await view.evaluate(node => node.editor.chain().setTextSelection(8).insertContent(' mixed').run());
     const edited = await snapshot();
     assert.match(edited.content[0].content[0].text, /English mixed 中文/);

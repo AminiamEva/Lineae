@@ -36,6 +36,9 @@ P242 compiled with mathtext 1.1 generated from the [CTAN T2 sources](https://cta
 The approved RSFS, BOONDOX, DutchCal and [AMSFonts](https://ctan.org/pkg/amsfonts) derivatives and their notices live
 in the web font assets. The generator pins the reviewed Type 1 files by
 SHA-256 and compares the virtual maps and TFM metrics during conversion.
+The [current Artifex Z003 outline](https://github.com/ArtifexSoftware/urw-base35-fonts/blob/3c0ba3b5687632dfc66526544a4e811fe0ec0cd9/fonts/Z003-MediumItalic.otf)
+has measurable outline differences in all 26 uppercase letters compared
+with the 1.05 Type 1 font that the P530 reference embeds.
 
 The native oracle verifies all seven configurations from step 2. The
 Chromium fixture checks all converted advances, selection of normal and
