@@ -176,7 +176,7 @@ async function verifyDocumentationPreferences(page) {
         assert.equal(await catalogue.locator('h1').textContent(),title);
         await catalogue.getByRole('combobox').selectOption('');
         await catalogue.getByRole('searchbox').fill('figure');
-        await catalogue.getByText(status, {exact:true}).first().waitFor();
+        await catalogue.locator('.command-results .command-badge').getByText(status, {exact:true}).first().waitFor();
       }
       await catalogue.locator('#langToggle').click();
       await catalogue.locator('[data-language=en]').click();
