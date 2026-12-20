@@ -40,7 +40,7 @@ async function verify() {
         return {file, status: face.status, maximumError};
       }));
     });
-    assert.equal(fontResults.length, 12);
+    assert.equal(fontResults.length, 18);
     for (const face of fontResults) {
       assert.equal(face.status, 'loaded', face.file);
       assert.ok(face.maximumError < 0.02, JSON.stringify(face));
@@ -195,29 +195,37 @@ async function verify() {
         !field.shadowRoot?.querySelector('[style*="Lineae Script"]')));
 
     const bm = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
-      'Latin $\\bm{A}$, Greek $\\boldsymbol{\\alpha}$, relation $x\\bm{=}y$.\n\\end{document}\n';
+      'Latin $\\bm{A}$, Greek $\\boldsymbol{\\alpha}$.\n\n' +
+      'Digit $\\bm{2}$, upper Greek $\\bm{\\Gamma}$, equals $\\bm{=}$, product $\\bm{\\times}$, minus $\\bm{-}$.\n\n' +
+      'Relation $x\\bm{=}y$.\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-symbols.tex', mimeType: 'text/plain', buffer: Buffer.from(bm)});
     await page.waitForFunction(() => {
       const fields = [...document.querySelectorAll('.ProseMirror math-field')];
-      return document.querySelector('.document-page')?.dataset.engine === 'xelatex' &&
-        fields.length === 2 && fields.every(field =>
-        field.shadowRoot?.querySelector('[style*="Lineae Bold Math Italic Ten"]'));
+      return document.querySelector('.document-page')?.dataset.engine === 'xelatex' && fields.length === 7 &&
+        fields.every(field => field.shadowRoot?.querySelector('[style*="Lineae Bold Math"]'));
     });
     const boldFields = page.locator('.ProseMirror math-field');
     const boldAdvances = await boldFields.evaluateAll(fields => fields.map(field => {
-      const glyph = field.shadowRoot.querySelector('[style*="Lineae Bold Math Italic Ten"]');
+      const glyph = field.shadowRoot.querySelector('[style*="Lineae Bold Math"]');
       const style = getComputedStyle(glyph);
-      return {symbol: glyph.textContent, width: (glyph.getBoundingClientRect().width +
+      return {symbol: glyph.textContent, family: style.fontFamily.replace(/"/g, ''),
+        width: (glyph.getBoundingClientRect().width +
         parseFloat(style.marginRight)) / parseFloat(style.fontSize)};
     }));
-    assert.deepEqual(boldAdvances.map(row => row.symbol), ['A', 'α']);
+    assert.deepEqual(boldAdvances.map(row => row.symbol), ['A', 'α', '2', 'Γ', '=', '×', '−']);
+    assert.deepEqual(boldAdvances.map(row => row.family), [
+      ...Array(2).fill('Lineae Bold Math Italic Ten'), ...Array(3).fill('Lineae Bold Math Roman Ten'),
+      ...Array(2).fill('Lineae Bold Math Symbols Ten'),
+    ]);
     assert.ok(Math.abs(boldAdvances[0].width - 0.869440) < 0.004);
     assert.ok(Math.abs(boldAdvances[1].width - 0.760645) < 0.004);
     const originalBold = await snapshot();
-    assert.ok(originalBold.content[0].content.some(node => node.type === 'rawInline' && node.attrs.source === '$x\\bm{=}y$'));
+    assert.ok(originalBold.content[2].content.some(node => node.type === 'rawInline' && node.attrs.source === '$x\\bm{=}y$'));
     const latin = boldFields.nth(0);
     const greek = boldFields.nth(1);
-    for (const [boldField, insertion, expected] of [[latin, 'B', '\\bm{B}'], [greek, '\\beta', '\\boldsymbol{\\beta}']]) {
+    for (const [boldField, insertion, expected] of [
+      [latin, 'B', '\\bm{B}'], [greek, '\\beta', '\\boldsymbol{\\beta}'], [latin, '2', '\\bm{2}'],
+    ]) {
       await boldField.click();
       await boldField.evaluate((node, value) => {
         node.selection = {ranges: [[0, node.lastOffset]], direction: 'forward'};

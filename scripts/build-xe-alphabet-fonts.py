@@ -30,6 +30,12 @@ FACES = {
     "cmmib5": "Lineae Bold Math Italic Five",
     "cmmib7": "Lineae Bold Math Italic Seven",
     "cmmib10": "Lineae Bold Math Italic Ten",
+    "cmbx5": "Lineae Bold Math Roman Five",
+    "cmbx7": "Lineae Bold Math Roman Seven",
+    "cmbx10": "Lineae Bold Math Roman Ten",
+    "cmbsy5": "Lineae Bold Math Symbols Five",
+    "cmbsy7": "Lineae Bold Math Symbols Seven",
+    "cmbsy10": "Lineae Bold Math Symbols Ten",
 }
 OUTLINES = {
     "rsfs5.pfb": "b00533850eeb81e23fe8457c9e2c74eceda33aa2eacc03b5527d39dafc98d454",
@@ -42,12 +48,20 @@ OUTLINES = {
     "cmmib5.pfb": "8e6ae2dc30a733de40ae65fc83466226027a67419c00f8287d78c9e470b56e1c",
     "cmmib7.pfb": "a549852af2f5fc02fdd64b0b40ddec91936f61630f130e0e7be8ebc809463cc8",
     "cmmib10.pfb": "6cecc91b2c53569dc3c8ce12211e2252e80eb5d8709f1f1ddae67cb31c96f6a4",
+    "cmbx5.pfb": "4e99bb2f3ebe368073de2685562f5adf7f43358de406f0d2b4b601ef5f7a566c",
+    "cmbx7.pfb": "5e6cd2a9ac9933dd764c41fcfc5097bf1cb3bf1f697438eb4c344b9510630974",
+    "cmbx10.pfb": "ca41102968b817bf6e8b22fd6de205ca23bf5088218511cce0c8129e1577cb70",
+    "cmbsy5.pfb": "65be796f0db8c0d0b29859a28332aaf0861b931ad25a4c0ef94cbc03d6c44b81",
+    "cmbsy7.pfb": "643914e3072b41564a8e39fbeaa7b9c9c795d71841ce749194c5df2e5bd440d0",
+    "cmbsy10.pfb": "dd42853a466c1c38ca940375ce49bb18ea336299344a80dab4fa0faf145d19db",
 }
 GREEK_COMMANDS = (
     "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho "
     "sigma tau upsilon phi chi psi omega varepsilon vartheta varpi varrho varsigma varphi"
 ).split()
 GREEK_GLYPHS = "αβγδϵζηθικλμνξπρστυϕχψωεϑϖϱςφ"
+ROMAN_GREEK_COMMANDS = "Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega".split()
+ROMAN_GREEK_GLYPHS = "ΓΔΘΛΞΠΣΥΦΨΩ"
 
 
 def tex_file(name):
@@ -113,19 +127,29 @@ def load_outline(face, font_map, sources):
 
 def build_face(output, face, name, font_map, sources):
     rsfs = face.startswith("rsfs")
-    bm = face.startswith("cmmib")
+    bm = face.startswith(("cmmib", "cmbx", "cmbsy"))
     tfm_path = Path(tex_file(face + ".tfm"))
     tfm = TFM(tfm_path)
     letters = string.ascii_uppercase if rsfs else string.ascii_letters
     slots = {letter: ord(letter) for letter in letters}
-    if bm:
+    commands = {}
+    if face.startswith("cmmib"):
         slots.update({letter: index for index, letter in enumerate(GREEK_GLYPHS, start=11)})
+        slots.update({"<": 0x3C, ">": 0x3E, "∂": 0x40})
+        commands = dict(zip(GREEK_COMMANDS, GREEK_GLYPHS, strict=True), partial="∂")
+    elif face.startswith("cmbx"):
+        slots = {glyph: index for index, glyph in enumerate(ROMAN_GREEK_GLYPHS)}
+        slots.update({glyph: ord(glyph) for glyph in string.digits + "+="})
+        commands = dict(zip(ROMAN_GREEK_COMMANDS, ROMAN_GREEK_GLYPHS, strict=True))
+    elif face.startswith("cmbsy"):
+        slots = {"−": 0x00, "×": 0x02, "∞": 0x31}
+        commands = {"times": "×", "infty": "∞"}
     codes = set(slots.values())
     for rules in (tfm.kerning, tfm.ligatures):
         if not bm and any(left in codes and codes.intersection(right) for left, right in rules.items()):
             raise ValueError(f"{face}: the browser path needs alphabet pair shaping")
     outline_slots = virtual_glyphs(tfm_path, slots)
-    cmap = {ord(letter): letter if letter.isascii() else f"uni{ord(letter):04X}" for letter in slots}
+    cmap = {ord(letter): letter if letter in string.ascii_letters else f"uni{ord(letter):04X}" for letter in slots}
     glyphs, advances, metrics = {}, {}, {}
     advances[".notdef"] = (0, 0)
     glyphs[".notdef"] = T2CharStringPen(0, None).getCharString()
@@ -173,8 +197,10 @@ def build_face(output, face, name, font_map, sources):
     builder.save(output / (face + ".otf"))
     result = {"name": name, "glyphs": metrics}
     if bm:
-        result["commands"] = dict(zip(GREEK_COMMANDS, GREEK_GLYPHS, strict=True))
+        result["commands"] = commands
         result["single"] = True
+    if face.startswith("cmbsy"):
+        result["characters"] = {"-": "−"}
     return result
 
 

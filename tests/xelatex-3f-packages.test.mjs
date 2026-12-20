@@ -319,17 +319,26 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
 }, () => withXeLaTeXOracle(({compile, fonts}) => {
   const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const latin = upper + upper.toLowerCase();
+  const metrics = JSON.parse(readFileSync(new URL('../apps/web/assets/fonts/xe-alphabets/metrics.json', import.meta.url)));
+  const boldFamilies = [
+    ['cmmib', latin + '<>'],
+    ['cmbx', '0123456789+='],
+    ['cmbsy', '-'],
+  ];
   const alphabet = {
-    P017: [['mathscr', upper]],
-    P311: [['mathcal', latin], ['mathbfcal', latin]],
-    P386: [['mathcal', upper], ['mathrsfs', upper]],
-    P408: [['mathcal', latin], ['mathbcal', latin]],
-    P529: [['mathscr', latin], ['mathbfscr', latin]],
-    P530: [['mathcal', upper], ['mathscr', latin], ['mathbfscr', latin]],
+    P017: [['mathscr', upper, 'rsfs']],
+    P046: ['bm', 'boldsymbol'].flatMap(command => boldFamilies.map(([face, characters]) =>
+      [command, [...characters, ...Object.keys(metrics[face + '10'].commands).map(name => '\\' + name)], face])),
+    P311: [['mathcal', latin, 'BOONDOX-r-calo'], ['mathbfcal', latin, 'BOONDOX-b-calo']],
+    P386: [['mathcal', upper, 'rsfs'], ['mathrsfs', upper, 'rsfs']],
+    P408: [['mathcal', latin, 'dutchcal-r'], ['mathbcal', latin, 'dutchcal-b']],
+    P529: [['mathscr', latin, 'BOONDOX-r-cal'], ['mathbfscr', latin, 'BOONDOX-b-cal']],
+    P530: [['mathcal', upper, null], ['mathscr', latin, 'BOONDOX-r-cal'], ['mathbfscr', latin, 'BOONDOX-b-cal']],
   };
+  const styles = [['textstyle', 10], ['scriptstyle', 7], ['scriptscriptstyle', 5]];
   const examples = [
     ['P017', '\\mathcal{A}+\\mathscr{A}', ['CMSY10', 'rsfs10']],
-    ['P046', '\\bm{A}+\\bm{\\alpha}+\\bm{\\times}+\\bm{=}\\bm{\\sum}_{i}', ['CMMIB10', 'CMBSY10']],
+    ['P046', '\\bm{A}+\\bm{\\alpha}+\\bm{\\times}+\\bm{=}\\bm{\\sum}_{i}', ['CMMIB10', 'CMBX10', 'CMBSY10']],
     ['P311', '\\mathcal{A}+\\mathbfcal{A}', ['BoondoxCalligraphic-Regular', 'BoondoxCalligraphic-Bold']],
     ['P386', '\\mathcal{A}+\\mathrsfs{A}', ['rsfs10']],
     ['P408', '\\mathcal{Aa}+\\mathbcal{Aa}', ['DutchCalligraphic-Regular', 'DutchCalligraphic-Bold']],
@@ -339,10 +348,22 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   for (const [id, formula, expectedFonts] of examples) {
     const {name, optionsRaw} = matrix.packages.find(row => row.id === id);
     const declaration = '\\usepackage' + (optionsRaw === null ? '' : '[' + optionsRaw + ']') + '{' + name + '}';
-    const specimen = (alphabet[id] ?? []).flatMap(([command, letters]) =>
-      ['textstyle', 'scriptstyle', 'scriptscriptstyle'].flatMap(style => [...letters].map(letter =>
-        '\\setbox0=\\hbox{$\\' + style + '\\' + command + '{' + letter + '}$}' +
-        '\\typeout{LINEAE-ALPHABET ' + command + ' ' + style + ' ' + letter + ': \\the\\wd0,\\the\\ht0,\\the\\dp0}')));
+    const expected = [];
+    const specimen = (alphabet[id] ?? []).flatMap(([command, letters, family]) =>
+      styles.flatMap(([style, size]) => [...letters].map(letter => {
+        const key = command + ' ' + style + ' ' + letter;
+        let dimensions = null;
+        if (family) {
+          const face = metrics[family + size] ?? metrics[family];
+          const glyph = face.commands?.[letter.slice(1)] ?? face.characters?.[letter] ?? letter;
+          const [depth, height, italic, width] = face.glyphs[glyph];
+          // An isolated glyph with negative depth does not extend its enclosing box below the baseline.
+          dimensions = [width + italic, Math.max(height, 0), Math.max(depth, 0)].map(value => value * size);
+        }
+        const index = expected.push({key, dimensions}) - 1;
+        return '\\setbox0=\\hbox{$\\' + style + '\\' + command + '{' + letter + '}$}' +
+          '\\typeout{LINEAE-ALPHABET ' + index + ': \\the\\wd0,\\the\\ht0,\\the\\dp0}';
+      })));
     const preamble = ['\\listfiles', declaration, '\\tracinglostchars=3'];
     if (id === 'P046') {
       preamble.push('\\DeclareBoldMathCommand{\\Balpha}{\\alpha}', '\\bmdefine\\Bplus{+}');
@@ -356,8 +377,16 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
     }
     const {status, stdout} = compile(id, makeDocument(preamble, [...specimen, '$' + formula + '$']));
     assert.equal(status, 0, stdout);
-    assert.equal([...stdout.matchAll(/^LINEAE-ALPHABET /gm)].length,
-      (alphabet[id] ?? []).reduce((count, [, letters]) => count + 3 * letters.length, 0), id);
+    const boxes = [...stdout.matchAll(/^LINEAE-ALPHABET (\d+): (-?[\d.]+)pt,(-?[\d.]+)pt,(-?[\d.]+)pt/gm)];
+    assert.equal(boxes.length, expected.length, id);
+    for (const [index, [, number, ...measured]] of boxes.entries()) {
+      assert.equal(Number(number), index, id);
+      const {key, dimensions} = expected[index];
+      if (dimensions) for (const [dimension, actual] of measured.map(Number).entries()) {
+        assert.ok(Math.abs(actual - dimensions[dimension]) < .0003,
+          id + ' ' + key + ' ' + actual + ' != ' + dimensions[dimension]);
+      }
+    }
     if (id === 'P046') {
       assert.match(stdout, /LINEAE-BM-DECLARATION: 26\.71045pt/);
       assert.match(stdout, /LINEAE-BM-RELATION/);

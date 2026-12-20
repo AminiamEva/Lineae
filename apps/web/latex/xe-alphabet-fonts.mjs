@@ -24,10 +24,12 @@ function alphabetProfile(preamble) {
     commands: scientificMathAlphabets(configuration)};
 }
 
-function fontFile(alphabet, style) {
+function fontFiles(alphabet, style) {
   const name = alphabet?.face?.[alphabet.series];
-  if (name !== 'rsfs' && name !== 'cmmib') return name;
-  return name + (style === '\\scriptstyle' ? '7' : style === '\\scriptscriptstyle' ? '5' : '10');
+  if (!name) return [];
+  const size = style === '\\scriptstyle' ? '7' : style === '\\scriptscriptstyle' ? '5' : '10';
+  if (alphabet.owner === 'bm') return ['cmmib', 'cmbx', 'cmbsy'].map(face => face + size);
+  return [name === 'rsfs' ? name + size : name];
 }
 
 export async function loadXeAlphabetFonts(preamble) {
@@ -43,7 +45,7 @@ export async function loadXeAlphabetFonts(preamble) {
     return;
   }
   const files = new Set([...commands.values()].flatMap(alphabet => [
-    fontFile(alphabet), fontFile(alphabet, '\\scriptstyle'), fontFile(alphabet, '\\scriptscriptstyle'),
+    ...fontFiles(alphabet), ...fontFiles(alphabet, '\\scriptstyle'), ...fontFiles(alphabet, '\\scriptscriptstyle'),
   ]));
   await Promise.all([...files].filter(file => Object.hasOwn(fontData, file)).map(file => {
     if (loadedFonts.has(file)) return;
@@ -63,7 +65,7 @@ export async function loadXeAlphabetFonts(preamble) {
 export function verifiedXeAlphabet(latex, preamble, commands) {
   // This path covers an isolated alphabet run at the 10pt article sizes.
   // Nested scripts and custom math sizes keep their source.
-  const atom = /^\s*(?:(\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle))\s*)?\\(mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol)\s*\{\s*((?:[A-Za-z]|\\[A-Za-z]+ ?)*)\s*\}\s*$/.exec(latex);
+  const atom = /^\s*(?:(\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle))\s*)?\\(mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol)\s*\{\s*([^{}]*?)\s*\}\s*$/.exec(latex);
   if (!atom) return null;
   const [, style, command, letters] = atom;
   const profile = alphabetProfile(preamble);
@@ -71,18 +73,19 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   const alphabet = (commands ?? profile.commands).get(command);
   const boldMath = alphabet?.owner === 'bm';
   if (boldMath && !profile.bmStock) return null;
-  const file = fontFile(alphabet, style);
-  if (alphabet?.scale !== 1 || !loadedFonts.has(file)) return null;
-  const font = loadedFonts.get(file);
-  if (!hasXeAlphabetGlyphs(font, letters)) return null;
+  if (alphabet?.scale !== 1) return null;
+  const font = fontFiles(alphabet, style).map(file => loadedFonts.get(file))
+    .find(face => face && hasGlyphs(face, letters));
+  if (!font) return null;
   if (boldMath) return {command, editorCommand: 'mathnormal', variant: 'normal', ...font};
   const isScript = /(?:scr|rsfs)$/.test(command);
   return {command, editorCommand: isScript ? 'mathscr' : 'mathcal',
     variant: isScript ? 'script' : 'calligraphic', ...font};
 }
 
-export function hasXeAlphabetGlyphs(font, latex) {
-  const tokens = latex.match(/\\[A-Za-z]+ ?|[A-Za-z]/g);
+function hasGlyphs(font, latex) {
+  const tokens = latex.match(/\\[A-Za-z]+ ?|[A-Za-z0-9+=<>-]/g);
   return Boolean(tokens?.length && (!font.single || tokens.length === 1) && tokens.join('') === latex &&
-    tokens.every(token => Object.hasOwn(font.glyphs, font.commands?.[token.trim().slice(1)] ?? token)));
+    tokens.every(token => Object.hasOwn(font.glyphs, token.startsWith('\\')
+      ? font.commands?.[token.trim().slice(1)] : (font.characters?.[token] ?? token))));
 }

@@ -41,8 +41,9 @@ The native oracle verifies all seven configurations from step 2. The
 Chromium fixture checks all converted advances, selection of normal and
 bold faces on a 10pt article, explicit script and scriptscript sizes,
 source-preserving letter replacement, undo/redo, and Raw fallback when
-fonts fail to load. The bm oracle compares Latin and lowercase Greek
-letters across all three sizes and checks native relation/binary spacing
-and declarations. The browser covers isolated bold glyphs. Nested
-scripts, general bm expressions and declarations remain Raw, as does
-URW Chancery.
+fonts fail to load. The bm oracle compares native box widths, heights and
+depths for the supported Latin and Greek letters, digits and symbols at
+all three sizes. It also checks native relation and binary operator spacing
+and declarations. The browser verifies each bold family and isolated glyph
+replacement across families. Nested scripts, general bm expressions and
+declarations remain Raw, as does URW Chancery.

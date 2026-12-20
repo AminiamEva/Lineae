@@ -12,7 +12,7 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
-import {hasXeAlphabetGlyphs, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+import {verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -876,13 +876,13 @@ export const MathNode = Node.create({
         let alphabetSource = null;
         // Replacing all selected glyphs can drop MathLive's variant.
         // A contiguous replacement still belongs to the author's command.
-        const letters = alphabet && (/^(?:[A-Za-z]|\\[A-Za-z]+ ?)+$/.test(value) ? value :
-          new RegExp('^\\s*(?:\\\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)\\s*)?\\\\'
-            + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(value)?.[1]);
         if (alphabet) {
-          const supported = letters && hasXeAlphabetGlyphs(alphabet, letters);
-          alphabetSource = supported
-            ? node.attrs.latex.replace(/(\{\s*)\S(?:[^{}]*?\S)?(?=\s*\}\s*$)/, '$1' + letters) : node.attrs.latex;
+          const letters = new RegExp('^\\s*(?:\\\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)\\s*)?\\\\'
+            + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(value)?.[1] ?? value;
+          const proposed = node.attrs.latex.replace(/(\{\s*)\S(?:[^{}]*?\S)?(?=\s*\}\s*$)/,
+            (match, opening) => opening + letters);
+          const supported = verifiedXeAlphabet(proposed, editor.state.doc.attrs.layoutPreamble);
+          alphabetSource = supported ? proposed : node.attrs.latex;
           const shown = mathFieldSource(alphabetSource, editingOptions());
           if (field.value !== shown) {
             assignFieldValue(field, shown, {silenceNotifications:true});
