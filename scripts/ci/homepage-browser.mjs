@@ -119,12 +119,72 @@ async function verifyDocumentationPreferences(page) {
     assert.equal(await docs.locator('main').getAttribute('lang'), 'en');
     assert.equal(await docs.locator('.foot-inner').evaluate(el => getComputedStyle(el).display), 'grid');
     assert.match(await docs.locator('.guide-language-note').textContent(), /英語/);
+    const japaneseSearch = docs.locator('#quick-search');
+    assert.equal(await japaneseSearch.locator('h2').textContent(), 'クイック検索');
+    await japaneseSearch.getByRole('searchbox').fill('figure');
+    await japaneseSearch.getByText('視覚的に編集可能', {exact:true}).first().waitFor();
+    await japaneseSearch.getByText(/float パッケージでソース位置に固定/).first().waitFor();
+
 
     await docs.locator('#langToggle').click();
     assert.equal(await docs.locator('#languagePicker [data-language]:visible').count(), 5);
     await docs.locator('[data-language=en]').click();
     assert.equal(await docs.locator('h1').textContent(), 'Documentation');
     assert.equal(await docs.locator('#quick-start h2').textContent(), 'Quick start');
+
+    const quick = docs.locator('#quick-search');
+    await quick.getByRole('searchbox').fill('\\begin{figure}[H]');
+    const figure = quick.locator('.command-results > li').first();
+    await figure.getByText('Visually editable', {exact:true}).waitFor();
+    await figure.getByText('[H]', {exact:true}).waitFor();
+    assert.match(await figure.textContent(), /float package/);
+    assert.ok(await quick.getByText('Related', {exact:true}).count());
+    const listLink = quick.getByRole('link', {name:'Full list of supported commands'});
+    const catalogue = await docs.context().newPage();
+    try {
+      const href = await listLink.getAttribute('href');
+      assert.equal(new URL(href, docs.url()).pathname, '/docs/supported-commands/');
+      assert.ok((await catalogue.goto(new URL(href, docs.url()).href)).ok());
+      assert.deepEqual(await catalogue.locator('#siteNav a').allTextContents(), await docs.locator('#siteNav a').allTextContents());
+      assert.equal(await catalogue.locator('.site-head a[href*="supported-commands"]').count(),0);
+
+      await catalogue.getByRole('combobox', {name:'Support status'}).selectOption('render');
+      await catalogue.getByRole('searchbox').fill('\\tableofcontents');
+      await catalogue.locator('.command-results').getByText('Render only', {exact:true}).first().waitFor();
+      await catalogue.getByRole('searchbox').fill('supported-cmd-missing');
+      await catalogue.getByText(/No related commands found/).waitFor();
+
+      await catalogue.getByRole('combobox').selectOption('compile');
+      await catalogue.getByRole('searchbox').fill('\\usepackage[backend=biber]{biblatex}');
+      const bibliography = catalogue.locator('.command-results > li').first();
+      await bibliography.getByText('[backend=biber]', {exact:true}).waitFor();
+      assert.match(await bibliography.textContent(), /Tested engine · XeLaTeX/);
+      assert.match(await bibliography.textContent(), /External tools · Biber/);
+      assert.doesNotMatch(await bibliography.textContent(), /Required engine/);
+      await catalogue.getByRole('combobox').selectOption('');
+      await catalogue.getByRole('searchbox').fill('\\usepackage[xetex]{hyperref}');
+      const hyperref = catalogue.locator('.command-results > li').first();
+      await hyperref.getByText('[xetex]', {exact:true}).waitFor();
+      assert.match(await hyperref.textContent(), /Required engine · XeLaTeX/);
+
+      for(const [language, title, status] of [
+        ['fr', 'Commandes prises en charge', 'Éditable visuellement'],
+        ['de', 'Unterstützte Befehle', 'Visuell bearbeitbar'],
+      ]) {
+        await catalogue.locator('#langToggle').click();
+        await catalogue.locator('[data-language='+language+']').click();
+        assert.equal(await catalogue.locator('h1').textContent(),title);
+        await catalogue.getByRole('combobox').selectOption('');
+        await catalogue.getByRole('searchbox').fill('figure');
+        await catalogue.getByText(status, {exact:true}).first().waitFor();
+      }
+      await catalogue.locator('#langToggle').click();
+      await catalogue.locator('[data-language=en]').click();
+
+    } finally {
+      await catalogue.close();
+    }
+
     assert.equal(await docs.locator('.side a[href="#header-footer"]').textContent(), '08Header & Footer');
     assert.equal(await docs.locator('.guide-language-note').isHidden(), true);
 

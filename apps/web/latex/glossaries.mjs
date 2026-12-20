@@ -32,6 +32,10 @@ const GLOSSARY_COMMANDS = new Map([
   ['Acrfullpl', {kind: 'full', plural: true, upper: true}],
 ]);
 
+export function glossaryCommandSignatures() {
+  return [...GLOSSARY_COMMANDS].map(([name, {kind}]) => ({name, kind}));
+}
+
 const ENTRY_PROPERTIES = new Set([
   'name', 'description', 'plural', 'sort', 'text', 'first', 'symbol',
 ]);

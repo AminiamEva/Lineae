@@ -3,12 +3,8 @@ import {parseDocument} from '../../latex/document.mjs';
 import {packageReferenceIssue,packageReferences} from '../project/reference-paths.mjs';
 import {CUSTOM_LIST_ENVIRONMENTS,customListDefinitionVerified} from '../../latex/custom-lists.mjs';
 
-const alternatives = new Map([
-  ['psmallmatrix', 'Use \\begin{pmatrix}…\\end{pmatrix} for an editable parenthesized matrix if the larger size is acceptable.'],
-  ['subarray', 'For short conditions, use a single subscript such as \\sum_{i>0,\\,j>0}. Keep subarray if stacked conditions matter.'],
-  ['CD', 'For a simple diagram, use \\begin{array}{ccc} A & \\rightarrow & B \\\\ \\downarrow & & \\downarrow \\\\ C & \\rightarrow & D \\end{array}. Keep CD if you need its diagram layout or arrow labels.'],
-  ['mymatrix', 'If this custom environment is just a wrapper for pmatrix, use \\begin{pmatrix}…\\end{pmatrix} directly.'],
-]);
+import {environmentAlternatives as alternatives} from '../../latex/supported-commands.mjs';
+
 const resourceDetails = {
   'external-absolute':'Lineae only resolves project-relative resources. The host path stays in Source.',
   'placeholder-resource':'Replace the placeholder with a package name or project-relative path.',
