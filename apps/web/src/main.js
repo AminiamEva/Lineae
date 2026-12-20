@@ -89,6 +89,7 @@ import { installFormatPainter } from './editor/format-painter.js';
 import { decorateToolbar, applyToolbarDescriptions, icon } from './editor/icons.js';
 import { PaperBehavior } from './editor/paper-behavior.js';
 import { MathNode, MathBlock, configureMathFences, focusInsertedOperator, focusMathKeyboard, insertFormula, isMathOperatorWithBody, mathEnvironment, mathPositionPath, mathOffsetAtPath, toggleDisplayStyle } from './editor/math-node.js';
+import {loadXeAlphabetFonts} from '../latex/xe-alphabet-fonts.mjs';
 import { MathGlue } from './editor/math-glue.js';
 import { Ref, Label, Index, Acronym, AcronymList, Glossary, GlossaryList, Cite, Footnote, MarginNote, TableOfContents, ListOfFigures, ListOfTables, refreshReferences, collectReferenceLabels, projectExternalLabels, installDocumentOutline, citationConfiguration } from './editor/references.js';
 import { createCitationLibrary, openCitationPanel } from './editor/citation-library.js';
@@ -3303,6 +3304,8 @@ async function openStandalone(file,handle,ask=true,recentId) {
     const loaded=await readStandalone(file);
     const key=await engineStorageKey(file.name,loaded.bytes,handle).catch(()=>null);
     if(!await approveDocumentReplacement(ask))return;
+    if(activeEngine==='xelatex' && /\\math(?:scr|cal|rsfs|bcal|bscr|bfscr)|\\mathbfcal/.test(loaded.text))
+      await loadXeAlphabetFonts(loaded.text);
     mountStandalone(file,handle,loaded,key,recentId);
   } finally {progress.close();progress.remove();}
 }

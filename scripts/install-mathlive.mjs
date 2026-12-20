@@ -43,7 +43,24 @@ try {
     'requestAnimationFrame(()=>lineaeFlushMathPaint(t,e))');
   replaceOnce('function vt(t,e){','function lineaeFlushMathPaint(t,e){'+paint+'}function vt(t,e){');
   const info='getElementInfo(r){return Xa(this._mathfield,r)}';
-  replaceOnce(info,'flushPendingLayout(){if(this._mathfield)lineaeFlushMathPaint(this._mathfield,{interactive:true})}'+info);
+  replaceOnce(info,'get lineaeXeAlphabetRendering(){return true}flushPendingLayout(){if(this._mathfield)lineaeFlushMathPaint(this._mathfield,{interactive:true})}'+info);
+  // An independently verified XeLaTeX alphabet face supplies both the ink
+  // and box metrics. Keep MathLive's atom class, selection and serialization.
+  const spacing='a.right=a.italic,this.bind(e,a),this.caret&&!this.superscript';
+  replaceOnce(spacing,'(lineaeApplyAlphabet(this,e,a)||(a.right=a.italic)),this.bind(e,a),this.caret&&!this.superscript');
+  const measureBox='function gf(t,e){';
+  replaceOnce(measureBox,`function lineaeApplyAlphabet(atom,context,box){
+    if(context.getRegister("lineaeXeFractions")!==1)return false;
+    const font=context.getRegister("lineaeXeAlphabet");
+    if(!font||atom.mode!=="math"||atom.style.variant!==font.variant)return false;
+    const metric=font.glyphs[box.value];
+    if(!metric)return false;
+    box.depth=metric[0];box.height=metric[1];box.italic=metric[2];box._width=metric[3];box.skew=0;
+    box.setStyle("font-family",JSON.stringify(font.name));
+    box.setStyle("font-style","normal");box.setStyle("font-weight","normal");
+    box.setStyle("margin-right",box.italic+"em");
+    return true;
+  }`+measureBox);
   // The editor supplies its own ribbon and permanently hides the MathLive
   // menu button. Measuring this invisible control forced a full document
   // layout between every pair of formulas in a newly opened manuscript.

@@ -12,3 +12,84 @@ export const mathSymbols = [
   'quad','qquad','enspace','enskip','space',',',';',':','!',' ',
   'mathbf','mathrm','mathit','mathsf','mathtt','mathcal','mathbb','mathfrak','mathscr','boldsymbol','bm','text','textrm','textnormal','operatorname','operatorname*','color','textcolor',
 ];
+
+const alphabetPackages = new Map([
+  ['mathrsfs', ['mathscr']],
+  ['calrsfs', ['mathcal', 'mathrsfs']],
+  ['dutchcal', ['mathcal', 'mathbcal']],
+  ['mathalfa', ['mathcal', 'mathbfcal', 'mathbcal', 'mathscr', 'mathbfscr', 'mathbscr']],
+  ['mathalpha', ['mathcal', 'mathbfcal', 'mathbcal', 'mathscr', 'mathbfscr', 'mathbscr']],
+  ['bm', ['bm', 'boldsymbol', 'hm', 'heavysymbol']],
+]);
+const rsfs = {family: 'rsfs', regular: 'rsfs', bold: null};
+const dutchcal = {family: 'dutchcal', regular: 'dutchcal-r', bold: 'dutchcal-b'};
+const mathalphaAlphabets = {
+  cal: new Map([
+    ['boondoxo', {family: 'BOONDOX-calo', regular: 'BOONDOX-r-calo', bold: 'BOONDOX-b-calo'}],
+    ['zapfc', {family: 'urwchancal', regular: 'urwchancal', bold: null}],
+  ]),
+  scr: new Map([
+    ['boondox', {family: 'BOONDOX-scr', regular: 'BOONDOX-r-cal', bold: 'BOONDOX-b-cal'}],
+  ]),
+};
+
+export function scientificMathAlphabets(configuration, resolvedPackages = []) {
+  const commands = new Map();
+  const diagnostic = new Set(configuration.providers
+    .filter(provider => provider.capability === 'diagnostic').map(provider => provider.name));
+  function set(name, owner, face = null, scale = 1, series = 'regular') {
+    commands.set(name, {owner, face, scale, series});
+  }
+  function unresolved(name) {
+    for (const command of alphabetPackages.get(name) ?? []) set(command, name);
+  }
+  const direct = new Set();
+  for (const load of configuration.declarations) {
+    const {name} = load;
+    if (!alphabetPackages.has(name)) continue;
+    if (load.scope !== 'document' || load.opaque) {
+      unresolved(name);
+      continue;
+    }
+    if (direct.has(name)) continue;
+    direct.add(name);
+    if (diagnostic.has(name) || name === 'mathalfa' && diagnostic.has('mathalpha')) {
+      unresolved(name);
+      continue;
+    }
+    if (name === 'mathrsfs') set('mathscr', name, rsfs);
+    if (name === 'calrsfs') {
+      set('mathcal', name, rsfs);
+      set('mathrsfs', name, rsfs);
+    }
+    if (name === 'dutchcal') {
+      set('mathcal', name, dutchcal);
+      set('mathbcal', name, dutchcal, 1, 'bold');
+    }
+    if (name === 'bm') unresolved(name);
+    const alpha = configuration.mathalpha;
+    if (alpha?.owner.index !== load.index) continue;
+    if (!alpha.effectiveOptions) { unresolved(name); continue; }
+    const options = new Map(alpha.effectiveOptions.map(option => [option.key, option.value]));
+    if ([...options.keys()].some(key => !['cal', 'calscaled', 'scr', 'scrscaled', 'oldbold'].includes(key))) {
+      unresolved(name);
+      continue;
+    }
+    for (const [key, normal, bold, oldBold] of [
+      ['cal', 'mathcal', 'mathbfcal', 'mathbcal'], ['scr', 'mathscr', 'mathbfscr', 'mathbscr'],
+    ]) {
+      if (!options.has(key)) continue;
+      const face = mathalphaAlphabets[key].get(options.get(key)) ?? null;
+      const scale = Number(options.get(key + 'scaled') ?? 1);
+      set(normal, name, scale > 0 ? face : null, scale);
+      set(bold, name, face?.bold ? face : null, scale, 'bold');
+      if (options.has('oldbold')) set(oldBold, name, face?.bold ? face : null, scale, 'bold');
+    }
+  }
+  // A document class or local .sty can load the same package. The flattened
+  // source resolver does not prove its font options or execution order.
+  for (const load of resolvedPackages) {
+    if (!direct.has(load.name)) unresolved(load.name);
+  }
+  return commands;
+}

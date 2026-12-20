@@ -1,14 +1,12 @@
 import {sourceStructure} from './source-structure.mjs';
 import {scientificPackageConfiguration} from './packages.mjs';
+import {scientificMathAlphabets} from './math-symbols.mjs';
+import {verifiedXeAlphabet} from './xe-alphabet-fonts.mjs';
 
 const standalone = /^(?:(?:align|alignat|flalign|gather|multline|equation|eqnarray)\*?|displaymath)$/;
 const inner = /^(?:[pbBvV]?matrix|cases|array|smallmatrix|aligned|alignedat|split|gathered)$/;
 
 const sourceOnlyCommands = new Map([
-  ['mathrsfs', ['mathscr']],
-  ['calrsfs', ['mathcal', 'mathrsfs']],
-  ['dutchcal', ['mathcal', 'mathbcal']],
-  ['bm', ['bm', 'boldsymbol', 'hm', 'heavysymbol']],
   ['siunitx', ['num', 'numlist', 'numrange', 'qty', 'qtylist', 'qtyrange', 'unit', 'SI', 'SIlist', 'SIrange', 'si', 'ang']],
   ['mhchem', ['ce', 'pu']],
 ]);
@@ -25,21 +23,13 @@ export function scientificMathSourceOnly(latex, {engine, environmentDefinitions}
       if (sourceOnlyCommands.has(load.name)) packages.add(load.name);
     }
     const commands = new Set([...packages].flatMap(name => sourceOnlyCommands.get(name) ?? []));
-    if (packages.has('mathalpha') || packages.has('mathalfa')) {
-      const options = configuration.mathalpha?.effectiveOptions;
-      if (!options || options.some(option => option.key === 'cal')) {
-        commands.add('mathcal');
-        commands.add('mathbcal');
-      }
-      if (!options || options.some(option => option.key === 'scr')) {
-        commands.add('mathscr');
-        commands.add('mathbscr');
-      }
-    }
-    context = {packages, commands};
+    const alphabets = scientificMathAlphabets(configuration, environmentDefinitions.packages);
+    for (const name of alphabets.keys()) commands.add(name);
+    context = {packages, commands, alphabets};
     scientificMathContexts.set(environmentDefinitions, context);
   }
-  if (!context.packages.size) return false;
+  if (!context.packages.size && !context.commands.size) return false;
+  if (verifiedXeAlphabet(latex, environmentDefinitions.preamble, context.alphabets)) return false;
   if (context.packages.has('mathabx') && latex.includes('+') && /^[A-Za-z0-9+.\s]+$/.test(latex)) return true;
   if (!latex.includes('\\')) return false;
   for (const token of sourceStructure(latex)) {

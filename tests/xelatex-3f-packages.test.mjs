@@ -9,6 +9,7 @@ import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {prepareSourceTransaction, sourceProjection} from '../apps/web/src/editor/source-sync.js';
 import {getTypesettingProfile} from '../apps/web/src/typesetting/engine-profile.mjs';
 import {mathFontContract, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
+import {scientificMathAlphabets} from '../apps/web/latex/math-symbols.mjs';
 import {withXeLaTeXOracle} from './fixtures/xelatex-3f/oracle.mjs';
 
 const {scientificPackageConfiguration: configuration} = getTypesettingProfile('xelatex');
@@ -190,6 +191,32 @@ test('XeLaTeX refuses stock math advances when a scientific package can replace 
   assert.equal(mathFontContract(preamble, 'pdflatex'), null);
 });
 
+test('script and calligraphic commands use separate XeLaTeX package owners and scales', () => {
+  const alphabets = source => scientificMathAlphabets(configuration(source));
+  const rsfs = alphabets('\\usepackage{mathrsfs}');
+  assert.equal(rsfs.get('mathscr').face.family, 'rsfs');
+  assert.equal(rsfs.has('mathcal'), false);
+  assert.equal(alphabets('\\usepackage{calrsfs}').get('mathcal').face.family, 'rsfs');
+  assert.equal(alphabets('\\usepackage{dutchcal}').get('mathbcal').face.bold, 'dutchcal-b');
+  assert.equal(alphabets('\\usepackage{bm}').get('boldsymbol').owner, 'bm');
+
+  const alpha = alphabets('\\usepackage[cal=zapfc, calscaled=1.15, scr=boondox]{mathalpha}');
+  assert.equal(alpha.get('mathcal').face.regular, 'urwchancal');
+  assert.equal(alpha.get('mathcal').scale, 1.15);
+  assert.equal(alpha.get('mathbfcal').face, null);
+  assert.equal(alpha.get('mathscr').face.family, 'BOONDOX-scr');
+  assert.equal(alpha.get('mathscr').scale, 1);
+  assert.equal(alpha.get('mathbfscr').series, 'bold');
+  assert.equal(alpha.has('mathbscr'), false);
+
+  const boondoxo = alphabets('\\usepackage[cal=boondoxo]{mathalfa}');
+  assert.equal(boondoxo.get('mathbfcal').face.bold, 'BOONDOX-b-calo');
+  assert.equal(boondoxo.has('mathbcal'), false);
+  const fileOrder = ['\\usepackage[scr=boondox]{mathalfa}', '\\usepackage{mathrsfs}'];
+  assert.equal(alphabets(fileOrder.join('\n')).get('mathscr').owner, 'mathrsfs');
+  assert.equal(alphabets(fileOrder.reverse().join('\n')).get('mathscr').owner, 'mathalfa');
+});
+
 test('TeX Live 2025 oracle distinguishes script and calligraphic fonts and reproduces the option clash', {
   skip: process.env.LINEAE_XE_ORACLE !== '1',
 }, () => {
@@ -285,4 +312,31 @@ test('the shared oracle collects font, box and page evidence for a mixed-languag
   assert.equal(vectors.status, 0, vectors.stderr);
   assert.match(vectors.stdout, /<symbol[^>]*id="glyph[\d-]+">[\s\S]*?<path[^>]* d="M [^"]+">?/);
   assert.match(vectors.stdout, /<use xlink:href="#glyph[\d-]+" x="[\d.]+" y="[\d.]+"/);
+}));
+
+test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
+  skip: process.env.LINEAE_XE_ORACLE !== '1',
+}, () => withXeLaTeXOracle(({compile, fonts}) => {
+  const examples = [
+    ['P017', '\\mathcal{A}+\\mathscr{A}', ['CMSY10', 'rsfs10']],
+    ['P046', '\\bm{A}+\\bm{\\alpha}+\\bm{\\times}+\\bm{=}\\bm{\\sum}_{i}', ['CMMIB10', 'CMBSY10']],
+    ['P311', '\\mathcal{A}+\\mathbfcal{A}', ['BoondoxCalligraphic-Regular', 'BoondoxCalligraphic-Bold']],
+    ['P386', '\\mathcal{A}+\\mathrsfs{A}', ['rsfs10']],
+    ['P408', '\\mathcal{Aa}+\\mathbcal{Aa}', ['DutchCalligraphic-Regular', 'DutchCalligraphic-Bold']],
+    ['P529', '\\mathcal{A}+\\mathscr{A}+\\mathbfscr{A}', ['CMSY10', 'BoondoxCalligraphic-Regular', 'BoondoxCalligraphic-Bold']],
+    ['P530', '\\mathcal{A}+\\mathscr{A}+\\mathbfscr{A}', ['URWChanceryL-MediItal', 'BoondoxCalligraphic-Regular']],
+  ];
+  for (const [id, formula, expectedFonts] of examples) {
+    const {name, optionsRaw} = matrix.packages.find(row => row.id === id);
+    const declaration = '\\usepackage' + (optionsRaw === null ? '' : '[' + optionsRaw + ']') + '{' + name + '}';
+    const {status, stdout} = compile(id, makeDocument(['\\listfiles', declaration], ['$' + formula + '$']));
+    assert.equal(status, 0, stdout);
+    const pdfFonts = fonts(id);
+    assert.equal(pdfFonts.status, 0, pdfFonts.stderr);
+    for (const font of expectedFonts) assert.ok(pdfFonts.stdout.includes(font), id + ' ' + font);
+  }
+  const missing = compile('rsfs-lowercase', makeDocument(['\\usepackage{mathrsfs}', '\\tracinglostchars=3'],
+    ['$\\mathscr{a}$']));
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /Missing character: There is no a.*in font rsfs10/);
 }));
