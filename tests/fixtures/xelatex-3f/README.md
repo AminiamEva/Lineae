@@ -47,5 +47,17 @@ all three sizes. It also checks native relation and binary operator spacing
 and declarations. The browser verifies each bold family, glyph replacement
 across families, and the spacing of a single bold relation or binary operator
 between ordinary identifiers. The source check also replaces that relation
-and edits adjacent letters. Nested scripts, more general bm expressions and
-declarations remain Raw, as does URW Chancery.
+and edits adjacent letters. In a stock article, native bm defines both
+`\hm` and `\heavysymbol` as aliases of `\bm`. The editor keeps them
+Raw when the preamble declares a custom math version.
+
+In a stock article, the four standard math families and eleven explicit
+`\newfam` allocations leave slot 15 for RSFS. A twelfth allocation
+produces XeLaTeX's symbol-font limit error. The browser fixture verifies the
+last usable slot and retains the source in the overflow case.
+
+Nested scripts, more general bm expressions and declarations remain Raw,
+as does URW Chancery. A 10pt reference box containing
+`x_{y_{\mathscr{A}}}` is 17.24924pt wide in XeLaTeX. A Chromium
+probe with the correct RSFS 5pt glyph reached 16.72658pt using the
+current MathLive script layout, a difference of approximately 0.52pt.

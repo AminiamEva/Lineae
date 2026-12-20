@@ -7,23 +7,33 @@ const pendingFonts = new Map();
 let cachedAlphabets;
 let fontManifest;
 
-const alphabetRun = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol)\s*\{\s*)(?<letters>[^{}]*?)(?<closing>\s*\})(?<after>[A-Za-z0-9\s]*)$/;
+const alphabetRun = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol|hm|heavysymbol)\s*\{\s*)(?<letters>[^{}]*?)(?<closing>\s*\})(?<after>[A-Za-z0-9\s]*)$/;
 
 function alphabetProfile(preamble) {
   if (cachedAlphabets?.preamble === preamble) return cachedAlphabets;
   let article = false, changesMathStyle = false;
+  let allocatedFamilies = 0;
   for (const token of sourceStructure(preamble ?? '')) {
     if (token.topLevel && token.kind === 'begin' && token.value === '\\begin{document}') break;
     if (token.kind !== 'command') continue;
     if (token.topLevel && token.value === '\\documentclass')
       article = /^\s*(?:\[\s*10pt\s*\])?\s*\{article\}/.test(preamble.slice(token.end));
-    if (/^\\(?:DeclareMathSizes|DeclareSymbolFont|SetSymbolFont|setmathfont|boldmath|mathversion)$/.test(token.value))
+    if (token.value === '\\newfam') {
+      if (token.topLevel) allocatedFamilies++;
+      else changesMathStyle = true;
+    }
+    if (/^\\(?:DeclareMathSizes|DeclareMathVersion|DeclareMathAlphabet|SetMathAlphabet|DeclareSymbolFont|SetSymbolFont|setmathfont|boldmath|mathversion)$/.test(token.value))
       changesMathStyle = true;
   }
   const configuration = scientificPackageConfiguration(preamble);
-  const bmStock = packageDeclarations(preamble).every(load => load.name === 'bm' && !load.opaque && !load.optionsRaw);
-  return cachedAlphabets = {preamble, eligible: article && !changesMathStyle, bmStock,
-    commands: scientificMathAlphabets(configuration)};
+  const loads = packageDeclarations(preamble);
+  const bmStock = loads.every(load => load.name === 'bm' && !load.opaque && !load.optionsRaw);
+  // Stock LaTeX owns four families. mathrsfs declares one more at load time.
+  // Extra allocations with other providers require their own family contract.
+  const familyBudget = allocatedFamilies === 0 ||
+    (loads.length === 1 && loads[0].name === 'mathrsfs' && 4 + 1 + allocatedFamilies <= 16);
+  return cachedAlphabets = {preamble, eligible: article && !changesMathStyle && familyBudget,
+    bmStock, commands: scientificMathAlphabets(configuration)};
 }
 
 function fontFiles(alphabet, style) {
@@ -81,9 +91,9 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   const font = fontFiles(alphabet, style).map(file => loadedFonts.get(file))
     .find(face => face && hasGlyphs(face, letters));
   if (!font) return null;
-  if (boldMath) return {command, editorCommand: 'mathnormal', variant: 'normal', adjacent, ...font};
+  if (boldMath) return {command, style, editorCommand: 'mathnormal', variant: 'normal', adjacent, ...font};
   const isScript = /(?:scr|rsfs)$/.test(command);
-  return {command, editorCommand: isScript ? 'mathscr' : 'mathcal',
+  return {command, style, editorCommand: isScript ? 'mathscr' : 'mathcal',
     variant: isScript ? 'script' : 'calligraphic', ...font};
 }
 
@@ -98,7 +108,7 @@ export function replaceXeBoldAtom(source, edited) {
   // MathLive may drop the variant when a selected symbol is replaced.
   // Only reattach the owner's command if both neighboring runs match.
   const original = alphabetRun.exec(source)?.groups;
-  if (!original || !['bm', 'boldsymbol'].includes(original.command)) return null;
+  if (!original || !/^(?:bm|boldsymbol|hm|heavysymbol)$/.test(original.command)) return null;
   const {prefix: before, opening, closing, after} = original;
   const prefix = before.replace(/\s/g, '');
   const suffix = after.replace(/\s/g, '');

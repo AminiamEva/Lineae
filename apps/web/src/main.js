@@ -3312,7 +3312,7 @@ async function mountStandalone(file,handle,{hadBom,text},key,recentId) {
   try {stored=localStorage.getItem(key);} catch {readError=true;}
   const choice=['xelatex','lualatex','pdflatex'].includes(stored)?stored:'auto';
   const previousEngine=activeEngine;
-  if (/\\(?:math(?:scr|cal|rsfs|bcal|bscr|bfscr)|mathbfcal|bm|boldsymbol)(?![A-Za-z])/.test(text)) {
+  if (/\\(?:math(?:scr|cal|rsfs|bcal|bscr|bfscr)|mathbfcal|bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])/.test(text)) {
     const engine=resolveEngine({explicitChoice:forcedEngine()??choice,globalDefault:config.value.typesetting.defaultEngine,
       source:{path:file.name,text}}).resolvedEngine;
     if (engine==='xelatex') await loadXeAlphabetFonts(text);

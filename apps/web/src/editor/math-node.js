@@ -737,7 +737,8 @@ export const MathNode = Node.create({
       const refreshAlphabet=()=>{
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
         const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) : null;
-        if(next?.name===alphabet?.name && next?.command===alphabet?.command && next?.adjacent===alphabet?.adjacent)return false;
+        if(next?.name===alphabet?.name && next?.command===alphabet?.command &&
+          next?.adjacent===alphabet?.adjacent && next?.style===alphabet?.style)return false;
         alphabet=next;
         field._setOptions({registers:{...field._getOption('registers'),lineaeXeAlphabet:alphabet ?? undefined}});
         return true;
@@ -885,8 +886,16 @@ export const MathNode = Node.create({
             supported = proposed && verifiedXeAlphabet(proposed, preamble);
             if (!supported) proposed = replaceXeBoldAtom(node.attrs.latex, value);
           } else {
-            const letters = new RegExp('^\\s*(?:\\\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)\\s*)?\\\\'
-              + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(value)?.[1] ?? value;
+            let projected = value.trim();
+            if (alphabet.style) {
+              // MathLive can serialize a localized style as {\scriptstyle B}.
+              const content = projected.startsWith('{') && projected.endsWith('}')
+                ? projected.slice(1, -1).trimStart() : projected;
+              if (content.startsWith(alphabet.style) && !/[A-Za-z]/.test(content[alphabet.style.length] ?? ''))
+                projected = content.slice(alphabet.style.length).trim();
+            }
+            const letters = new RegExp('^\\\\' + alphabet.editorCommand + '\\{([^{}]+)\\}$')
+              .exec(projected)?.[1] ?? projected;
             proposed = node.attrs.latex.replace(/(\{\s*)\S(?:[^{}]*?\S)?(?=\s*\}\s*$)/,
               (match, opening) => opening + letters);
           }

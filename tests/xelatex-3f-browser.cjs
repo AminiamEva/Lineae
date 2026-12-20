@@ -172,6 +172,24 @@ async function verify() {
     assert.ok((await snapshot()).content[1].content.some(node => node.attrs?.latex === '\\mathbcal{B}'));
     await editorCommand('undo');
 
+    const scriptAlphabet = page.locator('.ProseMirror math-field').nth(3);
+    await scriptAlphabet.click();
+    await scriptAlphabet.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.value === 'A');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+    });
+    await page.keyboard.type('B');
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(2)
+      .content.content.some(node => node.attrs.latex === '\\scriptstyle\\mathscr{B}'), null, {timeout: 5000})
+      .catch(async error => {
+        throw new Error('Script alphabet after typing: ' + await scriptAlphabet.evaluate(node => node.value), {cause: error});
+      });
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), initial);
+    assert.equal(await editorCommand('redo'), true);
+    assert.ok((await snapshot()).content[2].content.some(node => node.attrs?.latex === '\\scriptstyle\\mathscr{B}'));
+    assert.equal(await editorCommand('undo'), true);
+
     await page.locator('[data-source-mode=source]').click();
     const code = page.locator('.tex-code .cm-content');
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), source);
@@ -198,11 +216,12 @@ async function verify() {
       'Latin $\\bm{A}$, Greek $\\boldsymbol{\\alpha}$.\n\n' +
       'Digit $\\bm{2}$, upper Greek $\\bm{\\Gamma}$, equals $\\bm{=}$, product $\\bm{\\times}$, minus $\\bm{-}$.\n\n' +
       'Relation $x\\bm{=}y$, binary $x\\bm{\\times}y$.\n\n' +
-      'Operator $\\bm{\\sum}$.\n\\end{document}\n';
+      'Operator $\\bm{\\sum}$.\n\n' +
+      'Heavy $\\hm{A}$ and $\\heavysymbol{\\alpha}$.\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-symbols.tex', mimeType: 'text/plain', buffer: Buffer.from(bm)});
     await page.waitForFunction(() => {
       const fields = [...document.querySelectorAll('.ProseMirror math-field')];
-      return document.querySelector('.document-page')?.dataset.engine === 'xelatex' && fields.length === 9 &&
+      return document.querySelector('.document-page')?.dataset.engine === 'xelatex' && fields.length === 11 &&
         fields.every(field => field.shadowRoot?.querySelector('[style*="Lineae Bold Math"]'));
     });
     const boldFields = page.locator('.ProseMirror math-field');
@@ -213,28 +232,56 @@ async function verify() {
         width: (glyph.getBoundingClientRect().width +
         parseFloat(style.marginRight)) / parseFloat(style.fontSize)};
     }));
-    assert.deepEqual(boldAdvances.map(row => row.symbol), ['A', 'α', '2', 'Γ', '=', '×', '−', '=', '×']);
+    assert.deepEqual(boldAdvances.map(row => row.symbol), ['A', 'α', '2', 'Γ', '=', '×', '−', '=', '×', 'A', 'α']);
     assert.deepEqual(boldAdvances.map(row => row.family), [
       ...Array(2).fill('Lineae Bold Math Italic Ten'), ...Array(3).fill('Lineae Bold Math Roman Ten'),
       ...Array(2).fill('Lineae Bold Math Symbols Ten'),
       'Lineae Bold Math Roman Ten', 'Lineae Bold Math Symbols Ten',
+      ...Array(2).fill('Lineae Bold Math Italic Ten'),
     ]);
     assert.ok(Math.abs(boldAdvances[0].width - 0.869440) < 0.004);
     assert.ok(Math.abs(boldAdvances[1].width - 0.760645) < 0.004);
+    const missingBoldGlyphs = await page.evaluate(async () => {
+      const original = document.querySelector('.ProseMirror math-field');
+      const faces = await (await fetch('/assets/fonts/xe-alphabets/metrics.json')).json();
+      const probe = original.cloneNode(false);
+      probe.style.position = 'absolute';
+      original.closest('.document-page').append(probe);
+      try {
+        const missing = [];
+        for (const file of ['cmmib10', 'cmbx10', 'cmbsy10']) {
+          const face = faces[file];
+          probe._setOptions({registers: {
+            ...original._getOption('registers'), lineaeXeAlphabet: {...face, variant: 'normal'},
+          }});
+          for (const [name, expected] of Object.entries(face.commands)) {
+            probe.setValue('\\mathnormal{\\' + name + '}', {silenceNotifications: true});
+            probe.flushPendingLayout();
+            const glyph = probe.shadowRoot.querySelector('[style*="Lineae Bold Math"]');
+            if (glyph?.textContent !== expected) missing.push(name);
+          }
+        }
+        return missing;
+      } finally {
+        probe.remove();
+      }
+    });
+    assert.deepEqual(missingBoldGlyphs, []);
     const originalBold = await snapshot();
     assert.ok(originalBold.content[3].content.some(node => node.type === 'rawInline' && node.attrs.source === '$\\bm{\\sum}$'));
     const latin = boldFields.nth(0);
     const greek = boldFields.nth(1);
-    for (const [boldField, insertion, expected] of [
-      [latin, 'B', '\\bm{B}'], [greek, '\\beta', '\\boldsymbol{\\beta}'], [latin, '2', '\\bm{2}'],
+    for (const [boldField, insertion, expected, paragraph] of [
+      [latin, 'B', '\\bm{B}', 0], [greek, '\\beta', '\\boldsymbol{\\beta}', 0], [latin, '2', '\\bm{2}', 0],
+      [boldFields.nth(9), 'B', '\\hm{B}', 4], [boldFields.nth(10), '\\beta', '\\heavysymbol{\\beta}', 4],
     ]) {
       await boldField.click();
       await boldField.evaluate((node, value) => {
         node.selection = {ranges: [[0, node.lastOffset]], direction: 'forward'};
         node.executeCommand(['insert', value]);
       }, insertion);
-      await page.waitForFunction(wanted => document.querySelector('.ProseMirror').editor.state.doc.child(0)
-        .content.content.some(node => node.attrs.latex?.replace(/\s/g, '') === wanted), expected, {timeout: 5000});
+      await page.waitForFunction(([wanted, index]) => document.querySelector('.ProseMirror').editor.state.doc.child(index)
+        .content.content.some(node => node.attrs.latex?.replace(/\s/g, '') === wanted), [expected, paragraph], {timeout: 5000});
       const changedBold = await snapshot();
       assert.equal(await editorCommand('undo'), true);
       assert.deepEqual(await snapshot(), originalBold);
@@ -284,6 +331,33 @@ async function verify() {
     await editorCommand('undo');
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), bm);
+
+    await page.locator('[data-source-mode=body]').click();
+    const customHeavy = bm.split('\\begin{document}')[0].replace('\\usepackage{bm}', '\\DeclareMathVersion{heavy}\n\\usepackage{bm}') +
+      '\\begin{document}\nHeavy $\\hm{A}$.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'custom-heavy.tex', mimeType: 'text/plain', buffer: Buffer.from(customHeavy)});
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .content.content.some(node => node.type.name === 'rawInline' && node.attrs.source === '$\\hm{A}$'));
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), customHeavy);
+
+    for (const size of [11, 12]) {
+      await page.locator('[data-source-mode=body]').click();
+      const reservations = [...'abcdefghijkl'.slice(0, size)].map(letter => '\\newfam\\lineaefamily' + letter);
+      const source = ['% !TEX program = xelatex', '\\documentclass{article}', ...reservations, '\\usepackage{mathrsfs}',
+        '\\begin{document}', 'Script $\\mathscr{A}$.', '\\end{document}', ''].join('\n');
+      await page.locator('#file').setInputFiles({name: 'rsfs-family-' + size + '.tex', mimeType: 'text/plain',
+        buffer: Buffer.from(source)});
+      if (size === 11) {
+        await page.waitForFunction(() => document.querySelector('.ProseMirror math-field')?.shadowRoot
+          ?.querySelector('[style*="Lineae Script Ten"]'));
+      } else {
+        await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+          .content.content.some(node => node.type.name === 'rawInline' && node.attrs.source === '$\\mathscr{A}$'));
+      }
+      await page.locator('[data-source-mode=source]').click();
+      assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), source);
+    }
 
     const fallback = await browser.newPage({locale: 'en-US'});
     await fallback.route('**/assets/fonts/xe-alphabets/*.otf', route => route.abort());

@@ -68,10 +68,7 @@ export function scientificMathAlphabets(configuration, resolvedPackages = []) {
     }
     if (name === 'bm') {
       const face = {family: 'cmmib', regular: 'cmmib', bold: null};
-      set('bm', name, face);
-      set('boldsymbol', name, face);
-      set('hm', name);
-      set('heavysymbol', name);
+      for (const command of alphabetPackages.get(name)) set(command, name, face);
     }
     const alpha = configuration.mathalpha;
     if (alpha?.owner.index !== load.index) continue;

@@ -241,6 +241,11 @@ test('TeX Live 2025 oracle distinguishes script and calligraphic fonts and repro
       assert.equal(pdf.status, 0, pdf.stderr);
       assert.match(pdf.stdout, expectedFonts);
     }
+    const unscaled = run('alpha-unscaled', ['\\usepackage[cal=zapfc, scr=boondox]{mathalpha}'], [cal, scr]);
+    assert.equal(unscaled.status, 0, unscaled.stdout);
+    const unscaledCal = Number(/LINEAE-CAL: ([\d.]+)pt/.exec(unscaled.stdout)?.[1]);
+    assert.ok(Math.abs(1.15 * unscaledCal - 8.72844) < .0003, unscaled.stdout);
+    assert.match(unscaled.stdout, /LINEAE-SCR: 8\.98999pt/);
     const forward = run('forward', [alias, direct], [cal]);
     assert.equal(forward.status, 1);
     assert.match(forward.stdout, /Option clash for package mathalpha/);
@@ -365,9 +370,13 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
           '\\typeout{LINEAE-ALPHABET ' + index + ': \\the\\wd0,\\the\\ht0,\\the\\dp0}';
       })));
     const preamble = ['\\listfiles', declaration, '\\tracinglostchars=3'];
+    if (id === 'P017') specimen.push(
+      '\\setbox0=\\hbox{$x_{y_{\\mathscr{A}}}$}\\typeout{LINEAE-NESTED: \\the\\wd0}',
+    );
     if (id === 'P046') {
       preamble.push('\\DeclareBoldMathCommand{\\Balpha}{\\alpha}', '\\bmdefine\\Bplus{+}');
       specimen.push(
+        '\\ifx\\bm\\hm\\ifx\\bm\\heavysymbol\\typeout{LINEAE-BM-STOCK-HEAVY}\\fi\\fi',
         '\\setbox0=\\hbox{$x\\Bplus\\Balpha$}\\typeout{LINEAE-BM-DECLARATION: \\the\\wd0}',
         '\\setbox0=\\hbox{$x\\bm{=}x$}\\setbox1=\\hbox{$x\\mathrel{\\bm{=}}x$}',
         '\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-RELATION}\\fi',
@@ -377,6 +386,7 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
     }
     const {status, stdout} = compile(id, makeDocument(preamble, [...specimen, '$' + formula + '$']));
     assert.equal(status, 0, stdout);
+    if (id === 'P017') assert.match(stdout, /LINEAE-NESTED: 17\.24924pt/);
     const boxes = [...stdout.matchAll(/^LINEAE-ALPHABET (\d+): (-?[\d.]+)pt,(-?[\d.]+)pt,(-?[\d.]+)pt/gm)];
     assert.equal(boxes.length, expected.length, id);
     for (const [index, [, number, ...measured]] of boxes.entries()) {
@@ -391,6 +401,7 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
       assert.match(stdout, /LINEAE-BM-DECLARATION: 26\.71045pt/);
       assert.match(stdout, /LINEAE-BM-RELATION/);
       assert.match(stdout, /LINEAE-BM-BINARY/);
+      assert.match(stdout, /LINEAE-BM-STOCK-HEAVY/);
     }
     const pdfFonts = fonts(id);
     assert.equal(pdfFonts.status, 0, pdfFonts.stderr);
@@ -400,4 +411,10 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
     ['$\\mathscr{a}$']));
   assert.equal(missing.status, 1);
   assert.match(missing.stdout, /Missing character: There is no a.*in font rsfs10/);
+  for (const size of [11, 12]) {
+    const reserves = [...'abcdefghijkl'.slice(0, size)].map(letter => '\\newfam\\lineaefamily' + letter);
+    const result = compile('rsfs-family-' + size, makeDocument([...reserves, '\\usepackage{mathrsfs}'], ['$\\mathscr{A}$']));
+    assert.equal(result.status, size === 11 ? 0 : 1, result.stdout);
+    if (size === 12) assert.match(result.stdout, /Too many symbol fonts declared/);
+  }
 }));
