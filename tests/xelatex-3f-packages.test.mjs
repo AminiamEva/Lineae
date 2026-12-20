@@ -131,6 +131,20 @@ test('a release selector stays attached to the exact package load', () => {
   }
 });
 
+test('units owns an indirect nicefrac load and forwards its non-spacing options', () => {
+  const result = configuration('\\usepackage[loose,ugly]{units}\n\\usepackage[ugly]{nicefrac}');
+  assert.deepEqual(result.declarations.map(load => load.name), ['units', 'nicefrac']);
+  const [dependency] = result.dependencies;
+  assert.equal(dependency.name, 'nicefrac');
+  assert.equal(dependency.owner.name, 'units');
+  assert.deepEqual(dependency.effectiveOptions.map(option => option.raw), ['ugly']);
+  assert.deepEqual(result.optionClashes, []);
+  const late = configuration('\\usepackage{nicefrac}\n\\usepackage[ugly]{units}\n\\usepackage[ugly]{nicefrac}');
+  assert.deepEqual(late.providers[0].effectiveOptions, []);
+  assert.deepEqual(late.optionClashes, []);
+  assert.equal(configuration('\\usepackage{units}\n\\usepackage[ugly]{nicefrac}').optionClashes[0].name, 'nicefrac');
+});
+
 test('XeLaTeX refuses stock math advances when a scientific package can replace standard glyphs', () => {
   const em = 12 * 96 / 72.27;
   assert.ok(xeMathWidth12('x+y', em, mathFontContract('', 'xelatex')) > 0);
@@ -195,6 +209,15 @@ test('TeX Live 2025 oracle distinguishes script and calligraphic fonts and repro
     const repeatAfterWrapper = run('repeat-after-wrapper', [direct, alias, direct], [cal]);
     assert.equal(repeatAfterWrapper.status, 1);
     assert.match(repeatAfterWrapper.stdout, /Option clash for package mathalpha/);
+
+    const fraction = '\\setbox0=\\hbox{\\nicefrac{1}{2}}\\typeout{LINEAE-NICEFRAC: \\the\\wd0}\\copy0';
+    const unitsForward = run('units-forward', ['\\usepackage[ugly]{units}', '\\usepackage[ugly]{nicefrac}'], [fraction]);
+    assert.equal(unitsForward.status, 0, unitsForward.stdout);
+    assert.match(unitsForward.stdout, /LINEAE-NICEFRAC: 15\.0pt/);
+    const unitsLate = run('units-late', ['\\usepackage{nicefrac}', '\\usepackage[ugly]{units}',
+      '\\usepackage[ugly]{nicefrac}'], [fraction]);
+    assert.equal(unitsLate.status, 0, unitsLate.stdout);
+    assert.match(unitsLate.stdout, /LINEAE-NICEFRAC: 11\.29938pt/);
   });
 });
 

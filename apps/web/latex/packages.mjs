@@ -419,6 +419,7 @@ const SCIENTIFIC_PACKAGES = new Set([
 // project will load. A project can shadow any .sty with its own file.
 const SCIENTIFIC_REFERENCE_VERSIONS = new Map([
   ['mathalpha', '1.145'], ['mathrsfs', '1.0'], ['siunitx', '3.4.6'],
+  ['nicefrac', '0.9b'], ['units', '0.9b'],
 ]);
 
 function scientificReferenceVersion(name, release) {
@@ -459,8 +460,9 @@ export function scientificPackageConfiguration(preamble = '') {
     if (load.scope !== 'document' || load.opaque) {
       state.uncertain = true;
       if (!state.owner) state.unresolvedOwner = true;
-      if (load.name === 'mathalfa' && !load.passOptions) {
-        const target = stateFor('mathalpha');
+      const required = load.name === 'mathalfa' ? 'mathalpha' : load.name === 'units' ? 'nicefrac' : null;
+      if (required && !load.passOptions) {
+        const target = stateFor(required);
         target.uncertain = true;
         if (!target.owner) target.unresolvedOwner = true;
       }
@@ -492,6 +494,18 @@ export function scientificPackageConfiguration(preamble = '') {
         target.effectiveOptions = target.unresolvedOwner || target.uncertain ? null : state.effectiveOptions;
       }
     }
+    if (load.name === 'units') {
+      // units processes tight/loose itself and passes the remaining options
+      // to nicefrac before requiring it.
+      const target = stateFor('nicefrac');
+      target.uncertain ||= state.uncertain;
+      const passed = state.registered.filter(option => option.key && !['tight', 'loose'].includes(kernelOptionKey(option)));
+      target.registered = [...target.registered, ...passed];
+      if (!target.owner) {
+        target.owner = load;
+        target.effectiveOptions = target.unresolvedOwner || target.uncertain ? null : target.registered;
+      }
+    }
   }
   const alpha = states.get('mathalpha');
   const providers = packages.filter(entry => SCIENTIFIC_PACKAGES.has(entry.name)).map(entry => {
@@ -521,6 +535,9 @@ export function scientificPackageConfiguration(preamble = '') {
   });
   return {
     declarations, providers, passedOptions: passes,
+    dependencies: Array.from(states, ([name, state]) => ({name, owner: state.owner,
+      effectiveOptions: state.effectiveOptions, referenceVersion: scientificReferenceVersion(name, null)}))
+      .filter(({name, owner}) => owner && owner.name !== name),
     ignoredDeclarations: ignoredDeclarations.filter(load => SCIENTIFIC_PACKAGES.has(load.name)),
     mathalpha: alpha?.owner ? {owner: alpha.owner, effectiveOptions: alpha.effectiveOptions,
       referenceVersion: scientificReferenceVersion('mathalpha', alpha.owner.releaseRaw)} : null,
