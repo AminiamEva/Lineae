@@ -12,7 +12,7 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
-import {verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+import {replaceXeBoldAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -737,7 +737,7 @@ export const MathNode = Node.create({
       const refreshAlphabet=()=>{
         const preamble=editor.state.doc.attrs.layoutPreamble??'';
         const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) : null;
-        if(next?.name===alphabet?.name && next?.command===alphabet?.command)return false;
+        if(next?.name===alphabet?.name && next?.command===alphabet?.command && next?.adjacent===alphabet?.adjacent)return false;
         alphabet=next;
         field._setOptions({registers:{...field._getOption('registers'),lineaeXeAlphabet:alphabet ?? undefined}});
         return true;
@@ -877,11 +877,20 @@ export const MathNode = Node.create({
         // Replacing all selected glyphs can drop MathLive's variant.
         // A contiguous replacement still belongs to the author's command.
         if (alphabet) {
-          const letters = new RegExp('^\\s*(?:\\\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)\\s*)?\\\\'
-            + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(value)?.[1] ?? value;
-          const proposed = node.attrs.latex.replace(/(\{\s*)\S(?:[^{}]*?\S)?(?=\s*\}\s*$)/,
-            (match, opening) => opening + letters);
-          const supported = verifiedXeAlphabet(proposed, editor.state.doc.attrs.layoutPreamble);
+          const preamble = editor.state.doc.attrs.layoutPreamble;
+          let proposed;
+          let supported;
+          if (alphabet.adjacent) {
+            proposed = containedMathLatex(node.attrs.latex, value, field, editingOptions());
+            supported = proposed && verifiedXeAlphabet(proposed, preamble);
+            if (!supported) proposed = replaceXeBoldAtom(node.attrs.latex, value);
+          } else {
+            const letters = new RegExp('^\\s*(?:\\\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)\\s*)?\\\\'
+              + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(value)?.[1] ?? value;
+            proposed = node.attrs.latex.replace(/(\{\s*)\S(?:[^{}]*?\S)?(?=\s*\}\s*$)/,
+              (match, opening) => opening + letters);
+          }
+          supported ||= proposed && verifiedXeAlphabet(proposed, preamble);
           alphabetSource = supported ? proposed : node.attrs.latex;
           const shown = mathFieldSource(alphabetSource, editingOptions());
           if (field.value !== shown) {

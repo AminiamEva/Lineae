@@ -61,6 +61,17 @@ try {
     box.setStyle("margin-right",box.italic+"em");
     return true;
   }`+measureBox);
+  // Keep TeX's fractional mu glue for a verified mixed bold expression.
+  replaceOnce('var sc=class extends M{constructor(e){super(null,{type:"skip"}),this._width=e}',
+    'var sc=class extends M{constructor(e,exact){super(null,{type:"skip"}),this._width=e;this.lineaeExactSpacing=exact}');
+  replaceOnce('Math.ceil(this.width*100)/100}em', '(this.lineaeExactSpacing?this.width:Math.ceil(this.width*100)/100)}em');
+  replaceOnce('function eo(t,e){', 'function eo(t,e,lineaeExact){');
+  replaceOnce('eo(t.parent,e);return', 'eo(t.parent,e,lineaeExact);return');
+  replaceOnce('r.splice(i,0,new sc(e))', 'r.splice(i,0,new sc(e,lineaeExact))');
+  replaceOnce('u===3&&eo(s,i),u===4&&eo(s,n),u===5&&eo(s,o)',
+    'const exact=e.getRegister("lineaeXeFractions")===1&&e.getRegister("lineaeXeAlphabet")?.adjacent;' +
+    'u===3&&eo(s,i,exact),u===4&&eo(s,n,exact),u===5&&eo(s,o,exact)');
+
   // The editor supplies its own ribbon and permanently hides the MathLive
   // menu button. Measuring this invisible control forced a full document
   // layout between every pair of formulas in a newly opened manuscript.

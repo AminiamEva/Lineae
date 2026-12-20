@@ -197,11 +197,12 @@ async function verify() {
     const bm = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
       'Latin $\\bm{A}$, Greek $\\boldsymbol{\\alpha}$.\n\n' +
       'Digit $\\bm{2}$, upper Greek $\\bm{\\Gamma}$, equals $\\bm{=}$, product $\\bm{\\times}$, minus $\\bm{-}$.\n\n' +
-      'Relation $x\\bm{=}y$.\n\\end{document}\n';
+      'Relation $x\\bm{=}y$, binary $x\\bm{\\times}y$.\n\n' +
+      'Operator $\\bm{\\sum}$.\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-symbols.tex', mimeType: 'text/plain', buffer: Buffer.from(bm)});
     await page.waitForFunction(() => {
       const fields = [...document.querySelectorAll('.ProseMirror math-field')];
-      return document.querySelector('.document-page')?.dataset.engine === 'xelatex' && fields.length === 7 &&
+      return document.querySelector('.document-page')?.dataset.engine === 'xelatex' && fields.length === 9 &&
         fields.every(field => field.shadowRoot?.querySelector('[style*="Lineae Bold Math"]'));
     });
     const boldFields = page.locator('.ProseMirror math-field');
@@ -212,15 +213,16 @@ async function verify() {
         width: (glyph.getBoundingClientRect().width +
         parseFloat(style.marginRight)) / parseFloat(style.fontSize)};
     }));
-    assert.deepEqual(boldAdvances.map(row => row.symbol), ['A', 'α', '2', 'Γ', '=', '×', '−']);
+    assert.deepEqual(boldAdvances.map(row => row.symbol), ['A', 'α', '2', 'Γ', '=', '×', '−', '=', '×']);
     assert.deepEqual(boldAdvances.map(row => row.family), [
       ...Array(2).fill('Lineae Bold Math Italic Ten'), ...Array(3).fill('Lineae Bold Math Roman Ten'),
       ...Array(2).fill('Lineae Bold Math Symbols Ten'),
+      'Lineae Bold Math Roman Ten', 'Lineae Bold Math Symbols Ten',
     ]);
     assert.ok(Math.abs(boldAdvances[0].width - 0.869440) < 0.004);
     assert.ok(Math.abs(boldAdvances[1].width - 0.760645) < 0.004);
     const originalBold = await snapshot();
-    assert.ok(originalBold.content[2].content.some(node => node.type === 'rawInline' && node.attrs.source === '$x\\bm{=}y$'));
+    assert.ok(originalBold.content[3].content.some(node => node.type === 'rawInline' && node.attrs.source === '$\\bm{\\sum}$'));
     const latin = boldFields.nth(0);
     const greek = boldFields.nth(1);
     for (const [boldField, insertion, expected] of [
@@ -245,6 +247,41 @@ async function verify() {
     await page.keyboard.insertText('B');
     await page.waitForFunction(() => document.querySelector('#status')?.textContent?.includes('Make this formula change'));
     assert.deepEqual(await snapshot(), originalBold);
+    for (const [index, space] of [[7, 5 / 18], [8, 4 / 18]]) {
+      const gaps = await boldFields.nth(index).evaluate(node => {
+        const [left, middle, right] = [...node.shadowRoot.querySelectorAll('.ML__mathit')]
+          .filter(glyph => !glyph.childElementCount);
+        const glyph = middle.getBoundingClientRect();
+        const em = parseFloat(getComputedStyle(middle).fontSize);
+        return [(glyph.left - left.getBoundingClientRect().right) / em, (right.getBoundingClientRect().left - glyph.right) / em];
+      });
+      for (const gap of gaps) assert.ok(Math.abs(gap - space) < .003, JSON.stringify(gaps));
+    }
+    const relation = boldFields.nth(7);
+    await relation.click();
+    await relation.evaluate(node => { node.position = node.lastOffset; });
+    await page.keyboard.type('z');
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(2)
+      .content.content.some(node => node.attrs.latex === 'x\\bm{=}yz'), null, {timeout: 5000});
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalBold);
+    await relation.click();
+    await relation.evaluate(node => {
+      const model = node._mathfield.model;
+      const index = model.atoms.findIndex(atom => atom.value === '=');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', '<']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(2)
+      .content.content.some(node => node.attrs.latex === 'x\\bm{<}y'), null, {timeout: 5000})
+      .catch(async error => {
+        throw new Error('Bold relation after typing: ' + await relation.evaluate(node => node.value), {cause: error});
+      });
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalBold);
+    assert.equal(await editorCommand('redo'), true);
+    assert.ok((await snapshot()).content[2].content.some(node => node.attrs?.latex === 'x\\bm{<}y'));
+    await editorCommand('undo');
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), bm);
 

@@ -44,6 +44,8 @@ source-preserving letter replacement, undo/redo, and Raw fallback when
 fonts fail to load. The bm oracle compares native box widths, heights and
 depths for the supported Latin and Greek letters, digits and symbols at
 all three sizes. It also checks native relation and binary operator spacing
-and declarations. The browser verifies each bold family and isolated glyph
-replacement across families. Nested scripts, general bm expressions and
+and declarations. The browser verifies each bold family, glyph replacement
+across families, and the spacing of a single bold relation or binary operator
+between ordinary identifiers. The source check also replaces that relation
+and edits adjacent letters. Nested scripts, more general bm expressions and
 declarations remain Raw, as does URW Chancery.
