@@ -390,6 +390,60 @@ export function packageConfiguration(preamble = '', { engine = 'xelatex' } = {})
     latexOptionClashes, ignoredDeclarations};
 }
 
+const SCIENTIFIC_PACKAGES = new Set([
+  'mathrsfs', 'braket', 'bm', 'stmaryrd', 'bbm', 'latexsym', 'siunitx', 'gensymb',
+  'mathabx', 'nicefrac', 'dsfont', 'relsize', 'wasysym', 'mathdots', 'MnSymbol',
+  'extarrows', 'yhmath', 'cancel', 'colonequals', 'mathbbol', 'mathtext',
+  'mleftright', 'units', 'upgreek', 'eurosym', 'mathalfa', 'mathe', 'polynom',
+  'sansmath', 'tensor', 'autobreak', 'bbold', 'calrsfs', 'dutchcal', 'faktor',
+  'hieroglf', 'hpstatement', 'mathalpha', 'mathenv', 'old-arrows', 'physics',
+  'scalerel', 'cmll', 'dingbat', 'esint', 'ifsym', 'mhchem', 'pbsi', 'pbsifont',
+  'phaistos', 'rsphrase', 'skull', 'steinmetz',
+]);
+
+// Oracle versions describe the local comparison target, not the version a
+// project will load. A project can shadow any .sty with its own file.
+const SCIENTIFIC_REFERENCE_VERSIONS = new Map([
+  ['mathalpha', '1.145'], ['mathrsfs', '1.0'], ['siunitx', '3.4.6'],
+]);
+
+export function scientificPackageConfiguration(preamble = '') {
+  const {loads, packages, ignoredDeclarations, latexOptionClashes} = packageConfiguration(preamble);
+  const declarations = loads.filter(load => SCIENTIFIC_PACKAGES.has(load.name));
+  const providers = packages.filter(entry => SCIENTIFIC_PACKAGES.has(entry.name));
+  const alias = providers.find(entry => entry.name === 'mathalfa');
+  const direct = providers.find(entry => entry.name === 'mathalpha');
+  const owner = alias && (!direct || alias.order < direct.order) ? alias : direct;
+  // In the reference release, mathalfa uses RequirePackageWithOptions.
+  // Loading the wrapper after mathalpha leaves mathalpha's options in force.
+  // Loading it first means even the first direct mathalpha load is a repeat.
+  const unresolvedAlias = owner?.opaque || declarations.some(load =>
+    load.scope !== 'document' && (load.name === 'mathalfa' || load.name === 'mathalpha') &&
+    load.index < owner?.order);
+  const aliasOwnsMathalpha = owner === alias && Boolean(alias);
+  const clashes = latexOptionClashes.filter(repeat => SCIENTIFIC_PACKAGES.has(repeat.name) &&
+    !(aliasOwnsMathalpha && repeat.name === 'mathalpha'));
+  if (aliasOwnsMathalpha && !unresolvedAlias) {
+    const keys = new Set(owner.effectiveOptionKeys);
+    for (const load of direct?.loads ?? []) {
+      if (load.opaque) continue;
+      const addedOptions = load.options.filter(option => option.semantic && !keys.has(option.semantic));
+      if (addedOptions.length) clashes.push({name: load.name, position: load.from,
+        firstPosition: owner.from, addedOptions, effectiveOptions: owner.effectiveOptions});
+    }
+  }
+  return {
+    declarations,
+    providers: providers.map(entry => ({...entry,
+      referenceVersion: SCIENTIFIC_REFERENCE_VERSIONS.get(entry.name) ?? null})),
+    ignoredDeclarations: ignoredDeclarations.filter(load => SCIENTIFIC_PACKAGES.has(load.name)),
+    mathalpha: owner ? {owner: owner.loads[0],
+      effectiveOptions: unresolvedAlias ? null : owner.effectiveOptions,
+      referenceVersion: SCIENTIFIC_REFERENCE_VERSIONS.get('mathalpha')} : null,
+    optionClashes: clashes.sort((a, b) => a.position - b.position),
+  };
+}
+
 const GRAPHICS_PACKAGES = new Set(['graphicx', 'graphics']);
 const GRAPHICS_DRIVERS = new Set(['xetex', 'pdftex', 'dvips', 'dvipdfm', 'dvipdfmx',
   'luatex', 'vtex', 'textures', 'dvipsone', 'dviwin', 'pctexps', 'pctexwin',
