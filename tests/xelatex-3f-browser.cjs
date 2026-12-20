@@ -29,7 +29,7 @@ async function verify() {
     await chooseEngine(page, 'xelatex');
 
     const preamble = '\\documentclass{article}\n\\usepackage{mathrsfs}\n\\begin{document}\n';
-    const source = preamble + 'English 中文 $x+1$.\n\n' +
+    const source = preamble + 'English 中文 $x+1$. $\\mathscr{A}$ and $\\unknownScientific{B}$.\n\n' +
       '\\begin{tapesequence}\n% leave this source intact\nOpaque.\n\\end{tapesequence}\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: '3f.tex', mimeType: 'text/plain', buffer: Buffer.from(source)});
     await page.locator('.ProseMirror').getByText('English 中文', {exact: false}).first().waitFor();
@@ -42,6 +42,8 @@ async function verify() {
     const snapshot = () => view.evaluate(node => node.editor.getJSON());
     const initial = await snapshot();
     assert.equal(initial.content[0].content[0].text, 'English 中文 ');
+    const rawFormulas = initial.content[0].content.filter(node => node.type === 'rawInline');
+    assert.deepEqual(rawFormulas.map(node => node.attrs.source), ['$\\mathscr{A}$', '$\\unknownScientific{B}$']);
     assert.match(initial.content.find(node => node.type === 'raw').attrs.source, /% leave this source intact/);
 
     const editorCommand = name => view.evaluate((node, command) => node.editor.commands[command](), name);

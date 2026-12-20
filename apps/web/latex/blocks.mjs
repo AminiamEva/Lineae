@@ -26,7 +26,7 @@ import {importTextEnvironment} from './text-environments.mjs';
 import {bodyColorContext,colorHex,mixedColor,standaloneColorDeclaration} from './colors.mjs';
 import {tableStyleParts} from './table-styles.mjs';
 import {namedFontSizes} from './typeset-layout.mjs';
-import {displayEnvironment,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
+import {displayEnvironment,scientificMathSourceOnly,supportedDisplayBody,supportedMathBody} from './math-environments.mjs';
 import {environmentOwner,environmentWrapper,environmentListDefinition} from './environment-definitions.mjs';
 import {sidecapConfiguration} from './sidecap.mjs';
 import {lineNumberCommandAt,marginNoteCommandAt} from './line-notes.mjs';
@@ -196,7 +196,7 @@ function importTheIndex(source, options) {
     if (raw.startsWith('*') || /^\s*\[/.test(raw)) return null;
     const trimmed = raw.trim();
     if (!trimmed) return null;
-    const parsed = inlineContent(trimmed, false, {colors: options.colors, declaration: options.declaration, acronym: options.acronym, glossary: options.glossary});
+    const parsed = inlineContent(trimmed, false, options);
     if (!parsed) return null;
     const leading = raw.match(/^\s*/)[0].length;
     const trailing = raw.slice(leading).match(/\s*$/)[0].length;
@@ -349,6 +349,14 @@ export function inlineContent(text, groups=false, options={}) {
       if (part.dateCommand) return [{ type: 'text', text: part.dateCommand.text, marks: [...marks, { type: 'dateCommand', attrs: { source: part.dateCommand.source } }] }];
       if (part.lipsum !== undefined) return [{ type: 'lipsum', attrs: { range: part.lipsum } }];
       if (part.math !== undefined) {
+        const sourceOnly = scientificMathSourceOnly(part.math, options);
+        if (sourceOnly || options.protectedInline?.length) {
+          const [open, close] = part.delimiters[0] === 'math'
+            ? ['\\begin{math}', '\\end{math}'] : part.delimiters;
+          const source = open + part.math + close;
+          if (sourceOnly || options.protectedInline?.includes(source))
+            return [{type: 'rawInline', attrs: {source, label: source}}];
+        }
         if (!supportedMathBody(part.math)) throw new Error('Unsupported math environment');
         return [{ type: 'math', attrs: { latex: part.math, display: false, delimiter: part.delimiters[0] },
           ...(marks.some(mark=>mark.type==='latexStyle')&&{marks:marks.filter(mark=>mark.type==='latexStyle')}) }];
@@ -1926,7 +1934,7 @@ export function importBlock(block, options={}) {
     (wrappedEnd?.end === text.length && [null, text.slice(wrappedMath[0].length, wrappedEnd.start)]);
   if (math) {
     const delimiter = text.startsWith('$$') ? '$$' : wrappedMath?.[1] ?? '\\[';
-    if (!supportedMathBody(math[1])) return rawNode(block);
+    if (!supportedMathBody(math[1]) || scientificMathSourceOnly(math[1], options)) return rawNode(block);
     const candidate = delimiter === 'equation' ? /(?<!\\)\\label[ \t]*\{([^{}\s]+)\}(\s*)$/.exec(math[1]) : null;
     const sameLine = candidate ? math[1].slice(math[1].lastIndexOf('\n',candidate.index-1)+1,candidate.index) : '';
     const trailing = /(^|[^\\])(?:\\\\)*%/.test(sameLine) ? null : candidate;
@@ -1944,8 +1952,9 @@ export function importBlock(block, options={}) {
   const environment = displayEnvironment(text);
   if (environment) {
     const close = environmentEnd(text, 0, environment);
-    return close?.end === text.length && supportedDisplayBody(environment, text.slice(environment.length + 8, close.start))
-      ? { type: 'mathBlock', attrs: { latex: text, display: true } } : rawNode(block);
+    const body = close?.end === text.length ? text.slice(environment.length + 8, close.start) : null;
+    return body !== null && supportedDisplayBody(environment, body) && !scientificMathSourceOnly(body, options)
+      ? {type: 'mathBlock', attrs: {latex: text, display: true}} : rawNode(block);
   }
   const quote = text.match(/^\\begin\{quote\}([\s\S]*?)\\end\{quote\}$/);
   if (quote) {
@@ -2120,7 +2129,7 @@ export function importBlock(block, options={}) {
   const baselineSpace = /^\\vspace\{([1-9]\d{0,3})\\baselineskip\}$/.exec(inline);
   const blankLine = inline === '\\strut{}' || (baselineSpace && Number(baselineSpace[1]));
   const track = {};
-  const content = blankLine ? [] : inlineContent(inline,options.groups,{paragraphEnd:true,declaration:options.declaration??null,track,colors:options.colors,acronym:options.acronym,glossary:options.glossary});
+  const content = blankLine ? [] : inlineContent(inline, options.groups, {...options, paragraphEnd:true, track});
   // A block whose only output is source whitespace has no typeset box. Keep
   // indented comment-only blocks Raw instead of creating an empty paragraph.
   if (content && (!content.length || options.engine === 'xelatex' && content.every(node => node.type === 'text' && /^[\t\n\r ]*$/.test(node.text ?? '')))) {
@@ -2274,6 +2283,11 @@ function importSegment(block,options,recordRange) {
     }
     if (token.kind==='displayMath') {
       appendText(cursor,token.index);
+      if (scientificMathSourceOnly(token.latex, options)) {
+        append(rawNode(block.slice(token.index,token.end)),null,token.index);
+        cursor=token.end;
+        continue;
+      }
       const array=delarrayMathNode(block.slice(token.index,token.end),options);
       if(array){append(array);cursor=token.end;continue;}
       if (supportedMathBody(token.latex))

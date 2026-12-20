@@ -1,7 +1,57 @@
 import {sourceStructure} from './source-structure.mjs';
+import {scientificPackageConfiguration} from './packages.mjs';
 
 const standalone = /^(?:(?:align|alignat|flalign|gather|multline|equation|eqnarray)\*?|displaymath)$/;
 const inner = /^(?:[pbBvV]?matrix|cases|array|smallmatrix|aligned|alignedat|split|gathered)$/;
+
+const sourceOnlyCommands = new Map([
+  ['mathrsfs', ['mathscr']],
+  ['calrsfs', ['mathcal', 'mathrsfs']],
+  ['dutchcal', ['mathcal', 'mathbcal']],
+  ['bm', ['bm', 'boldsymbol', 'hm', 'heavysymbol']],
+  ['siunitx', ['num', 'numlist', 'numrange', 'qty', 'qtylist', 'qtyrange', 'unit', 'SI', 'SIlist', 'SIrange', 'si', 'ang']],
+  ['mhchem', ['ce', 'pu']],
+]);
+const equationMetadata = new Set(['label', 'tag', 'notag', 'nonumber', 'intertext', 'shortintertext']);
+const scientificMathContexts = new WeakMap();
+
+export function scientificMathSourceOnly(latex, {engine, environmentDefinitions} = {}) {
+  if (engine !== 'xelatex' || !environmentDefinitions) return false;
+  let context = scientificMathContexts.get(environmentDefinitions);
+  if (!context) {
+    const configuration = scientificPackageConfiguration(environmentDefinitions.preamble);
+    const packages = new Set(configuration.declarations.map(load => load.name));
+    for (const load of environmentDefinitions.packages ?? []) {
+      if (sourceOnlyCommands.has(load.name)) packages.add(load.name);
+    }
+    const commands = new Set([...packages].flatMap(name => sourceOnlyCommands.get(name) ?? []));
+    if (packages.has('mathalpha') || packages.has('mathalfa')) {
+      const options = configuration.mathalpha?.effectiveOptions;
+      if (!options || options.some(option => option.key === 'cal')) {
+        commands.add('mathcal');
+        commands.add('mathbcal');
+      }
+      if (!options || options.some(option => option.key === 'scr')) {
+        commands.add('mathscr');
+        commands.add('mathbscr');
+      }
+    }
+    context = {packages, commands};
+    scientificMathContexts.set(environmentDefinitions, context);
+  }
+  if (!context.packages.size) return false;
+  if (context.packages.has('mathabx') && latex.includes('+') && /^[A-Za-z0-9+.\s]+$/.test(latex)) return true;
+  if (!latex.includes('\\')) return false;
+  for (const token of sourceStructure(latex)) {
+    if (token.kind === 'command' && context.commands.has(token.value.slice(1))) return true;
+  }
+  const errors = globalThis.MathLive?.validateLatex?.(latex) ?? [];
+  return errors.some(error => {
+    if (error.code !== 'unknown-command') return false;
+    const name = /^\\([A-Za-z]+)$/.exec(error.arg ?? '')?.[1];
+    return name && !equationMetadata.has(name) && !environmentDefinitions.commands?.has(name);
+  });
+}
 
 export function displayEnvironment(latex) {
   const name = /^\s*\\begin\{([^{}]+)\}/.exec(latex)?.[1];

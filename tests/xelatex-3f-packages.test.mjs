@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {importBlock} from '../apps/web/latex/blocks.mjs';
+import {importBlock, importBlocks} from '../apps/web/latex/blocks.mjs';
+import {loadEnvironmentDefinitions} from '../apps/web/latex/environment-definitions.mjs';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {exportDocument} from '../apps/web/latex/packages.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
+import {prepareSourceTransaction, sourceProjection} from '../apps/web/src/editor/source-sync.js';
 import {getTypesettingProfile} from '../apps/web/src/typesetting/engine-profile.mjs';
 import {mathFontContract, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
 import {withXeLaTeXOracle} from './fixtures/xelatex-3f/oracle.mjs';
@@ -38,6 +40,37 @@ test('3F environment names alone are insufficient to assign a structured editor 
     const block = importBlock(body);
     assert.equal(block.type, 'raw', id);
     assert.equal(serialize(block), body, id);
+  }
+});
+
+test('unsupported XeLaTeX science formulas keep their own bytes and leave adjacent formulas editable', () => {
+  const environmentDefinitions = loadEnvironmentDefinitions('\\usepackage{mathrsfs,siunitx}');
+  const xe = {engine: 'xelatex', environmentDefinitions};
+  const body = '中文 English $\\mathscr{A}$ and $x+1$ with \\(\\mathcal{A}\\).';
+  const [paragraph] = importBlocks(body, xe);
+  assert.deepEqual(paragraph.content.filter(node => node.type === 'rawInline').map(node => node.attrs.source),
+    ['$\\mathscr{A}$']);
+  assert.deepEqual(paragraph.content.filter(node => node.type === 'math').map(node => node.attrs.latex),
+    ['x+1', '\\mathcal{A}']);
+  assert.equal(serialize(paragraph).trimEnd(), body);
+  const source = makeDocument(['\\usepackage{mathrsfs,siunitx}'], [body]);
+  const document = {type: 'doc', content: [paragraph]};
+  const edited = structuredClone(document);
+  edited.content[0].content.find(node => node.type === 'math').attrs.latex = 'x+12';
+  assert.equal(prepareSourceTransaction(sourceProjection(source, document), edited)?.draft,
+    source.replace('$x+1$', '$x+12$'));
+  for (const source of [
+    '\\[\\num{1.23}\\]', '$$\\mathscr{A}$$',
+    '\\begin{equation}\\mathscr{A}\\end{equation}',
+    '\\begin{align}x&=\\mathscr{A}\\end{align}',
+  ]) {
+    const [raw] = importBlocks(source, xe);
+    assert.equal(raw.type, 'raw');
+    assert.equal(serialize(raw), source);
+  }
+  for (const engine of ['lualatex', 'pdflatex']) {
+    const [other] = importBlocks(body, {engine, environmentDefinitions});
+    assert.equal(other.content.filter(node => node.type === 'math').length, 3);
   }
 });
 

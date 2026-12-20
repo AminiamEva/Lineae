@@ -730,7 +730,8 @@ function mappedProseChanges(block,before,after){
 // After deleting the last surrounding word the same command would normally
 // open as a standalone block. Keep its inline identity while still editing it.
 function verifyParagraphs(block,raw){
-  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true}):
+  return block.protectedInline?importEditorBlocks(raw,{colors:block.colors,retainInline:true,
+    protectedInline:block.protectedInline}):
     importBlocks(raw,{colors:block.colors});
 }
 
@@ -1703,10 +1704,21 @@ function mathBodyChanges(block,nodes) {
   return minimalChange(body,latex,block.from+spelling.start+leading.length);
 }
 
+function editableInlineMathTokens(block, paragraph) {
+  const tokens = [...sourceStructure(block.raw)].filter(token => token.kind === 'inlineMath');
+  if (!block.protectedInline) return tokens;
+  const spelling = proseSpelling(block.raw, serialize(paragraph).slice(0, -2), paragraph.content);
+  if (!spelling) return [];
+  const atoms = paragraph.content.filter(node => node.type !== 'text');
+  const rawRanges = spelling.protectedRanges.filter(range => range.atom)
+    .filter((_, index) => atoms[index].type === 'rawInline');
+  return tokens.filter(token => !rawRanges.some(range => range.from <= token.index && token.end <= range.to));
+}
+
 function inlineMathRemovalChanges(block,nodes) {
   const [before]=JSON.parse(block.snapshot),[after]=nodes;
   if(block.count!==1||nodes.length!==1||before?.type!=='paragraph'||after?.type!=='paragraph')return null;
-  const tokens=[...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath');
+  const tokens=editableInlineMathTokens(block,before);
   const indices=(before.content??[]).flatMap((node,index)=>node.type==='math'?[index]:[]);
   if(tokens.length!==indices.length)return null;
   for(const [ordinal,index] of indices.entries()){
@@ -1734,7 +1746,7 @@ function inlineMathChanges(block,nodes) {
     before.content?.length!==after.content?.length)return null;
   const math=(before.content??[]).flatMap((node,index)=>node.type==='math'?[index]:[]);
   if(!math.length)return null;
-  const tokens=[...sourceStructure(block.raw)].filter(token=>token.kind==='inlineMath');
+  const tokens=editableInlineMathTokens(block,before);
   if(tokens.length!==math.length)return null;
   const restored=structuredClone(after),patches=[];
   for(const [ordinal,index] of math.entries()){
