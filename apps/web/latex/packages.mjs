@@ -248,11 +248,12 @@ function maskedForScan(source) {
   // never trigger masking of real source.
   const visible = source.replace(/\\[\\%]|%[^\r\n]*/g, match => match.startsWith('%') ? ' '.repeat(match.length) : match);
   let masked = source;
-  const pattern = /\\(?:usepackage|RequirePackage)(?![A-Za-z])/g;
+  const pattern = /\\(?:usepackage|RequirePackage|PassOptionsToPackage)(?![A-Za-z])/g;
   for (let match; (match = pattern.exec(source));) {
     if (visible[match.index] !== '\\') continue;
     let cursor = skipTrivia(source, pattern.lastIndex);
-    if (source[cursor] === '[') {
+    const pass = match[0] === '\\PassOptionsToPackage';
+    if (source[cursor] === (pass ? '{' : '[')) {
       const close = groupEnd(source, cursor);
       if (close < 0) return masked;
       masked = masked.slice(0, cursor + 1) + masked.slice(cursor + 1, close - 1).replace(/[^\r\n]/g, ' ') + masked.slice(close - 1);
@@ -273,13 +274,13 @@ function maskedForScan(source) {
 // `scope` separates a document preamble load from the invalid grouped/body or
 // conditional forms, so a local declaration is never merged into the effective
 // document-scoped options.
-export function packageDeclarations(preamble = '') {
+export function packageDeclarations(preamble = '', {includeLoadInputs = false} = {}) {
   const text = String(preamble || '');
   const masked = maskedForScan(text);
   const records = [];
   let condition = 0, skipOperand = false;
-  const push = (name, optionsRaw, optionsFrom, from, to, opaque, reason, scope) =>
-    records.push({name, rawName: name, optionsRaw, optionsFrom, from, to, opaque, reason, scope});
+  const push = (name, optionsRaw, optionsFrom, from, to, opaque, reason, scope, metadata) =>
+    records.push({name, rawName: name, optionsRaw, optionsFrom, from, to, opaque, reason, scope, ...metadata});
   for (const token of sourceStructure(masked)) {
     if (token.kind === 'invalid') break;
     if (token.kind === 'begin' && token.topLevel && token.value === '\\begin{document}') break;
@@ -295,10 +296,11 @@ export function packageDeclarations(preamble = '') {
       continue;
     }
     if (value === '\\fi') { condition = Math.max(0, condition - 1); continue; }
-    if (!packageCommands.has(value)) continue;
+    const pass = value === '\\PassOptionsToPackage';
+    if (!packageCommands.has(value) && !(pass && includeLoadInputs)) continue;
     const scope = condition ? 'conditional' : token.topLevel ? 'document' : 'group';
     let cursor = skipTrivia(masked, end), optionsRaw = null, optionsFrom = null, optionsOpaque = false;
-    if (masked[cursor] === '[') {
+    if (masked[cursor] === (pass ? '{' : '[')) {
       const optionEnd = groupEnd(masked, cursor);
       if (optionEnd < 0) continue;
       optionsRaw = text.slice(cursor + 1, optionEnd - 1);
@@ -306,19 +308,27 @@ export function packageDeclarations(preamble = '') {
       optionsOpaque = /[\\#]/.test(withoutComments(optionsRaw));
       cursor = skipTrivia(masked, optionEnd);
     }
+    if (pass && optionsRaw === null) continue;
     if (masked[cursor] !== '{') continue;
     const listEnd = groupEnd(masked, cursor);
     if (listEnd < 0) continue;
     const list = withoutComments(text.slice(cursor + 1, listEnd - 1));
+    const releaseAt = includeLoadInputs && !pass ? skipTrivia(text, listEnd) : -1;
+    const releaseEnd = text[releaseAt] === '[' ? groupEnd(text, releaseAt) : -1;
+    const metadata = pass ? {passOptions: true} : releaseEnd > 0
+      ? {releaseRaw: text.slice(releaseAt + 1, releaseEnd - 1), releaseFrom: releaseAt + 1}
+      : undefined;
+    const declarationEnd = releaseEnd > 0 ? releaseEnd : listEnd;
     if (/[\\#{}]/.test(list)) {
-      push(list.trim(), optionsRaw, optionsFrom, index, listEnd, true, 'Package list is not literal; not interpreted by the frontend.', scope);
+      push(list.trim(), optionsRaw, optionsFrom, index, declarationEnd, true,
+        'Package list is not literal; not interpreted by the frontend.', scope, metadata);
       continue;
     }
     const reason = condition ? 'Declared under a conditional; not interpreted by the frontend.'
       : optionsOpaque ? 'Options are not literal; not interpreted by the frontend.' : null;
-    for (const part of list.split(',')) {
+    for (const part of pass ? [list] : list.split(',')) {
       const name = part.trim();
-      if (name) push(name, optionsRaw, optionsFrom, index, listEnd, Boolean(reason), reason, scope);
+      if (name) push(name, optionsRaw, optionsFrom, index, declarationEnd, Boolean(reason), reason, scope, metadata);
     }
   }
   return records;
@@ -343,18 +353,22 @@ export function packageDiagnostics(preamble = '') {
 // body or conditional declarations are reported but never merged. Every record
 // keeps its ordered options and exact source range so a patch can target one
 // declaration without rewriting the preamble.
-export function packageConfiguration(preamble = '', { engine = 'xelatex' } = {}) {
+export function packageConfiguration(preamble = '', {engine = 'xelatex', includeLoadInputs = false} = {}) {
   const loads = [], packages = new Map(), repeatedLoads = [], optionClashes = [],
-    latexOptionClashes = [], ignoredDeclarations = [];
+    latexOptionClashes = [], ignoredDeclarations = [], passedOptions = [];
   const optionKey = options => [...new Set(options.map(option =>
     option && typeof option === 'object' ? option.semantic : option).filter(Boolean))]
     .sort().join('\u0000');
-  for (const [index, record] of packageDeclarations(preamble).entries()) {
+  for (const [index, record] of packageDeclarations(preamble, {includeLoadInputs}).entries()) {
     const options = record.optionsRaw === null
       ? [] : readOptionList(record.optionsRaw, record.optionsFrom);
     const semanticOptions = options.map(option => option.semantic).filter(Boolean);
     const load = {...record, index, position: record.from, rawName: record.name,
       scope: record.scope ?? 'document', options, semanticOptions, optionKeys: semanticOptions};
+    if (record.passOptions) {
+      passedOptions.push(load);
+      continue;
+    }
     loads.push(load);
     if (load.scope !== 'document') {
       ignoredDeclarations.push(load);
@@ -387,7 +401,7 @@ export function packageConfiguration(preamble = '', { engine = 'xelatex' } = {})
     if (addedOptions.length) latexOptionClashes.push(repeat);
   }
   return {engine, loads, packages: [...packages.values()], repeatedLoads, optionClashes,
-    latexOptionClashes, ignoredDeclarations};
+    latexOptionClashes, ignoredDeclarations, ...(includeLoadInputs && {passedOptions})};
 }
 
 const SCIENTIFIC_PACKAGES = new Set([
@@ -407,40 +421,110 @@ const SCIENTIFIC_REFERENCE_VERSIONS = new Map([
   ['mathalpha', '1.145'], ['mathrsfs', '1.0'], ['siunitx', '3.4.6'],
 ]);
 
+function scientificReferenceVersion(name, release) {
+  const requested = withoutComments(release ?? '').trim();
+  if (requested.startsWith('=')) {
+    const releaseId = requested.slice(1).trim();
+    if (name === 'siunitx') {
+      if (releaseId === '2' || releaseId === 'v2') return '2.8e';
+      const date = releaseId.replaceAll('/', '-');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date >= '2010-05-23') {
+        return date < '2021-05-17' ? '2.8e' : SCIENTIFIC_REFERENCE_VERSIONS.get(name);
+      }
+    }
+    return null;
+  }
+  return SCIENTIFIC_REFERENCE_VERSIONS.get(name) ?? null;
+}
+
+function kernelOptionKey(option) {
+  // Spaces around an equals sign do not distinguish LaTeX package options.
+  // Keep the original key/value tokens and source spans on the declaration.
+  return option.value === null ? option.key : option.key + '=' + option.value;
+}
+
 export function scientificPackageConfiguration(preamble = '') {
-  const {loads, packages, ignoredDeclarations, latexOptionClashes} = packageConfiguration(preamble);
+  const {loads, packages, ignoredDeclarations, passedOptions} = packageConfiguration(preamble, {includeLoadInputs: true});
   const declarations = loads.filter(load => SCIENTIFIC_PACKAGES.has(load.name));
-  const providers = packages.filter(entry => SCIENTIFIC_PACKAGES.has(entry.name));
-  const alias = providers.find(entry => entry.name === 'mathalfa');
-  const direct = providers.find(entry => entry.name === 'mathalpha');
-  const owner = alias && (!direct || alias.order < direct.order) ? alias : direct;
-  // In the reference release, mathalfa uses RequirePackageWithOptions.
-  // Loading the wrapper after mathalpha leaves mathalpha's options in force.
-  // Loading it first means even the first direct mathalpha load is a repeat.
-  const unresolvedAlias = owner?.opaque || declarations.some(load =>
-    load.scope !== 'document' && (load.name === 'mathalfa' || load.name === 'mathalpha') &&
-    load.index < owner?.order);
-  const aliasOwnsMathalpha = owner === alias && Boolean(alias);
-  const clashes = latexOptionClashes.filter(repeat => SCIENTIFIC_PACKAGES.has(repeat.name) &&
-    !(aliasOwnsMathalpha && repeat.name === 'mathalpha'));
-  if (aliasOwnsMathalpha && !unresolvedAlias) {
-    const keys = new Set(owner.effectiveOptionKeys);
-    for (const load of direct?.loads ?? []) {
-      if (load.opaque) continue;
-      const addedOptions = load.options.filter(option => option.semantic && !keys.has(option.semantic));
-      if (addedOptions.length) clashes.push({name: load.name, position: load.from,
-        firstPosition: owner.from, addedOptions, effectiveOptions: owner.effectiveOptions});
+  const passes = passedOptions.filter(load => SCIENTIFIC_PACKAGES.has(load.name));
+  const records = [...declarations, ...passes].sort((a, b) => a.index - b.index);
+  const states = new Map();
+  const optionClashes = [];
+  const stateFor = name => {
+    if (!states.has(name)) states.set(name, {registered: [], effectiveOptions: null});
+    return states.get(name);
+  };
+  for (const load of records) {
+    const state = stateFor(load.name);
+    if (load.scope !== 'document' || load.opaque) {
+      state.uncertain = true;
+      if (!state.owner) state.unresolvedOwner = true;
+      if (load.name === 'mathalfa' && !load.passOptions) {
+        const target = stateFor('mathalpha');
+        target.uncertain = true;
+        if (!target.owner) target.unresolvedOwner = true;
+      }
+      continue;
+    }
+    if (load.passOptions) {
+      state.registered = [...state.registered, ...load.options];
+      continue;
+    }
+    if (state.owner) {
+      if (state.uncertain) continue;
+      const keys = new Set(state.registered.map(kernelOptionKey));
+      const addedOptions = load.options.filter(option => option.key && !keys.has(kernelOptionKey(option)));
+      if (addedOptions.length) optionClashes.push({name: load.name, position: load.from,
+        firstPosition: state.owner.from, addedOptions, effectiveOptions: state.effectiveOptions});
+      continue;
+    }
+    state.owner = load;
+    state.registered = [...state.registered, ...load.options];
+    state.effectiveOptions = state.unresolvedOwner ? null : state.registered;
+    if (load.name === 'mathalfa') {
+      // RequirePackageWithOptions replaces the registered option list even
+      // when mathalpha is already loaded. Its executed options stay fixed.
+      const target = stateFor('mathalpha');
+      target.uncertain ||= state.uncertain;
+      target.registered = state.registered;
+      if (!target.owner) {
+        target.owner = load;
+        target.effectiveOptions = target.unresolvedOwner || target.uncertain ? null : state.effectiveOptions;
+      }
     }
   }
+  const alpha = states.get('mathalpha');
+  const providers = packages.filter(entry => SCIENTIFIC_PACKAGES.has(entry.name)).map(entry => {
+    const state = states.get(entry.name);
+    const owner = state.owner ?? entry.loads[0];
+    const release = owner.releaseRaw ?? null;
+    const referenceVersion = scientificReferenceVersion(entry.name, release);
+    const projectOwned = entry.name === 'mathe' || entry.name === 'pbsifont';
+    const diagnostics = [];
+    if (state.uncertain) diagnostics.push({code: 'unresolved-package-options'});
+    if (optionClashes.some(clash => clash.name === entry.name)) diagnostics.push({code: 'package-option-clash'});
+    if (release?.trim().startsWith('=') && referenceVersion === null) {
+      diagnostics.push({code: 'unverified-package-release'});
+    }
+    if (entry.name === 'siunitx' && referenceVersion === '3.4.6') {
+      for (const option of state.effectiveOptions ?? []) {
+        if (option.key === 'per') diagnostics.push({code: 'siunitx-unknown-option', option});
+        if (option.key === 'binary-units') {
+          diagnostics.push({code: 'siunitx-removed-option', severity: 'warning', option});
+        }
+      }
+    }
+    return {...entry, owner, effectiveOptions: state.effectiveOptions,
+      effectiveOptionKeys: state.effectiveOptions?.map(kernelOptionKey) ?? null,
+      release, referenceVersion, projectOwned, diagnostics,
+      capability: diagnostics.some(diagnostic => diagnostic.severity !== 'warning') ? 'diagnostic' : 'raw'};
+  });
   return {
-    declarations,
-    providers: providers.map(entry => ({...entry,
-      referenceVersion: SCIENTIFIC_REFERENCE_VERSIONS.get(entry.name) ?? null})),
+    declarations, providers, passedOptions: passes,
     ignoredDeclarations: ignoredDeclarations.filter(load => SCIENTIFIC_PACKAGES.has(load.name)),
-    mathalpha: owner ? {owner: owner.loads[0],
-      effectiveOptions: unresolvedAlias ? null : owner.effectiveOptions,
-      referenceVersion: SCIENTIFIC_REFERENCE_VERSIONS.get('mathalpha')} : null,
-    optionClashes: clashes.sort((a, b) => a.position - b.position),
+    mathalpha: alpha?.owner ? {owner: alpha.owner, effectiveOptions: alpha.effectiveOptions,
+      referenceVersion: scientificReferenceVersion('mathalpha', alpha.owner.releaseRaw)} : null,
+    optionClashes,
   };
 }
 

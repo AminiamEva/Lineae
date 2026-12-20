@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {importBlock} from '../apps/web/latex/blocks.mjs';
 import {parseDocument} from '../apps/web/latex/document.mjs';
 import {exportDocument} from '../apps/web/latex/packages.mjs';
 import {serialize} from '../apps/web/src/editor/latex-codec.js';
 import {getTypesettingProfile} from '../apps/web/src/typesetting/engine-profile.mjs';
+import {mathFontContract, xeMathWidth12} from '../apps/web/src/typesetting/font-measurement.mjs';
+import {withXeLaTeXOracle} from './fixtures/xelatex-3f/oracle.mjs';
 
 const {scientificPackageConfiguration: configuration} = getTypesettingProfile('xelatex');
 const matrix = JSON.parse(readFileSync(new URL('./fixtures/xelatex-3f/acceptance.json', import.meta.url)));
@@ -82,23 +81,75 @@ test('mathalfa forwards the first load to mathalpha without merging the second l
   assert.deepEqual(configuration(alias + '\n\\usepackage[cal=boondoxo]{mathalpha}').optionClashes, []);
   assert.equal(configuration('\\iftrue' + alias + '\\fi\n' + direct).mathalpha.effectiveOptions, null);
   assert.equal(configuration('\\usepackage[cal=\\macro]{mathalfa}\n' + direct).mathalpha.effectiveOptions, null);
+  assert.deepEqual(configuration('\\usepackage[cal = boondoxo]{mathalfa}\n'
+    + '\\usepackage[cal=boondoxo]{mathalpha}').optionClashes, []);
+});
+
+test('the native option register is distinct from the options already executed', () => {
+  const setOptions = '\\PassOptionsToPackage{cal=boondoxo}{mathalpha}';
+  const first = '\\usepackage{mathalpha}';
+  const repeat = '\\usepackage[cal=boondoxo]{mathalpha}';
+  const early = configuration([setOptions, first, repeat].join('\n'));
+  const late = configuration([first, setOptions, repeat].join('\n'));
+  assert.deepEqual(early.mathalpha.effectiveOptions.map(option => option.raw), ['cal=boondoxo']);
+  assert.deepEqual(late.mathalpha.effectiveOptions, []);
+  assert.deepEqual(early.optionClashes, []);
+  assert.deepEqual(late.optionClashes, []);
+
+  const targetPass = '\\PassOptionsToPackage{scr=boondox}{mathalpha}';
+  const wrapperPass = '\\PassOptionsToPackage{scr=boondox}{mathalfa}';
+  assert.deepEqual(configuration([targetPass, alias].join('\n')).mathalpha.effectiveOptions.map(o => o.raw),
+    ['cal=boondoxo']);
+  assert.deepEqual(configuration([wrapperPass, alias].join('\n')).mathalpha.effectiveOptions.map(o => o.raw),
+    ['scr=boondox', 'cal=boondoxo']);
+  assert.deepEqual(configuration([direct, alias, direct].join('\n')).optionClashes.map(clash => clash.name),
+    ['mathalpha']);
+});
+
+test('a release selector stays attached to the exact package load', () => {
+  const line = '\\usepackage[binary-units]{siunitx}[ =v2 ]';
+  const [provider] = configuration(line).providers;
+  assert.equal(provider.release, ' =v2 ');
+  assert.equal(line.slice(provider.from, provider.to), line);
+  assert.equal(provider.referenceVersion, '2.8e');
+  assert.equal(provider.capability, 'raw');
+  assert.deepEqual(provider.diagnostics, []);
+  for (const [requested, expected] of [['=2020-01-01', '2.8e'], ['=2023-01-01', '3.4.6'], ['=2008-01-01', null]]) {
+    assert.equal(configuration('\\usepackage{siunitx}[' + requested + ']').providers[0].referenceVersion, expected);
+  }
+  const [unknown] = configuration('\\usepackage{siunitx}[=missing]').providers;
+  assert.equal(unknown.referenceVersion, null);
+  assert.equal(unknown.capability, 'diagnostic');
+  const [obsolete] = configuration('\\usepackage[locale=DE,per=slash]{siunitx}').providers;
+  assert.equal(obsolete.capability, 'diagnostic');
+  assert.equal(obsolete.diagnostics[0].code, 'siunitx-unknown-option');
+  const [removed] = configuration('\\usepackage[binary-units]{siunitx}').providers;
+  assert.equal(removed.capability, 'raw');
+  assert.equal(removed.diagnostics[0].severity, 'warning');
+  for (const name of ['mathe', 'pbsifont']) {
+    assert.equal(configuration('\\usepackage{' + name + '}').providers[0].projectOwned, true);
+  }
+});
+
+test('XeLaTeX refuses stock math advances when a scientific package can replace standard glyphs', () => {
+  const em = 12 * 96 / 72.27;
+  assert.ok(xeMathWidth12('x+y', em, mathFontContract('', 'xelatex')) > 0);
+  assert.equal(mathFontContract('\\usepackage{mathrsfs}', 'xelatex'), null);
+  const preamble = '\\usepackage{mathabx}';
+  const contract = mathFontContract(preamble, 'xelatex');
+  assert.equal(contract.status, 'unresolved');
+  assert.equal(xeMathWidth12('x+y', em, contract), null);
+  assert.equal(mathFontContract(preamble, 'lualatex'), null);
+  assert.equal(mathFontContract(preamble, 'pdflatex'), null);
 });
 
 test('TeX Live 2025 oracle distinguishes script and calligraphic fonts and reproduces the option clash', {
   skip: process.env.LINEAE_XE_ORACLE !== '1',
 }, () => {
-  const cwd = mkdtempSync(join(tmpdir(), 'lineae-xe-3f-'));
-  try {
+  withXeLaTeXOracle(({compile, fonts}) => {
     const cal = '\\setbox0=\\hbox{$\\mathcal{A}$}\\typeout{LINEAE-CAL: \\the\\wd0}\\copy0';
     const scr = '\\setbox0=\\hbox{$\\mathscr{A}$}\\typeout{LINEAE-SCR: \\the\\wd0}\\copy0';
-    const run = (name, packages, body) => {
-      writeFileSync(join(cwd, name + '.tex'), makeDocument(['\\listfiles', ...packages], body));
-      const result = spawnSync('xelatex', [
-        '-no-shell-escape', '-halt-on-error', '-interaction=nonstopmode', name + '.tex',
-      ], {cwd, encoding: 'utf8', timeout: 30000});
-      assert.ifError(result.error);
-      return result;
-    };
+    const run = (name, packages, body) => compile(name, makeDocument(['\\listfiles', ...packages], body));
     const metrics = [
       ['base', [], [cal], /LINEAE-CAL: 7\.98471pt/, /CMSY10/],
       ['rsfs', ['\\usepackage{mathrsfs}'], [cal, scr], /LINEAE-SCR: 10\.31778pt/, /rsfs10/],
@@ -107,15 +158,14 @@ test('TeX Live 2025 oracle distinguishes script and calligraphic fonts and repro
         [cal, scr], /LINEAE-CAL: 8\.72844pt[\s\S]*LINEAE-SCR: 8\.98999pt/,
         /URWChanceryL-MediItal[\s\S]*BoondoxCalligraphic-Regular/],
     ];
-    for (const [name, packages, math, advances, fonts] of metrics) {
+    for (const [name, packages, math, advances, expectedFonts] of metrics) {
       const result = run(name, packages, math);
       assert.equal(result.status, 0, result.stdout);
       assert.match(result.stdout, advances);
       if (name === 'rsfs') assert.match(result.stdout, /LINEAE-CAL: 7\.98471pt/);
-      const pdf = spawnSync('pdffonts', [name + '.pdf'], {cwd, encoding: 'utf8', timeout: 10000});
-      assert.ifError(pdf.error);
+      const pdf = fonts(name);
       assert.equal(pdf.status, 0, pdf.stderr);
-      assert.match(pdf.stdout, fonts);
+      assert.match(pdf.stdout, expectedFonts);
     }
     const forward = run('forward', [alias, direct], [cal]);
     assert.equal(forward.status, 1);
@@ -130,7 +180,53 @@ test('TeX Live 2025 oracle distinguishes script and calligraphic fonts and repro
     const obsoleteSyntax = run('obsolete', ['\\usepackage[locale=DE,per=slash]{siunitx}'], ['\\num{1.23}']);
     assert.equal(obsoleteSyntax.status, 1);
     assert.match(obsoleteSyntax.stdout, /Unknown option 'per' for package siunitx/);
-  } finally {
-    rmSync(cwd, {recursive: true, force: true});
-  }
+    const v2 = run('siunitx-v2', ['\\usepackage[binary-units]{siunitx}[=v2]'], ['\\num{1.23}']);
+    assert.equal(v2.status, 0, v2.stdout);
+    assert.match(v2.stdout, /siunitx\.sty\s+2021-04-17 v2\.8e/);
+
+    for (const [name, preamble, advance] of [
+      ['pass-early', ['\\PassOptionsToPackage{cal=boondoxo}{mathalpha}', '\\usepackage{mathalpha}'], '7.59999pt'],
+      ['pass-late', ['\\usepackage{mathalpha}', '\\PassOptionsToPackage{cal=boondoxo}{mathalpha}'], '7.98471pt'],
+    ]) {
+      const result = run(name, [...preamble, '\\usepackage[cal=boondoxo]{mathalpha}'], [cal]);
+      assert.equal(result.status, 0, result.stdout);
+      assert.ok(result.stdout.includes('LINEAE-CAL: ' + advance), result.stdout);
+    }
+    const repeatAfterWrapper = run('repeat-after-wrapper', [direct, alias, direct], [cal]);
+    assert.equal(repeatAfterWrapper.status, 1);
+    assert.match(repeatAfterWrapper.stdout, /Option clash for package mathalpha/);
+  });
 });
+
+test('the shared oracle collects font, box and page evidence for a mixed-language specimen', {
+  skip: process.env.LINEAE_XE_ORACLE !== '1',
+}, () => withXeLaTeXOracle(({compile, fonts, bounds, outlines}) => {
+  const source = readFileSync(new URL('./fixtures/xelatex-3f/metrics.tex', import.meta.url), 'utf8');
+  const {status, stdout, log} = compile('metrics', source);
+  assert.equal(status, 0, stdout);
+  const boxes = new Map(Array.from(log.matchAll(/^LINEAE-BOX ([a-z-]+): ([\d.]+)pt, ([\d.]+)pt, ([\d.]+)pt/gm),
+    ([, name, ...dimensions]) => [name, dimensions.map(Number)]));
+  assert.equal(boxes.size, 8);
+  assert.ok(boxes.get('script')[0] > boxes.get('scriptscript')[0]);
+  assert.ok(boxes.get('large-delimiter')[1] > boxes.get('delimiter')[1]);
+  assert.ok(boxes.get('fraction')[2] > 0);
+  for (const metric of ['AXIS', 'RULE', 'ITALIC']) {
+    assert.ok(Number(new RegExp('LINEAE-' + metric + ': ([\\d.]+)pt').exec(log)?.[1]) > 0, metric);
+  }
+  const pdfFonts = fonts('metrics');
+  assert.equal(pdfFonts.status, 0, pdfFonts.stderr);
+  // ursfs.fd selects rsfs10 at 8pt and rsfs5 at 6pt in this 12pt document.
+  for (const name of ['FandolSong', 'rsfs10', 'rsfs5']) assert.ok(pdfFonts.stdout.includes(name), name);
+  assert.doesNotMatch(pdfFonts.stdout, /rsfs7/);
+  const smaller = compile('metrics10', source.replace('[12pt]', '[10pt]'));
+  assert.equal(smaller.status, 0, smaller.stdout);
+  assert.match(fonts('metrics10').stdout, /rsfs7/);
+  const coordinates = bounds('metrics');
+  assert.equal(coordinates.status, 0, coordinates.stderr);
+  assert.match(coordinates.stdout, /<page width="[\d.]+" height="[\d.]+">/);
+  assert.match(coordinates.stdout, /<word xMin="[\d.]+" yMin="[\d.]+" xMax="[\d.]+" yMax="[\d.]+">English<\/word>/);
+  const vectors = outlines('metrics');
+  assert.equal(vectors.status, 0, vectors.stderr);
+  assert.match(vectors.stdout, /<symbol[^>]*id="glyph[\d-]+">[\s\S]*?<path[^>]* d="M [^"]+">?/);
+  assert.match(vectors.stdout, /<use xlink:href="#glyph[\d-]+" x="[\d.]+" y="[\d.]+"/);
+}));

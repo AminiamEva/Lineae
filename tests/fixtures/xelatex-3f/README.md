@@ -9,7 +9,7 @@ $env:LINEAE_XE_ORACLE = '1'
 node --test tests/xelatex-3f-packages.test.mjs
 ```
 
-The comparison uses XeTeX 0.999997 from TeX Live 2025 and Poppler's `pdffonts`. It checks the TeX box advance and selected PDF font for representative calligraphic and script expressions, both load orders of the mathalfa wrapper, and two version-sensitive siunitx cases. The browser has no metric or glyph parity result for these packages yet.
+The comparison uses XeTeX 0.999997 from TeX Live 2025 and Poppler's `pdffonts`, `pdftotext` and `pdftocairo`. The shared oracle returns the compiler log, embedded font inventory, text coordinates, glyph outlines and glyph origins. The mixed-language specimen records TeX box dimensions across styles, math axis, rule thickness, italic correction and delimiter growth. These are reference measurements for the provider steps.
 
 | Preamble | Expression | TeX width | PDF font |
 | --- | --- | ---: | --- |
@@ -22,13 +22,15 @@ The comparison uses XeTeX 0.999997 from TeX Live 2025 and Poppler's `pdffonts`. 
 
 In a separate load check, each of the 70 preambles was compiled against a minimal article containing English text and simple math. 66 compiled. P242 (mathtext), P312 (mathe) and P963 (pbsifont) were absent from this TeX installation. P253 failed because siunitx 3.4.6 rejects `per`. This version warns about the removed `binary-units` option on P203, P330, P574 and P1006.
 
+P242 compiled with mathtext 1.1 generated from the [CTAN T2 sources](https://ctan.org/tex-archive/macros/latex/contrib/t2). P963 compiled with the document's pbsifont 2001/06/19. P312 loaded the corpus mathe and latexki packages and stopped at the missing German Babel module. The explicit siunitx release selector `[=v2]` selected 2.8e and accepted `binary-units`. The mathalpha oracle checks the difference between options passed before and after load. The registered options can also change when the mathalfa wrapper loads after mathalpha, while the font selected by the first load stays in effect.
+
 ## Font provenance for the next step
 
 | Asset | Reference | Licensing to verify before reuse |
 | --- | --- | --- |
-| RSFS | [Ralph Smith and Taco Hoekwater, 1998-04-24](https://ctan.org/pkg/rsfs) | CTAN gives a general free-license designation. Verify the terms for the exact Type 1 files and any conversion. |
+| RSFS | [Ralph Smith's original METAFONT sources](https://mirrors.mit.edu/CTAN/fonts/rsfs/README), [Taco Hoekwater's Type 1 distribution](https://ctan.org/pkg/rsfs), outline version 001.001 | The original README permits distribution and asks for renaming and credit for modifications. The Type 1 README imposes no additional restriction and retains the original terms. |
 | BOONDOX | [Michael Sharpe's STIX-derived fonts, 1.02d](https://ctan.org/pkg/boondox) | The upstream archive distinguishes the SIL OFL PostScript fonts from the LPPL support files. |
 | DutchCal | [Michael Sharpe's ESSTIX13 derivative, 1.0](https://ctan.org/pkg/dutchcal) | The fonts use SIL OFL 1.1 and the support files use LPPL. |
-| URW Chancery | [URWchancal 1](https://ctan.org/pkg/urwchancal) | The LPPL virtual metrics and the separate underlying URW font have their own terms. Identify the exact outline file used before proposing reuse. |
+| URW Chancery | [URWchancal 1](https://ctan.org/pkg/urwchancal) with the TeX Live zapfchan revision 61719 outline `uzcmi8a.pfb` 1.05, URW++ Design & Development (1999) | The [URW Base 35](https://ctan.org/pkg/urw-base35) outline notice specifies GPL terms and a PostScript/PDF document embedding exception. Review the conversion and browser distribution terms separately from the LPPL virtual metrics. |
 
 This reference contains no redistributed fonts or converted outlines. The exact asset permissions, full glyph metrics, owner-specific environments, visual parity, and transaction-level editing checks are still open.

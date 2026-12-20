@@ -1,4 +1,5 @@
 import {groupEnd, sourceStructure} from '../../latex/source-structure.mjs';
+import {scientificPackageConfiguration} from '../../latex/packages.mjs';
 
 const declarations = new Set(['setmainfont','setsansfont','setmonofont','setCJKmainfont','setCJKsansfont','setCJKmonofont','setmainjfont','defaultfontfeatures','fontspec']);
 // Declarations that also name a family: \setCJKfamilyfont{family}[opts]{font},
@@ -146,7 +147,15 @@ const impliedMathFace = new Map([['unicode-math','Latin Modern Math'],['stix2','
 export function mathFontContract(source, engine, faces = []) {
   const declarations = mathFontDeclaration(source, engine);
   const packages = declarations.filter(declaration => declaration.kind === 'package');
-  if (!packages.length) return null;
+  if (!packages.length) {
+    if (engine !== 'xelatex' || !source.includes('mathabx')) return null;
+    const {declarations: scientific} = scientificPackageConfiguration(source);
+    if (!scientific.some(load => load.name === 'mathabx')) return null;
+    // mathabx changes ordinary atoms such as +, so even simple formulas
+    // cannot use the measured Computer Modern table with this declaration.
+    return {package:'mathabx', status:'unresolved', diagnostics:[{key:'math:package', value:'mathabx',
+      reason:'The package can replace standard math symbols and its font metrics are not available to the editor.'}]};
+  }
   const active = packages[0];
   const diagnostics = [{key:'math:package', value:active.name,
     reason:'MATH table parameters (italic correction, script scale) are not readable in the browser; measured atoms keep browser widths and XeLaTeX still typesets the formula'}];
