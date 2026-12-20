@@ -38,12 +38,15 @@ test('render-only and unverified entries do not imply parameter editing support'
 
 const supplement = commandCatalogueSupplement();
 const exact = query => searchSupportedCommands(query, supplement).find(item => item.match === 'exact')?.command;
+const packageOptions = entry => entry.parameters.flatMap(parameter => parameter.values ?? [parameter]);
 
 test('every 3A acceptance case is present without conflating compilation and browser support', () => {
   const matrix = JSON.parse(readFileSync(new URL('../tests/fixtures/xelatex-3a/acceptance.json', import.meta.url)));
-  const parameters = supplement.flatMap(entry => entry.parameters ?? []);
+  const checks = supplement.flatMap(entry => (entry.parameters ?? [])
+    .flatMap(parameter => parameter.values ?? [parameter])
+    .flatMap(parameter => parameter.checks ?? []));
   for (const row of matrix.packages) {
-    const item = parameters.find(parameter => parameter.evidence?.includes(row.id));
+    const item = checks.find(check => check.evidence.includes(row.id));
     assert.ok(item, row.id);
     if (row.disposition === 'supported') {
       assert.ok(['compile', 'render'].includes(item.status), row.id);
@@ -59,14 +62,35 @@ test('every 3A acceptance case is present without conflating compilation and bro
     if (row.disposition !== 'supported') assert.equal(env.status, 'source');
   }
   const biblatex = exact(String.raw`\usepackage[backend=biber]{biblatex}`);
-  const biber = biblatex.parameters.find(item => item.syntax === '[backend=biber]');
+  const [biber] = packageOptions(biblatex).find(item => item.syntax === '[backend=biber]').checks;
   assert.equal(biber.testedEngine, 'xelatex');
   assert.deepEqual(biber.tools, ['Biber']);
   const natbib = exact(String.raw`\usepackage[numbers,sort&compress]{natbib}`);
-  const numeric = natbib.parameters.find(item => item.syntax === '[numbers,sort&compress]');
+  const [numeric] = packageOptions(natbib).find(item => item.syntax === '[sort&compress]').checks;
   assert.equal(numeric.status, 'render');
   assert.equal(numeric.profile, 'xelatex');
   assert.equal(numeric.onlyEngine, undefined);
+});
+
+test('package options are deduplicated and different values are listed under their key', () => {
+  const chicago = exact('biblatex-chicago');
+  const options = packageOptions(chicago);
+  const forms = options.map(option => option.syntax);
+  assert.equal(forms.length, new Set(forms).size);
+  assert.ok(forms.every(syntax => !syntax?.includes(',')));
+  for (const syntax of ['[authordate-trad]', '[backend=biber]', '[autolang=none]',
+    '[booklongxref=false]', '[postnotepunct]', '[compresspages]', '[strict]']) {
+    assert.ok(forms.includes(syntax), syntax);
+  }
+  const authordate = options.find(option => option.syntax === '[authordate-trad]');
+  assert.deepEqual(authordate.checks[0].evidence, ['P718', 'P719', 'P720']);
+
+  const biblatex = exact('biblatex');
+  const style = biblatex.parameters.find(option => option.syntax === '[style]');
+  assert.ok(style.values.some(option => option.label === 'alphabetic' && option.syntax === '[style=alphabetic]'));
+  assert.ok(style.values.some(option => option.label === 'authoryear' && option.syntax === '[style=authoryear]'));
+  const sorting = packageOptions(biblatex).find(option => option.syntax === '[sorting=nyt]');
+  assert.deepEqual(new Set(sorting.checks.flatMap(check => check.tools)), new Set(['BibTeX', 'Biber']));
 });
 
 test('the catalogue covers the actual reference package command signatures', () => {

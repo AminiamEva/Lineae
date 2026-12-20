@@ -59,7 +59,7 @@ const supportCopy = {
     "tools": "外部工具",
     "evidence": "验收编号",
     "supplementUnavailable": "暂时无法读取 3a 验收目录。",
-    "packageOptions": "每行是一组验收过的宏包选项。编译验收表示该组合已在指定引擎和外部工具下验证。",
+    "packageOptions": "编译状态以实际验收的选项组合为准。",
     "bibliographyBody": "可编辑受支持的条目正文。浏览器不按最宽标签参数复现标签栏宽度。",
     "referenceScope": "保留作用域和正文。局部资源与书目生成依赖外部编译。",
     "amsrefsPreview": "预览正文中直接声明的条目。外部数据文件由 TeX 处理。",
@@ -88,7 +88,7 @@ const supportCopy = {
     "tools": "External tools",
     "evidence": "Acceptance case",
     "supplementUnavailable": "The 3A acceptance catalogue could not be loaded.",
-    "packageOptions": "Each row is a package configuration from the acceptance matrix. Compilation verification uses the listed engine and external tools.",
+    "packageOptions": "Compilation status reflects the option combinations tested.",
     "bibliographyBody": "Supported entry text is editable. The browser does not reproduce the label column width from the widest-label argument.",
     "referenceScope": "The scope and its body are preserved. Scoped resource resolution and bibliography generation require external compilation.",
     "amsrefsPreview": "Previews entries declared directly in the document. TeX handles external data files.",
@@ -117,7 +117,7 @@ const supportCopy = {
     "tools": "外部ツール",
     "evidence": "検証 ID",
     "supplementUnavailable": "3A の検証一覧を読み込めませんでした。",
-    "packageOptions": "各行は検証マトリクスのパッケージ構成です。表示されたエンジンと外部ツールでコンパイルを検証しています。",
+    "packageOptions": "コンパイルの対応状況は、検証済みのオプションの組み合わせに基づきます。",
     "bibliographyBody": "対応する項目の本文は編集できます。ブラウザーは最大ラベル引数からラベル列の幅を再現しません。",
     "referenceScope": "スコープと本文を保持します。ローカルリソースの解決と参考文献の生成には外部コンパイルが必要です。",
     "amsrefsPreview": "文書内で直接定義された項目を表示します。外部データは TeX が処理します。",
@@ -146,7 +146,7 @@ const supportCopy = {
     "tools": "Outils externes",
     "evidence": "Cas de validation",
     "supplementUnavailable": "Impossible de charger le catalogue de validation 3A.",
-    "packageOptions": "Chaque ligne provient de la matrice de validation. La vérification de compilation utilise le moteur et les outils indiqués.",
+    "packageOptions": "L’état de compilation correspond aux combinaisons d’options testées.",
     "bibliographyBody": "Le texte des entrées compatibles est éditable. Le navigateur ne reproduit pas la largeur de la colonne des étiquettes.",
     "referenceScope": "La portée et son contenu sont préservés. La résolution locale des ressources et la bibliographie nécessitent une compilation externe.",
     "amsrefsPreview": "Aperçu des entrées déclarées dans le document. TeX traite les fichiers de données externes.",
@@ -175,7 +175,7 @@ const supportCopy = {
     "tools": "Externe Werkzeuge",
     "evidence": "Prüffall",
     "supplementUnavailable": "Der 3A-Prüfkatalog konnte nicht geladen werden.",
-    "packageOptions": "Jede Zeile ist eine Paketkonfiguration aus der Prüfmatrix. Die Kompilierung wurde mit der angegebenen Engine und externen Werkzeugen geprüft.",
+    "packageOptions": "Der Kompilierungsstatus bezieht sich auf die getesteten Optionskombinationen.",
     "bibliographyBody": "Der Text unterstützter Einträge ist bearbeitbar. Der Browser bildet die Spaltenbreite aus dem Argument für die breiteste Marke nicht nach.",
     "referenceScope": "Geltungsbereich und Inhalt bleiben erhalten. Lokale Ressourcenauflösung und Literaturlistenerstellung erfordern externe Kompilierung.",
     "amsrefsPreview": "Einträge direkt im Dokument werden dargestellt. TeX verarbeitet externe Datendateien.",
@@ -265,14 +265,43 @@ function element(tag, content, className) {
 
 const engineNames = {xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX', pdflatex: 'pdfLaTeX'};
 
-function supportMetadata(record, copy) {
+function supportMetadata(record, copy, includeEvidence = true) {
   return [
     record.onlyEngine && copy.onlyEngine + ' · ' + engineNames[record.onlyEngine],
     record.profile && copy.profile + ' · ' + engineNames[record.profile],
     record.testedEngine && copy.testedEngine + ' · ' + engineNames[record.testedEngine],
     record.tools?.length && copy.tools + ' · ' + record.tools.join(', '),
-    record.evidence?.length && copy.evidence + ' · ' + record.evidence.join(', '),
+    includeEvidence && record.evidence?.length && copy.evidence + ' · ' + record.evidence.join(', '),
   ].filter(Boolean);
+}
+
+function appendParameter(list, parameter, lang, copy) {
+  const term = element('dt');
+  term.append(parameter.syntax
+    ? element('code', parameter.label ?? parameter.syntax) : element('span', copy.defaultOptions));
+  if (parameter.label) term.firstChild.title = parameter.syntax;
+  const detail = element('dd');
+  if (parameter.values) {
+    const values = element('dl', null, 'command-option-values');
+    for (const value of parameter.values) appendParameter(values, value, lang, copy);
+    detail.append(values);
+  } else {
+    for (const check of parameter.checks ?? [parameter]) {
+      const note = copy[check.noteKey] ?? (lang === 'zh' ? check.zh : translatedNote(check.en, lang));
+      const row = element('div', [copy[check.status], note, ...(check.packages ?? [])]
+        .filter(Boolean).join(' · '));
+      const metadata = supportMetadata(check, copy, !parameter.checks);
+      if (metadata.length) row.append(element('div', metadata.join(' / '), 'command-context'));
+      detail.append(row);
+    }
+  }
+  list.append(term, detail);
+}
+
+function matchesParameterStatus(parameter, status) {
+  if (parameter.values) return parameter.values.some(value => matchesParameterStatus(value, status));
+  return (parameter.checks ?? [parameter]).some(check =>
+    check.status === status || (status === 'compile' && check.testedEngine));
 }
 
 function renderResult({command, match}, lang, copy) {
@@ -297,18 +326,7 @@ function renderResult({command, match}, lang, copy) {
     details.open = match === 'exact';
     details.append(element('summary', copy.description + ' (' + parameters.length + ')'));
     const list = document.createElement('dl');
-    for (const parameter of parameters) {
-      const term = document.createElement('dt');
-      term.append(parameter.syntax
-        ? element('code', parameter.syntax) : element('span', copy.defaultOptions));
-      const note = copy[parameter.noteKey]
-        ?? (lang === 'zh' ? parameter.zh : translatedNote(parameter.en, lang));
-      const detail = element('dd', [copy[parameter.status], note, ...(parameter.packages ?? [])]
-        .filter(Boolean).join(' · '));
-      const metadata = supportMetadata(parameter, copy);
-      if (metadata.length) detail.append(element('div', metadata.join(' / '), 'command-context'));
-      list.append(term, detail);
-    }
+    for (const parameter of parameters) appendParameter(list, parameter, lang, copy);
     details.append(list);
     item.append(details);
   }
@@ -347,7 +365,7 @@ for (const widget of document.querySelectorAll('[data-command-search]')) {
     const status = filter?.value;
     const scope = status ? catalogue.filter(item => item.status === status
       || (['compile', 'unverified'].includes(status) && item.parameters?.some(param =>
-        param.status === status || (status === 'compile' && param.testedEngine))))
+        matchesParameterStatus(param, status))))
       : catalogue;
     const results = !full && !input.value.trim() ? [] : searchSupportedCommands(input.value, scope);
     const visible = full ? results : results.slice(0, 6);

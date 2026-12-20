@@ -212,8 +212,10 @@ dl.ref dd b{font-weight:700}
 .command-results summary{cursor:pointer}
 .command-results dl{display:grid;grid-template-columns:minmax(0,1fr) 2fr;gap:4px 12px;padding:6px 0}
 .command-results dd{margin:0}
+.command-results .command-option-values{margin:0 0 8px;padding-top:0}
 @media(max-width:650px){
   .command-search select{margin-left:0;display:block}
   .command-results dl{grid-template-columns:1fr}
   .command-results dd{padding-bottom:8px}
+  .command-results .command-option-values{margin-left:12px}
 }

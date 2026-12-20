@@ -4,6 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {citationCommandSignatures} from '../../apps/web/latex/reference-commands.mjs';
 import {acronymCommandSignatures} from '../../apps/web/latex/acronyms.mjs';
 import {glossaryCommandSignatures} from '../../apps/web/latex/glossaries.mjs';
+import {readOptionList} from '../../apps/web/latex/packages.mjs';
 
 const matrix = JSON.parse(readFileSync(
   new URL('../../tests/fixtures/xelatex-3a/acceptance.json', import.meta.url), 'utf8',
@@ -38,24 +39,48 @@ function hasPackagePreview(name, options) {
     || name === 'glossaries-extra' && options === 'postpunc=;';
 }
 
+function packageParameters(groups) {
+  return [...groups].map(([key, options]) => {
+    const bracket = value => key === null ? null : '[' + (value === null ? key : key + '=' + value) + ']';
+    const values = [...options].map(([value, checks]) => ({
+      syntax: bracket(value), checks: [...checks.values()],
+      ...(key === 'style' && value !== null && {label: value}),
+    }));
+    if (values.length === 1) return values[0];
+    return {syntax: bracket(null), values};
+  });
+}
+
 function matrixPackages() {
   const packages = new Map();
   for (const row of matrix.packages) {
     const {name, id, options, disposition} = row;
-    if (!packages.has(name)) packages.set(name, []);
+    if (!packages.has(name)) packages.set(name, new Map());
     const compiled = disposition === 'supported';
     const preview = compiled && hasPackagePreview(name, options);
     const status = preview ? 'render' : compiled ? 'compile' :
       disposition === 'unverified' ? 'unverified' : 'source';
-    packages.get(name).push(parameter(options ? '[' + options + ']' : null, status, {
+    const support = {status,
       ...(compiled && {testedEngine: 'xelatex', tools: toolsFor(row)}),
       ...(preview && {profile: 'xelatex'}),
-      evidence: [id],
       ...(!compiled && {noteKey: disposition}),
-    }));
+    };
+    const checkKey = JSON.stringify(support);
+    const groups = packages.get(name);
+    const optionsInCase = options ? readOptionList(options).filter(option => option.key)
+      : [{key: null, value: null}];
+    for (const {key, value} of optionsInCase) {
+      if (!groups.has(key)) groups.set(key, new Map());
+      const values = groups.get(key);
+      if (!values.has(value)) values.set(value, new Map());
+      const checks = values.get(value);
+      if (!checks.has(checkKey)) checks.set(checkKey, {...support, evidence: []});
+      const {evidence} = checks.get(checkKey);
+      if (!evidence.includes(id)) evidence.push(id);
+    }
   }
-  return [...packages].map(([name, parameters]) =>
-    entry(use(name), 'source', parameters, {noteKey: 'packageOptions', related: ['usepackage', name]}));
+  return [...packages].map(([name, groups]) =>
+    entry(use(name), 'source', packageParameters(groups), {noteKey: 'packageOptions', related: ['usepackage', name]}));
 }
 
 const environments = {

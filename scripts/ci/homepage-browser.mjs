@@ -139,6 +139,13 @@ async function verifyDocumentationPreferences(page) {
     await figure.getByText('[H]', {exact:true}).waitFor();
     assert.match(await figure.textContent(), /float package/);
     assert.ok(await quick.getByText('Related', {exact:true}).count());
+      await quick.getByRole('searchbox').fill('\\usepackage{biblatex-chicago}');
+      const chicago = quick.locator('.command-results > li').first();
+      await chicago.getByText('[authordate-trad]', {exact:true}).waitFor();
+      assert.equal(await chicago.getByText('[authordate-trad]', {exact:true}).count(), 1);
+      assert.equal(await chicago.getByText('[backend=biber]', {exact:true}).count(), 1);
+      await chicago.getByText('[autolang=none]', {exact:true}).waitFor();
+      assert.doesNotMatch(await chicago.textContent(), /authordate-trad,backend/);
     const listLink = quick.getByRole('link', {name:'Full list of supported commands'});
     const catalogue = await docs.context().newPage();
     try {
@@ -158,6 +165,9 @@ async function verifyDocumentationPreferences(page) {
       await catalogue.getByRole('searchbox').fill('\\usepackage[backend=biber]{biblatex}');
       const bibliography = catalogue.locator('.command-results > li').first();
       await bibliography.getByText('[backend=biber]', {exact:true}).waitFor();
+      const values = bibliography.locator('dt:has-text("[style]") + dd .command-option-values');
+      await values.getByText('alphabetic', {exact:true}).waitFor();
+      await values.getByText('authoryear', {exact:true}).waitFor();
       assert.match(await bibliography.textContent(), /Tested engine · XeLaTeX/);
       assert.match(await bibliography.textContent(), /External tools · Biber/);
       assert.doesNotMatch(await bibliography.textContent(), /Required engine/);
