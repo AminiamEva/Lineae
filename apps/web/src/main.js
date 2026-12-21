@@ -2534,8 +2534,13 @@ function commitNativeTitle(owner,key,value){
 }
 async function editMetadata(key,label) {
   if(nativeTexPreview?.openMetadata?.(key))return;
-  if(key!=='date'&&sourceView.hidden){
-    const field=metadataEditors[key].editor;
+  // Keep the existing dialog for plain fields and native preview. A plain
+  // input cannot round-trip math or marked text from the document editor.
+  const field=metadataEditors[key]?.editor;
+  const paragraph=field?.state.doc.firstChild;
+  const plain=paragraph && (paragraph.childCount===0 ||
+    (paragraph.childCount===1 && paragraph.firstChild.isText && !paragraph.firstChild.marks.length));
+  if(field && sourceView.hidden && !nativeTexPreview?.hasNativeTextFocus?.() && (!field.isEditable || !plain)){
     if(field.isEditable){field.commands.selectAll();field.view.focus();}
     else{
       const range=documentMetadata(documentParts.start,key);
