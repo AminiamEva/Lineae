@@ -61,7 +61,9 @@ try {
     const registered=context.getRegister("lineaeXeAlphabet");
     if(!registered||atom.mode!=="math")return false;
     const font=context.isTight&&registered.scriptFont?registered.scriptFont:registered;
-    const command=atom.command?.replace(/^\\\\/,""),glyph=font.commands?.[command]??font.characters?.[command]??box.value;
+    const isCommand=atom.command?.startsWith("\\\\");
+    const command=isCommand?atom.command.slice(1):atom.command;
+    const glyph=(isCommand?font.commands?.[command]:font.characters?.[command])??box.value;
     if(atom.style.variant!==font.variant&&
       !(font.variant==="normal"&&atom.style.variant==="ams"&&font.classes?.[command]))return false;
     const metric=font.glyphs[glyph];

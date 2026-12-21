@@ -10,7 +10,7 @@ let cachedAlphabets;
 let fontManifest;
 
 const alphabetOpening = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol|hm|heavysymbol)\s*\{)/;
-const unbracedBold = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])\s*)(?<letters>\\[A-Za-z]+|[A-Za-z0-9+=<>-])(?<after>[A-Za-z0-9\s]*)$/;
+const unbracedBold = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])\s*)(?<letters>\\(?:[A-Za-z]+|[{}|])|[-A-Za-z0-9+=<>!?:;,.*/()[\]|])(?<after>[A-Za-z0-9\s]*)$/;
 const operatorScripts = /^\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2}$/;
 const boldScriptedAtom = /^(?<base>\\[A-Za-z]+|[A-Za-z0-9])(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
 const boldAccentedAtom = /^\\(?<accent>[A-Za-z]+)(?![A-Za-z])\s*(?:\{\s*(?<braced>\\[A-Za-z]+|[A-Za-z0-9])\s*\}|(?<token>\\[A-Za-z]+|[A-Za-z0-9]))$/;
@@ -18,6 +18,7 @@ const macroDefinition = /^\\(?:def|gdef|edef|xdef|let|futurelet|mathchardef|Umat
 const stockMathInternals = /^(?:bm@.*|bmmax|hmmax|mathnormal|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|hm|heavysymbol|mapstochar|joinrel|relbar|Relbar|lhook|rhook|@vereq|c@ncel)$/;
 const stockBoldPackages = new Set(['bm', 'amsmath', 'amsbsy', 'amsfonts', 'amssymb']);
 const amsExtensionPackages = new Set(['amsmath', 'amsfonts', 'amssymb']);
+const boldTokens = /\\(?:[A-Za-z]+|[{}|])|[-A-Za-z0-9+=<>!?:;,.*/()\[\]|]/g;
 
 function uniqueScripts(tail) {
   const placements = tail.match(/[_^]/g);
@@ -76,10 +77,11 @@ function alphabetProfile(preamble) {
       let start = skipTrivia(preamble, token.index + token.value.length);
       if (preamble[start] === '*') start = skipTrivia(preamble, start + 1);
       if (preamble[start] === '{') start = skipTrivia(preamble, start + 1);
-      const target = /^\\([A-Za-z@]+)/.exec(preamble.slice(start))?.[1];
+      const target = /^\\([A-Za-z@]+|[{}|])/.exec(preamble.slice(start))?.[1];
       // A replacement can affect compound symbols through their parts even
       // when the authored formula never names the replaced control word.
-      if (target && (mathSymbols.includes(target) || stockMathInternals.test(target))) changesMathStyle = true;
+      if (target && (mathSymbols.includes(target) || stockMathInternals.test(target) || /^[{}|]$/.test(target)))
+        changesMathStyle = true;
     } else if (/^\\(?:if[A-Za-z]*|input|include|RequirePackageWithOptions|AtBeginDocument)$/.test(token.value)) {
       aliasesOpaque = true;
     }
@@ -262,10 +264,10 @@ function verifiedCompoundBold(latex, preamble, commands) {
 }
 
 function hasGlyphs(font, latex) {
-  const tokens = latex.match(/\\[A-Za-z]+ ?|[-A-Za-z0-9+=<>!?:;,.*/()\[\]]/g);
+  const tokens = latex.match(boldTokens);
   return Boolean(tokens?.length && (!font.single || tokens.length === 1) && tokens.join('') === latex &&
     tokens.every(token => Object.hasOwn(font.glyphs, token.startsWith('\\')
-      ? font.commands?.[token.trim().slice(1)] : (font.characters?.[token] ?? token))));
+      ? font.commands?.[token.slice(1)] : (font.characters?.[token] ?? token))));
 }
 
 function ordinaryBoldGlyph(font, token) {
@@ -303,7 +305,7 @@ function overprintedOperator(latex, style, amsExtensions) {
 }
 
 function boldExpression(faces, latex) {
-  const source = latex.match(/\\[A-Za-z]+|[-A-Za-z0-9+=<>!?:;,.*/()\[\]]/g);
+  const source = latex.match(boldTokens);
   if (!source || source.length < 2 || source.join('') !== latex.replace(/\s/g, '')) return null;
   const isOperator = token => faces.some(face => /^(?:bin|rel)$/.test(face.classes?.[token.replace(/^\\/, '')] ?? ''));
   if (source.some((token, index) => isOperator(token) &&
@@ -360,7 +362,7 @@ export function replaceXeAlphabetArgument(source, replacement) {
   const run = alphabetInScripts(source);
   if (!run) return null;
   const {opening, closing = '', after, prefix} = run.atom;
-  if (run.unbraced && !/^(?:\\[A-Za-z]+|[A-Za-z0-9+=<>-])$/.test(replacement)) return null;
+  if (run.unbraced && !/^(?:\\(?:[A-Za-z]+|[{}|])|[-A-Za-z0-9+=<>!?:;,.*/()[\]|])$/.test(replacement)) return null;
   const leftSeparator = run.unbraced && /[A-Za-z]$/.test(opening) && /^[A-Za-z]/.test(replacement) ? ' ' : '';
   const rightSeparator = run.unbraced && /^\\[A-Za-z]+$/.test(replacement) && /^[A-Za-z]/.test(after) ? ' ' : '';
   return run.prefix + prefix + opening + leftSeparator + replacement + rightSeparator + closing + after + run.suffix;

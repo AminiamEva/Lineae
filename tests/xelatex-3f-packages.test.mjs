@@ -456,6 +456,28 @@ test('XeLaTeX places fixed bold accents using their own face and the nucleus ske
   }
 }));
 
+test('XeLaTeX preserves the atom class of fixed bold delimiters', {
+  skip: process.env.LINEAE_XE_ORACLE !== '1',
+}, () => withXeLaTeXOracle(({compile}) => {
+  const cases = [
+    ['x\\bm{\\langle}y', 15.44907],
+    ['x\\bm{\\rangle}y', 15.44907],
+    ['\\bm{\\langle x\\rangle}', 15.53467],
+    ['\\bm{\\{x\\}}', 18.09021],
+    ['x\\bm{\\vert}y', 14.1713],
+    ['x\\bm|y', 14.1713],
+    ['x\\bm{\\mid}y', 19.72672],
+    ['x\\bm\\uparrow y', 22.28226],
+    ['x\\bm{\\|}y', 16.72684],
+  ];
+  const body = cases.map(([latex]) => '\\setbox0=\\hbox{$' + latex +
+    '$}\\typeout{LINEAE-DELIMITER: \\the\\wd0}');
+  const result = compile('bold-delimiters', makeDocument(['\\usepackage{bm}'], body));
+  assert.equal(result.status, 0, result.stdout);
+  const advances = [...result.stdout.matchAll(/^LINEAE-DELIMITER: ([\d.]+)pt/gm)];
+  assert.deepEqual(advances.map(([, value]) => Number(value)), cases.map(([, width]) => width));
+}));
+
 test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
   skip: process.env.LINEAE_XE_ORACLE !== '1',
 }, () => withXeLaTeXOracle(({compile, fonts}) => {

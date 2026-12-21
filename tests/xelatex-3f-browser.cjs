@@ -793,6 +793,52 @@ async function verify() {
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), accentSource);
 
+    await page.locator('[data-source-mode=body]').click();
+    const fixedDelimiterSource = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
+      'Brackets $x\\bm{\\langle}y$, $x\\bm{\\rangle}y$, $\\bm{\\langle x\\rangle}$, $\\bm{\\{x\\}}$.\n\n' +
+      'Classes $x\\bm{\\vert}y$, $x\\bm|y$, $x\\bm{\\mid}y$, $x\\bm\\uparrow y$, and $x\\bm{\\|}y$.\n' +
+      '\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'bold-delimiters.tex', mimeType: 'text/plain', buffer: Buffer.from(fixedDelimiterSource)});
+    const fixedDelimiters = page.locator('.ProseMirror math-field');
+    await page.waitForFunction(() => {
+      const fields = [...document.querySelectorAll('.ProseMirror math-field')];
+      return fields.length === 9 && fields.every(field => field.shadowRoot?.querySelector('[style*="Lineae Bold Math Symbols Ten"]'));
+    }, null, {timeout: 8000});
+    const delimiters = await fixedDelimiters.evaluateAll(async fields => {
+      await document.fonts.load('italic 10pt "Lineae Math Italic 10"', 'xy');
+      return fields.map(field => {
+        const root = field.shadowRoot;
+        const glyphs = [...root.querySelectorAll('[style*="Lineae Bold Math Symbols Ten"]')].map(glyph => glyph.textContent);
+        return [glyphs.join(''), root.querySelector('.ML__base').getBoundingClientRect().width * 72.27 / 96];
+      });
+    });
+    const delimiterGlyphs = ['⟨', '⟩', '⟨⟩', '{}', '∣', '∣', '∣', '↑', '∥'];
+    const delimiterWidths = [15.44907, 15.44907, 15.53467, 18.09021, 14.1713, 14.1713, 19.72672, 22.28226, 16.72684];
+    for (const [index, [glyphs, width]] of delimiters.entries()) {
+      assert.equal(glyphs, delimiterGlyphs[index], JSON.stringify(delimiters));
+      assert.ok(Math.abs(width - delimiterWidths[index]) < .04, JSON.stringify(delimiters));
+    }
+    const unchangedDelimiters = await snapshot();
+    const ordDelimiter = fixedDelimiters.nth(4);
+    await ordDelimiter.click();
+    await ordDelimiter.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.command === '\\vert');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', '\\mid']);
+    });
+    await page.waitForFunction(() => {
+      const atoms = document.querySelector('.ProseMirror').editor.state.doc.child(1).content.content;
+      return atoms.filter(node => node.attrs.latex === 'x\\bm{\\mid}y').length === 2;
+    }, null, {timeout: 5000});
+    const relatedDelimiters = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), unchangedDelimiters);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), relatedDelimiters);
+    await editorCommand('undo');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), fixedDelimiterSource);
+
     for (const [name, packages, aliasOwnedByBm] of [
       ['amsmath-before', '\\usepackage{amsmath}\n\\usepackage{bm}', true],
       ['amsmath-after', '\\usepackage{bm}\n\\usepackage{amsmath}', false],

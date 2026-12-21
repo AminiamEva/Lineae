@@ -101,10 +101,11 @@ PMB_OPERATORS = {
 }
 PMB_STYLE_SCALE = {"display": 1, "text": 1, "script": .7, "scriptscript": .5}
 DIRECT_BOLD_GLYPHS = {
+    "operators": "colon :",
     "letters": (
         "imath ı jmath ȷ ell ℓ wp ℘ flat ♭ natural ♮ sharp ♯ star ⋆ "
         "triangleleft ◁ triangleright ▷ smile ⌣ frown ⌢ leftharpoonup ↼ "
-        "leftharpoondown ↽ rightharpoonup ⇀ rightharpoondown ⇁"
+        "leftharpoondown ↽ rightharpoonup ⇀ rightharpoondown ⇁ ldotp ."
     ),
     "symbols": (
         "aleph ℵ Re ℜ Im ℑ prime ′ emptyset ∅ nabla ∇ top ⊤ bot ⊥ triangle △ "
@@ -117,13 +118,16 @@ DIRECT_BOLD_GLYPHS = {
         "Leftrightarrow ⇔ Leftarrow ⇐ Rightarrow ⇒ leq ≤ geq ≥ le ≤ ge ≥ succ ≻ prec ≺ "
         "approx ≈ succeq ⪰ preceq ⪯ supset ⊃ subset ⊂ supseteq ⊇ subseteq ⊆ in ∈ ni ∋ "
         "owns ∋ gg ≫ ll ≪ leftrightarrow ↔ leftarrow ← rightarrow → gets ← to → "
-        "sim ∼ simeq ≃ perp ⊥ equiv ≡ asymp ≍ smallint ∫"
+        "sim ∼ simeq ≃ perp ⊥ equiv ≡ asymp ≍ smallint ∫ cdotp ⋅ "
+        "langle ⟨ rangle ⟩ lbrace { rbrace } lceil ⌈ rceil ⌉ lfloor ⌊ rfloor ⌋ "
+        "vert ∣ Vert ∥ | ∥ backslash ∖ uparrow ↑ downarrow ↓ updownarrow ↕ "
+        "Uparrow ⇑ Downarrow ⇓ Updownarrow ⇕"
     ),
 }
 LITERAL_BOLD_GLYPHS = {
     "operators": "+=!:;?()[]",
     "letters": "<>,./",
-    "symbols": "-*",
+    "symbols": "-*|",
 }
 BOLD_ACCENT_GLYPHS = {
     "operators": dict(zip("acute grave ddot tilde bar breve check hat dot mathring".split(),
@@ -240,8 +244,8 @@ def build_face(output, face, name, font_map, sources):
     if family:
         names = DIRECT_BOLD_GLYPHS.get(family, "").split()
         glyphs_by_command = dict(zip(names[::2], names[1::2], strict=True))
-        declarations = Path(tex_file("fontmath.ltx")).read_text(encoding="utf-8")
-        references = re.findall(r'\\DeclareMathSymbol\{\\([A-Za-z]+)\}\{\\math([a-z]+)\}\{'
+        declarations = re.sub(r"%[^\r\n]*", "", Path(tex_file("fontmath.ltx")).read_text(encoding="utf-8"))
+        references = re.findall(r'\\DeclareMath(?:Symbol|Delimiter)\{\\([A-Za-z]+|\|)\}\s*\{\\math([a-z]+)\}\s*\{'
                                 + family + r'\}\{"([0-9A-F]+)\}', declarations)
         for command, category, slot_text in references:
             glyph = glyphs_by_command.get(command)
@@ -255,12 +259,18 @@ def build_face(output, face, name, font_map, sources):
             classes[command] = category
         if not glyphs_by_command.keys() <= commands.keys():
             raise ValueError(f"{face}: missing stock TeX symbol declarations")
+        if family == "symbols":
+            # The kernel's text/math brace commands select lbrace and rbrace
+            # in math mode. Retain their authored control symbols.
+            for alias, command in [("{", "lbrace"), ("}", "rbrace")]:
+                commands[alias] = commands[command]
+                classes[alias] = classes[command]
         literal_refs = re.findall(r'\\DeclareMath(?:Symbol|Delimiter)\{([^\\{}])\}\{\s*\\math([a-z]+)\}\s*\{'
                                   + family + r'\}\{"([0-9A-F]+)\}', declarations)
         for literal, category, slot_text in literal_refs:
             if literal not in LITERAL_BOLD_GLYPHS[family]:
                 continue
-            glyph = {"-": "−", "*": "∗"}.get(literal, literal)
+            glyph = {"-": "−", "*": "∗", "|": "∣"}.get(literal, literal)
             slots[glyph] = int(slot_text, 16)
             literal_glyphs[literal] = glyph
             classes[literal] = category
