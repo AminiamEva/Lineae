@@ -481,6 +481,24 @@ test('XeLaTeX preserves the atom class of fixed bold delimiters', {
   assert.deepEqual(advances.map(([, value]) => Number(value)), cases.map(([, width]) => width));
 }));
 
+test('XeLaTeX expands document-owned bold wrappers before choosing fonts and accents', {
+  skip: process.env.LINEAE_XE_ORACLE !== '1',
+}, () => withXeLaTeXOracle(({compile, fonts}) => {
+  const definitions = ['\\usepackage{bm}', '\\newcommand{\\myBold}[1]{\\bm{#1}}',
+    '\\newcommand{\\myVector}[1]{\\vec{\\myBold{#1}}}'];
+  const probes = ['x', '\\bm{x}', '\\myBold{x}', '\\myVector{x}'];
+  const body = probes.map(latex => '\\setbox0=\\hbox{$' + latex +
+    '$}\\typeout{LINEAE-WRAP: \\the\\wd0,\\the\\ht0}\\copy0');
+  const {status, stdout} = compile('bold-wrappers', makeDocument(definitions, body));
+  assert.equal(status, 0, stdout);
+  const boxes = [...stdout.matchAll(/^LINEAE-WRAP: ([\d.]+)pt,([\d.]+)pt/gm)];
+  assert.deepEqual(boxes.map(([, width, height]) => [Number(width), Number(height)]),
+    [[5.71527, 4.30554], [6.59027, 4.44444], [6.59027, 4.44444], [6.59027, 7.28334]]);
+  const pdf = fonts('bold-wrappers');
+  assert.equal(pdf.status, 0, pdf.stderr);
+  assert.match(pdf.stdout, /CMMIB10/);
+}));
+
 test('XeLaTeX selects wide bold accent variants by physical nucleus width', {
   skip: process.env.LINEAE_XE_ORACLE !== '1',
 }, () => withXeLaTeXOracle(({compile, fonts}) => {

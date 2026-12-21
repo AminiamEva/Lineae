@@ -13,6 +13,24 @@ const sourceOnlyCommands = new Map([
 const equationMetadata = new Set(['label', 'tag', 'notag', 'nonumber', 'intertext', 'shortintertext']);
 const scientificMathContexts = new WeakMap();
 
+function boldMacroUsers(definitions, alphabets) {
+  const bold = new Set([...alphabets].filter(([, alphabet]) => alphabet.owner === 'bm').map(([name]) => name));
+  if (!bold.size) return bold;
+  const callers = new Map();
+  for (const [name, definition] of definitions ?? []) {
+    if (typeof definition?.body !== 'string') continue;
+    for (const token of sourceStructure(definition.body, {groupMath: false})) {
+      if (token.kind !== 'command') continue;
+      const callee = token.value.slice(1);
+      if (!callers.has(callee)) callers.set(callee, new Set());
+      callers.get(callee).add(name);
+    }
+  }
+  // Walk from the bold commands through their callers, visiting each name once.
+  for (const name of bold) for (const caller of callers.get(name) ?? []) bold.add(caller);
+  return bold;
+}
+
 export function scientificMathSourceOnly(latex, {engine, environmentDefinitions} = {}) {
   if (engine !== 'xelatex' || !environmentDefinitions) return false;
   let context = scientificMathContexts.get(environmentDefinitions);
@@ -25,6 +43,7 @@ export function scientificMathSourceOnly(latex, {engine, environmentDefinitions}
     const commands = new Set([...packages].flatMap(name => sourceOnlyCommands.get(name) ?? []));
     const alphabets = scientificMathAlphabets(configuration, environmentDefinitions.packages);
     for (const name of alphabets.keys()) commands.add(name);
+    for (const name of boldMacroUsers(environmentDefinitions.commands, alphabets)) commands.add(name);
     context = {packages, commands, alphabets};
     scientificMathContexts.set(environmentDefinitions, context);
   }

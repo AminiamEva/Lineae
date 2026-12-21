@@ -865,6 +865,23 @@ async function verify() {
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), fixedDelimiterSource);
 
+    await page.locator('[data-source-mode=body]').click();
+    const wrappedBold = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n' +
+      '\\newcommand{\\myBold}[1]{\\bm{#1}}\n\\newcommand{\\myVector}[1]{\\vec{\\myBold{#1}}}\n' +
+      '\\begin{document}\nDirect $\\bm{x}$, aliases $\\myBold{x}$ and $\\myVector{x}$, ordinary $x+1$.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'indirect-bold.tex', mimeType: 'text/plain', buffer: Buffer.from(wrappedBold)});
+    await page.waitForFunction(() => {
+      const doc = document.querySelector('.ProseMirror')?.editor?.state.doc;
+      return doc?.attrs.layoutPreamble?.includes('\\newcommand{\\myVector}') &&
+        doc.child(0).content.content.filter(node => node.type.name === 'rawInline').length === 2;
+    }, null, {timeout: 8000});
+    const wrappedAtoms = (await snapshot()).content[0].content;
+    assert.deepEqual(wrappedAtoms.filter(node => node.type === 'rawInline').map(node => node.attrs.source),
+      ['$\\myBold{x}$', '$\\myVector{x}$']);
+    assert.deepEqual(wrappedAtoms.filter(node => node.type === 'math').map(node => node.attrs.latex), ['\\bm{x}', 'x+1']);
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), wrappedBold);
+
     for (const [name, packages, aliasOwnedByBm, optical] of [
       ['amsmath-before', '\\usepackage{amsmath}\n\\usepackage{bm}', true, true],
       ['amsmath-after', '\\usepackage{bm}\n\\usepackage{amsmath}', false, true],
