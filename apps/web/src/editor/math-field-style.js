@@ -24,26 +24,29 @@ export function createFormulaField(editor) {
   return field;
 }
 
-// MathLive renders inside a shadow root, so the XeLaTeX Computer Modern faces
-// must be installed in each field rather than inherited from the page.
-const xeFieldStyle = `
-  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__mathit { font-family:"Lineae Math Italic 12","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__cmr { font-family:"Lineae Roman 12","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__mathit { font-family:"Lineae Math Italic 10","Lineae Symbol 10","Lineae Extension 10","KaTeX_Math"; }
-  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__cmr { font-family:"Lineae Roman 10","Lineae Symbol 10","Lineae Extension 10","KaTeX_Main"; }
-  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 7","Lineae Symbol 7","Lineae Math Italic 10"; }
-  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="10"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 7","Lineae Symbol 7","Lineae Roman 10"; }
-  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] { font-size:66.666667%!important; }
-  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__mathit { font-family:"Lineae Math Italic 8","Latin Modern Math"; }
-  :host-context([data-paragraph-profile="xelatex"]):host-context([data-class-size="12"]) .ML__msubsup span[style*="font-size: 70%"] .ML__cmr { font-family:"Lineae Roman 8","Latin Modern Roman 12 ASCII","Latin Modern Math"; }
-  /* TeX draws fraction and radical rules at \defaultrulethickness = 0.4pt at
-     the 10pt design size (0.04em, i.e. 0.48pt at 12pt). MathLive clamps them
-     to a 1px minimum, which renders the bars clearly too heavy. */
-  :host-context([data-paragraph-profile="xelatex"]) .ML__frac-line { min-height:0; }
-  :host-context([data-paragraph-profile="xelatex"]) .ML__frac-line:after { min-height:.04em; margin-top:-.04em; }
-  :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line { height:.04em; }
-  :host-context([data-paragraph-profile="xelatex"]) .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
-`;
+// The standard article classes in XeTeX and LuaTeX both select Computer
+// Modern for math. Choose a design size once per document, including the
+// script boxes MathLive builds outside a sub/sup stack (limits, fractions).
+function computerModern(size) {
+  const text = size === 12 ? 12 : 10, script = size === 10 ? 7 : 8;
+  return `
+    .ML__mathit { font-family:"Lineae Math Italic ${text}","Lineae Symbol 10","KaTeX_Math"; }
+    .ML__cmr { font-family:"Lineae Roman ${text}","Lineae Symbol 10","Lineae Extension 10","KaTeX_Main"; }
+    .lineae-script .ML__mathit { font-family:"Lineae Math Italic ${script}","Lineae Symbol ${script}","KaTeX_Math"; }
+    .lineae-script .ML__cmr { font-family:"Lineae Roman ${script}","Lineae Symbol ${script}","KaTeX_Main"; }
+    .lineae-scriptscript .ML__cmr { font-family:"Latin Modern Roman ${size===10?5:6}","KaTeX_Main"; }
+    /* Keep the rule flush to the KaTeX sign at its script-font advance. */
+    .lineae-script .ML__sqrt-sign > .ML__small-delim:not([style]) {
+      display:inline-block; transform-origin:left center;
+      transform:scaleX(${size===10?1.1262:1.0625});
+      margin-right:${size===10 ? .10516 : .05209}em;
+    }
+    .ML__frac-line { min-height:0; }
+    .ML__frac-line:after { min-height:.04em; margin-top:-.04em; }
+    .ML__sqrt-line { height:.04em; }
+    .ML__sqrt-line:before { min-height:.04em; margin-top:-.04em; }
+  `;
+}
 const commonFieldStyle = `
   /* Chromium needs a nonempty editable box to deliver printable input.
      MathLive clips the keyboard sink so these dimensions do not paint. */
@@ -91,11 +94,10 @@ const commonFieldStyle = `
     box-shadow: 0 0 0 1px var(--lineae-selected-edge) inset;
   }
 `;
-export const mathFieldStyle = xeFieldStyle + commonFieldStyle;
 // MathLive switches from a 5/6 em radical to a full em at size 1.
 // Lua's first display radical keeps the smaller advance. Preserve the
 // taller sign and join its right edge to the fraction-width rule.
-const luaFieldStyle = commonFieldStyle + `
+const luaFieldStyle = `
   .ML__sqrt-sign:has(> .ML__delim-size1) {
     display:inline-block;
     transform-origin:left center;
@@ -103,7 +105,10 @@ const luaFieldStyle = commonFieldStyle + `
     margin-right:calc(-1em / 6);
   }
 `;
-const fieldRules=engine=>engine==='xelatex'?mathFieldStyle:engine==='lualatex'?luaFieldStyle:commonFieldStyle;
+function fieldRules(engine, size) {
+  if(engine!=='xelatex' && engine!=='lualatex')return commonFieldStyle;
+  return commonFieldStyle + computerModern(size) + (engine==='lualatex'?luaFieldStyle:'');
+}
 
 // TeX appends the italic correction to an ordinary atom before a superscript
 // only; a subscript starts at the atom's advance width (TeXbook Rule 18).
@@ -202,15 +207,17 @@ const editorStyles = new WeakMap();
 const installedStyle = new WeakMap();
 const previousRegisters = new WeakMap();
 
-function syncFormulaRegisters(field, engine) {
+function syncFormulaRegisters(field, engine, size) {
   if (!field._mathfield) return;
-  if (engine==='xelatex') {
-    if (previousRegisters.has(field)) return;
-    const registers=field._getOption('registers');
+  if (engine==='xelatex' || engine==='lualatex') {
+    const pt=size===11?10.95:size;
+    if (previousRegisters.has(field) && field.registers.lineaeMathPt===pt) return;
+    const registers=previousRegisters.get(field)??field._getOption('registers');
     previousRegisters.set(field,registers);
     field._setOptions({registers:{
       ...registers,
-      lineaeXeFractions:1,
+      lineaeMathPt:pt,
+      nulldelimiterspace:{dimension:12/pt,unit:'pt'},
       fboxsep:registers?.fboxsep??{dimension:3},
       fboxrule:registers?.fboxrule??{dimension:.4},
       thinmuskip:{glue:{dimension:3,unit:'mu'}},
@@ -223,17 +230,17 @@ function syncFormulaRegisters(field, engine) {
   }
 }
 
-// All fields belonging to an editor share the same sheet. Installing the Xe
-// ancestor selectors on a Lua manuscript would make ordinary page layout
-// invalidate styles inside thousands of independent math shadow trees.
-export function setFormulaProfile(owner,engine) {
-  if(owner.dataset.paragraphProfile===engine)return;
+// Share rules across the editor, without :host-context ancestor checks in
+// each shadow root. Reconfigure mounted fields when the class size changes.
+export function setFormulaProfile(owner,engine,size=Number(owner.dataset.mathSize)||10) {
+  if(owner.dataset.paragraphProfile===engine && Number(owner.dataset.mathSize)===size)return;
   owner.dataset.paragraphProfile=engine;
-  const style=fieldRules(engine);
+  owner.dataset.mathSize=String(size);
+  const style=fieldRules(engine,size);
   const sheet=editorStyles.get(owner);
   if(sheet)sheet.replaceSync(style);
   for(const field of owner.querySelectorAll('math-field')){
-    syncFormulaRegisters(field,engine);
+    syncFormulaRegisters(field,engine,size);
     if(!sheet){
       const fallback=field.shadowRoot?.querySelector('style[data-lineae-field]');
       if(fallback)fallback.textContent=style;
@@ -245,13 +252,13 @@ export function installMathFieldStyle(field, {matchLineHeight = false, profileOw
   if (!root) return;
   const doc = field.ownerDocument, Sheet = doc.defaultView?.CSSStyleSheet;
   const owner=profileOwner??field.closest('[data-paragraph-profile],.ProseMirror')??doc;
-  const rules=fieldRules(owner.dataset?.paragraphProfile);
-  syncFormulaRegisters(field,owner.dataset?.paragraphProfile);
+  const engine=owner.dataset?.paragraphProfile, size=Number(owner.dataset?.mathSize)||10;
+  syncFormulaRegisters(field,engine,size);
   if ('adoptedStyleSheets' in root && Sheet?.prototype.replaceSync) {
     let sharedStyle = editorStyles.get(owner);
     if (!sharedStyle) {
       sharedStyle = new Sheet();
-      sharedStyle.replaceSync(rules);
+      sharedStyle.replaceSync(fieldRules(engine,size));
       editorStyles.set(owner, sharedStyle);
     }
     if (installedStyle.get(root)!==sharedStyle) {
@@ -267,6 +274,7 @@ export function installMathFieldStyle(field, {matchLineHeight = false, profileOw
       style.dataset.lineaeField='';
       root.append(style);
     }
+    const rules=fieldRules(engine,size);
     if(style.textContent!==rules)style.textContent=rules;
   }
   watchScriptSpacing(field);

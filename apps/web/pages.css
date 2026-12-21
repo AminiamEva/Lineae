@@ -400,8 +400,8 @@ body.native-tex-rich-edit main .ProseMirror:has([data-native-live-block])
 .ProseMirror > p[data-indent="true"] .math-inline { max-width:calc(100% - 2ic); }
 .ProseMirror .math-display math-field { max-width:calc(100% - 16px); }
 /* Display skips belong to the TeX layout, outside the formula box. */
-.document-page[data-engine="xelatex"] .math-display math-field::part(container),
-.document-page[data-engine="xelatex"] .math-display math-field::part(content) { padding-block:0; }
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .math-display math-field::part(container),
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .math-display math-field::part(content) { padding-block:0; }
 :is(.ProseMirror,.longtable-section,.metadata-editor) math-field::part(content) { overflow-x:visible; }
 :is(.ProseMirror,.longtable-section,.metadata-editor) .math-inline math-field { position:relative; z-index:1; display:inline-block; width:max-content; max-width:100%; min-width:.6em; padding:0; vertical-align:baseline; overflow-x:clip; }
 :is(.ProseMirror,.longtable-section,.metadata-editor) .math-inline math-field::part(container) { padding:0; }
@@ -1118,6 +1118,8 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 @font-face { font-family:"Lineae Roman 7"; src:url("./assets/fonts/computer-modern/lineae-roman-7.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
 @font-face { font-family:"Lineae Symbol 10"; src:url("./assets/fonts/computer-modern/lineae-symbol-10.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
 @font-face { font-family:"Lineae Symbol 7"; src:url("./assets/fonts/computer-modern/lineae-symbol-7.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
+/* Approximate the missing cmsy8 face using the cmsy8/cmsy7 quad ratio. */
+@font-face { font-family:"Lineae Symbol 8"; src:url("./assets/fonts/computer-modern/lineae-symbol-7.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; size-adjust:90.76%; }
 @font-face { font-family:"Lineae Extension 10"; src:url("./assets/fonts/computer-modern/lineae-extension-10.otf") format("opentype"); font-style:normal; font-weight:400; font-display:swap; }
 /* TeX takes ASCII math relations (< > = + /) from the text font cmr12, not the
    symbol font; the Lineae subsets omit < > so fall back to the same design. */
@@ -3085,10 +3087,6 @@ header:not([data-desktop-chrome]) .ribbon-tab-row:has(.account-avatar) { padding
   content:""; position:absolute; right:-1px; top:4px; bottom:4px;
   width:1px; background:var(--lineae-divider); pointer-events:none;
 }
-
-/* MathLive control padding must not contribute to Lua display pagination. */
-.document-page[data-engine="lualatex"] .math-display[data-lua-display-spacing] math-field::part(container),
-.document-page[data-engine="lualatex"] .math-display[data-lua-display-spacing] math-field::part(content) { padding-block:0; }
 
 .document-page .ProseMirror .math-display[data-lua-display-spacing] {
   margin-block-start:var(--lua-display-above);

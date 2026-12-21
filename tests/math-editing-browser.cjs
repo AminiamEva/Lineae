@@ -3,6 +3,7 @@ const { createServer } = require('node:http');
 const { mkdir, readFile, writeFile } = require('node:fs/promises');
 const { resolve, extname, sep, join } = require('node:path');
 const assert = require('node:assert/strict');
+const {chooseEngine}=require('./workspace-ui-helpers.cjs');
 
 const root = resolve('apps/web');
 const server = createServer(async (req, res) => {
@@ -17,6 +18,56 @@ const server = createServer(async (req, res) => {
     res.end(await readFile(bundle && path===join(root,'editor.mjs') ? bundle : path));
   } catch { res.writeHead(404).end(); }
 });
+
+async function checkFormulaBoxes(page){
+  const source=await readFile('tests/fixtures/math-cohomology-integrals.tex','utf8');
+  // Both engines produce these (width, height, depth) triples in TeX points.
+  // Reproduce with \setbox0=\hbox{$\displaystyle ...$} and \wd0, \ht0, \dp0.
+  const reference={
+    10:[[90.826,13.710,6.860],[120.228,10.500,13.861],[236.055,8.640,2.500],
+        [111.665,14.905,9.111],[130.076,17.556,9.111],[137.693,15.644,10.472]],
+    11:[[98.372,15.012,7.511],[129.699,11.498,15.332],[257.831,9.677,2.737],
+        [121.540,16.537,9.929],[140.926,19.158,9.929],[148.757,17.381,11.485]],
+    12:[[104.315,16.451,8.231],[136.543,12.600,16.556],[277.704,10.110,3.000],
+        [129.987,17.628,10.833],[148.750,20.587,10.833],[157.233,18.473,12.389]],
+  };
+  for(const size of [10,11,12]){
+    const text=source.replace('\\documentclass','\\documentclass['+size+'pt]');
+    await page.locator('#file').setInputFiles({name:'math'+size+'.tex',mimeType:'text/plain',buffer:Buffer.from(text)});
+    await page.locator('.ProseMirror .math-display math-field').nth(5).waitFor({state:'attached'});
+    for(const engine of ['lualatex','xelatex']){
+      // Engine preferences belong to the opened file.
+      await chooseEngine(page,engine);
+      await page.waitForFunction(({engine,size})=>{
+        const paper=document.querySelector('.document-page');
+        return paper?.dataset.engine===engine && Number(paper.dataset.classSize)===size &&
+          !paper.hasAttribute('data-pagination-measuring') &&
+          paper.querySelectorAll('.ProseMirror .math-display math-field').length===6;
+      },{engine,size});
+      const boxes=await page.evaluate(async()=>{
+        await document.fonts.ready;
+        await new Promise(requestAnimationFrame);
+        return [...document.querySelectorAll('.ProseMirror .math-display math-field')].map(field=>{
+          const root=field.shadowRoot,top=root.querySelector('.ML__strut');
+          const rect=top.getBoundingClientRect(),bottom=root.querySelector('.ML__strut--bottom').getBoundingClientRect();
+          const pt=parseFloat(getComputedStyle(top).height)/rect.height*72.27/96;
+          return [root.querySelector('.ML__base').getBoundingClientRect().width*pt,
+            rect.height*pt,(bottom.bottom-rect.bottom)*pt,rect.bottom*pt];
+        });
+      });
+      const expected=reference[size];
+      for(const [i,box] of boxes.entries()){
+        const label=engine+' '+size+'pt formula '+(i+1);
+        assert.ok(expected[i].every((value,j)=>Math.abs(box[j]-value)<.5),label+' box '+box);
+        // In this fixture every pair uses belowdisplayshortskip plus lineskip.
+        if(i){
+          const step=expected[i-1][2]+(size===10?6:6.5)+1+expected[i][1];
+          assert.ok(Math.abs(box[3]-boxes[i-1][3]-step)<.5,label+' baseline '+(box[3]-boxes[i-1][3]));
+        }
+      }
+    }
+  }
+}
 
 async function measureLegacyEditing(page,origin,artifactDirectory){
   const repetitions=Number(process.env.LINEAE_WARM_REPETITIONS);
@@ -99,6 +150,7 @@ async function measureLegacyEditing(page,origin,artifactDirectory){
     await page.waitForFunction(() => Boolean(document.querySelector('.ProseMirror')?.editor));
     await require('./matrix-fraction-clearance.cjs').testMatrixFractionClearance(page);
     if(process.env.LINEAE_TEST_NATIVE_PREVIEW!=='1') {
+      await checkFormulaBoxes(page);
       await page.evaluate(()=>{
         const fixture=document.createElement('div');
         fixture.id='formula-focus-fixture';

@@ -49,8 +49,7 @@ account_python -m django test tests --noinput
 
 ## 连接
 
-- 在仓库根目录运行 `npm run build` 和 `node scripts/serve.mjs apps/web 8000`。测试网页只允许
-  `http://127.0.0.1:8000` 和 `http://localhost:8000`。仅在可信机器上运行测试网页。
+- 所有网页（含本机测试网页）暂时隐藏登录入口。服务端保留本机测试来源配置，供后续联调。
 - 在常规桌面构建命令中显式追加 `--features account-test`，或使用 Windows desktop checks 手动构建的
   `account_test` 选项，才会生成带登录入口的测试桌面版。此选项默认关闭，不能用于正式发布。
 - 测试客户端固定连接 `127.0.0.1:18743`。远端部署时，先校验主机密钥，再在客户端运行
