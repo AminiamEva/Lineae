@@ -9,6 +9,8 @@ let cachedAlphabets;
 let fontManifest;
 
 const alphabetRun = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>mathcal|mathscr|mathrsfs|mathbcal|mathbfcal|mathbfscr|mathbscr|bm|boldsymbol|hm|heavysymbol)\s*\{\s*)(?<letters>[^{}]*?)(?<closing>\s*\})(?<after>[A-Za-z0-9\s]*)$/;
+const unbracedBold = /^(?<prefix>(?:\s*(?<style>\\(?:textstyle|displaystyle|scriptstyle|scriptscriptstyle)))?(?<before>[A-Za-z0-9\s]*))(?<opening>\\(?<command>bm|boldsymbol|hm|heavysymbol)(?![A-Za-z])\s*)(?<letters>\\[A-Za-z]+|[A-Za-z0-9+=<>-])(?<after>[A-Za-z0-9\s]*)$/;
+const operatorScripts = /^(?<base>[\s\S]+?\})(?<tail>\s*(?:\\(?:limits|nolimits|displaylimits)\s*)?(?:[_^]\s*(?:[A-Za-z0-9]|\{\s*[A-Za-z0-9]\s*\})\s*){1,2})$/;
 
 function alphabetInScripts(latex) {
   let inner = latex, prefix = '', suffix = '', depth = 0;
@@ -19,8 +21,17 @@ function alphabetInScripts(latex) {
     suffix = script[3] + suffix;
     depth++;
   }
+  const postfix = !depth && operatorScripts.exec(inner)?.groups;
+  if (postfix) {
+    const placements = postfix.tail.match(/[_^]/g);
+    if (new Set(placements).size !== placements.length) return null;
+    inner = postfix.base;
+    suffix = postfix.tail;
+  }
   const atom = alphabetRun.exec(inner)?.groups;
-  return atom && {atom, prefix, suffix, depth};
+  if (atom) return {atom, prefix, suffix, depth, operatorLimits: Boolean(postfix)};
+  const unbraced = unbracedBold.exec(inner)?.groups;
+  return unbraced && {atom: unbraced, prefix, suffix, depth, unbraced: true};
 }
 
 function alphabetProfile(preamble) {
@@ -121,7 +132,7 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
     if (!projected) return null;
     return {...projected, aliasProjection: before + '\\' + projected.editorCommand + '{' + body + '}' + after};
   }
-  const {atom, depth} = run;
+  const {atom, depth, operatorLimits} = run;
   const {style, before, command, letters, after} = atom;
   const nested = depth > 0;
   if (nested && (style || before.trim() || after.trim())) return null;
@@ -138,7 +149,8 @@ export function verifiedXeAlphabet(latex, preamble, commands) {
   const font = faces.find(face => hasGlyphs(face, letters)) ??
     (boldMath ? boldExpression(faces, letters) ?? (!nested && overprintedOperator(letters, style)) : null);
   if (!font) return null;
-  if (boldMath) return {command, style, editorCommand: 'mathnormal', variant: 'normal', adjacent, nested, ...font};
+  if (operatorLimits && (!font.overprint || adjacent || /^\\script/.test(style ?? ''))) return null;
+  if (boldMath) return {command, style, editorCommand: 'mathnormal', variant: 'normal', adjacent, nested, operatorLimits, ...font};
   const isScript = /(?:scr|rsfs)$/.test(command);
   return {command, style, nested, editorCommand: isScript ? 'mathscr' : 'mathcal',
     variant: isScript ? 'script' : 'calligraphic', ...font};
@@ -163,24 +175,27 @@ function overprintedOperator(latex, style) {
 function boldExpression(faces, latex) {
   const source = latex.match(/\\[A-Za-z]+|[A-Za-z0-9+=<>-]/g);
   if (!source || source.length < 2 || source.join('') !== latex.replace(/\s/g, '')) return null;
-  const operators = /^(?:[+=<>-]|\\times)$/;
-  if (source.some((token, index) => operators.test(token) &&
-    (index === 0 || index === source.length - 1 || operators.test(source[index - 1])))) return null;
+  const isOperator = token => /^[+=<>-]$/.test(token) ||
+    faces.some(face => /^(?:bin|rel)$/.test(face.classes?.[token.slice(1)] ?? ''));
+  if (source.some((token, index) => isOperator(token) &&
+    (index === 0 || index === source.length - 1 || isOperator(source[index - 1])))) return null;
   const used = new Set();
   for (const token of source) {
     const face = faces.find(candidate => hasGlyphs(candidate, token));
     if (!face) return null;
     used.add(face);
   }
-  const glyphs = {}, glyphFamilies = {}, kerning = {};
+  const glyphs = {}, glyphFamilies = {}, kerning = {}, classes = {}, commands = {};
   for (const face of used) {
     Object.assign(kerning, face.kerning);
+    Object.assign(classes, face.classes);
+    Object.assign(commands, face.commands);
     for (const [glyph, dimensions] of Object.entries(face.glyphs)) {
       glyphs[glyph] = dimensions;
       glyphFamilies[glyph] = face.name;
     }
   }
-  return {name: [...used].map(face => face.name).join(', '), glyphs, glyphFamilies, kerning, mixed: true};
+  return {name: [...used].map(face => face.name).join(', '), glyphs, glyphFamilies, kerning, classes, commands, mixed: true};
 }
 
 export function replaceXeAlphabetAtom(source, edited) {
@@ -190,7 +205,7 @@ export function replaceXeAlphabetAtom(source, edited) {
   if (!run) return null;
   const {atom: original, depth} = run;
   if (!depth && !/^(?:bm|boldsymbol|hm|heavysymbol)$/.test(original.command)) return null;
-  const {prefix: before, opening, closing, after} = original;
+  const {prefix: before, after} = original;
   const prefix = (run.prefix + before).replace(/\s/g, '');
   const suffix = (after + run.suffix).replace(/\s/g, '');
   // MathLive may omit the final pair of braces around a one-token script.
@@ -204,5 +219,15 @@ export function replaceXeAlphabetAtom(source, edited) {
   if (!value.startsWith(prefix) || !value.endsWith(suffix) || value.length <= prefix.length + suffix.length)
     return null;
   const replacement = value.slice(prefix.length, value.length - suffix.length);
-  return run.prefix + before + opening + replacement + closing + after + run.suffix;
+  return replaceXeAlphabetArgument(source, replacement);
+}
+
+export function replaceXeAlphabetArgument(source, replacement) {
+  const run = alphabetInScripts(source);
+  if (!run) return null;
+  const {opening, closing = '', after, prefix} = run.atom;
+  if (run.unbraced && !/^(?:\\[A-Za-z]+|[A-Za-z0-9+=<>-])$/.test(replacement)) return null;
+  const leftSeparator = run.unbraced && /[A-Za-z]$/.test(opening) && /^[A-Za-z]/.test(replacement) ? ' ' : '';
+  const rightSeparator = run.unbraced && /^\\[A-Za-z]+$/.test(replacement) && /^[A-Za-z]/.test(after) ? ' ' : '';
+  return run.prefix + prefix + opening + leftSeparator + replacement + rightSeparator + closing + after + run.suffix;
 }

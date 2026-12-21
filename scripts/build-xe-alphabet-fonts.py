@@ -72,13 +72,35 @@ ROMAN_GREEK_COMMANDS = "Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Ome
 ROMAN_GREEK_GLYPHS = "ΓΔΘΛΞΠΣΥΦΨΩ"
 PMB_OPERATORS = {
     "bigsqcup": ("⨆", 0x46), "bigodot": ("⨀", 0x4A),
+    "oint": ("∮", 0x48),
     "bigoplus": ("⨁", 0x4C), "bigotimes": ("⨂", 0x4E),
     "sum": ("∑", 0x50), "prod": ("∏", 0x51),
+    "int": ("∫", 0x52),
     "bigcup": ("⋃", 0x53), "bigcap": ("⋂", 0x54),
     "biguplus": ("⨄", 0x55), "bigwedge": ("⋀", 0x56),
     "bigvee": ("⋁", 0x57), "coprod": ("∐", 0x60),
 }
 PMB_STYLE_SCALE = {"display": 1, "text": 1, "script": .7, "scriptscript": .5}
+DIRECT_BOLD_GLYPHS = {
+    "letters": (
+        "imath ı jmath ȷ ell ℓ wp ℘ flat ♭ natural ♮ sharp ♯ star ⋆ "
+        "triangleleft ◁ triangleright ▷ smile ⌣ frown ⌢ leftharpoonup ↼ "
+        "leftharpoondown ↽ rightharpoonup ⇀ rightharpoondown ⇁"
+    ),
+    "symbols": (
+        "aleph ℵ Re ℜ Im ℑ prime ′ emptyset ∅ nabla ∇ top ⊤ bot ⊥ triangle △ "
+        "forall ∀ exists ∃ neg ¬ lnot ¬ clubsuit ♣ diamondsuit ♢ heartsuit ♡ spadesuit ♠ "
+        "bigtriangleup △ bigtriangledown ▽ wedge ∧ vee ∨ land ∧ lor ∨ cap ∩ cup ∪ "
+        "ddagger ‡ dagger † sqcap ⊓ sqcup ⊔ uplus ⊎ amalg ⨿ diamond ⋄ bullet ∙ wr ≀ "
+        "div ÷ odot ⊙ oslash ⊘ otimes ⊗ ominus ⊖ oplus ⊕ mp ∓ pm ± circ ∘ "
+        "bigcirc ◯ setminus ∖ cdot ⋅ ast ∗ propto ∝ sqsubseteq ⊑ sqsupseteq ⊒ "
+        "parallel ∥ mid ∣ dashv ⊣ vdash ⊢ nearrow ↗ searrow ↘ nwarrow ↖ swarrow ↙ "
+        "Leftrightarrow ⇔ Leftarrow ⇐ Rightarrow ⇒ leq ≤ geq ≥ le ≤ ge ≥ succ ≻ prec ≺ "
+        "approx ≈ succeq ⪰ preceq ⪯ supset ⊃ subset ⊂ supseteq ⊇ subseteq ⊆ in ∈ ni ∋ "
+        "owns ∋ gg ≫ ll ≪ leftrightarrow ↔ leftarrow ← rightarrow → gets ← to → "
+        "sim ∼ simeq ≃ perp ⊥ equiv ≡ asymp ≍"
+    ),
+}
 
 
 def tex_file(name):
@@ -157,6 +179,7 @@ def build_face(output, face, name, font_map, sources):
     letters = string.ascii_uppercase if rsfs or chancery else string.ascii_letters
     slots = {letter: ord(letter) for letter in letters}
     commands = {}
+    classes = {}
     if face.startswith("cmmib"):
         slots.update({letter: index for index, letter in enumerate(GREEK_GLYPHS, start=11)})
         slots.update({"<": 0x3C, ">": 0x3E, "∂": 0x40})
@@ -173,6 +196,25 @@ def build_face(output, face, name, font_map, sources):
         slots = {glyph: tfm.chars[slot].get("nextlarger", slot) if overprint == "display" else slot
                  for glyph, slot in PMB_OPERATORS.values()}
         factor = 1 / PMB_STYLE_SCALE[overprint]
+    family = "letters" if face.startswith("cmmib") else "symbols" if face.startswith("cmbsy") else None
+    if family:
+        names = DIRECT_BOLD_GLYPHS[family].split()
+        glyphs_by_command = dict(zip(names[::2], names[1::2], strict=True))
+        declarations = Path(tex_file("fontmath.ltx")).read_text(encoding="utf-8")
+        references = re.findall(r'\\DeclareMathSymbol\{\\([A-Za-z]+)\}\{\\math([a-z]+)\}\{'
+                                + family + r'\}\{"([0-9A-F]+)\}', declarations)
+        for command, category, slot_text in references:
+            glyph = glyphs_by_command.get(command)
+            if glyph is None:
+                continue
+            slot = int(slot_text, 16)
+            if slots.get(glyph, slot) != slot:
+                raise ValueError(f"{command}: ambiguous code point for {face}")
+            slots[glyph] = slot
+            commands[command] = glyph
+            classes[command] = category
+        if not glyphs_by_command.keys() <= commands.keys():
+            raise ValueError(f"{face}: missing stock TeX symbol declarations")
     codes = set(slots.values())
     for rules in (tfm.kerning, tfm.ligatures):
         if not bm and any(left in codes and codes.intersection(right) for left, right in rules.items()):
@@ -203,7 +245,7 @@ def build_face(output, face, name, font_map, sources):
             shift = axis - (height - depth) / 2
             step = .4 / 18 * unit
             offsets = [(0, shift), (step, shift + 1.5 * step), (2 * step, shift)]
-            record = {"width": record["width"] + 2 * step,
+            record = {"width": record["width"] + record.get("italic", 0) + 2 * step,
                       "height": height + shift + 1.5 * step, "depth": depth - shift}
         width = round(record["width"] * factor * UNITS)
         scale = UNITS * factor / 1000
@@ -248,6 +290,8 @@ def build_face(output, face, name, font_map, sources):
     if bm:
         result["commands"] = commands
         result["single"] = True
+        if classes:
+            result["classes"] = classes
         characters = {slot: glyph for glyph, slot in slots.items()}
         kerning = {}
         for left, pairs in tfm.kerning.items():

@@ -360,7 +360,8 @@ async function verify() {
             probe.setValue('\\mathnormal{\\' + name + '}', {silenceNotifications: true});
             probe.flushPendingLayout();
             const glyph = probe.shadowRoot.querySelector('[style*="Lineae Bold Math"]');
-            if (glyph?.textContent !== expected) missing.push(name);
+            if (glyph?.textContent !== expected) missing.push({name, expected, actual:glyph?.textContent,
+              atoms:probe._mathfield.model.atoms.map(atom => [atom.command, atom.value, atom.type, atom.style?.variant])});
           }
         }
         return missing;
@@ -463,13 +464,16 @@ async function verify() {
     await page.locator('[data-source-mode=body]').click();
     const overprint = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
       'Sum $\\bm{\\sum}$.\n\n\\[\\bm{\\sum}\\]\n\n' +
-      'Script $\\scriptstyle\\bm{\\sum}$, smaller $\\scriptscriptstyle\\bm{\\sum}$.\n\\end{document}\n';
+      'Script $\\scriptstyle\\bm{\\sum}$, smaller $\\scriptscriptstyle\\bm{\\sum}$.\n\n' +
+      'Integrals $\\bm{\\int}$ and $\\bm{\\oint}$.\n\n' +
+      'Limits $\\bm{\\sum}_{i}^{n}$ and $\\bm{\\sum}\\limits_{i}^{n}$.\n\n' +
+      '\\[\\bm{\\sum}_{i}^{n}\\]\n\n\\[\\bm{\\sum}\\nolimits_{i}^{n}\\]\n\\end{document}\n';
     await page.locator('#file').setInputFiles({name: 'bold-operator.tex', mimeType: 'text/plain', buffer: Buffer.from(overprint)});
     const operators = page.locator('.ProseMirror math-field');
     await page.waitForFunction(() => {
-      const expected = ['Text', 'Display', 'Script', 'Small Script'];
+      const expected = ['Text', 'Display', 'Script', 'Small Script', 'Text', 'Text', 'Text', 'Text', 'Display', 'Display'];
       const fields = document.querySelectorAll('.ProseMirror math-field');
-      return fields.length === 4 && expected.every((style, index) => fields[index].shadowRoot
+      return fields.length === expected.length && expected.every((style, index) => fields[index].shadowRoot
         ?.querySelector('[style*="Lineae Overprinted Operators ' + style + '"]'));
     }, null, {timeout: 8000});
     const operatorWidths = await operators.evaluateAll(fields => fields.map(field => {
@@ -477,9 +481,18 @@ async function verify() {
       const root = field.shadowRoot.querySelector('.ML__base');
       return 10 * glyph.getBoundingClientRect().width / parseFloat(getComputedStyle(root).fontSize);
     }));
-    for (const [index, expected] of [10.99998, 14.88887, 10.86665, 10.77779].entries())
+    for (const [index, expected] of [10.99998, 14.88887, 10.86665, 10.77779, 7.11107, 7.11107].entries())
       assert.ok(Math.abs(operatorWidths[index] - expected) < .03, JSON.stringify(operatorWidths));
     const originalOperator = await snapshot();
+    const limitWidths = await operators.evaluateAll(async fields => {
+      await document.fonts.load('italic 10pt "Lineae Math Italic 7"', 'in');
+      return fields.slice(6).map(field => {
+        const root = field.shadowRoot.querySelector('.ML__base');
+        return 10 * root.getBoundingClientRect().width / parseFloat(getComputedStyle(root).fontSize);
+      });
+    });
+    for (const [index, expected] of [16.44331, 10.99998, 14.88887, 20.3322].entries())
+      assert.ok(Math.abs(limitWidths[index] - expected) < .04, JSON.stringify(limitWidths));
     await operators.first().click();
     await operators.first().evaluate(node => {
       node.selection = {ranges: [[0, node.lastOffset]], direction: 'forward'};
@@ -492,6 +505,21 @@ async function verify() {
     assert.deepEqual(await snapshot(), originalOperator);
     assert.equal(await editorCommand('redo'), true);
     assert.deepEqual(await snapshot(), editedOperator);
+    await editorCommand('undo');
+    const limits = operators.nth(6);
+    await limits.click();
+    await limits.evaluate(node => {
+      const index = node._mathfield.model.atoms.findIndex(atom => atom.value === 'i');
+      node.selection = {ranges: [[index - 1, index]], direction: 'forward'};
+      node.executeCommand(['insert', 'j']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(4)
+      .content.content.some(node => node.attrs.latex === '\\bm{\\sum}_{j}^{n}'), null, {timeout: 5000});
+    const editedLimits = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), originalOperator);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedLimits);
     await editorCommand('undo');
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), overprint);
@@ -514,6 +542,44 @@ async function verify() {
     assert.deepEqual(await snapshot(), aliasState);
     await page.locator('[data-source-mode=source]').click();
     assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), aliases);
+
+    await page.locator('[data-source-mode=body]').click();
+    const singleToken = '% !TEX program = xelatex\n\\documentclass{article}\n\\usepackage{bm}\n\\begin{document}\n' +
+      'Greek $\\bm\\alpha$, relation $x\\bm=y$.\n\n' +
+      'Classes $x\\bm{\\sqcap}y$, $x\\bm{\\neg}y$, $x\\bm{\\Re}y$.\n\\end{document}\n';
+    await page.locator('#file').setInputFiles({name: 'bold-single-token.tex', mimeType: 'text/plain', buffer: Buffer.from(singleToken)});
+    await page.waitForFunction(() => {
+      const fields = document.querySelectorAll('.ProseMirror math-field');
+      return fields.length === 5 &&
+        fields[0].shadowRoot?.querySelector('[style*="Lineae Bold Math Italic Ten"]')?.textContent === 'α' &&
+        fields[1].shadowRoot?.querySelector('[style*="Lineae Bold Math Roman Ten"]')?.textContent === '=' &&
+        fields[4].shadowRoot?.querySelector('[style*="Lineae Bold Math Symbols Ten"]')?.textContent === 'ℜ';
+    }, null, {timeout: 8000});
+    const classWidths = await page.locator('.ProseMirror math-field').evaluateAll(async fields => {
+      await document.fonts.load('italic 10pt "Lineae Math Italic 10"', 'xy');
+      return fields.slice(2).map(field => {
+        const box = field.shadowRoot.querySelector('.ML__base');
+        return 10 * box.getBoundingClientRect().width / parseFloat(getComputedStyle(box).fontSize);
+      });
+    });
+    for (const [index, expected] of [23.08783, 18.64350, 19.28238].entries())
+      assert.ok(Math.abs(classWidths[index] - expected) < .04, JSON.stringify(classWidths));
+    const singleTokenState = await snapshot();
+    await page.locator('.ProseMirror math-field').first().click();
+    await page.locator('.ProseMirror math-field').first().evaluate(node => {
+      node.selection = {ranges: [[0, node.lastOffset]], direction: 'forward'};
+      node.executeCommand(['insert', 'B']);
+    });
+    await page.waitForFunction(() => document.querySelector('.ProseMirror').editor.state.doc.child(0)
+      .content.content.some(node => node.attrs.latex === '\\bm B'), null, {timeout: 5000});
+    const editedToken = await snapshot();
+    assert.equal(await editorCommand('undo'), true);
+    assert.deepEqual(await snapshot(), singleTokenState);
+    assert.equal(await editorCommand('redo'), true);
+    assert.deepEqual(await snapshot(), editedToken);
+    await editorCommand('undo');
+    await page.locator('[data-source-mode=source]').click();
+    assert.equal(await code.evaluate(node => node.cmView.view.state.doc.toString()), singleToken);
 
     await page.locator('[data-source-mode=body]').click();
     const customHeavy = bm.split('\\begin{document}')[0].replace('\\usepackage{bm}', '\\DeclareMathVersion{heavy}\n\\usepackage{bm}') +

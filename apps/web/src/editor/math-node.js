@@ -12,7 +12,7 @@ import {inlineMathBody} from '../../latex/math-delimiters.mjs';
 import { containedMathEdit, mathSourceComments } from './math-align.mjs';
 import {xeMathOptions} from '../typesetting/paragraph-parameters.mjs';
 import {parseEnvironmentDefinitions} from '../../latex/environment-definitions.mjs';
-import {replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
+import {replaceXeAlphabetArgument, replaceXeAlphabetAtom, verifiedXeAlphabet} from '../../latex/xe-alphabet-fonts.mjs';
 
 // Standard LaTeX builds every math style of an indexed radical. The cost
 // multiplies for nested indices; parallel radicals and square roots stay cheap.
@@ -739,7 +739,7 @@ export const MathNode = Node.create({
         const next=usesXe() ? verifiedXeAlphabet(node.attrs.latex,preamble) : null;
         if(next?.name===alphabet?.name && next?.command===alphabet?.command &&
           next?.adjacent===alphabet?.adjacent && next?.nested===alphabet?.nested &&
-          next?.mixed===alphabet?.mixed && next?.style===alphabet?.style &&
+          next?.mixed===alphabet?.mixed && next?.style===alphabet?.style && next?.operatorLimits===alphabet?.operatorLimits &&
           next?.aliasProjection===alphabet?.aliasProjection)return false;
         alphabet=next;
         field.toggleAttribute('read-only', Boolean(alphabet?.aliasProjection));
@@ -884,7 +884,7 @@ export const MathNode = Node.create({
           const preamble = editor.state.doc.attrs.layoutPreamble;
           let proposed;
           let supported;
-          if (alphabet.adjacent || alphabet.nested) {
+          if (alphabet.adjacent || alphabet.nested || alphabet.operatorLimits) {
             proposed = containedMathLatex(node.attrs.latex, value, field, editingOptions());
             supported = proposed && verifiedXeAlphabet(proposed, preamble);
             if (!supported) proposed = replaceXeAlphabetAtom(node.attrs.latex, value);
@@ -899,8 +899,7 @@ export const MathNode = Node.create({
             }
             const letters = alphabet.mixed ? projected.replace(/\\mathnormal\{([^{}]+)\}/g, '$1') :
               new RegExp('^\\\\' + alphabet.editorCommand + '\\{([^{}]+)\\}$').exec(projected)?.[1] ?? projected;
-            proposed = node.attrs.latex.replace(/(\{\s*)\S(?:[^{}]*?\S)?(?=\s*\}\s*$)/,
-              (match, opening) => opening + letters);
+            proposed = replaceXeAlphabetArgument(node.attrs.latex, letters);
           }
           supported ||= proposed && verifiedXeAlphabet(proposed, preamble);
           alphabetSource = supported ? proposed : node.attrs.latex;

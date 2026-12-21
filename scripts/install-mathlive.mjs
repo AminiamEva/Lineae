@@ -47,36 +47,52 @@ try {
   // An independently verified XeLaTeX alphabet face supplies both the ink
   // and box metrics. Keep MathLive's atom class, selection and serialization.
   const spacing='a.right=a.italic,this.bind(e,a),this.caret&&!this.superscript';
-  replaceOnce(spacing,'(lineaeApplyAlphabet(this,e,a)||(a.right=lineaeScriptItalic(this,e,a.italic))),this.bind(e,a),this.caret&&!this.superscript');
+  replaceOnce(spacing,'(lineaeApplyAlphabet(this,e,a)||lineaeSetAlphabetItalic(this,e,a)),this.bind(e,a),this.caret&&!this.superscript');
   const measureBox='function gf(t,e){';
-  replaceOnce(measureBox,`function lineaeScriptItalic(atom,context,italic){
-    if(context.getRegister("lineaeXeFractions")!==1||!context.getRegister("lineaeXeAlphabet")?.nested)return italic;
-    const scripts=atom.parent?atom.rightSibling:null;
-    return scripts?.type==="subsup"&&scripts.subscript&&!scripts.superscript?0:italic;
+  replaceOnce(measureBox,`function lineaeSetAlphabetItalic(atom,context,box){
+    const font=context.getRegister("lineaeXeFractions")===1?context.getRegister("lineaeXeAlphabet"):null;
+    if(!font?.nested&&!font?.adjacent&&!font?.mixed){box.right=box.italic;return;}
+    const scripts=font.nested&&atom.parent?atom.rightSibling:null;
+    const italic=scripts?.type==="subsup"&&scripts.subscript&&!scripts.superscript?0:box.italic;
+    box.setStyle("margin-right",italic+"em");
   }
   function lineaeApplyAlphabet(atom,context,box){
     if(context.getRegister("lineaeXeFractions")!==1)return false;
     const font=context.getRegister("lineaeXeAlphabet");
-    if(!font||atom.mode!=="math"||atom.style.variant!==font.variant)return false;
-    const metric=font.glyphs[box.value];
+    if(!font||atom.mode!=="math")return false;
+    const command=atom.command?.slice(1),glyph=font.commands?.[command]??box.value;
+    if(atom.style.variant!==font.variant&&
+      !(font.variant==="normal"&&atom.style.variant==="ams"&&font.classes?.[command]))return false;
+    const metric=font.glyphs[glyph];
     if(!metric)return false;
+    box.value=glyph;
+    if(font.classes?.[command])box.type=font.classes[command];
     box.depth=metric[0];box.height=metric[1];box.italic=metric[2];box._width=metric[3];box.skew=0;
     box.setStyle("font-family",JSON.stringify(font.glyphFamilies?.[box.value]??font.name));
     box.setStyle("font-style","normal");box.setStyle("font-weight","normal");
     const following=font.kerning&&atom.parent?atom.rightSibling:null;
     const kern=atom.type==="mord"&&following?.type==="mord"&&following.style.variant===font.variant
-      ? font.kerning?.[box.value]?.[following.value]??0 : 0;
+      ? font.kerning?.[glyph]?.[font.commands?.[following.command?.slice(1)]??following.value]??0 : 0;
     box.setStyle("margin-right",(box.italic+kern)+"em");
     return true;
   }`+measureBox);
   // scalingFactor is relative to the parent. TeX's scriptspace is fixed
   // even inside a script, so normalize it against the full style scale.
   replaceOnce('let d=.5/Pt/e.scalingFactor,h=null',
-    'let d=e.getRegister("lineaeXeFractions")===1&&e.getRegister("lineaeXeAlphabet")?.nested' +
-    '? .5/Pt/e.effectiveFontSize+"em" : .5/Pt/e.scalingFactor,h=null');
+    'const alphabet=e.getRegister("lineaeXeAlphabet");' +
+    'const exactSpace=e.getRegister("lineaeXeFractions")===1&&(alphabet?.nested||alphabet?.operatorLimits);' +
+    'let d=exactSpace?.5/Pt/e.effectiveFontSize+"em":.5/Pt/e.scalingFactor,h=null');
+  replaceOnce('individualShift:[{box:s,shift:u,marginLeft:v},{box:a,shift:-c}]',
+    'individualShift:[{box:s,shift:u,marginLeft:v,marginRight:exactSpace?d:undefined},{box:a,shift:-c,marginRight:exactSpace?d:undefined}]');
   const operatorCenter='i.right=i.italic;let n=(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;i.setTop(n);let a=i;';
-  replaceOnce(operatorCenter,'const overprinted=lineaeOverprintedOperator(this,e,i);i.right=i.italic;' +
-    'let n=overprinted?0:(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;if(!overprinted)i.setTop(n);let a=i;');
+  replaceOnce(operatorCenter,'const exact=lineaeOverprintedOperator(this,e,i)||lineaeApplyAlphabet(this,e,i);' +
+    'if(!exact)i.right=i.italic;let n=exact?0:(i.height-i.depth)/2-Pe*e.scalingFactor,o=i.italic;if(!exact)i.setTop(n);let a=i;');
+  replaceOnce('return new M(this.bind(e,a),{type:"op",caret:this.caret,isSelected:this.isSelected,classes:"ML__op-group"}).wrap(e)',
+    'return new M(this.bind(e,a),{type:i.type,caret:this.caret,isSelected:this.isSelected,classes:"ML__op-group"}).wrap(e)');
+  replaceOnce('letterShapeStyle:e.letterShapeStyle}),i=r;if(this.superscript||this.subscript)',
+    'letterShapeStyle:e.letterShapeStyle}),i=r;lineaeApplyAlphabet(this,e,r);if(this.superscript||this.subscript)');
+  replaceOnce('return new M(this.bind(e,i),{type:"op",caret:this.caret,isSelected:this.isSelected,classes:"ML__op-group"}).wrap(e)',
+    'return new M(this.bind(e,i),{type:r.type,caret:this.caret,isSelected:this.isSelected,classes:"ML__op-group"}).wrap(e)');
   replaceOnce(measureBox, 'function lineaeOverprintedOperator(atom,context,box){' +
     'if(context.getRegister("lineaeXeFractions")!==1)return false;' +
     'const selected=context.getRegister("lineaeXeAlphabet");if(!selected?.overprint)return false;' +

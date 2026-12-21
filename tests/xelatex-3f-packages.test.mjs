@@ -392,6 +392,10 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
         '\\setbox0=\\hbox{$x\\Bplus\\Balpha$}\\typeout{LINEAE-BM-DECLARATION: \\the\\wd0}',
         '\\setbox0=\\hbox{$x\\bm{=}x$}\\setbox1=\\hbox{$x\\mathrel{\\bm{=}}x$}',
         '\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-RELATION}\\fi',
+        '\\setbox1=\\hbox{$x\\bm=x$}\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-UNBRACED}\\fi',
+        '\\setbox0=\\hbox{$x\\bm{\\sqcap}y$}\\typeout{LINEAE-BM-CLASS-BIN: \\the\\wd0}',
+        '\\setbox0=\\hbox{$x\\bm{\\neg}y$}\\typeout{LINEAE-BM-CLASS-ORD: \\the\\wd0}',
+        '\\setbox0=\\hbox{$x\\bm{\\Re}y$}\\typeout{LINEAE-BM-CLASS-REAL: \\the\\wd0}',
         '\\setbox0=\\hbox{$x\\bm{+}x$}\\setbox1=\\hbox{$x\\mathbin{\\bm{+}}x$}',
         '\\ifdim\\wd0=\\wd1\\typeout{LINEAE-BM-BINARY}\\fi',
         '\\setbox0=\\hbox{$\\bm{A+\\alpha}$}\\typeout{LINEAE-BM-MIXED: \\the\\wd0}',
@@ -404,6 +408,10 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
         '\\setbox0=\\hbox{$\\displaystyle\\bm{\\sum}$}\\typeout{LINEAE-BM-SUM-DISPLAY: \\the\\wd0,\\the\\ht0,\\the\\dp0}',
         '\\setbox0=\\hbox{$\\scriptstyle\\bm{\\sum}$}\\typeout{LINEAE-BM-SUM-SCRIPT: \\the\\wd0,\\the\\ht0,\\the\\dp0}',
         '\\setbox0=\\hbox{$\\scriptscriptstyle\\bm{\\sum}$}\\typeout{LINEAE-BM-SUM-SCRIPTSCRIPT: \\the\\wd0,\\the\\ht0,\\the\\dp0}',
+        '\\setbox0=\\hbox{$\\bm{\\sum}_{i}^{n}$}\\typeout{LINEAE-BM-SUM-LIMITS: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\bm{\\sum}\\limits_{i}^{n}$}\\typeout{LINEAE-BM-SUM-ABOVE: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\displaystyle\\bm{\\sum}_{i}^{n}$}\\typeout{LINEAE-BM-SUM-DISPLAY-LIMITS: \\the\\wd0}',
+        '\\setbox0=\\hbox{$\\displaystyle\\bm{\\sum}\\nolimits_{i}^{n}$}\\typeout{LINEAE-BM-SUM-NOLIMITS: \\the\\wd0}',
       );
     }
     const {status, stdout} = compile(id, makeDocument(preamble, [...specimen, '$' + formula + '$']));
@@ -433,6 +441,10 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
       }
       assert.match(stdout, /LINEAE-BM-DECLARATION: 26\.71045pt/);
       assert.match(stdout, /LINEAE-BM-RELATION/);
+      assert.match(stdout, /LINEAE-BM-UNBRACED/);
+      assert.match(stdout, /LINEAE-BM-CLASS-BIN: 23\.08783pt/);
+      assert.match(stdout, /LINEAE-BM-CLASS-ORD: 18\.6435pt/);
+      assert.match(stdout, /LINEAE-BM-CLASS-REAL: 19\.28238pt/);
       assert.match(stdout, /LINEAE-BM-BINARY/);
       assert.match(stdout, /LINEAE-BM-MIXED: 29\.68958pt/);
       assert.match(stdout, /LINEAE-BM-MIXED-CONTEXT: 40\.66644pt/);
@@ -444,6 +456,10 @@ test('XeLaTeX resolves all seven audited alphabet and bold configurations', {
       assert.match(stdout, /LINEAE-BM-SUM-DISPLAY: 14\.88887pt,10\.83336pt,5\.50006pt/);
       assert.match(stdout, /LINEAE-BM-SUM-SCRIPT: 10\.86665pt,6\.98335pt,3\.25006pt/);
       assert.match(stdout, /LINEAE-BM-SUM-SCRIPTSCRIPT: 10\.77779pt,6\.4167pt,3\.75006pt/);
+      assert.match(stdout, /LINEAE-BM-SUM-LIMITS: 16\.44331pt/);
+      assert.match(stdout, /LINEAE-BM-SUM-ABOVE: 10\.99998pt/);
+      assert.match(stdout, /LINEAE-BM-SUM-DISPLAY-LIMITS: 14\.88887pt/);
+      assert.match(stdout, /LINEAE-BM-SUM-NOLIMITS: 20\.3322pt/);
       assert.match(stdout, /LINEAE-BM-STOCK-HEAVY/);
     }
     const pdfFonts = fonts(id);
