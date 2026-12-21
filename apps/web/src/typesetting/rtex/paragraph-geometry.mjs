@@ -12,6 +12,7 @@ function rowGeometry(record, page, blankLine) {
   const glyphs=[];
   let left=Infinity,right=-Infinity;
   const rules=[];
+  let opaqueOperations=false;
   for (const item of line.items) {
     if (item[0]==='g') {
       const [, ,code, ,x,y,advance]=item;
@@ -23,13 +24,13 @@ function rowGeometry(record, page, blankLine) {
     } else if (item[0]==='r') {
       left=Math.min(left,(item[1]+dx)/w);right=Math.max(right,(item[1]+dx+item[3])/w);
       rules.push({left:(item[1]+dx)/w,top:(item[2]+dy)/h,right:(item[1]+dx+item[3])/w,bottom:(item[2]+dy+item[4])/h});
-    }
+    } else if(item[0]!=='c' && item[0]!=='m') opaqueOperations=true;
   }
   if (!Number.isFinite(left)) {
     if(!blankLine || line.items.length || !(line.h+line.d>0))return null;
     left=right=record.x/w;
   }
-  record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs,rules};
+  record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs,rules,opaqueOperations};
   return record.geometry;
 }
 

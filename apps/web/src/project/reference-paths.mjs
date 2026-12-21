@@ -118,6 +118,12 @@ const XETEX_DEFAULT_EXTENSIONS = Object.freeze([
   '.ps','.PS','.eps','.EPS','.mps','.MPS',
 ]);
 const XETEX_DRIVER_TYPES = new Set(['pdf','bmp','eps','mps']);
+// luatex.def checks these names in order for an extensionless graphics argument.
+const LUATEX_DEFAULT_EXTENSIONS = Object.freeze([
+  '.pdf','.png','.jpg','.mps','.jpeg','.jbig2','.jb2',
+  '.PDF','.PNG','.JPG','.JPEG','.JBIG2','.JB2',
+]);
+const LUATEX_DRIVER_TYPES = new Set(['pdf','png','jpg','mps','jbig2']);
 const XETEX_RASTER_EXTENSIONS = new Set(['.png','.jpg','.jpeg','.bmp','.jp2','.jpf']);
 const XETEX_RASTER_MIME = new Set(['image/png','image/jpeg','image/jpg','image/pjpeg','image/bmp','image/x-ms-bmp']);
 export const BROWSER_IMAGE_EXTENSIONS = Object.freeze(['.png','.jpg','.jpeg','.webp','.gif','.avif']);
@@ -138,6 +144,14 @@ function xetexDefaultRules() {
   }
   rules.set('*',graphicsRule('eps','*'));
   return rules;
+}
+
+function luatexDefaultRules() {
+  return new Map(LUATEX_DEFAULT_EXTENSIONS.map(extension=>{
+    const name=extension.slice(1).toLowerCase();
+    const type=name==='jpeg'?'jpg':name==='jb2'?'jbig2':name;
+    return [extension,graphicsRule(type,extension)];
+  }));
 }
 
 function skipTrivia(source,index) {
@@ -234,14 +248,17 @@ export function graphicsReferenceConfiguration(preamble='',{engine='xelatex',own
   const graphics=graphicsConfiguration(text,{engine});
   const epsfig=packages.has('epsfig');
   const grffile=packages.has('grffile');
+  const defaultDriver=engine==='lualatex'?'luatex':'xetex';
   const synthesised=!graphics&&(epsfig||grffile)
-    ? {interface:'graphicx',driver:'xetex',supported:true,explicitDriver:null}
+    ? {interface:'graphicx',driver:defaultDriver,supported:true,explicitDriver:null}
     : graphics;
-  const driver=synthesised?.driver??'xetex';
-  const supported=Boolean(synthesised?synthesised.supported!==false:true)&&driver==='xetex';
+  const driver=synthesised?.driver??defaultDriver;
+  const lua=driver==='luatex';
+  const supported=synthesised?.supported!==false&&driver===defaultDriver;
   let graphicspath=[],graphicspathDynamic=false;
-  let extensions=[...XETEX_DEFAULT_EXTENSIONS],extensionsDynamic=false;
-  let rules=xetexDefaultRules(),rulesDynamic=false;
+  let extensions=[...(lua?LUATEX_DEFAULT_EXTENSIONS:XETEX_DEFAULT_EXTENSIONS)],extensionsDynamic=false;
+  const rules=lua?luatexDefaultRules():xetexDefaultRules();
+  let rulesDynamic=false;
   for(const declaration of graphicsDeclarationGroups(text,{engine})){
     if(declaration.name==='graphicspath'){
       const parsed=parseGraphicsPathArgument(declaration.groups[0]);
@@ -272,7 +289,7 @@ export function graphicsReferenceConfiguration(preamble='',{engine='xelatex',own
     ownerPath:ownerPath??null,searchDirectories,
     graphicspath,graphicspathDynamic,extensions,extensionsDynamic,
     rules,rulesDynamic,
-    driverTypes:driver==='xetex'?XETEX_DRIVER_TYPES:new Set(),
+    driverTypes:lua?LUATEX_DRIVER_TYPES:driver==='xetex'?XETEX_DRIVER_TYPES:new Set(),
   };
 }
 
@@ -351,9 +368,9 @@ function resolved(config,path,reference,extra={}) {
   const base={path,reference,extension:extensionOf(path),candidates:[path],...extra};
   if(!config)return {status:'resolved',...base};
   const format=graphicsAssetFormat(path,{config});
-  return format.xetexLoadable
+  return format.driverLoadable
     ? {status:'resolved',...base}
-    : {status:'unsupported',reason:'xetex-format',...base};
+    : {status:'unsupported',reason:config.driver==='luatex'?'luatex-format':'xetex-format',...base};
 }
 
 function extensionCandidates(assets,directories,value) {
@@ -488,5 +505,6 @@ export function graphicsAssetFormat(path,{mime=null,config=null}={}) {
     (Boolean(specificRule)&&['.eps','.ps','.mps'].includes(extension));
   else if(type==='bmp')xetexLoadable=declaredByUser||XETEX_RASTER_EXTENSIONS.has(extension)||
     (mime?XETEX_RASTER_MIME.has(String(mime).toLowerCase()):false);
-  return {extension:rawExtension||null,type,browserDecodable,xetexLoadable};
+  const driverLoadable=config?.driver==='luatex'?config.driverTypes.has(type):xetexLoadable;
+  return {extension:rawExtension||null,type,browserDecodable,xetexLoadable,driverLoadable};
 }

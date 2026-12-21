@@ -850,6 +850,12 @@ export function xeWrapInterruptionLines(element){
 export function hasInlineMath(node){
   return node.content.content.some(child=>child.type.name==='math');
 }
+export function mergeProseDecorations(doc,predicted,{ranges,entries}){
+  const removed=ranges.flatMap(([from,to])=>
+    predicted.find(from,to).filter(decoration=>decoration.from>=from && decoration.to<=to));
+  // DecorationSet.add consumes its input; later predictions reuse this proof.
+  return predicted.remove(removed).add(doc,entries.slice());
+}
 export function installParagraphLayout(editor,profile){
   const fontMetrics=createFontMeasurement(context,globalThis.document?.fonts,globalThis.document);
   const {measure}=fontMetrics;
@@ -910,9 +916,7 @@ export function installParagraphLayout(editor,profile){
     const predicted=key.getState(state);
     if(!proof || proof.doc!==state.doc)return predicted;
     if(proof.predicted!==predicted){
-      const removed=proof.ranges.flatMap(([from,to])=>
-        predicted.find(from,to).filter(d=>d.from>=from && d.to<=to));
-      proof.visible=predicted.remove(removed).add(state.doc,proof.entries);
+      proof.visible=mergeProseDecorations(state.doc,predicted,proof);
       proof.predicted=predicted;
     }
     return proof.visible;

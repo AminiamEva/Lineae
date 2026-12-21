@@ -4,6 +4,8 @@ import {sourceOnlyRegions} from '../apps/web/src/typesetting/rtex/source-only.mj
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Schema} from '@tiptap/pm/model';
+import {Decoration,DecorationSet} from '@tiptap/pm/view';
+import {mergeProseDecorations} from '../apps/web/src/typesetting/paragraph-layout.js';
 import {richSourceMap,bindRichSpans} from '../apps/web/src/typesetting/rtex/rich-source-map.mjs';
 import {paragraphFrame,paragraphHit,paragraphLineEdge,paragraphSelectionRows} from '../apps/web/src/typesetting/rtex/paragraph-geometry.mjs';
 import {completePageDeltas} from '../apps/web/src/typesetting/rtex/page-deltas.mjs';
@@ -36,6 +38,49 @@ test('asynchronous native line breaks stay exact across physical page boundaries
   assert.equal(nativeProseLinePlan({entry,rows,stops},pages,items),null);
 });
 
+test('a TikZ fallback page still supplies verified line breaks outside its drawing',()=>{
+  const glyphs=(text,y)=>Array.from(text,(char,index)=>['g',1,char.codePointAt(0),0,
+    10000+index*4000,y,4000,0]);
+  const rows=[
+    {x:10000,y:20000,h:7000,d:1000,items:glyphs('alpha',20000)},
+    {x:10000,y:32000,h:7000,d:1000,items:glyphs('beta',32000)},
+    {x:10000,y:44000,h:7000,d:1000,items:[['l',1,'q'],['l',1,'Q']]},
+  ];
+  const dl={page_width:100000,page_height:120000,flags:{literal:2},lines:rows};
+  const pages=new Map([[1,{exact:false,dl}]]);
+  const placements=[{par_id:21,fragments:[{page:1,first_line:1,last_line:2,
+    xs:[10000,10000],baselines:[20000,32000],approximate:false}]}];
+  const entry={element:{},position:0,text:'alpha beta'};
+  const owners=new Map([[21,entry]]);
+  const items=[
+    {type:'box',from:1,to:6,width:20000*CSS_PER_SP},
+    {type:'glue',from:6,to:7,width:3000*CSS_PER_SP,stretch:2000*CSS_PER_SP},
+    {type:'box',from:7,to:11,width:16000*CSS_PER_SP},
+    {type:'penalty',width:0},
+  ];
+  const extract=current=>nativeProseLinePlan(paragraphFrame({placements},current,owners).byPosition.get(0),current,items);
+  assert.equal(extract(pages)?.lines[0].end,1);
+  const unsafe=new Map([[1,{exact:false,dl:{...dl,lines:[
+    {...rows[0],items:[...rows[0].items,['l',1,'q']]},...rows.slice(1),
+  ]}}]]);
+  assert.equal(extract(unsafe),null);
+  const unknown=new Map([[1,{exact:false,dl:{...dl,flags:{...dl.flags,special:1}}}]]);
+  assert.equal(extract(unknown),null);
+});
+test('a verified line decoration survives multiple predictive updates for the same document',()=>{
+  const schema=new Schema({nodes:{doc:{content:'paragraph+'},paragraph:{content:'text*'},text:{}}});
+  const first=schema.node('paragraph',null,schema.text('Alpha beta'));
+  const second=schema.node('paragraph',null,schema.text('Another paragraph'));
+  const doc=schema.node('doc',null,[first,second]);
+  const boundary=first.nodeSize;
+  const widget=(position,key)=>Decoration.widget(position,()=>null,{key});
+  const proof={ranges:[[0,boundary]],entries:[widget(7,'verified-break')]};
+  const firstPrediction=DecorationSet.create(doc,[widget(4,'first-guess'),widget(boundary+3,'untouched')]);
+  const secondPrediction=DecorationSet.create(doc,[widget(5,'second-guess'),widget(boundary+4,'next')]);
+  const keys=set=>set.find().map(decoration=>decoration.spec.key).sort();
+  assert.deepEqual(keys(mergeProseDecorations(doc,firstPrediction,proof)),['untouched','verified-break']);
+  assert.deepEqual(keys(mergeProseDecorations(doc,secondPrediction,proof)),['next','verified-break']);
+});
 test('consecutive authored blank lines survive source writeback and accept text independently',()=>{
   const source='% keep\r\n\\begin{document}\r\nFirst.\r\n\r\nLast.\r\n\\end{document}\r\n';
   const read=text=>({type:'doc',content:parseDocument(text).blocks.flatMap(importBlocks)});
