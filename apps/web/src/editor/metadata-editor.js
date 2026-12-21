@@ -1,0 +1,159 @@
+import {Editor,Node,Extension} from '@tiptap/core';
+import {Plugin,TextSelection} from '@tiptap/pm/state';
+import {Decoration,DecorationSet} from '@tiptap/pm/view';
+import {history,undo,redo} from '@tiptap/pm/history';
+import {importBlocks,serialize} from './latex-codec.js';
+import {textCommands} from '../../latex/inline.mjs';
+import {sourceStructure} from '../../latex/source-structure.mjs';
+import {MathNode,insertFormula,focusMathKeyboard} from './math-node.js';
+
+// Preserve the metadata bar's existing quad/qquad text spacing without
+// rewriting spacing inside formulas or environments.
+function metadataBlocks(raw){
+  const changes=[];let environments=0;
+  for(const token of sourceStructure(raw)){
+    if(token.kind==='begin')environments++;
+    if(token.kind==='end')environments--;
+    if(environments||token.kind!=='command'||!['\\quad','\\qquad'].includes(token.value)||raw[token.end]==='@')continue;
+    const tail=/^(?:\{\}|[ \t\r\n]*)/.exec(raw.slice(token.end))[0];
+    changes.push({...token,end:token.end+tail.length,text:token.value==='\\quad'?'\u2003':'\u2003\u2003'});
+  }
+  for(const change of changes.reverse())raw=raw.slice(0,change.index)+change.text+raw.slice(change.end);
+  return importBlocks(raw);
+}
+
+// A title is an inline fragment, not a second document body. Reuse the body
+// formula node and codec, with a local draft history until the field is left.
+export function createMetadataEditor({className,extensions,openCompletion,formulaCommands,insertFormulaCommand,commit,leave}){
+  let initial=null,raw=null,generation=null,menuOpen=false;
+  const doc=Node.create({name:'doc',topNode:true,content:'paragraph'});
+  const paragraph=Node.create({name:'paragraph',content:'inline*',group:'block',parseHTML:()=>[{tag:'p'}],renderHTML:()=>['p',0]});
+  const text=Node.create({name:'text',group:'inline'});
+  const hardBreak=Node.create({name:'hardBreak',inline:true,group:'inline',selectable:false,
+    parseHTML:()=>[{tag:'br'}],renderHTML:()=>['br']});
+  const localHistory=Extension.create({name:'metadataHistory',addProseMirrorPlugins:()=>[history(),new Plugin({props:{
+    decorations(state){
+      const decorations=[];
+      state.doc.descendants((node,pos)=>{
+        const name=node.marks.find(mark=>mark.type.name==='textCommand')?.attrs.name;
+        if(!node.isText||!['LaTeX','TeX'].includes(name)||node.text!==name.repeat(node.text.length/name.length))return;
+        for(let offset=0;offset<node.text.length;offset+=name.length){
+          if(name==='LaTeX')decorations.push(Decoration.inline(pos+offset+1,pos+offset+2,{class:'tex-logo-a'}));
+          const e=pos+offset+name.indexOf('e');
+          decorations.push(Decoration.inline(e,e+1,{class:'tex-logo-e'}));
+        }
+      });
+      return DecorationSet.create(state.doc,decorations);
+    },
+  }})]});
+  const host=document.createElement('div');
+  const editor=new Editor({element:host,extensions:[doc,paragraph,text,hardBreak,MathNode,...extensions,localHistory],
+    content:{type:'doc',content:[{type:'paragraph'}]},onUpdate:({editor})=>{editor.view.dom.dataset.empty=String(!editor.state.doc.firstChild.content.size);},editorProps:{
+      handleTextInput(view,from,to,value,defaultTransaction){
+        if(view.composing||defaultTransaction().getMeta('composition'))return false;
+        if(value==='\\'||value==='$'){
+          // Native cursor movement can arrive before selectionchange. Use
+          // the input range, rather than the previous ProseMirror selection.
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,from,to)));
+          if(value==='\\')commands();else insertFormula(editor);
+          return true;
+        }
+        return false;
+      },
+    },
+  });
+  const element=editor.view.dom;
+  // The app reserves .ProseMirror for the paginated body (layout, source maps
+  // and native hit testing). This independent inline view must not join it.
+  element.className=className+' metadata-editor';
+  editor.options.element=element;
+  element.editor=editor;element.spellcheck=false;
+  const source=()=>(editor.getJSON().content[0].content??[]).map(node=>{
+    const value=serialize(node);
+    return node.type==='text'?value.replace(/\u2003{1,2}/g,space=>space.length===1?'\\quad ':'\\qquad '):value;
+  }).join('');
+  function flush(){
+    element.querySelectorAll('math-field').forEach(field=>field.dispatchEvent(new Event('lineae-flush-math-input')));
+    if(!editor.isEditable||!initial||editor.state.doc.eq(initial))return;
+    const value=source();
+    if(commit(value)!==false){raw=value;initial=editor.state.doc;}
+  }
+  function blur(){
+    queueMicrotask(()=>{if(!menuOpen&&!element.contains(document.activeElement))flush();});
+  }
+  function commands(field=null){
+    field?.dispatchEvent(new Event('lineae-flush-math-input'));
+    field?.setAttribute('data-lineae-command-open','');
+    const selection=field?structuredClone(field.selection):editor.state.selection;
+    const before=editor.state.doc;
+    const focus=()=>{
+      if(field){focusMathKeyboard(field);field.selection=selection;}
+      else{editor.view.dispatch(editor.state.tr.setSelection(selection));editor.view.focus();}
+    };
+    const insertMath=latex=>{
+      if(field)insertFormulaCommand(latex,field);
+      else insertFormula(editor,false,'',undefined,f=>insertFormulaCommand(latex,f));
+    };
+    const actions=Object.fromEntries(Object.entries(formulaCommands()).map(([name,latex])=>[name,()=>insertMath(latex)]));
+    if(!field){
+      for(const [name,value] of Object.entries(textCommands))actions[name]=()=>editor.commands.insertContent({
+        type:'text',text:value,marks:[{type:'textCommand',attrs:{name}}],
+      });
+      for(const [name,mark] of Object.entries({textbf:'bold',textit:'italic',emph:'italic',texttt:'code',underline:'underline',
+        textsuperscript:'superscript',textsubscript:'subscript',textsc:'smallcaps'}))
+        actions[name]=()=>editor.commands.toggleMark(mark);
+    }
+    menuOpen=true;
+    openCompletion({origin:element,actions,valid:()=>element.isConnected&&editor.state.doc===before,
+      anchor:()=>field?.getBoundingClientRect()??editor.view.coordsAtPos(selection.from),focus,
+      literal:()=>field?insertMath('\\backslash'):editor.commands.insertContent({type:'text',text:'\\'}),
+      dismiss:()=>{menuOpen=false;field?.removeAttribute('data-lineae-command-open');
+        field?.dispatchEvent(new Event('lineae-close-math-command'));blur();},
+    });
+  }
+  element.addEventListener('lineae-math-command',event=>{event.stopPropagation();commands(event.detail.field);});
+  element.addEventListener('focusout',blur);
+  element.addEventListener('keydown',event=>event.stopPropagation());
+  element.addEventListener('keydown',event=>{
+    // Keep the body shortcut router from applying a title action to its stale
+    // body selection. MathLive still receives its own keys inside this view.
+    if(event.isComposing||editor.view.composing||event.keyCode===229)return;
+    const field=event.composedPath().find(node=>node?.tagName==='MATH-FIELD');
+    if((event.metaKey||event.ctrlKey)&&!event.altKey&&event.key.toLowerCase()==='a'){
+      event.preventDefault();event.stopImmediatePropagation();
+      if(field)field.executeCommand('selectAll');else editor.commands.selectAll();
+      return;
+    }
+    if((event.metaKey||event.ctrlKey)&&!event.altKey&&event.key.toLowerCase()==='z'){
+      event.preventDefault();event.stopImmediatePropagation();
+      field?.dispatchEvent(new Event('lineae-flush-math-input'));
+      (event.shiftKey?redo:undo)(editor.state,editor.view.dispatch);
+      return;
+    }
+    const exit=event.ctrlKey&&event.shiftKey&&!event.altKey&&event.code==='KeyJ';
+    if(field&&(exit||event.key==='$')){
+      event.preventDefault();event.stopImmediatePropagation();field.dispatchEvent(new Event('lineae-leave-formula'));return;
+    }
+    if(!field&&(exit||event.key==='Enter')){
+      event.preventDefault();event.stopImmediatePropagation();flush();element.blur();if(exit)leave();
+    }
+  },true);
+  return {element,editor,flush,setSource(value,version){
+    const sameOwner=version===generation;generation=version;
+    if(sameOwner&&value===raw)return;
+    if(sameOwner&&initial&&source()===value){raw=value;initial=editor.state.doc;return;}
+    const blocks=metadataBlocks(value),content=blocks.length===1&&blocks[0].type==='paragraph'?blocks[0].content??[]:value?null:[];
+    let parsed;
+    try{if(content)parsed=editor.schema.nodeFromJSON({type:'doc',content:[{type:'paragraph',content}]});parsed?.check();}catch{parsed=null;}
+    // Unsupported metadata retains its exact source; never turn an unknown
+    // command into literal text just because the field lost focus.
+    editor.setEditable(Boolean(parsed));
+    const target=parsed??editor.schema.node('doc',null,[editor.schema.node('paragraph',null,value?[editor.schema.text(value)]:[])]);
+    const state=editor.state;
+    editor.view.updateState(state.constructor.create({schema:state.schema,plugins:state.plugins,doc:target,
+      selection:TextSelection.create(target,Math.max(1,Math.min(state.selection.from,target.content.size-1)))}));
+    element.className=className+' metadata-editor';
+    element.dataset.empty=String(!target.firstChild.content.size);
+    raw=value;initial=editor.state.doc;
+  }};
+}

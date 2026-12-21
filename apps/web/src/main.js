@@ -76,6 +76,7 @@ import { DEFAULT_DOCUMENT_SOURCE } from './editor/default-document.mjs';
 import { indentLatex } from './editor/latex-indent.mjs';
 import { installContextMenu } from './editor/context-menu.js';
 import { textCommands } from '../latex/inline.mjs';
+import {createMetadataEditor} from './editor/metadata-editor.js';
 import { markerInput, listMarker } from '../latex/list-numbering.mjs';
 import { closeHistory, isHistoryTransaction, undoDepth } from '@tiptap/pm/history';
 import { StandaloneSourceHistory } from './editor/standalone-source-history.mjs';
@@ -2533,6 +2534,21 @@ function commitNativeTitle(owner,key,value){
 }
 async function editMetadata(key,label) {
   if(nativeTexPreview?.openMetadata?.(key))return;
+  // Keep the existing dialog for plain fields and native preview. A plain
+  // input cannot round-trip math or marked text from the document editor.
+  const field=metadataEditors[key]?.editor;
+  const paragraph=field?.state.doc.firstChild;
+  const plain=paragraph && (paragraph.childCount===0 ||
+    (paragraph.childCount===1 && paragraph.firstChild.isText && !paragraph.firstChild.marks.length));
+  if(field && sourceView.hidden && !nativeTexPreview?.hasNativeTextFocus?.() && (!field.isEditable || !plain)){
+    if(field.isEditable){field.commands.selectAll();field.view.focus();}
+    else{
+      const range=documentMetadata(documentParts.start,key);
+      setSourceMode(true);
+      if(range)sourceView.select(range.from,range.to);
+    }
+    return;
+  }
   const raw=readMeta(key);
   const current=key==='date'?(literalTitleValue(raw)??raw).trim():metaDisplay(raw);
   const initial=key==='date'&&!current?'\\today':current;
@@ -2639,26 +2655,24 @@ function loadCitationPreview(text, parsed) {
     !commands.some(token=>token.value==='\\nocite')&&!blocked);
 }
 const metaBar=document.createElement('section');metaBar.id='document-meta';
-const metaTitle=document.createElement('div');metaTitle.className='doc-title';
-const metaAuthor=document.createElement('div');metaAuthor.className='doc-author';
+const metadataEditors=Object.fromEntries(['title','author'].map(key=>[key,createMetadataEditor({
+  className:'doc-'+key,extensions:[TextCommand,StarterKit.configure({document:false,text:false,paragraph:false,hardBreak:false,
+    heading:false,blockquote:false,bulletList:false,orderedList:false,listItem:false,codeBlock:false,horizontalRule:false,history:false,dropcursor:false,gapcursor:false}),
+    Underline,Superscript,Subscript,SmallCaps],
+  openCompletion:owner=>completion.open(owner),formulaCommands:()=>formulaCommands,insertFormulaCommand,
+  commit:value=>{
+    const before=sourceView.hidden?source():sourceView.value;
+    const edited=writeDocumentMetadata(before,key,value);
+    if(!edited||edited.draft===before)return true;
+    if(applyMetadataEdit(before,edited))return true;
+    refuseStandaloneWriteback();return false;
+  },
+  leave:()=>editor.commands.focus('start'),
+})]));
+const metaTitle=metadataEditors.title.element,metaAuthor=metadataEditors.author.element;
 const metaDate=document.createElement('button');metaDate.type='button';metaDate.className='doc-date';
 metaDate.addEventListener('click',()=>editMetadata('date',t('日期','Date')));
 metaBar.append(metaTitle,metaAuthor,metaDate);documentPage.prepend(metaBar);
-function editMeta(element,key){
-  element.contentEditable='true';element.spellcheck=false;
-  element.addEventListener('keydown',event=>{
-    if(event.isComposing)return;
-    if(event.ctrlKey && event.shiftKey && !event.altKey && event.code==='KeyJ'){
-      event.preventDefault();event.stopPropagation();element.blur();editor.commands.focus('start');
-    }else if(event.key==='Enter'){event.preventDefault();element.blur();}
-  });
-  element.addEventListener('blur',()=>{
-    const value=element.textContent.trim();
-    if(value!==metaDisplay(readMeta(key)).trim())writeMeta(key,value);
-    else renderMeta();
-  });
-}
-editMeta(metaTitle,'title');editMeta(metaAuthor,'author');
 let metaDateDisplay='';
 function dateTimeProfile(){return readDateTimeProfile(documentParts.start);}
 function todayText(){return expandDateTimeMacros('\\today',dateTimeProfile(),normalizeClock());}
@@ -2672,8 +2686,8 @@ function metaDisplay(raw){
 }
 function renderMeta() {
   const title=readMeta('title');
-  if(syncApplying||document.activeElement!==metaTitle)metaTitle.textContent=metaDisplay(title);
-  if(syncApplying||document.activeElement!==metaAuthor)metaAuthor.textContent=metaDisplay(readMeta('author'));
+  metadataEditors.title.setSource(title,documentGeneration);
+  metadataEditors.author.setSource(readMeta('author'),documentGeneration);
   const rawDate=documentMetadata(documentParts.start,'date')?.value??(title?'\\today':'');
   const expandedDate=expandDateTimeMacros(rawDate,dateTimeProfile(),normalizeClock());
   const dynamic=expandedDate!==rawDate;
@@ -3082,7 +3096,9 @@ async function downloadProject(checkPlaceholders=true, snapshot, nameAtSave=file
   }
 }
 async function prepareExplicitSave(options={}) {
-  if (sourceView.composing || editor.view.composing || !confirmMathPlaceholders(options.automatic)) return null;
+  if (sourceView.composing || editor.view.composing || Object.values(metadataEditors).some(field=>field.editor.view.composing)) return null;
+  if(sourceView.hidden)for(const field of Object.values(metadataEditors))field.flush();
+  if(!confirmMathPlaceholders(options.automatic))return null;
   if(sourceView.hidden)for(const field of editor.view.dom.querySelectorAll('math-field'))
     field.dispatchEvent(new Event('lineae-flush-math-input'));
   const readDraft=()=>sourceView.hidden ? source() : sourceView.value;
@@ -4513,6 +4529,7 @@ installKeybindings(window, {
   getBindings: () => config.bindings,
   nativeBindings,
   getContext(event) {
+    if(event.target.closest?.('.metadata-editor'))return {element:event.target,scopes:['global']};
     if(event.target.closest?.('.inline-block-source'))return {element:event.target,scopes:[]};
     if(event.target.closest?.('.save-changes-dialog'))return {element:event.target,scopes:[]};
     if(startPage?.open)return {element:event.target,scopes:[]};
