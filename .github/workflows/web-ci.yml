@@ -154,6 +154,15 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Validate reusable workflow permissions
         run: node scripts/ci/workflow-permissions.mjs
+      - name: Account service tests with an isolated database and simulated GitHub
+        working-directory: apps/accounts
+        run: |
+          export LINEAE_STATE="$(mktemp -d)" DJANGO_SETTINGS_MODULE=settings
+          python3 -m venv "$LINEAE_STATE/venv"
+          source "$LINEAE_STATE/venv/bin/activate"
+          python -m pip install --only-binary=:all: -r requirements.txt
+          python -c 'import secrets; print(secrets.token_urlsafe(64))' > "$LINEAE_STATE/secret"
+          python -m django test tests --noinput
       - run: npm run build
       - name: Package the formula editor for browser tests
         run: |

@@ -5,6 +5,9 @@ on:
       coordinated:
         type: boolean
         default: true
+      account_test:
+        type: boolean
+        default: false
       checks_only:
         type: boolean
         default: false
@@ -80,7 +83,15 @@ jobs:
         env:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
-        run: npm --prefix apps/desktop run tauri build
+          run: |
+            if ('${{ inputs.account_test }}' -eq 'true') {
+              if ('${{ inputs.coordinated }}' -eq 'true' -or '${{ steps.release_request.outputs.requested }}' -eq 'true') {
+                throw "Account testing is restricted to manual test builds."
+              }
+              npm --prefix apps/desktop run tauri -- build --features account-test
+            } else {
+              npm --prefix apps/desktop run tauri build
+            }
       - name: Packaged WebView2 and offline PDF smoke test
         if: ${{ !inputs.checks_only }}
         shell: pwsh
@@ -160,7 +171,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.checks_only }}
         with:
-          name: lineae-desktop-${{ github.sha }}
+          name: ${{ inputs.account_test && 'lineae-account-test' || 'lineae-desktop' }}-${{ github.sha }}
           path: artifacts/*
           if-no-files-found: error
   web:

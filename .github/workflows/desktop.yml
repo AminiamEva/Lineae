@@ -1,10 +1,14 @@
 name: Windows desktop checks
-run-name: ${{ inputs.checks_only && 'Web regression checks' || 'Windows desktop build' }}
+run-name: ${{ inputs.checks_only && 'Web regression checks' || inputs.account_test && 'Windows account test build' || 'Windows desktop build' }}
 on:
   workflow_dispatch:
     inputs:
       checks_only:
         description: Run web regression checks without desktop packaging
+        type: boolean
+        default: false
+      account_test:
+        description: Enable sign-in for a local account test build only
         type: boolean
         default: false
 permissions:
@@ -42,4 +46,5 @@ jobs:
     with:
       coordinated: false
       checks_only: false
+      account_test: ${{ inputs.account_test }}
     secrets: inherit
