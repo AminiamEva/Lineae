@@ -47,10 +47,14 @@ async function verifyRecentCommandsAndPaper(browser,url){
   const body=page.locator('.document-page > .ProseMirror, .document-page .ProseMirror').first();
   await body.getByText('First page', {exact:false}).first().waitFor();
 
-  await openFileRibbon(page);
-  await page.locator('#open-start-page').click();
-  await start.getByRole('group',{name:'Modules'}).getByRole('button',{name:'Custom Commands'}).click();
+  const tab=page.locator('.ribbon-tabs').getByRole('button',{name:'Modules',exact:true});
+  await tab.click();
+  assert.equal(await tab.getAttribute('aria-pressed'),'true');
+  const commands=page.locator('#modules-panel').getByRole('button',{name:'Custom Commands'});
+  await commands.click();
   const module=start.locator('.start-module');
+  const startShortcut=start.getByRole('group',{name:'Modules'}).getByRole('button',{name:'Custom Commands'});
+  assert.equal(await startShortcut.getAttribute('aria-current'),'page','The ribbon opens the existing manager directly');
   await module.getByRole('button',{name:/\\rank/}).click();
   const replacement=module.getByRole('textbox',{name:'Replacement'});
   assert.equal(await replacement.inputValue(),'rank');
@@ -74,6 +78,19 @@ async function verifyRecentCommandsAndPaper(browser,url){
   assert.match(await preamble(),/\\newcommand\{\\vect\}\[1\]\{\\boldsymbol\{#1\}\}/);
   assert.equal(await body.evaluate(el=>el.editor.commands.redo()),true);
   assert.doesNotMatch(await preamble(),/\\newcommand/);
+  await page.locator('[data-source-mode=source]').click();
+  await tab.click();
+  await commands.click();
+  await module.getByRole('button',{name:/\\rank/}).waitFor();
+  await page.keyboard.press('Escape');
+  await start.waitFor({state:'hidden'});
+  await page.locator('[data-source-mode=body]').click();
+  await openFileRibbon(page);
+  await page.locator('#open-start-page').click();
+  await startShortcut.click();
+  await module.getByRole('button',{name:/\\rank/}).waitFor();
+  await page.keyboard.press('Escape');
+  await start.waitFor({state:'hidden'});
 
   assert.equal(await body.getAttribute('data-paragraph-profile'),'xelatex');
   const sheets=page.locator('.document-sheets > [data-physical-page]');
