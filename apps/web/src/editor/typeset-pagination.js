@@ -6,7 +6,7 @@ import {cellBoxRules,dashColumnPaint,dashColumnRules,dashContinuationPaint,dashR
 import {niceMatrixLayers} from './nicematrix-extension.js';
 import {plainTabularCss} from './plain-tabular-rules.js';
 import {tabbingRules} from './tabbing-extension.js';
-import {installMathFieldStyle} from './math-field-style.js';
+import {installMathFieldStyle,setFormulaProfile} from './math-field-style.js';
 import {localEnvironmentRules,fullwidthBoundary,updateSavedBoxes} from './environment-layout.mjs';
 import {sourceStructure,standardOpaquePresentation} from '../../latex/source-structure.mjs';
 import {counterProfile, isChapteredClass} from '../../latex/counter-profile.mjs';
@@ -1606,6 +1606,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const classSize=engineProfile.engine==='xelatex'?profile.classSize:
       /(?:^|,)\s*12pt\s*(?:,|$)/.test(classOptions)?12:/(?:^|,)\s*11pt\s*(?:,|$)/.test(classOptions)?11:10;
     page.dataset.classSize=String(classSize);
+    setFormulaProfile(editable,engineProfile.engine,classSize);
     page.style.setProperty('--table-caption-intextsep',/\\setlength\s*\{\\intextsep\}/.test(preamble)||classSize!==12
       ?'var(--image-intextsep)':engineProfile.engine==='xelatex'?(14*texPx)+'px':'14pt');
     // Standard classes place chapter text on a fixed baseline grid after
@@ -1956,7 +1957,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
   }
 
   let displayContexts=new WeakMap(),displayPlacements=new WeakMap();
-  function xeDisplayBox(element,zoom){
+  function displayBox(element,zoom){
     const rect=element.getBoundingClientRect();
     const shadow=element.querySelector('math-field')?.shadowRoot;
     let first=null,last=null;
@@ -1972,13 +1973,22 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         }
       }
     }
+    let ascent,depth;
     if(first===null){
       const strut=shadow?.querySelector('.ML__strut');
-      if(strut)first=last=(strut.getBoundingClientRect().bottom-rect.top)/zoom;
+      if(strut){
+        const top=strut.getBoundingClientRect();
+        first=last=(top.bottom-rect.top)/zoom;
+        // The hit area has a minimum height. Only the formula struts
+        // contribute to TeX's baseline glue between adjacent displays.
+        const bottom=shadow.querySelector('.ML__strut--bottom');
+        ascent=top.height/zoom;
+        depth=bottom?Math.max(0,(bottom.getBoundingClientRect().bottom-top.bottom)/zoom):0;
+      }
     }
     const height=rect.height/zoom;
     if(first===null)return {head:height*.7,tail:height*.3,height};
-    return {head:first,tail:Math.max(0,height-last),height};
+    return {head:first,tail:Math.max(0,height-last),height,ascent,depth};
   }
   function xeTextBox(element){
     const style=getComputedStyle(element),line=parseFloat(style.lineHeight)||0,ascent=lineBoxAscent(element);
@@ -1997,7 +2007,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const ink=inkMetrics(text,style);
     return {h:(ink?.a??0)/(96/72.27),d:(ink?.d??0)/(96/72.27),B:line/(96/72.27)};
   }
-  function xeDisplayPlacement(element,context,zoom){
+  function texDisplayPlacement(element,context,zoom){
     const {previous,following,blankBefore=true,blankAfter=true,initialDisplay=false,kernelBracket=false,
       isEnv=false,envName='',previousPlacement=null}=context;
     const local=previous?.getAttribute('data-raw-source');
@@ -2008,7 +2018,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     const amsLoaded=packageDeclarations(paragraphPreamble).some(pkg=>!pkg.opaque&&['amsmath','mathtools'].includes(pkg.name));
     // amsmath \spread@equation applies \openup\jot to the alignment rows.
     const openup=isEnv&&amsLoaded&&/^(?:align|alignat|flalign|gather|multline)\*?$/.test(envName)?3:0;
-    const box=xeDisplayBox(element,zoom);
+    const box=displayBox(element,zoom);
     const baseLine=toTex(parseFloat(getComputedStyle(element).lineHeight)||0);
     const hCur=toTex(box.head),dCur=toTex(box.tail);
     const rect=element.getBoundingClientRect();
@@ -2077,17 +2087,18 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
         gapBefore=toPx(delta)-domPrev.tail-box.head;
       }
     }else if(prevIsDisplay){
-      const prevBox=xeDisplayBox(previous,zoom),dPrev=toTex(prevBox.tail);
+      const prevBox=displayBox(previous,zoom),dPrev=toTex(prevBox.depth??prevBox.tail);
+      const ascent=toTex(box.ascent??box.head);
       const belowPrev=previousPlacement?.belowSkip??belowSkip;
       const B=baseLine;
       if(!blankBefore){
-        const G=glue(envLine.B,dPrev,hCur,envLine.lineskip,envLine.limit);
-        const delta=dPrev+belowPrev+G+hCur;
+        const G=glue(envLine.B,dPrev,ascent,envLine.lineskip,envLine.limit);
+        const delta=dPrev+belowPrev+G+ascent;
         gapBefore=toPx(delta)-prevBox.tail-box.head;
       }else{
         const G1=glue(B,dPrev,0,1,0);
-        const G2=glue(envLine.B,0,hCur,envLine.lineskip,envLine.limit);
-        const delta=dPrev+belowPrev+parskip+G1+aboveSkip+G2+hCur;
+        const G2=glue(envLine.B,0,ascent,envLine.lineskip,envLine.limit);
+        const delta=dPrev+belowPrev+parskip+G1+aboveSkip+G2+ascent;
         gapBefore=toPx(delta)-prevBox.tail-box.head;
       }
     }else{
@@ -2130,7 +2141,7 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       const {display,preceding}=measurement;
       if(display!==element.nextElementSibling)return false;
       const context=displayContexts.get(display);
-      const placement=xeDisplayPlacement(display,context?{...context,previous:element}:{
+      const placement=texDisplayPlacement(display,context?{...context,previous:element}:{
         previous:element,following:display.nextElementSibling,isEnv:Boolean(displayEnvironment(display.dataset.latex??'')),
         envName:displayEnvironment(display.dataset.latex??'')||''},zoom);
       const expectedStart=placement.gapBefore!==null?placement.gapBefore:placement.legacyAbove;
@@ -2917,7 +2928,10 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
     // A preceding display can move text alongside a wrap figure. Otherwise
     // these measurements only depend on horizontal geometry.
     const wrapsText=Boolean(editable.querySelector('[data-wrap="true"],[data-columns]'));
-    if(engineProfile.engine==='xelatex'&&!reuse){
+    // Adjacent displays share TeX's interline glue. Keep Lua proof spacing
+    // at paragraph boundaries, where actual native baselines are available.
+    const luaDisplays=engineProfile.engine==='lualatex'&&editable.querySelector('.math-display + .math-display');
+    if((engineProfile.engine==='xelatex'||luaDisplays)&&!reuse){
       displayContexts=new WeakMap();
       displayPlacements=new WeakMap();
       let sourceCursor=0;
@@ -2959,15 +2973,23 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       if(!element.matches('.math-display')||reuse&&!(nextDisplay&&index===focusIndex+1))return;
       const previous=children[index-1],following=children[index+1];
       let short=false;
-      if(engineProfile.engine==='xelatex'){
+      const joinsPrevious=previous?.matches('.math-display');
+      const joinsNext=following?.matches('.math-display');
+      if(engineProfile.engine==='xelatex'||(luaDisplays&&(joinsPrevious||joinsNext))){
         const context=displayContexts.get(element)??{
           previous,following,blankBefore:true,blankAfter:true,initialDisplay:false,kernelBracket:false,
           isEnv:Boolean(displayEnvironment(element.dataset.latex??'')),
           envName:displayEnvironment(element.dataset.latex??'')??'',
         };
-        const placement=xeDisplayPlacement(element,{...context,previous,following,
-          previousPlacement:previous?.matches('.math-display')?displayPlacements.get(previous):null},zoom);
+        const placement=texDisplayPlacement(element,{...context,previous,following,
+          previousPlacement:joinsPrevious?displayPlacements.get(previous):null},zoom);
         displayPlacements.set(element,placement);
+        if(luaDisplays){
+          element.style.marginBlockStart=joinsPrevious&&placement.gapBefore!==null?placement.gapBefore+'px':'';
+          element.style.marginBlockEnd=joinsNext?'0px':'';
+          element.dataset.displaySkip=placement.skip;
+          return;
+        }
         const initialDisplay=context.initialDisplay;
         const expectedStart=initialDisplay?topSkip+(placement.legacyAbove??0):
           index?(placement.gapBefore!==null?placement.gapBefore:placement.legacyAbove):null;
@@ -5202,7 +5224,14 @@ export function installTypesetPagination(page, paper, meta, editor, engineProfil
       });
       return;
     }
-    working=null;
+    // A pending Xe callback returns without clearing frame once its job
+    // is obsolete. Release that slot before scheduling a Lua layout.
+    if(working){
+      working=null;
+      cancelAnimationFrame(frame);
+      frame=0;
+      clearTimeout(quietTimer);
+    }
     // The mounted paragraph can paint immediately. Measure the underlying
     // whole-document flow once the browser has time after that paint.
     if(document.body.classList.contains('native-tex-rich-edit')){
